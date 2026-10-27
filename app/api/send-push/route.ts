@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import webpush from "web-push";
 import { isTrustedPushEndpoint } from "@/lib/pushEndpoint";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
+/* The SAME channel resolver the notify-* edge functions use (Deno-free module):
+   a push from this route must ring with the sound the reader chose, per
+   device, exactly like every other push in the product. */
+import { parseSoundPrefs, soundChannelFor, soundForRoute } from "../../../supabase/functions/_shared/pushPayload";
 
 type PushSubscriptionRow = {
   id: string;
@@ -259,7 +263,7 @@ export async function POST(req: NextRequest) {
        */
       const { data: deviceTokens, error: tokenError } = await supabaseAdmin
         .from("device_tokens")
-        .select("fcm_token, platform")
+        .select("fcm_token, platform, notification_sounds, custom_sound_version")
         .eq("user_id", recipientId);
 
       if (tokenError) {
@@ -268,8 +272,29 @@ export async function POST(req: NextRequest) {
 
       if (deviceTokens && deviceTokens.length > 0) {
         await Promise.all(
-          deviceTokens.map(async ({ fcm_token: token, platform }: { fcm_token: string; platform?: string | null }) => {
+          deviceTokens.map(async ({
+            fcm_token: token,
+            platform,
+            notification_sounds: storedSounds,
+            custom_sound_version: customVersion,
+          }: {
+            fcm_token: string;
+            platform?: string | null;
+            notification_sounds?: unknown;
+            custom_sound_version?: number | null;
+          }) => {
             try {
+              /* THE READER'S CHOSEN SOUND, PER DEVICE. The device syncs its
+                 selection (and its imported-file channel version) into this
+                 row; the channel named here is the one its OS will ring. A
+                 device with no stored choice keeps the route's default
+                 channel — never a channel the device does not have. */
+              const channelId =
+                soundChannelFor(
+                  notificationType,
+                  soundForRoute(notificationType, parseSoundPrefs(storedSounds)),
+                  customVersion
+                ) ?? FCM_CHANNELS[notificationType] ?? "general_chime_v1";
               const fcmRes = await fetch(
                 `https://fcm.googleapis.com/v1/projects/${serviceAccount.project_id}/messages:send`,
                 {
@@ -316,7 +341,7 @@ export async function POST(req: NextRequest) {
                         title: notificationTitle,
                         body: notificationBody,
                         message: notificationBody,
-                        channelId: FCM_CHANNELS[notificationType] ?? "general_chime_v1",
+                        channelId,
                         vibrate: "true",
                         ...(notificationType === "message"
                           ? { categoryId: "whisper-message", categoryIdentifier: "whisper-message" }
@@ -339,7 +364,7 @@ export async function POST(req: NextRequest) {
                             android: {
                               priority: "high",
                               notification: {
-                                channel_id: FCM_CHANNELS[notificationType] ?? "default",
+                                channel_id: channelId,
                                 default_vibrate_timings: false,
                                 vibrate_timings: ["0s", "0.25s", "0.15s", "0.25s"],
                               },

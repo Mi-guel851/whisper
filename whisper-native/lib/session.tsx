@@ -10,6 +10,7 @@ import { enterDeviceSession, releaseDeviceSession } from "./deviceSession";
 import { isOnline } from "./net";
 import {
   clearMirroredSession,
+  forgetStoredSession,
   mirrorStoredSession,
   readStoredSession,
 } from "./sessionRestore";
@@ -62,13 +63,21 @@ import { activityKey, isInactive } from "./sessionActivity";
  */
 const SESSION_RESTORE_BUDGET_MS = 3_500;
 
-/** `promise`, or `fallback` after `ms`. The real call is never cancelled: its
- *  result still arrives, it just cannot hold the launch any more. */
-function bounded<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
-  return Promise.race([
-    promise.catch(() => fallback),
-    new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms)),
-  ]);
+/**
+ * Whether an auth failure is the NETWORK'S fault rather than the server's
+ * verdict. A retryable failure (dead radio, DNS, our own request budget) must
+ * never end a session — an offline device cannot know a session was revoked.
+ * Anything else — an `AuthApiError` for an invalid or already-rotated refresh
+ * token — is the server saying this session is over, and keeping it on screen
+ * is what produced the ghost state: cached name and photo, every query 401,
+ * "sign in" behind every action.
+ */
+function isRetryableAuthFailure(error: unknown): boolean {
+  if (!error) return false;
+  const name = String((error as { name?: string }).name ?? "");
+  if (name === "AuthRetryableFetchError" || name === "AuthUnknownError") return true;
+  const message = String((error as { message?: unknown }).message ?? error);
+  return /timed? ?out|failed to fetch|network|socket|econn|enotfound|abort/i.test(message);
 }
 
 export type SessionContextValue = {
@@ -105,6 +114,16 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
          ignored and the stored session stands — connectivity returning is what
          decides it, and a real revocation is then honoured within one refresh. */
       if (event === "SIGNED_OUT" && !isOnline()) return;
+
+      if (event === "SIGNED_OUT") {
+        /* ONLINE, this event is a verdict, not a hiccup: supabase-js only
+           signs out by itself when the server rejected the refresh token (or
+           the entry it held is gone). Every local copy must go with it —
+           leaving the AsyncStorage legacy entry or the mirror behind is what
+           let a dead session resurrect on the next cold start and repaint the
+           ghost state (cached face and name, zero everywhere else). */
+        void forgetStoredSession();
+      }
 
       if (event === "TOKEN_REFRESHED") {
         setSession(next ?? null);
@@ -158,28 +177,110 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       }
 
       /* ---------------------------------------------------------------- *
-       * 2. THE NETWORK ANSWER — may improve it, must never remove it.     *
+       * 2. THE NETWORK ANSWER — may improve the stored session, and may   *
+       *    remove it ONLY when the SERVER says it is dead.                *
+       *                                                                   *
+       * Three outcomes, three behaviours — conflating them is the ghost:  *
+       *   live session   → adopt it (and refresh the mirror);             *
+       *   transport fail → keep the stored session, decide on next resume;*
+       *   server verdict → the refresh token is invalid/rotated: forget   *
+       *                  every local copy and show the login screen.      *
+       * A fourth case: supabase-js holds NOTHING (crash between adapter   *
+       * writes, lost hot store) while the device copy exists — that copy  *
+       * gets one revival attempt through `setSession` before it is either *
+       * adopted or proven dead. The old code parked the stored session on *
+       * screen forever in exactly these cases: cached name and photo,     *
+       * every query 401 on the stale JWT, "sign in" behind every action.  *
        * ---------------------------------------------------------------- */
-      try {
-        const result = await bounded(
-          withAuthTimeout("getSession", () => supabase.auth.getSession()),
-          SESSION_RESTORE_BUDGET_MS,
-          null
-        );
-        if (!result) {
-          /* Deliberately not an error: offline, or a refresh that is still in
-             flight. The stored session above is already on screen. */
-          console.warn("[session] session refresh exceeded its budget — keeping the stored session");
+      type AuthAnswer =
+        | { kind: "result"; result: Awaited<ReturnType<typeof supabase.auth.getSession>> }
+        | { kind: "failure"; error: unknown };
+
+      const declareSessionDead = async (verdict: unknown): Promise<void> => {
+        console.warn("[session] server rejected the stored session — signing out cleanly", verdict);
+        await withAuthTimeout("signOut", () => supabase.auth.signOut({ scope: "local" })).catch(() => null);
+        await forgetStoredSession();
+        if (!cancelled) {
+          setSession(null);
+          setLoading(false);
         }
-        if (result?.error) console.warn("[session] could not refresh session", result.error);
-        const restored = result?.data.session ?? null;
-        if (restored?.user?.id) {
-          await mirrorStoredSession(restored);
-          if (!cancelled) setSession(restored);
-        } else if (!stored) {
-          /* Nothing on the device and nothing from the server: this is the only
-             way to the login screen. */
-          if (!cancelled) setSession(null);
+      };
+
+      const settle = async (answer: AuthAnswer): Promise<void> => {
+        if (cancelled) return;
+        if (answer.kind === "failure") {
+          // Our own budget or the radio: not evidence about the session.
+          console.warn("[session] session refresh failed; keeping the stored session", answer.error);
+          return;
+        }
+        const { data, error } = answer.result;
+        const live = data.session ?? null;
+        if (live?.user?.id) {
+          await mirrorStoredSession(live);
+          if (!cancelled) setSession(live);
+          return;
+        }
+        if (isRetryableAuthFailure(error)) {
+          console.warn("[session] auth unreachable; keeping the stored session", error);
+          return;
+        }
+        if (error) {
+          await declareSessionDead(error);
+          return;
+        }
+        /* No session and no error: supabase-js's own storage came up empty.
+           Try the device's copy against the server before trusting or
+           dropping it — a valid refresh token there means a full revival. */
+        if (stored?.access_token && stored?.refresh_token) {
+          try {
+            const revived = await withAuthTimeout("setSession", () =>
+              supabase.auth.setSession({
+                access_token: stored.access_token,
+                refresh_token: stored.refresh_token,
+              })
+            );
+            if (cancelled) return;
+            if (revived.data.session?.user?.id) {
+              await mirrorStoredSession(revived.data.session);
+              if (!cancelled) setSession(revived.data.session);
+              return;
+            }
+            if (revived.error && !isRetryableAuthFailure(revived.error)) {
+              await declareSessionDead(revived.error);
+              return;
+            }
+            console.warn("[session] stored session revival inconclusive; keeping it for now", revived.error);
+          } catch (revivalError) {
+            if (!isRetryableAuthFailure(revivalError)) {
+              await declareSessionDead(revivalError);
+              return;
+            }
+            console.warn("[session] stored session revival unreachable; keeping it for now", revivalError);
+          }
+          return;
+        }
+        /* Nothing on the device and nothing from the server: the only way to
+           the login screen. */
+        if (!cancelled) setSession(null);
+      };
+
+      const pending: Promise<AuthAnswer> = withAuthTimeout("getSession", () => supabase.auth.getSession())
+        .then((result) => ({ kind: "result" as const, result }))
+        .catch((error) => ({ kind: "failure" as const, error }));
+
+      try {
+        const raced = await Promise.race([
+          pending,
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), SESSION_RESTORE_BUDGET_MS)),
+        ]);
+        if (raced) {
+          await settle(raced);
+        } else {
+          /* Deliberately not an error: offline, or a refresh that is still in
+             flight. The stored session above is already on screen — and the
+             real answer, whenever it lands, is still applied. */
+          console.warn("[session] session refresh exceeded its budget — keeping the stored session");
+          void pending.then((late) => settle(late)).catch(() => undefined);
         }
       } catch (error) {
         // Storage/network failures are not evidence of three weeks of inactivity.
@@ -213,6 +314,20 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
           return;
         }
         await AsyncStorage.setItem(key, String(Date.now()));
+        /* THEN MAKE THE SESSION CURRENT. A phone app spends hours backgrounded
+           with the refresh timer suspended; the token in React state can be
+           long expired by the time the app resumes, and every screen that
+           attaches `session.access_token` by hand would 401 — reads coming
+           back empty (0 friends, no conversations, no badge) while the shell
+           still looks signed in. `getSession()` refreshes only when the token
+           is actually near expiry, so on a warm resume this is a local read. */
+        if (!isOnline()) return;
+        const { data } = await withAuthTimeout("getSession", () => supabase.auth.getSession());
+        const fresh = data.session ?? null;
+        if (fresh?.user?.id && !disposed) {
+          setSession(fresh);
+          void mirrorStoredSession(fresh);
+        }
       } catch (error) {
         // Never sign out because local storage or a network request failed.
         console.warn("[session] activity tracking unavailable", error);
@@ -343,7 +458,16 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     try {
       const { data, error } = await withAuthTimeout("getSession", () => supabase.auth.getSession());
       if (error) throw error;
-      setSession(data.session ?? null);
+      /* Adopt a live session; never null the state on an empty answer — an
+         empty `getSession` while a stored session exists is either a
+         transport gap (the SIGNED_OUT verdict path handles the real death)
+         or a hot-store miss the next cold start revives. Nulling here would
+         strand a signed-in shell mid-use. */
+      const fresh = data.session ?? null;
+      if (fresh?.user?.id) {
+        setSession(fresh);
+        void mirrorStoredSession(fresh);
+      }
     } catch (error) {
       console.warn("[session] could not refresh the local session:", error);
     }

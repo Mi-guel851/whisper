@@ -25,6 +25,7 @@ import { STICKER_PACKS, stickerSource, type StickerDef } from "@/lib/chatMedia";
 import {
   ASPECT_PRESETS,
   QUALITY_PROFILES,
+  clampCropRect,
   clampFreeCropPan,
   computeCropRect,
   computeFreeCropRect,
@@ -48,6 +49,13 @@ export type PendingPhotoPreview = {
 export type EditedPhoto = PendingPhotoPreview & { quality: PhotoQuality };
 
 type EditorMode = "idle" | "crop" | "stickers" | "text" | "draw" | "filters";
+
+/** The editor's working pixel budget: the longest side a photo may have when
+ *  any manipulation runs on it. Above this, a camera pick decodes into more
+ *  native heap than a mid-range phone has, and the crop aborts the process
+ *  instead of rejecting. Intake downscales anything larger (see the reset
+ *  effect); the upload tiers top out at 2048px, so this costs no quality. */
+export const EDITOR_MAX_SIDE = 4096;
 
 type TextOverlay = { id: string; value: string; color: string };
 type StickerOverlay = { id: string; url: string };
@@ -206,6 +214,10 @@ export function PhotoSendPreview({
 
   const canvasRef = useRef<View | null>(null);
   const sendLockRef = useRef(false);
+  /* The unedited baseline for `hasEdits`: the picked uri, or the downscaled
+     working copy when intake capped a huge photo — never the raw pick alone,
+     or capping would read as "you edited this". */
+  const baselineUriRef = useRef<string | null>(null);
   const photoKey = photo?.uri ?? null;
 
   /* Free-crop travel: pinch about the canvas centre + pan, both on the UI
@@ -219,9 +231,21 @@ export function PhotoSendPreview({
   const cropStartTy = useSharedValue(0);
 
   /* A new photo (fresh pick, or the restored copy after a failed send)
-     resets the whole edit stack. */
+     resets the whole edit stack — and gets its pixels budgeted.
+
+     THE FORCE-CLOSE THIS PREVENTS: a modern camera pick can be 50MP+. The
+     manipulator decodes it at ARGB_8888 — 200MB+ of native heap for the
+     bitmap alone, doubled by a crop's copy — and on a mid-range phone that
+     is a native OOM abort: "Unfortunately Whisper has stopped" the moment
+     the crop is applied, with nothing for JS to catch. So anything beyond
+     EDITOR_MAX_SIDE on its long edge is downscaled ONCE at intake, before
+     any edit runs; every later manipulation then works on a bitmap that
+     fits the device. The upload tiers (1280/2048px) are far below this
+     budget, so the cap never costs a sent photo any quality. */
   useEffect(() => {
     if (!photo) return;
+    let cancelled = false;
+    baselineUriRef.current = photo.uri;
     setBaseUri(photo.uri);
     setDims(photo.width && photo.height ? { w: photo.width, h: photo.height } : null);
     setFilterId("none");
@@ -234,13 +258,52 @@ export function PhotoSendPreview({
     setDraftText("");
     setSelectedOverlay(null);
     sendLockRef.current = false;
-    if (!photo.width || !photo.height) {
+
+    const adopt = (uri: string, w: number, h: number) => {
+      if (cancelled) return;
+      baselineUriRef.current = uri;
+      setBaseUri(uri);
+      setDims({ w, h });
+    };
+    const cap = async (uri: string, w: number, h: number) => {
+      if (!(w > 0 && h > 0)) return;
+      if (Math.max(w, h) <= EDITOR_MAX_SIDE) {
+        adopt(uri, w, h);
+        return;
+      }
+      try {
+        const scale = EDITOR_MAX_SIDE / Math.max(w, h);
+        const result = await manipulateAsync(
+          uri,
+          [
+            {
+              resize: {
+                width: Math.max(1, Math.round(w * scale)),
+                height: Math.max(1, Math.round(h * scale)),
+              },
+            },
+          ],
+          { compress: 0.95, format: SaveFormat.JPEG }
+        );
+        adopt(result.uri, result.width, result.height);
+      } catch {
+        /* Keep the original: the crop clamp still guards the native call,
+           and a failed pre-pass must not block the editor. */
+        adopt(uri, w, h);
+      }
+    };
+    if (photo.width && photo.height) {
+      void cap(photo.uri, photo.width, photo.height);
+    } else {
       RNImage.getSize(
         photo.uri,
-        (w, h) => setDims({ w, h }),
+        (w, h) => void cap(photo.uri, w, h),
         () => undefined
       );
     }
+    return () => {
+      cancelled = true;
+    };
   }, [photoKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* The keyboard lifts the bottom bar on BOTH platforms. It used to lift on
@@ -259,7 +322,7 @@ export function PhotoSendPreview({
   const stickerChoices = useMemo(() => STICKER_PACKS.flatMap((pack) => pack.stickers), []);
   const overlayCount = texts.length + stickers.length;
   const hasEdits =
-    filterId !== "none" || texts.length > 0 || stickers.length > 0 || strokes.length > 0 || baseUri !== photo?.uri;
+    filterId !== "none" || texts.length > 0 || stickers.length > 0 || strokes.length > 0 || baseUri !== baselineUriRef.current;
 
   const resetCropTransform = useCallback(() => {
     cropScale.value = 1;
@@ -284,13 +347,25 @@ export function PhotoSendPreview({
 
   /** Real file-level edits (crop / rotate / flip) via the manipulator.
       Overlay coordinates are canvas-relative, so a geometry change clears
-      them — the crop panel says so before the tap, never after. */
+      them — the crop panel says so before the tap, never after.
+      Every crop rect is clamped to the bitmap one last time before the
+      native call: a rounding disagreement between origin and span is a
+      native abort, not a rejection, on some manipulator builds. */
   const applyManipulation = useCallback(
     async (actions: Parameters<typeof manipulateAsync>[1]) => {
       if (!baseUri || busy) return;
+      const safeActions = (actions ?? []).flatMap((action) => {
+        if (!("crop" in action) || !dims) return [action];
+        const clamped = clampCropRect(action.crop, dims.w, dims.h);
+        return clamped ? [{ ...action, crop: clamped }] : [];
+      });
+      if (safeActions.length === 0) {
+        onNotify?.("That edit couldn't be applied to this photo.");
+        return;
+      }
       setBusy(true);
       try {
-        const result = await manipulateAsync(baseUri, actions, { compress: 0.92, format: SaveFormat.JPEG });
+        const result = await manipulateAsync(baseUri, safeActions, { compress: 0.92, format: SaveFormat.JPEG });
         setBaseUri(result.uri);
         setDims({ w: result.width, h: result.height });
         clearOverlays();
@@ -300,7 +375,7 @@ export function PhotoSendPreview({
         setBusy(false);
       }
     },
-    [baseUri, busy, clearOverlays, onNotify]
+    [baseUri, busy, clearOverlays, dims, onNotify]
   );
 
   const applyAspect = useCallback(

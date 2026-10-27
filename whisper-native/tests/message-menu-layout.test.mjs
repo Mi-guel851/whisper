@@ -105,7 +105,11 @@ test("opening release is guarded and the native overlay is mounted only while vi
   assert.match(menu, /if \(Date\.now\(\) < ignoreBackdropUntilRef\.current\) return/);
   assert.match(menu, /cancelAnimation\(progress\);\s*progress\.value = 0;/);
   assert.match(menu, /if \(!visible\) return null/);
-  assert.match(menu, /<Modal transparent visible=\{visible\}/);
+  /* task 28: the overlay is in-tree so the backdrop can really frost the
+     chat (a native Modal window has nothing behind it to blur); Android's
+     hardware back is handled where onRequestClose used to live. */
+  assert.doesNotMatch(menu, /<Modal/);
+  assert.match(menu, /BackHandler\.addEventListener\("hardwareBackPress"/);
   assert.doesNotMatch(menu, /CLOSE_WATCHDOG_MS|setTimeout\(\(\) => setMounted\(false\)|mounted/);
   assert.match(menu, /pointerEvents=\{visible \? "auto" : "none"\}/);
   assert.match(menu, /const fallbackCardMaxHeight = Math\.max\(/);

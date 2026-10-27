@@ -85,6 +85,17 @@ export function popupScrim(isDark: boolean): string {
   return isDark ? "rgba(2,2,10,0.56)" : "rgba(22,23,44,0.28)";
 }
 
+/**
+ * The dim for IN-TREE context backdrops that sit over a real full-window
+ * blur (the chat long-press menu). `popupScrim` is stronger on Android
+ * because a Modal-window popup gets no real blur there; an in-tree overlay
+ * does, on both platforms — so one gentle wash serves both, and the frost
+ * underneath is what mutes the conversation, iOS-style.
+ */
+export function contextScrim(isDark: boolean): string {
+  return isDark ? "rgba(2,2,10,0.48)" : "rgba(22,23,44,0.22)";
+}
+
 type BlurStyle = {
   borderRadius?: number;
   overflow?: "hidden";

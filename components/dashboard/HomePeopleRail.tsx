@@ -5,6 +5,7 @@ import { ArrowRight, UserPlus, Users } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import FeedAvatar from "@/components/feed/FeedAvatar";
+import { useAnonNames } from "@/lib/anonNames";
 import { useToast } from "@/components/ToastProvider";
 import { presenceManager } from "@/lib/realtime/presence";
 import { supabase } from "@/lib/supabase/client";
@@ -26,11 +27,13 @@ type Candidate = {
   profile_id: string;
 };
 
+/* An in-app rail knows an id and a handle — nothing else. Anonymous names and
+   generated avatars come from `profiles.anon_name` at render time: a signed-in
+   web visitor never sees a fellow user's real name or photo inside the app;
+   those belong to logged-out visitors of /u/<username> only. */
 type RailPerson = {
   id: string;
   username: string | null;
-  name: string;
-  avatarUrl: string | null;
 };
 
 function validCandidates(value: unknown): Candidate[] {
@@ -80,18 +83,13 @@ export default function HomePeopleRail({ userId }: { userId: string }) {
       } else {
         const { data: profiles } = await supabase
           .from("profiles")
-          .select("id,username,display_name,avatar_url")
+          .select("id,username")
           .in("id", ids);
         setFriends(
           (profiles ?? [])
             .map((profile) => ({
               id: profile.id as string,
               username: (profile.username as string | null) ?? null,
-              name:
-                (profile.display_name as string | null) ||
-                (profile.username as string | null) ||
-                "Anonymous",
-              avatarUrl: (profile.avatar_url as string | null) ?? null,
             }))
             .filter((row): row is RailPerson => Boolean(row.id))
         );
@@ -157,30 +155,16 @@ export default function HomePeopleRail({ userId }: { userId: string }) {
 
       const { data: profileRows, error: profileError } = await supabase
         .from("profiles")
-        .select("id, username, display_name, avatar_url")
+        .select("id, username")
         .in("id", wanted);
       if (profileError) throw profileError;
 
       const byId = new Map((profileRows ?? []).map((row) => [row.id, row]));
       setPeople(
         wanted.flatMap((id) => {
-          const row = byId.get(id) as
-            | {
-                id: string;
-                username: string | null;
-                display_name: string | null;
-                avatar_url: string | null;
-              }
-            | undefined;
+          const row = byId.get(id) as { id: string; username: string | null } | undefined;
           if (!row) return [];
-          return [
-            {
-              id,
-              username: row.username,
-              name: row.display_name || row.username || "Anonymous",
-              avatarUrl: row.avatar_url,
-            },
-          ];
+          return [{ id, username: row.username }];
         })
       );
     } catch (error) {
@@ -208,6 +192,13 @@ export default function HomePeopleRail({ userId }: { userId: string }) {
     () => [...friends].sort((a, b) => Number(onlineIds.has(b.id)) - Number(onlineIds.has(a.id))),
     [friends, onlineIds]
   );
+
+  /* One batched anon-name request for every circle the rail will paint. */
+  const railIds = useMemo(
+    () => [...orderedFriends.map((friend) => friend.id), ...people.map((person) => person.id)],
+    [orderedFriends, people]
+  );
+  const anonName = useAnonNames(railIds);
 
 
   return (
@@ -252,13 +243,13 @@ export default function HomePeopleRail({ userId }: { userId: string }) {
                   key={friend.id}
                   href={friend.username ? `/u/${encodeURIComponent(friend.username)}` : "/friends"}
                   className="home-people-circle"
-                  aria-label={`${friend.name}${online ? ", active now" : ""}`}
+                  aria-label={`${anonName(friend.id)}${online ? ", active now" : ""}`}
                 >
                   <span className={`home-people-avatar${online ? "" : " is-offline"}`}>
-                    <FeedAvatar authorId={friend.id} imageUrl={friend.avatarUrl} size={56} />
+                    <FeedAvatar authorId={friend.id} size={56} />
                     {online ? <i className="home-people-dot" aria-hidden /> : null}
                   </span>
-                  <span className="home-people-name">{friend.name}</span>
+                  <span className="home-people-name">{anonName(friend.id)}</span>
                 </Link>
               );
             })
@@ -278,13 +269,13 @@ export default function HomePeopleRail({ userId }: { userId: string }) {
                   key={person.id}
                   href={person.username ? `/u/${encodeURIComponent(person.username)}` : "/friends"}
                   className="home-people-circle"
-                  aria-label={`${person.name}${online ? ", active now" : ""}`}
+                  aria-label={`${anonName(person.id)}${online ? ", active now" : ""}`}
                 >
                   <span className={`home-people-avatar${online ? "" : " is-offline"}`}>
-                    <FeedAvatar authorId={person.id} imageUrl={person.avatarUrl} size={56} />
+                    <FeedAvatar authorId={person.id} size={56} />
                     {online ? <i className="home-people-dot" aria-hidden /> : null}
                   </span>
-                  <span className="home-people-name">{person.name}</span>
+                  <span className="home-people-name">{anonName(person.id)}</span>
                 </Link>
               );
             })}

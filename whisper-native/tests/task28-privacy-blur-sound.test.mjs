@@ -1,0 +1,103 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { clampCropRect } from "../lib/photoEdit.ts";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const read = (relative) => readFile(path.join(here, "..", relative), "utf8");
+const readRoot = (relative) => readFile(path.join(here, "..", "..", relative), "utf8");
+
+/* ------------------------------------------------------------------ *
+ * TASK-28 BATCH PINS                                                  *
+ * ------------------------------------------------------------------ */
+
+test("the chat long-press overlay frosts the real chat (in-tree, not a Modal window)", async () => {
+  const menu = await read("components/chat/MessageActionMenu.tsx");
+  /* A native Modal is its own window: the Android blur engine can only
+     sample what is inside it, so behind a transparent Modal there was
+     nothing to frost — only a flat dim. The overlay is in-tree now. */
+  assert.doesNotMatch(menu, /<Modal/);
+  assert.match(menu, /BackHandler\.addEventListener\("hardwareBackPress"/);
+  assert.match(menu, /const CONTEXT_BLUR_INTENSITY = 60;/);
+  assert.match(menu, /<BlurView\s*intensity=\{CONTEXT_BLUR_INTENSITY\}/);
+  assert.match(menu, /style=\{StyleSheet\.absoluteFill\}\s*\/>/);
+  assert.match(menu, /overlayZ: \{ zIndex: 900 \}/);
+  /* the shared wash for in-tree frosted backdrops, both platforms */
+  const blur = await read("lib/blur.ts");
+  assert.match(blur, /export function contextScrim\(isDark: boolean\): string/);
+  assert.match(blur, /return isDark \? "rgba\(2,2,10,0\.48\)" : "rgba\(22,23,44,0\.22\)";/);
+});
+
+test("crop rects are clamped to the bitmap before the native call (behaviour)", () => {
+  /* Rounding disagreements between origin and span used to land one pixel
+     outside the bitmap — a native abort, not a rejection. */
+  assert.deepEqual(clampCropRect({ originX: 90, originY: 0, width: 11, height: 100 }, 100, 100), {
+    originX: 90,
+    originY: 0,
+    width: 10,
+    height: 100,
+  });
+  assert.deepEqual(clampCropRect({ originX: -3, originY: -3, width: 50, height: 50 }, 40, 40), {
+    originX: 0,
+    originY: 0,
+    width: 40,
+    height: 40,
+  });
+  assert.equal(clampCropRect({ originX: NaN, originY: 0, width: 10, height: 10 }, 100, 100), null);
+  assert.equal(clampCropRect({ originX: 0, originY: 0, width: 0, height: 0 }, 0, 0), null);
+});
+
+test("huge picks are budgeted at intake — the crop can never OOM-abort the process", async () => {
+  const editor = await read("components/chat/PhotoSendPreview.tsx");
+  assert.match(editor, /export const EDITOR_MAX_SIDE = 4096;/);
+  assert.match(editor, /Math\.max\(w, h\) <= EDITOR_MAX_SIDE/);
+  assert.match(editor, /baselineUriRef/);
+  /* every crop that reaches manipulateAsync passed the clamp */
+  assert.match(editor, /const clamped = clampCropRect\(action\.crop, dims\.w, dims\.h\);/);
+  /* hasEdits compares against the (possibly capped) baseline, not the raw pick */
+  assert.match(editor, /baseUri !== baselineUriRef\.current/);
+});
+
+test("in-app people surfaces never carry a fellow user's real name or photo", async () => {
+  const nativeRail = await read("components/home/HomePeopleRail.tsx");
+  assert.doesNotMatch(nativeRail, /display_name|avatar_url|imageUrl/);
+  assert.match(nativeRail, /const friendNames = useAnonNames\(/);
+  assert.match(nativeRail, /const circleNames = useAnonNames\(/);
+  assert.match(nativeRail, /\.select\("id,username"\)/);
+
+  const webRail = await readRoot("components/dashboard/HomePeopleRail.tsx");
+  assert.doesNotMatch(webRail, /display_name|avatarUrl/);
+  assert.match(webRail, /const anonName = useAnonNames\(railIds\);/);
+  assert.match(webRail, /<FeedAvatar authorId=\{friend\.id\} size=\{56\} \/>/);
+  assert.match(webRail, /\{anonName\(person\.id\)\}/);
+
+  /* The timeline module was already anon; keep it that way. */
+  const module = await read("components/feed/WhoToFollowModule.tsx");
+  assert.match(module, /useAnonNames/);
+  assert.doesNotMatch(module, /imageUrl=/);
+});
+
+test("notifications ring on the channel the reader chose, per device", async () => {
+  const route = await readRoot("app/api/send-push/route.ts");
+  /* Same resolver the notify-* edge functions use — imported, not copied. */
+  assert.match(route, /from "\.\.\/\.\.\/\.\.\/supabase\/functions\/_shared\/pushPayload"/);
+  assert.match(route, /soundChannelFor\(\s*notificationType,/);
+  assert.match(route, /\.select\("fcm_token, platform, notification_sounds, custom_sound_version"\)/);
+  /* the per-device channel is what both the data bundle and the android
+     config name — the hardcoded v1 map is only the last fallback */
+  assert.match(route, /channelId,\s*vibrate: "true",/);
+  assert.match(route, /channel_id: channelId,/);
+});
+
+test("the light hero owns a clean surface; the night art is dark-theme only", async () => {
+  const hero = await read("components/home/AnonymousLinkHero.tsx");
+  assert.match(hero, /const HERO_LIGHT_SURFACE = \["#ffffff", "#f6f2ff"\] as const;/);
+  assert.match(hero, /const HERO_LIGHT_ORB = "rgba\(124, 58, 237, 0\.10\)";/);
+  /* artwork branch is gated, and the dusty wash is gone for good */
+  assert.match(hero, /\{GLASS\.tint === "dark" \? \(/);
+  assert.match(hero, /backgroundColor: "rgba\(8, 4, 22, 0\.42\)" \}/);
+  assert.doesNotMatch(hero, /rgba\(250, 248, 255, 0\.66\)/);
+});

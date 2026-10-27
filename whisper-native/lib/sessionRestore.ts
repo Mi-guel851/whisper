@@ -53,8 +53,34 @@ async function readKey(key: string | null): Promise<string | null> {
  */
 export async function readStoredSession(): Promise<Session | null> {
   const primary = parseStoredSession(await readKey(AUTH_KEY));
-  if (primary) return primary;
-  return parseStoredSession(await readKey(SESSION_MIRROR_KEY));
+  const mirror = parseStoredSession(await readKey(SESSION_MIRROR_KEY));
+  /* Newer-of, not first-found. The legacy AsyncStorage entry can predate the
+     MMKV migration while the mirror was refreshed after it (and the reverse
+     happens when a write is interrupted); restoring the STALER of the two
+     hands supabase-js a refresh token the server has already rotated, which
+     is how a signed-in device argued itself into "sign in to continue". */
+  if (primary && mirror) {
+    return (mirror.expires_at ?? 0) > (primary.expires_at ?? 0) ? mirror : primary;
+  }
+  return primary ?? mirror;
+}
+
+/**
+ * Forget every local copy of the session — supabase's entry AND the mirror.
+ *
+ * Called only when the session is proven dead (the server rejected its refresh
+ * token) or really signed out; never on a network failure. Without this, a
+ * dead session left in AsyncStorage resurrects on the next cold start and the
+ * app re-enters the ghost state it was just walked out of: cached face and
+ * name on screen, every live query 401, "sign in" on every action.
+ */
+export async function forgetStoredSession(): Promise<void> {
+  await clearMirroredSession();
+  try {
+    if (AUTH_KEY) await AsyncStorage.removeItem(AUTH_KEY);
+  } catch (error) {
+    console.warn("[session] could not forget the stored auth entry:", error);
+  }
 }
 
 /** Keeps the mirror in step with a session that is known good. */

@@ -296,7 +296,11 @@ test("the home rail leads with Add friends and lights active people from presenc
   assert.match(people, /import \{ presenceManager \} from "@\/lib\/presence";/);
   assert.match(people, /presenceManager\.subscribe\(\(users\) => \{/);
   assert.match(people, /\.from\("friends"\)\s*\.select\("friend_id"\)/);
-  assert.match(people, /\.from\("profiles"\)\s*\.select\("id,username,display_name,avatar_url"\)/);
+  /* task 28: an in-app rail never fetches a fellow user's real identity —
+     anon names resolve at render time from profiles.anon_name. */
+  assert.match(people, /\.from\("profiles"\)\s*\.select\("id,username"\)/);
+  assert.match(people, /const friendNames = useAnonNames\(/);
+  assert.doesNotMatch(people, /display_name|avatar_url/);
   assert.match(people, /accessibilityLabel="Add friends"/);
   assert.match(people, />\s*Add friends\s*</);
   assert.match(people, /onlineIds\.has\(friend\.id\)/);

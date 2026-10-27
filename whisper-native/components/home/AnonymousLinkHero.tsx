@@ -48,6 +48,11 @@ import { StreakChip } from "./StreakChip";
 
 const MONO = Platform.select({ ios: "Menlo", android: "monospace", default: "monospace" });
 
+/** The light hero's own surface: clean paper with a breath of brand tint,
+ *  never a wash over the night artwork (that wash was the dusty grey film). */
+const HERO_LIGHT_SURFACE = ["#ffffff", "#f6f2ff"] as const;
+const HERO_LIGHT_ORB = "rgba(124, 58, 237, 0.10)";
+
 /**
  * The sparkling star beside the name: one brand-violet sparkles glyph turning
  * a full revolution every seven seconds. Reduce-motion users get the same
@@ -157,23 +162,42 @@ export function AnonymousLinkHero({
           inside the panel with a theme-matched scrim, so the mountains show
           through the glass on both themes - exactly like the web hero. */}
       <FrostPanel variant="prominent" chrome style={styles.glass}>
-        <Image
-          source={require("../../assets/hero-backdrop.jpg")}
-          style={StyleSheet.absoluteFill}
-          resizeMode="cover"
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-        />
-        <View
-          pointerEvents="none"
-          style={[
-            StyleSheet.absoluteFill,
-            {
-              backgroundColor:
-                GLASS.tint === "dark" ? "rgba(8, 4, 22, 0.42)" : "rgba(250, 248, 255, 0.66)",
-            },
-          ]}
-        />
+        {/* THEME-SPLIT BACKDROP (task 28: "the light hero looks dusty").
+            The twilight artwork is a DARK-theme surface: washing it with a
+            66%-white scrim never made it light, it made it a grey-lavender
+            mid-tone with star specks showing through — the dusty film. So
+            light theme gets its own clean paper: a white-to-brand-tint ramp
+            with two soft orb washes (the same reading HomeHero carries),
+            and the artwork + its night scrim stay exactly where they were
+            loved, in dark theme only. */}
+        {GLASS.tint === "dark" ? (
+          <>
+            <Image
+              source={require("../../assets/hero-backdrop.jpg")}
+              style={StyleSheet.absoluteFill}
+              resizeMode="cover"
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+            />
+            <View
+              pointerEvents="none"
+              style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(8, 4, 22, 0.42)" }]}
+            />
+          </>
+        ) : (
+          <>
+            <LinearGradient
+              colors={HERO_LIGHT_SURFACE}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              pointerEvents="none"
+              style={StyleSheet.absoluteFill}
+            />
+            <View style={[styles.orb, styles.orbTop]} pointerEvents="none">
+              <LinearGradient colors={[HERO_LIGHT_ORB, "transparent"]} style={StyleSheet.absoluteFill} />
+            </View>
+          </>
+        )}
         <View style={styles.inner}>
           <View style={styles.topRow}>
             <Text style={styles.greeting}>{greeting}</Text>
@@ -268,6 +292,8 @@ const makeStyles = () =>
       alignSelf: "stretch",
     },
     glass: { borderRadius: 20, borderWidth: 0, overflow: "hidden" },
+    orb: { position: "absolute", width: 240, height: 240, borderRadius: 120, overflow: "hidden" },
+    orbTop: { top: -110, right: -80 },
     inner: { padding: 16 },
     topRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
     topRowRight: { flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1 },

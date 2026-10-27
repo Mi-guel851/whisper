@@ -986,7 +986,17 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
 
   useFocusEffect(useCallback(() => {
     refreshQuestionDay();
-    void openReload();
+    /* OPEN ≠ REFRESH (user directive, task 28): the feed reloads — with its
+       skeleton and its re-deal — ONLY when it has nothing to show yet (first
+       open, or after a sign-out cleared it) and when the reader explicitly
+       pulls down and releases, exactly like the web feed. Coming back from a
+       thread, or returning to the tab, must never reshuffle the timeline or
+       yank the scroll position: that read as "the feed refreshes itself when
+       I scroll up". New posts still arrive live through the realtime channel,
+       and a lost connection still reconciles silently via useReconnect. */
+    if (postsRef.current.length === 0) {
+      void openReload();
+    }
     if (userId) {
       void fetchWallet(userId).then((wallet) => setBalance(wallet?.balance ?? 0));
       void refreshBadges(userId);

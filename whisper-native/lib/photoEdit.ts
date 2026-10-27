@@ -132,3 +132,28 @@ export function clampFreeCropPan(translation: number, span: number, window: numb
   const limit = Math.max(0, (window + span) / 2 - FREE_CROP_MIN_VISIBLE);
   return Math.min(Math.max(translation, -limit), limit);
 }
+
+/**
+ * THE NATIVE-CALL GUARD — why a crop rect is clamped one more time here.
+ *
+ * `computeFreeCropRect` clamps in float space and rounds at the end, which
+ * can still land `originX + width` one pixel past the bitmap edge (the round
+ * of the origin and the round of the span disagree). `Bitmap.createBitmap`
+ * answers an out-of-bounds rect with an exception on the native side, and
+ * depending on the manipulator build that is a rejected promise at best and
+ * a process abort at worst — "Unfortunately Whisper has stopped" the moment
+ * Apply is tapped. This is the last checkpoint before the native call: any
+ * rect that reaches `manipulateAsync` is integral, at least 1×1, and fully
+ * inside the image. Pure, so it is unit-tested without a bitmap.
+ */
+export function clampCropRect(rect: CropRect, imageW: number, imageH: number): CropRect | null {
+  if (!(imageW >= 1 && imageH >= 1)) return null;
+  const originX = Math.max(0, Math.min(Math.round(rect.originX), Math.floor(imageW) - 1));
+  const originY = Math.max(0, Math.min(Math.round(rect.originY), Math.floor(imageH) - 1));
+  const width = Math.max(1, Math.min(Math.round(rect.width), Math.floor(imageW) - originX));
+  const height = Math.max(1, Math.min(Math.round(rect.height), Math.floor(imageH) - originY));
+  if (!(Number.isFinite(originX) && Number.isFinite(originY) && Number.isFinite(width) && Number.isFinite(height))) {
+    return null;
+  }
+  return { originX, originY, width, height };
+}

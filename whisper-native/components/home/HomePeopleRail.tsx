@@ -18,6 +18,7 @@ import { useSignInGate } from "@/components/SignInPrompt";
 import { ROUTES } from "@/constants/routes";
 import { supabase } from "@/lib/supabase";
 import { findMatchCandidates, type FriendProfile } from "@/lib/friends";
+import { useAnonNames } from "@/lib/identity";
 import { presenceManager } from "@/lib/presence";
 import { safeErrorMessage } from "@/lib/errors";
 import { vibrate } from "@/lib/haptics";
@@ -27,11 +28,14 @@ import { useToast } from "@/lib/toast";
 
 const RAIL_SIZE = 10;
 
+/* AN IN-APP RAIL KNOWS TWO THINGS ABOUT A PERSON: their id and their handle.
+   The anonymous name and the generated avatar are resolved at render time
+   from `profiles.anon_name` (lib/identity) — a signed-in viewer never sees a
+   fellow user's real name or photo anywhere inside the app; those belong to
+   the public /u/<username> page and its logged-out visitors only. */
 type RailProfile = {
   id: string;
   username: string | null;
-  display_name: string | null;
-  avatar_url: string | null;
 };
 
 /**
@@ -93,7 +97,7 @@ export function HomePeopleRail() {
         if (ids.length > 0) {
           const { data: profiles } = await supabase
             .from("profiles")
-            .select("id,username,display_name,avatar_url")
+            .select("id,username")
             .in("id", ids);
           rows = (profiles ?? []) as FriendProfile[];
         }
@@ -113,6 +117,8 @@ export function HomePeopleRail() {
       ),
     [friends, onlineIds]
   );
+  const friendNames = useAnonNames(orderedFriends.map((friend) => friend.id));
+  const circleNames = useAnonNames(profiles.map((profile) => profile.id));
 
   const load = useCallback(async () => {
     if (!userId) {
@@ -140,7 +146,7 @@ export function HomePeopleRail() {
       if (ids.length) {
         const { data } = await supabase
           .from("profiles")
-          .select("id, username, display_name, avatar_url")
+          .select("id, username")
           .in("id", ids);
         const rows = data ?? [];
         const byId = new Map(rows.map((row) => [row.id, row]));
@@ -155,14 +161,14 @@ export function HomePeopleRail() {
            order instead of blanking the row. */
         let { data: topUp, error: topUpError } = await supabase
           .from("profiles")
-          .select("id, username, display_name, avatar_url")
+          .select("id, username")
           .neq("id", userId)
           .order("last_active_at", { ascending: false })
           .limit(RAIL_SIZE);
         if (topUpError) {
           ({ data: topUp, error: topUpError } = await supabase
             .from("profiles")
-            .select("id, username, display_name, avatar_url")
+            .select("id, username")
             .neq("id", userId)
             .order("created_at", { ascending: false })
             .limit(RAIL_SIZE));
@@ -173,7 +179,7 @@ export function HomePeopleRail() {
              a hand-built deployment. Unordered still returns real people. */
           ({ data: topUp } = await supabase
             .from("profiles")
-            .select("id, username, display_name, avatar_url")
+            .select("id, username")
             .neq("id", userId)
             .limit(RAIL_SIZE));
         }
@@ -277,9 +283,9 @@ export function HomePeopleRail() {
             </Text>
           </Pressable>
 
-          {orderedFriends.map((friend) => {
+          {orderedFriends.map((friend, index) => {
             const online = onlineIds.has(friend.id);
-            const name = friend.display_name || friend.username || "Anonymous";
+            const name = friendNames[index];
             return (
               <Pressable
                 key={friend.id}
@@ -300,7 +306,7 @@ export function HomePeopleRail() {
                     style={styles.storyRing}
                   >
                     <View style={styles.storyInner}>
-                      <Avatar authorId={friend.id} imageUrl={friend.avatar_url} size={48} />
+                      <Avatar authorId={friend.id} size={48} />
                     </View>
                   </LinearGradient>
                   {online ? <View pointerEvents="none" style={styles.onlineDot} /> : null}
@@ -312,12 +318,12 @@ export function HomePeopleRail() {
             );
           })}
 
-          {profiles.map((profile) => {
+          {profiles.map((profile, circleIndex) => {
             /* Registered Whisper people, reference-style: a gradient circle
                with the presence dot when they are active now. Adding them as
                friends lives on their profile — the rail stays a people row. */
             const online = onlineIds.has(profile.id);
-            const name = profile.display_name || profile.username || "Anonymous";
+            const name = circleNames[circleIndex];
             return (
               <Pressable
                 key={profile.id}
@@ -338,7 +344,7 @@ export function HomePeopleRail() {
                     style={styles.storyRing}
                   >
                     <View style={styles.storyInner}>
-                      <Avatar authorId={profile.id} imageUrl={profile.avatar_url} size={48} />
+                      <Avatar authorId={profile.id} size={48} />
                     </View>
                   </LinearGradient>
                   {online ? <View pointerEvents="none" style={styles.onlineDot} /> : null}
