@@ -19,15 +19,16 @@ test("a conversation opens latest-first at offset zero without a post-open scrol
   assert.match(conversation, /entries\.sort\(\(a, b\) => a\.at - b\.at\);/);
   assert.match(conversation, /if \(unreadAnchor && row\.kind === "message" && row\.id === unreadAnchor\.id\) \{\s*output\.push\(\{ kind: "unread", id: "unread-divider", count: unreadAnchor\.count \}\);\s*\}\s*output\.push\(row\);/);
   assert.match(conversation, /const newestFirstRows = useMemo\(\(\) => \[\.\.\.rows\]\.reverse\(\), \[rows\]\);/);
-  assert.match(conversation, /<FlashList[\s\S]*?data=\{newestFirstRows\}\s+inverted/);
+  assert.match(conversation, /<FlatList[\s\S]*?data=\{newestFirstRows\}\s+inverted/);
   assert.match(conversation, /const scrollToLatest = useCallback\(\(animated: boolean\) => \{\s*listRef\.current\?\.scrollToOffset\(\{ offset: 0, animated \}\);/);
   assert.doesNotMatch(conversation, /initialTargetRef|initialScrollDoneRef|applyInitialTarget/);
   /* A scroll-to-index recovery is permitted only for a deliberate search or
      pinned-message jump, never for the initial paint at offset zero. */
   assert.match(conversation, /const scrollToMessage = useCallback/);
-  /* FlashList has no onScrollToIndexFailed prop: the jump awaits the
-     promise API and applies the same bounded recovery in its catch. */
-  assert.match(conversation, /scrollToIndex\(\{ index, animated: true, viewPosition: 0\.5 \}\)\.catch\(\(\) => \{/);
+  /* FlatList reports a missed jump through onScrollToIndexFailed; the jump
+     itself applies the same bounded recovery in a catch. */
+  assert.match(conversation, /onScrollToIndexFailed=\{\(info\) => \{/);
+  assert.match(conversation, /try \{\s*listRef\.current\?\.scrollToIndex\(\{ index, animated: true, viewPosition: 0\.5 \}\);/);
   assert.match(conversation, /if \(scrollIndexRetries\.current\+\+ >= 3\) \{/);
   assert.match(conversation, /if \(searchOpen && activeSearchId\) scrollToMessage\(activeSearchId\)/);
   /* The chronological top stays at the visual top in the inverted transcript,
@@ -69,27 +70,27 @@ test("the composer is opaque chrome sitting on the bottom edge", () => {
 /* Reactions                                                           */
 /* ------------------------------------------------------------------ */
 
-test("reaction chips are beads on their bubble's edge, WhatsApp-style", () => {
-  /* The report: the old canvas-coloured pill floated over the timestamp and
-     read as detached. Chips now half-straddle the bubble's bottom edge at the
-     outer corner and are cut from the bubble's own material — brand gradient
-     for mine, inbound fill for theirs — stroked by the bubble rim, with the
-     timestamp pushed clear underneath. */
+test("reactions are stamped flat on the wallpaper, in flow under the bubble", () => {
+  /* The owner's ruling (2026-10-27): no coloured pill anywhere. The emoji
+     and its count sit directly on the chat background, in normal flow under
+     the bubble on the sender's side — nothing absolute straddling the
+     bubble edge into the next message's gap, no gradient fill, no rim. */
   assert.match(conversation, /<View style=\{styles\.bubbleWrap\}>/);
   assert.match(conversation, /bubbleWrap: \{ position: "relative" \},/);
-  assert.match(conversation, /reactionOverlay: \{ position: "absolute", bottom: -11, flexDirection: "row", gap: 4 \},/);
-  assert.match(conversation, /reactionOverlayTheirs: \{ left: 6 \},/);
-  assert.match(conversation, /reactionOverlayMine: \{ right: 6 \},/);
-  assert.match(conversation, /style=\{\[styles\.reactionOverlay, mine \? styles\.reactionOverlayMine : styles\.reactionOverlayTheirs\]\}/);
-  /* Inert: the chips never eat a tap meant for the bubble. */
-  assert.match(conversation, /<View\s*pointerEvents="none"\s*style=\{\[styles\.reactionOverlay,/);
-  /* Fill = the bubble's material, rim = the bubble's rim. */
-  assert.match(conversation, /chip\.mine\s*\? \[GRADIENT_COLORS\[0\], GRADIENT_COLORS\[1\]\]\s*: \[CHAT\.bubbleIn, CHAT\.bubbleIn\]/);
-  assert.match(conversation, /borderColor: CHAT\.bubbleInBorder,/);
-  assert.match(conversation, /reactionChipMine: \{\s*borderColor: "rgba\(255,255,255,0\.32\)",\s*\},/);
-  /* Digits take the bubble ink; white on the gradient when mine. */
-  assert.match(conversation, /reactionCount: \{ color: CHAT\.bubbleText, fontSize: 11, fontWeight: "700" \},/);
-  assert.match(conversation, /reactionCountMine: \{ color: COLORS\.brandInk, fontSize: 11, fontWeight: "700" \},/);
+  assert.doesNotMatch(conversation, /reactionOverlay|reactionChip:|reactionOverflow/,
+    "the pill system is gone from the transcript");
+  assert.match(conversation, /style=\{\[styles\.reactionRow, mine \? styles\.reactionRowMine : styles\.reactionRowTheirs\]\}/);
+  /* Inert: the stamps never eat a tap meant for the bubble. */
+  assert.match(conversation, /<View\s*pointerEvents="none"\s*style=\{\[styles\.reactionRow,/);
+  assert.match(conversation, /reactionRow: \{\s*flexDirection: "row",\s*alignItems: "center",\s*gap: 6,\s*marginTop: 2,\s*\},/);
+  assert.match(conversation, /reactionRowTheirs: \{ alignSelf: "flex-start", marginLeft: 4 \},/);
+  assert.match(conversation, /reactionRowMine: \{ alignSelf: "flex-end", marginRight: 4 \},/);
+  /* Flat: the emoji is bare text; the count is theme-aware subtle ink — no
+     painted shadow (flat-controls policy) — and shows above one only, web
+     parity. */
+  assert.match(conversation, /\{chip\.count > 1 \? <Text style=\{styles\.reactionCount\}>\{chip\.count\}<\/Text> : null\}/);
+  assert.match(conversation, /reactionCount: \{ color: COLORS\.subtle, fontSize: 11, fontWeight: "700" \},/);
+  assert.doesNotMatch(conversation, /textShadow/);
   /* THE METADATA LIVES WITH ITS MESSAGE (task: WhatsApp-level layout): the
      time+ticks row sits INSIDE the bubble's padding; bare photos wear a
      scrim chip on the corner; bare stickers a scrim chip beneath. Nothing
@@ -100,8 +101,9 @@ test("reaction chips are beads on their bubble's edge, WhatsApp-style", () => {
   assert.match(conversation, /const metaPlacement: "overlay" \| "chip" \| "inside" =/);
   assert.match(conversation, /\{metaInside\}/);
   assert.doesNotMatch(conversation, /metaRowWithReaction/);
-  /* Every chip carries its count, including "1". */
-  assert.match(conversation, /<Text style=\{\[styles\.reactionCount, chip\.mine && styles\.reactionCountMine\]\}>\{chip\.count\}<\/Text>/);
+  /* The count shows above one only — the web row's rule
+     (`{emoji} {count > 1 ? count : ""}`), now the native one too. */
+  assert.match(conversation, /\{chip\.count > 1 \? <Text style=\{styles\.reactionCount\}>\{chip\.count\}<\/Text> : null\}/);
 });
 
 /* ------------------------------------------------------------------ */
@@ -297,9 +299,9 @@ test("consecutive bubbles from one sender group tightly instead of floating apar
 });
 
 test("voice rows hold a fixed height so the loaded player never reflows the transcript", () => {
-  /* A post-mount resize inside an inverted FlashList shoves every row below
-     it — the "squeezed, jumping" bubbles. The locked pill and the loaded
-     player now share one minHeight. */
+  /* A post-mount resize inside an inverted list shoves every row below it —
+     the "squeezed, jumping" bubbles. The locked pill and the loaded player
+     now share one minHeight. */
   assert.match(conversation, /voiceWrap: \{ marginBottom: 4, minHeight: 46, justifyContent: "center" \},/);
 });
 

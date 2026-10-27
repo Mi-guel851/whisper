@@ -281,12 +281,13 @@ test("one hold, across the whole chat section", () => {
  * ===================================================================== */
 
 test("the transcript is an inverted, bounded list whose scroll handler is quiet", () => {
-  const list = between(conversation, "<FlashList\n", "renderItem={renderTranscriptItem}");
+  const list = between(conversation, "<FlatList\n", "renderItem={renderTranscriptItem}");
   assert.match(list, /inverted/);
-  /* FlashList knobs (2026-10): per-kind recycling and position maintenance
-     replace the FlatList windowing props, which are gone for good. */
-  assert.match(list, /getItemType=\{\(item\) => item\.kind\}/);
-  assert.match(list, /maintainVisibleContentPosition=\{\{ autoscrollToBottomThreshold: 0\.2 \}\}/);
+  /* FlatList, deliberately (task 36): FlashList positioned rows absolutely
+     from measured heights, and rows that grew after measurement collided.
+     Normal flow cannot overlap. The windowing knobs stay off — memoized rows
+     and pagination bound the work. */
+  assert.match(list, /maintainVisibleContentPosition=\{\{ minIndexForVisible: 0, autoscrollToTopThreshold: 120 \}\}/);
   assert.doesNotMatch(list, /initialNumToRender=|maxToRenderPerBatch=|windowSize=|onContentSizeChange=/);
   assert.match(list, /scrollEventThrottle=\{32\}/);
 

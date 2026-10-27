@@ -31,7 +31,7 @@ import { vibrate } from "@/lib/haptics";
 import { useAnonName } from "@/lib/identity";
 import { ACCOUNT_FRESH_MS, accountSnapshotFor, hydrateAccount, useAccount } from "@/lib/account";
 import { shouldRevalidate } from "@/lib/freshness";
-import { COLORS, GLASS, GLASS_LEVELS, popupShadow, useStyles } from "@/lib/theme";
+import { COLORS, popupShadow, useStyles } from "@/lib/theme";
 import { useToast } from "@/lib/toast";
 import type { FeedPost } from "@/lib/types";
 
@@ -42,8 +42,6 @@ import { GRADIENT_COLORS } from "@/lib/theme";
 import { FeedAvatar } from "./FeedAvatar";
 import { FeedDiscovery } from "./FeedDiscovery";
 import { FeedDrawerHeadSkeleton } from "@/components/skeleton/presets";
-import { GlassSurface } from "@/components/glass";
-import type { BlurTargetRef } from "@/lib/blurTargetContext";
 
 /**
  * The feed's side drawer — a port of the web `components/feed/FeedDrawer.tsx`.
@@ -132,7 +130,6 @@ const BADGE_BASELINE_NUDGE = Platform.select({ ios: 1.5, default: 1.2 });
 
 export function FeedDrawer({
   visible,
-  blurTarget,
   onClose,
   userId,
   question,
@@ -141,14 +138,6 @@ export function FeedDrawer({
   openCycle,
 }: {
   visible: boolean;
-  /**
-   * The live app content, wrapped in a BlurTargetView by the root layout.
-   * SDK 57's Android blur only frosts what an explicit target contains, and
-   * the ambient target is the static themed canvas — frosting that is how
-   * the chat menu learned the flat-wash lesson (task 33). iOS ignores it and
-   * samples the live backdrop natively.
-   */
-  blurTarget?: BlurTargetRef;
   onClose: () => void;
   userId: string | null;
   question: string;
@@ -178,6 +167,41 @@ export function FeedDrawer({
   useEffect(() => {
     if (spotlight) void writeCache("drawer:spotlight", spotlight);
   }, [spotlight]);
+
+  /* THE QUESTION CARD LOADS THROUGH A SKELETON ON EVERY OPEN (2026-10-27).
+     It is the drawer's one real-time block: the daily question and the
+     Whisper of the day come from the feed's live stream, and the card used
+     to blink — cached content on the first frame, the republished payload
+     swapping in mid-slide. Now the card renders its skeleton from frame one
+     of the open and swaps exactly once, when either (a) a spotlight that is
+     NOT the one this open started with arrives from the host, or (b) the
+     short cap decides the card already holds the newest data there is. The
+     rest of the drawer is static local content and never skeletons. */
+  const CARD_LOAD_CAP_MS = 900;
+  const CARD_LOAD_MIN_MS = 320;
+  const [cardLoading, setCardLoading] = useState(false);
+  const spotlightAtOpen = useRef<FeedPost | null>(null);
+  const openStartedAt = useRef(0);
+  useEffect(() => {
+    if (!visible) return undefined;
+    spotlightAtOpen.current = effectiveSpotlight;
+    openStartedAt.current = Date.now();
+    setCardLoading(true);
+    const cap = setTimeout(() => setCardLoading(false), CARD_LOAD_CAP_MS);
+    return () => clearTimeout(cap);
+    /* effectiveSpotlight is the snapshot this open STARTED with — reading it
+       here on purpose; later payload changes settle through the effect below. */
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, openCycle]);
+  useEffect(() => {
+    if (!visible || !cardLoading) return;
+    if (spotlight && spotlight !== spotlightAtOpen.current) {
+      /* Fresh real-time data for this open: hold the skeleton just long
+         enough that the swap reads as a load completing, not a flicker. */
+      const wait = Math.max(0, CARD_LOAD_MIN_MS - (Date.now() - openStartedAt.current));
+      setTimeout(() => setCardLoading(false), wait);
+    }
+  }, [visible, cardLoading, spotlight]);
   const { width: windowWidth } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const reducedMotion = useReducedMotion();
@@ -545,35 +569,16 @@ export function FeedDrawer({
           testID="panel"
         >
           <View style={styles.surface}>
-            {/* FROST, MOUNTED ONLY WHILE ENGAGED (task 34). Android's Dimezis
-                engine re-samples its target on every redraw, so an
-                always-mounted blur would capture the feed for the app's
-                whole lifetime; gated on `engaged`, it exists exactly while
-                the drawer is up or exiting, over content the layer has
-                already made still. The target is the LIVE app content from
-                the root layout — the static ambient canvas would frost into
-                a flat wash. With no blur available (no target, reduced
-                transparency), safeBlur's plain-View fallback plus the wash
-                below are the static translucent surface. */}
-            {engaged ? (
-              <GlassSurface
-                material="frost"
-                level="medium"
-                /* On Android the tint is an intensity-scaled veil (task 33):
-                   the gentle members read as frost over a real capture. */
-                tint={
-                  Platform.OS === "android"
-                    ? GLASS.tint === "dark"
-                      ? "systemUltraThinMaterialDark"
-                      : "default"
-                    : GLASS.tint
-                }
-                blurTarget={blurTarget}
-                pointerEvents="none"
-                style={StyleSheet.absoluteFill}
-              />
-            ) : null}
-            <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.wash]} />
+            {/* ONE OPAQUE SURFACE (2026-10-27). The drawer used a
+                gated glass frost mounted on `engaged` plus a medium wash:
+                the blur view mounted a beat after the tap, its Android
+                capture resolved a beat later still, and the first frames of
+                every open showed the panel translucent before the frost
+                "took effect" — the glitch the owner reported. The panel is
+                navigation chrome, not a peek at the feed, so it wears the
+                theme's solid surface token from frame one: no blur promise,
+                no capture, nothing to arrive late. The rim and the corner
+                radius keep the X-style soft edge. */}
             <InsetRim color={t.rim} radius={DRAWER_CORNER} />
             <ScrollView
               keyboardShouldPersistTaps="handled"
@@ -647,8 +652,11 @@ export function FeedDrawer({
 
               <View style={styles.discovery} testID="discovery">
                 <FeedDiscovery
-                  key={openCycle}
                   active={visible}
+                  /* No key remount: rebuilding the card subtree mid-slide was
+                     the blink. The cycle resets the card's clock in place. */
+                  openCycle={openCycle}
+                  loading={cardLoading}
                   question={effectiveQuestion}
                   spotlight={effectiveSpotlight}
                   surprising={surprising}
@@ -834,14 +842,9 @@ const makeStyles = () => {
       overflow: "hidden",
       ...popupShadow(),
     },
-    // The frost/wash/content stack: transparent here so the blur shows.
-    surface: { flex: 1 },
-    // The medium glass wash — the app's own level, over the frost when it is
-    // live, and the static translucent surface when it is not.
-    wash: {
-      backgroundColor:
-        GLASS.tint === "dark" ? GLASS_LEVELS.medium.backgroundDark : GLASS_LEVELS.medium.backgroundLight,
-    },
+    /* The panel's own paint — `--theme-surface-solid`, opaque in both
+       themes, drawn by the platform compositor with nothing to capture. */
+    surface: { flex: 1, backgroundColor: t.surface },
     scroll: { flex: 1 },
     // `.feed-drawer-head`
     head: {

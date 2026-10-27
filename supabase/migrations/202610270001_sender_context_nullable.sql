@@ -67,6 +67,7 @@ begin
       return new;
     end;
     $body$;
+    $fn$
     , coalesce(assigns, '')
   );
 end $$;

@@ -18,6 +18,8 @@ import { formatCount } from "@/lib/formatCount";
 import { GRADIENT_COLORS, useStyles } from "@/lib/theme";
 import type { FeedPost } from "@/lib/types";
 
+import { SkeletonBox } from "@/components/skeleton/primitives";
+
 import { CssBoxShadow, CssLinearGradient, InsetRim, cssGradientLine, useBoxSize, useSvgId } from "./cssPaint";
 import { DrawerText, PressFeedback } from "./drawerPrimitives";
 import { BORDER, drawerTokens, type DrawerTokens } from "./drawerTokens";
@@ -40,6 +42,21 @@ type FeedDiscoveryProps = {
    * feed fling paid for a card nobody could see.
    */
   active: boolean;
+  /**
+   * Which open this is (the store's counter). The card no longer remounts
+   * per open — a remount rebuilt the whole subtree mid-slide, which read as
+   * the card blinking before it appeared. The cycle now only resets the
+   * frame clock, so the sparks and the live dot start from zero on every
+   * open exactly like the CSS animations they mirror.
+   */
+  openCycle: number;
+  /**
+   * The card is fetching/confirming its real-time data for THIS open: it
+   * renders the skeleton until the feed republishes a fresh spotlight or
+   * the drawer's short cap decides the cached card is the newest data.
+   * Every other drawer block is static local content and never skeletons.
+   */
+  loading: boolean;
   question: string;
   spotlight: FeedPost | null;
   surprising: boolean;
@@ -66,6 +83,8 @@ const PULSE_S = 2.6;
 
 function FeedDiscoveryBase({
   active,
+  openCycle,
+  loading,
   question,
   spotlight,
   surprising,
@@ -82,13 +101,23 @@ function FeedDiscoveryBase({
   // dot. CSS animations start when their element renders, and this card
   // renders when the drawer opens, so both start from zero on every open.
   const clock = useSharedValue(0);
+  /* `timeSinceFirstFrame` is app-lifetime time; the CSS animations this card
+     mirrors start when their element renders. Subtracting the base captured
+     on the callback's first frame of each open gives the same zero, without
+     the per-open remount that made the card blink. */
+  const clockBase = useSharedValue<number | null>(null);
   const frames = useFrameCallback((frame) => {
-    clock.value = frame.timeSinceFirstFrame / 1000;
+    if (clockBase.value === null) clockBase.value = frame.timeSinceFirstFrame;
+    clock.value = (frame.timeSinceFirstFrame - clockBase.value) / 1000;
   }, false);
   useEffect(() => {
     frames.setActive(active && !reducedMotion);
     return () => frames.setActive(false);
   }, [frames, reducedMotion, active]);
+  useEffect(() => {
+    clockBase.value = null;
+    clock.value = 0;
+  }, [openCycle, clockBase, clock]);
 
   const [card, onCardLayout] = useBoxSize();
   const heat = spotlight ? (spotlight.like_count ?? 0) + (spotlight.reply_count ?? 0) : 0;
@@ -109,6 +138,28 @@ function FeedDiscoveryBase({
           <LiveDot color={t.pink} clock={clock} reducedMotion={reducedMotion} />
         </View>
 
+        {loading ? (
+          /* SKELETON-ON-OPEN (2026-10-27): the card's data — today's
+             question and the live Whisper of the day — arrives from the
+             feed's real-time stream. Instead of blinking from cache to
+             fresh content mid-slide, the card shows this placeholder
+             layout from its first frame and swaps once, when the data for
+             this open has settled. The eyebrow and the live dot stay real:
+             they are the card's identity, not its data. */
+          <View testID="cardSkeleton" accessible accessibilityLabel="Loading today's question">
+            <View style={styles.skelQuestion}>
+              <SkeletonBox height={16} radius={8} width="100%" />
+              <SkeletonBox height={16} radius={8} width="92%" />
+              <SkeletonBox height={16} radius={8} width="64%" />
+            </View>
+            <View style={styles.skelActions}>
+              <SkeletonBox height={40} radius={20} style={styles.skelAction} />
+              <SkeletonBox height={40} radius={20} style={styles.skelAction} />
+            </View>
+            <SkeletonBox height={72} radius={16} width="100%" />
+          </View>
+        ) : (
+        <>
         <BalancedText
           text={question}
           style={styles.question}
@@ -151,6 +202,8 @@ function FeedDiscoveryBase({
             ) : null}
           </PressFeedback>
         ) : null}
+        </>
+        )}
 
         {/* Positioned, so it paints over the in-flow content as on the web. */}
         <FeedQuestionSparks tokens={t} clock={clock} reducedMotion={reducedMotion} />
@@ -371,6 +424,11 @@ const makeStyles = () => {
       color: t.text,
     },
     questionBox: { marginBottom: 15 },
+    /* The loading placeholder keeps the real content's vertical rhythm, so
+       the swap when the data settles moves nothing below the card. */
+    skelQuestion: { gap: 8, marginBottom: 15 },
+    skelActions: { flexDirection: "row", gap: 8, marginBottom: 14 },
+    skelAction: { flex: 1 },
     // `.feed-discovery-actions`: wrapping row, 0.5rem gap.
     actions: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
     // `.feed-discovery-answer, .feed-discovery-surprise`: 0.5rem 0.875rem inside a 1px border.

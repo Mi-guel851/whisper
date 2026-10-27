@@ -39,7 +39,9 @@ test("transparent sticker art skips JPEG recompression and never falls back to u
   assert.match(uploads, /opts\?\.preserveTransparency\s*\? image\s*:\s*opts\?\.gallery\s*\?\s*await prepareGalleryImage\(image\)\s*:\s*await prepareImage\(image\)/);
   assert.match(uploads, /getSignedPolicy\(folder, accessToken, opts\?\.backgroundRemoval === true\)/);
   assert.match(uploads, /opts\?\.backgroundRemoval && !policy/);
-  assert.match(uploads, /policy\.background_removal\) form\.append\("background_removal"/);
+  /* Task 36: the signed fields ride in ONE params map that feeds both the
+     fetch FormData and the native-uploader fallback. */
+  assert.match(uploads, /if \(policy\.background_removal\) params\.background_removal = policy\.background_removal;/);
   assert.match(uploads, /waitForBackgroundRemoval\(/);
 });
 

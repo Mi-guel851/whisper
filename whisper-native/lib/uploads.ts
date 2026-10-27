@@ -349,33 +349,27 @@ async function uploadOnce(
     throw new UploadError("AI background removal isn't available right now.", "BACKGROUND_REMOVAL_UNAVAILABLE");
   }
 
+  /* One parameter map, TWO transports. The signed (or preset) fields are
+     collected as plain strings so the exact same body can go out through
+     `fetch` or through expo's native uploader below. */
+  const params: Record<string, string> = {};
   if (policy) {
     // Only send params that were signed — extra params break Cloudinary signature.
-    form.append("api_key", policy.apiKey);
-    form.append("timestamp", policy.timestamp);
-    form.append("signature", policy.signature);
-    form.append("folder", policy.folder);
-    if (policy.unique_filename) form.append("unique_filename", policy.unique_filename);
-    if (policy.overwrite) form.append("overwrite", policy.overwrite);
-    if (policy.background_removal) form.append("background_removal", policy.background_removal);
+    params.api_key = policy.apiKey;
+    params.timestamp = policy.timestamp;
+    params.signature = policy.signature;
+    params.folder = policy.folder;
+    if (policy.unique_filename) params.unique_filename = policy.unique_filename;
+    if (policy.overwrite) params.overwrite = policy.overwrite;
+    if (policy.background_removal) params.background_removal = policy.background_removal;
   } else {
-    form.append("upload_preset", CLOUDINARY_UPLOAD_PRESET);
-    form.append("folder", folder);
+    params.upload_preset = CLOUDINARY_UPLOAD_PRESET;
+    params.folder = folder;
   }
+  for (const [key, value] of Object.entries(params)) form.append(key, value);
 
-  let response: Response;
-  try {
-    response = await fetch(`https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/image/upload`, {
-      method: "POST",
-      body: form,
-      signal: opts?.signal,
-    } as RequestInit);
-  } catch (err: unknown) {
-    if (err instanceof DOMException && err.name === "AbortError") throw new UploadError("Upload cancelled.", "ABORTED");
-    throw new UploadError("Couldn't reach the image server. Check your connection.", "NETWORK");
-  }
-
-  const payload = (await response.json().catch(() => null)) as {
+  const endpoint = `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/image/upload`;
+  type CloudinaryPayload = {
     secure_url?: string;
     public_id?: string;
     format?: string;
@@ -383,11 +377,57 @@ async function uploadOnce(
     height?: number;
     bytes?: number;
     error?: { message?: string };
-  } | null;
+  };
+  let ok = false;
+  let status = 0;
+  let payload: CloudinaryPayload | null = null;
+  try {
+    const response = await fetch(endpoint, {
+      method: "POST",
+      body: form,
+      signal: opts?.signal,
+    } as RequestInit);
+    ok = response.ok;
+    status = response.status;
+    payload = (await response.json().catch(() => null)) as CloudinaryPayload | null;
+  } catch (err: unknown) {
+    if (err instanceof DOMException && err.name === "AbortError") throw new UploadError("Upload cancelled.", "ABORTED");
+    /* THE FETCH LAYER ITSELF FAILED — and this catch used to swallow the
+       cause, so every field report of "Couldn't reach the image server"
+       was undiagnosable and global: the JS fetch/okhttp multipart path is
+       the fragile leg on device (content:// quirks, new-arch networking
+       bugs), not the connection. Fall back to expo's NATIVE uploader: the
+       same multipart body, sent through the OS file stack, bypassing the
+       leg that just failed. Only when BOTH transports fail does the honest
+       network message ship — with both causes logged for the record. */
+    console.warn(
+      "[uploads] fetch transport failed, falling back to the native uploader:",
+      err instanceof Error ? err.message : String(err),
+    );
+    if (opts?.signal?.aborted) throw new UploadError("Upload cancelled.", "ABORTED");
+    try {
+      const res = await FileSystem.uploadAsync(endpoint, uploadUri, {
+        uploadType: FileSystem.FileSystemUploadType.MULTIPART,
+        fieldName: "file",
+        mimeType: prepared.mimeType,
+        parameters: params,
+      });
+      ok = res.status >= 200 && res.status < 300;
+      status = res.status;
+      payload = JSON.parse(res.body || "null") as CloudinaryPayload | null;
+    } catch (fallbackError) {
+      console.warn(
+        "[uploads] native uploader fallback failed too:",
+        fallbackError instanceof Error ? fallbackError.message : String(fallbackError),
+      );
+      if (opts?.signal?.aborted) throw new UploadError("Upload cancelled.", "ABORTED");
+      throw new UploadError("Couldn't reach the image server. Check your connection.", "NETWORK");
+    }
+  }
 
-  if (!response.ok || !payload?.secure_url) {
+  if (!ok || !payload?.secure_url) {
     const detail = typeof payload?.error?.message === "string" ? payload.error.message : null;
-    throw new UploadError(mapCloudinaryError(detail, response.status), "CLOUDINARY");
+    throw new UploadError(mapCloudinaryError(detail, status), "CLOUDINARY");
   }
 
   const asset: UploadedAsset = {

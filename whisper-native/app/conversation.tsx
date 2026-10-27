@@ -29,6 +29,7 @@ import {
   Image as NativeImage,
   Keyboard,
   Platform,
+  FlatList,
   Pressable,
   Share,
   StyleSheet,
@@ -76,7 +77,6 @@ import {
 import { isOnline, isTransportError, reportReachable, reportUnreachable, useReconnect } from "@/lib/net";
 import { cacheKey, peekCacheSync, readCache, writeCache } from "@/lib/offlineCache";
 import { loadTranscript, saveTranscript } from "@/lib/messageStore";
-import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
 import { VoiceNotePlayer } from "@/components/VoiceNotePlayer";
 import { VoiceRecorderPanel } from "@/components/VoiceRecorderPanel";
@@ -613,7 +613,7 @@ export default function ConversationScreen() {
   const [pinDurationFor, setPinDurationFor] = useState<DirectMessage | null>(null);
   const [pinCursor, setPinCursor] = useState(0);
 
-  const listRef = useRef<FlashListRef<Row>>(null);
+  const listRef = useRef<FlatList<Row>>(null);
   const scrollIndexRetries = useRef(0);
   /* Inverted timeline: index zero is the newest message and is already aligned
      to the bottom when the list mounts. No delayed scroll target or visible
@@ -2280,18 +2280,20 @@ export default function ConversationScreen() {
     atBottomRef.current = false;
     setAtBottom(false);
     scrollIndexRetries.current = 0;
-    /* FlashList's scrollToIndex returns a promise (it scrolls progressively
-       to unmeasured items); a rejection means the row never landed, which
-       is where FlatList used onScrollToIndexFailed — same recovery here:
-       bounded retries, then an honest toast instead of a silent no-op. */
+    /* FlatList walks normal flow: a jump to a row outside the render window
+       reports through onScrollToIndexFailed (below), which walks the list to
+       the estimate and retries — bounded, then an honest toast instead of a
+       silent no-op. */
     const attemptJump = () => {
-      void listRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0.5 }).catch(() => {
+      try {
+        listRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0.5 });
+      } catch {
         if (scrollIndexRetries.current++ >= 3) {
           showToast("Couldn't jump to that message. Scroll through the chat to find it.", { variant: "subtle" });
           return;
         }
         setTimeout(attemptJump, 120);
-      });
+      }
     };
     attemptJump();
     return true;
@@ -2875,28 +2877,46 @@ export default function ConversationScreen() {
         thread, never intercepting a touch. */}
         <ChatDoodleBackground />
         <View style={styles.flex}>
-        <FlashList
+        <FlatList
           ref={listRef}
           data={newestFirstRows}
           inverted
           keyExtractor={transcriptKeyExtractor}
           contentContainerStyle={styles.list}
           keyboardShouldPersistTaps="handled"
-          /* FlashList: rows recycle into per-kind buckets (message / call /
-             divider / unread), which is the frame-path win on long threads;
-             the memoized TranscriptRow comparator above still decides
-             whether a recycled cell actually re-renders. */
-          getItemType={(item) => item.kind}
+          /* FlatList, deliberately (2026-10-27): the transcript used
+             FlashList, which positions each row absolutely from measured
+             heights — a row whose content grew after measurement (voice
+             durations, meta swaps, quote wraps) left its neighbours on
+             stale offsets and bubbles physically collided. Normal flow
+             cannot overlap, which is why the web transcript never showed
+             this. The memoized TranscriptRow comparator still decides
+             whether a cell re-renders. */
           /* Inverted + threshold: the newest row holds the visual bottom
              when the reader is already there, without a JS scroll command
-             per content change (the old onContentSizeChange stick). */
-          maintainVisibleContentPosition={{ autoscrollToBottomThreshold: 0.2 }}
+             per content change. In an inverted list the newest edge is the
+             content's top, so the FlatList knob is autoscrollToTopThreshold;
+             the onLayout stick below remains the backstop. */
+          maintainVisibleContentPosition={{ minIndexForVisible: 0, autoscrollToTopThreshold: 120 }}
           onScroll={onListScroll}
           scrollEventThrottle={32}
           /* The latest row remains at offset zero as the keyboard and typing
              indicator change the viewport; opening never retries a scroll target. */
           onLayout={() => {
             if (atBottomRef.current) scrollToLatest(false);
+          }}
+          onScrollToIndexFailed={(info) => {
+            /* Walk to the estimate, let the rows around it measure, retry. */
+            listRef.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: false });
+            setTimeout(() => {
+              try {
+                listRef.current?.scrollToIndex({ index: info.index, animated: true, viewPosition: 0.5 });
+              } catch {
+                if (scrollIndexRetries.current++ >= 3) {
+                  showToast("Couldn't jump to that message. Scroll through the chat to find it.", { variant: "subtle" });
+                }
+              }
+            }, 60);
           }}
           renderItem={renderTranscriptItem}
           /* In an inverted list the header sits beside the newest message and
@@ -3335,7 +3355,16 @@ function DissolveRow({ dissolving, children }: { dissolving: boolean; children: 
   }, [dissolving, progress]);
 
   const frameStyle = useAnimatedStyle(() => {
-    if (measuredHeight.value <= 0) return { opacity: 1 - progress.value };
+    /* AT REST THE FRAME SETS NO HEIGHT. A row whose content grows after the
+       first layout (a voice duration landing, the meta swapping placement, an
+       emoji font resolving) must keep reporting its real size to the list;
+       a frame locked to its captured idle height clipped that growth and the
+       next row stacked over the invisible part — one half of the
+       2026-10-27 collision screenshot. The collapse only has meaning while
+       the dissolve animation runs. */
+    if (measuredHeight.value <= 0 || progress.value <= 0) {
+      return { opacity: 1 - progress.value };
+    }
     return {
       height: Math.max((1 - progress.value) * measuredHeight.value, 0),
       opacity: 1 - progress.value,
@@ -4065,58 +4094,33 @@ function MessageBubble({
             )}
 
             {reactionSummary.total > 0 ? (
+              /* REACTIONS ARE STAMPED ON THE WALLPAPER (2026-10-27). The
+                 emoji + count sit in normal flow just under the bubble the
+                 way the web row does — no gradient pill, no absolute bead
+                 straddling the bubble edge into the next message's gap.
+                 Flat on the chat background, hugging the sender's side. */
               <View
                 pointerEvents="none"
-                style={[styles.reactionOverlay, mine ? styles.reactionOverlayMine : styles.reactionOverlayTheirs]}
+                style={[styles.reactionRow, mine ? styles.reactionRowMine : styles.reactionRowTheirs]}
+                accessibilityLabel={`${reactionSummary.total} ${reactionSummary.total === 1 ? "reaction" : "reactions"}`}
               >
                 {reactionSummary.visible.map((chip) => (
-                  <LinearGradient
+                  <Text
                     key={chip.emoji}
-                    /* The chip is cut from the bubble it belongs to: my
-                       reactions wear the brand gradient, theirs the inbound
-                       bubble fill — stroked by the bubble's own rim, so the
-                       chip reads as a bead on the bubble edge, WhatsApp-style,
-                       not as a floating pill over the timestamp. */
-                    colors={
-                      chip.mine
-                        ? [GRADIENT_COLORS[0], GRADIENT_COLORS[1]]
-                        : [CHAT.bubbleIn, CHAT.bubbleIn]
-                    }
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
-                    style={[styles.reactionChip, chip.mine && styles.reactionChipMine]}
-                    accessibilityLabel={`${chip.emoji} ${chip.count} ${chip.count === 1 ? "reaction" : "reactions"}${chip.mine ? ", including yours" : ""}`}
+                    style={styles.reactionEmoji}
+                    accessibilityLabel={`${chip.emoji} ${chip.count}${chip.mine ? ", including yours" : ""}`}
                   >
-                    <Text style={styles.reactionEmoji}>{chip.emoji}</Text>
-                    <Text style={[styles.reactionCount, chip.mine && styles.reactionCountMine]}>{chip.count}</Text>
-                  </LinearGradient>
+                    {chip.emoji}
+                    {chip.count > 1 ? <Text style={styles.reactionCount}>{chip.count}</Text> : null}
+                  </Text>
                 ))}
                 {reactionSummary.hiddenCount > 0 ? (
-                  <LinearGradient
-                    colors={
-                      reactionSummary.hidden.some((chip) => chip.mine)
-                        ? [GRADIENT_COLORS[0], GRADIENT_COLORS[1]]
-                        : [CHAT.bubbleIn, CHAT.bubbleIn]
-                    }
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
-                    style={[
-                      styles.reactionChip,
-                      reactionSummary.hidden.some((chip) => chip.mine) && styles.reactionChipMine,
-                    ]}
-                    accessibilityLabel={`${reactionSummary.hiddenCount} more ${
-                      reactionSummary.hiddenCount === 1 ? "reaction" : "reactions"
-                    }: ${reactionSummary.hidden.map((chip) => `${chip.emoji} ${chip.count}`).join(", ")}`}
+                  <Text
+                    style={styles.reactionCount}
+                    accessibilityLabel={`${reactionSummary.hiddenCount} more reactions: ${reactionSummary.hidden.map((chip) => `${chip.emoji} ${chip.count}`).join(", ")}`}
                   >
-                    <Text
-                      style={[
-                        styles.reactionOverflow,
-                        reactionSummary.hidden.some((chip) => chip.mine) && styles.reactionOverflowMine,
-                      ]}
-                    >
-                      +{reactionSummary.hiddenCount}
-                    </Text>
-                  </LinearGradient>
+                    +{reactionSummary.hiddenCount}
+                  </Text>
                 ) : null}
               </View>
             ) : null}
@@ -4805,45 +4809,30 @@ const makeStyles = () => StyleSheet.create({
   photoBubble: { borderRadius: 16, overflow: "hidden", marginBottom: 6 },
   photoWrap: { width: 220, height: 220, borderRadius: 16, overflow: "hidden" },
   photo: { width: 220, height: 220 },
-  /* The bubble is the anchor for its reaction chips. */
+  /* The bubble's frame: it sizes the cap and stacks the bubble with its
+     reaction stamps in normal flow. */
   bubbleWrap: { position: "relative" },
-  /* Half-straddle the bubble's bottom edge at the outer corner, exactly like
-     WhatsApp: the chip strokes and fills as part of that bubble instead of
-     floating over the canvas. The timestamp now lives INSIDE the bubble, so
-     the bead and the time can never collide. */
-  reactionOverlay: { position: "absolute", bottom: -11, flexDirection: "row", gap: 4 },
-  reactionOverlayTheirs: { left: 6 },
-  reactionOverlayMine: { right: 6 },
-  reactionChip: {
+  /* Reactions on the wallpaper (2026-10-27): a flat row hugging the bubble's
+     bottom on the sender's side — no fill, no rim, no absolute straddle into
+     the next message's gap, no painted shadow (flat-controls policy). */
+  reactionRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 3,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: RADIUS.pill,
-    /* The fill is painted by a LinearGradient (the bubble's own material);
-       the rim is the bubble's rim. */
-    borderWidth: 1,
-    borderColor: CHAT.bubbleInBorder,
+    gap: 6,
+    marginTop: 2,
   },
-  /* On the brand gradient the rim goes light so the bead still reads against
-     the green in both themes. */
-  reactionChipMine: {
-    borderColor: "rgba(255,255,255,0.32)",
-  },
+  reactionRowTheirs: { alignSelf: "flex-start", marginLeft: 4 },
+  reactionRowMine: { alignSelf: "flex-end", marginRight: 4 },
   reactionEmoji: {
-    fontSize: 13,
+    fontSize: 16,
+    lineHeight: 20,
     fontFamily: Platform.OS === "android" ? "sans-serif" : undefined,
     includeFontPadding: true,
   },
-  /* Digits sit on the bubble material, so they take the bubble's ink — and
-     white on the brand gradient when the reaction is mine. */
-  reactionCount: { color: CHAT.bubbleText, fontSize: 11, fontWeight: "700" },
-  reactionCountMine: { color: COLORS.brandInk, fontSize: 11, fontWeight: "700" },
-  /* The "+N" pill is a count, not an emoji: it uses the same weight as the
-     per-chip digit so the row reads as one group. */
-  reactionOverflow: { color: CHAT.bubbleText, fontSize: 11, fontWeight: "700" },
-  reactionOverflowMine: { color: COLORS.brandInk, fontSize: 11, fontWeight: "700" },
+  /* Flat-controls policy: no painted shadow, even for legibility. The
+     theme-aware subtle ink reads on both wallpapers; the emoji carry their
+     own colour. */
+  reactionCount: { color: COLORS.subtle, fontSize: 11, fontWeight: "700" },
   replyBar: {
     flexDirection: "row",
     alignItems: "center",
@@ -4858,7 +4847,7 @@ const makeStyles = () => StyleSheet.create({
   replyBarLabel: { color: COLORS.purple, fontSize: 11, fontWeight: "800" },
   replyBarPreview: { color: COLORS.muted, fontSize: 13, marginTop: 1 },
   /* One height for the locked pill AND the loaded player, so a voice row
-     never resizes after mount (a resize in an inverted FlashList is exactly
+     never resizes after mount (a resize in an inverted list is exactly
      the jump readers feel as "squeezed"). */
   voiceWrap: { marginBottom: 4, minHeight: 46, justifyContent: "center" },
   sticker: { width: 132, height: 132, marginBottom: 2 },
