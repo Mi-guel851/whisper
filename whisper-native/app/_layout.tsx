@@ -325,13 +325,26 @@ export default function RootLayout() {
                 <Background />
               </BlurTargetView>
               <BlurTargetContext.Provider value={appBlurTarget}>
-                <BlurTargetView ref={appContentTarget} style={styles.root} collapsable={false}>
                 <View style={styles.root}>
                   <SystemBars />
                   <SessionProvider>
                     <ToastProvider>
                       <KeyboardShift>
                         <GlobalWhispersAiProvider>
+                          {/* The LIVE app content as one blur target (task 34):
+                              the drawer's frost samples the real screens, not
+                              the static ambient canvas. The wrap sits INSIDE
+                              every provider — and the drawer overlay with it,
+                              OUTSIDE the wrap: a target containing the panel
+                              would feed the frost a blurred copy of itself,
+                              and an overlay outside the providers is an
+                              overlay whose useToast() throws on frame one
+                              (the "Whisper hit a bump" build). */}
+                          <BlurTargetView
+                            ref={appContentTarget}
+                            style={styles.root}
+                            collapsable={false}
+                          >
                           {/* Paystack only when key valid — prevents crash on empty key (login force-stop root cause) */}
                           {paystackActive ? (
                             <PaystackProvider
@@ -368,18 +381,19 @@ export default function RootLayout() {
                               <CallSessionProvider />
                             </>
                           )}
+                          </BlurTargetView>
+                          {/* One drawer, one mount point (task 34): hoisted
+                              out of the paystack ternary but INSIDE the
+                              session/toast providers it reads, and outside
+                              the content target so its frost never samples
+                              itself. OverlayLayer's z-order keeps it above
+                              every screen and the dock. */}
+                          <FeedDrawerOverlay blurTarget={appContentTarget} />
                         </GlobalWhispersAiProvider>
                       </KeyboardShift>
                     </ToastProvider>
                   </SessionProvider>
                 </View>
-                </BlurTargetView>
-                {/* Hoisted out of the paystack ternary (task 34): one drawer,
-                    one mount point, independent of the payments branch, and
-                    outside the content target so its frost never samples
-                    itself. Last sibling + OverlayLayer's z-order keep it
-                    above every screen and the dock. */}
-                <FeedDrawerOverlay blurTarget={appContentTarget} />
               </BlurTargetContext.Provider>
             </View>
           </ThemeProvider>

@@ -35,7 +35,11 @@ test("SDK 57 keeps expo-audio permissions and enables the New Architecture stack
   assert.equal(pkg.dependencies["react-native"], "0.86.3");
   assert.equal(pkg.dependencies["react-native-reanimated"], "4.5.1");
   assert.equal(pkg.dependencies["react-native-worklets"], "0.10.1");
-  assert.equal(config.newArchEnabled, true);
+  /* Task 35: SDK 57 removed this flag from the config schema — the New
+     Architecture is always on, and leaving the key in made every build's
+     config-schema validation (expo doctor) fail. Its absence IS the
+     enablement now. */
+  assert.equal(config.newArchEnabled, undefined);
   assert.equal(config.plugins.some((plugin) => plugin === "expo-av"), false);
   const audioPlugin = config.plugins.find((plugin) => Array.isArray(plugin) && plugin[0] === "expo-audio");
   assert.ok(audioPlugin, "expo-audio must own native microphone permission setup");

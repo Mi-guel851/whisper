@@ -152,12 +152,28 @@ test("the single tap still moves the panel before React hears about it", () => {
  * 4. Frost over the LIVE app, and a clock that rests                    *
  * ===================================================================== */
 
+test("the drawer overlay lives inside every provider it reads", () => {
+  /* THE BUILD-KILLER, PINNED (task 35): hoisting the overlay out of the
+     paystack ternary once parked it AFTER </ToastProvider>, and FeedDrawer's
+     useToast() threw on frame one — "Whisper hit a bump" on every launch of
+     that build. The overlay may leave the ternary; it may never leave the
+     providers. */
+  const overlay = layout.indexOf("<FeedDrawerOverlay blurTarget={appContentTarget} />");
+  assert.ok(overlay > 0, "the overlay mounts once, with the live-content target");
+  for (const provider of ["SessionProvider", "ToastProvider", "KeyboardShift", "GlobalWhispersAiProvider"]) {
+    const open = layout.indexOf(`<${provider}>`);
+    const close = layout.indexOf(`</${provider}>`);
+    assert.ok(open > -1 && open < overlay && overlay < close,
+      `${provider} must wrap the drawer overlay`);
+  }
+});
+
 test("the panel frosts the live app content through an explicit target", () => {
   /* Root layout: one BlurTargetView around the real screens, and the drawer
      mounted OUTSIDE it — a target containing the panel would feed the frost
      a blurred copy of itself. */
   assert.match(layout, /const appContentTarget = useRef<View \| null>\(null\);/);
-  assert.match(layout, /<BlurTargetView ref=\{appContentTarget\} style=\{styles\.root\} collapsable=\{false\}>/);
+  assert.match(layout, /<BlurTargetView\s+ref=\{appContentTarget\}\s+style=\{styles\.root\}\s+collapsable=\{false\}\s*>/);
   const wrapClose = layout.indexOf("</BlurTargetView>", layout.indexOf("appContentTarget} style"));
   const overlayMount = layout.indexOf("<FeedDrawerOverlay blurTarget=\{appContentTarget\} />");
   assert.ok(overlayMount > wrapClose, "the drawer mounts after the content target closes");
