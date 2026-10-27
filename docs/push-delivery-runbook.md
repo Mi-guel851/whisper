@@ -10,7 +10,7 @@ code, which is exactly how "nothing fires" went undiagnosed for weeks.
 event (whisper / chat / friend / feed post)
   → trigger writes public.notifications            [repo: migrations]
   → deliver_*_push_trigger → pg_net net.http_post  [repo: 202608190003]
-        → https://<ref>.supabase.co/functions/v1/<fn>   [GUC: edge_base_url]
+        → https://<ref>.supabase.co/functions/v1/<fn>   [vault secret: edge_base_url]
         → edge function → FCM v1 messages:send     [DEPLOY + SECRETS]
         → device token in public.device_tokens     [app: token registration]
 ```
@@ -62,26 +62,49 @@ supabase secrets set --from-file .env.push-secrets
 
 Verify: `supabase secrets list`.
 
-## 3. The two database GUCs (one-time, manual, easy to miss)
+## 3. The two delivery settings — Vault secrets (one-time, manual)
 
-`post_to_edge_function` builds its URL and auth header from database
-settings; with either missing it raises the warning
-`push skipped: set app.settings.edge_base_url and app.settings.service_role_key`
-and enqueues NOTHING. Run once in the SQL editor:
+`post_to_edge_function` builds its URL and auth header from
+`public.delivery_setting(...)` (202610270004): Vault secret first, GUC
+fallback. With both missing it raises the warning
+`push skipped: create the vault secrets edge_base_url and service_role_key (see docs/push-delivery-runbook.md)`
+and enqueues NOTHING.
+
+**Do NOT use `ALTER DATABASE ... SET app.settings.*` on hosted Supabase.**
+The `postgres` role there is not a superuser and setting a custom parameter
+at database level requires one, so it fails with
+`42501: permission denied to set parameter "app.settings.edge_base_url"` —
+the original GUC-only instruction was never executable on hosted projects
+and made the enqueue a silent no-op. Vault is what the `postgres` role CAN
+write, and it keeps the bearer key encrypted at rest. Run once in the SQL
+editor:
+
+```sql
+select vault.create_secret('https://<PROJECT_REF>.supabase.co/functions/v1',
+                           'edge_base_url', 'push delivery: edge function base url');
+select vault.create_secret('<service_role key from Settings → API>',
+                           'service_role_key', 'push delivery: bearer key');
+```
+
+Verify (the reader is security definer, callable as postgres):
+
+```sql
+select public.delivery_setting('edge_base_url') as base_url,
+       (public.delivery_setting('service_role_key') is not null) as key_set;
+select id, name, description from vault.secrets;   -- names, never values, in logs
+```
+
+Self-hosted / local stacks where `postgres` IS superuser may still use the
+GUCs instead (the reader falls back to them):
 
 ```sql
 alter database postgres
   set app.settings.edge_base_url = 'https://<PROJECT_REF>.supabase.co/functions/v1';
 alter database postgres
-  set app.settings.service_role_key = '<service_role key>';   -- settings → API
+  set app.settings.service_role_key = '<service_role key>';
 ```
 
-`alter database` applies to NEW connections; live within seconds. Verify:
-
-```sql
-select current_setting('app.settings.edge_base_url', true) as base_url,
-       (current_setting('app.settings.service_role_key', true) <> '') as key_set;
-```
+`alter database` applies to NEW connections; live within seconds.
 
 ## 4. The whisper dashboard webhook
 
@@ -126,7 +149,8 @@ Logs → Postgres warnings.
 ## Triage order for "no notifications at all"
 
 1. Does the event write `public.notifications`? (trigger health — repo side)
-2. GUCs set? (§3) — the most-missed link; the warning in DB logs says so.
+2. Delivery settings present? (§3 — vault secrets `edge_base_url` /
+   `service_role_key`; the DB-log warning names them when missing)
 3. Functions deployed? (§1) and secrets set? (§2)
 4. Webhook present for whispers? (§4)
 5. Tokens registered? (§5)

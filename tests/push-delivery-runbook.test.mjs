@@ -37,6 +37,8 @@ test("every edge function in the repo appears in the push runbook", () => {
 
 test("the runbook carries every mandatory out-of-repo link", () => {
   for (const needle of [
+    "vault.create_secret",
+    "public.delivery_setting",
     "app.settings.edge_base_url",
     "app.settings.service_role_key",
     "FCM_SERVICE_ACCOUNT_JSON",
@@ -49,6 +51,10 @@ test("the runbook carries every mandatory out-of-repo link", () => {
   ]) {
     assert.ok(runbook.includes(needle), `runbook missing ${needle}`);
   }
+  /* The hosted-Supabase trap: ALTER DATABASE ... SET custom params is 42501
+     for the non-superuser postgres role. The runbook must warn against the
+     instruction it used to ship. */
+  assert.ok(runbook.includes("42501: permission denied to set parameter"));
 });
 
 test("the enqueueing triggers exist in the schema and are named in the runbook", () => {
@@ -61,10 +67,29 @@ test("the enqueueing triggers exist in the schema and are named in the runbook",
     assert.ok(runbook.includes(trigger) || runbook.includes("deliver_*_push_trigger"),
       `runbook must name ${trigger}`);
   }
-  /* The skip warning is the on-disk symptom of missing GUCs — the runbook
-     quotes it so an operator grepping logs lands on the fix. */
+  /* The skip warning is the on-disk symptom of missing settings — the runbook
+     quotes the LIVE one (202610270004 wording) so an operator grepping logs
+     lands on the fix. 202608190003 keeps its original wording as history. */
   assert.match(delivery, /push skipped: set app\.settings\.edge_base_url and app\.settings\.service_role_key/);
-  assert.ok(runbook.includes("push skipped: set app.settings.edge_base_url and app.settings.service_role_key"));
+  const vaultPath = readFileSync(
+    new URL("../supabase/migrations/202610270004_push_settings_via_vault.sql", import.meta.url),
+    "utf8",
+  );
+  const liveWarning = "push skipped: create the vault secrets edge_base_url and service_role_key";
+  assert.ok(vaultPath.includes(liveWarning), "202610270004 must carry the live skip warning");
+  assert.ok(runbook.includes(liveWarning), "runbook must quote the live skip warning");
+  /* The reader chain: settings -> vault first, GUC fallback, and both enqueue
+     inputs flow through it. */
+  for (const needle of [
+    "create or replace function public.delivery_setting(setting_key text)",
+    "vault.decrypted_secrets",
+    "create or replace function public.edge_function_url(fn text)",
+    "create or replace function public.post_to_edge_function(fn text, payload jsonb)",
+    "public.delivery_setting('service_role_key')",
+    "public.delivery_setting('edge_base_url')",
+  ]) {
+    assert.ok(vaultPath.includes(needle), `202610270004 missing ${needle}`);
+  }
 });
 
 test("superseded functions stay labelled as such", () => {
