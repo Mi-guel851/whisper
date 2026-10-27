@@ -115,9 +115,19 @@ begin
     where table_schema = 'public' and table_name = 'messages' and column_name = 'sender_country'
   ) then
     begin
-      revoke (sender_country, sender_state, sender_city, sender_device,
+      -- Two repairs in one statement. (1) Syntax: a column-level REVOKE must
+      -- name the privilege - `revoke (col, ...)` is not Postgres and dies
+      -- with 42601 at "(". (2) Catchability: plpgsql parses the whole body
+      -- BEFORE running it, so a syntax error here killed the entire migration
+      -- without the handler below ever getting a chance; sent through
+      -- execute, any failure (older PG, missing column) is a runtime error
+      -- the handler genuinely catches. The effective part of the paywall is
+      -- the definer RPC below plus the table-grant replacement in
+      -- 202609100002/202609100003 - a column revoke alone cannot override a
+      -- table-level SELECT.
+      execute 'revoke select (sender_country, sender_state, sender_city, sender_device,
               sender_username, sender_email_name, sender_user_id)
-        on public.messages from anon, authenticated;
+        on public.messages from anon, authenticated';
       raise notice 'S2: sender/hint columns revoked from anon+authenticated on messages.';
     exception when others then
       raise warning 'S2: column REVOKE failed (%). On Postgres <15, column privileges are unsupported; skip this and rely on the RPC below plus removing the columns from client selects.', sqlerrm;
