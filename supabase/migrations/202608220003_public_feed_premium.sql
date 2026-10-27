@@ -61,6 +61,22 @@ begin
 exception when duplicate_object then null;
 end $$;
 
+-- Postgres forbids subqueries inside a CHECK constraint (SQLSTATE 0A000), which
+-- is exactly how the first catch-up push died on this file. The per-element
+-- rule therefore lives in an IMMUTABLE helper the check can call: same
+-- enforcement, legal syntax, and re-runnable anywhere.
+create or replace function public.public_feed_poll_options_valid(opts text[])
+returns boolean
+language sql
+immutable
+parallel safe
+as $$
+  select not exists (
+    select 1 from unnest(opts) as opt
+    where btrim(opt) = '' or char_length(opt) > 60
+  )
+$$;
+
 do $$
 begin
   alter table public.public_feed_posts
@@ -70,12 +86,18 @@ begin
       or (
         array_length(poll_options, 1) between 2 and 4
         -- No blank choices, and nothing long enough to break the bar layout.
-        and not exists (
-          select 1 from unnest(poll_options) as opt
-          where btrim(opt) = '' or char_length(opt) > 60
-        )
+        and public.public_feed_poll_options_valid(poll_options)
       )
-    );
+    ) not valid;
+  begin
+    alter table public.public_feed_posts
+      validate constraint public_feed_posts_poll_check;
+  exception when check_violation then
+    /* Legacy rows written while no constraint existed must not stop the
+       catch-up: the constraint stays NOT VALID (still enforced for every new
+       write) and the push carries on. */
+    raise warning 'public_feed_posts has legacy poll rows; poll check stays NOT VALID.';
+  end;
 exception when duplicate_object then null;
 end $$;
 
