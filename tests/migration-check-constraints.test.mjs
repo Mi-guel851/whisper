@@ -84,3 +84,38 @@ test("every replace-target function in the unapplied queue carries a drop guard"
     });
   }
 });
+
+const MUTABLE = /\b(?:now|current_timestamp|current_date|current_time|localtime|localtimestamp|clock_timestamp|statement_timestamp|transaction_timestamp|timeofday|random|gen_random_uuid|uuid_generate_v4)\b|auth\.(?:uid|jwt)\s*\(/i;
+
+test("no index predicate, generated column or table CHECK depends on a mutable function", async () => {
+  /* 42P17: index predicates and check constraints must be IMMUTABLE - the
+     error that stopped the catch-up on 202608260001 (now() in a partial
+     index). Membership/constraint truth is fixed at write time, so a
+     time-relative or session-dependent expression can never be legal there. */
+  const files = (await readdir(migDir)).filter((f) => f.endsWith(".sql")).sort();
+  const offenders = [];
+  for (const file of files) {
+    const text = await readFile(path.join(migDir, file), "utf8");
+    for (const m of text.matchAll(/create\s+(?:unique\s+)?index[^;]*?\bwhere\b([^;]*);/gis)) {
+      if (MUTABLE.test(m[1])) offenders.push(`${file}: index predicate ${m[1].trim().slice(0, 80)}`);
+    }
+    for (const m of text.matchAll(/generated\s+always\s+as\s*\(([^()]*)\)/gi)) {
+      if (MUTABLE.test(m[1])) offenders.push(`${file}: generated column ${m[1].trim().slice(0, 80)}`);
+    }
+    for (const { start, expr } of checkExpressions(text)) {
+      if (!MUTABLE.test(expr)) continue;
+      const stmt = statementBefore(text, start);
+      if (/\bpolicy\b/i.test(stmt)) continue; // RLS policies may call auth.uid(), now()
+      if (!/add\s+constraint|alter\s+table|create\s+table/i.test(stmt)) continue;
+      offenders.push(`${file}: CHECK ${expr.slice(0, 80).replace(/\s+/g, " ")}`);
+    }
+  }
+  assert.deepEqual(offenders, [], `mutable function in immutable position (42P17): ${offenders.join(" | ")}`);
+});
+
+test("the view-count dedup is split the legal way: full unique index + RPC retry window", async () => {
+  const text = await readFile(path.join(migDir, "202608260001_view_count_every_view.sql"), "utf8");
+  assert.match(text, /create unique index if not exists public_feed_post_views_dedup_idx\s+on public\.public_feed_post_views \(post_id, viewer_id, created_at\);/);
+  assert.match(text, /and not exists \(\s+select 1 from public\.public_feed_post_views v[\s\S]*?created_at >= now\(\) - interval '2 seconds'/);
+  assert.match(text, /on conflict do nothing;/);
+});

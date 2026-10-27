@@ -43,13 +43,19 @@ drop index if exists public_feed_post_views_post_viewer_idx;
 create index if not exists public_feed_post_views_post_viewer_idx
   on public.public_feed_post_views (post_id, viewer_id);
 
--- A short-lived guard against a *transient* double-insert of the very same
--- request, without blocking a *genuine* later re-view. Two views a fraction of
--- a second apart are two rows; the same row resent by a network retry is one.
+-- Guard against a *transient* double-insert of the very same request without
+-- blocking a *genuine* later re-view. The original draft made this a partial
+-- index (`where created_at > now() - interval '2 seconds'`), which Postgres
+-- rejects outright: index predicates must be IMMUTABLE (42P17), because index
+-- membership is fixed the instant a row is written - "within the last two
+-- seconds" has no stable meaning after that instant. The same-transaction
+-- duplicate is caught by the full unique index below (rows from one
+-- transaction share one now()); the two-second network-retry window lives in
+-- the recorder RPC further down, where now() is legal and evaluated at
+-- insert time - the only moment it could ever be meaningful.
 drop index if exists public_feed_post_views_dedup_idx;
 create unique index if not exists public_feed_post_views_dedup_idx
-  on public.public_feed_post_views (post_id, viewer_id, created_at)
-  where created_at > now() - interval '2 seconds';
+  on public.public_feed_post_views (post_id, viewer_id, created_at);
 
 -- 2. Re-record impressions. Now: every id in the batch becomes one new row
 --    (one +1), and the function returns the resulting view_count per post so
@@ -80,7 +86,18 @@ begin
   select p.id, auth.uid()
   from public.public_feed_posts p
   where p.id = any(post_ids)
-    and p.expires_at > now();
+    and p.expires_at > now()
+    -- The two-second retry window: a network retry re-running this RPC right
+    -- behind a row the same viewer already logged is absorbed; a genuine
+    -- later re-view is a new row and still counts. (This is the half of the
+    -- dedup the unique index legally cannot express - see 42P17 note above.)
+    and not exists (
+      select 1 from public.public_feed_post_views v
+      where v.post_id = p.id
+        and v.viewer_id = auth.uid()
+        and v.created_at >= now() - interval '2 seconds'
+    )
+  on conflict do nothing;
 
   return query
   select p.id, p.view_count
