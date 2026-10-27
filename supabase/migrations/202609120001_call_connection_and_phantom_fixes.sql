@@ -224,10 +224,13 @@ $$;
 
 revoke all on function public.start_call_log(uuid, uuid, boolean) from public, anon;
 grant execute on function public.start_call_log(uuid, uuid, boolean) to authenticated;
--- Keep the 2-arg signature usable (PostgreSQL treats default as optional, but
--- explicitly grant the 2-arg form for clients that introspect).
-revoke all on function public.start_call_log(uuid, uuid) from public, anon;
-grant execute on function public.start_call_log(uuid, uuid) to authenticated;
+-- NOTE: there is deliberately no revoke/grant for a "2-arg form". A default
+-- parameter does not create a second function: start_call_log(uuid, uuid,
+-- boolean default false) is ONE pg_proc entry with the 3-arg signature, and
+-- EXECUTE on it covers 2-arg calls (the default fills in). The drop guard
+-- above removed the legacy 2-arg variant from 202609090004/202609100006, so
+-- privilege statements naming (uuid, uuid) here would target a function that
+-- no longer exists and abort the migration with 42883.
 
 -- ---------------------------------------------------------------------------
 -- force_clear_my_calls: emergency cancel for phantom state
