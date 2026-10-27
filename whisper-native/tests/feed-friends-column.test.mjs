@@ -53,8 +53,10 @@ test("the filter narrows the ranked rows instead of asking for a second listing"
     screen,
     /const visiblePosts = useMemo\(\s*\n\s*\(\) => \(friendsOnly \? posts\.filter\(\(post\) => friendIds\.has\(post\.author_id\)\) : posts\),\s*\n\s*\[friendIds, friendsOnly, posts\]\s*\n\s*\);/
   );
-  /* The list renders the narrowed rows, and the empty-state layout follows. */
-  assert.match(screen, /data=\{online \? visiblePosts : \[\]\}/);
+  /* The list renders the narrowed, algorithmically-ranked rows (skeleton on
+     every open/refresh), and the empty-state layout follows. */
+  assert.match(screen, /const rankedPosts = useMemo\(\(\) => rankFeed\(visiblePosts, feedSeed\), \[visiblePosts, feedSeed\]\);/);
+  assert.match(screen, /data=\{online && !skeletonScreen \? rankedPosts : \[\]\}/);
   assert.match(screen, /!visiblePosts\.length && styles\.emptyListContent/);
   assert.ok(!/data=\{posts\}/.test(screen), "the raw ranked rows must no longer be the list's data");
   /* No second RPC: the sort the server was asked for is untouched by the tab. */
