@@ -231,7 +231,7 @@ export default function ProfileOptionsSheet({
       <Modal
         open={open}
         onClose={handleClose}
-        variant="sheet"
+        variant={mode === "own" ? "page" : "sheet"}
         size="md"
         glass
         title={mode === "own" ? "Account options" : profile ? identityLabel ?? `@${profile.username}` : "Profile"}
@@ -241,7 +241,7 @@ export default function ProfileOptionsSheet({
             : "What you can do with this profile."
         }
       >
-        <div className="feed-sheet-body">
+        <div className={mode === "own" ? "feed-sheet-body modal-page-body" : "feed-sheet-body"}>
           {mode === "own" ? (
             <>
               <div className="flex flex-col">

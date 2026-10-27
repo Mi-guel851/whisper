@@ -131,6 +131,7 @@ export function AccountOptionsSheet({
 
   return (
     <Sheet
+      variant="page"
       visible={visible}
       onClose={onClose}
       title="Account options"

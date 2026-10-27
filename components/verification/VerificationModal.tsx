@@ -384,12 +384,13 @@ export default function VerificationModal({
     <Modal
       open={open}
       onClose={onClose}
+      variant="page"
       title={phase === "submitted" ? "You're all set" : "Get Verified"}
       description="Whisper Officials review every verification application."
       size="md"
       glass
     >
-      <div className="verification-panel px-6 pb-6">
+      <div className="verification-panel modal-page-body px-6 pb-8">
         <AnimatePresence mode="wait">
           {phase === "loading" && (
             <motion.div

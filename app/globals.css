@@ -2261,8 +2261,12 @@ html.viewport-locked body {
 
 /* The quoted message inside a reply bubble. */
 .chat-quote {
+  /* WhatsApp-style contained quote: its own rounded panel inside the
+     parent bubble, slim accent strip on the sender's edge. Radius matches
+     native QUOTE_RADIUS (12px); the strip is the brand accent, both themes. */
   background: var(--chat-quote-bg);
   border-left: 3px solid var(--theme-accent-purple);
+  border-radius: 12px;
   color: var(--chat-quote-text);
 }
 
@@ -10141,6 +10145,16 @@ body { scroll-behavior: smooth; }
   max-height: 100dvh;
   overflow: hidden;
   border-radius: 0;
+}
+
+/* Body of a full-screen "page" modal (account options, verification
+   centre): the panel is a flex column with hidden overflow, so the body
+   itself owns the scroll and keeps its own bottom breathing room. */
+.modal-page-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 /* Desktop: a centered full-height column over the dark backdrop — the

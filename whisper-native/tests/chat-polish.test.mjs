@@ -90,9 +90,16 @@ test("reaction chips are beads on their bubble's edge, WhatsApp-style", () => {
   /* Digits take the bubble ink; white on the gradient when mine. */
   assert.match(conversation, /reactionCount: \{ color: CHAT\.bubbleText, fontSize: 11, fontWeight: "700" \},/);
   assert.match(conversation, /reactionCountMine: \{ color: COLORS\.brandInk, fontSize: 11, fontWeight: "700" \},/);
-  /* The timestamp clears the half-straddling chip. */
-  assert.match(conversation, /metaRowWithReaction: \{ marginTop: 18 \},/);
-  assert.match(conversation, /reactionChips\.length > 0 && styles\.metaRowWithReaction/);
+  /* THE METADATA LIVES WITH ITS MESSAGE (task: WhatsApp-level layout): the
+     time+ticks row sits INSIDE the bubble's padding; bare photos wear a
+     scrim chip on the corner; bare stickers a scrim chip beneath. Nothing
+     floats on the wallpaper any more. */
+  assert.match(conversation, /metaInline: \{ flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-end", marginTop: 2 \},/);
+  assert.match(conversation, /metaChip: \{/);
+  assert.match(conversation, /metaOverlay: \{/);
+  assert.match(conversation, /const metaPlacement: "overlay" \| "chip" \| "inside" =/);
+  assert.match(conversation, /\{metaInside\}/);
+  assert.doesNotMatch(conversation, /metaRowWithReaction/);
   /* Every chip carries its count, including "1". */
   assert.match(conversation, /<Text style=\{\[styles\.reactionCount, chip\.mine && styles\.reactionCountMine\]\}>\{chip\.count\}<\/Text>/);
 });
@@ -237,7 +244,7 @@ test("quoted replies keep sender-side alignment under a numeric cap, and bubbles
   assert.match(conversation, /const hasQuote = Boolean\(replyPreview && message\.reply_to_id\);/);
   assert.match(conversation, /BUBBLE_MAX_WIDTH_FRACTION = 0\.86/);
   assert.match(conversation, /const bubbleCap = Math\.round\(windowWidth \* BUBBLE_MAX_WIDTH_FRACTION\);/);
-  assert.match(conversation, /\{ maxWidth: bubbleCap \}/);
+  assert.match(conversation, /\{ maxWidth: bubbleCap, marginBottom: gapAbove\(position\) \},/);
   assert.match(conversation, /swipeOuterMine: \{ alignSelf: "flex-end" \}/);
   /* The stretch special-case is gone entirely: no quoted row may abandon its
      sender's side, on any wrapper in the chain. */
@@ -275,15 +282,18 @@ test("photo uploads copy non-file URIs into the cache before FormData", () => {
 /* ------------------------------------------------------------------ */
 
 test("consecutive bubbles from one sender group tightly instead of floating apart", () => {
-  /* WhatsApp rhythm: a continuing message from the same sender gets a 2dp
-     seam; a new group keeps the 8dp breath. The grouping is computed from
-     the rendered row order (newestFirstRows), never from data mutation. */
+  /* WhatsApp rhythm, now from ONE shape system (lib/bubbleShape): a run
+     position per message (single/first/middle/latest-first order), 3dp
+     inside a run and 10dp where the speaker changes, and group-aware
+     corner reduction on the sender side only. Computed from the rendered
+     row order (newestFirstRows), never from data mutation. */
   assert.match(conversation, /const older = newestFirstRows\[index \+ 1\];/);
-  assert.match(conversation, /older\?\.kind === "message" &&\s*older\.message\.sender_id === item\.message\.sender_id/);
-  assert.match(conversation, /grouped=\{/);
-  assert.match(conversation, /tight=\{grouped\}/);
-  assert.match(conversation, /tight && styles\.swipeOuterTight,/);
-  assert.match(conversation, /swipeOuterTight: \{ marginBottom: 2 \},/);
+  assert.match(conversation, /const newer = newestFirstRows\[index - 1\];/);
+  assert.match(conversation, /return groupPositionOf\(same\(older\), same\(newer\)\);/);
+  assert.match(conversation, /position=\{position\}/);
+  assert.match(conversation, /\{ maxWidth: bubbleCap, marginBottom: gapAbove\(position\) \},/);
+  assert.match(conversation, /bubbleRadii\(position, true\)/);
+  assert.match(conversation, /bubbleRadii\(position, false\)/);
 });
 
 test("voice rows hold a fixed height so the loaded player never reflows the transcript", () => {

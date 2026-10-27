@@ -137,6 +137,16 @@ import {
   type CallEntryInfo,
 } from "@/lib/calls/callFormat";
 import { clockTime, dayDivider } from "@/lib/format";
+import {
+  BUBBLE_PAD_H,
+  BUBBLE_PAD_V,
+  bubbleRadii,
+  gapAbove,
+  groupPositionOf,
+  QUOTE_RADIUS,
+  QUOTE_STRIP,
+  type BubblePosition,
+} from "@/lib/bubbleShape";
 import { presenceManager } from "@/lib/presence";
 import { vibrate } from "@/lib/haptics";
 import { useAnonName } from "@/lib/identity";
@@ -2647,13 +2657,17 @@ export default function ConversationScreen() {
         /* WhatsApp rhythm: a message that continues the same sender's run
            sits tight under its predecessor; a new sender (or a day/unread
            break) opens a fresh group with air above it. */
-        grouped={(() => {
+        position={(() => {
+          /* Chronological neighbours in a newest-first list: the older row
+             sits at index+1, the newer at index-1. A divider or call row on
+             either side breaks the sender's run. */
           const older = newestFirstRows[index + 1];
-          return (
+          const newer = newestFirstRows[index - 1];
+          const same = (other: Row | undefined) =>
             item.kind === "message" &&
-            older?.kind === "message" &&
-            older.message.sender_id === item.message.sender_id
-          );
+            other?.kind === "message" &&
+            other.message.sender_id === item.message.sender_id;
+          return groupPositionOf(same(older), same(newer));
         })()}
         userId={userId}
         isFriend={isFriend}
@@ -3582,7 +3596,7 @@ const ComposerRow = memo(function ComposerRow({
 
 const TranscriptRow = memo(function TranscriptRow({
   item,
-  grouped = false,
+  position = "single",
   userId,
   isFriend,
   startVoiceCall,
@@ -3605,8 +3619,8 @@ const TranscriptRow = memo(function TranscriptRow({
   onRetrySend,
 }: {
   item: Row;
-  /** This message continues the same sender's run — tight spacing above. */
-  grouped?: boolean;
+  /** Where the message sits in its sender's run — gap + corner treatment. */
+  position?: BubblePosition;
   userId: string | null;
   isFriend: boolean;
   startVoiceCall: () => void;
@@ -3691,7 +3705,7 @@ const TranscriptRow = memo(function TranscriptRow({
           <MessageBubble
             message={message}
             mine={mine}
-            tight={grouped}
+            position={position}
             claimedPhotoUri={claimedPhotoUri}
             claimedAudioUri={claimedAudioUri}
             audioConsumed={audioConsumed}
@@ -3724,7 +3738,7 @@ const TranscriptRow = memo(function TranscriptRow({
 function MessageBubble({
   message,
   mine,
-  tight = false,
+  position = "single",
   claimedPhotoUri,
   claimedAudioUri,
   audioConsumed,
@@ -3744,8 +3758,8 @@ function MessageBubble({
 }: {
   message: DirectMessage;
   mine: boolean;
-  /** Continues the same sender's run: tight spacing instead of a new group's air. */
-  tight?: boolean;
+  /** Position in the sender's run: drives the vertical gap and the corners. */
+  position?: BubblePosition;
   claimedPhotoUri?: string;
   claimedAudioUri?: string;
   audioConsumed: boolean;
@@ -3807,6 +3821,76 @@ function MessageBubble({
      solved by different tools instead of one wrong one. */
   const hasQuote = Boolean(replyPreview && message.reply_to_id);
 
+  /* THE METADATA LIVES WITH ITS MESSAGE. The screenshot audit's loudest
+     tell against the WhatsApp reference: timestamps and ticks rendered
+     OUTSIDE the bubble, floating on the wallpaper (and, for stickers, naked
+     on it). Text/voice/quote bubbles carry the meta row inside their own
+     padding; a bare photo wears a scrim chip on its corner; a bare sticker
+     — which has no bubble at all — gets a scrim chip beneath it, so a time
+     is never unreadable against the doodle wallpaper. */
+  const metaContent = (onScrim: boolean) => (
+    <>
+      {pinned ? <Ionicons name="pin" size={10} color={COLORS.warning} /> : null}
+      <Text style={[styles.meta, onScrim && styles.metaOnScrim, !onScrim && mine && styles.metaMine]}>
+        {clockTime(message.created_at)}
+      </Text>
+      {/* ONE TICK, TWO TICKS, OR A CLOCK.
+          A queued row carries a clock — the same glyph WhatsApp uses — so
+          "not sent yet" is never mistaken for "delivered": a tick means the
+          server took it. An optimistic row that the server has actually
+          accepted (the realtime echo can arrive before the optimistic row is
+          retired) shows its ticks immediately. */}
+      {mine && !pending ? (
+        <Ionicons
+          name={message.read_at ? "checkmark-done" : message.delivered_at ? "checkmark-done" : "checkmark"}
+          size={13}
+          color={message.read_at ? COLORS.cyan : onScrim ? "rgba(255,255,255,0.92)" : "rgba(255,255,255,0.82)"}
+        />
+      ) : null}
+      {sendFailed ? (
+        <>
+          <Ionicons name="alert-circle" size={12} color={onScrim ? COLORS.danger : COLORS.danger} />
+          <Text style={[styles.meta, styles.metaFailed]}>Not sent</Text>
+          {onRetrySend ? (
+            <Pressable
+              onPress={onRetrySend}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Retry sending this message"
+            >
+              <Text style={styles.metaRetry}>Retry</Text>
+            </Pressable>
+          ) : null}
+        </>
+      ) : pending ? (
+        <>
+          <Ionicons name="time-outline" size={11} color={onScrim ? "rgba(255,255,255,0.92)" : "rgba(255,255,255,0.82)"} />
+          <Text style={[styles.meta, onScrim && styles.metaOnScrim, !onScrim && styles.metaMine]}>
+            {isSending ? "Sending" : "Queued"}
+          </Text>
+        </>
+      ) : null}
+    </>
+  );
+  const photoVisible =
+    Boolean(showPhoto) && (!message.is_view_once || message.media_kind === "sending-view-once");
+  const metaPlacement: "overlay" | "chip" | "inside" =
+    photoVisible && !message.content && !hasVoice
+      ? "overlay"
+      : isSticker && !message.content
+        ? "chip"
+        : "inside";
+  const metaInside =
+    metaPlacement === "inside" ? (
+      <View style={styles.metaInline}>{metaContent(false)}</View>
+    ) : metaPlacement === "chip" ? (
+      <View style={[styles.metaChip, mine && styles.metaChipMine]}>{metaContent(true)}</View>
+    ) : null;
+  const metaOverlay =
+    metaPlacement === "overlay" ? (
+      <View style={styles.metaOverlay}>{metaContent(true)}</View>
+    ) : null;
+
   const body = (
     <BubbleBody
       message={message}
@@ -3821,6 +3905,7 @@ function MessageBubble({
       audioConsumed={audioConsumed}
       viewOnce={!isSendingVoice && (viewOncePhoto || hasVoice)}
       replyPreview={replyPreview}
+      metaOverlay={metaOverlay}
       onClaim={onClaim}
       onOpenPhoto={onOpenPhoto}
       onAudioConsumed={onAudioConsumed}
@@ -3949,9 +4034,10 @@ function MessageBubble({
                 colors={bubbleColors ?? ([GRADIENT_COLORS[0], GRADIENT_COLORS[1]] as [string, string])}
                 start={{ x: 0, y: 0.5 }}
                 end={{ x: 1, y: 0.5 }}
-                style={[styles.bubble, styles.bubbleMine]}
+                style={[styles.bubble, bubbleRadii(position, true)]}
               >
                 {body}
+                {metaInside}
               </LinearGradient>
             ) : (
               <BlurView
@@ -3959,9 +4045,10 @@ function MessageBubble({
                 tint={GLASS.tint}
                 blurMethod={BLUR_METHOD}
                 blurReductionFactor={BLUR_REDUCTION_LIST}
-                style={[styles.bubble, styles.bubbleTheirs]}
+                style={[styles.bubble, styles.bubbleTheirs, bubbleRadii(position, false)]}
               >
                 {body}
+                {metaInside}
               </BlurView>
             )}
 
@@ -4021,46 +4108,9 @@ function MessageBubble({
                 ) : null}
               </View>
             ) : null}
+            {metaPlacement === "chip" ? metaInside : null}
           </View>
 
-          <View style={[styles.metaRow, mine && styles.metaRowMine, reactionChips.length > 0 && styles.metaRowWithReaction]}>
-            {pinned ? <Ionicons name="pin" size={10} color={COLORS.warning} /> : null}
-            <Text style={styles.meta}>{clockTime(message.created_at)}</Text>
-            {/* ONE TICK, TWO TICKS, OR A CLOCK.
-                A queued row carries a clock — the same glyph WhatsApp uses — so
-                "not sent yet" is never mistaken for "delivered": a tick means
-                the server took it. An optimistic row that the server has
-                actually accepted (the realtime echo can arrive before the
-                optimistic row is retired) shows its ticks immediately. */}
-            {mine && !pending ? (
-              <Ionicons
-                name={message.read_at ? "checkmark-done" : message.delivered_at ? "checkmark-done" : "checkmark"}
-                size={13}
-                color={message.read_at ? COLORS.cyan : COLORS.subtle}
-              />
-            ) : null}
-            {sendFailed ? (
-              <>
-                <Ionicons name="alert-circle" size={12} color={COLORS.danger} />
-                <Text style={[styles.meta, styles.metaFailed]}>Not sent</Text>
-                {onRetrySend ? (
-                  <Pressable
-                    onPress={onRetrySend}
-                    hitSlop={8}
-                    accessibilityRole="button"
-                    accessibilityLabel="Retry sending this message"
-                  >
-                    <Text style={styles.metaRetry}>Retry</Text>
-                  </Pressable>
-                ) : null}
-              </>
-            ) : pending ? (
-              <>
-                <Ionicons name="time-outline" size={11} color={COLORS.subtle} />
-                <Text style={styles.meta}>{isSending ? "Sending" : "Queued"}</Text>
-              </>
-            ) : null}
-          </View>
     </Animated.View>
   );
 
@@ -4069,8 +4119,9 @@ function MessageBubble({
       style={[
         styles.swipeOuter,
         mine && styles.swipeOuterMine,
-        { maxWidth: bubbleCap },
-        tight && styles.swipeOuterTight,
+        /* One rhythm for the whole transcript: air where the speaker
+           changes, 3dp inside a sender's run (lib/bubbleShape). */
+        { maxWidth: bubbleCap, marginBottom: gapAbove(position) },
       ]}
     >
       {swipeReplyIcon}
@@ -4092,6 +4143,7 @@ function BubbleBody({
   audioConsumed,
   viewOnce,
   replyPreview,
+  metaOverlay,
   onClaim,
   onOpenPhoto,
   onAudioConsumed,
@@ -4108,6 +4160,8 @@ function BubbleBody({
   audioConsumed: boolean;
   viewOnce: boolean;
   replyPreview?: string | null;
+  /** Scrim chip with time+receipts, painted over a bare photo's corner. */
+  metaOverlay?: ReactNode;
   onClaim: () => void;
   onOpenPhoto: (uri: string) => void;
   onAudioConsumed: () => void;
@@ -4134,6 +4188,7 @@ function BubbleBody({
             accessibilityLabel="Open photo"
           >
             <FadingPhoto uri={photoUri} />
+            {metaOverlay}
           </Pressable>
         ) : (
           <Pressable
@@ -4649,9 +4704,8 @@ const makeStyles = () => StyleSheet.create({
 
   /* The cap is numeric and applied per-row (bubbleCap) so Android's measure
      pass always sees a finite available width. */
-  swipeOuter: { position: "relative", marginBottom: 8, alignSelf: "flex-start" },
+  swipeOuter: { position: "relative", alignSelf: "flex-start" },
   swipeOuterMine: { alignSelf: "flex-end" },
-  swipeOuterTight: { marginBottom: 2 },
   replySwipeIcon: {
     position: "absolute",
     top: "50%",
@@ -4679,17 +4733,17 @@ const makeStyles = () => StyleSheet.create({
      a height a few dp short of its wrapped content, and overflow:hidden turns
      that shortfall into clipped text. Every child sits inside the padding and
      carries its own rounding (photo, quote), so nothing needs clipping. */
+  /* Radii come from lib/bubbleShape per group position — one system for
+     every bubble instead of a fixed radius plus a tail on all of them. */
   bubble: {
-    borderRadius: RADIUS.lg,
-    paddingHorizontal: 13,
-    paddingVertical: 10,
+    paddingHorizontal: BUBBLE_PAD_H,
+    paddingVertical: BUBBLE_PAD_V,
     borderWidth: 1,
   },
-  bubbleMine: { borderColor: "transparent", borderBottomRightRadius: RADIUS.sm },
+  bubbleMine: { borderColor: "transparent" },
   bubbleTheirs: {
     borderColor: CHAT.bubbleInBorder,
     backgroundColor: CHAT.bubbleIn,
-    borderBottomLeftRadius: RADIUS.sm,
   },
   bubbleText: {
     fontSize: 15,
@@ -4701,14 +4755,19 @@ const makeStyles = () => StyleSheet.create({
     includeFontPadding: true,
   },
 
+  /* WhatsApp-style quoted reply: fully inside the parent bubble, its own
+     rounded panel, a slim accent strip on the sender's edge, and a hard
+     maxWidth so a long preview can never push the bubble past its cap. */
   replyQuote: {
-    borderLeftWidth: 2,
+    borderLeftWidth: QUOTE_STRIP,
     borderLeftColor: COLORS.purple,
     backgroundColor: FILLS[1],
-    borderRadius: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 6,
+    borderRadius: QUOTE_RADIUS,
+    paddingHorizontal: 9,
+    paddingVertical: 7,
     marginBottom: 8,
+    maxWidth: "100%",
+    alignSelf: "stretch",
   },
   replyQuoteMine: { borderLeftColor: COLORS.contrast, backgroundColor: "rgba(255,255,255,0.16)" },
   replyQuoteText: { fontSize: 12, lineHeight: 17, fontWeight: "600", opacity: 0.9 },
@@ -4737,8 +4796,8 @@ const makeStyles = () => StyleSheet.create({
   bubbleWrap: { position: "relative" },
   /* Half-straddle the bubble's bottom edge at the outer corner, exactly like
      WhatsApp: the chip strokes and fills as part of that bubble instead of
-     floating over the canvas — and never over the timestamp, which the meta
-     row clears below (metaRowWithReaction). */
+     floating over the canvas. The timestamp now lives INSIDE the bubble, so
+     the bead and the time can never collide. */
   reactionOverlay: { position: "absolute", bottom: -11, flexDirection: "row", gap: 4 },
   reactionOverlayTheirs: { left: 6 },
   reactionOverlayMine: { right: 6 },
@@ -4792,10 +4851,37 @@ const makeStyles = () => StyleSheet.create({
   sticker: { width: 132, height: 132, marginBottom: 2 },
   stickerBare: { paddingVertical: 2 },
 
-  metaRow: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 3, paddingHorizontal: 4 },
-  metaRowMine: { justifyContent: "flex-end" },
-  /* Leaves room for the pill that overhangs the bubble. */
-  metaRowWithReaction: { marginTop: 18 },
+  /* Inside the bubble, hugging its bottom-right corner — the WhatsApp
+     placement: the time belongs to the message, not to the wallpaper. */
+  metaInline: { flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-end", marginTop: 2 },
+  metaMine: { color: "rgba(255,255,255,0.82)" },
+  metaOnScrim: { color: "rgba(255,255,255,0.92)" },
+  /* Bare stickers and bare photos: a scrim chip keeps the time readable
+     over the doodle wallpaper without inventing a bubble around a sticker. */
+  metaChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    alignSelf: "flex-start",
+    marginTop: 4,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: RADIUS.pill,
+    backgroundColor: "rgba(0,0,0,0.45)",
+  },
+  metaChipMine: { alignSelf: "flex-end" },
+  metaOverlay: {
+    position: "absolute",
+    bottom: 6,
+    right: 6,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: RADIUS.pill,
+    backgroundColor: "rgba(0,0,0,0.45)",
+  },
   meta: { color: COLORS.subtle, fontSize: 10.5, fontWeight: "600" },
   metaFailed: { color: COLORS.danger },
   metaRetry: { color: COLORS.cyan, fontSize: 10.5, fontWeight: "700", textDecorationLine: "underline" },

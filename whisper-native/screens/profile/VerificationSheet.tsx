@@ -206,6 +206,7 @@ export function VerificationSheet({
 
   return (
     <Sheet
+      variant="page"
       visible={visible}
       onClose={onClose}
       title={title}

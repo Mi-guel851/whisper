@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { X } from "lucide-react";
-import { backdrop, modalIn, sheetUp } from "@/lib/motion";
+import { backdrop, modalIn, pageSpringUp, sheetUp } from "@/lib/motion";
 
 type ModalProps = {
   open: boolean;
@@ -23,7 +23,7 @@ type ModalProps = {
    * a dark backdrop on desktop. The panel is a flex column whose body
    * scrolls, so long content (poll builders, topic rows) never clips.
    */
-  variant?: "center" | "sheet" | "fullscreen";
+  variant?: "center" | "sheet" | "fullscreen" | "page";
   size?: "sm" | "md" | "lg";
   showClose?: boolean;
   /** Set false for destructive flows that must be answered explicitly. */
@@ -169,7 +169,9 @@ export default function Modal({
   if (typeof document === "undefined") return null;
 
   const isSheet = variant === "sheet";
-  const isFullscreen = variant === "fullscreen";
+  /* "page" is the fullscreen silhouette entered on a spring — account options
+     and the verification centre are destinations, not dialogs. */
+  const isFullscreen = variant === "fullscreen" || variant === "page";
 
   return createPortal(
     <AnimatePresence>
@@ -199,7 +201,7 @@ export default function Modal({
             aria-modal="true"
             aria-label={title}
             tabIndex={-1}
-            variants={isFullscreen ? sheetUp : modalIn}
+            variants={variant === "page" ? pageSpringUp : isFullscreen ? sheetUp : modalIn}
             initial="hidden"
             animate="visible"
             exit="exit"
