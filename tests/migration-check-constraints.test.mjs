@@ -271,3 +271,129 @@ test("start_call_log grants cover the real 3-arg signature only", async () => {
   assert.ok(!/on function public\.start_call_log\(uuid, uuid\)\s*(from|to)/.test(text), "phantom 2-arg privilege statement is back");
   assert.match(text, /there is deliberately no revoke\/grant for a "2-arg form"/);
 });
+
+/* ------------------------------------------------------------------ */
+/* Class 6 (42703): references to columns that do not exist. A policy  */
+/* filtered public_feed_reports on r.user_id; the column is            */
+/* reporter_id - legal syntax, dead at apply time. The scanner models  */
+/* the schema the migrations themselves build (create table + add/drop/ */
+/* rename column, in order) and checks every alias.column reference    */
+/* against it. Deliberately conservative: only tables actually created */
+/* by a migration are verifiable; plpgsql/DO bodies are masked (they   */
+/* resolve columns at runtime and cannot halt the push) while SQL      */
+/* function bodies stay visible (fully analysed at CREATE); string     */
+/* literals and comments are blanked; CTE/subquery/catalog aliases     */
+/* taint a name and skip it.                                           */
+/* ------------------------------------------------------------------ */
+
+function maskPlpgsqlBodies(text) {
+  const out = text.split("");
+  let i = 0;
+  while (i < text.length) {
+    const m = /^\$(\w*)\$/.exec(text.slice(i, i + 40));
+    if (!m) { i += 1; continue; }
+    const tag = m[0];
+    const j = text.indexOf(tag, i + tag.length);
+    if (j === -1) { i += tag.length; continue; }
+    const ctx = text.slice(Math.max(0, i - 300), i).toLowerCase();
+    if (/\bdo\s*$/.test(ctx) || /language\s+plpgsql[\s\S]{0,140}?as\s*$/.test(ctx)) {
+      for (let k = i + tag.length; k < j; k += 1) if (out[k] !== "\n") out[k] = " ";
+    }
+    i = j + tag.length;
+  }
+  return out.join("");
+}
+const CONSTRAINT_WORDS = new Set(["primary","unique","foreign","check","constraint","like","exclude"]);
+function splitTop(body) {
+  const parts = []; let d = 0; let cur = "";
+  for (const ch of body) {
+    if (ch === "(") d += 1;
+    if (ch === ")") d -= 1;
+    if (ch === "," && d === 0) { parts.push(cur); cur = ""; } else cur += ch;
+  }
+  if (cur.trim()) parts.push(cur);
+  return parts;
+}
+const ALIAS_STOP = new Set(("where on using group order set values select returning left right inner outer cross lateral join full and or as for not limit offset with union insert update delete create drop alter grant revoke do begin end then if exists conflict to from into by asc desc nulls distinct when case enable disable force partition of is in any all comment policy table index trigger function publication constraint column execute").split(" "));
+const CATALOG = new Set(("pg_proc pg_namespace pg_class pg_constraint pg_trigger pg_depend pg_indexes pg_policies pg_publication pg_publication_tables pg_stat_user_tables pg_settings pg_roles pg_authid pg_type pg_attribute pg_description pg_enum pg_extension pg_opclass pg_am pg_database pg_tables pg_views pg_stats columns tables routines key_column_usage table_constraints schemata excluded pg_catalog").split(" "));
+
+test("no query references a column the migrations never created (42703)", async () => {
+  const files = (await readdir(migDir)).filter((f) => f.endsWith(".sql")).sort();
+  const schema = new Map();  // table -> Set(cols)
+  const created = new Set(); // tables with a real create table
+  const applyDdl = (t) => {
+    for (const m of t.matchAll(/create table (?:if not exists )?public\.(\w+)\s*\(/gi)) {
+      const name = m[1].toLowerCase();
+      let depth = 0; let j = m.index + m[0].length - 1;
+      for (; j < t.length; j += 1) {
+        if (t[j] === "(") depth += 1;
+        else if (t[j] === ")") { depth -= 1; if (depth === 0) break; }
+      }
+      const cols = schema.get(name) ?? new Set();
+      for (const pdef of splitTop(t.slice(m.index + m[0].length, j))) {
+        const w = pdef.trim().split(/\s+/);
+        if (!w[0] || CONSTRAINT_WORDS.has(w[0].toLowerCase())) continue;
+        cols.add(w[0].toLowerCase().replace(/[^a-z0-9_]/g, ""));
+      }
+      schema.set(name, cols);
+      created.add(name);
+    }
+    for (const m of t.matchAll(/alter table (?:if exists )?(?:only )?public\.(\w+)([^;]*)/gi)) {
+      const name = m[1].toLowerCase();
+      const cols = schema.get(name) ?? new Set();
+      for (const a of m[2].matchAll(/add column (?:if not exists )?(\w+)/gi)) cols.add(a[1].toLowerCase());
+      for (const a of m[2].matchAll(/drop column (?:if exists )?(\w+)/gi)) cols.delete(a[1].toLowerCase());
+      for (const a of m[2].matchAll(/rename column (\w+) to (\w+)/gi)) { cols.delete(a[1].toLowerCase()); cols.add(a[2].toLowerCase()); }
+      schema.set(name, cols);
+    }
+  };
+  const offenders = [];
+  for (const file of files) {
+    const raw = stripCommentsKeepLines(await readFile(path.join(migDir, file), "utf8"));
+    applyDdl(raw);
+    const t = stripLiterals(maskPlpgsqlBodies(raw));
+    const bindings = new Map();
+    const tainted = new Set();
+    for (const m of t.matchAll(/(?:from|join|update|into|on)\s+public\.(\w+)(?:\s+(?:as\s+)?([a-z_]\w*))?/gi)) {
+      const table = m[1].toLowerCase();
+      let alias = (m[2] || table).toLowerCase();
+      if (ALIAS_STOP.has(alias)) alias = table;
+      if (ALIAS_STOP.has(alias)) continue;
+      if (!bindings.has(alias)) bindings.set(alias, new Set());
+      bindings.get(alias).add(table);
+      if (!bindings.has(table)) bindings.set(table, new Set());
+      bindings.get(table).add(table);
+    }
+    for (const m of t.matchAll(/(?:from|join)\s+([a-z_][\w.]*)((?:\s+(?:as\s+)?)([a-z_]\w*))?/gi)) {
+      const rawName = m[1].toLowerCase();
+      const base = rawName.split(".").pop();
+      const alias = (m[3] || base).toLowerCase();
+      if (rawName.startsWith("public.")) continue;
+      if (CATALOG.has(base) || base.startsWith("pg_") || rawName.includes(".")) { tainted.add(alias); tainted.add(base); continue; }
+      if (!ALIAS_STOP.has(alias) && !ALIAS_STOP.has(base)) tainted.add(alias);
+    }
+    for (const m of t.matchAll(/\)\s+(?:as\s+)?([a-z_]\w*)/gi)) {
+      const a = m[1].toLowerCase();
+      if (!ALIAS_STOP.has(a)) tainted.add(a);
+    }
+    for (const [alias, tables] of bindings) {
+      if (tainted.has(alias)) continue;
+      const verifiable = [...tables].filter((tb) => created.has(tb));
+      if (!verifiable.length || verifiable.length !== tables.size) continue;
+      const allowed = new Set();
+      for (const tb of verifiable) for (const c of schema.get(tb) ?? []) allowed.add(c);
+      for (const m of t.matchAll(new RegExp("\\b" + alias + "\\.(\\w+)", "gi"))) {
+        const col = m[1].toLowerCase();
+        if (allowed.has(col)) continue;
+        offenders.push(`${file}: ${alias}.${col} (tables: ${verifiable.join(", ")})`);
+      }
+    }
+  }
+  assert.deepEqual(offenders, [], `column reference the schema never had (42703 at apply time): ${offenders.join(" | ")}`);
+});
+
+test("the gallery policy filters reports on reporter_id, the column that exists", async () => {
+  const text = await readFile(path.join(migDir, "202610010001_verified_feed_photo_galleries.sql"), "utf8");
+  assert.match(text, /from public\.public_feed_reports r[\s\S]{0,500}?where r\.post_id = p\.id and r\.reporter_id = auth\.uid\(\)/);
+  assert.ok(!/public_feed_reports r[\s\S]{0,500}?r\.user_id/.test(text), "phantom r.user_id is back");
+});

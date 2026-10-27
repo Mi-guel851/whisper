@@ -45,7 +45,11 @@ create policy "Readers can view extra feed photo previews"
         and not exists (
           select 1
           from public.public_feed_reports r
-          where r.post_id = p.id and r.user_id = auth.uid()
+          -- reporter_id, not user_id: public_feed_reports keys the reporter
+          -- as reporter_id (202608220003, re-guaranteed by 202609080003).
+          -- Every other reference in the repo uses it; this one didn't, and
+          -- 42703 halted the production push here.
+          where r.post_id = p.id and r.reporter_id = auth.uid()
         )
     )
   );
