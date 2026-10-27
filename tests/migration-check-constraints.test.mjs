@@ -119,3 +119,28 @@ test("the view-count dedup is split the legal way: full unique index + RPC retry
   assert.match(text, /and not exists \(\s+select 1 from public\.public_feed_post_views v[\s\S]*?created_at >= now\(\) - interval '2 seconds'/);
   assert.match(text, /on conflict do nothing;/);
 });
+
+test("no bare column-list REVOKE/GRANT anywhere (42601 born-illegal syntax)", async () => {
+  /* `revoke (col, ...)` is not Postgres - a column-level privilege change
+     must name the privilege (`revoke select (cols)`). It killed the catch-up
+     on 202609070001, where it hid inside a plpgsql body whose `exception
+     when others` handler could never catch it: plpgsql parses the whole body
+     BEFORE running it, so a syntax error aborts the migration at compile
+     time. Static parsers cannot see inside plpgsql bodies, so this regex is
+     the net for that class. */
+  const files = (await readdir(migDir)).filter((f) => f.endsWith(".sql")).sort();
+  const offenders = [];
+  for (const file of files) {
+    const text = await readFile(path.join(migDir, file), "utf8");
+    for (const m of text.matchAll(/(^|[\s;])(revoke|grant)\s*\(/gim)) {
+      offenders.push(`${file}: ${m[0].trim()}`);
+    }
+  }
+  assert.deepEqual(offenders, [], `bare column-list privilege statement: ${offenders.join(" | ")}`);
+});
+
+test("S2 column revoke is valid syntax and runtime-catchable via execute", async () => {
+  const text = await readFile(path.join(migDir, "202609070001_production_hardening.sql"), "utf8");
+  assert.match(text, /execute 'revoke select \(sender_country, sender_state, sender_city, sender_device,\s+sender_username, sender_email_name, sender_user_id\)\s+on public\.messages from anon, authenticated';/);
+  assert.match(text, /exception when others then\s+raise warning 'S2: column REVOKE failed/);
+});
