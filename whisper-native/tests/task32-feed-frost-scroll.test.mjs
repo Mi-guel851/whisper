@@ -41,13 +41,31 @@ test("the backdrop blur stays a defocus, not a privacy wall", () => {
   assert.ok(intensity >= 30, "and it must still read as frost, not as a dim");
 });
 
-test("Android's backdrop carries no opaque tint layer", () => {
-  /* Dimezis paints its tint as a flat colour whenever it cannot sample the
-     backdrop; `dark` there was the black wall. Colourless frost + the gentle
-     wash keeps the bubbles visible on every fallback path. */
-  assert.match(menu, /tint=\{Platform\.OS === "android" \? "default" : GLASS\.tint\}/);
+test("Android's backdrop tint is a veil, not a wall", () => {
+  /* SDK 57: the tint doubles as an overlay whose alpha scales with
+     intensity — `dark` x0.69 was the black wall, plain `default` x0.44
+     white was the white one. Over a real capture the gentle members read
+     as frost: ultra-thin dark material at night, `default` by day. */
+  assert.match(menu, /GLASS\.tint === "dark"\s*\? "systemUltraThinMaterialDark"\s*: "default"/);
   /* The pill and card keep the themed glass — material, not backdrop. */
   assert.match(menu, /intensity=\{80\}\s*tint=\{GLASS\.tint\}/);
+});
+
+test("the backdrop frosts the REAL conversation, not the static canvas", async () => {
+  /* The Android engine only samples an explicit BlurTargetView. The ambient
+     one holds the static themed wallpaper — frosting it was the uniform
+     wash on device. The conversation screen must wrap its own content and
+     hand the ref to the menu, with the menu OUTSIDE the wrap so the frost
+     never ghosts a blurred copy of itself. */
+  const convo = read("../app/conversation.tsx");
+  assert.match(convo, /<BlurTargetView ref=\{contentBlurTarget\} style=\{styles\.blurTargetScreen\} collapsable=\{false\}>/);
+  const wrapClose = convo.indexOf("</BlurTargetView>");
+  const menuMount = convo.indexOf("<MessageActionMenu");
+  assert.ok(wrapClose > 0 && menuMount > wrapClose,
+    "the menu mounts after the target wrap closes — no self-sampling");
+  assert.match(convo, /blurTarget=\{contentBlurTarget\}/);
+  assert.match(menu, /blurTarget\?: BlurTargetRef;/);
+  assert.match(menu, /blurTarget=\{blurTarget\}\s*blurMethod=\{BLUR_METHOD\}/);
 });
 
 /* ===================================================================== *

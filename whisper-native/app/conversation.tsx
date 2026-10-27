@@ -1,7 +1,7 @@
 import { SparkTextInput } from "@/components/ui/SparkTextInput";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
-import { BlurView } from "expo-blur";
+import { BlurView, BlurTargetView } from "expo-blur";
 import { enterConversation } from "@/lib/activeConversation";
 import { loadChatDraft, saveChatDraft } from "@/lib/chatDraft";
 import { dismissDeviceNotification } from "@/lib/push";
@@ -311,6 +311,15 @@ export default function ConversationScreen() {
   useEffect(() => claimKeyboardLift(), []);
   const [rootHeight, setRootHeight] = useState(0);
   const restingRootHeightRef = useRef(windowHeight);
+
+  /* SDK 57's Android blur engine only frosts what an explicit
+     `BlurTargetView` contains — the app's ambient target is the static
+     themed canvas, which turned the hold-menu backdrop into a flat wall.
+     The screen's own content is the target instead, so the menu defocuses
+     the real conversation. The menu and the overlays below it stay OUTSIDE
+     this wrap: a blurred copy of the menu ghosting into its own backdrop
+     is exactly what the wrap must not sample. */
+  const contentBlurTarget = useRef<View | null>(null);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [keyboardCoords, setKeyboardCoords] = useState({ height: 0, screenY: 0 });
 
@@ -2737,6 +2746,7 @@ export default function ConversationScreen() {
         }
       }}
     >
+      <BlurTargetView ref={contentBlurTarget} style={styles.blurTargetScreen} collapsable={false}>
       <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} blurMethod={BLUR_METHOD} blurReductionFactor={BLUR_REDUCTION} style={styles.header}>
         <View style={[styles.headerInner, { paddingTop: insets.top + 6 }]}>
           <BackButton onPress={() => router.back()} />
@@ -3053,9 +3063,11 @@ export default function ConversationScreen() {
           </View>
         )}
       </View>
+      </BlurTargetView>
 
       <MessageActionMenu
         visible={Boolean(menuMessage) && menuAnchorReady}
+        blurTarget={contentBlurTarget}
         mine={menuMessage?.sender_id === userId}
         pinned={menuMessage ? pinnedIds.has(menuMessage.id) : false}
         canDelete={menuMessage?.sender_id === userId}
@@ -4622,6 +4634,7 @@ const makeStyles = () => StyleSheet.create({
   },
 
   root: { flex: 1, backgroundColor: CHAT.canvas },
+  blurTargetScreen: { flex: 1 },
   flex: { flex: 1 },
 
   header: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: GLASS.border, overflow: "hidden" },
