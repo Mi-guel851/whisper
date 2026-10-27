@@ -52,12 +52,19 @@ by the platform automatically. Set the rest:
 
 ```bash
 # FCM_* power _shared/fcm.ts (OAuth2 JWT → fcm.googleapis.com v1 messages:send)
-supabase secrets set --from-file .env.push-secrets
-# .env.push-secrets (never commit):
-#   FCM_PROJECT_ID=<firebase project id>
-#   FCM_SERVICE_ACCOUNT_JSON={"type":"service_account",...}
-#   ADMIN_GRANT_PIN=<admin reset pin>
-#   ADMIN_EMAILS=<comma separated admin emails>
+supabase secrets set --env-file .env.push-secrets
+```
+
+(The flag is `--env-file` on current CLIs; older builds spelled it
+`--from-file` — `supabase secrets set --help` shows which one yours takes.)
+
+`.env.push-secrets` contents (never commit):
+
+```
+FCM_PROJECT_ID=<firebase project id>
+FCM_SERVICE_ACCOUNT_JSON={"type":"service_account",...}
+ADMIN_GRANT_PIN=<admin reset pin>
+ADMIN_EMAILS=<comma separated admin emails>
 ```
 
 Verify: `supabase secrets list`.
