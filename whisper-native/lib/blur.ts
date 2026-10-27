@@ -93,7 +93,13 @@ export function popupScrim(isDark: boolean): string {
  * underneath is what mutes the conversation, iOS-style.
  */
 export function contextScrim(isDark: boolean): string {
-  return isDark ? "rgba(2,2,10,0.48)" : "rgba(22,23,44,0.22)";
+  /* 2026-10-27, device report: at 0.48 the dark wash plus the backdrop tint
+     read as a BLACK WALL on Android — the conversation vanished behind the
+     hold-menu instead of sitting defocused under it. The frost is supposed
+     to mute the chat, not delete it: a reader must still see their text and
+     sent bubbles, blurred. A third of the old dim keeps the pill and card
+     legible while the transcript stays visible underneath. */
+  return isDark ? "rgba(2,2,10,0.30)" : "rgba(22,23,44,0.16)";
 }
 
 type BlurStyle = {

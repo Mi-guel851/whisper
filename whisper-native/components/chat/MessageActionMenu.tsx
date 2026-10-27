@@ -63,7 +63,7 @@ const OPEN_TRAVEL_PX = 4;
  * iOS context-menu read is a soft defocus, not a privacy wall — the pill and
  * card carry their own opaque surfaces, and the scrim below carries the dim.
  */
-const CONTEXT_BLUR_INTENSITY = 60;
+const CONTEXT_BLUR_INTENSITY = 48;
 
 /**
  * The chat's long-press context menu — the native take on the web chat's
@@ -371,7 +371,13 @@ export function MessageActionMenu({
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, backdropStyle]}>
         <BlurView
           intensity={CONTEXT_BLUR_INTENSITY}
-          tint={GLASS.tint}
+          /* On Android the blur engine paints its tint as a flat layer when
+             it cannot sample the backdrop, and `dark` there is near-black —
+             which is exactly the black wall readers reported. `default`
+             leaves the frost colourless so the conversation shows through
+             defocused (iOS) or dimmed-but-visible (Android fallback); the
+             pill and card keep the themed glass tint for material. */
+          tint={Platform.OS === "android" ? "default" : GLASS.tint}
           blurMethod={BLUR_METHOD}
           blurReductionFactor={BLUR_REDUCTION}
           style={StyleSheet.absoluteFill}

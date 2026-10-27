@@ -56,7 +56,7 @@ test("the filter narrows the ranked rows instead of asking for a second listing"
   /* The list renders the narrowed, algorithmically-ranked rows (skeleton on
      every open/refresh), and the empty-state layout follows. */
   assert.match(screen, /const rankedPosts = useMemo\(\(\) => rankFeed\(visiblePosts, feedSeed\), \[visiblePosts, feedSeed\]\);/);
-  assert.match(screen, /data=\{online && !skeletonScreen \? rankedPosts : \[\]\}/);
+  assert.match(screen, /data=\{!skeletonScreen \? rankedPosts : \[\]\}/);
   assert.match(screen, /!visiblePosts\.length && styles\.emptyListContent/);
   assert.ok(!/data=\{posts\}/.test(screen), "the raw ranked rows must no longer be the list's data");
   /* No second RPC: the sort the server was asked for is untouched by the tab. */

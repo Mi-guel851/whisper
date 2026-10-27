@@ -21,14 +21,16 @@ test("the chat long-press overlay frosts the real chat (in-tree, not a Modal win
      nothing to frost — only a flat dim. The overlay is in-tree now. */
   assert.doesNotMatch(menu, /<Modal/);
   assert.match(menu, /BackHandler\.addEventListener\("hardwareBackPress"/);
-  assert.match(menu, /const CONTEXT_BLUR_INTENSITY = 60;/);
+  assert.match(menu, /const CONTEXT_BLUR_INTENSITY = 48;/,
+    "a defocus, not a privacy wall: the transcript stays readable under the frost");
   assert.match(menu, /<BlurView\s*intensity=\{CONTEXT_BLUR_INTENSITY\}/);
   assert.match(menu, /style=\{StyleSheet\.absoluteFill\}\s*\/>/);
   assert.match(menu, /overlayZ: \{ zIndex: 900 \}/);
   /* the shared wash for in-tree frosted backdrops, both platforms */
   const blur = await read("lib/blur.ts");
   assert.match(blur, /export function contextScrim\(isDark: boolean\): string/);
-  assert.match(blur, /return isDark \? "rgba\(2,2,10,0\.48\)" : "rgba\(22,23,44,0\.22\)";/);
+  assert.match(blur, /return isDark \? "rgba\(2,2,10,0\.30\)" : "rgba\(22,23,44,0\.16\)";/,
+    "the context wash stays gentle: the conversation must read through the frost");
 });
 
 test("crop rects are clamped to the bitmap before the native call (behaviour)", () => {

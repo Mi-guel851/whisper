@@ -448,6 +448,37 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
      under the thumb), re-dealt on every refresh. */
   const rankedPosts = useMemo(() => rankFeed(visiblePosts, feedSeed), [visiblePosts, feedSeed]);
 
+  /* SCROLL-SMOOTHNESS (2026-10-27): the row's thread payload used to be built
+     inline in renderItem — a fresh array per reply per render, which handed
+     every mounted FeedRow new props on every screen render (impression
+     batches, like taps, badge watches) and re-rendered the whole visible
+     window mid-fling. Built once per dependency change instead, so a row
+     re-renders only when ITS data moves. */
+  const threadDataById = useMemo(() => {
+    const map: Record<string, ThreadReplyData[]> = {};
+    for (const [id, thread] of Object.entries(threads)) {
+      map[id] = thread.map((reply) => ({
+        reply,
+        liked: Boolean(liked[reply.id]),
+        likeCount: likeCounts[reply.id] ?? 0,
+        replyCount: replyCounts[reply.id] ?? 0,
+        reposted: Boolean(reposted[reply.id]),
+        repostCount: repostCounts[reply.id] ?? 0,
+        imageState: imageStates[reply.id] ?? "locked",
+        openImageUri: imageUris[reply.id] ?? null,
+        pollCounts: pollCounts[reply.id],
+        pollChoice: pollChoices[reply.id] ?? null,
+        pollPending: Boolean(pollPending[reply.id]),
+        saved: savesAvailable ? Boolean(savedIds[reply.id]) : null,
+      }));
+    }
+    return map;
+  }, [
+    threads, liked, likeCounts, replyCounts, reposted, repostCounts,
+    imageStates, imageUris, pollCounts, pollChoices, pollPending,
+    savesAvailable, savedIds,
+  ]);
+
   /* The module needs a timeline to sit in. Computed from the rows the reader is
      actually looking at — a filtered or Friends column that has shrunk below the
      slot must not sprout a suggestion box — and only when signed in. */
@@ -957,7 +988,30 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
 
   /* Silent reconcile when the connection comes back: the same list, the same
      scroll position, newer rows. No spinner — this is a background sync. */
-  useReconnect(useCallback(() => { void load({ reset: true }); }, [load]));
+  /* RECONNECT ≠ REFRESH (user directive, 2026-10-27): coming back online must
+     never re-deal the timeline or move the scroll position under a thumb that
+     is mid-fling. With rows on screen the sync only prepends what was posted
+     while the radio was dead; an empty list gets the real open-reload. */
+  useReconnect(useCallback(() => {
+    if (postsRef.current.length === 0) {
+      void openReload();
+      return;
+    }
+    const cursor = postsRef.current.reduce<string | null>((newest, post) => {
+      const stamp = post.created_at ? Date.parse(post.created_at) : NaN;
+      if (!Number.isFinite(stamp)) return newest;
+      const best = newest ? Date.parse(newest) : NaN;
+      return Number.isFinite(best) && best >= stamp ? newest : new Date(stamp).toISOString();
+    }, null);
+    if (!cursor) return;
+    void fetchNewerPosts(query, cursor)
+      .then((newer) => {
+        const known = new Set(postsRef.current.map((post) => post.id));
+        const fresh = newer.filter((row) => !row.parent_post_id && !known.has(row.id));
+        if (fresh.length) applyRows(fresh, false, true);
+      })
+      .catch(() => {});
+  }, [applyRows, openReload, query]));
 
   const firstSortRun = useRef(true);
   useEffect(() => {
@@ -1495,7 +1549,12 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
       <View style={styles.stickyHeader}>{header}</View>
       <FlashList
         ref={listRef}
-        data={online && !skeletonScreen ? rankedPosts : []}
+        /* `online` deliberately no longer gates the data: a 4.5G radio blip
+           used to empty the list for the reconnect panel and yank the reader
+           to the top mid-fling. Rows stay on screen and scrollable offline;
+           the reconnect panel only appears when there is truly nothing to
+           show, and useReconnect reconciles silently underneath. */
+        data={!skeletonScreen ? rankedPosts : []}
         keyExtractor={(item) => item.id}
         /* FlashList recycling: photo cards and text cards recycle into
            separate pools (getItemType), so a fling never pays a photo
@@ -1503,6 +1562,13 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
            off — cards carry absolutely-positioned badges and the NSFW
            cover, which Android clips unpredictably. */
         getItemType={(item) => (item.has_image ? "media" : "text")}
+        /* Fling tuning: drawDistance pre-renders the next screen of rows so a
+           fast flick never lands on an empty slot, and the threshold asks for
+           the next page before the thumb reaches dust — pagination instead of
+           a pause at the bottom. (FlashList v2 measures sizes itself; there
+           is no estimatedItemSize to feed it.) */
+        drawDistance={900}
+        onEndReachedThreshold={0.9}
         viewabilityConfig={viewabilityConfig}
         onViewableItemsChanged={onViewableItemsChanged}
         contentContainerStyle={[styles.listContent, !visiblePosts.length && styles.emptyListContent]}
@@ -1538,20 +1604,7 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
               pollPending={Boolean(pollPending[item.id])}
               saved={savesAvailable ? Boolean(savedIds[item.id]) : null}
               doubleTapLike={Boolean(userId) && likeOnDoubleTap(Boolean(liked[item.id]))}
-              threadData={(threads[item.id] ?? EMPTY_THREAD).map((reply) => ({
-                reply,
-                liked: Boolean(liked[reply.id]),
-                likeCount: likeCounts[reply.id] ?? 0,
-                replyCount: replyCounts[reply.id] ?? 0,
-                reposted: Boolean(reposted[reply.id]),
-                repostCount: repostCounts[reply.id] ?? 0,
-                imageState: imageStates[reply.id] ?? "locked",
-                openImageUri: imageUris[reply.id] ?? null,
-                pollCounts: pollCounts[reply.id],
-                pollChoice: pollChoices[reply.id] ?? null,
-                pollPending: Boolean(pollPending[reply.id]),
-                saved: savesAvailable ? Boolean(savedIds[reply.id]) : null,
-              }))}
+              threadData={threadDataById[item.id] ?? EMPTY_THREAD_DATA}
               threadLoading={Boolean(loadingThread[item.id])}
               threadOpen={Boolean(threads[item.id])}
               replyComposerOpen={replyTo === item.id}
@@ -2103,6 +2156,7 @@ const makeStyles = () => StyleSheet.create({
  * ------------------------------------------------------------------------- */
 
 const EMPTY_THREAD: FeedPost[] = [];
+const EMPTY_THREAD_DATA: ThreadReplyData[] = [];
 
 /* One inline thread reply with its own engagement values, so reply cards
    stay interactive inside the memoized row. Built only for the rare row
