@@ -397,3 +397,91 @@ test("the gallery policy filters reports on reporter_id, the column that exists"
   assert.match(text, /from public\.public_feed_reports r[\s\S]{0,500}?where r\.post_id = p\.id and r\.reporter_id = auth\.uid\(\)/);
   assert.ok(!/public_feed_reports r[\s\S]{0,500}?r\.user_id/.test(text), "phantom r.user_id is back");
 });
+
+/* ------------------------------------------------------------------ */
+/* Class 7 (42710/42P07 on rerun): a run can die AFTER a file fully    */
+/* commits but BEFORE the CLI records it - production did exactly that */
+/* to 202610210007 (table + constraint committed, migration still      */
+/* listed pending) - or mid-file on a statement-wise applier. Either   */
+/* way the file reruns over state it already created, so every DDL in  */
+/* the final queue must be guarded: if-not-exists creates, drop-before- */
+/* create policies/triggers, do-blocked constraints, if-exists drops,  */
+/* on-conflict inserts. Top-level scan (dollar bodies masked); the two */
+/* known in-body traps are pinned separately below.                    */
+/* ------------------------------------------------------------------ */
+
+function maskAllDollarBodies(text) {
+  const out = text.split("");
+  let i = 0;
+  while (i < text.length) {
+    const m = /^\$(\w*)\$/.exec(text.slice(i, i + 40));
+    if (!m) { i += 1; continue; }
+    const tag = m[0];
+    const j = text.indexOf(tag, i + tag.length);
+    if (j === -1) { i += tag.length; continue; }
+    for (let k = i + tag.length; k < j; k += 1) if (out[k] !== "\n") out[k] = " ";
+    i = j + tag.length;
+  }
+  return out.join("");
+}
+const escRe = (s2) => s2.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+test("every final-queue migration survives a rerun over its own committed state", async () => {
+  const files = (await readdir(migDir)).filter((f) => f.endsWith(".sql")).sort();
+  const finalQueue = files.filter((f) => f >= "202610210007");
+  assert.ok(finalQueue.length >= 7, "final queue slice changed - update this lint");
+  const offenders = [];
+  for (const file of finalQueue) {
+    const raw = stripCommentsKeepLines(await readFile(path.join(migDir, file), "utf8"));
+    const t = maskAllDollarBodies(raw);
+    const temps = new Set([...t.matchAll(/create temporary table (\w+)/gi)].map((m) => m[1].toLowerCase()));
+    for (const m of t.matchAll(/\bcreate table (if not exists\s+)?public\./gi)) {
+      if (!m[1]) offenders.push(`${file}: unguarded create table`);
+    }
+    for (const m of t.matchAll(/\bcreate (?:unique\s+)?index (?:concurrently\s+)?(if not exists\s+)?\w+/gi)) {
+      if (!m[1]) offenders.push(`${file}: unguarded create index (${m[0].trim()})`);
+    }
+    for (const m of t.matchAll(/\bcreate policy ("?)([^"\n]+?)\1\s*\n?\s*on\s+((?:public\.)?\w+)/gi)) {
+      const before = t.slice(Math.max(0, m.index - 320), m.index);
+      if (!new RegExp(`drop policy if exists "${escRe(m[2])}"\\s+on\\s+${escRe(m[3])};`).test(before)) {
+        offenders.push(`${file}: policy "${m[2]}" lacks drop-before-create`);
+      }
+    }
+    for (const m of t.matchAll(/\bcreate trigger (\w+)([\s\S]{0,160}?)\bon\s+(?:public\.)?(\w+)/gi)) {
+      const before = t.slice(Math.max(0, m.index - 320), m.index);
+      if (!new RegExp(`drop trigger if exists ${escRe(m[1])}\\s+on\\s+(?:public\\.)?${escRe(m[3])};`).test(before)) {
+        offenders.push(`${file}: trigger ${m[1]} on ${m[3]} lacks drop-before-create`);
+      }
+    }
+    for (const m of t.matchAll(/;\s*alter table[^;]*?\badd constraint/gis)) {
+      offenders.push(`${file}: top-level add constraint (needs do-block or drop-first)`);
+    }
+    for (const m of t.matchAll(/\bdrop (index|trigger|policy|table|constraint|schema) (?!if exists|concurrently if exists)[\w". ]+/gi)) {
+      offenders.push(`${file}: unguarded drop (${m[0].trim().slice(0, 60)})`);
+    }
+    for (const m of t.matchAll(/\balter publication [\w"]+ add table/gi)) {
+      offenders.push(`${file}: top-level alter publication add (42710 on rerun)`);
+    }
+    for (const m of t.matchAll(/\binsert into (?:public\.)?(\w+)([^;]*);/gis)) {
+      if (!/on conflict/i.test(m[2]) && !temps.has(m[1].toLowerCase())) {
+        offenders.push(`${file}: top-level insert into ${m[1]} without on conflict`);
+      }
+    }
+  }
+  assert.deepEqual(offenders, [], `rerun would halt the final queue: ${offenders.join(" | ")}`);
+});
+
+test("the committed-but-unrecorded halting file is pinned rerun-proof", async () => {
+  const t7 = await readFile(path.join(migDir, "202610210007_global_anonymous_names.sql"), "utf8");
+  assert.match(t7, /create index if not exists profiles_anon_name_key_lookup/);
+  assert.match(t7, /create unique index if not exists profiles_anon_name_normalized_unique/);
+  assert.match(t7, /drop index if exists public\.profiles_anon_name_key_lookup;/);
+  assert.match(t7, /add constraint profiles_anon_name_format\s+check \(anon_name ~ '\^\[A-Za-z\]\[A-Za-z0-9\._-\]\{2,63\}\$'\) not valid;/);
+  assert.match(t7, /validate constraint profiles_anon_name_format/);
+  assert.match(t7, /exception when duplicate_object then null;/);
+  assert.match(t7, /exception when check_violation then/);
+  // the two in-body traps of 202610210008
+  const t8 = await readFile(path.join(migDir, "202610210008_chat_name_consent.sql"), "utf8");
+  assert.match(t8, /drop table public\.chat_name_versions;[\s\S]{0,140}?add table public\.chat_name_versions \(user_id, version\);/);
+  assert.match(t8, /execute 'drop trigger if exists whisper_feed_discard_display_name on public\.public_feed_posts';/);
+});

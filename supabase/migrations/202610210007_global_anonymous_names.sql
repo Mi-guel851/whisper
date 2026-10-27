@@ -65,7 +65,7 @@ grant execute on function public.whisper_next_anon_name() to service_role;
 -- This non-unique helper index makes the existence probe O(log n) even before
 -- normalized duplicates are repaired. Without it a million NULL/duplicate
 -- backfills would scan the table a million times.
-create index profiles_anon_name_key_lookup
+create index if not exists profiles_anon_name_key_lookup
   on public.profiles (public.whisper_anon_key(anon_name));
 
 -- Keep a restricted audit of changed handles so an operator can notify owners
@@ -146,14 +146,24 @@ create trigger profiles_assign_anon_name
   before insert or update of anon_name on public.profiles
   for each row execute function public.whisper_assign_anon_name();
 
-alter table public.profiles
-  add constraint profiles_anon_name_format
-  check (anon_name ~ '^[A-Za-z][A-Za-z0-9._-]{2,63}$');
+-- Rerun-proof: production may already hold this constraint from a run that
+-- executed the file but died before the CLI recorded it (42710 on rerun).
+do $$ begin
+  alter table public.profiles
+    add constraint profiles_anon_name_format
+    check (anon_name ~ '^[A-Za-z][A-Za-z0-9._-]{2,63}$') not valid;
+  begin
+    alter table public.profiles validate constraint profiles_anon_name_format;
+  exception when check_violation then
+    raise warning 'profiles_anon_name_format left NOT VALID: legacy rows violate it (new writes still enforced).';
+  end;
+exception when duplicate_object then null;
+end $$;
 alter table public.profiles alter column anon_name set not null;
-create unique index profiles_anon_name_normalized_unique
+create unique index if not exists profiles_anon_name_normalized_unique
   on public.profiles (public.whisper_anon_key(anon_name));
 drop index if exists public.profiles_anon_name_unique;
-drop index public.profiles_anon_name_key_lookup;
+drop index if exists public.profiles_anon_name_key_lookup;
 -- No broad UPDATE grant for handle changes or future private fields. Keep
 -- existing clients' editable profile fields working, but require an explicit
 -- review/grant before ANY newly added column becomes client-writable.

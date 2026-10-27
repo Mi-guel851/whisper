@@ -5,22 +5,22 @@
 -- explicitly published, NOT by the private display_name. See rollout notes.
 begin;
 
-create table public.profile_global_name_visibility (
+create table if not exists public.profile_global_name_visibility (
   user_id uuid primary key references public.profiles(id) on delete cascade,
   reveal_by_default boolean not null default false
 );
-create table public.chat_name_overrides (
+create table if not exists public.chat_name_overrides (
   user_id uuid not null references public.profiles(id) on delete cascade,
   conversation_id uuid not null references public.conversations(id) on delete cascade,
   visibility text not null check (visibility in ('reveal','hide')),
   primary key (user_id, conversation_id)
 );
-create index chat_name_overrides_conversation_idx on public.chat_name_overrides (conversation_id);
+create index if not exists chat_name_overrides_conversation_idx on public.chat_name_overrides (conversation_id);
 
 -- A name or preference change emits ONLY (user_id, version), never the name or
 -- preference. Peers with an existing conversation may refetch their authorized
 -- view; reconnect/focus also refetches. This table contains no secret identity.
-create table public.chat_name_versions (
+create table if not exists public.chat_name_versions (
   user_id uuid primary key references public.profiles(id) on delete cascade,
   version bigint not null default 1,
   updated_at timestamptz not null default now()
@@ -32,6 +32,7 @@ alter table public.chat_name_versions enable row level security;
 revoke all on public.profile_global_name_visibility, public.chat_name_overrides,
   public.chat_name_versions from public, anon, authenticated;
 grant select on public.chat_name_versions to authenticated;
+drop policy if exists "Conversation peers can observe name invalidations" on public.chat_name_versions;
 create policy "Conversation peers can observe name invalidations"
   on public.chat_name_versions for select to authenticated using (
     user_id = (select auth.uid())
@@ -60,9 +61,11 @@ begin
       updated_at = now();
   return null; -- AFTER trigger result is ignored
 end $$;
+drop trigger if exists global_name_changed on public.profile_global_name_visibility;
 create trigger global_name_changed after insert or update or delete
   on public.profile_global_name_visibility for each row
   execute function public.whisper_notify_chat_name_change();
+drop trigger if exists chat_name_changed on public.chat_name_overrides;
 create trigger chat_name_changed after insert or update or delete
   on public.chat_name_overrides for each row
   execute function public.whisper_notify_chat_name_change();
@@ -87,6 +90,7 @@ begin
   end if;
   return new;
 end $$;
+drop trigger if exists profile_name_changed on public.profiles;
 create trigger profile_name_changed after update of display_name on public.profiles
   for each row execute function public.whisper_notify_profile_name_change();
 
@@ -342,6 +346,11 @@ do $$ begin
     alter publication supabase_realtime add table public.profiles (id, username, avatar_url, bio);
   end if;
   if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    -- Rerun-proof: re-adding a table already in the publication is 42710.
+    if exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime'
+      and schemaname = 'public' and tablename = 'chat_name_versions') then
+      alter publication supabase_realtime drop table public.chat_name_versions;
+    end if;
     alter publication supabase_realtime add table public.chat_name_versions (user_id, version);
   end if;
 end $$;
@@ -370,6 +379,7 @@ do $$ declare safe_columns text; publication_columns text; begin
   if exists (select 1 from information_schema.columns where table_schema = 'public'
     and table_name = 'public_feed_posts' and column_name = 'author_display_name') then
     update public.public_feed_posts set author_display_name = null where author_display_name is not null;
+    execute 'drop trigger if exists whisper_feed_discard_display_name on public.public_feed_posts';
     execute 'create trigger whisper_feed_discard_display_name before insert or update of author_display_name on public.public_feed_posts for each row execute function public.whisper_feed_discard_display_name()';
   end if;
   revoke select on public.public_feed_posts from public, anon, authenticated;
