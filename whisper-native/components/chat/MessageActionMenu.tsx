@@ -1,6 +1,7 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { BlurView } from "expo-blur";
 import { BLUR_METHOD, BLUR_REDUCTION, contextScrim } from "@/lib/blur";
+import type { BlurTargetRef } from "@/lib/blurTargetContext";
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { BackHandler, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ViewStyle } from "react-native";
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
@@ -79,9 +80,10 @@ const CONTEXT_BLUR_INTENSITY = 48;
  * window, and the Android blur engine can only sample the window it lives
  * in — behind a transparent Modal there is nothing to frost, so the "blur"
  * could only ever be a flat dim. Rendered in-tree as an absolute-fill overlay
- * (the conversation screen mounts it as a direct child of its root), the
- * BlurView samples the real chat through the ambient `BlurTargetContext`,
- * which is what makes the backdrop an actual iOS-style defocus. Android's
+ * (the conversation screen mounts it as a direct child of its root, OUTSIDE
+ * the screen's own `BlurTargetView` wrap), the BlurView samples the real
+ * chat through that explicit target — which is what makes the backdrop an
+ * actual iOS-style defocus instead of a frost of the static canvas. Android's
  * hardware back is handled here because there is no Modal `onRequestClose`
  * to inherit it.
  */
@@ -109,7 +111,15 @@ export function MessageActionMenu({
   onSaveMedia,
   onToggleStickerFavorite,
   stickerFavorited = false,
+  blurTarget,
 }: {
+  /** SDK 57's Android blur engine only frosts what an explicit
+      `BlurTargetView` contains. The conversation screen wraps its own
+      content in one and hands the ref over, so the backdrop defocuses the
+      REAL chat; the app's ambient target is just the static themed canvas,
+      which on Android used to frost into a flat wall. Ignored on iOS,
+      where the blur samples the live backdrop natively. */
+  blurTarget?: BlurTargetRef;
   visible: boolean;
   mine: boolean;
   pinned: boolean;
@@ -371,13 +381,22 @@ export function MessageActionMenu({
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, backdropStyle]}>
         <BlurView
           intensity={CONTEXT_BLUR_INTENSITY}
-          /* On Android the blur engine paints its tint as a flat layer when
-             it cannot sample the backdrop, and `dark` there is near-black —
-             which is exactly the black wall readers reported. `default`
-             leaves the frost colourless so the conversation shows through
-             defocused (iOS) or dimmed-but-visible (Android fallback); the
-             pill and card keep the themed glass tint for material. */
-          tint={Platform.OS === "android" ? "default" : GLASS.tint}
+          /* The frost must show the CONVERSATION, so it samples the screen's
+             own BlurTargetView. On Android the tint doubles as a veil whose
+             alpha scales with intensity (`default` = white x0.44, `dark` =
+             near-black x0.69 — that pairing was the black wall, and a plain
+             `default` in the light theme was the white one). Over a real
+             capture the gentle members read as frost, not as paint: the
+             ultra-thin dark material at night, `default` by day. iOS samples
+             live and keeps the themed glass tint. */
+          tint={
+            Platform.OS === "android"
+              ? GLASS.tint === "dark"
+                ? "systemUltraThinMaterialDark"
+                : "default"
+              : GLASS.tint
+          }
+          blurTarget={blurTarget}
           blurMethod={BLUR_METHOD}
           blurReductionFactor={BLUR_REDUCTION}
           style={StyleSheet.absoluteFill}
