@@ -233,7 +233,28 @@ const MessageBubble = memo(function MessageBubbleBase({
 }) {
   const x = useMotionValue(0);
   const replyIconOpacity = useTransform(x, [0, SWIPE_THRESHOLD], [0, 1]);
-  const tailCorner = isGroupEnd ? (isMe ? "rounded-br-sm" : "rounded-bl-sm") : "";
+  /* GROUP-AWARE CURVATURE — the same system as native (lib/bubbleShape):
+     20px on every corner, reduced to 6px on the SENDER side where two
+     bubbles of one run meet (the earlier bubble's bottom corner, the later
+     bubble's top). The old rule squared the wrong end of the run: the LAST
+     message, whose bottom faces a different speaker, wore the flat corner. */
+  const groupPosition =
+    isGroupStart && isGroupEnd ? "single" : isGroupStart ? "first" : isGroupEnd ? "last" : "middle";
+  const bubbleCorners = isMe
+    ? groupPosition === "first"
+      ? "rounded-[20px] rounded-br-[6px]"
+      : groupPosition === "middle"
+        ? "rounded-[20px] rounded-tr-[6px] rounded-br-[6px]"
+        : groupPosition === "last"
+          ? "rounded-[20px] rounded-tr-[6px]"
+          : "rounded-[20px]"
+    : groupPosition === "first"
+      ? "rounded-[20px] rounded-bl-[6px]"
+      : groupPosition === "middle"
+        ? "rounded-[20px] rounded-tl-[6px] rounded-bl-[6px]"
+        : groupPosition === "last"
+          ? "rounded-[20px] rounded-tl-[6px]"
+          : "rounded-[20px]";
   /* `image_viewed_at` counts as evidence a photo was here, not just `image_path`.
      A spent view-once photo has no `image_path` any more — the server deletes the
      object and clears the column the moment it is opened, which is the entire point
@@ -267,7 +288,7 @@ const MessageBubble = memo(function MessageBubbleBase({
          `chat-msg-focused` is how the held bubble opts out of it and lifts above
          its neighbours. Both are className-only, so opening a menu re-renders this
          one bubble rather than every bubble in the thread. */
-      className={`chat-msg flex ${isMe ? "justify-end" : "justify-start"} ${isGroupStart ? "mt-3" : "mt-0.5"} ${
+      className={`chat-msg flex ${isMe ? "justify-end" : "justify-start"} ${isGroupStart ? "mt-2.5" : "mt-[3px]"} ${
         isActionMenuOpen ? "chat-msg-focused" : ""
       }`}
     >
@@ -327,7 +348,7 @@ const MessageBubble = memo(function MessageBubbleBase({
                 height={msg.media_height}
               />
               {msg.content && (
-                <div className={`chat-bubble ${isMe ? "chat-bubble-out" : ""} mt-1 rounded-2xl px-3 py-1.5`}>
+                <div className={`chat-bubble ${isMe ? "chat-bubble-out" : ""} mt-1 ${bubbleCorners} px-3 py-1.5`}>
                   <p className="chat-text text-sm">{msg.content}</p>
                 </div>
               )}
@@ -347,7 +368,7 @@ const MessageBubble = memo(function MessageBubbleBase({
           <div
             className={`chat-bubble ${isMe ? "chat-bubble-out" : ""} ${
               isHighlighted ? "chat-bubble-flash" : ""
-            } rounded-2xl select-none ${isGifMessage ? "overflow-hidden p-1" : "px-3 py-2"} ${tailCorner} ${
+            } ${bubbleCorners} select-none ${isGifMessage ? "overflow-hidden p-1" : "px-3 py-2"} ${
               isPinned ? "ring-1 ring-yellow-400/50" : ""
             } ${isActiveHit ? "ring-2 ring-cyan-300" : isSearchHit ? "ring-1 ring-cyan-400/40" : ""}`}
           >
@@ -360,7 +381,7 @@ const MessageBubble = memo(function MessageBubbleBase({
               <button
                 type="button"
                 onClick={() => onJumpToQuote(repliedMsg.id)}
-                className="chat-quote mb-2 block w-full truncate rounded-sm py-1 pl-2 pr-2 text-left text-xs"
+                className="chat-quote mb-2 block w-full line-clamp-2 rounded-xl py-1.5 pl-2.5 pr-2 text-left text-xs"
               >
                 {messagePreviewText(repliedMsg)}
               </button>

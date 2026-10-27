@@ -12,7 +12,8 @@ import {
   type StyleProp,
   type TextStyle,
 } from "react-native";
-import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { KeyboardShift } from "@/components/KeyboardShift";
 import { COLORS, GLASS, RADIUS, popupShadow, useStyles } from "@/lib/theme";
 
@@ -64,7 +65,7 @@ export function Sheet({
   children: React.ReactNode;
   dismissable?: boolean;
   showClose?: boolean;
-  variant?: "center" | "sheet";
+  variant?: "center" | "sheet" | "page";
   /** Opt-in. Off by default so menus and confirms render as one static page. */
   scroll?: boolean;
   footer?: React.ReactNode;
@@ -73,6 +74,7 @@ export function Sheet({
   showHandle?: boolean;
 }) {
   const styles = useStyles(makeStyles);
+  const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
   const progress = useSharedValue(0);
   const [mounted, setMounted] = React.useState(visible);
@@ -113,10 +115,29 @@ export function Sheet({
     };
   }, [visible, progress, finishClose]);
 
+  /* THE PAGE VARIANT ARRIVES ON A SPRING: one shared value drives a slide
+     from below the screen with a touch of overshoot (the container extends
+     past the bottom edge so the overshoot never shows a gap), while the
+     header and content ride the same curve. A centre card popping in the
+     middle of the screen read as a dialog; these two surfaces are pages. */
+  const pageSpring = useSharedValue(0);
+  useEffect(() => {
+    if (variant !== "page") return;
+    pageSpring.value = visible
+      ? withSpring(1, { damping: 22, stiffness: 190, mass: 0.95 })
+      : withTiming(0, { duration: CLOSE_MS, easing: BEZIER_OUT });
+  }, [visible, variant, pageSpring]);
+
   const backdropStyle = useAnimatedStyle(() => ({ opacity: progress.value * 0.98 }));
   const sheetStyle = useAnimatedStyle(() => ({
     opacity: progress.value,
     transform: [{ scale: 0.96 + progress.value * 0.04 }],
+  }));
+  const pageStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: (1 - pageSpring.value) * (windowHeight + 80) }],
+  }));
+  const pageContentStyle = useAnimatedStyle(() => ({
+    opacity: Math.min(1, Math.max(0, pageSpring.value * 1.4 - 0.2)),
   }));
 
   /* `visible` mounts the native Modal in the same commit; `mounted` keeps it
@@ -131,6 +152,57 @@ export function Sheet({
   /* Pixel cap, not a percentage — Android percentage maxHeight on an
      un-sized parent is what used to squash the card and clip the last row. */
   const maxCardHeight = Math.round(windowHeight * Math.min(0.95, Math.max(0.4, maxHeightRatio)));
+
+  /* FULL-SCREEN SPRINGED PAGE (variant="page"): the account options and the
+     verification centre are destinations, not dialogs — they cover the whole
+     screen, arrive on a spring from below, and arrange their content in one
+     scrollable column under a large-title header. */
+  if (variant === "page") {
+    return (
+      <Modal visible animationType="none" onRequestClose={onClose} statusBarTranslucent>
+        <Animated.View
+          style={[
+            styles.pageRoot,
+            {
+              backgroundColor: surfaceBackground,
+              paddingTop: insets.top + 8,
+              paddingBottom: insets.bottom + 10,
+            },
+            pageStyle,
+          ]}
+        >
+          <Animated.View style={[styles.pageHeader, pageContentStyle]}>
+            <View style={styles.pageHeaderRow}>
+              <Pressable
+                onPress={onClose}
+                hitSlop={12}
+                accessibilityLabel={`Close ${title ?? "page"}`}
+                style={[styles.closeBtn, { width: 34, height: 34, borderRadius: 17 }]}
+              >
+                <Ionicons name="arrow-back" size={17} color={COLORS.text} />
+              </Pressable>
+              <Text style={styles.pageTitle} numberOfLines={1}>
+                {title}
+              </Text>
+              <View style={styles.pageHeaderSpacer} />
+            </View>
+            {subtitle ? (
+              <Text style={[styles.subtitleText, { paddingTop: 6, paddingHorizontal: 4 }]}>{subtitle}</Text>
+            ) : null}
+          </Animated.View>
+          <ScrollView
+            style={styles.pageBody}
+            contentContainerStyle={styles.pageBodyContent}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+          >
+            <Animated.View style={pageContentStyle}>{children}</Animated.View>
+            {footer ? <View style={styles.footer}>{footer}</View> : null}
+          </ScrollView>
+        </Animated.View>
+      </Modal>
+    );
+  }
 
   const body = scroll ? (
     <ScrollView
@@ -285,6 +357,13 @@ export function SheetRow({
 const makeStyles = () =>
   StyleSheet.create({
     root: { flex: 1, justifyContent: "center", alignItems: "center", paddingHorizontal: 18 },
+    pageRoot: { position: "absolute", top: 0, left: 0, right: 0, bottom: -80, paddingHorizontal: 18 },
+    pageHeader: { paddingTop: 10, paddingBottom: 12 },
+    pageHeaderRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+    pageHeaderSpacer: { width: 34 },
+    pageTitle: { flex: 1, color: COLORS.text, fontSize: 22, fontWeight: "900", letterSpacing: -0.6 },
+    pageBody: { flex: 1 },
+    pageBodyContent: { paddingBottom: 24 },
     dialogShift: { flex: 0, width: "100%", alignItems: "stretch" },
     dialogFrame: { alignSelf: "center", width: "100%", maxWidth: 400, flexGrow: 0, flexShrink: 0, borderRadius: RADIUS.xxl },
     dialogDepth: { ...StyleSheet.absoluteFill, borderRadius: RADIUS.xxl, backgroundColor: COLORS.surfaceSolid },

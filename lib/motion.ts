@@ -119,6 +119,19 @@ export const sheetUp: Variants = {
   exit: { y: "100%", opacity: 0, transition: { duration: 0.10, ease: ease.soft } },
 };
 
+/** Full-screen springed page — the account options and verification pages
+ *  arrive on a spring from below (matching native's Sheet variant="page"),
+ *  and leave with the same quick slide-down as sheetUp. */
+export const pageSpringUp: Variants = {
+  hidden: { y: "100%", opacity: 0.98 },
+  visible: {
+    y: 0,
+    opacity: 1,
+    transition: { type: "spring", stiffness: 190, damping: 22, mass: 0.95 },
+  },
+  exit: { y: "100%", opacity: 0, transition: { duration: 0.12, ease: ease.soft } },
+};
+
 export const backdrop: Variants = {
   hidden: { opacity: 0 },
   visible: { opacity: 1, transition: { duration: 0.12, ease: ease.soft } },
