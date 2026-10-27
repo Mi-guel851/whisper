@@ -85,6 +85,19 @@ test("every replace-target function in the unapplied queue carries a drop guard"
   }
 });
 
+/* Scanners must see SQL, not prose or string literals: comments get blanked
+   (the S2 explanation legitimately quotes the illegal form), and quoted
+   literals collapse to '' (the feed topic list legitimately contains
+   'random'). Positions/line numbers are preserved. */
+function stripCommentsKeepLines(text) {
+  return text
+    .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " "))
+    .replace(/--[^\n]*/g, (m) => " ".repeat(m.length));
+}
+function stripLiterals(text) {
+  return text.replace(/'(?:[^']|'')*'/g, "''");
+}
+
 const MUTABLE = /\b(?:now|current_timestamp|current_date|current_time|localtime|localtimestamp|clock_timestamp|statement_timestamp|transaction_timestamp|timeofday|random|gen_random_uuid|uuid_generate_v4)\b|auth\.(?:uid|jwt)\s*\(/i;
 
 test("no index predicate, generated column or table CHECK depends on a mutable function", async () => {
@@ -95,7 +108,7 @@ test("no index predicate, generated column or table CHECK depends on a mutable f
   const files = (await readdir(migDir)).filter((f) => f.endsWith(".sql")).sort();
   const offenders = [];
   for (const file of files) {
-    const text = await readFile(path.join(migDir, file), "utf8");
+    const text = stripLiterals(stripCommentsKeepLines(await readFile(path.join(migDir, file), "utf8")));
     for (const m of text.matchAll(/create\s+(?:unique\s+)?index[^;]*?\bwhere\b([^;]*);/gis)) {
       if (MUTABLE.test(m[1])) offenders.push(`${file}: index predicate ${m[1].trim().slice(0, 80)}`);
     }
@@ -131,7 +144,7 @@ test("no bare column-list REVOKE/GRANT anywhere (42601 born-illegal syntax)", as
   const files = (await readdir(migDir)).filter((f) => f.endsWith(".sql")).sort();
   const offenders = [];
   for (const file of files) {
-    const text = await readFile(path.join(migDir, file), "utf8");
+    const text = stripCommentsKeepLines(await readFile(path.join(migDir, file), "utf8"));
     for (const m of text.matchAll(/(^|[\s;])(revoke|grant)\s*\(/gim)) {
       offenders.push(`${file}: ${m[0].trim()}`);
     }
@@ -143,4 +156,118 @@ test("S2 column revoke is valid syntax and runtime-catchable via execute", async
   const text = await readFile(path.join(migDir, "202609070001_production_hardening.sql"), "utf8");
   assert.match(text, /execute 'revoke select \(sender_country, sender_state, sender_city, sender_device,\s+sender_username, sender_email_name, sender_user_id\)\s+on public\.messages from anon, authenticated';/);
   assert.match(text, /exception when others then\s+raise warning 'S2: column REVOKE failed/);
+});
+
+/* ------------------------------------------------------------------ */
+/* Class 5 (42883): privilege statements must target signatures that   */
+/* actually exist at their point in the queue. A default parameter     */
+/* does NOT create a second function, and a file's own drop guard      */
+/* removes every earlier signature of the name before recreating - so  */
+/* "revoke on function f(uuid, uuid)" after recreating f as            */
+/* (uuid, uuid, boolean) targets a ghost and halts the push.           */
+/* ------------------------------------------------------------------ */
+
+const ALIAS = {
+  timestamptz: "timestamp with time zone", timetz: "time with time zone",
+  int: "integer", int4: "integer", int8: "bigint", float8: "double precision",
+  float4: "real", bool: "boolean", varchar: "character varying",
+  char: "character", bpchar: "character",
+};
+const normType = (t) => {
+  const v = t.trim().toLowerCase().replace(/\s+/g, " ").replace(/\bnot null\b/g, "").trim();
+  return ALIAS[v] ?? v;
+};
+function splitParams(s) {
+  const out = []; let depth = 0; let cur = "";
+  for (const ch of s) {
+    if (ch === "(") depth += 1;
+    if (ch === ")") depth -= 1;
+    if (ch === "," && depth === 0) { out.push(cur); cur = ""; } else cur += ch;
+  }
+  if (cur.trim()) out.push(cur);
+  return out;
+}
+const TYPE_WORDS = new Set(["text","uuid","jsonb","json","integer","bigint","boolean","numeric","real","date","double","character","timestamp"]);
+function paramTypes(params) {
+  const types = [];
+  for (let p of splitParams(params)) {
+    p = p.trim();
+    if (!p) continue;
+    p = p.split(/\bdefault\b/i)[0].trim();
+    const mode = /^(in|out|inout|variadic)\s+/i.exec(p);
+    if (mode) p = p.slice(mode[0].length);
+    const toks = p.split(/\s+/);
+    const firstIsName = toks.length >= 2 && /^[a-z_]\w*$/i.test(toks[0]) && !(toks[0].toLowerCase() in ALIAS) && !TYPE_WORDS.has(toks[0].toLowerCase());
+    types.push(normType(firstIsName ? toks.slice(1).join(" ") : toks.join(" ")));
+  }
+  return types.join(",");
+}
+function stripComments(text) {
+  return text
+    .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " "))
+    .replace(/--[^\n]*/g, (m) => " ".repeat(m.length));
+}
+function dollarMask(text) {
+  const mask = new Array(text.length).fill(false);
+  let inside = false; let tag = null; let i = 0;
+  while (i < text.length) {
+    const m = /^\$(\w*)\$/.exec(text.slice(i, i + 40));
+    if (m) {
+      const tok = m[0];
+      if (!inside) { inside = true; tag = tok; }
+      else if (tok === tag) { inside = false; tag = null; }
+      i += tok.length;
+      continue;
+    }
+    mask[i] = inside;
+    i += 1;
+  }
+  return mask;
+}
+
+test("every function privilege statement targets a signature that exists at that point (42883)", async () => {
+  const files = (await readdir(migDir)).filter((f) => f.endsWith(".sql")).sort();
+  const texts = [];
+  const guards = [];
+  const creates = new Map(); // name -> [{ fileIdx, sig }]
+  for (let idx = 0; idx < files.length; idx += 1) {
+    const t = stripComments(await readFile(path.join(migDir, files[idx]), "utf8"));
+    texts.push(t);
+    guards.push(new Set([...t.matchAll(/p\.proname = '(\w+)'/g)].map((m) => m[1].toLowerCase())));
+    for (const m of t.matchAll(/create (?:or replace )?function public\.(\w+)\s*\(([^;]*?)\)\s*\n?returns/gis)) {
+      const name = m[1].toLowerCase();
+      if (!creates.has(name)) creates.set(name, []);
+      creates.get(name).push({ fileIdx: idx, sig: paramTypes(m[2]) });
+    }
+  }
+  const offenders = [];
+  for (let idx = 0; idx < files.length; idx += 1) {
+    const t = texts[idx];
+    const mask = dollarMask(t);
+    const fileCreates = new Map();
+    for (const [name, lst] of creates) {
+      const sigs = new Set(lst.filter((c) => c.fileIdx === idx).map((c) => c.sig));
+      if (sigs.size) fileCreates.set(name, sigs);
+    }
+    for (const m of t.matchAll(/(revoke|grant|comment on)[^;]*?on function public\.(\w+)\s*\(([^)]*)\)/gi)) {
+      if (mask[m.index]) continue; // inside a plpgsql body: runtime-guarded there
+      const name = m[2].toLowerCase();
+      const args = splitParams(m[3]).map((a) => a.trim()).filter(Boolean).map(normType).join(",");
+      const valid = (fileCreates.has(name) || guards[idx].has(name))
+        ? fileCreates.get(name) ?? new Set()
+        : new Set((creates.get(name) ?? []).filter((c) => c.fileIdx < idx).map((c) => c.sig));
+      if (!valid.has(args)) {
+        offenders.push(`${files[idx]}: ${name}(${args}) — signatures alive here: ${[...valid].join(" | ") || "NONE"}`);
+      }
+    }
+  }
+  assert.deepEqual(offenders, [], `phantom-signature privilege statement would halt db push: ${offenders.join(" | ")}`);
+});
+
+test("start_call_log grants cover the real 3-arg signature only", async () => {
+  const text = await readFile(path.join(migDir, "202609120001_call_connection_and_phantom_fixes.sql"), "utf8");
+  assert.match(text, /revoke all on function public\.start_call_log\(uuid, uuid, boolean\) from public, anon;/);
+  assert.match(text, /grant execute on function public\.start_call_log\(uuid, uuid, boolean\) to authenticated;/);
+  assert.ok(!/on function public\.start_call_log\(uuid, uuid\)\s*(from|to)/.test(text), "phantom 2-arg privilege statement is back");
+  assert.match(text, /there is deliberately no revoke\/grant for a "2-arg form"/);
 });
