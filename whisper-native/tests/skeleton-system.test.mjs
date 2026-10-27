@@ -68,15 +68,33 @@ test("wired: every async surface renders its skeleton, not a blank frame", async
   }
 });
 
-test("cache-first: skeletons never cover valid cached content", async () => {
-  // feed + conversation + drawer only skeleton while loading AND empty;
-  // seeded cache flips `loading` false on frame one (hydration batch pins).
+test("skeleton on EVERY open and EVERY pull-refresh (signed-off contract)", async () => {
   const feed = await read("screens/feed/PublicFeedScreen.tsx");
-  assert.match(feed, /const \[loading, setLoading\] = useState\(!seeded\)/);
-  const drawer = await read("components/feed/FeedDrawer.tsx");
-  assert.match(drawer, /identityReady = Boolean\(handle \|\| name\) \|\| coins !== null/);
+  assert.match(feed, /const \[skeletonScreen, setSkeletonScreen\] = useState\(true\)/);
+  assert.match(feed, /const openReload = useCallback\(\(\) => \{\n    setSkeletonScreen\(true\);/);
+  assert.match(feed, /void openReload\(\);/, "focus/open triggers the skeletoned reload");
+  assert.match(feed, /setSkeletonScreen\(true\);\n    try \{/, "pull-refresh skeletons first");
+  assert.match(feed, /setFeedSeed\(newFeedSeed\(\)\);/, "refresh re-deals the ranking");
+  assert.match(feed, /data=\{online && !skeletonScreen \? rankedPosts : \[\]\}/);
+  assert.match(feed, /const rankedPosts = useMemo\(\(\) => rankFeed\(visiblePosts, feedSeed\)/);
+
+  const rank = await read("lib/feedRank.ts");
+  for (const fn of ["hashSeed", "rand01", "newFeedSeed", "recencyScore", "rankScore", "rankFeed"]) {
+    assert.match(rank, new RegExp(`export function ${fn}\\b`), `${fn} exported`);
+  }
+  assert.match(rank, /0\.55 \* rand01\(hashSeed\(post\.id\) \^ seed\) \+ 0\.45 \* recencyScore/);
+
   const conv = await read("app/conversation.tsx");
-  assert.match(conv, /if \(loading \|\| !conversationId\) return <ConversationSkeleton \/>;/);
+  assert.match(conv, /const \[openSkeleton, setOpenSkeleton\] = useState\(true\)/);
+  assert.match(conv, /if \(loading \|\| openSkeleton \|\| !conversationId\) return <ConversationSkeleton \/>;/);
+  assert.match(conv, /setOpenSkeleton\(true\);\n  \}, \[conversationId\]\);/, "every open of every chat");
+  assert.match(conv, /Offline: the cached transcript IS the data/);
+
+  const drawer = await read("components/feed/FeedDrawer.tsx");
+  assert.match(drawer, /const \[gathering, setGathering\] = useState\(false\)/);
+  assert.match(drawer, /\{!identityReady \|\| gathering \? \(/);
+  assert.match(drawer, /setTimeout\(resolve, 650\)/);
+  assert.match(drawer, /setTimeout\(resolve, 4000\)/);
 });
 
 test("legacy rows delegate to the shared pulse (no per-element loops)", async () => {
