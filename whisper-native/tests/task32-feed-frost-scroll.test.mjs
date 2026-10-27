@@ -1,0 +1,94 @@
+/**
+ * TASK-32 — device-report regressions: chat frost, feed refresh discipline,
+ * feed fling speed. All three came from a real Android device (2026-10-27):
+ *
+ *   1. the hold-menu backdrop read as a BLACK WALL — the conversation must
+ *      stay visible under the frost, defocused, never deleted;
+ *   2. the public feed refreshed itself while the reader scrolled — refresh
+ *      belongs to the pull-release and to opening the feed empty, nowhere
+ *      else, and a radio blip must never blank the timeline;
+ *   3. flings re-rendered every mounted row — row props must be stable
+ *      between dependency changes, and the list must pre-render ahead of
+ *      the thumb.
+ */
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+const read = (rel) => readFileSync(new URL(rel, import.meta.url), "utf8");
+
+const blur = read("../lib/blur.ts");
+const menu = read("../components/chat/MessageActionMenu.tsx");
+const feed = read("../screens/feed/PublicFeedScreen.tsx");
+
+/* ===================================================================== *
+ * 1. The frost mutes the conversation, it does not delete it            *
+ * ===================================================================== */
+
+test("the context wash is gentle enough to read the chat through", () => {
+  /* Scoped to contextScrim: popupScrim is the Modal-window wash and is
+     deliberately stronger (no real blur survives a native Modal). */
+  const scoped = blur.slice(blur.indexOf("export function contextScrim"));
+  const dark = scoped.match(/return isDark \? "rgba\(2,2,10,(0\.\d+)\)" : "rgba\(22,23,44,(0\.\d+)\)";/);
+  assert.ok(dark, "contextScrim keeps its two-theme wash");
+  assert.ok(Number(dark[1]) <= 0.34, `dark wash ${dark[1]} must stay under a third or the chat blacks out`);
+  assert.ok(Number(dark[2]) <= 0.2, `light wash ${dark[2]} must stay subtle`);
+});
+
+test("the backdrop blur stays a defocus, not a privacy wall", () => {
+  const intensity = Number(menu.match(/const CONTEXT_BLUR_INTENSITY = (\d+);/)[1]);
+  assert.ok(intensity <= 50, `intensity ${intensity} would mash the transcript into soup`);
+  assert.ok(intensity >= 30, "and it must still read as frost, not as a dim");
+});
+
+test("Android's backdrop carries no opaque tint layer", () => {
+  /* Dimezis paints its tint as a flat colour whenever it cannot sample the
+     backdrop; `dark` there was the black wall. Colourless frost + the gentle
+     wash keeps the bubbles visible on every fallback path. */
+  assert.match(menu, /tint=\{Platform\.OS === "android" \? "default" : GLASS\.tint\}/);
+  /* The pill and card keep the themed glass — material, not backdrop. */
+  assert.match(menu, /intensity=\{80\}\s*tint=\{GLASS\.tint\}/);
+});
+
+/* ===================================================================== *
+ * 2. Refresh belongs to the pull and to the open — nowhere else         *
+ * ===================================================================== */
+
+test("a radio blip can never blank the timeline mid-scroll", () => {
+  assert.match(feed, /data=\{!skeletonScreen \? rankedPosts : \[\]\}/);
+  assert.doesNotMatch(feed, /data=\{online && /, "the online flag must not gate the rows");
+  /* The reconnect panel is an EMPTY-list state only. */
+  assert.match(feed, /\) : !online \? \(/);
+});
+
+test("reconnect reconciles silently instead of re-dealing the feed", () => {
+  assert.doesNotMatch(feed, /useReconnect\(useCallback\(\(\) => \{ void load\(\{ reset: true \}\); \}, \[load\]\)\)/);
+  assert.match(feed, /RECONNECT ≠ REFRESH/);
+  assert.match(feed, /if \(postsRef\.current\.length === 0\) \{\n      void openReload\(\);\n      return;\n    \}/);
+  assert.match(feed, /void fetchNewerPosts\(query, cursor\)/);
+});
+
+test("the only refresh triggers are the pull-release and an empty open", () => {
+  assert.match(feed, /onRefresh=\{\(\) => void refreshFeed\(\)\}/);
+  assert.match(feed, /if \(postsRef\.current\.length === 0\) \{\n      void openReload\(\);\n    \}\n    if \(userId\) \{/,
+    "focus reloads only when there is nothing on screen");
+  /* Pagination appends; it never resets, never skeletons the list. */
+  assert.match(feed, /if \(loadingMoreRef\.current \|\| !hasMore \|\| loading \|\| posts\.length === 0\) return;/);
+  assert.match(feed, /void load\(\{ reset: false \}\)\.finally/);
+});
+
+/* ===================================================================== *
+ * 3. A fling must not re-render the window                              *
+ * ===================================================================== */
+
+test("row props are built once per dependency change, not per render", () => {
+  assert.match(feed, /const threadDataById = useMemo\(\(\) => \{/);
+  assert.match(feed, /threadData=\{threadDataById\[item\.id\] \?\? EMPTY_THREAD_DATA\}/);
+  assert.doesNotMatch(feed, /threadData=\{\(threads\[item\.id\] \?\? EMPTY_THREAD\)\.map/,
+    "the inline per-reply map is gone — it re-rendered every mounted row");
+});
+
+test("the list pre-renders ahead of the thumb and pages before the dust", () => {
+  assert.match(feed, /drawDistance=\{900\}/);
+  assert.match(feed, /onEndReachedThreshold=\{0\.9\}/);
+});

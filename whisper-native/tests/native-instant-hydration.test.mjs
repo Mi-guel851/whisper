@@ -53,7 +53,7 @@ test("public feed seeds rows and like counts, and is online-only", () => {
   assert.match(feed, /const seeded = peekCacheSync<FeedPost\[\]>\(PUBLIC_FEED_CACHE_KEY\)/);
   assert.match(feed, /const \[loading, setLoading\] = useState\(!seeded\);/);
   assert.match(feed, /void writeCache\(PUBLIC_FEED_CACHE_KEY, posts\.slice\(0, 30\)\);/);
-  assert.match(feed, /data=\{online && !skeletonScreen \? rankedPosts : \[\]\}/);
+  assert.match(feed, /data=\{!skeletonScreen \? rankedPosts : \[\]\}/);
   assert.match(feed, /Public feed needs a connection/);
   assert.match(feed, /useEffect\(\(\) => subscribeNetwork\(\(\) => setOnline\(isOnline\(\)\)\), \[\]\);/);
 });

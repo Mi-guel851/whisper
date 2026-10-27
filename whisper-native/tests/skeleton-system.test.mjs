@@ -79,7 +79,7 @@ test("skeleton on EVERY open and EVERY pull-refresh (signed-off contract)", asyn
   assert.doesNotMatch(feed, /refreshQuestionDay\(\);\n    void openReload\(\);/);
   assert.match(feed, /setSkeletonScreen\(true\);\n    try \{/, "pull-refresh skeletons first");
   assert.match(feed, /setFeedSeed\(newFeedSeed\(\)\);/, "refresh re-deals the ranking");
-  assert.match(feed, /data=\{online && !skeletonScreen \? rankedPosts : \[\]\}/);
+  assert.match(feed, /data=\{!skeletonScreen \? rankedPosts : \[\]\}/);
   assert.match(feed, /const rankedPosts = useMemo\(\(\) => rankFeed\(visiblePosts, feedSeed\)/);
 
   const rank = await read("lib/feedRank.ts");
