@@ -366,6 +366,32 @@ export default function ConversationScreen() {
   const [conversation, setConversation] = useState<ConversationRow | null>(null);
   const [messages, setMessages] = useState<DirectMessage[]>([]);
   const [loading, setLoading] = useState(true);
+  /* SKELETON FIRST, EVERY OPEN: each conversation paints the chat skeleton on
+     entry (and on every return to it) until its data is actually in hand -
+     with a short minimum so the placeholder never reads as a flicker. */
+  const [openSkeleton, setOpenSkeleton] = useState(true);
+  const openedAtRef = useRef(0);
+
+  useEffect(() => {
+    openedAtRef.current = Date.now();
+    setOpenSkeleton(true);
+  }, [conversationId]);
+
+  useEffect(() => {
+    if (!openSkeleton) return undefined;
+    if (loading) return undefined; // still gathering: the skeleton stays
+    const minimum = Math.max(0, 450 - (Date.now() - openedAtRef.current));
+    const timer = setTimeout(() => setOpenSkeleton(false), minimum);
+    return () => clearTimeout(timer);
+  }, [openSkeleton, loading]);
+
+  useEffect(() => {
+    if (!openSkeleton || isOnline()) return undefined;
+    /* Offline: the cached transcript IS the data - don't trap the user behind
+       a skeleton waiting on a network that isn't there. */
+    const timer = setTimeout(() => setOpenSkeleton(false), 700);
+    return () => clearTimeout(timer);
+  }, [openSkeleton]);
   /* The draft's value lives in a store the composer subscribes to — see
      createDraftStore above. `setDraft` keeps the name (and the write-before-await
      order) every existing call site and the optimistic-send test expect. */
@@ -2684,7 +2710,7 @@ export default function ConversationScreen() {
     ]
   );
 
-  if (loading || !conversationId) return <ConversationSkeleton />;
+  if (loading || openSkeleton || !conversationId) return <ConversationSkeleton />;
 
   return (
     <View

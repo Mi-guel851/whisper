@@ -118,6 +118,7 @@ import { supabase } from "@/lib/supabase";
 import { useTheme } from "@/lib/ThemeProvider";
 import { Spinner } from "@/components/Spinner";
 import { FeedPageSkeleton, PublicFeedSkeleton } from "@/components/skeleton/presets";
+import { newFeedSeed, rankFeed } from "@/lib/feedRank";
 import { useReducedMotion } from "@/components/ui/useReducedMotion";
 
 /**
@@ -232,6 +233,13 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
   const [searchOpen, setSearchOpen] = useState(false);
   const [loading, setLoading] = useState(!seeded);
   const [refreshing, setRefreshing] = useState(false);
+  /* SKELETON ON EVERY OPEN AND EVERY PULL-REFRESH (signed-off reversal of the
+     old preserve-content refresh): the list yields to the layout-matched
+     skeleton while fresh data is gathered, then the real feed lands in one
+     commit. `feedSeed` is the ranking algorithm's deal: a new seed per
+     refresh re-deals which posts rise to the top. */
+  const [skeletonScreen, setSkeletonScreen] = useState(true);
+  const [feedSeed, setFeedSeed] = useState(() => newFeedSeed());
   useEffect(() => {
     if (posts.length) void writeCache(PUBLIC_FEED_CACHE_KEY, posts.slice(0, 30));
   }, [posts]);
@@ -431,6 +439,10 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
     () => (friendsOnly ? posts.filter((post) => friendIds.has(post.author_id)) : posts),
     [friendIds, friendsOnly, posts]
   );
+
+  /* The algorithmic deal: stable within one seed (pagination never reshuffles
+     under the thumb), re-dealt on every refresh. */
+  const rankedPosts = useMemo(() => rankFeed(visiblePosts, feedSeed), [visiblePosts, feedSeed]);
 
   /* The module needs a timeline to sit in. Computed from the rows the reader is
      actually looking at — a filtered or Friends column that has shrunk below the
@@ -901,7 +913,14 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
    * puts those rows on top. The reload still runs: it refreshes counts and the
    * ranking underneath, which is the other half of what the gesture means.
    */
+  const openReload = useCallback(() => {
+    setSkeletonScreen(true);
+    return load({ reset: true }).finally(() => setSkeletonScreen(false));
+  }, [load]);
+
   const refreshFeed = useCallback(async () => {
+    setSkeletonScreen(true);
+    try {
     const cursor = postsRef.current.reduce<string | null>((newest, post) => {
       const stamp = post.created_at ? Date.parse(post.created_at) : NaN;
       if (!Number.isFinite(stamp)) return newest;
@@ -925,17 +944,27 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
     }
 
     void fetchSpotlight().then((post) => setSpotlight(post));
+    /* The re-deal: a fresh seed lifts a different mix of voices to the top. */
+    setFeedSeed(newFeedSeed());
+    } finally {
+      setSkeletonScreen(false);
+    }
   }, [applyRows, load, query, showToast]);
 
   /* Silent reconcile when the connection comes back: the same list, the same
      scroll position, newer rows. No spinner — this is a background sync. */
   useReconnect(useCallback(() => { void load({ reset: true }); }, [load]));
 
+  const firstSortRun = useRef(true);
   useEffect(() => {
+    if (firstSortRun.current) {
+      firstSortRun.current = false; // the focus effect already loaded this open
+      return;
+    }
     setLoading(true);
     setHasMore(true);
-    void load({ reset: true });
-  }, [sort, topic]);
+    void openReload();
+  }, [sort, topic, openReload]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -953,8 +982,11 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
     }
   }, [userId]);
 
+
+
   useFocusEffect(useCallback(() => {
     refreshQuestionDay();
+    void openReload();
     if (userId) {
       void fetchWallet(userId).then((wallet) => setBalance(wallet?.balance ?? 0));
       void refreshBadges(userId);
@@ -1449,7 +1481,7 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
       <View style={styles.stickyHeader}>{header}</View>
       <FlashList
         ref={listRef}
-        data={online ? visiblePosts : []}
+        data={online && !skeletonScreen ? rankedPosts : []}
         keyExtractor={(item) => item.id}
         /* FlashList recycling: photo cards and text cards recycle into
            separate pools (getItemType), so a fling never pays a photo
@@ -1517,7 +1549,11 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
           );
         }}
         ListEmptyComponent={
-          !online ? (
+          skeletonScreen ? (
+            <View style={styles.body}>
+              <PublicFeedSkeleton count={4} />
+            </View>
+          ) : !online ? (
             <View style={[styles.body, { padding: 28, gap: 10, alignItems: "center" }]}>
               <Text style={{ color: COLORS.muted, fontSize: 14, fontWeight: "800", textAlign: "center" }}>
                 Public feed needs a connection

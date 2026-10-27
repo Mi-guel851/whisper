@@ -282,9 +282,29 @@ export function FeedDrawer({
      the "Anonymous user" / stale-balance open. Forcing a hydrate as the
      panel opens makes the identity row and coin count current, and the
      store subscription paints the answer the moment it lands. */
+  const [gathering, setGathering] = useState(false);
   useEffect(() => {
     if (!visible || !userId) return;
-    void hydrateAccount(userId, { force: true });
+    /* EVERY OPEN: the panel shows its skeleton while the fresh identity and
+       balance reconcile - minimum 650ms so it never flickers, capped at 4s so
+       a slow network can't trap it. */
+    setGathering(true);
+    let cancelled = false;
+    const minimum = new Promise<void>((resolve) => {
+      setTimeout(resolve, 650);
+    });
+    const cap = new Promise<void>((resolve) => {
+      setTimeout(resolve, 4000);
+    });
+    void Promise.race([
+      Promise.all([hydrateAccount(userId, { force: true }).catch(() => undefined), minimum]),
+      cap,
+    ]).then(() => {
+      if (!cancelled) setGathering(false);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [visible, userId]);
 
   useEffect(() => {
@@ -467,7 +487,7 @@ export function FeedDrawer({
               }}
               showsVerticalScrollIndicator={false}
             >
-              {!identityReady ? (
+              {!identityReady || gathering ? (
                 <FeedDrawerSkeleton />
               ) : (
                 <>

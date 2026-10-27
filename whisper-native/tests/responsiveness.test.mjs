@@ -314,7 +314,7 @@ test("a reaction or a press cannot rebuild the transcript's rows", () => {
 
   const renderItem = conversation.slice(
     conversation.indexOf("const renderTranscriptItem = useCallback("),
-    conversation.indexOf("if (loading || !conversationId)")
+    conversation.indexOf("if (loading || openSkeleton || !conversationId)")
   );
   /* Rows without reactions share one frozen-ish object, so their props are
      identical across renders and `memo` skips them entirely. */
