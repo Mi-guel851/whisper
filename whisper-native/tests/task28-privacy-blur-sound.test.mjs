@@ -54,7 +54,9 @@ test("crop rects are clamped to the bitmap before the native call (behaviour)", 
 
 test("huge picks are budgeted at intake — the crop can never OOM-abort the process", async () => {
   const editor = await read("components/chat/PhotoSendPreview.tsx");
-  assert.match(editor, /export const EDITOR_MAX_SIDE = 4096;/);
+  /* Task 36: 2048, the upload tier ceiling — at 4096 a hand crop doubled a
+   64MB bitmap into a native OOM abort (force-close to the home screen). */
+  assert.match(editor, /export const EDITOR_MAX_SIDE = 2048;/);
   assert.match(editor, /Math\.max\(w, h\) <= EDITOR_MAX_SIDE/);
   assert.match(editor, /baselineUriRef/);
   /* every crop that reaches manipulateAsync passed the clamp */

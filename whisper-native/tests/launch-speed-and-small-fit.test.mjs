@@ -53,15 +53,18 @@ test("the composer toolbar wraps instead of overlapping on small screens", () =>
   assert.match(composer, /narrowToolbar && styles\.postHitFull/);
 });
 
-test("the lists carry the tuning the FlashList renderer actually honours", () => {
+test("the lists carry the tuning their renderer actually honours", () => {
   /* Migrated to FlashList 2026-10 (benchmarked decision, docs/PERFORMANCE.md):
      per-kind recycling pools and position maintenance are the levers now;
-     the stock FlatList windowing props would be dead weight here, so their
-     absence is pinned instead of their presence. */
+     the stock FlatList windowing props would be dead weight there, so their
+     absence is pinned instead of their presence. THE TRANSCRIPT LEFT THE
+     MIGRATION (task 36): FlashList positions rows absolutely from measured
+     heights, and rows that grew after measurement physically collided —
+     correctness beat recycling, and normal flow cannot overlap. */
   const chat = read("../app/conversation.tsx");
-  assert.match(chat, /<FlashList/);
-  assert.match(chat, /getItemType=\{\(item\) => item\.kind\}/);
-  assert.match(chat, /maintainVisibleContentPosition=\{\{ autoscrollToBottomThreshold: 0\.2 \}\}/);
+  assert.match(chat, /<FlatList/);
+  assert.doesNotMatch(chat, /<FlashList|@shopify\/flash-list/);
+  assert.match(chat, /maintainVisibleContentPosition=\{\{ minIndexForVisible: 0, autoscrollToTopThreshold: 120 \}\}/);
   assert.match(chat, /data=\{newestFirstRows\}[\s\S]*?inverted/);
   assert.doesNotMatch(chat, /initialNumToRender|maxToRenderPerBatch|windowSize=\{9\}/);
   const feed = read("../screens/feed/PublicFeedScreen.tsx");

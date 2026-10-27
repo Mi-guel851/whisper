@@ -158,8 +158,8 @@ test("the drawer overlay lives inside every provider it reads", () => {
      useToast() threw on frame one — "Whisper hit a bump" on every launch of
      that build. The overlay may leave the ternary; it may never leave the
      providers. */
-  const overlay = layout.indexOf("<FeedDrawerOverlay blurTarget={appContentTarget} />");
-  assert.ok(overlay > 0, "the overlay mounts once, with the live-content target");
+  const overlay = layout.indexOf("<FeedDrawerOverlay />");
+  assert.ok(overlay > 0, "the overlay mounts once");
   for (const provider of ["SessionProvider", "ToastProvider", "KeyboardShift", "GlobalWhispersAiProvider"]) {
     const open = layout.indexOf(`<${provider}>`);
     const close = layout.indexOf(`</${provider}>`);
@@ -168,24 +168,25 @@ test("the drawer overlay lives inside every provider it reads", () => {
   }
 });
 
-test("the panel frosts the live app content through an explicit target", () => {
+test("the panel is one opaque surface — nothing to arrive late (task 36)", () => {
   /* Root layout: one BlurTargetView around the real screens, and the drawer
-     mounted OUTSIDE it — a target containing the panel would feed the frost
-     a blurred copy of itself. */
+     mounted OUTSIDE it. The wrap stays for the surfaces that DO frost (the
+     chat menu veil, task 33); the drawer itself no longer samples it. */
   assert.match(layout, /const appContentTarget = useRef<View \| null>\(null\);/);
   assert.match(layout, /<BlurTargetView\s+ref=\{appContentTarget\}\s+style=\{styles\.root\}\s+collapsable=\{false\}\s*>/);
   const wrapClose = layout.indexOf("</BlurTargetView>", layout.indexOf("appContentTarget} style"));
-  const overlayMount = layout.indexOf("<FeedDrawerOverlay blurTarget=\{appContentTarget\} />");
+  const overlayMount = layout.indexOf("<FeedDrawerOverlay />");
   assert.ok(overlayMount > wrapClose, "the drawer mounts after the content target closes");
   /* Exactly one overlay mount — the paystack ternary must not carry copies. */
   assert.equal((layout.match(/<FeedDrawerOverlay/g) ?? []).length, 1);
-  /* The panel: frost while engaged only (an always-mounted Dimezis blur
-     would capture the feed for the app's whole lifetime), veil-safe tint on
-     Android, and the canonical medium-glass wash over it. */
-  assert.match(drawer, /\{engaged \? \(\s*\n\s*<GlassSurface\s*\n\s*material="frost"\s*\n\s*level="medium"/);
-  assert.match(drawer, /blurTarget=\{blurTarget\}/);
-  assert.match(drawer, /GLASS\.tint === "dark"\s*\n\s*\? "systemUltraThinMaterialDark"\s*\n\s*: "default"/);
-  assert.match(drawer, /GLASS_LEVELS\.medium\.backgroundDark : GLASS_LEVELS\.medium\.backgroundLight/);
+  /* The 2026-10-27 ruling: the drawer is navigation chrome, not a peek at
+     the feed. The engaged-gated GlassSurface frost mounted a beat after the
+     tap and its Android capture resolved a beat later still — the panel
+     "glitched before it came out". The panel now paints the theme's solid
+     surface token from frame one: no blur promise anywhere in the drawer. */
+  assert.match(drawer, /surface: \{ flex: 1, backgroundColor: t\.surface \},/);
+  assert.doesNotMatch(drawer, /GlassSurface|blurTarget|GLASS_LEVELS|styles\.wash/,
+    "no frost, no target plumbing, no wash — one opaque paint");
 });
 
 test("the panel is a premium surface: rounded right edge, rim, sanctioned lift", () => {

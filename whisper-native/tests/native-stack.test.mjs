@@ -10,21 +10,25 @@ import { readFileSync } from "node:fs";
 
 const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), "utf8");
 
-test("the four hot lists render FlashList with per-kind recycling", () => {
+test("the hot lists render the engine their content deserves", () => {
   const conversation = read("app/conversation.tsx");
   const inbox = read("app/(tabs)/dms.tsx");
   const home = read("app/(tabs)/feed.tsx");
   const feed = read("screens/feed/PublicFeedScreen.tsx");
-  for (const [name, src] of [["conversation", conversation], ["inbox", inbox], ["home", home], ["public feed", feed]]) {
+  for (const [name, src] of [["inbox", inbox], ["home", home], ["public feed", feed]]) {
     assert.match(src, /from "@shopify\/flash-list"/, `${name} imports FlashList`);
     assert.match(src, /<FlashList/, `${name} renders FlashList`);
     assert.doesNotMatch(src, /<FlatList/, `${name} renders no FlatList`);
     assert.doesNotMatch(src, /initialNumToRender|maxToRenderPerBatch/, `${name} carries no dead FlatList windowing props`);
   }
-  // The transcript recycles per row kind and holds the bottom without a
-  // JS scroll command per content change; the feeds recycle media vs text.
-  assert.match(conversation, /getItemType=\{\(item\) => item\.kind\}/);
-  assert.match(conversation, /maintainVisibleContentPosition=\{\{ autoscrollToBottomThreshold: 0\.2 \}\}/);
+  /* THE TRANSCRIPT IS THE EXCEPTION (task 36): chat rows grow after
+     measurement (voice durations, meta swaps, quotes), and FlashList's
+     absolute offsets from stale heights made bubbles collide. FlatList's
+     normal flow cannot overlap — the same guarantee the web transcript
+     has always had. */
+  assert.match(conversation, /<FlatList/);
+  assert.doesNotMatch(conversation, /<FlashList|@shopify\/flash-list/);
+  assert.match(conversation, /maintainVisibleContentPosition=\{\{ minIndexForVisible: 0, autoscrollToTopThreshold: 120 \}\}/);
   assert.doesNotMatch(conversation, /onContentSizeChange=\{/);
   assert.match(feed, /getItemType=\{\(item\) => \(item\.has_image \? "media" : "text"\)\}/);
   assert.match(home, /getItemType=\{\(item\) => \(item\.has_image \? "media" : "text"\)\}/);

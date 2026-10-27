@@ -36,6 +36,7 @@ const motion = read("../lib/feedDrawerMotion.ts");
 const store = read("../lib/feedDrawerStore.ts");
 const drawer = read("../components/feed/FeedDrawer.tsx");
 const layout = read("../app/_layout.tsx");
+const discovery = read("../components/feed/FeedDiscovery.tsx");
 
 /* --------------------------------------------------------------------- *
  * The numbers                                                           *
@@ -187,13 +188,17 @@ test("nothing lands while the panel is still travelling", () => {
   assert.doesNotMatch(effect, /fetchProfile\(|fetchWallet\(|fetchProfileVerified\(/);
 });
 
-test("the spark card restarts inside the tap's own commit", () => {
-  /* The card is keyed per open so its clock restarts. Computing that key from
-     the store means it happens in the commit the tap already causes; a
-     `setOpenId` in an effect added a second full render of the panel to the
-     exact frame the user was waiting on. */
+test("the spark card restarts inside the tap's own commit — without a remount", () => {
+  /* The cycle still comes from the store, so it lands in the commit the tap
+     already causes. But the card is NO LONGER keyed per open (task 36): a
+     key remount rebuilt the whole subtree mid-slide — the blink the owner
+     reported. The cycle now resets the card's frame clock in place and
+     starts the skeleton-on-open loading pass. */
   assert.match(layout, /const \{ visible, payload, openCount \} = useFeedDrawer\(\);/);
   assert.match(layout, /openCycle=\{openCount\}/);
-  assert.match(drawer, /key=\{openCycle\}/);
+  assert.doesNotMatch(drawer, /key=\{openCycle\}/);
+  assert.match(drawer, /openCycle=\{openCycle\}/);
+  assert.match(drawer, /loading=\{cardLoading\}/);
+  assert.match(discovery, /clockBase\.value = null;\s*\n\s*clock\.value = 0;\s*\n\s*\}, \[openCycle/);
   assert.doesNotMatch(drawer, /openId|setOpenId/);
 });

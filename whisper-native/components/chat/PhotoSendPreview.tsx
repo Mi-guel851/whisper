@@ -54,8 +54,16 @@ type EditorMode = "idle" | "crop" | "stickers" | "text" | "draw" | "filters";
  *  any manipulation runs on it. Above this, a camera pick decodes into more
  *  native heap than a mid-range phone has, and the crop aborts the process
  *  instead of rejecting. Intake downscales anything larger (see the reset
- *  effect); the upload tiers top out at 2048px, so this costs no quality. */
-export const EDITOR_MAX_SIDE = 4096;
+ *  effect); the upload tiers top out at 2048px, so this costs no quality.
+ *
+ *  2048, not the old 4096 (2026-10-27): a 4096px bitmap is 64MB decoded at
+ *  ARGB_8888, and the crop DOUBLES it — 128MB of native heap against an
+ *  Android app budget that also carries the chat transcript, the blur
+ *  captures and the ambient canvas. That is the force-close to the home
+ *  screen on a hand crop; no JS boundary can catch a native OOM abort. At
+ *  2048 the same edit costs 32MB peak, and since the upload tiers top out
+ *  at 2048px anyway, not one sent pixel is lost. */
+export const EDITOR_MAX_SIDE = 2048;
 
 type TextOverlay = { id: string; value: string; color: string };
 type StickerOverlay = { id: string; url: string };

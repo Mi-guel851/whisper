@@ -388,7 +388,7 @@ export default function RootLayout() {
                               the content target so its frost never samples
                               itself. OverlayLayer's z-order keeps it above
                               every screen and the dock. */}
-                          <FeedDrawerOverlay blurTarget={appContentTarget} />
+                          <FeedDrawerOverlay />
                         </GlobalWhispersAiProvider>
                       </KeyboardShift>
                     </ToastProvider>
@@ -412,16 +412,16 @@ export default function RootLayout() {
  * value now — because a drawer that builds its subtree in the frame after the
  * tap is a drawer that arrives late and stops half way.
  */
-function FeedDrawerOverlay({ blurTarget }: { blurTarget: BlurTargetRef }) {
+function FeedDrawerOverlay() {
   const { visible, payload, openCount } = useFeedDrawer();
   return (
     <OverlayLayer>
       <FeedDrawer
         visible={visible}
-        blurTarget={blurTarget}
-        /* Which open this is: the panel's spark card restarts its clock on a
-           remount, and the store is the only place that knows a *new* open
-           began (a payload refresh while it is already up is not one). */
+        /* Which open this is: the card restarts its clock and its
+           skeleton-on-open loading pass, and the store is the only place
+           that knows a *new* open began (a payload refresh while it is
+           already up is not one). */
         openCycle={openCount}
         onClose={closeFeedDrawer}
         userId={payload.userId}

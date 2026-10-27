@@ -83,7 +83,7 @@ import {
   pinRefusalMessage,
 } from "@/lib/pinCore";
 import { vibrate } from "@/lib/haptics";
-import { useAnonName } from "@/lib/identity";
+import { anonNameFor, useAnonName } from "@/lib/identity";
 import {
   BIO_LIMIT,
   USERNAME_MAX,
@@ -409,6 +409,118 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     return next;
   }, []);
 
+  /* LIVE ANALYTICS, WEB PARITY (2026-10-27). The web profile streams counts
+     while it is open; this screen fetched them once per load, so views,
+     likes, replies and reposts — and the subject's own new whispers — only
+     appeared after a pull-to-refresh. Same tables the feed's engagement hook
+     watches: the subject's post rows (view/reply/like totals ride on them)
+     and the like/repost joins, applied only to posts this screen shows. */
+  const postsRef = useRef<FeedPost[]>([]);
+  postsRef.current = posts;
+  const loadRef = useRef<() => Promise<void>>(async () => {});
+  useEffect(() => {
+    const subjectId = profile?.id ?? resolvedId ?? subjectIdProp ?? null;
+    if (!subjectId) return undefined;
+    const visibleIds = () => new Set(postsRef.current.map((post) => post.id));
+    let reloadTimer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleReload = () => {
+      if (reloadTimer) return;
+      /* Debounced: a burst of inserts must not stampede the profile fetch. */
+      reloadTimer = setTimeout(() => {
+        reloadTimer = null;
+        void loadRef.current();
+      }, 400);
+    };
+    const channel = supabase
+      .channel(`profile-live-${subjectId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "public_feed_posts",
+          filter: `author_id=eq.${subjectId}`,
+        },
+        (payload) => {
+          if (payload.eventType === "INSERT") {
+            scheduleReload();
+            return;
+          }
+          if (payload.eventType === "DELETE") {
+            const id = (payload.old as { id?: string } | null)?.id;
+            if (id) setPosts((current) => current.filter((post) => post.id !== id));
+            return;
+          }
+          const row = payload.new as FeedPost | null;
+          if (!row?.id) return;
+          setPosts((current) =>
+            current.map((post) =>
+              post.id === row.id
+                ? {
+                    ...post,
+                    view_count: row.view_count ?? post.view_count,
+                    reply_count: row.reply_count ?? post.reply_count,
+                    like_count: row.like_count ?? post.like_count,
+                  }
+                : post,
+            ),
+          );
+        },
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "public_feed_likes" },
+        (payload) => {
+          const row = (payload.eventType === "DELETE" ? payload.old : payload.new) as
+            | { post_id?: string; user_id?: string }
+            | null;
+          const postId = row?.post_id;
+          if (!postId || !visibleIds().has(postId)) return;
+          /* The viewer's own taps are already on screen through the
+             optimistic toggle; the echo must not double-count. */
+          if (row?.user_id && row.user_id === viewerId) return;
+          const delta = payload.eventType === "INSERT" ? 1 : payload.eventType === "DELETE" ? -1 : 0;
+          if (!delta) return;
+          setPosts((current) =>
+            current.map((post) =>
+              post.id === postId
+                ? { ...post, like_count: Math.max(0, Number(post.like_count ?? 0) + delta) }
+                : post,
+            ),
+          );
+          setLikeCountMap((current) =>
+            postId in current
+              ? { ...current, [postId]: Math.max(0, (current[postId] ?? 0) + delta) }
+              : current,
+          );
+        },
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "public_feed_reposts" },
+        (payload) => {
+          const row = (payload.eventType === "DELETE" ? payload.old : payload.new) as
+            | { post_id?: string; user_id?: string }
+            | null;
+          const postId = row?.post_id;
+          if (!postId || !visibleIds().has(postId)) return;
+          if (row?.user_id && row.user_id === viewerId) return;
+          const delta = payload.eventType === "INSERT" ? 1 : payload.eventType === "DELETE" ? -1 : 0;
+          if (!delta) return;
+          setRepostCounts((current) =>
+            postId in current
+              ? { ...current, [postId]: Math.max(0, (current[postId] ?? 0) + delta) }
+              : current,
+          );
+        },
+      )
+      .subscribe();
+    return () => {
+      if (reloadTimer) clearTimeout(reloadTimer);
+      void supabase.removeChannel(channel);
+    };
+  }, [profile?.id, resolvedId, subjectIdProp, viewerId]);
+
   const load = useCallback(async () => {
     if (mode === "own") {
       if (!viewerId) return;
@@ -457,6 +569,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     setLoading(false);
     setRefreshing(false);
   }, [mode, viewerId, subjectIdProp, usernameParam, loadVerification, loadPin, loadStats, loadSaved, loadFriendState, loadBlockedState]);
+  loadRef.current = load;
 
   /* Returning to a profile re-reads it only when the screen has been away long
      enough for the data to have plausibly changed. Tapping a post and pressing
@@ -808,18 +921,26 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
      and their rows must never wear the subject's identity. */
   const identityFor = (post: FeedPost) => {
     const subjectId = profile?.id ?? resolvedId ?? subjectIdProp ?? null;
+    /* THE HANDLE, NEVER THE PRIVATE DISPLAY NAME (2026-10-27, web parity).
+       The web profile row names a post `author_username || anonName(author)`
+       (FeedPostCard); `profiles.display_name` is the account's real identity
+       and this function used to hand it to every row — the leak the owner
+       reported. Where there is no handle, the row wears the same generated
+       anonymous name every other surface shows. */
     if (post.author_id && post.author_id === subjectId) {
+      const handle = profile?.username ?? null;
       return {
         avatarUrl: profile?.avatar_url ?? null,
-        displayName: profile?.display_name ?? profile?.username ?? null,
-        username: profile?.username ?? null,
+        displayName: handle ? null : anonNameFor(subjectId),
+        username: handle,
         verified: mode === "own" ? selfVerified : otherVerified,
       };
     }
+    const handle = post.author_username ?? null;
     return {
       avatarUrl: post.author_avatar_url ?? null,
-      displayName: post.author_display_name ?? null,
-      username: post.author_username ?? null,
+      displayName: handle ? null : anonNameFor(post.author_id),
+      username: handle,
       verified: Boolean(post.author_verified),
     };
   };

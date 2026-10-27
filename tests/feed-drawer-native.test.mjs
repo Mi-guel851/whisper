@@ -324,7 +324,13 @@ ok("entry is retargeted on the opening tap, on the site's ease, with no Modal in
     /drawerSlide\.value = withTiming\(plan\.x, \{/.test(nativeDrawerMotion) &&
     /retargetMotion\(true\);\s*\n\s*emit\(\);/.test(nativeDrawerStore) &&
     /const \{ visible, payload, openCount \} = useFeedDrawer\(\);/.test(read("whisper-native/app/_layout.tsx")) &&
-    /key=\{openCycle\}/.test(nativeDrawer) &&
+    /* Task 36: the per-open key remount is gone — rebuilding the card's
+       subtree mid-slide is what made it blink before appearing. The cycle
+       is a prop now; the card resets its frame clock in place and loads
+       through its skeleton. */
+    /openCycle=\{openCycle\}/.test(nativeDrawer) &&
+    /clockBase\.value = null;/.test(nativeDiscovery) &&
+    !/key=\{openCycle\}/.test(nativeDrawer) &&
     !/<Modal|onShow=|setMounted|mountedRef/.test(nativeDrawer));
 /* A spring overshoots a quarter turn and reads as a rattle; both apps turn the
    die on a short tween instead. */
