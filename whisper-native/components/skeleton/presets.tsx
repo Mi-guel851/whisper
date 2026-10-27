@@ -103,6 +103,29 @@ export function FeedDrawerSkeleton() {
   );
 }
 
+/**
+ * The drawer's identity head ONLY (task 34). The whole-panel
+ * `FeedDrawerSkeleton` used to replace every row while the account fetched —
+ * the shell, the question and the six destinations are local and must never
+ * wait on the network. This placeholder covers just the genuinely-dynamic
+ * head: avatar, name, handle.
+ */
+export function FeedDrawerHeadSkeleton() {
+  return (
+    <SkeletonPulseProvider>
+      <View style={{ gap: 8, paddingBottom: 16 }}>
+        <View style={row}>
+          <SkeletonAvatar size={48} />
+          <View style={grow}>
+            <SkeletonBox width="58%" height={14} radius={7} strong />
+            <SkeletonBox width="38%" height={11} radius={5.5} style={mt4} />
+          </View>
+        </View>
+      </View>
+    </SkeletonPulseProvider>
+  );
+}
+
 /* --------------------------------------------------------------- inbox --- */
 
 export function ChatListSkeleton({ count = 8 }: { count?: number }) {

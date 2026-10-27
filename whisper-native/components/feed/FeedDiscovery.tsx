@@ -33,6 +33,13 @@ import { BalancedText, ClampedText } from "./textLayout";
  */
 
 type FeedDiscoveryProps = {
+  /**
+   * Whether the drawer is up. The card's clock is a per-frame callback; the
+   * panel is always mounted, so without this gate the sparks and the live dot
+   * ticked on the JS thread for the whole app lifetime — every frame of every
+   * feed fling paid for a card nobody could see.
+   */
+  active: boolean;
   question: string;
   spotlight: FeedPost | null;
   surprising: boolean;
@@ -58,6 +65,7 @@ const EASE_SOFT = Easing.bezierFn(0.65, 0, 0.35, 1);
 const PULSE_S = 2.6;
 
 function FeedDiscoveryBase({
+  active,
   question,
   spotlight,
   surprising,
@@ -78,9 +86,9 @@ function FeedDiscoveryBase({
     clock.value = frame.timeSinceFirstFrame / 1000;
   }, false);
   useEffect(() => {
-    frames.setActive(!reducedMotion);
+    frames.setActive(active && !reducedMotion);
     return () => frames.setActive(false);
-  }, [frames, reducedMotion]);
+  }, [frames, reducedMotion, active]);
 
   const [card, onCardLayout] = useBoxSize();
   const heat = spotlight ? (spotlight.like_count ?? 0) + (spotlight.reply_count ?? 0) : 0;

@@ -29,8 +29,12 @@ export const DRAWER_EASE = [0.22, 1, 0.36, 1] as const;
 /** The panel's travel: 220 ms out, 190 ms back in. */
 export const DRAWER_ENTER_MS = 220;
 export const DRAWER_EXIT_MS = 190;
-/** The veil keeps the web's 260 ms fade — a scrim that snaps reads as a flash. */
-export const DRAWER_SCRIM_MS = 260;
+/** The veil's fade, split per direction and inside the X-drawer band: a
+ *  scrim that snaps reads as a flash, one that lags reads as a ghost. The
+ *  old single 260 ms fade outran both travels — it was still brightening
+ *  40 ms after the panel had landed, and still dimming after the shut. */
+export const DRAWER_SCRIM_IN_MS = 220;
+export const DRAWER_SCRIM_OUT_MS = 190;
 /** What the OS's "reduce motion" gets: a short tween, never a spring. */
 export const DRAWER_REDUCED_MS = 140;
 
@@ -41,6 +45,8 @@ export type DrawerMotionPlan = {
   scrim: number;
   /** How long the travel takes. */
   duration: number;
+  /** How long the veil's fade takes — its own value, its own direction. */
+  scrimDuration: number;
 };
 
 /**
@@ -72,5 +78,10 @@ export function planDrawerMotion(
     x: drawerRestingX(open, panelWidth),
     scrim: open ? 1 : 0,
     duration: reducedMotion ? DRAWER_REDUCED_MS : open ? DRAWER_ENTER_MS : DRAWER_EXIT_MS,
+    scrimDuration: reducedMotion
+      ? DRAWER_REDUCED_MS
+      : open
+        ? DRAWER_SCRIM_IN_MS
+        : DRAWER_SCRIM_OUT_MS,
   };
 }

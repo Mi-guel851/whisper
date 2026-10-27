@@ -753,9 +753,11 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
       tap (or a re-render with the same inputs) costs the overlay nothing. The
       question and spotlight are refreshed as part of the open, and the
       republish effect below lands them in the store when they arrive. */
+  /* NO FETCH IN THE TAP (task 34) — see app/(tabs)/feed.tsx. The refresh path
+     below already re-reads the spotlight; the drawer's first frame reads the
+     MMKV cache and the republish effect lands anything newer in place. */
   const showDrawer = useCallback(() => {
     refreshQuestionDay();
-    void fetchSpotlight().then((post) => setSpotlight(post));
     openFeedDrawer({ userId, question: dailyQuestion, spotlight, onOpenPost: focusPost });
   }, [userId, dailyQuestion, spotlight, focusPost, refreshQuestionDay]);
 
@@ -978,7 +980,7 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
       showToast(fresh.length === 1 ? "1 new whisper" : `${fresh.length} new whispers`, { variant: "subtle" });
     }
 
-    void fetchSpotlight().then((post) => setSpotlight(post));
+    void fetchSpotlight().then((post) => setSpotlight(post)).catch(() => undefined);
     /* The re-deal: a fresh seed lifts a different mix of voices to the top. */
     setFeedSeed(newFeedSeed());
     } finally {

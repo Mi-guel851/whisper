@@ -30,7 +30,7 @@ test("primitives: one shared pulse per screen, theme ink, reduce-motion + backgr
 test("presets: every named surface has a layout-matched skeleton", async () => {
   const src = await read("components/skeleton/presets.tsx");
   for (const preset of [
-    "PublicFeedSkeleton", "FeedPageSkeleton", "FeedDrawerSkeleton", "ChatListSkeleton",
+    "PublicFeedSkeleton", "FeedPageSkeleton", "FeedDrawerSkeleton", "FeedDrawerHeadSkeleton", "ChatListSkeleton",
     "ConversationSkeleton", "ProfileSkeleton", "PublicProfileSkeleton", "FriendsSkeleton",
     "DiscoverSkeleton", "DiscoverRailSkeleton", "NotificationsSkeleton", "CommentsSkeleton", "CoinsStoreSkeleton",
     "CoinHistorySkeleton", "AnalyticsSkeleton", "GamesSkeleton", "SettingsSkeleton",
@@ -58,7 +58,7 @@ test("wired: every async surface renders its skeleton, not a blank frame", async
     ["app/whisper-detail.tsx", /<WhisperDetailSkeleton \/>/],
     ["app/feed-search.tsx", /<SearchResultsSkeleton/],
     ["app/games.tsx", /<GamesSkeleton \/>/],
-    ["components/feed/FeedDrawer.tsx", /<FeedDrawerSkeleton \/>/, /identityReady/],
+    ["components/feed/FeedDrawer.tsx", /<FeedDrawerHeadSkeleton \/>/, /identityReady/],
     ["app/(tabs)/discover.tsx", /<DiscoverRailSkeleton \/>/],
     ["app/settings.tsx", /identityKnown/, /<SkeletonRegion pad=\{0\} gap=\{6\}>/],
   ];
@@ -96,10 +96,17 @@ test("skeleton on EVERY open and EVERY pull-refresh (signed-off contract)", asyn
 
   const drawer = await read("components/feed/FeedDrawer.tsx");
   assert.match(drawer, /const \[gathering, setGathering\] = useState\(false\)/);
-  assert.match(drawer, /\{!identityReady \|\| gathering \? \(/);
+  assert.match(drawer, /\{identityBlank \? \(/);
+  assert.match(drawer, /const identityBlank = !identityReady \|\| gathering;/);
   /* task 28 reversal: the drawer skeleton is for the genuinely-blank first
-     open only; a cached account paints on frame one and reconciles silent. */
+     open only; a cached account paints on frame one and reconciles silent.
+     Task 34: it covers the HEAD only — the shell, the question and the six
+     destinations are local and never wait on the account store. */
   assert.match(drawer, /SKELETON ONLY WHEN NECESSARY/);
+  /* The interrupted-cold-open strand: gathering is cleared whenever the
+     drawer is shut and whenever the store already has an answer. */
+  const resets = drawer.match(/setGathering\(\(was\) => \(was \? false : was\)\);/g) ?? [];
+  assert.ok(resets.length >= 2, `gathering must be reset on both paths, found ${resets.length}`);
   assert.match(drawer, /const snapshot = accountSnapshotFor\(userId\);/);
   assert.match(drawer, /void hydrateAccount\(userId, \{ force: stale \}\)/);
   assert.match(drawer, /setTimeout\(resolve, 650\)/);

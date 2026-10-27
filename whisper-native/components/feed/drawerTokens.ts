@@ -23,6 +23,15 @@ export function snapBorder(width: number): number {
 export const BORDER = snapBorder(1);
 
 /**
+ * The panel's rounded right-side corners — the X drawer's soft edge. The web
+ * panel is square because a browser drawer meets a viewport edge; on a phone
+ * the panel meets the feed with a 12pt gutter beside it, and a square edge
+ * there reads as unfinished. The radius lives on the panel itself, with
+ * `overflow: hidden`, so nothing inside can bleed past the corners.
+ */
+export const DRAWER_CORNER = 28;
+
+/**
  * The website's theme tokens, used for the drawer's non-interactive paint.
  *
  * The drawer ports the web's `FeedDrawer`, `FeedDiscovery`, and

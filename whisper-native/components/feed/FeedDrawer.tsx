@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import { BackHandler, Platform, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { Gesture, GestureDetector, ScrollView } from "react-native-gesture-handler";
 import Animated, {
@@ -26,22 +26,24 @@ import {
   setDrawerPanelWidth,
   setDrawerReducedMotion,
 } from "@/lib/feedDrawerMotion";
-import { DRAWER_ENTER_MS } from "@/lib/feedDrawerMotionCore";
+import { DRAWER_ENTER_MS, DRAWER_EXIT_MS } from "@/lib/feedDrawerMotionCore";
 import { vibrate } from "@/lib/haptics";
 import { useAnonName } from "@/lib/identity";
 import { ACCOUNT_FRESH_MS, accountSnapshotFor, hydrateAccount, useAccount } from "@/lib/account";
 import { shouldRevalidate } from "@/lib/freshness";
-import { COLORS, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, GLASS_LEVELS, popupShadow, useStyles } from "@/lib/theme";
 import { useToast } from "@/lib/toast";
 import type { FeedPost } from "@/lib/types";
 
 import { CssLinearGradient, InsetRim } from "./cssPaint";
 import { DrawerText, PressFeedback } from "./drawerPrimitives";
-import { BORDER, COMPACT_MAX_WIDTH, DRAWER_SCRIM, drawerTokens, type DrawerTokens } from "./drawerTokens";
+import { BORDER, COMPACT_MAX_WIDTH, DRAWER_CORNER, DRAWER_SCRIM, drawerTokens, type DrawerTokens } from "./drawerTokens";
 import { GRADIENT_COLORS } from "@/lib/theme";
 import { FeedAvatar } from "./FeedAvatar";
 import { FeedDiscovery } from "./FeedDiscovery";
-import { FeedDrawerSkeleton } from "@/components/skeleton/presets";
+import { FeedDrawerHeadSkeleton } from "@/components/skeleton/presets";
+import { GlassSurface } from "@/components/glass";
+import type { BlurTargetRef } from "@/lib/blurTargetContext";
 
 /**
  * The feed's side drawer — a port of the web `components/feed/FeedDrawer.tsx`.
@@ -130,6 +132,7 @@ const BADGE_BASELINE_NUDGE = Platform.select({ ios: 1.5, default: 1.2 });
 
 export function FeedDrawer({
   visible,
+  blurTarget,
   onClose,
   userId,
   question,
@@ -138,6 +141,14 @@ export function FeedDrawer({
   openCycle,
 }: {
   visible: boolean;
+  /**
+   * The live app content, wrapped in a BlurTargetView by the root layout.
+   * SDK 57's Android blur only frosts what an explicit target contains, and
+   * the ambient target is the static themed canvas — frosting that is how
+   * the chat menu learned the flat-wash lesson (task 33). iOS ignores it and
+   * samples the live backdrop natively.
+   */
+  blurTarget?: BlurTargetRef;
   onClose: () => void;
   userId: string | null;
   question: string;
@@ -256,6 +267,32 @@ export function FeedDrawer({
     if (visible) dragOffset.value = 0;
   }, [visible, dragOffset]);
 
+  /* THE LAYER OUTLIVES `visible` BY ONE EXIT (task 34).
+   *
+   * The store flips `visible` the instant a dismissal begins, but the panel
+   * is still travelling for DRAWER_EXIT_MS after that. When the layer stopped
+   * intercepting at the same instant, the follow-up tap of a double-tap — or
+   * the second press of an impatient thumb — fell through to the feed under
+   * the sliding panel: a post opening "by itself" as the drawer went away,
+   * the "accidental dismissal / unpredictable" report. The layer now stays
+   * engaged until the exit has provably finished. The scrim's own close is a
+   * store no-op while shut, so the extra frames intercept without acting;
+   * the panel gates on `visible`, so a nav row cannot fire twice mid-exit.
+   * The ref is set during render on the OPEN flip so the very first frame of
+   * an open already intercepts — no second commit on the tap's frame. */
+  const engagedRef = useRef(visible);
+  const [, exitTick] = useReducer((count: number) => count + 1, 0);
+  if (visible) engagedRef.current = true;
+  useEffect(() => {
+    if (visible || !engagedRef.current) return undefined;
+    const timer = setTimeout(() => {
+      engagedRef.current = false;
+      exitTick();
+    }, DRAWER_EXIT_MS + 80);
+    return () => clearTimeout(timer);
+  }, [visible]);
+  const engaged = visible || engagedRef.current;
+
   /** Android's Back closes the panel, the way Escape does on the web. */
   useEffect(() => {
     if (!visible) return undefined;
@@ -284,8 +321,21 @@ export function FeedDrawer({
      panel opens makes the identity row and coin count current, and the
      store subscription paints the answer the moment it lands. */
   const [gathering, setGathering] = useState(false);
+  /* The head's placeholder gate: no answer yet, or a first-ever open still
+     gathering. Nothing else in the panel is gated on the network (task 34). */
+  const identityBlank = !identityReady || gathering;
   useEffect(() => {
-    if (!visible || !userId) return;
+    if (!visible || !userId) {
+      /* A first-open fetch INTERRUPTED by a quick dismissal used to strand
+         this flag at true: the cleanup cancelled the resolve, and the next
+         open — which by then had a cached answer — took the hasAnswer branch
+         below and never cleared it. Every later open then showed a skeleton
+         over an account the store already held: the "opens partially,
+         flashes, no stable drawer" report. Same-value sets bail out, so this
+         costs no render. */
+      setGathering((was) => (was ? false : was));
+      return;
+    }
     /* SKELETON ONLY WHEN NECESSARY (user directive, task 28 — this reverses
        the earlier "skeleton on EVERY open" contract for the drawer): the
        account store already caches identity, badge and balance, so a panel
@@ -299,6 +349,8 @@ export function FeedDrawer({
     const hasAnswer =
       snapshot.profile !== null || snapshot.balance !== null || snapshot.verified !== null;
     if (hasAnswer) {
+      /* Clears a stranded flag from an interrupted cold open (above). */
+      setGathering((was) => (was ? false : was));
       const stale = shouldRevalidate(snapshot.syncedAt, ACCOUNT_FRESH_MS);
       void hydrateAccount(userId, { force: stale }).catch(() => undefined);
       return () => {
@@ -469,7 +521,7 @@ export function FeedDrawer({
   return (
     // Mounted by the root layout inside `OverlayLayer` (see components/OverlayHost.tsx),
     // which is the native stand-in for the web's `createPortal(…, document.body)`.
-    <Animated.View pointerEvents={visible ? "auto" : "none"} style={styles.layer}>
+    <Animated.View pointerEvents={engaged ? "auto" : "none"} style={styles.layer}>
       {/* The web's scrim is a bare `div` a screen reader passes over; closing
           is Escape — VoiceOver's escape scrub below, and Android's Back, which
           `BackHandler` routes to the same `requestClose`. */}
@@ -483,6 +535,7 @@ export function FeedDrawer({
 
       <GestureDetector gesture={pan}>
         <Animated.View
+          pointerEvents={visible ? "auto" : "none"}
           accessibilityViewIsModal={visible}
           accessibilityElementsHidden={!visible}
           importantForAccessibility={visible ? "auto" : "no-hide-descendants"}
@@ -492,7 +545,36 @@ export function FeedDrawer({
           testID="panel"
         >
           <View style={styles.surface}>
-            <InsetRim color={t.rim} radius={0} />
+            {/* FROST, MOUNTED ONLY WHILE ENGAGED (task 34). Android's Dimezis
+                engine re-samples its target on every redraw, so an
+                always-mounted blur would capture the feed for the app's
+                whole lifetime; gated on `engaged`, it exists exactly while
+                the drawer is up or exiting, over content the layer has
+                already made still. The target is the LIVE app content from
+                the root layout — the static ambient canvas would frost into
+                a flat wash. With no blur available (no target, reduced
+                transparency), safeBlur's plain-View fallback plus the wash
+                below are the static translucent surface. */}
+            {engaged ? (
+              <GlassSurface
+                material="frost"
+                level="medium"
+                /* On Android the tint is an intensity-scaled veil (task 33):
+                   the gentle members read as frost over a real capture. */
+                tint={
+                  Platform.OS === "android"
+                    ? GLASS.tint === "dark"
+                      ? "systemUltraThinMaterialDark"
+                      : "default"
+                    : GLASS.tint
+                }
+                blurTarget={blurTarget}
+                pointerEvents="none"
+                style={StyleSheet.absoluteFill}
+              />
+            ) : null}
+            <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.wash]} />
+            <InsetRim color={t.rim} radius={DRAWER_CORNER} />
             <ScrollView
               keyboardShouldPersistTaps="handled"
               nestedScrollEnabled
@@ -505,10 +587,14 @@ export function FeedDrawer({
               }}
               showsVerticalScrollIndicator={false}
             >
-              {!identityReady || gathering ? (
-                <FeedDrawerSkeleton />
+              {/* The head is the ONLY genuinely-dynamic block (task 34):
+                  the account store may hold nothing on a first-ever open.
+                  The question, the cards, the six destinations and the
+                  account rows are local — they render on the first frame of
+                  every open and never wait on a network. */}
+              {identityBlank ? (
+                <FeedDrawerHeadSkeleton />
               ) : (
-                <>
               <View style={styles.head} testID="head">
                 <PressFeedback
                   accessibilityRole="link"
@@ -557,10 +643,12 @@ export function FeedDrawer({
                   </PressFeedback>
                 ) : null}
               </View>
+              )}
 
               <View style={styles.discovery} testID="discovery">
                 <FeedDiscovery
                   key={openCycle}
+                  active={visible}
                   question={effectiveQuestion}
                   spotlight={effectiveSpotlight}
                   surprising={surprising}
@@ -639,8 +727,6 @@ export function FeedDrawer({
                   </PressFeedback>
                 ))}
               </View>
-            </>
-              )}
             </ScrollView>
           </View>
         </Animated.View>
@@ -734,14 +820,27 @@ const makeStyles = () => {
     layer: { flex: 1 },
     // `.feed-drawer-scrim` under `[data-native]`.
     scrim: { ...StyleSheet.absoluteFill, backgroundColor: DRAWER_SCRIM },
-    panel: { position: "absolute", left: 0, top: 0, bottom: 0 },
-    // `.feed-drawer`: the solid surface with a 1px strong border on the right.
-    surface: {
-      flex: 1,
+    panel: {
+      position: "absolute",
+      left: 0,
+      top: 0,
+      bottom: 0,
+      /* The X-style soft edge: rounded right-side corners, with the clip on
+         the panel itself so nothing inside can bleed past them. The lift is
+         the theme's one sanctioned shadow (iOS-only by the flat-control
+         policy; on Android the rim and the scrim carry the depth). */
+      borderTopRightRadius: DRAWER_CORNER,
+      borderBottomRightRadius: DRAWER_CORNER,
       overflow: "hidden",
-      backgroundColor: t.surface,
-      borderRightWidth: BORDER,
-      borderRightColor: t.borderStrong,
+      ...popupShadow(),
+    },
+    // The frost/wash/content stack: transparent here so the blur shows.
+    surface: { flex: 1 },
+    // The medium glass wash — the app's own level, over the frost when it is
+    // live, and the static translucent surface when it is not.
+    wash: {
+      backgroundColor:
+        GLASS.tint === "dark" ? GLASS_LEVELS.medium.backgroundDark : GLASS_LEVELS.medium.backgroundLight,
     },
     scroll: { flex: 1 },
     // `.feed-drawer-head`
