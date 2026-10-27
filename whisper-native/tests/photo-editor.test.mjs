@@ -82,7 +82,9 @@ test("free crop maps exactly the visible window back to source pixels", () => {
 test("every editor control is wired to a working handler — no decoration", () => {
   // Bake + manipulate + save are real native calls, not stubs.
   assert.match(editor, /captureRef\(canvasRef as React\.RefObject<View>/);
-  assert.match(editor, /manipulateAsync\(baseUri, actions/);
+  assert.match(editor, /manipulateAsync\(baseUri, safeActions/);
+  /* every crop is clamped to the bitmap right before the native call */
+  assert.match(editor, /const clamped = clampCropRect\(action\.crop, dims\.w, dims\.h\);/);
   assert.match(editor, /requestPermissionsAsync\(true\)/);
   assert.match(editor, /Asset\.create\(composed\.uri\)/);
   assert.match(editor, /FeColorMatrix type="matrix" values=\{filterMatrixString\(filterId\)\}/);

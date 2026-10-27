@@ -29,7 +29,8 @@ import {
 import { DRAWER_ENTER_MS } from "@/lib/feedDrawerMotionCore";
 import { vibrate } from "@/lib/haptics";
 import { useAnonName } from "@/lib/identity";
-import { hydrateAccount, useAccount } from "@/lib/account";
+import { ACCOUNT_FRESH_MS, accountSnapshotFor, hydrateAccount, useAccount } from "@/lib/account";
+import { shouldRevalidate } from "@/lib/freshness";
 import { COLORS, useStyles } from "@/lib/theme";
 import { useToast } from "@/lib/toast";
 import type { FeedPost } from "@/lib/types";
@@ -285,11 +286,28 @@ export function FeedDrawer({
   const [gathering, setGathering] = useState(false);
   useEffect(() => {
     if (!visible || !userId) return;
-    /* EVERY OPEN: the panel shows its skeleton while the fresh identity and
-       balance reconcile - minimum 650ms so it never flickers, capped at 4s so
-       a slow network can't trap it. */
-    setGathering(true);
+    /* SKELETON ONLY WHEN NECESSARY (user directive, task 28 — this reverses
+       the earlier "skeleton on EVERY open" contract for the drawer): the
+       account store already caches identity, badge and balance, so a panel
+       that has an answer paints it on the FIRST frame of the open. The
+       skeleton is reserved for the genuinely-blank case — the first open of
+       a session with nothing cached — and stale cached answers reconcile in
+       the background while the real (slightly old) values stay on screen.
+       Never a skeleton over content the store already has. */
     let cancelled = false;
+    const snapshot = accountSnapshotFor(userId);
+    const hasAnswer =
+      snapshot.profile !== null || snapshot.balance !== null || snapshot.verified !== null;
+    if (hasAnswer) {
+      const stale = shouldRevalidate(snapshot.syncedAt, ACCOUNT_FRESH_MS);
+      void hydrateAccount(userId, { force: stale }).catch(() => undefined);
+      return () => {
+        cancelled = true;
+      };
+    }
+    setGathering(true);
+    /* First-ever open: minimum 650ms so it never flickers, capped at 4s so a
+       slow network can't trap it. */
     const minimum = new Promise<void>((resolve) => {
       setTimeout(resolve, 650);
     });

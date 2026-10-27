@@ -574,8 +574,14 @@ test("the cold start reads the device's own session before it asks the network",
   assert.match(stored, /setSession\(stored\);/);
   assert.match(stored, /setLoading\(false\);/);
 
-  /* A network answer that never comes must not clear what storage gave us. */
-  assert.match(sessionScreen, /\} else if \(!stored\) \{/);
+  /* A network answer that never comes must not clear what storage gave us —
+     and task 28 classifies the answer three ways: live adopted, transport
+     failure keeps the stored session, a server verdict (rotated refresh
+     token) forgets every local copy instead of parking a ghost on screen.
+     An empty hot store with a device copy gets one revival attempt. */
+  assert.match(sessionScreen, /const declareSessionDead = async \(verdict: unknown\)/);
+  assert.match(sessionScreen, /if \(isRetryableAuthFailure\(error\)\) \{/);
+  assert.match(sessionScreen, /supabase\.auth\.setSession\(\{/);
   assert.match(sessionScreen, /Nothing on the device and nothing from the server/);
   assert.match(sessionScreen, /keeping the stored session/);
 });
@@ -588,10 +594,15 @@ test("an offline device is never signed out by a failed refresh", () => {
   assert.match(sessionScreen, /await clearMirroredSession\(\);/);
 });
 
-test("the mirror is a fallback, never a preference", () => {
+test("the mirror reconciles by freshness, never trusted blind", () => {
+  /* task 28: either copy can be the staler one (a legacy AsyncStorage entry
+     frozen at the MMKV migration, a mirror refreshed after it); restoring
+     the staler copy hands supabase-js an already-rotated refresh token —
+     the ghost state. Newer-of, then primary as the tie-break. */
   assert.match(sessionRestore, /const primary = parseStoredSession\(await readKey\(AUTH_KEY\)\);/);
-  assert.match(sessionRestore, /if \(primary\) return primary;/);
-  assert.match(sessionRestore, /return parseStoredSession\(await readKey\(SESSION_MIRROR_KEY\)\);/);
+  assert.match(sessionRestore, /const mirror = parseStoredSession\(await readKey\(SESSION_MIRROR_KEY\)\);/);
+  assert.match(sessionRestore, /\(mirror\.expires_at \?\? 0\) > \(primary\.expires_at \?\? 0\) \? mirror : primary/);
+  assert.match(sessionRestore, /return primary \?\? mirror;/);
   assert.match(sessionRestore, /export const SESSION_MIRROR_KEY = "whisper:session-mirror:v1";/);
   /* Only a session that can actually refresh is mirrored. */
   assert.match(sessionRestore, /if \(!session\?\.refresh_token\) return;/);

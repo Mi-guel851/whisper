@@ -1,8 +1,8 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { BlurView } from "expo-blur";
-import { POPUP_BLUR_METHOD, popupScrim } from "@/lib/blur";
-import React, { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ViewStyle } from "react-native";
+import { BLUR_METHOD, BLUR_REDUCTION, contextScrim } from "@/lib/blur";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { BackHandler, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ViewStyle } from "react-native";
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -59,13 +59,31 @@ const OPEN_SCALE_FROM = 0.97;
 const OPEN_TRAVEL_PX = 4;
 
 /**
+ * How hard the chat behind the menu is frosted. Deliberately gentle: the
+ * iOS context-menu read is a soft defocus, not a privacy wall — the pill and
+ * card carry their own opaque surfaces, and the scrim below carries the dim.
+ */
+const CONTEXT_BLUR_INTENSITY = 60;
+
+/**
  * The chat's long-press context menu — the native take on the web chat's
- * `.chat-context-active` frame. Everything behind it is a full-bleed themed
- * dim wash; a sharp copy of the pressed bubble floats above it at the exact
- * coordinates the real row occupies, scaled 1.02 like the web's
+ * `.chat-context-active` frame. Everything behind it is a full-bleed frosted
+ * defocus of the conversation (a real BlurView over the chat, iOS-style) plus
+ * a themed dim wash; a sharp copy of the pressed bubble floats above it at the
+ * exact coordinates the real row occupies, scaled 1.02 like the web's
  * `.chat-msg-focused`. The reaction pill sits just above the bubble (the
  * web's -top-16 pill) and the action card just below it, flipping upward
  * when the bottom edge would clip.
+ *
+ * WHY THIS IS NOT A `Modal` (it used to be): a native Modal is its own
+ * window, and the Android blur engine can only sample the window it lives
+ * in — behind a transparent Modal there is nothing to frost, so the "blur"
+ * could only ever be a flat dim. Rendered in-tree as an absolute-fill overlay
+ * (the conversation screen mounts it as a direct child of its root), the
+ * BlurView samples the real chat through the ambient `BlurTargetContext`,
+ * which is what makes the backdrop an actual iOS-style defocus. Android's
+ * hardware back is handled here because there is no Modal `onRequestClose`
+ * to inherit it.
  */
 export function MessageActionMenu({
   visible,
@@ -157,6 +175,18 @@ export function MessageActionMenu({
     onClose();
   }, [onClose]);
 
+  /* The Modal's `onRequestClose` no longer exists to inherit: Android's
+     hardware back must close the menu itself while it is up, and must not
+     leak to the navigator (which would pop the conversation underneath). */
+  useEffect(() => {
+    if (!visible || Platform.OS !== "android") return;
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+      onClose();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [visible, onClose]);
+
   const backdropStyle = useAnimatedStyle(() => ({ opacity: progress.value }));
 
   const popStyle = useAnimatedStyle(() => ({
@@ -233,7 +263,7 @@ export function MessageActionMenu({
     <BlurView
       intensity={80}
       tint={GLASS.tint}
-      blurMethod={POPUP_BLUR_METHOD}
+      blurMethod={BLUR_METHOD}
       style={[styles.emojiPill, { width: layout?.pill.width ?? fallbackPillWidth }]}
     >
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.emojiRow} bounces={false}>
@@ -262,7 +292,7 @@ export function MessageActionMenu({
     <BlurView
       intensity={80}
       tint={GLASS.tint}
-      blurMethod={POPUP_BLUR_METHOD}
+      blurMethod={BLUR_METHOD}
       style={[styles.card, cardMenuStyle]}
     >
       {paletteOpen ? (
@@ -331,13 +361,23 @@ export function MessageActionMenu({
   );
 
   return (
-    <Modal transparent visible={visible} animationType="none" onRequestClose={onClose} statusBarTranslucent presentationStyle="overFullScreen">
-      <View style={styles.root} pointerEvents={visible ? "auto" : "none"}>
-        {/* The context backdrop: a dim wash over the chat. Everything
-            underneath is inert until the menu closes. */}
-        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, backdropStyle]}>
-          <View style={[StyleSheet.absoluteFill, styles.scrimTint]} />
-        </Animated.View>
+    <View
+      style={[StyleSheet.absoluteFill, styles.root, styles.overlayZ]}
+      pointerEvents={visible ? "auto" : "none"}
+    >
+      {/* The context backdrop: a real frost of the chat behind (in-tree, so
+          the blur engine can actually sample it) under a subtle themed dim.
+          Everything underneath is inert until the menu closes. */}
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, backdropStyle]}>
+        <BlurView
+          intensity={CONTEXT_BLUR_INTENSITY}
+          tint={GLASS.tint}
+          blurMethod={BLUR_METHOD}
+          blurReductionFactor={BLUR_REDUCTION}
+          style={StyleSheet.absoluteFill}
+        />
+        <View style={[StyleSheet.absoluteFill, styles.scrimTint]} />
+      </Animated.View>
         <Pressable
           style={StyleSheet.absoluteFill}
           onPress={dismissBackdrop}
@@ -377,17 +417,21 @@ export function MessageActionMenu({
             {card}
           </Animated.View>
         )}
-      </View>
-    </Modal>
+    </View>
   );
 }
 
 const makeStyles = () =>
   StyleSheet.create({
     root: { flex: 1, justifyContent: "flex-end" },
-    /* The menu scrim stays opaque enough to mute the conversation without
-       asking Android to re-sample the whole app window. */
-    scrimTint: { backgroundColor: popupScrim(GLASS.tint === "dark") },
+    /* The dim wash UNDER the menu: subtler than the old modal scrim because
+       the real backdrop blur now carries the defocus (iOS context-menu read).
+       Chrome-tier reduction: one full-window frost while the menu is up. */
+    scrimTint: { backgroundColor: contextScrim(GLASS.tint === "dark") },
+    /* Above the chat, the header and the composer — it covers the screen.
+       zIndex only: the flat-control policy bans painted shadows, and RN
+       honours zIndex for sibling order on both platforms. */
+    overlayZ: { zIndex: 900 },
     stack: { gap: 10, zIndex: 2 },
     clone: { position: "absolute" },
     pillAnchored: { position: "absolute" },

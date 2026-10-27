@@ -128,7 +128,26 @@ export const supabaseStorage = {
     if (fast !== null) return fast;
     try {
       const legacy = await AsyncStorage.getItem(key);
-      if (legacy !== null) kvSet(key, legacy);
+      if (legacy !== null) {
+        kvSet(key, legacy);
+        /* MOVE, NOT COPY — once the value lives in the real memory-mapped
+           store, the legacy entry is deleted. Copying left a frozen session
+           beside a live one: every token refresh after the migration updated
+           MMKV only, so the AsyncStorage copy aged into an already-rotated
+           refresh token. The moment MMKV came back empty (a native crash, a
+           storage clear), that stale copy was resurrected as "the session" —
+           a signed-in-looking shell whose every query 401'd. Deleting after
+           the copy makes resurrection impossible. A rollback to a pre-MMKV
+           binary costs one re-sign-in; a zombie session costs the account's
+           whole live surface. In fallback mode (no native MMKV) nothing is
+           deleted: AsyncStorage IS the durable store there. */
+        if (kvIsNative()) {
+          await AsyncStorage.removeItem(key).catch(() => {
+            /* best-effort: the live copy is already in MMKV, and the session
+               layer independently forgets stale entries it proves dead. */
+          });
+        }
+      }
       return legacy;
     } catch {
       return null;

@@ -72,7 +72,11 @@ test("skeleton on EVERY open and EVERY pull-refresh (signed-off contract)", asyn
   const feed = await read("screens/feed/PublicFeedScreen.tsx");
   assert.match(feed, /const \[skeletonScreen, setSkeletonScreen\] = useState\(true\)/);
   assert.match(feed, /const openReload = useCallback\(\(\) => \{\n    setSkeletonScreen\(true\);/);
-  assert.match(feed, /void openReload\(\);/, "focus/open triggers the skeletoned reload");
+  /* task 28 reversal: the skeletoned reload is for the FIRST open (empty
+     timeline), explicit sort/topic changes and the pull — never for a focus
+     return, which used to reshuffle the list under the reader's thumb. */
+  assert.match(feed, /if \(postsRef\.current\.length === 0\) \{\n      void openReload\(\);/);
+  assert.doesNotMatch(feed, /refreshQuestionDay\(\);\n    void openReload\(\);/);
   assert.match(feed, /setSkeletonScreen\(true\);\n    try \{/, "pull-refresh skeletons first");
   assert.match(feed, /setFeedSeed\(newFeedSeed\(\)\);/, "refresh re-deals the ranking");
   assert.match(feed, /data=\{online && !skeletonScreen \? rankedPosts : \[\]\}/);
@@ -93,6 +97,11 @@ test("skeleton on EVERY open and EVERY pull-refresh (signed-off contract)", asyn
   const drawer = await read("components/feed/FeedDrawer.tsx");
   assert.match(drawer, /const \[gathering, setGathering\] = useState\(false\)/);
   assert.match(drawer, /\{!identityReady \|\| gathering \? \(/);
+  /* task 28 reversal: the drawer skeleton is for the genuinely-blank first
+     open only; a cached account paints on frame one and reconciles silent. */
+  assert.match(drawer, /SKELETON ONLY WHEN NECESSARY/);
+  assert.match(drawer, /const snapshot = accountSnapshotFor\(userId\);/);
+  assert.match(drawer, /void hydrateAccount\(userId, \{ force: stale \}\)/);
   assert.match(drawer, /setTimeout\(resolve, 650\)/);
   assert.match(drawer, /setTimeout\(resolve, 4000\)/);
 });
@@ -122,7 +131,12 @@ test("retired copy stays retired on BOTH clients", async () => {
 test("hero is thick and light-clean; header carries real weight", async () => {
   const hero = await read("components/home/AnonymousLinkHero.tsx");
   assert.match(hero, /inner: \{ padding: 16 \}/); // thicker interior
-  assert.match(hero, /rgba\(250, 248, 255, 0\.66\)/); // light wash, no dusty film
+  /* task 28: the light hero owns its surface — clean paper + orb wash. The
+     twilight artwork and its wash are dark-theme only; the 66% wash over
+     night art was the dusty grey film. */
+  assert.match(hero, /const HERO_LIGHT_SURFACE = \["#ffffff", "#f6f2ff"\] as const;/);
+  assert.match(hero, /GLASS\.tint === "dark" \? \(/);
+  assert.doesNotMatch(hero, /rgba\(250, 248, 255, 0\.66\)/);
   assert.doesNotMatch(hero, /shadowColor|elevation:/); // flat-control policy
   assert.match(hero, /fontSize: 24, fontWeight: "900"/);
   const home = await read("app/(tabs)/feed.tsx");

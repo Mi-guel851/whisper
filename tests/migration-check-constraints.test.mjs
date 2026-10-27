@@ -485,3 +485,15 @@ test("the committed-but-unrecorded halting file is pinned rerun-proof", async ()
   assert.match(t8, /drop table public\.chat_name_versions;[\s\S]{0,140}?add table public\.chat_name_versions \(user_id, version\);/);
   assert.match(t8, /execute 'drop trigger if exists whisper_feed_discard_display_name on public\.public_feed_posts';/);
 });
+
+test("sender-context NOT NULL can never wedge the discard trigger again", async () => {
+  const text = await readFile(path.join(migDir, "202610270001_sender_context_nullable.sql"), "utf8");
+  // The drop only ever fires against columns that are actually NOT NULL...
+  assert.match(text, /is_nullable = 'NO'/);
+  assert.match(text, /alter column %I drop not null/);
+  // ...and the discard trigger is regenerated from the live catalog so it can
+  // never blank a column that a future schema makes NOT NULL again.
+  assert.match(text, /create or replace function public\.whisper_discard_client_sender_context\(\)/);
+  assert.match(text, /string_agg\(format\(' {2}new\.%I := null;', column_name\)/);
+  assert.match(text, /security definer set search_path = ''/);
+});
