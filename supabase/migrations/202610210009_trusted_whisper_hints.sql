@@ -3,7 +3,7 @@
 -- are untrusted and are never used for new paid results. No IP, raw UA, city,
 -- device ID, fingerprint or sender account identifier is stored here.
 begin;
-create table public.anonymous_hint_metadata (
+create table if not exists public.anonymous_hint_metadata (
   message_id uuid primary key references public.messages(id) on delete cascade,
   country text,
   region text,
@@ -46,6 +46,7 @@ begin
   new.sender_email_name := null;
   return new;
 end $$;
+drop trigger if exists whisper_discard_client_sender_context on public.messages;
 create trigger whisper_discard_client_sender_context
   before insert on public.messages for each row
   execute function public.whisper_discard_client_sender_context();

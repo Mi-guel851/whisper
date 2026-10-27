@@ -24,16 +24,19 @@ create table if not exists public.login_activities (
 
 alter table public.login_activities enable row level security;
 
+drop policy if exists "login activity is readable by its owner" on public.login_activities;
 create policy "login activity is readable by its owner"
   on public.login_activities for select
   to authenticated
   using (auth.uid() = user_id);
 
+drop policy if exists "login activity is writable by its owner" on public.login_activities;
 create policy "login activity is writable by its owner"
   on public.login_activities for insert
   to authenticated
   with check (auth.uid() = user_id);
 
+drop policy if exists "login activity is deletable by its owner" on public.login_activities;
 create policy "login activity is deletable by its owner"
   on public.login_activities for delete
   to authenticated
