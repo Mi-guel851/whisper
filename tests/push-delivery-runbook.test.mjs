@@ -47,7 +47,7 @@ test("the runbook carries every mandatory out-of-repo link", () => {
     "public.device_tokens",
     "net._http_response",
     "supabase functions deploy notify-on-notification",
-    "supabase secrets set",
+    "supabase secrets set --env-file",
   ]) {
     assert.ok(runbook.includes(needle), `runbook missing ${needle}`);
   }
