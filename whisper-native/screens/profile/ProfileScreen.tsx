@@ -30,7 +30,7 @@ import { StatRow, type ProfileStat } from "@/components/profile/StatRow";
 import {
   MediaCell,
   PROFILE_TABS,
-  ProfileGridCard,
+  ProfilePostRow,
   ProfileTabBar,
   type ProfileTabKey,
 } from "@/components/profile/ProfileTabBar";
@@ -46,19 +46,38 @@ import { VerificationSheet } from "@/screens/profile/VerificationSheet";
 import { formatVerifiedUntil, fetchMyVerificationStatus, type VerificationStatus } from "@/lib/verification";
 import { patchAccountProfile, setAccountBalance, setAccountVerification } from "@/lib/account";
 import { shouldRevalidate } from "@/lib/freshness";
-import { apiBase, fetchMyPosts, fetchPost, fetchSavedPosts, isCreatorPost, type SavedPost } from "@/lib/feed";
+import {
+  apiBase,
+  fetchMyLikes,
+  fetchMyPosts,
+  fetchPost,
+  fetchRepostStates,
+  fetchSavedPosts,
+  isCreatorPost,
+  toggleLike as writeLike,
+  toggleRepost,
+  toggleSave,
+  areSavesAvailable,
+  type SavedPost,
+} from "@/lib/feed";
 import { submitUserReport, USER_REPORT_REASONS, type UserReportReason } from "@/lib/reports";
 import { blockUser, fetchBlockedIds, unblockUser } from "@/lib/blocks";
 import { SendWhisperSheet } from "@/components/SendWhisperCard";
 import { BeforeYouWhisperModal } from "@/components/ui/BeforeYouWhisperModal";
 import { fetchProfileByUsername, fetchRelatedUserIds, sendFriendRequest } from "@/lib/friends";
-import { loadProfilePin, pinPost, unpinPost, type ProfilePin } from "@/lib/profilePins";
 import {
+  loadProfilePins,
+  pinLimitMessage,
+  pinPost,
+  unpinPost,
+  type ProfilePins,
+} from "@/lib/profilePins";
+import {
+  MAX_PROFILE_PINS,
   PIN_DETAIL,
   PIN_MARKER,
-  applyPin,
+  applyPins,
   canPinPost,
-  nextPinAfterDelete,
   pinMenuLabel,
   pinRefusal,
   pinRefusalMessage,
@@ -181,6 +200,9 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
      row and live expiry — the store is what makes them one answer. */
   const otherVerified = useVerified(mode === "user" ? subjectId || subjectIdProp || null : null);
   const selfVerified = useVerified(mode === "own" ? viewerId : null);
+  /* The viewer's own badge, in both modes: pinning is a verified privilege,
+     and the menu must hide the row for everyone the server would refuse. */
+  const viewerVerified = useVerified(viewerId);
   const [replyParents, setReplyParents] = useState<Record<string, string>>({});
   const [savedRows, setSavedRows] = useState<SavedPost[]>([]);
   const [savedUnavailable, setSavedUnavailable] = useState(false);
@@ -214,9 +236,18 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   /* The pinned whisper: whose it is (`pin.postId`), whether this deployment can
      pin at all (`pin.available` — false once a read shows no `profile_pins`), and
      the row fetched when the pin is older than the newest forty posts. */
-  const [pin, setPin] = useState<ProfilePin>({ postId: null, available: true });
-  const [pinnedExtra, setPinnedExtra] = useState<FeedPost | null>(null);
+  const [pins, setPins] = useState<ProfilePins>({ postIds: [], available: true });
+  const [pinnedExtras, setPinnedExtras] = useState<FeedPost[]>([]);
   const [pinBusy, setPinBusy] = useState(false);
+  /* Viewer state per visible row, hydrated from real rows once per page —
+     likes, reposts and saves the server already knows about. Absent entries
+     read as false / zero, never as invented numbers. */
+  const [likedMap, setLikedMap] = useState<Record<string, boolean>>({});
+  const [likeCountMap, setLikeCountMap] = useState<Record<string, number>>({});
+  const [repostedMap, setRepostedMap] = useState<Record<string, boolean>>({});
+  const [repostCounts, setRepostCounts] = useState<Record<string, number>>({});
+  const [savedMap, setSavedMap] = useState<Record<string, boolean>>({});
+  const [expandedMap, setExpandedMap] = useState<Record<string, boolean>>({});
   const [optionsSheet, setOptionsSheet] = useState(false);
   const [reportSheet, setReportSheet] = useState(false);
   const [reportBusy, setReportBusy] = useState(false);
@@ -373,7 +404,9 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
      missing `profile_pins` comes back as `available: false`, which is what hides
      the pin option instead of offering one that would fail when tapped. */
   const loadPin = useCallback(async (id: string) => {
-    setPin(await loadProfilePin(id));
+    const next = await loadProfilePins(id);
+    setPins(next);
+    return next;
   }, []);
 
   const load = useCallback(async () => {
@@ -465,20 +498,20 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
      fetch is skipped whenever the row is already here, so the common case costs
      nothing. */
   useEffect(() => {
-    const pinnedId = pin.postId;
-    if (!pinnedId || posts.some((post) => post.id === pinnedId)) {
-      setPinnedExtra(null);
+    const missing = pins.postIds.filter((id) => !posts.some((post) => post.id === id));
+    if (missing.length === 0) {
+      setPinnedExtras([]);
       return;
     }
     let cancelled = false;
     void (async () => {
-      const found = await fetchPost(pinnedId);
-      if (!cancelled) setPinnedExtra(found);
+      const found = await Promise.all(missing.map((id) => fetchPost(id).catch(() => null)));
+      if (!cancelled) setPinnedExtras(found.filter((post): post is FeedPost => Boolean(post)));
     })();
     return () => {
       cancelled = true;
     };
-  }, [pin.postId, posts]);
+  }, [pins.postIds, posts]);
 
   /* A pinned *reply* still reads as a reply: the attribution line above its body
      has to know who it answered, exactly like the ones in the Replies tab.
@@ -490,7 +523,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
 
   useEffect(() => {
     let cancelled = false;
-    const pinnedForAttribution = pinnedExtra && pinnedExtra.parent_post_id ? [pinnedExtra] : [];
+    const pinnedForAttribution = pinnedExtras.filter((post) => post.parent_post_id);
     const parentIds = [
       ...new Set(
         [...replyPosts, ...pinnedForAttribution]
@@ -545,7 +578,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     return () => {
       cancelled = true;
     };
-  }, [replyPosts, pinnedExtra]);
+  }, [replyPosts, pinnedExtras]);
 
   /* ------------------------------------------------------------------ */
   /* Actions — the old screen's flows, byte for byte where it matters    */
@@ -728,10 +761,14 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
    */
   const togglePin = async (post: FeedPost) => {
     if (!viewerId || pinBusy) return;
-    const isPinned = pin.postId === post.id;
+    const isPinned = pins.postIds.includes(post.id);
 
     if (!isPinned) {
-      const refusal = pinRefusal(post, viewerId);
+      if (pins.postIds.length >= MAX_PROFILE_PINS) {
+        showToast(pinLimitMessage(), { variant: "warning" });
+        return;
+      }
+      const refusal = pinRefusal(post, viewerId, viewerVerified);
       if (refusal) {
         showToast(pinRefusalMessage(refusal), { variant: "warning" });
         return;
@@ -751,13 +788,107 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
       return;
     }
 
-    setPin((current) => ({ ...current, postId: isPinned ? null : post.id }));
-    /* Re-read once: if the pin moved on another device, or this delete matched
-       nothing because it had, the label follows the server rather than memory. */
-    void loadProfilePin(viewerId).then(setPin);
+    setPins((current) => ({
+      ...current,
+      postIds: isPinned
+        ? current.postIds.filter((id) => id !== post.id)
+        : [...current.postIds, post.id],
+    }));
+    /* Re-read once: if the rail moved on another device, or this delete matched
+       nothing because it had, the list follows the server rather than memory. */
+    void loadProfilePins(viewerId).then(setPins);
     showToast(isPinned ? "Unpinned from your profile." : "Pinned to your profile.", {
       variant: "subtle",
     });
+  };
+
+  /* Whose face and name a row wears: the profile's subject for their own
+     writing (the verified badge from the shared store), the stored author
+     identity for anything else — the Saved tab mixes other people's posts,
+     and their rows must never wear the subject's identity. */
+  const identityFor = (post: FeedPost) => {
+    const subjectId = profile?.id ?? resolvedId ?? subjectIdProp ?? null;
+    if (post.author_id && post.author_id === subjectId) {
+      return {
+        avatarUrl: profile?.avatar_url ?? null,
+        displayName: profile?.display_name ?? profile?.username ?? null,
+        username: profile?.username ?? null,
+        verified: mode === "own" ? selfVerified : otherVerified,
+      };
+    }
+    return {
+      avatarUrl: post.author_avatar_url ?? null,
+      displayName: post.author_display_name ?? null,
+      username: post.author_username ?? null,
+      verified: Boolean(post.author_verified),
+    };
+  };
+
+  /* Optimistic like with rollback: the count on screen moves the moment the
+     heart is tapped and moves back the moment the server refuses. */
+  const handleLike = async (post: FeedPost) => {
+    if (!viewerId) return;
+    const before = Boolean(likedMap[post.id] ?? post.viewer_liked);
+    const baseCount = likeCountMap[post.id] ?? post.like_count ?? 0;
+    setLikedMap((current) => ({ ...current, [post.id]: !before }));
+    setLikeCountMap((current) => ({
+      ...current,
+      [post.id]: Math.max(0, baseCount + (before ? -1 : 1)),
+    }));
+    try {
+      await writeLike(post.id, viewerId, before);
+    } catch {
+      setLikedMap((current) => ({ ...current, [post.id]: before }));
+      setLikeCountMap((current) => ({ ...current, [post.id]: baseCount }));
+      showToast("Couldn't update that reaction.", { variant: "error" });
+    }
+  };
+
+  const handleRepost = async (post: FeedPost) => {
+    if (!viewerId) return;
+    const before = Boolean(repostedMap[post.id]);
+    const baseCount = repostCounts[post.id] ?? 0;
+    setRepostedMap((current) => ({ ...current, [post.id]: !before }));
+    setRepostCounts((current) => ({
+      ...current,
+      [post.id]: Math.max(0, baseCount + (before ? -1 : 1)),
+    }));
+    try {
+      await toggleRepost(post.id, viewerId, before);
+    } catch (error) {
+      setRepostedMap((current) => ({ ...current, [post.id]: before }));
+      setRepostCounts((current) => ({ ...current, [post.id]: baseCount }));
+      showToast(error instanceof Error ? error.message : "Couldn't update that repost.", {
+        variant: "error",
+      });
+    }
+  };
+
+  const handleBookmark = async (post: FeedPost) => {
+    if (!viewerId) return;
+    const before = Boolean(savedMap[post.id]);
+    setSavedMap((current) => ({ ...current, [post.id]: !before }));
+    try {
+      const nowSaved = await toggleSave(post.id);
+      if (nowSaved === null) {
+        setSavedMap((current) => ({ ...current, [post.id]: before }));
+        return;
+      }
+      setSavedMap((current) => ({ ...current, [post.id]: nowSaved }));
+    } catch {
+      setSavedMap((current) => ({ ...current, [post.id]: before }));
+      showToast("Couldn't update your saves.", { variant: "error" });
+    }
+  };
+
+  const shareRow = (post: FeedPost) =>
+    Share.share({
+      message: `${post.body}\n\n${apiBase()}/post/${encodeURIComponent(post.id)}`,
+    }).catch(() => {});
+
+  const copyRowLink = async (post: FeedPost) => {
+    await Clipboard.setStringAsync(`${apiBase()}/post/${encodeURIComponent(post.id)}`);
+    showToast("Link copied.", { variant: "subtle" });
   };
 
   const removePost = async () => {
@@ -786,7 +917,10 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     setPosts((current) => current.filter((post) => post.id !== deleteTarget.id));
     /* The database cascades the pin away with the whisper; this is the same
        answer for the copy already on screen. */
-    setPin((current) => ({ ...current, postId: nextPinAfterDelete(current.postId, deleteTarget.id) }));
+    setPins((current) => ({
+      ...current,
+      postIds: current.postIds.filter((id) => id !== deleteTarget.id),
+    }));
     setStats((current) => ({
       ...current,
       whispers: current.whispers === null ? null : Math.max(0, current.whispers - 1),
@@ -962,18 +1096,18 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     if (activeTab === "saved") {
       return savedRows.map((post) => ({ key: post.id, post }));
     }
-    /* THE PROFILE OPENS WITH THE PIN. `pinnedExtra` is the pinned whisper when it
-       was older than the loaded window; when it is already in `topPosts` the
-       reorder below finds it there and nothing is added twice. */
+    /* THE PROFILE OPENS WITH ITS PINS, oldest pin first. `pinnedExtras` are the
+       pinned whispers older than the loaded window; ones already in `topPosts`
+       are reordered in place, so nothing renders twice. */
     const whisperRows: TabRow[] = [
-      ...(pinnedExtra && !topPosts.some((post) => post.id === pinnedExtra.id)
-        ? [{ key: pinnedExtra.id, post: pinnedExtra }]
-        : []),
+      ...pinnedExtras
+        .filter((post) => !topPosts.some((entry) => entry.id === post.id))
+        .map((post) => ({ key: post.id, post })),
       ...topPosts.map((post) => ({ key: post.id, post })),
     ];
-    const { rows, pinnedKey } = applyPin(whisperRows, pin.postId);
+    const { rows, pinnedKeys } = applyPins(whisperRows, pins.postIds);
     return rows.map((row) => {
-      if (!pinnedKey || row.key !== pinnedKey) return row;
+      if (!pinnedKeys.has(row.key)) return row;
       const parentName = row.post.parent_post_id ? replyParents[row.post.parent_post_id] : undefined;
       return {
         ...row,
@@ -984,7 +1118,58 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
         headerIcon: row.post.parent_post_id ? "return-up-back-outline" : row.headerIcon,
       };
     });
-  }, [activeTab, mediaPosts, pinnedExtra, pin.postId, replyPosts, replyParents, savedRows, topPosts]);
+  }, [activeTab, mediaPosts, pinnedExtras, pins.postIds, replyPosts, replyParents, savedRows, topPosts]);
+
+  /* Viewer state for whatever the timeline shows. Likes are this viewer's own
+     rows (one read per load, capped by the lib); reposts and saves are chunked
+     per visible page. Every absence reads as false — never as a fake zero. */
+  useEffect(() => {
+    if (!viewerId) return;
+    let alive = true;
+    void fetchMyLikes(viewerId).then((mine) => {
+      if (!alive) return;
+      const map: Record<string, boolean> = {};
+      mine.forEach((id) => {
+        map[id] = true;
+      });
+      setLikedMap(map);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [viewerId, posts, savedRows]);
+
+  useEffect(() => {
+    if (!viewerId) return;
+    const ids = tabRows.map((row) => row.post.id);
+    if (ids.length === 0) return;
+    let alive = true;
+    void (async () => {
+      const [reposts, saves] = await Promise.all([
+        fetchRepostStates(ids, viewerId),
+        supabase
+          .from("public_feed_saves")
+          .select("post_id")
+          .eq("user_id", viewerId)
+          .in("post_id", ids),
+      ]);
+      if (!alive) return;
+      const reposted: Record<string, boolean> = {};
+      reposts.mine.forEach((id) => {
+        reposted[id] = true;
+      });
+      const saved: Record<string, boolean> = {};
+      ((saves.data ?? []) as { post_id: string }[]).forEach((row) => {
+        saved[row.post_id] = true;
+      });
+      setRepostedMap(reposted);
+      setRepostCounts(reposts.counts);
+      setSavedMap(saved);
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [tabRows, viewerId]);
 
   const ownEmptyState = (
     <View style={styles.profileEmptyWrap}>
@@ -1544,10 +1729,12 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
         <FlatList
           key={activeTab}
           data={tabRows}
-          numColumns={activeTab === "media" ? 3 : 2}
+          /* ONE column for everything that is read; the media tab keeps its
+             dense three-column grid because photos are scanned, not read. */
+          numColumns={activeTab === "media" ? 3 : 1}
           keyExtractor={(item) => item.key}
           contentContainerStyle={styles.list}
-          columnWrapperStyle={styles.gridRow}
+          columnWrapperStyle={activeTab === "media" ? styles.gridRow : undefined}
           ListHeaderComponent={header}
           refreshControl={
             <RefreshControl
@@ -1565,23 +1752,40 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
             activeTab === "media" ? (
               <MediaCell uri={item.uri ?? null} onPress={() => openThread(item.post.id)} />
             ) : (
-              <ProfileGridCard
+              <ProfilePostRow
                 body={item.post.body}
-                likeCount={item.post.like_count}
-                replyCount={item.post.reply_count}
+                created_at={item.post.created_at}
+                likeCount={likeCountMap[item.post.id] ?? item.post.like_count ?? 0}
+                replyCount={item.post.reply_count ?? 0}
+                repostCount={repostCounts[item.post.id] ?? 0}
+                viewCount={item.post.view_count ?? null}
+                liked={Boolean(likedMap[item.post.id] ?? item.post.viewer_liked)}
+                reposted={Boolean(repostedMap[item.post.id])}
+                saved={areSavesAvailable() === false ? null : Boolean(savedMap[item.post.id])}
                 hasMedia={Boolean(item.post.has_image)}
                 header={item.header}
                 headerIcon={item.headerIcon}
                 pinned={Boolean(item.pinned)}
-                onPress={() => openThread(item.post.id)}
-                /* The owner menu (share / delete) is for the viewer's own
-                   whispers only — the Saved tab mixes in other people's
-                   posts, and their rows must not offer to delete them. */
-                onLongPress={
-                  mode === "own" && item.post.author_id === viewerId
-                    ? () => setMenuPost(item.post)
-                    : undefined
+                avatarUrl={identityFor(item.post).avatarUrl}
+                authorId={item.post.author_id}
+                displayName={identityFor(item.post).displayName}
+                username={identityFor(item.post).username}
+                verified={identityFor(item.post).verified}
+                expanded={Boolean(expandedMap[item.post.id])}
+                onToggleExpanded={() =>
+                  setExpandedMap((current) => ({
+                    ...current,
+                    [item.post.id]: !current[item.post.id],
+                  }))
                 }
+                onPress={() => openThread(item.post.id)}
+                /* The ⋯ menu is for every row; what it OFFERS depends on who
+                   is reading — the sheet below decides, never the gesture. */
+                onMenu={() => setMenuPost(item.post)}
+                onLike={viewerId ? () => void handleLike(item.post) : undefined}
+                onRepost={viewerId ? () => void handleRepost(item.post) : undefined}
+                onBookmark={viewerId ? () => void handleBookmark(item.post) : undefined}
+                onShare={() => void shareRow(item.post)}
               />
             )
           }
@@ -1607,63 +1811,6 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
             onStatusChange={setVerification}
             onOpenCoins={() => router.push("/coins")}
           />
-
-          <Sheet visible={Boolean(menuPost)} onClose={() => setMenuPost(null)} title="Your whisper">
-            {menuPost && (
-              <View style={{ paddingBottom: 10 }}>
-                {/* Offered only where the server would accept it: own whisper,
-                    still sending nothing, and a deployment that has
-                    `profile_pins` at all. A reply can be pinned too — X allows
-                    it, and the card keeps its "Reply to" line under "Pinned". */}
-                {mode === "own" && pin.available && canPinPost(menuPost, viewerId) ? (
-                  <SheetRow
-                    icon={pin.postId === menuPost.id ? "pin" : "pin-outline"}
-                    label={pinMenuLabel(pin.postId === menuPost.id)}
-                    detail={PIN_DETAIL}
-                    onPress={() => {
-                      const target = menuPost;
-                      setMenuPost(null);
-                      if (target) void togglePin(target);
-                    }}
-                  />
-                ) : null}
-                <SheetRow
-                  icon="chatbubbles-outline"
-                  label="Open the thread"
-                  detail={`${menuPost.reply_count ?? 0} replies`}
-                  onPress={() => {
-                    const target = menuPost;
-                    setMenuPost(null);
-                    if (target) {
-                      router.push({ pathname: "/whisper-detail", params: { postId: target.id } });
-                    }
-                  }}
-                />
-                <SheetRow
-                  icon="share-social-outline"
-                  label="Share it"
-                  onPress={() => {
-                    const target = menuPost;
-                    setMenuPost(null);
-                    if (!target) return;
-                    void Share.share({
-                      message: `${target.body}\n\n${apiBase()}/post/${encodeURIComponent(target.id)}`,
-                    }).catch(() => {});
-                  }}
-                />
-                <SheetRow
-                  icon="trash-outline"
-                  label="Delete"
-                  danger
-                  detail="This cannot be undone"
-                  onPress={() => {
-                    setDeleteTarget(menuPost);
-                    setMenuPost(null);
-                  }}
-                />
-              </View>
-            )}
-          </Sheet>
 
           <ConfirmSheet
             visible={Boolean(deleteTarget)}
@@ -1875,6 +2022,109 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           </View>
         </Sheet>
       ) : null}
+
+      {/* --- POST MENU: every row opens it; who may see what is decided
+             here, from the row's author vs the viewer — never by gesture. */}
+      <Sheet
+        visible={Boolean(menuPost)}
+        onClose={() => setMenuPost(null)}
+        title={menuPost && viewerId && menuPost.author_id === viewerId ? "Your whisper" : "Whisper"}
+      >
+        {menuPost && (
+          <View style={{ paddingBottom: 10 }}>
+            {/* Offered only where the server would accept it: own whisper,
+                nothing in flight, and a deployment that has `profile_pins` at
+                all. A reply can be pinned too — X allows it, and the row
+                keeps its "Reply to" line under "Pinned". */}
+            {viewerId && menuPost.author_id === viewerId && pins.available && canPinPost(menuPost, viewerId, viewerVerified) ? (
+              <SheetRow
+                icon={pins.postIds.includes(menuPost.id) ? "pin" : "pin-outline"}
+                label={pinMenuLabel(pins.postIds.includes(menuPost.id))}
+                detail={PIN_DETAIL}
+                onPress={() => {
+                  const target = menuPost;
+                  setMenuPost(null);
+                  if (target) void togglePin(target);
+                }}
+              />
+            ) : null}
+            <SheetRow
+              icon="chatbubbles-outline"
+              label="Open the thread"
+              detail={`${menuPost.reply_count ?? 0} replies`}
+              onPress={() => {
+                const target = menuPost;
+                setMenuPost(null);
+                if (target) {
+                  router.push({ pathname: "/whisper-detail", params: { postId: target.id } });
+                }
+              }}
+            />
+            <SheetRow
+              icon="link-outline"
+              label="Copy link"
+              onPress={() => {
+                const target = menuPost;
+                setMenuPost(null);
+                if (target) void copyRowLink(target);
+              }}
+            />
+            <SheetRow
+              icon="share-social-outline"
+              label="Share it"
+              onPress={() => {
+                const target = menuPost;
+                setMenuPost(null);
+                if (target) void shareRow(target);
+              }}
+            />
+            {/* Visitor actions. Report routes into the account report sheet,
+                which exists in other-user mode and names the profile's
+                subject — offered only for the subject's own rows. */}
+            {viewerId && menuPost.author_id !== viewerId ? (
+              <>
+                {mode === "user" && menuPost.author_id === resolvedId ? (
+                  <SheetRow
+                    icon="flag-outline"
+                    label="Report"
+                    detail="Anonymous. They never see who reported."
+                    onPress={() => {
+                      setMenuPost(null);
+                      setReportSheet(true);
+                    }}
+                  />
+                ) : null}
+                <SheetRow
+                  icon="shield-outline"
+                  label="Block"
+                  danger
+                  detail="They can't see you either"
+                  onPress={() => {
+                    const target = menuPost;
+                    setMenuPost(null);
+                    if (!target) return;
+                    void blockUser(target.author_id)
+                      .then(() => showToast("Blocked.", { variant: "subtle" }))
+                      .catch(() => showToast("Couldn't block that account.", { variant: "error" }));
+                  }}
+                />
+              </>
+            ) : null}
+            {viewerId && menuPost.author_id === viewerId ? (
+              <SheetRow
+                icon="trash-outline"
+                label="Delete"
+                danger
+                detail="This cannot be undone"
+                onPress={() => {
+                  setDeleteTarget(menuPost);
+                  setMenuPost(null);
+                }}
+              />
+            ) : null}
+          </View>
+        )}
+      </Sheet>
 
       {mode === "user" && (
         <SendWhisperSheet

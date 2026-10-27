@@ -29,6 +29,17 @@ export type ProfilePin = {
   available: boolean;
 };
 
+/**
+ * ALL of an account's pins, oldest pin first — the order the profile opens
+ * in. `202610270002` widened the table from one pin per account to three;
+ * this is the read the timeline renders, and `loadProfilePin` below stays
+ * for callers that only need the headline.
+ */
+export type ProfilePins = {
+  postIds: string[];
+  available: boolean;
+};
+
 /** What is known right now, without waiting: `null` means "not asked yet". */
 let pinsAvailable: boolean | null = null;
 
@@ -37,6 +48,7 @@ export function arePinsAvailable(): boolean | null {
 }
 
 const UNAVAILABLE: ProfilePin = { postId: null, available: false };
+const UNAVAILABLE_MANY: ProfilePins = { postIds: [], available: false };
 
 /**
  * Whose whisper opens this profile. Never throws: the profile renders without a
@@ -44,33 +56,45 @@ const UNAVAILABLE: ProfilePin = { postId: null, available: false };
  * mean "this server cannot pin".
  */
 export async function loadProfilePin(userId: string): Promise<ProfilePin> {
-  if (pinsAvailable === false) return UNAVAILABLE;
-  if (!userId) return { postId: null, available: true };
+  /* The headline pin = the oldest live pin. Reads the list rather than
+     `.maybeSingle()`: an account may hold three pins now, and a single-row
+     read would error on the second instead of answering. */
+  const many = await loadProfilePins(userId);
+  return { postId: many.postIds[0] ?? null, available: many.available };
+}
+
+export async function loadProfilePins(userId: string): Promise<ProfilePins> {
+  if (pinsAvailable === false) return UNAVAILABLE_MANY;
+  if (!userId) return { postIds: [], available: true };
 
   const { data, error } = await supabase
     .from("profile_pins")
     .select("post_id")
     .eq("user_id", userId)
     .gt("expires_at", new Date().toISOString())
-    .maybeSingle();
+    .order("pinned_at", { ascending: true });
 
   if (error) {
     if (isMissingSchema(error)) {
       pinsAvailable = false;
-      return UNAVAILABLE;
+      return UNAVAILABLE_MANY;
     }
-    /* A network failure is not a verdict on the schema: the pin simply does not
-       show this time, and the option stays where it was. */
     console.warn("[profile.pin] read failed:", error.message);
-    return { postId: null, available: true };
+    return { postIds: [], available: true };
   }
 
   pinsAvailable = true;
-  return { postId: (data as { post_id?: string } | null)?.post_id ?? null, available: true };
+  return {
+    postIds: ((data ?? []) as { post_id: string }[]).map((row) => row.post_id),
+    available: true,
+  };
 }
 
 /**
- * Pin one whisper, replacing whatever was pinned before.
+ * Pin one whisper. A plain insert since `202610270002`: the pair is the
+ * primary key, so a duplicate is a 23505 (already pinned — success) and a
+ * fourth pin is the constraint trigger refusing, which the caller reports
+ * verbatim instead of pretending.
  *
  * The upsert is the "one pin per account" rule being kept in one place: the
  * primary key on `user_id` turns a second pin into an update of the first row,
@@ -81,14 +105,17 @@ export async function pinPost(userId: string, postId: string): Promise<boolean> 
   if (!userId || !postId || pinsAvailable === false) return false;
   if (isPendingPostId(postId)) return false;
 
-  const { error } = await supabase
-    .from("profile_pins")
-    .upsert({ user_id: userId, post_id: postId, pinned_at: new Date().toISOString() }, { onConflict: "user_id" });
+  const { error } = await supabase.from("profile_pins").insert({
+    user_id: userId,
+    post_id: postId,
+    pinned_at: new Date().toISOString(),
+  });
 
   if (!error) {
     pinsAvailable = true;
     return true;
   }
+  if (error.code === "23505") return true;
   if (isMissingSchema(error)) {
     pinsAvailable = false;
     reportError("profile.pin", error, SAFE_GENERIC);
@@ -96,6 +123,11 @@ export async function pinPost(userId: string, postId: string): Promise<boolean> 
   }
   reportError("profile.pin", error, SAFE_OFFLINE);
   return false;
+}
+
+/** The refusal text for a fourth pin, worded the same on both platforms. */
+export function pinLimitMessage(): string {
+  return "You can pin up to three whispers.";
 }
 
 /**

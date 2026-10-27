@@ -89,7 +89,7 @@ Totals: gap 5, n/a 41, covered 15, partial 11.
 | `/u/[username]/followers` | n/a | 0 | 0 | 0 | 8 |
 | `/u/[username]/following` | n/a | 0 | 0 | 0 | 8 |
 | `/whisper` | n/a | 0 | 0 | 0 | 21 |
-| `/whisper-detail` | partial | 0 | 3 | 3 | 885 |
+| `/whisper-detail` | partial | 0 | 3 | 3 | 889 |
 
 ## Open gaps and device limits
 

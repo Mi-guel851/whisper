@@ -64,10 +64,14 @@ ok(
 );
 
 ok(
-  "profile content uses semantic surfaces and expands to three desktop columns",
+  "profile content uses semantic surfaces and reads as one column",
+  /* The 2026-10-27 timeline redesign replaced the two-column gallery with a
+     single-column reading timeline; only the media tab keeps a grid. */
   profileContent.includes('background: "var(--theme-card)"') &&
     profileContent.includes('color: "var(--theme-text)"') &&
-    profileContent.includes("xl:grid-cols-3") &&
+    profileContent.includes('className="profile-timeline mt-2 flex flex-col"') &&
+    profileContent.includes("grid grid-cols-3 gap-1.5") &&
+    !profileContent.includes("grid-cols-2") &&
     profilePage.includes("max-w-7xl")
 );
 

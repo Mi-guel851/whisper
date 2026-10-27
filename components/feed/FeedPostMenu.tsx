@@ -14,7 +14,10 @@ import {
   Trash2,
   Link2,
   FileText,
+  Pin,
+  PinOff,
 } from "lucide-react";
+import { PIN_MENU_LABEL, UNPIN_MENU_LABEL } from "@/lib/profilePins";
 import type { FeedPost } from "@/lib/feed";
 import { vibrate, HAPTIC } from "@/lib/haptics";
 
@@ -34,6 +37,9 @@ type FeedPostMenuProps = {
   onReport: (post: FeedPost) => void;
   onBlock: (post: FeedPost) => void;
   onDelete: (post: FeedPost) => void;
+  /** Present only where pinning exists and the post is pinnable by the viewer. */
+  pinned?: boolean | null;
+  onTogglePin?: (post: FeedPost) => void;
 };
 
 type ActionItem = {
@@ -61,6 +67,8 @@ export default function FeedPostMenu({
   onReport,
   onBlock,
   onDelete,
+  pinned = false,
+  onTogglePin,
 }: FeedPostMenuProps) {
   // Lock body scroll when open
   useEffect(() => {
@@ -91,6 +99,16 @@ export default function FeedPostMenu({
   };
 
   const items: ActionItem[] = [
+    /* Owner-only, and only where the server has pins at all: the page passes
+       `onTogglePin` for the profile owner's own pinnable posts and nothing
+       otherwise, so a visitor never sees another person's pin control. */
+    {
+      key: "pin",
+      label: pinned ? UNPIN_MENU_LABEL : PIN_MENU_LABEL,
+      icon: pinned ? PinOff : Pin,
+      hidden: !onTogglePin,
+      action: (post: FeedPost) => onTogglePin?.(post),
+    },
     {
       key: "save",
       label: saved ? "Unsave" : "Save",

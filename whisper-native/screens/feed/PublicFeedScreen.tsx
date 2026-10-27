@@ -101,6 +101,7 @@ import { fetchProfile, whisperLink } from "@/lib/profile";
 import type { FeedPost } from "@/lib/types";
 import { vibrate } from "@/lib/haptics";
 import { useSession } from "@/lib/session";
+import { useVerified } from "@/lib/verified";
 import { useToast } from "@/lib/toast";
 import {
   COLORS,
@@ -207,6 +208,9 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const { userId, session } = useSession();
+  /* Pinning is a verified-badge privilege: the menu hides the pin row for
+     everyone else, and the database refuses them either way. */
+  const myVerified = useVerified(userId);
   const { gate, prompt: signInPrompt } = useSignInGate();
   const { resolvedTheme, toggleTheme } = useTheme();
   const { showToast } = useToast();
@@ -409,7 +413,7 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
     const isPinned = pin.postId === post.id;
 
     if (!isPinned) {
-      const refusal = pinRefusal(post, userId);
+      const refusal = pinRefusal(post, userId, myVerified);
       if (refusal) {
         showToast(pinRefusalMessage(refusal), { variant: "warning" });
         return;
@@ -1683,7 +1687,7 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
                decided by the pin this screen already knows. Hidden entirely on a
                deployment without `profile_pins`, and refused with a sentence for
                a whisper that is expired or still sending. */
-            ...(pin.available && canPinPost(menuPost, userId)
+            ...(pin.available && canPinPost(menuPost, userId, myVerified)
               ? [{
                   key: "pin",
                   label: pinMenuLabel(pin.postId === menuPost.id),

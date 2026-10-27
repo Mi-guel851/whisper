@@ -30,7 +30,9 @@ import {
   PIN_MARKER,
   PIN_MENU_LABEL,
   UNPIN_MENU_LABEL,
+  MAX_PROFILE_PINS,
   applyPin,
+  applyPins,
   canPinPost,
   nextPinAfterDelete,
   pinMenuLabel,
@@ -46,6 +48,7 @@ const card = read("../components/profile/ProfileTabBar.tsx");
 const pins = read("../lib/profilePins.ts");
 const core = read("../lib/pinCore.ts");
 const migration = read("../../supabase/migrations/202610170001_profile_pin.sql");
+const migration2 = read("../../supabase/migrations/202610270002_profile_pins_up_to_three.sql");
 
 const ALICE = "11111111-1111-1111-1111-111111111111";
 const BOB = "22222222-2222-2222-2222-222222222222";
@@ -62,24 +65,43 @@ const live = (id, author = ALICE) => ({
  * ===================================================================== */
 
 test("only your own whisper can be pinned", () => {
-  assert.equal(pinRefusal(live("p1"), ALICE, NOW), null);
-  assert.equal(canPinPost(live("p1"), ALICE, NOW), true);
+  assert.equal(pinRefusal(live("p1"), ALICE, true, NOW), null);
+  assert.equal(canPinPost(live("p1"), ALICE, true, NOW), true);
 
   /* Somebody else's whisper is the case the whole feature has to get right:
      pinning it would draft a stranger's words into your profile as yours. */
-  assert.equal(pinRefusal(live("p1", BOB), ALICE, NOW), "not-own");
-  assert.equal(canPinPost(live("p1", BOB), ALICE, NOW), false);
+  assert.equal(pinRefusal(live("p1", BOB), ALICE, true, NOW), "not-own");
+  assert.equal(canPinPost(live("p1", BOB), ALICE, true, NOW), false);
   assert.match(pinRefusalMessage("not-own"), /your own whispers/);
 
   /* Signed out: nobody to own the pin. */
-  assert.equal(pinRefusal(live("p1"), null, NOW), "not-own");
-  assert.equal(pinRefusal(live("p1"), undefined, NOW), "not-own");
+  assert.equal(pinRefusal(live("p1"), null, true, NOW), "not-own");
+  assert.equal(pinRefusal(live("p1"), undefined, true, NOW), "not-own");
+});
+
+test("pinning is a verified-badge privilege, on every entry point", () => {
+  assert.equal(pinRefusal(live("p1"), ALICE, false, NOW), "not-verified");
+  assert.equal(pinRefusal(live("p1"), ALICE, null, NOW), "not-verified",
+    "an unresolved badge must not offer a pin the server will refuse");
+  assert.equal(canPinPost(live("p1"), ALICE, false, NOW), false);
+  assert.match(pinRefusalMessage("not-verified"), /Verified/);
+  /* All three native entry points pass the viewer's badge into the rule. */
+  assert.match(profile, /pinRefusal\(post, viewerId, viewerVerified\)/);
+  assert.match(feed, /pinRefusal\(post, userId, myVerified\)/);
+  assert.match(detail, /pinRefusal\(post, userId, myVerified\)/);
+  assert.match(profile, /canPinPost\(menuPost, viewerId, viewerVerified\)/);
+  /* The web twin gates its menu on the same badge. */
+  const web = read("../../components/profile/ProfileContent.tsx");
+  assert.match(web, /isVerified\(myId\)/);
+  /* And the database is the authority: no live badge, no pin row. */
+  assert.match(migration2, /raise exception 'Pinning is available to verified accounts\.';/);
+  assert.match(migration2, /p\.is_verified = true/);
 });
 
 test("a whisper still sending has nothing to pin", () => {
   const sending = { ...live("pending-m0abc-zz11") };
-  assert.equal(pinRefusal(sending, ALICE, NOW), "pending");
-  assert.equal(canPinPost(sending, ALICE, NOW), false);
+  assert.equal(pinRefusal(sending, ALICE, true, NOW), "pending");
+  assert.equal(canPinPost(sending, ALICE, true, NOW), false);
   assert.match(pinRefusalMessage("pending"), /still sending/);
   /* The prefix is spelled the same way the composer spells it. The core cannot
      import `lib/ownPosts.ts` (a bare test cannot resolve an extensionless TS
@@ -96,14 +118,14 @@ test("a whisper still sending has nothing to pin", () => {
 
 test("an expired whisper cannot be pinned, and an unknown deadline is not a guess", () => {
   const past = { ...live("p1"), expires_at: new Date(NOW - 1000).toISOString() };
-  assert.equal(pinRefusal(past, ALICE, NOW), "expired");
+  assert.equal(pinRefusal(past, ALICE, true, NOW), "expired");
   assert.match(pinRefusalMessage("expired"), /expired/);
 
   /* A row without a usable timestamp is left to the server — the client must
      not refuse a pin it cannot prove is dead. */
-  assert.equal(pinRefusal({ id: "p1", author_id: ALICE }, ALICE, NOW), null);
-  assert.equal(pinRefusal({ id: "p1", author_id: ALICE, expires_at: null }, ALICE, NOW), null);
-  assert.equal(pinRefusal({ id: "p1", author_id: ALICE, expires_at: "not a date" }, ALICE, NOW), null);
+  assert.equal(pinRefusal({ id: "p1", author_id: ALICE }, ALICE, true, NOW), null);
+  assert.equal(pinRefusal({ id: "p1", author_id: ALICE, expires_at: null }, ALICE, true, NOW), null);
+  assert.equal(pinRefusal({ id: "p1", author_id: ALICE, expires_at: "not a date" }, ALICE, true, NOW), null);
 });
 
 test("the menu says X's two things, and nothing else", () => {
@@ -117,7 +139,7 @@ test("the menu says X's two things, and nothing else", () => {
 });
 
 test("every refusal is a sentence a person can act on", () => {
-  for (const reason of ["not-own", "pending", "expired"]) {
+  for (const reason of ["not-own", "not-verified", "pending", "expired"]) {
     const message = pinRefusalMessage(reason);
     assert.ok(message.length > 10, `${reason} needs a real sentence`);
     assert.ok(!/[A-Z]{2,}\d|PGRST|SQLSTATE|Error:|undefined|null/i.test(message), `${reason} leaked developer text`);
@@ -148,6 +170,17 @@ test("nothing moves when there is no pin, or the pin is not on this page", () =>
   assert.deepEqual(applyPin(rows(), "a"), { rows: [], pinnedKey: null });
 });
 
+test("up to three pins open the profile, oldest pin first, nothing twice", () => {
+  assert.equal(MAX_PROFILE_PINS, 3);
+  const input = rows("a", "b", "c", "d", "e");
+  const { rows: out, pinnedKeys } = applyPins(input, ["c", "a"]);
+  assert.deepEqual(out.map((row) => row.post.id), ["c", "a", "b", "d", "e"]);
+  assert.deepEqual([...pinnedKeys].sort(), ["a", "c"]);
+  /* No pins, or pins not on this page: order untouched, nothing flagged. */
+  assert.deepEqual(applyPins(input, []).rows.map((row) => row.post.id), ["a", "b", "c", "d", "e"]);
+  assert.deepEqual(applyPins(input, ["zz"]).pinnedKeys.size, 0);
+});
+
 test("deleting the pinned whisper unpins it", () => {
   assert.equal(nextPinAfterDelete("c", "c"), null);
   assert.equal(nextPinAfterDelete("c", "d"), "c");
@@ -162,9 +195,9 @@ test("deleting the pinned whisper unpins it", () => {
 test("the profile opens with the pin, even when it is older than the loaded window", () => {
   /* The newest forty rows are what `fetchMyPosts` returns; a pin older than that
      is fetched by id, so "pinned" means pinned and not "pinned, if recent". */
-  assert.match(profile, /if \(!pinnedId \|\| posts\.some\(\(post\) => post\.id === pinnedId\)\) \{/);
-  assert.match(profile, /const found = await fetchPost\(pinnedId\);/);
-  assert.match(profile, /const \{ rows, pinnedKey \} = applyPin\(whisperRows, pin\.postId\);/);
+  assert.match(profile, /const missing = pins\.postIds\.filter\(\(id\) => !posts\.some\(\(post\) => post\.id === id\)\);/);
+  assert.match(profile, /const found = await Promise\.all\(missing\.map\(\(id\) => fetchPost\(id\)\.catch\(\(\) => null\)\)\);/);
+  assert.match(profile, /const \{ rows, pinnedKeys \} = applyPins\(whisperRows, pins\.postIds\);/);
   /* Only the Whispers tab: Media, Replies and Saved are not an opening statement. */
   assert.match(profile, /const whisperRows: TabRow\[\] = \[/);
   assert.match(profile, /pinned=\{Boolean\(item\.pinned\)\}/);
@@ -196,9 +229,9 @@ test("all three menus offer it, and only where the server would accept it", () =
   }
 
   /* Hidden when the deployment has no `profile_pins` — never a dead option. */
-  assert.match(profile, /\{mode === "own" && pin\.available && canPinPost\(menuPost, viewerId\) \? \(/);
-  assert.match(feed, /\.\.\.\(pin\.available && canPinPost\(menuPost, userId\)/);
-  assert.match(detail, /\{menuPost\.author_id === userId && pin\.available && canPinPost\(menuPost, userId\) && \(/);
+  assert.match(profile, /\{viewerId && menuPost\.author_id === viewerId && pins\.available && canPinPost\(menuPost, viewerId, viewerVerified\) \? \(/);
+  assert.match(feed, /\.\.\.\(pin\.available && canPinPost\(menuPost, userId, myVerified\)/);
+  assert.match(detail, /\{menuPost\.author_id === userId && pin\.available && canPinPost\(menuPost, userId, myVerified\) && \(/);
 
   /* And every refusal is spoken before the request, not after it. */
   for (const [name, source] of [["profile", profile], ["feed", feed], ["thread", detail]]) {
@@ -209,10 +242,10 @@ test("all three menus offer it, and only where the server would accept it", () =
 
 test("a server without the migration hides the feature instead of failing on tap", () => {
   assert.match(pins, /export async function loadProfilePin\(userId: string\): Promise<ProfilePin>/);
-  assert.match(pins, /if \(isMissingSchema\(error\)\) \{\n      pinsAvailable = false;\n      return UNAVAILABLE;/);
+  assert.match(pins, /if \(isMissingSchema\(error\)\) \{\n      pinsAvailable = false;\n      return UNAVAILABLE_MANY;/);
   assert.match(pins, /let pinsAvailable: boolean \| null = null;/);
   /* The profile's state starts "available" and is corrected by the first read. */
-  assert.match(profile, /const \[pin, setPin\] = useState<ProfilePin>\(\{ postId: null, available: true \}\)/);
+  assert.match(profile, /const \[pins, setPins\] = useState<ProfilePins>\(\{ postIds: \[\], available: true \}\)/);
   assert.match(feed, /void loadProfilePin\(userId\)\.then\(\(result\) => \{/);
   assert.match(detail, /void loadProfilePin\(userId\)\.then\(\(result\) => \{/);
   /* A failed write re-reads, so a table that vanished mid-session stops being
@@ -225,10 +258,24 @@ test("a server without the migration hides the feature instead of failing on tap
  * 4. The server enforces the same rules                               *
  * ===================================================================== */
 
-test("one pin per account, and a pin replaces rather than accumulates", () => {
+test("three pins per account, kept by the database, not by the client", () => {
+  /* The original table and its ownership columns are unchanged. */
   assert.match(migration, /create table if not exists public\.profile_pins \(\n  user_id uuid primary key references public\.profiles\(id\) on delete cascade,/);
   assert.match(migration, /post_id uuid not null references public\.public_feed_posts\(id\) on delete cascade,/);
-  assert.match(pins, /\.upsert\(\{ user_id: userId, post_id: postId, pinned_at: new Date\(\)\.toISOString\(\) \}, \{ onConflict: "user_id" \}\)/);
+  /* The pair is the key now, and a fourth LIVE pin is refused by a constraint
+     trigger — two clients racing two inserts still cannot slip past three. */
+  assert.match(migration2, /add constraint profile_pins_pkey primary key \(user_id, post_id\);/);
+  assert.match(migration2, /create constraint trigger profile_pin_limit_trigger/);
+  assert.match(migration2, /if live_pins > 3 then/);
+  assert.match(migration2, /and expires_at > now\(\)/);
+  /* The client writes a plain insert; a duplicate reads as "already pinned". */
+  assert.match(pins, /from\("profile_pins"\)\.insert\(\{/);
+  assert.match(pins, /if \(error\.code === "23505"\) return true;/);
+  assert.ok(!pins.includes('onConflict: "user_id"'), "the one-pin upsert is gone");
+  /* Both clients pre-check the same number the trigger enforces. */
+  assert.match(core, /export const MAX_PROFILE_PINS = 3;/);
+  const webPins = read("../../lib/profilePins.ts");
+  assert.match(webPins, /export const MAX_PROFILE_PINS = 3;/);
 });
 
 test("nobody can pin a whisper that is not theirs", () => {
@@ -251,7 +298,7 @@ test("a pin cannot extend a whisper's life, and dies with it", () => {
   assert.match(migration, /if post_expiry <= now\(\) then raise exception 'That whisper has expired\.'/);
   /* Deleting the whisper deletes the pin: the cascade above, plus the copy on
      screen (`nextPinAfterDelete`). */
-  assert.match(profile, /postId: nextPinAfterDelete\(current\.postId, deleteTarget\.id\)/);
+  assert.match(profile, /postIds: current\.postIds\.filter\(\(id\) => id !== deleteTarget\.id\)/);
   assert.match(feed, /postId: nextPinAfterDelete\(current\.postId, menuPost\.id\)/);
   assert.match(detail, /postId: nextPinAfterDelete\(current\.postId, target\.id\)/);
 });
@@ -276,7 +323,7 @@ test("unpinning is about the post in front of you, not about clearing the accoun
   }
   /* And the label is reconciled against the server after a write, so a pin that
      moved elsewhere corrects itself rather than being believed forever. */
-  assert.match(profile, /void loadProfilePin\(viewerId\)\.then\(setPin\);/);
+  assert.match(profile, /void loadProfilePins\(viewerId\)\.then\(setPins\);/);
   assert.match(feed, /void loadProfilePin\(userId\)\.then\(setPin\);/);
   assert.match(detail, /void loadProfilePin\(userId\)\.then\(setPin\);/);
 });

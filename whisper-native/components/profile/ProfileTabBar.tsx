@@ -1,10 +1,12 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
+import { Avatar } from "@/components/Avatar";
+import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { Image } from "expo-image";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 
 import { FrostPanel } from "@/components/glass/FrostPanel";
-import { formatCount } from "@/lib/format";
+import { formatCount, timeAgo } from "@/lib/format";
 import { vibrate } from "@/lib/haptics";
 import { COLORS, useStyles, SPRINGS } from "@/lib/theme";
 
@@ -77,61 +79,131 @@ export function ProfileTabBar({
 }
 
 /**
- * The compact whisper card. `header` is the reply attribution line; `body` is
- * the whisper itself; the footer is reactions + replies, straight from the
- * same columns the feed card reads.
+ * THE PROFILE TIMELINE ROW — one whisper, full width, X's silhouette in
+ * Whisper's materials.
+ *
+ * The old grid card was a gallery tile: four clamped lines, two counts, no
+ * author, no actions, and a neighbour whose height it could not match. A
+ * profile is a reading surface, so a row is:
+ *
+ *   pinned / reply attribution line (when either applies)
+ *   header   avatar · display name · verified badge · @username · time · ⋯
+ *   body     the whisper in full, "Show more" past eight lines — never a
+ *            fixed height that cuts a sentence in half
+ *   media    a compact photo tag row when the whisper carries a photo (the
+ *            pixels themselves live behind the thread's claim/unlock flow)
+ *   actions  reply · repost · like · views · bookmark · share, real counts
+ *            and real viewer states, each a 44dp-class touch target
+ *
+ * A hairline under the row separates posts; nothing wraps the row in a
+ * heavy rectangle, so a timeline scans as one column of writing.
  */
-export function ProfileGridCard({
+export function ProfilePostRow({
   body,
+  created_at,
   likeCount = 0,
   replyCount = 0,
+  repostCount = 0,
+  viewCount = null,
+  liked = false,
+  reposted = false,
+  saved = null,
   hasMedia = false,
   header,
   headerIcon,
   pinned = false,
+  avatarUrl,
+  authorId,
+  displayName,
+  username,
+  verified = false,
+  expanded = false,
+  onToggleExpanded,
   onPress,
-  onLongPress,
+  onMenu,
+  onLike,
+  onRepost,
+  onBookmark,
+  onShare,
 }: {
   body: string;
+  created_at: string;
   likeCount?: number | null;
   replyCount?: number | null;
+  repostCount?: number | null;
+  /** Null where the deployment has no view counting — the slot hides. */
+  viewCount?: number | null;
+  liked?: boolean;
+  reposted?: boolean;
+  /** Null when the saves feature is absent — the bookmark hides. */
+  saved?: boolean | null;
   hasMedia?: boolean;
-  /** Attribution line above the body, paired with a native icon. */
+  /** Attribution line above the body ("Reply to @name"). */
   header?: string | null;
   headerIcon?: keyof typeof Ionicons.glyphMap;
-  /** This whisper opens the profile (`lib/pinCore.ts` chose it). Renders its
-      own line above any attribution, so a pinned reply keeps both. */
   pinned?: boolean;
+  avatarUrl?: string | null;
+  authorId?: string | null;
+  displayName?: string | null;
+  username?: string | null;
+  verified?: boolean;
+  expanded?: boolean;
+  onToggleExpanded?: () => void;
   onPress: () => void;
-  /** Owner menu on the user's own profile (share / delete). */
-  onLongPress?: () => void;
+  onMenu?: () => void;
+  onLike?: () => void;
+  onRepost?: () => void;
+  onBookmark?: () => void;
+  onShare?: () => void;
 }) {
   const styles = useStyles(makeStyles);
   const scale = useSharedValue(1);
   const animatedStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  const longBody = body.length > 280 || body.split("\n").length > 8;
+  const name = displayName || (username ? `@${username}` : "Whisper");
+
+  const action = (
+    icon: keyof typeof Ionicons.glyphMap,
+    count: number | null,
+    active: boolean,
+    activeColor: string,
+    label: string,
+    handler?: () => void
+  ) =>
+    handler ? (
+      <Pressable
+        key={label}
+        onPress={() => {
+          vibrate("tap");
+          handler();
+        }}
+        hitSlop={{ top: 10, bottom: 10, left: 6, right: 10 }}
+        style={styles.action}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+      >
+        <Ionicons name={icon} size={15} color={active ? activeColor : COLORS.subtle} />
+        {count !== null ? (
+          <Text style={[styles.actionCount, active && { color: activeColor }]}>
+            {formatCount(count)}
+          </Text>
+        ) : null}
+      </Pressable>
+    ) : null;
 
   return (
     <Pressable
-      style={styles.card}
+      style={styles.row}
       onPress={() => {
         vibrate("tap");
         onPress();
       }}
-      onPressIn={() => { scale.value = withSpring(0.95, SPRINGS.snappy); }}
+      onPressIn={() => { scale.value = withSpring(0.985, SPRINGS.snappy); }}
       onPressOut={() => { scale.value = withSpring(1, SPRINGS.snappy); }}
-      onLongPress={
-        onLongPress
-          ? () => {
-              vibrate("select");
-              onLongPress();
-            }
-          : undefined
-      }
       accessibilityRole="button"
       accessibilityLabel={[pinned ? "Pinned" : null, header, body].filter(Boolean).join(". ")}
     >
-      <FrostPanel variant="subtle" pointerEvents="none" style={StyleSheet.absoluteFill} />
-      <Animated.View style={[{ flex: 1, gap: 8 }, animatedStyle]}>
+      <Animated.View style={[styles.rowInner, animatedStyle]}>
         {pinned ? (
           <View style={styles.pinnedRow}>
             <Ionicons name="pin" size={11} color={COLORS.cyan} />
@@ -144,26 +216,79 @@ export function ProfileGridCard({
             <Text style={styles.replyHeader} numberOfLines={1}>{header}</Text>
           </View>
         ) : null}
-        <View style={styles.bodyRow}>
-          <Text style={styles.body} numberOfLines={4}>
-            {body}
-          </Text>
-          {hasMedia ? <Ionicons name="image-outline" size={12} color={COLORS.subtle} /> : null}
+
+        {/* ── header ── */}
+        <View style={styles.rowHeader}>
+          <Avatar authorId={authorId} imageUrl={avatarUrl ?? undefined} size={34} ring={false} />
+          <View style={styles.rowHeaderText}>
+            <View style={styles.rowHeaderLine}>
+              <Text style={styles.rowName} numberOfLines={1}>{name}</Text>
+              {verified ? <VerifiedBadge size={13} /> : null}
+              <Text style={styles.rowMeta} numberOfLines={1}>
+                {username ? `  @${username} · ` : "  "}{timeAgo(created_at)}
+              </Text>
+            </View>
+          </View>
+          {onMenu ? (
+            <Pressable
+              onPress={() => {
+                vibrate("tap");
+                onMenu();
+              }}
+              hitSlop={10}
+              style={styles.rowMenu}
+              accessibilityRole="button"
+              accessibilityLabel="Post options"
+            >
+              <Ionicons name="ellipsis-horizontal" size={15} color={COLORS.subtle} />
+            </Pressable>
+          ) : null}
         </View>
-        <View style={styles.footer}>
-          <View style={styles.count}>
-            <Ionicons name="heart" size={11} color={COLORS.subtle} />
-            <Text style={styles.countText}>{formatCount(likeCount)}</Text>
+
+        {/* ── body ── */}
+        <Text style={styles.rowBody} numberOfLines={expanded || !longBody ? undefined : 8}>
+          {body}
+        </Text>
+        {longBody ? (
+          <Pressable
+            onPress={() => {
+              vibrate("tap");
+              onToggleExpanded?.();
+            }}
+            hitSlop={6}
+            accessibilityRole="button"
+            accessibilityLabel={expanded ? "Show less" : "Show more"}
+          >
+            <Text style={styles.showMore}>{expanded ? "Show less" : "Show more"}</Text>
+          </Pressable>
+        ) : null}
+
+        {hasMedia ? (
+          <View style={styles.mediaTag}>
+            <Ionicons name="image-outline" size={12} color={COLORS.cyan} />
+            <Text style={styles.mediaTagText}>Photo</Text>
           </View>
-          <View style={styles.count}>
-            <Ionicons name="chatbubble-ellipses" size={11} color={COLORS.subtle} />
-            <Text style={styles.countText}>{formatCount(replyCount)}</Text>
-          </View>
+        ) : null}
+
+        {/* ── actions ─ */}
+        <View style={styles.rowActions}>
+          {action("chatbubble-outline", replyCount ?? 0, false, COLORS.cyan, "Replies", onPress)}
+          {action("repeat", repostCount ?? 0, reposted, COLORS.success, "Repost", onRepost)}
+          {action(liked ? "heart" : "heart-outline", likeCount ?? 0, liked, COLORS.danger, "Like", onLike)}
+          {viewCount !== null && viewCount !== undefined
+            ? action("bar-chart-outline", viewCount, false, COLORS.cyan, "Views")
+            : null}
+          {saved !== null
+            ? action(saved ? "bookmark" : "bookmark-outline", null, saved, COLORS.cyan, "Save", onBookmark)
+            : null}
+          {action("share-social-outline", null, false, COLORS.cyan, "Share", onShare)}
         </View>
       </Animated.View>
     </Pressable>
   );
 }
+
+/* Row styles live in makeStyles below (row, rowInner, rowHeader, ...). */
 
 /** The media tab's three-column cell. Opens the thread, where the photo's
     view-once claim and unlock flow already live. */
@@ -234,15 +359,89 @@ const makeStyles = () =>
       color: COLORS.text,
     },
 
-    card: {
-      flex: 1,
-      overflow: "hidden",
+    /* THE TIMELINE ROW: full width, hairline under, nothing around. */
+    row: {
       backgroundColor: "transparent",
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderColor: COLORS.border,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+      gap: 6,
+    },
+    rowInner: { gap: 6 },
+    rowHeader: { flexDirection: "row", alignItems: "center", gap: 9 },
+    rowHeaderText: { flex: 1, minWidth: 0 },
+    rowHeaderLine: { flexDirection: "row", alignItems: "center", flexWrap: "wrap" },
+    rowName: {
+      color: COLORS.text,
+      fontSize: 13.5,
+      fontWeight: "800",
+      letterSpacing: -0.2,
+      maxWidth: 180,
+    },
+    rowMeta: {
+      color: COLORS.subtle,
+      fontSize: 11.5,
+      fontWeight: "500",
+      flexShrink: 1,
+    },
+    rowMenu: {
+      width: 30,
+      height: 30,
+      alignItems: "center",
+      justifyContent: "center",
+      borderRadius: 15,
+    },
+    rowBody: {
+      color: COLORS.textSoft,
+      fontSize: 13.5,
+      lineHeight: 19.5,
+      letterSpacing: -0.1,
+    },
+    showMore: {
+      color: COLORS.cyan,
+      fontSize: 12,
+      fontWeight: "700",
+      marginTop: -2,
+      alignSelf: "flex-start",
+    },
+    mediaTag: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      alignSelf: "flex-start",
       borderWidth: 1,
       borderColor: COLORS.border,
-      borderRadius: 14,
-      padding: 14,
-      gap: 8,
+      borderRadius: 9,
+      paddingHorizontal: 8,
+      paddingVertical: 4,
+      backgroundColor: COLORS.cyanSoft,
+    },
+    mediaTagText: { color: COLORS.cyan, fontSize: 10.5, fontWeight: "700" },
+    rowActions: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      marginTop: 2,
+      /* Spread the six slots across the row the way X does, so counts sit
+         under the body's left edge and share lands at the right. */
+      justifyContent: "space-between",
+      paddingRight: 6,
+    },
+    action: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      paddingVertical: 4,
+      paddingHorizontal: 6,
+      borderRadius: 10,
+      minWidth: 34,
+    },
+    actionCount: {
+      color: COLORS.subtle,
+      fontSize: 11,
+      fontWeight: "600",
+      fontVariant: ["tabular-nums"],
     },
     pinnedRow: { flexDirection: "row", alignItems: "center", gap: 4 },
     pinnedText: {
@@ -259,33 +458,6 @@ const makeStyles = () =>
       opacity: 0.75,
       fontSize: 10.5,
       fontWeight: "600",
-    },
-    bodyRow: {
-      flexDirection: "row",
-      alignItems: "flex-start",
-      gap: 6,
-    },
-    body: {
-      flex: 1,
-      color: COLORS.textSoft,
-      fontSize: 11,
-      lineHeight: 16.5,
-    },
-    footer: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 12,
-    },
-    count: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 4,
-    },
-    countText: {
-      color: COLORS.subtle,
-      fontSize: 10,
-      fontWeight: "600",
-      fontVariant: ["tabular-nums"],
     },
 
     mediaCell: {
