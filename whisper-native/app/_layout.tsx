@@ -49,7 +49,7 @@ import { KeyboardShift } from "@/components/KeyboardShift";
 import { BootSplash, SPLASH_BACKGROUND } from "@/components/BootSplash";
 import { Background } from "@/components/Background";
 import { BlurTargetView } from "@/lib/safeBlur";
-import { BlurTargetContext } from "@/lib/blurTargetContext";
+import { BlurTargetContext, type BlurTargetRef } from "@/lib/blurTargetContext";
 import { FeedDrawer } from "@/components/feed/FeedDrawer";
 import { beginHide, finish, markLaunch, useSplashPhase } from "@/lib/startup";
 import { isSplashDestination, splashProgressLimit } from "@/lib/splashLayout";
@@ -292,6 +292,13 @@ function AppBackToastRegistrar() {
 export default function RootLayout() {
   const styles = useStyles(makeStyles);
   const appBlurTarget = useRef<View | null>(null);
+  /* The LIVE app content as one blur target (task 34): the feed drawer's
+     frost samples the real screens behind it — the ambient target above is
+     the static themed canvas, and a drawer frosting that is a flat wash,
+     the same lesson the chat menu paid for. The drawer overlay mounts
+     OUTSIDE this wrap: a target containing the panel would feed the frost a
+     blurred copy of itself. */
+  const appContentTarget = useRef<View | null>(null);
   const paystackKey = process.env.EXPO_PUBLIC_PAYSTACK_PUBLIC_KEY || "";
 
   useEffect(() => {
@@ -318,6 +325,7 @@ export default function RootLayout() {
                 <Background />
               </BlurTargetView>
               <BlurTargetContext.Provider value={appBlurTarget}>
+                <BlurTargetView ref={appContentTarget} style={styles.root} collapsable={false}>
                 <View style={styles.root}>
                   <SystemBars />
                   <SessionProvider>
@@ -346,7 +354,6 @@ export default function RootLayout() {
                               <AnnouncementPrompt />
                               <CallSessionProvider />
                               <BackgroundPresencePrompt />
-                              <FeedDrawerOverlay />
                             </PaystackProvider>
                           ) : (
                             <>
@@ -359,7 +366,6 @@ export default function RootLayout() {
                               <BanGate />
                               <AnnouncementPrompt />
                               <CallSessionProvider />
-                              <FeedDrawerOverlay />
                             </>
                           )}
                         </GlobalWhispersAiProvider>
@@ -367,6 +373,13 @@ export default function RootLayout() {
                     </ToastProvider>
                   </SessionProvider>
                 </View>
+                </BlurTargetView>
+                {/* Hoisted out of the paystack ternary (task 34): one drawer,
+                    one mount point, independent of the payments branch, and
+                    outside the content target so its frost never samples
+                    itself. Last sibling + OverlayLayer's z-order keep it
+                    above every screen and the dock. */}
+                <FeedDrawerOverlay blurTarget={appContentTarget} />
               </BlurTargetContext.Provider>
             </View>
           </ThemeProvider>
@@ -385,12 +398,13 @@ export default function RootLayout() {
  * value now — because a drawer that builds its subtree in the frame after the
  * tap is a drawer that arrives late and stops half way.
  */
-function FeedDrawerOverlay() {
+function FeedDrawerOverlay({ blurTarget }: { blurTarget: BlurTargetRef }) {
   const { visible, payload, openCount } = useFeedDrawer();
   return (
     <OverlayLayer>
       <FeedDrawer
         visible={visible}
+        blurTarget={blurTarget}
         /* Which open this is: the panel's spark card restarts its clock on a
            remount, and the store is the only place that knows a *new* open
            began (a payload refresh while it is already up is not one). */

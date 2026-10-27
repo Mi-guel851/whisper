@@ -1,12 +1,7 @@
 import { Easing, ReduceMotion, makeMutable, withTiming } from "react-native-reanimated";
 
 import { observeFeedDrawerMotion } from "./feedDrawerStore";
-import {
-  DRAWER_EASE,
-  DRAWER_SCRIM_MS,
-  drawerRestingX,
-  planDrawerMotion,
-} from "./feedDrawerMotionCore";
+import { DRAWER_EASE, drawerRestingX, planDrawerMotion } from "./feedDrawerMotionCore";
 
 /**
  * THE ONE PANEL'S TRAVEL, OUTSIDE REACT.
@@ -88,7 +83,7 @@ export function runDrawerMotion(nextOpen: boolean) {
     reduceMotion: ReduceMotion.Never,
   });
   drawerScrim.value = withTiming(plan.scrim, {
-    duration: DRAWER_SCRIM_MS,
+    duration: plan.scrimDuration,
     easing: Easing.bezier(...DRAWER_EASE),
     reduceMotion: ReduceMotion.Never,
   });

@@ -18,7 +18,7 @@ Totals: gap 5, n/a 41, covered 15, partial 11.
 
 | Route | Status | Primitives | Direct BlurView | Rounded containers | Lines |
 | --- | --- | ---: | ---: | ---: | ---: |
-| `/_layout` | gap | 0 | 0 | 3 | 1014 |
+| `/_layout` | gap | 0 | 0 | 3 | 1028 |
 | `/(auth)/_layout` | n/a | 0 | 0 | 0 | 70 |
 | `/(auth)/forgot-password` | n/a | 0 | 0 | 0 | 5 |
 | `/(auth)/login` | covered | 3 | 0 | 0 | 249 |
@@ -28,7 +28,7 @@ Totals: gap 5, n/a 41, covered 15, partial 11.
 | `/(tabs)/_layout` | covered | 4 | 0 | 3 | 485 |
 | `/(tabs)/discover` | covered | 5 | 0 | 28 | 1131 |
 | `/(tabs)/dms` | covered | 5 | 0 | 16 | 1527 |
-| `/(tabs)/feed` | gap | 0 | 0 | 6 | 621 |
+| `/(tabs)/feed` | gap | 0 | 0 | 6 | 626 |
 | `/(tabs)/notifications` | partial | 0 | 5 | 29 | 1741 |
 | `/(tabs)/profile` | n/a | 0 | 0 | 0 | 11 |
 | `/+not-found` | n/a | 0 | 0 | 1 | 66 |

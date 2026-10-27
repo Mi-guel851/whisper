@@ -354,7 +354,12 @@ assert.match(drawer, /dragOffset\.value = event\.translationX < 0 \? event\.tran
 assert.match(drawer, /if \(event\.translationX < -DISMISS_DISTANCE \|\| event\.velocityX < -DISMISS_VELOCITY\) \{/);
 assert.match(drawer, /dragOffset\.value = withSpring\(0, SNAP_BACK\);/);
 // A closed drawer is inert and invisible to a screen reader, and Back closes it.
-assert.match(drawer, /<Animated\.View pointerEvents=\{visible \? "auto" : "none"\} style=\{styles\.layer\}>/);
+// Task 34: the LAYER intercepts for the whole engagement (open + the exit
+// travel), so the second tap of a double-tap can never fall through to the
+// feed under the sliding panel; the PANEL itself gates on `visible`, so its
+// rows cannot fire twice mid-exit.
+assert.match(drawer, /<Animated\.View pointerEvents=\{engaged \? "auto" : "none"\} style=\{styles\.layer\}>/);
+assert.match(drawer, /pointerEvents=\{visible \? "auto" : "none"\}\s*\n\s*accessibilityViewIsModal=\{visible\}/);
 assert.match(drawer, /accessibilityViewIsModal=\{visible\}/);
 assert.match(drawer, /BackHandler\.addEventListener\("hardwareBackPress"/);
 // The root layout owns the single instance, and the feed only writes to the

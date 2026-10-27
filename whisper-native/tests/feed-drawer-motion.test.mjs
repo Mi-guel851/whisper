@@ -24,7 +24,8 @@ import {
   DRAWER_ENTER_MS,
   DRAWER_EXIT_MS,
   DRAWER_REDUCED_MS,
-  DRAWER_SCRIM_MS,
+  DRAWER_SCRIM_IN_MS,
+  DRAWER_SCRIM_OUT_MS,
   drawerRestingX,
   planDrawerMotion,
 } from "../lib/feedDrawerMotionCore.ts";
@@ -54,22 +55,40 @@ test("the panel rests off-screen by exactly its own width", () => {
 
 test("opening and closing are one plan with two directions", () => {
   const open = planDrawerMotion(true, 352, false);
-  assert.deepEqual(open, { x: 0, scrim: 1, duration: DRAWER_ENTER_MS });
+  assert.deepEqual(open, {
+    x: 0,
+    scrim: 1,
+    duration: DRAWER_ENTER_MS,
+    scrimDuration: DRAWER_SCRIM_IN_MS,
+  });
 
   const shut = planDrawerMotion(false, 352, false);
-  assert.deepEqual(shut, { x: -352, scrim: 0, duration: DRAWER_EXIT_MS });
+  assert.deepEqual(shut, {
+    x: -352,
+    scrim: 0,
+    duration: DRAWER_EXIT_MS,
+    scrimDuration: DRAWER_SCRIM_OUT_MS,
+  });
 
-  /* Reduced motion is a short tween, and it is shorter than both. */
+  /* Reduced motion is a short tween for BOTH the panel and the veil. */
   assert.equal(planDrawerMotion(true, 352, true).duration, DRAWER_REDUCED_MS);
   assert.equal(planDrawerMotion(false, 352, true).duration, DRAWER_REDUCED_MS);
+  assert.equal(planDrawerMotion(true, 352, true).scrimDuration, DRAWER_REDUCED_MS);
+  assert.equal(planDrawerMotion(false, 352, true).scrimDuration, DRAWER_REDUCED_MS);
   assert.ok(DRAWER_REDUCED_MS < DRAWER_EXIT_MS && DRAWER_REDUCED_MS < DRAWER_ENTER_MS);
 
   /* Both directions are quick — a drawer that takes a third of a second to
      answer a tap is the thing being fixed here. */
   assert.ok(DRAWER_ENTER_MS <= 240, `entrance is ${DRAWER_ENTER_MS} ms`);
   assert.ok(DRAWER_EXIT_MS <= 240, `exit is ${DRAWER_EXIT_MS} ms`);
-  /* The veil keeps the web's slower fade: it is a wash, not the panel. */
-  assert.ok(DRAWER_SCRIM_MS >= DRAWER_ENTER_MS && DRAWER_SCRIM_MS <= 300, `veil is ${DRAWER_SCRIM_MS} ms`);
+  /* The veil fades on its own per-direction clock (task 34): the old single
+     260 ms outran both travels — still brightening after the panel landed,
+     still dimming after it shut. In: 180–240 ms, out: 160–220 ms, and
+     neither may outrun its own panel travel by more than a breath. */
+  assert.ok(DRAWER_SCRIM_IN_MS >= 180 && DRAWER_SCRIM_IN_MS <= 240, `veil in is ${DRAWER_SCRIM_IN_MS} ms`);
+  assert.ok(DRAWER_SCRIM_OUT_MS >= 160 && DRAWER_SCRIM_OUT_MS <= 220, `veil out is ${DRAWER_SCRIM_OUT_MS} ms`);
+  assert.ok(DRAWER_SCRIM_IN_MS <= DRAWER_ENTER_MS + 20, "the veil lands with the panel");
+  assert.ok(DRAWER_SCRIM_OUT_MS <= DRAWER_EXIT_MS + 20, "and leaves with it");
 });
 
 test("the travel uses the site's fast-out curve, not a spring's soft start", () => {
@@ -79,6 +98,7 @@ test("the travel uses the site's fast-out curve, not a spring's soft start", () 
   assert.match(core, /starts at full speed/);
   assert.match(motion, /easing: Easing\.bezier\(\.\.\.DRAWER_EASE\)/);
   assert.match(motion, /duration: plan\.duration/);
+  assert.match(motion, /duration: plan\.scrimDuration/);
   /* The web's spring is gone from the panel and from the motion module. */
   assert.doesNotMatch(motion, /withSpring|stiffness|damping/);
 });

@@ -287,14 +287,19 @@ export default function Home() {
       void refreshBadges(userId);
       if (shouldRevalidate(spotlightReadAt.current, 30_000)) {
         spotlightReadAt.current = Date.now();
-        void fetchSpotlight().then((row) => setSpotlight(row ?? null));
+        void fetchSpotlight().then((row) => setSpotlight(row ?? null)).catch(() => undefined);
       }
     }, [userId, refreshQuestionDay])
   );
 
+  /* NO FETCH IN THE TAP (task 34): the focus read above already fetches the
+     spotlight and the drawer's first frame reads the MMKV cache. The tap-time
+     request was a duplicate round-trip whose resolve re-rendered the panel
+     mid-slide — the "retrieves information before displaying" report. The
+     open itself is one synchronous store call: the panel is travelling
+     before this callback returns. */
   const showDrawer = useCallback(() => {
     refreshQuestionDay();
-    void fetchSpotlight().then((row) => setSpotlight(row ?? null));
     openFeedDrawer({ userId, question: dailyQuestion, spotlight, onOpenPost: focusPost });
   }, [userId, dailyQuestion, spotlight, focusPost, refreshQuestionDay]);
 
