@@ -138,6 +138,16 @@ revoke insert, update, delete, truncate, references, trigger
 -- 4. The prices, in one place, so no RPC invents its own
 -- ---------------------------------------------------------------------------
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'personalization_prices'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.personalization_prices()
 returns jsonb
 language sql
@@ -155,6 +165,16 @@ grant execute on function public.personalization_prices() to authenticated, serv
 
 -- The styles the product ships. Keep in step with BUBBLE_STYLES in
 -- whisper-native/lib/bubbleStyle.ts and lib/bubbleStyle.ts on the web.
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'valid_bubble_styles'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.valid_bubble_styles()
 returns text[]
 language sql
@@ -171,6 +191,16 @@ grant execute on function public.valid_bubble_styles() to authenticated, service
 -- 5. The 20-coin sound-import unlock. Exactly once, ever.
 -- ---------------------------------------------------------------------------
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'purchase_custom_sound_unlock'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.purchase_custom_sound_unlock(p_expected_price int default 20)
 returns jsonb
 language plpgsql
@@ -232,6 +262,16 @@ grant execute on function public.purchase_custom_sound_unlock(int) to authentica
 -- 6. Registering an imported sound (entitlement-gated, storage-verified)
 -- ---------------------------------------------------------------------------
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'register_custom_notification_sound'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.register_custom_notification_sound(
   p_name text,
   p_size_bytes int,
@@ -321,6 +361,16 @@ grant execute on function public.register_custom_notification_sound(text, int, i
   to authenticated;
 
 -- Selecting a previously imported sound (or none) is always free.
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'set_custom_notification_sound'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.set_custom_notification_sound(p_sound_id uuid default null)
 returns boolean
 language plpgsql
@@ -353,6 +403,16 @@ $$;
 revoke all on function public.set_custom_notification_sound(uuid) from public, anon;
 grant execute on function public.set_custom_notification_sound(uuid) to authenticated;
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'delete_custom_notification_sound'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.delete_custom_notification_sound(p_sound_id uuid)
 returns boolean
 language plpgsql
@@ -405,6 +465,16 @@ grant execute on function public.delete_custom_notification_sound(uuid) to authe
 -- 7. Bubble styles: 5 coins for a NEW style, free for an owned one
 -- ---------------------------------------------------------------------------
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'apply_bubble_style'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.apply_bubble_style(
   p_style text,
   p_expected_price int default 5
@@ -566,6 +636,16 @@ end $$;
 
 -- The sound allowlist gains 'custom' (the imported file) alongside the four
 -- built-ins. Exact 202610110001 body otherwise: strict, owner-checked.
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'set_device_notification_sounds'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.set_device_notification_sounds(
   p_fcm_token text,
   p_sounds jsonb
@@ -622,6 +702,16 @@ grant execute on function public.set_device_notification_sounds(text, jsonb) to 
 -- Which custom-sound channel version this device's imported file lives on.
 -- Zero means "no custom file on this device" — a 'custom' choice with no
 -- version falls back to the category's default channel at send time.
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'set_device_custom_sound_version'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.set_device_custom_sound_version(
   p_fcm_token text,
   p_version int

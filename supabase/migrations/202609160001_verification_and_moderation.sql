@@ -64,6 +64,16 @@ end $$;
 -- Belt and braces anyway: a client session that somehow reaches an UPDATE
 -- (policy drift, a future careless grant) is refused here.
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'guard_profile_verification'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.guard_profile_verification()
 returns trigger
 language plpgsql
@@ -156,6 +166,16 @@ create index if not exists verification_applications_queue_idx
   on public.verification_applications (status, submitted_at asc);
 
 -- Generic updated_at maintenance for the new tables.
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'touch_updated_at'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.touch_updated_at()
 returns trigger
 language plpgsql
@@ -210,6 +230,16 @@ end $$;
 -- ---------------------------------------------------------------------------
 
 -- One boolean, index-probe cheap, safe to call from triggers and RPCs.
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'user_is_verified'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.user_is_verified(target uuid)
 returns boolean
 language sql
@@ -236,6 +266,16 @@ grant execute on function public.user_is_verified(uuid) to authenticated, servic
 -- The public badge check for /u/[username]. Reachable by anon because shared
 -- Whisper links are opened by signed-out visitors; it discloses exactly one
 -- boolean about a username that is already public by existing on that page.
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'profile_is_verified_by_username'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.profile_is_verified_by_username(uname text)
 returns boolean
 language sql
@@ -258,6 +298,16 @@ grant execute on function public.profile_is_verified_by_username(text) to anon, 
 -- Batch lookup for feed pages: of these author ids, which are verified right
 -- now. One round trip per loaded page, answer computed by the server, capped
 -- so a forged call cannot walk the table.
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'verified_author_ids'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.verified_author_ids(ids uuid[])
 returns setof uuid
 language sql
@@ -293,6 +343,16 @@ grant execute on function public.verified_author_ids(uuid[]) to authenticated, s
 -- convention `ensure_coin_wallet` already uses) and every statement is aliased.
 -- Kept correct here so a fresh replay of the migrations never recreates the
 -- broken variant.
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'purchase_verification_application'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.purchase_verification_application(target_user uuid)
 returns jsonb
 language plpgsql
@@ -380,6 +440,16 @@ grant execute on function public.purchase_verification_application(uuid) to auth
 --     the caller's own rows.
 -- ---------------------------------------------------------------------------
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'my_verification_status'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.my_verification_status()
 returns jsonb
 language plpgsql
@@ -453,6 +523,16 @@ grant execute on function public.my_verification_status() to authenticated, serv
 --     trail. There is no client-reachable path to either function.
 -- ---------------------------------------------------------------------------
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'approve_verification_application'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.approve_verification_application(
   application_id uuid,
   admin_id uuid
@@ -539,6 +619,16 @@ revoke all on function public.approve_verification_application(uuid, uuid)
 grant execute on function public.approve_verification_application(uuid, uuid)
   to service_role;
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'reject_verification_application'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.reject_verification_application(
   application_id uuid,
   admin_id uuid,
@@ -630,6 +720,16 @@ grant execute on function public.reject_verification_application(uuid, uuid, tex
 --     the timestamp — so a late cron run cannot keep a badge alive.
 -- ---------------------------------------------------------------------------
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'expire_verifications'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.expire_verifications()
 returns jsonb
 language plpgsql
@@ -712,6 +812,16 @@ grant execute on function public.expire_verifications() to service_role;
 -- V9. Admin queue reader. Service-role only, same model as admin_users_page.
 -- ---------------------------------------------------------------------------
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'admin_verification_queue'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.admin_verification_queue(
   p_status text default null,
   p_limit integer default 50,
@@ -816,6 +926,16 @@ create trigger rate_limits_touch
   before update on public.rate_limits
   for each row execute function public.touch_updated_at();
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'consume_action_rate_limit'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.consume_action_rate_limit(
   p_user uuid,
   p_action text
@@ -1043,6 +1163,16 @@ create policy "Anyone can view active feed posts"
 
 -- Verified-only featured flag, written under the database's own definition of
 -- "verified right now". The client supplies the post id and nothing else.
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'set_post_featured'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.set_post_featured(
   p_post_id uuid,
   p_featured boolean
@@ -1084,6 +1214,16 @@ grant execute on function public.set_post_featured(uuid, boolean)
 
 -- Admin moderation actions: hide/restore and the audit entry in one atomic
 -- step. Service-role only, like every other admin writer.
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'admin_set_post_hidden'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.admin_set_post_hidden(
   p_post_id uuid,
   p_hidden boolean,
@@ -1456,6 +1596,16 @@ create index if not exists public_feed_posts_visible_idx
 --      existing send_friend_request RPC remains the insertion gate.)
 -- ---------------------------------------------------------------------------
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'accept_friend_request'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.accept_friend_request(request_id uuid)
 returns jsonb
 language plpgsql
@@ -1515,6 +1665,16 @@ grant execute on function public.accept_friend_request(uuid) to authenticated, s
 -- One round trip for the feed's friend buttons: for each listed author, what
 -- is THIS viewer's relationship? Computed server-side; the client never tells
 -- the server what state to show.
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'friend_states_for'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.friend_states_for(target_ids uuid[])
 returns table (user_id uuid, state text)
 language sql

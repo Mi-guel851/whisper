@@ -172,6 +172,16 @@ end $$;
 --     batched push addressed to exactly the users written here.
 -- ---------------------------------------------------------------------------
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'notify_new_public_feed_post'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.notify_new_public_feed_post()
 returns trigger language plpgsql security definer set search_path = public as $$
 declare
@@ -289,6 +299,16 @@ drop function if exists public.deliver_feed_post_push();
 --     RECIPIENT's does).
 -- ---------------------------------------------------------------------------
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'notify_feed_reply'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.notify_feed_reply()
 returns trigger language plpgsql security definer set search_path = public as $$
 declare
@@ -368,6 +388,16 @@ create trigger feed_reply_notification_trigger
 -- key returns the original receipt without inserting anything new.
 -- ---------------------------------------------------------------------------
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'notify_coin_transfer_received'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.notify_coin_transfer_received()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
@@ -416,6 +446,16 @@ create trigger coin_transfer_received_notification
 -- for friend requests, the recipient's category preference.
 -- ---------------------------------------------------------------------------
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'notify_new_direct_message'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.notify_new_direct_message()
 returns trigger language plpgsql security definer set search_path = public as $$
 declare
@@ -466,6 +506,16 @@ begin
 end;
 $$;
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'notify_friend_request_events'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.notify_friend_request_events()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
@@ -521,6 +571,16 @@ $$;
    ghost pointing at a request that no longer exists (and bell-badge it).
    Only pending rows purge: an accept note on a later unfriend is history —
    the acceptance really happened, and history doesn't get rewritten. */
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'purge_friend_request_notification'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.purge_friend_request_notification()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
@@ -539,6 +599,16 @@ create trigger friend_request_delete_purge
   after delete on public.friend_requests
   for each row execute function public.purge_friend_request_notification();
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'notify_new_whisper_record'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.notify_new_whisper_record()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
@@ -568,6 +638,16 @@ $$;
 -- those are pushed from notify_new_public_feed_post itself.
 -- ---------------------------------------------------------------------------
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'deliver_notification_push'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.deliver_notification_push()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin

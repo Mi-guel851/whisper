@@ -65,6 +65,16 @@ create policy "Users can view own feed impressions" on public.public_feed_post_v
 
 drop function if exists public.record_public_feed_impressions(uuid[]);
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'record_public_feed_impressions'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.record_public_feed_impressions(post_ids uuid[])
 returns table (post_id uuid, view_count integer)
 language plpgsql
@@ -110,6 +120,16 @@ grant execute on function public.record_public_feed_impressions(uuid[]) to authe
 -- different hat: the record exists, the number a person reads does not move.
 -- ---------------------------------------------------------------------------
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'sync_public_feed_view_count'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.sync_public_feed_view_count()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
@@ -296,6 +316,16 @@ drop function if exists public.deliver_feed_post_push();
 -- index.
 -- ---------------------------------------------------------------------------
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'notifications_skip_duplicate'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.notifications_skip_duplicate()
 returns trigger
 language plpgsql

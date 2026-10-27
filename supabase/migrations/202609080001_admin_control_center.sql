@@ -113,6 +113,16 @@ alter table public.user_bans enable row level security;
 -- B1a. The predicate every enforcement point shares
 -- ---------------------------------------------------------------------------
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'user_is_banned'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.user_is_banned(target uuid)
 returns boolean
 language sql
@@ -143,6 +153,16 @@ grant execute on function public.user_is_banned(uuid) to authenticated, service_
 -- The caller's own ban, for the client. Returns exactly one row, and exactly
 -- one row's worth of information about the caller and nobody else: reason,
 -- expiry, and when it started. It reads no other column of any other table.
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'my_ban_status'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.my_ban_status()
 returns table (
   banned     boolean,
@@ -190,6 +210,16 @@ grant execute on function public.my_ban_status() to authenticated;
 -- it can only ever refuse a row that would otherwise have been accepted.
 -- ---------------------------------------------------------------------------
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'reject_if_sender_banned'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.reject_if_sender_banned()
 returns trigger
 language plpgsql
@@ -239,6 +269,16 @@ end $$;
 -- Public feed posts and replies (same table, `parent_post_id` tells them
 -- apart). The author is a column rather than auth.uid() on this table, so the
 -- generic trigger is not enough — a dedicated one reads the row.
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'reject_if_feed_author_banned'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.reject_if_feed_author_banned()
 returns trigger
 language plpgsql
@@ -292,6 +332,16 @@ end $$;
 -- the database rather than in this folder. Refunds are included deliberately:
 -- a banned account should not be able to move value at all, and an admin
 -- issuing a refund goes through the service role, which this skips.
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'reject_if_coin_actor_banned'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.reject_if_coin_actor_banned()
 returns trigger
 language plpgsql
@@ -325,6 +375,16 @@ end $$;
 -- plus one `and not` clause; same signature, same grants, so the
 -- "Conversation members can send unlocked direct messages" policy that calls
 -- it picks the new definition up with no policy change of its own.
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'can_send_direct_message'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.can_send_direct_message(target_conversation_id uuid, target_sender_id uuid)
 returns boolean language sql security definer set search_path = public as $$
   select exists (
@@ -352,6 +412,16 @@ $$;
 -- the browser cannot reach them, so the authority is possession of the key.
 -- ---------------------------------------------------------------------------
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'admin_ban_user'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.admin_ban_user(
   p_user_id     uuid,
   p_reason      text,
@@ -412,6 +482,16 @@ begin
 end;
 $$;
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'admin_unban_user'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.admin_unban_user(p_user_id uuid, p_by uuid default null)
 returns boolean
 language plpgsql
@@ -443,6 +523,16 @@ begin
 end;
 $$;
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'admin_mark_sessions_revoked'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.admin_mark_sessions_revoked(p_ban_id uuid)
 returns void
 language plpgsql
@@ -461,6 +551,16 @@ $$;
 -- The moderation queue of bans. Newest first, active bans ahead of lifted ones,
 -- because that is the order a moderator reads it in: what is in force right now,
 -- then what was done before.
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'admin_bans_page'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.admin_bans_page(
   p_scope text default 'active',  -- active | all
   p_limit integer default 50
@@ -534,6 +634,16 @@ alter table public.admin_audit_logs enable row level security;
 
 -- One row per privileged action, written by the same key that performed it, so
 -- an action and its audit entry cannot be separated.
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'admin_log'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.admin_log(
   p_admin   uuid,
   p_action  text,
@@ -563,6 +673,16 @@ $$;
 --
 -- Keyset-paged on created_at. `p_scope` filters by the dotted prefix, which
 -- rides admin_audit_logs_action_idx.
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'admin_audit_page'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.admin_audit_page(
   p_scope     text default 'all',
   p_limit     integer default 50,
@@ -621,6 +741,16 @@ $$;
 -- build and discard every skipped row on every page.
 -- ---------------------------------------------------------------------------
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'admin_users_page'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.admin_users_page(
   p_search      text    default null,
   p_status      text    default 'all',   -- all | active | banned | new | high_coins | recently_active
@@ -705,6 +835,16 @@ $$;
 -- N" without a second unbounded query. Capped by `least(..., 100000)`: a count
 -- is cheap when it stops early and expensive when it does not, and the panel
 -- only needs "more than 100k" to be honest.
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'admin_users_count'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.admin_users_count(p_search text default null, p_status text default 'all')
 returns integer
 language plpgsql
@@ -755,6 +895,16 @@ $$;
 -- single round trip instead of six round trips from the browser; each one is
 -- an aggregate over an indexed column, and the coin/reports/bans sections are
 -- already small by construction.
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'admin_user_detail'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.admin_user_detail(p_user_id uuid)
 returns json
 language plpgsql
@@ -873,6 +1023,16 @@ $$;
 
 
 -- Coin ledger for the Coins section, newest first, keyset-paged.
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'admin_coin_history'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.admin_coin_history(p_limit integer default 50, p_before_ts timestamptz default null)
 returns table (
   id               uuid,
@@ -951,6 +1111,16 @@ begin
     on public.public_feed_reports (status, created_at desc);
 end $$;
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'admin_reports_page'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.admin_reports_page(
   p_status text default 'pending',
   p_limit  integer default 25,
@@ -1019,6 +1189,16 @@ begin
 end;
 $$;
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'admin_set_report_status'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.admin_set_report_status(
   p_report_id uuid,
   p_status    text,
@@ -1093,6 +1273,16 @@ exception when others then
 end $$;
 
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'admin_platform_stats'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.admin_platform_stats(p_force boolean default false)
 returns json
 language plpgsql

@@ -127,6 +127,16 @@ create index if not exists conversation_call_unlocks_completed_idx
 -- ---------------------------------------------------------------------------
 
 -- Longest run of consecutive mutual days anywhere in the conversation.
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'conversation_longest_mutual_run'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.conversation_longest_mutual_run(p_conversation_id uuid)
 returns integer
 language sql
@@ -153,6 +163,16 @@ grant execute on function public.conversation_longest_mutual_run(uuid) to authen
 -- when today is not mutual yet (yesterday's run is still extendable today).
 -- Zero when the conversation has no live run — the number the progress bar
 -- renders, never a claim about the unlock itself.
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'conversation_active_mutual_run'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.conversation_active_mutual_run(p_conversation_id uuid)
 returns integer
 language plpgsql
@@ -192,6 +212,16 @@ grant execute on function public.conversation_active_mutual_run(uuid) to authent
 -- Whether calls are unlocked for this conversation. The unlock row is the
 -- fast path; the recomputed history is the truth that makes a missing row
 -- (a raced write, a partial backfill) unable to lock people out.
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'conversation_calls_unlocked'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.conversation_calls_unlocked(p_conversation_id uuid)
 returns boolean
 language sql
@@ -212,6 +242,16 @@ grant execute on function public.conversation_calls_unlocked(uuid) to authentica
 -- 4. Recording a day when a message commits, and unlocking at 7
 -- ---------------------------------------------------------------------------
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'record_conversation_chat_day'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.record_conversation_chat_day()
 returns trigger
 language plpgsql
@@ -308,6 +348,16 @@ end $$;
 -- 5. The eligibility RPC both clients read (progress + explanation)
 -- ---------------------------------------------------------------------------
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'conversation_call_eligibility'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.conversation_call_eligibility(p_conversation_id uuid)
 returns jsonb
 language plpgsql
@@ -431,6 +481,16 @@ end $$;
 --    timeline row, the idempotent replay — is byte-for-byte what it was.
 -- ---------------------------------------------------------------------------
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'start_call_log'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.start_call_log(
   p_call_id uuid,
   p_conversation_id uuid,
@@ -617,6 +677,16 @@ grant execute on function public.start_call_log(uuid, uuid, boolean) to authenti
 --    cancel packet — is unchanged.
 -- ---------------------------------------------------------------------------
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'end_call_log'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.end_call_log(p_call_id uuid, p_outcome text)
 returns jsonb
 language plpgsql

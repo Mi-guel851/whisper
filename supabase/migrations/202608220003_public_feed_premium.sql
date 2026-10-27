@@ -65,6 +65,16 @@ end $$;
 -- is exactly how the first catch-up push died on this file. The per-element
 -- rule therefore lives in an IMMUTABLE helper the check can call: same
 -- enforcement, legal syntax, and re-runnable anywhere.
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'public_feed_poll_options_valid'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.public_feed_poll_options_valid(opts text[])
 returns boolean
 language sql
@@ -285,6 +295,16 @@ create policy "Authors delete own feed photos" on storage.objects
  * candidate set is bounded by the 24-hour window — so the usual objection to
  * OFFSET does not apply here.
  */
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'public_feed_page'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.public_feed_page(
   p_sort text default 'new',
   p_topic text default null,
@@ -502,6 +522,16 @@ grant execute on function public.public_feed_page(text, text, text, integer, int
  * what lets the feed paginate at all — the old query pulled every reply in the
  * window on first paint.
  */
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'public_feed_thread'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.public_feed_thread(p_post_id uuid)
 returns table (
   id uuid,
@@ -591,6 +621,16 @@ grant execute on function public.public_feed_thread(uuid) to authenticated;
  * the newest post by default. A "post of the day" that is really just "a post"
  * is the kind of empty badge that teaches people to ignore badges.
  */
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'public_feed_spotlight'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.public_feed_spotlight()
 returns table (
   id uuid,
@@ -637,6 +677,16 @@ grant execute on function public.public_feed_spotlight() to authenticated;
  * Built on public_feed_page so blocking, reporting and expiry are enforced in
  * exactly one place.
  */
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'public_feed_random'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.public_feed_random(p_exclude uuid[] default '{}')
 returns table (
   id uuid,
@@ -685,6 +735,16 @@ grant execute on function public.public_feed_random(uuid[]) to authenticated;
  * decides, and the loser becomes an update. Returning the tallies means the
  * client never has to guess at the total it should optimistically show.
  */
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'vote_public_feed_poll'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.vote_public_feed_poll(
   p_post_id uuid,
   p_option_index integer
@@ -750,6 +810,16 @@ grant execute on function public.vote_public_feed_poll(uuid, integer) to authent
  * a 24-hour feed quietly turning into permanent image storage, which is the
  * opposite of what a view-once photo promises.
  */
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'cleanup_expired_public_feed_posts'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.cleanup_expired_public_feed_posts()
 returns integer
 language plpgsql

@@ -19,6 +19,16 @@ begin;
 -- Substring search (position) ensures detection ANYWHERE inside content,
 -- not only when keyword == entire post.
 -- Preserves existing keyword list — reads from public.blocked_keywords.
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'contains_blocked_keyword'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.contains_blocked_keyword(p_text text)
 returns boolean
 language plpgsql
@@ -53,6 +63,16 @@ revoke all on function public.contains_blocked_keyword(text) from public, anon, 
 grant execute on function public.contains_blocked_keyword(text) to service_role, authenticated;
 
 -- Extended version that also checks poll options array.
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'feed_post_contains_blocked_keyword'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.feed_post_contains_blocked_keyword(
   p_body text,
   p_poll_options text[]
@@ -86,6 +106,16 @@ revoke all on function public.feed_post_contains_blocked_keyword(text, text[]) f
 grant execute on function public.feed_post_contains_blocked_keyword(text, text[]) to service_role, authenticated;
 
 -- Trigger function: refuse insert/update if blocked keyword found.
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'enforce_blocked_keywords'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.enforce_blocked_keywords()
 returns trigger
 language plpgsql
@@ -129,6 +159,16 @@ create trigger enforce_blocked_keywords_trigger
 -- descendants via cascade (root owner can delete thread).
 
 -- Helper to check if current user owns the parent post of a given post_id
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'user_owns_feed_post_parent'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.user_owns_feed_post_parent(p_post_id uuid)
 returns boolean
 language sql
@@ -146,6 +186,16 @@ revoke all on function public.user_owns_feed_post_parent(uuid) from public, anon
 grant execute on function public.user_owns_feed_post_parent(uuid) to authenticated, service_role;
 
 -- Helper to check if current user owns any ancestor of a post (for threaded deletes)
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'user_owns_feed_post_ancestor'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.user_owns_feed_post_ancestor(p_post_id uuid)
 returns boolean
 language plpgsql
@@ -282,6 +332,16 @@ create policy "Ancestors can delete descendant feed posts" on public.public_feed
   );
 
 -- 2b. Secure definer function for deletion (bypasses RLS on children, preserves ownership check)
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'delete_own_feed_post'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.delete_own_feed_post(p_post_id uuid)
 returns jsonb
 language plpgsql

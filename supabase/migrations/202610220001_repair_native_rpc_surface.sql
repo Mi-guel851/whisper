@@ -39,6 +39,16 @@
 --    (Verbatim from 202609110001.)
 -- ---------------------------------------------------------------------------
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'inbox_conversations'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.inbox_conversations()
 returns table (
   id uuid,
@@ -88,6 +98,16 @@ grant execute on function public.inbox_conversations() to authenticated;
 --    (Verbatim from 202609100004, index included.)
 -- ---------------------------------------------------------------------------
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'inbox_message_previews'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.inbox_message_previews(p_conversation_ids uuid[])
 returns setof public.direct_messages
 language sql
@@ -118,6 +138,16 @@ create index if not exists direct_messages_conversation_time_idx
 --    (Verbatim from 202609070001.)
 -- ---------------------------------------------------------------------------
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'unread_message_counts'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.unread_message_counts(conversation_ids uuid[])
 returns table (conversation_id uuid, unread bigint)
 language sql
@@ -180,6 +210,16 @@ alter table public.public_feed_post_guest_views enable row level security;
 
 drop function if exists public.record_public_feed_impressions(uuid[]);
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'record_public_feed_impressions'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.record_public_feed_impressions(post_ids uuid[])
 returns table (post_id uuid, view_count integer)
 language plpgsql
@@ -217,6 +257,16 @@ revoke all on function public.record_public_feed_impressions(uuid[]) from public
 revoke all on function public.record_public_feed_impressions(uuid[]) from anon;
 grant execute on function public.record_public_feed_impressions(uuid[]) to authenticated;
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'sync_public_feed_view_count'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.sync_public_feed_view_count()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
@@ -239,6 +289,16 @@ create trigger public_feed_view_count_trigger
 after insert or delete on public.public_feed_post_views
 for each row execute function public.sync_public_feed_view_count();
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'sync_public_feed_guest_view_count'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.sync_public_feed_guest_view_count()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin

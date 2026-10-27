@@ -22,6 +22,16 @@
 -- 1. Find a Match: qualify the caller's country_code and every returned column.
 -- ---------------------------------------------------------------------------
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'find_match_candidates'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.find_match_candidates(p_page integer default 0)
 returns table (
   profile_id   uuid,
@@ -106,6 +116,16 @@ grant execute on function public.find_match_candidates(integer) to authenticated
 -- 2. Pending request thread: use pair_* variables, never user_a/user_b locals.
 -- ---------------------------------------------------------------------------
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'ensure_pending_conversation'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.ensure_pending_conversation(target_user_id uuid)
 returns uuid
 language plpgsql
@@ -158,6 +178,16 @@ grant execute on function public.ensure_pending_conversation(uuid) to authentica
 -- Also patch the legacy friend-conversation helper, for any older clients or
 -- manual calls that still use it instead of inserting the conversation row
 -- directly from the Friends/Inbox pages.
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'ensure_friend_conversation'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.ensure_friend_conversation(friend_user_id uuid)
 returns uuid
 language plpgsql
@@ -202,6 +232,16 @@ grant execute on function public.ensure_friend_conversation(uuid) to authenticat
 -- 3. Pending-thread cleanup: make the selected conversation id unambiguous.
 -- ---------------------------------------------------------------------------
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'cleanup_pending_thread'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.cleanup_pending_thread()
 returns trigger
 language plpgsql
@@ -260,6 +300,16 @@ end $$;
 -- 4. Missed calls: trigger only on the transition into missed=true.
 -- ---------------------------------------------------------------------------
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'notify_missed_call'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.notify_missed_call()
 returns trigger
 language plpgsql

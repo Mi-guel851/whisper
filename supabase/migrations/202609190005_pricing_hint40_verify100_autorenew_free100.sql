@@ -24,6 +24,16 @@ begin;
 -- 1. Hint unlock: 40 coins.
 -- ---------------------------------------------------------------------------
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'unlock_hint_with_coins'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.unlock_hint_with_coins(target_message_id uuid)
 returns integer language plpgsql security definer set search_path = public as $$
 declare current_balance integer;
@@ -47,6 +57,16 @@ begin
 end;
 $$;
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'reveal_sender_with_coins'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.reveal_sender_with_coins(target_message_id uuid)
 returns integer language plpgsql security definer set search_path = public as $$
 begin
@@ -91,6 +111,16 @@ comment on column public.profiles.verification_auto_renew is
 drop function if exists public.purchase_verification_application(uuid);
 drop function if exists public.purchase_verification_application(uuid, boolean);
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'purchase_verification_application'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.purchase_verification_application(target_user uuid, auto_renew boolean default false)
 returns jsonb
 language plpgsql
@@ -173,6 +203,16 @@ revoke all on function public.purchase_verification_application(uuid, boolean) f
 grant execute on function public.purchase_verification_application(uuid, boolean) to authenticated, service_role;
 
 -- Toggle auto-renew at any time (e.g. from the active-badge screen).
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'set_verification_auto_renew'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.set_verification_auto_renew(enabled boolean)
 returns jsonb
 language plpgsql
@@ -197,6 +237,16 @@ revoke all on function public.set_verification_auto_renew(boolean) from public, 
 grant execute on function public.set_verification_auto_renew(boolean) to authenticated, service_role;
 
 -- my_verification_status now reports auto_renew.
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'my_verification_status'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.my_verification_status()
 returns jsonb
 language plpgsql
@@ -270,6 +320,16 @@ grant execute on function public.my_verification_status() to authenticated, serv
 -- 3. The expiry sweep performs auto-renewals.
 -- ---------------------------------------------------------------------------
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'expire_verifications'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.expire_verifications()
 returns jsonb
 language plpgsql
@@ -407,6 +467,16 @@ grant execute on function public.expire_verifications() to service_role;
 --    Enforced in the INSERT policy so the 101st message is refused by the DB.
 -- ---------------------------------------------------------------------------
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'free_messages_remaining'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.free_messages_remaining(target_conversation_id uuid, target_sender_id uuid)
 returns integer
 language sql

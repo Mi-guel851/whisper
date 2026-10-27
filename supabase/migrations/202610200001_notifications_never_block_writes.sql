@@ -148,6 +148,16 @@ drop trigger if exists new_direct_message_notification_trigger on public.direct_
 -- `on conflict do nothing` in each writer stays — it is the cheap, race-safe
 -- path — and this is the backstop for every writer that forgets it.
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'notifications_skip_duplicate'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.notifications_skip_duplicate()
 returns trigger
 language plpgsql
@@ -186,6 +196,16 @@ create trigger notifications_skip_duplicate
 -- guard: the insert sits in a sub-block whose exception handler swallows the
 -- failure. A notification is a courtesy; the message/request is the feature.
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'notify_new_direct_message'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.notify_new_direct_message()
 returns trigger language plpgsql security definer set search_path = public as $$
 declare
@@ -240,6 +260,16 @@ begin
 end;
 $$;
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'notify_friend_request_events'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.notify_friend_request_events()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
