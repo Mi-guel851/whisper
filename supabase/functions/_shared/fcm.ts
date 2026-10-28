@@ -34,13 +34,53 @@ type ServiceAccount = { client_email: string; private_key: string };
 
 let cachedToken: { value: string; expiresAt: number } | null = null;
 
+/**
+ * WHAT IS WRONG WITH THE FIREBASE CONFIG, AS A MACHINE-READABLE LABEL.
+ *
+ * The production 500 of 2026-10-28 was `JSON.parse` dying on a secret whose
+ * value was the single character `{` — a multi-line `.env` file truncated to
+ * its first line by a line-based `secrets set`. The raw SyntaxError named a
+ * position but not the setting, so the log read like a code bug while the
+ * fault sat in deployment config. Every failure mode here therefore gets a
+ * stable label (`FCM_CONFIG_*`) that handlers return verbatim, and the
+ * accompanying message names the setting and the STORED LENGTH — never the
+ * value, which is a private key.
+ */
+export function fcmConfigIssue(): string | null {
+  const raw = envValue("FCM_SERVICE_ACCOUNT_JSON");
+  if (!raw) return "FCM_CONFIG_MISSING";
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return "FCM_CONFIG_MALFORMED_JSON";
+  }
+  const account = (parsed ?? {}) as Partial<ServiceAccount>;
+  if (!account.client_email || !account.private_key) return "FCM_CONFIG_INCOMPLETE";
+  return null;
+}
+
 function serviceAccount(): ServiceAccount {
   const raw = envValue("FCM_SERVICE_ACCOUNT_JSON");
-  if (!raw) throw new Error("FCM_SERVICE_ACCOUNT_JSON is not configured");
-  const parsed = JSON.parse(raw) as Partial<ServiceAccount>;
-  if (!parsed.client_email || !parsed.private_key) {
-    throw new Error("FCM_SERVICE_ACCOUNT_JSON is missing client_email or private_key");
+  const issue = fcmConfigIssue();
+  if (issue === "FCM_CONFIG_MISSING") {
+    throw new Error("FCM_CONFIG_MISSING: FCM_SERVICE_ACCOUNT_JSON is not configured");
   }
+  if (issue === "FCM_CONFIG_MALFORMED_JSON") {
+    throw new Error(
+      `FCM_CONFIG_MALFORMED_JSON: FCM_SERVICE_ACCOUNT_JSON is not valid JSON ` +
+      `(stored length ${raw?.length ?? 0} — a multi-line .env truncates to its first line; ` +
+      `re-set the secret as ONE line of Admin-SDK JSON, see docs/push-delivery-runbook.md)`
+    );
+  }
+  if (issue === "FCM_CONFIG_INCOMPLETE") {
+    throw new Error(
+      "FCM_CONFIG_INCOMPLETE: FCM_SERVICE_ACCOUNT_JSON lacks client_email or private_key — " +
+      "google-services.json is the Android client config, not a credential; " +
+      "download the Admin-SDK service-account key instead"
+    );
+  }
+  const parsed = JSON.parse(raw as string) as ServiceAccount;
   return { client_email: parsed.client_email, private_key: parsed.private_key };
 }
 

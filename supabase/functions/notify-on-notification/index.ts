@@ -108,7 +108,12 @@ async function cancelIncomingCall(payload: Record<string, unknown>): Promise<Res
   }
 
   const accessToken = await fcmAccessToken();
-  if (!accessToken) return new Response(JSON.stringify({ error: "fcm auth failed" }), { status: 500 });
+  if (!accessToken) {
+    return new Response(
+      JSON.stringify({ error: "fcm auth failed", category: "FCM_OAUTH_FAILED" }),
+      { status: 502, headers: { "Content-Type": "application/json" } }
+    );
+  }
 
   const data = androidPushData({
     route: "call_cancel",
@@ -136,7 +141,21 @@ Deno.serve(async (req) => {
        _shared/serviceRole.ts. */
     if (!(await isServiceRoleRequest(req))) return unauthorizedResponse();
 
-    const payload = await req.json();
+    let payload: unknown;
+    try {
+      payload = await req.json();
+    } catch (parseError) {
+      /* The database only ever sends jsonb-built bodies; a parse failure means
+         a hand-fired probe or a mangled enqueue. The REQUEST is wrong, the
+         server is fine: 400, never 500, and never the outer catch's label. */
+      console.error("[notify-on-notification] PUSH_REQUEST_JSON_PARSE_FAILED:",
+        parseError instanceof Error ? parseError.message : parseError);
+      return new Response(
+        JSON.stringify({ error: "invalid request json", category: "REQUEST_JSON_INVALID" }),
+        { status: 400, headers: { "Content-Type": "application/json" } }
+      );
+    }
+    const body = (payload ?? {}) as { action?: string; record?: any };
     /* LOG THE IDENTITY OF THE EVENT, NEVER ITS CONTENT.
        This line used to print the first 200 characters of the whole payload,
        which for a direct message is the message body — private text, sitting in
@@ -147,11 +166,11 @@ Deno.serve(async (req) => {
        lives. */
     logIncoming(payload);
 
-    if (payload?.action === "cancel") {
-      return await cancelIncomingCall(payload as Record<string, unknown>);
+    if (body.action === "cancel") {
+      return await cancelIncomingCall(body as Record<string, unknown>);
     }
 
-    const notification = payload.record;
+    const notification = body.record;
     if (!notification) {
       return new Response(JSON.stringify({ skipped: "no record" }), { status: 200 });
     }
@@ -284,7 +303,10 @@ Deno.serve(async (req) => {
     if (!accessToken) {
       console.error("[notify-on-notification] FCM auth failed");
       await complete("failed", 0, tokens.length, 0, routeFor(notification), "fcm auth failed");
-      return new Response(JSON.stringify({ error: "fcm auth failed" }), { status: 500 });
+      return new Response(
+        JSON.stringify({ error: "fcm auth failed", category: "FCM_OAUTH_FAILED" }),
+        { status: 502, headers: { "Content-Type": "application/json" } }
+      );
     }
 
     const route = routeFor(notification);
@@ -592,12 +614,42 @@ Deno.serve(async (req) => {
     );
 
     console.log(`[notify-on-notification] sent:${sent} failed:${failed} route:${route} actions:${actions ? actions.length : 0}`);
+    /* A dispatch EVERY device rejected is a failed delivery, and answering it
+       with 2xx would let the pg_net queue row hide the failure behind a
+       green status. 502 names the upstream (FCM) as the rejecter; the dispatch
+       row and the per-device targets already carry the detail. Zero tokens is
+       NOT a rejection — that path returned earlier with `skipped`. */
+    const allRejected = tokens.length > 0 && sent === 0;
     return new Response(
-      JSON.stringify({ sent, failed, pruned, route }),
-      { status: 200 }
+      JSON.stringify(allRejected
+        ? { sent, failed, pruned, route, category: "FCM_DELIVERY_REJECTED" }
+        : { sent, failed, pruned, route }),
+      { status: allRejected ? 502 : 200, headers: { "Content-Type": "application/json" } }
     );
   } catch (err) {
     console.error("[notify-on-notification] error:", err);
-    return new Response(JSON.stringify({ error: String(err) }), { status: 500 });
+    /* Name the failing subsystem in the response, never a credential. Config
+       labels (FCM_CONFIG_*) and the database's own wording are safe to
+       return; anything unexpected is flattened to "internal error" here while
+       the full error stays in the function log above. */
+    const message = err instanceof Error ? err.message : String(err);
+    let category = "UNEXPECTED";
+    let status = 500;
+    if (message.startsWith("FCM_CONFIG_")) {
+      category = message.split(":")[0] ?? "FCM_CONFIG";
+    } else if (message === "FCM authorization failed") {
+      category = "FCM_OAUTH_FAILED";
+      status = 502;
+    } else if (typeof err === "object" && err !== null && ("code" in err || "details" in err || "hint" in err)) {
+      category = "SUPABASE_QUERY_FAILED";
+    }
+    const error =
+      category === "UNEXPECTED" ? "internal error"
+      : category === "SUPABASE_QUERY_FAILED" ? message.slice(0, 180)
+      : message;
+    return new Response(
+      JSON.stringify({ error, category }),
+      { status, headers: { "Content-Type": "application/json" } }
+    );
   }
 });
