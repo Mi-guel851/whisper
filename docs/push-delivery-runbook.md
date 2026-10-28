@@ -71,6 +71,22 @@ ADMIN_EMAILS=<comma separated admin emails>
 
 Verify: `supabase secrets list`.
 
+**If a sender answers 500 with category `FCM_CONFIG_MALFORMED_JSON`:** the
+stored secret is not JSON — classically a multi-line `.env` truncated to its
+first line by the line-based `secrets set`, leaving the value `{` (the V8
+message for that is `Expected property name or '}' in JSON at position 1`).
+Collapse the Admin-SDK file to one line and re-set just that secret:
+
+```powershell
+powershell -NoProfile -Command "'FCM_SERVICE_ACCOUNT_JSON=' + (Get-Content .\firebase-adminsdk-xxxx.json -Raw | ConvertFrom-Json | ConvertTo-Json -Compress -Depth 10) | Set-Content -NoNewline .\fcm-only.env"
+supabase secrets set --env-file .\fcm-only.env
+```
+
+Secrets apply to the next invocation; no redeploy is needed. Category
+`FCM_CONFIG_INCOMPLETE` means the stored file is google-services.json (the
+Android client config) instead of the Admin-SDK key; `FCM_OAUTH_FAILED` (502)
+means the key was revoked or belongs to another Firebase project.
+
 ## 3. The two delivery settings — Vault secrets (one-time, manual)
 
 `post_to_edge_function` builds its URL and auth header from
