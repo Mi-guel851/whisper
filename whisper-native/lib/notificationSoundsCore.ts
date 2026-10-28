@@ -11,8 +11,15 @@
  * sound is fixed once it is created. Changing it later does nothing for an
  * existing channel. So instead of changing a channel, Whisper creates one
  * channel per (category, sound) pair and the server routes each push to the
- * channel for the sound its device chose. The original `*_chime_v1` channels are
- * left exactly as they were, so nothing already delivered is disturbed.
+ * channel for the sound its device chose.
+ *
+ * GENERATION v3 (2026-10-28): the original `*_chime_v1` and per-sound `*_v2`
+ * channels are retired. Channels created while the APK could not resolve the
+ * sound resource got the SYSTEM sound baked in, and a channel's sound can
+ * never be changed — not even by delete + same-id recreate, which Android
+ * answers by restoring the deleted channel's settings. Fresh ids are the only
+ * migration; lib/push.ts creates the v3 set, deletes the retired ids, and the
+ * server (supabase/functions/_shared/pushPayload.ts) targets v3 in lockstep.
  *
  * WHAT THIS CAN AND CANNOT DO
  *
@@ -99,14 +106,14 @@ export function isCustomSoundKey(value: unknown): value is "custom" {
   return value === "custom";
 }
 
-/** The v2 channel id for a category and a BUILT-IN sound. Must equal `soundChannelFor` on the server. */
+/** The v3 channel id for a category and a BUILT-IN sound. Must equal `soundChannelFor` on the server. */
 export function channelIdFor(category: SoundCategory, sound: NotificationSoundKey): string {
   const entry = SOUND_CATEGORIES.find((c) => c.key === category);
   if (!entry) throw new Error(`unknown notification category: ${category}`);
   if (isCustomSoundKey(sound)) {
     throw new Error(`the custom sound has no single channel - it is versioned per device (customChannelIdFor)`);
   }
-  return `${entry.stem}_${sound}_v2`;
+  return `${entry.stem}_${sound}_v3`;
 }
 
 /**

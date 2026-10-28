@@ -306,15 +306,24 @@ test("notify-on-notification: per-type channels, prefs, collapse, TTL", () => {
   assert.match(t, /androidPushData\(\{[\s\S]*?\n\s*route,/, "the route is handed to the shared builder");
   const channels = read("supabase/functions/_shared/pushPayload.ts");
   for (const ch of [
-    'whisper: "whispers_chime_v1"',
-    'message: "messages_chime_v1"',
-    'friend_request: "friend_requests_chime_v1"',
-    'feed: "feed_chime_v1"',
-    'coins: "coins_chime_v1"',
-    'call: "calls_chime_v1"',
+    'whisper: "whispers_chime_v3"',
+    'message: "messages_chime_v3"',
+    'friend_request: "friend_requests_chime_v3"',
+    'feed: "feed_chime_v3"',
+    'coins: "coins_chime_v3"',
+    'call: "calls_chime_v3"',
   ]) {
     assert.ok(channels.includes(ch), `channel ${ch}`);
   }
+  /* The Next.js send-push route kept its own map of BARE ids ("messages",
+     "whispers"…) — ids that match nothing the Expo renderer creates, so a
+     data-only push naming one rings the system default channel. Every
+     sender must name the same generation from the same source: the shared
+     CHANNELS import replaces the private map. */
+  const sendPush = read("app/api/send-push/route.ts");
+  assert.match(sendPush, /import \{ CHANNELS, parseSoundPrefs, soundChannelFor, soundForRoute \}/);
+  assert.doesNotMatch(sendPush, /FCM_CHANNELS/, "no sender keeps a private channel map");
+  assert.match(sendPush, /\?\? CHANNELS\[notificationType\] \?\? "general_chime_v3"/);
   assert.match(t, /raw === "coin_transfer"\) return "coins"/, "transfer rows route to the coins channel");
   assert.match(t, /profile\?\.push_notifications === false/, "global pref is re-checked at send time (rows exist regardless)");
   /* The Capacitor-era retraction dance (`payload.action === "cancel"`, a

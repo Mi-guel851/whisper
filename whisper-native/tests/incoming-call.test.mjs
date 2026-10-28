@@ -94,8 +94,8 @@ test("the ringing check is strict: invitations only, never cancels or missed cal
   assert.match(CORE, /if \(type !== RINGING_CALL_ROUTE\) return false;/);
   /* The server's three call-path shapes, as they exist today. */
   const payload = read("../../supabase/functions/_shared/pushPayload.ts");
-  assert.match(payload, /call: "calls_chime_v1"/, "missed calls keep the ordinary calls channel");
-  assert.match(payload, /missed_call: "calls_chime_v1"/);
+  assert.match(payload, /call: "calls_chime_v3"/, "missed calls keep the ordinary calls channel");
+  assert.match(payload, /missed_call: "calls_chime_v3"/);
   const edge = read("../../supabase/functions/notify-on-notification/index.ts");
   assert.match(edge, /route: "call_cancel"/, "a cancellation is its own type, so it never rings");
 });

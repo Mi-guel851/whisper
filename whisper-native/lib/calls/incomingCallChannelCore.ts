@@ -16,7 +16,7 @@
  * calls — an ordinary notification sound. An incoming call is not an ordinary
  * notification: it must ring with the phone's own default ringtone, at
  * ringtone volume, obeying silent mode and Do Not Disturb. If a ringing call
- * shared the `calls_*_v2` channel, choosing "Snap" for calls would silently
+ * shared the `calls_*_v3` sound channel, choosing "Snap" for calls would silently
  * replace the ringtone — which is exactly what must never happen.
  *
  * So ringing calls get `whisper_incoming_calls_v1`, whose sound is the SYSTEM

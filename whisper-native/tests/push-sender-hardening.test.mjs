@@ -271,7 +271,7 @@ const readMigration = read("../../supabase/migrations/202610140003_message_read_
 const lockdown = read("../../supabase/migrations/202610140004_notification_write_lockdown.sql");
 
 test("a missed call is a call: its own channel, its own buttons, its own route", () => {
-  assert.match(pushPayload, /missed_call: "calls_chime_v1"/);
+  assert.match(pushPayload, /missed_call: "calls_chime_v3"/);
   assert.match(pushPayload, /if \(route === "missed_call"\) return MISSED_CALL_CATEGORY_ID;/);
   assert.match(pushPayload, /export const MISSED_CALL_CATEGORY_ID = "whisper-missed-call";/);
   // The route comes from the row's metadata, and the trigger writes that value.

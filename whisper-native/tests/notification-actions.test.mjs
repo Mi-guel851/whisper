@@ -211,7 +211,9 @@ test("control packets dismiss a row instead of presenting one", () => {
   );
 
   const edge = read("../../supabase/functions/notify-on-notification/index.ts");
-  assert.match(edge, /payload\?\.action === "cancel"/);
+  /* The cancel verb is read off the safely-parsed body (REQUEST_JSON_INVALID
+     hardening): the raw payload is unknown until JSON.parse succeeds. */
+  assert.match(edge, /body\.action === "cancel"/);
   assert.match(edge, /client_kind\", \"expo\"/);
   assert.match(edge, /route: "call_cancel"/);
 

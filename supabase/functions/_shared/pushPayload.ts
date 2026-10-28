@@ -76,12 +76,12 @@ export function anonymousName(_userId: string): string {
 
 /** One channel per route, created by both Android apps at startup. */
 export const CHANNELS: Record<string, string> = {
-  whisper: "whispers_chime_v1",
-  message: "messages_chime_v1",
-  friend_request: "friend_requests_chime_v1",
-  feed: "feed_chime_v1",
-  coins: "coins_chime_v1",
-  call: "calls_chime_v1",
+  whisper: "whispers_chime_v3",
+  message: "messages_chime_v3",
+  friend_request: "friend_requests_chime_v3",
+  feed: "feed_chime_v3",
+  coins: "coins_chime_v3",
+  call: "calls_chime_v3",
   /**
    * A missed call is a call, not a chat message: it belongs on the calls
    * channel (MAX importance, the ring tone the user chose for calls) and not
@@ -90,7 +90,7 @@ export const CHANNELS: Record<string, string> = {
    * `metadata.type` says `missed_call`; that is what routes it (see
    * `notify_missed_call` in 202610140001).
    */
-  missed_call: "calls_chime_v1",
+  missed_call: "calls_chime_v3",
 };
 
 /**
@@ -98,10 +98,17 @@ export const CHANNELS: Record<string, string> = {
  * 202610180004). Keep these lists in step with `lib/notificationSoundsCore.ts`
  * in the native app and with the RPC allow-list.
  *
- * A device with no stored choice keeps its legacy `*_chime_v1` channel, so the
- * default path is unchanged. A device with a choice gets the `*_<sound>_v2`
+ * A device with no stored choice keeps its legacy `*_chime_v3` channel, so the
+ * default path is unchanged. A device with a choice gets the `*_<sound>_v3`
  * channel for that category. The app creates every combination at startup, so
  * the named channel exists before the push arrives.
+ *
+ * GENERATION v3 (2026-10-28): v1/v2 ids are retired everywhere, in lockstep
+ * with whisper-native/lib/push.ts and lib/notificationSoundsCore.ts. Channels
+ * created while the APK could not resolve the sound resource got the SYSTEM
+ * sound baked in, and Android never lets a channel change its sound — not
+ * even via delete + same-id recreate, which restores the deleted settings.
+ * Fresh ids are the only migration that reaches already-poisoned devices.
  *
  * "custom" is the 20-coin imported sound (202610180004): the app keeps the
  * imported file in its private storage and creates `<stem>_custom_v<N>`
@@ -195,7 +202,7 @@ export function soundChannelFor(
     if (!Number.isInteger(version) || version < 1) return null;
     return `${stem}_custom_v${Math.min(version, 999)}`;
   }
-  return `${stem}_${sound}_v2`;
+  return `${stem}_${sound}_v3`;
 }
 
 /** Must equal `MESSAGE_CATEGORY_ID` / `CALL_CATEGORY_ID` in `lib/push.ts`. */
@@ -324,7 +331,7 @@ export function androidPushData({
     /* The ONE place a push's channel is decided. `sound` is the device's
        choice KEY (never a channel id — a channel id is not a sound key, and
        feeding one back in here silently falls to the default channel). */
-    channelId: soundChannelFor(route, sound, customSoundVersion) ?? CHANNELS[route] ?? "general_chime_v1",
+    channelId: soundChannelFor(route, sound, customSoundVersion) ?? CHANNELS[route] ?? "general_chime_v3",
     vibrate: "true",
     ...(category ? { categoryId: category, categoryIdentifier: category } : {}),
     ...(image ? { image, senderAvatar: image } : {}),

@@ -157,7 +157,7 @@ test("voice only at the entry point: one call button, no camera at call start", 
 test("androidPushData resolves the channel from the sound KEY plus the device version", async () => {
   const { androidPushData } = await import("../supabase/functions/_shared/pushPayload.ts");
   /* Built-in: the key alone picks the v2 channel. */
-  assert.equal(androidPushData({ route: "message", title: "t", body: "b", sound: "ring_burst" }).channelId, "messages_ring_burst_v2");
+  assert.equal(androidPushData({ route: "message", title: "t", body: "b", sound: "ring_burst" }).channelId, "messages_ring_burst_v3");
   /* Custom WITH a version: the versioned channel. */
   assert.equal(
     androidPushData({ route: "message", title: "t", body: "b", sound: "custom", customSoundVersion: 3 }).channelId,
@@ -165,15 +165,15 @@ test("androidPushData resolves the channel from the sound KEY plus the device ve
   );
   /* Custom WITHOUT a version (no imported file on that device): the default
      channel, never a guessed custom channel. */
-  assert.equal(androidPushData({ route: "message", title: "t", body: "b", sound: "custom" }).channelId, "messages_chime_v1");
+  assert.equal(androidPushData({ route: "message", title: "t", body: "b", sound: "custom" }).channelId, "messages_chime_v3");
   /* THE REGRESSION THIS GUARD EXISTS FOR: a channel id fed back in as a
      sound key is NOT a sound key. It must fall to the default channel rather
      than silently win — which is exactly what a call site that resolves the
      channel itself and passes it as `sound` would have produced for every
      built-in choice. */
   assert.equal(
-    androidPushData({ route: "message", title: "t", body: "b", sound: "messages_ring_burst_v2" }).channelId,
-    "messages_chime_v1"
+    androidPushData({ route: "message", title: "t", body: "b", sound: "messages_ring_burst_v3" }).channelId,
+    "messages_chime_v3"
   );
 });
 
