@@ -74,10 +74,15 @@ Verify: `supabase secrets list`.
 ## 3. The two delivery settings — Vault secrets (one-time, manual)
 
 `post_to_edge_function` builds its URL and auth header from
-`public.delivery_setting(...)` (202610270004): Vault secret first, GUC
-fallback. With both missing it raises the warning
-`push skipped: create the vault secrets edge_base_url and service_role_key (see docs/push-delivery-runbook.md)`
-and enqueues NOTHING.
+`public.delivery_setting(...)` (202610270004, preference order added by
+202610280002): canonical Vault secret `push_<key>` first, legacy `<key>`
+second, `app.settings.*` GUC last. With all missing it raises the warning
+`push skipped: create the vault secrets push_edge_base_url and push_service_role_key (see docs/push-delivery-runbook.md)`
+and enqueues NOTHING. With a stored value that is not a dialable URL it
+raises
+`push skipped: edge_base_url holds an unusable value: [<the exact stored string>]`
+— the shape guard quotes the poison instead of queueing a request whose DNS
+failure reads like a platform outage.
 
 **Do NOT use `ALTER DATABASE ... SET app.settings.*` on hosted Supabase.**
 The `postgres` role there is not a superuser and setting a custom parameter
@@ -85,14 +90,19 @@ at database level requires one, so it fails with
 `42501: permission denied to set parameter "app.settings.edge_base_url"` —
 the original GUC-only instruction was never executable on hosted projects
 and made the enqueue a silent no-op. Vault is what the `postgres` role CAN
-write, and it keeps the bearer key encrypted at rest. Run once in the SQL
-editor:
+write, and it keeps the bearer key encrypted at rest.
+
+**Use the canonical `push_*` names.** A legacy row can become unreplaceable
+in practice (create → 23505 duplicate, table update → 42501, update_secret →
+needs an id nobody captured); the canonical names are new by definition, so
+creating them always works and always wins the preference order. Run once in
+the SQL editor:
 
 ```sql
 select vault.create_secret('https://<PROJECT_REF>.supabase.co/functions/v1',
-                           'edge_base_url', 'push delivery: edge function base url');
+                           'push_edge_base_url', 'push delivery: edge function base url');
 select vault.create_secret('<service_role key from Settings → API>',
-                           'service_role_key', 'push delivery: bearer key');
+                           'push_service_role_key', 'push delivery: bearer key');
 ```
 
 Verify (the reader is security definer, callable as postgres):
@@ -101,6 +111,24 @@ Verify (the reader is security definer, callable as postgres):
 select public.delivery_setting('edge_base_url') as base_url,
        (public.delivery_setting('service_role_key') is not null) as key_set;
 select id, name, description from vault.secrets;   -- names, never values, in logs
+```
+
+**Replacing a legacy-named secret that already exists:** names are unique
+(`secrets_name_idx`), so a second `create_secret` with the same name dies
+with `23505 duplicate key`, and writing the table directly
+(`update/delete vault.secrets …`) dies with `42501 permission denied for
+table secrets`. Both are expected on hosted — the sanctioned write path is
+the Vault functions (or, for the push settings, simply create the canonical
+`push_*` name and let the preference order win):
+
+```sql
+select id, name from vault.secrets where name in ('edge_base_url', 'service_role_key');
+select vault.update_secret(secret_id := '<id from the line above>',
+                           new_secret := 'https://<PROJECT_REF>.supabase.co/functions/v1');
+-- or delete-then-create:
+select vault.delete_secret('<id>');
+select vault.create_secret('https://<PROJECT_REF>.supabase.co/functions/v1',
+                           'edge_base_url', 'push delivery: edge function base url');
 ```
 
 Self-hosted / local stacks where `postgres` IS superuser may still use the

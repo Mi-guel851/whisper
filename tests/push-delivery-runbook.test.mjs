@@ -38,6 +38,10 @@ test("every edge function in the repo appears in the push runbook", () => {
 test("the runbook carries every mandatory out-of-repo link", () => {
   for (const needle of [
     "vault.create_secret",
+    "vault.update_secret",
+    "vault.delete_secret",
+    "push_edge_base_url",
+    "push_service_role_key",
     "public.delivery_setting",
     "app.settings.edge_base_url",
     "app.settings.service_role_key",
@@ -75,9 +79,27 @@ test("the enqueueing triggers exist in the schema and are named in the runbook",
     new URL("../supabase/migrations/202610270004_push_settings_via_vault.sql", import.meta.url),
     "utf8",
   );
-  const liveWarning = "push skipped: create the vault secrets edge_base_url and service_role_key";
-  assert.ok(vaultPath.includes(liveWarning), "202610270004 must carry the live skip warning");
+  const liveWarning = "push skipped: create the vault secrets push_edge_base_url and push_service_role_key";
+  assert.ok(vaultPath.includes("push skipped: create the vault secrets edge_base_url and service_role_key"),
+    "202610270004 keeps its original wording as history");
+  const canonical = readFileSync(
+    new URL("../supabase/migrations/202610280002_push_settings_canonical_names.sql", import.meta.url),
+    "utf8",
+  );
+  assert.ok(canonical.includes(liveWarning), "202610280002 must carry the live skip warning");
   assert.ok(runbook.includes(liveWarning), "runbook must quote the live skip warning");
+  /* The poisoned-row bypass and the shape guard: canonical names win the
+     preference order, and an undialable URL quotes itself instead of
+     queueing a request that reads like a DNS outage. */
+  for (const needle of [
+    "d.name in ('push_' || setting_key, setting_key)",
+    "order by (d.name = 'push_' || setting_key) desc",
+    "^https://[a-z0-9-]+\\.supabase\\.co/functions/v1/[a-z-]+$",
+    "push skipped: edge_base_url holds an unusable value: [%]",
+  ]) {
+    assert.ok(canonical.includes(needle), `202610280002 missing ${needle}`);
+  }
+  assert.ok(runbook.includes("push skipped: edge_base_url holds an unusable value"));
   /* The reader chain: settings -> vault first, GUC fallback, and both enqueue
      inputs flow through it. */
   for (const needle of [
