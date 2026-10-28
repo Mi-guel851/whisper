@@ -26,16 +26,18 @@ because `post_to_edge_function` swallows failures into warnings on purpose
 |---|---|---|
 | `notify-on-notification` | DB trigger `deliver_notification_push_trigger` on `notifications` INSERT (pg_net) | EVERY push: whispers, chats, friend requests — anything that writes a notifications row |
 | `notify-new-feed-post` | DB trigger `deliver_feed_post_push_trigger` on `public_feed_posts` INSERT | new public-feed-post pushes (single call, fans out internally) |
-| `notify-new-whisper` | Supabase dashboard **webhook** (`supabase_functions.http_request`) on `messages` INSERT | the legacy whisper path, deliberately kept (202608190003 §5) |
+| `notify-new-whisper` | RETIRED no-op stub (202609100003) — no caller; whispers flow through `notify-on-notification` | keep deployed as a tombstone so any stray dial gets a harmless 200 |
 | `admin-reset-password` | web admin `supabase.functions.invoke` (lib/admin/resetPassword.ts) | admin password resets |
 
 Deploy (from the repo root, where `supabase/` lives):
 
 ```bash
-supabase functions deploy notify-on-notification --no-verify
-supabase functions deploy notify-new-feed-post --no-verify
-supabase functions deploy notify-new-whisper --no-verify
-supabase functions deploy admin-reset-password --no-verify
+# notify-new-whisper is a retired no-op tombstone: deploy it so any stray
+# dial answers a harmless 200 instead of a 404.
+supabase functions deploy notify-on-notification --no-verify-jwt
+supabase functions deploy notify-new-feed-post --no-verify-jwt
+supabase functions deploy notify-new-whisper --no-verify-jwt
+supabase functions deploy admin-reset-password --no-verify-jwt
 ```
 
 No current callers (deploying is harmless, skipping is fine):
@@ -113,18 +115,36 @@ alter database postgres
 
 `alter database` applies to NEW connections; live within seconds.
 
-## 4. The whisper dashboard webhook
+## 4. The whisper dashboard webhook must NOT exist
 
-`notify-new-whisper` is reached through a Dashboard Webhook, not a repo
-trigger. Verify it exists:
+`notify-new-whisper` was retired to a no-op stub in 202609100003: whispers
+are delivered by `deliver_notification_push` → `notify-on-notification`
+(202609100007, reworked 202610180003). A leftover dashboard webhook on
+`messages` therefore adds nothing to delivery — but its hand-typed URL can
+rot, and on 2026-10-27 a rotting one filled `net._http_response` with
+"Couldn't resolve host name" rows at whisper time, masking the health of the
+real path. The dashboard page that owns webhooks has also moved/hidden
+across dashboard versions, so an operator cannot reliably inspect it.
+
+202610280001 drops every `supabase_functions.http_request` trigger on
+`public.messages` by catalog scan. Verify none remain (expect 0 rows):
 
 ```sql
-select id, name, table_name from supabase_functions.hooks;
+select count(*) as legacy_webhook_triggers
+  from pg_trigger tg
+  join pg_proc      p on p.oid = tg.tgfoid
+  join pg_namespace n on n.oid = p.pronamespace
+ where not tg.tgisinternal
+   and tg.tgrelid = 'public.messages'::regclass
+   and n.nspname = 'supabase_functions'
+   and p.proname = 'http_request';
+
+select id, name, table_name from supabase_functions.hooks
+ where table_name = 'messages';   -- expect 0 rows here too
 ```
 
-Expect a row on `messages` INSERT pointing at `notify-new-whisper`. If the
-project was ever recreated, re-add it: Database → Webhooks → table
-`messages`, event INSERT, function `notify-new-whisper`.
+If you ever find one again in any dashboard version: delete it. Do not
+recreate it — the repo triggers own whisper delivery now.
 
 ## 5. Devices must have tokens registered
 

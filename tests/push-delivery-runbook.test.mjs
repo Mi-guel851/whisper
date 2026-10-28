@@ -92,6 +92,28 @@ test("the enqueueing triggers exist in the schema and are named in the runbook",
   }
 });
 
+test("the legacy whisper webhook is dropped by migration and forbidden in the runbook", () => {
+  /* notify-new-whisper has been a no-op tombstone since 202609100003, yet a
+     hand-typed dashboard webhook kept dialing a rotted URL and filling
+     net._http_response with DNS failures at whisper time. The webhook page
+     itself has moved/hidden across dashboard versions, so the drop happens
+     by catalog scan in a migration and the runbook forbids recreating it. */
+  const drop = readFileSync(
+    new URL("../supabase/migrations/202610280001_drop_legacy_whisper_webhook_triggers.sql", import.meta.url),
+    "utf8",
+  );
+  for (const needle of [
+    "tgrelid = 'public.messages'::regclass",
+    "p.proname = 'http_request'",
+    "drop trigger %I on public.messages",
+  ]) {
+    assert.ok(drop.includes(needle), `202610280001 missing ${needle}`);
+  }
+  assert.match(runbook, /## 4\. The whisper dashboard webhook must NOT exist/);
+  assert.ok(runbook.includes("202610280001"));
+  assert.match(runbook, /notify-new-whisper` was retired to a no-op stub/);
+});
+
 test("superseded functions stay labelled as such", () => {
   /* whispers-ai is served by the Next route /api/whispers-ai; deploying the
      edge twin would fork the feature across two runtimes. */
