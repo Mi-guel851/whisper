@@ -12,7 +12,7 @@ import { readFile } from "node:fs/promises";
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
 
-const [prompt, chip, hero, link, details, rail, people, home, profile, webSheet] = await Promise.all([
+const [prompt, chip, hero, link, details, rail, people, home, cell, profile, webSheet] = await Promise.all([
   read("whisper-native/components/SignInPrompt.tsx"),
   read("whisper-native/components/home/StreakChip.tsx"),
   read("whisper-native/components/home/AnonymousLinkHero.tsx"),
@@ -21,6 +21,10 @@ const [prompt, chip, hero, link, details, rail, people, home, profile, webSheet]
   read("whisper-native/components/home/AppHomeRail.tsx"),
   read("whisper-native/components/home/HomePeopleRail.tsx"),
   read("whisper-native/app/(tabs)/feed.tsx"),
+  /* The home card's gated actions (like/repost/photo/vote) live in the
+     memoized cell's stable-handler hook since the 2026-10-28 performance
+     pass — the copy moved with the wiring, and so did the pin. */
+  read("whisper-native/components/home/HomePostCell.tsx"),
   read("whisper-native/screens/profile/ProfileScreen.tsx"),
   read("components/profile/ProfileOptionsSheet.tsx"),
 ]);
@@ -86,10 +90,10 @@ for (const [name, source, detail] of [
   ["Copy", hero, "To copy your whisper link"],
   ["QR code", hero, "To show your QR code"],
   ["Compose a whisper", link, "To share a thought"],
-  ["Like a preview whisper", home, "To like this whisper"],
-  ["Repost a preview whisper", home, "To repost this whisper"],
-  ["Open a photo whisper", home, "To open this photo whisper"],
-  ["Vote in a poll", home, "To vote in this poll"],
+  ["Like a preview whisper", cell, "To like this whisper"],
+  ["Repost a preview whisper", cell, "To repost this whisper"],
+  ["Open a photo whisper", cell, "To open this photo whisper"],
+  ["Vote in a poll", cell, "To vote in this poll"],
   ["Activity & recent whispers", details, "To see your recent whispers"],
   ["the daily prompt share", details, "To share a prompt"],
   ["Explore Premium", rail, "To see Whisper Premium"],

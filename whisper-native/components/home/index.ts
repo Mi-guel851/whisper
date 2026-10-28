@@ -11,3 +11,4 @@ export { StreakChip } from "./StreakChip";
 export { AppHomePostCard } from "./AppHomePostCard";
 export { AppHomeDetails } from "./AppHomeDetails";
 export { AppHomePremium } from "./AppHomeRail";
+export { HomePostCell, postKeyId, useHomePostCellActions } from "./HomePostCell";
