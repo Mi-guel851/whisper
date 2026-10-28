@@ -14,7 +14,8 @@ import { FeedDrawerButton } from "@/components/feed/FeedDrawerButton";
 import { HIGHLIGHT_MS } from "@/components/feed/PostHighlight";
 import { AppHomeDetails } from "@/components/home/AppHomeDetails";
 import { AppHomePremium } from "@/components/home/AppHomeRail";
-import { AnonymousLinkHero, AppHomePostCard, HomePeopleRail, HomeStatsRow, ProfileNudgeCard } from "@/components/home";
+import { AnonymousLinkHero, HomePeopleRail, HomeStatsRow, ProfileNudgeCard } from "@/components/home";
+import { HomePostCell, postKeyId, useHomePostCellActions } from "@/components/home/HomePostCell";
 import { GhostMark } from "@/components/Logo";
 import { NetworkChip } from "@/components/NetworkChip";
 import { Screen } from "@/components/Screen";
@@ -185,6 +186,15 @@ export default function Home() {
   const openPost = useCallback((post: FeedPost) => {
     router.push({ pathname: ROUTES.POST_DETAIL, params: { postId: post.id } });
   }, []);
+
+  /* STABLE, ITEM-BOUND HANDLERS FOR THE MEMOIZED CELL. The engagement hook's
+     functions change identity on every count change anywhere in the feed
+     (`toggleLike` closes over `likeCounts`), and `gate` changes on sign-in
+     flips — feeding either straight into a cell prop would defeat the memo
+     for every mounted card. The hook keeps them in a ref and hands back
+     callbacks that never change identity; the gate copy lives with them.
+     See components/home/HomePostCell.tsx. */
+  const cellActions = useHomePostCellActions({ gate, openPost, engagement });
 
   const focusPost = useCallback((post: FeedPost) => {
     if (post.parent_post_id) {
@@ -420,6 +430,42 @@ export default function Home() {
     </View>
   );
 
+  /* One card, memoized: renderItem is a useCallback so its identity is stable
+     across the screen's unrelated re-renders, and the cell's comparator
+     (`areHomePostCellPropsEqual`) decides per post whether the card repaints.
+     The engagement values are read fresh here — the memo, not this function,
+     is what stops an unrelated like from redrawing every mounted card. */
+  const renderPost = useCallback(
+    ({ item }: { item: FeedPost }) => (
+      <View style={[styles.body, styles.previewPost]}>
+        <HomePostCell
+          post={item}
+          liked={engagement.liked[item.id] ?? Boolean(item.viewer_liked)}
+          likeCount={engagement.likeCounts[item.id] ?? item.like_count ?? 0}
+          replyCount={engagement.replyCounts[item.id] ?? item.reply_count ?? 0}
+          reposted={engagement.reposted[item.id] ?? false}
+          repostCount={engagement.repostCounts[item.id] ?? 0}
+          highlight={highlight === item.id}
+          myId={userId}
+          imageState={
+            engagement.imageStates[item.id] ??
+            (item.viewer_image_viewed ? "spent" : "locked")
+          }
+          openImageUri={engagement.imageUris[item.id] ?? null}
+          pollCounts={engagement.pollCounts[item.id] ?? item.poll_counts ?? undefined}
+          pollChoice={engagement.pollChoices[item.id] ?? item.viewer_vote ?? null}
+          pollPending={Boolean(engagement.pollPending[item.id])}
+          onToggleLike={cellActions.onToggleLike}
+          onToggleRepost={cellActions.onToggleRepost}
+          onOpen={cellActions.onOpen}
+          onOpenPhoto={cellActions.onOpenPhoto}
+          onVote={cellActions.onVote}
+        />
+      </View>
+    ),
+    [styles, engagement, highlight, userId, cellActions]
+  );
+
   return (
     <Screen padded={false} edges={["left", "right"]}>
       {chrome}
@@ -429,7 +475,7 @@ export default function Home() {
         ref={listRef}
         data={previewPosts}
         getItemType={(item) => (item.has_image ? "media" : "text")}
-        keyExtractor={(item) => item.id}
+        keyExtractor={postKeyId}
         ListHeaderComponent={homeSections}
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
@@ -438,41 +484,7 @@ export default function Home() {
         refreshControl={
           <RefreshControl refreshing={preview.refreshing} tintColor={COLORS.purple} onRefresh={() => void refreshPreview()} />
         }
-        renderItem={({ item }) => (
-          <View style={[styles.body, styles.previewPost]}>
-            <AppHomePostCard
-              post={item}
-              liked={engagement.liked[item.id] ?? Boolean(item.viewer_liked)}
-              likeCount={engagement.likeCounts[item.id] ?? item.like_count ?? 0}
-              replyCount={engagement.replyCounts[item.id] ?? item.reply_count ?? 0}
-              reposted={engagement.reposted[item.id] ?? false}
-              repostCount={engagement.repostCounts[item.id] ?? 0}
-              highlight={highlight === item.id}
-              onToggleLike={() =>
-                gate("To like this whisper", () => void engagement.toggleLike(item))
-              }
-              onToggleRepost={() =>
-                gate("To repost this whisper", () => void engagement.toggleRepost(item))
-              }
-              onOpen={() => openPost(item)}
-              myId={userId}
-              imageState={
-                engagement.imageStates[item.id] ??
-                (item.viewer_image_viewed ? "spent" : "locked")
-              }
-              openImageUri={engagement.imageUris[item.id] ?? null}
-              onOpenPhoto={() =>
-                gate("To open this photo whisper", () => void engagement.openPhoto(item))
-              }
-              pollCounts={engagement.pollCounts[item.id] ?? item.poll_counts ?? undefined}
-              pollChoice={engagement.pollChoices[item.id] ?? item.viewer_vote ?? null}
-              pollPending={Boolean(engagement.pollPending[item.id])}
-              onVote={(index: number) =>
-                gate("To vote in this poll", () => void engagement.vote(item, index))
-              }
-            />
-          </View>
-        )}
+        renderItem={renderPost}
         ListFooterComponent={footer}
         ListEmptyComponent={
           preview.loading ? (

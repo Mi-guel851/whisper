@@ -63,6 +63,11 @@ export function FeedAvatar({
           source={{ uri: generatedAvatarUrl(userId ?? "anonymous") }}
           style={{ width: face, height: face, borderRadius: face / 2 }}
           contentFit="cover"
+          /* Same idiom as components/Avatar.tsx. No cachePolicy here on
+             purpose: expo-image's default IS memory-disk, and the one place
+             that deviates (the view-once photo viewer, memory-only) does so
+             for privacy — protected photos never touch the disk cache. */
+          transition={180}
           accessible={false}
         />
       </View>

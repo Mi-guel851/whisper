@@ -73,8 +73,11 @@ test("home uses one scroll owner with a fixed header and the redesigned section 
   assert.ok(home.indexOf("<HomeStatsRow") > home.indexOf("Fresh thoughts from real people"), "the ticker sits after the feed preview");
   assert.ok(home.indexOf("<HomeStatsRow") < home.indexOf("<AppHomeDetails"), "and above the disclosures");
   /* The cards are the list items: rendered between the header sections and
-     the footer, by the one FlashList. */
-  assert.match(home, /renderItem=\{\(\{ item \}\) => \([\s\S]{0,200}?<AppHomePostCard/);
+     the footer, by the one FlashList — through the memoized cell since the
+     2026-10-28 performance pass (renderItem is a useCallback, so unrelated
+     screen state no longer repaints every mounted card). */
+  assert.match(home, /renderItem=\{renderPost\}/);
+  assert.match(home, /const renderPost = useCallback\([\s\S]{0,500}?<HomePostCell/);
   /* The retired /app panel: no coin strip, no LIVE teaser, no Explore cards. */
   assert.doesNotMatch(home, /AppHomeCoins|AppHomeLiveCard|AppHomeExplore/);
 });
@@ -148,8 +151,15 @@ test("every section keeps the redesign's own words", () => {
      notes kept as the fallback. */
   assert.match(post, /<Poll\b/);
   assert.match(post, /<PhotoWhisper/);
-  assert.match(home, /engagement\.vote\(/);
-  assert.match(home, /engagement\.openPhoto\(/);
+  /* The live-media wiring (vote, open photo) reaches the engagement hook
+     through the memoized cell's stable-handler hook since the 2026-10-28
+     performance pass: home hands the cell `cellActions`, and the hook is what
+     calls `engagement.vote` / `engagement.openPhoto`. */
+  assert.match(home, /onVote=\{cellActions\.onVote\}/);
+  assert.match(home, /onOpenPhoto=\{cellActions\.onOpenPhoto\}/);
+  const cellModule = read("../components/home/HomePostCell.tsx");
+  assert.match(cellModule, /engagement\.vote\(post, index\)/);
+  assert.match(cellModule, /engagement\.openPhoto\(post\)/);
   for (const copy of ["Activity & recent whispers", "View details", "Need something to share?", "Daily prompt"]) {
     assert.ok(details.includes(copy), `the disclosures keep “${copy}”`);
   }
@@ -282,7 +292,9 @@ test("the gated controls ask for an account and the preview posts stay interacti
     assert.match(home, new RegExp(`${callback}=\\{`));
   }
   assert.doesNotMatch(home, /readOnlyActions/);
-  assert.match(home, /<AppHomePostCard/);
+  /* The preview posts render through the memoized cell (which wraps
+     AppHomePostCard) since the 2026-10-28 performance pass. */
+  assert.match(home, /<HomePostCell/);
   /* The feed stays live: one INSERT channel prepends new roots. */
   assert.match(home, /home-feed-live/);
   assert.match(home, /postgres_changes/);

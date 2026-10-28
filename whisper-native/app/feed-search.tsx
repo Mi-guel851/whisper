@@ -7,7 +7,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { useSignInGate } from "@/components/SignInPrompt";
 import { FrostPanel } from "@/components/glass/FrostPanel";
-import { AppHomePostCard } from "@/components/home/AppHomePostCard";
+import { HomePostCell, postKeyId, useHomePostCellActions } from "@/components/home/HomePostCell";
 import { Screen } from "@/components/Screen";
 import { BackButton } from "@/components/ui/BackButton";
 import { Shimmer } from "@/components/ui/Shimmer";
@@ -313,6 +313,27 @@ export default function FeedSearchScreen() {
   const openPost = useCallback((post: FeedPost) => {
     router.push({ pathname: ROUTES.POST_DETAIL, params: { postId: post.id } });
   }, []);
+
+  /* Same stable, item-bound handlers as the home feed: the search list's
+     cards are the same memoized cell, and the engagement functions must not
+     leak their changing identities into its props. */
+  const cellActions = useHomePostCellActions({ gate, openPost, engagement });
+
+  const renderResultPost = useCallback(
+    ({ item }: { item: FeedPost }) => (
+      <View style={styles.card}>
+        <HomePostCell
+          post={item}
+          liked={engagement.liked[item.id] ?? Boolean(item.viewer_liked)}
+          likeCount={engagement.likeCounts[item.id] ?? item.like_count ?? 0}
+          replyCount={engagement.replyCounts[item.id] ?? item.reply_count ?? 0}
+          onToggleLike={cellActions.onToggleLike}
+          onOpen={cellActions.onOpen}
+        />
+      </View>
+    ),
+    [styles, engagement, cellActions]
+  );
 
   const runRecent = useCallback((term: string) => {
     setInput(term);
@@ -624,7 +645,7 @@ export default function FeedSearchScreen() {
       ) : (
         <FlatList
           data={results}
-          keyExtractor={(item) => item.id}
+          keyExtractor={postKeyId}
           contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 24 }]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
@@ -634,18 +655,7 @@ export default function FeedSearchScreen() {
           onEndReached={() => {
             if (hasMore && !loadingMore && status === "ready") void load(fetched.current);
           }}
-          renderItem={({ item }) => (
-            <View style={styles.card}>
-              <AppHomePostCard
-                post={item}
-                liked={engagement.liked[item.id] ?? Boolean(item.viewer_liked)}
-                likeCount={engagement.likeCounts[item.id] ?? item.like_count ?? 0}
-                replyCount={engagement.replyCounts[item.id] ?? item.reply_count ?? 0}
-                onToggleLike={() => gate("To like this whisper", () => void engagement.toggleLike(item))}
-                onOpen={() => openPost(item)}
-              />
-            </View>
-          )}
+          renderItem={renderResultPost}
         />
       )) : null}
     </Screen>
