@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
   WELCOME_ART, WELCOME_BUTTON, WELCOME_ORBIT, SPLASH_ART, SPLASH_DASH,
@@ -38,17 +38,26 @@ function imageSize(name) {
   return [bytes.readUInt16LE(26) & 0x3fff, bytes.readUInt16LE(28) & 0x3fff];
 }
 
-test("derived layers use the uploaded JPG dimensions, with unchanged captions", () => {
-  assert.deepEqual(imageSize("boot-art.png"), [SPLASH_ART.width, SPLASH_ART.height]);
-  assert.deepEqual(imageSize("welcome-base.webp"), [WELCOME_ART.width, WELCOME_ART.height]);
-  assert.deepEqual(imageSize("welcome-orbit.webp"), [WELCOME_ORBIT.width, WELCOME_ORBIT.height]);
-  assert.ok(readFileSync(new URL("../img_20260925_232634.jpg", import.meta.url)).length > 200_000);
-  assert.ok(readFileSync(new URL("../img_20260926_003758.jpg", import.meta.url)).length > 1_000_000);
-  // The error-path copies exist but must stay small: together they are allowed
-  // less than a fifth of the originals, because they only ever appear when the
-  // processed layer above them fails to decode.
-  assert.ok(readFileSync(new URL("../assets/boot-fallback.jpg", import.meta.url)).length < 60_000);
-  assert.ok(readFileSync(new URL("../assets/welcome-fallback.jpg", import.meta.url)).length < 200_000);
+test("the launch and welcome rasters are gone: both scenes are drawn, not decoded", () => {
+  /* 2026-10-28: the welcome screen stretched two photographic WebP layers
+     (1576x3264 + 1576x1576, ~28 MB decoded) over the first panel a phone
+     opens; the splash retired its own flat PNG earlier. Both scenes are now
+     vectors, text and downsampled stickers measured out of the comps, so no
+     launch bitmap ships at all — and a 3 GB phone's first paint waits on no
+     decoder. The error-path copies died with the layers they fell back for. */
+  for (const dead of [
+    "boot-art.png", "boot-fallback.jpg",
+    "welcome-base.webp", "welcome-orbit.webp", "welcome-fallback.jpg",
+    "splash.png",
+  ]) {
+    assert.ok(!existsSync(new URL(`../assets/${dead}`, import.meta.url)), `${dead} must not ship`);
+  }
+  /* What still ships is what the OS frame and the drawn scenes share: the
+     padded wordmark, at the one size both agree on. */
+  assert.deepEqual(imageSize("splash-logo.png"), [
+    SPLASH_MARK_FIELD.width,
+    SPLASH_MARK_FIELD.height,
+  ]);
 });
 
 test("both pictures and their live controls fit phones, iPads and tablet split view without cropping", () => {
@@ -168,12 +177,11 @@ test("the dash completes only for a painted screen, and signed-out opens welcome
 });
 
 test("the launch scene is drawn from the comp's own measurements, not from a picture of it", () => {
-  /* THE PICTURE IS NOW A DESIGN REFERENCE, NOT A RUNTIME ASSET.
-     `assets/boot-art.png` still ships in the repository — `scripts/build-launch-
-     assets.py` writes it from the uploaded JPG and the first test in this file
-     checks its dimensions — but nothing may `require()` it: an 878 px wide bitmap
-     on a 1440 px phone is a 1.64x upscale of every letter in it, which is exactly
-     the softness the composition was built to remove. */
+  /* THE PICTURE IS NOW A DESIGN REFERENCE, NOT A RUNTIME ASSET. Nothing may
+     `require()` a launch bitmap: an 878 px wide comp on a 1440 px phone is a
+     1.64x upscale of every letter in it, which is exactly the softness the
+     composition was built to remove — and the welcome screen's two
+     photographic layers decoded ~28 MB on first paint. */
   const boot = readFileSync(new URL("../components/BootSplash.tsx", import.meta.url), "utf8");
   const layout = readFileSync(new URL("../lib/splashLayout.ts", import.meta.url), "utf8");
   /* Prose may talk about the comp — code may not load it, or the softness is
@@ -181,6 +189,21 @@ test("the launch scene is drawn from the comp's own measurements, not from a pic
   assert.doesNotMatch(boot, /require\([^)]*boot-art/, "the full-screen comp must not be loaded at runtime");
   assert.doesNotMatch(boot, /require\([^)]*boot-fallback/, "there is no bitmap left to fall back to");
   assert.match(boot, /require\("\.\.\/assets\/splash-logo\.png"\)/);
+
+  /* The welcome scene: no photographic layer, no decode gate. Its readiness is
+     layout, its orbit still turns once per 64 s, and the Start pill keeps the
+     comp's measured region. */
+  const welcome = readFileSync(new URL("../app/(auth)/onboarding.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(welcome, /require\([^)]*welcome-(base|orbit|fallback)/, "the welcome rasters are retired");
+  assert.doesNotMatch(
+    welcome,
+    /import \{[^}]*\bImage\b[^}]*\} from "react-native"/,
+    "onboarding imports no react-native Image — expo-image downsamples instead"
+  );
+  assert.match(welcome, /import \{ Image \} from "expo-image"/);
+  assert.doesNotMatch(welcome, /onLoad=|setBaseLoaded|setOrbitLoaded/, "no decode gates the handoff");
+  assert.match(welcome, /WELCOME_ORBIT_TURN_MS/);
+  assert.match(welcome, /WELCOME_BUTTON/);
 
   /* The wordmark in the scene and the wordmark in the OS frame are the same
      artwork at the same size — the 475x116 core measured out of the comp is the

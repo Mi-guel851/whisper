@@ -7,7 +7,7 @@
  * nothing verified (see BUILD-ANDROID.md).
  */
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { test } from "node:test";
 
@@ -741,15 +741,13 @@ test("no runtime code requires the source JPGs that the EAS upload excludes", ()
   }
 });
 
-test("the launch art ships small: WebP for the photographic layers, one PNG for the splash", () => {
-  const art = [
-    ["welcome-base.webp", ART_CEILING.welcome],
-    ["welcome-orbit.webp", ART_CEILING.welcome],
-    ["share-card-ghost.webp", ART_CEILING.welcome],
-    ["boot-art.png", ART_CEILING.boot],
-  ];
-  for (const [name, ceiling] of art) {
-    const size = statSync(new URL(`assets/${name}`, root)).size;
-    assert.ok(size < ceiling, `${name} is ${Math.round(size / 1024)} KB — over the ${ceiling / 1024} KB budget`);
+test("the launch art ships drawn: no photographic layer survives in assets", () => {
+  /* The welcome screen's two WebP layers and the splash's flat comp are gone:
+     both scenes are vectors, text and downsampled stickers now. What remains
+     photographic keeps its budget. */
+  for (const dead of ["welcome-base.webp", "welcome-orbit.webp", "boot-art.png", "boot-fallback.jpg", "welcome-fallback.jpg"]) {
+    assert.ok(!existsSync(new URL(`assets/${dead}`, root)), `${dead} must not ship`);
   }
+  const size = statSync(new URL("assets/share-card-ghost.webp", root)).size;
+  assert.ok(size < ART_CEILING.welcome, `share-card-ghost.webp is ${Math.round(size / 1024)} KB — over the ${ART_CEILING.welcome / 1024} KB budget`);
 });
