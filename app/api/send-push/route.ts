@@ -5,7 +5,7 @@ import { getSupabaseAdmin } from "@/lib/supabase/admin";
 /* The SAME channel resolver the notify-* edge functions use (Deno-free module):
    a push from this route must ring with the sound the reader chose, per
    device, exactly like every other push in the product. */
-import { parseSoundPrefs, soundChannelFor, soundForRoute } from "../../../supabase/functions/_shared/pushPayload";
+import { CHANNELS, parseSoundPrefs, soundChannelFor, soundForRoute } from "../../../supabase/functions/_shared/pushPayload";
 
 type PushSubscriptionRow = {
   id: string;
@@ -20,20 +20,17 @@ type ServiceAccount = {
   private_key: string;
 };
 
-/**
- * One channel per route, created up front by MainActivity. The channel is what
- * actually owns the vibration pattern on Android 8+, so a push that names no
- * channel lands on "default" — which is the one channel that does not vibrate.
- *
- * Must stay in step with CHANNELS in supabase/functions/notify-on-notification
- * and the switch in FCMMessagingService.java.
- */
-const FCM_CHANNELS: Record<string, string> = {
-  whisper: "whispers",
-  message: "messages",
-  friend_request: "friend_requests",
-  feed: "feed",
-};
+/* ONE CHANNEL CONTRACT, ONE SOURCE. This route used to keep its own map of
+ * BARE ids ("messages", "whispers"…). Those ids match only the Capacitor
+ * renderer's legacy channels — and that renderer ignores this data key
+ * anyway (FCMMessagingService.java recomputes its channel from `type`). The
+ * Expo renderer is the one that reads `channelId`: expo-notifications picks
+ * the channel by that key when it draws a data-only push, and a key naming a
+ * channel the app never created falls back to the system default channel —
+ * the system sound and the vibration-less "default" row. So this route now
+ * imports the SAME map the edge functions use (v3 generation, created by
+ * whisper-native/lib/push.ts); a drift between senders is exactly how a
+ * device ends up ringing the wrong sound. */
 
 // ── Get FCM V1 access token using service account ──
 async function getFCMAccessToken(serviceAccount: ServiceAccount): Promise<string> {
@@ -124,9 +121,9 @@ export async function POST(req: NextRequest) {
   let notificationTitle = "";
   let notificationBody = "";
   let notificationUrl = "/dashboard";
-  /* The route key FCMMessagingService switches on, and the channel that decides
-     whether the phone vibrates. Kept in step with CHANNELS in
-     supabase/functions/notify-on-notification/index.ts. */
+  /* The route key FCMMessagingService switches on, and the key into the
+     SHARED channel contract (CHANNELS, imported from pushPayload) that
+     decides which channel — sound and vibration included — the phone rings. */
   let notificationType = "default";
   let notificationConversationId: string | null = null;
 
@@ -294,7 +291,7 @@ export async function POST(req: NextRequest) {
                   notificationType,
                   soundForRoute(notificationType, parseSoundPrefs(storedSounds)),
                   customVersion
-                ) ?? FCM_CHANNELS[notificationType] ?? "general_chime_v1";
+                ) ?? CHANNELS[notificationType] ?? "general_chime_v3";
               const fcmRes = await fetch(
                 `https://fcm.googleapis.com/v1/projects/${serviceAccount.project_id}/messages:send`,
                 {

@@ -283,14 +283,19 @@ const PROGUARD_RULES = `
  *  `expo.modules.notifications.default_notification_icon` meta-data; the splash
  *  drawable and both launcher icons come from XML), so those are already roots.
  *
- *  `whisper_chime.wav` is copied into `res/raw` by expo-notifications' plugin
- *  and then addressed only by the string the app passes when it creates a
- *  notification channel / schedules a push. Without this file, R8's resource
- *  shrinking removes it and every push silently loses its custom sound. */
+ *  The three bundled notification sounds are copied into `res/raw` by
+ *  expo-notifications' plugin and then addressed only by the string the app
+ *  passes when it creates a notification channel / schedules a push. Without
+ *  this file, R8's resource shrinking removes them and every push silently
+ *  loses its custom sound. All three must be kept: a user who chose Ring
+ *  Burst or Snap resolves `@raw/ring_burst` / `@raw/send_snap` by name exactly
+ *  the same way, and a channel created against a resource the shrinker
+ *  stripped rings the system default — the sound can never be fixed on that
+ *  channel again, since a created channel's sound is immutable. */
 const RESOURCE_KEEP_RULES = `<?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools"
     tools:shrinkMode="safe"
-    tools:keep="@raw/whisper_chime,@drawable/notification_icon" />
+    tools:keep="@raw/whisper_chime,@raw/ring_burst,@raw/send_snap,@drawable/notification_icon" />
 `;
 
 function withPinnedNativeVersions(config) {

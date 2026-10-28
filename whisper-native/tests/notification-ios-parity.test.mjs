@@ -86,7 +86,7 @@ test("an unknown or Android-only choice falls back to the default chime, never t
      it. An old client value, a channel id or an empty string is a typo. All of
      them must still make a sound — a missed call nobody hears is the failure
      this rule exists to prevent. */
-  for (const value of ["custom", "messages_chime_v1", "", null, undefined, 42, "SILENT "]) {
+  for (const value of ["custom", "messages_chime_v3", "", null, undefined, 42, "SILENT "]) {
     const sound = iosSoundFor(value);
     assert.equal(sound, value === "SILENT " ? null : IOS_DEFAULT_SOUND);
   }

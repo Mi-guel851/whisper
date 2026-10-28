@@ -134,7 +134,7 @@ test("token rotation is re-registered for the signed-in account", () => {
 
 test("channel ids are unchanged, and every channel now explains itself", () => {
   const push = read("../lib/push.ts");
-  for (const id of ["messages_chime_v1", "calls_chime_v1", "friend_requests_chime_v1", "whispers_chime_v1", "feed_chime_v1", "coins_chime_v1", "general_chime_v1"]) {
+  for (const id of ["messages_chime_v3", "calls_chime_v3", "friend_requests_chime_v3", "whispers_chime_v3", "feed_chime_v3", "coins_chime_v3", "general_chime_v3"]) {
     assert.ok(push.includes(`id: "${id}"`), `${id} keeps its id`);
   }
   const channels = push.slice(push.indexOf("const NOTIFICATION_CHANNELS"), push.indexOf("] as const;", push.indexOf("const NOTIFICATION_CHANNELS")));

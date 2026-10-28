@@ -86,10 +86,16 @@ test("the server sends a push to the channel the client created for the chosen s
   }
 });
 
-test("per-sound channel ids never collide with the legacy *_chime_v1 channels", () => {
+test("per-sound channel ids never collide with the legacy *_chime_v3 channels", () => {
+  /* v3 generation (2026-10-28): v1/v2 channels could carry a poisoned sound
+     (system fallback baked in when the APK could not resolve the resource),
+     and Android restores a deleted channel's settings on same-id recreate,
+     so healing means fresh ids. `messages_whisper_chime_v3` is NOT the legacy
+     `messages_chime_v3` — the exact-id check below is what matters. */
+  const LEGACY = /^(messages|calls|friend_requests|whispers|feed|coins|general)_chime_v3$/;
   for (const { id } of allSoundChannels()) {
-    assert.doesNotMatch(id, /_chime_v1$/, id);
-    assert.match(id, /^[a-z_]+_v2$/, id);
+    assert.doesNotMatch(id, LEGACY, id);
+    assert.match(id, /^[a-z_]+_v3$/, id);
   }
   const ids = allSoundChannels().map((c) => c.id);
   assert.equal(new Set(ids).size, ids.length, "channel ids are unique");
@@ -101,30 +107,30 @@ test("per-sound channel ids never collide with the legacy *_chime_v1 channels", 
   }
   /* Custom ids never collide with any built-in id or the legacy channels. */
   const custom = customChannelIdFor("message", 2);
-  assert.ok(custom && !ids.includes(custom) && !/_chime_v1$/.test(custom));
+  assert.ok(custom && !ids.includes(custom) && !/_chime_v3$/.test(custom));
 });
 
 test("the default path still uses the legacy channel when no sound is chosen", () => {
   const data = androidPushData({ route: "message", title: "t", body: "b" });
-  assert.equal(data.channelId, "messages_chime_v1");
+  assert.equal(data.channelId, "messages_chime_v3");
 });
 
-test("a chosen sound routes the push to its v2 channel", () => {
+test("a chosen sound routes the push to its v3 channel", () => {
   const data = androidPushData({ route: "message", title: "t", body: "b", sound: "ring_burst" });
-  assert.equal(data.channelId, "messages_ring_burst_v2");
+  assert.equal(data.channelId, "messages_ring_burst_v3");
   const silent = androidPushData({ route: "friend_request", title: "t", body: "b", sound: "silent" });
-  assert.equal(silent.channelId, "friend_requests_silent_v2");
+  assert.equal(silent.channelId, "friend_requests_silent_v3");
 });
 
 test("an unknown sound value routes to the default channel, never to a guessed one", () => {
   const data = androidPushData({ route: "message", title: "t", body: "b", sound: "../../evil" });
-  assert.equal(data.channelId, "messages_chime_v1");
+  assert.equal(data.channelId, "messages_chime_v3");
 });
 
 test("routes without a sound category keep their legacy channel", () => {
   assert.equal(soundChannelFor("whisper", "ring_burst"), null);
   const data = androidPushData({ route: "whisper", title: "t", body: "b", sound: "ring_burst" });
-  assert.equal(data.channelId, "whispers_chime_v1");
+  assert.equal(data.channelId, "whispers_chime_v3");
 });
 
 test("the sound is not leaked into the payload as a free-form field", () => {

@@ -320,13 +320,13 @@ function importanceForSoundCategory(category: string): Notifications.AndroidImpo
 
 const NOTIFICATION_CHANNELS = [
   {
-    id: "messages_chime_v1",
+    id: "messages_chime_v3",
     name: "Messages",
     importance: Notifications.AndroidImportance.HIGH,
     description: "Direct messages. What the notification shows follows your message preview setting.",
   },
   {
-    id: "calls_chime_v1",
+    id: "calls_chime_v3",
     name: "Calls",
     importance: Notifications.AndroidImportance.MAX,
     /* A RINGING call does not use this channel — it is delivered on
@@ -337,31 +337,31 @@ const NOTIFICATION_CHANNELS = [
     description: "Missed and cancelled calls. A ringing call uses your phone's ringtone.",
   },
   {
-    id: "friend_requests_chime_v1",
+    id: "friend_requests_chime_v3",
     name: "Friend requests",
     importance: Notifications.AndroidImportance.DEFAULT,
     description: "New friend requests and friend requests you have had accepted.",
   },
   {
-    id: "whispers_chime_v1",
+    id: "whispers_chime_v3",
     name: "Whispers",
     importance: Notifications.AndroidImportance.HIGH,
     description: "Anonymous whispers sent to you.",
   },
   {
-    id: "feed_chime_v1",
+    id: "feed_chime_v3",
     name: "Feed activity",
     importance: Notifications.AndroidImportance.DEFAULT,
     description: "Replies, reactions and reposts on your posts and whispers.",
   },
   {
-    id: "coins_chime_v1",
+    id: "coins_chime_v3",
     name: "Coin activity",
     importance: Notifications.AndroidImportance.DEFAULT,
     description: "Coins received, transferred or refunded.",
   },
   {
-    id: "general_chime_v1",
+    id: "general_chime_v3",
     name: "General",
     importance: Notifications.AndroidImportance.DEFAULT,
     description: "Announcements and other updates from Whisper.",
@@ -386,7 +386,7 @@ const PERMISSION_ASKED_KEY = "whisper:push-permission-asked";
  * live on this device, not in the app version.
  */
 const CHANNELS_READY_KEY = "whisper:notification-channels-ready";
-const CHANNEL_SCHEMA = 2;
+const CHANNEL_SCHEMA = 3;
 
 async function ensureAndroidNotificationChannels(): Promise<void> {
   const stamp = `${CHANNEL_SCHEMA}:${appVersion()}`;
@@ -398,6 +398,34 @@ async function ensureAndroidNotificationChannels(): Promise<void> {
   } catch {
     /* No storage: fall through and assert the channels, which is harmless. */
   }
+
+  /* SCHEMA 3 MIGRATES EVERY SOUND CHANNEL TO A NEW ID GENERATION (2026-10-28
+     field report: every push rang with the SYSTEM notification sound instead
+     of the saved Whisper sound). Devices whose v1/v2 channels were created
+     while the APK could not resolve the sound resource — an install that
+     predates the bundled sounds, or a channel first created before they
+     existed; channels persist across app updates — got the system sound
+     baked in: expo's channel manager silently falls back for a basename it
+     cannot resolve (plugins/withWhisperNotifications.js). And a poisoned
+     channel can NEVER be healed under its own id: Android fixes a channel's
+     sound at creation, and recreating a deleted channel with the SAME id
+     restores the deleted channel's settings (the platform's anti-circumvention
+     rule). So the only migration is a fresh id generation — `_chime_v3` /
+     `_<sound>_v3` — created now, with the resources bundled in app.json, and
+     targeted by the server (supabase/functions/_shared/pushPayload.ts, which
+     must stay in lockstep). The poisoned v1/v2 channels are deleted so they
+     stop cluttering the system settings; per-channel importance tweaks on
+     them are the accepted price of hearing the app's own voice again. The
+     ringing call channel (`whisper_incoming_calls_v1`, owns the live system
+     ringtone) and the imported-sound channels (`<stem>_custom_v<N>`, rebuilt
+     from this device's file right after) are NOT deleted here. */
+  const retiredChannelIds = [
+    ...NOTIFICATION_CHANNELS.map(({ id }) => id.replace(/_chime_v3$/, "_chime_v1")),
+    ...allSoundChannels().map(({ id }) => id.replace(/_v3$/, "_v2")),
+  ];
+  await Promise.all(
+    retiredChannelIds.map((id) => Notifications.deleteNotificationChannelAsync(id).catch(() => undefined))
+  );
 
   await Promise.all([
     ...NOTIFICATION_CHANNELS.map(({ id, name, importance, description }) =>
@@ -421,6 +449,40 @@ async function ensureAndroidNotificationChannels(): Promise<void> {
       })
     ),
   ]);
+
+  /* VERIFY THE SOUND ACTUALLY BAKED IN, AND UN-BURN THE ID IF IT DID NOT.
+   * If this JS reaches a device through an OTA BEFORE a native build that
+   * carries the raw sound resources (OTA cannot add res/raw), channel
+   * creation silently falls back to the system sound — burning the v3 ids
+   * exactly like v1/v2 were burned. A poisoned id can never be healed in
+   * place (Android restores a deleted channel's settings on same-id
+   * recreation), so the guard deletes any channel whose resolved sound does
+   * not name the expected resource. A missing channel means the system's
+   * Miscellaneous fallback for now — the same symptom as before — but when a
+   * native build that DOES carry the resources arrives, its version bump
+   * re-runs this function and creates the channels correctly. Conservative
+   * by design: a channel is only deleted when it reports a sound AND that
+   * sound does not contain the expected resource basename; a null/absent
+   * report (some OEMs) is left alone, and silent channels expect no sound. */
+  const expectedSounds: Array<{ id: string; resource: string }> = [
+    ...NOTIFICATION_CHANNELS.map(({ id }) => ({ id, resource: "whisper_chime" })),
+    /* Silent channels expect no sound at all, so they are not verified. */
+    ...allSoundChannels().flatMap(({ id, resource }) =>
+      resource ? [{ id, resource: resource.replace(/\.wav$/, "") }] : []
+    ),
+  ];
+  await Promise.all(
+    expectedSounds.map(async ({ id, resource }) => {
+      try {
+        const channel = await Notifications.getNotificationChannelAsync(id);
+        if (channel?.sound && !channel.sound.includes(resource)) {
+          await Notifications.deleteNotificationChannelAsync(id);
+        }
+      } catch {
+        /* No channel or no readback on this platform: nothing to guard. */
+      }
+    })
+  );
 
   try {
     await AsyncStorage.setItem(CHANNELS_READY_KEY, stamp);

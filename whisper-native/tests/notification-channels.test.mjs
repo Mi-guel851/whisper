@@ -29,12 +29,12 @@ const CATEGORIES = ["messages", "calls", "friend_requests", "whispers", "feed", 
 
 test("every category the server can send has a channel, and the ids agree", () => {
   for (const category of CATEGORIES) {
-    assert.match(push, new RegExp(`id: "${category}_chime_v1"`), `no channel for ${category}`);
+    assert.match(push, new RegExp(`id: "${category}_chime_v3"`), `no channel for ${category}`);
   }
   /* The server names the channel in the payload: an id that exists on one side
      only is a push Android drops on the floor. */
   assert.match(payload, /export const CHANNELS: Record<string, string> = \{/);
-  /* `general_chime_v1` is the app's fallback channel, not a server route: the
+  /* `general_chime_v3` is the app's fallback channel, not a server route: the
      sender resolves an unknown route to it defensively, and the app must still
      have created it or that fallback dies silently. The missed-call route maps
      to the CALLS channel on purpose (202610140001). */
@@ -48,14 +48,14 @@ test("every category the server can send has a channel, and the ids agree", () =
 test("messages and calls are popup-grade; nothing else shouts", () => {
   /* A heads-up popup (the alert that slides over whatever is on screen) needs
      IMPORTANCE_HIGH or above. Messages and calls are the two that deserve it. */
-  assert.match(push, /id: "messages_chime_v1",\s*\n\s*name: "Messages",\s*\n\s*importance: Notifications\.AndroidImportance\.HIGH,/);
-  assert.match(push, /id: "calls_chime_v1",\s*\n\s*name: "Calls",\s*\n\s*importance: Notifications\.AndroidImportance\.MAX,/);
-  assert.match(push, /id: "whispers_chime_v1",\s*\n\s*name: "Whispers",\s*\n\s*importance: Notifications\.AndroidImportance\.HIGH,/);
+  assert.match(push, /id: "messages_chime_v3",\s*\n\s*name: "Messages",\s*\n\s*importance: Notifications\.AndroidImportance\.HIGH,/);
+  assert.match(push, /id: "calls_chime_v3",\s*\n\s*name: "Calls",\s*\n\s*importance: Notifications\.AndroidImportance\.MAX,/);
+  assert.match(push, /id: "whispers_chime_v3",\s*\n\s*name: "Whispers",\s*\n\s*importance: Notifications\.AndroidImportance\.HIGH,/);
   /* Everything else is DEFAULT — present in the shade, never in the way. */
   for (const quiet of ["friend_requests", "feed", "coins", "general"]) {
     assert.match(
       push,
-      new RegExp(`id: "${quiet}_chime_v1",[\\s\\S]{0,120}?importance: Notifications\\.AndroidImportance\\.DEFAULT,`),
+      new RegExp(`id: "${quiet}_chime_v3",[\\s\\S]{0,120}?importance: Notifications\\.AndroidImportance\\.DEFAULT,`),
       `${quiet} must not interrupt`
     );
   }
@@ -119,4 +119,36 @@ test("the notification icon and sounds ship with the build", () => {
   for (const sound of ["whisper_chime.wav", "ring_burst.wav", "send_snap.wav"]) {
     assert.match(appJson, new RegExp(sound.replace(".", "\\.")), `${sound} must be in app.json's sound list`);
   }
+});
+
+test("the v3 generation migration: poisoned ids are retired, not reused", () => {
+  /* 2026-10-28 field report: pushes rang with the SYSTEM sound instead of the
+     saved Whisper sound. A channel's sound is fixed at creation, and Android
+     restores a deleted channel's settings when the SAME id is recreated — so
+     a channel that baked in the system fallback (APK could not resolve the
+     raw resource) can never be healed under its own id. Schema 3 therefore
+     deletes the whole retired v1/v2 generation and creates everything under
+     fresh _v3 ids, which the server targets in lockstep. */
+  assert.match(push, /const CHANNEL_SCHEMA = 3;/);
+  assert.match(push, /id\.replace\(\/_chime_v3\$\/, "_chime_v1"\)/, "legacy v1 ids are retired");
+  assert.match(push, /id\.replace\(\/_v3\$\/, "_v2"\)/, "per-sound v2 ids are retired");
+  assert.match(push, /retiredChannelIds\.map\(\(id\) => Notifications\.deleteNotificationChannelAsync\(id\)/);
+  /* The ringing-call channel (system ringtone by design) must survive the
+     purge; so must the per-device imported-sound channels, which are rebuilt
+     from this device's file by restoreCustomChannelsOnLaunch. */
+  assert.doesNotMatch(push, /deleteNotificationChannelAsync\("whisper_incoming_calls/);
+  assert.doesNotMatch(push, /deleteNotificationChannelAsync\(`[a-z_]+_custom/);
+  /* An OTA can deliver this JS BEFORE a native build that carries res/raw —
+     OTA cannot add native resources — and would burn the fresh v3 ids with
+     the same system-sound fallback. The guard reads every created channel
+     back and deletes it when the resolved sound does not name the expected
+     resource, so a later native update (version bump re-runs this path)
+     recreates it correctly instead of inheriting a poisoned id forever. */
+  assert.match(push, /getNotificationChannelAsync\(id\)/);
+  assert.match(push, /channel\?\.sound && !channel\.sound\.includes\(resource\)/);
+  /* Server and app must name the same generation: no v1/v2 id may reappear
+     as a target on either side. */
+  assert.doesNotMatch(payload, /_chime_v1"|_v2";/, "the server never targets a retired generation");
+  assert.match(payload, /return `\$\{stem\}_\$\{sound\}_v3`;/);
+  assert.doesNotMatch(push, /id: "[a-z_]+_chime_v[12]"/, "the app never recreates a retired id");
 });

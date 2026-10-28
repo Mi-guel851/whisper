@@ -80,7 +80,7 @@ test("the Android data bundle is the documented set of keys", async () => {
   assert.equal(data.body, "Are you up?");
   /* Read by expo-notifications: the body text and the channel. */
   assert.equal(data.message, "Are you up?");
-  assert.equal(data.channelId, "messages_chime_v1");
+  assert.equal(data.channelId, "messages_chime_v3");
   /* The button set, under both keys: `categoryId` is what Android's builder
      looks up, `categoryIdentifier` is what the Capacitor renderer reads. */
   assert.equal(data.categoryId, "whisper-message");
@@ -113,7 +113,7 @@ test("the category ids are the ones the app registers", () => {
 
 test("the channel names are the ones the app creates", async () => {
   const { CHANNELS } = await import("../supabase/functions/_shared/pushPayload.ts");
-  const nativeChannels = [...nativePush.matchAll(/id: "([a-z_]+_chime_v1)"/g)].map((m) => m[1]);
+  const nativeChannels = [...nativePush.matchAll(/id: "([a-z_]+_chime_v3)"/g)].map((m) => m[1]);
   assert.ok(nativeChannels.length >= 5, "expected the app's channel list");
   for (const channel of Object.values(CHANNELS)) {
     assert.ok(
@@ -155,9 +155,14 @@ test("iOS still gets an alert and its action category", async () => {
   );
   const main = senders["supabase/functions/notify-on-notification/index.ts"];
   /* Android drops the alert; iOS must keep one, or a data-only push would
-     arrive as nothing at all. */
-  assert.match(main, /aps: \{[\s\S]*?alert: \{ title: alertTitle, body: alertBody \}/);
-  assert.match(main, /categoryForRoute\(route\)/);
+     arrive as nothing at all. The alert is built by the SHARED iosAlertNode,
+     so the seam is the call (title/body straight from the per-device preview
+     decision, category from categoryForRoute) plus the builder's own aps
+     alert in pushPayload. */
+  assert.match(main, /apns: iosAlertNode\(\{\s*title: alertTitle,\s*body: alertBody,/);
+  assert.match(main, /categoryForRoute\(route,/);
+  const shared = await read("supabase/functions/_shared/pushPayload.ts");
+  assert.match(shared, /alert: \{ title: input\.title, body: input\.body \}/);
   const direct = senders["supabase/functions/notify-new-direct-message/index.ts"];
   assert.match(direct, new RegExp(`category: MESSAGE_CATEGORY_ID`));
   assert.ok(MESSAGE_CATEGORY_ID && CALL_CATEGORY_ID);

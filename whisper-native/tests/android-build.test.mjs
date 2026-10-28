@@ -219,7 +219,12 @@ test("the release shrinking mod writes targeted keep rules, never a blanket keep
   );
 
   const keepXml = readFileSync(path.join(appDir, "src", "main", "res", "raw", "keep.xml"), "utf8");
-  assert.ok(keepXml.includes("@raw/whisper_chime"), "the push sound is addressed by name from JS");
+  /* All three bundled sounds are addressed by name from JS. One kept and two
+     stripped is how a channel gets the system sound baked in at creation —
+     permanently, because a created channel's sound is immutable. */
+  for (const raw of ["@raw/whisper_chime", "@raw/ring_burst", "@raw/send_snap"]) {
+    assert.ok(keepXml.includes(raw), `${raw} is addressed by name from JS`);
+  }
   assert.ok(keepXml.includes('tools:shrinkMode="safe"'));
   assert.ok(existsSync(path.join(appDir, "proguard-rules.pro")));
 });

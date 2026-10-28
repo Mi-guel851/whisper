@@ -99,7 +99,7 @@ test("'custom' is a choice but never a built-in, and its channel is versioned pe
   assert.deepEqual([...NOTIFICATION_SOUND_KEYS], ["whisper_chime", "ring_burst", "send_snap", "silent", "custom"]);
   assert.deepEqual([...BUILT_IN_SOUND_KEYS], ["whisper_chime", "ring_burst", "send_snap", "silent"]);
   assert.equal("custom" in BUILT_IN_SOUNDS, false, "custom names the imported file, not a bundled resource");
-  assert.equal(channelIdFor("message", "whisper_chime"), "messages_whisper_chime_v2");
+  assert.equal(channelIdFor("message", "whisper_chime"), "messages_whisper_chime_v3");
   assert.throws(() => channelIdFor("message", "custom"), /versioned per device/);
   /* Version 0 means "no imported file on this device": no channel, and the
      sender falls back to the category default. */
@@ -164,9 +164,13 @@ test("the device's version reaches the server and the channels are re-asserted a
   /* Channels must exist BEFORE a push arrives, so the launch path (where the
      token is registered and every other channel is created) re-asserts them. */
   assert.match(push, /restoreCustomChannelsOnLaunch\(\)/);
+  /* Anchored on the CREATION map (the destructure of id/category/name/
+     resource), not on any earlier mention of allSoundChannels: between the
+     grid and the custom restore there now also sits the sound-verification
+     guard (schema 3), so the window is wider but the order is the pin. */
   assert.match(
     push,
-    /allSoundChannels\(\)\.map\([\s\S]{0,600}restoreCustomChannelsOnLaunch/,
+    /allSoundChannels\(\)\.map\(\(\{ id, category, name, resource \}\)[\s\S]{0,2500}restoreCustomChannelsOnLaunch/,
     "custom channels are created with the built-in grid, after it"
   );
 });
