@@ -187,7 +187,6 @@ Zero rows = the app never registered: check the OS notification permission
 and that the build includes the push registration path.
 
 ## 6. When pushes still don't arrive — read the queue
-
 pg_net keeps results; a failed enqueue or a 4xx/5xx from the function shows
 up here:
 
@@ -200,6 +199,24 @@ limit 10;
 
 And the trigger's own warnings (`push skipped: …`) surface in Supabase →
 Logs → Postgres warnings.
+
+**Platform split-horizon DNS (seen live 2026-10-28):** pg_net inside a hosted
+project can resolve the public internet but fail on the project's *own*
+hostname — proven by a same-second probe pair: `example.com` → 200 while
+`https://<ref>.supabase.co/functions/v1/…` → `Couldn't resolve host name`.
+The workaround is the global edge-network hostname, which the shape guard
+accepts since 202610280003:
+
+```sql
+select vault.update_secret(secret_id := (select id from vault.secrets where name = 'push_edge_base_url'),
+       new_secret := 'https://<PROJECT_REF>.functions.supabase.co',
+       new_description := 'push delivery: edge function base url (global edge host)');
+```
+
+(`edge_function_url` appends `/<fn>`, giving
+`https://<ref>.functions.supabase.co/<fn>`.) Diagnose first with a
+same-second probe pair against `example.com` and the project host; only move
+hosts if the contrast reproduces.
 
 ## Triage order for "no notifications at all"
 

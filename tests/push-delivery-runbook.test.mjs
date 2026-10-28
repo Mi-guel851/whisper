@@ -100,6 +100,16 @@ test("the enqueueing triggers exist in the schema and are named in the runbook",
     assert.ok(canonical.includes(needle), `202610280002 missing ${needle}`);
   }
   assert.ok(runbook.includes("push skipped: edge_base_url holds an unusable value"));
+  /* The platform-DNS workaround: same-second probes proved pg_net resolves
+     example.com but not the project's own host, so delivery may move to the
+     global edge network hostname; the guard accepts exactly both shapes. */
+  const altHost = readFileSync(
+    new URL("../supabase/migrations/202610280003_accept_alternate_functions_host.sql", import.meta.url),
+    "utf8",
+  );
+  assert.ok(altHost.includes("\\.functions\\.supabase\\.co"), "guard must accept the alternate edge host");
+  assert.ok(altHost.includes("\\.supabase\\.co/functions/v1"), "guard must keep accepting the classic host");
+  assert.ok(runbook.includes("functions.supabase.co"), "runbook must document the alternate host");
   /* The reader chain: settings -> vault first, GUC fallback, and both enqueue
      inputs flow through it. */
   for (const needle of [
