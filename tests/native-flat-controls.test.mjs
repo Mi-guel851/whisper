@@ -172,11 +172,13 @@ for (const file of [...(await nativeSource("whisper-native/app")), ...(await nat
   if (file.endsWith("components/GradientText.tsx")) continue;
   assert.doesNotMatch(await read(file), /<GradientText/, `${file} must not paint text with a ramp`);
 }
-// The welcome artwork's Start button carries the ramp inside the PNG itself
-// (`welcome-base.webp`), and onboarding paints only that artwork plus its
-// invisible touch target — there is no on-screen ink to pin any more.
+// The welcome scene IS the brand artwork: its Start pill and the nine orbit
+// chip tints are painted in code from colours measured out of the retired
+// comp (lib/splashLayout.ts WELCOME_BUTTON_RAMP / WELCOME_ORBIT_SEATS), the
+// same exemption the web hero's surface gets. The pill still sits in the
+// comp's measured WELCOME_BUTTON region.
 assert.match(await read("whisper-native/app/(auth)/onboarding.tsx"), /WELCOME_BUTTON/,
-  "the welcome artwork owns the Start button and the ramp baked into it");
+  "the drawn Start pill keeps the comp's measured region");
 
 // Every *painted control* must read the brand pair, not a screen-local ramp.
 // Literal colour arrays are only allowed where the web itself paints something
@@ -187,6 +189,7 @@ const ALLOWED_LITERAL_FILLS = new Set([
   "whisper-native/components/ShareMessageCard.tsx", // a share preview, painted per message
   "whisper-native/components/calls/InCallSheet.tsx", // a dark scrim
   "whisper-native/components/home/HomeHero.tsx", // the web hero's surface (#170a2c → #120722)
+  "whisper-native/app/(auth)/onboarding.tsx", // the welcome scene: the brand artwork, drawn
 ]);
 for (const file of [...(await nativeSource("whisper-native/app")), ...(await nativeSource("whisper-native/components"))]) {
   const source = await read(file);
