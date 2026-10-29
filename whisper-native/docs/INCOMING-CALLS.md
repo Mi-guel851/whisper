@@ -1,149 +1,136 @@
-# Incoming calls & notification sounds — implementation and test record
+# Native incoming calls, ringback and timing
 
-> **2026-10-29 update:** The caller loop, cancellation races, v2 Android
-> channel creation and pre-Android 8 ringtone path have changed since the
-> original record below. See [NATIVE-REPAIRS-2026-10.md](NATIVE-REPAIRS-2026-10.md)
-> for the current checks, required rebuild and device-test limitations. The
-> device behavior described below is a design target, not a newly verified result.
+Current implementation and verification record: 2026-10-29. This supersedes the
+older 2026-10-20 description of a looped caller tone and 60-second native ring.
+The code and automated tests below do **not** prove behavior on a phone. No
+Android/iOS binary, emulator, device or live push test was available here.
 
-Date: 2026-10-20. Scope: `whisper-native/` (the web app, `supabase/migrations/`
-and the Edge Functions are unchanged — see §7 for why that was the right call).
+## Caller and timeout
 
-This document is the honest record the task asked for: what was implemented,
-what was **actually executed**, and what remains a **device** question. There is
-no Android SDK, no emulator and no physical phone in this environment, so every
-"verified" claim below is either an automated test or a source assertion. No
-device behaviour is claimed.
+- After a native outgoing call is reserved, the outgoing screen starts a
+  **30-second** wall-clock deadline, including microphone setup. If unanswered,
+  the caller attempts to record `missed`, sends an end signal and tears down.
+  A timely answer stops ringback before asynchronous SDP work; a late answer or
+  app resume after the deadline cannot resurrect the expired call.
+- The old ringback used a native loop, while Expo Audio's `remove()` only
+  unregisters the player. Ringback now explicitly **pauses before release** on
+  answer, cancellation, decline, busy, failure, sign-out and teardown. The
+  bundled 30-second WAV repeats the existing one-second-on/two-seconds-off
+  cadence ten times without native looping. Delayed load seeks into the clip;
+  slow seeks are retried and ultimately fail silent. This finite clip is an
+  additional native backstop if JavaScript timers are suspended.
+- The tests exercise terminal transitions, slow loading/seeking and delayed
+  timers with mocked audio, network and WebRTC. Native scheduling, audio focus,
+  clock changes, suspension during setup and OEM behavior still require device
+  testing; strict wall-clock silence on every device is not guaranteed.
 
----
+## Recipient, verification and actions
 
-## 1. The design in one paragraph
+- Native in-app incoming rings use the same 30-second limit, measured from the
+  earlier of the local/notification timestamp and the verified server start.
+  Duplicate delivery may shorten, never extend, an existing deadline. If the
+  user answers before the deadline, call setup may continue after it.
+- When a call ID is present, `call_logs` must still say `ringing` and its
+  conversation, caller and callee must match the invitation and signed-in
+  account. Delayed verification is invalidated by account/session changes and
+  notification-row retirement. Terminal updates for an older call ID do not
+  end a newer call in the same conversation. Legacy ID-less offers retain a
+  compatibility path and cannot receive the same server-ID verification.
+- Notification Answer/Decline waits for verification and is applied only to the
+  matching incoming call. A live tap is not also stashed for later replay. If
+  the provider is not yet signed in/listening, a single account-scoped stash
+  is serialized with reads; an interrupted read can be claimed by a replacement
+  provider. Ownerless old-format stashes are discarded rather than replayed
+  into an unknown account; the notification-row lookup is the fallback.
+- Android dismissal is requested by call ID on answer and terminal paths, and
+  a native timeout bounds the notification. Push delivery, dismissal and the
+  phone's actual audio behavior are still controlled by the OS.
 
-An incoming Whisper call is announced by an **Android notification on its own
-channel** (`whisper_incoming_calls_v2`) whose sound is
-`Settings.System.DEFAULT_RINGTONE_URI` — the phone's **actual default ringtone**,
-resolved on the device every time the channel is created or refreshed. The
-notification is `CATEGORY_CALL`, `IMPORTANCE_HIGH`, ongoing, bounded to the
-60-second ring window, carries a **full-screen intent**, and exposes **Answer**
-and **Decline** actions. Because Android owns the channel's sound, the ring
-stops exactly when the notification goes away — which the app does on every
-terminal path. Nothing in Whisper plays a bundled ringtone any more: the only
-remaining bundled call tone is the **caller's ringback**.
+## Android: lock screen, other apps and ringtone
 
-## 2. What changed, and why
+The Android prebuild plugins request a high-importance `CATEGORY_CALL`
+notification with Answer/Decline, an insistent sound, the dedicated
+`whisper_incoming_calls_v2` channel, and a full-screen intent. The channel
+requests the phone's **system default ringtone URI** and ringtone audio usage;
+pre-channel Android uses a corresponding fallback. The channel is created
+before notification construction and re-asserted on app launch/resume without
+resetting the user's channel choices.
 
-| File | Change | Root cause |
-| --- | --- | --- |
-| `lib/calls/incomingCallChannelCore.ts` (new) | Channel id, `default_ringtone` sentinel, ringing-push predicate, notification identifier, terminal states | No single source of truth for "which channel does a call ring on" |
-| `lib/calls/incomingCallChannel.ts` (new) | `ensureIncomingCallChannel()`, `dismissIncomingCallNotification()` | The channel was the user's ordinary "Calls" sound channel, and nothing dismissed the ringing row when a call ended |
-| `plugins/withWhisperIncomingCall.js` (new) | `WhisperIncomingCall.kt` + the trigger patch | A ringing call must be routed to the ringtone channel regardless of the user's notification-sound choice |
-| `plugins/withWhisperNotifications.js` | Builder patch v2 (ongoing, no auto-cancel, 60 s timeout, `PRIORITY_MAX`, `FLAG_INSISTENT`); channel-manager patch v2 (the sentinel → system ringtone) | The call row behaved like an alert, not a ringing phone; the channel manager could not express "the phone's ringtone" |
-| `plugins/withWhisperCallService.js` | `canUseFullScreenIntent()`, `openFullScreenIntentSettings()` | Android 14 restricts full-screen intents; the app must ask instead of assuming |
-| `lib/calls/callSession.ts` | Incoming ring no longer calls `startRingTone()`; dismisses the notification on accept / decline / teardown / expiry | The bundled tone replaced the phone's ringtone and doubled it whenever the notification also rang |
-| `lib/calls/ringTone.ts` | Documented as outgoing-only (caller ringback) | Same |
-| `lib/calls/callForeground.ts` | Full-screen-intent capability + settings link | Same as the plugin row |
-| `components/calls/CallSessionProvider.tsx` | Re-asserts the channel on launch and on every resume | The phone's ringtone can change while the app is backgrounded |
-| `components/calls/InCallSheet.tsx` | "Accept" → "Answer" (label and accessibility label) | One decision must read the same in the shade and in the app |
-| `lib/notificationSoundsCore.ts` | "Calls" category → **"Missed calls"**, with copy saying a ringing call always uses the phone's ringtone | The category no longer controls ringing calls, and saying otherwise would be false |
-| `lib/push.ts` | Calls channel description updated | Same |
-| `app/notification-sounds.tsx` | Incoming-call explainer card; "Full-screen calls are off" warning + settings shortcut when Android says so | Users had no way to learn why a call did not take over the screen |
-| `tests/incoming-call.test.mjs` (new) | 16 assertions over the contract, the patches and the wiring | — |
+This means an incoming call **can request** interruption while another app is
+open or the screen is locked; it is **not a guarantee that the phone wakes or
+that the call UI appears over every app**. Android version, full-screen-intent
+and notification permission/settings, device policy, foreground state, Focus /
+Do Not Disturb, silent mode, battery restrictions, force-stop, push delivery and
+OEM behavior can all alter the result. Modern Android can show a heads-up
+notification instead of opening a full-screen activity. Expo's shared notification
+forwarder currently has no call-specific wake/show-when-locked flags; applying
+those flags to every notification would risk exposing unrelated screens. Whether
+an additional call-specific native activity is justified needs a separate design,
+privacy review and real-device test. The actual ringtone follows the channel's
+OS/user configuration, not an unconditional app override.
 
-## 3. The lifecycle
+The native notification timeout uses the remaining part of a 30-second window
+from FCM's **send time**, and clearly stale call pushes are dropped. FCM send
+time is not necessarily the call's server start; dispatch delays, missing
+timestamps and clock skew can make native presentation differ from JS/server
+timing. `setTimeoutAfter` and `FLAG_INSISTENT` also need real-device validation.
 
-`callSession` remains the single authority. `incoming → connecting → in_call`,
-with `declined`, `canceled`, `missed`, `failed` and `idle` as terminal states.
+## iOS: lock screen, other apps and ringtone
 
-* **Idempotent Answer**: `accept()` returns immediately unless the status is
-  `incoming`, and a second call while `answering` is true is ignored, so two
-  taps (or a tap plus a notification action) cannot build two peer connections.
-* **Idempotent Decline**: `decline()` returns unless `incoming`; a second press
-  sends nothing.
-* **One row per call**: the notification identifier is the **call id** (the
-  push's `tag`), so a duplicate delivery *replaces* the row instead of stacking
-  a second one, and a dismiss by call id cannot take down a message alert for
-  the same conversation.
-* **Termination** removes the notification (which stops the ringtone) and
-  releases media: answered, declined, caller-cancelled (the `action=cancel`
-  control packet, plus the engine's `cancelRing`), the 60 s ring window
-  (`setTimeoutAfter` natively **and** the engine's own expiry timer), and any
-  failure path.
-* **The 7-day rule is untouched.** Answering is a server transition:
-  `reportOutcome("answered")` → `end_call_log`, which re-checks friendship,
-  blocks, busy state and the call gate (`202610180002`). A notification button
-  cannot grant a call the database refuses; the engine reports the failure.
+The existing server uses a normal, time-sensitive APNs alert with the configured
+notification sound/category. iOS may show a banner or lock-screen alert and may
+wake the display according to user settings and OS policy. This project does
+**not** currently implement PushKit VoIP pushes or CallKit; therefore it cannot
+be described as providing the system incoming-call screen over other apps, or
+a continuous phone-selected ringtone, when backgrounded or killed. Notification
+permissions, Focus, silent mode and delivery still apply. Adding a proper
+CallKit/PushKit call experience is a separate native and backend design/scope
+choice, not a property of the existing ordinary notification.
 
-## 4. Device states
+## Cross-client and server mismatch
 
-| State | What happens |
-| --- | --- |
-| Whisper open | The in-app ring screen (`InCallSheet`) shows immediately from the realtime row or the foreground push: avatar, permitted display name, "Voice Call", separate **Decline** and **Answer** buttons. The same push also posts the call notification; Android plays the channel's ringtone once (one ringer, not two). |
-| Background / another app | The call notification is posted by expo-notifications on the ringing channel: heads-up, Answer/Decline, insistent ringtone, `CATEGORY_CALL`. |
-| Locked / screen off | The same notification requests a full-screen intent, which Android honours when the app holds `USE_FULL_SCREEN_INTENT` (automatic for calling/alarm apps on 14+, otherwise a user grant). The lock screen shows the caller's **permitted display name only** — no message content, ever. |
-| Killed process | The push is still delivered by FCM to expo's service and the notification is built natively; the channel, the ringtone and the timeout need no JavaScript. Tapping Answer/Decline cold-starts the app, which replays the intent (`pendingRing`). |
-| App resumed | The channel is re-asserted so a ringtone changed in Settings is picked up; `checkHealth()` runs and never hangs up. |
+Only `whisper-native/` changed. The existing web caller still waits **45 seconds**
+and the web incoming window is **60 seconds**; the backend stale-call sweep and
+Android FCM call TTL remain **60 seconds**. A web caller may therefore still be
+ringing after a native recipient's 30-second window has closed, and a delayed
+push may disagree with the original server start. Cross-client uniformity needs
+a separately authorized web/backend change and coordinated rollout. The
+60-second server sweep remains a backstop if a client cannot settle its call.
+The call-log formatting module also has a separate stale-history threshold; it
+is not the native ringing deadline.
 
-## 5. Required test matrix — status
+## Verification performed
 
-Legend: **AUTO** = executed by `node --test`; **SRC** = verified by reading the
-installed module source / config; **DEVICE** = requires hardware (not available).
+- Native suite: **1022/1022 passed**, including actual session/provider logic
+  with mocked network, audio, storage and native boundaries; TypeScript passed.
+  Focused tests cover finite WAV cadence, pause/release, answer, timeout,
+  suspension, stale/foreign call IDs, notification actions, account changes,
+  interrupted stash reads and Android plugin upgrade/idempotence.
+- Offline Expo Android/iOS prebuild completed. Generated Android source contains
+  the 30-second remaining-time and stale-FCM guards, and the manifest requests
+  full-screen-intent permission. The plugins also applied cleanly and
+  idempotently to a fresh, unmodified `expo-notifications` 57.0.22 package.
+  Fresh local Android/iOS Metro exports completed and included the finite WAV.
+  **None is a Gradle/Xcode compilation or device test**; local public
+  Supabase/Paystack configuration was absent.
+- Android/Apple autolinking resolution excludes the staged Observe native
+  modules and includes Expo Image. No telemetry is enabled or claimed.
+- Root `npm test` still fails an outdated OTA-command assertion, and a separately
+  run root feed test has an outdated image-prop assertion. Temporary diagnostic
+  copies corrected only those expectations and passed their remaining checks;
+  the real root suite has not passed. The separate root SQL suite is blocked by
+  a missing baseline migration. See the reliability and Observe handoffs.
 
-| # | Scenario | Status | Evidence / reason |
-| --- | --- | --- | --- |
-| 1 | App foreground: incoming UI and ringtone | SRC + AUTO | In-app surface asserted (`tests/incoming-call.test.mjs`); the ringtone is the channel's sound, asserted in the builder + channel patches. **Not device-tested.** |
-| 2 | App background: notification and ringtone | SRC | Notification is built natively by expo from the data push; channel + `FLAG_INSISTENT` asserted. **Not device-tested.** |
-| 3 | Device locked: full-screen behaviour | SRC | `setFullScreenIntent` patch + `USE_FULL_SCREEN_INTENT` in `app.json` + capability check. Whether Android *grants* it is a device question. |
-| 4 | Screen off: notification and ringtone | SRC | Same path as §2/§3. **Not device-tested.** |
-| 5 | Answer and Decline | AUTO | Idempotency guards asserted in `callSession`; the notification actions route through the same two methods. |
-| 6 | Caller cancellation and missed timeout | AUTO + SRC | Cancel packet dismisses by tag (existing patch); 60 s `setTimeoutAfter` and the engine's expiry timer are asserted. |
-| 7 | Duplicate invitation delivery | AUTO | Same call id → the engine keeps one ring; same tag → one notification row. |
-| 8 | Ringtone stops on every terminal state | AUTO | `dismissRingingNotification()` runs on accept, decline and every teardown; Android stops a channel's sound when the row is gone. |
-| 9 | Default phone ringtone used | AUTO + SRC | The channel manager resolves `default_ringtone` to `Settings.System.DEFAULT_RINGTONE_URI`; no bundled file exists in the path. **Whether a given ROM returns a URI is a device question.** |
-| 10 | Different user-selected sounds per ordinary category | AUTO | Existing `*_<sound>_v2` channels (message / friend request / feed / missed calls), unchanged and re-asserted; choice syncs to the server per category. |
-| 11 | Sound preferences survive restart | AUTO | `AsyncStorage` state + `restoreCustomChannelsOnLaunch()` (pre-existing, covered by `tests/notification-sounds.test.mjs`). |
-| 12 | Channel settings and permission denial | SRC | Channels are never deleted/recreated; the app *asks* for `bypassDnd` only when policy access exists; the screen shows "Notifications are off" when permission is denied. |
-| 13 | Do Not Disturb, silent mode, volume | SRC | The channel's `AudioAttributes` are `NOTIFICATION_RINGTONE` + `SONIFICATION`, so the ring follows the ring stream and system policy; DND is only bypassed if the user allowed it. **Not device-tested.** |
-| 14 | Android versions / FSI restrictions | SRC | Below API 26 the channel is skipped (pre-channel notification behaviour); API 34+ FSI is queried via `NotificationManager.canUseFullScreenIntent()` and the screen offers the system switch. |
+## Required device/release checks
 
-No device, Android version, build or granted-permission record can be produced
-here: `ANDROID_HOME` is empty, and `java`, `adb`, `gradle` and any emulator are
-absent, so `npm run apk` cannot run. The Kotlin added by this change has **never
-been compiled**.
-
-## 6. What the app tells the user, and what it cannot promise
-
-* It never claims a full-screen call when Android will not show one; the
-  sounds screen says *"Android will show the incoming call as a notification
-  with Answer and Decline"* and links to the system switch.
-* Silence is respected. Do Not Disturb bypass is requested only on this
-  channel, and only when the OS says the app may.
-* Notification permission denial means no notification and therefore no
-  ringtone; the existing "Notifications are off" card explains that the choices
-  are kept.
-* OEM battery managers and force-stop can still kill the process; the call
-  notification's own timeout is what prevents a permanently ringing row.
-* Whisper's call engine is **audio only**; the UI says "Voice Call" and the
-  notification says "Incoming call". There is no video path to label.
-
-## 7. Why no backend change
-
-The ringing-call decision is made from data the server already sends:
-`type: "call"`, `tag: <call_id>` and `categoryId: "whisper-call"`. The channel
-was previously derived from the user's sound preference; the native routing
-patch overrides it for ringing calls only. Missed calls keep their own route
-(`missed_call` → the calls channel with the user's chosen sound), so a custom
-notification sound still works exactly where it should and can never replace a
-ringtone.
-
-Changing the server would have broken the Capacitor Android client, which
-creates and consumes the same channel ids. Keeping the change in the native app
-is both smaller and safer.
-
-## 8. Checks actually run
-
-```
-npx tsc --noEmit                         → 0 errors
-node --experimental-strip-types --test tests/incoming-call.test.mjs  → 16/16
-npm test                                 → 612 pass / 5 fail (all pre-existing coin-store visual tests)
-npx expo config --type public            → resolves, plugin list includes withWhisperIncomingCall
-```
+After explicit authorization, authenticate to the **existing** EAS project and
+verify its production environment before building. On real Android and iOS
+phones, repeat caller/callee combinations: foreground, background/another app,
+locked/screen-off, cold start, and force-stop where supported; test permission,
+full-screen settings, sound/channel choices, silent/Focus/DND and battery modes.
+Measure unanswered timing, listen through and after timeout, answer near the
+boundary, decline, cancel, busy, failure, sign-out, reconnect, account switch,
+delayed pushes and repeated calls. Verify two-way audio and no residual ring or
+notification. Include web-to-native and native-to-web cases to expose the timing
+mismatch. Record OS versions and sanitized evidence; do not declare parity or
+bug-free behavior from mock tests.

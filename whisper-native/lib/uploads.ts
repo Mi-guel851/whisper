@@ -1,6 +1,7 @@
 import * as FileSystem from "expo-file-system/legacy";
 
 import { apiBase } from "./feed";
+import { beginObserveTiming, recordObserveEvent, reportObserveError } from "./observeBridge";
 import { supabase } from "./supabase";
 
 /**
@@ -458,19 +459,28 @@ export async function uploadImage(
   accessToken: string,
   opts?: UploadOptions
 ): Promise<UploadedAsset> {
+  const observeStartedAt = beginObserveTiming();
   const retries = opts?.retries ?? 2;
   let last: unknown = null;
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
-      return await uploadOnce(image, folder, accessToken, opts);
+      const asset = await uploadOnce(image, folder, accessToken, opts);
+      recordObserveEvent("whisper.upload", "completed", observeStartedAt);
+      return asset;
     } catch (err) {
       last = err;
-      if (err instanceof UploadError && ["VALIDATION", "ABORTED", "FORBIDDEN", "UNAUTHORIZED", "BACKGROUND_REMOVAL_UNAVAILABLE"].includes(err.code ?? "")) throw err;
+      if (err instanceof UploadError && ["VALIDATION", "ABORTED", "FORBIDDEN", "UNAUTHORIZED", "BACKGROUND_REMOVAL_UNAVAILABLE"].includes(err.code ?? "")) {
+        recordObserveEvent("whisper.upload", "failed", observeStartedAt);
+        if (err.code !== "ABORTED") reportObserveError("upload");
+        throw err;
+      }
       if (attempt === retries) break;
       // transient: wait 400 * 2^attempt
       await new Promise((r) => setTimeout(r, 420 * Math.pow(2, attempt)));
     }
   }
+  recordObserveEvent("whisper.upload", "failed", observeStartedAt);
+  reportObserveError("upload");
   throw last instanceof Error ? last : new UploadError("Image upload failed. Please try again.");
 }
 

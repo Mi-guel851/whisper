@@ -52,7 +52,7 @@ const notifications = read("../app/(tabs)/notifications.tsx");
 const feedLocal = read("../lib/feedLocal.ts");
 
 test("a chat message appears on the tap, and only then goes to the server", () => {
-  const send = handler(conversation, "const optimisticId = `sending-${clientId}`;", 2600);
+  const send = handler(conversation, "const optimisticId = `sending-${clientId}`;", 3400);
   flipsFirst(send, "setMessages((current) => [...current, optimistic]);", "await sendMessage(", "send");
   /* The composer clears in the same frame — a draft that stays visible while a
      message is in flight reads as "the send did nothing". */

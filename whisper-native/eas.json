@@ -1,6 +1,6 @@
 {
   "cli": {
-    "version": ">= 24.7.0",
+    "version": ">= 24.9.0",
     "appVersionSource": "local"
   },
   "build": {
@@ -9,7 +9,8 @@
       "distribution": "internal",
       "android": {
         "buildType": "apk"
-      }
+      },
+      "uploadSourceMaps": true
     },
     "preview": {
       "distribution": "internal",
@@ -20,7 +21,8 @@
       },
       "android": {
         "buildType": "apk"
-      }
+      },
+      "uploadSourceMaps": true
     },
     "production": {
       "distribution": "internal",
@@ -32,7 +34,8 @@
       },
       "android": {
         "buildType": "apk"
-      }
+      },
+      "uploadSourceMaps": true
     },
     "production-apk": {
       "distribution": "internal",
@@ -45,7 +48,8 @@
       },
       "android": {
         "buildType": "apk"
-      }
+      },
+      "uploadSourceMaps": true
     },
     "play": {
       "environment": "production",
@@ -57,7 +61,8 @@
       },
       "android": {
         "buildType": "app-bundle"
-      }
+      },
+      "uploadSourceMaps": true
     }
   },
   "submit": {

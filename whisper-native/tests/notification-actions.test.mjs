@@ -49,9 +49,11 @@ test("incoming call buttons retain their intent across a cold launch", () => {
   const provider = read("../components/calls/CallSessionProvider.tsx");
   assert.match(push, /CALL_ACTIONS\.accept/);
   assert.match(push, /CALL_ACTIONS\.decline/);
-  assert.match(pending, /JSON\.stringify\(\{ \.\.\.ring, intent, at:/);
-  assert.match(provider, /pending\.intent === "accept"/);
-  assert.match(provider, /pending\.intent === "decline"/);
+  assert.match(pending, /JSON\.stringify\(\{ \.\.\.ring, intent, ownerId, at:/);
+  assert.match(provider, /pending\.intent/);
+  assert.match(provider, /if \(intent === "accept"\) acceptRef\.current\(\)/);
+  assert.match(provider, /else declineRef\.current\(\)/);
+  assert.doesNotMatch(provider, /setTimeout\(\(\) => (?:accept|decline)Ref\.current\(\), 60\)/);
 });
 
 test("both message push senders honor per-conversation mute and native category", () => {

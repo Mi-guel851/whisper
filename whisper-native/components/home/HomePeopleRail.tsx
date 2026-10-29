@@ -1,5 +1,5 @@
 import { useFocusEffect, useRouter } from "expo-router";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Pressable,
   ScrollView,
@@ -13,14 +13,15 @@ import { LinearGradient } from "expo-linear-gradient";
 import { Avatar } from "@/components/Avatar";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { FrostPanel } from "@/components/glass/FrostPanel";
-import { Shimmer } from "@/components/ui/Shimmer";
+import { SkeletonBox } from "@/components/skeleton/primitives";
 import { useSignInGate } from "@/components/SignInPrompt";
 import { ROUTES } from "@/constants/routes";
 import { supabase } from "@/lib/supabase";
 import { findMatchCandidates, type FriendProfile } from "@/lib/friends";
 import { useAnonNames } from "@/lib/identity";
 import { presenceManager } from "@/lib/presence";
-import { safeErrorMessage } from "@/lib/errors";
+import { shouldRevalidate } from "@/lib/freshness";
+import { isMissingSchema, safeErrorMessage } from "@/lib/errors";
 import { vibrate } from "@/lib/haptics";
 import { useSession } from "@/lib/session";
 import { COLORS, GLASS, GRADIENT_COLORS, RADIUS, SPACING, useStyles } from "@/lib/theme";
@@ -38,6 +39,16 @@ type RailProfile = {
   username: string | null;
 };
 
+const NO_PROFILES: RailProfile[] = [];
+const NO_FRIENDS: FriendProfile[] = [];
+
+function validRailProfile(value: unknown): value is RailProfile {
+  if (!value || typeof value !== "object") return false;
+  const row = value as Partial<RailProfile>;
+  return typeof row.id === "string" && row.id.length > 0 &&
+    (row.username == null || typeof row.username === "string");
+}
+
 /**
  * THE HOME PAGE'S PEOPLE RAIL — the reference dashboard's story circle row,
  * ported as Whisper's active-people rail: a leading "Add friends" circle (the
@@ -47,9 +58,8 @@ type RailProfile = {
  * active registered users so the row reads like the reference instead of a
  * blank strip. Adding friends is delegated to the hub and to profiles (the
  * rate-limited route lives there); the rail itself never writes the graph.
- Loading shows skeleton tiles; the empty state keeps
- * its way through to the friends hub ("Open people discovery"), and "View all"
- * opens that hub on its discover tab. The web's older rail (friends first,
+ * Loading shows skeleton tiles; the empty state keeps a route to the friends
+ * hub ("Open people discovery"), and "View all" opens its discover tab. The web's older rail (friends first,
  * online dots, a Discover "+" tile) is gone — the redesign replaced it, and the
  * phone follows the redesign.
  *
@@ -63,11 +73,32 @@ export function HomePeopleRail() {
   const { showToast } = useToast();
   const { gate, prompt } = useSignInGate();
   const [loading, setLoading] = useState(true);
-  const [profiles, setProfiles] = useState<RailProfile[]>([]);
-  /* ACTIVE PEOPLE: the friend list, ordered by presence. The dot is the shared
-     presence channel's truth — the same one the DM list and friends hub light
-     — never an inference from last-seen timestamps. */
-  const [friends, setFriends] = useState<FriendProfile[]>([]);
+  const [profileState, setProfileState] = useState<{ owner: string | null; rows: RailProfile[] }>({ owner: userId, rows: [] });
+  /* ACTIVE PEOPLE: the friend list, ordered by shared presence, not by a
+     guessed last-seen time. Scope both lists so an account switch cannot show
+     the previous account's relationships while the next query is pending. */
+  const [friendState, setFriendState] = useState<{ owner: string | null; rows: FriendProfile[] }>({ owner: userId, rows: [] });
+  const profiles = profileState.owner === userId ? profileState.rows : NO_PROFILES;
+  const friends = friendState.owner === userId ? friendState.rows : NO_FRIENDS;
+  const currentUser = useRef(userId);
+  const loadRequest = useRef(0);
+  const lastSuccess = useRef(0);
+  if (currentUser.current !== userId) {
+    currentUser.current = userId;
+    loadRequest.current += 1;
+    lastSuccess.current = 0;
+  }
+  useEffect(() => () => { loadRequest.current += 1; }, []);
+  useEffect(() => {
+    if (!loading || !userId) return;
+    const owner = userId;
+    const timer = setTimeout(() => {
+      if (currentUser.current !== owner) return;
+      setProfileState((current) => current.owner === owner ? current : { owner, rows: [] });
+      setLoading(false);
+    }, 8_000);
+    return () => clearTimeout(timer);
+  }, [loading, userId]);
   const [onlineIds, setOnlineIds] = useState<ReadonlySet<string>>(
     () => new Set(presenceManager.currentIds())
   );
@@ -99,11 +130,11 @@ export function HomePeopleRail() {
             .from("profiles")
             .select("id,username")
             .in("id", ids);
-          rows = (profiles ?? []) as FriendProfile[];
+          rows = ((profiles ?? []) as FriendProfile[]).filter(validRailProfile);
         }
-        if (!cancelled) setFriends(rows);
+        if (!cancelled && currentUser.current === userId) setFriendState({ owner: userId, rows });
       } catch {
-        if (!cancelled) setFriends([]);
+        // Preserve a good rail during a transient refresh failure.
       }
     })();
     return () => {
@@ -121,9 +152,11 @@ export function HomePeopleRail() {
   const circleNames = useAnonNames(profiles.map((profile) => profile.id));
 
   const load = useCallback(async () => {
+    const request = ++loadRequest.current;
+    const isCurrent = () => currentUser.current === userId && loadRequest.current === request;
     if (!userId) {
       setLoading(false);
-      setProfiles([]);
+      setProfileState({ owner: null, rows: [] });
       return;
     }
     try {
@@ -144,11 +177,12 @@ export function HomePeopleRail() {
       }
       let circle: RailProfile[] = [];
       if (ids.length) {
-        const { data } = await supabase
+        const { data, error } = await supabase
           .from("profiles")
           .select("id, username")
           .in("id", ids);
-        const rows = data ?? [];
+        if (error) throw error;
+        const rows = (data ?? []).filter(validRailProfile);
         const byId = new Map(rows.map((row) => [row.id, row]));
         circle = ids.map((id) => byId.get(id)).filter((row): row is RailProfile => Boolean(row));
       }
@@ -165,6 +199,7 @@ export function HomePeopleRail() {
           .neq("id", userId)
           .order("last_active_at", { ascending: false })
           .limit(RAIL_SIZE);
+        if (topUpError && !isMissingSchema(topUpError)) throw topUpError;
         if (topUpError) {
           ({ data: topUp, error: topUpError } = await supabase
             .from("profiles")
@@ -173,33 +208,43 @@ export function HomePeopleRail() {
             .order("created_at", { ascending: false })
             .limit(RAIL_SIZE));
         }
+        if (topUpError && !isMissingSchema(topUpError)) throw topUpError;
         if (topUpError) {
           /* Last resort, schema-proof: `profiles` is project-level schema
              (no migration creates it), so even created_at can be absent on
              a hand-built deployment. Unordered still returns real people. */
-          ({ data: topUp } = await supabase
+          ({ data: topUp, error: topUpError } = await supabase
             .from("profiles")
             .select("id, username")
             .neq("id", userId)
             .limit(RAIL_SIZE));
+          if (topUpError) throw topUpError;
         }
         const seen = new Set(circle.map((row) => row.id));
         circle = [
           ...circle,
-          ...((topUp ?? []) as RailProfile[]).filter((row) => row && !seen.has(row.id)),
+          ...((topUp ?? []) as RailProfile[]).filter((row) => validRailProfile(row) && !seen.has(row.id)),
         ];
       }
-      setProfiles(circle);
+      if (isCurrent()) {
+        lastSuccess.current = Date.now();
+        setProfileState({ owner: userId, rows: circle });
+      }
+    } catch {
+      // A suggestion is optional. Keep the last good rows and avoid an
+      // unhandled rejection taking over the entire app on a failed request.
+      if (isCurrent()) setProfileState((current) => current.owner === userId ? current : { owner: userId, rows: [] });
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   }, [userId]);
 
-  /* Refresh when the tab regains focus: a request answered in the friends hub
-     changes who belongs here. */
+  /* Returning to Home keeps the existing rail visible and skips duplicate
+     queries for a short interval. Only a genuinely empty first load skeletons. */
   useFocusEffect(
     useCallback(() => {
-      setLoading(true);
+      if (!shouldRevalidate(lastSuccess.current, 30_000)) return;
+      if (lastSuccess.current === 0) setLoading(true);
       void load();
     }, [load])
   );
@@ -243,13 +288,13 @@ export function HomePeopleRail() {
         </Pressable>
       </View>
 
-      {loading ? (
+      {loading || (userId !== null && profileState.owner !== userId) ? (
         <View style={styles.railRow}>
           {[0, 1, 2, 3, 4].map((key) => (
             <View key={key} style={styles.tile}>
-              <Shimmer height={56} borderRadius={18} style={styles.tileSkeleton} />
-              <Shimmer height={10} borderRadius={5} style={styles.nameSkeleton} />
-              <Shimmer height={26} borderRadius={13} style={styles.actionSkeleton} />
+              <SkeletonBox height={56} radius={18} style={styles.tileSkeleton} />
+              <SkeletonBox height={10} radius={5} style={styles.nameSkeleton} />
+              <SkeletonBox height={26} radius={13} style={styles.actionSkeleton} />
             </View>
           ))}
         </View>

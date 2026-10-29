@@ -1,4 +1,4 @@
-import { Image } from "expo-image";
+import { LoadingImage } from "@/components/LoadingImage";
 import React from "react";
 import { View } from "react-native";
 
@@ -59,8 +59,8 @@ export function FeedAvatar({
           justifyContent: "center",
         }}
       >
-        <Image
-          source={{ uri: generatedAvatarUrl(userId ?? "anonymous") }}
+        <LoadingImage
+          uri={generatedAvatarUrl(userId ?? "anonymous")}
           style={{ width: face, height: face, borderRadius: face / 2 }}
           contentFit="cover"
           /* Same idiom as components/Avatar.tsx. No cachePolicy here on

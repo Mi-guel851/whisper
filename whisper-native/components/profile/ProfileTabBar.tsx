@@ -1,7 +1,7 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { Avatar } from "@/components/Avatar";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
-import { Image } from "expo-image";
+import { LoadingImage } from "@/components/LoadingImage";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 
@@ -316,7 +316,7 @@ export function MediaCell({ uri, onPress }: { uri: string | null; onPress: () =>
     >
       <Animated.View style={[{ flex: 1 }, animatedStyle]}>
         {uri ? (
-          <Image source={{ uri }} style={styles.mediaImage} contentFit="cover" transition={140} />
+          <LoadingImage uri={uri} style={styles.mediaImage} contentFit="cover" transition={140} />
         ) : (
           <View style={styles.mediaFallback}>
             <Ionicons name="image-outline" size={18} color={COLORS.subtle} />

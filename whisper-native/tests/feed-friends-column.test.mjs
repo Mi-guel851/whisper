@@ -51,7 +51,7 @@ test("friends means the same thing here as everywhere else", () => {
 test("the filter narrows the ranked rows instead of asking for a second listing", () => {
   assert.match(
     screen,
-    /const visiblePosts = useMemo\(\s*\n\s*\(\) => \(friendsOnly \? posts\.filter\(\(post\) => friendIds\.has\(post\.author_id\)\) : posts\),\s*\n\s*\[friendIds, friendsOnly, posts\]\s*\n\s*\);/
+    /const visiblePosts = useMemo\(\(\) => \{[\s\S]*?if \(postsQueryKey !== feedCacheKey\) return \[\];[\s\S]*?friendsOnly \? posts\.filter\(\(post\) => friendIds\.has\(post\.author_id\)\) : posts/
   );
   /* The list renders the narrowed, algorithmically-ranked rows (skeleton on
      every open/refresh), and the empty-state layout follows. */

@@ -14,21 +14,21 @@ Status:
 - `n/a`: no card-like containers (text, forms or mostly redirects)
 - `redirect`: a short route that forwards to another screen
 
-Totals: gap 7, n/a 39, covered 15, partial 11.
+Totals: gap 6, n/a 40, covered 15, partial 11.
 
 | Route | Status | Primitives | Direct BlurView | Rounded containers | Lines |
 | --- | --- | ---: | ---: | ---: | ---: |
-| `/_layout` | gap | 0 | 0 | 3 | 1042 |
+| `/_layout` | gap | 0 | 0 | 3 | 1059 |
 | `/(auth)/_layout` | n/a | 0 | 0 | 0 | 70 |
 | `/(auth)/forgot-password` | n/a | 0 | 0 | 0 | 5 |
-| `/(auth)/login` | covered | 3 | 0 | 0 | 249 |
-| `/(auth)/onboarding` | gap | 0 | 0 | 6 | 377 |
+| `/(auth)/login` | covered | 3 | 0 | 0 | 251 |
+| `/(auth)/onboarding` | n/a | 0 | 0 | 2 | 229 |
 | `/(auth)/signup` | covered | 3 | 0 | 0 | 145 |
 | `/(auth)/signup-email` | covered | 4 | 0 | 0 | 298 |
-| `/(tabs)/_layout` | covered | 4 | 0 | 3 | 485 |
+| `/(tabs)/_layout` | covered | 4 | 0 | 3 | 480 |
 | `/(tabs)/discover` | covered | 5 | 0 | 28 | 1131 |
-| `/(tabs)/dms` | covered | 5 | 0 | 16 | 1527 |
-| `/(tabs)/feed` | gap | 0 | 0 | 6 | 638 |
+| `/(tabs)/dms` | covered | 5 | 0 | 16 | 1529 |
+| `/(tabs)/feed` | gap | 0 | 0 | 6 | 674 |
 | `/(tabs)/notifications` | partial | 0 | 5 | 29 | 1741 |
 | `/(tabs)/profile` | n/a | 0 | 0 | 0 | 11 |
 | `/+not-found` | n/a | 0 | 0 | 1 | 66 |
@@ -50,7 +50,7 @@ Totals: gap 7, n/a 39, covered 15, partial 11.
 | `/community-guidelines` | n/a | 0 | 0 | 0 | 6 |
 | `/complete-profile` | covered | 4 | 0 | 4 | 524 |
 | `/contact-support` | n/a | 0 | 0 | 0 | 6 |
-| `/conversation` | partial | 0 | 6 | 30 | 5100 |
+| `/conversation` | partial | 0 | 6 | 30 | 5281 |
 | `/create-whisper` | gap | 0 | 0 | 19 | 1304 |
 | `/creator` | covered | 4 | 2 | 5 | 455 |
 | `/dashboard` | n/a | 0 | 0 | 0 | 6 |

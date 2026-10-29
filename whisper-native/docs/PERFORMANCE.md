@@ -173,9 +173,9 @@ still applies before any frame-rate claim):
 
 | Module | Role | Why not the existing foundation |
 | --- | --- | --- |
-| `@shopify/flash-list` 2.3.3 | The four hot lists (chat, inbox, home, public feed): per-kind cell recycling via `getItemType`, `maintainVisibleContentPosition` instead of JS stick-scrolls | RN 0.86's FlatList does not recycle by kind, so a fling pays every mounted row's re-layout; this is the frame path, exactly where a native-backed renderer belongs |
+| `@shopify/flash-list` 2.3.3 | Inbox, home and public feed use recycling; chat intentionally returned to normal-flow `FlatList` after dynamically sized bubbles overlapped | Recycling helps the non-chat lists; chat retains correct geometry until a device-tested variable-height alternative is available |
 | `react-native-mmkv` 4.3.2 (+ `react-native-nitro-modules` 0.37.1) | `lib/storage.ts`: synchronous hot key-value state (Supabase session, offline cache, outbox) | AsyncStorage is async + serialized JSON on the native bridge; the session restore, cache hydration and outbox writes are all startup/scroll-adjacent. MMKV reads are synchronous memory-mapped IO |
-| `expo-sqlite` 57.x | `lib/messageStore.ts`: row-level transcript cache (`whisper.db`, `PRIMARY KEY (conversation_id, id)`) | The JSON blob cache rewrote the whole conversation per message and parsed it whole to render; the table upserts O(1) per row and reads one indexed range |
+| `expo-sqlite` 57.x | `lib/messageStore.ts` and `lib/messageStoreCore.ts`: asynchronous, ordered row-level transcript cache (`whisper.db`, `PRIMARY KEY (conversation_id, id)`) | Bounded multi-row transactions replace synchronous JS-thread per-row writes; the table reads an indexed range and the blob remains a fallback |
 
 Design constraints that keep this safe:
 
@@ -206,3 +206,68 @@ the 1.0.2 channel — old binaries would run JS that degrades (falls back
 per above) but never gains the speed, and mixing runtimes helps no one.
 After the 1.1.0 APK exists, run §6 step 2/3 against the old §2 baseline
 before claiming any number moved.
+
+
+## 10. Follow-up (2026-10-29): chat hangs and intermittent screen error
+
+### Confirmed in the code, not yet measured on a phone
+
+- Opening a chat mounted the closed `MediaPicker` and its full `EmojiPanel`;
+  this parsed the dataset, initialized effects and built initial list rows even
+  if the picker was never opened. The photo editor also set up gestures,
+  shared values and keyboard listeners while `photo` was null. Both are now
+  mounted on demand. After its first open the picker stays mounted during
+  closing and reopening, preserving tab/search state and the close animation.
+- The globally mounted Whispers AI panel also initialized its modal tree and
+  animation state before first use. It is now created on first use, retained
+  across routes, and reset for a different/signed-out account.
+- Transcript SQLite opened, queried, transacted and wrote every row using
+  synchronous calls on the JS thread. The cache now uses async APIs, a single
+  ordered queue, bounded multi-row transactions and validated cache rows. The
+  server and outbox remain authoritative. Async cache writes can still be
+  interrupted by process termination; the blob cache and server refresh remain
+  fallback paths. If SQLite is slow, hydration can fall back to the blob without
+  holding up the network; late cache/network answers are guarded by route and
+  refresh sequence. Startup realtime inserts, edits and deletes are reconciled
+  with cached rows even if they arrive before hydration. When the server wins
+  the race, a queued range repair removes stale SQLite rows only inside the
+  fetched range, preserves older pages and concurrent live IDs, and treats a
+  sub-millisecond timestamp boundary conservatively. A failed batch is rolled
+  back and the queue continues.
+- Paging used to save the raw older page immediately and again through the
+  reconciled message effect. A concurrent realtime delete could therefore be
+  reinserted in the cache by a stale raw page. Only reconciled rows are saved.
+  Outbox deduplication now uses a set instead of scanning the full history for
+  each queued row.
+- A deliberate 450 ms minimum hid ready chat content, and the offline skeleton
+  timer cleared `openSkeleton` without clearing the separate `loading` gate.
+  Ready data now appears immediately; an offline/stalled first load exposes a
+  retry rather than waiting indefinitely, and a late success still reconciles.
+- JSON cache rows previously accepted shapes that could throw during render
+  even when their JSON parsed successfully. Both SQLite and blob hydration now
+  skip malformed rows and let the network refill them. This is a defensible
+  crash prevention, **not proof** that it caused the reported screenshot.
+
+### Unknowns and device verification
+
+The screenshot is the generic per-screen React error boundary; it contains no
+exception or component stack. The cause of that specific crash is **unknown**.
+The boundary continues to log the full error as `[whisper] screen crashed` in
+Android logcat. In the updated client, **Copy error details** copies an
+opt-in, privacy-filtered report (error category, component names and bundle
+positions, without raw message content, URLs, paths or account IDs); nothing
+is sent automatically. The report can be insufficient for an unclassified
+exception, in which case capture the original logcat around reproduction and
+review it for private information before sharing.
+
+No device frame, memory or navigation timings have been measured for this patch.
+Live Android blur remains a plausible GPU cost, especially on older hardware,
+but the existing real-glass policy and scrolling backdrop were retained; do not
+claim it is or is not the cause without a trace. Verify on low-end and newer
+Android devices: cold open and rapid navigation, long history with pending
+outbox items, offline/slow network and recovery, typing/scrolling, emoji
+open/close, photo pick/crop/send, AI open/close, and repeated calls. Record JS
+and UI frame times, memory and Android version/device model, and compare before
+and after using the protocol in section 6. Tests with mocked native modules and
+local SQLite do not prove actual GPU behavior, APK compatibility or backend
+synchronization.

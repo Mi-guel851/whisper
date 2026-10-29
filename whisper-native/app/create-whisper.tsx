@@ -4,7 +4,7 @@ import { SparkTextInput } from "@/components/ui/SparkTextInput";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useLocalSearchParams } from "expo-router";
-import { Image } from "expo-image";
+import { LoadingImage } from "@/components/LoadingImage";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert,
@@ -828,7 +828,7 @@ export default function CreateWhisper() {
             <View style={styles.attachment}>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.previewRail} contentContainerStyle={styles.previewRailContent}>
                 {[image, ...additionalImages].map((asset, index) => (
-                  <Image key={`${index}-${asset.uri}`} source={{ uri: asset.uri }} style={styles.preview} contentFit="cover" />
+                  <LoadingImage key={`${index}-${asset.uri}`} uri={asset.uri} style={styles.preview} contentFit="cover" cachePolicy="memory" />
                 ))}
               </ScrollView>
               <View style={styles.attachmentText}>

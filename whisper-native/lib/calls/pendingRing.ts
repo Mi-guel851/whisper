@@ -16,7 +16,8 @@ import type { IncomingRing } from "./callSession";
  *     state: the tap handler writes it before anything is mounted, and the
  *     call provider reads (and clears) it once it is.
  *
- * The 60-second ring window check lives with the caller, same as the web.
+ * The native provider rejects a pending ring outside its 30-second window;
+ * the server's independent stale-call backstop may take longer.
  */
 
 export const PENDING_RING_KEY = "whisper:pending-call";
@@ -43,9 +44,20 @@ export type RingIntent = "accept" | "decline";
 
 const listeners = new Set<(ring: PushRing, intent: RingIntent | null) => void>();
 
-/** Fired for a call push tap (or button press) while the app's JS is running. */
-export function emitIncomingCallRing(ring: PushRing, intent: RingIntent | null = null) {
-  for (const listener of [...listeners]) listener(ring, intent);
+// Serialize this key's writes and reads. A cold-start tap may be stashed while
+// the provider is mounting; its read must not race ahead of the pending write.
+let storageQueue: Promise<void> = Promise.resolve();
+function inStorageOrder<T>(task: () => Promise<T>): Promise<T> {
+  const result = storageQueue.then(task, task);
+  storageQueue = result.then(() => undefined, () => undefined);
+  return result;
+}
+
+/** Returns whether a mounted provider received the tap. */
+export function emitIncomingCallRing(ring: PushRing, intent: RingIntent | null = null): boolean {
+  const current = [...listeners];
+  for (const listener of current) listener(ring, intent);
+  return current.length > 0;
 }
 
 export function subscribeIncomingCallRings(
@@ -57,43 +69,65 @@ export function subscribeIncomingCallRings(
   };
 }
 
-/** Written by the tap handler before the app has mounted any screens. */
-export async function stashPendingRing(ring: PushRing, intent: RingIntent | null = null): Promise<void> {
-  try {
-    await AsyncStorage.setItem(PENDING_RING_KEY, JSON.stringify({ ...ring, intent, at: Date.now() }));
-  } catch {
-    /* Storage unavailable — the realtime row query in the provider is the
-       backstop, exactly as the corrupted-stash case is on the web. */
-  }
+/** Written only when a tap arrives before a signed-in provider is listening. */
+export function stashPendingRing(ring: PushRing, intent: RingIntent | null = null, ownerId?: string): Promise<void> {
+  // Capture the tap time now, not after a delayed storage write.
+  const raw = JSON.stringify({ ...ring, intent, ownerId, at: Date.now() });
+  return inStorageOrder(async () => {
+    try {
+      await AsyncStorage.setItem(PENDING_RING_KEY, raw);
+    } catch {
+      /* The realtime row query is the fallback if storage is unavailable. */
+    }
+  });
 }
 
-/** Read and cleared by the provider on mount. Returns null when stale. */
-export async function takePendingRing(): Promise<(PushRing & { at: number; intent: RingIntent | null }) | null> {
-  try {
-    const raw = await AsyncStorage.getItem(PENDING_RING_KEY);
-    if (!raw) return null;
-    await AsyncStorage.removeItem(PENDING_RING_KEY);
-    const parsed = JSON.parse(raw) as Partial<PushRing> & { at?: number; intent?: RingIntent };
-    if (
-      !parsed ||
-      typeof parsed.conversationId !== "string" ||
-      typeof parsed.callerId !== "string" ||
-      typeof parsed.at !== "number"
-    ) {
+type TakeOptions = {
+  /** The pending tap belongs only to the account that received it. */
+  ownerId?: string;
+  /** A provider can unmount or change accounts while storage is in flight. */
+  canConsume?: () => boolean;
+};
+
+/** Read and clear once. The provider checks the ring's age before displaying it. */
+export function takePendingRing(options: TakeOptions = {}): Promise<(PushRing & { at: number; intent: RingIntent | null }) | null> {
+  return inStorageOrder(async () => {
+    try {
+      const raw = await AsyncStorage.getItem(PENDING_RING_KEY);
+      if (!raw || options.canConsume?.() === false) return null;
+      await AsyncStorage.removeItem(PENDING_RING_KEY);
+      if (options.canConsume?.() === false) {
+        // Removal can itself be asynchronous. Restore within the serialized
+        // operation so a replacement provider can claim the original tap.
+        await AsyncStorage.setItem(PENDING_RING_KEY, raw);
+        return null;
+      }
+      const parsed = JSON.parse(raw) as Partial<PushRing> & { at?: number; intent?: RingIntent; ownerId?: string };
+      if (
+        !parsed ||
+        typeof parsed.conversationId !== "string" ||
+        typeof parsed.callerId !== "string" ||
+        typeof parsed.at !== "number" ||
+        (options.ownerId && parsed.ownerId !== options.ownerId)
+      ) {
+        // Ownerless legacy stashes expire within the old call window; the
+        // server row lookup is the safe fallback instead of replaying them on
+        // a potentially different account.
+        return null;
+      }
+      return {
+        conversationId: parsed.conversationId,
+        callerId: parsed.callerId,
+        callId: typeof parsed.callId === "string" ? parsed.callId : null,
+        callerName: typeof parsed.callerName === "string" ? parsed.callerName : null,
+        callerAvatar: typeof parsed.callerAvatar === "string" ? parsed.callerAvatar : null,
+        at: parsed.at,
+        intent: parsed.intent === "accept" || parsed.intent === "decline" ? parsed.intent : null,
+      };
+    } catch {
       return null;
     }
-    return {
-      conversationId: parsed.conversationId,
-      callerId: parsed.callerId,
-      callId: typeof parsed.callId === "string" ? parsed.callId : null,
-      callerName: typeof parsed.callerName === "string" ? parsed.callerName : null,
-      callerAvatar: typeof parsed.callerAvatar === "string" ? parsed.callerAvatar : null,
-      at: parsed.at,
-      intent: parsed.intent === "accept" || parsed.intent === "decline" ? parsed.intent : null,
-    };
-  } catch {
-    return null;
-  }
+  });
 }
 
 /** The ring payload a push's data blob carries, when it is a call push. */

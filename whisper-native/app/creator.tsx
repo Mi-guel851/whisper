@@ -5,7 +5,6 @@ import { BlurView } from "expo-blur";
 import { BLUR_METHOD } from "@/lib/blur";
 import { useCallback, useEffect, useState } from "react";
 import {
-  Image,
   KeyboardAvoidingView,
   Pressable,
   ScrollView,
@@ -18,6 +17,7 @@ import Animated, { FadeInDown, FadeInUp } from "react-native-reanimated";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 
 import { Avatar } from "@/components/Avatar";
+import { LoadingImage } from "@/components/LoadingImage";
 import { Background } from "@/components/Background";
 import { GlassCard } from "@/components/GlassCard";
 import { GradientButton } from "@/components/GradientButton";
@@ -247,7 +247,7 @@ export default function CreatorConsole() {
 
                 <Pressable onPress={() => void pickImage()} style={styles.imagePick} accessibilityRole="button" accessibilityLabel="Attach a photo">
                   {imageUrl ? (
-                    <Image source={{ uri: imageUrl }} style={styles.picked} />
+                    <LoadingImage uri={imageUrl} style={styles.picked} contentFit="cover" cachePolicy="memory" />
                   ) : (
                     <View style={styles.imagePickEmpty}>
                       <Ionicons name="image-outline" size={22} color={COLORS.subtle} />

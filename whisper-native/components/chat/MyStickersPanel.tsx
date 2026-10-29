@@ -1,5 +1,5 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
-import { Image } from "expo-image";
+import { LoadingImage } from "@/components/LoadingImage";
 import * as ImagePicker from "expo-image-picker";
 import { LinearGradient } from "expo-linear-gradient";
 import { useEffect, useRef, useState } from "react";
@@ -223,7 +223,7 @@ export default function MyStickersPanel({
                   accessibilityHint="Long press to delete"
                   style={styles.cellButton}
                 >
-                  <Image source={{ uri: item.media_url }} style={styles.sticker} contentFit="contain" />
+                  <LoadingImage uri={item.media_url} style={styles.sticker} contentFit="contain" />
                 </Pressable>
                 {isSending ? (
                   <View pointerEvents="none" style={styles.sendingVeil}>
@@ -299,7 +299,7 @@ export default function MyStickersPanel({
         <Pressable style={styles.confirmVeil} onPress={() => !deleting && setDeleteTarget(null)}>
           <Pressable style={styles.confirmCard} onPress={() => {}}>
             <Text style={styles.confirmTitle}>Delete this sticker?</Text>
-            <Image source={{ uri: deleteTarget.media_url }} style={styles.confirmImage} contentFit="contain" />
+            <LoadingImage uri={deleteTarget.media_url} style={styles.confirmImage} contentFit="contain" />
             <View style={styles.confirmRow}>
               <Pressable
                 onPress={() => setDeleteTarget(null)}
@@ -610,11 +610,14 @@ function StickerMaker({
               <TransparencyChecker />
               <View ref={canvasRef} collapsable={false} style={styles.canvas}>
                 {cutoutUri ? (
-                  <Image
-                    source={{ uri: cutoutUri }}
+                  <LoadingImage
+                    uri={cutoutUri}
                     style={StyleSheet.absoluteFill}
                     contentFit="contain"
-                    onLoad={() => setImageReady(true)}
+                    cachePolicy="memory"
+                    // Save/capture stays disabled until the placeholder has
+                    // disappeared, so it can never be baked into a sticker.
+                    onReady={() => setImageReady(true)}
                     onError={() => setImageReady(false)}
                   />
                 ) : null}

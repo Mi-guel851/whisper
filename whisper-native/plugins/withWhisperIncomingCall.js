@@ -71,6 +71,11 @@ const BUILDER_FILE = path.join(
   "ExpoNotificationBuilder.kt"
 );
 
+const DELEGATE_FILE = path.join(
+  "android", "src", "main", "java", "expo", "modules", "notifications",
+  "service", "delegates", "FirebaseMessagingDelegate.kt"
+);
+
 const CHANNEL_MANAGER_FILE = path.join(
   "android",
   "src",
@@ -114,7 +119,7 @@ const CONTRACT = {
   RINGTONE_SENTINEL: "default_ringtone",
   CALL_CATEGORY_ID: "whisper-call",
   CALL_TYPE: "call",
-  RING_WINDOW_MS: 60000,
+  RING_WINDOW_MS: 30000,
 };
 
 /* Kotlin only: no template placeholders, no `$`. */
@@ -135,9 +140,9 @@ import android.provider.Settings
  * This object owns exactly one fact: which channel a ringing call is delivered
  * on, and what that channel sounds like. It deliberately does not play a
  * ringtone itself — the channel's sound IS the phone's ringtone, played by
- * Android, looped by FLAG_INSISTENT, and stopped when the notification is
- * dismissed. Nothing in Whisper needs to know when to stop it, which is why no
- * call state can leave a ringtone playing.
+ * Android, repeated by FLAG_INSISTENT and stopped when the notification is
+ * dismissed or its native timeout expires. Delivery and dismissal remain
+ * subject to Android and OEM behavior; they require real-device validation.
  */
 object WhisperIncomingCall {
   const val CHANNEL_ID = "${CONTRACT.CHANNEL_ID}"
@@ -258,8 +263,10 @@ function companionPatchesPresent(notificationsRoot) {
     const read = (relative) => fs.readFileSync(path.join(notificationsRoot, relative), "utf8");
     return (
       read(BUILDER_FILE).includes(RING_STATE_MARKER) &&
+      read(BUILDER_FILE).includes("WHISPER_CALL_REMAINING_RING_WINDOW") &&
       read(BUILDER_FILE).includes("WHISPER_CALL_ENSURE_CHANNEL_BEFORE_BUILDER") &&
       read(BUILDER_FILE).includes("WHISPER_CALL_LEGACY_RINGTONE") &&
+      read(DELEGATE_FILE).includes("WHISPER_DROP_STALE_CALL_PUSH") &&
       read(CHANNEL_MANAGER_FILE).includes(RINGTONE_SENTINEL_MARKER)
     );
   } catch {
@@ -271,11 +278,15 @@ function assertCompanionPatches(notificationsRoot) {
   const read = (relative) => fs.readFileSync(path.join(notificationsRoot, relative), "utf8");
   const builder = read(BUILDER_FILE);
   if (!builder.includes(RING_STATE_MARKER) ||
+      !builder.includes("WHISPER_CALL_REMAINING_RING_WINDOW") ||
       !builder.includes("WHISPER_CALL_ENSURE_CHANNEL_BEFORE_BUILDER") ||
       !builder.includes("WHISPER_CALL_LEGACY_RINGTONE")) {
     throw new Error(
       "withWhisperIncomingCall: the incoming-call builder patches did not apply completely."
     );
+  }
+  if (!read(DELEGATE_FILE).includes("WHISPER_DROP_STALE_CALL_PUSH")) {
+    throw new Error("withWhisperIncomingCall: the FCM call freshness patch did not apply.");
   }
   const channelManager = read(CHANNEL_MANAGER_FILE);
   if (!channelManager.includes(RINGTONE_SENTINEL_MARKER)) {

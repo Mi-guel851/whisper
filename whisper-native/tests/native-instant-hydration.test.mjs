@@ -49,10 +49,11 @@ test("the drawer opens on today's question, never an empty card", () => {
 });
 
 test("public feed seeds rows and like counts, and is online-only", () => {
-  assert.match(feed, /const PUBLIC_FEED_CACHE_KEY = cacheKey\("public-feed:v3", "for_you", "all"\);/);
-  assert.match(feed, /const seeded = peekCacheSync<FeedPost\[\]>\(PUBLIC_FEED_CACHE_KEY\)/);
+  assert.match(feed, /cacheKey\("public-feed:v4", userId \?\? "guest", "for_you", "all"\)/);
+  assert.match(feed, /peekCacheSync<FeedPost\[\]>\(publicFeedCacheKey\)/);
   assert.match(feed, /const \[loading, setLoading\] = useState\(!seeded\);/);
-  assert.match(feed, /void writeCache\(PUBLIC_FEED_CACHE_KEY, posts\.slice\(0, 30\)\);/);
+  assert.match(feed, /void writeCache\(publicFeedCacheKey, posts\.slice\(0, 30\)\);/);
+  assert.match(feed, /<ScopedFeed key=\{userId \?\? "guest"\}/);
   assert.match(feed, /data=\{!skeletonScreen \? rankedPosts : \[\]\}/);
   assert.match(feed, /Public feed needs a connection/);
   assert.match(feed, /useEffect\(\(\) => subscribeNetwork\(\(\) => setOnline\(isOnline\(\)\)\), \[\]\);/);

@@ -1,5 +1,5 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
-import { Image } from "expo-image";
+import { LoadingImage } from "@/components/LoadingImage";
 import React from "react";
 import {
   Modal,
@@ -221,7 +221,7 @@ export function PhotoWhisper({
             onPress={(event) => handleTap(event, () => setViewerOpen(true))}
             style={StyleSheet.absoluteFill}
           >
-            <Image source={{ uri: image }} style={styles.preview} contentFit="cover" />
+            <LoadingImage uri={image} style={styles.preview} contentFit="cover" />
             {likeBurst}
           </Pressable>
           {ordinaryGallery.length > 1 ? (
@@ -241,7 +241,7 @@ export function PhotoWhisper({
         <Modal visible={viewerOpen} transparent animationType="fade" onRequestClose={() => setViewerOpen(false)} statusBarTranslucent>
           <View style={styles.viewer}>
             <StatusBar hidden />
-            <Image source={{ uri: image }} style={styles.viewerImage} contentFit="contain" cachePolicy="memory" />
+            <LoadingImage uri={image} style={styles.viewerImage} contentFit="contain" cachePolicy="memory" />
             {ordinaryGallery.length > 1 ? (
               <>
                 <Pressable onPress={showPrevious} style={[styles.viewerArrow, styles.viewerArrowLeft]} accessibilityRole="button" accessibilityLabel="Previous photo">
@@ -288,11 +288,11 @@ export function PhotoWhisper({
       }
     >
       {preview ? (
-        <Image source={{ uri: preview }} style={styles.preview} contentFit="cover" blurRadius={4} />
+        <LoadingImage uri={preview} style={styles.preview} contentFit="cover" blurRadius={4} cachePolicy="memory" />
       ) : null}
 
       {showPhoto && protection.ready && (
-        <Image source={{ uri: openUri! }} style={[styles.preview, StyleSheet.absoluteFill]} contentFit="contain" />
+        <LoadingImage uri={openUri!} style={[styles.preview, StyleSheet.absoluteFill]} contentFit="contain" cachePolicy="memory" />
       )}
 
       <Animated.View style={[styles.overlay, overlayStyle]} pointerEvents="none">

@@ -28,14 +28,13 @@ phone without testing the deployed backend and that phone's OS settings.
   feed. The analytics page uses the same paginated view totals. Failed or private
   reads remain unknown rather than inventing zeroes. Totals still follow database
   visibility and can change while a multi-page read is in progress.
-- **Calls:** caller ringback now uses a looped bundled tone independent of the
-  former repeated playback/focus conflicts; routing begins on answer, the
-  timeout starts with ringing, and setup is invalidated on cancellation or
-  account change. Android's versioned incoming-call channel is created before
-  the notification builder (and pre-Android 8 receives the system ringtone),
-  with the phone's default ringtone selected by the OS. The notification is
-  responsible for alerting the callee. Disabled notifications, muted channels,
-  silent mode/DND, push delivery, battery restrictions and OS policy still apply.
+- **Calls:** superseded by the 2026-10-29 [incoming-call record](INCOMING-CALLS.md):
+  caller ringback now uses a **finite non-looping 30-second** clip, is explicitly
+  paused before release, and is tied to the outgoing deadline. Routing begins
+  on answer and setup is invalidated on cancellation or account change. Android's
+  versioned incoming-call channel requests the system ringtone; delivery, sound,
+  locked-screen presentation and dismissal remain subject to OS/device behavior.
+  iOS uses ordinary alerts, not CallKit/PushKit. Neither platform was device-tested.
 - **Ban page:** native now mirrors the web's title, explanation, card, reason,
   expiry, support and sign-out flow. A failed status refresh no longer clears
   an already confirmed ban.

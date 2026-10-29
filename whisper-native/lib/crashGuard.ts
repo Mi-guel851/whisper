@@ -2,6 +2,8 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useEffect, useState } from "react";
 import { AppState, type AppStateStatus } from "react-native";
 
+import { reportObserveError } from "./observeBridge";
+
 /**
  * THE FLIGHT RECORDER — and why this app needs one.
  *
@@ -318,6 +320,7 @@ function normaliseError(error: unknown): Error {
 
 /** Record a rejected promise that no caller handled before it escaped. */
 export function captureUnhandledRejection(reason: unknown): void {
+  reportObserveError("unhandled_rejection");
   const error = normaliseError(reason);
   const incident: Incident = {
     kind: "js",
@@ -358,6 +361,7 @@ export function installJsErrorGuard(): void {
   try {
     const previous = utils.getGlobalHandler();
     utils.setGlobalHandler((error: unknown, isFatal?: boolean) => {
+      reportObserveError("unhandled_js");
       const asError = normaliseError(error);
 
       if (__DEV__) {

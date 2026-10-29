@@ -741,13 +741,12 @@ test("no runtime code requires the source JPGs that the EAS upload excludes", ()
   }
 });
 
-test("the launch art ships drawn: no photographic layer survives in assets", () => {
-  /* The welcome screen's two WebP layers and the splash's flat comp are gone:
-     both scenes are vectors, text and downsampled stickers now. What remains
-     photographic keeps its budget. */
-  for (const dead of ["welcome-base.webp", "welcome-orbit.webp", "boot-art.png", "boot-fallback.jpg", "welcome-fallback.jpg"]) {
+test("the exact welcome artwork ships within its size budget while the launch splash stays drawn", () => {
+  for (const dead of ["boot-art.png", "boot-fallback.jpg"]) {
     assert.ok(!existsSync(new URL(`assets/${dead}`, root)), `${dead} must not ship`);
   }
-  const size = statSync(new URL("assets/share-card-ghost.webp", root)).size;
-  assert.ok(size < ART_CEILING.welcome, `share-card-ghost.webp is ${Math.round(size / 1024)} KB — over the ${ART_CEILING.welcome / 1024} KB budget`);
+  for (const name of ["welcome-base.webp", "welcome-orbit.webp", "welcome-fallback.jpg", "share-card-ghost.webp"]) {
+    const size = statSync(new URL(`assets/${name}`, root)).size;
+    assert.ok(size < ART_CEILING.welcome, `${name} is ${Math.round(size / 1024)} KB — over the ${ART_CEILING.welcome / 1024} KB budget`);
+  }
 });

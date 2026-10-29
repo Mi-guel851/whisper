@@ -323,7 +323,8 @@ test("unpinning is about the post in front of you, not about clearing the accoun
   }
   /* And the label is reconciled against the server after a write, so a pin that
      moved elsewhere corrects itself rather than being believed forever. */
-  assert.match(profile, /void loadProfilePins\(viewerId\)\.then\(setPins\);/);
+  assert.match(profile, /void loadPin\(viewerId\);/);
+  assert.match(profile, /const next = await loadProfilePins\(id\);[\s\S]*?scope === profileScopeRef\.current/);
   assert.match(feed, /void loadProfilePin\(userId\)\.then\(setPin\);/);
   assert.match(detail, /void loadProfilePin\(userId\)\.then\(setPin\);/);
 });

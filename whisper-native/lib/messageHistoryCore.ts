@@ -5,6 +5,27 @@ export function compareMessageCursor(a: MessageCursor, b: MessageCursor): number
   return a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id);
 }
 
+export type StartupMessageChange<T> = { kind: "upsert"; row: T } | { kind: "delete" };
+
+/**
+ * Merge a cache that arrived after realtime/local rows without replacing those
+ * newer rows. The journal also carries updates/deletes for a cached row that
+ * was not on screen yet when the event arrived.
+ */
+export function mergeCachedWithLive<T extends MessageCursor>(
+  cached: readonly T[], current: readonly T[], changes: ReadonlyMap<string, StartupMessageChange<T>>,
+): T[] {
+  const byId = new Map(cached.map((row) => [row.id, row]));
+  for (const [id, change] of changes) {
+    if (change.kind === "delete") byId.delete(id);
+    else byId.set(id, { ...byId.get(id), ...change.row });
+  }
+  for (const row of current) {
+    if (changes.get(row.id)?.kind !== "delete") byId.set(row.id, row);
+  }
+  return [...byId.values()].sort(compareMessageCursor);
+}
+
 /**
  * A refresh owns the range it actually fetched, not older pages and not
  * realtime writes that arrived while the request was in flight. Snapshots are

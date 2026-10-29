@@ -62,12 +62,10 @@ baseline-build.log
 tsc-out.txt
 lf.txt
 
-# The original splash/welcome art is kept in the repository as the source for
-# scripts/build-launch-assets.py (and asserted by tests/splash.test.mjs), but no
-# build step reads it: the APK ships the derived PNGs in assets/ plus the small
-# downscaled `assets/*-fallback.jpg` copies. Nothing in the bundle may require()
-# these files, or Metro would fail to resolve them in a cloud build (they are
-# excluded from the upload) — `npm run verify:apk` fails if they ever ship.
+# The original splash/welcome source photos are not build inputs: the APK ships
+# the compact WebP welcome layers in assets/ plus a small fallback JPEG. Nothing
+# in the bundle may require() the source photos: they are excluded from the
+# upload, and `npm run verify:apk` fails if they ever ship.
 img_20260925_232634.jpg
 img_20260926_003758.jpg
 

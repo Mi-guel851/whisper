@@ -1,8 +1,12 @@
 import { router } from "expo-router";
+import * as Clipboard from "expo-clipboard";
+import Constants from "expo-constants";
 import React from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { safeErrorMessage } from "@/lib/errors";
+import { reportObserveError } from "@/lib/observeBridge";
+import { formatScreenCrashReport } from "@/lib/screenCrashReport";
 import { COLORS, RADIUS } from "@/lib/theme";
 
 /**
@@ -22,14 +26,17 @@ import { COLORS, RADIUS } from "@/lib/theme";
  *   - the screen offers a real recovery ("Try again" remounts the children,
  *     "Go home" lands on the feed) instead of an unresponsive blank area.
  *
- * The message is user-facing; the stack stays in the log and is only exposed to
- * operator accounts by the root boundary, so this never paints internals.
+ * The message is user-facing; the full stack stays in the device log. An
+ * optional, privacy-filtered report can be copied by the user to help diagnose
+ * a recurring screen crash; it is never sent automatically.
  */
 export default class RouteErrorBoundary extends React.Component<
   { children: React.ReactNode; label?: string },
-  { error: Error | null }
+  { error: Error | null; copyStatus: "idle" | "copied" | "failed" }
 > {
-  state: { error: Error | null } = { error: null };
+  state: { error: Error | null; copyStatus: "idle" | "copied" | "failed" } = { error: null, copyStatus: "idle" };
+  private diagnostic = "";
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
 
   /**
    * One silent remount before the crash card ever paints.
@@ -43,10 +50,19 @@ export default class RouteErrorBoundary extends React.Component<
   private autoRetried = false;
 
   static getDerivedStateFromError(error: Error) {
-    return { error };
+    return { error, copyStatus: "idle" as const };
   }
 
   componentDidCatch(error: Error, info: React.ErrorInfo) {
+    reportObserveError("route_render");
+    this.diagnostic = formatScreenCrashReport({
+      route: this.props.label,
+      error,
+      componentStack: info.componentStack,
+      appVersion: Constants.expoConfig?.version,
+      platform: Platform.OS,
+      osVersion: Platform.Version,
+    });
     console.error(
       `[whisper] screen crashed${this.props.label ? `: ${this.props.label}` : ""}`,
       error,
@@ -54,8 +70,24 @@ export default class RouteErrorBoundary extends React.Component<
     );
     if (this.autoRetried) return;
     this.autoRetried = true;
-    setTimeout(() => this.setState({ error: null }), 0);
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      this.setState({ error: null });
+    }, 0);
   }
+
+  componentWillUnmount() {
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+  }
+
+  private copyDiagnostic = async () => {
+    try {
+      const copied = await Clipboard.setStringAsync(this.diagnostic);
+      this.setState({ copyStatus: copied ? "copied" : "failed" });
+    } catch {
+      this.setState({ copyStatus: "failed" });
+    }
+  };
 
   private retry = () => {
     this.setState({ error: null });
@@ -72,7 +104,7 @@ export default class RouteErrorBoundary extends React.Component<
   };
 
   render() {
-    const { error } = this.state;
+    const { error, copyStatus } = this.state;
     if (!error) return this.props.children;
 
     return (
@@ -97,6 +129,17 @@ export default class RouteErrorBoundary extends React.Component<
         >
           <Text style={styles.secondaryText}>Go home</Text>
         </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Copy privacy-filtered error details"
+          onPress={() => void this.copyDiagnostic()}
+          style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}
+        >
+          <Text style={styles.secondaryText}>
+            {copyStatus === "copied" ? "Details copied" : copyStatus === "failed" ? "Couldn't copy — try again" : "Copy error details"}
+          </Text>
+        </Pressable>
+        <Text style={styles.privacy}>The copied report excludes message text and account IDs.</Text>
       </View>
     );
   }
@@ -127,5 +170,6 @@ const styles = StyleSheet.create({
   primaryText: { color: "#FFFFFF", fontSize: 14.5, fontWeight: "900" },
   secondary: { minHeight: 42, paddingHorizontal: 18, alignItems: "center", justifyContent: "center" },
   secondaryText: { color: COLORS.textSoft, fontSize: 13.5, fontWeight: "700" },
+  privacy: { color: COLORS.muted, fontSize: 11, lineHeight: 16, textAlign: "center" },
   pressed: { opacity: 0.8 },
 });

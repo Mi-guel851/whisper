@@ -100,6 +100,23 @@ export function isTabPressNoop(active: TabName | null, target: TabName): boolean
   return active === target;
 }
 
+/** Decide a dock press without waiting for React Navigation to commit its state.
+ * A second tap on the pending destination is redundant, but a tap BACK to the
+ * still-highlighted tab must win over the pending switch. Otherwise A → B → A
+ * inside one frame silently lands on B. A prevented navigation is never stored
+ * as pending by the caller. */
+export function shouldNavigateTabPress(
+  active: TabName | null,
+  target: TabName,
+  last: { tab: TabName | null; at: number },
+  now: number,
+): boolean {
+  const elapsed = now - last.at;
+  const pending = last.tab !== null && elapsed >= 0 && elapsed < 320;
+  if (pending && last.tab === target) return false;
+  return active !== target || pending;
+}
+
 /**
  * HOW A DESTINATION IS REACHED — decided once, from the live route.
  *

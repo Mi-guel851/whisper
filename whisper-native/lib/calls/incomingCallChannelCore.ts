@@ -46,13 +46,15 @@ export const RINGING_CALL_CATEGORY_ID = "whisper-call";
 /** The server's `route` for a ringing call push. */
 export const RINGING_CALL_ROUTE = "call";
 
-/**
- * How long a ring is honoured. Matches the server's 60s ring window and the
- * notification's own `setTimeoutAfter`: a ring that nobody answered cannot
- * live forever, and the timeout is what guarantees the notification (and the
- * ringtone it owns) goes away even if the app never runs again.
- */
-export const RING_WINDOW_MS = 60_000;
+/** Native unanswered calls ring for at most 30 seconds. The server retains
+ * its separate 60-second stale-call sweep as a backstop if a process dies. */
+export const RING_WINDOW_MS = 30_000;
+
+/** Remaining local ring time, bounded even when a device clock is behind. */
+export function remainingRingMs(startedAt: number, now: number = Date.now()): number {
+  if (!Number.isFinite(startedAt) || !Number.isFinite(now)) return 0;
+  return Math.max(0, Math.min(RING_WINDOW_MS, RING_WINDOW_MS - (now - startedAt)));
+}
 
 /** A call push's `data` bundle, as far as this module cares. */
 export type CallPushData = {

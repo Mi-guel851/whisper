@@ -1,8 +1,9 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { Image } from "expo-image";
 import { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, View, type ImageSourcePropType, type ImageStyle, type StyleProp } from "react-native";
 
+import { LoadingImage } from "@/components/LoadingImage";
 import {
   STICKER_PACKS,
   readRecentStickers,
@@ -24,6 +25,11 @@ const RECENT_PACK = "__recent__";
    thread, rendered first-class in the picker. */
 const FAVORITES_PACK = "__favorites__";
 const COLS = 4;
+
+function StickerArtwork({ source, style }: { source: ImageSourcePropType; style: StyleProp<ImageStyle> }) {
+  const uri = typeof source === "object" && !Array.isArray(source) ? source.uri : undefined;
+  return uri ? <LoadingImage uri={uri} style={style} contentFit="contain" cachePolicy="memory" /> : <Image source={source} style={style} contentFit="contain" />;
+}
 
 function hexSoft(hex: string, alpha: number): string {
   const value = hex.replace("#", "");
@@ -130,7 +136,7 @@ export default function StickerPanel({
                 onPress={() => choosePack(p.id)}
                 style={[styles.packTab, activePack === p.id ? styles.packTabActive : styles.packTabIdle]}
               >
-                {source ? <Image source={source} style={styles.packIcon} contentFit="contain" /> : null}
+                {source ? <StickerArtwork source={source} style={styles.packIcon} /> : null}
               </Pressable>
             );
           })}
@@ -160,7 +166,7 @@ export default function StickerPanel({
               android_ripple={{ color: "rgba(127,127,127,0.18)", borderless: false }}
               style={styles.cell}
             >
-              {source ? <Image source={source} style={styles.sticker} contentFit="contain" /> : null}
+              {source ? <StickerArtwork source={source} style={styles.sticker} /> : null}
               {isSending ? (
                 <View style={styles.sendingVeil}>
                   <ActivityIndicator color="#fff" />

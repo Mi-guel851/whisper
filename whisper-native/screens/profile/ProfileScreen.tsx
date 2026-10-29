@@ -45,7 +45,7 @@ import { EmptyState, LoadingScreen, Screen, SkeletonRow } from "@/components/Scr
 import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
 import { VerificationSheet } from "@/screens/profile/VerificationSheet";
 import { formatVerifiedUntil, fetchMyVerificationStatus, type VerificationStatus } from "@/lib/verification";
-import { patchAccountProfile, setAccountBalance, setAccountVerification } from "@/lib/account";
+import { accountSnapshotFor, patchAccountProfile, setAccountBalance, setAccountVerification } from "@/lib/account";
 import { shouldRevalidate } from "@/lib/freshness";
 import {
   apiBase,
@@ -86,6 +86,7 @@ import { vibrate } from "@/lib/haptics";
 import { anonNameFor, useAnonName, ensureAnonNames, subscribeAnonNames, anonNamesVersion } from "@/lib/identity";
 import { fetchProfileMetrics, fetchProfileLikeSnapshots } from "@/lib/profileMetrics";
 import { useReconnect } from "@/lib/net";
+import { renderableFeedRows } from "@/lib/feedRows";
 import {
   BIO_LIMIT,
   USERNAME_MAX,
@@ -149,6 +150,27 @@ import { PublicFeedSkeleton, PublicProfileSkeleton } from "@/components/skeleton
 
 const EMPTY_STATS: ProfileStats = { whispers: null, friends: null, reactions: null, views: null };
 
+/** Invalid cached data is not a reason to crash the whole profile. */
+function safeProfile(value: Profile | null, expectedId: string): Profile | null {
+  if (!value || typeof value !== "object" || value.id !== expectedId || !expectedId) return null;
+  const text = (field: unknown) => typeof field === "string" ? field : null;
+  return {
+    ...value,
+    username: text(value.username),
+    display_name: text(value.display_name),
+    bio: text(value.bio),
+    avatar_url: text(value.avatar_url),
+    anon_name: text(value.anon_name),
+  };
+}
+
+/** Mount a sheet on its first open, then retain it for its close animation. */
+function useOpenedOnce(open: boolean): boolean {
+  const opened = useRef(false);
+  if (open) opened.current = true;
+  return opened.current;
+}
+
 type ProfileStats = {
   whispers: number | null;
   friends: number | null;
@@ -190,6 +212,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   const previousScopeRef = useRef(profileScope);
   const loadedScopeRef = useRef(profileScope);
   const profileLoadRequest = useRef(0);
+  const profileFocused = useRef(false);
   // Never reveal public-link identity while auth is still hydrating. A signed-in
   // viewer can open the link before the persisted session reaches this screen.
   const showPublicIdentity = mode === "user" && publicLinkIdentity && !sessionLoading && !viewerId;
@@ -197,7 +220,11 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
 
   const [subjectId, setSubjectId] = useState("");
   const [profile, setProfile] = useState<Profile | null>(null);
+  const profileRef = useRef(profile);
+  profileRef.current = profile;
   const [posts, setPosts] = useState<FeedPost[]>([]);
+  const [postsPending, setPostsPending] = useState(true);
+  const [postsUnavailable, setPostsUnavailable] = useState(false);
   const [stats, setStats] = useState<ProfileStats>(EMPTY_STATS);
   const statsRequest = useRef(0);
   const [verification, setVerification] = useState<VerificationStatus | null>(null);
@@ -217,6 +244,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   const [savedUnavailable, setSavedUnavailable] = useState(false);
   const [activeTab, setActiveTab] = useState<ProfileTabKey>("whispers");
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [bioExpanded, setBioExpanded] = useState(false);
 
@@ -277,6 +305,16 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   const [blockedByMe, setBlockedByMe] = useState(false);
   const [blockBusy, setBlockBusy] = useState(false);
 
+  const accountSheetMounted = useOpenedOnce(accountSheet);
+  const verificationSheetMounted = useOpenedOnce(verificationSheet);
+  const deleteSheetMounted = useOpenedOnce(Boolean(deleteTarget));
+  const editSheetMounted = useOpenedOnce(editing);
+  const optionsSheetMounted = useOpenedOnce(optionsSheet);
+  const guidanceMounted = useOpenedOnce(showBeforeWhisper);
+  const reportSheetMounted = useOpenedOnce(reportSheet);
+  const postMenuMounted = useOpenedOnce(Boolean(menuPost));
+  const sendSheetMounted = useOpenedOnce(sendSheet);
+
   const resolvedId = mode === "own" ? viewerId ?? "" : subjectIdProp || subjectId;
   const isSelfView = Boolean(viewerId) && viewerId === resolvedId;
   const fallbackName = useAnonName(resolvedId || undefined);
@@ -293,6 +331,8 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     setSubjectId("");
     setProfile(null);
     setPosts([]);
+    setPostsPending(true);
+    setPostsUnavailable(false);
     statsRequest.current++;
     setStats(EMPTY_STATS);
     pendingLikes.current.clear();
@@ -308,6 +348,8 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     setActiveTab("whispers");
     setFriendState(null);
     setBlockedByMe(false);
+    setWallet(null);
+    setLoadFailed(false);
     setLoading(true);
   }, [profileScope]);
   const sendIntentOpened = useRef(false);
@@ -400,8 +442,12 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
 
   const loadBlockedState = useCallback(async (viewer: string, subject: string) => {
     const scope = profileScopeRef.current;
-    const ids = await fetchBlockedIds(viewer);
-    if (scope === profileScopeRef.current) setBlockedByMe(ids.has(subject));
+    try {
+      const ids = await fetchBlockedIds(viewer);
+      if (scope === profileScopeRef.current) setBlockedByMe(ids.has(subject));
+    } catch {
+      // Preserve the known block state; this optional refresh must not reject.
+    }
   }, []);
 
   const loadSaved = useCallback(async () => {
@@ -415,7 +461,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
         return;
       }
       setSavedUnavailable(false);
-      setSavedRows(page.rows);
+      setSavedRows(renderableFeedRows(page.rows));
     } catch {
       if (scope === profileScopeRef.current) {
         setSavedUnavailable(true);
@@ -429,9 +475,14 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
      the pin option instead of offering one that would fail when tapped. */
   const loadPin = useCallback(async (id: string) => {
     const scope = profileScopeRef.current;
-    const next = await loadProfilePins(id);
-    if (scope === profileScopeRef.current) setPins(next);
-    return next;
+    try {
+      const next = await loadProfilePins(id);
+      if (scope === profileScopeRef.current) setPins(next);
+      return next;
+    } catch {
+      // A transport rejection is not proof that the user's pins disappeared.
+      return null;
+    }
   }, []);
 
   /* LIVE ANALYTICS, WEB PARITY (2026-10-27). The web profile streams counts
@@ -547,76 +598,152 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   const load = useCallback(async () => {
     const request = ++profileLoadRequest.current;
     const stillCurrent = () => profileScopeRef.current === profileScope && profileLoadRequest.current === request;
-    if (mode === "own") {
-      if (!viewerId) return;
-
-      const [row, mine] = await Promise.all([
-        fetchProfile(viewerId),
-        fetchMyPosts(viewerId, 40).catch(() => null),
-      ]);
-
+    // Posts and the profile header settle independently. A slow profile query
+    // must not keep an already-returned timeline behind a spinner (or vice versa).
+    const startPosts = (id: string) => fetchMyPosts(id, 40).then((rawMine) => {
       if (!stillCurrent()) return;
-      loadedScopeRef.current = profileScope;
-      setProfile(row);
-      if (row) patchAccountProfile(viewerId, row);
-      setDisplayName(row?.display_name ?? row?.username ?? "");
-      setBio(row?.bio ?? "");
-      if (mine) {
-        setPosts(mine);
-        likeSyncRef.current(mine.map((post) => post.id));
-      }
-      void ensureAnonNames([viewerId, ...(mine ?? []).map((post) => post.author_id)]);
-      void loadVerification();
-      void loadPin(viewerId);
-      void loadStats(viewerId, mine ?? []);
-      void loadSaved();
-      setLoading(false);
-      setRefreshing(false);
-      return;
-    }
-
-    /* Other-user mode: resolve by id, or by @username (the friends screen
-       links /u with a username). */
-    let id = subjectIdProp ?? "";
-    if (!id && usernameParam) {
-      const byName = await fetchProfileByUsername(usernameParam);
-      if (!stillCurrent()) return;
-      id = byName?.id ?? "";
-    }
-    if (!id) {
-      if (!stillCurrent()) return;
-      loadedScopeRef.current = profileScope;
-      setProfile(null);
-      setSubjectId("");
-      setLoading(false);
-      setRefreshing(false);
-      return;
-    }
-
-    setSubjectId(id);
-    const [row, mine] = await Promise.all([fetchProfile(id), fetchMyPosts(id, 40).catch(() => null)]);
-    if (!stillCurrent()) return;
-    loadedScopeRef.current = profileScope;
-    setProfile(row);
-    if (mine) {
+      const mine = renderableFeedRows(rawMine);
       setPosts(mine);
       likeSyncRef.current(mine.map((post) => post.id));
+      void ensureAnonNames(mine.map((post) => post.author_id));
+      setPostsUnavailable(false);
+      setPostsPending(false);
+    }).catch(() => {
+      if (!stillCurrent()) return;
+      setPostsUnavailable(true);
+      setPostsPending(false);
+    });
+    try {
+      if (mode === "own") {
+        if (!viewerId) {
+          if (!sessionLoading && stillCurrent()) {
+            loadedScopeRef.current = profileScope;
+            setLoadFailed(true);
+          }
+          return;
+        }
+
+        // Reuse the already-hydrated, owner-scoped account snapshot while the
+        // independent profile and post reads reconcile in the background.
+        const cachedRow = safeProfile(accountSnapshotFor(viewerId).profile, viewerId);
+        if (cachedRow && (!profileRef.current || loadedScopeRef.current !== profileScope)) {
+          loadedScopeRef.current = profileScope;
+          setProfile(cachedRow);
+          setDisplayName(cachedRow.display_name ?? cachedRow.username ?? "");
+          setBio(cachedRow.bio ?? "");
+          setLoadFailed(false);
+          setLoading(false);
+        }
+        const postsRequest = startPosts(viewerId);
+        const row = safeProfile(await fetchProfile(viewerId), viewerId);
+        if (!stillCurrent()) return;
+        // fetchProfile can return null when neither server nor cache answers.
+        // Retain a same-account profile rather than inventing an empty one.
+        if (!row) {
+          const hasCurrentProfile = (loadedScopeRef.current === profileScope && profileRef.current?.id === viewerId) || Boolean(cachedRow);
+          loadedScopeRef.current = profileScope;
+          setLoadFailed(!hasCurrentProfile);
+        } else {
+          loadedScopeRef.current = profileScope;
+          setLoadFailed(false);
+          setProfile(row);
+          patchAccountProfile(viewerId, row);
+          setDisplayName(row.display_name ?? row.username ?? "");
+          setBio(row.bio ?? "");
+        }
+        setLoading(false);
+        void ensureAnonNames([viewerId]);
+        void loadVerification().catch(() => {});
+        void loadPin(viewerId);
+        void loadStats(viewerId, []);
+        void loadSaved();
+
+        await postsRequest;
+        return;
+      }
+
+      /* Other-user mode: resolve by id or by @username. */
+      let id = subjectIdProp ?? "";
+      if (!id && usernameParam) {
+        const byName = await fetchProfileByUsername(usernameParam);
+        if (!stillCurrent()) return;
+        id = byName?.id ?? "";
+      }
+      if (!id) {
+        if (!stillCurrent()) return;
+        loadedScopeRef.current = profileScope;
+        setLoadFailed(false);
+        setProfile(null);
+        setSubjectId("");
+        return;
+      }
+
+      setSubjectId(id);
+      const postsRequest = startPosts(id);
+      const row = safeProfile(await fetchProfile(id), id);
+      if (!stillCurrent()) return;
+      loadedScopeRef.current = profileScope;
+      setLoadFailed(false);
+      setProfile(row);
+      setLoading(false);
+      void ensureAnonNames([id]);
+      void loadPin(id);
+      if (viewerId && viewerId !== id) {
+        void loadFriendState(viewerId, id);
+        void loadBlockedState(viewerId, id);
+      }
+      void loadStats(id, []);
+
+      await postsRequest;
+    } catch {
+      if (stillCurrent()) {
+        const hasCurrentProfile = loadedScopeRef.current === profileScope && Boolean(profileRef.current);
+        loadedScopeRef.current = profileScope;
+        setLoadFailed(!hasCurrentProfile);
+      }
+    } finally {
+      if (stillCurrent() && (viewerId || mode === "user" || !sessionLoading)) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
-    void ensureAnonNames([id, ...(mine ?? []).map((post) => post.author_id)]);
-    void loadPin(id);
-    if (viewerId && viewerId !== id) {
-      void loadFriendState(viewerId, id);
-      void loadBlockedState(viewerId, id);
-    }
-    void loadStats(id, mine ?? []);
-    setLoading(false);
-    setRefreshing(false);
-  }, [mode, viewerId, subjectIdProp, usernameParam, profileScope, loadVerification, loadPin, loadStats, loadSaved, loadFriendState, loadBlockedState]);
+  }, [mode, viewerId, sessionLoading, subjectIdProp, usernameParam, profileScope, loadVerification, loadPin, loadStats, loadSaved, loadFriendState, loadBlockedState]);
   loadRef.current = load;
   useReconnect(useCallback(() => { void load(); }, [load]));
+  // A response body or native cache read can stall even after the transport's
+  // header timeout. Offer an inline retry, but accept a late successful result.
   useEffect(() => {
-    const sub = AppState.addEventListener("change", (state) => { if (state === "active") void loadRef.current(); });
-    const timer = setInterval(() => { if (AppState.currentState === "active") void loadRef.current(); }, 120_000);
+    if (!loading) return;
+    const scope = profileScope;
+    const timer = setTimeout(() => {
+      if (profileScopeRef.current !== scope || profileRef.current) return;
+      loadedScopeRef.current = scope;
+      setLoadFailed(true);
+      setLoading(false);
+    }, 8_000);
+    return () => clearTimeout(timer);
+  }, [loading, profileScope]);
+  useEffect(() => {
+    if (!postsPending) return;
+    const scope = profileScope;
+    const timer = setTimeout(() => {
+      if (profileScopeRef.current !== scope) return;
+      setPostsUnavailable(true);
+      setPostsPending(false);
+    }, 8_000);
+    return () => clearTimeout(timer);
+  }, [postsPending, profileScope]);
+  useEffect(() => {
+    if (!refreshing) return;
+    const scope = profileScope;
+    const timer = setTimeout(() => {
+      if (profileScopeRef.current === scope) setRefreshing(false);
+    }, 8_000);
+    return () => clearTimeout(timer);
+  }, [refreshing, profileScope]);
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => { if (state === "active" && profileFocused.current) void loadRef.current(); });
+    const timer = setInterval(() => { if (AppState.currentState === "active" && profileFocused.current) void loadRef.current(); }, 120_000);
     return () => { sub.remove(); clearInterval(timer); };
   }, []);
 
@@ -634,7 +761,8 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   }
   useFocusEffect(
     useCallback(() => {
-      if (!shouldRevalidate(focusLoadedAt.current, 15_000)) return;
+      profileFocused.current = true;
+      if (!shouldRevalidate(focusLoadedAt.current, 15_000)) return () => { profileFocused.current = false; };
       focusLoadedAt.current = Date.now();
       void load();
       /* The header's wallet chip refreshes with the profile: entering the
@@ -643,12 +771,14 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
       if (mode === "own" && viewerId) {
         fetchWallet(viewerId)
           .then((wallet) => {
+            if (profileScopeRef.current !== profileScope) return;
             setWallet(wallet);
             if (wallet) setAccountBalance(viewerId, wallet.balance);
           })
           .catch(() => {});
       }
-    }, [load, mode, viewerId])
+      return () => { profileFocused.current = false; };
+    }, [load, mode, viewerId, profileScope])
   );
 
   /* Replies: resolve the parent posts' authors so the attribution header can
@@ -673,7 +803,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     let cancelled = false;
     void (async () => {
       const found = await Promise.all(missing.map((id) => fetchPost(id).catch(() => null)));
-      if (!cancelled) setPinnedExtras(found.filter((post): post is FeedPost => Boolean(post)));
+      if (!cancelled) setPinnedExtras(renderableFeedRows(found));
     })();
     return () => {
       cancelled = true;
@@ -963,7 +1093,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     }));
     /* Re-read once: if the rail moved on another device, or this delete matched
        nothing because it had, the list follows the server rather than memory. */
-    void loadProfilePins(viewerId).then(setPins);
+    void loadPin(viewerId);
     showToast(isPinned ? "Unpinned from your profile." : "Pinned to your profile.", {
       variant: "subtle",
     });
@@ -1322,6 +1452,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     const ids = tabRows.map((row) => row.post.id);
     if (ids.length === 0) return;
     let alive = true;
+    const scope = profileScopeRef.current;
     void (async () => {
       const [reposts, saves] = await Promise.all([
         fetchRepostStates(ids, viewerId),
@@ -1331,7 +1462,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           .eq("user_id", viewerId)
           .in("post_id", ids),
       ]);
-      if (!alive) return;
+      if (!alive || scope !== profileScopeRef.current) return;
       const reposted: Record<string, boolean> = {};
       reposts.mine.forEach((id) => {
         reposted[id] = true;
@@ -1343,7 +1474,9 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
       setRepostedMap(reposted);
       setRepostCounts(reposts.counts);
       setSavedMap(saved);
-    })();
+    })().catch(() => {
+      // These are optional row decorations; a failed read must not crash Profile.
+    });
     return () => {
       alive = false;
     };
@@ -1867,6 +2000,24 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     );
   }
 
+  if (loadFailed && !profile) {
+    return (
+      <Screen padded={false}>
+        <EmptyState
+          icon="cloud-offline-outline"
+          title="Profile unavailable"
+          body="We couldn't load this profile. Check your connection and try again."
+          actionLabel="Try again"
+          onAction={() => {
+            setLoadFailed(false);
+            setLoading(true);
+            void load();
+          }}
+        />
+      </Screen>
+    );
+  }
+
   if (mode === "user" && !profile) {
     return (
       <Screen padded={false}>
@@ -1967,7 +2118,21 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
               />
             )
           }
-          ListEmptyComponent={emptyState}
+          ListEmptyComponent={activeTab !== "saved" && postsPending ? (
+            <View style={styles.skeletonWrap}><PublicFeedSkeleton count={2} /></View>
+          ) : activeTab !== "saved" && postsUnavailable ? (
+            <EmptyState
+              icon="cloud-offline-outline"
+              title="Whispers unavailable"
+              body="We couldn't load these whispers. Try again when you're connected."
+              actionLabel="Try again"
+              onAction={() => {
+                setPostsUnavailable(false);
+                setPostsPending(true);
+                void load();
+              }}
+            />
+          ) : emptyState}
         />
 
       </View>
@@ -1975,22 +2140,22 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
       {/* --- OWN: account sheet + edit + post menu ---------------------- */}
       {mode === "own" ? (
         <>
-          <AccountOptionsSheet
+          {accountSheetMounted ? <AccountOptionsSheet
             visible={accountSheet}
             onClose={() => setAccountSheet(false)}
             profile={profile}
             verification={verification}
             onOpenVerification={() => setVerificationSheet(true)}
-          />
+          /> : null}
 
-          <VerificationSheet
+          {verificationSheetMounted ? <VerificationSheet
             visible={verificationSheet}
             onClose={() => setVerificationSheet(false)}
             onStatusChange={setVerification}
             onOpenCoins={() => router.push("/coins")}
-          />
+          /> : null}
 
-          <ConfirmSheet
+          {deleteSheetMounted ? <ConfirmSheet
             visible={Boolean(deleteTarget)}
             title="Delete this whisper?"
             message="It disappears from the feed for good."
@@ -1999,9 +2164,9 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
             busy={deleting}
             onConfirm={() => void removePost()}
             onCancel={() => setDeleteTarget(null)}
-          />
+          /> : null}
 
-          <Sheet
+          {editSheetMounted ? <Sheet
             visible={editing}
             onClose={() => setEditing(false)}
             title="Edit profile"
@@ -2097,9 +2262,9 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
                 onPress={() => void save()}
               />
             </View>
-          </Sheet>
+          </Sheet> : null}
         </>
-      ) : (
+      ) : optionsSheetMounted ? (
         /* --- USER: the /u sheet — the web profile action set ------------ */
         <Sheet
           visible={optionsSheet}
@@ -2161,9 +2326,9 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
             ) : null}
           </View>
         </Sheet>
-      )}
+      ) : null}
 
-      {mode === "user" ? (
+      {mode === "user" && guidanceMounted ? (
         <BeforeYouWhisperModal
           visible={showBeforeWhisper}
           onDismiss={() => void dismissBeforeWhisper()}
@@ -2179,7 +2344,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
         />
       ) : null}
 
-      {mode === "user" ? (
+      {mode === "user" && reportSheetMounted ? (
         <Sheet
           visible={reportSheet}
           onClose={() => setReportSheet(false)}
@@ -2203,7 +2368,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
 
       {/* --- POST MENU: every row opens it; who may see what is decided
              here, from the row's author vs the viewer — never by gesture. */}
-      <Sheet
+      {postMenuMounted ? <Sheet
         visible={Boolean(menuPost)}
         onClose={() => setMenuPost(null)}
         title={menuPost && viewerId && menuPost.author_id === viewerId ? "Your whisper" : "Whisper"}
@@ -2302,9 +2467,9 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
             ) : null}
           </View>
         )}
-      </Sheet>
+      </Sheet> : null}
 
-      {mode === "user" && (
+      {mode === "user" && sendSheetMounted && (
         <SendWhisperSheet
           visible={sendSheet}
           onClose={() => setSendSheet(false)}

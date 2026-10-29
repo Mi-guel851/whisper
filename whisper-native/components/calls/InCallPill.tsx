@@ -1,6 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useEffect, useState } from "react";
-import { Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { LoadingImage } from "@/components/LoadingImage";
 import Animated, { SlideInUp, SlideOutUp } from "react-native-reanimated";
 
 import { CALL_COLORS } from "@/lib/calls/callColors";
@@ -77,7 +78,7 @@ export default function InCallPill({
           style={styles.pillMain}
         >
           <View style={[styles.avatarWrap, avatarUrl ? null : styles.avatarFallback]}>
-            {avatarUrl ? <Image source={{ uri: avatarUrl }} style={styles.avatar} /> : <Ionicons name="person" size={20} color="rgba(255,255,255,0.8)" />}
+            {avatarUrl ? <LoadingImage uri={avatarUrl} style={styles.avatar} contentFit="cover" /> : <Ionicons name="person" size={20} color="rgba(255,255,255,0.8)" />}
           </View>
           <View style={styles.text}>
             <Text style={styles.name} numberOfLines={1}>

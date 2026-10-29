@@ -94,45 +94,47 @@ what to do when a phone says the app has stopped.
 
 ## Splash → welcome → auth
 
-`img_20260925_232634.jpg` and `img_20260926_003758.jpg` are the original, unedited
-source art. The local PNGs in `assets/` are lossless layers generated from them
-with `scripts/build-launch-assets.py`: only the first image's baked-in dash is
-removed so a real progress bar can take its place, and only the second image's
-people ring is separated so it can rotate around the stationary ghost. The
-wordmark, description, gradient Start lettering/button, and other copy are
-image pixels — no alternate wording or font is substituted.
+The signed-out welcome is the **original photographic artwork**, restored to
+match the reference: `assets/welcome-base.webp` contains the background,
+central ghost, wordmark, copy, button and corners; `assets/welcome-orbit.webp`
+contains the nine portraits and turns around the stationary ghost. Both are the
+exact historical assets, not redrawn approximations. Their shared 1576×3264
+canvas is aspect-fitted without cropping, and the portrait ring begins at the
+reference screenshot's approximately 61° orientation, then turns once every
+64 seconds (or stays still under reduced motion). The copy is pixels to retain
+its original typography, with an equivalent accessible label for screen readers.
 
-The app itself never `require()`s the two original photographs (they are
-excluded from the EAS upload, so requiring them would break a cloud build).
-Where a screen needs the raw photo — only when the processed layer fails to
-decode — it uses the downscaled `assets/welcome-fallback.jpg`, which costs ~140 KB
-instead of ~1.6 MB. `assets/boot-art.png` and `assets/boot-fallback.jpg` are what is
-left of that arrangement on the launch side: the boot scene is composed from the
-comp's measurements now (see BUILD-ANDROID.md §launch), so the comp remains a
-design reference and a test input, and is never required at runtime.
+The assets are compact WebP files, but decoded size can be much larger than file
+size. The screen uses `expo-image` with `contentFit="contain"`, downscaling and
+early resizing enabled rather than the old full-resolution stretch. Actual
+memory use and appearance still need testing on Android hardware. If either
+layer fails or takes over two seconds to load, a compact, complete 61° composite
+(`assets/welcome-fallback.jpg`) replaces both; if that also fails or times out,
+a readable emergency screen keeps **Start** usable. Neither fallback depends on
+the excluded original source JPGs. The invisible, accessible Start touch target
+covers the pictured button and opens signup, which also links to login.
 
-The four large layers ship as **WebP** (quality 90), not PNG: they are
-photographs, so PNG cost ~5 MB inside the APK while WebP is ~350 KB at 44–48 dB
-PSNR — the same picture on a phone screen. Dimensions are unchanged, and
-`tests/android-build.test.mjs` fails if that art ever grows back.
+The black launch splash is a separate drawn scene and does not require the old
+full-screen boot bitmap. Its five-second choreography and nine-second hard
+ceiling are unchanged. It waits for the real first route and, only on the
+welcome route, for layout plus both displayed layers (or a ready fallback) before
+revealing. Signed-in users do not wait on welcome artwork and go to their
+usual destination. Android 12's OS splash shows the square-padded Whisper
+wordmark while the app paints its own launch scene.
 
-On a signed-out cold launch, the bar advances as session and theme become ready,
-then finishes when the destination image has loaded and painted; it never
-forces a five-second wait. If loading exceeds five seconds it stays below 100%
-and gently pulses until the app is really ready. The welcome screen's pictured **Start** is an
-accessible touch target that opens the existing sign-up screen (which also
-links to Login). Signed-in users still open their feed directly. Both pictures
-use aspect-fit, so short/tall phones and iPads cannot crop their copy; the
-ambient/white background fills any spare margins. Android 12 treats the OS
-splash image as a centered icon, so its dark `#0B0917` frame now carries the
-square-padded Whisper wordmark instead of the full portrait artwork. The OS
-frame stays up until React Native has decoded the full-screen loading art, then
-hands directly into the animated Whisper loader without a blank transition.
+Run `npm test` for artwork identity, geometry, routing, fallback and Start
+interaction guards; run `npm run typecheck` for TypeScript. Native bundles can
+also be checked with `npx expo export --platform all`. A rebuild is needed to
+update a native binary or OS splash; an actual device pass is still required to
+verify rendering, system bars, interaction and memory on supported phones.
 
-Run `npm test` for splash geometry, routing, and the shared Start-button
-brand-gradient guards; run `npm run typecheck` for TypeScript. Native iOS/Android
-bundles can be checked with
-`npx expo export --platform all`. A rebuild is needed to update the OS splash.
+## EAS Observe — staged and disabled
+
+The official Expo Observe package is installed, but its runtime and native
+modules remain disabled because SDK 57 cannot safely redact every route and
+crash payload. No Observe telemetry is being collected by this staged setup.
+See [EAS-OBSERVE.md](docs/EAS-OBSERVE.md) for the privacy blockers, readiness
+hooks, source-map configuration and required steps before any activation.
 
 ## Configure it
 

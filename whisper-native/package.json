@@ -15,7 +15,7 @@
     "apk": "node scripts/build-apk.mjs",
     "verify:apk": "node scripts/verify-apk.mjs",
     "postinstall": "node scripts/apply-native-patches.mjs",
-    "ota": "eas update --channel production --platform android",
+    "ota": "eas update --channel production --platform android --upload-source-maps",
     "ota:list": "eas update:list --channel production",
     "ota:rollback": "eas update:rollback --channel production",
     "check:ota": "node scripts/check-ota.mjs"
@@ -51,6 +51,7 @@
     "expo-media-library": "~57.0.5",
     "expo-navigation-bar": "~57.0.3",
     "expo-notifications": "~57.0.22",
+    "expo-observe": "~57.0.25",
     "expo-router": "~57.0.25",
     "expo-screen-capture": "~57.0.4",
     "expo-sharing": "~57.0.22",
@@ -88,9 +89,18 @@
     "@types/react": "~19.2.2",
     "babel-plugin-module-resolver": "^5.0.3",
     "babel-preset-expo": "~57.0.14",
+    "react-test-renderer": "^19.2.3",
     "typescript": "~6.0.3"
   },
   "overrides": {
     "react-native-safe-area-context": "$react-native-safe-area-context"
+  },
+  "expo": {
+    "autolinking": {
+      "exclude": [
+        "expo-observe",
+        "expo-app-metrics"
+      ]
+    }
   }
 }

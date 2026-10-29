@@ -94,6 +94,7 @@ import {
   isCreatorPost,
 } from "@/lib/feed";
 import { diversifyFeedPage } from "@/lib/feedRanking";
+import { renderableFeedRows } from "@/lib/feedRows";
 import { hydrateMissingFeedLikes } from "@/lib/feedLikes";
 import { dailyQuestionFor } from "@/lib/games";
 import { likeOnDoubleTap } from "@/lib/doubleTapCore";
@@ -101,6 +102,8 @@ import { fetchProfile, whisperLink } from "@/lib/profile";
 import type { FeedPost } from "@/lib/types";
 import { vibrate } from "@/lib/haptics";
 import { useSession } from "@/lib/session";
+import { beginObserveTiming, recordObserveEvent } from "@/lib/observeBridge";
+import { useObserveScreenReady } from "@/lib/useObserveScreenReady";
 import { useVerified } from "@/lib/verified";
 import { useToast } from "@/lib/toast";
 import {
@@ -201,13 +204,20 @@ function formatEditWindow(seconds: number): string {
   return rest === 0 ? `${minutes} minutes` : `${minutes}m ${rest}s`;
 }
 
-/** The visible column's cache slot: default sort, no topic, everyone. */
-const PUBLIC_FEED_CACHE_KEY = cacheKey("public-feed:v3", "for_you", "all");
-
+/** Remount viewer-specific feed state on an account change. In-flight reads,
+ * likes and protected-photo state from one viewer must not enter another's UI. */
 export default function Feed({ showBack = false }: { showBack?: boolean } = {}) {
+  const { userId } = useSession();
+  return <ScopedFeed key={userId ?? "guest"} showBack={showBack} />;
+}
+
+function ScopedFeed({ showBack }: { showBack: boolean }) {
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const { userId, session } = useSession();
+  // The ranked page contains viewer-specific likes and block/report filtering;
+  // never seed it from a cache written by a different account or a guest.
+  const publicFeedCacheKey = cacheKey("public-feed:v4", userId ?? "guest", "for_you", "all");
   /* Pinning is a verified-badge privilege: the menu hides the pin row for
      everyone else, and the database refuses them either way. */
   const myVerified = useVerified(userId);
@@ -218,7 +228,10 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
   /* FRAME-ONE CONTENT: the last fetched page lives in MMKV, so opening the
      feed paints real posts with real like counts immediately; the refresh
      then updates rows in place - nothing in between shows zeros. */
-  const seeded = peekCacheSync<FeedPost[]>(PUBLIC_FEED_CACHE_KEY)?.data ?? null;
+  const [seeded] = useState<FeedPost[] | null>(() => {
+    const cachedSeed = peekCacheSync<FeedPost[]>(publicFeedCacheKey)?.data ?? null;
+    return Array.isArray(cachedSeed) ? renderableFeedRows(cachedSeed) : null;
+  });
   const [posts, setPosts] = useState<FeedPost[]>(seeded ?? []);
   const [firstPaint, setFirstPaint] = useState(true);
   const [sort, setSort] = useState<FeedSort>("for_you");
@@ -235,6 +248,15 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
   const [friendIds, setFriendIds] = useState<Set<string>>(() => new Set());
   const [search, setSearch] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
+  // Each account and each complete query has a distinct snapshot. Prefix the
+  // optional pieces so an empty topic cannot collide with search text.
+  const feedCacheKey = useMemo(
+    () => cacheKey("feed:v2", userId ?? "guest", `sort=${sort}`, `topic=${topic ?? "all"}`, `search=${encodeURIComponent(search.trim().toLowerCase())}`),
+    [search, sort, topic, userId]
+  );
+  const [postsQueryKey, setPostsQueryKey] = useState(feedCacheKey);
+  const postsQueryRef = useRef(postsQueryKey);
+  postsQueryRef.current = postsQueryKey;
   const [loading, setLoading] = useState(!seeded);
   const [refreshing, setRefreshing] = useState(false);
   /* SKELETON ON EVERY OPEN AND EVERY PULL-REFRESH (signed-off reversal of the
@@ -243,10 +265,23 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
      commit. `feedSeed` is the ranking algorithm's deal: a new seed per
      refresh re-deals which posts rise to the top. */
   const [skeletonScreen, setSkeletonScreen] = useState(true);
+  const [feedLoadFailed, setFeedLoadFailed] = useState(false);
+  useEffect(() => {
+    if (!skeletonScreen && !loading) return;
+    const timer = setTimeout(() => {
+      setFeedLoadFailed(true);
+      setSkeletonScreen(false);
+      setLoading(false);
+    }, 8_000);
+    return () => clearTimeout(timer);
+  }, [skeletonScreen, loading]);
+  useObserveScreenReady(!loading && !skeletonScreen);
   const [feedSeed, setFeedSeed] = useState(() => newFeedSeed());
   useEffect(() => {
-    if (posts.length) void writeCache(PUBLIC_FEED_CACHE_KEY, posts.slice(0, 30));
-  }, [posts]);
+    if (postsQueryKey === feedCacheKey && sort === "for_you" && !topic && !search.trim() && posts.length) {
+      void writeCache(publicFeedCacheKey, posts.slice(0, 30));
+    }
+  }, [feedCacheKey, posts, postsQueryKey, publicFeedCacheKey, search, sort, topic]);
   /* ONLINE-ONLY BY PRODUCT DECISION: on dead radio the feed shows a
      reconnect panel instead of letting stale rows and like counts be
      operated on; `useReconnect` below reloads the moment radio returns. */
@@ -439,10 +474,10 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
   /* What the list renders. The filter is applied after the ranker, so the
      Friends column keeps the same order as For you and pagination is untouched
      (the rows still exist; only their display is narrowed). */
-  const visiblePosts = useMemo(
-    () => (friendsOnly ? posts.filter((post) => friendIds.has(post.author_id)) : posts),
-    [friendIds, friendsOnly, posts]
-  );
+  const visiblePosts = useMemo(() => {
+    if (postsQueryKey !== feedCacheKey) return [];
+    return friendsOnly ? posts.filter((post) => friendIds.has(post.author_id)) : posts;
+  }, [feedCacheKey, friendIds, friendsOnly, posts, postsQueryKey]);
 
   /* The algorithmic deal: stable within one seed (pagination never reshuffles
      under the thumb), re-dealt on every refresh. */
@@ -759,6 +794,7 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
   const showDrawer = useCallback(() => {
     refreshQuestionDay();
     openFeedDrawer({ userId, question: dailyQuestion, spotlight, onOpenPost: focusPost });
+    recordObserveEvent("whisper.drawer", "requested");
   }, [userId, dailyQuestion, spotlight, focusPost, refreshQuestionDay]);
 
   /* THE DRAWER READS A LIVE FEED, NOT A TAP-TIME SNAPSHOT. Whenever the
@@ -843,14 +879,20 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
     [applyRows, failPost, markSaved, reconcilePost],
   );
 
-  /* THE CACHE KEY IS THE QUERY.
-     Every distinct sort/topic/search combination is its own page on disk, so a
-     cold offline launch shows the tab the user was last reading rather than a
-     single arbitrary snapshot. */
-  const feedCacheKey = useMemo(
-    () => cacheKey("feed", sort, topic ?? "", search.trim().toLowerCase()),
-    [search, sort, topic]
-  );
+  /* Invalidate an older query before its asynchronous cache or network result
+     can be applied to a newly selected sort, topic or search. */
+  const feedRequest = useRef(0);
+  const reloadRequest = useRef(0);
+  const queryKeyRef = useRef(feedCacheKey);
+  if (queryKeyRef.current !== feedCacheKey) {
+    queryKeyRef.current = feedCacheKey;
+    feedRequest.current += 1;
+    reloadRequest.current += 1;
+  }
+  useEffect(() => () => {
+    feedRequest.current += 1;
+    reloadRequest.current += 1;
+  }, []);
 
   /**
    * THE CACHE FOLLOWS THE TIMELINE.
@@ -863,15 +905,18 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
    * empty screen can never overwrite a good cache.
    */
   useEffect(() => {
-    if (posts.length === 0) return;
+    if (postsQueryKey !== feedCacheKey || posts.length === 0) return;
     const timer = setTimeout(() => {
       void writeCache(feedCacheKey, posts.slice(0, FEED_PAGE_SIZE));
     }, 700);
     return () => clearTimeout(timer);
-  }, [feedCacheKey, posts]);
+  }, [feedCacheKey, posts, postsQueryKey]);
 
 
   const load = useCallback(async (options: { reset?: boolean } = {}) => {
+    const observeStartedAt = beginObserveTiming();
+    const request = ++feedRequest.current;
+    const current = () => feedRequest.current === request && queryKeyRef.current === feedCacheKey;
     const reset = options.reset ?? true;
     const nextOffset = reset ? 0 : offset;
 
@@ -879,18 +924,23 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
        Before the request, hydrate the exact query's last good page from disk —
        but only when the timeline is empty, so a pull-to-refresh never yanks the
        list back to an older page mid-scroll. */
-    if (reset && postsRef.current.length === 0) {
+    if (reset && (postsRef.current.length === 0 || postsQueryRef.current !== feedCacheKey)) {
       const saved = await readCache<FeedPost[]>(feedCacheKey);
-      if (saved && saved.data.length > 0) {
-        postsRef.current = saved.data;
-        setPosts(saved.data);
+      if (!current()) return;
+      const savedRows = renderableFeedRows(saved?.data);
+      if (savedRows.length > 0) {
+        postsRef.current = savedRows;
+        postsQueryRef.current = feedCacheKey;
+        setPostsQueryKey(feedCacheKey);
+        setPosts(savedRows);
         setFirstPaint(false);
-        void markSaved(saved.data);
+        void markSaved(savedRows);
       }
     }
 
     try {
       const page = await fetchFeedPage(query, reset ? 0 : nextOffset, FEED_PAGE_SIZE);
+      if (!current()) return;
       const pageRows = (page.mode === "rpc" ? page.rows : sliceFallback(page.rows, nextOffset)).filter(
         (row) => !row.parent_post_id
       );
@@ -903,7 +953,12 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
          what is already on screen. */
       const mixed = !topic && !search.trim();
       const all = mixed ? diversifyFeedPage(pageRows, query.sort, userId ?? "guest") : pageRows;
+      if (reset) {
+        postsQueryRef.current = feedCacheKey;
+        setPostsQueryKey(feedCacheKey);
+      }
       applyRows(all, reset);
+      setFeedLoadFailed(false);
       if (reset) {
         setFirstPaint(false);
         // Persist only the first page — it is what an offline open needs, and
@@ -913,7 +968,10 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
       setOffset(nextOffset + FEED_PAGE_SIZE);
       setHasMore(page.mode === "rpc" ? page.rows.length === FEED_PAGE_SIZE : nextOffset + FEED_PAGE_SIZE < page.rows.length);
       void markSaved(all);
+      recordObserveEvent("whisper.feed", "loaded", observeStartedAt);
     } catch (error) {
+      if (!current()) return;
+      recordObserveEvent("whisper.feed", "failed", observeStartedAt);
       /* A FAILED REFRESH MUST NOT ERASE A GOOD FEED.
          `setPosts([])` here is what turned a dropped signal into an empty page.
          Whatever is on screen stays; the user is told what happened in plain
@@ -922,18 +980,17 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
          back. */
       if (isTransportError(error)) reportUnreachable(error);
       else reportReachable();
-      showToast(
-        postsRef.current.length > 0
-          ? "Couldn't refresh — showing saved whispers."
-          : "Couldn't load the feed. Check your connection and pull down to try again.",
-        { variant: isOnline() ? "error" : "subtle" }
-      );
+      // Keep good rows and provide an inline retry if there is no content;
+      // an ordinary page open should not produce a disruptive error toast.
+      setFeedLoadFailed(true);
     } finally {
-      setLoading(false);
-      setRefreshing(false);
-      setLoadingMore(false);
+      if (current()) {
+        setLoading(false);
+        setRefreshing(false);
+        setLoadingMore(false);
+      }
     }
-  }, [applyRows, feedCacheKey, markSaved, offset, query, search, showToast, topic, userId]);
+  }, [applyRows, feedCacheKey, markSaved, offset, query, search, topic, userId]);
 
   /**
    * PULL TO REFRESH — and why it asks a second question.
@@ -951,11 +1008,19 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
    * ranking underneath, which is the other half of what the gesture means.
    */
   const openReload = useCallback(() => {
+    const request = ++reloadRequest.current;
+    setFeedLoadFailed(false);
     setSkeletonScreen(true);
-    return load({ reset: true }).finally(() => setSkeletonScreen(false));
+    return load({ reset: true }).finally(() => {
+      if (reloadRequest.current === request) setSkeletonScreen(false);
+    });
   }, [load]);
+  const openReloadRef = useRef(openReload);
+  openReloadRef.current = openReload;
 
   const refreshFeed = useCallback(async () => {
+    const request = ++reloadRequest.current;
+    setFeedLoadFailed(false);
     setSkeletonScreen(true);
     try {
     const cursor = postsRef.current.reduce<string | null>((newest, post) => {
@@ -972,6 +1037,7 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
       cursor ? fetchNewerPosts(query, cursor).catch(() => [] as FeedPost[]) : Promise.resolve([] as FeedPost[]),
       load({ reset: true }),
     ]);
+    if (reloadRequest.current !== request) return;
 
     const known = new Set(postsRef.current.map((post) => post.id));
     const fresh = newer.filter((row) => !row.parent_post_id && !known.has(row.id));
@@ -980,11 +1046,13 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
       showToast(fresh.length === 1 ? "1 new whisper" : `${fresh.length} new whispers`, { variant: "subtle" });
     }
 
-    void fetchSpotlight().then((post) => setSpotlight(post)).catch(() => undefined);
+    void fetchSpotlight().then((post) => {
+      if (reloadRequest.current === request) setSpotlight(post);
+    }).catch(() => undefined);
     /* The re-deal: a fresh seed lifts a different mix of voices to the top. */
     setFeedSeed(newFeedSeed());
     } finally {
-      setSkeletonScreen(false);
+      if (reloadRequest.current === request) setSkeletonScreen(false);
     }
   }, [applyRows, load, query, showToast]);
 
@@ -1023,8 +1091,9 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
     }
     setLoading(true);
     setHasMore(true);
-    void openReload();
-  }, [sort, topic, openReload]);
+    void openReloadRef.current();
+    // Pagination changes load/openReload identity; it must not restart page 0.
+  }, [sort, topic]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -1055,12 +1124,14 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
        I scroll up". New posts still arrive live through the realtime channel,
        and a lost connection still reconciles silently via useReconnect. */
     if (postsRef.current.length === 0) {
-      void openReload();
+      void openReloadRef.current();
     }
     if (userId) {
-      void fetchWallet(userId).then((wallet) => setBalance(wallet?.balance ?? 0));
+      void fetchWallet(userId).then((wallet) => {
+        if (wallet) setBalance(wallet.balance);
+      }).catch(() => {});
       void refreshBadges(userId);
-      void fetchProfile(userId).then((profile) => setOwnLink(whisperLink(profile?.username ?? null)));
+      void fetchProfile(userId).then((profile) => setOwnLink(whisperLink(profile?.username ?? null))).catch(() => {});
     }
   }, [userId, refreshQuestionDay]));
 
@@ -1618,7 +1689,7 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
           );
         }}
         ListEmptyComponent={
-          skeletonScreen ? (
+          skeletonScreen || (postsQueryKey !== feedCacheKey && !feedLoadFailed) ? (
             <View style={styles.body}>
               <PublicFeedSkeleton count={4} />
             </View>
@@ -1634,6 +1705,14 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
           ) : loading ? (
             <View style={styles.body}>
               <PublicFeedSkeleton count={3} />
+            </View>
+          ) : feedLoadFailed ? (
+            <View style={[styles.body, { padding: 28, gap: 10, alignItems: "center" }]}>
+              <Text style={{ color: COLORS.muted, fontSize: 14, fontWeight: "800", textAlign: "center" }}>Whispers are unavailable right now</Text>
+              <Text style={{ color: COLORS.subtle, fontSize: 12, textAlign: "center" }}>Check your connection and try again.</Text>
+              <Pressable accessibilityRole="button" accessibilityLabel="Retry loading the feed" onPress={() => void openReload()}>
+                <Text style={{ color: COLORS.cyan, fontSize: 14, fontWeight: "700" }}>Try again</Text>
+              </Pressable>
             </View>
           ) : (
             <FeedEmptyPanel

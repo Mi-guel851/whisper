@@ -111,66 +111,77 @@ test("cache diffs retain unseen pages and persist edits and deletes", () => {
   assert.deepEqual(diffTranscriptCache(new Map(), []).removed, []);
 });
 
-test("ringback uses one looping player and stop during loading cannot restart it", async () => {
-  const loading = deferred(), players = [], released = [];
+test("finite ringback pauses before release and cannot restart after stop during loading", async () => {
+  const loading = deferred(), players = [], retired = [];
   const controller = createRingbackController({
+    durationMs: 30_000,
     configure: async () => {},
-    create: () => { const p = { loop: false, volume: 0, plays: 0, play() { this.plays++; } }; players.push(p); return p; },
+    create: () => {
+      const p = { loop: true, volume: 0, plays: 0, pause() { retired.push("pause"); }, play() { this.plays++; }, async seekTo() {} };
+      players.push(p); return p;
+    },
     waitForLoad: () => loading.promise,
-    release: (p) => released.push(p),
+    release: () => retired.push("release"),
     onError: () => assert.fail("cancelled load must not surface as a failure"),
   });
-  controller.start(); controller.start();
+  const deadline = Date.now() + 30_000;
+  controller.start(deadline); controller.start(deadline);
   await flush();
   assert.equal(players.length, 1);
-  assert.equal(players[0].loop, true);
+  assert.equal(players[0].loop, false);
   assert.equal(players[0].volume, 1);
   controller.stop();
   loading.resolve();
   await flush();
   assert.equal(players[0].plays, 0);
-  assert.deepEqual(released, players);
+  assert.deepEqual(retired, ["pause", "release"]);
 });
 
 test("ringback ignores stale setup after stop and retries after failure", async () => {
   const first = deferred(), second = deferred();
   let configured = 0, creates = 0, plays = 0, releases = 0, errors = 0;
+  const player = () => ({ loop: true, volume: 0, pause() {}, play() { plays++; }, async seekTo() {} });
   const controller = createRingbackController({
+    durationMs: 30_000,
     configure: () => (++configured === 1 ? first.promise : second.promise),
-    create: () => { creates++; return { loop: false, volume: 0, play() { plays++; } }; },
+    create: () => { creates++; return player(); },
     waitForLoad: async () => {}, release: () => releases++, onError: () => errors++,
   });
-  controller.start(); controller.stop(); controller.start();
+  const deadline = Date.now() + 30_000;
+  controller.start(deadline); controller.stop(); controller.start(deadline);
   first.resolve(); await flush(); assert.equal(creates, 0);
   second.resolve(); await flush(); assert.equal(creates, 1); assert.equal(plays, 1);
   controller.stop(); assert.equal(releases, 1); assert.equal(errors, 0);
 
   let attempts = 0;
   const failing = createRingbackController({
+    durationMs: 30_000,
     configure: async () => { if (++attempts === 1) throw Error("unavailable"); },
-    create: () => ({ loop: false, volume: 0, play() { plays++; } }), waitForLoad: async () => {},
+    create: player, waitForLoad: async () => {},
     release: () => releases++, onError: () => errors++,
   });
-  failing.start(); await flush(); assert.equal(errors, 1);
-  failing.start(); await flush(); assert.equal(plays, 2); failing.stop();
+  failing.start(deadline); await flush(); assert.equal(errors, 1);
+  failing.start(deadline); await flush(); assert.equal(plays, 2); failing.stop();
 });
 
 test("ringback can be started and retired repeatedly without leaking players", async () => {
   const players = [];
   const controller = createRingbackController({
+    durationMs: 30_000,
     configure: async () => {},
-    create: () => { const player = { loop: false, volume: 0, plays: 0, releases: 0, play() { this.plays++; } }; players.push(player); return player; },
+    create: () => { const player = { loop: true, volume: 0, plays: 0, pauses: 0, releases: 0, pause() { this.pauses++; }, play() { this.plays++; }, async seekTo() {} }; players.push(player); return player; },
     waitForLoad: async () => {},
     release: (player) => { player.releases++; },
     onError: (error) => { throw error; },
   });
   for (let call = 0; call < 50; call++) {
-    controller.start();
+    controller.start(Date.now() + 30_000);
     await flush();
-    assert.equal(players[call].loop, true);
+    assert.equal(players[call].loop, false);
     assert.equal(players[call].plays, 1);
     controller.stop();
     controller.stop(); // duplicate terminal events must be harmless
+    assert.equal(players[call].pauses, 1);
     assert.equal(players[call].releases, 1);
   }
   assert.equal(players.length, 50);
