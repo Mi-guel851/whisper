@@ -1,5 +1,5 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
-import { Image } from "expo-image";
+import { LoadingImage } from "@/components/LoadingImage";
 import React from "react";
 import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -32,7 +32,7 @@ export function PhotoViewer({
           <View style={styles.close} />
         </View>
         {protection.ready ? (
-          <Image source={{ uri }} style={styles.image} contentFit="contain" cachePolicy="memory" />
+          <LoadingImage uri={uri} style={styles.image} contentFit="contain" cachePolicy="memory" />
         ) : (
           <Text style={styles.hint}>{protection.error ? "Unable to protect this photo on this device." : "Securing photo…"}</Text>
         )}

@@ -62,7 +62,7 @@ test('native offline like executor reconciles no-op counts and only accepts a pr
 
 test('native share and guest gate have contained action groups on every feed entry point', () => {
   const popup = read('components/AnnouncementPrompt.tsx');
-  assert.match(popup, /resizeMode="contain"/);
+  assert.match(popup, /<LoadingImage uri=\{shown\.image_url\}[^>]*contentFit="contain"/);
   assert.match(popup, /selectedMark/);
   assert.match(popup, /Your vote/);
   const share = read('components/feed/FeedShareSheet.tsx');

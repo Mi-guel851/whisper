@@ -83,6 +83,7 @@ test("the dock itself is unchanged, and still derives its highlight from the rou
   assert.match(layout, /const activeTab: TabName \| null = activeTabFor\(/);
   assert.match(layout, /const focused = activeTab === item\.name;/);
   assert.match(layout, /navigation\.navigate\(route\.name\)/);
-  /* The dock still refuses a second press on the destination already showing. */
-  assert.match(layout, /if \(!route \|\| focused\) return;/);
+  /* Active presses are coalesced unless they reverse a pending transition. */
+  assert.match(layout, /shouldNavigateTabPress\(activeTab, item\.name as TabName, lastPressRef\.current, now\)/);
+  assert.match(layout, /if \(!event\.defaultPrevented\)/);
 });

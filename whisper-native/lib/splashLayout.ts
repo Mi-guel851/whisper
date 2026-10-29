@@ -9,8 +9,10 @@ export const SPLASH_ART = { width: 878, height: 1920 } as const;
 export const WELCOME_ART = { width: 1576, height: 3264 } as const;
 // The loader line is animated separately over the full splash artwork.
 export const SPLASH_DASH = { x: 117, y: 1107, width: 644, height: 5 } as const;
-// The original image's cyan→violet Start button, with a little touch slop.
-export const WELCOME_BUTTON = { x: 225, y: 2555, width: 1105, height: 235 } as const;
+// The original image's Start pill. Bounds measured from its actual painted
+// pixels (x 246..1333, y 2671..2889), with a small margin on every side.
+// The previous hit box started 116 px too high and missed the lower half.
+export const WELCOME_BUTTON = { x: 235, y: 2660, width: 1110, height: 240 } as const;
 // welcome-orbit.webp is a square annulus cut from the original photograph.
 export const WELCOME_ORBIT = { x: 0, y: 232, width: 1576, height: 1576 } as const;
 
@@ -153,74 +155,26 @@ export function isWelcomeRoute(segments: readonly string[]) {
   return segments[0] === "(auth)" && segments[1] === "onboarding";
 }
 
-/* ── THE WELCOME SCENE (2026-10-28: drawn, not pictured) ────────────────────
- * The onboarding screen used to stretch two photographic WebP layers across
- * the panel — `welcome-base.webp` (1576×3264, ~19 MB decoded) under
- * `welcome-orbit.webp` (1576×1576, ~9 MB decoded) — ~28 MB of bitmap on the
- * FIRST screen a 3 GB phone opens, which is where the launch stagger lived.
- * The same composition is now built from the same measurements, exactly as
- * the splash was before it: every box below is a row/column luminance profile
- * of the original comp in its own 1576×3264 pixels, so the relationships
- * (icon in the orbit's hole, wordmark, heading, tagline, pill, corner blooms)
- * are the artwork's, while nothing depends on the device's pixel count.
- *
- * The orbit's nine PHOTO tiles became nine ghost-sticker chips on gradient
- * tints sampled from the comp: faces cannot be vectors, the stickers already
- * ship in the APK, and expo-image downsamples each chip to its drawn size
- * (~0.3 MB decoded apiece, cached) instead of one 9 MB annulus. */
+/** The welcome route is ready only after its artwork (or fallback) is ready.
+ * Other destinations must never wait for a screen they are not showing. */
+export function splashDestinationReady(
+  segments: readonly string[], signedIn: boolean, shellReady: boolean, welcomeReady: boolean,
+) {
+  return shellReady && isSplashDestination(segments, signedIn) && (!isWelcomeRoute(segments) || welcomeReady);
+}
 
-/** The app-icon tile, centred in the orbit's hole, and its soft halo. */
-export const WELCOME_ICON = { x: 612, y: 900, width: 332, height: 332 } as const;
-export const WELCOME_ICON_GLOW = { x: 520, y: 808, width: 516, height: 516 } as const;
-
-/** The gradient wordmark: measured ink 1912..2088, cap height ⇒ 190 px em. */
-export const WELCOME_WORDMARK = { y: 1912, height: 176, fontSize: 190, baseline: 2048 } as const;
-export const WELCOME_WORDMARK_RAMP = ["#822EFE", "#0D91FB"] as const;
-
-/** "Welcome to Whisper" — ink band 2160..2236. */
-export const WELCOME_HEADING = { y: 2160, height: 76, fontSize: 106 } as const;
-export const WELCOME_HEADING_INK = "#000000";
-
-/** The four tagline lines: pitch 76, cap 48, centred in a 1056-wide column. */
-export const WELCOME_TAGLINE = { x: 260, y: 2300, width: 1056, fontSize: 66, lineHeight: 76 } as const;
-export const WELCOME_TAGLINE_INK = "#9AA0A6";
+/* ── THE ORIGINAL WELCOME SCENE (restored 2026-10-29) ─────────────────────
+ * welcome-base.webp and welcome-orbit.webp are the exact assets used by the
+ * earlier build. Together they retain the reference's original portraits, ghost
+ * icon, type, colors, shadows and curved corners; no lookalike is redrawn.
+ * Images are downscaled to their native views by expo-image, so the phone does
+ * not need to decode both sources at full resolution. The static JPEG is a
+ * complete 61° composite of the same assets and is only loaded on error.
+ */
+/** The reference screenshot captured the slowly rotating orbit at ~61°. */
+export const WELCOME_ORBIT_START_DEG = 61;
+export const WELCOME_ORBIT_TURN_MS = 64_000;
+export const WELCOME_PAPER = "#FEFEFF";
+export const WELCOME_BUTTON_RAMP = ["#12A5FD", "#457EFE", "#7656FA", "#9B40FA"] as const;
 export const WELCOME_TAGLINE_COPY =
   "Stay Anonymous. Stay Connected, real people honest conversations, zero pressure. Whisper your thoughts discover people create connections.";
-
-/** The Start pill's own ramp, sampled across the comp's button. */
-export const WELCOME_BUTTON_RAMP = ["#12A5FD", "#457EFE", "#7656FA", "#9B40FA"] as const;
-export const WELCOME_BUTTON_TYPE = { fontSize: 98, chevron: 64 } as const;
-
-/** The people orbit: ring centre, radius, chip size and the nine seats at
- *  40° steps from the top, each with the tint pair its photo tile carried.
- *  Four accent dots sit between seats on the outer guide. */
-export const WELCOME_ORBIT_RING = { cx: 788, cy: 1020, radius: 560, chip: 300, chipRadius: 74 } as const;
-export const WELCOME_ORBIT_SEATS = [
-  { angle: 90, tint: ["#69A8F8", "#B48CF2"], ghost: "happy" },
-  { angle: 50, tint: ["#B48CF2", "#8E5CF5"], ghost: "cool" },
-  { angle: 10, tint: ["#9FB4DE", "#7E8FD8"], ghost: "love" },
-  { angle: 330, tint: ["#A879F0", "#7C4DEA"], ghost: "party" },
-  { angle: 290, tint: ["#F0C79E", "#E89B7C"], ghost: "joy" },
-  { angle: 250, tint: ["#B9C2D6", "#8FA0BE"], ghost: "wow" },
-  { angle: 210, tint: ["#8FA8DF", "#E8B7CE"], ghost: "huh" },
-  { angle: 170, tint: ["#E9C3E8", "#F3D9F0"], ghost: "sleep" },
-  { angle: 130, tint: ["#F3C9D8", "#E8A9C4"], ghost: "thumbs" },
-] as const;
-export const WELCOME_ORBIT_DOTS = [
-  { angle: 113.8, radius: 664, color: "#8532FD", size: 26 },
-  { angle: -33.8, radius: 652, color: "#2832FD", size: 24 },
-  { angle: 231.5, radius: 640, color: "#A74CFD", size: 26 },
-  { angle: -48.8, radius: 648, color: "#139CFD", size: 24 },
-] as const;
-/** Two hairline guides the comp drew under the seats. */
-export const WELCOME_ORBIT_GUIDES = [664, 470] as const;
-export const WELCOME_ORBIT_GUIDE_INK = "#ECEAFB";
-/** One 64-second turn, as the photographic orbit rotated. */
-export const WELCOME_ORBIT_TURN_MS = 64_000;
-
-/** The corner blooms: rotated roundings, lavender left, periwinkle right. */
-export const WELCOME_BLOOMS = [
-  { x: -280, y: 2940, size: 840, rotate: "-14deg", color: "#E4DFFA" },
-  { x: 1080, y: 2900, size: 860, rotate: "10deg", color: "#E6EBFC" },
-] as const;
-export const WELCOME_PAPER = "#FEFEFF";

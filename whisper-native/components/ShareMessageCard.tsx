@@ -23,6 +23,7 @@ import { captureRef } from "react-native-view-shot";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
+import { LoadingImage } from "@/components/LoadingImage";
 import { SOCIAL_LABELS, SocialChip } from "@/components/SocialIcon";
 import { POPUP_CLOSE_MS, POPUP_OPEN_MS } from "@/lib/popupAnim";
 import { fetchProfile, whisperLink } from "@/lib/profile";
@@ -512,23 +513,46 @@ function ShareFrame({
               </Text>
             ) : null}
             {imageUrl ? (
-              <Image
-                source={{ uri: imageUrl }}
-                style={[
-                  styles.receivedImage,
-                  imageRatio
-                    ? { width: fittedImageWidth, height: fittedImageHeight }
-                    : { width: "100%", height: imageMaxHeight },
-                  { borderRadius: u(32), borderWidth: u(2) },
-                ]}
-                contentFit="contain"
-                onLoad={(event) => {
-                  const { width: sourceWidth, height: sourceHeight } = event.source;
-                  if (sourceWidth > 0 && sourceHeight > 0) setImageRatio(sourceWidth / sourceHeight);
-                  onImageLoad();
-                }}
-                accessibilityLabel="Anonymous attachment"
-              />
+              // Keep the off-screen export canvas free of skeletons. The
+              // visible preview separately waits for decode and its pulse.
+              exportMode ? (
+                <Image
+                  source={{ uri: imageUrl }}
+                  style={[
+                    styles.receivedImage,
+                    imageRatio
+                      ? { width: fittedImageWidth, height: fittedImageHeight }
+                      : { width: "100%", height: imageMaxHeight },
+                    { borderRadius: u(32), borderWidth: u(2) },
+                  ]}
+                  contentFit="contain"
+                  onLoad={(event) => {
+                    const { width: sourceWidth, height: sourceHeight } = event.source;
+                    if (sourceWidth > 0 && sourceHeight > 0) setImageRatio(sourceWidth / sourceHeight);
+                    onImageLoad();
+                  }}
+                  accessibilityLabel="Anonymous attachment"
+                />
+              ) : (
+                <LoadingImage
+                  uri={imageUrl}
+                  style={[
+                    styles.receivedImage,
+                    imageRatio
+                      ? { width: fittedImageWidth, height: fittedImageHeight }
+                      : { width: "100%", height: imageMaxHeight },
+                    { borderRadius: u(32), borderWidth: u(2) },
+                  ]}
+                  contentFit="contain"
+                  cachePolicy="memory"
+                  onLoad={(event) => {
+                    const { width: sourceWidth, height: sourceHeight } = event.source;
+                    if (sourceWidth > 0 && sourceHeight > 0) setImageRatio(sourceWidth / sourceHeight);
+                    onImageLoad();
+                  }}
+                  accessibilityLabel="Anonymous attachment"
+                />
+              )
             ) : null}
           </View>
         </View>

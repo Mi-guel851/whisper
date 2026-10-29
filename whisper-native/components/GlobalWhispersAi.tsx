@@ -1,6 +1,6 @@
 import { useIsFocused } from "expo-router";
 import { usePathname } from "expo-router";
-import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -52,18 +52,32 @@ export function GlobalWhispersAiProvider({ children }: { children: React.ReactNo
   const { userId } = useSession();
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  // The panel builds its modal tree and animation state even while closed.
+  // Initialize it on first use, then keep it mounted across routes so its
+  // in-memory conversation survives. Never carry it to another account.
+  const [openedForUser, setOpenedForUser] = useState<string | null>(null);
+  const previousUser = useRef(userId);
   const active = Boolean(userId) && !assistantHiddenOn(pathname);
-  const openAssistant = useCallback(() => setOpen(true), []);
+  const openAssistant = useCallback(() => {
+    if (!userId) return;
+    setOpenedForUser(userId);
+    setOpen(true);
+  }, [userId]);
 
   useEffect(() => {
+    if (previousUser.current !== userId) {
+      previousUser.current = userId;
+      setOpenedForUser(null);
+      setOpen(false);
+    }
     if (!active) setOpen(false);
-  }, [active]);
+  }, [active, userId]);
 
   const path = normalizedPath(pathname).replace(/^\/\(tabs\)/, "") || "/feed";
   return (
     <OpenAssistantContext.Provider value={openAssistant}>
       {children}
-      {userId ? (
+      {userId && openedForUser === userId ? (
         <WhispersAi
           key={userId}
           showLauncher={false}

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { AppState, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import Animated, {
   cancelAnimation,
@@ -29,7 +29,8 @@ import { COLORS, GLASS, RADIUS } from "@/lib/theme";
  * from the same ink the rest of the app dims with.
  */
 
-const PulseContext = createContext<SharedValue<number> | null>(null);
+type SharedPulse = { value: SharedValue<number>; register: () => () => void };
+const PulseContext = createContext<SharedPulse | null>(null);
 
 /** 0 -> 1 -> 0 over 1.8s; primitives map it to opacity 1 -> 0.55 -> 1. */
 function runPulse(value: SharedValue<number>) {
@@ -40,8 +41,20 @@ function runPulse(value: SharedValue<number>) {
 export function SkeletonPulseProvider({ children }: { children: React.ReactNode }) {
   const pulse = useSharedValue(0);
   const reduceMotion = useReducedMotion();
+  const [consumers, setConsumers] = useState(0);
+  const register = useCallback(() => {
+    setConsumers((count) => count + 1);
+    return () => setConsumers((count) => Math.max(0, count - 1));
+  }, []);
+  const shared = useMemo(() => ({ value: pulse, register }), [pulse, register]);
 
   useEffect(() => {
+    // Most screens spend nearly all of their life with no skeleton at all.
+    // Do not keep an invisible repeating animation running under every tab.
+    if (consumers === 0) {
+      cancelAnimation(pulse);
+      return;
+    }
     if (reduceMotion) {
       pulse.value = 0.45; // static, calm mid-opacity - no motion at all
       return;
@@ -58,9 +71,9 @@ export function SkeletonPulseProvider({ children }: { children: React.ReactNode 
       sub.remove();
       cancelAnimation(pulse);
     };
-  }, [pulse, reduceMotion]);
+  }, [pulse, reduceMotion, consumers > 0]);
 
-  return <PulseContext.Provider value={pulse}>{children}</PulseContext.Provider>;
+  return <PulseContext.Provider value={shared}>{children}</PulseContext.Provider>;
 }
 
 /** Shared pulse when inside a provider; a private, self-cleaning one outside. */
@@ -69,7 +82,7 @@ function usePulse(): SharedValue<number> {
   const local = useSharedValue(0);
   const reduceMotion = useReducedMotion();
   useEffect(() => {
-    if (shared) return;
+    if (shared) return shared.register();
     if (reduceMotion) {
       local.value = 0.45;
       return;
@@ -77,7 +90,7 @@ function usePulse(): SharedValue<number> {
     runPulse(local);
     return () => cancelAnimation(local);
   }, [shared, local, reduceMotion]);
-  return shared ?? local;
+  return shared?.value ?? local;
 }
 
 function usePulseStyle(pulse: SharedValue<number>) {

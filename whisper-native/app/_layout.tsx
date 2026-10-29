@@ -52,7 +52,8 @@ import { BlurTargetView } from "@/lib/safeBlur";
 import { BlurTargetContext, type BlurTargetRef } from "@/lib/blurTargetContext";
 import { FeedDrawer } from "@/components/feed/FeedDrawer";
 import { beginHide, finish, markLaunch, useSplashPhase } from "@/lib/startup";
-import { isSplashDestination, splashProgressLimit } from "@/lib/splashLayout";
+import { splashDestinationReady, splashProgressLimit } from "@/lib/splashLayout";
+import { WelcomeArtworkReady } from "@/lib/WelcomeArtworkReady";
 import { startNetworkMonitor } from "@/lib/net";
 import { loadHapticsPreference } from "@/lib/haptics";
 import { loadIntents, startIntentQueue } from "@/lib/intentQueue";
@@ -65,6 +66,8 @@ import { isRouteId } from "@/lib/notificationActionCore";
 import { syncNativeNotificationPolicy } from "@/lib/notificationPolicy";
 import { OverlayLayer } from "@/components/OverlayHost";
 import RouteErrorBoundary from "@/components/RouteErrorBoundary";
+import { StagedObserveRoot } from "@/components/StagedObserveRoot";
+import { reportObserveError } from "@/lib/observeBridge";
 import { closeFeedDrawer, useFeedDrawer } from "@/lib/feedDrawerStore";
 import { configureGoogleSignIn } from "@/lib/googleAuth";
 import { startSupabaseAutoRefresh } from "@/lib/supabase";
@@ -105,6 +108,7 @@ class RootErrorBoundary extends React.Component<{ children: React.ReactNode }, {
     return { error };
   }
   componentDidCatch(error: Error, info: React.ErrorInfo) {
+    reportObserveError("root_render");
     console.error("[whisper] RootErrorBoundary", error, info.componentStack);
     // An error before the JS photograph loads must not trap the OS splash
     // forever; let the existing retry UI become visible.
@@ -311,6 +315,7 @@ export default function RootLayout() {
 
   return (
     <RootErrorBoundary>
+      <StagedObserveRoot>
       <GestureHandlerRootView style={styles.root}>
         <SafeAreaProvider>
           <ThemeProvider>
@@ -399,6 +404,7 @@ export default function RootLayout() {
           </ThemeProvider>
         </SafeAreaProvider>
       </GestureHandlerRootView>
+      </StagedObserveRoot>
     </RootErrorBoundary>
   );
 }
@@ -566,9 +572,17 @@ function RootShell() {
     setDeveloperMode(isDeveloperEmail(email));
   }, [email]);
 
+  const [welcomeArtworkReady, setWelcomeArtworkReady] = useState(false);
+  const markWelcomeArtworkReady = useCallback(() => setWelcomeArtworkReady(true), []);
+  const welcomeArtwork = useMemo(() => ({
+    reportReady: markWelcomeArtworkReady,
+    // Keep the reference frame still behind (and during the fade of) the
+    // splash; begin the slow turn only after the overlay has gone.
+    visible: splashPhase === "done",
+  }), [markWelcomeArtworkReady, splashPhase]);
   const sessionReady = !loading;
   const shellReady = sessionReady && themeReady;
-  const destinationReady = shellReady && isSplashDestination(segments, Boolean(userId));
+  const destinationReady = splashDestinationReady(segments, Boolean(userId), shellReady, welcomeArtworkReady);
   const progressLimit = splashProgressLimit(sessionReady, themeReady, destinationReady);
 
   /* The shell may not be held hostage by a read that never settles — see
@@ -788,10 +802,11 @@ function RootShell() {
           callerAvatar: hint.callerAvatar ?? null,
         };
         if (ring.callerId) {
-          void stashPendingRing(ring, action);
           /* The shade's Answer button answers; Decline refuses. `null` is an
-             ordinary banner tap, which only opens the ring. */
-          emitIncomingCallRing(ring, action);
+             ordinary banner tap, which only opens the ring. Only stash when no
+             signed-in provider is listening; a live tap must not be replayed
+             after a later remount. */
+          if (!emitIncomingCallRing(ring, action)) void stashPendingRing(ring, action, userId);
         }
         /* CallSessionProvider owns the single full-screen call shell. The
            ring is emitted/stashed above; pushing a second /call route here
@@ -850,10 +865,11 @@ function RootShell() {
   }, []);
 
   return (
-    <View style={styles.root}>
-      {showShell && <AppNavigator contentStyle={navigatorStyle} />}
+    <WelcomeArtworkReady.Provider value={welcomeArtwork}>
+      <View style={styles.root}>
+        {showShell && <AppNavigator contentStyle={navigatorStyle} />}
 
-      {/* THE LAUNCH SURFACE.
+        {/* THE LAUNCH SURFACE.
           One overlay for the whole launch: it covers the first real destination
           while the session, theme and route resolve, then fades itself away.
           The module-level phase keeps it from replaying on navigation or remount.
@@ -863,15 +879,16 @@ function RootShell() {
           owns the fade-out. BootSplash holds it for at least five seconds and
           waits for a real route, with the nine-second startup ceiling as a
           failsafe if initialization never settles. */}
-      {splashPhase !== "done" && (
-        <LaunchOverlay
-          hiding={splashPhase === "hiding"}
-          readyToReveal={destinationReady}
-          progressLimit={progressLimit}
-          onComplete={completeSplash}
-        />
-      )}
-    </View>
+        {splashPhase !== "done" && (
+          <LaunchOverlay
+            hiding={splashPhase === "hiding"}
+            readyToReveal={destinationReady}
+            progressLimit={progressLimit}
+            onComplete={completeSplash}
+          />
+        )}
+      </View>
+    </WelcomeArtworkReady.Provider>
   );
 }
 

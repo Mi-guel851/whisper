@@ -1,5 +1,5 @@
 import { router, usePathname } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { AppState, BackHandler, Modal, Platform, StyleSheet, View } from "react-native";
 
 import { subscriptionTopic } from "@/lib/realtime";
@@ -11,6 +11,7 @@ import {
 } from "@/lib/calls/pendingRing";
 import { generatedAvatarUrl, useAnonName } from "@/lib/identity";
 import { useSession } from "@/lib/session";
+import { recordObserveEvent } from "@/lib/observeBridge";
 import { useToast } from "@/lib/toast";
 import { RTCView, WEBRTC_AVAILABLE } from "@/lib/calls/webrtcStub";
 import {
@@ -21,6 +22,8 @@ import {
 import { callStatusCopy } from "@/lib/calls/callStatusCopy";
 import { callSurfaceFor, shouldMinimizeOnRouteChange } from "@/lib/calls/callSurfacePolicy";
 import { ensureIncomingCallChannel } from "@/lib/calls/incomingCallChannel";
+import { remainingRingMs, RING_WINDOW_MS } from "@/lib/calls/incomingCallChannelCore";
+import type { RingIntent } from "@/lib/calls/pendingRing";
 
 import InCallSheet from "./InCallSheet";
 import InCallPill from "./InCallPill";
@@ -34,7 +37,7 @@ import InCallPill from "./InCallPill";
  *
  *   1. FINDS the ring. Three paths converge here: a realtime INSERT on
  *      `public.notifications` typed `call` (the app is open), a cold-start
- *      query of unread `call` rows still inside the 60s window (the app was
+ *      query of unread `call` rows still inside the 30s window (the app was
  *      opened mid-ring), and a push tap — the in-memory emitter, or the
  *      AsyncStorage stash a killed-state tap left behind. All three hand the
  *      same shape to `callSession`.
@@ -47,9 +50,6 @@ import InCallPill from "./InCallPill";
  *      minimized — the pill at the top. Mounted at the root, so the pill is
  *      still there after any navigation, and the call behind it is still live.
  */
-
-/** How long a ring is showable, matching the server's 60s ring window. */
-const RING_WINDOW_MS = 60_000;
 
 type CallNotificationRow = {
   id: string;
@@ -93,7 +93,7 @@ function ringFromRow(row: CallNotificationRow): Ring | null {
 }
 
 function isFresh(ring: Ring): boolean {
-  return Date.now() - ring.createdAt < RING_WINDOW_MS;
+  return remainingRingMs(ring.createdAt) > 0;
 }
 
 /**
@@ -118,8 +118,25 @@ function CallAudioBridge({ streamUrl }: { streamUrl: string | null }) {
 export default function CallSessionProvider() {
   const { userId } = useSession();
   const { showToast } = useToast();
+  const currentUserIdRef = useRef(userId);
+  currentUserIdRef.current = userId;
 
   const call = useSyncExternalStore(callSession.subscribe, callSession.getSnapshot);
+  const previousObservedStatus = useRef(call.status);
+  useEffect(() => {
+    const previous = previousObservedStatus.current;
+    previousObservedStatus.current = call.status;
+    if (previous === call.status) return;
+    // Only coarse lifecycle phases. Never include direction, peer, call ID,
+    // reason, audio information or duration; React may coalesce transitions.
+    if (previous === "idle" && (call.status === "incoming" || call.status === "outgoing")) {
+      recordObserveEvent("whisper.call", "setup");
+    } else if (call.status === "in_call" && previous !== "reconnecting") {
+      recordObserveEvent("whisper.call", "connected");
+    } else if (call.status === "idle") {
+      recordObserveEvent("whisper.call", "ended");
+    }
+  }, [call.status]);
 
   /** The `notifications` row this overlay came from, if any. A DELETE payload
       carries nothing but the primary key, so the id is the only honest key.
@@ -128,11 +145,14 @@ export default function CallSessionProvider() {
       otherwise every ring transition would re-run the subscription effect,
       and a resubscribe mid-ring is exactly the window where the UPDATE that
       retires the ring gets missed — the ring would never stand down. */
-  const [ringRowId, setRingRowId] = useState<string | null>(null);
   const ringRowIdRef = useRef<string | null>(null);
+  const ringRowCallRef = useRef<{ conversationId: string; callId: string | null } | null>(null);
+  // Realtime retirement can race a slow call_logs verification. Invalidate
+  // both row and push attempts so neither can reopen the retired ring.
+  const ringInvalidationRef = useRef(0);
   const setRingRowState = useCallback((id: string | null) => {
     ringRowIdRef.current = id;
-    setRingRowId(id);
+    if (!id) ringRowCallRef.current = null;
   }, []);
 
   const peerId = call.peerId;
@@ -159,34 +179,82 @@ export default function CallSessionProvider() {
   /* Rings, from all paths                                             */
   /* ---------------------------------------------------------------- */
   const showRing = useCallback(
-    (ring: Ring, rowId: string | null) => {
-      if (!isFresh(ring)) return;
-      setRingRowState(rowId);
-      void callSession.beginIncomingRing({ ...ring, rowId });
+    async (ring: Ring, rowId: string | null): Promise<boolean> => {
+      if (!isFresh(ring)) return false;
+      const version = ringInvalidationRef.current;
+      const before = callSession.getSnapshot();
+      const tracked = ringRowCallRef.current;
+      const sameTrackedCall = tracked?.conversationId === ring.conversationId &&
+        (!ring.callId || !tracked.callId || tracked.callId === ring.callId);
+      const sameCurrentCall = before.status === "incoming" && before.conversationId === ring.conversationId &&
+        (!ring.callId || !before.callId || before.callId === ring.callId);
+      if (rowId && (before.status === "idle" || sameCurrentCall)) {
+        setRingRowState(rowId);
+        ringRowCallRef.current = { conversationId: ring.conversationId, callId: ring.callId };
+      } else if (!rowId && !sameTrackedCall && !sameCurrentCall) {
+        setRingRowState(null);
+      }
+      try {
+        const started = await callSession.beginIncomingRing({ ...ring, rowId });
+        const current = callSession.getSnapshot();
+        const sameCall = current.status === "incoming" &&
+          current.conversationId === ring.conversationId &&
+          (!ring.callId || !current.callId || current.callId === ring.callId);
+        if (version !== ringInvalidationRef.current) {
+          if (started && sameCall && ring.callId) callSession.cancelRing(ring.callId);
+          return false;
+        }
+        if (started && sameCall && rowId) {
+          // Competing lookups can finish out of order; track the row of the
+          // ring that actually won, not the last lookup that happened to start.
+          setRingRowState(rowId);
+          ringRowCallRef.current = { conversationId: ring.conversationId, callId: ring.callId };
+        } else if (!started && rowId && ringRowIdRef.current === rowId) setRingRowState(null);
+        return started;
+      } catch {
+        if (rowId && ringRowIdRef.current === rowId) setRingRowState(null);
+        return false;
+      }
     },
     [setRingRowState]
   );
 
+  const showRingWithIntent = useCallback(async (ring: Ring, intent: RingIntent | null) => {
+    // The database verification can take longer than a frame. Apply the
+    // user's action only after it completes, and only to that same call.
+    if (!(await showRing(ring, null)) || !intent) return;
+    const current = callSession.getSnapshot();
+    if (
+      current.status !== "incoming" || current.conversationId !== ring.conversationId ||
+      (ring.callId && current.callId && current.callId !== ring.callId)
+    ) return;
+    if (intent === "accept") acceptRef.current();
+    else declineRef.current();
+  }, [showRing]);
+
   /** The cold-start query: unread `call` rows still inside the ring window. */
   const loadPending = useCallback(async () => {
     if (!userId) return;
-    const since = new Date(Date.now() - RING_WINDOW_MS).toISOString();
-    const { data } = await supabase
-      .from("notifications")
-      .select("id,created_at,is_read,metadata,type")
-      .eq("user_id", userId)
-      .eq("type", "call")
-      .eq("is_read", false)
-      .gte("created_at", since)
-      .order("created_at", { ascending: false })
-      .limit(3);
-    const rows = (data ?? []) as unknown as CallNotificationRow[];
-    for (const row of rows) {
-      const parsed = ringFromRow(row);
-      if (parsed && isFresh(parsed)) {
-        showRing(parsed, row.id);
-        return;
+    try {
+      const since = new Date(Date.now() - RING_WINDOW_MS).toISOString();
+      const { data } = await supabase
+        .from("notifications")
+        .select("id,created_at,is_read,metadata,type")
+        .eq("user_id", userId)
+        .eq("type", "call")
+        .eq("is_read", false)
+        .gte("created_at", since)
+        .order("created_at", { ascending: false })
+        .limit(3);
+      if (currentUserIdRef.current !== userId) return;
+      const rows = (data ?? []) as unknown as CallNotificationRow[];
+      for (const row of rows) {
+        if (currentUserIdRef.current !== userId) return;
+        const parsed = ringFromRow(row);
+        if (parsed && isFresh(parsed) && await showRing(parsed, row.id)) return;
       }
+    } catch {
+      // Offline recovery must not turn a missed call lookup into an unhandled rejection.
     }
   }, [showRing, userId]);
 
@@ -202,7 +270,7 @@ export default function CallSessionProvider() {
           const row = payload.new as unknown as CallNotificationRow;
           if (row.type !== "call") return;
           const parsed = ringFromRow(row);
-          if (parsed) showRing(parsed, row.id);
+          if (parsed) void showRing(parsed, row.id);
         }
       )
       .on(
@@ -214,6 +282,7 @@ export default function CallSessionProvider() {
           const row = payload.new as unknown as CallNotificationRow;
           if (row.id !== ringRowIdRef.current) return;
           if (row.type !== "call" || row.is_read) {
+            ringInvalidationRef.current++;
             callSession.cancelRing(row.metadata?.call_id ?? row.metadata?.callId ?? null);
             setRingRowState(null);
           }
@@ -225,6 +294,7 @@ export default function CallSessionProvider() {
         (payload) => {
           const row = payload.old as { id?: string };
           if (row.id && row.id === ringRowIdRef.current) {
+            ringInvalidationRef.current++;
             callSession.cancelRing(null);
             setRingRowState(null);
           }
@@ -241,8 +311,11 @@ export default function CallSessionProvider() {
 
   /* A push tap for a call, delivered while the app's JS is running. */
   useEffect(() => {
+    // The tap handler falls back to a stash until the engine has an identity.
+    // This effect follows setIdentity above for the same signed-in render.
+    if (!userId) return;
     return subscribeIncomingCallRings((ring, intent) => {
-      showRing(
+      void showRingWithIntent(
         {
           conversationId: ring.conversationId,
           callerId: ring.callerId,
@@ -251,32 +324,26 @@ export default function CallSessionProvider() {
           callerName: ring.callerName,
           callerAvatar: ring.callerAvatar,
         },
-        null
+        intent
       );
-      /* Reconcile: the payload ring carries no row id, so the row query swaps
-         in the durable one the moment it answers. */
+      /* Reconcile the payload with its durable notification row. */
       void loadPending();
-
-      /* ANSWER / DECLINE FROM THE SHADE.
-         The decision was made before this screen existed, so it is replayed
-         once the ring is up: one frame of the ring, then the transition the
-         user already chose. Declining works even though the durable row has not
-         loaded — the session refuses on the payload's own ids. */
-      if (intent === "accept") {
-        setTimeout(() => acceptRef.current(), 60);
-      } else if (intent === "decline") {
-        setTimeout(() => declineRef.current(), 60);
-      }
     });
-  }, [loadPending, showRing]);
+  }, [loadPending, showRingWithIntent, userId]);
 
   /* A push tap that launched the app from a killed state: the tap handler
      stashed the payload before anything mounted. */
   useEffect(() => {
-    void takePendingRing().then((pending) => {
-      if (!pending) return;
-      if (Date.now() - pending.at >= RING_WINDOW_MS) return;
-      showRing(
+    // Do not consume a one-shot stash before auth or after this effect is
+    // replaced. The storage helper restores a read interrupted by cleanup.
+    if (!userId) return;
+    let cancelled = false;
+    void takePendingRing({
+      ownerId: userId,
+      canConsume: () => !cancelled && currentUserIdRef.current === userId,
+    }).then((pending) => {
+      if (cancelled || !pending || remainingRingMs(pending.at) === 0) return;
+      void showRingWithIntent(
         {
           conversationId: pending.conversationId,
           callerId: pending.callerId,
@@ -285,14 +352,12 @@ export default function CallSessionProvider() {
           callerName: pending.callerName,
           callerAvatar: pending.callerAvatar,
         },
-        null
+        pending.intent
       );
       void loadPending();
-      if (pending.intent === "accept") setTimeout(() => acceptRef.current(), 60);
-      else if (pending.intent === "decline") setTimeout(() => declineRef.current(), 60);
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    return () => { cancelled = true; };
+  }, [userId, loadPending, showRingWithIntent]);
 
   /* ---------------------------------------------------------------- */
   /* The incoming-call channel                                         */
@@ -305,9 +370,9 @@ export default function CallSessionProvider() {
    * by hand, which is the correct precedence — see
    * `lib/calls/incomingCallChannel.ts`.
    *
-   * Best effort: a channel that cannot be created (an OS-level refusal, a
-   * work-profile restriction) leaves calls on the fallback channel, still
-   * full-screen and still answerable, just without the ringtone.
+   * Best effort: an OS or work-profile refusal may leave a fallback channel.
+   * The resulting alert, sound and full-screen behavior depend on the OS and
+   * user settings; none is guaranteed.
    */
   useEffect(() => {
     void ensureIncomingCallChannel();
@@ -353,17 +418,17 @@ export default function CallSessionProvider() {
   }, []);
 
   const decline = useCallback(() => {
-    const rowId = ringRowId;
+    const rowId = ringRowIdRef.current;
     setRingRowState(null);
     callSession.decline();
     /* `end_call_log('declined')` leaves the row unread — still an entry in
-       the activity list. But an unread `call` row inside the 60s window is
+       the activity list. But an unread `call` row inside the 30s window is
        exactly what the cold-start query looks for, so a declined call would
        re-ring on the next launch. Read it here. */
     if (rowId) {
       void supabase.from("notifications").update({ is_read: true }).eq("id", rowId);
     }
-  }, [ringRowId, setRingRowState]);
+  }, [setRingRowState]);
 
   /* Kept current on every render: the notification subscription below is set up
      once, and a stale closure there would answer the wrong call. */

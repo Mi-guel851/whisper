@@ -45,6 +45,7 @@ import { useChatIdentities } from "@/lib/chatNames";
 import { presenceManager } from "@/lib/presence";
 import { subscriptionTopic } from "@/lib/realtime";
 import { useSession } from "@/lib/session";
+import { useObserveScreenReady } from "@/lib/useObserveScreenReady";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
 import { isOnline, isTransportError, useReconnect } from "@/lib/net";
@@ -144,6 +145,7 @@ export default function Dms() {
   const [onlineIds, setOnlineIds] = useState<Set<string>>(new Set());
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
+  useObserveScreenReady(Boolean(userId) && !loading);
   const [refreshing, setRefreshing] = useState(false);
   const [openingId, setOpeningId] = useState<string | null>(null);
   const [blockedIds, setBlockedIds] = useState<Set<string>>(new Set());

@@ -374,60 +374,112 @@ export function useCachedResource<T>(options: {
   setLocal: (next: T) => void;
 } {
   const { key, load, deps = [], enabled = true } = options;
+  const activeKey = key && enabled ? key : null;
+  const [stateKey, setStateKey] = useState(activeKey);
   const [data, setData] = useState<T | null>(null);
   const [hydrated, setHydrated] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [stale, setStale] = useState(false);
-  /** The sentence to show. Safe by construction — see the setter below. */
   const [error, setError] = useState<unknown>(null);
-  /** The untouched failure, for classification only. Never render this. */
   const [rawError, setRawError] = useState<unknown>(null);
   const alive = useRef(true);
+  const request = useRef(0);
+  const identity = useRef({ key: activeKey, deps });
+  const stateKeyRef = useRef(stateKey);
+  const dataRef = useRef(data);
   const loadRef = useRef(load);
+  stateKeyRef.current = stateKey;
+  dataRef.current = data;
   loadRef.current = load;
+
+  // Invalidate before effects run: an old account's request may resolve in
+  // the interval between a new render and its effect cleanup. Do not expose
+  // the previous key's rows during that interval either.
+  const previous = identity.current;
+  if (previous.key !== activeKey || previous.deps.length !== deps.length ||
+      deps.some((value, index) => !Object.is(value, previous.deps[index]))) {
+    identity.current = { key: activeKey, deps };
+    request.current += 1;
+  }
 
   useEffect(() => {
     alive.current = true;
     return () => {
       alive.current = false;
+      request.current += 1;
     };
   }, []);
 
   const run = useCallback(
     async (mode: "hydrate" | "refresh") => {
       if (!key || !enabled) return;
-      if (mode === "refresh") setRefreshing(true);
-      const result = await cached<T>({
-        key,
-        loader: () => loadRef.current(),
-        onCache: (value) => {
-          if (!alive.current) return;
-          setData(value);
-          setStale(true);
-          setHydrated(true);
-        },
-      });
-      if (!alive.current) return;
-      if (result.data !== null) setData(result.data);
-      setStale(result.stale);
-      /* GATED AT THE SOURCE. This hook hands its `error` to screens, and a
-         screen renders what it is given; so the raw object never leaves here.
-         The detail goes to the log (see `reportError`), and callers that need to
-         CLASSIFY a failure — `isMissingSchema`, a transport check — get the raw
-         value through `rawError` instead of scraping it back out of copy. */
-      setError(result.error ? reportError("cache.load", result.error) : null);
-      setRawError(result.error ?? null);
-      setRefreshing(false);
-      setHydrated(true);
+      const token = ++request.current;
+      const current = () => alive.current && request.current === token && identity.current.key === key;
+      // Capture the loader for this key. It must not pick up a later account's
+      // closure after the asynchronous cache read has completed.
+      const loader = loadRef.current;
+      if (mode === "refresh") {
+        setRefreshing(true);
+        if (dataRef.current === null) {
+          setHydrated(false);
+          setError(null);
+          setRawError(null);
+        }
+      }
+      try {
+        const result = await cached<T>({
+          key,
+          loader,
+          shouldWrite: () => current(),
+          onCache: (value) => {
+            if (!current() || value === null) return;
+            // Refresh never replaces a newer displayed value with its older disk
+            // snapshot. Cache hydration is for genuinely empty initial screens.
+            if (stateKeyRef.current === key && dataRef.current !== null) return;
+            dataRef.current = value;
+            setData(value);
+            setStale(true);
+            setHydrated(true);
+          },
+        });
+        if (!current()) return;
+        // cached() returns the disk snapshot again on failure. Do not let it
+        // replace fresher content already on screen after a failed refresh.
+        if (result.data !== null && !(result.stale && stateKeyRef.current === key && dataRef.current !== null)) {
+          dataRef.current = result.data;
+          setData(result.data);
+        }
+        setStale(result.stale);
+        setError(result.error ? reportError("cache.load", result.error) : null);
+        setRawError(result.error ?? null);
+        setRefreshing(false);
+        setHydrated(true);
+      } catch (cause) {
+        if (!current()) return;
+        setError(reportError("cache.load", cause));
+        setRawError(cause);
+        setRefreshing(false);
+        setHydrated(true);
+      }
     },
     [enabled, key]
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   );
 
   useEffect(() => {
     if (!key || !enabled) return;
+    if (stateKeyRef.current !== key) {
+      stateKeyRef.current = key;
+      dataRef.current = null;
+      setStateKey(key);
+      setData(null);
+      setStale(false);
+      setError(null);
+      setRawError(null);
+      setRefreshing(false);
+    }
     setHydrated(false);
     void run("hydrate");
+    // The explicit deps invalidate this resource even when its key is unchanged.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, enabled, ...deps]);
 
@@ -437,23 +489,30 @@ export function useCachedResource<T>(options: {
 
   const setLocal = useCallback(
     (next: T) => {
-      if (!key) return;
+      if (!key || !enabled) return;
+      // An older network result must not undo an optimistic local update.
+      request.current += 1;
+      stateKeyRef.current = key;
+      dataRef.current = next;
+      setStateKey(key);
       setData(next);
+      setHydrated(true);
+      setRefreshing(false);
+      setError(null);
+      setRawError(null);
       void writeCache(key, next);
     },
-    [key]
+    [enabled, key]
   );
 
+  const currentKey = activeKey !== null && stateKey === activeKey;
   return {
-    data,
-    loading: !hydrated && enabled,
-    refreshing,
-    stale,
-    /* `error` is a sentence for a screen; `rawError` is for a decision. Both
-       are here so no caller has to choose between showing the detail and
-       classifying the failure. */
-    error,
-    rawError,
+    data: currentKey ? data : null,
+    loading: activeKey !== null && (!currentKey || !hydrated),
+    refreshing: currentKey && refreshing,
+    stale: currentKey && stale,
+    error: currentKey ? error : null,
+    rawError: currentKey ? rawError : null,
     refresh,
     setLocal,
   };

@@ -236,7 +236,7 @@ test("the offline caches follow an edit and the timeline, not just the first loa
   /* And the feed's own page is written through after any change, debounced, and
      never from an empty timeline. */
   const persist = feed.slice(feed.indexOf("THE CACHE FOLLOWS THE TIMELINE"));
-  assert.match(persist, /if \(posts\.length === 0\) return;/);
+  assert.match(persist, /if \(postsQueryKey !== feedCacheKey \|\| posts\.length === 0\) return;/);
   assert.match(persist, /writeCache\(feedCacheKey, posts\.slice\(0, FEED_PAGE_SIZE\)\)/);
   assert.match(persist, /clearTimeout\(timer\)/);
 });

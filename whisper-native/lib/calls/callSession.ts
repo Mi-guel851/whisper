@@ -34,6 +34,7 @@ import { ensureCallBluetoothPermission } from "./callPermissions";
 import { getIceServers, type NativeIceServer } from "./iceServers";
 import { startRingTone, stopRingTone } from "./ringTone";
 import { dismissIncomingCallNotification } from "./incomingCallChannel";
+import { remainingRingMs, RING_WINDOW_MS } from "./incomingCallChannelCore";
 import { subscriptionTopic } from "@/lib/realtime";
 import { supabase } from "@/lib/supabase";
 
@@ -59,7 +60,8 @@ import { supabase } from "@/lib/supabase";
  * re-broadcast every 2s while ringing, our ICE candidates are buffered and
  * replayed on answer, the answer itself is retransmitted three times, and the
  * pickup race (a retransmitted offer arriving mid-answer) is disarmed the same
- * three ways. All timing constants are the web's.
+ * three ways. Native unanswered rings use a 30-second window; the server's
+ * stale-call sweep remains a separate backstop.
  *
  * WHAT THE UI RENDERS FROM
  *
@@ -101,9 +103,8 @@ export type IncomingRing = {
   callId: string | null;
   /**
    * The `notifications` row this ring came from, when it came from one.
-   * A row-derived ring is already gated on `is_read = false`; a ring with no
-   * row (a push tap, an offer that arrived first) is verified against
-   * `call_logs` in `beginIncomingRing` instead.
+   * An unread row is a hint, not proof the call is still ringing. When a
+   * call ID is available every path is verified against `call_logs`.
    */
   rowId?: string | null;
   /** ms epoch, from the row. Used to keep a stale ring from taking the screen. */
@@ -111,17 +112,6 @@ export type IncomingRing = {
   callerName?: string | null;
   callerAvatar?: string | null;
 };
-
-/** Terminal states, in the server's words (call_logs.status). */
-const TERMINAL_CALL_STATUSES: ReadonlySet<string> = new Set([
-  "completed",
-  "canceled",
-  "declined",
-  "missed",
-  "expired",
-  "busy",
-  "failed",
-]);
 
 /** A conversation the app is currently looking at, so it can hear a ring. */
 export type AttachedThread = {
@@ -131,10 +121,6 @@ export type AttachedThread = {
   enabled: boolean;
 };
 
-/** No answer in 45 seconds is a missed call, the way a phone gives up. */
-const OUTGOING_TIMEOUT_MS = 45_000;
-/** Matches the server's ring window (`expire_stale_calls`). */
-const RING_WINDOW_MS = 60_000;
 /** How long "disconnected" may linger before an ICE restart is attempted. */
 const ICE_DISCONNECT_GRACE_MS = 2_500;
 /** How often a ringing caller re-sends its offer to whoever subscribes late. */
@@ -210,6 +196,8 @@ class CallSession {
 
   private ringingTimeout: ReturnType<typeof setTimeout> | null = null;
   private ringExpiryTimeout: ReturnType<typeof setTimeout> | null = null;
+  /** Wall-clock deadline also checked on resume and before accepting an answer. */
+  private ringDeadlineAt: number | null = null;
   private vibrationTimer: ReturnType<typeof setInterval> | null = null;
   private iceRestartTimer: ReturnType<typeof setTimeout> | null = null;
   private iceDisconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -317,15 +305,20 @@ class CallSession {
 
   setIdentity(userId: string | null) {
     if (this.myId === userId) return;
+    // Existing realtime attachments were opened under the previous identity.
+    // A direct account switch need not pass through null, so close them before
+    // reconciling the wanted channels under the new session.
+    for (const conversationId of [...this.attachments.keys()]) this.closeChannel(conversationId);
     this.myId = userId;
-    /* Channels are authorized per user: a resolved session opens whatever the
-       app already asked for, a lost one closes everything. */
-    this.syncChannels();
     if (this.state.status !== "idle" || this.dialPreparing) {
       this.teardownMedia();
       this.releaseCallAttachment();
       this.resetState();
+    } else {
+      // Invalidate a pending push/offer verification even while still idle.
+      this.callGeneration++;
     }
+    this.syncChannels();
   }
 
   /* ------------------------------------------------------------------ */
@@ -397,10 +390,11 @@ class CallSession {
           filter: `conversation_id=eq.${conversationId}`,
         },
         (payload) => {
-          const row = payload.new as { status?: string };
+          const row = payload.new as { status?: string; call_id?: string | null };
           if (
             (this.state.status === "incoming" || this.state.status === "outgoing") &&
             this.state.conversationId === conversationId &&
+            this.belongsToCurrentCall(row.call_id) &&
             row.status &&
             row.status !== "ringing"
           ) {
@@ -556,7 +550,43 @@ class CallSession {
   /* Timers, media, teardown                                             */
   /* ------------------------------------------------------------------ */
 
+  private expireRingingCall() {
+    if (this.state.status === "outgoing" && !this.answered) {
+      this.hangUp(null, "timeout");
+    } else if (this.state.status === "incoming" && !this.answering) {
+      this.endLocalCall(true);
+      this.notice("Missed call.");
+    }
+  }
+
+  private expireRingingCallIfOverdue(): boolean {
+    if (this.ringDeadlineAt === null || Date.now() < this.ringDeadlineAt) return false;
+    if (this.state.status === "outgoing" && !this.answered) {
+      this.expireRingingCall();
+      return true;
+    }
+    if (this.state.status === "incoming" && !this.answering) {
+      this.expireRingingCall();
+      return true;
+    }
+    return false;
+  }
+
+  /** A later delivery may shorten an incoming deadline, but never extend it. */
+  private armIncomingRingExpiry(startedAt: number) {
+    const remaining = remainingRingMs(startedAt);
+    const deadlineAt = Date.now() + remaining;
+    if (this.ringDeadlineAt !== null && deadlineAt >= this.ringDeadlineAt) return;
+    this.ringDeadlineAt = deadlineAt;
+    if (this.ringExpiryTimeout) clearTimeout(this.ringExpiryTimeout);
+    this.ringExpiryTimeout = setTimeout(() => {
+      this.ringExpiryTimeout = null;
+      this.expireRingingCall();
+    }, remaining);
+  }
+
   private clearTimers() {
+    this.ringDeadlineAt = null;
     for (const field of [
       "ringingTimeout",
       "ringExpiryTimeout",
@@ -585,9 +615,9 @@ class CallSession {
    * ringtone: the sound belongs to the notification channel, and Android ends
    * it when the notification is removed.
    *
-   * Every terminal transition runs this — answered, declined, cancelled,
-   * expired, failed — so a ring can never outlive its call. The identifier is
-   * the call id (the push's `tag`); a conversation id would dismiss a message
+   * Terminal transitions request dismissal — answered, declined, cancelled,
+   * expired and failed — but OS delivery must still be checked on devices.
+   * The identifier is the call id (the push's `tag`); a conversation id would dismiss a message
    * alert for the same chat instead.
    */
   private dismissRingingNotification() {
@@ -945,6 +975,9 @@ class CallSession {
         /* Answered from the global ring before any offer existed: this IS the
            offer we were waiting for — even a `restart` one. */
         if (this.awaitingOffer && this.state.status === "connecting") {
+          // A late offer from another attempt in this conversation must not
+          // replace the call the user actually accepted.
+          if (!this.belongsToCurrentCall(callId)) return;
           this.pendingOfferSdp = sdp;
           if (callId) this.incomingCallId = callId;
           void this.answerPendingOffer();
@@ -1040,23 +1073,36 @@ class CallSession {
             this.state.status === "connecting" ||
             this.state.status === "reconnecting")
         ) {
+          const initialAnswer = this.state.status === "outgoing";
+          if (initialAnswer) {
+            // A timer delayed by background suspension must not let a late
+            // answer resurrect an already-expired call. A timely answer wins
+            // before the async SDP operation, even if that operation is slow.
+            if (this.expireRingingCallIfOverdue()) return;
+            this.answered = true;
+            stopRingTone();
+            if (this.ringingTimeout) clearTimeout(this.ringingTimeout);
+            this.ringingTimeout = null;
+            this.ringDeadlineAt = null;
+            this.startAudioRouting();
+            this.setStatus("connecting");
+            if (this.pc !== pc || this.isIdle()) return;
+            this.armConnectWatchdog();
+          }
           void pc
             .setRemoteDescription({ type: "answer", sdp: signal.payload?.sdp ?? "" })
             .then(async () => {
               if (this.pc !== pc || !this.belongsToCurrentCall(answerCallId) || this.isIdle()) return;
               this.answered = true;
-              if (this.state.status === "outgoing") {
-                stopRingTone();
-                // InCallManager takes audio focus. Starting it while ringback
-                // was still playing interrupted the caller's loop after one burst.
-                this.startAudioRouting();
-                this.setStatus("connecting");
-              }
               this.armConnectWatchdog();
               this.replayCandidates();
               await this.flushQueuedCandidates(pc);
             })
-            .catch(() => {});
+            .catch(() => {
+              if (initialAnswer && this.pc === pc && !this.isIdle()) {
+                this.hangUp("Couldn't connect the call.");
+              }
+            });
         }
         return;
       }
@@ -1129,38 +1175,49 @@ class CallSession {
   /**
    * A ring, from anywhere: the live offer on an attached thread, a
    * `notifications` row landing while the app is open, or a push tap.
-   * Idempotent by call_id. A ring with no row of its own is verified against
-   * the server before it takes the screen.
+   * Idempotent by call_id. A known call ID is verified against the server
+   * before any notification, push tap or offer takes the screen.
    */
   async beginIncomingRing(ring: IncomingRing): Promise<boolean> {
     if (!this.hasWebRTC()) {
       this.notice(CALLS_UNAVAILABLE_MESSAGE);
       return false;
     }
-    if (!ring.conversationId || !ring.callerId) return false;
-    if (typeof ring.createdAt === "number" && Date.now() - ring.createdAt > RING_WINDOW_MS) return false;
+    if (!this.myId || !ring.conversationId || !ring.callerId) return false;
+    const identity = this.myId;
+    const generation = this.callGeneration;
+    let startedAt = ring.createdAt ?? Date.now();
+    if (remainingRingMs(startedAt) === 0) return false;
 
-    if (ring.callId && !ring.rowId) {
-      const { data: row } = await supabase
-        .from("call_logs")
-        .select("status,started_at")
-        .eq("call_id", ring.callId)
-        .maybeSingle();
-      if (!row) return false;
-      const rowStatus = (row as { status?: string; started_at?: string }).status;
-      if (TERMINAL_CALL_STATUSES.has(rowStatus as string)) return false;
-      if (rowStatus === "ringing") {
-        const startedAt: string | undefined = (row as { started_at?: string }).started_at;
-        const startedMs = typeof startedAt === "string" ? Date.parse(startedAt) : NaN;
-        if (Number.isFinite(startedMs) && Date.now() - startedMs > RING_WINDOW_MS) return false;
+    if (ring.callId) {
+      try {
+        const { data } = await supabase
+          .from("call_logs")
+          .select("status,started_at,conversation_id,caller_id,callee_id")
+          .eq("call_id", ring.callId)
+          .maybeSingle();
+        const row = data as {
+          status?: string; started_at?: string; conversation_id?: string;
+          caller_id?: string; callee_id?: string;
+        } | null;
+        // An answered call is no longer an invitation. Also verify that the
+        // push/offer describes this exact conversation and its participants;
+        // a readable call ID alone is not proof that its other fields match.
+        if (!row || row.status !== "ringing" || row.conversation_id !== ring.conversationId ||
+            row.caller_id !== ring.callerId || row.callee_id !== identity) return false;
+        const rawStartedAt = row.started_at;
+        const serverStartedAt = typeof rawStartedAt === "string" ? Date.parse(rawStartedAt) : NaN;
+        if (Number.isFinite(serverStartedAt)) startedAt = Math.min(startedAt, serverStartedAt);
+      } catch {
+        return false;
       }
-    }
-
-    if (ring.callerName) this.pendingPeerName = ring.callerName;
-    if (ring.callerAvatar) this.pendingPeerAvatar = ring.callerAvatar;
-    /* Pre-warm ICE servers so accept() doesn't wait on network. */
-    if (!this.prewarmedIce) {
-      this.prewarmedIce = getIceServers().catch(() => []);
+      // Verification may have taken long enough for the call or account to
+      // change; do not resurrect a stale ring on the newly signed-in account.
+      if (identity !== this.myId || generation !== this.callGeneration) return false;
+      if (remainingRingMs(startedAt) === 0) {
+        void dismissIncomingCallNotification(ring.callId);
+        return false;
+      }
     }
 
     const current = this.state;
@@ -1176,10 +1233,16 @@ class CallSession {
           this.incomingCallId = ring.callId;
           this.publish();
         }
+        if (!this.answering) this.armIncomingRingExpiry(startedAt);
         return true;
       }
       return false;
     }
+
+    if (ring.callerName) this.pendingPeerName = ring.callerName;
+    if (ring.callerAvatar) this.pendingPeerAvatar = ring.callerAvatar;
+    /* Pre-warm ICE servers so accept() doesn't wait on network. */
+    if (!this.prewarmedIce) this.prewarmedIce = getIceServers().catch(() => []);
 
     this.state.conversationId = ring.conversationId;
     this.state.peerId = ring.callerId;
@@ -1190,7 +1253,9 @@ class CallSession {
     this.state.peerAvatar = ring.callerAvatar ?? this.pendingPeerAvatar ?? null;
     this.state.minimized = false;
     this.attachForCall(ring.conversationId, ring.callerId);
+    this.armIncomingRingExpiry(startedAt);
     this.setStatus("incoming");
+    if (this.state.status !== "incoming" || this.state.callId !== ring.callId) return false;
     /* THE RING IS THE PHONE'S, NOT OURS.
      *
      * An incoming call is announced by its notification on
@@ -1211,14 +1276,6 @@ class CallSession {
       this.startIncomingVibration();
     }
 
-    /* The server expires a ring at 60s even if this device dies; the overlay
-       should not outlive the row it came from. */
-    const elapsed = typeof ring.createdAt === "number" ? Date.now() - ring.createdAt : 0;
-    this.ringExpiryTimeout = setTimeout(() => {
-      if (this.state.status !== "incoming") return;
-      this.endLocalCall(true);
-      this.notice("Missed call.");
-    }, Math.max(0, RING_WINDOW_MS - elapsed));
     return true;
   }
 
@@ -1239,6 +1296,7 @@ class CallSession {
    * ~2s — is what gets answered.
    */
   accept = async () => {
+    if (this.state.status !== "incoming" || this.expireRingingCallIfOverdue()) return;
     if (!this.hasWebRTC()) {
       this.notice(CALLS_UNAVAILABLE_MESSAGE);
       if (this.incomingCallId) this.settleCall("failed");
@@ -1249,10 +1307,10 @@ class CallSession {
       this.endLocalCall(true);
       return;
     }
-    if (this.state.status !== "incoming") return;
     /* Double-tap must not build a second peer connection under the first. */
     if (this.answering) return;
     this.answering = true;
+    this.ringDeadlineAt = null;
     stopRingTone();
     this.dismissRingingNotification();
     const generation = this.callGeneration;
@@ -1497,13 +1555,18 @@ class CallSession {
          is a tap the user may take seconds to make, and the callee was not
          being called yet anyway. */
       this.answered = false;
+      // The deadline starts with the outgoing screen, including the microphone
+      // permission prompt. The same deadline bounds native ringback playback.
+      const deadlineAt = Date.now() + RING_WINDOW_MS;
+      this.ringDeadlineAt = deadlineAt;
       this.setStatus("outgoing");
-      startRingTone();
-      // The deadline starts with the first ring, including the permission prompt.
+      if (!activeDial()) return;
       if (this.ringingTimeout) clearTimeout(this.ringingTimeout);
       this.ringingTimeout = setTimeout(() => {
-        if (this.state.status === "outgoing") this.hangUp(null, "timeout");
-      }, OUTGOING_TIMEOUT_MS);
+        this.ringingTimeout = null;
+        this.expireRingingCall();
+      }, RING_WINDOW_MS);
+      startRingTone(deadlineAt);
 
       const stream = await this.acquireMedia();
       if (!activeDial()) {
@@ -1621,6 +1684,9 @@ class CallSession {
    * WebView — judge the pipe before the pill keeps counting over a ghost.
    */
   checkHealth = () => {
+    // Timers may have been suspended in the background. Converge immediately
+    // on resume instead of presenting or accepting an already-expired ring.
+    if (this.expireRingingCallIfOverdue()) return;
     if (
       this.state.status !== "in_call" &&
       this.state.status !== "connecting" &&
@@ -1643,7 +1709,7 @@ class CallSession {
   };
 
   /**
-   * The local-side hangup. A 45-second give-up is MISSED; hanging up first is
+   * The local-side hangup. A 30-second give-up is MISSED; hanging up first is
    * CANCELED; picked-up-but-never-carried-media is FAILED — the outcome keys
    * on `connected`, not `answered`.
    */

@@ -42,28 +42,21 @@ const APP_JSON = JSON.parse(read("../app.json"));
  * ------------------------------------------------------------------------- */
 
 test("the channel id and the ringtone sentinel agree across JS, Kotlin and the plugin", () => {
-  for (const value of ["whisper_incoming_calls_v2", "default_ringtone", "whisper-call", "60_000"]) {
-    const jsValue = value.replace("_000", "_000");
-    assert.ok(
-      CORE.includes(`"${value}"`) ||
-        CORE.includes(value) ||
-        CORE.includes(`RING_WINDOW_MS = ${value}`) ||
-        CORE.includes("RING_WINDOW_MS = 60_000"),
-      `the pure core does not declare ${value}`
-    );
-    void jsValue;
+  for (const value of ["whisper_incoming_calls_v2", "default_ringtone", "whisper-call"]) {
+    assert.ok(CORE.includes(`"${value}"`), `the pure core does not declare ${value}`);
   }
   assert.equal(incoming.CONTRACT.CHANNEL_ID, "whisper_incoming_calls_v2");
+  assert.equal(incoming.CONTRACT.RING_WINDOW_MS, 30_000);
   assert.match(CORE, /export const RINGING_CHANNEL_ID = "whisper_incoming_calls_v2";/);
   assert.match(CORE, /export const DEFAULT_RINGTONE_SENTINEL = "default_ringtone";/);
   assert.match(CORE, /export const RINGING_CALL_CATEGORY_ID = "whisper-call";/);
-  assert.match(CORE, /export const RING_WINDOW_MS = 60_000;/);
+  assert.match(CORE, /export const RING_WINDOW_MS = 30_000;/);
 
   const kotlin = incoming.WHISPER_INCOMING_CALL_KOTLIN;
   assert.match(kotlin, /const val CHANNEL_ID = "whisper_incoming_calls_v2"/);
   assert.match(kotlin, /const val RINGTONE_SENTINEL = "default_ringtone"/);
   assert.match(kotlin, /const val CALL_CATEGORY_ID = "whisper-call"/);
-  assert.match(kotlin, /const val RING_WINDOW_MS = 60000L/);
+  assert.match(kotlin, /const val RING_WINDOW_MS = 30000L/);
 });
 
 test("a ringing call is delivered on its own channel, and nothing else is", () => {
@@ -151,27 +144,42 @@ test("the ringing notification behaves like a ringing phone", () => {
   assert.match(patched, /builder\.setFullScreenIntent\(defaultResponseIntent, true\)/);
   assert.match(patched, /builder\.setOngoing\(true\)/);
   assert.match(patched, /builder\.setAutoCancel\(false\)/);
-  assert.match(patched, /builder\.setTimeoutAfter\(expo\.modules\.notifications\.whisper\.WhisperIncomingCall\.RING_WINDOW_MS\)/);
+  assert.match(patched, /WHISPER_CALL_REMAINING_RING_WINDOW/);
+  assert.match(patched, /notification\.originDate\.time/);
+  assert.match(patched, /\(windowMs - ageMs\)\.coerceIn\(1L, windowMs\)/);
+  assert.match(patched, /builder\.setTimeoutAfter\(remainingMs\)/);
   assert.match(patched, /builder\.setPriority\(NotificationCompat\.PRIORITY_MAX\)/);
   assert.match(patched, /built\.flags = built\.flags or Notification\.FLAG_INSISTENT or Notification\.FLAG_NO_CLEAR/);
   assert.equal(notifications.patchExpoNotificationBuilderSource(patched), patched, "idempotent");
 
   /* An install patched by the previous release (full-screen intent only) is
      upgraded in place, not patched twice. */
-  const v1 = builder.replace(
-    /    builder\.setContentIntent\(\n      createNotificationResponseIntent\(\n        context,\n        notification,\n        defaultAction\n      \)\n    \)/,
-    notifications.CONTENT_INTENT_PATCHED_V1 ?? ""
+  const cleanBuilder = builder
+    .replace(notifications.CONTENT_INTENT_PATCHED, notifications.CONTENT_INTENT_ANCHOR)
+    .replace(notifications.CONTENT_INTENT_PATCHED_V2, notifications.CONTENT_INTENT_ANCHOR)
+    .replace(notifications.CONTENT_INTENT_PATCHED_V1, notifications.CONTENT_INTENT_ANCHOR);
+  assert.ok(cleanBuilder.includes(notifications.CONTENT_INTENT_ANCHOR));
+  for (const old of [notifications.CONTENT_INTENT_PATCHED_V1, notifications.CONTENT_INTENT_PATCHED_V2]) {
+    const upgraded = notifications.patchExpoNotificationBuilderSource(cleanBuilder.replace(notifications.CONTENT_INTENT_ANCHOR, old));
+    assert.equal((upgraded.match(/WHISPER_INCOMING_CALL_RING_STATE/g) ?? []).length, 1);
+    assert.equal((upgraded.match(/WHISPER_CALL_REMAINING_RING_WINDOW/g) ?? []).length, 1);
+    assert.match(upgraded, /WHISPER_INCOMING_CALL_INSISTENT/);
+    assert.equal(notifications.patchExpoNotificationBuilderSource(upgraded), upgraded);
+  }
+});
+
+test("late Android call pushes are discarded after controls and before presentation", () => {
+  const source = read(
+    "../node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/" +
+      "service/delegates/FirebaseMessagingDelegate.kt"
   );
-  void v1;
-  const upgraded = notifications.patchExpoNotificationBuilderSource(
-    notifications.CONTENT_INTENT_PATCHED_V1 + builder
-  );
-  assert.equal(
-    (upgraded.match(/WHISPER_INCOMING_CALL_RING_STATE/g) ?? []).length,
-    1,
-    "upgrading a v1 patch must replace it, not add a second block"
-  );
-  assert.match(upgraded, /WHISPER_INCOMING_CALL_INSISTENT/);
+  const patched = notifications.patchFirebaseMessagingDelegateSource(source);
+  assert.ok(patched.indexOf("control == \"cancel\"") < patched.indexOf("WHISPER_DROP_STALE_CALL_PUSH"));
+  assert.ok(patched.indexOf("WHISPER_DROP_STALE_CALL_PUSH") < patched.indexOf("val notification = createNotification(remoteMessage)"));
+  assert.match(patched, /WhisperIncomingCall\.isRingingCall\(remoteMessage\.data\)/);
+  assert.match(patched, /val sentAtMs = remoteMessage\.sentTime/);
+  assert.match(patched, /sentAtMs > 0L && System\.currentTimeMillis\(\) - sentAtMs >= expo\.modules\.notifications\.whisper\.WhisperIncomingCall\.RING_WINDOW_MS/);
+  assert.equal(notifications.patchFirebaseMessagingDelegateSource(patched), patched);
 });
 
 test("a cold device still has the channel before the first ring", () => {
@@ -199,7 +207,7 @@ test("a cold device still has the channel before the first ring", () => {
 test("an incoming call no longer starts the bundled ring tone", () => {
   /* `startRingTone` is the CALLER's ringback. If it is called on the callee's
      side the phone's ringtone is replaced and doubled. */
-  const calls = [...SESSION.matchAll(/^\s*startRingTone\(\);$/gm)];
+  const calls = [...SESSION.matchAll(/^\s*startRingTone\(deadlineAt\);$/gm)];
   assert.equal(calls.length, 1, "exactly one start site: the outgoing call");
   const startCallAt = SESSION.indexOf("startCall = async");
   assert.ok(calls[0].index > startCallAt, "the only start lives in startCall");
@@ -216,7 +224,7 @@ test("every terminal call state takes the ringing notification down", () => {
   assert.match(SESSION, /const callId = this\.incomingCallId \?\? this\.state\.callId;/);
   assert.match(SESSION, /void dismissIncomingCallNotification\(callId\);/);
   assert.match(SESSION, /private teardownMedia\(\) \{\s*stopRingTone\(\);\s*this\.dismissRingingNotification\(\);/);
-  assert.match(SESSION, /this\.answering = true;\s*stopRingTone\(\);\s*this\.dismissRingingNotification\(\);/);
+  assert.match(SESSION, /this\.answering = true;\s*this\.ringDeadlineAt = null;\s*stopRingTone\(\);\s*this\.dismissRingingNotification\(\);/);
   assert.match(SESSION, /decline = \(\) => \{\s*if \(this\.state\.status !== "incoming"\) return;\s*stopRingTone\(\);\s*this\.dismissRingingNotification\(\);/);
   /* The notification's identifier is the call id — the push's tag. A
      conversation id would dismiss a message alert for the same chat. */
@@ -228,7 +236,7 @@ test("every terminal call state takes the ringing notification down", () => {
 test("answer and decline stay idempotent, and answer still goes through the server", () => {
   /* Two devices or two handlers can both press: the engine ignores a second
      accept while media is coming up and a decline when nothing is ringing. */
-  assert.match(SESSION, /if \(this\.state\.status !== "incoming"\) return;\s*\/\* Double-tap/);
+  assert.match(SESSION, /if \(this\.state\.status !== "incoming" \|\| this\.expireRingingCallIfOverdue\(\)\) return;/);
   assert.match(SESSION, /if \(this\.answering\) return;/);
   /* Answering is a server transition; the 7-day rule is enforced there, not
      bypassed by a notification button. */
@@ -321,7 +329,7 @@ test("the in-app ring is a real call screen: identity, type, Answer and Decline"
   /* The caller's permitted display name and generated avatar, never a blank
      placeholder, and the call type stated the way the engine knows it. */
   assert.match(sheet, /<Text style=\{styles\.name\} numberOfLines=\{1\}>\{name\}<\/Text>/);
-  assert.match(sheet, /<Image source=\{\{ uri: avatarUrl \}\} style=\{styles\.avatarImage\} \/>/);
+  assert.match(sheet, /<LoadingImage uri=\{avatarUrl\} style=\{styles\.avatarImage\} contentFit="cover" \/>/);
   assert.match(sheet, /<Text style=\{styles\.voiceLabelText\}>Voice Call<\/Text>/);
   /* Two separated actions, each with its own accessibility label. */
   assert.match(sheet, /accessibilityLabel="Answer call"/);
@@ -339,15 +347,14 @@ test("a call notification tap opens the call, not the home screen", () => {
   const callBranch = root.indexOf('if (hint.type === "call" && hint.conversationId)');
   const genericNav = root.indexOf("const navigate = () => {");
   assert.ok(callBranch > 0 && genericNav > callBranch, "the call branch precedes generic navigation");
-  assert.match(root, /stashPendingRing\(ring, action\)/);
-  assert.match(root, /emitIncomingCallRing\(ring, action\)/);
+  assert.match(root, /if \(!emitIncomingCallRing\(ring, action\)\) void stashPendingRing\(ring, action, userId\)/);
   assert.match(root, /pushing a second \/call route here/);
   /* A cold tap is replayed once the provider is up, and the ring window still
      bounds it: an invitation from ten minutes ago does not ring at launch. */
-  assert.match(provider, /void takePendingRing\(\)/);
-  assert.match(provider, /if \(Date\.now\(\) - pending\.at >= RING_WINDOW_MS\) return;/);
-  assert.match(provider, /if \(intent === "accept"\) \{/);
-  assert.match(provider, /else if \(intent === "decline"\) \{/);
+  assert.match(provider, /void takePendingRing\(\{[\s\S]*?ownerId: userId,[\s\S]*?canConsume:/);
+  assert.match(provider, /remainingRingMs\(pending\.at\) === 0/);
+  assert.match(provider, /if \(intent === "accept"\) acceptRef\.current\(\);/);
+  assert.match(provider, /else declineRef\.current\(\);/);
 });
 
 test("one ring, one interruption: a duplicate invitation cannot open a second screen", () => {
@@ -409,5 +416,20 @@ test("both plugins patch a real copy of the installed package, once", async () =
   writeFileSync(builder, oldBuilder);
   incoming.applyIncomingCallPatch(projectRoot);
   assert.match(readFileSync(builder, "utf8"), /WHISPER_CALL_ENSURE_CHANNEL_BEFORE_BUILDER/);
+
+  // An existing v2 call builder and control-only delegate must upgrade too,
+  // even when the incoming plugin happens to run before its companion.
+  const delegate = path.join(first.notificationsRoot, "android/src/main/java/expo/modules/notifications/service/delegates/FirebaseMessagingDelegate.kt");
+  const currentBuilder = readFileSync(builder, "utf8");
+  assert.ok(currentBuilder.includes(notifications.CONTENT_INTENT_PATCHED));
+  writeFileSync(builder, currentBuilder.replace(notifications.CONTENT_INTENT_PATCHED, notifications.CONTENT_INTENT_PATCHED_V2));
+  writeFileSync(delegate, readFileSync(delegate, "utf8").replace(
+    /    \/\/ WHISPER_DROP_STALE_CALL_PUSH[\s\S]*?(?=    DebugLogging\.logRemoteMessage)/,
+    ""
+  ));
+  incoming.applyIncomingCallPatch(projectRoot);
+  assert.match(readFileSync(builder, "utf8"), /WHISPER_CALL_REMAINING_RING_WINDOW/);
+  assert.match(readFileSync(delegate, "utf8"), /WHISPER_DROP_STALE_CALL_PUSH/);
+  assert.equal(notifications.applyPatch(projectRoot), false, "the upgrade is idempotent");
   rmSync(projectRoot, { recursive: true, force: true });
 });

@@ -3,17 +3,17 @@ import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView, type Edge } from "react-native-safe-area-context";
 
-import { Background, FadeIn } from "./Background";
+import { Background } from "./Background";
 import { GlassCard } from "./GlassCard";
 import { COLORS, FILLS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, useStyles } from "@/lib/theme";
 import { LinearGradient } from "expo-linear-gradient";
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
 import { Spinner } from "@/components/Spinner";
 import { SkeletonBox, SkeletonCard, SkeletonPulseProvider } from "@/components/skeleton/primitives";
 
 /**
  * WHISPER NATIVE 2.0 — Screen Shell (§38, §34-36, §54-58)
- * Every screen: near-black background, safe-area, fade-in, no white flash.
+ * Every screen: themed background and safe area, without hiding the page while
+ * an entrance animation waits for the UI thread.
  */
 export function Screen({
   children,
@@ -40,7 +40,13 @@ export function Screen({
       <Background subtle={subtleBackground} />
       {ambient}
       <SafeAreaView style={styles.flex} edges={edges}>
-        <FadeIn style={[styles.flex, padded && styles.padded]}>{children}</FadeIn>
+        {/* A screen must never start at opacity zero: if a native animation is
+            delayed or lost during a tab switch, that hid the entire page while
+            the dock and floating assistant remained visible. Local skeletons
+            provide loading feedback without making the screen depend on motion. */}
+        <View style={[styles.flex, padded && styles.padded]}>
+          <SkeletonPulseProvider>{children}</SkeletonPulseProvider>
+        </View>
       </SafeAreaView>
     </View>
   );

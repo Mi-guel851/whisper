@@ -22,6 +22,7 @@ import { Screen } from "@/components/Screen";
 import { Shimmer } from "@/components/ui/Shimmer";
 import { refreshBadges } from "@/lib/badges";
 import { fetchFeedPage, fetchSpotlight, recordFeedImpressions, type FeedSort } from "@/lib/feed";
+import { renderableFeedRows } from "@/lib/feedRows";
 import { fetchUnreadCount } from "@/lib/notifications";
 import { openFeedDrawer, updateFeedDrawerPayload } from "@/lib/feedDrawerStore";
 import { subscribeOwnPosts } from "@/lib/ownPosts";
@@ -33,6 +34,8 @@ import { shouldRevalidate } from "@/lib/freshness";
 import { useReconnect } from "@/lib/net";
 import { useAccount } from "@/lib/account";
 import { useSession } from "@/lib/session";
+import { recordObserveEvent } from "@/lib/observeBridge";
+import { useObserveScreenReady } from "@/lib/useObserveScreenReady";
 import { COLORS, GLASS, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
 import { PublicFeedSkeleton } from "@/components/skeleton/presets";
 import type { FeedPost } from "@/lib/types";
@@ -125,14 +128,28 @@ export default function Home() {
       return page.rows.filter((row) => !row.parent_post_id).slice(0, PREVIEW_COUNT);
     },
   });
+  const [previewTimedOut, setPreviewTimedOut] = useState(false);
+  const [previewAttempt, setPreviewAttempt] = useState(0);
+  useEffect(() => {
+    setPreviewTimedOut(false);
+    if (!preview.loading) return;
+    // A stalled body/cache read should not leave a permanent loading screen.
+    // The request may still complete later, and its valid result is accepted.
+    const timer = setTimeout(() => setPreviewTimedOut(true), 8_000);
+    return () => clearTimeout(timer);
+  }, [preview.loading, userId, previewAttempt]);
+  useObserveScreenReady(Boolean(userId) && (!preview.loading || previewTimedOut));
 
   const [posts, setPosts] = useState<FeedPost[]>([]);
+  const [postsOwner, setPostsOwner] = useState(userId);
   const postsRef = useRef<FeedPost[]>([]);
-  /* The dashboard renders exactly its preview count; live inserts and the
-     own-post bus still prepend into `posts`, so the slice always shows the
-     six freshest roots (the web preview does the same `slice`). Six is the
-     floor the product brief sets for the dashboard preview. */
-  const previewPosts = useMemo(() => posts.slice(0, PREVIEW_COUNT), [posts]);
+  /* Mask the old account's rows synchronously on an account switch. The cache
+     and its asynchronous fetch have their own key guards; this covers the
+     separate realtime/optimistic list before its reset effect has committed. */
+  const previewPosts = useMemo(
+    () => postsOwner === userId ? posts.slice(0, PREVIEW_COUNT) : [],
+    [posts, postsOwner, userId]
+  );
   const [spotlight, setSpotlight] = useState<FeedPost | null>(null);
   const [highlight, setHighlight] = useState<string | null>(null);
   const [focusTarget, setFocusTarget] = useState<{ id: string } | null>(null);
@@ -149,9 +166,10 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    const rows = preview.data ?? [];
+    const rows = renderableFeedRows(preview.data);
     postsRef.current = rows;
     setPosts(rows);
+    setPostsOwner(userId);
     engagement.seed(rows, userId ?? "");
     void engagement.markReposts(rows);
     void engagement.markSaved(rows);
@@ -311,6 +329,7 @@ export default function Home() {
   const showDrawer = useCallback(() => {
     refreshQuestionDay();
     openFeedDrawer({ userId, question: dailyQuestion, spotlight, onOpenPost: focusPost });
+    recordObserveEvent("whisper.drawer", "requested");
   }, [userId, dailyQuestion, spotlight, focusPost, refreshQuestionDay]);
 
   /* Keep the drawer's payload live between opens (see PublicFeedScreen). */
@@ -487,9 +506,26 @@ export default function Home() {
         renderItem={renderPost}
         ListFooterComponent={footer}
         ListEmptyComponent={
-          preview.loading ? (
+          preview.loading && !previewTimedOut ? (
             <View style={styles.body}>
               <PublicFeedSkeleton count={2} />
+            </View>
+          ) : previewTimedOut || preview.error ? (
+            <View style={[styles.body, styles.emptyFeed]}>
+              <Text style={styles.emptyFeedTitle}>Whispers are taking a while</Text>
+              <Text style={styles.emptyFeedBody}>Check your connection and try again.</Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Retry loading whispers"
+                onPress={() => {
+                  setPreviewTimedOut(false);
+                  setPreviewAttempt((attempt) => attempt + 1);
+                  preview.refresh();
+                }}
+                style={({ pressed }) => [styles.inlineAction, pressed && styles.pressed]}
+              >
+                <Text style={styles.emptyFeedLink}>Try again</Text>
+              </Pressable>
             </View>
           ) : (
             <View style={[styles.body, styles.emptyFeed]}>

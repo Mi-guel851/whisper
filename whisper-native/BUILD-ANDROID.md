@@ -72,8 +72,9 @@ Three further traps in the same area:
 * **The two source JPGs (~1.6 MB) were inside the JS bundle**, because
   `app/(auth)/onboarding.tsx` and `components/BootSplash.tsx` `require()`d them as
   image fallbacks — which also made them impossible to exclude from the EAS
-  upload. They now use the small `assets/welcome-fallback.jpg` /
-  `assets/boot-fallback.jpg` copies, and the originals are design references only.
+  upload. Welcome now uses the compact `assets/welcome-fallback.jpg` only if
+  its normal layers fail; the drawn launch scene needs no full-screen fallback.
+  The originals remain design references only.
 
 ---
 
@@ -202,38 +203,30 @@ runs for a release build
 | JS bundle | 4.29 MB minified | 4.29 MB → Hermes bytecode, deflated in the APK |
 | CPU architectures | 4 | 2 (arm64-v8a, armeabi-v7a) |
 
-The WebP re-encode is the big one: `welcome-base`, `welcome-orbit` and
-`share-card-ghost` were losslessly derived PNGs of *photographs*, which PNG is bad
-at. Quality 90 WebP measures 44–48 dB PSNR against the original —
-indistinguishable on a phone screen — at a tenth of the size. The pixel
-dimensions are unchanged, which `tests/splash.test.mjs` asserts from the file
-headers, and `scripts/build-launch-assets.py` writes the same format if the art is
-ever regenerated. The square-padded native splash wordmark is a small PNG.
+The welcome screen again ships the historical `welcome-base.webp` and
+`welcome-orbit.webp` files to match the requested photographic design. Their
+hashes and pixel dimensions are pinned in `tests/splash.test.mjs`; a compact
+61° JPEG composite is used only on image failure. `expo-image` downscales the
+layers to their views, although real device memory has not been measured. The
+square-padded native splash wordmark is a small PNG.
 
-**The launch scene is drawn; the comp is a reference.** `assets/boot-art.png` is
-still what `scripts/build-launch-assets.py` produces from the uploaded JPG, and
-`tests/splash.test.mjs` still checks its dimensions — but nothing may
-`require()` it, and one of this file's tests fails if something starts to. Loading
-an 878×1920 bitmap as the whole splash meant every letter in it was upscaled
-1.23× on a 1080 px phone and 1.64× on a 1440 px one, and the picture's own edges
-were what a wider panel had to letterbox around. `components/BootSplash.tsx`
-therefore composes the same measurement instead: the ink and the three blooms as an
-SVG field that *is* the panel (`preserveAspectRatio="slice"`, so light can bleed
-past an edge instead of stopping at one), the star positions as circles, and the
-two taglines and the footer as real `<Text>` — bounded by
-`maxFontSizeMultiplier={1.15}` and `numberOfLines={1}`, so a large system font
-setting widens the type without breaking the layout.
+**The launch scene remains drawn.** No full-screen `boot-art.png` or boot
+fallback is required at runtime. `components/BootSplash.tsx` composes the
+black sky and star positions, wordmark, progress line and real text from the
+measured layout; type is bounded by `maxFontSizeMultiplier={1.15}` and
+`numberOfLines={1}`. This launch scene is separate from the restored welcome
+artwork.
 
 The one bitmap the scene still loads is the wordmark, and it is the *same* file the
-platform frame shows: `assets/splash-logo.png` on `#0B0917` with a 220-point image
+platform frame shows: `assets/splash-logo.png` on `#000000` with a 220-point image
 width. Android 12 hands the pre-JS frame a colour plus one centred, masked image —
 no text view, no progress bar, no layout of any kind, which is why the taglines and
 the loader line have always lived on this side of the handoff. Because the scene
 draws the mark at 700 × (panelWidth / 878) of square field, its ink measures 475 of
 the comp's 878 px — about 222 dp on a 411 dp panel — so the lettering the OS frame
 was already showing arrives at the same place at the same size and only changes
-hands. Both launch PNGs stay in the shape Expo's prebuild image pipeline decodes
-without extra dependencies, and `expo-splash-screen` is hidden when that mark has
+hands. The configured launch PNG stays in a format Expo's prebuild pipeline
+can decode without extra dependencies, and `expo-splash-screen` is hidden when that mark has
 decoded (or after the 4 s watchdog), not after a full-screen picture has.
 
 Remaining levers, in order of payoff:

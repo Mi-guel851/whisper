@@ -2,6 +2,7 @@ import { kvGet, kvSet } from "./storage";
 import { useEffect, useState } from "react";
 
 import { beginSync, endSync, isOnline, isTransportError, onForeground, onReconnect } from "./net";
+import { beginObserveTiming, recordObserveEvent } from "./observeBridge";
 
 /**
  * THE OUTBOX — messages written while offline, sent when the connection returns.
@@ -187,14 +188,20 @@ export async function flushOutbox(send: OutboxSender): Promise<{ sent: number; f
   await loadOutbox();
   if (entries.length === 0) return { sent: 0, failed: 0 };
 
+  const observeStartedAt = beginObserveTiming();
   flushing = true;
   beginSync();
   let sent = 0;
   let failed = 0;
+  let interrupted = false;
+  let finishedLoop = false;
 
   try {
     for (const entry of entries) {
-      if (!isOnline()) break;
+      if (!isOnline()) {
+        interrupted = true;
+        break;
+      }
       /* An entry is sent only by the account that wrote it. It is left queued,
          not refused: another account's session must never send it, and it must
          not be dropped as a refusal either, since it belongs to someone who may
@@ -216,6 +223,7 @@ export async function flushOutbox(send: OutboxSender): Promise<{ sent: number; f
       const transport = /network|fetch|timeout|offline|socket/i.test(result.error);
       if (transport) {
         // Still down. Leave this and everything after it queued.
+        interrupted = true;
         lastError = result.error;
         break;
       }
@@ -237,9 +245,15 @@ export async function flushOutbox(send: OutboxSender): Promise<{ sent: number; f
         emit();
       }
     }
+    finishedLoop = true;
   } finally {
     flushing = false;
     endSync();
+    recordObserveEvent(
+      "whisper.outbox",
+      interrupted || !finishedLoop ? "interrupted" : failed > 0 ? "rejected" : "completed",
+      observeStartedAt
+    );
   }
 
   return { sent, failed };

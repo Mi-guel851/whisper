@@ -134,7 +134,15 @@ function runForegroundListeners() {
 export function isTransportError(error: unknown): boolean {
   if (!error) return false;
   if (error instanceof TypeError) return true;
-  const message = error instanceof Error ? error.message : String(error);
+  // PostgREST often wraps a rejected fetch in a plain { message, details }
+  // object. String(object) is only "[object Object]", so those network
+  // failures used to be mistaken for server answers and trigger long fallback
+  // chains instead of the offline/cache path.
+  const message = error instanceof Error
+    ? error.message
+    : typeof error === "object" && typeof (error as { message?: unknown }).message === "string"
+      ? (error as { message: string }).message
+      : String(error);
   return (
     /network request failed/i.test(message) ||
     /failed to fetch/i.test(message) ||

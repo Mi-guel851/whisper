@@ -1,8 +1,10 @@
 import { withAuthTimeout } from "./authTimeout";
 import { isMissingSchema } from "./errors";
+import { isTransportError } from "./net";
 import { escapeLikePattern, filterFallbackRows, normalizeSearchQuery } from "./feedSearchCore";
 import { filterRowsLocally, hasActiveFilters, parseSearchQuery, searchRpcArgs } from "./feedSearchFilters";
 import { orderFeedRows } from "./feedRanking";
+import { renderableFeedRows } from "./feedRows";
 import { supabase } from "./supabase";
 import { writeFeedLike } from "./feedLikes";
 import { visiblePostsForViewer } from "./feedVisibilityCore";
@@ -37,7 +39,8 @@ const OPTIONAL_COLUMNS = ["parent_post_id", "view_count", "author_role"] as cons
 
 
 /** Resolve explicit real-identity posts without changing the RPC contract. */
-async function withAuthorIdentity(rows: FeedPost[]): Promise<FeedPost[]> {
+async function withAuthorIdentity(input: FeedPost[]): Promise<FeedPost[]> {
+  const rows = renderableFeedRows(input);
   if (!rows.length) return rows;
   const ids = [...new Set(rows.map((row) => row.id).filter(Boolean))];
   const { data: modeRows, error: modeError } = await supabase
@@ -198,24 +201,24 @@ async function fetchWholeWindow(): Promise<{ rows: FeedPost[]; threaded: boolean
     return { rows: (first.data || []) as unknown as FeedPost[], threaded: true };
   }
 
-  console.warn(`[feed] select failed with [${all}]:`, first.error.message);
+  // A network/authorization failure is not evidence of an older schema. Do
+  // not turn it into an empty success, or serially probe every column on a
+  // dead radio: the caller needs the error to keep cached rows and offer retry.
+  if (!isMissingSchema(first.error)) throw first.error;
 
-  /* Probe each optional column alone, so one missing column cannot take an
-     unrelated one down with it. `limit(1)` costs a schema check, not a copy. */
-  const supported: string[] = [];
-  for (const column of OPTIONAL_COLUMNS) {
+  /* Probe independent optional columns concurrently only for a real schema
+     mismatch. A failed transport/permission probe is still a failure, not a
+     column the app should silently pretend is absent. */
+  const probes = await Promise.all(OPTIONAL_COLUMNS.map(async (column) => {
     const { error } = await supabase.from("public_feed_posts").select(`id,${column}`).limit(1);
-    if (!error) supported.push(column);
-    else console.warn(`[feed] column [${column}] unavailable:`, error.message);
-  }
+    if (error && !isMissingSchema(error)) throw error;
+    return error ? null : column;
+  }));
+  const supported = probes.filter((column): column is typeof OPTIONAL_COLUMNS[number] => column !== null);
 
   const columns = [BASE_COLUMNS, ...supported].join(",");
   const { data, error } = await select(columns);
-
-  if (error) {
-    console.error(`[feed] select failed with [${columns}]:`, error.message);
-    return { rows: [], threaded: false };
-  }
+  if (error) throw error;
 
   return {
     rows: (data || []) as unknown as FeedPost[],
@@ -287,6 +290,7 @@ export async function fetchFeedPage(
         return { mode: "rpc", rows, hasMore: rows.length === limit };
       }
 
+      if (isTransportError(error)) throw error;
       if (isMissingSchema(error)) {
         console.warn(
           "[feed] public_feed_search is missing; filters run over the loaded page. " +
@@ -310,6 +314,7 @@ export async function fetchFeedPage(
       return { mode: "rpc", rows: narrowed, hasMore: rows.length === limit };
     }
 
+    if (isTransportError(legacy.error)) throw legacy.error;
     if (isMissingSchema(legacy.error)) {
       console.warn("[feed] public_feed_page unavailable, using the direct table read:", legacy.error.message);
       rpcAvailable = false;
@@ -379,6 +384,7 @@ export async function fetchNewerPosts(
       setSearchRpcAvailable(true);
       return withAuthorIdentity((data || []) as FeedPost[]);
     }
+    if (isTransportError(error)) return [];
     if (isMissingSchema(error)) setSearchRpcAvailable(false);
     else console.warn("[feed] refresh query failed, falling back:", error.message);
   }
@@ -396,10 +402,12 @@ export async function fetchNewerPosts(
       );
       return withAuthorIdentity(hasActiveFilters(filters) ? filterRowsLocally(rows, filters) : rows);
     }
+    if (isTransportError(error)) return [];
     if (isMissingSchema(error)) rpcAvailable = false;
   }
 
-  const { rows: rawRows } = await fetchWholeWindow();
+  // Refresh leaves the existing list alone when the direct fallback fails.
+  const { rows: rawRows } = await fetchWholeWindow().catch(() => ({ rows: [] as FeedPost[] }));
   const cutoff = Date.parse(sinceIso);
   const rows = rawRows.filter(
     (row) => Number.isFinite(Date.parse(row.created_at)) && Date.parse(row.created_at) > cutoff
@@ -549,7 +557,7 @@ export async function fetchMyPosts(authorId: string, limit = 60): Promise<FeedPo
      profile: the grid this feeds is the person's own voice, and the platform's
      voice is not it. The web twin enforces the same rule server-side in
      `profile_posts_for` (202610220002). */
-  const rows = (data || []) as unknown as FeedPost[];
+  const rows = renderableFeedRows(data);
   return withAuthorIdentity(rows.filter((row) => !isCreatorPost(row)));
 }
 

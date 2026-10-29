@@ -1,7 +1,8 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { LoadingImage } from "@/components/LoadingImage";
 import Animated, {
   Easing,
   FadeIn,
@@ -286,7 +287,7 @@ export default function InCallSheet({
             ) : (
               <View style={styles.avatar}>
                 {avatarUrl ? (
-                  <Image source={{ uri: avatarUrl }} style={styles.avatarImage} />
+                  <LoadingImage uri={avatarUrl} style={styles.avatarImage} contentFit="cover" />
                 ) : (
                   <Ionicons name="person" size={68} color="rgba(255,255,255,0.72)" />
                 )}

@@ -5,6 +5,7 @@ import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 
 import OfficialBadge from "@/components/OfficialBadge";
+import { LoadingImage } from "@/components/LoadingImage";
 import { useAnonName } from "@/lib/identity";
 import { generatedAvatarUrl } from "@/lib/identity";
 import { COLORS, GRADIENT_COLORS, useStyles } from "@/lib/theme";
@@ -54,15 +55,15 @@ export function Avatar({
       />
     </View>
   ) : imageUrl ? (
-    <Image
-      source={{ uri: imageUrl }}
+    <LoadingImage
+      uri={imageUrl}
       style={{ width: size - 4, height: size - 4, borderRadius: rounded }}
       contentFit="cover"
       transition={180}
     />
   ) : authorId ? (
-    <Image
-      source={{ uri: generatedAvatarUrl(authorId) }}
+    <LoadingImage
+      uri={generatedAvatarUrl(authorId)}
       style={{ width: size - 4, height: size - 4, borderRadius: rounded }}
       contentFit="cover"
       transition={180}

@@ -142,7 +142,11 @@ export async function ensureAnonNames(userIds: (string | null | undefined)[]): P
     }
 
     if (changed) notify();
-  })().finally(() => {
+  })().catch(() => {
+    // A rejected transport (not just a PostgREST { error }) leaves missing
+    // names retryable. Callers deliberately fire-and-forget this decoration;
+    // it must not surface as an app-wide unhandled-rejection incident.
+  }).finally(() => {
     inFlight = null;
   });
 

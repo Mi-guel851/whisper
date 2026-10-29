@@ -20,6 +20,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, FeColorMatrix, Filter, Image as SvgImage, Line, Path } from "react-native-svg";
 import { captureRef } from "react-native-view-shot";
 
+import { ImagePlaceholder } from "@/components/LoadingImage";
+import { SkeletonBox } from "@/components/skeleton/primitives";
 import { ViewOnceMark } from "@/components/ViewOnceMark";
 import { STICKER_PACKS, stickerSource, type StickerDef } from "@/lib/chatMedia";
 import {
@@ -220,6 +222,33 @@ export function PhotoSendPreview({
   const [preparing, setPreparing] = useState(true);
   const [editorReady, setEditorReady] = useState(false);
   const [prepareError, setPrepareError] = useState<string | null>(null);
+  // The capture canvas must not be sent while it is hidden by a placeholder.
+  // Tag both completions so a late callback for an old edit cannot unlock it.
+  const [canvasDisplayed, setCanvasDisplayed] = useState(-1);
+  const [canvasPulsed, setCanvasPulsed] = useState(-1);
+  const requestedPhotoKey = photo?.uri ?? null;
+  const canvasSource = useRef({ uri: baseUri, photo: requestedPhotoKey });
+  const canvasGeneration = useRef(0);
+  if (canvasSource.current.uri !== baseUri || canvasSource.current.photo !== requestedPhotoKey) {
+    canvasSource.current = { uri: baseUri, photo: requestedPhotoKey };
+    canvasGeneration.current += 1;
+  }
+  const canvasToken = canvasGeneration.current;
+  const canvasReady = Boolean(baseUri) && canvasDisplayed === canvasToken && canvasPulsed === canvasToken;
+  const canvasMounted = useRef(true);
+  useEffect(() => {
+    canvasMounted.current = true;
+    return () => { canvasMounted.current = false; };
+  }, []);
+  const markCanvasPulse = useCallback((token: number) => {
+    if (canvasMounted.current && canvasGeneration.current === token) setCanvasPulsed(token);
+  }, []);
+  const markCanvasDisplayed = () => {
+    if (canvasMounted.current && canvasGeneration.current === canvasToken) setCanvasDisplayed(canvasToken);
+  };
+  const markCanvasError = () => {
+    if (canvasMounted.current && canvasGeneration.current === canvasToken) setPrepareError("Couldn't display this photo. Choose another image.");
+  };
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   /** The canvas window in points — the free crop maps it to source pixels. */
   const [canvasSize, setCanvasSize] = useState<{ w: number; h: number } | null>(null);
@@ -233,7 +262,7 @@ export function PhotoSendPreview({
   const baselineDimsRef = useRef<{ w: number; h: number } | null>(null);
   const editGenerationRef = useRef(0);
   const manipulationLockRef = useRef(false);
-  const photoKey = photo?.uri ?? null;
+  const photoKey = requestedPhotoKey;
 
   /* Free-crop travel: pinch about the canvas centre + pan, both on the UI
      thread. The values are identity outside crop mode (reset on every exit),
@@ -359,7 +388,7 @@ export function PhotoSendPreview({
       native abort, not a rejection, on some manipulator builds. */
   const applyManipulation = useCallback(
     async (actions: Parameters<typeof manipulateAsync>[1]) => {
-      if (!baseUri || !editorReady || preparing || busy || manipulationLockRef.current) return;
+      if (!baseUri || !editorReady || !canvasReady || preparing || busy || manipulationLockRef.current) return;
       const safeActions = (actions ?? []).flatMap<NonNullable<Parameters<typeof manipulateAsync>[1]>[number]>((action) => {
         if (!("crop" in action)) return [action];
         if (!dims) return [];
@@ -388,7 +417,7 @@ export function PhotoSendPreview({
         }
       }
     },
-    [baseUri, busy, clearOverlays, dims, editorReady, onNotify, preparing]
+    [baseUri, busy, canvasReady, clearOverlays, dims, editorReady, onNotify, preparing]
   );
 
   const applyAspect = useCallback(
@@ -536,7 +565,7 @@ export function PhotoSendPreview({
   }, [baseUri, dims, filterId, photo, stickers.length, strokes.length, texts.length]);
 
   const handleSend = useCallback(async () => {
-    if (!photo || sending || busy || preparing || !editorReady || sendLockRef.current) return;
+    if (!photo || sending || busy || preparing || !editorReady || !canvasReady || sendLockRef.current) return;
     sendLockRef.current = true;
     const generation = editGenerationRef.current;
     setBusy(true);
@@ -551,10 +580,10 @@ export function PhotoSendPreview({
     } finally {
       if (generation === editGenerationRef.current) setBusy(false);
     }
-  }, [busy, composeFinal, editorReady, onNotify, onSend, photo, preparing, quality, sending]);
+  }, [busy, canvasReady, composeFinal, editorReady, onNotify, onSend, photo, preparing, quality, sending]);
 
   const saveToGallery = useCallback(async () => {
-    if (!photo || busy || preparing || !editorReady) return;
+    if (!photo || busy || preparing || !editorReady || !canvasReady) return;
     const generation = editGenerationRef.current;
     setBusy(true);
     try {
@@ -573,7 +602,7 @@ export function PhotoSendPreview({
     } finally {
       if (generation === editGenerationRef.current) setBusy(false);
     }
-  }, [busy, composeFinal, editorReady, onNotify, photo, preparing]);
+  }, [busy, canvasReady, composeFinal, editorReady, onNotify, photo, preparing]);
 
   const addTextOverlay = useCallback(
     (value?: string) => {
@@ -629,10 +658,10 @@ export function PhotoSendPreview({
   ) => (
     <Pressable
       onPress={onPress}
-      disabled={busy || preparing || !editorReady}
+      disabled={busy || preparing || !editorReady || !canvasReady}
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ selected: active, disabled: busy || preparing || !editorReady }}
+      accessibilityState={{ selected: active, disabled: busy || preparing || !editorReady || !canvasReady }}
       style={[styles.toolButton, active && styles.toolButtonActive]}
     >
       {icon ? (
@@ -711,10 +740,13 @@ export function PhotoSendPreview({
                   </Svg>
                 ) : baseUri ? (
                   <ExpoImage
+                    key={`canvas-${canvasToken}`}
                     source={{ uri: baseUri }}
-                    style={StyleSheet.absoluteFill}
+                    style={[StyleSheet.absoluteFill, { opacity: canvasReady ? 1 : 0 }]}
                     contentFit="contain"
                     cachePolicy="memory-disk"
+                    onDisplay={markCanvasDisplayed}
+                    onError={markCanvasError}
                   />
                 ) : null}
               </Animated.View>
@@ -803,7 +835,7 @@ export function PhotoSendPreview({
             ) : null}
 
             {prepareError ? (
-              <View style={styles.busyBadge} accessibilityRole="alert">
+              <View style={styles.canvasError} accessibilityRole="alert">
                 <Text style={{ color: COLORS.text, textAlign: "center", padding: 14 }}>{prepareError} Close the editor to choose another photo.</Text>
               </View>
             ) : null}
@@ -813,6 +845,34 @@ export function PhotoSendPreview({
               </View>
             ) : null}
           </View>
+          {/* This opaque loading layer is a SIBLING of the capture target, so
+              it can never be included in the user's exported photo. */}
+          {!canvasReady && !prepareError ? (
+            <View style={styles.canvasLoading} accessibilityRole="progressbar" accessibilityLabel="Loading photo">
+              {baseUri ? (
+                <ImagePlaceholder key={canvasToken} generation={canvasToken} duration={180} onComplete={markCanvasPulse} />
+              ) : (
+                <SkeletonBox height={1} radius={0} style={styles.canvasSkeleton} />
+              )}
+              {/* react-native-svg may omit onLoad for an Android cache hit.
+                  For a newly cropped/rotated file with a filter active, a tiny
+                  native image confirms the source is displayable without
+                  decoding another full-size bitmap into the capture canvas. */}
+              {baseUri && filterId !== "none" && dims ? (
+                <ExpoImage
+                  key={`probe-${canvasToken}`}
+                  source={{ uri: baseUri }}
+                  style={styles.canvasProbe}
+                  contentFit="contain"
+                  cachePolicy="none"
+                  enforceEarlyResizing
+                  onDisplay={markCanvasDisplayed}
+                  onError={markCanvasError}
+                  accessible={false}
+                />
+              ) : null}
+            </View>
+          ) : null}
         </View>
 
         {/* Mode panels -------------------------------------------------- */}
@@ -1035,9 +1095,10 @@ export function PhotoSendPreview({
         {/* Filters expander (the reference's "^ Filters" affordance). */}
         <Pressable
           onPress={() => toggleMode("filters")}
+          disabled={busy || preparing || !editorReady || !canvasReady}
           accessibilityRole="button"
           accessibilityLabel={mode === "filters" ? "Hide filters" : "Show filters"}
-          accessibilityState={{ expanded: mode === "filters" }}
+          accessibilityState={{ expanded: mode === "filters", disabled: busy || preparing || !editorReady || !canvasReady }}
           style={styles.filtersRow}
         >
           <Ionicons name={mode === "filters" ? "chevron-down" : "chevron-up"} size={17} color={COLORS.subtle} />
@@ -1093,11 +1154,11 @@ export function PhotoSendPreview({
                 and the send button is just a send button. */}
             <Pressable
               onPress={() => void handleSend()}
-              disabled={sending || busy || preparing || !editorReady}
+              disabled={sending || busy || preparing || !editorReady || !canvasReady}
               accessibilityRole="button"
               accessibilityLabel="Send photo"
-              accessibilityState={{ disabled: sending || busy || preparing || !editorReady }}
-              style={[styles.sendButton, (sending || busy || preparing || !editorReady) && styles.sendDisabled]}
+              accessibilityState={{ disabled: sending || busy || preparing || !editorReady || !canvasReady }}
+              style={[styles.sendButton, (sending || busy || preparing || !editorReady || !canvasReady) && styles.sendDisabled]}
             >
               <Ionicons name={sending || busy ? "hourglass-outline" : "send"} size={21} color={COLORS.brandInk} />
             </Pressable>
@@ -1162,6 +1223,10 @@ const makeStyles = () => {
     toolBadgeActive: { color: COLORS.brandInk },
     canvas: { flex: 1, paddingHorizontal: 10, paddingVertical: 6 },
     canvasInner: { flex: 1, overflow: "hidden", borderRadius: 6 },
+    canvasLoading: { position: "absolute", left: 10, right: 10, top: 6, bottom: 6, borderRadius: 6, overflow: "hidden", backgroundColor: COLORS.background },
+    canvasError: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.background },
+    canvasSkeleton: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0, width: "100%", height: "100%" },
+    canvasProbe: { position: "absolute", width: 1, height: 1, opacity: 0 },
     busyBadge: {
       position: "absolute",
       top: 10,

@@ -18,7 +18,7 @@ import { noteStage } from "@/lib/crashGuard";
    themselves used to be re-scanned on every tap, which bought nothing — see the
    note in the TabButton press handler. */
 import { isAppRoute } from "@/constants/routes";
-import { activeTabFor, type TabName } from "@/lib/navigation";
+import { activeTabFor, shouldNavigateTabPress, type TabName } from "@/lib/navigation";
 import RouteErrorBoundary from "@/components/RouteErrorBoundary";
 import { vibrate } from "@/lib/haptics";
 import { GhostMark } from "@/components/Logo";
@@ -295,23 +295,18 @@ function GlassTabBar({ state, navigation }: BottomTabBarProps) {
                   if (isAppRoute(item.rootDestination)) router.push(item.rootDestination as never);
                   return;
                 }
-                /* A press on the destination already on screen is a no-op. It
-                   must not re-key the scene or re-run its focus effects —
-                   that was both the flicker and one of the "screen resets
-                   when I tap the tab again" reports. */
-                if (!route || focused) return;
+                if (!route) return;
 
-                /* RAPID TAPS. Two presses on the same destination inside the
-                   transition window are one navigation; two presses on
-                   different destinations both go through (the later one wins)
-                   rather than one being swallowed by a stale `focused`. */
+                /* A → B → A can happen before the navigator commits B. The
+                   last A is not a no-op just because A is still highlighted;
+                   dispatch it so the most recent tap wins. Only a repeated
+                   pending destination is coalesced. */
                 const now = Date.now();
-                const last = lastPressRef.current;
-                if (last.tab === (item.name as TabName) && now - last.at < 320) return;
-                lastPressRef.current = { tab: item.name as TabName, at: now };
+                if (!shouldNavigateTabPress(activeTab, item.name as TabName, lastPressRef.current, now)) return;
 
                 const event = navigation.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
                 if (!event.defaultPrevented) {
+                  lastPressRef.current = { tab: item.name as TabName, at: now };
                   navigation.navigate(route.name);
                 }
               }}

@@ -71,11 +71,11 @@ test("wired: every async surface renders its skeleton, not a blank frame", async
 test("skeleton on EVERY open and EVERY pull-refresh (signed-off contract)", async () => {
   const feed = await read("screens/feed/PublicFeedScreen.tsx");
   assert.match(feed, /const \[skeletonScreen, setSkeletonScreen\] = useState\(true\)/);
-  assert.match(feed, /const openReload = useCallback\(\(\) => \{\n    setSkeletonScreen\(true\);/);
+  assert.match(feed, /const openReload = useCallback\(\(\) => \{[\s\S]{0,160}setSkeletonScreen\(true\);/);
   /* task 28 reversal: the skeletoned reload is for the FIRST open (empty
      timeline), explicit sort/topic changes and the pull — never for a focus
      return, which used to reshuffle the list under the reader's thumb. */
-  assert.match(feed, /if \(postsRef\.current\.length === 0\) \{\n      void openReload\(\);/);
+  assert.match(feed, /if \(postsRef\.current\.length === 0\) \{\n      void openReload(?:Ref\.current)?\(\);/);
   assert.doesNotMatch(feed, /refreshQuestionDay\(\);\n    void openReload\(\);/);
   assert.match(feed, /setSkeletonScreen\(true\);\n    try \{/, "pull-refresh skeletons first");
   assert.match(feed, /setFeedSeed\(newFeedSeed\(\)\);/, "refresh re-deals the ranking");

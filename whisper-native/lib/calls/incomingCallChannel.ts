@@ -88,9 +88,10 @@ export async function ensureIncomingCallChannel(): Promise<boolean> {
  * Removes the ringing notification, which is also what stops the ringtone:
  * Android ends a notification channel's sound when the notification goes away.
  *
- * Called on EVERY terminal path — answered, declined, caller cancelled, ring
- * window expired, call failed — so a ring can never outlive the call it
- * describes. Idempotent: dismissing something already gone is a no-op.
+ * Called on terminal paths — answered, declined, caller cancelled, ring
+ * window expired and call failed. Dismissal is best-effort and depends on OS
+ * delivery; real devices must verify that the channel sound stops. Idempotent:
+ * dismissing something already gone is a no-op.
  */
 export async function dismissIncomingCallNotification(
   callId: string | null | undefined

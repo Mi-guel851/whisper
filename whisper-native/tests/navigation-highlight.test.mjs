@@ -65,9 +65,10 @@ test("the dock derives the highlight from the route, not from state.index", () =
   assert.match(dock, /const focused = activeTab === item\.name;/);
   /* The old, ambiguous test is gone. */
   assert.doesNotMatch(dock, /focused\s*=\s*state\.index/);
-  /* Rapid taps cannot re-navigate the same destination inside one transition. */
+  /* The dock delegates rapid-tap coalescing to the shared decision helper. */
   assert.match(dock, /lastPressRef/);
-  assert.match(dock, /last\.tab === \(item\.name as TabName\)/);
+  assert.match(dock, /shouldNavigateTabPress\(activeTab, item\.name as TabName, lastPressRef\.current, now\)/);
+  assert.match(dock, /if \(!event\.defaultPrevented\) \{\s*lastPressRef\.current/);
 });
 
 test("a screen that throws cannot become a blank page", () => {

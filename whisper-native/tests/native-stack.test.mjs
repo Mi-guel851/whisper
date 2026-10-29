@@ -72,18 +72,23 @@ test("the hot paths read and write MMKV, not AsyncStorage", () => {
 test("the SQLite transcript store is a cache with a blob fallback, never a gate", () => {
   const store = read("lib/messageStore.ts");
   const conversation = read("app/conversation.tsx");
-  assert.match(store, /openDatabaseSync\("whisper\.db"\)/);
-  assert.match(store, /PRIMARY KEY \(conversation_id, id\)/);
-  assert.match(store, /INSERT OR REPLACE INTO messages/);
-  assert.match(store, /falling back to blob cache/);
+  const core = read("lib/messageStoreCore.ts");
+  assert.match(store, /openDatabaseAsync\("whisper\.db"\)/);
+  assert.doesNotMatch(store + core, /openDatabaseSync|execSync|runSync|getAllSync|withTransactionSync/);
+  assert.match(core, /PRIMARY KEY \(conversation_id, id\)/);
+  assert.match(core, /INSERT OR REPLACE INTO messages/);
+  assert.match(core, /falling back to blob cache/);
   // Reads prefer rows; writes mirror after the durable acknowledgement; the
   // offlineCache path stays in place behind every SQLite miss.
-  assert.match(conversation, /const fromRows = loadTranscript\(conversationId\)/);
+  assert.match(conversation, /\(\) => loadTranscript\(conversationId\)/);
+  assert.match(conversation, /hydrateCachedTranscript\(/);
   assert.match(conversation, /saveTranscript\(conversationId, changed\)/);
-  assert.match(conversation, /removeTranscriptMessages\(conversationId, removed\)/);
-  assert.match(store, /DELETE FROM messages WHERE conversation_id = \? AND id = \?/);
-  assert.match(conversation, /saveTranscript\(conversationId, older\)/);
-  assert.match(conversation, /readCache<DirectMessage\[\]>\(transcriptCacheKey\(conversationId\)\)/);
+  assert.match(conversation, /const removedIds = \[\.\.\.new Set\(\[\.\.\.removed, \.\.\.\(freshHint\?\.deletedIds/);
+  assert.match(conversation, /removeTranscriptMessages\(conversationId, removedIds\)/);
+  assert.match(conversation, /reconcileCachedRange\(conversationId/);
+  assert.match(core, /DELETE FROM messages WHERE conversation_id = \? AND id IN/);
+  assert.doesNotMatch(conversation, /saveTranscript\(conversationId, older\)/);
+  assert.match(conversation, /readCache<unknown>\(transcriptCacheKey\(conversationId\)\)/);
 });
 
 test("the native dependencies are declared for the rebuild", () => {

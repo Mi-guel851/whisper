@@ -88,7 +88,7 @@ test("reconnect reconciles silently instead of re-dealing the feed", () => {
 
 test("the only refresh triggers are the pull-release and an empty open", () => {
   assert.match(feed, /onRefresh=\{\(\) => void refreshFeed\(\)\}/);
-  assert.match(feed, /if \(postsRef\.current\.length === 0\) \{\n      void openReload\(\);\n    \}\n    if \(userId\) \{/,
+  assert.match(feed, /if \(postsRef\.current\.length === 0\) \{\n      void openReloadRef\.current\(\);\n    \}\n    if \(userId\) \{/,
     "focus reloads only when there is nothing on screen");
   /* Pagination appends; it never resets, never skeletons the list. */
   assert.match(feed, /if \(loadingMoreRef\.current \|\| !hasMore \|\| loading \|\| posts\.length === 0\) return;/);

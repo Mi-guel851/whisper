@@ -25,6 +25,7 @@ import { GoogleButton } from "@/components/GoogleButton";
 import { safeErrorMessage } from "@/lib/errors";
 import { destinationAfterAuth, signInWithGoogle } from "@/lib/googleAuth";
 import { vibrate } from "@/lib/haptics";
+import { useObserveScreenReady } from "@/lib/useObserveScreenReady";
 import { useToast } from "@/lib/toast";
 import { COLORS, useStyles } from "@/lib/theme";
 import { supabase, withAuthTimeout } from "@/lib/supabase";
@@ -44,6 +45,7 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [googleBusy, setGoogleBusy] = useState(false);
+  useObserveScreenReady(true);
 
   const submit = useCallback(async () => {
     if (busy) return;

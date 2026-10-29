@@ -1,9 +1,9 @@
 import { createContext, useContext } from "react";
 
-/** The first route reports when its local JPG layers have actually decoded.
- * The root leaves the boot artwork in front until then. `visible` also prevents
- * the people orbit from rotating unseen behind the splash, so its first frame
- * matches the supplied image exactly. */
+/** The welcome route reports when its layout and both image layers (or a
+ * complete fallback) have been displayed. The root keeps the launch overlay until then, subject to
+ * its existing hard startup ceiling. `visible` holds the orbit at the
+ * reference angle until the splash has fully faded away. */
 export const WelcomeArtworkReady = createContext<{ reportReady: () => void; visible: boolean }>({
   reportReady: () => {},
   visible: true,

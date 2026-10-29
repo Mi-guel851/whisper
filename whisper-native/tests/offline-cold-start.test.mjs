@@ -138,6 +138,7 @@ test("optimistic send and the queue still share one order and one identity", () 
      id, so a realtime echo from another device cannot reconcile the wrong row
      and a restart cannot duplicate the message. */
   assert.match(conversation, /id: `pending-\$\{entry\.id\}`/);
-  assert.match(conversation, /message\.id === `local-\$\{entry\.id\}` \|\| message\.id === `pending-\$\{entry\.id\}`/);
+  assert.match(conversation, /messageIds\.has\(`local-\$\{entry\.id\}`\)/);
+  assert.match(conversation, /messageIds\.has\(`pending-\$\{entry\.id\}`\)/);
   assert.match(conversation, /const outbox = useOutbox\(\);/);
 });

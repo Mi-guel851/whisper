@@ -81,27 +81,27 @@ export function vibrate(intent: Intent = "tap") {
   try {
     switch (intent) {
       case "success":
-        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
         break;
       case "warning":
-        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
         break;
       case "select":
-        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
         break;
       default:
         /* Android's CLOCK_TICK is deliberately the lightest available effect:
            the equivalent of `HAPTIC.tap`'s 20ms, which is meant to be felt and
            not noticed. iOS gets the light impact. */
         if (Platform.OS === "android") {
-          void Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Clock_Tick);
+          void Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Clock_Tick).catch(() => {});
         } else {
-          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
         }
         break;
     }
   } catch {
-    /* A device without a vibrator, or a simulator. Feedback is a nicety — it
-       must never be the thing that breaks a press. */
+    /* Native calls can also throw synchronously. Promise rejections are handled
+       above: a failed optional vibration must never become an app-wide incident. */
   }
 }

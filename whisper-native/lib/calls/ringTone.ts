@@ -1,13 +1,16 @@
 import { createAudioPlayer, setAudioModeAsync } from "expo-audio";
 import { releaseAudioPlayer, waitForAudioPlayerLoad } from "@/lib/audioPlayer";
 import { createRingbackController } from "@/lib/calls/ringbackCore";
+import { RING_WINDOW_MS } from "@/lib/calls/incomingCallChannelCore";
 
 /**
  * THE CALLER'S RINGBACK. AN INCOMING CALL DOES NOT USE THIS FILE.
- * The three-second asset contains one second of 440/480 Hz and two seconds of
- * silence. Native looping continues even when JS timers are suspended.
+ * The 30-second clip repeats the existing one-second tone / two-second silence
+ * cadence ten times. It is deliberately NOT looped: native playback ends even
+ * if JS timers are suspended. Delayed loading seeks into the same deadline.
  */
 const ringback = createRingbackController({
+  durationMs: RING_WINDOW_MS,
   configure: () => setAudioModeAsync({
     allowsRecording: false,
     playsInSilentMode: true,
@@ -15,7 +18,7 @@ const ringback = createRingbackController({
     shouldRouteThroughEarpiece: false,
     interruptionMode: "duckOthers",
   }),
-  create: () => createAudioPlayer(require("../../assets/sounds/ringback-loop.wav"), {
+  create: () => createAudioPlayer(require("../../assets/sounds/ringback-30s.wav"), {
     updateInterval: 250,
     keepAudioSessionActive: true,
   }),
@@ -24,6 +27,6 @@ const ringback = createRingbackController({
   onError: (error) => console.warn("[calls] ringback unavailable", error),
 });
 
-export function startRingTone(): boolean { return ringback.start(); }
+export function startRingTone(deadlineAt: number): boolean { return ringback.start(deadlineAt); }
 /** Stop immediately on answer, cancellation, failure, or timeout. */
 export function stopRingTone(): void { ringback.stop(); }

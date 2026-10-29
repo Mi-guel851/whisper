@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 /**
  * NO NATIVE POP-UP MAY BE TRANSPARENT.
@@ -76,20 +78,21 @@ test("every Modal in the app is one of those audited pop-ups", () => {
   /* A new `<Modal>` must be added to the list above — with an opaque surface —
      rather than inheriting a glass token that is now a hole. */
   const files = [];
-  const walk = (dir) => {
-    for (const entry of readdirSync(new URL(dir, import.meta.url))) {
-      const url = new URL(`${dir}/${entry}`, import.meta.url);
-      if (statSync(url).isDirectory()) {
-        if (entry !== "node_modules") walk(`${dir}/${entry}`);
+  const root = fileURLToPath(new URL("..", import.meta.url));
+  const generated = new Set(["node_modules", ".expo", "android", "ios", "dist", "web-build"]);
+  const walk = (relative = "") => {
+    for (const entry of readdirSync(path.join(root, relative), { withFileTypes: true })) {
+      const next = path.join(relative, entry.name);
+      if (entry.isDirectory()) {
+        if (!generated.has(entry.name)) walk(next);
         continue;
       }
-      if (!entry.endsWith(".tsx")) continue;
-      const source = readFileSync(url, "utf8");
-      if (source.includes("<Modal")) files.push(`${dir}/${entry}`);
+      if (!entry.isFile() || !entry.name.endsWith(".tsx")) continue;
+      const source = readFileSync(path.join(root, next), "utf8");
+      if (source.includes("<Modal")) files.push(`../${next}`);
     }
   };
-  walk("..");
-  walk("../app");
+  walk();
 
   const overlays = FULL_SCREEN_OVERLAYS.map((path) => path.replace(/^\.\.\//, ""));
   const audited = new Set([

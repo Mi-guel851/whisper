@@ -5,7 +5,7 @@ import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { BlurView } from "expo-blur";
 import { BLUR_METHOD, POPUP_BLUR_METHOD, popupScrim } from "@/lib/blur";
 import { usePopupFade } from "@/lib/popupAnim";
-import { Image } from "expo-image";
+import { LoadingImage } from "@/components/LoadingImage";
 import * as ImagePicker from "expo-image-picker";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Reanimated from "react-native-reanimated";
@@ -63,39 +63,59 @@ export type SendSubject = {
 export function useSendSubject(username?: string, userId?: string) {
   const [subject, setSubject] = useState<SendSubject | null>(null);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [settledFor, setSettledFor] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const subjectKey = userId ? `id:${userId}` : username ? `name:${username}` : null;
 
   useEffect(() => {
     let alive = true;
     setLoading(true);
-    (async () => {
+    setFailed(false);
+    const timer = subjectKey ? setTimeout(() => {
+      if (!alive) return;
+      setSettledFor(subjectKey);
+      setFailed(true);
+      setLoading(false);
+    }, 8_000) : null;
+    void (async () => {
       try {
-        if (userId) {
-          const { data } = await supabase
-            .from("profiles")
-            .select("id,username,avatar_url,bio")
-            .eq("id", userId)
-            .maybeSingle();
-          const profile = (data as SendSubject | null) ?? null;
-          if (alive) setSubject(profile);
-        } else if (username) {
-          const { data } = await supabase
-            .from("profiles")
-            .select("id,username,avatar_url,bio")
-            .eq("username", String(username).toLowerCase().replace(/^@/, ""))
-            .maybeSingle();
-          const profile = (data as SendSubject | null) ?? null;
-          if (alive) setSubject(profile);
+        if (!userId && !username) {
+          if (alive) setSubject(null);
+          return;
+        }
+        const query = supabase.from("profiles").select("id,username,avatar_url,bio");
+        const { data, error } = await (userId
+          ? query.eq("id", userId)
+          : query.eq("username", String(username).toLowerCase().replace(/^@/, ""))
+        ).maybeSingle();
+        if (error) throw error;
+        if (alive) {
+          setSubject((data as SendSubject | null) ?? null);
+          setFailed(false);
+        }
+      } catch {
+        if (alive) {
+          setSubject(null);
+          setFailed(true);
         }
       } finally {
-        if (alive) setLoading(false);
+        if (timer) clearTimeout(timer);
+        if (alive) {
+          setSettledFor(subjectKey);
+          setLoading(false);
+        }
       }
     })();
     return () => {
       alive = false;
+      if (timer) clearTimeout(timer);
     };
-  }, [username, userId]);
+  }, [username, userId, subjectKey, attempt]);
 
-  return { subject, loading };
+  const current = settledFor === subjectKey;
+  const retry = useCallback(() => setAttempt((value) => value + 1), []);
+  return { subject: current ? subject : null, loading: !current || loading, error: current && failed, retry };
 }
 
 /* --------------------------------------------------------------------------
@@ -383,7 +403,7 @@ export function SendWhisperCard({
             {/* ── DASHED ATTACH ROW ── */}
             {image ? (
               <View style={styles.imageRow}>
-                <Image source={{ uri: image.uri }} style={styles.imageThumb} contentFit="cover" />
+                <LoadingImage uri={image.uri} style={styles.imageThumb} contentFit="cover" cachePolicy="memory" />
                 <Pressable onPress={() => setImage(null)} style={styles.imageRemove} hitSlop={8} accessibilityLabel="Remove photo">
                   <Ionicons name="close-circle" size={22} color={COLORS.danger} />
                 </Pressable>
@@ -494,7 +514,7 @@ export function SendWhisperSheet({
 }) {
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
-  const { subject: loadedSubject, loading } = useSendSubject(visible ? username : undefined, visible ? userId : undefined);
+  const { subject: loadedSubject, loading, error, retry } = useSendSubject(visible ? username : undefined, visible ? userId : undefined);
   const subject = loadedSubject ? { ...loadedSubject, publicIdentity } : null;
   const { mounted, backdropStyle, popStyle } = usePopupFade(visible);
 
@@ -535,6 +555,18 @@ export function SendWhisperSheet({
                   <Spinner color={COLORS.cyan} />
                 </View>
               </View>
+            ) : error ? (
+              <View style={styles.card}>
+                <BlurView intensity={80} tint={GLASS.tint} blurMethod={POPUP_BLUR_METHOD} style={StyleSheet.absoluteFill} />
+                <View style={[styles.cardInner, { alignItems: "center" }]}>
+                  <Ionicons name="cloud-offline-outline" size={44} color={COLORS.muted} />
+                  <Text style={styles.blockTitle}>Profile unavailable</Text>
+                  <Text style={styles.blockBody}>Check your connection and try again.</Text>
+                  <Pressable accessibilityRole="button" accessibilityLabel="Retry loading profile" onPress={retry}>
+                    <Text style={styles.blockTitle}>Try again</Text>
+                  </Pressable>
+                </View>
+              </View>
             ) : !subject ? (
               <View style={styles.card}>
                 <BlurView intensity={80} tint={GLASS.tint} blurMethod={POPUP_BLUR_METHOD} style={StyleSheet.absoluteFill} />
@@ -570,13 +602,28 @@ export function SendWhisperSheet({
     and share-sheet targets keep working exactly as before. */
 export function SendWhisperScreen({ username, userId }: { username?: string; userId?: string }) {
   const styles = useStyles(makeStyles);
-  const { subject, loading } = useSendSubject(username, userId);
+  const { subject, loading, error, retry } = useSendSubject(username, userId);
 
   if (loading) {
     return (
       <Screen>
         <View style={styles.routeCenter}>
           <Spinner color={COLORS.cyan} />
+        </View>
+      </Screen>
+    );
+  }
+
+  if (error) {
+    return (
+      <Screen>
+        <View style={styles.routeCenter}>
+          <Ionicons name="cloud-offline-outline" size={56} color={COLORS.muted} />
+          <Text style={styles.blockTitle}>Profile unavailable</Text>
+          <Text style={styles.blockBody}>Check your connection and try again.</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="Retry loading profile" onPress={retry}>
+            <Text style={styles.blockTitle}>Try again</Text>
+          </Pressable>
         </View>
       </Screen>
     );

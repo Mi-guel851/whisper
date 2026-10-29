@@ -1,26 +1,34 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { test } from "node:test";
 import {
-  WELCOME_ART, WELCOME_BUTTON, WELCOME_ORBIT, SPLASH_ART, SPLASH_DASH,
+  WELCOME_ART, WELCOME_BUTTON, WELCOME_ORBIT, WELCOME_ORBIT_START_DEG, WELCOME_ORBIT_TURN_MS, SPLASH_ART, SPLASH_DASH,
   SPLASH_MAX_PROGRESS_MS, containArtwork, imageRegion,
-  isSplashDestination, isWelcomeRoute, splashProgressLimit,
+  isSplashDestination, isWelcomeRoute, splashDestinationReady, splashProgressLimit,
   SPLASH_COPY, SPLASH_FOOTER, SPLASH_MARK_ASSET_CORE, SPLASH_MARK_CORE,
   SPLASH_MARK_FIELD, SPLASH_RAMP, SPLASH_STARS, SPLASH_TAGLINE,
 } from "../lib/splashLayout.ts";
 
-/**
- * Pixel dimensions straight out of the file header. The welcome layers are WebP
- * (a lossy re-encode of the derived PNGs: same pixels to the eye, ~4.6 MB
- * smaller in the APK — see BUILD-ANDROID.md). The full-screen launch layer is
- * currently PNG and the square native wordmark is also PNG, so this reader
- * understands both containers: WebP keeps its size in the VP8X/VP8L/VP8 chunk,
- * PNG in the IHDR.
- */
+/** Read dimensions without a native image decoder dependency. */
 function imageSize(name) {
   const bytes = readFileSync(new URL(`../assets/${name}`, import.meta.url));
   if (bytes.toString("ascii", 1, 4) === "PNG") {
     return [bytes.readUInt32BE(16), bytes.readUInt32BE(20)];
+  }
+  if (bytes[0] === 0xff && bytes[1] === 0xd8) {
+    let offset = 2;
+    while (offset < bytes.length - 8) {
+      if (bytes[offset++] !== 0xff) continue;
+      const marker = bytes[offset++];
+      if (marker === 0xd8 || marker === 0xd9 || marker === 0x01) continue;
+      const length = bytes.readUInt16BE(offset);
+      if ([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf].includes(marker)) {
+        return [bytes.readUInt16BE(offset + 5), bytes.readUInt16BE(offset + 3)];
+      }
+      offset += length;
+    }
+    throw new Error(`No JPEG size for ${name}`);
   }
   assert.equal(bytes.toString("ascii", 0, 4), "RIFF");
   assert.equal(bytes.toString("ascii", 8, 12), "WEBP");
@@ -38,26 +46,31 @@ function imageSize(name) {
   return [bytes.readUInt16LE(26) & 0x3fff, bytes.readUInt16LE(28) & 0x3fff];
 }
 
-test("the launch and welcome rasters are gone: both scenes are drawn, not decoded", () => {
-  /* 2026-10-28: the welcome screen stretched two photographic WebP layers
-     (1576x3264 + 1576x1576, ~28 MB decoded) over the first panel a phone
-     opens; the splash retired its own flat PNG earlier. Both scenes are now
-     vectors, text and downsampled stickers measured out of the comps, so no
-     launch bitmap ships at all — and a 3 GB phone's first paint waits on no
-     decoder. The error-path copies died with the layers they fell back for. */
-  for (const dead of [
-    "boot-art.png", "boot-fallback.jpg",
-    "welcome-base.webp", "welcome-orbit.webp", "welcome-fallback.jpg",
-    "splash.png",
-  ]) {
+function assetHash(name) {
+  return createHash("sha256").update(readFileSync(new URL(`../assets/${name}`, import.meta.url))).digest("hex");
+}
+
+test("welcome restores the exact original art and a compact complete fallback; the launch splash remains drawn", () => {
+  // The two WebP hashes are the actual historical artwork, not a recreation.
+  assert.equal(assetHash("welcome-base.webp"), "e697d1444e173a4a74f9a908326c4b04976a6a67171f6cb74d4663232522811d");
+  assert.equal(assetHash("welcome-orbit.webp"), "f6f91b8f06856a05a9760826b887953c12b4cafc0bd368b3910e894a2b5eb77c");
+  // The fallback is a 61° composite of those same layers, not the old ghost design.
+  assert.equal(assetHash("welcome-fallback.jpg"), "55e9532ad21fc6eab934fbe114b3fccadcf6856108f435c053e5b72c648649ae");
+  assert.deepEqual(imageSize("welcome-base.webp"), [1576, 3264]);
+  assert.deepEqual(imageSize("welcome-orbit.webp"), [1576, 1576]);
+  assert.deepEqual(imageSize("welcome-fallback.jpg"), [1024, 2121]);
+  for (const name of ["welcome-base.webp", "welcome-orbit.webp", "welcome-fallback.jpg"]) {
+    assert.ok(statSync(new URL(`../assets/${name}`, import.meta.url)).size < 250_000, `${name} stays compact`);
+  }
+  for (const dead of ["boot-art.png", "boot-fallback.jpg", "splash.png"]) {
     assert.ok(!existsSync(new URL(`../assets/${dead}`, import.meta.url)), `${dead} must not ship`);
   }
-  /* What still ships is what the OS frame and the drawn scenes share: the
-     padded wordmark, at the one size both agree on. */
-  assert.deepEqual(imageSize("splash-logo.png"), [
-    SPLASH_MARK_FIELD.width,
-    SPLASH_MARK_FIELD.height,
-  ]);
+  assert.deepEqual(imageSize("splash-logo.png"), [SPLASH_MARK_FIELD.width, SPLASH_MARK_FIELD.height]);
+  assert.equal(WELCOME_ORBIT_START_DEG, 61);
+  assert.equal(WELCOME_ORBIT_TURN_MS, 64_000);
+  // Actual blue/purple pill pixels are x 246..1333, y 2671..2889.
+  assert.ok(WELCOME_BUTTON.x <= 246 && WELCOME_BUTTON.x + WELCOME_BUTTON.width >= 1333);
+  assert.ok(WELCOME_BUTTON.y <= 2671 && WELCOME_BUTTON.y + WELCOME_BUTTON.height >= 2889);
 });
 
 test("both pictures and their live controls fit phones, iPads and tablet split view without cropping", () => {
@@ -117,6 +130,12 @@ test("the dash completes only for a painted screen, and signed-out opens welcome
   assert.equal(isWelcomeRoute(["(auth)", "onboarding"]), true);
   assert.equal(isSplashDestination(["(tabs)", "feed"], true), true);
   assert.equal(isSplashDestination(["conversation"], true), true);
+  assert.equal(splashDestinationReady(["(auth)", "onboarding"], false, true, false), false);
+  assert.equal(splashDestinationReady(["(auth)", "onboarding"], false, true, true), true);
+  assert.equal(splashDestinationReady(["(tabs)", "feed"], true, true, false), true);
+  assert.equal(splashDestinationReady(["(auth)", "login"], false, true, false), true);
+  assert.equal(splashDestinationReady(["(auth)", "login"], false, false, true), false);
+  assert.equal(splashDestinationReady(["index"], false, true, true), false);
   const index = readFileSync(new URL("../app/index.tsx", import.meta.url), "utf8");
   const root = readFileSync(new URL("../app/_layout.tsx", import.meta.url), "utf8");
   const welcome = readFileSync(new URL("../app/(auth)/onboarding.tsx", import.meta.url), "utf8");
@@ -146,7 +165,9 @@ test("the dash completes only for a painted screen, and signed-out opens welcome
   assert.match(root, /zIndex: 1000/);
   assert.match(root, /elevation: 1000/);
   assert.match(root, /<BootSplash onComplete=\{onComplete\} readyToReveal=\{readyToReveal\} progressLimit=\{progressLimit\} \/>/);
-  assert.match(root, /const destinationReady = shellReady && isSplashDestination\(segments, Boolean\(userId\)\)/);
+  assert.match(root, /const destinationReady = splashDestinationReady\(segments, Boolean\(userId\), shellReady, welcomeArtworkReady\)/);
+  assert.match(root, /<WelcomeArtworkReady\.Provider value=\{welcomeArtwork\}>/);
+  assert.match(root, /visible: splashPhase === "done"/);
   assert.match(root, /const progressLimit = splashProgressLimit\(sessionReady, themeReady, destinationReady\)/);
   assert.match(root, /markLaunch\(\)/);
   assert.match(startup, /MIN_SPLASH_MS = 5_000/);
@@ -180,8 +201,8 @@ test("the launch scene is drawn from the comp's own measurements, not from a pic
   /* THE PICTURE IS NOW A DESIGN REFERENCE, NOT A RUNTIME ASSET. Nothing may
      `require()` a launch bitmap: an 878 px wide comp on a 1440 px phone is a
      1.64x upscale of every letter in it, which is exactly the softness the
-     composition was built to remove — and the welcome screen's two
-     photographic layers decoded ~28 MB on first paint. */
+     composition was built to remove. The welcome scene is deliberately
+     different: the owner requested the exact photographic reference back. */
   const boot = readFileSync(new URL("../components/BootSplash.tsx", import.meta.url), "utf8");
   const layout = readFileSync(new URL("../lib/splashLayout.ts", import.meta.url), "utf8");
   /* Prose may talk about the comp — code may not load it, or the softness is
@@ -190,18 +211,23 @@ test("the launch scene is drawn from the comp's own measurements, not from a pic
   assert.doesNotMatch(boot, /require\([^)]*boot-fallback/, "there is no bitmap left to fall back to");
   assert.match(boot, /require\("\.\.\/assets\/splash-logo\.png"\)/);
 
-  /* The welcome scene: no photographic layer, no decode gate. Its readiness is
-     layout, its orbit still turns once per 64 s, and the Start pill keeps the
-     comp's measured region. */
+  /* The requested welcome reference is the original photographic artwork,
+     not the ghost-sticker redesign. Expo-image can downscale it to the view;
+     a bounded fallback keeps a failed decoder from blocking startup. */
   const welcome = readFileSync(new URL("../app/(auth)/onboarding.tsx", import.meta.url), "utf8");
-  assert.doesNotMatch(welcome, /require\([^)]*welcome-(base|orbit|fallback)/, "the welcome rasters are retired");
-  assert.doesNotMatch(
-    welcome,
-    /import \{[^}]*\bImage\b[^}]*\} from "react-native"/,
-    "onboarding imports no react-native Image — expo-image downsamples instead"
-  );
+  for (const name of ["welcome-base.webp", "welcome-orbit.webp", "welcome-fallback.jpg"]) {
+    assert.ok(welcome.includes(`require("../../assets/${name}")`));
+  }
+  assert.doesNotMatch(welcome, /assets\/stickers\/whisp\//);
+  assert.doesNotMatch(welcome, /import \{[^}]*\bImage\b[^}]*\} from "react-native"/);
   assert.match(welcome, /import \{ Image \} from "expo-image"/);
-  assert.doesNotMatch(welcome, /onLoad=|setBaseLoaded|setOrbitLoaded/, "no decode gates the handoff");
+  assert.match(welcome, /contentFit="contain"/);
+  assert.match(welcome, /allowDownscaling/);
+  assert.match(welcome, /enforceEarlyResizing/);
+  assert.equal((welcome.match(/onDisplay=/g) ?? []).length, 3, "both layers and the fallback must display before reveal");
+  assert.match(welcome, /LAYER_TIMEOUT_MS/);
+  assert.match(welcome, /FALLBACK_TIMEOUT_MS/);
+  assert.match(welcome, /WELCOME_ORBIT_START_DEG/);
   assert.match(welcome, /WELCOME_ORBIT_TURN_MS/);
   assert.match(welcome, /WELCOME_BUTTON/);
 

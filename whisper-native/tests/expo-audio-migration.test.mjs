@@ -77,8 +77,10 @@ test("ring and send tones retain their bundled clips and use managed expo-audio 
   const ring = read("../lib/calls/ringTone.ts");
   const send = read("../lib/sendTone.ts");
   const core = read("../lib/calls/ringbackCore.ts");
-  assert.match(ring, /ringback-loop\.wav/);
-  assert.match(core, /next\.loop = true/);
+  assert.match(ring, /ringback-30s\.wav/);
+  assert.match(core, /next\.loop = false/);
+  assert.match(core, /current\.pause\(\)/);
+  assert.ok(core.indexOf("current.pause()") < core.indexOf("deps.release(current)"));
   assert.doesNotMatch(core, /setInterval/);
   assert.match(ring, /keepAudioSessionActive: true/);
   assert.match(ring, /release: releaseAudioPlayer/);

@@ -1,4 +1,5 @@
-import { Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { LoadingImage } from "@/components/LoadingImage";
 import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
@@ -104,7 +105,7 @@ export default function AnnouncementPrompt() {
           <ScrollView contentContainerStyle={styles.cardContent} showsVerticalScrollIndicator={false} bounces={false}>
           {shown.image_url ? (
             <View style={styles.imageFrame}>
-              <Image source={{ uri: shown.image_url }} style={styles.image} resizeMode="contain" accessible={false} accessibilityIgnoresInvertColors />
+              <LoadingImage uri={shown.image_url} style={styles.image} contentFit="contain" accessible={false} accessibilityIgnoresInvertColors />
             </View>
           ) : null}
 

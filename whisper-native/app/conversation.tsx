@@ -8,6 +8,7 @@ import { dismissDeviceNotification } from "@/lib/push";
 import { scheduleIdleTask } from "@/lib/idleTask";
 import { BLUR_METHOD, BLUR_REDUCTION, BLUR_REDUCTION_LIST } from "@/lib/blur";
 import { Image } from "expo-image";
+import { LoadingImage } from "@/components/LoadingImage";
 import * as Clipboard from "expo-clipboard";
 import * as ImagePicker from "expo-image-picker";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -22,6 +23,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
   type RefObject,
+  type SetStateAction,
 } from "react";
 import {
   Alert,
@@ -78,8 +80,9 @@ import {
 } from "@/lib/outbox";
 import { isOnline, isTransportError, reportReachable, reportUnreachable, useReconnect } from "@/lib/net";
 import { cacheKey, peekCacheSync, readCache, writeCache } from "@/lib/offlineCache";
-import { loadTranscript, removeTranscriptMessages, saveTranscript } from "@/lib/messageStore";
-import { compareMessageCursor, diffTranscriptCache, fetchRecentThroughAnchor, reconcileOlderMessages, reconcileRecentMessages, type MessageCursor } from "@/lib/messageHistoryCore";
+import { loadTranscript, reconcileCachedRange, removeTranscriptMessages, saveTranscript } from "@/lib/messageStore";
+import { hydrateCachedTranscript } from "@/lib/messageStoreCore";
+import { compareMessageCursor, diffTranscriptCache, fetchRecentThroughAnchor, mergeCachedWithLive, reconcileOlderMessages, reconcileRecentMessages, type MessageCursor, type StartupMessageChange } from "@/lib/messageHistoryCore";
 import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
 import { VoiceNotePlayer } from "@/components/VoiceNotePlayer";
 import { VoiceRecorderPanel } from "@/components/VoiceRecorderPanel";
@@ -127,6 +130,8 @@ import {
   removeStickerFavorite,
 } from "@/lib/stickerFavorites";
 import { safeErrorMessage } from "@/lib/errors";
+import { beginObserveTiming, recordObserveEvent } from "@/lib/observeBridge";
+import { useObserveScreenReady } from "@/lib/useObserveScreenReady";
 import { subscriptionTopic } from "@/lib/realtime";
 import { typingManager } from "@/lib/typing";
 import { callSession } from "@/lib/calls/callSession";
@@ -185,6 +190,17 @@ type Row =
 
 const transcriptKeyExtractor = (item: Row) => item.id;
 
+type CacheHydration = { conversationId: string; rows: DirectMessage[] };
+type CachePersistenceHint = {
+  conversationId: string;
+  oldest: MessageCursor | null;
+  reachedStart: boolean;
+  serverBeatCache: boolean;
+  touched: Set<string>;
+  deletedIds: string[];
+};
+type MessageState = { rows: DirectMessage[]; hydration: CacheHydration | null; persistence: CachePersistenceHint | null };
+
 /** How many call-log rows a thread loads (the newest ones). */
 const CALL_LOG_LIMIT = 200;
 
@@ -192,6 +208,8 @@ const CALL_LOG_LIMIT = 200;
     the native thread's first page is 60 (the pre-pagination default), and
     each scroll-to-top fetch pulls the same number of older rows. */
 const MESSAGE_PAGE_SIZE = 60;
+/** Keep a slow or stalled first sync from holding the entire screen forever. */
+const CHAT_OPEN_BUDGET_MS = 4_000;
 /** Within this many points of the end counts as "at the bottom". */
 const NEAR_BOTTOM_PX = 140;
 /** Native row measurement usually returns on the next UI turn; never hold the menu past this. */
@@ -391,9 +409,21 @@ export default function ConversationScreen() {
   const composerBottomInset = keyboardOpen ? 6 : Math.max(insets.bottom - 12, 8);
 
   const [conversation, setConversation] = useState<ConversationRow | null>(null);
-  const [messages, setMessages] = useState<DirectMessage[]>([]);
+  // Keep the cache baseline in the same React state as the rows. A realtime
+  // update and hydration may be batched before either has rendered; recording
+  // a cache snapshot outside the state updater can falsely mark a row deleted.
+  const [messageState, setMessageState] = useState<MessageState>({ rows: [], hydration: null, persistence: null });
+  const messages = messageState.rows;
+  const setMessages = useCallback((action: SetStateAction<DirectMessage[]>) => {
+    setMessageState((current) => {
+      const rows = typeof action === "function" ? action(current.rows) : action;
+      return rows === current.rows ? current : { ...current, rows };
+    });
+  }, []);
   const messagesRef = useRef(messages);
   messagesRef.current = messages;
+  const cacheHydrationRef = useRef(messageState.hydration);
+  cacheHydrationRef.current = messageState.hydration;
   const [historyError, setHistoryError] = useState<"latest" | "older" | null>(null);
   const [loading, setLoading] = useState(true);
   const activeConversationRef = useRef(conversationId);
@@ -401,6 +431,15 @@ export default function ConversationScreen() {
   const refreshSeqRef = useRef(0);
   const latestLoadedRef = useRef<MessageCursor | null>(null);
   const hydratedRef = useRef(false);
+  const hydrationTaskRef = useRef<{ conversationId: string; promise: Promise<DirectMessage[]> } | null>(null);
+  const startupChangesRef = useRef(new Map<string, StartupMessageChange<DirectMessage>>());
+  const startupTrackingRef = useRef(false);
+  const refreshTouchesRef = useRef(new Set<string>());
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; refreshSeqRef.current++; };
+  }, []);
 
   /* FULL HISTORY PAGINATION (web parity). The web chat loads 120 messages
      and pages older ones on scroll-to-top; the native thread used to fetch
@@ -415,21 +454,24 @@ export default function ConversationScreen() {
   const [loadingOlder, setLoadingOlder] = useState(false);
   const oldestLoadedRef = useRef<MessageCursor | null>(null);
   const loadingOlderRef = useRef(false);
-  /* SKELETON FIRST, EVERY OPEN: each conversation paints the chat skeleton on
-     entry (and on every return to it) until its data is actually in hand -
-     with a short minimum so the placeholder never reads as a flicker. */
+  /* Every new thread starts with a skeleton, but once data is ready it must
+     not pay an artificial delay before the reader can interact. */
   const [openSkeleton, setOpenSkeleton] = useState(true);
-  const openedAtRef = useRef(0);
+  useObserveScreenReady(Boolean(userId && conversationId) && !loading && !openSkeleton);
 
   useEffect(() => {
-    openedAtRef.current = Date.now();
     setOpenSkeleton(true);
     /* A new thread starts from its own cache and server cursor. */
     refreshSeqRef.current++;
     hydratedRef.current = false;
+    hydrationTaskRef.current = null;
+    startupChangesRef.current.clear();
+    startupTrackingRef.current = false;
+    refreshTouchesRef.current.clear();
     latestLoadedRef.current = null;
     messagesRef.current = [];
-    setMessages([]);
+    cacheHydrationRef.current = null;
+    setMessageState({ rows: [], hydration: null, persistence: null });
     setConversation(null);
     setLoading(true);
     oldestLoadedRef.current = null;
@@ -440,20 +482,21 @@ export default function ConversationScreen() {
   }, [conversationId]);
 
   useEffect(() => {
-    if (!openSkeleton) return undefined;
-    if (loading) return undefined; // still gathering: the skeleton stays
-    const minimum = Math.max(0, 450 - (Date.now() - openedAtRef.current));
-    const timer = setTimeout(() => setOpenSkeleton(false), minimum);
-    return () => clearTimeout(timer);
+    if (openSkeleton && !loading) setOpenSkeleton(false);
   }, [openSkeleton, loading]);
 
   useEffect(() => {
-    if (!openSkeleton || isOnline()) return undefined;
-    /* Offline: the cached transcript IS the data - don't trap the user behind
-       a skeleton waiting on a network that isn't there. */
-    const timer = setTimeout(() => setOpenSkeleton(false), 700);
+    if (!loading || !conversationId) return undefined;
+    /* Offline: the cached transcript IS the data. Also bound an apparently
+       online but stalled sync. Clearing only openSkeleton is insufficient:
+       `loading` itself also gates the entire screen. A late response can
+       still reconcile normally, and the visible retry remains available. */
+    const timer = setTimeout(() => {
+      setHistoryError((current) => current ?? "latest");
+      setLoading(false);
+    }, isOnline() ? CHAT_OPEN_BUDGET_MS : 700);
     return () => clearTimeout(timer);
-  }, [openSkeleton]);
+  }, [conversationId, loading]);
   /* The draft's value lives in a store the composer subscribes to — see
      createDraftStore above. `setDraft` keeps the name (and the write-before-await
      order) every existing call site and the optimistic-send test expect. */
@@ -585,6 +628,9 @@ export default function ConversationScreen() {
   /* Composer emoji panel: open state plus the keyboard swap the web's
      MediaPicker does (tapping the input closes it — see the input onFocus). */
   const [emojiOpen, setEmojiOpen] = useState(false);
+  // Preserve the picker's tab/search state after first use, but don't mount
+  // its full emoji list and effects in every chat that never opens it.
+  const [emojiMounted, setEmojiMounted] = useState(false);
   /* The send-plane celebration. The origin is measured in the send handler —
      clearing the composer swaps the send circle for the mic in the same
      frame, so a measurement taken afterwards would land on the top-left of
@@ -934,10 +980,13 @@ export default function ConversationScreen() {
 
   const pendingRows = useMemo<DirectMessage[]>(() => {
     if (!conversationId) return [];
-    return outboxFor(conversationId)
-      .filter((entry) => !messages.some((message) =>
-        message.id === `local-${entry.id}` || message.id === `pending-${entry.id}`
-      ))
+    const queued = outboxFor(conversationId);
+    if (!queued.length) return [];
+    // Long histories and offline backlogs must not scan the whole transcript
+    // once per queued message when the list or a receipt changes.
+    const messageIds = new Set(messages.map((message) => message.id));
+    return queued
+      .filter((entry) => !messageIds.has(`local-${entry.id}`) && !messageIds.has(`pending-${entry.id}`))
       .map((entry) => ({
         id: `pending-${entry.id}`,
         /* Local-only, like the optimistic row's `sending-` prefix: a refused
@@ -975,18 +1024,41 @@ export default function ConversationScreen() {
   /* Keep fetched pages/edits and confirmed deletions consistent in both
      caches. Never replace an existing cache with an unhydrated empty frame. */
   const persistedRowsRef = useRef<{ conversationId: string; rows: Map<string, DirectMessage> } | null>(null);
+  const persistedHydrationRef = useRef<CacheHydration | null>(null);
+  const persistedHintRef = useRef<CachePersistenceHint | null>(null);
   useEffect(() => {
     if (!conversationId) return;
     const durable = messages.filter((message) => message.conversation_id === conversationId &&
       !message.id.startsWith("sending-photo-") && message.media_kind !== "sending-voice"
     );
-    const previous = persistedRowsRef.current?.conversationId === conversationId ? persistedRowsRef.current.rows : new Map<string, DirectMessage>();
+    let previous = persistedRowsRef.current?.conversationId === conversationId ? persistedRowsRef.current.rows : new Map<string, DirectMessage>();
+    // Seed the diff only after React actually applied these cache rows. If a
+    // batched realtime event won instead, there is no hydration baseline.
+    const hydration = messageState.hydration;
+    if (hydration?.conversationId === conversationId && hydration !== persistedHydrationRef.current) {
+      previous = new Map(hydration.rows.map((message) => [message.id, message]));
+      persistedHydrationRef.current = hydration;
+    }
     const { next, removed, changed } = diffTranscriptCache(previous, durable);
-    if (removed.length) removeTranscriptMessages(conversationId, removed);
-    if (changed.length) saveTranscript(conversationId, changed);
-    if (durable.length || previous.size) void writeCache(transcriptCacheKey(conversationId), durable.slice(-120));
+    const hint = messageState.persistence;
+    const freshHint = hint?.conversationId === conversationId && hint !== persistedHintRef.current ? hint : null;
+    if (freshHint) {
+      persistedHintRef.current = freshHint;
+      if (freshHint.serverBeatCache) {
+        // The server was usable before SQLite. Clean only the range it actually
+        // fetched, preserving older pages and changes seen since the request.
+        const keepIds = [...new Set([...durable.map((row) => row.id), ...freshHint.touched])];
+        void reconcileCachedRange(conversationId, { oldest: freshHint.oldest, reachedStart: freshHint.reachedStart, keepIds });
+      }
+    }
+    const removedIds = [...new Set([...removed, ...(freshHint?.deletedIds ?? [])])];
+    if (removedIds.length) void removeTranscriptMessages(conversationId, removedIds);
+    if (changed.length) void saveTranscript(conversationId, changed);
+    if (durable.length || previous.size || (freshHint?.reachedStart && !freshHint.oldest)) {
+      void writeCache(transcriptCacheKey(conversationId), durable.slice(-120));
+    }
     persistedRowsRef.current = { conversationId, rows: next };
-  }, [conversationId, messages]);
+  }, [conversationId, messages, messageState.hydration, messageState.persistence]);
 
   /**
    * The outbox sender for as long as this thread is open.
@@ -1050,152 +1122,212 @@ export default function ConversationScreen() {
   const load = useCallback(async () => {
     if (!userId || !conversationId) return;
     const sequence = ++refreshSeqRef.current;
-    const stillCurrent = () => activeConversationRef.current === conversationId && sequence === refreshSeqRef.current;
+    const stillCurrent = () => mountedRef.current && activeConversationRef.current === conversationId && sequence === refreshSeqRef.current;
+    // Start the network immediately: a slow SQLite open must not gate it.
+    // The snapshot is extended only by cache rows actually painted while the
+    // request is in flight, so concurrent realtime edits still win.
+    const snapshot = new Map(messagesRef.current.map((message) => [message.id, message]));
+    const hydrationAtStart = cacheHydrationRef.current;
+    const touched = new Set<string>();
+    refreshTouchesRef.current = touched;
+    let serverAnswered = false;
 
-    /* Cache-first paint. Only when the screen is empty, so a refresh never
-       rewinds a thread the reader is scrolled into. */
     if (!hydratedRef.current) {
       hydratedRef.current = true;
-      /* SQLite first (indexed, no whole-blob parse — lib/messageStore);
-         the blob cache remains the fallback when the store is empty or
-         the native module is unavailable. */
-      const fromRows = loadTranscript(conversationId);
-      if (fromRows && fromRows.length > 0) {
-        if (messagesRef.current.length === 0) {
-          messagesRef.current = fromRows;
-          persistedRowsRef.current = { conversationId, rows: new Map(fromRows.map((message) => [message.id, message])) };
-        }
-        setMessages((current) => (current.length === 0 ? fromRows : current));
-        setLoading(false);
-      } else {
-        const saved = await readCache<DirectMessage[]>(transcriptCacheKey(conversationId));
-        if (!stillCurrent()) return;
-        if (saved && saved.data.length > 0) {
-          if (messagesRef.current.length === 0) {
-            messagesRef.current = saved.data;
-            persistedRowsRef.current = { conversationId, rows: new Map(saved.data.map((message) => [message.id, message])) };
-          }
-          setMessages((current) => (current.length === 0 ? saved.data : current));
-          setLoading(false);
-        }
-      }
-    }
-
-    const snapshot = new Map(messagesRef.current.map((message) => [message.id, message]));
-    const [row, transcript, wallet, sentCountResult, blocks] = await Promise.all([
-      fetchConversation(conversationId),
-      fetchRecentThroughAnchor(
-        (before) => fetchMessages(conversationId, MESSAGE_PAGE_SIZE, before),
-        MESSAGE_PAGE_SIZE,
-        latestLoadedRef.current,
+      startupTrackingRef.current = true;
+      const promise = hydrateCachedTranscript(
+        conversationId,
+        () => loadTranscript(conversationId),
+        async () => (await readCache<unknown>(transcriptCacheKey(conversationId)))?.data,
       ).catch((error) => {
-        console.warn("[dms] transcript sync failed:", error);
-        return null;
-      }),
-      fetchWallet(userId),
-      supabase
-        .from("direct_messages")
-        .select("id", { count: "exact", head: true })
-        .eq("conversation_id", conversationId)
-        .eq("sender_id", userId),
-      supabase
-        .from("blocked_users")
-        .select("user_id")
-        .or(
-          `and(user_id.eq.${userId},blocked_user_id.eq.${otherId}),and(user_id.eq.${otherId},blocked_user_id.eq.${userId})`
-        ),
-    ]);
-
-    if (!stillCurrent()) return;
-    setConversation(row);
-    setHistoryError((current) => transcript === null ? "latest" : current === "latest" ? null : current);
-    if (transcript !== null) {
-      const recent = transcript.messages;
-      const previousOldest = oldestLoadedRef.current;
-      setMessages((current) => reconcileRecentMessages(current, recent, snapshot, MESSAGE_PAGE_SIZE, transcript.reachedStart));
-      // The cursor describes fetched server pages, never the oldest cached or
-      // optimistic row. Otherwise a cache/network gap is skipped forever.
-      if (recent.length && (!previousOldest || compareMessageCursor(recent[0], previousOldest) < 0)) {
-        oldestLoadedRef.current = recent[0];
-      }
-      latestLoadedRef.current = recent.length ? recent[recent.length - 1] : null;
-      if (transcript.reachedStart) setHasMoreHistory(false);
-      else if (!previousOldest) setHasMoreHistory(true);
-      if (!unreadComputedRef.current) {
-        unreadComputedRef.current = true;
-        const unread = recent.filter((message) => message.sender_id !== userId && !message.read_at);
-        if (unread.length > 0) setUnreadAnchor({ id: unread[0].id, count: unread.length });
-      }
+        console.warn("[dms] transcript cache unavailable:", error);
+        return [];
+      });
+      hydrationTaskRef.current = { conversationId, promise };
     }
-    /* THE GATE, MATCHED TO THE DATABASE'S OWN RULE.
-       (202609170001 `can_send_free_message` + 202609190005 free tier.)
+    // Reconnect/focus can start a second load before hydration finishes. Both
+    // share the same task; only the most recent load may apply its result.
+    const hydration = hydrationTaskRef.current;
+    if (hydration?.conversationId === conversationId) {
+      void hydration.promise.then((cachedRows) => {
+        if (!stillCurrent()) return;
+        if (hydrationTaskRef.current === hydration) hydrationTaskRef.current = null;
+        if (serverAnswered) {
+          startupTrackingRef.current = false;
+          startupChangesRef.current.clear();
+          return;
+        }
+        // An empty/missing cache has not established a baseline. Continue
+        // journaling until the server responds, even though the read finished.
+        if (!cachedRows.length) return;
+        const changes = new Map(startupChangesRef.current);
+        startupTrackingRef.current = false;
+        startupChangesRef.current.clear();
+        setMessageState((current) => {
+          if (!mountedRef.current || activeConversationRef.current !== conversationId) return current;
+          const rows = mergeCachedWithLive(cachedRows, current.rows, changes);
+          return { ...current, rows, hydration: { conversationId, rows: cachedRows } };
+        });
+        setLoading(false);
+      });
+    }
 
-       A message is allowed when EITHER:
-         • the conversation has been unlocked with coins — permanent, unlimited,
-           media and voice included; OR
-         • the sender is on the free tier: a friendship in either direction, or a
-           still-pending request they sent, AND fewer than FREE_MESSAGE_COUNT
-           messages sent.
+    try {
+      const [row, transcript, wallet, sentCountResult, blocks] = await Promise.all([
+        fetchConversation(conversationId),
+        fetchRecentThroughAnchor(
+          (before) => fetchMessages(conversationId, MESSAGE_PAGE_SIZE, before),
+          MESSAGE_PAGE_SIZE,
+          latestLoadedRef.current,
+        ).catch((error) => {
+          console.warn("[dms] transcript sync failed:", error);
+          return null;
+        }),
+        fetchWallet(userId),
+        supabase
+          .from("direct_messages")
+          .select("id", { count: "exact", head: true })
+          .eq("conversation_id", conversationId)
+          .eq("sender_id", userId),
+        supabase
+          .from("blocked_users")
+          .select("user_id")
+          .or(
+            `and(user_id.eq.${userId},blocked_user_id.eq.${otherId}),and(user_id.eq.${otherId},blocked_user_id.eq.${userId})`
+          ),
+      ]);
 
-       The old code read `!unlocked && (!friends || sent >= 100)`, which locked
-       every non-friend thread from the first message — twenty free messages
-       fewer than the product allows — and, worse, `areFriends` only ever looked
-       at one direction of the `friends` row, so two friends could still be shown
-       a paywall.
-
-       UNKNOWN IS NOT LOCKED. `chatGate` answers `null` when a check could not
-       run. Locking on `null` is how a dropped connection locked a thread the
-       user had already paid for; the database is the enforcer, so an unsure
-       client stays open and lets the insert decide. */
-    const sent = sentCountResult.count ?? 0;
-    setSentCount(sent);
-    const gate = await chatGate({ conversationId, userId, otherId, sentCount: sent, freeMessageCount: FREE_MESSAGE_COUNT });
-    if (!stillCurrent()) return;
-    unlockedRef.current = gate.unlocked === true;
-    setIsFriend(gate.isFriend === true);
-    setLocked(
-      gate.unlocked === true
-        ? false
-        : gate.canSendFree === null
-          ? false
-          : !gate.canSendFree
-    );
-    const blockRows = (blocks.data ?? []) as { user_id: string }[];
-    setBlockState({
-      byMe: blockRows.some((r) => r.user_id === userId),
-      either: blockRows.length > 0,
-    });
-    setBalance(wallet?.balance ?? 0);
-    setLoading(false);
-
-    /* The lazy sweep the schema documents: expired pins are cleared when a
-       thread is opened rather than by a cron nobody watches. Fire and forget —
-       housekeeping must never hold up the transcript. */
-    void sweepExpiredPins(conversationId).catch(() => {});
-    void fetchPinnedMessageIds(conversationId).then((ids) => setPinnedIds(ids));
-    const ids = (transcript?.messages ?? []).map((message) => message.id);
-    loadReactionsFor(ids);
-    const incomingIds = (transcript?.messages ?? [])
-      .filter((message) => message.sender_id !== userId && !message.delivered_at)
-      .map((message) => message.id);
-    if (incomingIds.length > 0) void markDelivered(incomingIds);
-
-    /* The timeline of call outcomes, fetched once with the thread and kept
-       exact by its own realtime channel below. */
-    const { data: logs } = await supabase
-      .from("call_logs")
-      .select("id,caller_id,callee_id,started_at,answered_at,ended_at,status,call_type")
-      .eq("conversation_id", conversationId)
-      .order("started_at", { ascending: false })
-      .limit(CALL_LOG_LIMIT);
-    if (logs && stillCurrent()) {
-      /* Newest N, not oldest N: ascending + limit silently dropped every
-         call after the 120th, so recent calls never reached the timeline. */
-      const next: Record<string, CallEntryInfo> = {};
-      for (const entry of logs as unknown as CallEntryInfo[]) {
-        next[entry.id] = entry;
+      if (!stillCurrent()) return;
+      serverAnswered = transcript !== null;
+      // If the server beat the cache, unseen realtime updates/deletes still
+      // need to win over this in-flight response. Capture before clearing the
+      // startup journal; otherwise a stale server row could resurrect them.
+      const startupChanges = serverAnswered ? new Map(startupChangesRef.current) : null;
+      if (serverAnswered) {
+        if (hydrationTaskRef.current?.conversationId === conversationId) hydrationTaskRef.current = null;
+        startupTrackingRef.current = false;
+        startupChangesRef.current.clear();
       }
-      setCallEntries(next);
+      setConversation(row);
+      setHistoryError((current) => transcript === null ? "latest" : current === "latest" ? null : current);
+      if (transcript !== null) {
+        const recent = transcript.messages;
+        const previousOldest = oldestLoadedRef.current;
+        setMessageState((current) => {
+          if (!stillCurrent()) return current;
+          // If cache was actually painted after this request began, treat its
+          // original rows as the request baseline. Realtime changes after that
+          // remain distinguishable even when React batches all three updates.
+          const hydration = current.hydration;
+          const baseline = hydration && hydration !== hydrationAtStart && hydration.conversationId === conversationId
+            ? new Map([...snapshot, ...hydration.rows.map((message) => [message.id, message] as const)])
+            : snapshot;
+          const reconciled = reconcileRecentMessages(current.rows, recent, baseline, MESSAGE_PAGE_SIZE, transcript.reachedStart);
+          const rows = startupChanges?.size ? mergeCachedWithLive(reconciled, [], startupChanges) : reconciled;
+          const deletedIds = startupChanges
+            ? [...startupChanges].filter(([, change]) => change.kind === "delete").map(([id]) => id)
+            : [];
+          const persistence: CachePersistenceHint = {
+            conversationId,
+            oldest: recent[0] ?? null,
+            reachedStart: transcript.reachedStart,
+            serverBeatCache: !hydration,
+            touched,
+            deletedIds,
+          };
+          return { ...current, rows, persistence };
+        });
+        // The cursor describes fetched server pages, never the oldest cached or
+        // optimistic row. Otherwise a cache/network gap is skipped forever.
+        if (recent.length && (!previousOldest || compareMessageCursor(recent[0], previousOldest) < 0)) {
+          oldestLoadedRef.current = recent[0];
+        }
+        latestLoadedRef.current = recent.length ? recent[recent.length - 1] : null;
+        if (transcript.reachedStart) setHasMoreHistory(false);
+        else if (!previousOldest) setHasMoreHistory(true);
+        if (!unreadComputedRef.current) {
+          unreadComputedRef.current = true;
+          const unread = recent.filter((message) => message.sender_id !== userId && !message.read_at);
+          if (unread.length > 0) setUnreadAnchor({ id: unread[0].id, count: unread.length });
+        }
+      }
+      /* THE GATE, MATCHED TO THE DATABASE'S OWN RULE.
+         (202609170001 `can_send_free_message` + 202609190005 free tier.)
+
+         A message is allowed when EITHER:
+           • the conversation has been unlocked with coins — permanent, unlimited,
+             media and voice included; OR
+           • the sender is on the free tier: a friendship in either direction, or a
+             still-pending request they sent, AND fewer than FREE_MESSAGE_COUNT
+             messages sent.
+
+         The old code read `!unlocked && (!friends || sent >= 100)`, which locked
+         every non-friend thread from the first message — twenty free messages
+         fewer than the product allows — and, worse, `areFriends` only ever looked
+         at one direction of the `friends` row, so two friends could still be shown
+         a paywall.
+
+         UNKNOWN IS NOT LOCKED. `chatGate` answers `null` when a check could not
+         run. Locking on `null` is how a dropped connection locked a thread the
+         user had already paid for; the database is the enforcer, so an unsure
+         client stays open and lets the insert decide. */
+      const sent = sentCountResult.count ?? 0;
+      setSentCount(sent);
+      const gate = await chatGate({ conversationId, userId, otherId, sentCount: sent, freeMessageCount: FREE_MESSAGE_COUNT });
+      if (!stillCurrent()) return;
+      unlockedRef.current = gate.unlocked === true;
+      setIsFriend(gate.isFriend === true);
+      setLocked(
+        gate.unlocked === true
+          ? false
+          : gate.canSendFree === null
+            ? false
+            : !gate.canSendFree
+      );
+      const blockRows = (blocks.data ?? []) as { user_id: string }[];
+      setBlockState({
+        byMe: blockRows.some((r) => r.user_id === userId),
+        either: blockRows.length > 0,
+      });
+      setBalance(wallet?.balance ?? 0);
+      setLoading(false);
+
+      /* The lazy sweep the schema documents: expired pins are cleared when a
+         thread is opened rather than by a cron nobody watches. Fire and forget —
+         housekeeping must never hold up the transcript. */
+      void sweepExpiredPins(conversationId).catch(() => {});
+      void fetchPinnedMessageIds(conversationId).then((ids) => setPinnedIds(ids));
+      const ids = (transcript?.messages ?? []).map((message) => message.id);
+      loadReactionsFor(ids);
+      const incomingIds = (transcript?.messages ?? [])
+        .filter((message) => message.sender_id !== userId && !message.delivered_at)
+        .map((message) => message.id);
+      if (incomingIds.length > 0) void markDelivered(incomingIds);
+
+      /* The timeline of call outcomes, fetched once with the thread and kept
+         exact by its own realtime channel below. */
+      const { data: logs } = await supabase
+        .from("call_logs")
+        .select("id,caller_id,callee_id,started_at,answered_at,ended_at,status,call_type")
+        .eq("conversation_id", conversationId)
+        .order("started_at", { ascending: false })
+        .limit(CALL_LOG_LIMIT);
+      if (logs && stillCurrent()) {
+        /* Newest N, not oldest N: ascending + limit silently dropped every
+           call after the 120th, so recent calls never reached the timeline. */
+        const next: Record<string, CallEntryInfo> = {};
+        for (const entry of logs as unknown as CallEntryInfo[]) {
+          next[entry.id] = entry;
+        }
+        setCallEntries(next);
+      }
+    } catch (error) {
+      // Unexpected query/gate failures must not strand the screen's skeleton.
+      console.warn("[dms] conversation load failed:", error);
+      if (stillCurrent()) {
+        if (!serverAnswered) setHistoryError((current) => current ?? "latest");
+        setLoading(false);
+      }
     }
   }, [conversationId, otherId, userId, loadReactionsFor]);
 
@@ -1228,7 +1360,9 @@ export default function ConversationScreen() {
       if (older.length) oldestLoadedRef.current = older[0];
       setHistoryError((current) => current === "older" ? null : current);
       setMessages((current) => reconcileOlderMessages(current, older, snapshot, before, MESSAGE_PAGE_SIZE));
-      if (older.length) saveTranscript(conversationId, older);
+      // Persist only the reconciled state in the messages effect above. An
+      // immediate write of this raw page can resurrect a concurrently deleted
+      // row, and used to write the same page twice.
       loadReactionsFor(older.map((message) => message.id));
       const unread = older.filter((message) => message.sender_id !== userId && !message.read_at).map((message) => message.id);
       if (unread.length) void markRead(unread);
@@ -1414,8 +1548,17 @@ export default function ConversationScreen() {
           filter: `conversation_id=eq.${conversationId}`,
         },
         (payload) => {
+          // A queued socket event from a previous scene must not mutate the
+          // new conversation while its old channel is being torn down.
+          if (!mountedRef.current || activeConversationRef.current !== conversationId) return;
           if (payload.eventType === "INSERT") {
             const incoming = payload.new as DirectMessage;
+            if (incoming?.id) {
+              refreshTouchesRef.current.add(incoming.id);
+              if (startupTrackingRef.current) {
+                startupChangesRef.current.set(incoming.id, { kind: "upsert", row: incoming });
+              }
+            }
             setMessages((current) => {
               if (current.some((message) => message.id === incoming.id)) return current;
               // Realtime can beat the insert promise. Reconcile an identical
@@ -1452,6 +1595,18 @@ export default function ConversationScreen() {
 
           if (payload.eventType === "UPDATE") {
             const updated = payload.new as DirectMessage;
+            if (updated?.id) {
+              refreshTouchesRef.current.add(updated.id);
+              if (startupTrackingRef.current) {
+                startupChangesRef.current.set(updated.id, { kind: "upsert", row: updated });
+              }
+              // An update for an older, currently unseen row still belongs in
+              // the cache; its render-state map intentionally only updates
+              // rows already on screen.
+              if (!messagesRef.current.some((message) => message.id === updated.id)) {
+                void saveTranscript(conversationId, [updated]);
+              }
+            }
             setMessages((current) =>
               current.map((message) => (message.id === updated.id ? { ...message, ...updated } : message))
             );
@@ -1460,6 +1615,12 @@ export default function ConversationScreen() {
 
           const removed = payload.old as { id?: string };
           if (removed?.id) {
+            refreshTouchesRef.current.delete(removed.id);
+            // Also remove unseen cached history, not only currently rendered rows.
+            void removeTranscriptMessages(conversationId, [removed.id]);
+            if (startupTrackingRef.current) {
+              startupChangesRef.current.set(removed.id, { kind: "delete" });
+            }
             /* The other side's delete-for-everyone lands here — the row
                dissolves out rather than vanishing between frames. (My own
                deletes trigger this too; the set-filter below is idempotent,
@@ -1583,6 +1744,7 @@ export default function ConversationScreen() {
       return;
     }
 
+    const observeStartedAt = beginObserveTiming();
     /* The paper plane's launch point, measured before the input clears. */
     pendingFlightRef.current = null;
     sendButtonRef.current?.measureInWindow((x, y, width, height) => {
@@ -1619,6 +1781,9 @@ export default function ConversationScreen() {
        queue and reconciliation continue in the background; a slow database no
        longer disables the send button or holds the composer hostage. */
     setMessages((current) => [...current, optimistic]);
+    // This is a local enqueue, not the backend acknowledgement or a claim
+    // that React has painted the bubble.
+    recordObserveEvent("whisper.message", "optimistic", observeStartedAt);
     draftRef.current = "";
     setDraft("");
     vibrate("tap");
@@ -1652,11 +1817,13 @@ export default function ConversationScreen() {
             content: body,
             replyToId,
           });
+          recordObserveEvent("whisper.message", "queued", observeStartedAt);
           showToast("Queued — it'll send when you're back online.", { variant: "subtle" });
           kickOutbox();
           return;
         }
 
+        recordObserveEvent("whisper.message", "rejected", observeStartedAt);
         reportReachable();
         setMessages((current) => current.filter((message) => message.id !== optimisticId));
         if (!draftRef.current.trim()) {
@@ -1684,6 +1851,7 @@ export default function ConversationScreen() {
         return;
       }
 
+      recordObserveEvent("whisper.message", "acknowledged", observeStartedAt);
       reportReachable();
       setMessages((current) => {
         const withoutOptimistic = current.filter((message) => message.id !== optimisticId);
@@ -1720,6 +1888,7 @@ export default function ConversationScreen() {
       return;
     }
     Keyboard.dismiss();
+    setEmojiMounted(true);
     setEmojiOpen(true);
   }, [emojiOpen]);
 
@@ -3085,21 +3254,23 @@ export default function ConversationScreen() {
             composer handlers (smile toggles, focusing the input closes). */}
         {!locked && !blockState.either ? (
           <EmojiPanelSheet visible={emojiOpen}>
-            <MediaPicker
-              userId={userId ?? ""}
-              onPickEmoji={insertEmoji}
-              onPickSticker={(sticker) => void sendSticker(sticker)}
-              onSendOriginal={(photo) => {
-                /* Sticker cutout failed on-device: the untouched photo goes to
-                   the ordinary photo-send preview instead of being lost. */
-                setEmojiOpen(false);
-                pendingPhotoRef.current = photo;
-                setPendingPhoto(photo);
-                setPendingPhotoCaption("");
-              }}
-              sendingMedia={sendingMedia}
-              showToast={(message) => showToast(message)}
-            />
+            {emojiMounted ? (
+              <MediaPicker
+                userId={userId ?? ""}
+                onPickEmoji={insertEmoji}
+                onPickSticker={(sticker) => void sendSticker(sticker)}
+                onSendOriginal={(photo) => {
+                  /* Sticker cutout failed on-device: the untouched photo goes to
+                     the ordinary photo-send preview instead of being lost. */
+                  setEmojiOpen(false);
+                  pendingPhotoRef.current = photo;
+                  setPendingPhoto(photo);
+                  setPendingPhotoCaption("");
+                }}
+                sendingMedia={sendingMedia}
+                showToast={(message) => showToast(message)}
+              />
+            ) : null}
           </EmojiPanelSheet>
         ) : null}
 
@@ -3331,19 +3502,21 @@ export default function ConversationScreen() {
           on the live false→true flip out of useCallGate. */}
       <ConnectionCeremony show={justUnlocked} peerName={otherId ? name : null} onDismiss={dismissCeremony} />
 
-      <PhotoSendPreview
-        photo={pendingPhoto}
-        caption={pendingPhotoCaption}
-        recipientLabel={name ?? null}
-        onChangeCaption={setPendingPhotoCaption}
-        onClose={() => {
-          pendingPhotoRef.current = null;
-          setPendingPhoto(null);
-          setPendingPhotoCaption("");
-        }}
-        onSend={(edited) => void confirmSendPhoto(edited)}
-        onNotify={(message) => showToast(message, { variant: "subtle" })}
-      />
+      {pendingPhoto ? (
+        <PhotoSendPreview
+          photo={pendingPhoto}
+          caption={pendingPhotoCaption}
+          recipientLabel={name ?? null}
+          onChangeCaption={setPendingPhotoCaption}
+          onClose={() => {
+            pendingPhotoRef.current = null;
+            setPendingPhoto(null);
+            setPendingPhotoCaption("");
+          }}
+          onSend={(edited) => void confirmSendPhoto(edited)}
+          onNotify={(message) => showToast(message, { variant: "subtle" })}
+        />
+      ) : null}
 
       <PhotoViewer
         uri={photoViewer?.uri ?? null}
@@ -3507,11 +3680,9 @@ function DissolveRow({ dissolving, children }: { dissolving: boolean; children: 
  * animates max-height with a spring (stiffness 480, damping 42, mass 0.7)
  * against a panel of `min(46vh, 340px)`; here the outer frame springs
  * between 0 and the same target while the inner pane keeps the panel at a
- * constant height, so the grid is revealed, not squished. The panel stays
- * mounted while hidden so recents and the 50KB dataset stay warm — the web
- * unmounts it, but recents there are a synchronous storage read and the
- * dataset arrives per dynamic import; both are pricier here, and an idle
- * zero-height pane costs nothing.
+ * constant height, so the grid is revealed, not squished. The picker is not
+ * mounted until its first open; thereafter it stays mounted through closing
+ * so its tab/search state and recents survive, and the animation can finish.
  */
 function EmojiPanelSheet({ visible, children }: { visible: boolean; children: ReactNode }) {
   const styles = useStyles(makeStyles);
@@ -4376,7 +4547,17 @@ function BubbleBody({
       {isSticker && message.media_url ? (
         (() => {
           const source = stickerSource(message.media_url);
-          return source ? (
+          // Bundled sticker assets are already on-device. User-created or
+          // remote stickers still wait for their own decode and placeholder.
+          const remoteUri = source && typeof source === "object" && !Array.isArray(source) ? source.uri : undefined;
+          return remoteUri ? (
+            <LoadingImage
+              uri={remoteUri}
+              style={[styles.sticker, { width: mediaSize(132), height: mediaSize(132) }]}
+              contentFit="contain"
+              cachePolicy="memory"
+            />
+          ) : source ? (
             <Image
               source={source}
               style={[styles.sticker, { width: mediaSize(132), height: mediaSize(132) }]}
@@ -4406,7 +4587,7 @@ function FadingPhoto({ uri }: { uri: string }) {
 
   return (
     <Animated.View style={[styles.photoWrap, style]}>
-      <Image source={{ uri }} style={styles.photo} contentFit="cover" cachePolicy="memory" />
+      <LoadingImage uri={uri} style={styles.photo} contentFit="cover" cachePolicy="memory" />
     </Animated.View>
   );
 }

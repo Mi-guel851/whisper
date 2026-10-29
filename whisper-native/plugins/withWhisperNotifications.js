@@ -116,6 +116,8 @@ const MARKER = "WHISPER_LARGE_ICON_FROM_DATA";
 const CANCEL_MARKER = "WHISPER_DISMISS_CALL_BY_FCM_TAG";
 const DISMISS_MARKER = "WHISPER_DISMISS_READ_CONVERSATION_BY_FCM_TAG";
 const FULL_SCREEN_CALL_MARKER = "WHISPER_FULL_SCREEN_CALL_NOTIFICATION";
+const STALE_CALL_PUSH_MARKER = "WHISPER_DROP_STALE_CALL_PUSH";
+const REMAINING_RING_MARKER = "WHISPER_CALL_REMAINING_RING_WINDOW";
 
 const IMPORT_ANCHOR = "import com.google.firebase.messaging.RemoteMessage\n";
 const IMPORT_PATCHED =
@@ -655,15 +657,15 @@ const INSISTENT_MARKER = "WHISPER_INCOMING_CALL_INSISTENT";
  *
  *   - ongoing and not auto-cancel: swiping the row away is not answering, and
  *     the ring must survive a stray swipe;
- *   - `setTimeoutAfter` bounds it: after the server's own 60s ring window the
- *     row (and the ringtone the channel owns) removes itself even if the app
- *     never runs again;
+ *   - `setTimeoutAfter` bounds it using the remaining part of the native
+ *     30-second window, measured from FCM's send time when available; the row
+ *     and its ringtone can end even if JS never runs;
  *   - PRIORITY_MAX is the pre-channel fallback for the same interrupt;
  *   - FLAG_INSISTENT (below, at build time) is what makes the channel's
  *     ringtone REPEAT until the notification is dismissed — the difference
  *     between "a notification made a noise" and "a phone is ringing".
  */
-const CONTENT_INTENT_PATCHED = `    // ${FULL_SCREEN_CALL_MARKER} — incoming call pushes use the same response
+const CONTENT_INTENT_PATCHED_V2 = `    // ${FULL_SCREEN_CALL_MARKER} — incoming call pushes use the same response
     // intent for the normal banner and the Android call-screen interruption.
     val defaultResponseIntent = createNotificationResponseIntent(context, notification, defaultAction)
     builder.setContentIntent(defaultResponseIntent)
@@ -678,6 +680,19 @@ const CONTENT_INTENT_PATCHED = `    // ${FULL_SCREEN_CALL_MARKER} — incoming c
       builder.setTimeoutAfter(expo.modules.notifications.whisper.WhisperIncomingCall.RING_WINDOW_MS)
       builder.setPriority(NotificationCompat.PRIORITY_MAX)
     }`;
+
+// Upgrade the previous full-window timeout in place, including installs that
+// ran an earlier prebuild against this same node_modules tree.
+const CONTENT_INTENT_PATCHED = CONTENT_INTENT_PATCHED_V2.replace(
+  "      builder.setTimeoutAfter(expo.modules.notifications.whisper.WhisperIncomingCall.RING_WINDOW_MS)",
+  `      // ${REMAINING_RING_MARKER} — delayed FCM deliveries do not receive a fresh window.
+      val sentAtMs = notification.originDate.time
+      val ageMs = if (sentAtMs > 0L) (System.currentTimeMillis() - sentAtMs).coerceAtLeast(0L) else 0L
+      val windowMs = expo.modules.notifications.whisper.WhisperIncomingCall.RING_WINDOW_MS
+      // setTimeoutAfter(0) disables expiry, so stale deliveries get 1ms.
+      val remainingMs = (windowMs - ageMs).coerceIn(1L, windowMs)
+      builder.setTimeoutAfter(remainingMs)`
+);
 
 const BUILD_RETURN_ANCHOR = `    return builder.build()
   }`;
@@ -720,19 +735,33 @@ function patchSource(source) {
  * conversation read on another device.
  */
 function patchFirebaseMessagingDelegateSource(source) {
-  if (source.includes(DISMISS_MARKER)) return source;
-  /* An install patched by the previous version of this plugin carries only the
-     cancel marker; upgrade the block in place rather than inserting a second. */
-  if (source.includes(MESSAGE_RECEIVED_PATCHED_V1)) {
-    return source.replace(MESSAGE_RECEIVED_PATCHED_V1, MESSAGE_RECEIVED_PATCHED);
+  let out = source;
+  if (!out.includes(DISMISS_MARKER)) {
+    /* Upgrade the older cancel-only control block without inserting twice. */
+    if (out.includes(MESSAGE_RECEIVED_PATCHED_V1)) {
+      out = out.replace(MESSAGE_RECEIVED_PATCHED_V1, MESSAGE_RECEIVED_PATCHED);
+    } else if (out.includes(MESSAGE_RECEIVED_ANCHOR)) {
+      out = out.replace(MESSAGE_RECEIVED_ANCHOR, MESSAGE_RECEIVED_PATCHED);
+    } else {
+      throw new Error(
+        "withWhisperNotifications: expo-notifications changed — FirebaseMessagingDelegate.onMessageReceived is not where it was. " +
+          "Re-read service/delegates/FirebaseMessagingDelegate.kt and update the patch."
+      );
+    }
   }
-  if (!source.includes(MESSAGE_RECEIVED_ANCHOR)) {
-    throw new Error(
-      "withWhisperNotifications: expo-notifications changed — FirebaseMessagingDelegate.onMessageReceived is not where it was. " +
-        "Re-read service/delegates/FirebaseMessagingDelegate.kt and update the patch."
-    );
+  if (!out.includes(STALE_CALL_PUSH_MARKER)) {
+    const anchor = '    DebugLogging.logRemoteMessage("FirebaseMessagingDelegate.onMessageReceived: message", remoteMessage)';
+    if (!out.includes(anchor)) throw new Error("withWhisperNotifications: FCM call freshness anchor changed");
+    out = out.replace(anchor, `    // ${STALE_CALL_PUSH_MARKER} — a late invitation must not start a new ring.
+    // A missing sentTime cannot prove staleness; the native notification still
+    // receives a bounded window. Cancellation/dismissal packets ran above.
+    if (expo.modules.notifications.whisper.WhisperIncomingCall.isRingingCall(remoteMessage.data)) {
+      val sentAtMs = remoteMessage.sentTime
+      if (sentAtMs > 0L && System.currentTimeMillis() - sentAtMs >= expo.modules.notifications.whisper.WhisperIncomingCall.RING_WINDOW_MS) return
+    }
+${anchor}`);
   }
-  return source.replace(MESSAGE_RECEIVED_ANCHOR, MESSAGE_RECEIVED_PATCHED);
+  return out;
 }
 
 /**
@@ -744,6 +773,11 @@ function patchFirebaseMessagingDelegateSource(source) {
  */
 function patchExpoNotificationBuilderSource(source) {
   let out = source;
+  if (out.includes(CONTENT_INTENT_PATCHED_V2)) {
+    out = out.replace(CONTENT_INTENT_PATCHED_V2, CONTENT_INTENT_PATCHED);
+  } else if (out.includes(RING_STATE_MARKER) && !out.includes(REMAINING_RING_MARKER)) {
+    throw new Error("withWhisperNotifications: existing call timeout patch changed; cannot safely upgrade it");
+  }
   if (!out.includes(RING_STATE_MARKER)) {
     if (out.includes(CONTENT_INTENT_PATCHED_V1)) {
       out = out.replace(CONTENT_INTENT_PATCHED_V1, CONTENT_INTENT_PATCHED);
@@ -991,6 +1025,12 @@ module.exports.BUILDER_FILE = BUILDER_FILE;
 module.exports.MARKER = MARKER;
 module.exports.CANCEL_MARKER = CANCEL_MARKER;
 module.exports.FULL_SCREEN_CALL_MARKER = FULL_SCREEN_CALL_MARKER;
+module.exports.STALE_CALL_PUSH_MARKER = STALE_CALL_PUSH_MARKER;
+module.exports.REMAINING_RING_MARKER = REMAINING_RING_MARKER;
+module.exports.CONTENT_INTENT_ANCHOR = CONTENT_INTENT_ANCHOR;
+module.exports.CONTENT_INTENT_PATCHED = CONTENT_INTENT_PATCHED;
+module.exports.CONTENT_INTENT_PATCHED_V1 = CONTENT_INTENT_PATCHED_V1;
+module.exports.CONTENT_INTENT_PATCHED_V2 = CONTENT_INTENT_PATCHED_V2;
 module.exports.patchRemoteContentPolicySource = patchRemoteContentPolicySource;
 module.exports.patchBuilderPolicySource = patchBuilderPolicySource;
 module.exports.patchSignedInGateSource = patchSignedInGateSource;

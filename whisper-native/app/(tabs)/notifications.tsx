@@ -1,6 +1,6 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { BlurView } from "expo-blur";
-import { Image } from "expo-image";
+import { LoadingImage } from "@/components/LoadingImage";
 import * as FileSystem from "expo-file-system/legacy";
     /* `Asset.create` is the current expo-media-library API. The old
        `createAssetAsync` re-export at the package root is deprecated and throws
@@ -1232,7 +1232,7 @@ function WhisperCardItem({
 
         {whisper.image_url ? (
           <View style={styles.imageWrap}>
-            <Image source={{ uri: whisper.image_url }} style={styles.messageImage} contentFit="cover" />
+            <LoadingImage uri={whisper.image_url} style={styles.messageImage} contentFit="cover" cachePolicy="memory" />
             {/* The web row's Save chip — a dark scrim pill over the photo. */}
             <Pressable
               onPress={(event) => {
