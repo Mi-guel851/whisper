@@ -7,10 +7,11 @@ import * as ImagePicker from "expo-image-picker";
 import { BlurView } from "expo-blur";
 import { BLUR_METHOD } from "@/lib/blur";
 import { LinearGradient } from "expo-linear-gradient";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   Alert,
+  AppState,
   FlatList,
   Pressable,
   RefreshControl,
@@ -48,7 +49,6 @@ import { patchAccountProfile, setAccountBalance, setAccountVerification } from "
 import { shouldRevalidate } from "@/lib/freshness";
 import {
   apiBase,
-  fetchMyLikes,
   fetchMyPosts,
   fetchPost,
   fetchRepostStates,
@@ -83,7 +83,9 @@ import {
   pinRefusalMessage,
 } from "@/lib/pinCore";
 import { vibrate } from "@/lib/haptics";
-import { anonNameFor, useAnonName } from "@/lib/identity";
+import { anonNameFor, useAnonName, ensureAnonNames, subscribeAnonNames, anonNamesVersion } from "@/lib/identity";
+import { fetchProfileMetrics, fetchProfileLikeSnapshots } from "@/lib/profileMetrics";
+import { useReconnect } from "@/lib/net";
 import {
   BIO_LIMIT,
   USERNAME_MAX,
@@ -182,6 +184,12 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   const insets = useSafeAreaInsets();
 
   const mode: "own" | "user" = subjectIdProp || usernameParam ? "user" : "own";
+  const profileScope = JSON.stringify([mode, subjectIdProp ?? null, usernameParam ?? null, viewerId ?? null]);
+  const profileScopeRef = useRef(profileScope);
+  profileScopeRef.current = profileScope;
+  const previousScopeRef = useRef(profileScope);
+  const loadedScopeRef = useRef(profileScope);
+  const profileLoadRequest = useRef(0);
   // Never reveal public-link identity while auth is still hydrating. A signed-in
   // viewer can open the link before the persisted session reaches this screen.
   const showPublicIdentity = mode === "user" && publicLinkIdentity && !sessionLoading && !viewerId;
@@ -191,6 +199,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   const [profile, setProfile] = useState<Profile | null>(null);
   const [posts, setPosts] = useState<FeedPost[]>([]);
   const [stats, setStats] = useState<ProfileStats>(EMPTY_STATS);
+  const statsRequest = useRef(0);
   const [verification, setVerification] = useState<VerificationStatus | null>(null);
   /* The badge is read from the one shared store, never from a per-screen
      fetch that starts at `false`. Opening a profile from a chat header that
@@ -198,7 +207,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
      asked a *different* function (`profile_is_verified_by_username`) than the
      inbox, so the two could disagree. Both are server-rendered from the same
      row and live expiry — the store is what makes them one answer. */
-  const otherVerified = useVerified(mode === "user" ? subjectId || subjectIdProp || null : null);
+  const otherVerified = useVerified(mode === "user" ? subjectIdProp || subjectId || null : null);
   const selfVerified = useVerified(mode === "own" ? viewerId : null);
   /* The viewer's own badge, in both modes: pinning is a verified privilege,
      and the menu must hide the row for everyone the server would refuse. */
@@ -244,6 +253,10 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
      read as false / zero, never as invented numbers. */
   const [likedMap, setLikedMap] = useState<Record<string, boolean>>({});
   const [likeCountMap, setLikeCountMap] = useState<Record<string, number>>({});
+  const pendingLikes = useRef(new Set<string>());
+  const likeRevisions = useRef<Record<string, number>>({});
+  const likeRequests = useRef<Record<string, number>>({});
+  const likeSyncRef = useRef<(ids: string[]) => void>(() => {});
   const [repostedMap, setRepostedMap] = useState<Record<string, boolean>>({});
   const [repostCounts, setRepostCounts] = useState<Record<string, number>>({});
   const [savedMap, setSavedMap] = useState<Record<string, boolean>>({});
@@ -264,9 +277,39 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   const [blockedByMe, setBlockedByMe] = useState(false);
   const [blockBusy, setBlockBusy] = useState(false);
 
-  const resolvedId = mode === "own" ? viewerId ?? "" : subjectId;
+  const resolvedId = mode === "own" ? viewerId ?? "" : subjectIdProp || subjectId;
   const isSelfView = Boolean(viewerId) && viewerId === resolvedId;
   const fallbackName = useAnonName(resolvedId || undefined);
+  useEffect(() => {
+    // Never reuse another profile's numbers while a new subject is loading.
+    statsRequest.current++;
+    setStats(EMPTY_STATS);
+    setLikedMap({});
+    setLikeCountMap({});
+  }, [resolvedId]);
+  useEffect(() => {
+    if (previousScopeRef.current === profileScope) return;
+    previousScopeRef.current = profileScope;
+    setSubjectId("");
+    setProfile(null);
+    setPosts([]);
+    statsRequest.current++;
+    setStats(EMPTY_STATS);
+    pendingLikes.current.clear();
+    sendIntentOpened.current = false;
+    setPins({ postIds: [], available: true });
+    setPinnedExtras([]);
+    setLikedMap({});
+    setLikeCountMap({});
+    setRepostedMap({});
+    setRepostCounts({});
+    setSavedMap({});
+    setSavedRows([]);
+    setActiveTab("whispers");
+    setFriendState(null);
+    setBlockedByMe(false);
+    setLoading(true);
+  }, [profileScope]);
   const sendIntentOpened = useRef(false);
 
   const requestWhisper = useCallback(async () => {
@@ -293,63 +336,35 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   /* `/u/<name>?send=1` — show the safety note on first use, then open the
      existing Cloudinary/Supabase whisper composer without bypassing its flow. */
   useEffect(() => {
-    if (!openSend || sendIntentOpened.current || mode !== "user" || !profile || !resolvedId) return;
+    if (!openSend || sendIntentOpened.current || mode !== "user" || !profile || !resolvedId
+      || loadedScopeRef.current !== profileScope || profile.id !== resolvedId) return;
     sendIntentOpened.current = true;
     if (isSelfView) return;
     void requestWhisper();
-  }, [openSend, mode, profile, resolvedId, isSelfView, requestWhisper]);
+  }, [openSend, mode, profile, profileScope, resolvedId, isSelfView, requestWhisper]);
 
   /* ------------------------------------------------------------------ */
   /* Data                                                               */
   /* ------------------------------------------------------------------ */
 
-  const loadStats = useCallback(async (id: string, loadedPosts: FeedPost[]) => {
-    /* Views are summed from the loaded rows — `view_count` rides on the same
-       select the posts already used, so this costs nothing extra. */
-    const views = loadedPosts.reduce((sum, post) => sum + Number(post.view_count ?? 0), 0);
-
-    /* Official announcements are excluded from the profile's own counts for
-       the same reason they are excluded from its grid: the platform's voice
-       is not the author's. */
-    const whispersQuery = await supabase
-      .from("public_feed_posts")
-      .select("id", { count: "exact", head: true })
-      .eq("author_id", id)
-      .neq("author_role", "whisper_creator");
-
-    const friendsQuery = await supabase
-      .from("friends")
-      .select("user_id", { count: "exact", head: true })
-      .eq("user_id", id);
-
-    /* Reactions: likes on this author's posts. The join runs through the post
-       ids ( capped at 200 ) because `public_feed_likes` carries `post_id`,
-       not the author. */
-    let reactions: number | null = null;
-    const idQuery = await supabase
-      .from("public_feed_posts")
-      .select("id")
-      .eq("author_id", id)
-      .neq("author_role", "whisper_creator")
-      .limit(200);
-    const ids = ((idQuery.data ?? []) as { id: string }[]).map((row) => row.id);
-    if (ids.length === 0) {
-      reactions = 0;
-    } else {
-      const likesQuery = await supabase
-        .from("public_feed_likes")
-        .select("post_id", { count: "exact", head: true })
-        .in("post_id", ids);
-      if (!likesQuery.error) reactions = likesQuery.count ?? 0;
+  const loadStats = useCallback(async (id: string, _loadedPosts: FeedPost[]) => {
+    const request = ++statsRequest.current;
+    const scope = profileScopeRef.current;
+    try {
+      const next = await fetchProfileMetrics(id, viewerId);
+      if (scope !== profileScopeRef.current || request !== statsRequest.current) return;
+      // An unavailable query is unknown, not a zero or a reason to erase a
+      // previously verified count. Each metric reconciles independently.
+      setStats((current) => ({
+        whispers: next.whispers ?? current.whispers,
+        friends: next.friends ?? current.friends,
+        reactions: next.reactions ?? current.reactions,
+        views: next.views ?? current.views,
+      }));
+    } catch (error) {
+      console.warn("[profile] stats sync failed:", error);
     }
-
-    setStats({
-      whispers: whispersQuery.error ? loadedPosts.length : (whispersQuery.count ?? loadedPosts.length),
-      friends: friendsQuery.error ? null : (friendsQuery.count ?? null),
-      reactions,
-      views,
-    });
-  }, []);
+  }, [viewerId]);
 
   const loadVerification = useCallback(async () => {
     /* Server-computed, and recomputed against the clock: verified + live
@@ -357,7 +372,9 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
        app reads. `null` means the state could not be established, which the
        UI treats as "not verified" — never as "verified" and never as a
        reason to hide the way to apply. */
+    const scope = profileScopeRef.current;
     const status = await fetchMyVerificationStatus();
+    if (scope !== profileScopeRef.current) return;
     setVerification(status);
     /* THE OTHER SURFACES' ONE CHANCE TO BE RIGHT.
        The drawer, the feed hero and the home window read the shared account
@@ -369,24 +386,29 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   }, [viewerId]);
 
   const loadFriendState = useCallback(async (viewer: string, subject: string) => {
+    const scope = profileScopeRef.current;
     try {
       const related = await fetchRelatedUserIds(viewer);
+      if (scope !== profileScopeRef.current) return;
       setFriendState(
         related.friendIds.has(subject) ? "friends" : related.pendingIds.has(subject) ? "pending" : "none"
       );
     } catch {
-      setFriendState(null);
+      if (scope === profileScopeRef.current) setFriendState(null);
     }
   }, []);
 
   const loadBlockedState = useCallback(async (viewer: string, subject: string) => {
+    const scope = profileScopeRef.current;
     const ids = await fetchBlockedIds(viewer);
-    setBlockedByMe(ids.has(subject));
+    if (scope === profileScopeRef.current) setBlockedByMe(ids.has(subject));
   }, []);
 
   const loadSaved = useCallback(async () => {
+    const scope = profileScopeRef.current;
     try {
       const page = await fetchSavedPosts(0, 30);
+      if (scope !== profileScopeRef.current) return;
       if (page.mode === "unavailable") {
         setSavedUnavailable(true);
         setSavedRows([]);
@@ -395,8 +417,10 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
       setSavedUnavailable(false);
       setSavedRows(page.rows);
     } catch {
-      setSavedUnavailable(true);
-      setSavedRows([]);
+      if (scope === profileScopeRef.current) {
+        setSavedUnavailable(true);
+        setSavedRows([]);
+      }
     }
   }, []);
 
@@ -404,8 +428,9 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
      missing `profile_pins` comes back as `available: false`, which is what hides
      the pin option instead of offering one that would fail when tapped. */
   const loadPin = useCallback(async (id: string) => {
+    const scope = profileScopeRef.current;
     const next = await loadProfilePins(id);
-    setPins(next);
+    if (scope === profileScopeRef.current) setPins(next);
     return next;
   }, []);
 
@@ -423,6 +448,14 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     if (!subjectId) return undefined;
     const visibleIds = () => new Set(postsRef.current.map((post) => post.id));
     let reloadTimer: ReturnType<typeof setTimeout> | null = null;
+    let statsTimer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleStats = () => {
+      if (statsTimer) return;
+      statsTimer = setTimeout(() => {
+        statsTimer = null;
+        void loadStats(subjectId, postsRef.current);
+      }, 1200);
+    };
     const scheduleReload = () => {
       if (reloadTimer) return;
       /* Debounced: a burst of inserts must not stampede the profile fetch. */
@@ -449,10 +482,12 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           if (payload.eventType === "DELETE") {
             const id = (payload.old as { id?: string } | null)?.id;
             if (id) setPosts((current) => current.filter((post) => post.id !== id));
+            scheduleReload();
             return;
           }
           const row = payload.new as FeedPost | null;
           if (!row?.id) return;
+          scheduleStats();
           setPosts((current) =>
             current.map((post) =>
               post.id === row.id
@@ -476,23 +511,10 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
             | null;
           const postId = row?.post_id;
           if (!postId || !visibleIds().has(postId)) return;
-          /* The viewer's own taps are already on screen through the
-             optimistic toggle; the echo must not double-count. */
-          if (row?.user_id && row.user_id === viewerId) return;
-          const delta = payload.eventType === "INSERT" ? 1 : payload.eventType === "DELETE" ? -1 : 0;
-          if (!delta) return;
-          setPosts((current) =>
-            current.map((post) =>
-              post.id === postId
-                ? { ...post, like_count: Math.max(0, Number(post.like_count ?? 0) + delta) }
-                : post,
-            ),
-          );
-          setLikeCountMap((current) =>
-            postId in current
-              ? { ...current, [postId]: Math.max(0, (current[postId] ?? 0) + delta) }
-              : current,
-          );
+          // Read absolute counts: post updates and like events may both arrive,
+          // and incrementing for each delivery double-counts or loses deletes.
+          likeSyncRef.current([postId]);
+          scheduleReload();
         },
       )
       .on(
@@ -517,27 +539,36 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
       .subscribe();
     return () => {
       if (reloadTimer) clearTimeout(reloadTimer);
+      if (statsTimer) clearTimeout(statsTimer);
       void supabase.removeChannel(channel);
     };
-  }, [profile?.id, resolvedId, subjectIdProp, viewerId]);
+  }, [profile?.id, resolvedId, subjectIdProp, viewerId, loadStats]);
 
   const load = useCallback(async () => {
+    const request = ++profileLoadRequest.current;
+    const stillCurrent = () => profileScopeRef.current === profileScope && profileLoadRequest.current === request;
     if (mode === "own") {
       if (!viewerId) return;
 
       const [row, mine] = await Promise.all([
         fetchProfile(viewerId),
-        fetchMyPosts(viewerId, 40),
+        fetchMyPosts(viewerId, 40).catch(() => null),
       ]);
 
+      if (!stillCurrent()) return;
+      loadedScopeRef.current = profileScope;
       setProfile(row);
       if (row) patchAccountProfile(viewerId, row);
       setDisplayName(row?.display_name ?? row?.username ?? "");
       setBio(row?.bio ?? "");
-      setPosts(mine);
+      if (mine) {
+        setPosts(mine);
+        likeSyncRef.current(mine.map((post) => post.id));
+      }
+      void ensureAnonNames([viewerId, ...(mine ?? []).map((post) => post.author_id)]);
       void loadVerification();
       void loadPin(viewerId);
-      void loadStats(viewerId, mine);
+      void loadStats(viewerId, mine ?? []);
       void loadSaved();
       setLoading(false);
       setRefreshing(false);
@@ -549,27 +580,45 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     let id = subjectIdProp ?? "";
     if (!id && usernameParam) {
       const byName = await fetchProfileByUsername(usernameParam);
+      if (!stillCurrent()) return;
       id = byName?.id ?? "";
     }
     if (!id) {
+      if (!stillCurrent()) return;
+      loadedScopeRef.current = profileScope;
+      setProfile(null);
+      setSubjectId("");
       setLoading(false);
+      setRefreshing(false);
       return;
     }
 
     setSubjectId(id);
-    const [row, mine] = await Promise.all([fetchProfile(id), fetchMyPosts(id, 40)]);
+    const [row, mine] = await Promise.all([fetchProfile(id), fetchMyPosts(id, 40).catch(() => null)]);
+    if (!stillCurrent()) return;
+    loadedScopeRef.current = profileScope;
     setProfile(row);
-    setPosts(mine);
+    if (mine) {
+      setPosts(mine);
+      likeSyncRef.current(mine.map((post) => post.id));
+    }
+    void ensureAnonNames([id, ...(mine ?? []).map((post) => post.author_id)]);
     void loadPin(id);
     if (viewerId && viewerId !== id) {
       void loadFriendState(viewerId, id);
       void loadBlockedState(viewerId, id);
     }
-    void loadStats(id, mine);
+    void loadStats(id, mine ?? []);
     setLoading(false);
     setRefreshing(false);
-  }, [mode, viewerId, subjectIdProp, usernameParam, loadVerification, loadPin, loadStats, loadSaved, loadFriendState, loadBlockedState]);
+  }, [mode, viewerId, subjectIdProp, usernameParam, profileScope, loadVerification, loadPin, loadStats, loadSaved, loadFriendState, loadBlockedState]);
   loadRef.current = load;
+  useReconnect(useCallback(() => { void load(); }, [load]));
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => { if (state === "active") void loadRef.current(); });
+    const timer = setInterval(() => { if (AppState.currentState === "active") void loadRef.current(); }, 120_000);
+    return () => { sub.remove(); clearInterval(timer); };
+  }, []);
 
   /* Returning to a profile re-reads it only when the screen has been away long
      enough for the data to have plausibly changed. Tapping a post and pressing
@@ -578,6 +627,11 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
      position and tab selection are untouched. Pull-to-refresh below is
      deliberate and is never throttled. */
   const focusLoadedAt = useRef(0);
+  const focusScopeRef = useRef(profileScope);
+  if (focusScopeRef.current !== profileScope) {
+    focusScopeRef.current = profileScope;
+    focusLoadedAt.current = 0;
+  }
   useFocusEffect(
     useCallback(() => {
       if (!shouldRevalidate(focusLoadedAt.current, 15_000)) return;
@@ -921,38 +975,27 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
      and their rows must never wear the subject's identity. */
   const identityFor = (post: FeedPost) => {
     const subjectId = profile?.id ?? resolvedId ?? subjectIdProp ?? null;
-    /* THE HANDLE, NEVER THE PRIVATE DISPLAY NAME (2026-10-27, web parity).
-       The web profile row names a post `author_username || anonName(author)`
-       (FeedPostCard); `profiles.display_name` is the account's real identity
-       and this function used to hand it to every row — the leak the owner
-       reported. Where there is no handle, the row wears the same generated
-       anonymous name every other surface shows. */
-    if (post.author_id && post.author_id === subjectId) {
-      const handle = profile?.username ?? null;
-      return {
-        avatarUrl: profile?.avatar_url ?? null,
-        displayName: handle ? null : anonNameFor(subjectId),
-        username: handle,
-        verified: mode === "own" ? selfVerified : otherVerified,
-      };
+    const verified = post.author_id === subjectId ? (mode === "own" ? selfVerified : otherVerified) : Boolean(post.author_verified);
+    // Only an explicit per-post opt-in may show a handle/avatar. Never copy
+    // the owner's real/private identity onto an anonymous post.
+    if (post.is_anonymous !== false) {
+      return { avatarUrl: null, displayName: anonNameFor(post.author_id), username: null, verified };
     }
     const handle = post.author_username ?? null;
-    return {
-      avatarUrl: post.author_avatar_url ?? null,
-      displayName: handle ? null : anonNameFor(post.author_id),
-      username: handle,
-      verified: Boolean(post.author_verified),
-    };
+    return { avatarUrl: post.author_avatar_url ?? null, displayName: handle ? null : anonNameFor(post.author_id), username: handle, verified };
   };
 
   /* Optimistic like with rollback: the count on screen moves the moment the
      heart is tapped and moves back the moment the server refuses. */
   const handleLike = async (post: FeedPost) => {
-    if (!viewerId) return;
+    if (!viewerId || pendingLikes.current.has(post.id)) return;
+    if (likedMap[post.id] === undefined && typeof post.viewer_liked !== "boolean") return;
+    pendingLikes.current.add(post.id);
+    likeRevisions.current[post.id] = (likeRevisions.current[post.id] ?? 0) + 1;
     const before = Boolean(likedMap[post.id] ?? post.viewer_liked);
-    const baseCount = likeCountMap[post.id] ?? post.like_count ?? 0;
+    const baseCount = likeCountMap[post.id] ?? post.like_count ?? null;
     setLikedMap((current) => ({ ...current, [post.id]: !before }));
-    setLikeCountMap((current) => ({
+    if (baseCount !== null) setLikeCountMap((current) => ({
       ...current,
       [post.id]: Math.max(0, baseCount + (before ? -1 : 1)),
     }));
@@ -960,8 +1003,13 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
       await writeLike(post.id, viewerId, before);
     } catch {
       setLikedMap((current) => ({ ...current, [post.id]: before }));
-      setLikeCountMap((current) => ({ ...current, [post.id]: baseCount }));
+      if (baseCount !== null) setLikeCountMap((current) => ({ ...current, [post.id]: baseCount }));
       showToast("Couldn't update that reaction.", { variant: "error" });
+    } finally {
+      pendingLikes.current.delete(post.id);
+      likeSyncRef.current([post.id]);
+      const subject = profile?.id ?? resolvedId;
+      if (subject) void loadStats(subject, postsRef.current);
     }
   };
 
@@ -1190,9 +1238,9 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     return remaining <= 2 * 24 * 60 * 60 * 1000;
   }, [verification]);
 
-  const name = mode === "own"
-    ? profile?.display_name || profile?.username || "You"
-    : fallbackName;
+  // The profile is also the public-facing preview. The private chat name is
+  // editable in settings but must never label this surface or its timeline.
+  const name = fallbackName;
   const bioLong = (profile?.bio ?? "").length > 90;
 
   const tabList = useMemo(
@@ -1241,24 +1289,33 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     });
   }, [activeTab, mediaPosts, pinnedExtras, pins.postIds, replyPosts, replyParents, savedRows, topPosts]);
 
-  /* Viewer state for whatever the timeline shows. Likes are this viewer's own
-     rows (one read per load, capped by the lib); reposts and saves are chunked
-     per visible page. Every absence reads as false — never as a fake zero. */
-  useEffect(() => {
-    if (!viewerId) return;
-    let alive = true;
-    void fetchMyLikes(viewerId).then((mine) => {
-      if (!alive) return;
-      const map: Record<string, boolean> = {};
-      mine.forEach((id) => {
-        map[id] = true;
+  // Batch anonymous-name resolution and exact like state for every visible row,
+  // including saved posts and older/pinned items.
+  const visibleIdsKey = tabRows.map((row) => row.post.id).join("|");
+  const authorIdsKey = [...new Set(tabRows.map((row) => row.post.author_id).filter(Boolean))].join("|");
+  useSyncExternalStore(subscribeAnonNames, anonNamesVersion, anonNamesVersion);
+  useEffect(() => { if (authorIdsKey) void ensureAnonNames(authorIdsKey.split("|")); }, [authorIdsKey]);
+  const syncLikes = useCallback((ids: string[]) => {
+    const scope = profileScopeRef.current;
+    const revisions = Object.fromEntries(ids.map((id) => [id, likeRevisions.current[id] ?? 0]));
+    const requests = Object.fromEntries(ids.map((id) => [id, likeRequests.current[id] = (likeRequests.current[id] ?? 0) + 1]));
+    void fetchProfileLikeSnapshots(ids, viewerId).then((snapshots) => {
+      if (scope !== profileScopeRef.current) return;
+      const usable = Object.entries(snapshots).filter(([id]) => !pendingLikes.current.has(id) && (likeRevisions.current[id] ?? 0) === revisions[id] && likeRequests.current[id] === requests[id]);
+      setLikeCountMap((current) => {
+        const next = { ...current };
+        for (const [id, snapshot] of usable) if (snapshot.count !== null) next[id] = snapshot.count;
+        return next;
       });
-      setLikedMap(map);
-    });
-    return () => {
-      alive = false;
-    };
-  }, [viewerId, posts, savedRows]);
+      setLikedMap((current) => {
+        const next = { ...current };
+        for (const [id, snapshot] of usable) if (snapshot.liked !== null) next[id] = snapshot.liked;
+        return next;
+      });
+    }).catch((error) => console.warn("[profile] likes sync failed:", error));
+  }, [viewerId]);
+  likeSyncRef.current = syncLikes;
+  useEffect(() => { if (visibleIdsKey) syncLikes(visibleIdsKey.split("|")); }, [visibleIdsKey, syncLikes]);
 
   useEffect(() => {
     if (!viewerId) return;
@@ -1800,7 +1857,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   /* Render                                                             */
   /* ------------------------------------------------------------------ */
 
-  if (mode === "user" && (loading || !resolvedId)) {
+  if (loading || loadedScopeRef.current !== profileScope) {
     return (
       <Screen>
         <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
@@ -1876,7 +1933,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
               <ProfilePostRow
                 body={item.post.body}
                 created_at={item.post.created_at}
-                likeCount={likeCountMap[item.post.id] ?? item.post.like_count ?? 0}
+                likeCount={likeCountMap[item.post.id] ?? item.post.like_count ?? null}
                 replyCount={item.post.reply_count ?? 0}
                 repostCount={repostCounts[item.post.id] ?? 0}
                 viewCount={item.post.view_count ?? null}
@@ -1903,7 +1960,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
                 /* The ⋯ menu is for every row; what it OFFERS depends on who
                    is reading — the sheet below decides, never the gesture. */
                 onMenu={() => setMenuPost(item.post)}
-                onLike={viewerId ? () => void handleLike(item.post) : undefined}
+                onLike={viewerId && (likedMap[item.post.id] !== undefined || typeof item.post.viewer_liked === "boolean") ? () => void handleLike(item.post) : undefined}
                 onRepost={viewerId ? () => void handleRepost(item.post) : undefined}
                 onBookmark={viewerId ? () => void handleBookmark(item.post) : undefined}
                 onShare={() => void shareRow(item.post)}

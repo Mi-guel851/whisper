@@ -57,7 +57,10 @@ test("huge picks are budgeted at intake — the crop can never OOM-abort the pro
   /* Task 36: 2048, the upload tier ceiling — at 4096 a hand crop doubled a
    64MB bitmap into a native OOM abort (force-close to the home screen). */
   assert.match(editor, /export const EDITOR_MAX_SIDE = 2048;/);
-  assert.match(editor, /Math\.max\(w, h\) <= EDITOR_MAX_SIDE/);
+  assert.match(editor, /prepareEditorImage\(photo\.uri, w, h, EDITOR_MAX_SIDE\)/);
+  const prep = await read("lib/prepareEditorImageCore.ts");
+  assert.match(prep, /Math\.max\(width, height\) <= maxSide/);
+  assert.match(prep, /deps\.prepareAndroid\(uri, maxSide\)/);
   assert.match(editor, /baselineUriRef/);
   /* every crop that reaches manipulateAsync passed the clamp */
   assert.match(editor, /const clamped = clampCropRect\(action\.crop, dims\.w, dims\.h\);/);

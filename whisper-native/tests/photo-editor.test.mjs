@@ -114,7 +114,7 @@ test("every editor control is wired to a working handler — no decoration", () 
   assert.match(editor, /applyManipulation\(\[\{ rotate: 90 \}\]\)/);
   assert.match(editor, /applyManipulation\(\[\{ flip: FlipType\.Horizontal \}\]\)/);
   // Send is single-shot: a ref lock plus the busy flag stand in front of onSend.
-  assert.match(editor, /if \(!photo \|\| sending \|\| busy \|\| sendLockRef\.current\) return;/);
+  assert.match(editor, /if \(!photo \|\| sending \|\| busy \|\| preparing \|\| !editorReady \|\| sendLockRef\.current\) return;/);
   assert.match(editor, /onSend\(\{ \.\.\.composed, quality \}\)/);
 });
 

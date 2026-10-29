@@ -42,7 +42,7 @@ const APP_JSON = JSON.parse(read("../app.json"));
  * ------------------------------------------------------------------------- */
 
 test("the channel id and the ringtone sentinel agree across JS, Kotlin and the plugin", () => {
-  for (const value of ["whisper_incoming_calls_v1", "default_ringtone", "whisper-call", "60_000"]) {
+  for (const value of ["whisper_incoming_calls_v2", "default_ringtone", "whisper-call", "60_000"]) {
     const jsValue = value.replace("_000", "_000");
     assert.ok(
       CORE.includes(`"${value}"`) ||
@@ -53,14 +53,14 @@ test("the channel id and the ringtone sentinel agree across JS, Kotlin and the p
     );
     void jsValue;
   }
-  assert.equal(incoming.CONTRACT.CHANNEL_ID, "whisper_incoming_calls_v1");
-  assert.match(CORE, /export const RINGING_CHANNEL_ID = "whisper_incoming_calls_v1";/);
+  assert.equal(incoming.CONTRACT.CHANNEL_ID, "whisper_incoming_calls_v2");
+  assert.match(CORE, /export const RINGING_CHANNEL_ID = "whisper_incoming_calls_v2";/);
   assert.match(CORE, /export const DEFAULT_RINGTONE_SENTINEL = "default_ringtone";/);
   assert.match(CORE, /export const RINGING_CALL_CATEGORY_ID = "whisper-call";/);
   assert.match(CORE, /export const RING_WINDOW_MS = 60_000;/);
 
   const kotlin = incoming.WHISPER_INCOMING_CALL_KOTLIN;
-  assert.match(kotlin, /const val CHANNEL_ID = "whisper_incoming_calls_v1"/);
+  assert.match(kotlin, /const val CHANNEL_ID = "whisper_incoming_calls_v2"/);
   assert.match(kotlin, /const val RINGTONE_SENTINEL = "default_ringtone"/);
   assert.match(kotlin, /const val CALL_CATEGORY_ID = "whisper-call"/);
   assert.match(kotlin, /const val RING_WINDOW_MS = 60000L/);
@@ -202,7 +202,7 @@ test("an incoming call no longer starts the bundled ring tone", () => {
   const calls = [...SESSION.matchAll(/^\s*startRingTone\(\);$/gm)];
   assert.equal(calls.length, 1, "exactly one start site: the outgoing call");
   const startCallAt = SESSION.indexOf("startCall = async");
-  assert.ok(SESSION.indexOf("\n    startRingTone();") > startCallAt, "the only start lives in startCall");
+  assert.ok(calls[0].index > startCallAt, "the only start lives in startCall");
   assert.doesNotMatch(SESSION, /setStatus\("incoming"\);\s*startRingTone\(\)/);
   assert.match(RINGTONE, /THE CALLER'S RINGBACK/);
   assert.match(RINGTONE, /AN INCOMING CALL DOES NOT USE THIS FILE/);
@@ -370,7 +370,7 @@ test("both plugins patch a real copy of the installed package, once", async () =
      find the package, write the Kotlin next to it and stay idempotent when the
      prebuild runs twice. This runs the real code against a copy of the real
      installed package, so a path or ordering mistake fails here. */
-  const { cpSync, existsSync, mkdtempSync } = await import("node:fs");
+  const { cpSync, existsSync, mkdtempSync, readFileSync, writeFileSync, rmSync } = await import("node:fs");
   const os = await import("node:os");
   const path = await import("node:path");
 
@@ -379,6 +379,14 @@ test("both plugins patch a real copy of the installed package, once", async () =
     recursive: true,
   });
 
+  // Expo prebuild patches node_modules in place. Start this copy with the
+  // trigger's original anchor even when the installed package is already patched.
+  const triggerPath = path.join(projectRoot, "node_modules", "expo-notifications", incoming.TRIGGER_FILE);
+  const trigger = readFileSync(triggerPath, "utf8").replace(
+    /    \/\/ WHISPER_INCOMING_CALL_CHANNEL[\s\S]*?(?=    val channelId = remoteMessage\.notification)/,
+    ""
+  );
+  writeFileSync(triggerPath, trigger);
   notifications.applyPatch(projectRoot);
   const first = incoming.applyIncomingCallPatch(projectRoot);
   assert.equal(first.changed, true, "the trigger must be patched on a clean tree");
@@ -389,5 +397,17 @@ test("both plugins patch a real copy of the installed package, once", async () =
 
   const second = incoming.applyIncomingCallPatch(projectRoot);
   assert.equal(second.changed, false, "a second prebuild must not repatch the trigger");
-  assert.equal(read(kotlin), read(kotlin), "the Kotlin source is stable");
+  assert.equal(read(kotlin), incoming.WHISPER_INCOMING_CALL_KOTLIN, "the Kotlin source is stable");
+
+  // Upgrade a partially patched older install: ring-state already exists but
+  // cold-start channel creation is missing. The companion patch must run again.
+  const builder = path.join(first.notificationsRoot, "android/src/main/java/expo/modules/notifications/notifications/presentation/builders/ExpoNotificationBuilder.kt");
+  const oldBuilder = readFileSync(builder, "utf8").replace(
+    /    \/\/ WHISPER_CALL_ENSURE_CHANNEL_BEFORE_BUILDER\n    if \(notificationContent\.categoryId == "whisper-call"\) \{\n      expo\.modules\.notifications\.whisper\.WhisperIncomingCall\.ensureChannel\(context\)\n    \}\n/,
+    ""
+  );
+  writeFileSync(builder, oldBuilder);
+  incoming.applyIncomingCallPatch(projectRoot);
+  assert.match(readFileSync(builder, "utf8"), /WHISPER_CALL_ENSURE_CHANNEL_BEFORE_BUILDER/);
+  rmSync(projectRoot, { recursive: true, force: true });
 });

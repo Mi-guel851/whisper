@@ -13,7 +13,7 @@
  *
  * Three things therefore have to be true on the device:
  *
- *   1. the channel `whisper_incoming_calls_v1` exists and names the system
+ *   1. the channel `whisper_incoming_calls_v2` exists and names the system
  *      ringtone;
  *   2. every RINGING call push is delivered on that channel, whatever the
  *      user's chosen "Calls" notification sound is — a custom sound must never
@@ -110,7 +110,7 @@ const TRIGGER_MARKER = "WHISPER_INCOMING_CALL_CHANNEL";
  * rename on one side fails the suite instead of shipping a silent call.
  */
 const CONTRACT = {
-  CHANNEL_ID: "whisper_incoming_calls_v1",
+  CHANNEL_ID: "whisper_incoming_calls_v2",
   RINGTONE_SENTINEL: "default_ringtone",
   CALL_CATEGORY_ID: "whisper-call",
   CALL_TYPE: "call",
@@ -258,6 +258,8 @@ function companionPatchesPresent(notificationsRoot) {
     const read = (relative) => fs.readFileSync(path.join(notificationsRoot, relative), "utf8");
     return (
       read(BUILDER_FILE).includes(RING_STATE_MARKER) &&
+      read(BUILDER_FILE).includes("WHISPER_CALL_ENSURE_CHANNEL_BEFORE_BUILDER") &&
+      read(BUILDER_FILE).includes("WHISPER_CALL_LEGACY_RINGTONE") &&
       read(CHANNEL_MANAGER_FILE).includes(RINGTONE_SENTINEL_MARKER)
     );
   } catch {
@@ -268,9 +270,11 @@ function companionPatchesPresent(notificationsRoot) {
 function assertCompanionPatches(notificationsRoot) {
   const read = (relative) => fs.readFileSync(path.join(notificationsRoot, relative), "utf8");
   const builder = read(BUILDER_FILE);
-  if (!builder.includes(RING_STATE_MARKER)) {
+  if (!builder.includes(RING_STATE_MARKER) ||
+      !builder.includes("WHISPER_CALL_ENSURE_CHANNEL_BEFORE_BUILDER") ||
+      !builder.includes("WHISPER_CALL_LEGACY_RINGTONE")) {
     throw new Error(
-      "withWhisperIncomingCall: the ring-state patch did not apply (the ringing-call notification state is missing)."
+      "withWhisperIncomingCall: the incoming-call builder patches did not apply completely."
     );
   }
   const channelManager = read(CHANNEL_MANAGER_FILE);

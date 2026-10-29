@@ -8,6 +8,7 @@ import { authRequest, supabase } from "./supabase";
 import { withAuthTimeout } from "./authTimeout";
 import { CLOUDINARY_FOLDERS, discardUpload, uploadImage, type LocalImage, type UploadedAsset } from "./uploads";
 import { QUALITY_PROFILES, type PhotoQuality } from "./photoEdit";
+import type { MessageCursor } from "./messageHistoryCore";
 import type { ConversationRow, DirectMessage, VoiceRecording } from "./types";
 
 /**
@@ -260,30 +261,26 @@ export async function fetchConversation(conversationId: string): Promise<Convers
 export async function fetchMessages(
   conversationId: string,
   limit = 60,
-  before?: string | null
+  before?: MessageCursor | null
 ): Promise<DirectMessage[]> {
   let query = supabase
     .from("direct_messages")
     .select(MESSAGE_COLUMNS)
     .eq("conversation_id", conversationId)
     .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
     .limit(limit);
 
-  if (before) query = query.lt("created_at", before);
-
-  const { data, error } = await query;
-  if (error) {
-    console.warn("[dms] message fetch failed:", error.message);
-    /* `fetchMessages` is the chat's refresh path as well as its cold-load
-       path. Returning [] here made a failed refresh erase the transcript that
-       had just been hydrated from disk. Keep the last saved page readable. */
-    if (!before) {
-      const saved = await readCache<DirectMessage[]>(`transcript:${conversationId}`);
-      if (saved?.data?.length) return saved.data.slice(-limit);
-    }
-    return [];
+  // Timestamps are not unique. A timestamp-only cursor drops every remaining
+  // row at a page boundary with the same created_at. UUID is the stable tie-break.
+  if (before) {
+    query = query.or(`created_at.lt."${before.created_at}",and(created_at.eq."${before.created_at}",id.lt.${before.id})`);
   }
 
+  const { data, error } = await query;
+  // An error is not an empty page. The caller keeps its cached transcript and
+  // the retry affordance; otherwise a transient failure silently ends history.
+  if (error) throw error;
   return ((data || []) as unknown as DirectMessage[]).reverse();
 }
 

@@ -536,12 +536,14 @@ export async function fetchMyPosts(authorId: string, limit = 60): Promise<FeedPo
     .from("public_feed_posts")
     .select([BASE_COLUMNS, ...OPTIONAL_COLUMNS].join(","))
     .eq("author_id", authorId)
+    .gt("expires_at", new Date().toISOString())
+    .neq("author_role", "whisper_creator")
     .order("created_at", { ascending: false })
     .limit(limit);
 
   if (error) {
     console.warn("[feed] my posts fetch failed:", error.message);
-    return [];
+    throw error;
   }
   /* Official announcements live in the feed, never on an author's public
      profile: the grid this feeds is the person's own voice, and the platform's

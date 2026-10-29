@@ -33,6 +33,7 @@ import {
   type PhotoQuality,
 } from "@/lib/photoEdit";
 import { PHOTO_FILTERS, filterMatrixString } from "@/lib/photoFilters";
+import { prepareEditorImage } from "@/lib/prepareEditorImage";
 import { Asset, requestPermissionsAsync } from "@/lib/safeMediaLibrary";
 import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 
@@ -216,6 +217,9 @@ export function PhotoSendPreview({
   const [drawColor, setDrawColor] = useState(OVERLAY_COLORS[3]);
   const [selectedOverlay, setSelectedOverlay] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [preparing, setPreparing] = useState(true);
+  const [editorReady, setEditorReady] = useState(false);
+  const [prepareError, setPrepareError] = useState<string | null>(null);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   /** The canvas window in points — the free crop maps it to source pixels. */
   const [canvasSize, setCanvasSize] = useState<{ w: number; h: number } | null>(null);
@@ -226,6 +230,9 @@ export function PhotoSendPreview({
      working copy when intake capped a huge photo — never the raw pick alone,
      or capping would read as "you edited this". */
   const baselineUriRef = useRef<string | null>(null);
+  const baselineDimsRef = useRef<{ w: number; h: number } | null>(null);
+  const editGenerationRef = useRef(0);
+  const manipulationLockRef = useRef(false);
   const photoKey = photo?.uri ?? null;
 
   /* Free-crop travel: pinch about the canvas centre + pan, both on the UI
@@ -252,10 +259,18 @@ export function PhotoSendPreview({
      budget, so the cap never costs a sent photo any quality. */
   useEffect(() => {
     if (!photo) return;
+    const generation = ++editGenerationRef.current;
     let cancelled = false;
-    baselineUriRef.current = photo.uri;
-    setBaseUri(photo.uri);
-    setDims(photo.width && photo.height ? { w: photo.width, h: photo.height } : null);
+    const active = () => !cancelled && generation === editGenerationRef.current;
+    baselineUriRef.current = null;
+    baselineDimsRef.current = null;
+    manipulationLockRef.current = false;
+    setBusy(false);
+    setPreparing(true);
+    setEditorReady(false);
+    setPrepareError(null);
+    setBaseUri(null);
+    setDims(null);
     setFilterId("none");
     setQuality("standard");
     setMode("idle");
@@ -267,51 +282,34 @@ export function PhotoSendPreview({
     setSelectedOverlay(null);
     sendLockRef.current = false;
 
-    const adopt = (uri: string, w: number, h: number) => {
-      if (cancelled) return;
-      baselineUriRef.current = uri;
-      setBaseUri(uri);
-      setDims({ w, h });
-    };
-    const cap = async (uri: string, w: number, h: number) => {
-      if (!(w > 0 && h > 0)) return;
-      if (Math.max(w, h) <= EDITOR_MAX_SIDE) {
-        adopt(uri, w, h);
-        return;
-      }
+    const prepare = async (w: number, h: number) => {
       try {
-        const scale = EDITOR_MAX_SIDE / Math.max(w, h);
-        const result = await manipulateAsync(
-          uri,
-          [
-            {
-              resize: {
-                width: Math.max(1, Math.round(w * scale)),
-                height: Math.max(1, Math.round(h * scale)),
-              },
-            },
-          ],
-          { compress: 0.95, format: SaveFormat.JPEG }
-        );
-        adopt(result.uri, result.width, result.height);
-      } catch {
-        /* Keep the original: the crop clamp still guards the native call,
-           and a failed pre-pass must not block the editor. */
-        adopt(uri, w, h);
+        // Android samples while decoding, rather than decoding a 50MP bitmap
+        // only to shrink it afterwards. Editing remains disabled until ready.
+        const result = await prepareEditorImage(photo.uri, w, h, EDITOR_MAX_SIDE);
+        if (!active()) return;
+        baselineUriRef.current = result.uri;
+        baselineDimsRef.current = { w: result.width, h: result.height };
+        setBaseUri(result.uri);
+        setDims({ w: result.width, h: result.height });
+        setEditorReady(true);
+      } catch (error) {
+        if (!active()) return;
+        setPrepareError(error instanceof Error ? error.message : "Couldn't prepare this photo. Choose another image.");
+      } finally {
+        if (active()) setPreparing(false);
       }
     };
     if (photo.width && photo.height) {
-      void cap(photo.uri, photo.width, photo.height);
+      void prepare(photo.width, photo.height);
     } else {
-      RNImage.getSize(
-        photo.uri,
-        (w, h) => void cap(photo.uri, w, h),
-        () => undefined
-      );
+      RNImage.getSize(photo.uri, (w, h) => void prepare(w, h), () => {
+        if (!active()) return;
+        setPrepareError("Couldn't read this photo. Choose another image.");
+        setPreparing(false);
+      });
     }
-    return () => {
-      cancelled = true;
-    };
+    return () => { cancelled = true; ++editGenerationRef.current; };
   }, [photoKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* The keyboard lifts the bottom bar on BOTH platforms. It used to lift on
@@ -361,9 +359,10 @@ export function PhotoSendPreview({
       native abort, not a rejection, on some manipulator builds. */
   const applyManipulation = useCallback(
     async (actions: Parameters<typeof manipulateAsync>[1]) => {
-      if (!baseUri || busy) return;
-      const safeActions = (actions ?? []).flatMap((action) => {
-        if (!("crop" in action) || !dims) return [action];
+      if (!baseUri || !editorReady || preparing || busy || manipulationLockRef.current) return;
+      const safeActions = (actions ?? []).flatMap<NonNullable<Parameters<typeof manipulateAsync>[1]>[number]>((action) => {
+        if (!("crop" in action)) return [action];
+        if (!dims) return [];
         const clamped = clampCropRect(action.crop, dims.w, dims.h);
         return clamped ? [{ ...action, crop: clamped }] : [];
       });
@@ -371,19 +370,25 @@ export function PhotoSendPreview({
         onNotify?.("That edit couldn't be applied to this photo.");
         return;
       }
+      manipulationLockRef.current = true;
+      const generation = editGenerationRef.current;
       setBusy(true);
       try {
         const result = await manipulateAsync(baseUri, safeActions, { compress: 0.92, format: SaveFormat.JPEG });
+        if (generation !== editGenerationRef.current) return;
         setBaseUri(result.uri);
         setDims({ w: result.width, h: result.height });
         clearOverlays();
       } catch {
-        onNotify?.("That edit couldn't be applied to this photo.");
+        if (generation === editGenerationRef.current) onNotify?.("That edit couldn't be applied to this photo.");
       } finally {
-        setBusy(false);
+        if (generation === editGenerationRef.current) {
+          manipulationLockRef.current = false;
+          setBusy(false);
+        }
       }
     },
-    [baseUri, busy, clearOverlays, dims, onNotify]
+    [baseUri, busy, clearOverlays, dims, editorReady, onNotify, preparing]
   );
 
   const applyAspect = useCallback(
@@ -429,9 +434,10 @@ export function PhotoSendPreview({
   }, [resetCropTransform]);
 
   const resetEdits = useCallback(() => {
-    if (!photo) return;
-    setBaseUri(photo.uri);
-    setDims(photo.width && photo.height ? { w: photo.width, h: photo.height } : dims);
+    if (!photo || !baselineUriRef.current || !baselineDimsRef.current) return;
+    // Reset to the safe, orientation-normalized working copy, not the huge original.
+    setBaseUri(baselineUriRef.current);
+    setDims(baselineDimsRef.current);
     setFilterId("none");
     resetCropTransform();
     clearOverlays();
@@ -512,8 +518,8 @@ export function PhotoSendPreview({
     if (!needsBake) {
       return {
         uri: baseUri,
-        mimeType: "image/jpeg",
-        fileName: photo.fileName,
+        mimeType: baseUri === photo.uri ? photo.mimeType : "image/jpeg",
+        fileName: baseUri === photo.uri ? photo.fileName : `edited-${Date.now()}.jpg`,
         width: dims?.w,
         height: dims?.h,
       };
@@ -530,38 +536,44 @@ export function PhotoSendPreview({
   }, [baseUri, dims, filterId, photo, stickers.length, strokes.length, texts.length]);
 
   const handleSend = useCallback(async () => {
-    if (!photo || sending || busy || sendLockRef.current) return;
+    if (!photo || sending || busy || preparing || !editorReady || sendLockRef.current) return;
     sendLockRef.current = true;
+    const generation = editGenerationRef.current;
     setBusy(true);
     try {
       const composed = await composeFinal();
-      onSend({ ...composed, quality });
+      if (generation === editGenerationRef.current) onSend({ ...composed, quality });
     } catch {
-      sendLockRef.current = false;
-      onNotify?.("Couldn't prepare that photo — try again.");
+      if (generation === editGenerationRef.current) {
+        sendLockRef.current = false;
+        onNotify?.("Couldn't prepare that photo — try again.");
+      }
     } finally {
-      setBusy(false);
+      if (generation === editGenerationRef.current) setBusy(false);
     }
-  }, [busy, composeFinal, onNotify, onSend, photo, quality, sending]);
+  }, [busy, composeFinal, editorReady, onNotify, onSend, photo, preparing, quality, sending]);
 
   const saveToGallery = useCallback(async () => {
-    if (!photo || busy) return;
+    if (!photo || busy || preparing || !editorReady) return;
+    const generation = editGenerationRef.current;
     setBusy(true);
     try {
       const composed = await composeFinal();
+      if (generation !== editGenerationRef.current) return;
       const permission = await requestPermissionsAsync(true);
+      if (generation !== editGenerationRef.current) return;
       if (!permission.granted) {
         onNotify?.("Photo access is off. Turn it on in Settings to save this image.");
         return;
       }
       await Asset.create(composed.uri);
-      onNotify?.("Saved to your photos.");
+      if (generation === editGenerationRef.current) onNotify?.("Saved to your photos.");
     } catch {
-      onNotify?.("Couldn't save that photo.");
+      if (generation === editGenerationRef.current) onNotify?.("Couldn't save that photo.");
     } finally {
-      setBusy(false);
+      if (generation === editGenerationRef.current) setBusy(false);
     }
-  }, [busy, composeFinal, onNotify, photo]);
+  }, [busy, composeFinal, editorReady, onNotify, photo, preparing]);
 
   const addTextOverlay = useCallback(
     (value?: string) => {
@@ -617,10 +629,10 @@ export function PhotoSendPreview({
   ) => (
     <Pressable
       onPress={onPress}
-      disabled={busy}
+      disabled={busy || preparing || !editorReady}
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ selected: active, disabled: busy }}
+      accessibilityState={{ selected: active, disabled: busy || preparing || !editorReady }}
       style={[styles.toolButton, active && styles.toolButtonActive]}
     >
       {icon ? (
@@ -631,8 +643,10 @@ export function PhotoSendPreview({
     </Pressable>
   );
 
+  const closeEditor = () => { ++editGenerationRef.current; onClose(); };
+
   return (
-    <Modal visible animationType="fade" onRequestClose={onClose} statusBarTranslucent presentationStyle="overFullScreen">
+    <Modal visible animationType="fade" onRequestClose={closeEditor} statusBarTranslucent presentationStyle="overFullScreen">
       {/* RNGH gestures are dead inside a bare Modal — the pan, pinch and tap
           of every overlay and of the drawing layer need a root view of their
           own inside the window. This is why strokes and drags never moved:
@@ -642,7 +656,7 @@ export function PhotoSendPreview({
             (the reference layout), every control themed and functional. */}
         <View style={[styles.topBar, { paddingTop: insets.top + 10 }]}>
           <Pressable
-            onPress={onClose}
+            onPress={closeEditor}
             hitSlop={10}
             accessibilityRole="button"
             accessibilityLabel="Close photo editor"
@@ -680,7 +694,7 @@ export function PhotoSendPreview({
                 window is the canvas, and Apply bakes exactly what it shows. */}
             <GestureDetector gesture={cropGesture}>
               <Animated.View style={[StyleSheet.absoluteFill, cropStyle]}>
-                {filterId !== "none" && dims ? (
+                {baseUri && filterId !== "none" && dims ? (
                   <Svg width="100%" height="100%" viewBox={`0 0 ${dims.w} ${dims.h}`} preserveAspectRatio="xMidYMid meet">
                     <Defs>
                       <Filter id="photoFilter" x="0%" y="0%" width="100%" height="100%">
@@ -695,14 +709,14 @@ export function PhotoSendPreview({
                       filter="url(#photoFilter)"
                     />
                   </Svg>
-                ) : (
+                ) : baseUri ? (
                   <ExpoImage
-                    source={{ uri: baseUri ?? photo.uri }}
+                    source={{ uri: baseUri }}
                     style={StyleSheet.absoluteFill}
                     contentFit="contain"
                     cachePolicy="memory-disk"
                   />
-                )}
+                ) : null}
               </Animated.View>
             </GestureDetector>
 
@@ -788,7 +802,12 @@ export function PhotoSendPreview({
               </GestureDetector>
             ) : null}
 
-            {busy ? (
+            {prepareError ? (
+              <View style={styles.busyBadge} accessibilityRole="alert">
+                <Text style={{ color: COLORS.text, textAlign: "center", padding: 14 }}>{prepareError} Close the editor to choose another photo.</Text>
+              </View>
+            ) : null}
+            {busy || preparing ? (
               <View style={styles.busyBadge}>
                 <ActivityIndicator size="small" color={COLORS.text} />
               </View>
@@ -1074,11 +1093,11 @@ export function PhotoSendPreview({
                 and the send button is just a send button. */}
             <Pressable
               onPress={() => void handleSend()}
-              disabled={sending || busy}
+              disabled={sending || busy || preparing || !editorReady}
               accessibilityRole="button"
               accessibilityLabel="Send photo"
-              accessibilityState={{ disabled: sending || busy }}
-              style={[styles.sendButton, (sending || busy) && styles.sendDisabled]}
+              accessibilityState={{ disabled: sending || busy || preparing || !editorReady }}
+              style={[styles.sendButton, (sending || busy || preparing || !editorReady) && styles.sendDisabled]}
             >
               <Ionicons name={sending || busy ? "hourglass-outline" : "send"} size={21} color={COLORS.brandInk} />
             </Pressable>

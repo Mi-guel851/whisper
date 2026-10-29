@@ -93,6 +93,21 @@ export function loadTranscript(conversationId: string, limit = 120): DirectMessa
   }
 }
 
+/** Remove rows deleted from an authoritative server page or realtime event. */
+export function removeTranscriptMessages(conversationId: string, ids: string[]): void {
+  const handle = open();
+  if (!handle || !conversationId || !ids.length) return;
+  try {
+    handle.withTransactionSync(() => {
+      for (const id of ids) {
+        handle.runSync("DELETE FROM messages WHERE conversation_id = ? AND id = ?", conversationId, id);
+      }
+    });
+  } catch (error) {
+    console.warn("[messageStore] remove failed:", error);
+  }
+}
+
 /** Drops one conversation (e.g. after leave/delete) or everything. */
 export function clearTranscript(conversationId?: string): void {
   const handle = open();

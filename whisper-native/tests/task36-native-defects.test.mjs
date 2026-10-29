@@ -103,10 +103,13 @@ test("the card skeletons its DATA, keeps its identity, and never remounts", () =
  * ===================================================================== */
 
 test("profile rows wear the handle or the anonymous name — never the private display_name", () => {
-  assert.match(profile, /import \{ anonNameFor, useAnonName \} from "@\/lib\/identity";/);
-  /* Both branches: subject's own writing and the Saved tab's other authors. */
-  assert.match(profile, /displayName: handle \? null : anonNameFor\(subjectId\),/);
-  assert.match(profile, /displayName: handle \? null : anonNameFor\(post\.author_id\),/);
+  assert.match(profile, /import \{ anonNameFor, useAnonName, ensureAnonNames/);
+  /* Every anonymous post gets its actual author's pseudonym; an explicitly
+     public post alone may show its handle. The own header is anonymous too. */
+  assert.match(profile, /const name = fallbackName;/);
+  assert.match(profile, /if \(post\.is_anonymous !== false\)/);
+  assert.match(profile, /displayName: anonNameFor\(post\.author_id\)/);
+  assert.match(profile, /displayName: handle \? null : anonNameFor\(post\.author_id\)/);
   assert.doesNotMatch(
     profile,
     /displayName: profile\?\.display_name \?\? profile\?\.username \?\? null,\s*\n\s*username: profile\?\.username \?\? null,\s*\n\s*verified: mode === "own"/,
@@ -190,7 +193,8 @@ test("the editor works on a bitmap a mid-range phone can actually hold", () => {
      a native OOM abort straight to the home screen, uncatchable from JS.
      2048 is the upload tier ceiling, so no sent pixel is lost. */
   assert.match(editor, /export const EDITOR_MAX_SIDE = 2048;/);
-  assert.match(editor, /Math\.max\(w, h\) <= EDITOR_MAX_SIDE/);
+  assert.match(editor, /prepareEditorImage\(photo\.uri, w, h, EDITOR_MAX_SIDE\)/);
+  assert.match(read("../lib/prepareEditorImageCore.ts"), /Math\.max\(width, height\) <= maxSide/);
   /* The clamp before the native crop call stays: a rounding disagreement
      between origin and span is also a native abort on some builds. */
   assert.match(editor, /clampCropRect\(action\.crop, dims\.w, dims\.h\)/);

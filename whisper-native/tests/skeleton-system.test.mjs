@@ -91,7 +91,7 @@ test("skeleton on EVERY open and EVERY pull-refresh (signed-off contract)", asyn
   const conv = await read("app/conversation.tsx");
   assert.match(conv, /const \[openSkeleton, setOpenSkeleton\] = useState\(true\)/);
   assert.match(conv, /if \(loading \|\| openSkeleton \|\| !conversationId\) return <ConversationSkeleton \/>;/);
-  assert.match(conv, /setOpenSkeleton\(true\);\n  \}, \[conversationId\]\);/, "every open of every chat");
+  assert.match(conv, /setOpenSkeleton\(true\);[\s\S]*?\}, \[conversationId\]\);/, "every open of every chat");
   assert.match(conv, /Offline: the cached transcript IS the data/);
 
   const drawer = await read("components/feed/FeedDrawer.tsx");

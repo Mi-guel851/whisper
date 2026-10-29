@@ -129,6 +129,7 @@ export const FREE_CROP_MIN_VISIBLE = 40;
  *  dh*k), `window` the canvas size. Keeps ≥ FREE_CROP_MIN_VISIBLE points of
  *  the image inside the window on that axis. */
 export function clampFreeCropPan(translation: number, span: number, window: number): number {
+  "worklet"; // Called synchronously by a Reanimated UI-thread gesture.
   const limit = Math.max(0, (window + span) / 2 - FREE_CROP_MIN_VISIBLE);
   return Math.min(Math.max(translation, -limit), limit);
 }
