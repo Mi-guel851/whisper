@@ -28,6 +28,7 @@ import {
   BackHandler,
   Image as NativeImage,
   Keyboard,
+  ActivityIndicator,
   Platform,
   FlatList,
   Pressable,
@@ -184,6 +185,11 @@ const transcriptKeyExtractor = (item: Row) => item.id;
 
 /** How many call-log rows a thread loads (the newest ones). */
 const CALL_LOG_LIMIT = 200;
+
+/** Messages per history page. The web chat's `MESSAGES_PAGE_SIZE` is 400;
+    the native thread's first page is 60 (the pre-pagination default), and
+    each scroll-to-top fetch pulls the same number of older rows. */
+const MESSAGE_PAGE_SIZE = 60;
 /** Within this many points of the end counts as "at the bottom". */
 const NEAR_BOTTOM_PX = 140;
 /** Native row measurement usually returns on the next UI turn; never hold the menu past this. */
@@ -385,6 +391,20 @@ export default function ConversationScreen() {
   const [conversation, setConversation] = useState<ConversationRow | null>(null);
   const [messages, setMessages] = useState<DirectMessage[]>([]);
   const [loading, setLoading] = useState(true);
+
+  /* FULL HISTORY PAGINATION (web parity). The web chat loads 120 messages
+     and pages older ones on scroll-to-top; the native thread used to fetch
+     a single 60-row page and promise "scroll up to load older" with no
+     handler behind it — so a conversation older than 60 messages showed
+     only the newest 60 forever. `fetchMessages` already supports a `before`
+     cursor (`created_at` of the oldest loaded row); this wires it to the
+     inverted list's `onEndReached` so scrolling to the top fetches the
+     previous page and prepends it. `hasMoreHistory` starts true and turns
+     false when a page comes back short or empty. */
+  const [hasMoreHistory, setHasMoreHistory] = useState(true);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const oldestLoadedRef = useRef<string | null>(null);
+  const loadingOlderRef = useRef(false);
   /* SKELETON FIRST, EVERY OPEN: each conversation paints the chat skeleton on
      entry (and on every return to it) until its data is actually in hand -
      with a short minimum so the placeholder never reads as a flicker. */
@@ -394,6 +414,11 @@ export default function ConversationScreen() {
   useEffect(() => {
     openedAtRef.current = Date.now();
     setOpenSkeleton(true);
+    /* A new thread starts its history from the first page again. */
+    oldestLoadedRef.current = null;
+    loadingOlderRef.current = false;
+    setHasMoreHistory(true);
+    setLoadingOlder(false);
   }, [conversationId]);
 
   useEffect(() => {
@@ -1034,6 +1059,11 @@ export default function ConversationScreen() {
 
     setConversation(row);
     setMessages(transcript);
+    /* The history cursor starts at the oldest row of the first page. A full
+       page (exactly `limit` rows) means there may be older messages; a short
+       page means this thread ends here. */
+    oldestLoadedRef.current = transcript.length > 0 ? transcript[0].created_at : null;
+    setHasMoreHistory(transcript.length >= MESSAGE_PAGE_SIZE);
     /* Persist the transcript for offline reading, and hydrate it first when
        there is nothing on screen yet. A conversation whose history was read once
        stays readable on a plane — the requirement in §14, and the reason the
@@ -1157,6 +1187,47 @@ export default function ConversationScreen() {
       setCallEntries(next);
     }
   }, [conversationId, otherId, userId]);
+
+  /* Load the previous page of history when the reader scrolls to the top
+     of the thread (web parity — the web's `loadOlderMessages` does the same
+     against its own cursor). `fetchMessages(conversationId, limit, before)`
+     returns the `limit` rows immediately before `before.created_at`, oldest
+     first; the oldest loaded row is the cursor. The guard is a ref, not
+     state: a scroll event and a re-render must never stack two fetches, and
+     a failed page must not poison the thread. */
+  const loadOlder = useCallback(async () => {
+    if (!conversationId || loadingOlderRef.current || !hasMoreHistory) return;
+    const before = oldestLoadedRef.current;
+    if (!before) {
+      setHasMoreHistory(false);
+      return;
+    }
+    loadingOlderRef.current = true;
+    setLoadingOlder(true);
+    try {
+      const older = await fetchMessages(conversationId, MESSAGE_PAGE_SIZE, before);
+      if (older.length === 0) {
+        setHasMoreHistory(false);
+        return;
+      }
+      /* Prepend the older rows (they are strictly older than everything
+         loaded) and advance the cursor to the oldest of the new page. */
+      setMessages((current) => {
+        const seen = new Set(current.map((message) => message.id));
+        const fresh = older.filter((message) => !seen.has(message.id));
+        if (fresh.length === 0) return current;
+        oldestLoadedRef.current = fresh[0].created_at;
+        return [...fresh, ...current];
+      });
+      if (older.length < MESSAGE_PAGE_SIZE) setHasMoreHistory(false);
+    } catch {
+      /* A failed page is not the end of history: leave `hasMoreHistory` true
+         so the next scroll tries again rather than silently truncating. */
+    } finally {
+      loadingOlderRef.current = false;
+      setLoadingOlder(false);
+    }
+  }, [conversationId, hasMoreHistory]);
 
   /* "I am looking at this thread, it can ring." Detaching on unmount closes
      the channel — unless a call is live on it, in which case the call's own
@@ -2128,6 +2199,8 @@ export default function ConversationScreen() {
 
       const transcript = await fetchMessages(conversationId);
       setMessages(transcript);
+      oldestLoadedRef.current = transcript.length > 0 ? transcript[0].created_at : null;
+      setHasMoreHistory(transcript.length >= MESSAGE_PAGE_SIZE);
     } catch (cause) {
       showToast(safeErrorMessage(cause, "Couldn't unlock this conversation."), { variant: "error" });
     } finally {
@@ -2900,6 +2973,14 @@ export default function ConversationScreen() {
           maintainVisibleContentPosition={{ minIndexForVisible: 0, autoscrollToTopThreshold: 120 }}
           onScroll={onListScroll}
           scrollEventThrottle={32}
+          /* FULL HISTORY: in this inverted list the "end" is the chronological
+             top — the oldest loaded message. Reaching it fetches the previous
+             page and prepends it above the current oldest, exactly as the web
+             chat's scroll-to-top paging does. */
+          onEndReached={() => {
+            void loadOlder();
+          }}
+          onEndReachedThreshold={0.5}
           /* The latest row remains at offset zero as the keyboard and typing
              indicator change the viewport; opening never retries a scroll target. */
           onLayout={() => {
@@ -2925,7 +3006,12 @@ export default function ConversationScreen() {
             otherTyping || otherRecording ? <TypingBubble recording={otherRecording} /> : null
           }
           ListFooterComponent={
-            locked ? (
+            loadingOlder ? (
+              <View style={styles.loadingOlder}>
+                <ActivityIndicator color={COLORS.subtle} />
+                <Text style={styles.loadingOlderText}>Loading older messages…</Text>
+              </View>
+            ) : locked ? (
               <LockedBanner
                 cost={UNLOCK_CHAT_COST}
                 balance={balance}
@@ -4081,16 +4167,22 @@ function MessageBubble({
                 {metaInside}
               </LinearGradient>
             ) : (
-              <BlurView
-                intensity={GLASS.blurIntensity}
-                tint={GLASS.tint}
-                blurMethod={BLUR_METHOD}
-                blurReductionFactor={BLUR_REDUCTION_LIST}
+              /* THE RECEIVED BUBBLE IS AN OPAQUE VIEW, NOT A BLURVIEW.
+                 `expo-blur`'s BlurView ignores `borderRadius` on Android:
+                 the renderer composes the blur layer as a square slab and
+                 clips only its content, so every received bubble rendered as
+                 a rectangle with square corners while the sender's gradient
+                 bubble stayed rounded. The frosted glass was also the
+                 reported "thick frosted" look; `CHAT.bubbleIn` is already an
+                 opaque surface color, and the same radii from
+                 `lib/bubbleShape` round both sides identically. The typing
+                 indicator below follows the same rule. */
+              <View
                 style={[styles.bubble, styles.bubbleTheirs, bubbleRadii(position, false)]}
               >
                 {body}
                 {metaInside}
-              </BlurView>
+              </View>
             )}
 
             {reactionSummary.total > 0 ? (
@@ -4462,7 +4554,10 @@ function TypingBubble({ recording }: { recording: boolean }) {
   const styles = useStyles(makeStyles);
   return (
     <View style={styles.typingRow}>
-      <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} blurMethod={BLUR_METHOD} blurReductionFactor={BLUR_REDUCTION_LIST} style={styles.typingBubble}>
+      {/* OPAQUE, LIKE EVERY OTHER BUBBLE ON THIS PAGE: expo-blur's BlurView
+          ignores borderRadius on Android (square slab), and the frosted look
+          was the reported complaint. Same radii, same border, opaque fill. */}
+      <View style={styles.typingBubble}>
         {recording ? (
           <View style={styles.typingRecording}>
             <View style={styles.recordingDot} />
@@ -4475,8 +4570,8 @@ function TypingBubble({ recording }: { recording: boolean }) {
             <View style={[styles.typingDot, { opacity: 0.6 }]} />
             <View style={[styles.typingDot, { opacity: 0.3 }]} />
           </View>
-        )}
-      </BlurView>
+        )
+      </View>
     </View>
   );
 }
@@ -4702,6 +4797,11 @@ const makeStyles = () => StyleSheet.create({
   introNameRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   introName: { color: COLORS.text, fontSize: 18, fontWeight: "900" },
   introText: { color: COLORS.muted, fontSize: 13, textAlign: "center", lineHeight: 19 },
+
+  /* The history-loading row: sits at the chronological top of the thread
+     (the footer of this inverted list) while an older page is in flight. */
+  loadingOlder: { alignItems: "center", gap: 8, paddingVertical: 16, paddingHorizontal: 24 },
+  loadingOlderText: { color: COLORS.subtle, fontSize: 12 },
 
   /* The real row disappears while the menu displays its sharp clone above
      the blur backdrop — two copies stacked is a ghost, not a highlight. */
