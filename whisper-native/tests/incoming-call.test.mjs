@@ -107,7 +107,8 @@ test("the incoming-call channel names the phone's ringtone, not a bundled file",
   assert.match(patched, /return Settings\.System\.DEFAULT_RINGTONE_URI;/);
   assert.equal(notifications.patchChannelManagerSource(patched), patched, "idempotent");
   /* And the sentinel must not be reported as a missing sound. */
-  assert.match(patched, /if \(filename\.equals\("default_ringtone"\)\) \{\s*return true;\s*\}/);
+  assert.match(patched, /if \(filename\.equals\("default_ringtone"\).*?\) \{\s*return true;\s*\}/);
+  assert.match(patched, /filename\.startsWith\("content:\/\/"\)/);
   /* No hardcoded ringtone filename anywhere in the incoming-call path. */
   const kotlin = incoming.WHISPER_INCOMING_CALL_KOTLIN;
   assert.match(kotlin, /val ringtone = Settings\.System\.DEFAULT_RINGTONE_URI/);

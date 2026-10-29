@@ -7,7 +7,8 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { hydrateAccount, resetAccount } from "./account";
 import { registerForPushNotifications, watchPushTokenRefresh } from "./push";
 import { enterDeviceSession, releaseDeviceSession } from "./deviceSession";
-import { isOnline } from "./net";
+import { isOnline, onForeground, onReconnect } from "./net";
+import { startPushRegistrationRetry } from "./pushRegistrationRetry";
 import {
   clearMirroredSession,
   forgetStoredSession,
@@ -38,9 +39,9 @@ import { activityKey, isInactive } from "./sessionActivity";
  *     `session.access_token` must receive the refreshed JWT; retaining the old
  *     token made protected view-once requests fail after backgrounding.
  *
- * Push registration is here because it must happen exactly once per signed-in
- * user: a screen would re-register on every mount, and the tab bar re-mounts on
- * every tab switch.
+ * Push registration is owned here, rather than by a screen that re-mounts on
+ * every tab switch. An initial failure is retried on foreground or reconnect,
+ * without an always-running poll or background service.
  */
 
 /**
@@ -87,8 +88,8 @@ export type SessionContextValue = {
   loading: boolean;
   /** Marks the app signed out: clears the session and every cached badge. */
   signOut: () => Promise<void>;
-  /** Re-registers this device for push — used when the switch is turned back on. */
-  refreshPush: () => Promise<void>;
+  /** Re-registers this device for push; false means it was not registered. */
+  refreshPush: () => Promise<boolean>;
   refreshSession: () => Promise<void>;
 };
 
@@ -97,9 +98,6 @@ const SessionContext = createContext<SessionContextValue | null>(null);
 export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
-  /* The push registration is one-per-user; this is the guard that makes the
-     effect idempotent under React's double-invoked effects in development. */
-  const [pushedFor, setPushedFor] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -388,19 +386,13 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   }, [userId]);
 
   useEffect(() => {
-    if (!userId) {
-      setPushedFor(null);
-      return;
-    }
-    if (pushedFor === userId) return;
-
-    setPushedFor(userId);
-    void registerForPushNotifications(userId).catch((error) => {
-      /* A refused permission or an FCM-less build is not a reason to block the
-         app. The profile column is what actually gates delivery. */
-      console.warn("[session] push registration skipped:", error);
+    if (!userId) return;
+    return startPushRegistrationRetry({
+      register: () => registerForPushNotifications(userId),
+      onForeground,
+      onReconnect,
     });
-  }, [pushedFor, userId]);
+  }, [userId]);
 
   const signOut = useCallback(async () => {
     /* The device lets go of the account before the session is cleared: the
@@ -450,8 +442,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   }, [userId]);
 
   const refreshPush = useCallback(async () => {
-    if (!userId) return;
-    await registerForPushNotifications(userId, { prompt: true });
+    if (!userId) return false;
+    return Boolean(await registerForPushNotifications(userId, { prompt: true }));
   }, [userId]);
 
   const refreshSession = useCallback(async () => {

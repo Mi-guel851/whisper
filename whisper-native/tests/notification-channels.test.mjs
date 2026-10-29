@@ -121,7 +121,7 @@ test("the notification icon and sounds ship with the build", () => {
   }
 });
 
-test("the v3 generation migration: poisoned ids are retired, not reused", () => {
+test("v3 server IDs are restored without treating Expo custom readback as a resource name", () => {
   /* 2026-10-28 field report: pushes rang with the SYSTEM sound instead of the
      saved Whisper sound. A channel's sound is fixed at creation, and Android
      restores a deleted channel's settings when the SAME id is recreated — so
@@ -129,7 +129,7 @@ test("the v3 generation migration: poisoned ids are retired, not reused", () => 
      raw resource) can never be healed under its own id. Schema 3 therefore
      deletes the whole retired v1/v2 generation and creates everything under
      fresh _v3 ids, which the server targets in lockstep. */
-  assert.match(push, /const CHANNEL_SCHEMA = 3;/);
+  assert.match(push, /const CHANNEL_SCHEMA = 4;/);
   assert.match(push, /id\.replace\(\/_chime_v3\$\/, "_chime_v1"\)/, "legacy v1 ids are retired");
   assert.match(push, /id\.replace\(\/_v3\$\/, "_v2"\)/, "per-sound v2 ids are retired");
   assert.match(push, /retiredChannelIds\.map\(\(id\) => Notifications\.deleteNotificationChannelAsync\(id\)/);
@@ -138,14 +138,10 @@ test("the v3 generation migration: poisoned ids are retired, not reused", () => 
      from this device's file by restoreCustomChannelsOnLaunch. */
   assert.doesNotMatch(push, /deleteNotificationChannelAsync\("whisper_incoming_calls/);
   assert.doesNotMatch(push, /deleteNotificationChannelAsync\(`[a-z_]+_custom/);
-  /* An OTA can deliver this JS BEFORE a native build that carries res/raw —
-     OTA cannot add native resources — and would burn the fresh v3 ids with
-     the same system-sound fallback. The guard reads every created channel
-     back and deletes it when the resolved sound does not name the expected
-     resource, so a later native update (version bump re-runs this path)
-     recreates it correctly instead of inheriting a poisoned id forever. */
-  assert.match(push, /getNotificationChannelAsync\(id\)/);
-  assert.match(push, /channel\?\.sound && !channel\.sound\.includes\(resource\)/);
+  // Expo reports "custom" for a resource URI, not its basename. Never
+  // delete a live v3 channel merely because it lacks a resource substring.
+  assert.doesNotMatch(push, /channel\?\.sound && !channel\.sound\.includes\(resource\)/);
+  assert.doesNotMatch(push, /getNotificationChannelAsync\(id\)/);
   /* Server and app must name the same generation: no v1/v2 id may reappear
      as a target on either side. */
   assert.doesNotMatch(payload, /_chime_v1"|_v2";/, "the server never targets a retired generation");

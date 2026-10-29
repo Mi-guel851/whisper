@@ -5,7 +5,13 @@ import { setNotificationsSignedIn } from "./notificationPolicy";
 import { setIntentOwner } from "./intentQueue";
 import { kickOutbox, setOutboxAccount } from "./outbox";
 import { clearBadge } from "./push";
-import { clearStoredPushToken, readStoredPushToken } from "./pushToken";
+import {
+  activatePushTokenOwner,
+  clearStoredPushToken,
+  deactivatePushTokenOwner,
+  readStoredPushToken,
+  serializePushTokenMutation,
+} from "./pushToken";
 import { supabase } from "./supabase";
 
 /**
@@ -36,6 +42,7 @@ function inOrder(task: () => Promise<void>): Promise<void> {
 
 /** A user is now signed in on this device. Pushes may be shown, and this account's queue may send. */
 export function enterDeviceSession(userId: string): Promise<void> {
+  activatePushTokenOwner(userId);
   return inOrder(async () => {
     setOutboxAccount(userId);
     setIntentOwner(userId);
@@ -62,47 +69,55 @@ export function enterDeviceSession(userId: string): Promise<void> {
  * are kept on the device, and are sent only when that account is signed in again.
  */
 export function releaseDeviceSession(userId: string | null, options: { revokeToken: boolean }): Promise<void> {
-  return inOrder(() => releaseNow(userId, options));
-}
-
-async function releaseNow(userId: string | null, options: { revokeToken: boolean }): Promise<void> {
-  setOutboxAccount(null);
-  setIntentOwner(null);
-
-  try {
-    await setNotificationsSignedIn(false);
-  } catch {
-    /* The policy write logs its own failure; the sign-out continues regardless. */
-  }
-
-  if (userId && options.revokeToken) {
+  // Cancel queued refreshes immediately, even if an earlier transition is busy.
+  // An old account's late release must not touch the active account's token/tray.
+  if (!deactivatePushTokenOwner(userId)) return Promise.resolve();
+  const gated = inOrder(async () => {
+    setOutboxAccount(null);
+    setIntentOwner(null);
     try {
-      const token = await readStoredPushToken();
-      if (token) {
-        const { error } = await supabase
-          .from("device_tokens")
-          .delete()
-          .eq("fcm_token", token)
-          .eq("user_id", userId);
-        if (error) console.warn("[push] could not revoke this device's token:", error.message);
-      }
-    } catch (error) {
-      console.warn("[push] could not revoke this device's token:", error);
+      await setNotificationsSignedIn(false);
+    } catch {
+      /* The policy write logs its own failure; sign-out continues regardless. */
     }
-  }
+  });
 
-  await clearStoredPushToken();
+  // Reserve this position synchronously. A later account's registration cannot
+  // overtake revocation/clearing, even if an old registration is still in flight.
+  const tokenReleased = serializePushTokenMutation(async () => {
+    await gated;
+    if (userId && options.revokeToken) {
+      try {
+        const token = await readStoredPushToken();
+        if (token) {
+          const { error } = await supabase
+            .from("device_tokens")
+            .delete()
+            .eq("fcm_token", token)
+            .eq("user_id", userId);
+          if (error) console.warn("[push] could not revoke this device's token");
+        }
+      } catch {
+        // Never log the token or an error that might contain the request body.
+        console.warn("[push] could not revoke this device's token");
+      }
+    }
+    await clearStoredPushToken();
+  });
 
-  try {
-    await Notifications.dismissAllNotificationsAsync();
-  } catch {
-    /* Nothing presented, or a platform without a tray. */
-  }
-  try {
-    await Notifications.clearLastNotificationResponseAsync();
-  } catch {
-    /* No stored tap to clear. */
-  }
-  await takePendingRing().catch(() => null);
-  await clearBadge();
+  return inOrder(async () => {
+    await tokenReleased;
+    try {
+      await Notifications.dismissAllNotificationsAsync();
+    } catch {
+      /* Nothing presented, or a platform without a tray. */
+    }
+    try {
+      await Notifications.clearLastNotificationResponseAsync();
+    } catch {
+      /* No stored tap to clear. */
+    }
+    await takePendingRing().catch(() => null);
+    await clearBadge();
+  });
 }

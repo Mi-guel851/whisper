@@ -9,6 +9,8 @@
     "ios": "expo run:ios",
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "test:push-jvm": "node scripts/test-notification-jvm.mjs",
+    "test:sounds-jvm": "node scripts/test-sound-channels-jvm.mjs && node scripts/test-sound-builders-jvm.mjs",
     "check:env": "node scripts/check-env.mjs",
     "glass:coverage": "node scripts/glass-coverage.mjs",
     "android:clean": "expo prebuild --platform android --clean",

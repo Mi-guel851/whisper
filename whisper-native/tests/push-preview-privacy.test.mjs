@@ -322,10 +322,16 @@ test("the client writes its mode through the RPC the migration defines", () => {
 });
 
 test("the stored mode is re-sent after every successful registration", () => {
-  // Each successful registration path ends with a sync, so a token that changed
-  // owner or rotated picks up the stored choice again.
-  const syncs = push.match(/await syncDeviceMessagePreview\(\);/g) ?? [];
-  assert.ok(syncs.length >= 3, `expected a sync on each registration path, found ${syncs.length}`);
+  // v2, legacy and upsert now converge on one shared persistence + sync path.
+  // The executable cases in push-reliability.test.mjs exercise those outcomes.
+  const registration = push.slice(push.indexOf("export function saveDeviceToken("), push.indexOf("export async function syncDeviceMessagePreview("));
+  const persist = registration.indexOf("await writeStoredPushToken(fcmToken)");
+  const sync = registration.indexOf("await syncDeviceMessagePreview()");
+  for (const step of ["register_device_token_v2", '"register_device_token"', ".upsert("]) {
+    assert.ok(registration.indexOf(step) >= 0 && registration.indexOf(step) < persist, `${step} must precede shared persistence`);
+  }
+  assert.ok(persist >= 0 && sync > persist, "only an accepted, remembered token is synced");
+  assert.match(registration, /return previewSynced && soundsSynced === "synced"/);
 });
 
 test("changing the setting pushes it to the server, and says so honestly when that fails", () => {

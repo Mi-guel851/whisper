@@ -1,7 +1,7 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { router } from "expo-router";
 import * as Notifications from "expo-notifications";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -20,6 +20,7 @@ import {
 import {
   type CustomSound,
   type NotificationSoundState,
+  type SoundSyncResult,
   activeCustomSound,
   importCustomSound,
   loadNotificationSounds,
@@ -36,6 +37,7 @@ import {
   syncNotificationSoundsToServer,
 } from "@/lib/notificationSounds";
 import { CUSTOM_SOUND_UNLOCK_COST } from "@/lib/coins";
+import { openNotificationSettings } from "@/lib/backgroundPresence";
 import { canUseFullScreenIntent, openFullScreenIntentSettings } from "@/lib/calls/callForeground";
 import { useToast } from "@/lib/toast";
 import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
@@ -81,6 +83,16 @@ export default function NotificationSounds() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState("");
   const [previewingKey, setPreviewingKey] = useState<string | null>(null);
+  const [syncStatus, setSyncStatus] = useState<SoundSyncResult | "idle" | "syncing">("idle");
+  const syncGeneration = useRef(0);
+
+  const reportSync = useCallback(async () => {
+    const generation = ++syncGeneration.current;
+    setSyncStatus("syncing");
+    const result = await syncNotificationSoundsToServer();
+    if (generation === syncGeneration.current) setSyncStatus(result);
+    return result;
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -93,6 +105,7 @@ export default function NotificationSounds() {
     });
     return () => {
       alive = false;
+      ++syncGeneration.current;
       stopSoundPreview();
     };
   }, []);
@@ -100,19 +113,25 @@ export default function NotificationSounds() {
   const chooseSound = useCallback(
     async (category: SoundCategory, sound: NotificationSoundKey) => {
       vibrate("tap");
-      /* The custom choice needs a registered file on this phone; the guard in
-         setCategorySound says so instead of applying a choice that rings
-         nothing. Nothing is applied before it succeeds. */
+      // Invalidate an older sync result as soon as another choice is tapped.
+      const generation = ++syncGeneration.current;
+      setSyncStatus("syncing");
       try {
         const next = await setCategorySound(category, sound);
         setState(next);
-      } catch {
-        /* The only throw is the "no registered file" guard; its exact words are
-           known here, so the toast is a sentence, never a raw error. */
-        showToast("Import and unlock a sound file first.", { variant: "error" });
+        if (generation === syncGeneration.current) void reportSync();
+      } catch (error) {
+        if (generation === syncGeneration.current) setSyncStatus("idle");
+        const code = error instanceof Error ? error.message : "";
+        const message = code === "no-registered-custom-sound"
+          ? "Import and unlock a sound file first."
+          : code === "custom-channel-unavailable"
+            ? "This phone couldn't set up the imported sound. Try again."
+            : "Your choice couldn't be saved on this phone. Try again.";
+        showToast(message, { variant: "error" });
       }
     },
-    [showToast]
+    [reportSync, showToast]
   );
 
   const previewBuiltIn = useCallback(async (sound: NotificationSoundKey) => {
@@ -150,10 +169,10 @@ export default function NotificationSounds() {
   const confirmRegister = useCallback(
     (sound: CustomSound) => {
       Alert.alert(
-        sound.serverId ? "Use this sound for notifications?" : `Unlock for ${CUSTOM_SOUND_UNLOCK_COST} coins?`,
+        sound.serverId ? "Set up this sound again?" : `Unlock for ${CUSTOM_SOUND_UNLOCK_COST} coins?`,
         sound.serverId
-          ? `“${sound.name}” is already on your account. This phone will use it now.`
-          : `Making your own sound ring costs ${CUSTOM_SOUND_UNLOCK_COST} Whisper Coins, once. “${sound.name}” will be saved to your account and used for notifications on this phone.`,
+          ? `“${sound.name}” is already on your account. Setting it up creates new Android sound channels; review their phone settings afterwards.`
+          : `Making your own sound ring costs ${CUSTOM_SOUND_UNLOCK_COST} Whisper Coins, once. “${sound.name}” will be saved to your account and set up on this phone.`,
         [
           { text: "Cancel", style: "cancel" },
           {
@@ -161,13 +180,21 @@ export default function NotificationSounds() {
             onPress: () => {
               setBusy(`register-${sound.id}`);
               void (async () => {
-                const outcome = await registerImportedSound(sound);
-                setBusy(null);
-                if (outcome.status === "registered") {
+                try {
+                  const outcome = await registerImportedSound(sound);
+                  // A setup failure may still have saved the account record for
+                  // retry; refresh even when no channel was made.
                   setState(await loadNotificationSounds());
-                  showToast(`“${sound.name}” is now your notification sound.`, { variant: "success" });
-                } else {
-                  showToast(registerFailureCopy(outcome), { variant: "error" });
+                  if (outcome.status === "registered") {
+                    showToast(`“${sound.name}” is set up. Choose it for each category you want.`, { variant: "success" });
+                    void reportSync();
+                  } else {
+                    showToast(registerFailureCopy(outcome), { variant: "error" });
+                  }
+                } catch {
+                  showToast("The sound couldn't be set up. Try again.", { variant: "error" });
+                } finally {
+                  setBusy(null);
                 }
               })();
             },
@@ -175,12 +202,12 @@ export default function NotificationSounds() {
         ]
       );
     },
-    [showToast]
+    [reportSync, showToast]
   );
 
   const confirmRemove = useCallback(
     (sound: CustomSound) => {
-      Alert.alert("Remove this sound?", `“${sound.name}” will be deleted from this phone. This can't be undone.`, [
+      Alert.alert("Remove this sound?", `“${sound.name}” will be deleted from this phone. If saved to your account, its account record will also be removed when possible. This can't be undone.`, [
         { text: "Cancel", style: "cancel" },
         {
           text: "Remove",
@@ -189,12 +216,13 @@ export default function NotificationSounds() {
             void removeImportedSound(sound.id).then((next) => {
               setState(next);
               showToast("Sound removed.", { variant: "subtle" });
-            });
+              void reportSync();
+            }).catch(() => showToast("The sound couldn't be removed. Try again.", { variant: "error" }));
           },
         },
       ]);
     },
-    [showToast]
+    [reportSync, showToast]
   );
 
   const saveRename = useCallback(
@@ -202,9 +230,10 @@ export default function NotificationSounds() {
       const name = draftName.trim();
       setEditingId(null);
       if (!name) return;
-      setState(await renameImportedSound(id, name));
+      try { setState(await renameImportedSound(id, name)); }
+      catch { showToast("The sound name couldn't be saved. Try again.", { variant: "error" }); }
     },
-    [draftName]
+    [draftName, showToast]
   );
 
   const runTest = useCallback(async () => {
@@ -216,6 +245,8 @@ export default function NotificationSounds() {
         showToast("Test notification in 2 seconds.", { variant: "success" });
       } else if (outcome.status === "permission-denied") {
         showToast("Notifications are off for Whisper. Turn them on in Android settings.", { variant: "error" });
+      } else if (outcome.status === "channel-unavailable") {
+        showToast("The selected message sound isn't ready. Check its setup, then resync notifications and try again.", { variant: "error" });
       } else {
         showToast("The test notification couldn't be scheduled.", { variant: "error" });
       }
@@ -230,21 +261,24 @@ export default function NotificationSounds() {
       {
         text: "Restore",
         onPress: () => {
-          void restoreDefaultSounds().then(setState);
-          showToast("Default sounds restored.", { variant: "success" });
+          void restoreDefaultSounds().then((next) => {
+            setState(next);
+            showToast("Default sounds restored on this phone.", { variant: "success" });
+            void reportSync();
+          }).catch(() => showToast("Default sounds couldn't be saved. Try again.", { variant: "error" }));
         },
       },
     ]);
-  }, [showToast]);
+  }, [reportSync, showToast]);
 
   const checkSync = useCallback(async () => {
     setBusy("sync");
-    const result = await syncNotificationSoundsToServer();
+    const result = await reportSync();
     setBusy(null);
-    if (result === "synced") showToast("Sound choices saved to your account.", { variant: "success" });
+    if (result === "synced") showToast("Sound choices saved to this phone's push record.", { variant: "success" });
     else if (result === "not-registered") showToast("This phone isn't registered for notifications yet.", { variant: "subtle" });
-    else showToast("Couldn't reach Whisper. Your choices are saved on this phone and will sync later.", { variant: "error" });
-  }, [showToast]);
+    else showToast("Sound choices couldn't be fully synced. Check your connection and sound setup, then try again.", { variant: "error" });
+  }, [reportSync, showToast]);
 
   return (
     <Screen edges={["top", "left", "right"]}>
@@ -280,7 +314,7 @@ export default function NotificationSounds() {
             <Text style={styles.noteText}>
               Android plays each notification with a sound fixed to its channel, so every category has one channel per
               sound. Your phone's volume, silent mode and Do Not Disturb still decide whether a sound is heard. Whisper
-              doesn't override them. {Platform.OS !== "android" ? "Custom per-category sounds are an Android feature; on iOS the system sound is used." : ""}
+              doesn't override them. {Platform.OS !== "android" || Number(Platform.Version) < 26 ? "Imported notification sounds require Android 8 or later." : ""}
             </Text>
           </View>
         </FrostPanel>
@@ -443,19 +477,19 @@ export default function NotificationSounds() {
               <View style={styles.customActions}>
                 <Pressable
                   onPress={() => confirmRegister(sound)}
-                  disabled={busy === `register-${sound.id}` || Boolean(sound.serverId)}
+                  disabled={Boolean(busy)}
                   accessibilityRole="button"
                   accessibilityLabel={
-                    sound.serverId
-                      ? `${sound.name} is your notification sound`
-                      : `Use ${sound.name} for notifications — ${CUSTOM_SOUND_UNLOCK_COST} coins, once`
+                    activeCustomSound(state)?.id === sound.id
+                      ? `Set up ${sound.name} again`
+                      : sound.serverId ? `Use ${sound.name} for notifications` : `Use ${sound.name} for notifications — ${CUSTOM_SOUND_UNLOCK_COST} coins, once`
                   }
-                  style={[styles.iconButton, (busy === `register-${sound.id}` || sound.serverId) && styles.disabled]}
+                  style={[styles.iconButton, Boolean(busy) && styles.disabled]}
                 >
                   <Ionicons
-                    name={sound.serverId ? "checkmark-circle" : "notifications-outline"}
+                    name={activeCustomSound(state)?.id === sound.id ? "checkmark-circle" : "notifications-outline"}
                     size={20}
-                    color={sound.serverId ? COLORS.success : COLORS.cyan}
+                    color={activeCustomSound(state)?.id === sound.id ? COLORS.success : COLORS.cyan}
                   />
                 </Pressable>
                 <Pressable
@@ -489,9 +523,16 @@ export default function NotificationSounds() {
 
         <Text style={styles.sectionTitle}>Test and sync</Text>
         <Text style={styles.note}>
-          Your sound choices are saved on this phone. Background notifications use a choice only after it has been saved to your account, and the account-side update is not active yet. Until then, notifications use the default sound.
+          Choices are saved on this phone and synced to this phone's push record. A local test checks the phone's channel, not server delivery. Android channel settings, volume and Do Not Disturb still take precedence. If a sound is still wrong, review the relevant channel in phone settings.
         </Text>
         <FrostPanel variant="regular" style={styles.card}>
+          <Text style={styles.rowSub} accessibilityLiveRegion="polite">
+            {syncStatus === "syncing" ? "Saving sound choices…" :
+              syncStatus === "synced" ? "Sound choices saved to this phone's push record." :
+              syncStatus === "not-registered" ? "This phone is not registered for notifications yet. Resync in Settings." :
+              syncStatus === "failed" ? "Sound choices are not fully synced. Check your connection and try again." :
+              "Sound changes sync automatically. You can also retry below."}
+          </Text>
           <Pressable
             onPress={() => void runTest()}
             disabled={busy === "test"}
@@ -508,6 +549,17 @@ export default function NotificationSounds() {
           >
             <Text style={styles.secondaryText}>{busy === "sync" ? "Saving…" : "Save choices to my account now"}</Text>
           </Pressable>
+          {Platform.OS === "android" ? (
+            <Pressable
+              onPress={() => void openNotificationSettings().then((opened) => {
+                if (!opened) showToast("Couldn't open phone notification settings.", { variant: "error" });
+              })}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
+            >
+              <Text style={styles.secondaryText}>Open Android notification settings</Text>
+            </Pressable>
+          ) : null}
           <Pressable
             onPress={restoreDefaults}
             accessibilityRole="button"

@@ -209,7 +209,8 @@ test("the client creates a channel for every category and sound, with the matchi
      importance — both through the one shared channel shape (see
      `tests/notification-channels.test.mjs` for the rest of that shape). */
   assert.match(push, /channelShape\(importanceForSoundCategory\(category\), resource, category === "call"\)/);
-  assert.match(push, /sound: sound \?\? "default",/);
+  assert.match(push, /sound,\s*\n\s*vibrationPattern:/);
+  assert.doesNotMatch(push, /sound: sound \?\? "default"/);
 });
 
 /* ---------------------------------------------------------------------------

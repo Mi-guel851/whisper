@@ -8,8 +8,14 @@ import { activeConversationId } from "./activeConversation";
 import { MISSING_FUNCTION_CODES } from "./coins";
 import { getMessagePreviewMode } from "./notificationPolicy";
 import { allSoundChannels } from "./notificationSoundsCore";
-import { restoreCustomChannelsOnLaunch } from "./notificationSounds";
-import { readStoredPushToken, writeStoredPushToken } from "./pushToken";
+import { restoreCustomChannelsOnLaunch, syncNotificationSoundsToServer } from "./notificationSounds";
+import {
+  isCurrentPushTokenOwner,
+  pushTokenOwnerGeneration,
+  readStoredPushToken,
+  serializePushTokenMutation,
+  writeStoredPushToken,
+} from "./pushToken";
 import type { PreviewMode } from "./notificationPolicyCore";
 import { authRequest, supabase } from "./supabase";
 import { COLORS } from "@/lib/theme";
@@ -53,7 +59,9 @@ try {
   Notifications.setNotificationHandler({
     handleNotification: async (notification) => {
       const data = (notification.request.content.data ?? {}) as Record<string, unknown>;
-      const conversationId = typeof data.conversationId === "string" ? data.conversationId : null;
+      const conversationId = typeof data.conversationId === "string"
+        ? data.conversationId
+        : typeof data.conversation_id === "string" ? data.conversation_id : null;
       const openChat = data.type === "message" && conversationId !== null && conversationId === activeConversationId();
       return {
         shouldShowBanner: !openChat,
@@ -293,7 +301,9 @@ function channelShape(
 ): Omit<Notifications.NotificationChannelInput, "name"> {
   return {
     importance,
-    sound: sound ?? "default",
+    // Expo treats null as no sound. Coalescing it to "default" makes the
+    // Silent choice audible when Android first creates the channel.
+    sound,
     vibrationPattern: [0, 250, 250, 250],
     lightColor: COLORS.cyan,
     enableLights: true,
@@ -386,7 +396,11 @@ const PERMISSION_ASKED_KEY = "whisper:push-permission-asked";
  * live on this device, not in the app version.
  */
 const CHANNELS_READY_KEY = "whisper:notification-channels-ready";
-const CHANNEL_SCHEMA = 3;
+// Schema 4 re-asserts the existing server-compatible IDs. Schema 3's readback
+// guard deleted valid channels because Expo serializes every non-default URI as
+// "custom" rather than returning its resource name. Android restores deleted
+// channels (including user settings) when they are re-created with the same ID.
+const CHANNEL_SCHEMA = 4;
 
 async function ensureAndroidNotificationChannels(): Promise<void> {
   const stamp = `${CHANNEL_SCHEMA}:${appVersion()}`;
@@ -450,39 +464,12 @@ async function ensureAndroidNotificationChannels(): Promise<void> {
     ),
   ]);
 
-  /* VERIFY THE SOUND ACTUALLY BAKED IN, AND UN-BURN THE ID IF IT DID NOT.
-   * If this JS reaches a device through an OTA BEFORE a native build that
-   * carries the raw sound resources (OTA cannot add res/raw), channel
-   * creation silently falls back to the system sound — burning the v3 ids
-   * exactly like v1/v2 were burned. A poisoned id can never be healed in
-   * place (Android restores a deleted channel's settings on same-id
-   * recreation), so the guard deletes any channel whose resolved sound does
-   * not name the expected resource. A missing channel means the system's
-   * Miscellaneous fallback for now — the same symptom as before — but when a
-   * native build that DOES carry the resources arrives, its version bump
-   * re-runs this function and creates the channels correctly. Conservative
-   * by design: a channel is only deleted when it reports a sound AND that
-   * sound does not contain the expected resource basename; a null/absent
-   * report (some OEMs) is left alone, and silent channels expect no sound. */
-  const expectedSounds: Array<{ id: string; resource: string }> = [
-    ...NOTIFICATION_CHANNELS.map(({ id }) => ({ id, resource: "whisper_chime" })),
-    /* Silent channels expect no sound at all, so they are not verified. */
-    ...allSoundChannels().flatMap(({ id, resource }) =>
-      resource ? [{ id, resource: resource.replace(/\.wav$/, "") }] : []
-    ),
-  ];
-  await Promise.all(
-    expectedSounds.map(async ({ id, resource }) => {
-      try {
-        const channel = await Notifications.getNotificationChannelAsync(id);
-        if (channel?.sound && !channel.sound.includes(resource)) {
-          await Notifications.deleteNotificationChannelAsync(id);
-        }
-      } catch {
-        /* No channel or no readback on this platform: nothing to guard. */
-      }
-    })
-  );
+  /* Do not delete a channel based on Expo's `sound` readback. The SDK
+     serializes the actual URI as only "custom", "default", or null; "custom"
+     does NOT contain the raw resource name. Deleting a valid channel made
+     every push fall back to the system channel. Android also restores a
+     deleted channel's previous settings on same-ID recreation, so deletion
+     cannot repair an immutable or user-customized sound. */
 
   try {
     await AsyncStorage.setItem(CHANNELS_READY_KEY, stamp);
@@ -495,9 +482,10 @@ async function ensureAndroidNotificationChannels(): Promise<void> {
 /**
  * Registers this device for push, if the user has not turned pushes off.
  *
- * Returns the token that was sent to the server, or null when nothing was
- * registered — permission denied, a simulator, or the profile switch off. All
- * three are normal, so a null is not logged as an error.
+ * Returns the token once registration and device-preference sync complete, or
+ * null when the resync is incomplete (including permission denied, a simulator,
+ * the profile switch off, or a network failure). A registered token is retained
+ * for sign-out even if a later preference sync fails.
  *
  * The system permission prompt is shown automatically once per install. After
  * that, it is shown again only when the user asks for pushes themselves (the
@@ -567,10 +555,11 @@ export async function registerForPushNotifications(
 
     if (typeof value !== "string" || !value) return null;
 
-    await saveDeviceToken(value, Platform.OS === "ios" ? "ios" : "android");
-    return value;
-  } catch (error) {
-    console.warn("Notifications not available in Expo Go:", error);
+    const saved = await saveDeviceToken(value, Platform.OS === "ios" ? "ios" : "android", userId);
+    return saved ? value : null;
+  } catch {
+    // Do not print errors that could contain a registration token or request body.
+    console.warn("[push] device registration could not be completed");
     return null;
   }
 }
@@ -581,60 +570,114 @@ export async function registerForPushNotifications(
    existing import sites keep working. */
 export { clearStoredPushToken, readStoredPushToken } from "./pushToken";
 
-/** Stores the token, preferring the definer RPC over a direct upsert. */
-export async function saveDeviceToken(fcmToken: string, platform: "ios" | "android"): Promise<void> {
-  await writeStoredPushToken(fcmToken);
+/** A safe error code, never an error message that could echo a token or request. */
+function tokenErrorCode(error: { code?: string | null } | null | undefined): string {
+  // Only fixed, known codes are safe: even an error's `code` is untrusted data.
+  switch (error?.code) {
+    case "42501":
+    case "23505":
+    case "23514":
+    case "42883":
+    case "PGRST202":
+    case "PGRST301":
+    case "PGRST302":
+      return error.code;
+    default:
+      return "other";
+  }
+}
 
-  const v2 = await supabase.rpc("register_device_token_v2", {
-    p_fcm_token: fcmToken,
-    p_platform: platform,
-    p_client_kind: "expo",
+/**
+ * Register this installation for the expected signed-in account. Do not replace
+ * the last revocable token until the server has actually accepted the new one.
+ * Token changes and sign-out share a queue in pushToken.ts.
+ */
+export function saveDeviceToken(
+  fcmToken: string,
+  platform: "ios" | "android",
+  userId: string
+): Promise<boolean> {
+  const generation = pushTokenOwnerGeneration(userId);
+  return serializePushTokenMutation(async () => {
+    if (!isCurrentPushTokenOwner(userId, generation)) return false;
+    let sessionUserId: string | undefined;
+    try {
+      const { data: { session } } = await authRequest("getSession", () => supabase.auth.getSession());
+      sessionUserId = session?.user?.id;
+    } catch {
+      console.warn("[push] token registration deferred: session unavailable");
+      return false;
+    }
+    if (sessionUserId !== userId || !isCurrentPushTokenOwner(userId, generation)) {
+      console.warn("[push] token registration deferred: account changed");
+      return false;
+    }
+    const previous = await readStoredPushToken();
+    if (!isCurrentPushTokenOwner(userId, generation)) return false;
+
+    const v2 = await supabase.rpc("register_device_token_v2", {
+      p_fcm_token: fcmToken,
+      p_platform: platform,
+      p_client_kind: "expo",
+    });
+    if (v2.error) {
+      if (!MISSING_FUNCTION_CODES.has(v2.error.code ?? "")) {
+        console.warn("[push] token registration failed (v2):", tokenErrorCode(v2.error));
+        return false;
+      }
+      if (!isCurrentPushTokenOwner(userId, generation)) return false;
+      const legacy = await supabase.rpc("register_device_token", {
+        p_fcm_token: fcmToken,
+        p_platform: platform,
+      });
+      if (legacy.error) {
+        if (!MISSING_FUNCTION_CODES.has(legacy.error.code ?? "")) {
+          console.warn("[push] token registration failed (legacy):", tokenErrorCode(legacy.error));
+          return false;
+        }
+        if (!isCurrentPushTokenOwner(userId, generation)) return false;
+        const { error } = await supabase
+          .from("device_tokens")
+          .upsert({ user_id: userId, fcm_token: fcmToken, platform }, { onConflict: "fcm_token" });
+        if (error) {
+          console.warn("[push] token registration failed (fallback):", tokenErrorCode(error));
+          return false;
+        }
+      }
+    }
+
+    if (!(await writeStoredPushToken(fcmToken))) {
+      // A token we cannot remember cannot be revoked on sign-out. Best effort
+      // rollback is limited to this token and this account, never other devices.
+      try {
+        const { error } = await supabase.from("device_tokens").delete()
+          .eq("fcm_token", fcmToken).eq("user_id", userId);
+        if (error) console.warn("[push] unremembered token cleanup failed:", tokenErrorCode(error));
+      } catch {
+        console.warn("[push] unremembered token cleanup failed");
+      }
+      return false;
+    }
+
+    if (previous && previous !== fcmToken) {
+      try {
+        const { error } = await supabase.from("device_tokens").delete()
+          .eq("fcm_token", previous).eq("user_id", userId);
+        if (error) console.warn("[push] previous installation token cleanup failed:", tokenErrorCode(error));
+      } catch {
+        console.warn("[push] previous installation token cleanup failed");
+      }
+    }
+
+    // A sign-out queued while the RPC was in flight will revoke the token we
+    // just stored. Do not sync preferences for an account that has already left.
+    if (!isCurrentPushTokenOwner(userId, generation)) return false;
+    const previewSynced = await syncDeviceMessagePreview();
+    const soundsSynced = await syncNotificationSoundsToServer();
+    // The row may exist even when either preference sync failed. Keep the token
+    // for revocation, but report an incomplete resync so an event can retry it.
+    return previewSynced && soundsSynced === "synced" && isCurrentPushTokenOwner(userId, generation);
   });
-  if (!v2.error) {
-    await syncDeviceMessagePreview();
-    return;
-  }
-  if (!MISSING_FUNCTION_CODES.has(v2.error.code ?? "")) {
-    console.warn("[push] token registration failed:", v2.error.message);
-    return;
-  }
-
-  // Deployments that have not applied the client-kind migration still use the
-  // original secure token-registration RPC and keep ordinary FCM delivery.
-  const legacy = await supabase.rpc("register_device_token", {
-    p_fcm_token: fcmToken,
-    p_platform: platform,
-  });
-  if (!legacy.error) {
-    await syncDeviceMessagePreview();
-    return;
-  }
-  if (!MISSING_FUNCTION_CODES.has(legacy.error.code ?? "")) {
-    console.warn("[push] legacy token registration failed:", legacy.error.message);
-    return;
-  }
-
-  let userId: string | undefined;
-  try {
-    const {
-      data: { session },
-    } = await authRequest("getSession", () => supabase.auth.getSession());
-    userId = session?.user?.id;
-  } catch (error) {
-    console.warn("[push] cannot read the session for token fallback:", error);
-    return;
-  }
-  if (!userId) return;
-
-  const { error: upsertError } = await supabase
-    .from("device_tokens")
-    .upsert({ user_id: userId, fcm_token: fcmToken, platform }, { onConflict: "fcm_token" });
-
-  if (upsertError) {
-    console.warn("[push] token registration failed on all paths:", upsertError.message);
-    return;
-  }
-  await syncDeviceMessagePreview();
 }
 
 /**
@@ -659,13 +702,13 @@ export async function syncDeviceMessagePreview(mode?: PreviewMode): Promise<bool
       p_mode: preview,
     });
     if (error) {
-      console.warn("[push] message preview not synced:", error.message);
+      console.warn("[push] message preview not synced:", tokenErrorCode(error));
       return false;
     }
     // false: this token is not owned by the signed-in account, so nothing changed.
     return data === true;
-  } catch (error) {
-    console.warn("[push] message preview not synced:", error);
+  } catch {
+    console.warn("[push] message preview not synced");
     return false;
   }
 }
@@ -684,13 +727,13 @@ export function watchPushTokenRefresh(userId: string): () => void {
     const subscription = Notifications.addPushTokenListener((token) => {
       if (token.type !== "android" && token.type !== "ios") return;
       if (typeof token.data !== "string" || !token.data) return;
-      void saveDeviceToken(token.data, token.type).catch((error) =>
-        console.warn("[push] refreshed token could not be registered:", error)
+      void saveDeviceToken(token.data, token.type, userId).catch(() =>
+        console.warn("[push] refreshed token could not be registered")
       );
     });
     return () => subscription.remove();
-  } catch (error) {
-    console.warn("[push] token refresh is unavailable:", error);
+  } catch {
+    console.warn("[push] token refresh is unavailable");
     return () => {};
   }
 }

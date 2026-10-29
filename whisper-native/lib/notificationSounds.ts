@@ -29,6 +29,7 @@ import { Directory, File, Paths } from "expo-file-system";
 import * as DocumentPicker from "expo-document-picker";
 import { createAudioPlayer, type AudioPlayer } from "expo-audio";
 import * as Notifications from "expo-notifications";
+import { Platform } from "react-native";
 
 import { releaseAudioPlayer, waitForAudioPlayerLoad } from "./audioPlayer";
 import { withAuthTimeout } from "./authTimeout";
@@ -81,6 +82,10 @@ export type NotificationSoundState = {
    * holds. Per DEVICE on purpose: the file lives here, not in the account.
    */
   customVersion: number;
+  /** Highest allocated channel version, including failed/abandoned attempts. */
+  customVersionCounter?: number;
+  /** Active registered file; absent in older state means the last registered file. */
+  activeCustomId?: string | null;
 };
 
 const EMPTY_STATE: NotificationSoundState = { prefs: {}, custom: [], customVersion: 0 };
@@ -97,6 +102,17 @@ const BUILT_IN_ASSETS: Partial<Record<NotificationSoundKey, number>> = {
  * ------------------------------------------------------------------------- */
 
 let cached: NotificationSoundState | null = null;
+let storedStateReadable = true;
+let loadInFlight: Promise<NotificationSoundState> | null = null;
+let stateUpdates: Promise<void> = Promise.resolve();
+let soundSyncs: Promise<void> = Promise.resolve();
+
+/** Serialize local read-modify-write operations, including fast consecutive taps. */
+function updateSoundState<T>(operation: () => Promise<T>): Promise<T> {
+  const next = stateUpdates.then(operation, operation);
+  stateUpdates = next.then(() => undefined, () => undefined);
+  return next;
+}
 
 function sanitizeState(raw: unknown): NotificationSoundState {
   if (!raw || typeof raw !== "object") return EMPTY_STATE;
@@ -129,28 +145,58 @@ function sanitizeState(raw: unknown): NotificationSoundState {
     CUSTOM_SOUND_MAX_VERSION,
     Math.max(0, Math.floor(Number(source.customVersion) || 0))
   );
-  return { prefs, custom, customVersion };
+  const customVersionCounter = Math.max(customVersion, Math.min(
+    CUSTOM_SOUND_MAX_VERSION, Math.max(0, Math.floor(Number(source.customVersionCounter) || 0))
+  ));
+  const activeCustomId = source.activeCustomId === null || typeof source.activeCustomId === "string"
+    ? source.activeCustomId
+    : undefined;
+  return { prefs, custom, customVersion, customVersionCounter, activeCustomId };
 }
 
 /** Loads the stored state. A corrupt value resolves to the defaults, never throws. */
 export async function loadNotificationSounds(): Promise<NotificationSoundState> {
   if (cached) return cached;
-  try {
-    const raw = await AsyncStorage.getItem(STATE_KEY);
-    cached = raw ? sanitizeState(JSON.parse(raw)) : EMPTY_STATE;
-  } catch {
-    cached = EMPTY_STATE;
+  if (!loadInFlight) {
+    loadInFlight = (async () => {
+      try {
+        const raw = await AsyncStorage.getItem(STATE_KEY);
+        cached = raw ? sanitizeState(JSON.parse(raw)) : EMPTY_STATE;
+        storedStateReadable = true;
+      } catch {
+        cached = EMPTY_STATE;
+        storedStateReadable = false;
+      }
+      return cached;
+    })();
   }
-  return cached;
+  try {
+    return await loadInFlight;
+  } finally {
+    loadInFlight = null;
+  }
 }
 
 async function persist(next: NotificationSoundState): Promise<void> {
-  cached = next;
   try {
     await AsyncStorage.setItem(STATE_KEY, JSON.stringify(next));
-  } catch (error) {
-    console.warn("[sounds] preferences could not be saved on this device.", error);
+    cached = next;
+    storedStateReadable = true;
+  } catch {
+    // Do not tell the user the choice was saved, or replace a readable cache
+    // with a value that will disappear on restart.
+    console.warn("[sounds] preferences could not be saved on this device");
+    throw new Error("sound-storage-unavailable");
   }
+}
+
+async function readableSoundState(): Promise<NotificationSoundState> {
+  const state = await loadNotificationSounds();
+  if (!storedStateReadable) {
+    cached = null; // a later attempt may recover without overwriting old choices
+    throw new Error("sound-storage-unavailable");
+  }
+  return state;
 }
 
 /** Returns the stored choice for a category, or the default. */
@@ -159,56 +205,71 @@ export function soundFor(state: NotificationSoundState, category: SoundCategory)
 }
 
 /* ---------------------------------------------------------------------------
- * Server sync (owner-checked RPC, built-in keys only)
+ * Server sync (owner-checked RPC, allowlisted sound keys only)
  * ------------------------------------------------------------------------- */
 
 export type SoundSyncResult = "synced" | "not-registered" | "failed";
 
 /**
- * Sends this device's sound choices to the server. Only built-in keys are sent,
- * never a file or a file name. The RPC returns false when this token is not
+ * Sends this device's allowlisted sound keys to the server, never a file or
+ * a file name. The RPC returns false when this token is not
  * registered to the signed-in account, which is reported, not treated as success.
  */
-export async function syncNotificationSoundsToServer(state?: NotificationSoundState): Promise<SoundSyncResult> {
+export function syncNotificationSoundsToServer(): Promise<SoundSyncResult> {
+  // Both RPCs share a queue and read the latest persisted state at execution
+  // time; callers cannot enqueue an obsolete full-state snapshot.
+  const next = soundSyncs.then(() => performSoundSync(), () => performSoundSync());
+  soundSyncs = next.then(() => undefined, () => undefined);
+  return next;
+}
+
+async function performSoundSync(): Promise<SoundSyncResult> {
   try {
     const token = await readStoredPushToken();
     if (!token) return "not-registered";
-    const current = state ?? (await loadNotificationSounds());
+    const current = await loadNotificationSounds();
+    if (!storedStateReadable) {
+      // A transient read failure is not a request to erase server preferences.
+      // Retry the local read on the next foreground/reconnect event.
+      cached = null;
+      console.warn("[sounds] saved preferences unavailable; sync deferred");
+      return "failed";
+    }
+    /* Publish a usable custom version before its choice. Otherwise a push
+       between the two RPCs could be routed to a stale or missing channel. */
+    const active = current.customVersion > 0 ? activeCustomSound(current) : null;
+    const customVersion = active && await ensureCustomSoundChannels(current, active)
+      ? current.customVersion
+      : 0;
+    const customRequested = Object.values(current.prefs).some(isCustomSoundKey);
+    const customUnavailable = customRequested && customVersion === 0;
+    const custom = await supabase.rpc("set_device_custom_sound_version", {
+      p_fcm_token: token,
+      p_version: customVersion,
+    });
+    if (custom.error) {
+      // Old deployments without this RPC can still accept built-in choices.
+      if (!(customVersion === 0 && (custom.error.code === "PGRST202" || custom.error.code === "42883"))) {
+        console.warn("[sounds] custom sound version not synced");
+        return "failed";
+      }
+    } else if (custom.data !== true) {
+      return "not-registered";
+    }
     const { data, error } = await supabase.rpc("set_device_notification_sounds", {
       p_fcm_token: token,
       p_sounds: prefsForServer(current.prefs),
     });
     if (error) {
-      console.warn("[sounds] server sound preferences not synced:", error.message);
+      // The RPC includes a device token; never print an error that may echo it.
+      console.warn("[sounds] server sound preferences not synced");
       return "failed";
     }
-    /* The custom version rides along: the server needs it to route a `custom`
-       choice to this device's channel. Best-effort — a device with no imported
-       file has version 0 and the server already defaults to that. */
-    if (data === true && current.customVersion > 0) {
-      await supabase.rpc("set_device_custom_sound_version", {
-        p_fcm_token: token,
-        p_version: current.customVersion,
-      });
-    }
-    return data === true ? "synced" : "not-registered";
-  } catch (error) {
-    console.warn("[sounds] server sound preferences not synced:", error);
+    if (data !== true) return "not-registered";
+    return customUnavailable ? "failed" : "synced";
+  } catch {
+    console.warn("[sounds] server sound preferences not synced");
     return "failed";
-  }
-}
-
-/** Syncs ONLY the custom version (after a registration changed it). */
-async function syncCustomVersionToServer(version: number): Promise<void> {
-  try {
-    const token = await readStoredPushToken();
-    if (!token) return;
-    await supabase.rpc("set_device_custom_sound_version", {
-      p_fcm_token: token,
-      p_version: version,
-    });
-  } catch (error) {
-    console.warn("[sounds] custom sound version not synced.", error);
   }
 }
 
@@ -221,42 +282,47 @@ async function syncCustomVersionToServer(version: number): Promise<void> {
  * background. The returned promise resolves to the new state so the caller can
  * update the UI without waiting for the network.
  */
-export async function setCategorySound(category: SoundCategory, sound: NotificationSoundKey): Promise<NotificationSoundState> {
-  const current = await loadNotificationSounds();
-  /* The imported file can only be chosen when this device actually holds a
-     registered one: version 0 means no channels exist, and the server would
-     fall back to the default anyway — better to say so here than to show a
-     choice that silently does nothing. */
-  if (isCustomSoundKey(sound)) {
-    const active = activeCustomSound(current);
-    if (!active) {
-      throw new Error("Import and unlock a sound file first.");
+export function setCategorySound(category: SoundCategory, sound: NotificationSoundKey): Promise<NotificationSoundState> {
+  return updateSoundState(async () => {
+    const current = await readableSoundState();
+    if (isCustomSoundKey(sound)) {
+      const active = activeCustomSound(current);
+      if (!active) throw new Error("no-registered-custom-sound");
+      if (!(await ensureCustomSoundChannels(current, active))) throw new Error("custom-channel-unavailable");
     }
-    await ensureCustomSoundChannels(current, active);
-  }
-  const next: NotificationSoundState = {
-    ...current,
-    prefs: { ...current.prefs, [category]: sound },
-  };
-  await persist(next);
-  void syncNotificationSoundsToServer(next);
-  return next;
+    const next: NotificationSoundState = {
+      ...current,
+      prefs: { ...current.prefs, [category]: sound },
+    };
+    await persist(next);
+    // Read the latest state when this queued sync actually starts.
+    void syncNotificationSoundsToServer();
+    return next;
+  });
 }
 
-/** The newest registered sound whose file is still present on this device. */
+/** The currently registered sound whose file is still present on this device. */
 export function activeCustomSound(state: NotificationSoundState): CustomSound | null {
-  const registered = state.custom.filter((s) => s.serverId && storedFile(s).exists);
-  if (registered.length === 0) return null;
-  return registered[registered.length - 1];
+  if (state.customVersion < 1 || state.activeCustomId === null) return null;
+  try {
+    const registered = state.custom.filter((s) => s.serverId && storedFile(s).exists);
+    if (state.activeCustomId !== undefined) return registered.find((s) => s.id === state.activeCustomId) ?? null;
+    // State from before activeCustomId existed used the last registered file.
+    return registered[registered.length - 1] ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /** Clears every choice back to the built-in default and syncs the reset. */
-export async function restoreDefaultSounds(): Promise<NotificationSoundState> {
-  const current = await loadNotificationSounds();
-  const next: NotificationSoundState = { ...current, prefs: {} };
-  await persist(next);
-  void syncNotificationSoundsToServer(next);
-  return next;
+export function restoreDefaultSounds(): Promise<NotificationSoundState> {
+  return updateSoundState(async () => {
+    const current = await readableSoundState();
+    const next: NotificationSoundState = { ...current, prefs: {} };
+    await persist(next);
+    void syncNotificationSoundsToServer();
+    return next;
+  });
 }
 
 /* ---------------------------------------------------------------------------
@@ -382,8 +448,16 @@ export async function importCustomSound(): Promise<ImportOutcome> {
     durationMs: durationMs ?? 0,
     importedAt: Date.now(),
   };
-  const current = await loadNotificationSounds();
-  await persist({ ...current, custom: [...current.custom, sound] });
+  try {
+    await updateSoundState(async () => {
+      const current = await readableSoundState();
+      await persist({ ...current, custom: [...current.custom, sound] });
+    });
+  } catch {
+    // Do not leave an untracked private file if the index could not be saved.
+    try { const copy = storedFile(sound); if (copy.exists) copy.delete(); } catch { /* best effort */ }
+    return { status: "rejected", reason: "copy-failed" };
+  }
   return { status: "imported", sound };
 }
 
@@ -401,56 +475,54 @@ async function probeDurationMs(uri: string): Promise<number | null> {
   }
 }
 
-export async function renameImportedSound(id: string, name: string): Promise<NotificationSoundState> {
-  const current = await loadNotificationSounds();
-  const next = {
-    ...current,
-    custom: current.custom.map((s) => (s.id === id ? { ...s, name: sanitizeSoundName(name) } : s)),
-  };
-  await persist(next);
-  return next;
+export function renameImportedSound(id: string, name: string): Promise<NotificationSoundState> {
+  return updateSoundState(async () => {
+    const current = await readableSoundState();
+    const next = {
+      ...current,
+      custom: current.custom.map((s) => (s.id === id ? { ...s, name: sanitizeSoundName(name) } : s)),
+    };
+    await persist(next);
+    return next;
+  });
 }
 
-/**
- * Deletes an imported sound's file and record. A category pointing at `custom`
- * is reset to the default — removing the file must never leave a choice that
- * rings nothing. A registered sound is also removed from the account's record
- * (best-effort: the local copy is gone either way). A missing file is not an
- * error; the record is still removed.
- */
-export async function removeImportedSound(id: string): Promise<NotificationSoundState> {
-  const current = await loadNotificationSounds();
-  const target = current.custom.find((s) => s.id === id);
-  if (target) {
-    try {
-      const file = storedFile(target);
-      if (file.exists) file.delete();
-    } catch (error) {
-      console.warn("[sounds] imported file could not be deleted.", error);
+/** Removing the active file clears custom choices; keep the version counter so
+ * a later import never reuses an immutable channel that pointed to this file. */
+export function removeImportedSound(id: string): Promise<NotificationSoundState> {
+  return updateSoundState(async () => {
+    const current = await readableSoundState();
+    const target = current.custom.find((s) => s.id === id);
+    const activeId = current.activeCustomId === undefined
+      ? activeCustomSound(current)?.id ?? current.custom.filter((s) => s.serverId).at(-1)?.id ?? null
+      : current.activeCustomId;
+    const removingActive = activeId === id;
+    const prefs = { ...current.prefs };
+    if (removingActive || !current.custom.some((s) => s.id !== id && s.serverId && storedFile(s).exists)) {
+      for (const category of SOUND_CATEGORIES) {
+        if (isCustomSoundKey(prefs[category.key])) delete prefs[category.key];
+      }
     }
-    if (target.serverId) {
-      void supabase.rpc("delete_custom_notification_sound", { p_sound_id: target.serverId }).then(
-        ({ error }) => {
-          if (error) console.warn("[sounds] registered sound not removed from the account:", error.message);
-        }
-      );
+    const next: NotificationSoundState = {
+      ...current,
+      prefs,
+      activeCustomId: removingActive ? null : current.activeCustomId,
+      custom: current.custom.filter((s) => s.id !== id),
+    };
+    // Save the new routing first; a storage failure leaves the old file intact.
+    await persist(next);
+    if (target) {
+      try { const file = storedFile(target); if (file.exists) file.delete(); }
+      catch { console.warn("[sounds] imported file could not be deleted"); }
+      if (target.serverId) {
+        void Promise.resolve(supabase.rpc("delete_custom_notification_sound", { p_sound_id: target.serverId }))
+          .then(({ error }) => { if (error) console.warn("[sounds] registered sound not removed from the account"); })
+          .catch(() => console.warn("[sounds] registered sound not removed from the account"));
+      }
     }
-  }
-  const stillUsable = current.custom.some((s) => s.id !== id && s.serverId && storedFile(s).exists);
-  const prefs = { ...current.prefs };
-  if (!stillUsable) {
-    for (const category of SOUND_CATEGORIES) {
-      if (isCustomSoundKey(prefs[category.key])) delete prefs[category.key];
-    }
-  }
-  const next: NotificationSoundState = {
-    ...current,
-    prefs,
-    custom: current.custom.filter((s) => s.id !== id),
-  };
-  await persist(next);
-  void syncNotificationSoundsToServer(next);
-  return next;
+    void syncNotificationSoundsToServer();
+    return next;
+  });
 }
 
 /* ---------------------------------------------------------------------------
@@ -528,11 +600,20 @@ export type RegisterSoundResult =
  * (which is permanent and never re-charged).
  */
 export async function registerImportedSound(sound: CustomSound): Promise<RegisterSoundResult> {
+  if (Platform.OS !== "android" || Number(Platform.Version) < 26) {
+    return { status: "error", message: "Imported notification sounds require Android 8 or later." };
+  }
   const file = storedFile(sound);
   if (!file.exists) return { status: "missing-file" };
+  try {
+    const current = await readableSoundState();
+    if (Math.max(current.customVersion, current.customVersionCounter ?? 0) >= CUSTOM_SOUND_MAX_VERSION) {
+      return { status: "error", message: "This phone has reached the imported-sound channel limit." };
+    }
+  } catch {
+    return { status: "error", message: "Sound preferences could not be read on this phone." };
+  }
 
-  /* Step 1 — the unlock. Already owned is the common case after the first
-     device; it charges nothing and is not an error. */
   const unlock = await purchaseCustomSoundUnlock();
   if (unlock.status !== "unlocked") {
     if (unlock.status === "insufficient") return { status: "not-unlocked", message: unlock.message };
@@ -540,100 +621,112 @@ export async function registerImportedSound(sound: CustomSound): Promise<Registe
     return { status: "error", message: unlock.message };
   }
 
-  /* Step 2 — upload, under the account's own folder. The path shape
-     `<uid>/<id>.<ext>` is what the register RPC verifies, so it is built from
-     the signed-in id, never from the picker's name. */
-  const { data: session } = await withAuthTimeout("getSession for sound upload", () =>
-    supabase.auth.getSession()
-  );
-  const uid = session.session?.user?.id;
-  if (!uid) return { status: "error", message: "Sign in first." };
-
-  const ext = extensionOf(sound.fileName);
-  const mime = IMPORT_MIME_TYPES[ext];
-  const storagePath = `${uid}/${sound.id}.${ext}`;
-  if (!mime) return { status: "rejected", message: "Supported formats: MP3, M4A, WAV, OGG." };
-
-  let bytes: Uint8Array;
-  try {
-    bytes = await file.bytes();
-  } catch {
-    return { status: "missing-file" };
-  }
-
-  const { error: uploadError } = await supabase.storage
-    .from("custom-sounds")
-    .upload(storagePath, bytes, { contentType: mime, upsert: true });
-  if (uploadError) {
-    return { status: "upload-failed", message: uploadError.message };
-  }
-
-  /* Step 3 — register. The server reads the object's REAL size, so a client
-     that lied about the byte count is refused here. */
-  const { data: registered, error: registerError } = await supabase.rpc(
-    "register_custom_notification_sound",
-    {
-      p_name: sound.name,
-      p_size_bytes: sound.sizeBytes,
-      p_duration_ms: sound.durationMs,
-      p_mime_type: mime,
-      p_storage_path: storagePath,
+  let serverId = sound.serverId ?? null;
+  if (serverId) {
+    // Reusing a previously registered file must not create another account row
+    // or charge another unlock. The owner-checked RPC verifies ownership.
+    const selected = await supabase.rpc("set_custom_notification_sound", { p_sound_id: serverId });
+    if (selected.error || selected.data !== true) {
+      return { status: "error", message: "The saved sound could not be selected for this account." };
     }
-  );
-  if (registerError) {
-    return { status: "rejected", message: registerError.message };
-  }
-  const row = (registered ?? {}) as { id?: string };
-  if (!row.id) return { status: "error", message: "The server did not confirm the sound." };
+  } else {
+    const { data: session } = await withAuthTimeout("getSession for sound upload", () =>
+      supabase.auth.getSession()
+    );
+    const uid = session.session?.user?.id;
+    if (!uid) return { status: "error", message: "Sign in first." };
+    const ext = extensionOf(sound.fileName);
+    const mime = IMPORT_MIME_TYPES[ext];
+    const storagePath = `${uid}/${sound.id}.${ext}`;
+    if (!mime) return { status: "rejected", message: "Supported formats: MP3, M4A, WAV, OGG." };
 
-  /* Step 4 — the device's next version, its channels, and the token row. */
-  const current = await loadNotificationSounds();
-  const version = Math.min(CUSTOM_SOUND_MAX_VERSION, current.customVersion + 1);
-  const updated: CustomSound = { ...sound, serverId: row.id };
-  const next: NotificationSoundState = {
-    ...current,
-    custom: current.custom.map((s) => (s.id === sound.id ? updated : s)),
-    customVersion: version,
-  };
-  const channelsOk = await ensureCustomSoundChannels(next, updated);
-  await persist(next);
-  void syncCustomVersionToServer(version);
-  if (!channelsOk) {
-    /* The sound is registered and the choice will sync, but THIS device's
-       channels could not be created (foreground restrictions can do this).
-       The user must know: their choice works after the next app launch, when
-       channel creation is retried. */
-    return { status: "registered", sound: updated, version };
+    let bytes: Uint8Array;
+    try { bytes = await file.bytes(); } catch { return { status: "missing-file" }; }
+    const { error: uploadError } = await supabase.storage
+      .from("custom-sounds")
+      .upload(storagePath, bytes, { contentType: mime, upsert: true });
+    if (uploadError) return { status: "upload-failed", message: uploadError.message };
+
+    const { data: registered, error: registerError } = await supabase.rpc(
+      "register_custom_notification_sound",
+      {
+        p_name: sound.name,
+        p_size_bytes: sound.sizeBytes,
+        p_duration_ms: sound.durationMs,
+        p_mime_type: mime,
+        p_storage_path: storagePath,
+      }
+    );
+    if (registerError) return { status: "rejected", message: registerError.message };
+    const row = (registered ?? {}) as { id?: string };
+    if (!row.id) return { status: "error", message: "The server did not confirm the sound." };
+    serverId = row.id;
   }
-  return { status: "registered", sound: updated, version };
+
+  try {
+    return await updateSoundState(async (): Promise<RegisterSoundResult> => {
+      const current = await readableSoundState();
+      if (!current.custom.some((s) => s.id === sound.id) || !storedFile(sound).exists) {
+        return { status: "missing-file" };
+      }
+      const counter = Math.max(current.customVersion, current.customVersionCounter ?? 0);
+      if (counter >= CUSTOM_SOUND_MAX_VERSION) {
+        return { status: "error", message: "This phone has reached the imported-sound channel limit." };
+      }
+      const version = counter + 1;
+      const updated: CustomSound = { ...sound, serverId };
+      const savedSounds = current.custom.map((s) => (s.id === sound.id ? updated : s));
+      const oldActiveId = current.activeCustomId === undefined
+        ? activeCustomSound(current)?.id ?? null
+        : current.activeCustomId;
+      // Reserve the immutable ID *before* creation. A failure or app crash can
+      // leave channels behind; retrying must never reuse those potentially bad IDs.
+      const reserved: NotificationSoundState = {
+        ...current, custom: savedSounds, customVersionCounter: version, activeCustomId: oldActiveId,
+      };
+      await persist(reserved);
+      const next: NotificationSoundState = {
+        ...reserved,
+        customVersion: version,
+        activeCustomId: sound.id,
+      };
+      if (!(await ensureCustomSoundChannels(next, updated))) {
+        return { status: "error", message: "The sound was saved to your account, but this phone could not set up its notification channels. Try again." };
+      }
+      await persist(next);
+      void syncNotificationSoundsToServer();
+      return { status: "registered", sound: updated, version };
+    });
+  } catch {
+    return { status: "error", message: "Sound preferences could not be saved on this phone." };
+  }
 }
 
 /**
- * Creates (or re-asserts) this device's custom channels for the CURRENT
- * version: `<stem>_custom_v<N>` per category, each naming the imported file by
- * its `file://` URI — the form the config plugin's channel-manager patch
- * parses directly. Re-running with the same version is a no-op for the sound
- * (a channel's sound is fixed at creation); a new version means new channels,
- * which is the entire reason the version exists.
+ * Creates this device's versioned custom channels. A FileProvider content URI
+ * gives the Android ringtone player a grantable read-only handle; the file
+ * itself stays private. Android fixes the sound at channel creation.
  */
 export async function ensureCustomSoundChannels(
   state: NotificationSoundState,
   sound: CustomSound
 ): Promise<boolean> {
-  if (state.customVersion < 1) return false;
-  const file = storedFile(sound);
-  if (!file.exists) return false;
+  if (Platform.OS !== "android" || Number(Platform.Version) < 26 || state.customVersion < 1) return false;
   try {
-    const fileUri = file.uri;
+    const file = storedFile(sound);
+    if (!file.exists) return false;
+    const contentUri = file.contentUri;
+    if (!contentUri.startsWith("content://")) return false;
     await Promise.all(
       SOUND_CATEGORIES.map(async (category) => {
         const id = customChannelIdFor(category.key, state.customVersion);
-        if (!id) return;
-        await Notifications.setNotificationChannelAsync(id, {
+        if (!id) throw new Error("invalid custom channel");
+        const existing = await Notifications.getNotificationChannelAsync(id);
+        const created = await Notifications.setNotificationChannelAsync(id, {
           name: `${category.label} · ${sound.name}`,
           description: `Imported notification sound "${sound.name}".`,
           importance: importanceForCategory(category.key),
-          sound: fileUri,
+          sound: contentUri,
           vibrationPattern: [0, 250, 250, 250],
           lightColor: "#22d3ee",
           enableLights: true,
@@ -646,11 +739,14 @@ export async function ensureCustomSoundChannels(
           },
           bypassDnd: category.key === "call",
         });
+        // On an old binary without the content-URI patch, a new channel falls
+        // back to "default". Existing user-changed sounds are left untouched.
+        if (!created || (!existing && created.sound !== "custom")) throw new Error("custom channel unavailable");
       })
     );
     return true;
-  } catch (error) {
-    console.warn("[sounds] custom channels could not be created.", error);
+  } catch {
+    console.warn("[sounds] custom channels could not be created");
     return false;
   }
 }
@@ -689,6 +785,7 @@ export async function restoreCustomChannelsOnLaunch(): Promise<void> {
 export type TestNotificationOutcome =
   | { status: "scheduled"; channelId: string; sound: NotificationSoundKey }
   | { status: "permission-denied" }
+  | { status: "channel-unavailable" }
   | { status: "failed" };
 
 /**
@@ -703,20 +800,32 @@ export async function scheduleTestNotification(): Promise<TestNotificationOutcom
     if (permission.status !== "granted") return { status: "permission-denied" };
 
     const state = await loadNotificationSounds();
+    if (!storedStateReadable) return { status: "failed" };
     const sound = soundFor(state, "message");
-    /* The custom choice tests the channel this device actually holds — the
-       versioned one — and falls back to the default channel when no file is
-       registered, which is exactly what the server does at send time. */
+    const active = isCustomSoundKey(sound) ? activeCustomSound(state) : null;
+    // A missing imported file advertises version 0 to the server. Do not
+    // claim that a test of a stale, unusable custom channel tested the choice.
+    if (isCustomSoundKey(sound) && (!active || Platform.OS !== "android" || Number(Platform.Version) < 26)) {
+      return { status: "channel-unavailable" };
+    }
     const channelId = isCustomSoundKey(sound)
       ? customChannelIdFor("message", state.customVersion) ?? channelIdFor("message", "whisper_chime")
       : channelIdFor("message", sound);
-    const soundLabel = isCustomSoundKey(sound)
-      ? (activeCustomSound(state)?.name ?? "your imported sound")
-      : BUILT_IN_SOUNDS[sound].label;
+    const soundLabel = isCustomSoundKey(sound) ? active!.name : BUILT_IN_SOUNDS[sound].label;
+    if (Platform.OS === "android" && Number(Platform.Version) >= 26 &&
+        !(await Notifications.getNotificationChannelAsync(channelId))) {
+      return { status: "channel-unavailable" };
+    }
+    // Before Android 8 there are no channels: a local notification needs its
+    // own sound instead. The native remote builder applies the same mapping.
+    const legacySound = Platform.OS === "android" && Number(Platform.Version) < 26 && !isCustomSoundKey(sound)
+      ? (sound === "silent" ? false : BUILT_IN_SOUNDS[sound].resource ?? "default")
+      : undefined;
     await Notifications.scheduleNotificationAsync({
       content: {
         title: "Whisper test",
-        body: `Sound: ${soundLabel}. This is how a new message will sound.`,
+        body: `Sound: ${soundLabel}. This tests the phone's message sound, not server delivery.`,
+        ...(legacySound !== undefined ? { sound: legacySound } : {}),
       },
       trigger: {
         type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
