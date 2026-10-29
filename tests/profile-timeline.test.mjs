@@ -88,7 +88,9 @@ describe("2 — every row has the full post anatomy", () => {
     assert.match(web, /from\("public_feed_likes"\)\.select\("post_id,user_id"\)\.in\("post_id", chunk\)/);
     assert.match(web, /fetchRepostStates\(ids, myId \?\? ""\)/);
     assert.match(nativeScreen, /fetchRepostStates\(ids, viewerId\)/);
-    assert.match(nativeScreen, /fetchMyLikes\(viewerId\)/);
+    assert.match(nativeScreen, /fetchProfileLikeSnapshots\(ids, viewerId\)/);
+    const nativeMetrics = read("../whisper-native/lib/profileMetricsCore.ts");
+    assert.match(nativeMetrics, /count: "exact", head: true/);
   });
 });
 

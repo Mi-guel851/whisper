@@ -80,10 +80,9 @@ export function useBanStatus(): BanStatus & { checking: boolean; recheck: () => 
       setChecking(false);
     } catch (error) {
       console.warn("[bans] could not refresh ban status:", error);
-      if (alive.current) {
-        setStatus(NOT_BANNED);
-        setChecking(false);
-      }
+      // A network error cannot lift a previously confirmed ban. Keep the
+      // last server verdict until a successful recheck says otherwise.
+      if (alive.current) setChecking(false);
     }
   }, []);
 

@@ -330,7 +330,7 @@ const NOTIFICATION_CHANNELS = [
     name: "Calls",
     importance: Notifications.AndroidImportance.MAX,
     /* A RINGING call does not use this channel — it is delivered on
-       `whisper_incoming_calls_v1`, whose sound is the phone's own default
+       `whisper_incoming_calls_v2`, whose sound is the phone's own default
        ringtone (lib/calls/incomingCallChannel.ts). This channel carries what
        is left: missed and cancelled calls, where the user's chosen sound is
        the right one. */
@@ -416,7 +416,7 @@ async function ensureAndroidNotificationChannels(): Promise<void> {
      must stay in lockstep). The poisoned v1/v2 channels are deleted so they
      stop cluttering the system settings; per-channel importance tweaks on
      them are the accepted price of hearing the app's own voice again. The
-     ringing call channel (`whisper_incoming_calls_v1`, owns the live system
+     ringing call channel (`whisper_incoming_calls_v2`, owns the live system
      ringtone) and the imported-sound channels (`<stem>_custom_v<N>`, rebuilt
      from this device's file right after) are NOT deleted here. */
   const retiredChannelIds = [

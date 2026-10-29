@@ -48,9 +48,8 @@ export type BubbleCorners = {
  *
  * The reduced corner is always on the SENDER's side, at the joint between two
  * bubbles of the same run: the earlier message gives its bottom sender-side
- * corner, the later one its top sender-side corner. A "single" message keeps
- * all four corners fully curved — no bubble ever goes square because a
- * neighbour exists.
+ * corner, the later one its top sender-side corner. Incoming messages always
+ * keep all four corners fully curved, even when adjacent messages are grouped.
  */
 export function bubbleRadii(position: BubblePosition, mine: boolean): BubbleCorners {
   const reduceTop = position === "middle" || position === "last";
@@ -64,10 +63,9 @@ export function bubbleRadii(position: BubblePosition, mine: boolean): BubbleCorn
   if (mine) {
     if (reduceTop) corners.borderTopRightRadius = BUBBLE_GROUP_RADIUS;
     if (reduceBottom) corners.borderBottomRightRadius = BUBBLE_GROUP_RADIUS;
-  } else {
-    if (reduceTop) corners.borderTopLeftRadius = BUBBLE_GROUP_RADIUS;
-    if (reduceBottom) corners.borderBottomLeftRadius = BUBBLE_GROUP_RADIUS;
   }
+  // Incoming bubbles keep all four full radii even in a group. The smaller
+  // joints read as square slabs on Android; outgoing geometry stays unchanged.
   return corners;
 }
 

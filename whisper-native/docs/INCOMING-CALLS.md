@@ -1,5 +1,11 @@
 # Incoming calls & notification sounds — implementation and test record
 
+> **2026-10-29 update:** The caller loop, cancellation races, v2 Android
+> channel creation and pre-Android 8 ringtone path have changed since the
+> original record below. See [NATIVE-REPAIRS-2026-10.md](NATIVE-REPAIRS-2026-10.md)
+> for the current checks, required rebuild and device-test limitations. The
+> device behavior described below is a design target, not a newly verified result.
+
 Date: 2026-10-20. Scope: `whisper-native/` (the web app, `supabase/migrations/`
 and the Edge Functions are unchanged — see §7 for why that was the right call).
 
@@ -14,7 +20,7 @@ device behaviour is claimed.
 ## 1. The design in one paragraph
 
 An incoming Whisper call is announced by an **Android notification on its own
-channel** (`whisper_incoming_calls_v1`) whose sound is
+channel** (`whisper_incoming_calls_v2`) whose sound is
 `Settings.System.DEFAULT_RINGTONE_URI` — the phone's **actual default ringtone**,
 resolved on the device every time the channel is created or refreshed. The
 notification is `CATEGORY_CALL`, `IMPORTANCE_HIGH`, ongoing, bounded to the

@@ -19,7 +19,7 @@
  * shared the `calls_*_v3` sound channel, choosing "Snap" for calls would silently
  * replace the ringtone — which is exactly what must never happen.
  *
- * So ringing calls get `whisper_incoming_calls_v1`, whose sound is the SYSTEM
+ * So ringing calls get `whisper_incoming_calls_v2`, whose sound is the SYSTEM
  * ringtone URI (resolved on the phone, never a bundled file), and the Kotlin
  * patch routes every `type == "call"` push to it regardless of the sound
  * preference. Missed calls keep the ordinary channel.
@@ -35,7 +35,7 @@
  */
 
 /** The channel every ringing call is delivered on. */
-export const RINGING_CHANNEL_ID = "whisper_incoming_calls_v1";
+export const RINGING_CHANNEL_ID = "whisper_incoming_calls_v2";
 
 /** The sentinel the patched channel manager resolves to the system ringtone. */
 export const DEFAULT_RINGTONE_SENTINEL = "default_ringtone";

@@ -189,6 +189,11 @@ export function ProfilePostRow({
           </Text>
         ) : null}
       </Pressable>
+    ) : count !== null ? (
+      <View key={label} style={styles.action} accessibilityLabel={`${label}: ${count}`}>
+        <Ionicons name={icon} size={15} color={active ? activeColor : COLORS.subtle} />
+        <Text style={[styles.actionCount, active && { color: activeColor }]}>{formatCount(count)}</Text>
+      </View>
     ) : null;
 
   return (
@@ -274,7 +279,7 @@ export function ProfilePostRow({
         <View style={styles.rowActions}>
           {action("chatbubble-outline", replyCount ?? 0, false, COLORS.cyan, "Replies", onPress)}
           {action("repeat", repostCount ?? 0, reposted, COLORS.success, "Repost", onRepost)}
-          {action(liked ? "heart" : "heart-outline", likeCount ?? 0, liked, COLORS.danger, "Like", onLike)}
+          {action(liked ? "heart" : "heart-outline", likeCount, liked, COLORS.danger, "Like", onLike)}
           {viewCount !== null && viewCount !== undefined
             ? action("bar-chart-outline", viewCount, false, COLORS.cyan, "Views")
             : null}

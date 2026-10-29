@@ -120,10 +120,9 @@ export async function ensureAnonNames(userIds: (string | null | undefined)[]): P
       const { data, error } = await supabase.from("profiles").select("id, anon_name").in("id", ids);
 
       if (error) {
-        /* Pre-migration this is "column profiles.anon_name does not exist".
-           Marking the ids resolved means we ask once and stop, instead of
-           retrying on every screen that renders a name. */
-        for (const id of ids) resolvedEmpty.add(id);
+        // A transport failure is not proof that no anonymous name exists.
+        // Leave the ids retryable after reconnect rather than freezing the
+        // generic placeholder for the rest of this process.
         continue;
       }
 

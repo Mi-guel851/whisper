@@ -76,10 +76,13 @@ test("voice-note playback claims view-once media before loading and removes the 
 test("ring and send tones retain their bundled clips and use managed expo-audio players", () => {
   const ring = read("../lib/calls/ringTone.ts");
   const send = read("../lib/sendTone.ts");
-  assert.match(ring, /ring-burst\.wav/);
-  assert.match(ring, /BURST_ON_MS \+ BURST_OFF_MS/);
+  const core = read("../lib/calls/ringbackCore.ts");
+  assert.match(ring, /ringback-loop\.wav/);
+  assert.match(core, /next\.loop = true/);
+  assert.doesNotMatch(core, /setInterval/);
   assert.match(ring, /keepAudioSessionActive: true/);
-  assert.match(ring, /releaseAudioPlayer\(current\)/);
+  assert.match(ring, /release: releaseAudioPlayer/);
+  assert.match(core, /deps\.release\(current\)/);
   assert.match(send, /send-snap\.wav/);
   assert.match(send, /next\.volume = 0\.65/);
   assert.match(send, /releaseAudioPlayer\(current\)/);

@@ -106,7 +106,10 @@ assert.match(nativeScreen, /count <= \(current\.view_count \?\? 0\)/);
 
 /* 6. The analytics screens read the same numbers the recorder moves. */
 assert.ok(nativeAnalytics.includes('rpc("whisper_author_engagement", { days: 7 })'));
-assert.match(nativeAnalytics, /select\("id,view_count,expires_at"\)/);
+assert.match(nativeAnalytics, /readAllProfilePostMetrics\(userId, false\)/);
+const nativeMetrics = read("whisper-native/lib/profileMetricsCore.ts");
+assert.match(nativeMetrics, /select\("id,created_at,view_count,expires_at"\)/);
+assert.match(nativeMetrics, /created_at\.lt/);
 assert.match(engagementSeries, /from public\.public_feed_post_views pv/);
 
 console.log("feed-analytics-recording: ok");

@@ -79,8 +79,10 @@ test("the SQLite transcript store is a cache with a blob fallback, never a gate"
   // Reads prefer rows; writes mirror after the durable acknowledgement; the
   // offlineCache path stays in place behind every SQLite miss.
   assert.match(conversation, /const fromRows = loadTranscript\(conversationId\)/);
-  assert.match(conversation, /saveTranscript\(conversationId, durable\.slice\(-120\)\)/);
-  assert.match(conversation, /saveTranscript\(conversationId, transcript\.slice\(-120\)\)/);
+  assert.match(conversation, /saveTranscript\(conversationId, changed\)/);
+  assert.match(conversation, /removeTranscriptMessages\(conversationId, removed\)/);
+  assert.match(store, /DELETE FROM messages WHERE conversation_id = \? AND id = \?/);
+  assert.match(conversation, /saveTranscript\(conversationId, older\)/);
   assert.match(conversation, /readCache<DirectMessage\[\]>\(transcriptCacheKey\(conversationId\)\)/);
 });
 

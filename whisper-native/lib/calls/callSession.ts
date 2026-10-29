@@ -198,6 +198,9 @@ class CallSession {
   private connected = false;
   /** Set while Accept is building the peer connection. */
   private answering = false;
+  /** Invalidates asynchronous setup after hang-up, sign-out or a newer call. */
+  private callGeneration = 0;
+  private dialPreparing = false;
   /** Set when Accept was pressed before any offer arrived. */
   private awaitingOffer = false;
   private iceRestarted = false;
@@ -318,7 +321,7 @@ class CallSession {
     /* Channels are authorized per user: a resolved session opens whatever the
        app already asked for, a lost one closes everything. */
     this.syncChannels();
-    if (!userId && this.state.status !== "idle") {
+    if (this.state.status !== "idle" || this.dialPreparing) {
       this.teardownMedia();
       this.releaseCallAttachment();
       this.resetState();
@@ -641,6 +644,8 @@ class CallSession {
   private teardownMedia() {
     stopRingTone();
     this.dismissRingingNotification();
+    this.callGeneration++;
+    this.dialPreparing = false;
     this.stopIncomingVibration();
     this.clearTimers();
     if (this.pc) {
@@ -1038,9 +1043,13 @@ class CallSession {
           void pc
             .setRemoteDescription({ type: "answer", sdp: signal.payload?.sdp ?? "" })
             .then(async () => {
+              if (this.pc !== pc || !this.belongsToCurrentCall(answerCallId) || this.isIdle()) return;
               this.answered = true;
               if (this.state.status === "outgoing") {
                 stopRingTone();
+                // InCallManager takes audio focus. Starting it while ringback
+                // was still playing interrupted the caller's loop after one burst.
+                this.startAudioRouting();
                 this.setStatus("connecting");
               }
               this.armConnectWatchdog();
@@ -1185,11 +1194,12 @@ class CallSession {
     /* THE RING IS THE PHONE'S, NOT OURS.
      *
      * An incoming call is announced by its notification on
-     * `whisper_incoming_calls_v1`, which the patched channel manager creates
+     * `whisper_incoming_calls_v2`, which the patched channel manager creates
      * with `Settings.System.DEFAULT_RINGTONE_URI`: the device's actual default
      * ringtone, at the ring volume, obeying silent mode and Do Not Disturb.
      * The Kotlin patch routes every `type == "call"` push to that channel, so
-     * this works whether the app is open, backgrounded, locked or not running.
+     * this is intended to alert in foreground, background or cold start, subject
+     * to push delivery, notification permission, device and OS policies.
      *
      * Nothing plays a bundled tone here any more. `startRingTone()` is the
      * CALLER's ringback (the tone you hear while someone else's phone rings),
@@ -1245,6 +1255,8 @@ class CallSession {
     this.answering = true;
     stopRingTone();
     this.dismissRingingNotification();
+    const generation = this.callGeneration;
+    const activeAnswer = () => generation === this.callGeneration && this.state.status === "incoming";
     this.stopIncomingVibration();
     if (this.ringExpiryTimeout) {
       clearTimeout(this.ringExpiryTimeout);
@@ -1252,6 +1264,10 @@ class CallSession {
     }
 
     const stream = await this.acquireMedia();
+    if (!activeAnswer()) {
+      stream?.getTracks().forEach((track) => track.stop());
+      return;
+    }
     if (!stream) {
       /* The user tried to answer, but the microphone could not be opened. */
       this.answering = false;
@@ -1265,15 +1281,11 @@ class CallSession {
     }
 
     const iceServers = await (this.prewarmedIce ?? getIceServers());
-    this.prewarmedIce = null;
-
-    /* The waits above are long: the mic prompt can sit on screen for seconds,
-       and the ring can end under it. */
-    if (this.isIdle()) {
+    if (!activeAnswer()) {
       stream.getTracks().forEach((track) => track.stop());
-      this.answering = false;
       return;
     }
+    this.prewarmedIce = null;
 
     const pc = this.createPeerConnection(iceServers);
     if (!pc) {
@@ -1331,6 +1343,8 @@ class CallSession {
     const pc = this.pc;
     const sdp = this.pendingOfferSdp;
     if (!pc || !sdp) return;
+    const generation = this.callGeneration;
+    const activeOffer = () => generation === this.callGeneration && this.pc === pc;
     this.awaitingOffer = false;
     if (this.offerWaitTimer) {
       clearTimeout(this.offerWaitTimer);
@@ -1339,9 +1353,13 @@ class CallSession {
 
     try {
       await pc.setRemoteDescription({ type: "offer", sdp });
+      if (!activeOffer()) return;
       const answer = (await pc.createAnswer()) as any;
+      if (!activeOffer()) return;
       await pc.setLocalDescription(answer);
+      if (!activeOffer()) return;
     } catch {
+      if (!activeOffer()) return;
       this.settleCall("failed");
       this.broadcast({
         event: "decline",
@@ -1359,6 +1377,7 @@ class CallSession {
     this.retransmitAnswer(pc);
     this.replayCandidates();
     await this.flushQueuedCandidates(pc);
+    if (!activeOffer()) return;
     this.armConnectWatchdog();
 
     /* Answering is a server transition, not just a media state: it closes the
@@ -1402,173 +1421,193 @@ class CallSession {
       return;
     }
     if (!this.myId || !conversationId || !peerId) return;
-    if (this.state.status !== "idle") return;
-
-    /* Reserve the call with the SERVER first (start_call_log): identity/
-       friendship/block checks happen before any microphone opens, the row
-       exists before the offer is broadcast, and the busy verdict comes from
-       the same query. On a pre-0005 database the RPC is missing; fall through
-       to the legacy table insert so the app never loses calls to a pending
-       migration. */
-    const callId = this.mintCallId();
-    let serverBusy = false;
-    let legacyInsert = false;
+    if (this.state.status !== "idle" || this.dialPreparing) return;
+    this.dialPreparing = true;
+    const generation = ++this.callGeneration;
+    const activeDial = () => generation === this.callGeneration && this.state.status === "outgoing";
     try {
-      const { data, error } = await supabase.rpc("start_call_log", {
-        p_call_id: callId,
-        p_conversation_id: conversationId,
-        p_force_clear_stale: true,
-      });
-      if (error) {
-        legacyInsert =
-          error.code === "PGRST202" ||
-          error.code === "42883" ||
-          /does not exist/i.test(error.message ?? "");
-        if (!legacyInsert) {
-          this.notice(error.message || "Couldn't start the call.");
-          return;
-        }
-      } else {
-        const receipt = (data ?? {}) as { status?: string; id?: string };
-        if (receipt.status === "busy") {
-          serverBusy = true;
+
+      /* Reserve the call with the SERVER first (start_call_log): identity/
+         friendship/block checks happen before any microphone opens, the row
+         exists before the offer is broadcast, and the busy verdict comes from
+         the same query. On a pre-0005 database the RPC is missing; fall through
+         to the legacy table insert so the app never loses calls to a pending
+         migration. */
+      const callId = this.mintCallId();
+      let serverBusy = false;
+      let serverReserved = false;
+      let reservationId: string | null = null;
+      let legacyInsert = false;
+      try {
+        const { data, error } = await supabase.rpc("start_call_log", {
+          p_call_id: callId,
+          p_conversation_id: conversationId,
+          p_force_clear_stale: true,
+        });
+        if (error) {
+          legacyInsert =
+            error.code === "PGRST202" ||
+            error.code === "42883" ||
+            /does not exist/i.test(error.message ?? "");
+          if (!legacyInsert) {
+            this.notice(error.message || "Couldn't start the call.");
+            return;
+          }
         } else {
-          this.state.callId = callId;
-          this.callLogId = receipt.id ?? null;
+          const receipt = (data ?? {}) as { status?: string; id?: string };
+          if (receipt.status === "busy") {
+            serverBusy = true;
+          } else {
+            serverReserved = true;
+            reservationId = receipt.id ?? null;
+          }
         }
+      } catch {
+        legacyInsert = true;
       }
-    } catch {
-      legacyInsert = true;
-    }
-    if (legacyInsert) {
-      /* The reservation RPC is missing on this server (migrations not
-         applied). The call still connects, but no row exists to settle —
-         so no call-log card can ever appear in the chat. Loud in logs,
-         silent to the user: this is a deployment gap, not their fault. */
-      console.warn(
-        "[calls] start_call_log unavailable on this server — the call will not appear in chat history until the call-log migrations are applied."
-      );
-    }
-    if (serverBusy) {
-      this.notice("They're on another call right now.");
-      return;
-    }
-
-    this.state.conversationId = conversationId;
-    this.state.peerId = peerId;
-    this.state.direction = "outgoing";
-    this.state.minimized = false;
-    this.attachForCall(conversationId, peerId);
-
-    /* Ringing starts BEFORE the microphone is opened — the permission prompt
-       is a tap the user may take seconds to make, and the callee was not
-       being called yet anyway. */
-    this.answered = false;
-    this.setStatus("outgoing");
-    startRingTone();
-
-    const stream = await this.acquireMedia();
-    if (!stream) {
-      /* Mic refused after the server accepted: this is a failed setup, not a
-         deliberate cancellation, and it still retires the callee's ring. */
-      stopRingTone();
-      this.settleCall("failed");
-      this.endLocalCall(true);
-      return;
-    }
-
-    const iceServers = await getIceServers();
-
-    /* A STUN-only dial is a coin flip on carrier networks — say so while the
-       ring is still going, not after 25 seconds of "Connecting…". */
-    if (!iceServers.some((server) => String(server.urls ?? "").includes("turn:"))) {
-      this.notice(
-        "No call relay is configured on this server, so this call may not connect across different networks."
-      );
-    }
-
-    /* The sheet is on screen from the first ring, so End is tappable while
-       the mic prompt is up. */
-    if (this.isIdle()) {
-      stream.getTracks().forEach((track) => track.stop());
-      return;
-    }
-
-    const pc = this.createPeerConnection(iceServers);
-    if (!pc) {
-      stream.getTracks().forEach((track) => track.stop());
-      this.settleCall("failed");
-      this.endLocalCall(true);
-      return;
-    }
-    this.pc = pc;
-    this.localStream = stream;
-    stream.getAudioTracks().forEach((track) => pc.addTrack(track, stream));
-    this.wirePeerConnection(pc);
-    this.startAudioRouting();
-
-    /* The clock runs from the first ring, not from the permission tap. */
-    if (this.ringingTimeout) clearTimeout(this.ringingTimeout);
-    this.ringingTimeout = setTimeout(() => {
-      if (this.state.status === "outgoing") this.hangUp(null, "timeout");
-    }, OUTGOING_TIMEOUT_MS);
-
-    let offerSdp = "";
-    try {
-      const offer = (await pc.createOffer()) as any;
-      await pc.setLocalDescription(offer);
-      offerSdp = pc.localDescription?.sdp ?? "";
-    } catch {
-      this.settleCall("failed");
-      this.endLocalCall(true);
-      this.notice("Couldn't start the call.");
-      return;
-    }
-
-    /* The call_id rides the offer so the callee can finalize THE SAME row. */
-    this.broadcast({
-      event: "offer",
-      payload: { sdp: offerSdp, callId: legacyInsert ? undefined : callId },
-    });
-
-    /* And then it keeps riding it: a callee who is not on this chat screen is
-       not subscribed to this topic yet. */
-    this.retransmitTimer = setInterval(() => {
-      if (this.retransmitTimer && this.state.status !== "outgoing") {
-        clearInterval(this.retransmitTimer);
-        this.retransmitTimer = null;
+      if (generation !== this.callGeneration || this.state.status !== "idle") {
+        if (serverReserved) this.reportOutcome("canceled", callId);
         return;
       }
-      /* As soon as the peer's answer is applied the signaling state leaves
-         `have-local-offer`, and re-sending past that point is what reaches a
-         callee who has just accepted and makes them answer busy to the call
-         they are already in. */
-      if (pc.signalingState !== "have-local-offer") {
-        if (this.retransmitTimer) clearInterval(this.retransmitTimer);
-        this.retransmitTimer = null;
+      if (serverReserved) {
+        this.state.callId = callId;
+        this.callLogId = reservationId;
+      }
+      if (legacyInsert) {
+        /* The reservation RPC is missing on this server (migrations not
+           applied). The call still connects, but no row exists to settle —
+           so no call-log card can ever appear in the chat. Loud in logs,
+           silent to the user: this is a deployment gap, not their fault. */
+        console.warn(
+          "[calls] start_call_log unavailable on this server — the call will not appear in chat history until the call-log migrations are applied."
+        );
+      }
+      if (serverBusy) {
+        this.notice("They're on another call right now.");
         return;
       }
+
+      this.state.conversationId = conversationId;
+      this.state.peerId = peerId;
+      this.state.direction = "outgoing";
+      this.state.minimized = false;
+      this.attachForCall(conversationId, peerId);
+
+      /* Ringing starts BEFORE the microphone is opened — the permission prompt
+         is a tap the user may take seconds to make, and the callee was not
+         being called yet anyway. */
+      this.answered = false;
+      this.setStatus("outgoing");
+      startRingTone();
+      // The deadline starts with the first ring, including the permission prompt.
+      if (this.ringingTimeout) clearTimeout(this.ringingTimeout);
+      this.ringingTimeout = setTimeout(() => {
+        if (this.state.status === "outgoing") this.hangUp(null, "timeout");
+      }, OUTGOING_TIMEOUT_MS);
+
+      const stream = await this.acquireMedia();
+      if (!activeDial()) {
+        stream?.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      if (!stream) {
+        /* Mic refused after the server accepted: this is a failed setup, not a
+           deliberate cancellation, and it still retires the callee's ring. */
+        stopRingTone();
+        this.settleCall("failed");
+        this.endLocalCall(true);
+        return;
+      }
+
+      const iceServers = await getIceServers();
+      if (!activeDial()) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+
+      /* A STUN-only dial is a coin flip on carrier networks — say so while the
+         ring is still going, not after 25 seconds of "Connecting…". */
+      if (!iceServers.some((server) => String(server.urls ?? "").includes("turn:"))) {
+        this.notice(
+          "No call relay is configured on this server, so this call may not connect across different networks."
+        );
+      }
+
+      const pc = this.createPeerConnection(iceServers);
+      if (!pc) {
+        stream.getTracks().forEach((track) => track.stop());
+        this.settleCall("failed");
+        this.endLocalCall(true);
+        return;
+      }
+      this.pc = pc;
+      this.localStream = stream;
+      stream.getAudioTracks().forEach((track) => pc.addTrack(track, stream));
+      this.wirePeerConnection(pc);
+      // Audio routing begins when the peer answers, not while ringback owns focus.
+
+      let offerSdp = "";
+      try {
+        const offer = (await pc.createOffer()) as any;
+        if (!activeDial() || this.pc !== pc) return;
+        await pc.setLocalDescription(offer);
+        if (!activeDial() || this.pc !== pc) return;
+        offerSdp = pc.localDescription?.sdp ?? "";
+      } catch {
+        if (!activeDial() || this.pc !== pc) return;
+        this.settleCall("failed");
+        this.endLocalCall(true);
+        this.notice("Couldn't start the call.");
+        return;
+      }
+
+      /* The call_id rides the offer so the callee can finalize THE SAME row. */
       this.broadcast({
         event: "offer",
-        payload: { sdp: pc.localDescription?.sdp ?? offerSdp, callId: legacyInsert ? undefined : callId },
+        payload: { sdp: offerSdp, callId: legacyInsert ? undefined : callId },
       });
-    }, OFFER_RETRANSMIT_MS);
 
-    if (legacyInsert) {
-      void Promise.resolve(
-        supabase
-          .from("call_logs")
-          .insert({
-            conversation_id: conversationId,
-            caller_id: this.myId,
-            callee_id: peerId,
+      /* And then it keeps riding it: a callee who is not on this chat screen is
+         not subscribed to this topic yet. */
+      this.retransmitTimer = setInterval(() => {
+        if (this.retransmitTimer && this.state.status !== "outgoing") {
+          clearInterval(this.retransmitTimer);
+          this.retransmitTimer = null;
+          return;
+        }
+        /* As soon as the peer's answer is applied the signaling state leaves
+           `have-local-offer`, and re-sending past that point is what reaches a
+           callee who has just accepted and makes them answer busy to the call
+           they are already in. */
+        if (pc.signalingState !== "have-local-offer") {
+          if (this.retransmitTimer) clearInterval(this.retransmitTimer);
+          this.retransmitTimer = null;
+          return;
+        }
+        this.broadcast({
+          event: "offer",
+          payload: { sdp: pc.localDescription?.sdp ?? offerSdp, callId: legacyInsert ? undefined : callId },
+        });
+      }, OFFER_RETRANSMIT_MS);
+
+      if (legacyInsert) {
+        void Promise.resolve(
+          supabase
+            .from("call_logs")
+            .insert({
+              conversation_id: conversationId,
+              caller_id: this.myId,
+              callee_id: peerId,
+            })
+            .select("id")
+        )
+          .then(({ data }) => {
+            if (activeDial()) this.callLogId = (data?.[0] as { id?: string } | undefined)?.id ?? null;
           })
-          .select("id")
-      )
-        .then(({ data }) => {
-          this.callLogId = (data?.[0] as { id?: string } | undefined)?.id ?? null;
-        })
-        .catch(() => {});
+          .catch(() => {});
+      }
+    } finally {
+      if (generation === this.callGeneration) this.dialPreparing = false;
     }
   };
 

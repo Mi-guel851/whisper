@@ -57,7 +57,7 @@ describe("PART 1 — bubbleShape.ts BEHAVIOR (real import)", () => {
     }
   });
 
-  it("reduces ONLY the sender-side corner at the join", () => {
+  it("keeps outgoing joins and fully rounds every incoming bubble", () => {
     // Mine (right): joins are the RIGHT corners.
     assert.equal(bubbleRadii("first", true).borderBottomRightRadius, BUBBLE_GROUP_RADIUS,
       "my first bubble joins the next one at its bottom-right");
@@ -70,12 +70,10 @@ describe("PART 1 — bubbleShape.ts BEHAVIOR (real import)", () => {
       "my last bubble joins the one above at its top-right");
     assert.equal(bubbleRadii("last", true).borderBottomRightRadius, BUBBLE_RADIUS,
       "the FREE end of my run stays fully curved");
-    // Theirs (left): mirrored.
-    assert.equal(bubbleRadii("first", false).borderBottomLeftRadius, BUBBLE_GROUP_RADIUS);
-    assert.equal(bubbleRadii("middle", false).borderTopLeftRadius, BUBBLE_GROUP_RADIUS);
-    assert.equal(bubbleRadii("middle", false).borderBottomLeftRadius, BUBBLE_GROUP_RADIUS);
-    assert.equal(bubbleRadii("last", false).borderTopLeftRadius, BUBBLE_GROUP_RADIUS);
-    assert.equal(bubbleRadii("last", false).borderBottomLeftRadius, BUBBLE_RADIUS);
+    // Incoming: no tight joints; all four corners stay round in every group.
+    for (const p of ["first", "middle", "last"]) {
+      for (const radius of Object.values(bubbleRadii(p, false))) assert.equal(radius, BUBBLE_RADIUS);
+    }
     // The opposite (non-sender) side NEVER tightens — no squared-off corners.
     for (const p of ["first", "middle", "last"]) {
       assert.equal(bubbleRadii(p, true).borderTopLeftRadius, BUBBLE_RADIUS);

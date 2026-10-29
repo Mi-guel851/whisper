@@ -9,6 +9,7 @@ import { GlassCard } from "@/components/GlassCard";
 import { EmptyState, ErrorState, Screen, SkeletonRow } from "@/components/Screen";
 import { BackButton } from "@/components/ui/BackButton";
 import { supabase } from "@/lib/supabase";
+import { readAllProfilePostMetrics } from "@/lib/profileMetrics";
 import { subscriptionTopic } from "@/lib/realtime";
 import { useSession } from "@/lib/session";
 import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
@@ -135,7 +136,7 @@ export default function AnalyticsScreen() {
         supabase.from("messages").select("id", { count: "exact", head: true }).eq("recipient_id", userId).gte("created_at", weekAgo.toISOString()),
         supabase.from("profile_views").select("id", { count: "exact", head: true }).eq("profile_id", userId),
         supabase.from("profile_views").select("id", { count: "exact", head: true }).eq("profile_id", userId).gte("created_at", today.toISOString()),
-        supabase.from("public_feed_posts").select("id,view_count,expires_at").eq("author_id", userId),
+        readAllProfilePostMetrics(userId, false).then((data) => ({ data, error: null })).catch((error) => ({ data: null, error })),
         supabase.from("messages").select("id,message,image_url,created_at,is_read").eq("recipient_id", userId).order("created_at", { ascending: false }).limit(3),
       ]);
 

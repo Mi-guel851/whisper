@@ -14,7 +14,7 @@ Status:
 - `n/a`: no card-like containers (text, forms or mostly redirects)
 - `redirect`: a short route that forwards to another screen
 
-Totals: gap 6, n/a 40, covered 15, partial 11.
+Totals: gap 7, n/a 39, covered 15, partial 11.
 
 | Route | Status | Primitives | Direct BlurView | Rounded containers | Lines |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -34,10 +34,10 @@ Totals: gap 6, n/a 40, covered 15, partial 11.
 | `/+not-found` | n/a | 0 | 0 | 1 | 66 |
 | `/active` | n/a | 0 | 0 | 0 | 7 |
 | `/activity-log` | covered | 6 | 0 | 1 | 91 |
-| `/analytics` | covered | 8 | 0 | 4 | 500 |
+| `/analytics` | covered | 8 | 0 | 4 | 501 |
 | `/app` | n/a | 0 | 0 | 0 | 6 |
 | `/appearance` | covered | 3 | 0 | 3 | 84 |
-| `/banned` | n/a | 0 | 0 | 2 | 171 |
+| `/banned` | gap | 0 | 0 | 5 | 113 |
 | `/blocked-keywords` | n/a | 0 | 0 | 0 | 6 |
 | `/blocklist` | covered | 8 | 0 | 9 | 374 |
 | `/call` | n/a | 0 | 0 | 0 | 35 |
@@ -50,7 +50,7 @@ Totals: gap 6, n/a 40, covered 15, partial 11.
 | `/community-guidelines` | n/a | 0 | 0 | 0 | 6 |
 | `/complete-profile` | covered | 4 | 0 | 4 | 524 |
 | `/contact-support` | n/a | 0 | 0 | 0 | 6 |
-| `/conversation` | partial | 0 | 8 | 28 | 4975 |
+| `/conversation` | partial | 0 | 6 | 30 | 5100 |
 | `/create-whisper` | gap | 0 | 0 | 19 | 1304 |
 | `/creator` | covered | 4 | 2 | 5 | 455 |
 | `/dashboard` | n/a | 0 | 0 | 0 | 6 |

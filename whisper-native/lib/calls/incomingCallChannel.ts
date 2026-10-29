@@ -10,7 +10,7 @@
  * An incoming Whisper call rings with the device's default phone ringtone,
  * volume and silent-mode behaviour. There is no bundled ringtone in this path
  * and no code that plays one: the sound belongs to the channel
- * (`whisper_incoming_calls_v1`), which the patched channel manager creates with
+ * (`whisper_incoming_calls_v2`), which the patched channel manager creates with
  * `Settings.System.DEFAULT_RINGTONE_URI`. Android plays it, Android stops it
  * when the notification is dismissed, and Android decides whether it is heard
  * at all (silent, vibrate, Do Not Disturb, notification permission).

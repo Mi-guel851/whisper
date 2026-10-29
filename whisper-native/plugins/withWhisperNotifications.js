@@ -670,7 +670,7 @@ const CONTENT_INTENT_PATCHED = `    // ${FULL_SCREEN_CALL_MARKER} — incoming c
     if (notificationContent.categoryId == "whisper-call") {
       // ${RING_STATE_MARKER} — a ringing call is ongoing, bounded and loud.
       // The ringtone itself belongs to the incoming-call channel
-      // (whisper_incoming_calls_v1), never to a user-chosen sound.
+      // (whisper_incoming_calls_v2), never to a user-chosen sound.
       builder.setCategory(NotificationCompat.CATEGORY_CALL)
       builder.setFullScreenIntent(defaultResponseIntent, true)
       builder.setOngoing(true)
@@ -755,6 +755,32 @@ function patchExpoNotificationBuilderSource(source) {
           "Re-read notifications/presentation/builders/ExpoNotificationBuilder.kt and update the patch."
       );
     }
+  }
+  // A background FCM can arrive before the JS runtime has ever created the
+  // channel. Create it BEFORE createBuilder asks Expo for the channel id;
+  // otherwise Expo silently substitutes its ordinary notification channel.
+  const ensureMarker = "WHISPER_CALL_ENSURE_CHANNEL_BEFORE_BUILDER";
+  if (!out.includes(ensureMarker)) {
+    const anchor = "    val builder = createBuilder()";
+    if (!out.includes(anchor)) throw new Error("withWhisperNotifications: call builder anchor changed");
+    out = out.replace(anchor, `    // ${ensureMarker}
+    if (notificationContent.categoryId == "whisper-call") {
+      expo.modules.notifications.whisper.WhisperIncomingCall.ensureChannel(context)
+    }
+    val builder = createBuilder()`);
+  }
+  // Android 7 has no channels. Use the ring stream and the actual system
+  // ringtone explicitly instead of Expo's default notification chime.
+  const legacyMarker = "WHISPER_CALL_LEGACY_RINGTONE";
+  if (!out.includes(legacyMarker)) {
+    const anchor = "    applySoundsAndVibrations(content, builder)";
+    if (!out.includes(anchor)) throw new Error("withWhisperNotifications: call sound anchor changed");
+    out = out.replace(anchor, `    applySoundsAndVibrations(content, builder)
+    // ${legacyMarker}
+    if (notificationContent.categoryId == "whisper-call" && Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+      builder.setSound(Settings.System.DEFAULT_RINGTONE_URI, android.media.AudioManager.STREAM_RING)
+      builder.setVibrate(longArrayOf(0, 1000, 1000))
+    }`);
   }
   if (!out.includes(INSISTENT_MARKER)) {
     if (!out.includes(BUILD_RETURN_ANCHOR)) {

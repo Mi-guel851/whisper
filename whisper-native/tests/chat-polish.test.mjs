@@ -34,7 +34,8 @@ test("a conversation opens latest-first at offset zero without a post-open scrol
   /* The chronological top stays at the visual top in the inverted transcript,
      and typing remains beside the newest message. */
   assert.match(conversation, /ListHeaderComponent=\{\s*otherTyping \|\| otherRecording \?/);
-  assert.match(conversation, /ListFooterComponent=\{\s*locked \?/);
+  assert.match(conversation, /ListFooterComponent=\{[\s\S]*?\{loadingOlder \?/);
+  assert.match(conversation, /\{locked \? \([\s\S]*?<LockedBanner/);
 });
 
 test("new content follows the reader only at latest and dividers do not inflate the badge", () => {
