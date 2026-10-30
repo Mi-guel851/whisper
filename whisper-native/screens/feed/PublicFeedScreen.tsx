@@ -1012,7 +1012,22 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
         void writeCache(feedCacheKey, postsRef.current.slice(0, FEED_PAGE_SIZE));
       }
       setOffset(nextOffset + FEED_PAGE_SIZE);
-      setHasMore(page.mode === "rpc" ? page.rows.length === FEED_PAGE_SIZE : nextOffset + FEED_PAGE_SIZE < page.rows.length);
+      /* THE TIMELINE ENDS AT THE CAP — 2026-10-30.
+         Pagination appends OLDER rows, so once the timeline is at
+         MAX_FEED_POSTS the cap in `applyRows` discards each new page. Without
+         this, the list kept asking for pages it immediately threw away: wasted
+         requests on every end-reach, and a feed that silently stopped growing
+         at 150 while still claiming there was more. The server's own answer is
+         only consulted below the cap — a reset always starts a fresh page, so
+         `atCap` is false there and a pull-to-refresh is never blocked. */
+      const atCap = !reset && postsRef.current.length >= MAX_FEED_POSTS;
+      setHasMore(
+        atCap
+          ? false
+          : page.mode === "rpc"
+            ? page.rows.length === FEED_PAGE_SIZE
+            : nextOffset + FEED_PAGE_SIZE < page.rows.length
+      );
       void markSaved(all);
       recordObserveEvent("whisper.feed", "loaded", observeStartedAt);
     } catch (error) {
