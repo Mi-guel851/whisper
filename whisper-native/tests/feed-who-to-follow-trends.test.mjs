@@ -203,8 +203,8 @@ test("rows with no topic, or a topic this build does not know, are skipped", () 
 });
 
 test("the rail says what it counted", () => {
-  assert.equal(trendsCaption(0), "No whispers in the last 24 hours yet.");
-  assert.match(trendsCaption(48), /^Counted across 48 of the loudest whispers from the last 24 hours\.$/);
+  assert.equal(trendsCaption(0), "No whispers in the last week yet.");
+  assert.match(trendsCaption(48), /^Counted across 48 of the loudest whispers from the last week\.$/);
   /* The counting module takes the vocabulary as an argument and imports nothing,
      which is what lets it be RUN here rather than read. */
   assert.ok(!/^import /m.test(trends), "lib/feedTrends must not import anything");

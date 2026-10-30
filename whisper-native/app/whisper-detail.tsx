@@ -1,5 +1,5 @@
 import { FlashList } from "@shopify/flash-list";
-import { scheduleIdleTask, type IdleTaskHandle } from "@/lib/idleTask";
+import { scheduleIdleTask } from "@/lib/idleTask";
 import { safeErrorMessage } from "@/lib/errors";
 import { SparkTextInput } from "@/components/ui/SparkTextInput";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
@@ -32,7 +32,7 @@ import { WhisperDetailSkeleton } from "@/components/skeleton/presets";
 import { Sheet, SheetRow } from "@/components/Sheet";
 import { FeedCard } from "@/components/feed/FeedCard";
 import { FEED_REPLY_COST, fetchWallet } from "@/lib/coins";
-import { apiBase, blockAuthor, claimFeedPhoto, isCreatorPost, createFeedPost, fetchPost, fetchQuoteRefs, fetchThread, recordFeedImpressions, reportPost, sanitizePost, toggleLike } from "@/lib/feed";
+import { PUBLIC_FEED_TTL_MS, apiBase, blockAuthor, claimFeedPhoto, isCreatorPost, createFeedPost, fetchPost, fetchQuoteRefs, fetchThread, recordFeedImpressions, reportPost, sanitizePost, toggleLike } from "@/lib/feed";
 import { emitOwnPostEvent, pendingPostId, registerPostRetry } from "@/lib/ownPosts";
 import { cacheKey, useCacheHydrate, writeCache } from "@/lib/offlineCache";
 import { flattenThread } from "@/lib/threadTree";
@@ -449,7 +449,7 @@ export default function WhisperDetail() {
       body,
       whisper_link: root?.whisper_link ?? "",
       created_at: new Date().toISOString(),
-      expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+      expires_at: new Date(Date.now() + PUBLIC_FEED_TTL_MS).toISOString(),
       parent_post_id: postId,
       is_anonymous: isAnonymous,
       like_count: 0,

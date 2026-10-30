@@ -11,7 +11,7 @@ import {
  * the state change happens in `approve_verification_application`, which is
  * executable by the service role only. The RPC re-verifies the application is
  * still pending under a row lock — so two admins double-clicking, or a
- * replayed request, approve exactly once. The badge, its 7-day window, the
+ * replayed request, approve exactly once. The badge, its one-month window, the
  * notification and the audit row all commit together inside the RPC.
  */
 

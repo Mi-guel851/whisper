@@ -11,7 +11,7 @@ import {
 } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
 
-import { scheduleIdleTask, type IdleTaskHandle } from "@/lib/idleTask";
+import { scheduleIdleTask } from "@/lib/idleTask";
 import { safeErrorMessage } from "@/lib/errors";
 import { Avatar } from "@/components/Avatar";
 import { GlassCard } from "@/components/GlassCard";

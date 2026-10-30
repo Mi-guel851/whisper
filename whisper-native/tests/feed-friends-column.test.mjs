@@ -68,7 +68,7 @@ test("an empty Friends column explains itself", () => {
   assert.match(screen, /friendsOnly=\{friendsOnly\}/);
   assert.match(screen, /friendsOnly: boolean;/);
   assert.match(screen, /friendsOnly \? "Nothing from friends yet" : "The feed is quiet"/);
-  assert.match(screen, /Nothing your friends posted in the last 24 hours/);
+  assert.match(screen, /Nothing your friends posted in the last week/);
   /* The CTA clears the filter rather than telling someone to write into an
      empty column they cannot see. */
   assert.match(screen, /accessibilityLabel=\{filtering \|\| friendsOnly \? "Clear filters" : "Write a post"\}/);

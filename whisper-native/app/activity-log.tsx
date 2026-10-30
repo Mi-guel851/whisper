@@ -14,7 +14,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { GlassCard } from "@/components/GlassCard";
 import { ErrorState, EmptyState, Screen, SkeletonRow } from "@/components/Screen";
-import { scheduleIdleTask, type IdleTaskHandle } from "@/lib/idleTask";
+import { scheduleIdleTask } from "@/lib/idleTask";
 import { useSession } from "@/lib/session";
 import { COLORS, useStyles } from "@/lib/theme";
 import { safeErrorMessage } from "@/lib/errors";

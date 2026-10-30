@@ -17,7 +17,7 @@
  *
  * THE ONE REFUSAL WORTH SAYING OUT LOUD
  *
- * Whisper's whispers expire 24 hours after they are written, and nothing can
+ * Whisper's whispers expire a week after they are written, and nothing can
  * extend that (`202608080001`). A pinned whisper therefore disappears when the
  * whisper does — X's pinned posts do not. That is a fact of this feed, not a
  * bug, and it is the reason `pinRefusal` refuses an expired row instead of

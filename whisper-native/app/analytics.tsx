@@ -15,7 +15,7 @@ import Animated, { FadeInDown } from "react-native-reanimated";
 import { GlassCard } from "@/components/GlassCard";
 import { EmptyState, ErrorState, Screen, SkeletonRow } from "@/components/Screen";
 import { BackButton } from "@/components/ui/BackButton";
-import { scheduleIdleTask, type IdleTaskHandle } from "@/lib/idleTask";
+import { scheduleIdleTask } from "@/lib/idleTask";
 import { supabase } from "@/lib/supabase";
 import { readAllProfilePostMetrics } from "@/lib/profileMetrics";
 import { subscriptionTopic } from "@/lib/realtime";
@@ -181,7 +181,7 @@ export default function AnalyticsScreen() {
         totalViews: totalViews.error ? current.totalViews : totalViews.count ?? 0,
         viewsToday: todayViews.error ? current.viewsToday : todayViews.count ?? 0,
         postViews: feedTotal ?? current.postViews,
-        /* Lifetime impressions, live posts. A post is only in the feed for 24h, so
+        /* Lifetime impressions, live posts. A post is only in the feed for a week, so
            "how many are earning views right now" is the delta that means something
            next to a lifetime total — the web tile uses the same pair, and a
            "+N today" beside a lifetime sum would be two clocks in one number. */

@@ -302,7 +302,7 @@ export default function Home() {
     setSpotlight(row ?? null);
   }, [preview]);
 
-  /* The feed is 24-hour and changes constantly, so a reminder to re-read it
+  /* The feed is week-long and changes constantly, so a reminder to re-read it
      belongs on the network transition rather than on a poll. */
   useReconnect(
     useCallback(() => {

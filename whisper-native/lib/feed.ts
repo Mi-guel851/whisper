@@ -18,7 +18,7 @@ import type { FeedPost, FeedPostNode } from "./types";
  * matters for the same reason it does there:
  *
  *   RPC path       `public_feed_page` ranks, filters and paginates server-side,
- *                  over the whole 24-hour live window, and returns the
+ *                  over the whole week-long live window, and returns the
  *                  authoritative like/reply/view counts for this viewer.
  *   Fallback path  the original column-probing select against the table, with
  *                  ranking done client-side over the loaded window.
@@ -1004,6 +1004,16 @@ export function stripLinks(value: string): string {
  * ellipsis. Mirrors `shareExcerpt` in the web app's lib/feed.ts — the feed
  * drawer's "Whisper of the day" quotes the post through it on both.
  */
+/**
+ * HOW LONG A PUBLIC FEED POST LIVES — the client's copy of the rule.
+ *
+ * The database owns it: `expires_at` defaults to `now() + interval '7 days'`
+ * (202610300001_feed_expiry_one_week.sql). This is used only for the optimistic
+ * row a composer inserts before the server answers, so a fresh post does not
+ * render "1d left" and then jump to "6d left" when the real row arrives.
+ */
+export const PUBLIC_FEED_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
 export function shareExcerpt(body: string, limit = 160): string {
   const clean = stripLinks(body).replace(/\s+/g, " ").trim();
   if (clean.length <= limit) return clean;
@@ -1014,7 +1024,7 @@ export function shareExcerpt(body: string, limit = 160): string {
  * Saved posts
  *
  * A save is a private pointer at a post, good for the rest of that post's
- * 24-hour life — `supabase/migrations/202608240002_saved_posts.sql` explains why
+ * week-long life — `supabase/migrations/202608240002_saved_posts.sql` explains why
  * it is a pointer rather than an archive, and why the table is never summed.
  * The three calls mirror the web app's: toggle one, list mine, and mark which of
  * a page are already saved.

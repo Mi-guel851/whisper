@@ -1,6 +1,6 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { LinearGradient } from "expo-linear-gradient";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { Sheet } from "@/components/Sheet";
@@ -8,6 +8,7 @@ import { Spinner } from "@/components/Spinner";
 import { GradientButton } from "@/components/GradientButton";
 import { Toggle } from "@/components/Toggle";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
+import { EligibilityCheck } from "@/components/verification/EligibilityCheck";
 import { fetchWallet } from "@/lib/coins";
 import { scheduleIdleTask } from "@/lib/idleTask";
 import { vibrate } from "@/lib/haptics";
@@ -18,7 +19,7 @@ import { COLORS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, u
 import { useToast } from "@/lib/toast";
 import {
   VERIFICATION_COST,
-  VERIFICATION_DAYS,
+  VERIFICATION_PERIOD,
   applyForVerification,
   daysUntil,
   fetchMyVerificationStatus,
@@ -52,13 +53,28 @@ import {
 
 type Phase = "loading" | "pitch" | "applying" | "submitted" | "pending" | "active" | "rejected" | "expired";
 
+/**
+ * WHAT THE BADGE ACTUALLY BUYS — mirrors the web `PERKS` list word for word.
+ *
+ * Every line is a privilege the code enforces today (600 characters and the
+ * featured flag in app/api/coins/feed-post/route.ts, four photos per post via
+ * 202610010001_verified_feed_photo_galleries.sql), because a perks list is a
+ * promise and a promise the product does not keep is a refund.
+ *
+ * It closes with PERK_CLOSER — "and lots more…" — for the user who skims: the
+ * point of the line is to leave something unlisted.
+ */
 const PERKS = [
-  "Verified badge on your profile",
-  "Verified badge on eligible public posts",
-  "Longer public posts (up to 600 characters)",
-  "Reviewed by Whisper Officials",
-  `Verification lasts ${VERIFICATION_DAYS} days`,
+  "A verified badge beside your name on your profile, your public posts and every reply",
+  "Public posts up to 600 characters — standard accounts stop at 280",
+  "Up to 4 photos on one public post: photo galleries come with the badge",
+  "Flag your public posts as featured so more people see them",
+  "Reviewed by a real person at Whisper Officials, not a bot",
+  `Badge stays live for ${VERIFICATION_PERIOD} — renew in a tap, auto-renew optional`,
 ];
+
+/** Last line of the perks list: intrigue, not a feature. */
+const PERK_CLOSER = "and lots more…";
 
 function phaseFromStatus(status: VerificationStatus | null): Phase {
   if (!status) return "pitch";
@@ -105,6 +121,8 @@ export function VerificationSheet({
   const [status, setStatus] = useState<VerificationStatus | null>(null);
   const [phase, setPhase] = useState<Phase>("loading");
   const [error, setError] = useState<string | null>(null);
+  /* One charge per completed check — see submitApplication. */
+  const submittingRef = useRef(false);
   const [submittedAt, setSubmittedAt] = useState<string | null>(null);
   const [autoRenew, setAutoRenew] = useState(false);
   const [savingAutoRenew, setSavingAutoRenew] = useState(false);
@@ -161,12 +179,18 @@ export function VerificationSheet({
 
   const shortfall = balance === null ? 0 : Math.max(0, VERIFICATION_COST - balance);
 
-  const apply = useCallback(async () => {
-    vibrate("tap");
-    setError(null);
-    setPhase("applying");
+  /**
+   * The charge, once the eligibility check has finished. never called straight
+   * from the button — `apply` below only starts the check.
+   */
+  const submitApplication = useCallback(async () => {
+    /* A ref, not state: the check fires from a timer, and a re-render landing
+       between the timer and this callback must not spend 600 coins twice. */
+    if (submittingRef.current) return;
+    submittingRef.current = true;
 
     const result = await applyForVerification(autoRenew);
+    submittingRef.current = false;
 
     if (result.ok) {
       /* Pending review — the honest state after payment. No badge here. */
@@ -185,6 +209,20 @@ export function VerificationSheet({
        toast must not pretend the money moved. */
     showToast(result.error, { variant: "error" });
   }, [autoRenew, refresh, showToast, status]);
+
+  /**
+   * The button starts the check; it never buys anything itself.
+   *
+   * Twenty seconds of visible eligibility checking run before the apply call is
+   * sent (components/verification/EligibilityCheck.tsx), so closing the sheet
+   * mid-check costs nothing and a double tap cannot buy the badge twice.
+   */
+  const apply = useCallback(() => {
+    if (phase === "applying") return;
+    vibrate("tap");
+    setError(null);
+    setPhase("applying");
+  }, [phase]);
 
   /* Before applying the switch is local state that rides along with the
      payment; once an application or badge exists it persists immediately. */
@@ -238,11 +276,7 @@ export function VerificationSheet({
         ) : null}
 
         {phase === "applying" ? (
-          <View style={styles.centred}>
-            <Spinner size={30} />
-            <Text style={styles.centredTitle}>Processing your application…</Text>
-            <Text style={styles.centredText}>Deducting {VERIFICATION_COST} coins securely.</Text>
-          </View>
+          <EligibilityCheck key="applying" cost={VERIFICATION_COST} onDone={() => void submitApplication()} />
         ) : null}
 
         {phase === "submitted" ? (
@@ -421,6 +455,12 @@ export function VerificationSheet({
                   <Text style={styles.perkText}>{perk}</Text>
                 </View>
               ))}
+              {/* No tick: this line is not a claim, it is the promise that the
+                  list above is not the whole list. */}
+              <View style={styles.perkRow}>
+                <Ionicons name="sparkles-outline" size={15} color={COLORS.muted} />
+                <Text style={[styles.perkText, styles.perkCloser]}>{PERK_CLOSER}</Text>
+              </View>
             </View>
 
             <View style={styles.note}>
@@ -672,6 +712,7 @@ const makeStyles = () =>
     },
     perkRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 5, paddingHorizontal: 4 },
     perkText: { flex: 1, color: COLORS.text, fontSize: 12.5, fontWeight: "600" },
+    perkCloser: { color: COLORS.muted, fontStyle: "italic", fontWeight: "500" },
 
     note: {
       flexDirection: "row",

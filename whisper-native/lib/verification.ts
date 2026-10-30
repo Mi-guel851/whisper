@@ -35,8 +35,18 @@ import { authRequest, supabase } from "./supabase";
 
 /** What one application costs, in Whisper Coins. Mirrors the web constant. */
 export const VERIFICATION_COST = 600;
-/** How long an approved badge stays live. Mirrors the web constant. */
-export const VERIFICATION_DAYS = 7;
+/**
+ * How long an approved badge stays live, as it should be SAID in the UI.
+ * Mirrors the web constant: the database stamps `now() + interval '1 month'`
+ * (a calendar month, 28–31 days), so copy says "1 month" and never a day count.
+ */
+export const VERIFICATION_PERIOD = "1 month";
+/**
+ * The eligibility check is intentionally ~20 seconds, with the wait visible.
+ * Pacing only — every eligibility rule is enforced server-side by the apply
+ * route/RPC, so changing this changes how the purchase feels, not who may buy.
+ */
+export const VERIFICATION_ELIGIBILITY_MS = 20_000;
 
 export type VerificationApplication = {
   id: string;

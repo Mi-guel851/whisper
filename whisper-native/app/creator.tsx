@@ -2,7 +2,7 @@ import { SparkTextInput } from "@/components/ui/SparkTextInput";
 import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
 import { BlurView } from "expo-blur";
-import { scheduleIdleTask, type IdleTaskHandle } from "@/lib/idleTask";
+import { scheduleIdleTask } from "@/lib/idleTask";
 import { BLUR_METHOD } from "@/lib/blur";
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -26,8 +26,8 @@ import { GradientButton } from "@/components/GradientButton";
 import { FeedCard } from "@/components/feed/FeedCard";
 import { GhostMark } from "@/components/Logo";
 import { CLOUDINARY_FOLDERS, discardUpload, uploadImage, type LocalImage, type UploadedAsset } from "@/lib/uploads";
-import { checkCreatorAccess, publishOfficialPost, CREATOR_ROLE, isCreatorPost } from "@/lib/creator";
-import { apiBase } from "@/lib/feed";
+import { checkCreatorAccess, publishOfficialPost, CREATOR_ROLE } from "@/lib/creator";
+import { PUBLIC_FEED_TTL_MS } from "@/lib/feed";
 import { vibrate } from "@/lib/haptics";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
@@ -176,7 +176,7 @@ export default function CreatorConsole() {
           body: trimmed,
           whisper_link: "",
           created_at: new Date().toISOString(),
-          expires_at: new Date(Date.now() + 86_400_000).toISOString(),
+          expires_at: new Date(Date.now() + PUBLIC_FEED_TTL_MS).toISOString(),
           author_role: CREATOR_ROLE,
           like_count: 0,
           reply_count: 0,

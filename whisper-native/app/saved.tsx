@@ -17,7 +17,7 @@ import { IconButton } from "@/components/GradientButton";
 import { EmptyState, Screen, SkeletonRow } from "@/components/Screen";
 import { Sheet, SheetRow } from "@/components/Sheet";
 import { CoinTipSheet } from "@/components/CoinTipSheet";
-import { scheduleIdleTask, type IdleTaskHandle } from "@/lib/idleTask";
+import { scheduleIdleTask } from "@/lib/idleTask";
 import { COLORS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
 import { fetchSavedPosts, type SavedPost } from "@/lib/feed";
 import { fetchWallet } from "@/lib/coins";
@@ -35,7 +35,7 @@ const PAGE_SIZE = 30;
  *
  * A SAVE IS A POINTER, NOT A COPY
  *
- * The feed expires every post 24 hours after it is written, and a saved row
+ * The feed expires every post a week after it is written, and a saved row
  * cascades away with its post — see `202608240002_saved_posts.sql`. The subtitle
  * says so up front, so a whisper that vanishes from this list reads as the design
  * rather than as data loss. A "Saved" tab that resurrected other people's deleted
@@ -238,7 +238,7 @@ export default function Saved() {
                 <Text style={styles.title}>Saved posts</Text>
                 <Text style={styles.subtitle}>
                   Private to you. A saved whisper lives as long as the whisper does — the feed expires
-                  posts 24 hours after they are written.
+                  posts a week after they are written.
                 </Text>
               </View>
             </View>
@@ -291,7 +291,7 @@ export default function Saved() {
             <EmptyState
               icon="bookmark-outline"
               title="Nothing saved yet"
-              body="Tap the bookmark on a whisper and it lands here — privately, for the rest of that whisper's 24 hours."
+              body="Tap the bookmark on a whisper and it lands here — privately, until that whisper expires."
               actionLabel="Back to the feed"
               onAction={() => router.back()}
             />

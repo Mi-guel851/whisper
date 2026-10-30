@@ -37,9 +37,9 @@ import { vibrate, HAPTIC } from "@/lib/haptics";
  *
  * WHY SAVES CAN VANISH, AND WHY THAT IS CORRECT
  *
- * The feed expires posts 24 hours after they are written, and a save is a pointer
+ * The feed expires posts a week after they are written, and a save is a pointer
  * rather than a copy — so a saved whisper disappears when the original does. That is
- * the promise the whole product rests on: nothing in the feed outlives a day. A
+ * the promise the whole product rests on: nothing in the feed outlives a week. A
  * Saved tab that resurrected other people's expired confessions would be the one
  * place the app broke its own rule. The subtitle says so up front, so a vanished
  * save reads as the design rather than as data loss.
@@ -313,7 +313,7 @@ export default function SavedPostsPage() {
               <h1 className="saved-title">Saved posts</h1>
               <p className="saved-subtitle">
                 Whispers you kept. They disappear when the original does — the feed
-                only holds 24 hours.
+                only holds a week.
               </p>
             </div>
           </div>

@@ -21,7 +21,7 @@ import { BackButton } from "@/components/ui/BackButton";
 import { Shimmer } from "@/components/ui/Shimmer";
 import { SearchResultsSkeleton } from "@/components/skeleton/presets";
 import { ROUTES } from "@/constants/routes";
-import { scheduleIdleTask, type IdleTaskHandle } from "@/lib/idleTask";
+import { scheduleIdleTask } from "@/lib/idleTask";
 import { FEED_TOPICS, fetchFeedPage, isSearchFilteringServerSide, subscribeSearchFiltering, type FeedQuery } from "@/lib/feed";
 import { SEARCH_MAX_CHARS, normalizeSearchQuery, parseRecentSearches, pushRecentSearch, removeRecentSearch } from "@/lib/feedSearchCore";
 import { activeFilterChips, clearFilterToken, parseSearchQuery, toggleFilterToken } from "@/lib/feedSearchFilters";
@@ -612,7 +612,7 @@ export default function FeedSearchScreen() {
           showsVerticalScrollIndicator={false}
           ListHeaderComponent={
             <Text style={styles.note}>
-              {active ? "Live whispers under each topic, from the last 24 hours." : "Every topic in Whisper."}
+              {active ? "Live whispers under each topic, from the last week." : "Every topic in Whisper."}
             </Text>
           }
           ListEmptyComponent={

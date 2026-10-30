@@ -782,7 +782,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   );
 
   /* Replies: resolve the parent posts' authors so the attribution header can
-     say who a reply went to. Parents past their 24-hour window are gone from
+     say who a reply went to. Parents past their week-long window are gone from
      the table — those cards fall back to a plain "Reply" label. */
   const replyPosts = useMemo(() => posts.filter((post) => Boolean(post.parent_post_id)), [posts]);
   const topPosts = useMemo(() => posts.filter((post) => !post.parent_post_id), [posts]);
@@ -1362,7 +1362,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   const expiringSoon = useMemo(() => {
     if (!verification?.verified || !verification.expiresAt) return false;
     const remaining = new Date(verification.expiresAt).getTime() - Date.now();
-    /* A badge runs seven days; warning for all seven would mean the chip is
+    /* A badge runs a month; warning for the whole window would mean the chip is
        always on, which is the same as no signal at all. Two days is a
        warning a user can act on. */
     return remaining <= 2 * 24 * 60 * 60 * 1000;

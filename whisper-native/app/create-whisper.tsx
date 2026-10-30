@@ -22,7 +22,7 @@ import { Avatar } from "@/components/Avatar";
 import { Screen } from "@/components/Screen";
 import { feedPostCost, fetchWallet } from "@/lib/coins";
 import { AI_WRITE_SUGGESTIONS } from "@/lib/aiWriteSuggestions";
-import { FEED_TOPICS, createFeedPost, sanitizePost } from "@/lib/feed";
+import { FEED_TOPICS, PUBLIC_FEED_TTL_MS, createFeedPost, sanitizePost } from "@/lib/feed";
 import {
   GALLERIES_FORCED_OFF,
   GALLERIES_FORCED_ON,
@@ -527,7 +527,7 @@ export default function CreateWhisper() {
         body: payload.body,
         whisper_link: ownLink ?? "",
         created_at: new Date().toISOString(),
-        expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+        expires_at: new Date(Date.now() + PUBLIC_FEED_TTL_MS).toISOString(),
         topic: payload.topic,
         has_image: imagePaths.length > 0,
         image_preview: previews[0] ?? null,
