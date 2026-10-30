@@ -650,10 +650,24 @@ export function parseFeedBody(body: string): FeedBodySegment[] {
 
 /**
  * How long a poll (or any post) has left to live, X style: "45m left",
- * "5h left". Posts expire 24h after they're written, so days never appear —
- * but the guard is there so a clock change renders something sane instead of
- * a negative number.
+ * "5h left", "6d left". Posts expire a week after they're written, so the day
+ * form is a normal reading now, not a fallback — but the guard at the bottom is
+ * still there so a clock change renders something sane instead of a negative
+ * number.
  */
+/**
+ * HOW LONG A PUBLIC FEED POST LIVES.
+ *
+ * The server owns this: `public_feed_posts.expires_at` defaults to
+ * `now() + interval '7 days'` and `set_public_feed_link()` stamps the same
+ * value on insert (202610300001_feed_expiry_one_week.sql). This constant exists
+ * only for the OPTIMISTIC row a composer inserts before the server answers — the
+ * client needs a number to render a countdown with, and guessing 24 hours would
+ * make a brand-new post show "1d left" and then jump to "6d left" on
+ * reconciliation. It is a prediction of the server's value, never the rule.
+ */
+export const PUBLIC_FEED_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
 export function timeLeft(expiresAt: string): string {
   const ms = new Date(expiresAt).getTime() - Date.now();
   if (!Number.isFinite(ms) || ms <= 0) return "ending soon";

@@ -612,7 +612,7 @@ export default function FeedSearchScreen() {
           showsVerticalScrollIndicator={false}
           ListHeaderComponent={
             <Text style={styles.note}>
-              {active ? "Live whispers under each topic, from the last 24 hours." : "Every topic in Whisper."}
+              {active ? "Live whispers under each topic, from the last week." : "Every topic in Whisper."}
             </Text>
           }
           ListEmptyComponent={

@@ -49,7 +49,7 @@ export const SEND_VOICE_COST = 20;
  *
  * The trade is stated plainly: pricing the post was also the feed's blunt spam
  * brake, and that job now belongs entirely to the moderation engine, the
- * per-user publish cooldown and the 24-hour expiry. Photos keep a price because
+ * per-user publish cooldown and the week-long expiry. Photos keep a price because
  * they are the heavy asset and the one that carries other people's faces.
  *
  * `FEED_REPLY_COST` stays as a named zero rather than being deleted: the charge

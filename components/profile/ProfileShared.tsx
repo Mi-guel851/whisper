@@ -26,7 +26,7 @@ import {
   CloudinaryUploadError,
   uploadToCloudinary,
 } from "@/lib/cloudinary";
-import { formatVerifiedUntil, VERIFICATION_COST, VERIFICATION_DAYS } from "@/lib/verification";
+import { formatVerifiedUntil, VERIFICATION_COST, VERIFICATION_PERIOD } from "@/lib/verification";
 
 /* --------------------------------------------------------------------------
  * Shared building blocks for the redesigned profile pages
@@ -594,7 +594,7 @@ function stateRowCopy(
     case "none":
       return [
         "Get Verified",
-        detail ?? `Whisper Officials–approved badge · ${VERIFICATION_COST} coins · ${VERIFICATION_DAYS} days`,
+        detail ?? `Whisper Officials–approved badge · ${VERIFICATION_COST} coins · ${VERIFICATION_PERIOD}`,
       ];
   }
 }

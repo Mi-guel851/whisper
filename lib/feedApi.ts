@@ -171,7 +171,7 @@ function removeLegacyFeedSnapshots() {
 }
 
 /**
- * How long a snapshot is worth showing. The feed itself only holds 24 hours, so
+ * How long a snapshot is worth showing. The feed itself only holds a week, so
  * anything older than that is guaranteed to be entirely expired posts — showing
  * them would be presenting a feed of things that no longer exist.
  */
@@ -957,7 +957,7 @@ export async function blockAuthor(
 /* --------------------------------------------------------------------------
  * Saved posts
  *
- * A save is a private pointer at a post, good for the rest of that post's 24-hour
+ * A save is a private pointer at a post, good for the rest of that post's week-long
  * life — see supabase/migrations/202608240002_saved_posts.sql for why it is a
  * pointer and not an archive. Three calls: toggle one, list mine, and mark which of
  * a page are already saved.

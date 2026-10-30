@@ -21,7 +21,7 @@ type Stats = {
   viewsToday: number;
   /** Impressions across every public-feed post this user has written. */
   postViews: number;
-  /** Posts currently alive in the 24h feed window. */
+  /** Posts currently alive in the week-long feed window. */
   livePosts: number;
 };
 
@@ -113,10 +113,10 @@ export default function StatsRow({
        * Not `head: true` with a count, because the wanted number is a *sum* of a
        * column and PostgREST has no aggregate for that without a view. The row
        * count here is bounded by how many posts one person has written inside a
-       * 24-hour window, so selecting the column is genuinely cheaper than adding
+       * week-long window, so selecting the column is genuinely cheaper than adding
        * a database object for it.
        *
-       * The feed expires posts after 24h, and this is deliberately *not* filtered
+       * The feed expires posts after a week, and this is deliberately *not* filtered
        * on `expires_at`: total impressions earned is a lifetime figure, and having
        * it reset to zero every night is the opposite of a stat.
        */
@@ -312,7 +312,7 @@ export default function StatsRow({
         compact={variant === "compact"}
       />
       {/* Feed impressions. The delta is "live now" rather than a time window,
-          because a post only exists for 24 hours — how many are currently earning
+          because a post only exists for a week — how many are currently earning
           views is the actionable number, and a "+N today" next to a lifetime total
           would be two different clocks in one tile. */}
       <StatTile

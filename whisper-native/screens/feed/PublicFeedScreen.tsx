@@ -183,10 +183,10 @@ function FeedEmptyPanel({
       </Text>
       <Text style={styles.emptyBody}>
         {filtering
-          ? "No live whisper fits that filter. The feed only holds the last 24 hours, so there is less here than you might expect."
+          ? "No live whisper fits that filter. The feed only holds the last week, so there is less here than you might expect."
           : friendsOnly
-            ? "Nothing your friends posted in the last 24 hours. The Friends column only holds their whispers — switch back to For you, or find more people in Discover."
-            : "Posts here disappear after 24 hours, so there is nothing to catch up on yet. Say the first thing."}
+            ? "Nothing your friends posted in the last week. The Friends column only holds their whispers — switch back to For you, or find more people in Discover."
+            : "Posts here disappear after a week, so there is nothing to catch up on yet. Say the first thing."}
       </Text>
       <Pressable
         accessibilityRole="button"
@@ -251,7 +251,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
      (only the accounts you chose). Whisper's relationship is a friendship, so
      this is the same column under this app's name — the posts of people the
      viewer is friends with, in the same ranked order, filtered here rather than
-     by a second query: the feed only ever holds the last 24 hours, and asking
+     by a second query: the feed only ever holds the last week, and asking
      the server for a second listing would double the egress to answer a
      question about rows the client already has. */
   const [friendsOnly, setFriendsOnly] = useState(false);

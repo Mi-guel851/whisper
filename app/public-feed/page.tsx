@@ -43,6 +43,7 @@ import {
   diversifyFeedPage,
   FEED_SORTS,
   FEED_TOPICS,
+  PUBLIC_FEED_TTL_MS,
   rankFeedPosts,
   type FeedLike,
   type FeedPost,
@@ -1244,7 +1245,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
   }, [ready, isConversation]);
 
   /**
-   * Posts expire 24 hours after they're written, and the row carrying that
+   * Posts expire a week after they're written, and the row carrying that
    * deadline is only re-read on load. Without a sweep, a tab left open overnight
    * keeps rendering posts the server would already refuse to return.
    */
@@ -1801,10 +1802,10 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
         body: draft.body,
         whisper_link: ownLink,
         created_at: now,
-        /* The real value comes back from the insert. Twenty-four hours is what the
-           server sets, so showing it now is a prediction that turns out to be
-           right rather than a guess the reconciliation has to correct. */
-        expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+        /* The real value comes back from the insert. One week is what the server
+           sets (202610300001), so showing it now is a prediction that turns out
+           to be right rather than a guess the reconciliation has to correct. */
+        expires_at: new Date(Date.now() + PUBLIC_FEED_TTL_MS).toISOString(),
         topic: draft.topic,
         has_image: draftImages.length > 0,
         image_preview: draftImages[0]?.preview ?? null,
@@ -1878,7 +1879,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
         body: text,
         whisper_link: ownLink,
         created_at: new Date().toISOString(),
-        expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+        expires_at: new Date(Date.now() + PUBLIC_FEED_TTL_MS).toISOString(),
         parent_post_id: postId,
         is_anonymous: isAnonymous,
         like_count: 0,
@@ -2792,7 +2793,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
               <EmptyState
                 icon={<SearchX size={26} />}
                 title="Nothing matches"
-                description="No live whisper fits that filter. The feed only holds the last 24 hours, so there is less here than you might expect."
+                description="No live whisper fits that filter. The feed only holds the last week, so there is less here than you might expect."
                 action={{
                   label: "Clear filters",
                   onClick: () => {
@@ -2805,7 +2806,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
               <EmptyState
                 icon={<MessageSquareDashed size={26} />}
                 title="The feed is quiet"
-                description="Posts here disappear after 24 hours, so there is nothing to catch up on yet. Say the first thing."
+                description="Posts here disappear after a week, so there is nothing to catch up on yet. Say the first thing."
                 action={{ label: "Write a post", onClick: focusComposer }}
               />
             )

@@ -35,7 +35,7 @@ export function formatCoins(value: number | null | undefined): string {
 /**
  * Compact relative time for the feed, Twitter style: 45s, 12m, 5h, 3d.
  * Anything past a week becomes an explicit date, because "9d" stops meaning
- * anything at the point the feed's own 24-hour window has long expired.
+ * anything at the point the feed's own week-long window has long expired.
  */
 export function timeAgo(value: string | null | undefined): string {
   if (!value) return "";

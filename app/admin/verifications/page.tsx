@@ -120,7 +120,7 @@ export default function AdminVerificationsPage() {
       return;
     }
 
-    showToast("Application approved — badge active for 7 days.", { variant: "success" });
+    showToast("Application approved — badge active for one month.", { variant: "success" });
     closeReview();
     reload();
   }, [reviewTarget, showToast, closeReview, reload]);
@@ -151,7 +151,7 @@ export default function AdminVerificationsPage() {
     <>
       <AdminPanel
         title="Verification queue"
-        subtitle="Paid verification applications. Payment buys a review — the badge only activates when you approve it, and it expires 7 days later."
+        subtitle="Paid verification applications. Payment buys a review — the badge only activates when you approve it, and it expires one month later."
         actions={
           <AdminButton onClick={reload} disabled={loading}>
             <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
@@ -352,7 +352,7 @@ export default function AdminVerificationsPage() {
                 <ShieldAlert size={12} aria-hidden /> Review checklist
               </p>
               <p className="mt-1">
-                Approval activates the badge for exactly 7 days and notifies the applicant. Payment
+                Approval activates the badge for one calendar month and notifies the applicant. Payment
                 alone never justifies approval — check the account for abuse, spam or impersonation
                 before deciding.
               </p>
@@ -384,7 +384,7 @@ export default function AdminVerificationsPage() {
                   Approve this application?
                 </p>
                 <p className="mt-1 text-xs text-emerald-200/70">
-                  The badge activates immediately and expires 7 days from now. The applicant is
+                  The badge activates immediately and expires one month from now. The applicant is
                   notified in-app.
                 </p>
                 <div className="mt-3 flex gap-2">

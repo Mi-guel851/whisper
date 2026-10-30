@@ -15,7 +15,28 @@ import { supabase } from "@/lib/supabase/client";
  */
 
 export const VERIFICATION_COST = 600;
-export const VERIFICATION_DAYS = 7;
+
+/**
+ * How long an approved badge stays live, as it should be SAID in the UI.
+ *
+ * The database stamps `expires_at = now() + interval '1 month'`
+ * (approve_verification_application, 202610300002). That is a calendar month —
+ * 28 to 31 days — so a day count would be wrong in most months: "30 days" is a
+ * lie in February, "31 days" in April. Copy therefore says "1 month", and this
+ * constant exists so every surface says it the same way.
+ */
+export const VERIFICATION_PERIOD = "1 month";
+
+/**
+ * The eligibility check is intentionally ~20 seconds, and the wait is visible
+ * (components/verification/EligibilityCheck.tsx). Verification is human-reviewed
+ * and the coins are not refundable, so the check is paced to feel like the
+ * scrutiny it stands for instead of resolving instantly.
+ *
+ * Nothing about correctness depends on this number: every rule is enforced
+ * server-side in /api/verification/apply. Changing it changes pacing only.
+ */
+export const VERIFICATION_ELIGIBILITY_MS = 20_000;
 
 export type VerificationApplication = {
   id: string;

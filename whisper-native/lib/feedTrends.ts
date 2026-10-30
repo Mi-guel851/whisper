@@ -4,7 +4,7 @@
  * X's Explore opens with Trends: the topics people are posting under right now,
  * ranked, each one a link to its own page. Ours had no such list — Explore was
  * people only, and the feed's topic chips were a filter rather than a ranking —
- * so there was no way to see WHERE the 24-hour window's activity had gone.
+ * so there was no way to see WHERE the week-long window's activity had gone.
  *
  * There is no `trending_topics` RPC in this schema, and inventing a number
  * ("1.2K posts") would be a lie the server cannot back. So the ranking is
@@ -75,6 +75,6 @@ export function rankTopics(
  * count over one page is never read as the whole app's total.
  */
 export function trendsCaption(sampleSize: number): string {
-  if (sampleSize <= 0) return "No whispers in the last 24 hours yet.";
-  return `Counted across ${sampleSize} of the loudest whispers from the last 24 hours.`;
+  if (sampleSize <= 0) return "No whispers in the last week yet.";
+  return `Counted across ${sampleSize} of the loudest whispers from the last week.`;
 }

@@ -3,6 +3,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { fetchCloudinaryImage } from "@/lib/cloudinary.server";
 import { clientIp, consume, consumeLocal, rateLimitedResponse } from "@/lib/apiGuard";
 import { feedPhotoSource, getPublicPost, POST_ID } from "@/lib/postPreview";
+import { drainCloudinaryDeletionQueueSoon } from "@/lib/serverCloudinarySweep";
 
 export const dynamic = "force-dynamic";
 const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
@@ -40,7 +41,7 @@ const IMAGE_TYPE = /^image\/(jpeg|jpg|png|webp|gif|avif|heic|heif)$/;
  *
  * A normal photo has a stable public proxy address for <img> and social cards,
  * but its bytes are NOT cacheable across requests: moderators can hide a post,
- * authors can delete one, and it expires after 24 hours. Each GET first checks
+ * authors can delete one, and it expires after a week. Each GET first checks
  * the live post as an anonymous reader under RLS, then privately reads the
  * validated storage path. A view-once photo has no public image address.
  *
@@ -82,6 +83,10 @@ async function readImageBytes(
 
 export async function GET(req: NextRequest) {
   try {
+    /* Every feed photo viewed is one more chance to retire the images behind
+       posts that expired or were deleted. Throttled per instance, fire-and-
+       forget, and never on the response path — see lib/serverCloudinarySweep. */
+    drainCloudinaryDeletionQueueSoon();
     const postId = req.nextUrl.searchParams.get("post");
     const rawIndex = req.nextUrl.searchParams.get("index");
     const photoIndex = rawIndex === null ? 0 : Number(rawIndex);
@@ -136,7 +141,7 @@ export async function GET(req: NextRequest) {
     if (!imagePath || !feedPhotoSource(imagePath, post.author_id)) {
       return NextResponse.json({ error: "Photo unavailable" }, { status: 404 });
     }
-    // The media lookup may have outlived the post's 24-hour window.
+    // The media lookup may have outlived the post's week-long window.
     if (Date.parse(post.expires_at) <= Date.now()) {
       return NextResponse.json({ error: "This whisper has expired" }, { status: 410 });
     }

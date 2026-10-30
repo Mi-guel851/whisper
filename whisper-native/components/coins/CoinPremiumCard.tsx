@@ -9,7 +9,7 @@ import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
 import { COIN_UNIT } from "@/lib/coins";
 import { formatCoins } from "@/lib/format";
 import { SPRINGS, useStyles } from "@/lib/theme";
-import { VERIFICATION_COST, VERIFICATION_DAYS, formatVerifiedUntil, isLiveExpiry, type VerificationStatus } from "@/lib/verification";
+import { VERIFICATION_COST, VERIFICATION_PERIOD, formatVerifiedUntil, isLiveExpiry, type VerificationStatus } from "@/lib/verification";
 import {
   WALLET_ACTION_GRADIENT,
   walletCard,
@@ -64,7 +64,7 @@ export function CoinPremiumCard({
   const title = live ? "Verified badge is live" : pending ? "Review in progress" : "Get the verified badge";
   const sub = live
     ? "Renew before it lapses — a human Whisper Official re-checks every application."
-    : `${formatCoins(VERIFICATION_COST)} ${COIN_UNIT} for ${VERIFICATION_DAYS} days, reviewed by a person.`;
+    : `${formatCoins(VERIFICATION_COST)} ${COIN_UNIT} for ${VERIFICATION_PERIOD}, reviewed by a person.`;
 
   return (
     <View style={styles.shell}>
@@ -110,8 +110,11 @@ export function CoinPremiumCard({
 
         <View style={styles.benefits}>
           <Benefit text="A checkmark on your profile, posts and replies" />
-          <Benefit text={`${VERIFICATION_DAYS} days per approval, renewable from here`} />
+          <Benefit text={`${VERIFICATION_PERIOD} per approval, renewable from here`} />
           <Benefit text="Auto-renew only if you switch it on in the review sheet" />
+          {/* Mirrors the review sheet's closing line: the list is not the whole
+              list, and that is the part that sells the badge. */}
+          <Benefit text="and lots more…" />
         </View>
 
         {onPress ? (

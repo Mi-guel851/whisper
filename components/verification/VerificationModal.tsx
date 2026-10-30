@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   BadgeCheck,
@@ -17,13 +17,14 @@ import {
 import Modal from "@/components/Modal";
 import Button from "@/components/Button";
 import VerifiedBadge from "./VerifiedBadge";
+import EligibilityCheck from "./EligibilityCheck";
 import { useToast } from "@/components/ToastProvider";
 import { supabase } from "@/lib/supabase/client";
 import { verificationEligibleAt } from "@/lib/verificationEligibility";
 import useSafeReducedMotion from "@/lib/useSafeReducedMotion";
 import {
   VERIFICATION_COST,
-  VERIFICATION_DAYS,
+  VERIFICATION_PERIOD,
   applyForVerification,
   fetchMyVerificationStatus,
   formatVerifiedUntil,
@@ -97,13 +98,30 @@ function phaseFromStatus(status: VerificationStatus | null): Phase {
   }
 }
 
+/**
+ * WHAT THE BADGE ACTUALLY BUYS.
+ *
+ * Every line here is a privilege the code enforces today — the 600-character
+ * ceiling and the featured flag live in app/api/coins/feed-post/route.ts, photo
+ * galleries in 202610010001_verified_feed_photo_galleries.sql — because a perks
+ * list is a promise, and a promise the product does not keep is a refund.
+ *
+ * The list is deliberately long: this is the only place a user is asked to
+ * spend coins on something they cannot see, so the value has to be concrete
+ * rather than "stand out on Whisper". It closes with PERK_CLOSER for the reader
+ * who skims — the point of "and lots more…" is to leave something unlisted.
+ */
 const PERKS = [
-  "Verified badge on your profile",
-  "Verified badge on eligible public posts",
-  "Longer public posts (up to 600 characters)",
-  "Reviewed by Whisper Officials",
-  `Verification lasts ${VERIFICATION_DAYS} days`,
+  "A verified badge beside your name on your profile, your public posts and every reply",
+  `Public posts up to 600 characters — standard accounts stop at 280`,
+  "Up to 4 photos on one public post: photo galleries come with the badge",
+  "Flag your public posts as featured so more people see them",
+  "Reviewed by a real person at Whisper Officials, not a bot",
+  `Badge stays live for ${VERIFICATION_PERIOD} — renew in a tap, auto-renew optional`,
 ];
+
+/** Last line of the perks list: intrigue, not a feature. */
+const PERK_CLOSER = "and lots more…";
 
 /* One accent per phase mood, all derived from the theme so the plates tint
    instead of glare in either theme. */
@@ -224,6 +242,7 @@ export default function VerificationModal({
   const [eligibilityCheckedAt, setEligibilityCheckedAt] = useState(0);
   const [phase, setPhase] = useState<Phase>("loading");
   const [error, setError] = useState<string | null>(null);
+  const submittingRef = useRef(false);
   /* The moment of submission, captured locally so the confirmation can say
      "just now" even before the refreshed status arrives. */
   const [submittedAt, setSubmittedAt] = useState<string | null>(null);
@@ -267,11 +286,16 @@ export default function VerificationModal({
     };
   }, [open]);
 
-  const apply = useCallback(async () => {
-    setError(null);
-    setPhase("applying");
+  /* The charge, once the eligibility check has finished. Never called directly
+     from the button — see `apply` below. */
+  const submitApplication = useCallback(async () => {
+    /* A ref, not state: the check fires from a timer, and a re-render between
+       the timer and this callback must not be able to buy the badge twice. */
+    if (submittingRef.current) return;
+    submittingRef.current = true;
 
     const result = await applyForVerification(autoRenew);
+    submittingRef.current = false;
     if (result.ok) {
       /* Pending Review — the honest state after payment. No badge here. */
       setSubmittedAt(new Date().toISOString());
@@ -287,6 +311,20 @@ export default function VerificationModal({
     setPhase(phaseFromStatus(status));
     showToast(result.error, { variant: "error" });
   }, [autoRenew, refresh, showToast, status]);
+
+  /**
+   * The button only starts the check; it never buys anything itself.
+   *
+   * Twenty seconds of visible eligibility checking run before the apply request
+   * is sent (components/verification/EligibilityCheck.tsx), so a user who closes
+   * the sheet mid-check is never charged, and nobody can buy the badge by
+   * double-tapping a button that resolves instantly.
+   */
+  const apply = useCallback(() => {
+    if (phase === "applying") return;
+    setError(null);
+    setPhase("applying");
+  }, [phase]);
 
   /* Flipping the toggle while a badge/application is live persists at once;
      before applying it is only local state that rides along with the payment. */
@@ -450,6 +488,12 @@ export default function VerificationModal({
                     <span>{perk}</span>
                   </li>
                 ))}
+                {/* No tick on this one: it is deliberately not a claim, it is
+                    the promise that the list is not the whole list. */}
+                <li style={{ color: "var(--bridge-text-muted)" }}>
+                  <Sparkles size={15} aria-hidden />
+                  <span style={{ fontStyle: "italic" }}>{PERK_CLOSER}</span>
+                </li>
               </ul>
 
               <div className="verification-note">
@@ -500,24 +544,7 @@ export default function VerificationModal({
           )}
 
           {phase === "applying" && (
-            <motion.div
-              {...pop}
-              key="applying"
-              className="flex flex-col items-center justify-center py-12 text-center"
-            >
-              <Loader2
-                size={26}
-                className="mb-3 animate-spin"
-                aria-hidden
-                style={{ color: "var(--theme-accent-purple)" }}
-              />
-              <p className="text-sm font-semibold" style={{ color: "var(--bridge-text)" }}>
-                Processing your application…
-              </p>
-              <p className="mt-1 text-xs" style={{ color: "var(--bridge-text-muted)" }}>
-                Deducting {VERIFICATION_COST} coins securely.
-              </p>
-            </motion.div>
+            <EligibilityCheck key="applying" cost={VERIFICATION_COST} onDone={() => void submitApplication()} />
           )}
 
           {phase === "submitted" && (

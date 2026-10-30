@@ -27,7 +27,7 @@ import { FeedCard } from "@/components/feed/FeedCard";
 import { GhostMark } from "@/components/Logo";
 import { CLOUDINARY_FOLDERS, discardUpload, uploadImage, type LocalImage, type UploadedAsset } from "@/lib/uploads";
 import { checkCreatorAccess, publishOfficialPost, CREATOR_ROLE, isCreatorPost } from "@/lib/creator";
-import { apiBase } from "@/lib/feed";
+import { PUBLIC_FEED_TTL_MS, apiBase } from "@/lib/feed";
 import { vibrate } from "@/lib/haptics";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
@@ -176,7 +176,7 @@ export default function CreatorConsole() {
           body: trimmed,
           whisper_link: "",
           created_at: new Date().toISOString(),
-          expires_at: new Date(Date.now() + 86_400_000).toISOString(),
+          expires_at: new Date(Date.now() + PUBLIC_FEED_TTL_MS).toISOString(),
           author_role: CREATOR_ROLE,
           like_count: 0,
           reply_count: 0,

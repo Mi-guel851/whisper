@@ -85,7 +85,7 @@ What Whisper actually does:
 - Transaction history: every purchase, spend and transfer, on the Coin Store screen.
 - Chats: private Inbox conversations with anonymous names by default. Only the name owner can reveal their display name globally or per chat; a chat-specific Hide overrides global Reveal. Unlock a chat once with coins to send in it. View-once photos and voice notes cost coins. Voice calls work between accepted friends (free, no recording).
 - Friends: Discover People, Active users, Requests and Friends tabs.
-- Public Feed: short posts to the whole Whisper community that clear after 24 hours. A text-only post is free; a post that carries pictures costs 20 coins. Replying is always free.
+- Public Feed: short posts to the whole Whisper community that clear after a week. A text-only post is free; a post that carries pictures costs 20 coins. Replying is always free.
 - Profile: display name, username, bio, avatar.
 - Appearance: System, Light or Dark theme.
 - Settings, Analytics, Activity Log, Help Center, Contact Support, Feedback, Community Guidelines, Privacy Policy, Terms.
@@ -285,8 +285,8 @@ Find a Match: below the Friends tabs, tap the Find a Match panel and Scan. A sho
   },
 
   feed: {
-    keywords: ["feed", "public feed", "post", "posting", "like", "community", "24 hours", "expire"],
-    text: `Public Feed: Discover → Public Feed. Write up to 500 characters and post — text is free, and a post that carries pictures costs 20 coins (charged before the pictures go out, and refunded if the upload fails), and your Whisper link is attached automatically so readers can send you anonymous whispers. When you choose public attribution, readers see your @username and avatar, not your private chat display name. Posts clear after 24 hours. The "AI Write" button generates a fresh post idea each time you tap it from a topic-balanced bank of more than 100 public-feed ideas. You can like posts, reply for free, share a post, and delete your own. New posts, likes and replies appear live, and the Discover tile shows a badge for unread feed activity.`,
+    keywords: ["feed", "public feed", "post", "posting", "like", "community", "1 week", "24 hours", "expire"],
+    text: `Public Feed: Discover → Public Feed. Write up to 500 characters and post — text is free, and a post that carries pictures costs 20 coins (charged before the pictures go out, and refunded if the upload fails), and your Whisper link is attached automatically so readers can send you anonymous whispers. When you choose public attribution, readers see your @username and avatar, not your private chat display name. Posts clear after one week. The "AI Write" button generates a fresh post idea each time you tap it from a topic-balanced bank of more than 100 public-feed ideas. You can like posts, reply for free, share a post, and delete your own. New posts, likes and replies appear live, and the Discover tile shows a badge for unread feed activity.`,
   },
 
   profile: {

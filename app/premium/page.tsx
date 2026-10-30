@@ -10,7 +10,7 @@ import Link from "next/link";
 import { Loader2, ShieldCheck, Gift, ChevronRight, ChevronLeft, Copy, Send, Link2, BadgeCheck, Camera, Check, Globe, History, Lock, MessageSquare, Mic, MoreHorizontal, ReceiptText, RefreshCw, SendHorizontal, ShoppingBag, Wallet } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
 import { COIN_NAME, COIN_PACKAGES, COIN_UNIT, FEED_PHOTO_POST_COST, FEED_POST_COST, FREE_MESSAGE_COUNT, HINT_UNLOCK_COST, NGN_PER_100_COINS, SEND_IMAGE_COST, SEND_VOICE_COST, UNLOCK_CHAT_COST, USD_PER_100_COINS, type CoinPackage } from "@/lib/coins";
-import { VERIFICATION_COST, VERIFICATION_DAYS, fetchMyVerificationStatus, formatVerifiedUntil, isLiveExpiry, type VerificationStatus } from "@/lib/verification";
+import { VERIFICATION_COST, VERIFICATION_PERIOD, fetchMyVerificationStatus, formatVerifiedUntil, isLiveExpiry, type VerificationStatus } from "@/lib/verification";
 import CoinPill from "@/components/wallet/CoinPill";
 import VerificationModal from "@/components/verification/VerificationModal";
 import { isAdminEmail } from "@/lib/admin/emails";
@@ -865,7 +865,7 @@ export default function PremiumPage() {
               <p className="coins-premium-sub">
                 {verifiedNow
                   ? `Renew before it lapses — a human Whisper Official re-checks every application.`
-                  : `${VERIFICATION_COST.toLocaleString()} ${COIN_UNIT} for ${VERIFICATION_DAYS} days, reviewed by a person.`}
+                  : `${VERIFICATION_COST.toLocaleString()} ${COIN_UNIT} for ${VERIFICATION_PERIOD}, reviewed by a person.`}
               </p>
               {verifiedNow && verification?.latest?.expires_at ? (
                 <p className="coins-premium-expiry">
@@ -876,7 +876,7 @@ export default function PremiumPage() {
           </div>
           <ul className="coins-premium-benefits">
             <li><span className="coins-inline-icon"><Check size={14} /></span> A checkmark on your profile, posts and replies</li>
-            <li><span className="coins-inline-icon"><Check size={14} /></span> {VERIFICATION_DAYS} days per approval, renewable from here</li>
+            <li><span className="coins-inline-icon"><Check size={14} /></span> {VERIFICATION_PERIOD} per approval, renewable from here</li>
             <li><span className="coins-inline-icon"><Check size={14} /></span> Auto-renew only if you switch it on in the review sheet</li>
           </ul>
           <button type="button" className="coins-premium-cta" onClick={() => setVerificationOpen(true)}>
@@ -969,7 +969,7 @@ export default function PremiumPage() {
           </button>
           <button type="button" className="coins-more-row" onClick={() => { setMoreOpen(false); setVerificationOpen(true); }}>
             <span className="coins-more-icon"><ShieldCheck size={16} /></span>
-            <span className="coins-more-copy"><strong>Verified badge</strong><small>{verifiedNow ? "Active — renew before it lapses." : `${VERIFICATION_COST.toLocaleString()} ${COIN_UNIT} · ${VERIFICATION_DAYS} days · human review`}</small></span>
+            <span className="coins-more-copy"><strong>Verified badge</strong><small>{verifiedNow ? "Active — renew before it lapses." : `${VERIFICATION_COST.toLocaleString()} ${COIN_UNIT} · ${VERIFICATION_PERIOD} · human review`}</small></span>
           </button>
         </div>
       </Modal>

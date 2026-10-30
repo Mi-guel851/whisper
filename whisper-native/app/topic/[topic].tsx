@@ -35,11 +35,11 @@ import type { FeedPost } from "@/lib/types";
  * missing entirely, which is why the topic label on a post was inert text and
  * the feed header's chips could only narrow the list in place — you could not
  * send anyone a link to "Love", and you could not read a topic without
- * scrolling the whole 24-hour window looking for it.
+ * scrolling the whole week-long window looking for it.
  *
  * Everything here is the feed's own machinery, pointed at one topic:
  * `public_feed_page` already takes `p_topic` (see `rpcArgs` in `lib/feed.ts`),
- * so this is a real server-side filter and not a client-side sift. The 24-hour
+ * so this is a real server-side filter and not a client-side sift. The week-long
  * window, the ranker, the engagement state and every card action are the same
  * as in the feed, because they are the same code.
  *
@@ -150,7 +150,7 @@ export default function TopicScreen() {
               {topic ? `${topic.emoji} ${topic.label}` : "Topic"}
             </Text>
             <Text style={styles.subtitle}>
-              {topic ? "Live whispers tagged with this topic — they expire after 24 hours." : "That topic does not exist."}
+              {topic ? "Live whispers tagged with this topic — they expire after a week." : "That topic does not exist."}
             </Text>
           </View>
         </View>
@@ -242,7 +242,7 @@ export default function TopicScreen() {
               <Text style={styles.emptyBody}>
                 {failed
                   ? "The connection dropped before the topic answered. Pull down to try again."
-                  : `Nothing has been posted under ${topic.label} in the last 24 hours. Say the first thing.`}
+                  : `Nothing has been posted under ${topic.label} in the last week. Say the first thing.`}
               </Text>
               <Pressable
                 accessibilityRole="button"

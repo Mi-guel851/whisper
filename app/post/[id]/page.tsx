@@ -6,7 +6,7 @@ import { captionExcerpt, getPublicGalleryIndexes, getPublicPost, hasUsablePhoto,
 import { publicPostUrl } from "@/lib/postUrl";
 import PublicFeedPage from "@/app/public-feed/page";
 
-// Posts expire after 24 hours, may be hidden/deleted at any time, and captions
+// Posts expire after 1 week, may be hidden/deleted at any time, and captions
 // can be edited. Never serve their HTML/metadata from a shared route cache.
 export const dynamic = "force-dynamic";
 

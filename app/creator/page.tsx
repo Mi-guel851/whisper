@@ -27,7 +27,7 @@ import { useToast } from "@/components/ToastProvider";
 import { supabase } from "@/lib/supabase/client";
 import { CREATOR_ROLE, OFFICIAL_IDENTITY } from "@/lib/creator";
 import { useCreatorAccess } from "@/lib/useCreatorAccess";
-import { stripLinks, timeAgo, type FeedPost, type FeedPostNode } from "@/lib/feed";
+import { PUBLIC_FEED_TTL_MS, stripLinks, timeAgo, type FeedPost, type FeedPostNode } from "@/lib/feed";
 import { ImagePrepError, prepareFeedImage, type PreparedFeedImage } from "@/lib/imagePreview";
 import {
   CLOUDINARY_FOLDERS,
@@ -238,7 +238,7 @@ export default function CreatorPage() {
       body: trimmed || "Your announcement will appear here.",
       whisper_link: "",
       created_at: now.toISOString(),
-      expires_at: new Date(now.getTime() + 24 * 3600 * 1000).toISOString(),
+      expires_at: new Date(now.getTime() + PUBLIC_FEED_TTL_MS).toISOString(),
       parent_post_id: null,
       view_count: 0,
       has_image: Boolean(image),
@@ -377,7 +377,7 @@ export default function CreatorPage() {
                 <div className="creator-preview-title">
                   <span className="creator-label !mb-0">Preview</span>
                   <span className="text-xs" style={{ color: "var(--theme-text-muted)" }}>
-                    Live for 24 hours · {timeAgo(previewNode.created_at)}
+                    Live for 1 week · {timeAgo(previewNode.created_at)}
                   </span>
                 </div>
 

@@ -39,7 +39,7 @@ import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { COLORS, FILLS, GLASS, SPRINGS, useStyles } from "@/lib/theme";
 import { WALLET_ACTION_GRADIENT, walletCard, WALLET_CYAN, WALLET_DIAGONAL_END, WALLET_DIAGONAL_START, WALLET_ON_GRADIENT, WALLET_POPULAR_GRADIENT, accentLine, accentWash, cardLine, heroFill, heroInk, heroLine, sectionAccent, walletInk, walletMuted } from "@/lib/walletTheme";
-import { VERIFICATION_COST, VERIFICATION_DAYS, fetchMyVerificationStatus, isLiveExpiry, verificationAvailable, type VerificationStatus } from "@/lib/verification";
+import { VERIFICATION_COST, VERIFICATION_PERIOD, fetchMyVerificationStatus, isLiveExpiry, verificationAvailable, type VerificationStatus } from "@/lib/verification";
 import type { CoinTransaction, Wallet } from "@/lib/types";
 import { subscriptionTopic } from "@/lib/realtime";
 
@@ -645,7 +645,7 @@ export default function CoinsScreen() {
           detail={
             verifiedNow
               ? "Active — renew before it lapses."
-              : `${VERIFICATION_COST.toLocaleString()} ${COIN_UNIT} · ${VERIFICATION_DAYS} days · human review`
+              : `${VERIFICATION_COST.toLocaleString()} ${COIN_UNIT} · ${VERIFICATION_PERIOD} · human review`
           }
           onPress={() => {
             setMoreOpen(false);
