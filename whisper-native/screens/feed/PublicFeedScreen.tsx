@@ -130,6 +130,16 @@ import { useReducedMotion } from "@/components/ui/useReducedMotion";
  * Matches website layout with frosted glass aesthetic.
  */
 
+/* HOW MUCH TIMELINE THE PHONE KEEPS — 2026-10-30.
+   Pagination used to append forever: every page left its row objects, its
+   avatars and its decoded photos reachable from `posts`, and the list got
+   slower to scroll and slower to answer a tap the longer the session ran.
+   Nothing further back than this window is ever scrolled to in practice, so
+   the pagination append keeps the newest MAX_FEED_POSTS rows and drops the
+   tail. The initial load, a wholesale replace and the new-posts prepend are
+   deliberately not capped. */
+const MAX_FEED_POSTS = 150;
+
 const PAGE_FRAME = 390;
 
 function FeedEmptyPanel({
@@ -721,7 +731,18 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
     const seen = new Set(base.map((post) => post.id));
     const fresh = rows.filter((row) => !seen.has(row.id));
     if (fresh.length === 0 && !reset) return;
-    const next = prepend ? [...fresh, ...base] : [...base, ...fresh];
+    const combined = prepend ? [...fresh, ...base] : [...base, ...fresh];
+    /* THE CAP APPLIES TO PAGINATION ONLY.
+       A reset is a fresh page — the caller asked for exactly those rows. A
+       prepend is a handful of new whispers going on top. The append path is
+       the one that grows without bound as the reader scrolls, so it is the
+       one that keeps only the newest MAX_FEED_POSTS rows. postsRef gets the
+       same array as the state, so the ref never describes a longer timeline
+       than the screen shows. */
+    const next =
+      !prepend && !reset && combined.length > MAX_FEED_POSTS
+        ? combined.slice(combined.length - MAX_FEED_POSTS)
+        : combined;
     postsRef.current = next;
     setPosts(next);
     if (fresh.length === 0) return;
@@ -1153,6 +1174,22 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
       void fetchProfile(userId).then((profile) => setOwnLink(whisperLink(profile?.username ?? null))).catch(() => {});
     }
   }, [userId, refreshQuestionDay]));
+
+  /* GIVE THE RAM BACK WHEN THE FEED LEAVES THE SCREEN — 2026-10-30.
+     expo-image keeps every decoded bitmap it has shown in a memory cache, so
+     an hour of scrolling left hundreds of full-screen photos resident and the
+     process started fighting the OS for memory — which is what the lag felt
+     like. Purging on blur drops the decoded bitmaps; the disk cache is
+     untouched, so returning to the feed re-decodes from local files instead
+     of re-downloading, and nothing on screen flickers while the feed is
+     focused. */
+  useFocusEffect(
+    useCallback(() => {
+      return () => {
+        void ExpoImage.clearMemoryCache();
+      };
+    }, [])
+  );
 
   /* One branded action sheet for the feed and its replies. Share via still
      delegates to the OS from inside it; no view-once media is exported. */
