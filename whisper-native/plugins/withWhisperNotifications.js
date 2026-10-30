@@ -94,6 +94,30 @@ const BUILDER_FILE = path.join(
   "builders",
   "ExpoNotificationBuilder.kt"
 );
+const BASE_BUILDER_FILE = path.join(
+  "android", "src", "main", "java", "expo", "modules", "notifications",
+  "notifications", "presentation", "builders", "BaseNotificationBuilder.kt"
+);
+const SOUND_CHANNELS_FILE = path.join(
+  "android", "src", "main", "java", "expo", "modules", "notifications",
+  "whisper", "WhisperSoundChannels.kt"
+);
+const PRESENTATION_FILE = path.join(
+  "android", "src", "main", "java", "expo", "modules", "notifications",
+  "service", "delegates", "ExpoPresentationDelegate.kt"
+);
+const HANDLER_FILE = path.join(
+  "android", "src", "main", "java", "expo", "modules", "notifications",
+  "notifications", "handling", "NotificationsHandler.kt"
+);
+const SERIALIZER_FILE = path.join(
+  "android", "src", "main", "java", "expo", "modules", "notifications",
+  "notifications", "NotificationSerializer.java"
+);
+const RELIABILITY_FILE = path.join(
+  "android", "src", "main", "java", "expo", "modules", "notifications",
+  "whisper", "WhisperNotificationReliability.kt"
+);
 /* The channel manager is where a channel's sound is resolved. Stock
    expo-notifications can only name an APK raw resource there — everything
    else silently becomes the system default — which is exactly why the
@@ -128,7 +152,7 @@ const IMAGE_ANCHOR = `  override suspend fun getImage(context: Context): Bitmap?
     return uri?.let { downloadImage(it) }
   }`;
 
-const IMAGE_PATCHED = `  override suspend fun getImage(context: Context): Bitmap? {
+const IMAGE_PATCHED_V1 = `  override suspend fun getImage(context: Context): Bitmap? {
     // ${MARKER} — a data-only push (Whisper's only Android delivery: it is what
     // makes action buttons possible) has no notification block, so the
     // sender's face travels in data["image"] instead of imageUrl. Without this
@@ -136,6 +160,15 @@ const IMAGE_PATCHED = `  override suspend fun getImage(context: Context): Bitmap
     val uri = remoteMessage.notification?.imageUrl
       ?: remoteMessage.data["image"]?.let { Uri.parse(it) }
     return uri?.let { downloadImage(it) }
+  }`;
+
+const IMAGE_PATCHED = `  override suspend fun getImage(context: Context): Bitmap? {
+    // ${MARKER} — data-only pushes carry their avatar in data["image"].
+    // The avatar is optional: never let slow DNS or a stalled image host hold
+    // the broadcast execution window (and the actual notification) hostage.
+    val uri = remoteMessage.notification?.imageUrl
+      ?: remoteMessage.data["image"]?.let { Uri.parse(it) }
+    return uri?.let { expo.modules.notifications.whisper.WhisperNotificationReliability.loadImage(it) }
   }`;
 
 const CONTAINS_ANCHOR = `  override fun containsImage(): Boolean {
@@ -207,13 +240,11 @@ const CONTENT_INTENT_ANCHOR = `    builder.setContentIntent(
  * resource basename, resolves to nothing, and the channel silently rings the
  * default).
  *
- * So the imported file's channel — `<stem>_custom_v<N>`, one per import
- * because a created channel can never change its sound — is only possible
- * with this patch: a `file://` URI in the sound option is parsed directly.
- * The URI is always one the app itself constructed from
- * expo-file-system's Paths.document (lib/notificationSounds.ts), never a
- * picker URI and never remote input, so the reach of the patch is the app's
- * own private directory and nothing else.
+ * New `<stem>_custom_v<N>` channels receive a FileProvider `content://` URI.
+ * The manager accepts that URI rather than resolving it as an APK resource;
+ * the builder grants only the specific app-owned sound to the system player
+ * before a notification is posted. Legacy file URIs remain recognizable for
+ * conservative migration. Playback on OEM devices must still be verified.
  * ------------------------------------------------------------------------- */
 const CHANNEL_SOUND_MARKER = "WHISPER_CHANNEL_SOUND_FROM_FILE";
 const RINGTONE_SENTINEL_MARKER = "WHISPER_CHANNEL_SOUND_SYSTEM_RINGTONE";
@@ -247,7 +278,7 @@ const CHANNEL_SOUND_PATCHED_V1 = `    // ${CHANNEL_SOUND_MARKER} — an imported
  * basename and silently falls back to the system notification sound for
  * anything else, which would make an incoming call sound like a text message.
  */
-const CHANNEL_SOUND_PATCHED = `    // ${CHANNEL_SOUND_MARKER} — an imported notification sound (the 20-coin
+const CHANNEL_SOUND_PATCHED_V2 = `    // ${CHANNEL_SOUND_MARKER} — an imported notification sound (the 20-coin
     // unlock) is a runtime file in this app's private storage, not an APK raw
     // resource. Stock resolution would fall back to the system default for it,
     // so a file:// URI the app itself built is parsed directly. Every other
@@ -264,16 +295,84 @@ const CHANNEL_SOUND_PATCHED = `    // ${CHANNEL_SOUND_MARKER} — an imported no
     return mSoundResolver.resolve(filename);
   }`;
 
+const CHANNEL_SOUND_PATCHED = `    // ${CHANNEL_SOUND_MARKER} — legacy file URIs are retained for channel
+    // migration; new imports use the app's non-exported FileProvider URI.
+    if (filename.startsWith("file://") || filename.startsWith("content://")) {
+      return Uri.parse(filename);
+    }
+    // ${RINGTONE_SENTINEL_MARKER} — the incoming-call channel uses the phone's ringtone.
+    if (filename.equals("default_ringtone")) {
+      return Settings.System.DEFAULT_RINGTONE_URI;
+    }
+    // Otherwise it should be a sound filename
+    return mSoundResolver.resolve(filename);
+  }`;
+
 /* The channel module logs "sound not found in native app" for any value the raw
    resolver cannot find. The sentinel is intentional, so it must not warn. */
 const CUSTOM_SOUND_EXISTS_ANCHOR = `    return mSoundResolver.resourceExists(filename);`;
 
-const CUSTOM_SOUND_EXISTS_PATCHED = `    // ${RINGTONE_SENTINEL_MARKER} — a system ringtone is not an APK resource,
+const CUSTOM_SOUND_EXISTS_PATCHED_V1 = `    // ${RINGTONE_SENTINEL_MARKER} — a system ringtone is not an APK resource,
     // so its absence from the resource table is expected, not a mistake.
     if (filename.equals("default_ringtone")) {
       return true;
     }
     return mSoundResolver.resourceExists(filename);`;
+const CUSTOM_SOUND_EXISTS_PATCHED = `    // FileProvider URIs and the system ringtone are not APK resources.
+    if (filename.equals("default_ringtone") || filename.startsWith("file://") || filename.startsWith("content://")) {
+      return true;
+    }
+    return mSoundResolver.resourceExists(filename);`;
+
+/* Resolve a channel only inside Expo's own builder, preserving the server's
+   v3 IDs and the separate incoming-call trigger. */
+const SOUND_ROUTE_MARKER = "WHISPER_REPAIR_SOUND_CHANNEL";
+const SOUND_ROUTE_ANCHOR = `      val channelForRequestedId =
+        notificationsChannelManager.getNotificationChannel(requestedChannelId)`;
+const SOUND_ROUTE_PATCHED = `      // ${SOUND_ROUTE_MARKER} — repairs only untouched app-owned channels;
+      // blocked and user-customized channels retain their original settings.
+      val resolvedChannelId = expo.modules.notifications.whisper.WhisperSoundChannels.resolve(context, requestedChannelId)
+      val channelForRequestedId =
+        notificationsChannelManager.getNotificationChannel(resolvedChannelId)`;
+
+const LEGACY_SOUND_MARKER = "WHISPER_PRE_O_NOTIFICATION_SOUND";
+const LEGACY_SOUND_ANCHOR = "    applySoundsAndVibrations(content, builder)";
+const LEGACY_SOUND_PATCHED = `    applySoundsAndVibrations(content, builder)
+    // ${LEGACY_SOUND_MARKER} — Android 7 has no channels. Use the same
+    // allowlisted v3 choice on the notification itself, without changing
+    // calls, the foreground handler's mute decision, or vibration.
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O && shouldPlaySound()) {
+      val remote = (notification.notificationRequest.trigger as?
+        expo.modules.notifications.notifications.model.triggers.FirebaseNotificationTrigger)?.remoteMessage
+      if (remote != null && !expo.modules.notifications.whisper.WhisperIncomingCall.isRingingCall(remote.data)) {
+        val key = expo.modules.notifications.whisper.WhisperSoundChannels.legacySoundKey(remote.data["channelId"])
+        if (key != null) {
+          val defaults = if (shouldVibrate() && content.shouldUseDefaultVibrationPattern)
+            NotificationCompat.DEFAULT_VIBRATE else 0
+          builder.setDefaults(defaults)
+          builder.setSound(if (key == "silent") null else SoundResolver(context).resolve(key))
+        }
+      }
+    }`;
+
+function patchLegacySoundSource(source) {
+  if (source.includes(LEGACY_SOUND_PATCHED)) return source;
+  if (source.includes(LEGACY_SOUND_MARKER)) throw new Error("withWhisperNotifications: existing legacy sound patch changed");
+  if (!source.includes(LEGACY_SOUND_ANCHOR)) {
+    throw new Error("withWhisperNotifications: expo-notifications changed — sound builder moved");
+  }
+  return replaceOnce(source, LEGACY_SOUND_ANCHOR, LEGACY_SOUND_PATCHED);
+}
+
+function patchSoundChannelRouteSource(source) {
+  if (source.includes(SOUND_ROUTE_PATCHED)) return source;
+  if (source.includes(SOUND_ROUTE_MARKER)) throw new Error("withWhisperNotifications: existing sound-channel patch changed");
+  if (!source.includes(SOUND_ROUTE_ANCHOR)) {
+    throw new Error("withWhisperNotifications: expo-notifications changed — channel selection moved");
+  }
+  return replaceOnce(source, SOUND_ROUTE_ANCHOR, SOUND_ROUTE_PATCHED);
+}
+
 /* ------------------------------------------------------------------------- *
  * THE NOTIFICATION POLICY (preview privacy, signed-in gate, message grouping)
  *
@@ -346,12 +445,125 @@ const LARGE_ICON_GATE_PATCHED =
   "    if (notificationContent.containsImage() && !expo.modules.notifications.whisper.WhisperNotificationPolicy.hidesSender(context, content.categoryId)) {";
 
 const SIGNED_IN_ANCHOR = `    DebugLogging.logRemoteMessage("FirebaseMessagingDelegate.onMessageReceived: message", remoteMessage)`;
-const SIGNED_IN_PATCHED = `${SIGNED_IN_ANCHOR}
+const SIGNED_IN_PATCHED_V1 = `${SIGNED_IN_ANCHOR}
     // ${POLICY_SIGNED_IN_MARKER} — a device whose user has signed out shows nothing for the
     // account it no longer belongs to. Cancellations were handled above and still dismiss.
     if (!expo.modules.notifications.whisper.WhisperNotificationPolicy.isSignedIn(context)) {
       return
     }`;
+const SIGNED_IN_PATCHED = SIGNED_IN_PATCHED_V1.replace(
+  "      return\n    }",
+  "      expo.modules.notifications.whisper.WhisperNotificationReliability.signedOut(remoteMessage)\n      return\n    }"
+);
+
+/* Android may reclaim a background process as soon as the broadcast receiver's
+   goAsync() result is finished. Expo 57 launches an unscoped coroutine and
+   returns before notify(); its image downloader can also block for 16 seconds.
+   Keep the *existing* native renderer and actions, but complete its work within
+   the receiver's execution window and give optional avatars a strict deadline.
+   A bounded pool means stuck DNS lookups cannot accumulate unlimited threads. */
+const WHISPER_RELIABILITY_KOTLIN = `package expo.modules.notifications.whisper
+
+import android.app.NotificationManager
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.os.Build
+import android.util.Log
+import androidx.core.app.NotificationManagerCompat
+import com.google.firebase.messaging.RemoteMessage
+import expo.modules.notifications.notifications.model.Notification
+import expo.modules.notifications.notifications.model.triggers.FirebaseNotificationTrigger
+import java.net.URL
+import java.util.concurrent.Callable
+import java.util.concurrent.SynchronousQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+
+object WhisperNotificationReliability {
+  private const val TAG = "WhisperPush"
+  private val idCharacters = Regex("[^A-Za-z0-9:._%+-]")
+  private val imageExecutor = ThreadPoolExecutor(
+    0, 2, 30L, TimeUnit.SECONDS, SynchronousQueue<Runnable>(),
+    { runnable -> Thread(runnable, "whisper-push-image").apply { isDaemon = true } },
+    ThreadPoolExecutor.AbortPolicy()
+  )
+
+  private fun id(message: RemoteMessage): String =
+    message.messageId?.take(120)?.replace(idCharacters, "_") ?: "unknown"
+
+  // Never log the data map, content, account/conversation ids or registration token.
+  fun received(message: RemoteMessage) {
+    val kind = when (val type = message.data["type"]) {
+      "message", "call", "call_cancel", "message_read", "missed_call",
+      "friend_request", "whisper", "feed", "coins" -> type
+      else -> "other"
+    }
+    val payload = if (message.notification == null) "data_only" else "notification_or_mixed"
+    Log.i(TAG, "received id=" + id(message) + " kind=" + kind +
+      " original_priority=" + message.originalPriority + " priority=" + message.priority + " payload=" + payload)
+  }
+
+  fun signedOut(message: RemoteMessage) {
+    Log.i(TAG, "skipped id=" + id(message) + " reason=signed_out")
+  }
+
+  private fun remote(notification: Notification): RemoteMessage? =
+    (notification.notificationRequest.trigger as? FirebaseNotificationTrigger)?.remoteMessage
+
+  // A successful notify() call is a post request, not evidence of a visible banner.
+  fun postRequested(context: Context, source: Notification, displayed: android.app.Notification) {
+    val message = remote(source) ?: return
+    // Diagnostics must never turn a successful post into a failure.
+    val appEnabled: String
+    val channelEnabled: String
+    try {
+      val manager = NotificationManagerCompat.from(context)
+      appEnabled = manager.areNotificationsEnabled().toString()
+      channelEnabled = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        manager.getNotificationChannel(displayed.channelId)?.importance?.let {
+          (it != NotificationManager.IMPORTANCE_NONE).toString()
+        } ?: "unknown"
+      } else "not_applicable"
+    } catch (_: Exception) {
+      Log.i(TAG, "post_requested id=" + id(message) + " app_enabled=unknown channel_enabled=unknown")
+      return
+    }
+    Log.i(TAG, "post_requested id=" + id(message) + " app_enabled=" + appEnabled +
+      " channel_enabled=" + channelEnabled)
+  }
+
+  fun postFailed(source: Notification, error: Exception) {
+    val message = remote(source) ?: return
+    Log.w(TAG, "post_failed id=" + id(message) + " exception=" + error.javaClass.simpleName)
+  }
+
+  fun loadImage(uri: Uri): Bitmap? {
+    if (uri.scheme != "https" && uri.scheme != "http") return null
+    val task = try {
+      imageExecutor.submit(Callable<Bitmap?> {
+        val connection = URL(uri.toString()).openConnection()
+        connection.connectTimeout = 1000
+        connection.readTimeout = 1000
+        connection.getInputStream().use { BitmapFactory.decodeStream(it) }
+      })
+    } catch (_: Exception) {
+      return null
+    }
+    return try {
+      task.get(1200L, TimeUnit.MILLISECONDS)
+    } catch (_: InterruptedException) {
+      task.cancel(true)
+      Thread.currentThread().interrupt()
+      null
+    } catch (_: Exception) {
+      task.cancel(true)
+      null
+    }
+  }
+}
+`;
 
 /* The policy module itself. Kotlin only: no template placeholders, no `$`. The
    two strings it shares with JavaScript (file name, category ids, preview modes)
@@ -708,9 +920,77 @@ const BUILD_RETURN_PATCHED = `    val built = builder.build()
     return built
   }`;
 
+const PRESENTATION_MARKER = "WHISPER_PRESENT_INSIDE_BROADCAST";
+const PRESENTATION_ANCHOR = `    CoroutineScope(Dispatchers.IO).launch {
+      val androidNotification = createNotification(notification, behavior)
+
+      NotificationManagerCompat.from(context).notify(
+        notification.notificationRequest.identifier,
+        getNotifyId(notification.notificationRequest),
+        androidNotification
+      )
+    }`;
+const PRESENTATION_PATCHED_V1 = `    // ${PRESENTATION_MARKER} — NotificationsService handles this on a
+    // goAsync() worker, not the main thread. Do not finish that broadcast until
+    // the system has been asked to post; an unscoped coroutine can be killed
+    // after the receiver finishes and before notify(). Avatar work is bounded.
+    try {
+      kotlinx.coroutines.runBlocking(Dispatchers.IO) {
+        val androidNotification = createNotification(notification, behavior)
+        NotificationManagerCompat.from(context).notify(
+          notification.notificationRequest.identifier,
+          getNotifyId(notification.notificationRequest),
+          androidNotification
+        )
+        expo.modules.notifications.whisper.WhisperNotificationReliability.postRequested(context, notification, androidNotification)
+      }
+    } catch (error: Exception) {
+      expo.modules.notifications.whisper.WhisperNotificationReliability.postFailed(notification, error)
+      throw error
+    }`;
+
+// A sign-out can happen while the optional image is loading. Re-check the native
+// gate immediately before posting, not only when the FCM was first received.
+const PRESENTATION_PATCHED_V2 = PRESENTATION_PATCHED_V1.replace(
+  "        NotificationManagerCompat.from(context).notify(",
+  `        // WHISPER_RECHECK_SIGNED_IN_BEFORE_POST — do not resurrect a signed-out alert.\n        val remote = notification.notificationRequest.trigger as? expo.modules.notifications.notifications.model.triggers.FirebaseNotificationTrigger\n        if (remote != null && !expo.modules.notifications.whisper.WhisperNotificationPolicy.isSignedIn(context)) {\n          expo.modules.notifications.whisper.WhisperNotificationReliability.signedOut(remote.remoteMessage)\n          return@runBlocking\n        }\n        NotificationManagerCompat.from(context).notify(`
+);
+
+// Local/scheduled notifications are not the direct-FCM path under audit;
+// preserve Expo's original asynchronous behavior for them.
+const PRESENTATION_PATCHED = PRESENTATION_PATCHED_V2.replace(
+  "    try {\n      kotlinx.coroutines.runBlocking(Dispatchers.IO) {",
+  `    // WHISPER_REMOTE_BROADCAST_ONLY — leave local notifications unchanged.\n    if (notification.notificationRequest.trigger !is expo.modules.notifications.notifications.model.triggers.FirebaseNotificationTrigger) {\n${PRESENTATION_ANCHOR.split("\n").map((line) => `  ${line}`).join("\n")}\n      return\n    }\n    try {\n      kotlinx.coroutines.runBlocking(Dispatchers.IO) {`
+);
+
+const FOREGROUND_MARKER = "WHISPER_FOREGROUND_DATA_MESSAGE";
+const FOREGROUND_ANCHOR = `    if (content is RemoteNotificationContent && content.isDataOnly) {
+      // We do not notify JS about data-only notifications, for consistency with iOS.
+      // onDidReceiveNotification is triggered
+      // and JS task will run if set up
+      return
+    }`;
+const FOREGROUND_PATCHED = `    if (content is RemoteNotificationContent && content.isDataOnly) {
+      // ${FOREGROUND_MARKER} — SDK 57 otherwise discards Whisper's visible
+      // direct-FCM messages in the foreground before its JS presentation policy
+      // can suppress an open conversation. Silent controls and every other
+      // data-only route retain Expo's original behavior.
+      val trigger = notification.notificationRequest.trigger as? expo.modules.notifications.notifications.model.triggers.FirebaseNotificationTrigger
+      val visibleMessage = trigger?.remoteMessage?.data?.get("type") == "message" &&
+        content.categoryId == "whisper-message" &&
+        !(content.title.isNullOrBlank() && content.text.isNullOrBlank())
+      if (!visibleMessage) return
+    }`;
+
+const RECEIVED_DIAGNOSTICS_MARKER = "WHISPER_SAFE_FCM_DIAGNOSTICS";
+
 /** The Kotlin file with the fallback in place. Pure, so it can be tested. */
 function patchSource(source) {
-  if (source.includes(MARKER)) return source;
+  if (source.includes(IMAGE_PATCHED_V1)) return source.replace(IMAGE_PATCHED_V1, IMAGE_PATCHED);
+  if (source.includes(MARKER)) {
+    if (!source.includes(IMAGE_PATCHED)) throw new Error("withWhisperNotifications: existing image patch changed");
+    return source;
+  }
   for (const [anchor, label] of [
     [IMPORT_ANCHOR, "the RemoteMessage import"],
     [IMAGE_ANCHOR, "RemoteNotificationContent.getImage"],
@@ -727,6 +1007,50 @@ function patchSource(source) {
     .replace(IMPORT_ANCHOR, IMPORT_PATCHED)
     .replace(IMAGE_ANCHOR, IMAGE_PATCHED)
     .replace(CONTAINS_ANCHOR, CONTAINS_PATCHED);
+}
+
+function patchPresentationSource(source) {
+  if (source.includes(PRESENTATION_PATCHED_V2)) return replaceOnce(source, PRESENTATION_PATCHED_V2, PRESENTATION_PATCHED);
+  if (source.includes(PRESENTATION_PATCHED_V1)) return replaceOnce(source, PRESENTATION_PATCHED_V1, PRESENTATION_PATCHED);
+  if (source.includes(PRESENTATION_MARKER)) {
+    if (!source.includes(PRESENTATION_PATCHED)) throw new Error("withWhisperNotifications: existing presentation patch changed");
+    return source;
+  }
+  if (!source.includes(PRESENTATION_ANCHOR)) {
+    throw new Error("withWhisperNotifications: expo-notifications changed — presentation coroutine is not where it was.");
+  }
+  return source.replace(PRESENTATION_ANCHOR, PRESENTATION_PATCHED);
+}
+
+function patchForegroundHandlerSource(source) {
+  if (source.includes(FOREGROUND_MARKER)) {
+    if (!source.includes(FOREGROUND_PATCHED)) throw new Error("withWhisperNotifications: existing foreground patch changed");
+    return source;
+  }
+  if (!source.includes(FOREGROUND_ANCHOR)) {
+    throw new Error("withWhisperNotifications: expo-notifications changed — foreground data-only guard is not where it was.");
+  }
+  return source.replace(FOREGROUND_ANCHOR, FOREGROUND_PATCHED);
+}
+
+function patchDeliveryDiagnosticsSource(source) {
+  if (source.includes(RECEIVED_DIAGNOSTICS_MARKER)) {
+    if (!source.includes("WhisperNotificationReliability.received(remoteMessage)") ||
+        !source.includes('android.util.Log.i("WhisperPush", "token_received")') ||
+        !source.includes('android.util.Log.w("WhisperPush", "fcm_reported_dropped_messages")')) {
+      throw new Error("withWhisperNotifications: existing FCM diagnostics patch changed");
+    }
+    return source;
+  }
+  const tokenAnchor = "  override fun onNewToken(token: String) {\n";
+  const droppedAnchor = "  override fun onDeletedMessages() {\n";
+  if (!source.includes(MESSAGE_RECEIVED_ANCHOR) || !source.includes(tokenAnchor) || !source.includes(droppedAnchor)) {
+    throw new Error("withWhisperNotifications: expo-notifications changed — FCM diagnostic anchors are missing.");
+  }
+  return source
+    .replace(MESSAGE_RECEIVED_ANCHOR, `${MESSAGE_RECEIVED_ANCHOR}    // ${RECEIVED_DIAGNOSTICS_MARKER}: no payload or token values are logged.\n    expo.modules.notifications.whisper.WhisperNotificationReliability.received(remoteMessage)\n`)
+    .replace(tokenAnchor, `${tokenAnchor}    android.util.Log.i("WhisperPush", "token_received")\n`)
+    .replace(droppedAnchor, `${droppedAnchor}    android.util.Log.w("WhisperPush", "fcm_reported_dropped_messages")\n`);
 }
 
 /**
@@ -834,22 +1158,26 @@ function patchExpoNotificationBuilderSource(source) {
  */
 function patchChannelManagerSource(source) {
   let out = source;
-  if (!out.includes(RINGTONE_SENTINEL_MARKER)) {
-    if (out.includes(CHANNEL_SOUND_PATCHED_V1)) {
-      out = out.replace(CHANNEL_SOUND_PATCHED_V1, CHANNEL_SOUND_PATCHED);
+  if (!out.includes(CHANNEL_SOUND_PATCHED)) {
+    if (out.includes(CHANNEL_SOUND_PATCHED_V2)) {
+      out = replaceOnce(out, CHANNEL_SOUND_PATCHED_V2, CHANNEL_SOUND_PATCHED);
+    } else if (out.includes(CHANNEL_SOUND_PATCHED_V1)) {
+      out = replaceOnce(out, CHANNEL_SOUND_PATCHED_V1, CHANNEL_SOUND_PATCHED);
+    } else if (out.includes(CHANNEL_SOUND_MARKER)) {
+      throw new Error("withWhisperNotifications: existing sound resolution patch changed");
     } else if (out.includes(CHANNEL_SOUND_ANCHOR)) {
-      out = out.replace(CHANNEL_SOUND_ANCHOR, CHANNEL_SOUND_PATCHED);
+      out = replaceOnce(out, CHANNEL_SOUND_ANCHOR, CHANNEL_SOUND_PATCHED);
     } else {
-      throw new Error(
-        "withWhisperNotifications: expo-notifications changed — the channel manager's sound resolution is not where it was. " +
-          "Re-read notifications/channels/managers/AndroidXNotificationsChannelManager.java and update the patch."
-      );
+      throw new Error("withWhisperNotifications: expo-notifications changed — the channel manager's sound resolution moved");
     }
-    /* Passing the sentinel to a build without customSoundExists still works;
-       the only consequence is a debug log line. Correctness never depends on
-       this patch, so a missing anchor is not a prebuild failure. */
-    if (!out.includes(CUSTOM_SOUND_EXISTS_PATCHED) && out.includes(CUSTOM_SOUND_EXISTS_ANCHOR)) {
-      out = out.replace(CUSTOM_SOUND_EXISTS_ANCHOR, CUSTOM_SOUND_EXISTS_PATCHED);
+  }
+  // Some older SDKs did not expose customSoundExists. When present, avoid a
+  // false missing-resource error for an intentionally grantable content URI.
+  if (!out.includes(CUSTOM_SOUND_EXISTS_PATCHED)) {
+    if (out.includes(CUSTOM_SOUND_EXISTS_PATCHED_V1)) {
+      out = replaceOnce(out, CUSTOM_SOUND_EXISTS_PATCHED_V1, CUSTOM_SOUND_EXISTS_PATCHED);
+    } else if (out.includes(CUSTOM_SOUND_EXISTS_ANCHOR)) {
+      out = replaceOnce(out, CUSTOM_SOUND_EXISTS_ANCHOR, CUSTOM_SOUND_EXISTS_PATCHED);
     }
   }
   return out;
@@ -888,9 +1216,51 @@ function patchBuilderPolicySource(source) {
   return patched;
 }
 
+/* Expo infers its own transport from a JSON-looking body. A Whisper DM can
+   legitimately contain JSON, but it still needs its complete FCM routing data
+   for open-chat suppression, tap and actions. Leave Expo and other routes alone. */
+function patchDirectMessageSerializerSource(source) {
+  const requestMarker = "WHISPER_DIRECT_MESSAGE_REQUEST_DATA";
+  const responseMarker = "WHISPER_DIRECT_MESSAGE_RESPONSE_DATA";
+  const requestPatch = `        // ${requestMarker} — a JSON message body is not an Expo transport marker.\n        if (isValidJSONString(dataBody) &&\n            !("message".equals(data.get("type")) && "whisper-message".equals(data.get("categoryId")))) {`;
+  const responsePatch = `    // ${responseMarker} — preserve routing even when the direct FCM body is JSON.\n    if (isValidJSONString(body) &&\n        !("message".equals(extras.getString("type")) && "whisper-message".equals(extras.getString("categoryId")))) {`;
+  let out = source;
+  if (out.includes(requestMarker)) {
+    if (!out.includes(requestPatch)) throw new Error("withWhisperNotifications: existing notification request serializer patch changed");
+  } else {
+    const anchor = "        if (isValidJSONString(dataBody)) {";
+    if (!out.includes(anchor)) throw new Error("withWhisperNotifications: notification request serializer changed");
+    out = replaceOnce(out, anchor, requestPatch);
+  }
+  if (out.includes(responseMarker)) {
+    if (!out.includes(responsePatch)) throw new Error("withWhisperNotifications: existing notification response serializer patch changed");
+  } else {
+    const anchor = "    if (isValidJSONString(body) ) {";
+    if (!out.includes(anchor)) throw new Error("withWhisperNotifications: notification response serializer changed");
+    out = replaceOnce(out, anchor, responsePatch);
+  }
+  return out;
+}
+
+function patchBuilderImageFallbackSource(source) {
+  const marker = "WHISPER_BOUNDED_AVATAR_FALLBACK";
+  const anchor = "      bitmap?.let { builder.setLargeIcon(it) }";
+  const patched = `      // ${marker} — a slow or unavailable avatar must not prevent a notification.\n      if (bitmap != null) builder.setLargeIcon(bitmap) else builder.setLargeIcon(largeIcon)`;
+  if (source.includes(marker)) {
+    if (!source.includes(patched)) throw new Error("withWhisperNotifications: existing avatar fallback patch changed");
+    return source;
+  }
+  if (!source.includes(anchor)) {
+    throw new Error("withWhisperNotifications: expo-notifications changed — image fallback is not where it was.");
+  }
+  return replaceOnce(source, anchor, patched);
+}
+
 /** A signed-out device presents nothing for the account it no longer has. */
 function patchSignedInGateSource(source) {
-  if (source.includes(POLICY_SIGNED_IN_MARKER)) return source;
+  if (source.includes(SIGNED_IN_PATCHED)) return source;
+  if (source.includes(SIGNED_IN_PATCHED_V1)) return replaceOnce(source, SIGNED_IN_PATCHED_V1, SIGNED_IN_PATCHED);
+  if (source.includes(POLICY_SIGNED_IN_MARKER)) throw new Error("withWhisperNotifications: existing signed-in gate changed");
   if (!source.includes(SIGNED_IN_ANCHOR)) {
     throw new Error(
       "withWhisperNotifications: expo-notifications changed — FirebaseMessagingDelegate.onMessageReceived is not where it was. " +
@@ -931,10 +1301,18 @@ function applyPatch(projectRoot, fs = require("fs")) {
   const delegateFile = resolveDelegateFile(projectRoot);
   const builderFile = resolveBuilderFile(projectRoot);
   const channelManagerFile = resolveChannelManagerFile(projectRoot);
+  const baseBuilderFile = resolvePackageFile(projectRoot, BASE_BUILDER_FILE);
+  const soundChannelsFile = resolvePackageFile(projectRoot, SOUND_CHANNELS_FILE);
+  const presentationFile = resolvePackageFile(projectRoot, PRESENTATION_FILE);
+  const handlerFile = resolvePackageFile(projectRoot, HANDLER_FILE);
+  const serializerFile = resolvePackageFile(projectRoot, SERIALIZER_FILE);
+  const reliabilityFile = resolvePackageFile(projectRoot, RELIABILITY_FILE);
   if (
-    !moduleFile || !delegateFile || !builderFile || !channelManagerFile ||
+    !moduleFile || !delegateFile || !builderFile || !channelManagerFile || !baseBuilderFile || !soundChannelsFile ||
+    !presentationFile || !handlerFile || !serializerFile || !reliabilityFile ||
     !fs.existsSync(moduleFile) || !fs.existsSync(delegateFile) || !fs.existsSync(builderFile) ||
-    !fs.existsSync(channelManagerFile)
+    !fs.existsSync(channelManagerFile) || !fs.existsSync(baseBuilderFile) || !fs.existsSync(presentationFile) || !fs.existsSync(handlerFile) ||
+    !fs.existsSync(serializerFile)
   ) {
     throw new Error(
       "withWhisperNotifications: the resolved expo-notifications package is missing a required Android source file. " +
@@ -959,16 +1337,37 @@ function applyPatch(projectRoot, fs = require("fs")) {
   const delegateSource = fs.readFileSync(delegateFile, "utf8");
   const builderSource = fs.readFileSync(builderFile, "utf8");
   const channelManagerSource = fs.readFileSync(channelManagerFile, "utf8");
+  const baseBuilderSource = fs.readFileSync(baseBuilderFile, "utf8");
+  const soundChannelsSource = fs.readFileSync(path.join(__dirname, "android", "WhisperSoundChannels.kt"), "utf8");
+  const presentationSource = fs.readFileSync(presentationFile, "utf8");
+  const handlerSource = fs.readFileSync(handlerFile, "utf8");
+  const serializerSource = fs.readFileSync(serializerFile, "utf8");
   /* Validate every anchor before writing any file, so prebuild cannot leave
      a half-applied native patch if Expo moves one of the entry points. */
   const patchedModule = patchRemoteContentPolicySource(patchSource(moduleSource));
-  const patchedDelegate = patchSignedInGateSource(patchFirebaseMessagingDelegateSource(delegateSource));
-  const patchedBuilder = patchBuilderPolicySource(patchExpoNotificationBuilderSource(builderSource));
+  const patchedDelegate = patchDeliveryDiagnosticsSource(
+    patchSignedInGateSource(patchFirebaseMessagingDelegateSource(delegateSource))
+  );
+  const patchedBuilder = patchLegacySoundSource(patchBuilderImageFallbackSource(
+    patchBuilderPolicySource(patchExpoNotificationBuilderSource(builderSource))
+  ));
   const patchedChannelManager = patchChannelManagerSource(channelManagerSource);
+  const patchedBaseBuilder = patchSoundChannelRouteSource(baseBuilderSource);
+  const patchedPresentation = patchPresentationSource(presentationSource);
+  const patchedHandler = patchForegroundHandlerSource(handlerSource);
+  const patchedSerializer = patchDirectMessageSerializerSource(serializerSource);
   const moduleChanged = patchedModule !== moduleSource;
   const delegateChanged = patchedDelegate !== delegateSource;
   const builderChanged = patchedBuilder !== builderSource;
   const channelManagerChanged = patchedChannelManager !== channelManagerSource;
+  const baseBuilderChanged = patchedBaseBuilder !== baseBuilderSource;
+  const existingSoundChannels = fs.existsSync(soundChannelsFile) ? fs.readFileSync(soundChannelsFile, "utf8") : null;
+  const soundChannelsChanged = existingSoundChannels !== soundChannelsSource;
+  const presentationChanged = patchedPresentation !== presentationSource;
+  const handlerChanged = patchedHandler !== handlerSource;
+  const serializerChanged = patchedSerializer !== serializerSource;
+  const existingReliability = fs.existsSync(reliabilityFile) ? fs.readFileSync(reliabilityFile, "utf8") : null;
+  const reliabilityChanged = existingReliability !== WHISPER_RELIABILITY_KOTLIN;
   const existingPolicy = fs.existsSync(policyFile) ? fs.readFileSync(policyFile, "utf8") : null;
   const policyChanged = existingPolicy !== WHISPER_POLICY_KOTLIN;
   const existingConversations = fs.existsSync(conversationsFile)
@@ -979,6 +1378,18 @@ function applyPatch(projectRoot, fs = require("fs")) {
   if (delegateChanged) fs.writeFileSync(delegateFile, patchedDelegate);
   if (builderChanged) fs.writeFileSync(builderFile, patchedBuilder);
   if (channelManagerChanged) fs.writeFileSync(channelManagerFile, patchedChannelManager);
+  if (baseBuilderChanged) fs.writeFileSync(baseBuilderFile, patchedBaseBuilder);
+  if (soundChannelsChanged) {
+    fs.mkdirSync(path.dirname(soundChannelsFile), { recursive: true });
+    fs.writeFileSync(soundChannelsFile, soundChannelsSource);
+  }
+  if (presentationChanged) fs.writeFileSync(presentationFile, patchedPresentation);
+  if (handlerChanged) fs.writeFileSync(handlerFile, patchedHandler);
+  if (serializerChanged) fs.writeFileSync(serializerFile, patchedSerializer);
+  if (reliabilityChanged) {
+    fs.mkdirSync(path.dirname(reliabilityFile), { recursive: true });
+    fs.writeFileSync(reliabilityFile, WHISPER_RELIABILITY_KOTLIN);
+  }
   if (policyChanged) {
     fs.mkdirSync(path.dirname(policyFile), { recursive: true });
     fs.writeFileSync(policyFile, WHISPER_POLICY_KOTLIN);
@@ -989,7 +1400,7 @@ function applyPatch(projectRoot, fs = require("fs")) {
   }
   return (
     moduleChanged || delegateChanged || builderChanged || channelManagerChanged ||
-    policyChanged || conversationsChanged
+    baseBuilderChanged || soundChannelsChanged || presentationChanged || handlerChanged || serializerChanged || reliabilityChanged || policyChanged || conversationsChanged
   );
 }
 
@@ -1016,6 +1427,19 @@ module.exports.patchSource = patchSource;
 module.exports.patchFirebaseMessagingDelegateSource = patchFirebaseMessagingDelegateSource;
 module.exports.patchExpoNotificationBuilderSource = patchExpoNotificationBuilderSource;
 module.exports.patchChannelManagerSource = patchChannelManagerSource;
+module.exports.patchPresentationSource = patchPresentationSource;
+module.exports.patchForegroundHandlerSource = patchForegroundHandlerSource;
+module.exports.patchDirectMessageSerializerSource = patchDirectMessageSerializerSource;
+module.exports.patchDeliveryDiagnosticsSource = patchDeliveryDiagnosticsSource;
+module.exports.patchBuilderImageFallbackSource = patchBuilderImageFallbackSource;
+module.exports.PRESENTATION_FILE = PRESENTATION_FILE;
+module.exports.PRESENTATION_ANCHOR = PRESENTATION_ANCHOR;
+module.exports.PRESENTATION_PATCHED_V1 = PRESENTATION_PATCHED_V1;
+module.exports.PRESENTATION_PATCHED_V2 = PRESENTATION_PATCHED_V2;
+module.exports.HANDLER_FILE = HANDLER_FILE;
+module.exports.SERIALIZER_FILE = SERIALIZER_FILE;
+module.exports.RELIABILITY_FILE = RELIABILITY_FILE;
+module.exports.WHISPER_RELIABILITY_KOTLIN = WHISPER_RELIABILITY_KOTLIN;
 module.exports.CHANNEL_MANAGER_FILE = CHANNEL_MANAGER_FILE;
 module.exports.CHANNEL_SOUND_MARKER = CHANNEL_SOUND_MARKER;
 module.exports.applyPatch = applyPatch;
@@ -1044,3 +1468,10 @@ module.exports.DISMISS_MARKER = DISMISS_MARKER;
 module.exports.POLICY_CATEGORY_MARKER = POLICY_CATEGORY_MARKER;
 module.exports.POLICY_BUILDER_MARKER = POLICY_BUILDER_MARKER;
 module.exports.POLICY_SIGNED_IN_MARKER = POLICY_SIGNED_IN_MARKER;
+
+module.exports.patchSoundChannelRouteSource = patchSoundChannelRouteSource;
+module.exports.BASE_BUILDER_FILE = BASE_BUILDER_FILE;
+module.exports.SOUND_CHANNELS_FILE = SOUND_CHANNELS_FILE;
+module.exports.CHANNEL_SOUND_PATCHED_V2 = CHANNEL_SOUND_PATCHED_V2;
+
+module.exports.patchLegacySoundSource = patchLegacySoundSource;

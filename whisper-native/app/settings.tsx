@@ -185,7 +185,9 @@ export default function Settings() {
 
     try {
       await saveNotificationPref(userId, key, value);
-      if (key === "push_notifications" && value) await refreshPush();
+      if (key === "push_notifications" && value && !(await refreshPush())) {
+        showToast("Setting saved, but notifications couldn't be fully resynced. Check permissions and try Resync.", { variant: "error" });
+      }
       if (key === "push_notifications" && !value) await detachNotifications();
     } catch (error) {
       setPrefs((current) => ({ ...current, [key]: previous }));
@@ -502,7 +504,10 @@ export default function Settings() {
             icon="refresh-outline"
             label="Resync notifications"
             onPress={() => {
-              void refreshPush().then(() => showToast("Notifications resynced", { variant: "success" }));
+              void refreshPush().then((registered) => showToast(
+                registered ? "Notifications resynced" : "Couldn't resync notifications. Check settings, permissions and connection.",
+                { variant: registered ? "success" : "error" }
+              ));
             }}
           />
           <SheetRow

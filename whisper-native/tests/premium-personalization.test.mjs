@@ -130,7 +130,7 @@ test("the register flow buys the unlock before it uploads, and only then version
   const buyAt = registerBody.indexOf("purchaseCustomSoundUnlock()");
   const uploadAt = registerBody.indexOf(".upload(");
   const rpcAt = registerBody.indexOf("register_custom_notification_sound");
-  const versionAt = registerBody.indexOf("customVersion + 1");
+  const versionAt = registerBody.indexOf("counter + 1");
   assert.ok(buyAt >= 0 && uploadAt > buyAt, "the unlock purchase happens before the upload");
   assert.ok(rpcAt > uploadAt, "the register RPC happens after the upload");
   assert.ok(versionAt > rpcAt, "the version bumps after the server confirmed");
@@ -150,7 +150,7 @@ test("importing stays local and free; removing resets categories that pointed at
   const importStart = lib.indexOf("export async function importCustomSound(");
   const importEnd = lib.indexOf("\nexport ", importStart + 10);
   assert.doesNotMatch(lib.slice(importStart, importEnd), /storage\.from\(|\.upload\(/, "importing never uploads");
-  const removeStart = lib.indexOf("export async function removeImportedSound(");
+  const removeStart = lib.indexOf("export function removeImportedSound(");
   const removeEnd = lib.indexOf("\nexport ", removeStart + 10);
   const removeBody = lib.slice(removeStart, removeEnd);
   assert.match(removeBody, /isCustomSoundKey\(prefs\[category\.key\]\)/, "a custom choice is reset when its file is gone");

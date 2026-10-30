@@ -23,18 +23,15 @@
  *
  * WHAT THIS CAN AND CANNOT DO
  *
- *   - Built-in sounds: bundled into the APK as Android raw resources, so the
- *     channel can name them. These work for background, killed and locked
- *     delivery, subject to the phone's own sound, volume and Do Not Disturb.
- *   - Silent: a channel with no sound.
- *   - Imported files (the 20-coin unlock, 202610180004): an Android channel CAN
- *     name a runtime file — the config plugin patches expo-notifications'
- *     channel manager to parse a `file://` URI (stock code falls back to the
- *     system default for it), and the app creates one `<stem>_custom_v<N>`
- *     channel per import, because a channel's sound is fixed at creation. The
- *     file lives in the app's private storage; a device that has not imported
- *     one (version 0) never receives a custom channel id, so it falls back to
- *     the category default instead of a channel that would ring silent.
+ *   - Built-ins are bundled as Android raw resources. Actual delivery and
+ *     playback remain subject to OS policy, volume and device testing.
+ *   - Silent creates a channel with no sound; vibration stays user-controlled.
+ *   - Imported files use a private FileProvider content URI, scoped read grants
+ *     and `<stem>_custom_v<N>` channels. Playback still needs device testing.
+ *     Version 0 makes the server fall back to the category default.
+ *   - On Android 11+ the native builder conservatively repairs known untouched
+ *     channels via a local alias without changing the server's v3 contract.
+ *     Modified channels and older Android versions keep their system settings.
  */
 
 /** Routable categories. Keys match the server's `SoundCategoryKey`. */
