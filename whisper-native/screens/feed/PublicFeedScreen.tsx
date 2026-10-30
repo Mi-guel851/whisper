@@ -1197,6 +1197,25 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
     }, [])
   );
 
+  /* SAFETY NET FOR A SESSION THAT NEVER LEAVES THE FEED — 2026-10-30.
+     The blur purge above only runs when the reader navigates away; someone who
+     stays on the feed for an hour (or leaves it open on the charger) never
+     triggers it and the decoded bitmaps keep accumulating. A slow sweep bounds
+     that: every five minutes the memory cache is dropped again.
+
+     Why this is safe mid-session: clearing the memory cache releases the
+     bitmaps expo-image holds on the cache's behalf, NOT the ones a mounted
+     row is currently displaying — those hold their own references, so nothing
+     on screen blanks or flickers. The disk cache is untouched as well, so a
+     photo the reader scrolls back to is re-decoded from a local file rather
+     than re-downloaded. */
+  useEffect(() => {
+    const interval = setInterval(() => {
+      void ExpoImage.clearMemoryCache();
+    }, 5 * 60 * 1000);
+    return () => clearInterval(interval);
+  }, []);
+
   /* One branded action sheet for the feed and its replies. Share via still
      delegates to the OS from inside it; no view-once media is exported. */
   const openShareCard = useCallback((post: FeedPost) => {
