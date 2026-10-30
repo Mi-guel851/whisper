@@ -1713,11 +1713,12 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           apply again, "verified" to see the expiry and auto-renew. */}
       {mode === "own" ? (
         <Pressable
-          style={[
+          style={({ pressed }) => [
             styles.verifyRow,
             expiringSoon && styles.verifyRowSoon,
             verificationRow === "rejected" && styles.verifyRowRejected,
             verificationRow === "expired" && styles.verifyRowExpired,
+            pressed && { opacity: 0.6, transform: [{ scale: 0.98 }] },
           ]}
           onPress={() => {
             vibrate("tap");
@@ -1858,7 +1859,10 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
               </LinearGradient>
             </Pressable>
             <Pressable
-              style={styles.squareGhost}
+              style={({ pressed }) => [
+                styles.squareGhost,
+                pressed && { opacity: 0.6, transform: [{ scale: 0.93 }] },
+              ]}
               onPress={() => {
                 vibrate("tap");
                 router.push("/settings");
@@ -1869,7 +1873,10 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
               <Ionicons name="notifications-outline" size={17} color={COLORS.muted} />
             </Pressable>
             <Pressable
-              style={styles.squareGhost}
+              style={({ pressed }) => [
+                styles.squareGhost,
+                pressed && { opacity: 0.6, transform: [{ scale: 0.93 }] },
+              ]}
               onPress={() => {
                 vibrate("tap");
                 setAccountSheet(true);

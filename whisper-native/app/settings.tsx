@@ -28,6 +28,7 @@ import { hapticsEnabled, setHapticsEnabled, vibrate } from "@/lib/haptics";
 import { appVersion, detachNotifications } from "@/lib/push";
 import { openBatteryOptimizationSettings, openNotificationSettings } from "@/lib/backgroundPresence";
 import { RINGING_CHANNEL_ID } from "@/lib/calls/incomingCallChannelCore";
+import { scheduleIdleTask } from "@/lib/idleTask";
 import { supabase } from "@/lib/supabase";
 import { setGlobalNameReveal } from "@/lib/chatNames";
 import {
@@ -111,13 +112,27 @@ export default function Settings() {
     void refreshNameReveal();
     return () => { nameRequest.current++; setNameStatus(null); };
   }, [refreshNameReveal]));
+  /* THE MIRROR OPENS BEFORE THIS SCREEN WORKS — 2026-10-30.
+     Subscribing a realtime channel is a websocket round trip plus a JSON
+     parse on the JS thread. Fired from the mount commit, it ran DURING the
+     push transition, competing with the slide for the same thread — which is
+     what made tapping the bell feel like the app had missed the tap. The
+     subscription is deferred to the first idle slot so the screen paints and
+     settles first; the channel variable is captured out here so the cleanup
+     can still remove it whenever it was created. */
   useEffect(() => {
     if (!userId) return;
-    const channel = supabase.channel(subscriptionTopic(`name-setting-${userId}`))
-      .on("postgres_changes", { event: "*", schema: "public", table: "chat_name_versions", filter: `user_id=eq.${userId}` },
-        () => { void refreshNameReveal(); })
-      .subscribe((status) => { if (status === "SUBSCRIBED") void refreshNameReveal(); });
-    return () => { void supabase.removeChannel(channel); };
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+    const task = scheduleIdleTask(() => {
+      channel = supabase.channel(subscriptionTopic(`name-setting-${userId}`))
+        .on("postgres_changes", { event: "*", schema: "public", table: "chat_name_versions", filter: `user_id=eq.${userId}` },
+          () => { void refreshNameReveal(); })
+        .subscribe((status) => { if (status === "SUBSCRIBED") void refreshNameReveal(); });
+    });
+    return () => {
+      task.cancel();
+      if (channel) void supabase.removeChannel(channel);
+    };
   }, [userId, refreshNameReveal]);
   const flipNameReveal = async (value: boolean) => {
     if (!userId || nameReveal === null || nameBusy) return;
@@ -134,16 +149,25 @@ export default function Settings() {
     } finally { setNameBusy(false); }
   };
 
+  /* Same reason as the channel above: these two reads resolve on a later tick
+     and set state, which re-renders the whole settings list. Landing that in
+     the middle of the push animation is a second full paint the transition has
+     to share the thread with. Deferred to idle, both settle once the screen is
+     up. The `cancelled` guard is unchanged: a read that resolves after the
+     screen is gone still writes nothing. */
   useEffect(() => {
     let cancelled = false;
-    void getMessagePreviewMode().then((mode) => {
-      if (!cancelled) setPreviewMode(mode);
-    });
-    void getBubblesEnabled().then((enabled) => {
-      if (!cancelled) setBubbles(enabled);
+    const task = scheduleIdleTask(() => {
+      void getMessagePreviewMode().then((mode) => {
+        if (!cancelled) setPreviewMode(mode);
+      });
+      void getBubblesEnabled().then((enabled) => {
+        if (!cancelled) setBubbles(enabled);
+      });
     });
     return () => {
       cancelled = true;
+      task.cancel();
     };
   }, []);
   const [savingKey, setSavingKey] = useState<keyof NotificationPrefs | null>(null);
