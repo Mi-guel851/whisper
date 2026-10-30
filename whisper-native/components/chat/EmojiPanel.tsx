@@ -1,7 +1,7 @@
+import { FlashList } from "@shopify/flash-list";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import {
-  FlatList,
   Platform,
   Pressable,
   ScrollView,
@@ -249,7 +249,9 @@ export default function EmojiPanel({ onPick }: { onPick: (emoji: string) => void
       </View>
 
       {hits ? (
-        <FlatList
+        <FlashList
+          estimatedItemSize={50}
+          drawDistance={600}
           data={hitRows}
           keyExtractor={rowKey}
           contentContainerStyle={styles.gridPad}

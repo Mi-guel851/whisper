@@ -522,6 +522,8 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
     dismissed: false,
   });
   const postsRef = useRef<FeedPost[]>([]);
+  const pendingViewUpdates = useRef<Map<string, number>>(new Map());
+  const viewFlushTimer = useRef<ReturnType<typeof setInterval> | null>(null);
 
   /* Record native feed impressions through the same RPC and view_count column
      used by the web feed. The refs make the FlatList callback stable and guard
@@ -627,27 +629,44 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
         (payload) => {
           const row = payload.new as { id?: string; view_count?: number };
           if (!row?.id || typeof row.view_count !== "number") return;
-          const id = row.id;
-          const count = row.view_count;
-          const current = postsRef.current.find((post) => post.id === id);
+          const current = postsRef.current.find((post) => post.id === row.id);
           /* Counters only climb; an out-of-order payload cannot roll one back. */
-          if (!current || count <= (current.view_count ?? 0)) return;
-          const next = postsRef.current.map((post) =>
-            post.id === id ? { ...post, view_count: count } : post
-          );
-          postsRef.current = next;
-          setPosts(next);
-          setAnalyticsPost((post) =>
-            post && post.id === id && count > (post.view_count ?? 0)
-              ? { ...post, view_count: count }
-              : post
-          );
+          if (!current || row.view_count <= (current.view_count ?? 0)) return;
+          const pending = pendingViewUpdates.current.get(row.id);
+          if (pending !== undefined && row.view_count <= pending) return;
+          pendingViewUpdates.current.set(row.id, row.view_count);
         }
       )
       .subscribe();
 
+    viewFlushTimer.current = setInterval(() => {
+      if (pendingViewUpdates.current.size === 0) return;
+      const updates = new Map(pendingViewUpdates.current);
+      pendingViewUpdates.current.clear();
+      const next = postsRef.current.map((post) => {
+        const count = updates.get(post.id);
+        return count !== undefined && count > (post.view_count ?? 0)
+          ? { ...post, view_count: count }
+          : post;
+      });
+      postsRef.current = next;
+      setPosts(next);
+      setAnalyticsPost((post) => {
+        if (!post) return post;
+        const count = updates.get(post.id);
+        return count !== undefined && count > (post.view_count ?? 0)
+          ? { ...post, view_count: count }
+          : post;
+      });
+    }, 2000);
+
     return () => {
       void supabase.removeChannel(channel);
+      if (viewFlushTimer.current) {
+        clearInterval(viewFlushTimer.current);
+        viewFlushTimer.current = null;
+      }
+      pendingViewUpdates.current.clear();
     };
   }, [userId]);
 

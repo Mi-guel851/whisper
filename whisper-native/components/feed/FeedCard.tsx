@@ -52,7 +52,7 @@ function usernameFromWhisperLink(link?: string | null): string | null {
   }
 }
 
-export function FeedCard({
+export const FeedCard = React.memo(function FeedCard({
   post,
   myId,
   liked,
@@ -403,7 +403,7 @@ export function FeedCard({
       </View>
     </Animated.View>
   );
-}
+});
 
 function ActionButton({
   icon,
@@ -431,7 +431,7 @@ function ActionButton({
   );
 }
 
-export function TopicChip({ label, active }: { label: string; active: boolean }) {
+export const TopicChip = React.memo(function TopicChip({ label, active }: { label: string; active: boolean }) {
   const styles = useStyles(makeStyles);
   return (
     <LinearGradient
@@ -443,7 +443,7 @@ export function TopicChip({ label, active }: { label: string; active: boolean })
       <Text style={[styles.topicChipText, active && { color: COLORS.contrast }]}>{label}</Text>
     </LinearGradient>
   );
-}
+});
 
 const makeStyles = () =>
   StyleSheet.create({

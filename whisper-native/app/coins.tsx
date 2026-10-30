@@ -3,25 +3,23 @@ import * as Clipboard from "expo-clipboard";
 import { router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import {
+  InteractionManager,
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Animated, {
-  FadeInDown,
-  useAnimatedStyle,
-  useSharedValue,
-  withSpring,
-} from "react-native-reanimated";
+import Animated, { FadeInDown, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 
 import { CoinReceiptSheet } from "@/components/CoinReceiptSheet";
 import { BubbleStyleShelf } from "@/components/coins/BubbleStyleShelf";
 import { CoinActionRail } from "@/components/coins/CoinActionRail";
-import {
-  CoinFilterTabs,
-  CoinHistoryEmpty,
-  CoinHistoryHeading,
-  CoinHistoryRow,
-  filterTransactions,
-} from "@/components/coins/CoinHistoryList";
+import { CoinFilterTabs, CoinHistoryEmpty, CoinHistoryHeading, CoinHistoryRow, filterTransactions } from "@/components/coins/CoinHistoryList";
 import { CoinPremiumCard } from "@/components/coins/CoinPremiumCard";
 import { CoinPill } from "@/components/coins/CoinPill";
 import { CoinUnlockGrid } from "@/components/coins/CoinUnlockGrid";
@@ -30,18 +28,7 @@ import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
 import { VerificationSheet } from "@/screens/profile/VerificationSheet";
 import { Screen } from "@/components/Screen";
 import { TransferCoinsSheet } from "@/components/TransferCoinsSheet";
-import {
-  COIN_PACKAGES,
-  COIN_UNIT,
-  HISTORY_FILTERS,
-  NGN_PER_100_COINS,
-  ensureWallet,
-  fetchTransactions,
-  fetchWallet,
-  type CoinPackage,
-  type HistoryFilter,
-  type WalletReceipt,
-} from "@/lib/coins";
+import { COIN_PACKAGES, COIN_UNIT, HISTORY_FILTERS, NGN_PER_100_COINS, ensureWallet, fetchTransactions, fetchWallet, type CoinPackage, type HistoryFilter, type WalletReceipt } from "@/lib/coins";
 import { cacheKey, peekCacheSync, writeCache } from "@/lib/offlineCache";
 import { failedTransferReceipt, toSheetReceipt, useWalletReceipts } from "@/lib/coinLedger";
 import { formatCoins } from "@/lib/format";
@@ -51,32 +38,8 @@ import { supabase } from "@/lib/supabase";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { COLORS, FILLS, GLASS, SPRINGS, useStyles } from "@/lib/theme";
-import {
-  WALLET_ACTION_GRADIENT,
-  walletCard,
-  WALLET_CYAN,
-  WALLET_DIAGONAL_END,
-  WALLET_DIAGONAL_START,
-  WALLET_ON_GRADIENT,
-  WALLET_POPULAR_GRADIENT,
-  accentLine,
-  accentWash,
-  cardLine,
-  heroFill,
-  heroInk,
-  heroLine,
-  sectionAccent,
-  walletInk,
-  walletMuted,
-} from "@/lib/walletTheme";
-import {
-  VERIFICATION_COST,
-  VERIFICATION_DAYS,
-  fetchMyVerificationStatus,
-  isLiveExpiry,
-  verificationAvailable,
-  type VerificationStatus,
-} from "@/lib/verification";
+import { WALLET_ACTION_GRADIENT, walletCard, WALLET_CYAN, WALLET_DIAGONAL_END, WALLET_DIAGONAL_START, WALLET_ON_GRADIENT, WALLET_POPULAR_GRADIENT, accentLine, accentWash, cardLine, heroFill, heroInk, heroLine, sectionAccent, walletInk, walletMuted } from "@/lib/walletTheme";
+import { VERIFICATION_COST, VERIFICATION_DAYS, fetchMyVerificationStatus, isLiveExpiry, verificationAvailable, type VerificationStatus } from "@/lib/verification";
 import type { CoinTransaction, Wallet } from "@/lib/types";
 import { subscriptionTopic } from "@/lib/realtime";
 
@@ -158,9 +121,12 @@ export default function CoinsScreen() {
   }, [userId]);
 
   useEffect(() => {
-    load().catch(() => {
-      showToast("Couldn't load your wallet.", { variant: "error" });
+    const task = InteractionManager.runAfterInteractions(() => {
+      load().catch(() => {
+        showToast("Couldn't load your wallet.", { variant: "error" });
+      });
     });
+    return () => task.cancel();
   }, [load, showToast]);
 
   /* Coins can arrive while the page is open — someone transfers to this

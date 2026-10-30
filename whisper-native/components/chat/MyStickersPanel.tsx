@@ -1,3 +1,4 @@
+import { FlashList } from "@shopify/flash-list";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { LoadingImage } from "@/components/LoadingImage";
 import * as ImagePicker from "expo-image-picker";
@@ -5,7 +6,6 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  FlatList,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -204,7 +204,9 @@ export default function MyStickersPanel({
           <Text style={styles.emptyText}>Tap the heart on a sticker to keep it close.</Text>
         </View>
       ) : (
-        <FlatList
+        <FlashList
+          estimatedItemSize={100}
+          drawDistance={600}
           data={visibleStickers}
           numColumns={COLS}
           keyExtractor={(item, index) => item?.id ?? `sticker-${index}`}

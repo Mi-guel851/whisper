@@ -60,6 +60,7 @@ export function Avatar({
       style={{ width: size - 4, height: size - 4, borderRadius: rounded }}
       contentFit="cover"
       transition={180}
+      cachePolicy="memory-disk"
     />
   ) : authorId ? (
     <LoadingImage
@@ -67,6 +68,7 @@ export function Avatar({
       style={{ width: size - 4, height: size - 4, borderRadius: rounded }}
       contentFit="cover"
       transition={180}
+      cachePolicy="memory-disk"
     />
   ) : (
     <View

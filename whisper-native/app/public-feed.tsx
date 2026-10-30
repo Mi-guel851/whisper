@@ -1,4 +1,5 @@
 import { Stack } from "expo-router";
+import { PUSH_TRANSITION } from "@/lib/transitions";
 
 import PublicFeedScreen from "@/screens/feed/PublicFeedScreen";
 
@@ -18,7 +19,7 @@ import PublicFeedScreen from "@/screens/feed/PublicFeedScreen";
 export default function PublicFeedRoute() {
   return (
     <>
-      <Stack.Screen options={{ animation: "slide_from_right", animationDuration: 200 }} />
+      <Stack.Screen options={PUSH_TRANSITION} />
       <PublicFeedScreen showBack />
     </>
   );

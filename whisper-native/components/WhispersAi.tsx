@@ -1,3 +1,4 @@
+import { FlashList } from "@shopify/flash-list";
 import { KeyboardShift } from "@/components/KeyboardShift";
 import { SparkTextInput } from "@/components/ui/SparkTextInput";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
@@ -5,7 +6,6 @@ import { popupScrim } from "@/lib/blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  FlatList,
   KeyboardAvoidingView,
   Modal,
   Pressable,
@@ -123,7 +123,7 @@ export function WhispersAi({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<{ message: string; retryable: boolean } | null>(null);
 
-  const listRef = useRef<FlatList<Bubble>>(null);
+  const listRef = useRef<FlashList<Bubble>>(null);
   const retryRef = useRef<string | null>(null);
   const bubblesRef = useRef<Bubble[]>([]);
 
@@ -260,7 +260,9 @@ export function WhispersAi({
                 </Pressable>
               </View>
 
-              <FlatList
+              <FlashList
+                estimatedItemSize={80}
+                drawDistance={600}
                 ref={listRef}
                 data={bubbles}
                 keyExtractor={(item) => item.id}

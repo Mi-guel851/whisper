@@ -1,3 +1,4 @@
+import { FlashList } from "@shopify/flash-list";
 import { safeErrorMessage } from "@/lib/errors";
 import { SparkTextInput } from "@/components/ui/SparkTextInput";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
@@ -7,7 +8,7 @@ import { BLUR_METHOD } from "@/lib/blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  FlatList,
+  InteractionManager,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -31,20 +32,7 @@ import { WhisperDetailSkeleton } from "@/components/skeleton/presets";
 import { Sheet, SheetRow } from "@/components/Sheet";
 import { FeedCard } from "@/components/feed/FeedCard";
 import { FEED_REPLY_COST, fetchWallet } from "@/lib/coins";
-import {
-  apiBase,
-  blockAuthor,
-  claimFeedPhoto,
-  isCreatorPost,
-  createFeedPost,
-  fetchPost,
-  fetchQuoteRefs,
-  fetchThread,
-  recordFeedImpressions,
-  reportPost,
-  sanitizePost,
-  toggleLike,
-} from "@/lib/feed";
+import { apiBase, blockAuthor, claimFeedPhoto, isCreatorPost, createFeedPost, fetchPost, fetchQuoteRefs, fetchThread, recordFeedImpressions, reportPost, sanitizePost, toggleLike } from "@/lib/feed";
 import { emitOwnPostEvent, pendingPostId, registerPostRetry } from "@/lib/ownPosts";
 import { cacheKey, useCacheHydrate, writeCache } from "@/lib/offlineCache";
 import { flattenThread } from "@/lib/threadTree";
@@ -190,6 +178,7 @@ export default function WhisperDetail() {
   /* OFFLINE: the thread paints from disk while the network is asked. Only on a
      first paint — a refresh must never rewind a thread someone is reading. */
   const hydrated = useRef(false);
+  const loadAliveRef = useRef(true);
   useCacheHydrate<{ root: FeedPost | null; replies: FeedPost[] }>(
     postId ? cacheKey("thread", postId) : null,
     (saved: { root: FeedPost | null; replies: FeedPost[] }) => {
@@ -204,7 +193,9 @@ export default function WhisperDetail() {
     }
   );
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (isAlive?: () => boolean) => {
+    let alive = true;
+    const canUpdate = () => alive && (!isAlive || isAlive()) && loadAliveRef.current;
     const target = await fetchPost(postId);
     const ancestors: FeedPost[] = target ? [target] : [];
     const visited = new Set(ancestors.map((row) => row.id));
@@ -225,8 +216,11 @@ export default function WhisperDetail() {
     // the old thread so a restricted row never remains visible after a refresh.
     if (!post) {
       if (hydrated.current && !isOnline()) return;
+      if (!canUpdate()) return;
       setRoot(null);
+      if (!canUpdate()) return;
       setReplies([]);
+      if (!canUpdate()) return;
       setLoading(false);
       return;
     }
@@ -236,7 +230,9 @@ export default function WhisperDetail() {
        fields before making any heart tappable, also for legacy thread reads. */
     const all = await hydrateMissingFeedLikes([post, ...replies], userId);
     const [hydratedRoot, ...hydratedReplies] = all;
+    if (!canUpdate()) return;
     setRoot(hydratedRoot);
+    if (!canUpdate()) return;
     setReplies(hydratedReplies);
     void writeCache(cacheKey("thread", postId), { root: hydratedRoot, replies: hydratedReplies });
 
@@ -246,17 +242,22 @@ export default function WhisperDetail() {
       const refs = await fetchQuoteRefs(all.map((row) => row.id));
       const uniqueIds = [...new Set(Object.values(refs))];
       const targets = new Map(await Promise.all(uniqueIds.map(async (id) => [id, await fetchPost(id)] as const)));
+      if (!canUpdate()) return;
       setQuotedPosts(Object.fromEntries(Object.entries(refs).map(([id, quotedId]) => [id, targets.get(quotedId) ?? null])));
     })();
     const seen = [...new Set([post, target].filter((row): row is FeedPost => Boolean(row))
       .filter((row) => !userId || row.author_id !== userId).map((row) => row.id))];
     if (seen.length) void recordFeedImpressions(seen).then(({ counts }) => {
       const counted = new Map(counts.map((row) => [row.post_id, row.view_count]));
+      if (!canUpdate()) return;
       setRoot((current) => current && counted.has(current.id)
         ? { ...current, view_count: counted.get(current.id) } : current);
+      if (!canUpdate()) return;
       setReplies((current) => current.map((row) => counted.has(row.id)
         ? { ...row, view_count: counted.get(row.id) } : row));
     }).catch(() => {});
+
+    if (!canUpdate()) return;
 
     setLiked((current) => {
       const next = { ...current };
@@ -265,6 +266,7 @@ export default function WhisperDetail() {
       }
       return next;
     });
+    if (!canUpdate()) return;
     setLikeCounts((current) => {
       const next = { ...current };
       for (const row of all) {
@@ -272,11 +274,13 @@ export default function WhisperDetail() {
       }
       return next;
     });
+    if (!canUpdate()) return;
     setReplyCounts((current) => {
       const next = { ...current };
       for (const row of all) next[row.id] = Number(row.reply_count ?? 0);
       return next;
     });
+    if (!canUpdate()) return;
     setImageState((current) => {
       const next = { ...current };
       for (const row of all) {
@@ -286,22 +290,35 @@ export default function WhisperDetail() {
       }
       return next;
     });
+    if (!canUpdate()) return;
     setPollChoices((current) => {
       const next = { ...current };
       for (const row of all) if (typeof row.viewer_vote === "number") next[row.id] = row.viewer_vote;
       return next;
     });
+    if (!canUpdate()) return;
     setPollCounts((current) => {
       const next = { ...current };
       for (const row of all) if (row.poll_counts) next[row.id] = row.poll_counts;
       return next;
     });
 
+    if (!canUpdate()) return;
+
     setLoading(false);
   }, [markReposts, markSaved, postId, userId]);
 
   useEffect(() => {
-    void load();
+    let alive = true;
+    loadAliveRef.current = alive;
+    const task = InteractionManager.runAfterInteractions(() => {
+      void load(() => alive);
+    });
+    return () => {
+      task.cancel();
+      alive = false;
+      loadAliveRef.current = alive;
+    };
   }, [load]);
 
   useEffect(() => {
@@ -604,7 +621,9 @@ export default function WhisperDetail() {
         style={styles.flex}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
-        <FlatList
+        <FlashList
+          estimatedItemSize={100}
+          drawDistance={600}
           data={nestedReplies}
           keyExtractor={(item) => item.post.id}
           ListHeaderComponent={header}

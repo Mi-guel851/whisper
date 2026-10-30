@@ -1,8 +1,15 @@
+import { FlashList } from "@shopify/flash-list";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router, useFocusEffect } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
-import { useCallback, useRef, useState } from "react";
-import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  InteractionManager,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
 
 import { safeErrorMessage } from "@/lib/errors";
@@ -53,13 +60,22 @@ export default function Blocklist() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [pendingUnblock, setPendingUnblock] = useState<string | null>(null);
+  const aliveRef = useRef(true);
+
+  useEffect(() => {
+    aliveRef.current = true;
+    return () => { aliveRef.current = false; };
+  }, []);
 
   const load = useCallback(async () => {
     if (!userId) return;
+    if (!aliveRef.current) return;
     setLoading(true);
+    if (!aliveRef.current) return;
     setError("");
     try {
       const blocked = await fetchBlockedIds(userId);
+      if (!aliveRef.current) return;
       setIds([...blocked]);
 
       /* One filtered read of my own friendship rows — RLS shows me only the
@@ -71,11 +87,14 @@ export default function Blocklist() {
         .eq("user_id", userId)
         .in("friend_id", blocked.size ? [...blocked] : NO_FRIENDS);
 
+      if (!aliveRef.current) return;
       setFriendIds(new Set((data ?? []).map((row) => (row as { friend_id: string }).friend_id)));
     } catch {
       /* Never surface SQL/RLS/framework text on a privacy screen. */
+      if (!aliveRef.current) return;
       setError("Could not load blocked accounts. Check your connection and try again.");
     } finally {
+      if (!aliveRef.current) return;
       setLoading(false);
     }
   }, [userId]);
@@ -84,7 +103,10 @@ export default function Blocklist() {
      changes this list underneath us. */
   useFocusEffect(
     useCallback(() => {
-      void load();
+      const task = InteractionManager.runAfterInteractions(() => {
+        void load();
+      });
+      return () => task.cancel();
     }, [load])
   );
 
@@ -194,7 +216,9 @@ export default function Blocklist() {
           </GlassCard>
         </View>
       ) : (
-        <FlatList
+        <FlashList
+          estimatedItemSize={64}
+          drawDistance={600}
           data={ids}
           keyExtractor={(id) => id}
           contentContainerStyle={styles.list}

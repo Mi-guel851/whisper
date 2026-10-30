@@ -1,7 +1,15 @@
+import { FlashList } from "@shopify/flash-list";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { router } from "expo-router";
-import React, { useCallback, useEffect, useState } from "react";
-import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import {
+  InteractionManager,
+  Pressable,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CoinReceiptSheet } from "@/components/CoinReceiptSheet";
@@ -55,6 +63,12 @@ export default function CoinHistoryScreen() {
   const [loading, setLoading] = useState(true);
   const [offset, setOffset] = useState(0);
   const [endReached, setEndReached] = useState(false);
+  const aliveRef = useRef(true);
+
+  useEffect(() => {
+    aliveRef.current = true;
+    return () => { aliveRef.current = false; };
+  }, []);
   const { receipt, receiptLoadingId, open, close } = useWalletReceipts(useCallback((message: string) => showToast(message, { variant: "error" }), [showToast]));
 
   const load = useCallback(
@@ -62,6 +76,7 @@ export default function CoinHistoryScreen() {
       if (!userId) return;
       await ensureWallet(userId);
       const [history, balance] = await Promise.all([fetchTransactions(userId, PAGE, nextOffset), fetchWallet(userId)]);
+      if (!aliveRef.current) return;
       setWallet(balance);
       setRows((current) => {
         if (nextOffset === 0) return history;
@@ -76,7 +91,12 @@ export default function CoinHistoryScreen() {
 
   useEffect(() => {
     setLoading(true);
-    load(0).finally(() => setLoading(false));
+    const task = InteractionManager.runAfterInteractions(() => {
+      load(0).finally(() => {
+        if (aliveRef.current) setLoading(false);
+      });
+    });
+    return () => task.cancel();
   }, [load]);
 
   /* Realtime, but only for the fact that matters here: the row count and the
@@ -130,7 +150,9 @@ export default function CoinHistoryScreen() {
           <CoinFilterTabs active={filter} onChange={setFilter} />
         </View>
 
-        <FlatList
+        <FlashList
+          estimatedItemSize={68}
+          drawDistance={600}
           data={visible}
           keyExtractor={(row) => row.id}
           showsVerticalScrollIndicator={false}
@@ -140,7 +162,9 @@ export default function CoinHistoryScreen() {
               refreshing={refreshing}
               onRefresh={() => {
                 setRefreshing(true);
-                void load(0).finally(() => setRefreshing(false));
+                void load(0).finally(() => {
+                  if (aliveRef.current) setRefreshing(false);
+                });
               }}
             />
           }

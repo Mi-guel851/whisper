@@ -1,7 +1,7 @@
+import { FlashList } from "@shopify/flash-list";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import React, { useCallback, useMemo, useState } from "react";
 import {
-  FlatList,
   Modal,
   Platform,
   Pressable,
@@ -188,7 +188,9 @@ export function CountryPickerSheet({
             ) : null}
           </View>
 
-          <FlatList
+          <FlashList
+            estimatedItemSize={52}
+            drawDistance={600}
             data={rows}
             keyExtractor={(item) => item.code}
             renderItem={renderRow}

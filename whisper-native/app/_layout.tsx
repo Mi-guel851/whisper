@@ -17,6 +17,12 @@ enableFreeze(true);
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { SystemBars } from "@/components/SystemBars";
 import { openTab } from "@/lib/navigationActions";
+import {
+  PUSH_TRANSITION,
+  MODAL_TRANSITION,
+  FADE_TRANSITION,
+  PROTECTED_TRANSITION,
+} from "@/lib/transitions";
 import { ThemeProvider, useTheme } from "@/lib/ThemeProvider";
 import { Stack, router, useSegments } from "expo-router";
 import { PaystackProvider } from "react-native-paystack-webview";
@@ -491,53 +497,29 @@ const AppNavigator = React.memo(function AppNavigator({ contentStyle }: { conten
       screenOptions={{
         headerShown: false,
         contentStyle: contentStyle as never,
-        animation: "slide_from_right",
-        animationDuration: 200,
-        gestureEnabled: true,
-        fullScreenGestureEnabled: true,
-        gestureDirection: "horizontal",
-        animationMatchesGesture: true,
-        /* Covered screens stop rendering (see enableFreeze above) instead
-           of reconciling under the screen on top of them. State, scroll
-           and mounted lists are kept — returning is instant, and the JS
-           thread during a transition belongs to the incoming screen. */
         freezeOnBlur: true,
+        ...PUSH_TRANSITION,
       }}
     >
-      <Stack.Screen name="index" options={{ gestureEnabled: false, animation: "fade", animationDuration: 100 }} />
-      <Stack.Screen name="(auth)" options={{ gestureEnabled: false, animation: "fade", animationDuration: 100 }} />
-      <Stack.Screen name="(tabs)" options={{ gestureEnabled: false, animation: "fade", animationDuration: 100 }} />
-      <Stack.Screen name="create-whisper" options={{ presentation: "modal", animation: "slide_from_bottom", animationDuration: 160, gestureEnabled: true }} />
-      <Stack.Screen name="settings" options={{ presentation: "modal", animation: "slide_from_bottom", animationDuration: 160 }} />
-      <Stack.Screen name="coins" options={{ presentation: "modal", animation: "slide_from_bottom", animationDuration: 160 }} />
-      {/* The dedicated ledger, pushed from inside the wallet modal — a
-          full-height list, so it slides in from the side rather than up. */}
-      <Stack.Screen name="coin-history" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-      {/* Keep the large message list mounted (draft/scroll survive) but don't
-          reconcile it on the JS thread while the profile slides over it. */}
-      <Stack.Screen name="conversation" options={{ animation: "slide_from_right", animationDuration: 200, freezeOnBlur: true }} />
-      <Stack.Screen name="chat-profile" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-      <Stack.Screen name="whisper-detail" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-      <Stack.Screen name="topic/[topic]" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-      <Stack.Screen name="forgot-password" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-      <Stack.Screen name="saved" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-      <Stack.Screen name="u" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-      <Stack.Screen name="complete-profile" options={{ gestureEnabled: false, headerBackVisible: false, animation: "fade", animationDuration: 100 }} />
-      <Stack.Screen name="whisper" options={{ presentation: "modal", animation: "slide_from_bottom", animationDuration: 160 }} />
-      <Stack.Screen name="friends" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-      <Stack.Screen name="games" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-      <Stack.Screen name="discover" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-      <Stack.Screen name="legal" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-      <Stack.Screen name="help" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-      <Stack.Screen name="support" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-      <Stack.Screen name="feedback" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-      <Stack.Screen name="analytics" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-      <Stack.Screen name="activity-log" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-      <Stack.Screen name="blocklist" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-      <Stack.Screen name="call" options={{ animation: "fade", animationDuration: 100 }} />
-      <Stack.Screen name="public-feed" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-      <Stack.Screen name="favorites" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-      <Stack.Screen name="banned" options={{ gestureEnabled: false, animation: "fade", animationDuration: 100 }} />
+      {/* Auth + Protected — no swipe back */}
+      <Stack.Screen name="index" options={PROTECTED_TRANSITION} />
+      <Stack.Screen name="(auth)" options={PROTECTED_TRANSITION} />
+      <Stack.Screen name="(tabs)" options={FADE_TRANSITION} />
+      <Stack.Screen name="complete-profile" options={PROTECTED_TRANSITION} />
+      <Stack.Screen name="banned" options={PROTECTED_TRANSITION} />
+
+      {/* Modals — slide from bottom */}
+      <Stack.Screen name="create-whisper" options={MODAL_TRANSITION} />
+      <Stack.Screen name="settings" options={MODAL_TRANSITION} />
+      <Stack.Screen name="coins" options={MODAL_TRANSITION} />
+      <Stack.Screen name="whisper" options={MODAL_TRANSITION} />
+
+      {/* Calls — instant fade */}
+      <Stack.Screen name="call" options={FADE_TRANSITION} />
+
+      {/* Keep the large transcript frozen while covered; other screens inherit
+          PUSH_TRANSITION from screenOptions. */}
+      <Stack.Screen name="conversation" options={{ freezeOnBlur: true }} />
     </Stack>
   );
 });

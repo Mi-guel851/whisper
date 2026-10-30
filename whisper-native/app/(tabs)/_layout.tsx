@@ -23,6 +23,7 @@ import RouteErrorBoundary from "@/components/RouteErrorBoundary";
 import { vibrate } from "@/lib/haptics";
 import { GhostMark } from "@/components/Logo";
 import { COLORS, GRADIENT_COLORS, useStyles, GLASS } from "@/lib/theme";
+import { TAB_TRANSITION } from "@/lib/transitions";
 
 /**
  * WHISPER NATIVE 3.0 — Solid full-bleed Tab Bar
@@ -156,7 +157,7 @@ export default function TabsLayout() {
          per-scene blur target already cost more per switch than a native slide is
          worth on the phones this app is tested on. */
       headerShown: false,
-      animation: "none" as const,
+      ...TAB_TRANSITION,
       lazy: true,
       /* Inactive scenes freeze (react-native-screens + react-freeze, enabled
          at the root): a tab you have left stops reconciling entirely — no

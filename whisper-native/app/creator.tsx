@@ -5,12 +5,14 @@ import { BlurView } from "expo-blur";
 import { BLUR_METHOD } from "@/lib/blur";
 import { useCallback, useEffect, useState } from "react";
 import {
+  InteractionManager,
   KeyboardAvoidingView,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
+  TextInput,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { FadeInDown, FadeInUp } from "react-native-reanimated";
@@ -23,13 +25,7 @@ import { GlassCard } from "@/components/GlassCard";
 import { GradientButton } from "@/components/GradientButton";
 import { FeedCard } from "@/components/feed/FeedCard";
 import { GhostMark } from "@/components/Logo";
-import {
-  CLOUDINARY_FOLDERS,
-  discardUpload,
-  uploadImage,
-  type LocalImage,
-  type UploadedAsset,
-} from "@/lib/uploads";
+import { CLOUDINARY_FOLDERS, discardUpload, uploadImage, type LocalImage, type UploadedAsset } from "@/lib/uploads";
 import { checkCreatorAccess, publishOfficialPost, CREATOR_ROLE, isCreatorPost } from "@/lib/creator";
 import { apiBase } from "@/lib/feed";
 import { vibrate } from "@/lib/haptics";
@@ -84,15 +80,18 @@ export default function CreatorConsole() {
   /* The gate, and (behind it) the creator's recent posts for context. */
   useEffect(() => {
     let cancelled = false;
-    (async () => {
-      const result = await checkCreatorAccess();
-      if (!cancelled) setAccess(result);
+    const task = InteractionManager.runAfterInteractions(() => {
+      void (async () => {
+        const result = await checkCreatorAccess();
+        if (!cancelled) setAccess(result);
 
-      if (result.state !== "yes" || !userId) return;
-      const { data } = await supabaseListRecent(result.userId);
-      if (!cancelled && data) setRecent(data);
-    })();
+        if (result.state !== "yes" || !userId) return;
+        const { data } = await supabaseListRecent(result.userId);
+        if (!cancelled && data) setRecent(data);
+      })();
+    });
     return () => {
+      task.cancel();
       cancelled = true;
     };
   }, [userId]);
@@ -360,7 +359,7 @@ async function supabaseListRecent(userId: string): Promise<{ data: FeedPost[] | 
   return { data: (data ?? []) as unknown as FeedPost[] };
 }
 
-import { TextInput } from "react-native";
+
 import { Spinner } from "@/components/Spinner";
 
 function TextInputStyled(props: React.ComponentProps<typeof TextInput>) {
