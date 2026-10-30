@@ -66,7 +66,8 @@
         "android.permission.CAMERA",
         "android.permission.WAKE_LOCK",
         "android.permission.BLUETOOTH",
-        "android.permission.BLUETOOTH_CONNECT"
+        "android.permission.BLUETOOTH_CONNECT",
+        "android.permission.MANAGE_OWN_CALLS"
       ],
       "softwareKeyboardLayoutMode": "resize",
       "versionCode": 8,
