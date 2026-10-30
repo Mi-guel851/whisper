@@ -242,11 +242,21 @@ export default function CallSessionProvider() {
             const uuid = mintCallUUID();
             callUUIDRef.current = uuid;
             callUUIDKeyRef.current = key;
+            /* WHAT THE LOCK SCREEN SAYS.
+               `handle` is the line the OS prints under the name — on Android
+               it is literally the "number" — so it must be a name, never an
+               identifier. A conversation id would surface as a raw UUID; the
+               caller's name is what a phone call shows, and "Whisper User"
+               is the honest fallback when the ring carried none.
+
+               `displayName` prefers the same name and falls back to the peer
+               name already on the session (a real name, not an id). */
+            const callerName = ring.callerName?.trim() || "Whisper User";
             const displayName =
               ring.callerName?.trim() ||
               callSession.getSnapshot().peerName?.trim() ||
-              "Anonymous Friend";
-            reportIncomingCall(uuid, ring.conversationId, displayName);
+              "Whisper User";
+            reportIncomingCall(uuid, callerName, displayName);
           }
         }
         return started;
