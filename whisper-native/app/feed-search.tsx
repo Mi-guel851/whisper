@@ -1,7 +1,16 @@
+import { FlashList } from "@shopify/flash-list";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { router } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import {
+  InteractionManager,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
@@ -13,37 +22,14 @@ import { BackButton } from "@/components/ui/BackButton";
 import { Shimmer } from "@/components/ui/Shimmer";
 import { SearchResultsSkeleton } from "@/components/skeleton/presets";
 import { ROUTES } from "@/constants/routes";
-import {
-  FEED_TOPICS,
-  fetchFeedPage,
-  isSearchFilteringServerSide,
-  subscribeSearchFiltering,
-  type FeedQuery,
-} from "@/lib/feed";
-import {
-  SEARCH_MAX_CHARS,
-  normalizeSearchQuery,
-  parseRecentSearches,
-  pushRecentSearch,
-  removeRecentSearch,
-} from "@/lib/feedSearchCore";
-import {
-  activeFilterChips,
-  clearFilterToken,
-  parseSearchQuery,
-  toggleFilterToken,
-} from "@/lib/feedSearchFilters";
+import { FEED_TOPICS, fetchFeedPage, isSearchFilteringServerSide, subscribeSearchFiltering, type FeedQuery } from "@/lib/feed";
+import { SEARCH_MAX_CHARS, normalizeSearchQuery, parseRecentSearches, pushRecentSearch, removeRecentSearch } from "@/lib/feedSearchCore";
+import { activeFilterChips, clearFilterToken, parseSearchQuery, toggleFilterToken } from "@/lib/feedSearchFilters";
 import { useFeedEngagement } from "@/lib/useFeedEngagement";
 import { Avatar } from "@/components/Avatar";
 import { useAnonNames } from "@/lib/identity";
 import { fetchPeoplePool, resolveHandle, type PeoplePool } from "@/lib/peopleSearch";
-import {
-  SEARCH_TABS,
-  handleFromQuery,
-  matchPeople,
-  matchTopics,
-  type SearchTabKey,
-} from "@/lib/searchCore";
+import { SEARCH_TABS, handleFromQuery, matchPeople, matchTopics, type SearchTabKey } from "@/lib/searchCore";
 import { filterFollowSuggestions } from "@/lib/whoToFollowCore";
 import { returnToTab } from "@/lib/navigationActions";
 import { useSession } from "@/lib/session";
@@ -260,8 +246,14 @@ export default function FeedSearchScreen() {
       setHasMore(false);
       return;
     }
-    void load(0);
+    const task = InteractionManager.runAfterInteractions(() => {
+      void load(0);
+    });
     // Runs on the debounced query, sort and topic only.
+    return () => {
+      task.cancel();
+      seq.current++;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query, sort, topic]);
 
@@ -553,7 +545,9 @@ export default function FeedSearchScreen() {
       ) : null}
 
       {tab === "people" ? (
-        <FlatList
+        <FlashList
+          estimatedItemSize={72}
+          drawDistance={600}
           data={active ? peopleResults : []}
           keyExtractor={(item) => item.id}
           contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 24 }]}
@@ -608,7 +602,9 @@ export default function FeedSearchScreen() {
       ) : null}
 
       {tab === "topics" ? (
-        <FlatList
+        <FlashList
+          estimatedItemSize={72}
+          drawDistance={600}
           data={active ? topicResults : FEED_TOPICS.slice(0, TOPIC_RESULT_LIMIT)}
           keyExtractor={(item) => item.key}
           contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 24 }]}
@@ -643,7 +639,9 @@ export default function FeedSearchScreen() {
       {tab === "top" ? (!active ? (
         renderIdle()
       ) : (
-        <FlatList
+        <FlashList
+          estimatedItemSize={72}
+          drawDistance={600}
           data={results}
           keyExtractor={postKeyId}
           contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 24 }]}

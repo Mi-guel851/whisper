@@ -1,7 +1,15 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { router } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import {
+  InteractionManager,
+  AppState,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import Svg, { Path } from "react-native-svg";
 import Animated, { FadeInDown } from "react-native-reanimated";
 
@@ -227,7 +235,10 @@ export default function AnalyticsScreen() {
   }, [userId]);
 
   useEffect(() => {
-    void load();
+    const task = InteractionManager.runAfterInteractions(() => {
+      void load();
+    });
+    return () => task.cancel();
   }, [load]);
 
   /* REALTIME POST VIEWS — the web dashboard's `stats-views-${uid}` channel, in

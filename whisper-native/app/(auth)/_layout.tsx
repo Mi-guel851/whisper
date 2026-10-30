@@ -7,6 +7,7 @@ import { AuthGlass } from "@/components/ui/AuthGlass";
 import { noteStage } from "@/lib/crashGuard";
 import { useSession } from "@/lib/session";
 import { COLORS, useStyles } from "@/lib/theme";
+import { PUSH_TRANSITION, FADE_TRANSITION } from "@/lib/transitions";
 
 /**
  * THE AUTH STACK
@@ -49,15 +50,14 @@ export default function AuthLayout() {
         screenOptions={{
           headerShown: false,
           contentStyle: styles.content,
-          animation: "slide_from_right",
-          gestureEnabled: true,
+          ...PUSH_TRANSITION,
         }}
       >
-        <Stack.Screen name="onboarding" options={{ animation: "fade" }} />
+        <Stack.Screen name="onboarding" options={FADE_TRANSITION} />
         <Stack.Screen name="login" />
         <Stack.Screen name="signup" />
-        <Stack.Screen name="signup-email" options={{ animation: "slide_from_right", gestureEnabled: true }} />
-        <Stack.Screen name="forgot-password" options={{ animation: "slide_from_right", gestureEnabled: true }} />
+        <Stack.Screen name="signup-email" />
+        <Stack.Screen name="forgot-password" />
       </Stack>
     </AuthGlass>
   );

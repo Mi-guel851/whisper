@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { subscriptionTopic } from "@/lib/realtime";
 import { supabase } from "../supabase";
 
 /**
@@ -113,7 +114,7 @@ export function useCallGate(
     };
 
     const channel = supabase
-      .channel(`call-gate-${conversationId}`)
+      .channel(subscriptionTopic(`call-gate-${conversationId}`))
       .on(
         "postgres_changes",
         {

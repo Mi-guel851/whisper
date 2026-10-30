@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useSignInGate } from "@/components/SignInPrompt";
 import { useFeedEngagement } from "@/lib/useFeedEngagement";
 import { ROUTES } from "@/constants/routes";
+import { openTab } from "@/lib/navigationActions";
 import { Avatar } from "@/components/Avatar";
 import { AccentText } from "@/components/GradientText";
 import { FeedDrawerButton } from "@/components/feed/FeedDrawerButton";
@@ -391,7 +392,7 @@ export default function Home() {
               </View>
             ) : null}
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="Open your profile" onPress={() => router.push(ROUTES.PROFILE)} style={styles.headerAvatarRing}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Open your profile" onPress={() => openTab("profile")} style={styles.headerAvatarRing}>
             <Avatar authorId={userId} imageUrl={profile?.avatar_url} size={30} />
           </Pressable>
         </View>

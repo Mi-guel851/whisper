@@ -1,3 +1,4 @@
+import React from "react";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { Avatar } from "@/components/Avatar";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
@@ -98,7 +99,7 @@ export function ProfileTabBar({
  * A hairline under the row separates posts; nothing wraps the row in a
  * heavy rectangle, so a timeline scans as one column of writing.
  */
-export function ProfilePostRow({
+export const ProfilePostRow = React.memo(function ProfilePostRow({
   body,
   created_at,
   likeCount = 0,
@@ -291,13 +292,13 @@ export function ProfilePostRow({
       </Animated.View>
     </Pressable>
   );
-}
+});
 
 /* Row styles live in makeStyles below (row, rowInner, rowHeader, ...). */
 
 /** The media tab's three-column cell. Opens the thread, where the photo's
     view-once claim and unlock flow already live. */
-export function MediaCell({ uri, onPress }: { uri: string | null; onPress: () => void }) {
+export const MediaCell = React.memo(function MediaCell({ uri, onPress }: { uri: string | null; onPress: () => void }) {
   const styles = useStyles(makeStyles);
   const scale = useSharedValue(1);
   const animatedStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
@@ -325,7 +326,7 @@ export function MediaCell({ uri, onPress }: { uri: string | null; onPress: () =>
       </Animated.View>
     </Pressable>
   );
-}
+});
 
 const makeStyles = () =>
   StyleSheet.create({

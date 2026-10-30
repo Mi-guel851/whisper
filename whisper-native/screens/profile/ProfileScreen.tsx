@@ -1,3 +1,4 @@
+import { FlashList } from "@shopify/flash-list";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { router, useFocusEffect } from "expo-router";
 import { fetchWallet } from "@/lib/coins";
@@ -12,7 +13,6 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   Alert,
   AppState,
-  FlatList,
   Pressable,
   RefreshControl,
   Share,
@@ -2055,13 +2055,16 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           </View>
         ) : null}
 
-        <FlatList
+        <FlashList
           key={activeTab}
           data={tabRows}
-          /* ONE column for everything that is read; the media tab keeps its
-             dense three-column grid because photos are scanned, not read. */
           numColumns={activeTab === "media" ? 3 : 1}
           keyExtractor={(item) => item.key}
+          estimatedItemSize={activeTab === "media" ? 120 : 88}
+          drawDistance={800}
+          getItemType={(item) => activeTab === "media" ? "media" : "post"}
+          /* ONE column for everything that is read; the media tab keeps its
+             dense three-column grid because photos are scanned, not read. */
           contentContainerStyle={styles.list}
           columnWrapperStyle={activeTab === "media" ? styles.gridRow : undefined}
           ListHeaderComponent={header}

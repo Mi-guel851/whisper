@@ -1,3 +1,4 @@
+import { FlashList } from "@shopify/flash-list";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
@@ -6,7 +7,15 @@ import { BLUR_METHOD } from "@/lib/blur";
 import { useLocalSearchParams, router, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { FlatList, Pressable, Share as RNShare, StyleSheet, Text, View, ScrollView } from "react-native";
+import {
+  InteractionManager,
+  Pressable,
+  Share as RNShare,
+  StyleSheet,
+  Text,
+  View,
+  ScrollView,
+} from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming, Easing } from "react-native-reanimated";
 
 import { Avatar } from "@/components/Avatar";
@@ -18,27 +27,7 @@ import { GradientButton } from "@/components/GradientButton";
 import { SearchField } from "@/components/Input";
 import { EmptyState, Screen } from "@/components/Screen";
 import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
-import {
-  acceptRequest,
-  cancelRequest,
-  declineRequest,
-  fetchDiscoverPage,
-  fetchFriendRows,
-  fetchProfileByUsername,
-  fetchRelatedUserIds,
-  fetchOwnCountryCode,
-  fetchRequestRows,
-  findMatchCandidates,
-  openPendingThread,
-  removeFriend,
-  sendFriendRequest,
-  startChatWithFriend,
-  type FriendProfile,
-  type FriendRequestRow,
-  type FriendRow,
-  type RelatedUserIds,
-  type MatchCandidate,
-} from "@/lib/friends";
+import { acceptRequest, cancelRequest, declineRequest, fetchDiscoverPage, fetchFriendRows, fetchProfileByUsername, fetchRelatedUserIds, fetchOwnCountryCode, fetchRequestRows, findMatchCandidates, openPendingThread, removeFriend, sendFriendRequest, startChatWithFriend, type FriendProfile, type FriendRequestRow, type FriendRow, type RelatedUserIds, type MatchCandidate } from "@/lib/friends";
 import { blockUser, fetchBlockedIds, unblockUser } from "@/lib/blocks";
 import { BackButton } from "@/components/ui/BackButton";
 import { countryNameFromCode } from "@/lib/countries";
@@ -413,17 +402,21 @@ export default function Friends() {
   const menuVerified = useVerified(menuTarget?.id);
 
   const loadPeople = useCallback(
-    async (page: number, current: RelatedUserIds | null) => {
+    async (page: number, current: RelatedUserIds | null, isAlive?: () => boolean) => {
       if (!userId || !current) return;
+      if (isAlive && !isAlive()) return;
       setDiscoverLoading(true);
       try {
         const result = await fetchDiscoverPage(userId, page, PAGE_SIZE, current);
+        if (isAlive && !isAlive()) return;
         setPeople(result.people);
         setHasMorePeople(result.hasMore);
         setDiscoverPage(page);
       } catch (error) {
+        if (isAlive && !isAlive()) return;
         showToast(safeErrorMessage(error, "Could not discover people."), { variant: "error" });
       } finally {
+        if (isAlive && !isAlive()) return;
         setDiscoverLoading(false);
       }
     },
@@ -446,8 +439,9 @@ export default function Friends() {
     setLoading(false);
   });
 
-  const refreshAll = useCallback(async () => {
+  const refreshAll = useCallback(async (isAlive?: () => boolean) => {
     if (!userId) return;
+    if (isAlive && !isAlive()) return;
     setDiscoverLoading(true);
     try {
       const [friendRows, requests, relatedIds, countryCode, blockedRows] = await Promise.all([
@@ -457,18 +451,22 @@ export default function Friends() {
         fetchOwnCountryCode(userId),
         fetchBlockedIds(userId),
       ]);
+      if (isAlive && !isAlive()) return;
       setFriends(friendRows);
       setIncoming(requests.incoming);
       setOutgoing(requests.outgoing);
       setRelated(relatedIds);
       setMyCountryCode(countryCode);
       const blocked = [...blockedRows];
+      if (isAlive && !isAlive()) return;
       setMyBlocked(blocked);
       /* The roster is ready now. Discover suggestions are a separate, slower
          page request; waiting for it kept the whole Friends screen on its
          loading surface when entered from Discover. */
+      if (isAlive && !isAlive()) return;
       setLoading(false);
-      await loadPeople(discoverPage, relatedIds);
+      await loadPeople(discoverPage, relatedIds, isAlive);
+      if (isAlive && !isAlive()) return;
       if (friendsKey) {
         void writeCache<FriendsCache>(friendsKey, {
           friends: friendRows,
@@ -482,10 +480,12 @@ export default function Friends() {
     } catch (error) {
       /* Keep whatever is on screen. Only a first load with nothing cached — or
          a genuine server refusal — is worth a toast. */
+      if (isAlive && !isAlive()) return;
       if (friends.length === 0 && incoming.length === 0 && !isTransportError(error)) {
         showToast(safeErrorMessage(error, "Could not load friends."), { variant: "error" });
       }
     } finally {
+      if (isAlive && !isAlive()) return;
       setLoading(false);
       setDiscoverLoading(false);
     }
@@ -501,10 +501,14 @@ export default function Friends() {
   useFocusEffect(
     useCallback(() => {
       if (!userId) return;
+      let alive = true;
+      let refreshTask: ReturnType<typeof InteractionManager.runAfterInteractions> | null = null;
       /* Presence is cheap and always reconnects; the roster read is throttled. */
       if (shouldRevalidate(friendsLoadedAt.current, 20_000)) {
         friendsLoadedAt.current = Date.now();
-        void refreshAll();
+        refreshTask = InteractionManager.runAfterInteractions(() => {
+          void refreshAll(() => alive);
+        });
       }
       /* Presence: subscribe before the handshake, like the web friends page. */
       const unsubscribePresence = presenceManager.subscribe((users) => {
@@ -533,6 +537,8 @@ export default function Friends() {
         .subscribe();
 
       return () => {
+        alive = false;
+        refreshTask?.cancel();
         supabase.removeChannel(requestChannel);
         supabase.removeChannel(friendsChannel);
         unsubscribePresence();
@@ -1080,7 +1086,9 @@ export default function Friends() {
       ) : null}
 
       {tab === "requests" ? (
-        <FlatList<RequestListEntry>
+        <FlashList<RequestListEntry>
+          estimatedItemSize={72}
+          drawDistance={600}
           data={requestItems}
           keyExtractor={(entry) => entry.kind === "heading" || entry.kind === "empty" ? entry.id : entry.row.id}
           contentContainerStyle={[styles.list, { paddingBottom: 28 }]}
@@ -1205,7 +1213,9 @@ export default function Friends() {
       ) : null}
 
       {tab === "active" ? (
-        <FlatList
+        <FlashList
+          estimatedItemSize={72}
+          drawDistance={600}
           data={visibleActive}
           keyExtractor={(id) => id}
           contentContainerStyle={[styles.list, { paddingBottom: 28 }]}
@@ -1319,7 +1329,9 @@ export default function Friends() {
       ) : null}
 
       {tab === "discover" ? (
-        <FlatList
+        <FlashList
+          estimatedItemSize={72}
+          drawDistance={600}
           data={visiblePeople}
           keyExtractor={(row) => row.id}
           contentContainerStyle={[styles.discoverList, { paddingBottom: 28 }]}

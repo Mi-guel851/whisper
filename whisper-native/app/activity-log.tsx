@@ -1,6 +1,14 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Device from "expo-device";
-import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import {
+  InteractionManager,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { router } from "expo-router";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { useCallback, useEffect, useState } from "react";
@@ -26,13 +34,16 @@ export default function ActivityLogScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (isAlive?: () => boolean) => {
     if (!userId) return;
+    if (isAlive && !isAlive()) return;
     setLoading(true);
+    if (isAlive && !isAlive()) return;
     setError(null);
     recordLoginLaunch(userId);
     try {
       const rows = await fetchLoginActivity(userId);
+      if (isAlive && !isAlive()) return;
       setEntries(
         rows.map((row) => ({
           id: row.id,
@@ -51,16 +62,28 @@ export default function ActivityLogScreen() {
          local log keeps the screen useful instead of an error card. */
       try {
         const raw = await AsyncStorage.getItem(storageKey(userId));
+        if (isAlive && !isAlive()) return;
         setEntries(raw ? (JSON.parse(raw) as Entry[]) : []);
       } catch {
+        if (isAlive && !isAlive()) return;
         setError(safeErrorMessage(cause, "Activity log could not be loaded."));
       }
     } finally {
+      if (isAlive && !isAlive()) return;
       setLoading(false);
     }
   }, [userId]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    let alive = true;
+    const task = InteractionManager.runAfterInteractions(() => {
+      void load(() => alive);
+    });
+    return () => {
+      task.cancel();
+      alive = false;
+    };
+  }, [load]);
 
   return (
     <Screen padded={false}>

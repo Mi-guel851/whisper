@@ -1,7 +1,8 @@
+import { FlashList } from "@shopify/flash-list";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { Image } from "expo-image";
 import { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, View, type ImageSourcePropType, type ImageStyle, type StyleProp } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, type ImageSourcePropType, type ImageStyle, type StyleProp } from "react-native";
 
 import { LoadingImage } from "@/components/LoadingImage";
 import {
@@ -147,7 +148,9 @@ export default function StickerPanel({
         {showingRecents ? "Recent" : showingFavorites ? "Favourites" : pack.name}
       </Text>
 
-      <FlatList
+      <FlashList
+        estimatedItemSize={100}
+        drawDistance={600}
         key={activePack}
         data={stickers}
         numColumns={COLS}

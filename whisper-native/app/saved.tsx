@@ -1,7 +1,15 @@
+import { FlashList } from "@shopify/flash-list";
 import { useFocusEffect, router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
-import { useCallback, useRef, useState } from "react";
-import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  InteractionManager,
+  Pressable,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 
 import { FeedAnalyticsSheet } from "@/components/feed/FeedAnalyticsSheet";
 import { FeedShareSheet } from "@/components/feed/FeedShareSheet";
@@ -78,6 +86,12 @@ export default function Saved() {
   const [shareTarget, setShareTarget] = useState<FeedPost | null>(null);
   const [tipPost, setTipPost] = useState<FeedPost | null>(null);
   const [balance, setBalance] = useState<number | null>(null);
+  const aliveRef = useRef(true);
+
+  useEffect(() => {
+    aliveRef.current = true;
+    return () => { aliveRef.current = false; };
+  }, []);
 
   const load = useCallback(
     async (options: { reset?: boolean; offset?: number } = {}) => {
@@ -86,6 +100,7 @@ export default function Saved() {
 
       try {
         const page = await fetchSavedPosts(offset, PAGE_SIZE);
+        if (!aliveRef.current) return;
 
         if (page.mode === "unavailable") {
           setUnavailable(true);
@@ -108,10 +123,12 @@ export default function Saved() {
         void markReposts(page.rows);
         setHasMore(page.hasMore);
       } catch (error) {
+        if (!aliveRef.current) return;
         console.warn("[saved] load failed:", error);
         if (reset) setRows([]);
         showToast("Couldn't load your saved whispers.", { variant: "error" });
       } finally {
+        if (!aliveRef.current) return;
         setLoading(false);
         setRefreshing(false);
         setLoadingMore(false);
@@ -123,8 +140,11 @@ export default function Saved() {
   useFocusEffect(
     useCallback(() => {
       if (!userId) return;
-      void load({ reset: true });
-      void fetchWallet(userId).then((wallet) => setBalance(wallet?.balance ?? 0));
+      const task = InteractionManager.runAfterInteractions(() => {
+        void load({ reset: true });
+        void fetchWallet(userId).then((wallet) => setBalance(wallet?.balance ?? 0));
+      });
+      return () => task.cancel();
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [userId])
   );
@@ -186,7 +206,9 @@ export default function Saved() {
 
   return (
     <Screen padded={false} edges={["left", "right"]}>
-      <FlatList
+      <FlashList
+        estimatedItemSize={120}
+        drawDistance={600}
         data={rows}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.content}

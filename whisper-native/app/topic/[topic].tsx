@@ -1,7 +1,15 @@
+import { FlashList } from "@shopify/flash-list";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { router, useLocalSearchParams } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
+import {
+  InteractionManager,
+  Pressable,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Screen } from "@/components/Screen";
@@ -116,7 +124,13 @@ export default function TopicScreen() {
   useEffect(() => {
     setLoading(true);
     setHasMore(true);
-    void load({ reset: true });
+    const task = InteractionManager.runAfterInteractions(() => {
+      void load({ reset: true });
+    });
+    return () => {
+      task.cancel();
+      seq.current++;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sort, topic?.key]);
 
@@ -186,7 +200,9 @@ export default function TopicScreen() {
 
   return (
     <Screen padded={false}>
-      <FlatList
+      <FlashList
+        estimatedItemSize={120}
+        drawDistance={600}
         data={rows}
         keyExtractor={(item) => item.id}
         ListHeaderComponent={header}
