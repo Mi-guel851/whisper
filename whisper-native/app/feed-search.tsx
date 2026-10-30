@@ -3,7 +3,6 @@ import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { router } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  InteractionManager,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -22,6 +21,7 @@ import { BackButton } from "@/components/ui/BackButton";
 import { Shimmer } from "@/components/ui/Shimmer";
 import { SearchResultsSkeleton } from "@/components/skeleton/presets";
 import { ROUTES } from "@/constants/routes";
+import { scheduleIdleTask, type IdleTaskHandle } from "@/lib/idleTask";
 import { FEED_TOPICS, fetchFeedPage, isSearchFilteringServerSide, subscribeSearchFiltering, type FeedQuery } from "@/lib/feed";
 import { SEARCH_MAX_CHARS, normalizeSearchQuery, parseRecentSearches, pushRecentSearch, removeRecentSearch } from "@/lib/feedSearchCore";
 import { activeFilterChips, clearFilterToken, parseSearchQuery, toggleFilterToken } from "@/lib/feedSearchFilters";
@@ -246,7 +246,7 @@ export default function FeedSearchScreen() {
       setHasMore(false);
       return;
     }
-    const task = InteractionManager.runAfterInteractions(() => {
+    const task = scheduleIdleTask(() => {
       void load(0);
     });
     // Runs on the debounced query, sort and topic only.

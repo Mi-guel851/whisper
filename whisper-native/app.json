@@ -34,7 +34,8 @@
       "infoPlist": {
         "UIBackgroundModes": [
           "remote-notification",
-          "audio"
+          "audio",
+          "voip"
         ],
         "NSMicrophoneUsageDescription": "Whisper uses your microphone for secure voice calls and voice notes you choose to send.",
         "NSCameraUsageDescription": "Whisper uses your camera so you can attach a photo to a chat message.",
@@ -66,7 +67,10 @@
         "android.permission.CAMERA",
         "android.permission.WAKE_LOCK",
         "android.permission.BLUETOOTH",
-        "android.permission.BLUETOOTH_CONNECT"
+        "android.permission.BLUETOOTH_CONNECT",
+        "android.permission.MANAGE_OWN_CALLS",
+        "android.permission.READ_PHONE_STATE",
+        "android.permission.CALL_PHONE"
       ],
       "softwareKeyboardLayoutMode": "resize",
       "versionCode": 8,
@@ -145,6 +149,7 @@
         }
       ],
       "./plugins/withWhisperCallService",
+      "./plugins/withWhisperCallKeep",
       "./plugins/withWhisperNotifications",
       "./plugins/withWhisperIncomingCall",
       [

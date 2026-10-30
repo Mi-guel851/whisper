@@ -19,7 +19,7 @@ import { COLORS, RADIUS, useStyles } from "@/lib/theme";
  * Placement is up to the host screen (header, list head, above the composer);
  * the chip only owns its own look and its own accessibility label.
  */
-export function NetworkChip({
+function NetworkChipImpl({
   /** Adds the queue count to the label — used above the composer. */
   pendingCount = 0,
   style,
@@ -70,3 +70,7 @@ const makeStyles = () =>
     dotBusy: { backgroundColor: COLORS.warning },
     text: { color: COLORS.muted, fontSize: 10.5, fontWeight: "800" },
   });
+
+/* MEMOIZED: this component renders on many screens, so a parent state
+   tick must not repaint it when its props are unchanged. */
+export const NetworkChip = React.memo(NetworkChipImpl);

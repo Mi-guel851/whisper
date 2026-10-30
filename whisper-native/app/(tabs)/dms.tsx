@@ -2,6 +2,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { ViewOnceMark } from "@/components/ViewOnceMark";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
+import { Image } from "expo-image";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Animated as RNAnimated,
@@ -480,12 +481,19 @@ export default function Dms() {
   const inboxLoadedAt = useRef(0);
   useFocusEffect(
     useCallback(() => {
-      if (!userId) return;
-      void refreshBadges(userId);
-      if (shouldRevalidate(inboxLoadedAt.current, 10_000)) {
-        inboxLoadedAt.current = Date.now();
-        void load();
+      if (userId) {
+        void refreshBadges(userId);
+        if (shouldRevalidate(inboxLoadedAt.current, 10_000)) {
+          inboxLoadedAt.current = Date.now();
+          void load();
+        }
       }
+      /* The inbox is a wall of avatars, and expo-image keeps every decoded
+         one resident. Leaving the tab hands the bitmaps back; the disk cache
+         stays, so the next open paints from local files with no refetch. */
+      return () => {
+        void Image.clearMemoryCache();
+      };
     }, [load, userId])
   );
 

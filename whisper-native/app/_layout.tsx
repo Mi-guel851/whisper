@@ -45,6 +45,7 @@ import TermsGate from "@/components/TermsGate";
 import SocialFollowPrompt from "@/components/SocialFollowPrompt";
 import TypingSparks from "@/components/TypingSparks";
 import { emitIncomingCallRing, stashPendingRing } from "@/lib/calls/pendingRing";
+import { setupCallKeep } from "@/lib/calls/callKeep";
 import { SessionProvider, useSession } from "@/lib/session";
 import { recordLoginLaunch } from "@/lib/loginActivity";
 import { cachedProfileComplete } from "@/lib/profile";
@@ -300,6 +301,17 @@ function AppBackToastRegistrar() {
 }
 
 export default function RootLayout() {
+  /* THE PHONE ACCOUNT IS REGISTERED BEFORE ANYTHING RENDERS — 2026-10-30.
+     CallKit (iOS) and Telecom (Android) must know about Whisper before the
+     first ring can arrive; setup is asynchronous and idempotent (see
+     lib/calls/callKeep.ts), so it is kicked off once here, ahead of every hook
+     and effect, and the ref makes a re-render a no-op. */
+  const callKeepInitialized = useRef(false);
+  if (!callKeepInitialized.current) {
+    callKeepInitialized.current = true;
+    setupCallKeep();
+  }
+
   const styles = useStyles(makeStyles);
   const appBlurTarget = useRef<View | null>(null);
   /* The LIVE app content as one blur target (task 34): the feed drawer's

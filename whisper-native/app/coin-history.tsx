@@ -3,7 +3,6 @@ import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { router } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
-  InteractionManager,
   Pressable,
   RefreshControl,
   StyleSheet,
@@ -16,6 +15,7 @@ import { CoinReceiptSheet } from "@/components/CoinReceiptSheet";
 import { CoinFilterTabs, CoinHistoryEmpty, CoinHistoryRow, filterTransactions } from "@/components/coins/CoinHistoryList";
 import { CoinPill } from "@/components/coins/CoinPill";
 import { Screen } from "@/components/Screen";
+import { scheduleIdleTask, type IdleTaskHandle } from "@/lib/idleTask";
 import { HISTORY_FILTERS, ensureWallet, fetchTransactions, fetchWallet, type HistoryFilter } from "@/lib/coins";
 import { useWalletReceipts } from "@/lib/coinLedger";
 import { vibrate } from "@/lib/haptics";
@@ -91,7 +91,7 @@ export default function CoinHistoryScreen() {
 
   useEffect(() => {
     setLoading(true);
-    const task = InteractionManager.runAfterInteractions(() => {
+    const task = scheduleIdleTask(() => {
       load(0).finally(() => {
         if (aliveRef.current) setLoading(false);
       });

@@ -19,7 +19,7 @@ import { CoinPill } from "@/components/coins/CoinPill";
  * and ignored rather than duplicated — callers keep compiling, and there is one
  * string for the unit instead of two.
  */
-export function CoinBadge({
+function CoinBadgeImpl({
   balance,
   onPress,
   variant = "compact",
@@ -46,5 +46,9 @@ export function CoinBadge({
     />
   );
 }
+
+/* MEMOIZED: this component renders on many screens, so a parent state
+   tick must not repaint it when its props are unchanged. */
+export const CoinBadge = React.memo(CoinBadgeImpl);
 
 export default CoinBadge;

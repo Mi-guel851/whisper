@@ -3,7 +3,6 @@ import { useFocusEffect, router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  InteractionManager,
   Pressable,
   RefreshControl,
   StyleSheet,
@@ -18,6 +17,7 @@ import { IconButton } from "@/components/GradientButton";
 import { EmptyState, Screen, SkeletonRow } from "@/components/Screen";
 import { Sheet, SheetRow } from "@/components/Sheet";
 import { CoinTipSheet } from "@/components/CoinTipSheet";
+import { scheduleIdleTask, type IdleTaskHandle } from "@/lib/idleTask";
 import { COLORS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
 import { fetchSavedPosts, type SavedPost } from "@/lib/feed";
 import { fetchWallet } from "@/lib/coins";
@@ -140,7 +140,7 @@ export default function Saved() {
   useFocusEffect(
     useCallback(() => {
       if (!userId) return;
-      const task = InteractionManager.runAfterInteractions(() => {
+      const task = scheduleIdleTask(() => {
         void load({ reset: true });
         void fetchWallet(userId).then((wallet) => setBalance(wallet?.balance ?? 0));
       });

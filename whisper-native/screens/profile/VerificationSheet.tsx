@@ -9,6 +9,7 @@ import { GradientButton } from "@/components/GradientButton";
 import { Toggle } from "@/components/Toggle";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { fetchWallet } from "@/lib/coins";
+import { scheduleIdleTask } from "@/lib/idleTask";
 import { vibrate } from "@/lib/haptics";
 import { setAccountVerification } from "@/lib/account";
 import { useSession } from "@/lib/session";
@@ -121,25 +122,40 @@ export function VerificationSheet({
     [onStatusChange, userId]
   );
 
+  /* THE SHEET LOADS AFTER IT HAS ARRIVED — 2026-10-30.
+     This sheet opens on a spring from the bottom of the screen. The two reads
+     below (verification status, wallet) plus the three setState calls they
+     cause used to start on the mount commit, so the first frames of the spring
+     and a full re-render of the sheet's content were competing for the JS
+     thread — the sheet appeared to stutter open. Deferring to the first idle
+     slot lets the spring be the only work in flight; the sheet's skeleton is
+     on screen in the meantime.
+
+     `refresh()` is deliberately NOT what runs here: this effect also seeds
+     `autoRenew` and `balance`, which `refresh()` does not touch. The loader is
+     wrapped as written, keeping its own `cancelled` guard exactly as it was. */
   useEffect(() => {
     if (!visible) return;
     let cancelled = false;
 
-    void (async () => {
-      setError(null);
-      const [fresh, wallet] = await Promise.all([
-        fetchMyVerificationStatus(),
-        userId ? fetchWallet(userId).catch(() => null) : Promise.resolve(null),
-      ]);
-      if (cancelled) return;
-      setStatus(fresh);
-      setAutoRenew(Boolean(fresh?.autoRenew));
-      setPhase(phaseFromStatus(fresh));
-      setBalance(wallet?.balance ?? null);
-    })();
+    const task = scheduleIdleTask(() => {
+      void (async () => {
+        setError(null);
+        const [fresh, wallet] = await Promise.all([
+          fetchMyVerificationStatus(),
+          userId ? fetchWallet(userId).catch(() => null) : Promise.resolve(null),
+        ]);
+        if (cancelled) return;
+        setStatus(fresh);
+        setAutoRenew(Boolean(fresh?.autoRenew));
+        setPhase(phaseFromStatus(fresh));
+        setBalance(wallet?.balance ?? null);
+      })();
+    });
 
     return () => {
       cancelled = true;
+      task.cancel();
     };
   }, [visible, userId]);
 

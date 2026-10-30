@@ -661,9 +661,39 @@ class CallSession {
 
   private startAudioRouting() {
     try {
-      InCallManager.start({ media: "audio", auto: true });
+      /* A VOICE-CALL SESSION, NOT A MEDIA SESSION — 2026-10-30.
+         `media: "audio"` is what puts Android into
+         `AudioManager.MODE_IN_COMMUNICATION` (the native module stores that as
+         its `defaultAudioMode` and sets it when the session starts). That mode
+         is the switch that makes the hardware volume keys address
+         STREAM_VOICE_CALL — the "Call volume" bar — instead of STREAM_MUSIC,
+         and it is what keeps the output on the earpiece until the user asks
+         for the speaker.
+
+         `ringback: ""` because the ringback belongs to the app
+         (lib/calls/ringTone.ts plays it, and `stopRingTone()` owns its
+         lifetime). A second ringback from InCallManager would double the tone
+         and outlive the answer.
+
+         `auto: false` (user directive, 2026-10-30): routing is OURS. The
+         module's `automatic` flag is what decides whether it re-derives the
+         route on its own — with it off, nothing but this file moves the
+         output, and the three calls below do exactly that:
+         `setSpeakerphoneOn` and `setForceSpeakerphoneOn` go through
+         `selectAudioDevice()`, which drives `updateAudioDeviceState()`
+         directly and is not gated by `automatic`.
+
+         THE TWO THINGS THIS GIVES UP, kept here so they are not mysteries
+         later: with `automatic` off, `updateAudioRoute()` returns early, so
+         (a) a wired or Bluetooth headset plugged in MID-CALL no longer takes
+         the audio by itself — the route stays on whatever the answer chose —
+         and (b) `onProximitySensorChangedState()` will not blank the screen at
+         the ear. Both are accepted trade-offs for routing we control. */
+      InCallManager.start({ media: "audio", auto: false, ringback: "" });
       InCallManager.setSpeakerphoneOn(this.state.speakerOn);
       InCallManager.setForceSpeakerphoneOn(this.state.speakerOn);
+      /* LAST: the proximity sensor reports against the route the two calls
+         above just chose, so it must not start before them. */
       InCallManager.startProximitySensor();
     } catch {
       /* Routing is best-effort; the call continues on the default route. */
@@ -757,6 +787,19 @@ class CallSession {
     if (this.state.startedAt === null) this.state.startedAt = Date.now();
     this.iceRestarted = false;
     this.setStatus("in_call");
+    /* THE SESSION IS A CALL THE MOMENT IT IS ONE — 2026-10-30.
+       Routing already started when the call was answered, so the far end has
+       a device to land on from the first frame. This is the second, decisive
+       assertion: a repeated `start()` does not re-run the native routing
+       setup, it re-requests audio focus with USAGE_VOICE_COMMUNICATION
+       (`InCallManagerModule.startOnLifecycleThread`, the already-activated
+       branch). That focus request is what Android consults when a volume key
+       is pressed, and it is issued here — after the peer connection is live
+       and after every answer-path teardown — rather than only before media
+       existed. Idempotent: the native module guards its setup on
+       `audioManagerActivated`, and `this.state.speakerOn` means a call that
+       reconnects keeps whatever route the user picked. */
+    this.startAudioRouting();
   }
 
   /**

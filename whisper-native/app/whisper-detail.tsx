@@ -1,4 +1,5 @@
 import { FlashList } from "@shopify/flash-list";
+import { scheduleIdleTask, type IdleTaskHandle } from "@/lib/idleTask";
 import { safeErrorMessage } from "@/lib/errors";
 import { SparkTextInput } from "@/components/ui/SparkTextInput";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
@@ -8,7 +9,6 @@ import { BLUR_METHOD } from "@/lib/blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  InteractionManager,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -311,7 +311,7 @@ export default function WhisperDetail() {
   useEffect(() => {
     let alive = true;
     loadAliveRef.current = alive;
-    const task = InteractionManager.runAfterInteractions(() => {
+    const task = scheduleIdleTask(() => {
       void load(() => alive);
     });
     return () => {

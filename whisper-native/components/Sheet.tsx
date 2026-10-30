@@ -3,6 +3,7 @@ import { popupScrim } from "@/lib/blur";
 import React, { useCallback, useEffect, useRef } from "react";
 import {
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -159,47 +160,72 @@ export function Sheet({
      scrollable column under a large-title header. */
   if (variant === "page") {
     return (
-      <Modal visible animationType="none" onRequestClose={onClose} statusBarTranslucent>
-        <Animated.View
-          style={[
-            styles.pageRoot,
-            {
-              backgroundColor: surfaceBackground,
-              paddingTop: insets.top + 8,
-              paddingBottom: insets.bottom + 10,
-            },
-            pageStyle,
-          ]}
+      /* NO WHITE FRAME BEFORE THE SPRING — 2026-10-30.
+         On Android the native Modal window paints its own opaque background
+         (white) for the first frame, before JS has run the spring and before
+         the sheet — which starts a whole window-height below the fold — can
+         cover it. Dark-mode users saw a white flash on every open.
+         `transparent` makes the window itself draw nothing; the page paints
+         its own surface instead. iOS keeps the opaque presentation: UIKit
+         never showed the flash, and a transparent Modal changes how it
+         presents and lays out. */
+      <Modal
+        visible
+        animationType="none"
+        onRequestClose={onClose}
+        statusBarTranslucent
+        transparent={Platform.OS === "android"}
+      >
+        {/* The scrim the transparent Android window no longer provides: a
+            full-screen surface in the page's own background colour, so the
+            screen underneath never shows through the spring — and the
+            overshoot gap below the sheet's bottom edge stays dark instead of
+            flashing content. box-none keeps touches flowing to the sheet. */}
+        <View
+          style={[StyleSheet.absoluteFill, { backgroundColor: surfaceBackground }]}
+          pointerEvents="box-none"
         >
-          <Animated.View style={[styles.pageHeader, pageContentStyle]}>
-            <View style={styles.pageHeaderRow}>
-              <Pressable
-                onPress={onClose}
-                hitSlop={12}
-                accessibilityLabel={`Close ${title ?? "page"}`}
-                style={[styles.closeBtn, { width: 34, height: 34, borderRadius: 17 }]}
-              >
-                <Ionicons name="arrow-back" size={17} color={COLORS.text} />
-              </Pressable>
-              <Text style={styles.pageTitle} numberOfLines={1}>
-                {title}
-              </Text>
-              <View style={styles.pageHeaderSpacer} />
-            </View>
-            {subtitle ? (
-              <Text style={[styles.subtitleText, { paddingTop: 6, paddingHorizontal: 4 }]}>{subtitle}</Text>
-            ) : null}
-          </Animated.View>
-          <ScrollView
-            style={styles.pageBody}
-            contentContainerStyle={styles.pageBodyContent}
-            showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
+          <Animated.View
+            style={[
+              styles.pageRoot,
+              {
+                backgroundColor: surfaceBackground,
+                paddingTop: insets.top + 8,
+                paddingBottom: insets.bottom + 10,
+              },
+              pageStyle,
+            ]}
           >
-            <Animated.View style={pageContentStyle}>{children}</Animated.View>
-            {footer ? <View style={styles.footer}>{footer}</View> : null}
-          </ScrollView>
-        </Animated.View>
+            <Animated.View style={[styles.pageHeader, pageContentStyle]}>
+              <View style={styles.pageHeaderRow}>
+                <Pressable
+                  onPress={onClose}
+                  hitSlop={12}
+                  accessibilityLabel={`Close ${title ?? "page"}`}
+                  style={[styles.closeBtn, { width: 34, height: 34, borderRadius: 17 }]}
+                >
+                  <Ionicons name="arrow-back" size={17} color={COLORS.text} />
+                </Pressable>
+                <Text style={styles.pageTitle} numberOfLines={1}>
+                  {title}
+                </Text>
+                <View style={styles.pageHeaderSpacer} />
+              </View>
+              {subtitle ? (
+                <Text style={[styles.subtitleText, { paddingTop: 6, paddingHorizontal: 4 }]}>{subtitle}</Text>
+              ) : null}
+            </Animated.View>
+            <ScrollView
+              style={styles.pageBody}
+              contentContainerStyle={styles.pageBodyContent}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+            >
+              <Animated.View style={pageContentStyle}>{children}</Animated.View>
+              {footer ? <View style={styles.footer}>{footer}</View> : null}
+            </ScrollView>
+          </Animated.View>
+        </View>
       </Modal>
     );
   }

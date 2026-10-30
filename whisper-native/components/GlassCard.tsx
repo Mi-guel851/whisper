@@ -49,7 +49,7 @@ function resolveGlass(level: GlassLevel) {
   };
 }
 
-export function GlassCard({ children, style, level = "medium", radius = RADIUS.xl, padded = true, padding, noBorder = false, noShadow = false, edgeLight = false, material, intensity }: GlassCardProps) {
+function GlassCardImpl({ children, style, level = "medium", radius = RADIUS.xl, padded = true, padding, noBorder = false, noShadow = false, edgeLight = false, material, intensity }: GlassCardProps) {
   const styles = useStyles(makeStyles);
   const glass = resolveGlass(level);
 
@@ -181,3 +181,7 @@ const makeStyles = () => StyleSheet.create({
     overflow: "hidden",
   },
 });
+
+/* MEMOIZED: this component renders on many screens, so a parent state
+   tick must not repaint it when its props are unchanged. */
+export const GlassCard = React.memo(GlassCardImpl);

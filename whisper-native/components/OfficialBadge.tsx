@@ -36,7 +36,7 @@ const SEAL_PATH =
 /* `.official-seal` is 16px, 14px when compact and 18px at md. */
 const SEAL_SIZE: Record<"compact" | "sm" | "md", number> = { compact: 14, sm: 16, md: 18 };
 
-export function OfficialBadge({
+function OfficialBadgeImpl({
   size = "compact",
   label = OFFICIAL_IDENTITY.badge,
 }: {
@@ -86,5 +86,9 @@ const styles = StyleSheet.create({
   label: { color: "#f59e0b", fontSize: 10, fontWeight: "900", letterSpacing: 0.3, textTransform: "uppercase" },
   labelMd: { fontSize: 11 },
 });
+
+/* MEMOIZED: this component renders on many screens, so a parent state
+   tick must not repaint it when its props are unchanged. */
+export const OfficialBadge = React.memo(OfficialBadgeImpl);
 
 export default OfficialBadge;

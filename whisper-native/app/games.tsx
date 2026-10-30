@@ -3,6 +3,7 @@ import * as Clipboard from "expo-clipboard";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { BlurView } from "expo-blur";
+import { scheduleIdleTask } from "@/lib/idleTask";
 import { BLUR_METHOD } from "@/lib/blur";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
@@ -34,6 +35,8 @@ export default function Games() {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [shareGame, setShareGame] = useState<WhisperGame | null>(null);
 
+  /* Deferred to the first idle slot so the push transition owns the thread;
+     the `cancelled` guard below is unchanged. */
   useEffect(() => {
     let cancelled = false;
 
@@ -52,9 +55,12 @@ export default function Games() {
       setLoading(false);
     }
 
-    void load();
+    const task = scheduleIdleTask(() => {
+      void load();
+    });
     return () => {
       cancelled = true;
+      task.cancel();
     };
   }, [userId]);
 
