@@ -24,6 +24,13 @@ import { callSurfaceFor, shouldMinimizeOnRouteChange } from "@/lib/calls/callSur
 import { ensureIncomingCallChannel } from "@/lib/calls/incomingCallChannel";
 import { remainingRingMs, RING_WINDOW_MS } from "@/lib/calls/incomingCallChannelCore";
 import type { RingIntent } from "@/lib/calls/pendingRing";
+import {
+  mintCallUUID,
+  reportCallAnswered,
+  reportCallEnded,
+  reportIncomingCall,
+  subscribeCallKeepActions,
+} from "@/lib/calls/callKeep";
 
 import InCallSheet from "./InCallSheet";
 import InCallPill from "./InCallPill";
@@ -147,6 +154,17 @@ export default function CallSessionProvider() {
       retires the ring gets missed — the ring would never stand down. */
   const ringRowIdRef = useRef<string | null>(null);
   const ringRowCallRef = useRef<{ conversationId: string; callId: string | null } | null>(null);
+
+  /* THE OS IDENTITY OF THE CALL ON SCREEN — 2026-10-30.
+     One UUID per call, minted the first time the ring is reported and reused
+     for that call's whole life, so answered/ended always name the call the OS
+     is showing. `callUUIDKeyRef` is what makes it one-per-call: `showRing`
+     runs again for the same ring on every re-delivery (realtime INSERT, the
+     cold-start sweep, a push), and a fresh UUID per delivery would stack
+     duplicate calls in Telecom and CallKit. Cleared with the UUID on the way
+     back to idle. */
+  const callUUIDRef = useRef<string | null>(null);
+  const callUUIDKeyRef = useRef<string | null>(null);
   // Realtime retirement can race a slow call_logs verification. Invalidate
   // both row and push attempts so neither can reopen the retired ring.
   const ringInvalidationRef = useRef(0);
@@ -210,6 +228,27 @@ export default function CallSessionProvider() {
           setRingRowState(rowId);
           ringRowCallRef.current = { conversationId: ring.conversationId, callId: ring.callId };
         } else if (!started && rowId && ringRowIdRef.current === rowId) setRingRowState(null);
+
+        /* TELL THE OS THERE IS A CALL — ONCE PER CALL.
+           Reported only for a ring that actually started and is still the
+           live one, and only the first time this call is seen: the same ring
+           is delivered again by the cold-start sweep, by a re-subscribed
+           realtime channel and by a retried push, and each delivery reusing
+           the minted UUID is what keeps Telecom/CallKit showing one call
+           instead of a stack of them. */
+        if (started && sameCall) {
+          const key = `${ring.conversationId}:${ring.callId ?? ""}`;
+          if (callUUIDKeyRef.current !== key || !callUUIDRef.current) {
+            const uuid = mintCallUUID();
+            callUUIDRef.current = uuid;
+            callUUIDKeyRef.current = key;
+            const displayName =
+              ring.callerName?.trim() ||
+              callSession.getSnapshot().peerName?.trim() ||
+              "Anonymous Friend";
+            reportIncomingCall(uuid, ring.conversationId, displayName);
+          }
+        }
         return started;
       } catch {
         if (rowId && ringRowIdRef.current === rowId) setRingRowState(null);
@@ -434,6 +473,51 @@ export default function CallSessionProvider() {
      once, and a stale closure there would answer the wrong call. */
   acceptRef.current = accept;
   declineRef.current = decline;
+
+  /* ---------------------------------------------------------------- */
+  /* OS-initiated actions (lock screen, system call UI)                */
+  /* ---------------------------------------------------------------- */
+
+  /* Answering or declining from the system UI goes through the SAME handlers
+     the in-app buttons use — `acceptRef`/`declineRef`, not the state machine
+     directly — so a lock-screen decline also retires the notification row that
+     would otherwise re-ring on the next launch. Subscribed once; the refs keep
+     the handlers current. */
+  useEffect(() => {
+    return subscribeCallKeepActions({
+      onAnswer: (uuid) => {
+        /* Only the call the OS is actually showing may be answered. A late
+           event for a call that has already ended must not accept the next
+           one. */
+        if (callUUIDRef.current && uuid && uuid !== callUUIDRef.current) return;
+        acceptRef.current();
+      },
+      onDecline: (uuid) => {
+        if (callUUIDRef.current && uuid && uuid !== callUUIDRef.current) return;
+        declineRef.current();
+      },
+      onEnd: (uuid) => {
+        if (callUUIDRef.current && uuid && uuid !== callUUIDRef.current) return;
+        declineRef.current();
+      },
+    });
+  }, []);
+
+  /* KEEP THE OS IN STEP WITH THE SESSION, and never leave a phantom call: a
+     reported call that is never ended sits in Telecom/CallKit until the app is
+     killed. `idle` is the single terminal status every path converges on, so
+     that is where the OS is told — and where the UUID is cleared, so the next
+     call mints its own. */
+  useEffect(() => {
+    if (call.status === "in_call" && callUUIDRef.current) {
+      reportCallAnswered(callUUIDRef.current);
+    }
+    if (call.status === "idle" && callUUIDRef.current) {
+      reportCallEnded(callUUIDRef.current);
+      callUUIDRef.current = null;
+      callUUIDKeyRef.current = null;
+    }
+  }, [call.status]);
 
   const hangUp = useCallback(() => callSession.hangUp("Call ended."), []);
   const toggleMute = useCallback(() => callSession.toggleMute(), []);
