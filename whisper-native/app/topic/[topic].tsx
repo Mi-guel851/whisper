@@ -15,7 +15,7 @@ import { Screen } from "@/components/Screen";
 import { BackButton } from "@/components/ui/BackButton";
 import { Shimmer } from "@/components/ui/Shimmer";
 import { FeedCard } from "@/components/feed/FeedCard";
-import { scheduleIdleTask, type IdleTaskHandle } from "@/lib/idleTask";
+import { scheduleIdleTask } from "@/lib/idleTask";
 import { FEED_TOPICS, fetchFeedPage, topicMeta } from "@/lib/feed";
 import { likeOnDoubleTap } from "@/lib/doubleTapCore";
 import { useFeedEngagement } from "@/lib/useFeedEngagement";

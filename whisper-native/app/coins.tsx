@@ -27,7 +27,7 @@ import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
 import { VerificationSheet } from "@/screens/profile/VerificationSheet";
 import { Screen } from "@/components/Screen";
 import { TransferCoinsSheet } from "@/components/TransferCoinsSheet";
-import { scheduleIdleTask, type IdleTaskHandle } from "@/lib/idleTask";
+import { scheduleIdleTask } from "@/lib/idleTask";
 import { COIN_PACKAGES, COIN_UNIT, HISTORY_FILTERS, NGN_PER_100_COINS, ensureWallet, fetchTransactions, fetchWallet, type CoinPackage, type HistoryFilter, type WalletReceipt } from "@/lib/coins";
 import { cacheKey, peekCacheSync, writeCache } from "@/lib/offlineCache";
 import { failedTransferReceipt, toSheetReceipt, useWalletReceipts } from "@/lib/coinLedger";

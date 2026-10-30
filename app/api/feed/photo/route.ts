@@ -4,6 +4,7 @@ import { fetchCloudinaryImage } from "@/lib/cloudinary.server";
 import { clientIp, consume, consumeLocal, rateLimitedResponse } from "@/lib/apiGuard";
 import { feedPhotoSource, getPublicPost, POST_ID } from "@/lib/postPreview";
 import { drainCloudinaryDeletionQueueSoon } from "@/lib/serverCloudinarySweep";
+import { sweepExpiredFeedPostsSoon } from "@/lib/serverFeedExpirySweep";
 
 export const dynamic = "force-dynamic";
 const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
@@ -84,8 +85,12 @@ async function readImageBytes(
 export async function GET(req: NextRequest) {
   try {
     /* Every feed photo viewed is one more chance to retire the images behind
-       posts that expired or were deleted. Throttled per instance, fire-and-
-       forget, and never on the response path — see lib/serverCloudinarySweep. */
+       posts that expired or were deleted. The sweep first deletes posts past
+       their deadline (and queues their pictures), then the drainer destroys
+       what is queued. Both are throttled per instance, fire-and-forget, and
+       never on the response path — see lib/serverFeedExpirySweep and
+       lib/serverCloudinarySweep. */
+    sweepExpiredFeedPostsSoon();
     drainCloudinaryDeletionQueueSoon();
     const postId = req.nextUrl.searchParams.get("post");
     const rawIndex = req.nextUrl.searchParams.get("index");

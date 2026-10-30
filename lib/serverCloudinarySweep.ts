@@ -31,8 +31,17 @@ import { destroyCloudinaryUrl } from "@/lib/cloudinary.server";
 const SWEEP_INTERVAL_MS = 5 * 60_000;
 /** Cloudinary bills per call and the drain runs inside a request; keep it small. */
 const BATCH = 12;
-/** After this many failures an entry stops being retried and stays for an audit. */
-const MAX_ATTEMPTS = 5;
+/**
+ * Where an entry stops being retried: it stays in the table with its
+ * `last_error` as the audit trail, and the images stay up.
+ *
+ * Deliberately generous. A Cloudinary incident that outlasts a small cap would
+ * abandon every entry queued during it — the exact leak this file exists to
+ * close — so the number is set for hours of downtime, not minutes. Entries are
+ * also drained oldest-failure-first (see the ORDER BY below), which keeps a
+ * permanently broken URL from monopolising a batch while it waits out the cap.
+ */
+const MAX_ATTEMPTS = 50;
 
 let lastSweepAt = 0;
 let draining = false;
@@ -46,6 +55,10 @@ export async function drainCloudinaryDeletionQueue(limit = BATCH): Promise<Cloud
     .from("cloudinary_deletion_queue")
     .select("url, attempts")
     .lt("attempts", MAX_ATTEMPTS)
+    /* Fresh entries before retried ones, oldest first inside each group: a URL
+       that keeps failing rotates to the back of the queue instead of holding up
+       the ones behind it, and nothing new is starved by a poison pill. */
+    .order("attempts", { ascending: true })
     .order("queued_at", { ascending: true })
     .limit(limit);
   if (error) return { destroyed: 0, failed: 0, remaining: 0 };

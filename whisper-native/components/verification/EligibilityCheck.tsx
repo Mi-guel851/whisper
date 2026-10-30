@@ -68,7 +68,11 @@ export function EligibilityCheck({ onDone, cost }: { onDone: () => void; cost: n
         <Ionicons name={done ? "shield-checkmark" : "hourglass-outline"} size={22} color={COLORS.violet} />
       </View>
 
-      <Text style={styles.title}>{done ? "Eligibility confirmed" : "Checking your eligibility…"}</Text>
+      {/* Live region on the two-state title only: a live region on the wrapper
+          would re-announce the countdown four times a second. */}
+      <Text style={styles.title} accessibilityLiveRegion="polite">
+        {done ? "Eligibility confirmed" : "Checking your eligibility…"}
+      </Text>
       <Text style={styles.lead}>
         {done
           ? "Sending your application for review."

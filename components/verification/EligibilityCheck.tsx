@@ -84,9 +84,15 @@ export default function EligibilityCheck({
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       className="flex flex-col items-center justify-center py-10 text-center"
-      role="status"
-      aria-live="polite"
+      aria-busy={ratio < 1}
     >
+      {/* One static announcement instead of a live region around the ticking
+          numbers: a polite region here would re-read the countdown four times a
+          second, which is worse than silence. */}
+      <p className="sr-only" role="status">
+        Checking your eligibility. This takes about twenty seconds, and coins are only charged if
+        the check passes.
+      </p>
       <span
         className="mb-4 grid h-12 w-12 place-items-center rounded-2xl"
         style={{

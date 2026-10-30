@@ -40,8 +40,12 @@ for (const [name, source] of [["web", webVerification], ["native", nativeVerific
 const feedExpiry = read("supabase/migrations/202610300001_feed_expiry_one_week.sql");
 assert.match(feedExpiry, /alter column expires_at set default \(now\(\) \+ interval '7 days'\)/, "column default is a week");
 assert.match(feedExpiry, /new\.expires_at := coalesce\(new\.created_at, now\(\)\) \+ interval '7 days'/, "the trigger stamps a week");
-assert.match(feedExpiry, /where expires_at > now\(\)/, "only live rows are extended");
-assert.doesNotMatch(feedExpiry, /set expires_at = created_at \+ interval '7 days'\s*\n\s*--/u, "expired rows are not resurrected");
+/* The extension is scoped to live rows: a post whose deadline already passed is
+   the cleanup function's to delete, and putting it back into a feed would undo
+   a promise its author was already told about. */
+const extension = feedExpiry.match(/update public\.public_feed_posts\s+set expires_at = created_at \+ interval '7 days'([\s\S]*?);/)?.[1] ?? "";
+assert.match(extension, /where expires_at > now\(\)/, "the extension UPDATE only touches live rows");
+assert.doesNotMatch(extension, /expires_at <= now\(\)/, "expired rows are not resurrected");
 
 const webFeed = read("lib/feed.ts");
 const nativeFeed = read("whisper-native/lib/feed.ts");
@@ -111,7 +115,15 @@ assert.match(sweepLib, /destroyCloudinaryUrl/, "the drainer destroys through the
 assert.match(sweepLib, /\.from\("cloudinary_deletion_queue"\)\.delete\(\)\.eq\("url"/, "success removes the row");
 assert.match(sweepLib, /attempts: \(row\.attempts \?\? 0\) \+ 1/, "failure bumps attempts");
 assert.match(sweepLib, /export function drainCloudinaryDeletionQueueSoon/, "traffic can drain it without a cron");
-assert.match(read("app/api/feed/photo/route.ts"), /drainCloudinaryDeletionQueueSoon\(\)/, "the feed media route is the trigger");
+const mediaRoute = read("app/api/feed/photo/route.ts");
+assert.match(mediaRoute, /drainCloudinaryDeletionQueueSoon\(\)/, "the feed media route drains the queue");
+/* The expiry sweep cannot depend on `pg_cron` alone: 202608080001 schedules it
+   only when the extension exists and says so when it does not. Traffic runs the
+   same RPC, so the queue fills on a database without cron too. */
+assert.match(mediaRoute, /sweepExpiredFeedPostsSoon\(\)/, "traffic also deletes expired posts, not just the cron job");
+const expiryLib = read("lib/serverFeedExpirySweep.ts");
+assert.match(expiryLib, /rpc\("cleanup_expired_public_feed_posts"\)/, "the sweep calls the same RPC the cron does");
+assert.match(expiryLib, /await drainCloudinaryDeletionQueue\(\)/, "and drains what it queued, in the same pass");
 
 /* View-once photos already destroyed on consume; guard that too, since it is
    the third "picture that must not outlive its message" path. */
@@ -133,8 +145,10 @@ for (const [name, source] of [["web", webModal], ["native", nativeSheet]]) {
   assert.match(source, /\{PERK_CLOSER\}/, `${name}: the closer is rendered, not just declared`);
 }
 /* The coin surfaces show the same promise, not a different one. */
-assert.match(read("app/premium/page.tsx"), /VERIFICATION_PERIOD/, "the web coin card quotes the period");
+const webPremium = read("app/premium/page.tsx");
+assert.match(webPremium, /VERIFICATION_PERIOD/, "the web coin card quotes the period");
 assert.match(read("whisper-native/components/coins/CoinPremiumCard.tsx"), /and lots more…/, "the native coin card closes the same way");
+assert.match(webPremium, /and lots more…/, "so does the web coin card — the two cards never disagree");
 
 /* ── 5. the eligibility check runs ~20 seconds before the charge ──────────── */
 

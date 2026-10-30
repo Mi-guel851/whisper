@@ -15,7 +15,7 @@ already carries its own component set and is listed here only where it is ahead.
 | Topics / interests | `[x]` topic chips (Love, Money, Health, …) | `FEED_TOPICS` in `lib/feed.ts` |
 | Trending | `[x]` `trending` sort | `FEED_SORTS` |
 | Newest / most discussed | `[x]` `new`, `discussed` sorts | same |
-| 24-hour expiry (Stories-like) | `[x]` by design — the feed only holds the last 24 h | `202608080001` |
+| One-week expiry | `[x]` by design — the feed only holds the last week | `202610300001` |
 | Pull to refresh, infinite scroll, windowed list | `[x]` | `PublicFeedScreen` |
 | Post detail / thread with ancestors and replies | `[x]` `/whisper-detail` | `app/whisper-detail.tsx` |
 | Quoted post card | `[x]` | `FeedQuoteCard` |
@@ -23,7 +23,7 @@ already carries its own component set and is listed here only where it is ahead.
 | Polls | `[x]` | `components/feed/Poll.tsx` |
 | Search — posts, in place | `[x]` in-place field + `/feed-search` | `SearchField`, `app/feed-search.tsx` |
 | Search — posts, people, topics in tabs | `[x]` `/feed-search`: **Top / People / Topics** | `app/feed-search.tsx` |
-| Topic / hashtag page | `[x]` `/topic/[topic]` — Top and Latest, paginated, 24-hour window | `app/topic/[topic].tsx` |
+| Topic / hashtag page | `[x]` `/topic/[topic]` — Top and Latest, paginated, one-week window | `app/topic/[topic].tsx` |
 
 ## 2. Acting on a post
 
@@ -119,7 +119,7 @@ already carries its own component set and is listed here only where it is ahead.
      the hole.
    - **A pin cannot outlive its whisper.** The row cascades on delete; the expiry
      is copied from the post by a trigger (never chosen by the caller); and
-     Whisper's 24-hour window means a pinned whisper is gone when the whisper is.
+     Whisper's one-week window means a pinned whisper is gone when the whisper is.
      X's pins are permanent — this feed's are not, and the menu row says so
      ("First on your profile, for as long as the whisper lasts") rather than
      implying otherwise.

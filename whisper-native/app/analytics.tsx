@@ -15,7 +15,7 @@ import Animated, { FadeInDown } from "react-native-reanimated";
 import { GlassCard } from "@/components/GlassCard";
 import { EmptyState, ErrorState, Screen, SkeletonRow } from "@/components/Screen";
 import { BackButton } from "@/components/ui/BackButton";
-import { scheduleIdleTask, type IdleTaskHandle } from "@/lib/idleTask";
+import { scheduleIdleTask } from "@/lib/idleTask";
 import { supabase } from "@/lib/supabase";
 import { readAllProfilePostMetrics } from "@/lib/profileMetrics";
 import { subscriptionTopic } from "@/lib/realtime";

@@ -17,7 +17,7 @@ import { IconButton } from "@/components/GradientButton";
 import { EmptyState, Screen, SkeletonRow } from "@/components/Screen";
 import { Sheet, SheetRow } from "@/components/Sheet";
 import { CoinTipSheet } from "@/components/CoinTipSheet";
-import { scheduleIdleTask, type IdleTaskHandle } from "@/lib/idleTask";
+import { scheduleIdleTask } from "@/lib/idleTask";
 import { COLORS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
 import { fetchSavedPosts, type SavedPost } from "@/lib/feed";
 import { fetchWallet } from "@/lib/coins";
@@ -291,7 +291,7 @@ export default function Saved() {
             <EmptyState
               icon="bookmark-outline"
               title="Nothing saved yet"
-              body="Tap the bookmark on a whisper and it lands here — privately, for the rest of that whisper's week."
+              body="Tap the bookmark on a whisper and it lands here — privately, until that whisper expires."
               actionLabel="Back to the feed"
               onAction={() => router.back()}
             />

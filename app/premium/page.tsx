@@ -9,7 +9,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Loader2, ShieldCheck, Gift, ChevronRight, ChevronLeft, Copy, Send, Link2, BadgeCheck, Camera, Check, Globe, History, Lock, MessageSquare, Mic, MoreHorizontal, ReceiptText, RefreshCw, SendHorizontal, ShoppingBag, Wallet } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
-import { COIN_NAME, COIN_PACKAGES, COIN_UNIT, FEED_PHOTO_POST_COST, FEED_POST_COST, FREE_MESSAGE_COUNT, HINT_UNLOCK_COST, NGN_PER_100_COINS, SEND_IMAGE_COST, SEND_VOICE_COST, UNLOCK_CHAT_COST, USD_PER_100_COINS, type CoinPackage } from "@/lib/coins";
+import { COIN_PACKAGES, COIN_UNIT, FEED_PHOTO_POST_COST, FEED_POST_COST, FREE_MESSAGE_COUNT, HINT_UNLOCK_COST, NGN_PER_100_COINS, SEND_IMAGE_COST, SEND_VOICE_COST, UNLOCK_CHAT_COST, USD_PER_100_COINS, type CoinPackage } from "@/lib/coins";
 import { VERIFICATION_COST, VERIFICATION_PERIOD, fetchMyVerificationStatus, formatVerifiedUntil, isLiveExpiry, type VerificationStatus } from "@/lib/verification";
 import CoinPill from "@/components/wallet/CoinPill";
 import VerificationModal from "@/components/verification/VerificationModal";
@@ -878,6 +878,9 @@ export default function PremiumPage() {
             <li><span className="coins-inline-icon"><Check size={14} /></span> A checkmark on your profile, posts and replies</li>
             <li><span className="coins-inline-icon"><Check size={14} /></span> {VERIFICATION_PERIOD} per approval, renewable from here</li>
             <li><span className="coins-inline-icon"><Check size={14} /></span> Auto-renew only if you switch it on in the review sheet</li>
+            {/* Same closer as the review sheet and the native card: the list is
+                not the whole list, and that is the part that sells the badge. */}
+            <li><span className="coins-inline-icon"><Check size={14} /></span> and lots more…</li>
           </ul>
           <button type="button" className="coins-premium-cta" onClick={() => setVerificationOpen(true)}>
             {verifiedNow ? "Renew badge" : "Apply for verification"}

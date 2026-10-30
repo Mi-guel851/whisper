@@ -15,7 +15,7 @@ import { CoinReceiptSheet } from "@/components/CoinReceiptSheet";
 import { CoinFilterTabs, CoinHistoryEmpty, CoinHistoryRow, filterTransactions } from "@/components/coins/CoinHistoryList";
 import { CoinPill } from "@/components/coins/CoinPill";
 import { Screen } from "@/components/Screen";
-import { scheduleIdleTask, type IdleTaskHandle } from "@/lib/idleTask";
+import { scheduleIdleTask } from "@/lib/idleTask";
 import { HISTORY_FILTERS, ensureWallet, fetchTransactions, fetchWallet, type HistoryFilter } from "@/lib/coins";
 import { useWalletReceipts } from "@/lib/coinLedger";
 import { vibrate } from "@/lib/haptics";
