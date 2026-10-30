@@ -1,7 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Device from "expo-device";
 import {
-  InteractionManager,
   Platform,
   Pressable,
   ScrollView,
@@ -15,6 +14,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { GlassCard } from "@/components/GlassCard";
 import { ErrorState, EmptyState, Screen, SkeletonRow } from "@/components/Screen";
+import { scheduleIdleTask, type IdleTaskHandle } from "@/lib/idleTask";
 import { useSession } from "@/lib/session";
 import { COLORS, useStyles } from "@/lib/theme";
 import { safeErrorMessage } from "@/lib/errors";
@@ -76,7 +76,7 @@ export default function ActivityLogScreen() {
 
   useEffect(() => {
     let alive = true;
-    const task = InteractionManager.runAfterInteractions(() => {
+    const task = scheduleIdleTask(() => {
       void load(() => alive);
     });
     return () => {

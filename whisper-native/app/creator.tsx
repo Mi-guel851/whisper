@@ -2,10 +2,10 @@ import { SparkTextInput } from "@/components/ui/SparkTextInput";
 import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
 import { BlurView } from "expo-blur";
+import { scheduleIdleTask, type IdleTaskHandle } from "@/lib/idleTask";
 import { BLUR_METHOD } from "@/lib/blur";
 import { useCallback, useEffect, useState } from "react";
 import {
-  InteractionManager,
   KeyboardAvoidingView,
   Pressable,
   ScrollView,
@@ -80,7 +80,7 @@ export default function CreatorConsole() {
   /* The gate, and (behind it) the creator's recent posts for context. */
   useEffect(() => {
     let cancelled = false;
-    const task = InteractionManager.runAfterInteractions(() => {
+    const task = scheduleIdleTask(() => {
       void (async () => {
         const result = await checkCreatorAccess();
         if (!cancelled) setAccess(result);

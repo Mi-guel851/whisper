@@ -1912,7 +1912,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
                 </View>
               </Pressable>
             ) : (
-              <Pressable style={styles.ctaButton} onPress={sendAnonymous} accessibilityRole="button" accessibilityLabel="Send an anonymous whisper">
+              <Pressable style={({ pressed }) => [styles.ctaButton, pressed && { opacity: 0.6, transform: [{ scale: 0.98 }] }]} onPress={sendAnonymous} accessibilityRole="button" accessibilityLabel="Send an anonymous whisper">
                 <LinearGradient
                   colors={GRADIENT_COLORS}
                   start={GRADIENT_START}
@@ -1927,7 +1927,10 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
               </Pressable>
             )}
             <Pressable
-              style={styles.squareGhost}
+              style={({ pressed }) => [
+                styles.squareGhost,
+                pressed && { opacity: 0.6, transform: [{ scale: 0.93 }] },
+              ]}
               onPress={() => void onBellPress()}
               disabled={friendState === null}
               accessibilityRole="button"

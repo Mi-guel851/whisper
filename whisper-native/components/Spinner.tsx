@@ -18,7 +18,7 @@ import { COLORS, GRADIENT_COLORS } from "@/lib/theme";
  * - `color`: solid ring + ghost tint. Omit for the brand gradient ring with
  *   the untinted ghost (the full-screen "Opening chat…" look).
  */
-export function Spinner({
+function SpinnerImpl({
   size = "small",
   color,
   style,
@@ -76,3 +76,7 @@ export function Spinner({
 const styles = StyleSheet.create({
   wrap: { alignItems: "center", justifyContent: "center" },
 });
+
+/* MEMOIZED: this component renders on many screens, so a parent state
+   tick must not repaint it when its props are unchanged. */
+export const Spinner = React.memo(SpinnerImpl);

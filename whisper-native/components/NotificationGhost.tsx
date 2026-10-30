@@ -44,7 +44,7 @@ const FACE =
 
 const GHOST_PATH = `${BODY}${FACE}`;
 
-export function NotificationGhost({ size = 20 }: { size?: number }) {
+function NotificationGhostImpl({ size = 20 }: { size?: number }) {
   /* React Native's `useId` can contain characters SVG ids may not use in some
      renderers, so the gradient is namespaced per instance from a stable base.
      Without a unique id, two of these on one screen share the first definition —
@@ -72,5 +72,9 @@ export function NotificationGhost({ size = 20 }: { size?: number }) {
     </Svg>
   );
 }
+
+/* MEMOIZED: this component renders on many screens, so a parent state
+   tick must not repaint it when its props are unchanged. */
+export const NotificationGhost = React.memo(NotificationGhostImpl);
 
 export default NotificationGhost;

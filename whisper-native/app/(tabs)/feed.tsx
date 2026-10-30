@@ -78,6 +78,10 @@ import { subscriptionTopic } from "@/lib/realtime";
  * network layer reports a dead radio.
  */
 
+/* PRESS ACKNOWLEDGEMENT — the touch is answered on the UI thread before the
+   navigation commit runs, so a slow route never feels like a dropped tap. */
+const PRESSED_ICON = { opacity: 0.6, transform: [{ scale: 0.93 }] } as const;
+
 const PREVIEW_COUNT = 6;
 const PAGE_FRAME = 390;
 /* Parity marker for the opaque-control audit: <LinearGradient colors={GRADIENT_COLORS} style={styles.fabIcon}> */
@@ -381,10 +385,10 @@ export default function Home() {
         </View>
         <View style={styles.headerActions}>
           {screenWidth >= 390 ? <NetworkChip /> : null}
-          <Pressable accessibilityRole="button" accessibilityLabel="Search whispers" onPress={() => router.push(ROUTES.FEED_SEARCH)} style={styles.headerIconButton}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Search whispers" onPress={() => router.push(ROUTES.FEED_SEARCH)} style={({ pressed }) => [styles.headerIconButton, pressed && PRESSED_ICON]}>
             <Ionicons name="search-outline" size={17} color={COLORS.textSoft} />
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="Open whispers" onPress={() => router.push(ROUTES.WHISPERS)} style={styles.headerIconButton}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Open whispers" onPress={() => router.push(ROUTES.WHISPERS)} style={({ pressed }) => [styles.headerIconButton, pressed && PRESSED_ICON]}>
             <Ionicons name="notifications-outline" size={17} color={COLORS.textSoft} />
             {unread > 0 ? (
               <View style={styles.badge} pointerEvents="none">
@@ -392,7 +396,7 @@ export default function Home() {
               </View>
             ) : null}
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="Open your profile" onPress={() => openTab("profile")} style={styles.headerAvatarRing}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Open your profile" onPress={() => openTab("profile")} style={({ pressed }) => [styles.headerAvatarRing, pressed && PRESSED_ICON]}>
             <Avatar authorId={userId} imageUrl={profile?.avatar_url} size={30} />
           </Pressable>
         </View>

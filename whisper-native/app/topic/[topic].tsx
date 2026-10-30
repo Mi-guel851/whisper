@@ -3,7 +3,6 @@ import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { router, useLocalSearchParams } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  InteractionManager,
   Pressable,
   RefreshControl,
   StyleSheet,
@@ -16,6 +15,7 @@ import { Screen } from "@/components/Screen";
 import { BackButton } from "@/components/ui/BackButton";
 import { Shimmer } from "@/components/ui/Shimmer";
 import { FeedCard } from "@/components/feed/FeedCard";
+import { scheduleIdleTask, type IdleTaskHandle } from "@/lib/idleTask";
 import { FEED_TOPICS, fetchFeedPage, topicMeta } from "@/lib/feed";
 import { likeOnDoubleTap } from "@/lib/doubleTapCore";
 import { useFeedEngagement } from "@/lib/useFeedEngagement";
@@ -124,7 +124,7 @@ export default function TopicScreen() {
   useEffect(() => {
     setLoading(true);
     setHasMore(true);
-    const task = InteractionManager.runAfterInteractions(() => {
+    const task = scheduleIdleTask(() => {
       void load({ reset: true });
     });
     return () => {

@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { FrostPanel } from "@/components/glass/FrostPanel";
 import { Screen } from "@/components/Screen";
 import { BackButton } from "@/components/ui/BackButton";
+import { scheduleIdleTask } from "@/lib/idleTask";
 import { vibrate } from "@/lib/haptics";
 import {
   BUILT_IN_SOUNDS,
@@ -94,16 +95,22 @@ export default function NotificationSounds() {
     return result;
   }, []);
 
+  /* Deferred to the first idle slot: three native/MKV reads plus the state
+     they set would otherwise land inside the push transition. `alive` and the
+     sync-generation bump on cleanup are unchanged. */
   useEffect(() => {
     let alive = true;
-    void loadNotificationSounds().then((next) => alive && setState(next));
-    void Notifications.getPermissionsAsync()
-      .then((p) => alive && setPermission(p.status))
-      .catch(() => alive && setPermission("unknown"));
-    void canUseFullScreenIntent().then((allowed) => {
-      if (alive) setFullScreenCalls(allowed);
+    const task = scheduleIdleTask(() => {
+      void loadNotificationSounds().then((next) => alive && setState(next));
+      void Notifications.getPermissionsAsync()
+        .then((p) => alive && setPermission(p.status))
+        .catch(() => alive && setPermission("unknown"));
+      void canUseFullScreenIntent().then((allowed) => {
+        if (alive) setFullScreenCalls(allowed);
+      });
     });
     return () => {
+      task.cancel();
       alive = false;
       ++syncGeneration.current;
       stopSoundPreview();

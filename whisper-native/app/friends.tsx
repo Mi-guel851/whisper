@@ -2,13 +2,13 @@ import { FlashList } from "@shopify/flash-list";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
+import { scheduleIdleTask, type IdleTaskHandle } from "@/lib/idleTask";
 import { safeErrorMessage } from "@/lib/errors";
 import { BLUR_METHOD } from "@/lib/blur";
 import { useLocalSearchParams, router, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
-  InteractionManager,
   Pressable,
   Share as RNShare,
   StyleSheet,
@@ -502,11 +502,11 @@ export default function Friends() {
     useCallback(() => {
       if (!userId) return;
       let alive = true;
-      let refreshTask: ReturnType<typeof InteractionManager.runAfterInteractions> | null = null;
+      let refreshTask: IdleTaskHandle | null = null;
       /* Presence is cheap and always reconnects; the roster read is throttled. */
       if (shouldRevalidate(friendsLoadedAt.current, 20_000)) {
         friendsLoadedAt.current = Date.now();
-        refreshTask = InteractionManager.runAfterInteractions(() => {
+        refreshTask = scheduleIdleTask(() => {
           void refreshAll(() => alive);
         });
       }
