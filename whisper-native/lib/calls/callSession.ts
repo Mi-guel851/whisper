@@ -675,15 +675,21 @@ class CallSession {
          lifetime). A second ringback from InCallManager would double the tone
          and outlive the answer.
 
-         `auto` stays TRUE on purpose. In this version of the library `auto`
-         is the `automatic` field, and it gates `updateAudioRoute()` — the
-         function that follows a wired headset or a Bluetooth headset that
-         connects mid-call — and the proximity screen-off in
-         `onProximitySensorChangedState()`. It has no effect on the audio mode:
-         `start()` sets `MODE_IN_COMMUNICATION` unconditionally, `auto` or not.
-         Turning it off would gain nothing for the volume keys and would cost
-         the headset handoff and the screen blanking at the ear. */
-      InCallManager.start({ media: "audio", auto: true, ringback: "" });
+         `auto: false` (user directive, 2026-10-30): routing is OURS. The
+         module's `automatic` flag is what decides whether it re-derives the
+         route on its own — with it off, nothing but this file moves the
+         output, and the three calls below do exactly that:
+         `setSpeakerphoneOn` and `setForceSpeakerphoneOn` go through
+         `selectAudioDevice()`, which drives `updateAudioDeviceState()`
+         directly and is not gated by `automatic`.
+
+         THE TWO THINGS THIS GIVES UP, kept here so they are not mysteries
+         later: with `automatic` off, `updateAudioRoute()` returns early, so
+         (a) a wired or Bluetooth headset plugged in MID-CALL no longer takes
+         the audio by itself — the route stays on whatever the answer chose —
+         and (b) `onProximitySensorChangedState()` will not blank the screen at
+         the ear. Both are accepted trade-offs for routing we control. */
+      InCallManager.start({ media: "audio", auto: false, ringback: "" });
       InCallManager.setSpeakerphoneOn(this.state.speakerOn);
       InCallManager.setForceSpeakerphoneOn(this.state.speakerOn);
       /* LAST: the proximity sensor reports against the route the two calls

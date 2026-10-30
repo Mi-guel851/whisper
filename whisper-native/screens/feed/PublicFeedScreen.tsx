@@ -738,10 +738,16 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
        the one that grows without bound as the reader scrolls, so it is the
        one that keeps only the newest MAX_FEED_POSTS rows. postsRef gets the
        same array as the state, so the ref never describes a longer timeline
-       than the screen shows. */
+       than the screen shows.
+
+       THE KEEP END IS INDEX 0. The timeline is newest-first: index 0 is the
+       top of the feed and each paginated page appends OLDER rows at the end.
+       `slice(0, MAX_FEED_POSTS)` therefore keeps the posts the reader is
+       looking at and drops the ones they have already scrolled far past;
+       slicing from the tail would have thrown away the newest rows instead. */
     const next =
       !prepend && !reset && combined.length > MAX_FEED_POSTS
-        ? combined.slice(combined.length - MAX_FEED_POSTS)
+        ? combined.slice(0, MAX_FEED_POSTS)
         : combined;
     postsRef.current = next;
     setPosts(next);
