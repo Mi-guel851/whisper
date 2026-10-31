@@ -38,8 +38,13 @@ test("chat paints the cached bubble style and name on frame one", () => {
   const preference = readFileSync(new URL("../lib/bubblePreference.ts", import.meta.url), "utf8");
   assert.match(preference, /readBubblePreferenceSync/);
   assert.match(preference, /whisper:bubble-choice:v2:\$\{owner\}/);
-  assert.match(conversation, /const cachedPeerName = peekCacheSync<string>\(cacheKey\("peer-name", conversationId\)\)/);
-  assert.match(conversation, /\?\? cachedPeerName \?\? anonymousName/);
+  /* Chat anonymity is global: the header paints the anonymous handle. The
+     "peer-name" cache held a REVEALED display name, so it has no reader and
+     must not be read, written, or left on disk. */
+  assert.match(conversation, /const name = anonymousName;/);
+  assert.doesNotMatch(conversation, /cachedPeerName/);
+  assert.doesNotMatch(conversation, /cacheKey\("peer-name"/);
+  assert.doesNotMatch(conversation, /peer_display_name/);
 });
 
 test("the drawer opens on today's question, never an empty card", () => {

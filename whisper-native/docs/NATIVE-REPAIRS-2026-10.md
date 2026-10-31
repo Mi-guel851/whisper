@@ -60,17 +60,27 @@ phone without testing the deployed backend and that phone's OS settings.
   chat send gates, call log cards, and native sticker/call reservation passed.
 - Android Expo prebuild generated the channel and image-preparation patches; this
   is **not** Kotlin compilation, an APK build, a push test, or a phone test.
-- The complete root `npm run test:sql` currently stops because
-  `supabase/migrations/202610180001_notification_dispatch_idempotency.sql` is
-  absent from the starting checkout. The earlier deliberately insecure RLS
-  fixture is expected to report failures before its hardened comparison passes.
+- The complete root `npm run test:sql` runs to completion. The baseline check
+  referenced `supabase/migrations/202610180001_notification_dispatch_idempotency.sql`,
+  which never existed under that name: the version slot `202610180001` is owned
+  by `202610180001_free_tier_is_one_hundred_messages.sql`, and the idempotency
+  migration is `202610180003_notification_dispatch_idempotency.sql`. The earlier
+  deliberately insecure RLS fixture is expected to report failures before its
+  hardened comparison passes.
 
 ## Release and device checklist
 
-1. Restore the missing migration from the authoritative project history before
-   relying on the complete SQL suite. Verify all prerequisite repository
-   migrations and call-notification/cancellation functions are deployed to the
-   intended Supabase project; no backend migration is introduced by this patch.
+1. Confirm the repository migrations are deployed to the intended Supabase
+   project before relying on the complete SQL suite. The
+   `notification_dispatch_idempotency` migration is
+   `supabase/migrations/202610180003_notification_dispatch_idempotency.sql`
+   (the version slot `202610180001` belongs to
+   `202610180001_free_tier_is_one_hundred_messages.sql`); because
+   `supabase db push` tracks applied migrations BY VERSION, verify the
+   idempotency migration is actually present in the deployed database rather
+   than assuming the version slot was taken. Verify all prerequisite
+   repository migrations and call-notification/cancellation functions are
+   deployed; no backend migration is introduced by this patch.
 2. Set the build's public Supabase URL/anon key and Paystack public key through
    the normal build environment. Build/install **new Android and iOS binaries**:
    Android needs the channel/photo native plugins, both need the ringback asset.

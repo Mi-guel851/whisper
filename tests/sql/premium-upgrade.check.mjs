@@ -47,7 +47,7 @@ const migration = (name) =>
   readFileSync(new URL(`../../supabase/migrations/${name}`, import.meta.url), "utf8");
 
 const MIGRATIONS = [
-  "202610180001_notification_dispatch_idempotency.sql",
+  "202610180003_notification_dispatch_idempotency.sql",
   "202610180002_mutual_chat_streak_call_gate.sql",
   "202610180004_personalization_market.sql",
 ];
@@ -335,7 +335,7 @@ await db.exec(`
     create trigger legacy_push_dupe after insert on public.notifications
       for each row execute function public.deliver_notification_push();
   `);
-  await db.exec(migration("202610180001_notification_dispatch_idempotency.sql"));
+  await db.exec(migration("202610180003_notification_dispatch_idempotency.sql"));
   const { count } = await one(`
     select count(*)::int as count from pg_trigger tg
     join pg_class cl on cl.oid = tg.tgrelid

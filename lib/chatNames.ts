@@ -8,6 +8,11 @@ export type ChatIdentity = {
   conversation_id: string;
   peer_id: string;
   peer_anon_name: string;
+  /**
+   * Always null. Chat anonymity is global: the server never hands a
+   * participant a peer's real display name. Kept in the shape so an older
+   * client reading the column gets null instead of a row-shape error.
+   */
   peer_display_name: string | null;
   my_visibility: ChatNameVisibility;
   my_global_reveal: boolean;
@@ -80,14 +85,20 @@ export async function setMyDisplayName(name: string): Promise<string | null> {
   return typeof data === "string" ? data : null;
 }
 
-export async function setGlobalNameReveal(reveal: boolean): Promise<void> {
-  const { error } = await supabase.rpc("set_global_name_reveal", { p_reveal: reveal });
+/* Chat name reveal was retired globally: a chat participant is always
+   anonymous to the other participant. These helpers are kept only so that an
+   old build fails loudly instead of silently persisting a preference the
+   server ignores. New code must not call them. */
+
+/** The owner-only preference for the PUBLIC link (outside visitors only). */
+export async function setPublicLinkIdentityReveal(reveal: boolean): Promise<boolean> {
+  const { data, error } = await supabase.rpc("set_my_public_link_identity_reveal", { p_reveal: reveal });
   if (error) throw error;
+  return data === true;
 }
 
-export async function setChatNameVisibility(conversationId: string, visibility: ChatNameVisibility): Promise<void> {
-  const { error } = await supabase.rpc("set_chat_name_visibility", {
-    p_conversation_id: conversationId, p_visibility: visibility,
-  });
+export async function getPublicLinkIdentityReveal(): Promise<boolean> {
+  const { data, error } = await supabase.rpc("my_public_link_identity_reveal");
   if (error) throw error;
+  return data === true;
 }

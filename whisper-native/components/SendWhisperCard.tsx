@@ -29,6 +29,7 @@ import { Screen } from "@/components/Screen";
 import { ANON_MESSAGE_SUGGESTIONS } from "@/lib/anonMessageSuggestions";
 import { vibrate } from "@/lib/haptics";
 import { useSession } from "@/lib/session";
+import { fetchPublicLinkIdentity, type PublicLinkIdentity } from "@/lib/profile";
 import { useToast } from "@/lib/toast";
 import { supabase } from "@/lib/supabase";
 import { CARD_SHADOW, COLORS, FLAT_TEXT, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, useStyles, withAlpha } from "@/lib/theme";
@@ -91,7 +92,26 @@ export function useSendSubject(username?: string, userId?: string) {
         ).maybeSingle();
         if (error) throw error;
         if (alive) {
-          setSubject((data as SendSubject | null) ?? null);
+          const row = (data as SendSubject | null) ?? null;
+          /* The gate. `public_link_identity_for` is the only route to a real
+             display name on a public link, and the server decides: a
+             signed-in visitor keeps the anonymous handle, an outside guest
+             gets the real name only when the owner opted in. */
+          let identity: PublicLinkIdentity | null = null;
+          if (row?.username) {
+            identity = await fetchPublicLinkIdentity(row.username);
+          }
+          if (!alive) return;
+          /* `row` may be null (no such profile); the gated identity alone
+             never invents one. The explicit SendSubject keeps the spread
+             from widening to a partial row. */
+          const resolved: SendSubject | null = row && identity ? {
+            ...row,
+            display_name: identity.display_name,
+            avatar_url: identity.avatar_url ?? row.avatar_url ?? null,
+            bio: identity.bio ?? row.bio ?? null,
+          } : row;
+          setSubject(resolved);
           setFailed(false);
         }
       } catch {
@@ -287,7 +307,12 @@ export function SendWhisperCard({
     }
   }, [image, message, myId, sent, sending, session?.access_token, showToast, subject]);
 
-  const name = anonymousName;
+  /* The gate decides. An outside guest may see the owner's real name when
+     the server released it; a signed-in visitor inside the app keeps the
+     anonymous handle, so a link click can never de-anonymise a handle. */
+  const name = showPublicIdentity && subject.display_name?.trim()
+    ? subject.display_name.trim()
+    : anonymousName;
 
   return (
     <View style={styles.card} pointerEvents="auto">
@@ -461,7 +486,12 @@ export function SendWhisperBlockedPanel({
   const { userId, loading: sessionLoading } = useSession();
   const anonymousName = useAnonName(subject.id);
   const showPublicIdentity = subject.publicIdentity !== false && !sessionLoading && !userId;
-  const name = anonymousName;
+  /* The gate decides. An outside guest may see the owner's real name when
+     the server released it; a signed-in visitor inside the app keeps the
+     anonymous handle. */
+  const name = showPublicIdentity && subject.display_name?.trim()
+    ? subject.display_name.trim()
+    : anonymousName;
   return (
     <View style={styles.card} pointerEvents="auto">
       <BlurView intensity={80} tint={GLASS.tint} blurMethod={POPUP_BLUR_METHOD} style={StyleSheet.absoluteFill} />

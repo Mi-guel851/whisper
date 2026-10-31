@@ -16,7 +16,6 @@ import GlassPanel from "@/components/GlassPanel";
 import { UNLOCK_CHAT_COST, SEND_IMAGE_COST, SEND_VOICE_COST, FREE_MESSAGE_COUNT } from "@/lib/coins";
 import { isOnline, requireOnline } from "@/lib/offline";
 import { anonNameOf, resolveAnonName } from "@/lib/anonNames";
-import { useChatIdentities } from "@/lib/chatNames";
 import VerifiedBadge from "@/components/verification/VerifiedBadge";
 import { useVerifiedUsers } from "@/lib/useVerifiedUsers";
 import { PROSE_INPUT_PROPS } from "@/lib/textEntry";
@@ -605,8 +604,10 @@ export default function ChatPage() {
   const [otherUserOnline, setOtherUserOnline] = useState(false);
   const [input, setInput] = useState("");
   const [myId, setMyId] = useState("");
-  const { rows: authorizedNames } = useChatIdentities([conversationId], myId);
-  const shownOtherLabel = authorizedNames[conversationId]?.peer_display_name ?? otherLabel;
+  /* Chat anonymity is global: the header shows the anonymous handle. The
+     server no longer returns a peer's real display name, and this screen
+     must not render one from any other source. */
+  const shownOtherLabel = otherLabel;
   const profileRoute = `/chat/${encodeURIComponent(conversationId)}/profile`;
   const [openingProfile, setOpeningProfile] = useState(false);
   const profileNavLock = useRef(false);

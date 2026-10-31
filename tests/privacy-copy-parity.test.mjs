@@ -34,7 +34,10 @@ assert.ok(date && nativeLegalScreen.includes(`Last updated: ${date}`), "policy d
 for (const path of ["lib/ai/server/knowledge.ts", "supabase/functions/whispers-ai/knowledge.ts"]) {
   const knowledge = read(path);
   assert.doesNotMatch(knowledge, /city, state, country|Everyone appears under an anonymous name, so a chat doesn't expose identities/);
-  assert.match(knowledge, /chat-specific Hide overrides global Reveal/);
+  /* Chat anonymity is global: the assistant copy must not describe a
+     reveal-in-chat setting that no longer exists. */
+  assert.doesNotMatch(knowledge, /chat-specific Hide overrides global Reveal|chat-specific Reveal overrides global Hide/);
+  assert.match(knowledge, /every participant stays anonymous/i);
   assert.match(knowledge, /no city, GPS, exact device, sender name, username or account/i);
 }
 for (const path of [

@@ -40,7 +40,10 @@ const PREFIX = "whisper-cache:";
 // v1 contained public/own profile display_name and feed snapshots. Never read
 // those after strict chat-name confidentiality ships. The upgrade removes only
 // Whisper read caches; Supabase auth credentials live under different keys.
-const VERSION = 2;
+// v2 added the per-conversation "peer-name" entry, which cached a peer's
+// REVEALED display name. Chat anonymity is now global, so that entry has no
+// reader and must not survive on disk. v3 wipes it.
+const VERSION = 3;
 const SCHEMA_MARKER = "whisper-cache-schema";
 let schemaReady: Promise<boolean> | null = null;
 

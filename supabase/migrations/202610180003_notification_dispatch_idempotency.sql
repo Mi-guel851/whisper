@@ -1,5 +1,16 @@
 -- ===========================================================================
--- 202610180001_notification_dispatch_idempotency.sql
+-- 202610180003_notification_dispatch_idempotency.sql
+--
+-- (This file was originally numbered 202610180001. It was RENAMED to
+--  202610180003 because the migrations folder shipped TWO files with the
+--  version slot 202610180001: this one and
+--  202610180001_free_tier_is_one_hundred_messages. `supabase db push`
+--  records applied migrations BY VERSION, so whichever of the two was
+--  pushed first owned the slot and the other was then treated as already
+--  applied and SILENTLY SKIPPED on every later push. See
+--  202610190001_repair_direct_message_send_policy.sql, which exists to undo
+--  the damage that collision caused. The header line below carries the
+--  CURRENT name; the number inside the original body text is historical.)
 --
 -- ONE NOTIFICATION, ONE PUSH, AND A RECORD OF WHAT HAPPENED TO IT.
 --

@@ -88,6 +88,31 @@ type PublicProfileRow = {
   bio: string | null;
 };
 
+/**
+ * The gated public-link identity.
+ *
+ * `public_link_identity_for` is the only path by which a real display name
+ * reaches this page, and the database decides whether it opens:
+ *
+ *   - a signed-in visitor (inside the web app or the native app) is always
+ *     answered with the ANONYMOUS handle and a generated avatar, so clicking
+ *     a link can never trace an anonymous name back to a username; and
+ *   - an outside guest is answered with the real name and photo ONLY if the
+ *     owner explicitly opted in (Settings → "Show my name on my public link").
+ *
+ * Because the decision is server-side, a stale or hostile client cannot
+ * force the gate open.
+ */
+type PublicLinkIdentity = {
+  profile_id: string;
+  username: string;
+  anon_name: string | null;
+  display_name: string | null;
+  avatar_url: string | null;
+  bio: string | null;
+  public_identity_revealed: boolean;
+};
+
 export default function PublicProfile() {
   const params = useParams();
   const username = params.username as string;
@@ -103,11 +128,19 @@ export default function PublicProfile() {
      owner has Whisper Officials–approved verification that hasn't expired. */
   const [ownerVerified, setOwnerVerified] = useState(false);
   const [myId, setMyId] = useState<string | null>(null);
+  /* The gated identity answer. Null until the RPC resolves; a failed or
+     denied read leaves the page on the anonymous surface rather than
+     falling back to a name from any other source. */
+  const [publicIdentity, setPublicIdentity] = useState<PublicLinkIdentity | null>(null);
   /* Signed-in viewers always see the anonymous surface, even when they follow
      a shared URL; only a signed-out recipient sees the public link identity. */
   const anonymousMode = forceAnonymous || Boolean(myId);
   const nameOf = useAnonNames(profile?.id ? [profile.id] : []);
-  const profileLabel = nameOf(profile?.id); // Never read a hidden display_name from a public profile
+  /* The anonymous handle is always the fallback. A real name appears only
+     when the server gate opened it for an outside visitor. */
+  const anonymousLabel = nameOf(profile?.id);
+  const revealedLabel = publicIdentity?.display_name ?? null;
+  const profileLabel = revealedLabel ?? anonymousLabel;
 
   /* Friendship state — loaded on arrival so the button never flashes the
      wrong verb, then kept current by every action below. */
@@ -162,6 +195,17 @@ export default function PublicProfile() {
         .select(PROFILE_COLUMNS)
         .eq("username", username)
         .single<PublicProfileRow>();
+
+      /* The gate. This RPC is the ONLY route to a real display name on this
+         page, and it decides for itself: a signed-in caller is answered with
+         the anonymous handle, an outside guest is answered with the real name
+         only when the owner opted in. The answer is per-visit and is never
+         written to a cache or an offline store. */
+      const { data: identityRow } = await supabase.rpc("public_link_identity_for", {
+        p_username: username,
+      });
+      const identity = (Array.isArray(identityRow) ? identityRow[0] : identityRow) as PublicLinkIdentity | null;
+      if (!cancelled && identity) setPublicIdentity(identity);
 
       if (cancelled) return;
 
@@ -570,7 +614,7 @@ export default function PublicProfile() {
           {/* ── AVATAR + IDENTITY ───────────────────────────────────── */}
           <motion.div variants={itemVariants}>
             <ProfileAvatar
-              avatarUrl={anonymousMode ? generatedAvatarUrl(profile.id) : profile.avatar_url}
+              avatarUrl={revealedLabel ? (publicIdentity?.avatar_url ?? profile.avatar_url) : generatedAvatarUrl(profile.id)}
               displayName={profileLabel}
               username={anonymousMode ? null : profile.username}
             />
@@ -585,6 +629,19 @@ export default function PublicProfile() {
               anonymous={anonymousMode}
             />
           </motion.div>
+
+          {/* An outside visitor who was given the real identity sees a small,
+              explicit marker. Without it the page reads as if the anonymous
+              handle were the account's name, which is exactly the confusion
+              this gate exists to remove. */}
+          {revealedLabel && (
+            <motion.div variants={itemVariants}>
+              <p className="mt-1 text-[11px] theme-text-subtle">
+                This is the public identity behind the anonymous link. Your display name is
+                shown here because the owner allowed it.
+              </p>
+            </motion.div>
+          )}
 
           {/* ── STATS ─────────────────────────────────────────────────
               Friends is the relationship column. Other people's rosters
@@ -707,7 +764,7 @@ export default function PublicProfile() {
           id: profile.id,
           username: profile.username,
           displayName: profileLabel,
-          avatarUrl: anonymousMode ? null : profile.avatar_url,
+          avatarUrl: anonymousMode ? null : (revealedLabel ? publicIdentity?.avatar_url ?? profile.avatar_url : profile.avatar_url),
           bio: anonymousMode ? null : profile.bio,
           verified: ownerVerified,
           anonymousIdentity: anonymousMode,

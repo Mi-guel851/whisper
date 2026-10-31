@@ -19,7 +19,8 @@
 -- canonical INSERT policy has since been recreated by migration — most
 -- recently by 202610180001_free_tier_is_one_hundred_messages. That migration
 -- shipped in a folder containing TWO files with the version 202610180001
--- (this repo's 202610180001_notification_dispatch_idempotency.sql shares it).
+-- (this repo's notification_dispatch_idempotency migration shared it; it now
+-- lives at version 202610180003).
 -- `supabase db push` tracks applied migrations BY VERSION: whichever of the
 -- two was applied first owns the version slot, and the other is then treated
 -- as already applied and silently skipped on every later push. A project
