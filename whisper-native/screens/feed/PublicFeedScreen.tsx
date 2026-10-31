@@ -1,3 +1,4 @@
+import { createFeedScrollWork } from "@/lib/feedScrollWork";
 import { isUiWorkPaused, scheduleUiWork } from "@/lib/uiWork";
 import { useScreenActive } from "@/lib/useScreenActive";
 import { SparkTextInput } from "@/components/ui/SparkTextInput";
@@ -8,6 +9,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   Alert,
+  AppState,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -224,6 +226,12 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
 
 function ScopedFeed({ showBack }: { showBack: boolean }) {
   const isScreenActive = useScreenActive();
+  const scrollWork = useMemo(() => createFeedScrollWork(subscriptionTopic("feed-scroll")), []);
+  useFocusEffect(useCallback(() => () => scrollWork.release(), [scrollWork]));
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", state => { if (state !== "active") scrollWork.release(); });
+    return () => { sub.remove(); scrollWork.release(); };
+  }, [scrollWork]);
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const { userId, session } = useSession();
@@ -383,6 +391,11 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
      `document.body` portal), and the feed's own question + spotlight are handed
      to it, so nothing refetches on open. */
   const { visible: drawerVisible } = useFeedDrawer();
+  useEffect(() => {
+    // A drawer can interrupt native momentum without a final scroll event.
+    // Release the hold so queued drawer navigation can run when it closes.
+    if (drawerVisible) scrollWork.release();
+  }, [drawerVisible, scrollWork]);
   const [homeOpen, setHomeOpen] = useState(false);
   /* The web's `answeredToday`: whether this user has already answered today's
      question, so the drawer button only carries a dot while there is genuinely
@@ -608,23 +621,8 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
         for (const row of recorded) {
           if (typeof row.post_id === "string") counts.set(row.post_id, Number(row.view_count) || 0);
         }
-        if (counts.size) {
-          let changed = false;
-          const next = postsRef.current.map((post) => {
-            const count = counts.get(post.id);
-            if (count === undefined || count === post.view_count) return post;
-            changed = true;
-            return { ...post, view_count: count };
-          });
-          if (changed) {
-            postsRef.current = next;
-            setPosts(next);
-          }
-          setAnalyticsPost((current) => {
-            if (!current) return current;
-            const count = counts.get(current.id);
-            return count === undefined ? current : { ...current, view_count: count };
-          });
+        for (const [id, count] of counts) {
+          pendingViewUpdates.current.set(id, Math.max(count, pendingViewUpdates.current.get(id) ?? 0));
         }
       } catch {
         // Leave failed ids unrecorded locally so a later viewability event can
@@ -734,17 +732,8 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
         for (const row of recorded) {
           if (typeof row.post_id === "string") counts.set(row.post_id, Number(row.view_count) || 0);
         }
-        if (!counts.size) return;
-        let changed = false;
-        const next = postsRef.current.map((post) => {
-          const count = counts.get(post.id);
-          if (count === undefined || count === post.view_count) return post;
-          changed = true;
-          return { ...post, view_count: count };
-        });
-        if (changed) {
-          postsRef.current = next;
-          setPosts(next);
+        for (const [id, count] of counts) {
+          pendingViewUpdates.current.set(id, Math.max(count, pendingViewUpdates.current.get(id) ?? 0));
         }
       } catch {
         noteImpressionFailure();
@@ -851,10 +840,11 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
      below already re-reads the spotlight; the drawer's first frame reads the
      MMKV cache and the republish effect lands anything newer in place. */
   const showDrawer = useCallback(() => {
+    scrollWork.release();
     refreshQuestionDay();
     openFeedDrawer({ userId, question: dailyQuestion, spotlight, onOpenPost: focusPost });
     recordObserveEvent("whisper.drawer", "requested");
-  }, [userId, dailyQuestion, spotlight, focusPost, refreshQuestionDay]);
+  }, [userId, dailyQuestion, spotlight, focusPost, refreshQuestionDay, scrollWork]);
 
   /* THE DRAWER READS A LIVE FEED, NOT A TAP-TIME SNAPSHOT. Whenever the
      values it shows move — the spotlight landing, the question rolling,
@@ -1286,24 +1276,8 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
     };
   }, [isScreenActive]));
 
-  /* SAFETY NET FOR A SESSION THAT NEVER LEAVES THE FEED — 2026-10-30.
-     The blur purge above only runs when the reader navigates away; someone who
-     stays on the feed for an hour (or leaves it open on the charger) never
-     triggers it and the decoded bitmaps keep accumulating. A slow sweep bounds
-     that: every five minutes the memory cache is dropped again.
-
-     Why this is safe mid-session: clearing the memory cache releases the
-     bitmaps expo-image holds on the cache's behalf, NOT the ones a mounted
-     row is currently displaying — those hold their own references, so nothing
-     on screen blanks or flickers. The disk cache is untouched as well, so a
-     photo the reader scrolls back to is re-decoded from a local file rather
-     than re-downloaded. */
-  useEffect(() => {
-    const interval = setInterval(() => {
-      if (isScreenActive() && !isUiWorkPaused()) void ExpoImage.clearMemoryCache();
-    }, 5 * 60 * 1000);
-    return () => clearInterval(interval);
-  }, []);
+  // The native image loader owns its bounded decoded cache. Clearing that
+  // process-wide cache on a five-minute timer forces cold decodes mid-fling.
 
   /* One branded action sheet for the feed and its replies. Share via still
      delegates to the OS from inside it; no view-once media is exported. */
@@ -1817,13 +1791,16 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
            off — cards carry absolutely-positioned badges and the NSFW
            cover, which Android clips unpredictably. */
         getItemType={(item) => (item.has_image ? "media" : "text")}
-        /* Fling tuning: drawDistance pre-renders the next screen of rows so a
-           fast flick never lands on an empty slot, and the threshold asks for
-           the next page before the thumb reaches dust — pagination instead of
-           a pause at the bottom. (FlashList v2 measures sizes itself; there
-           is no estimatedItemSize to feed it.) */
-        drawDistance={900}
-        onEndReachedThreshold={0.9}
+        /* Bound offscreen image views and request the next page two viewports
+           early. A modest render buffer balances blank-space avoidance with
+           decode/layout work. FlashList v2 measures row sizes itself. */
+        drawDistance={500}
+        maxItemsInRecyclePool={12}
+        onScrollBeginDrag={scrollWork.onScrollBeginDrag}
+        onScrollEndDrag={scrollWork.onScrollEndDrag}
+        onMomentumScrollBegin={scrollWork.onMomentumScrollBegin}
+        onMomentumScrollEnd={scrollWork.onMomentumScrollEnd}
+        onEndReachedThreshold={2}
         viewabilityConfig={viewabilityConfig}
         onViewableItemsChanged={trackVisible}
         contentContainerStyle={[styles.listContent, !visiblePosts.length && styles.emptyListContent]}

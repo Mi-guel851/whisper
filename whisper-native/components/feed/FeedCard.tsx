@@ -159,7 +159,7 @@ export const FeedCard = React.memo(function FeedCard({
     router.push({ pathname: "/u", params: { userId: post.author_id, send: "1" } });
   };
 
-  const avatar = <Avatar authorId={post.author_id} size={isRoot ? 42 : 34} official={official} imageUrl={post.is_anonymous === false ? post.author_avatar_url : null} />;
+  const avatar = <Avatar timeline authorId={post.author_id} size={isRoot ? 42 : 34} official={official} imageUrl={post.is_anonymous === false ? post.author_avatar_url : null} />;
 
   return (
     <Animated.View
@@ -303,6 +303,8 @@ export const FeedCard = React.memo(function FeedCard({
 
           {post.has_image ? (
             <PhotoWhisper
+              postId={post.id}
+              timelineUri={isOrdinaryFeedPhoto(post) ? publicFeedPhotoUrl(post.id, 0, "feed") : null}
               preview={post.image_preview ?? null}
               state={imageState}
               isAuthor={isMine}

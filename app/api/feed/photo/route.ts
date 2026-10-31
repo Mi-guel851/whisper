@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { feedPhotoThumbnailUrl } from "@/lib/feedPhotoVariants";
 import { fetchCloudinaryImage } from "@/lib/cloudinary.server";
 import { clientIp, consume, consumeLocal, rateLimitedResponse } from "@/lib/apiGuard";
 import { feedPhotoSource, getPublicPost, POST_ID } from "@/lib/postPreview";
@@ -62,13 +63,17 @@ const IMAGE_TYPE = /^image\/(jpeg|jpg|png|webp|gif|avif|heic|heif)$/;
 async function readImageBytes(
   supabaseAdmin: SupabaseClient,
   imagePath: string,
-  authorId: string
+  authorId: string,
+  timeline = false
 ): Promise<{ bytes: ArrayBuffer; contentType: string } | null> {
   const source = feedPhotoSource(imagePath, authorId);
   if (!source) return null; // no arbitrary URLs, signed URLs or traversal
   if (source === "cloudinary") {
     // fetchCloudinaryImage refuses redirects and bounds streamed downloads.
-    const image = await fetchCloudinaryImage(imagePath);
+    const thumbnail = timeline ? feedPhotoThumbnailUrl(imagePath) : null;
+    // Old Cloudinary accounts can refuse transformations. Preserve the image
+    // on that rollout failure; the native view still downsamples to its box.
+    const image = (thumbnail ? await fetchCloudinaryImage(thumbnail) : null) ?? await fetchCloudinaryImage(imagePath);
     return image && image.bytes.byteLength <= MAX_PHOTO_BYTES && IMAGE_TYPE.test(image.contentType)
       ? image : null;
   }
@@ -92,6 +97,8 @@ export async function GET(req: NextRequest) {
        lib/serverCloudinarySweep. */
     sweepExpiredFeedPostsSoon();
     drainCloudinaryDeletionQueueSoon();
+    const variant = req.nextUrl.searchParams.get("variant");
+    if (variant !== null && variant !== "feed") return NextResponse.json({ error: "Invalid photo variant" }, { status: 400 });
     const postId = req.nextUrl.searchParams.get("post");
     const rawIndex = req.nextUrl.searchParams.get("index");
     const photoIndex = rawIndex === null ? 0 : Number(rawIndex);
@@ -178,7 +185,7 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    const image = await readImageBytes(supabaseAdmin, imagePath, post.author_id);
+    const image = await readImageBytes(supabaseAdmin, imagePath, post.author_id, variant === "feed");
     if (!image) {
       return NextResponse.json({ error: "Photo unavailable" }, { status: 404 });
     }

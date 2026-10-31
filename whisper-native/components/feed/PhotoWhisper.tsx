@@ -1,6 +1,7 @@
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { ZoomablePhoto } from "./ZoomablePhoto";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
+import { TimelineImage } from "@/components/TimelineImage";
 import { LoadingImage } from "@/components/LoadingImage";
 import React from "react";
 import {
@@ -62,6 +63,8 @@ import {
  * picture plainly and never touches the view-once state machine.
  */
 export function PhotoWhisper({
+  postId,
+  timelineUri,
   preview,
   state,
   isAuthor,
@@ -71,6 +74,8 @@ export function PhotoWhisper({
   ordinaryUris,
   onDoubleTapLike,
 }: {
+  postId: string;
+  timelineUri?: string | null;
   preview: string | null;
   state: FeedImageState;
   isAuthor: boolean;
@@ -96,9 +101,23 @@ export function PhotoWhisper({
   ordinaryUris?: string[];
 }) {
   const styles = useStyles(makeStyles);
-  const [ordinaryIndex, setOrdinaryIndex] = React.useState(0);
-  const [viewerOpen, setViewerOpen] = React.useState(false);
+  const [gallery, setGallery] = React.useState({ postId, index: 0, open: false });
+  const currentPost = React.useRef(postId);
+  const postChanged = currentPost.current !== postId; currentPost.current = postId;
+  const ordinaryIndex = gallery.postId === postId ? gallery.index : 0;
+  const viewerOpen = gallery.postId === postId && gallery.open;
+  const setOrdinaryIndex = (change: number | ((value: number) => number)) => {
+    if (currentPost.current !== postId) return;
+    setGallery(previous => ({ postId, open: previous.postId === postId && previous.open,
+      index: typeof change === "function" ? change(previous.postId === postId ? previous.index : 0) : change }));
+  };
+  const setViewerOpen = (open: boolean) => {
+    if (currentPost.current !== postId) return;
+    setGallery(previous => ({ postId, open, index: previous.postId === postId ? previous.index : 0 }));
+  };
   const online = useIsOnline();
+  const [retry, setRetry] = React.useState(0);
+  const wasOnline = React.useRef(online);
   const [failedPhoto, setFailedPhoto] = React.useState<string | null>(null);
   const holdingPreview = React.useRef(false);
   const ordinaryGallery = ordinaryUris?.length ? ordinaryUris : ordinaryUri ? [ordinaryUri] : [];
@@ -127,15 +146,17 @@ export function PhotoWhisper({
   const tapRef = React.useRef<TapRecord>(null);
   const pendingOpenRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const burstIdRef = React.useRef(0);
-  const [burst, setBurst] = React.useState<{ id: number; x: number; y: number } | null>(null);
+  const [burst, setBurst] = React.useState<{ id: number; postId: string; x: number; y: number } | null>(null);
   const burstProgress = useSharedValue(0);
+  const burstTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  if (postChanged) { tapRef.current = null; holdingPreview.current = false; }
 
   const cancelPendingOpen = React.useCallback(() => {
     if (pendingOpenRef.current) clearTimeout(pendingOpenRef.current);
     pendingOpenRef.current = null;
   }, []);
 
-  React.useEffect(() => cancelPendingOpen, [cancelPendingOpen]);
+  React.useEffect(() => () => { cancelPendingOpen(); if (burstTimer.current) clearTimeout(burstTimer.current); }, [cancelPendingOpen]);
 
   const burstStyle = useAnimatedStyle(() => ({
     opacity: burstProgress.value === 0 ? 0 : 1 - Math.max(0, burstProgress.value - 0.65) / 0.35,
@@ -143,16 +164,17 @@ export function PhotoWhisper({
   }));
 
   const showBurst = (x: number, y: number) => {
-    burstIdRef.current += 1;
+    const id = ++burstIdRef.current;
     burstProgress.value = 0;
-    setBurst({ id: burstIdRef.current, x, y });
+    setBurst({ id, postId, x, y });
     burstProgress.value = withSequence(
       withTiming(1, { duration: LIKE_BURST_MS * 0.5, easing: Easing.out(Easing.back(2.2)) }),
       withDelay(LIKE_BURST_MS * 0.35, withTiming(0, { duration: 1, easing: Easing.linear }))
     );
     /* The heart unmounts after its life, so a card scrolled away and back is not
        still holding a finished animation. */
-    setTimeout(() => setBurst((current) => (current && current.id === burstIdRef.current ? null : current)), LIKE_BURST_MS);
+    if (burstTimer.current) clearTimeout(burstTimer.current);
+    burstTimer.current = setTimeout(() => setBurst((current) => (current?.id === id ? null : current)), LIKE_BURST_MS);
   };
 
   /**
@@ -161,6 +183,7 @@ export function PhotoWhisper({
    * claim for a view-once plate.
    */
   const handleTap = (event: GestureResponderEvent, open?: () => void) => {
+    if (currentPost.current !== postId) return;
     const { locationX, locationY } = event.nativeEvent;
 
     if (!onDoubleTapLike) {
@@ -190,7 +213,7 @@ export function PhotoWhisper({
   };
 
   /** The heart, drawn where the second tap landed and deaf to further taps. */
-  const likeBurst = burst ? (
+  const likeBurst = burst?.postId === postId ? (
     <Animated.View
       pointerEvents="none"
       style={[
@@ -207,9 +230,13 @@ export function PhotoWhisper({
   const protection = useProtectedImage(!isOrdinary && (state === "loading" || showPhoto));
 
   React.useEffect(() => {
-    setOrdinaryIndex(0);
-    setViewerOpen(false);
-  }, [ordinaryUri, ordinaryGallery.length]);
+    tapRef.current = null; holdingPreview.current = false;
+    return cancelPendingOpen;
+  }, [postId, cancelPendingOpen]);
+  React.useEffect(() => {
+    if (online && !wasOnline.current && failedPhoto && ordinaryGallery.includes(failedPhoto)) setRetry(value => value + 1);
+    wasOnline.current = online;
+  }, [online, failedPhoto, ordinaryGallery]);
 
   /* Ordinary photos never spend a view-once claim. They open their own
      fullscreen gallery, including every photo in a verified multi-photo post. */
@@ -217,6 +244,7 @@ export function PhotoWhisper({
     const showPrevious = () => setOrdinaryIndex((index) => (index + ordinaryGallery.length - 1) % ordinaryGallery.length);
     const showNext = () => setOrdinaryIndex((index) => (index + 1) % ordinaryGallery.length);
     const image = selectedOrdinaryUri ?? ordinaryUri!;
+    const thumbnail = ordinaryIndex === 0 ? timelineUri ?? image : image + "&variant=feed";
     return (
       <>
         <View style={styles.wrap} accessibilityRole="image" accessibilityLabel="Photo">
@@ -225,12 +253,14 @@ export function PhotoWhisper({
             accessibilityLabel={ordinaryGallery.length > 1 ? `Open photo ${ordinaryIndex + 1} of ${ordinaryGallery.length}` : "Open photo"}
             accessibilityHint={onDoubleTapLike ? "Tap twice quickly to like this whisper" : undefined}
             delayLongPress={280}
-            onLongPress={() => { cancelPendingOpen(); tapRef.current = null; holdingPreview.current = true; setViewerOpen(true); }}
-            onPressOut={() => { if (holdingPreview.current) { holdingPreview.current = false; setViewerOpen(false); } }}
+            onLongPress={() => { if (currentPost.current !== postId) return; cancelPendingOpen(); tapRef.current = null; holdingPreview.current = true; setViewerOpen(true); }}
+            onPressOut={() => { if (currentPost.current !== postId) return; if (holdingPreview.current) { holdingPreview.current = false; setViewerOpen(false); } }}
             onPress={(event) => { if (!holdingPreview.current) handleTap(event, () => setViewerOpen(true)); }}
             style={StyleSheet.absoluteFill}
           >
-            <LoadingImage key={`${image}:${online}`} uri={image} style={styles.preview} contentFit="cover" cachePolicy="memory-disk" onError={() => setFailedPhoto(image)} onLoad={() => setFailedPhoto(null)} />
+            <TimelineImage key={`retry-${retry}`} uri={thumbnail} preview={ordinaryIndex === 0 ? preview : null} style={styles.preview}
+              onError={() => { if (currentPost.current === postId) setFailedPhoto(image); }}
+              onLoad={failedPhoto === image ? () => { if (currentPost.current === postId) setFailedPhoto(null); } : undefined} />
             {!online && failedPhoto === image ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: "center", justifyContent: "center", padding: 20 }]}><Text style={{ color: COLORS.muted, textAlign: "center" }}>Connect to load this photo</Text></View> : null}
             {likeBurst}
           </Pressable>
@@ -248,7 +278,7 @@ export function PhotoWhisper({
             </>
           ) : null}
         </View>
-        <Modal visible={viewerOpen} transparent animationType="fade" onRequestClose={() => setViewerOpen(false)} statusBarTranslucent>
+        {viewerOpen ? <Modal visible transparent animationType="fade" onRequestClose={() => setViewerOpen(false)} statusBarTranslucent>
           <GestureHandlerRootView style={styles.viewer}>
             <StatusBar hidden />
             <ZoomablePhoto key={image} onClose={() => setViewerOpen(false)}>
@@ -269,7 +299,7 @@ export function PhotoWhisper({
               <Ionicons name="close" size={24} color="#fff" />
             </Pressable>
           </GestureHandlerRootView>
-        </Modal>
+        </Modal> : null}
       </>
     );
   }
@@ -300,7 +330,7 @@ export function PhotoWhisper({
       }
     >
       {preview ? (
-        <LoadingImage uri={preview} style={styles.preview} contentFit="cover" blurRadius={4} cachePolicy="memory" />
+        <TimelineImage uri={preview} style={styles.preview} contentFit="cover" blurRadius={4} cachePolicy="memory" />
       ) : null}
 
       {showPhoto && protection.ready && (
