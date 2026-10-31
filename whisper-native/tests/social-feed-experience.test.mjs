@@ -122,7 +122,7 @@ test('native menus retain their close state, quote navigation, anonymous reply/q
   const feed=read('screens/feed/PublicFeedScreen.tsx');assert.doesNotMatch(feed,/createFeedRanker|diversifyFeedPage/);assert.match(feed,/const rankedPosts = visiblePosts/);
 });
 test('migration scopes sessions/feedback to the viewer, bounds candidates, continues older windows and excludes private data',()=>{
-  const sql=readFileSync(new URL('../../supabase/migrations/202610310005_personalized_feed_and_reposts.sql',import.meta.url),'utf8');
+  const sql=readFileSync(new URL('../../supabase/migrations/202610310006_personalized_feed_and_reposts.sql',import.meta.url),'utf8');
   assert.match(sql,/viewer_id = v_viewer/);assert.match(sql,/p_owner is distinct from v_viewer/);assert.match(sql,/limit 1200/);assert.match(sql,/\(p.created_at,p.id\) < \(v_before,v_before_id\)/);
   assert.match(sql,/feed_post_available\(p.id\)/);assert.match(sql,/has_more/);assert.match(sql,/feed_public_rows\(array\[page.id\],true\)/);
   assert.doesNotMatch(sql,/from public\.(messages|conversations|anonymous_sender_reveals|private_profiles)/i);

@@ -7,7 +7,7 @@ let PGlite;
 try { ({ PGlite } = await import("@electric-sql/pglite")); }
 catch { console.log("SKIP sql: anonymous identity — install @electric-sql/pglite"); process.exit(0); }
 
-const migrations = ["202610210007_global_anonymous_names.sql", "202610210008_chat_name_consent.sql", "202610210009_trusted_whisper_hints.sql"]
+const migrations = ["202610210007_global_anonymous_names.sql", "202610210008_chat_name_consent.sql", "202610210009_trusted_whisper_hints.sql", "202610310005_global_anonymity_and_public_link_gate.sql"]
   .map((name) => readFileSync(new URL(`../../supabase/migrations/${name}`, import.meta.url), "utf8"));
 const db = new PGlite();
 const sql = async (query, args) => (await db.query(query, args)).rows;
@@ -129,27 +129,63 @@ await guest();
 await denied(() => sql("select public.chat_identities_for(array[$1]::uuid[])",[CHAT]), "guest cannot call chat identity RPC");
 
 await alice();
-await sql("select public.set_global_name_reveal(true)");
+/* Chat anonymity is global. The reveal writer is retired: a client cannot
+   turn chat reveal back on, and the reader never returns a peer's name. */
+await denied(() => sql("select public.set_global_name_reveal(true)"), "chat global reveal is retired");
+await denied(() => sql("select public.set_chat_name_visibility($1,'reveal')",[CHAT]), "per-chat reveal is retired");
 await bob();
 result = await sql("select * from public.chat_identities_for(array[$1]::uuid[])",[CHAT]);
-ok(result[0].peer_display_name === "Alice L", "owner global reveal reaches participant");
-await alice();
-await sql("select public.set_chat_name_visibility($1,'hide')",[CHAT]);
-await bob();
-result = await sql("select * from public.chat_identities_for(array[$1]::uuid[])",[CHAT]);
-ok(result[0].peer_display_name === null, "per-chat hide overrides global reveal");
-await alice();
-await sql("select public.set_chat_name_visibility($1,'inherit')",[CHAT]);
-await sql("select public.set_global_name_reveal(false)");
-await sql("select public.set_chat_name_visibility($1,'reveal')",[CHAT]);
-await bob();
-ok((await sql("select peer_display_name from public.chat_identities_for(array[$1]::uuid[])",[CHAT]))[0].peer_display_name === "Alice L", "per-chat reveal overrides global default hide");
-await alice();
-await sql("select public.set_chat_name_visibility($1,'hide')",[CHAT]);
+ok(result[0].peer_display_name === null, "chat identities never expose a peer display name");
 await denied(() => sql("insert into public.chat_name_overrides values($1,$2,'reveal')",[B,CHAT]), "clients cannot write another owner's consent");
+
+/* The public-link gate. A signed-in visitor is answered with the anonymous
+   handle; an outside guest gets the real name ONLY when the owner opted in. */
+await guest();
+let link = (await sql("select * from public.public_link_identity_for($1)",["alice"]))[0];
+ok(link && link.display_name === null && link.avatar_url === null,
+  "guest without opt-in sees no display name on the public link");
+await alice();
+await sql("select public.set_my_public_link_identity_reveal(true)");
+await guest();
+link = (await sql("select * from public.public_link_identity_for($1)",["alice"]))[0];
+ok(link && link.display_name === "Alice L" && link.public_identity_revealed === true,
+  "guest sees the real name once the owner opts in");
+await bob();
+link = (await sql("select * from public.public_link_identity_for($1)",["alice"]))[0];
+ok(link && link.display_name === null && link.public_identity_revealed === false,
+  "a signed-in visitor keeps the anonymous handle even when the owner opted in");
+await stranger();
+link = (await sql("select * from public.public_link_identity_for($1)",["alice"]))[0];
+ok(link && link.display_name === null,
+  "any signed-in visitor keeps the anonymous handle on the public link");
+await alice();
+await sql("select public.set_my_public_link_identity_reveal(false)");
+await guest();
+link = (await sql("select * from public.public_link_identity_for($1)",["alice"]))[0];
+ok(link && link.display_name === null, "turning the opt-in off revokes the public name immediately");
+
+/* The gate is server-side: no client role may read profiles.display_name
+   directly, so the anonymous handle can never be traced to the username. */
+await guest();
+await denied(() => sql("select display_name from public.profiles where id=$1",[A]), "guest cannot read profiles.display_name directly");
+await bob();
+await denied(() => sql("select display_name from public.profiles where id=$1",[A]), "signed-in peer cannot read profiles.display_name directly");
+await alice();
+/* The preference is owner-scoped by construction: the writer takes no user
+   argument, so a client can only ever write its OWN row. */
+await denied(() => sql("insert into public.public_link_identity_visibility(user_id, reveal_public_identity) values($1, true)",[B]),
+  "a client cannot insert another owner's public-link preference");
+await denied(() => sql("update public.public_link_identity_visibility set reveal_public_identity=true where user_id=$1",[B]),
+  "a client cannot update another owner's public-link preference");
+await denied(() => sql("select * from public.public_link_identity_visibility where user_id<>$1",[A]),
+  "a client cannot read another owner's public-link preference");
+
 await owner();
+/* The chat-name realtime table is name-free by construction, and the retired
+   reveal writers no longer add rows to it. Either way it must never carry a
+   real name. */
 const version = await sql("select * from public.chat_name_versions where user_id=$1",[A]);
-ok(version.length === 1 && !JSON.stringify(version[0]).includes("Alice L"), "realtime version row has no actual name");
+ok(!JSON.stringify(version).includes("Alice L"), "realtime version row has no actual name");
 
 await alice();
 await sql("insert into public.messages(id,recipient_id,message,sender_country,sender_device,sender_user_id) values ($1,$2,'Hi','Forged', 'Forged device', $3)", [MSG,A,B]);
@@ -200,6 +236,23 @@ if (stressSize) {
   ok(planText.includes('profiles_anon_name_normalized_unique'), 'normalized indexed lookup used for name probe');
   console.log(`  perf ${stressSize} assignments: ${ms.toFixed(0)} ms on this PGlite process; not a production benchmark`);
 }
+
+/* The migration must be safe to re-run: an operator who applied it and then
+   re-runs the release must not fail on a duplicate object, and the gate must
+   still behave the same on the second pass. */
+await owner();
+await db.exec(migrations[migrations.length - 1]);
+ok(true, "the anonymity migration re-applies cleanly (idempotent)");
+await alice();
+await sql("select public.set_my_public_link_identity_reveal(true)");
+await guest();
+const rerun = (await sql("select * from public.public_link_identity_for($1)", ["alice"]))[0];
+ok(rerun && rerun.display_name === "Alice L",
+  "the public-link gate still opens for a guest after a re-run");
+await bob();
+const rerunPeer = (await sql("select * from public.public_link_identity_for($1)", ["alice"]))[0];
+ok(rerunPeer && rerunPeer.display_name === null,
+  "a signed-in visitor still keeps the anonymous handle after a re-run");
 
 await db.close();
 console.log("Anonymous identity, consent, and hints SQL checks passed.");

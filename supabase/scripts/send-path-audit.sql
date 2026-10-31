@@ -26,11 +26,12 @@
 --              if it raises.
 --   Section 5  which migration version slot the duplicated 202610180001 pair
 --              took. `supabase db push` records applied migrations BY
---              VERSION; two files share 202610180001 in this repository
+--              VERSION; two files shared 202610180001 in this repository
 --              (free_tier_is_one_hundred_messages and
---              notification_dispatch_idempotency), so whichever was pushed
---              first owns the slot and the other is silently skipped on every
---              later push. The name column says which one the project got.
+--              notification_dispatch_idempotency, which now lives at version
+--              202610180003), so whichever was pushed first owns the slot and
+--              the other is silently skipped on every later push. The name
+--              column says which one the project got.
 --   Section 6  the per-pair probe: fill in the two uuids and it reports every
 --              precondition of the insert policy for that sender/thread —
 --              participation, block, ban, friendship, pending request, unlock,

@@ -158,7 +158,6 @@ import {
 import { presenceManager } from "@/lib/presence";
 import { vibrate } from "@/lib/haptics";
 import { useAnonName } from "@/lib/identity";
-import { useChatIdentities } from "@/lib/chatNames";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { useMediaScale, CHAT, COLORS, FILLS, GLASS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
@@ -793,16 +792,13 @@ export default function ConversationScreen() {
   );
 
   const anonymousName = useAnonName(otherId);
-  const { rows: authorizedNames } = useChatIdentities([conversationId], userId);
-  /* The chosen chat name is cached per conversation and painted on frame one;
-     the anonymous fallback only appears for a peer never seen on this
-     device, instead of flashing for one frame on every open. */
-  const cachedPeerName = peekCacheSync<string>(cacheKey("peer-name", conversationId))?.data ?? null;
-  const name = authorizedNames[conversationId]?.peer_display_name ?? cachedPeerName ?? anonymousName;
-  useEffect(() => {
-    const fresh = authorizedNames[conversationId]?.peer_display_name;
-    if (fresh) void writeCache(cacheKey("peer-name", conversationId), fresh);
-  }, [authorizedNames, conversationId]);
+  /* Chat anonymity is global: the header shows the anonymous handle only.
+     The server no longer returns a peer's real display name, and this screen
+     must not reconstruct one from the username, a public profile, or the
+     offline cache. The old "peer-name" cache entry held a revealed name; it
+     is no longer read or written, and the cache version bump below retires
+     any copy already on disk. */
+  const name = anonymousName;
 
   // Pre-mount the ordinary stack destination after the chat settles. The
   // preloaded profile is focus-gated: no membership query or redirect runs

@@ -6,7 +6,7 @@ import BackButton from "@/components/BackButton";
 import LogoutButton from "@/components/LogoutButton";
 import HapticsSettingRow from "@/components/HapticsSettingRow";
 import FindAMatchSettingRow from "@/components/FindAMatchSettingRow";
-import NameRevealSettingRow from "@/components/NameRevealSettingRow";
+import PublicLinkIdentitySettingRow from "@/components/PublicLinkIdentitySettingRow";
 import NotificationSettingsCard from "@/components/NotificationSettingsCard";
 import {
   ChevronRight,
@@ -107,7 +107,7 @@ export default function SettingsPage() {
               and the sub-label states the privacy boundary (country only,
               never a location) so opting in is an informed act. */}
           <FindAMatchSettingRow />
-          <NameRevealSettingRow />
+          <PublicLinkIdentitySettingRow />
         </GlassPanel>
 
         {/* `divide-white/[0.06]` rather than `divide-white/5`: only the first of

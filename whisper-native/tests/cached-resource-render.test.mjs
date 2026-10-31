@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import { readFileSync } from "node:fs";
 
 const require = createRequire(import.meta.url);
 const React = require("react");
@@ -16,7 +17,12 @@ const deferred = () => {
 };
 
 function harness() {
-  const kv = new Map([["whisper-cache-schema", "2"]]);
+  // The schema marker is read from the source so a cache-version bump (which
+  // deliberately wipes old snapshots) does not silently break this harness.
+  const cacheSource = readFileSync(fileURLToPath(new URL("../lib/offlineCache.ts", import.meta.url)), "utf8");
+  const schemaVersion = cacheSource.match(/const VERSION = (\d+);/)?.[1];
+  assert.ok(schemaVersion, "offlineCache declares a cache schema VERSION");
+  const kv = new Map([["whisper-cache-schema", schemaVersion]]);
   const network = { online: true };
   const module = loadTsx(fileURLToPath(new URL("../lib/offlineCache.ts", import.meta.url)), {
     "./storage": {

@@ -18,7 +18,6 @@ import { blockUser, fetchBlockedIds, unblockUser } from "@/lib/blocks";
 import { useToast } from "@/components/ToastProvider";
 import EmptyState from "@/components/ui/EmptyState";
 import { useAnonNames } from "@/lib/anonNames";
-import { useChatIdentities } from "@/lib/chatNames";
 import { useVerifiedUsers } from "@/lib/useVerifiedUsers";
 import { messagePreviewText } from "@/lib/messagePreview";
 import { useChatListState } from "@/lib/chatListActions";
@@ -581,13 +580,16 @@ export default function InboxPage() {
     [conversations, myId]
   );
   const nameOf = useAnonNames(otherIds);
-  const { rows: authorizedNames } = useChatIdentities(conversations.map((c) => c.id), myId);
   /* Same ids, one batch: the seal beside each row's name. The boolean
      below keeps the memoised row comparing cheaply. */
   const isVerified = useVerifiedUsers(otherIds);
 
+  /* Chat anonymity is global: the inbox shows the anonymous handle and
+     nothing else. A peer's real display name is never rendered here — not
+     from the consent RPC (which no longer returns one) and not from any
+     cached or optimistic source. */
   function labelFor(c: ConversationRow) {
-    return authorizedNames[c.id]?.peer_display_name ?? nameOf(otherUserId(c));
+    return nameOf(otherUserId(c));
   }
 
   function isUnread(c: ConversationRow) {
@@ -653,7 +655,7 @@ export default function InboxPage() {
         (missedCalls[c.id] ? "missed voice call".includes(needle) : false)
       );
     });
-  }, [visibleConversations, authorizedNames, myId, nameOf, previews, missedCalls, query]);
+  }, [visibleConversations, myId, nameOf, previews, missedCalls, query]);
 
   /* Desktop workspace always has something to show without an effect-driven
      state update: an explicit selection wins while it still exists; otherwise

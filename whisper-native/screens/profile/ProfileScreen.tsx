@@ -101,6 +101,8 @@ import {
   validateUsername,
   whisperLink,
   whisperLinkLabel,
+  fetchPublicLinkIdentity,
+  type PublicLinkIdentity,
 } from "@/lib/profile";
 import { ROUTES } from "@/constants/routes";
 import { useSession } from "@/lib/session";
@@ -220,6 +222,12 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   // viewer can open the link before the persisted session reaches this screen.
   const showPublicIdentity = mode === "user" && publicLinkIdentity && !sessionLoading && !viewerId;
   const anonymousOther = mode === "user"; // public links cannot reveal private display_name
+  /* The gated public-link identity. The DATABASE decides whether the gate
+     opens: a signed-in visitor inside the app keeps the anonymous handle,
+     an outside guest is answered with the real name only when the owner
+     opted in. A failed read stays null — never a fallback to some other
+     route to a name. */
+  const [publicIdentity, setPublicIdentity] = useState<PublicLinkIdentity | null>(null);
 
   const [subjectId, setSubjectId] = useState("");
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -693,6 +701,15 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
       setLoadFailed(false);
       setProfile(row);
       setLoading(false);
+      /* The gate. This RPC is the only route to a real display name on a
+         public link, and the server decides whether it opens. */
+      if (usernameParam) {
+        const identity = await fetchPublicLinkIdentity(usernameParam);
+        if (!stillCurrent()) return;
+        setPublicIdentity(identity);
+      } else {
+        setPublicIdentity(null);
+      }
       void ensureAnonNames([id]);
       void loadPin(id);
       if (viewerId && viewerId !== id) {
@@ -1373,7 +1390,11 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
 
   // The profile is also the public-facing preview. The private chat name is
   // editable in settings but must never label this surface or its timeline.
-  const name = fallbackName;
+  /* The gate decides. An outside guest may see the owner's real name when
+     the server released it; a signed-in visitor inside the app keeps the
+     anonymous handle, so clicking a link can never de-anonymise a handle. */
+  const revealedName = showPublicIdentity ? publicIdentity?.display_name?.trim() ?? null : null;
+  const name = revealedName ?? fallbackName;
   const bioLong = (profile?.bio ?? "").length > 90;
 
   const tabList = useMemo(
@@ -1601,7 +1622,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
               style={styles.avatarRing}
             >
               <View style={styles.avatarInner}>
-                <Avatar authorId={resolvedId || undefined} size={78} imageUrl={mode === "own" || showPublicIdentity ? profile?.avatar_url : undefined} ring={false} />
+                <Avatar authorId={resolvedId || undefined} size={78} imageUrl={mode === "own" || showPublicIdentity ? (publicIdentity?.avatar_url ?? profile?.avatar_url) : undefined} ring={false} />
               </View>
             </LinearGradient>
             {mode === "own" ? (
@@ -1648,7 +1669,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           ) : null}
         </View>
 
-        <Text style={styles.handle}>Anonymous profile</Text>
+        {revealedName ? <Text style={styles.handle}>@{profile?.username ?? "profile"}</Text> : <Text style={styles.handle}>Anonymous profile</Text>}
 
         {/* COINS CHIP — the dock's sixth slot, moved here when the navbar
             became the five reference tabs. It is now the wallet pill: the brand
@@ -1688,7 +1709,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           </Pressable>
         ) : null}
 
-        {(!anonymousOther && profile?.bio) ? (
+        {((!anonymousOther || revealedName) && profile?.bio) ? (
           <Pressable
             disabled={!bioLong}
             onPress={() => {

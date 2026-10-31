@@ -282,4 +282,5 @@ $$;
 revoke all on function public.profile_feed_page(uuid,integer,integer,text) from public;
 grant execute on function public.profile_feed_page(uuid,integer,integer,text) to anon,authenticated;
 
+notify pgrst, 'reload schema';
 commit;

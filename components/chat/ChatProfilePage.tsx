@@ -10,7 +10,6 @@ import { supabase } from "@/lib/supabase/client";
 import { getCachedSession, onSessionChange, peekSession } from "@/lib/supabase/session";
 import { safeErrorMessage } from "@/lib/safeErrorMessage";
 import { useAnonNames } from "@/lib/anonNames";
-import { setChatNameVisibility, setGlobalNameReveal, useChatIdentities, type ChatNameVisibility } from "@/lib/chatNames";
 import { useVerifiedUsers } from "@/lib/useVerifiedUsers";
 import { presenceManager } from "@/lib/realtime/presence";
 import { generatedAvatarUrl } from "@/lib/generatedAvatar";
@@ -68,30 +67,10 @@ export default function ChatProfilePage() {
   const detailsPending = loading || !peerId;
   const nameOf = useAnonNames([displayPeerId]);
   const verifiedOf = useVerifiedUsers([displayPeerId]);
-  const { rows: authorizedNames, refresh: refreshNames } = useChatIdentities([conversationId], me);
-  const identity = authorizedNames[conversationId];
-  const name = identity?.peer_display_name ?? (displayPeerId ? nameOf(displayPeerId) : "Chat participant");
-  const [nameBusy, setNameBusy] = useState(false);
-  const changeVisibility = async (visibility: ChatNameVisibility) => {
-    if (!me || nameBusy) return;
-    setNameBusy(true);
-    try {
-      await setChatNameVisibility(conversationId, visibility);
-      await refreshNames();
-      showToast("Chat name preference saved", { variant: "success" });
-    } catch (error) { showToast(safeErrorMessage(error), { variant: "error" }); }
-    finally { setNameBusy(false); }
-  };
-  const changeGlobal = async () => {
-    if (!me || !identity || nameBusy) return;
-    setNameBusy(true);
-    try {
-      await setGlobalNameReveal(!identity.my_global_reveal);
-      await refreshNames();
-      showToast("Default name preference saved", { variant: "success" });
-    } catch (error) { showToast(safeErrorMessage(error), { variant: "error" }); }
-    finally { setNameBusy(false); }
-  };
+  /* Chat anonymity is global. The counterpart's real display name is never
+     shown here and never fetched: the server does not release one, and this
+     screen must not reconstruct one from the username or a public profile. */
+  const name = displayPeerId ? nameOf(displayPeerId) : "Chat participant";
   const verified = peerId ? verifiedOf(peerId) : false;
   const { state: bubbleState, error: bubbleError, refresh: refreshStyles, confirmApplied } = useBubbleStyle(me);
   const thread = `/chat/${encodeURIComponent(conversationId)}`;
@@ -289,27 +268,18 @@ export default function ChatProfilePage() {
               </div>
             </section>
 
-            <section className="chat-profile-section" aria-label="Reveal my name">
-              <div className="chat-profile-section-title"><UserRound size={18} /><h3>Reveal My Name</h3></div>
-              <p className="chat-profile-intro">Normal chats only. Your real display name is private by default. This never identifies the sender of an anonymous Whisper.</p>
-              <div className="chat-profile-tool-list">
-                <Tool icon={identity?.my_global_reveal ? <Check size={18} /> : <ShieldCheck size={18} />}
-                  label={`Default for all chats: ${identity?.my_global_reveal ? "Reveal" : "Anonymous"}`}
-                  description="Affects chats without an override" disabled={!identity || nameBusy}
-                  onClick={() => void changeGlobal()} />
-              </div>
-              <div className="chat-profile-styles" role="group" aria-label="This chat name visibility">
-                {(["inherit", "reveal", "hide"] as const).map((choice) => (
-                  <button type="button" key={choice} className={`chat-profile-style-row${identity?.my_visibility === choice ? " is-selected" : ""}`}
-                    onClick={() => void changeVisibility(choice)} disabled={!identity || nameBusy}
-                    aria-pressed={identity?.my_visibility === choice}>
-                    <span className="chat-profile-style-copy"><strong>{choice === "inherit" ? "Use default" : choice === "reveal" ? "Reveal to this chat" : "Hide in this chat"}</strong>
-                      <small>{choice === "hide" ? "Always anonymous here, even if your default is Reveal" : choice === "reveal" ? "Show only your display name to this chat participant" : "Follow your global preference"}</small></span>
-                    {identity?.my_visibility === choice ? <span className="chat-profile-style-meta"><Check size={14} /> Selected</span> : null}
-                  </button>
-                ))}
-              </div>
-              {!identity && <p className="chat-profile-intro" role="status">Name preferences unavailable — still anonymous. Reopen to retry.</p>}
+            <section className="chat-profile-section" aria-label="Anonymity in this chat">
+              <div className="chat-profile-section-title"><UserRound size={18} /><h3>Anonymity</h3></div>
+              <p className="chat-profile-intro">
+                Everyone in a chat stays anonymous. Your display name is never shown to the
+                other participant, and theirs is never shown to you — in this chat, in your
+                inbox, or on any other chat surface.
+              </p>
+              <p className="chat-profile-intro">
+                Your real name can only appear where you deliberately publish it: on a public
+                feed post you chose not to post anonymously, or on your own public link if you
+                turn that on in Settings.
+              </p>
             </section>
 
             <section className="chat-profile-section chat-profile-style-section" aria-labelledby="style-heading">

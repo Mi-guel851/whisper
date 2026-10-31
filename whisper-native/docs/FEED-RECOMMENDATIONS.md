@@ -5,7 +5,7 @@ private model or a claim of measured performance parity.
 
 ## Ranking and paging
 
-Apply [202610310005_personalized_feed_and_reposts.sql](../../supabase/migrations/202610310005_personalized_feed_and_reposts.sql)
+Apply [202610310006_personalized_feed_and_reposts.sql](../../supabase/migrations/202610310006_personalized_feed_and_reposts.sql)
 after the existing migrations. Signed-in native For You uses
 `feed_recommendation_page`; guest previews, search, topics and chronological tabs
 retain their existing readers. A missing migration uses the existing feed reader.
@@ -46,7 +46,8 @@ and embedded quote attribution use anonymous names. The web profile's registered
 name lookup is removed. This changes identity labels; authored post text is not
 automatically rewritten. Quotes retain their persisted reference and render their
 live, visibility-checked original. The existing post API remains authoritative for
-fees, validation and moderation.
+fees, validation and moderation. The upstream opt-in identity gate for external
+guest shared links is preserved; signed-in in-app profile attribution stays anonymous.
 
 Ordinary-photo long press opens a floating preview and a bottom action sheet:
 Post photo, Copy photo, Save photo and Share. The cached timeline image is the
