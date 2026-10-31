@@ -39,11 +39,12 @@ const OPTIONAL_COLUMNS = ["parent_post_id", "view_count", "author_role"] as cons
 
 
 /** Resolve explicit real-identity posts without changing the RPC contract. */
-async function withAuthorIdentity(input: FeedPost[]): Promise<FeedPost[]> {
+async function withAuthorIdentity(input: FeedPost[], forceAnonymous = false): Promise<FeedPost[]> {
   const rows = renderableFeedRows(input);
   if (!rows.length) return rows;
   const ids = [...new Set(rows.map((row) => row.id).filter(Boolean))];
-  const { data: modeRows, error: modeError } = await supabase
+  const needsModes=!forceAnonymous && rows.some(row=>typeof row.is_anonymous!=="boolean");
+  const { data: modeRows, error: modeError } = !needsModes ? { data: null, error: null } : await supabase
     .from("public_feed_posts")
     .select("id,is_anonymous")
     .in("id", ids);
@@ -51,7 +52,7 @@ async function withAuthorIdentity(input: FeedPost[]): Promise<FeedPost[]> {
   if (!modeError) for (const row of modeRows ?? []) modes.set(row.id, row.is_anonymous !== false);
 
   const authorIds = [...new Set(rows
-    .filter((row) => (modes.get(row.id) ?? row.is_anonymous ?? true) === false)
+    .filter((row) => !forceAnonymous && (modes.get(row.id) ?? row.is_anonymous ?? true) === false)
     .map((row) => row.author_id)
     .filter(Boolean))];
   const profiles = new Map<string, { username: string | null; avatar_url: string | null }>();
@@ -82,7 +83,7 @@ async function withAuthorIdentity(input: FeedPost[]): Promise<FeedPost[]> {
   }
 
   return rows.map((row) => {
-    const isAnonymous = modes.get(row.id) ?? row.is_anonymous ?? true;
+    const isAnonymous = forceAnonymous || (modes.get(row.id) ?? row.is_anonymous ?? true);
     const profile = isAnonymous ? null : profiles.get(row.author_id);
     const additional = (galleryByPost.get(row.id) ?? [])
       .sort((left, right) => left.index - right.index)
@@ -91,6 +92,7 @@ async function withAuthorIdentity(input: FeedPost[]): Promise<FeedPost[]> {
       ...row,
       ...(additional.length ? { additional_image_previews: additional } : {}),
       is_anonymous: isAnonymous,
+      ...(forceAnonymous ? { whisper_link: "" } : {}),
       author_display_name: null, // never inherit a private chat name from public profiles
       author_username: isAnonymous ? null : profile?.username ?? row.author_username ?? null,
       author_avatar_url: isAnonymous ? null : profile?.avatar_url ?? row.author_avatar_url ?? null,
@@ -540,9 +542,12 @@ export async function fetchPost(postId: string): Promise<FeedPost | null> {
 
 /** The signed-in user's own posts, newest first — the profile's "Your whispers". */
 export async function fetchMyPosts(authorId: string, limit = 60): Promise<FeedPost[]> {
+  const profile = await supabase.rpc("profile_feed_page", { p_author: authorId, p_limit: limit, p_offset: 0 });
+  if (!profile.error) return withAuthorIdentity(renderableFeedRows(profile.data), true);
+  if (!isMissingSchema(profile.error)) throw profile.error;
   const { data, error } = await supabase
     .from("public_feed_posts")
-    .select([BASE_COLUMNS, ...OPTIONAL_COLUMNS].join(","))
+    .select(DETAIL_COLUMNS)
     .eq("author_id", authorId)
     .gt("expires_at", new Date().toISOString())
     .neq("author_role", "whisper_creator")
@@ -558,7 +563,34 @@ export async function fetchMyPosts(authorId: string, limit = 60): Promise<FeedPo
      voice is not it. The web twin enforces the same rule server-side in
      `profile_posts_for` (202610220002). */
   const rows = renderableFeedRows(data);
-  return withAuthorIdentity(rows.filter((row) => !isCreatorPost(row)));
+  const authored = rows.filter((row) => !isCreatorPost(row)).map(detailPost);
+  // Compatibility read still includes real server reposts, never a local flag.
+  const reposts = await supabase.from("public_feed_reposts").select("post_id,created_at").eq("user_id", authorId)
+    .order("created_at", { ascending: false }).limit(limit);
+  const reposted = reposts.error ? [] : await fetchPublicPostsByIds((reposts.data ?? []).map(row => row.post_id));
+  const times = new Map((reposts.data ?? []).map(row => [row.post_id, row.created_at]));
+  const ownIds = new Set(authored.map(row => row.id));
+  const combined = [...authored, ...reposted.filter(row => !ownIds.has(row.id))
+    .map(row => ({ ...row, profile_reposted: true, profile_activity_at: times.get(row.id) }))]
+    .sort((a,b) => Date.parse(b.profile_activity_at ?? b.created_at) - Date.parse(a.profile_activity_at ?? a.created_at)).slice(0,limit);
+  return withAuthorIdentity(await filterDirectPostVisibility(combined), true);
+}
+
+/** Batch detail hydration for quotes/profile reads; explicit public fields. */
+export async function fetchPublicPostsByIds(ids: string[]): Promise<FeedPost[]> {
+  if (!ids.length) return [];
+  const batch = [...new Set(ids)].slice(0,60);
+  const result = await supabase.rpc("feed_public_rows", { p_ids: batch, p_anonymous: false });
+  if (!result.error) return withDirectFeedVerification(await withAuthorIdentity(renderableFeedRows(result.data)));
+  if (!isMissingSchema(result.error)) throw result.error;
+  const fallback = await supabase.from("public_feed_posts").select(DETAIL_COLUMNS).in("id",batch)
+    .eq("hidden",false).gt("expires_at",new Date().toISOString());
+  if (fallback.error) throw fallback.error;
+  return withDirectFeedVerification(await withAuthorIdentity(await filterDirectPostVisibility((fallback.data ?? []).map(detailPost))));
+}
+
+export async function hydrateRecommendationRows(rows: FeedPost[]): Promise<FeedPost[]> {
+  return withDirectFeedVerification(await withAuthorIdentity(renderableFeedRows(rows)));
 }
 
 /** Every post by an author, oldest first — used to build a thread from a raw list. */
@@ -640,6 +672,17 @@ export async function fetchRepostStates(
 ): Promise<{ counts: Record<string, number>; mine: Set<string> }> {
   const empty = { counts: {} as Record<string, number>, mine: new Set<string>() };
   if (postIds.length === 0 || repostsAvailable === false) return empty;
+  if(postIds.length>60){
+    for(let start=0;start<postIds.length;start+=60){const page=await fetchRepostStates(postIds.slice(start,start+60),myId);Object.assign(empty.counts,page.counts);page.mine.forEach(id=>empty.mine.add(id));}
+    return empty;
+  }
+  const aggregate=await supabase.rpc("feed_repost_states",{p_ids:postIds.slice(0,60)});
+  if(!aggregate.error){
+    const counts:Record<string,number>={};const mine=new Set<string>();
+    for(const row of aggregate.data??[]){counts[row.post_id]=Number(row.repost_count)||0;if(row.viewer_reposted)mine.add(row.post_id);}
+    repostsAvailable=true;return{counts,mine};
+  }
+  if(!isMissingSchema(aggregate.error))return empty;
   const { data, error } = await supabase.from("public_feed_reposts").select("post_id,user_id").in("post_id", postIds);
   if (error) {
     if (isMissingSchema(error)) repostsAvailable = false;
@@ -647,7 +690,7 @@ export async function fetchRepostStates(
     return empty;
   }
   repostsAvailable = true;
-  const counts: Record<string, number> = {};
+  const counts: Record<string, number> = Object.fromEntries(postIds.map(id=>[id,0]));
   const mine = new Set<string>();
   for (const row of (data || []) as FeedRepostRow[]) {
     counts[row.post_id] = (counts[row.post_id] ?? 0) + 1;
@@ -657,7 +700,14 @@ export async function fetchRepostStates(
 }
 /** Toggles repost with server validation. Returns resulting state or null if feature unavailable (caller falls back to local mirror). Prevents duplicates via PK, blocks deleted/private via RLS/FK. */
 export async function toggleRepost(postId: string, myId: string, currentlyReposted: boolean): Promise<boolean | null> {
-  if (repostsAvailable === false) return null;
+  const desired = !currentlyReposted;
+  const confirmed = await supabase.rpc("set_feed_repost", { p_post_id: postId, p_reposted: desired });
+  if (!confirmed.error) {
+    if (typeof confirmed.data !== "boolean") throw new Error("The repost could not be confirmed.");
+    repostsAvailable = true;
+    return confirmed.data;
+  }
+  if (!isMissingSchema(confirmed.error)) throw new Error(confirmed.error.message);
   // Verify original still exists and not deleted/expired; prevents reposting a ghost.
   const { data: exists, error: checkErr } = await supabase.from("public_feed_posts").select("id,expires_at").eq("id", postId).maybeSingle();
   if (checkErr) {
@@ -679,7 +729,10 @@ export async function toggleRepost(postId: string, myId: string, currentlyRepost
   if (!result.error) {
     repostsAvailable = true;
     const stored = ((result.data ?? []) as { post_id: string }[]).length;
-    if (!currentlyReposted && stored === 0) throw new Error("That repost didn't save. Try again.");
+    if (stored === 0) {
+      const check = await supabase.from("public_feed_reposts").select("post_id").eq("post_id",postId).eq("user_id",myId).maybeSingle();
+      if (check.error || Boolean(check.data) !== desired) throw new Error("That repost didn't save. Try again.");
+    }
     return !currentlyReposted;
   }
   if (isMissingSchema(result.error)) {

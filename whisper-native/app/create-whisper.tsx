@@ -1,4 +1,5 @@
 import { safeErrorMessage } from "@/lib/errors";
+import { downloadPublicFeedPhoto } from "@/lib/feedPhotoActions";
 import { useVerified } from "@/lib/verified";
 import { SparkTextInput } from "@/components/ui/SparkTextInput";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
@@ -117,11 +118,22 @@ export default function CreateWhisper() {
   const isQuote = Boolean(quotePostId) && !isReply;
   /* Only a new top-level whisper keeps a draft. A reply, a quote, an AI prompt
      or a poll opened from a route is started with its own context. */
-  const draftEligible = !isReply && !isQuote && !prompt && !pollParam;
+  const draftEligible = !isReply && !isQuote && !prompt && !pollParam && !params.photoPostId;
 
   const [body, setBody] = useState(() => (prompt ? `${prompt}\n\n` : ""));
   const [topic, setTopic] = useState<string | null>(topicParam);
   const [image, setImage] = useState<{ uri: string; mimeType: string; fileName: string; width?: number; height?: number; fileSize?: number } | null>(null);
+  const [photoImportPending,setPhotoImportPending]=useState(Boolean(params.photoPostId));
+  useEffect(() => {
+    const id=typeof params.photoPostId==="string"?params.photoPostId:null;
+    if(!id || !userId)return;
+    let active=true;setPhotoImportPending(true);setImage(null);
+    void downloadPublicFeedPhoto(id,Number(params.photoIndex??0)).then(photo=>{
+      if(active){setImage(photo);setViewOncePhoto(false);}
+    }).catch(error=>{if(active)showToast(error instanceof Error?error.message:"Couldn't prepare this photo.",{variant:"error"});})
+      .finally(()=>{if(active)setPhotoImportPending(false);});
+    return()=>{active=false;};
+  },[params.photoPostId,params.photoIndex,userId]);
   const [additionalImages, setAdditionalImages] = useState<{ uri: string; mimeType: string; fileName: string; width?: number; height?: number; fileSize?: number }[]>([]);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [additionalImageUrls, setAdditionalImageUrls] = useState<string[]>([]);
@@ -250,7 +262,8 @@ export default function CreateWhisper() {
   const affordable = balance === null || balance >= cost;
   const filledPoll = (pollOptions ?? []).map((option) => option.trim()).filter(Boolean);
   const pollReady = !pollOptions || filledPoll.length >= 2;
-  const canPost = body.trim().length > 0 || Boolean(imageUrl) || filledPoll.length >= 2;
+  // The publish API requires text for a caption/poll question/quote comment.
+  const canPost = !photoImportPending && body.trim().length > 0;
 
   /* Draft: restored once on open, autosaved while typing, cleared only after the
      server accepts the post, or when the author explicitly discards it. */
@@ -724,7 +737,7 @@ export default function CreateWhisper() {
                   ? "Say something back…"
                   : isQuote
                     ? "Add your take..."
-                    : "Share a thought with the Whisper community..."
+                    : params.photoPostId ? "Add a caption to this photo…" : "Share a thought with the Whisper community..."
               }
               placeholderTextColor={COLORS.subtle}
               multiline

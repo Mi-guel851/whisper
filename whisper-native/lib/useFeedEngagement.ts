@@ -182,6 +182,7 @@ export function useFeedEngagement(viewerId: string | null) {
       setRepostCounts((current) => {
         const next = { ...current };
         for (const row of rows) {
+          if(repostsInFlight.current.has(row.id))continue;
           // Missing server state is unknown, never a locally persisted repost.
           if (states.counts[row.id] !== undefined) next[row.id] = states.counts[row.id];
           else if (areRepostsAvailable() === false) next[row.id] = 0;
@@ -196,6 +197,7 @@ export function useFeedEngagement(viewerId: string | null) {
         const next = { ...current };
         for (const row of rows) {
           if (repostsInFlight.current.has(row.id)) continue;
+          if(serverTruth && states.counts[row.id]===undefined)continue;
           const mine = serverTruth ? states.mine.has(row.id) : false;
           next[row.id] = mine;
           if (serverTruth) confirmServerRepost(row.id, mine);
@@ -478,7 +480,7 @@ export function useFeedEngagement(viewerId: string | null) {
       if (!viewerId || !isActive() || !trackedIds.current.has(postId) || repostsInFlight.current.has(postId) || repostReads.current.has(postId)) return;
       repostReads.current.add(postId);
       const states = await fetchRepostStates([postId], viewerId).finally(() => repostReads.current.delete(postId));
-      if (areRepostsAvailable() !== true) return;
+      if (areRepostsAvailable() !== true || states.counts[postId]===undefined) return;
       setRepostCounts((value) => ({ ...value, [postId]: states.counts[postId] ?? 0 }));
       const mine = states.mine.has(postId);
       repostedRef.current = { ...repostedRef.current, [postId]: mine };

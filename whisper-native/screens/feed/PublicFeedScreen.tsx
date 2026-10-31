@@ -1,4 +1,6 @@
 import { createFeedScrollWork } from "@/lib/feedScrollWork";
+import { createFeedInterestTracker } from "@/lib/feedInterest";
+import { fetchRecommendedFeedPage, recordFeedInterest, type RecommendationCursor } from "@/lib/feedRecommendations";
 import { isUiWorkPaused, scheduleUiWork } from "@/lib/uiWork";
 import { useScreenActive } from "@/lib/useScreenActive";
 import { SparkTextInput } from "@/components/ui/SparkTextInput";
@@ -100,7 +102,6 @@ import {
   type FeedSort,
   isCreatorPost,
 } from "@/lib/feed";
-import { diversifyFeedPage } from "@/lib/feedRanking";
 import { renderableFeedRows } from "@/lib/feedRows";
 import { hydrateMissingFeedLikes } from "@/lib/feedLikes";
 import { dailyQuestionFor } from "@/lib/games";
@@ -129,7 +130,6 @@ import { supabase } from "@/lib/supabase";
 import { useTheme } from "@/lib/ThemeProvider";
 import { Spinner } from "@/components/Spinner";
 import { FeedPageSkeleton, PublicFeedSkeleton } from "@/components/skeleton/presets";
-import { newFeedSeed, createFeedRanker } from "@/lib/feedRank";
 import { useReducedMotion } from "@/components/ui/useReducedMotion";
 
 /**
@@ -235,6 +235,23 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const { userId, session } = useSession();
+  const recommendationCursor = useRef<RecommendationCursor | null>(null);
+  const feedback = useRef(new Map<string,string>());
+  const interestTracker = useMemo(() => createFeedInterestTracker(events => {
+    for (const event of events) if(feedback.current.get(event.post_id)!=="open")feedback.current.set(event.post_id,event.kind);
+    while (feedback.current.size > 200) feedback.current.delete(feedback.current.keys().next().value!);
+  }), [userId]);
+  useFocusEffect(useCallback(() => () => interestTracker.reset(), [interestTracker]));
+  useEffect(() => {
+    const app = AppState.addEventListener("change",state => { if (state !== "active") interestTracker.reset(); });
+    const timer = setInterval(() => {
+      if (!userId || !isOnline() || isUiWorkPaused() || !feedback.current.size) return;
+      const events = [...feedback.current].slice(0,40).map(([post_id,kind]) => ({post_id,kind}));
+      events.forEach(event => feedback.current.delete(event.post_id));
+      void recordFeedInterest(userId,events).catch(() => {});
+    },4000);
+    return () => { app.remove(); clearInterval(timer); feedback.current.clear(); interestTracker.reset(); };
+  },[userId,interestTracker]);
   // The ranked page contains viewer-specific likes and block/report filtering;
   // never seed it from a cache written by a different account or a guest.
   const publicFeedCacheKey = cacheKey("public-feed:v4", userId ?? "guest", "for_you", "all");
@@ -307,7 +324,6 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
     return () => clearTimeout(timer);
   }, [skeletonScreen, loading]);
   useObserveScreenReady(!loading && !skeletonScreen);
-  const [feedSeed, setFeedSeed] = useState(() => newFeedSeed());
   // Cached posts remain readable; only writes with an idempotent executor queue.
   const [online, setOnline] = useState(() => isOnline());
   useEffect(() => subscribeNetwork(() => setOnline(isOnline())), []);
@@ -516,8 +532,9 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
 
   /* The algorithmic deal: stable within one seed (pagination never reshuffles
      under the thumb), re-dealt on every refresh. */
-  const rankTimeline = useMemo(() => createFeedRanker(), [feedCacheKey]);
-  const rankedPosts = useMemo(() => rankTimeline(visiblePosts, feedSeed), [visiblePosts, feedSeed, rankTimeline]);
+  // Ranking belongs to the server snapshot. Paging/counter updates preserve
+  // the order already shown; no per-render client shuffle or global sort.
+  const rankedPosts = visiblePosts;
   const postIndex = useMemo(() => new Map(posts.map(post => [post.id, post])), [posts]);
   const postIndexRef = useRef(postIndex); postIndexRef.current = postIndex;
 
@@ -638,8 +655,9 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
   const visibleTokens = useRef<ViewToken[]>([]);
   const trackVisible = useCallback((event: { viewableItems: ViewToken[] }) => {
     visibleTokens.current = event.viewableItems;
+    interestTracker.update(event.viewableItems.filter(token => token.isViewable && token.item?.id).map(token => token.item.id));
     onViewableItemsChanged(event);
-  }, [onViewableItemsChanged]);
+  }, [onViewableItemsChanged,interestTracker]);
   useEffect(() => {
     const retry = setInterval(() => {
       if (isScreenActive()) onViewableItemsChanged({ viewableItems: visibleTokens.current });
@@ -935,6 +953,8 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
   const queryKeyRef = useRef(feedCacheKey);
   if (queryKeyRef.current !== feedCacheKey) {
     queryKeyRef.current = feedCacheKey;
+    recommendationCursor.current = null;
+    interestTracker.reset();
     feedRequest.current += 1;
     reloadRequest.current += 1;
   }
@@ -1024,20 +1044,18 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
     }
 
     try {
-      const page = await fetchFeedPage(query, reset ? 0 : nextOffset, FEED_PAGE_SIZE);
+      const personalized = Boolean(userId) && query.sort === "for_you" && !topic && !search.trim();
+      const page = personalized
+        ? await fetchRecommendedFeedPage(reset ? null : recommendationCursor.current, FEED_PAGE_SIZE, nextOffset)
+        : await fetchFeedPage(query, reset ? 0 : nextOffset, FEED_PAGE_SIZE);
       if (!current()) return;
+      if ("recommendation" in page) recommendationCursor.current = page.recommendation;
       const pageRows = (page.mode === "rpc" ? page.rows : sliceFallback(page.rows, nextOffset)).filter(
         (row) => !row.parent_post_id
       );
-      /* For You is mixed, not ranked-and-printed. The server (or the fallback
-         ranker) delivers relevance order; this blurs the strict ordering —
-         strongest posts stay near the top, but a band of five is re-rolled for
-         this viewer and one author cannot stack up. Skipped for a topic or a
-         search, where a literal result is what was asked for. The mix is a
-         fixed permutation of the page, so paging in more rows never reorders
-         what is already on screen. */
-      const mixed = !topic && !search.trim();
-      const all = mixed ? diversifyFeedPage(pageRows, query.sort, userId ?? "guest") : pageRows;
+      // The server snapshot owns relevance and diversity. Append exactly that
+      // order; no loaded-window sorting can move a row under the reader.
+      const all = pageRows;
       if (reset) {
         postsQueryRef.current = feedCacheKey;
         setPostsQueryKey(feedCacheKey);
@@ -1063,7 +1081,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
         atCap
           ? false
           : page.mode === "rpc"
-            ? page.rows.length === FEED_PAGE_SIZE
+            ? page.hasMore
             : nextOffset + FEED_PAGE_SIZE < page.rows.length
       );
       void markSaved(all);
@@ -1157,8 +1175,6 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
     void fetchSpotlight().then((post) => {
       if (reloadRequest.current === request) setSpotlight(post);
     }).catch(() => undefined);
-    /* The re-deal: a fresh seed lifts a different mix of voices to the top. */
-    setFeedSeed(newFeedSeed());
     } finally {
       if (reloadRequest.current === request) setSkeletonScreen(false);
     }
@@ -1725,7 +1741,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
     sendReply, setReplyIsAnonymous, gate, quotes,
   };
   const rowActions = useMemo<FeedRowActions>(() => ({
-    toggleRepost: (post) => { void rowLatest.current.toggleRepost(post); },
+    toggleRepost: (post) => { rowLatest.current.gate("To repost this whisper",()=>void rowLatest.current.toggleRepost(post)); },
     quote: (post) => {
       router.push({ pathname: "/create-whisper", params: { quotePostId: post.id, quoteBody: post.body.slice(0, 120) } });
     },
@@ -1745,6 +1761,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
     vote: (post, index) => { void rowLatest.current.vote(post, index); },
     openGallery: (post) => { void rowLatest.current.openPhoto(post); },
     openThread: (post) => {
+      feedback.current.set(post.id,"open");
       router.push({ pathname: "/whisper-detail", params: { postId: post.id } });
     },
     openMenu: (post) => rowLatest.current.setMenuPost(post),
@@ -1919,6 +1936,17 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
         visible={Boolean(menuPost)}
         onClose={() => setMenuPost(null)}
         items={menuPost ? [
+          ...(userId && menuPost.author_id!==userId ? [{
+            key:"notInterested",label:"Not interested",icon:"eye-off-outline" as const,
+            onPress:()=>{
+              const target=menuPost;
+              if(!isOnline()){showToast("Connect to update your recommendations.",{variant:"subtle"});return;}
+              void recordFeedInterest(userId,[{post_id:target.id,kind:"not_interested"}]).then(()=>{
+                const next=postsRef.current.filter(post=>post.id!==target.id);postsRef.current=next;setPosts(next);
+                showToast("You'll see fewer posts like this.",{variant:"subtle"});
+              }).catch(()=>showToast("Couldn't save your preference. Try again.",{variant:"error"}));
+            },
+          }]:[]),
           ...(savesAvailable ? [{
             key: "save",
             label: savedIds[menuPost.id] ? "Unsave" : "Save",
