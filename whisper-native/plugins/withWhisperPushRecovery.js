@@ -44,12 +44,18 @@ function patchApplication(source, packageName) {
   return source.replace(/^package\s+[.\w]+\s*$/m, line => line + `\nimport ${packageName}.push.WhisperPushPackage`)
     .replace(marker, marker + "\n              add(WhisperPushPackage())");
 }
+// Keep in lockstep with the firebase-messaging version Expo notifications pins
+// (25.0.1 today). The old 20.2.0 directboot artifact pulled firebase-iid:20.2.0,
+// whose classes now live inside firebase-messaging 23+, which failed the release
+// build with "Duplicate class com.google.firebase.iid.FirebaseInstanceIdReceiver".
+const DIRECT_BOOT_VERSION = "25.0.1";
 function patchGradle(source) {
   const marker = "// WHISPER_DIRECT_BOOT_FCM";
   if (source.includes(marker)) return source;
-  // The directboot extension supplies the Firebase direct-boot receiver. Its
-  // stable artifact resolves firebase-messaging to Expo's newer pinned version.
-  return source + `\n${marker}\ndependencies {\n  implementation 'com.google.firebase:firebase-messaging-directboot:20.2.0'\n}\n`;
+  // The directboot extension supplies the Firebase direct-boot receiver. The
+  // firebase-iid exclusion is a belt-and-braces guard: iid is dead upstream and
+  // any transitive copy collides with the classes bundled in messaging 23+.
+  return source + `\n${marker}\ndependencies {\n  implementation('com.google.firebase:firebase-messaging-directboot:${DIRECT_BOOT_VERSION}') {\n    exclude group: 'com.google.firebase', module: 'firebase-iid'\n  }\n}\n`;
 }
 function withWhisperPushRecovery(config) {
   const packageName = config.android?.package || "com.whisper.app";
