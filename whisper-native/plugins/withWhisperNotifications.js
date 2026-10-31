@@ -1149,6 +1149,19 @@ function patchExpoNotificationBuilderSource(source) {
     }
     out = out.replace(BUILD_RETURN_ANCHOR, BUILD_RETURN_PATCHED);
   }
+  const localDeadlineMarker = "WHISPER_LOCAL_RING_DEADLINE";
+  if (!out.includes(localDeadlineMarker)) {
+    const anchor = "      builder.setTimeoutAfter(remainingMs)";
+    if (!out.includes(anchor)) throw new Error("withWhisperNotifications: ring timeout anchor changed");
+    out = out.replace(anchor, anchor + `
+      // ${localDeadlineMarker}: locally synthesized rings keep the original deadline.
+      val localRing = context.getSharedPreferences("whisper-call-ring-deadline", android.content.Context.MODE_PRIVATE)
+      if (localRing.getString("id", null) == notification.notificationRequest.identifier) {
+        val localRemaining = (localRing.getLong("deadlineAt", 0L) - System.currentTimeMillis()).coerceAtLeast(1L)
+        builder.setTimeoutAfter(minOf(remainingMs, localRemaining))
+      }`);
+  }
+
   return out;
 }
 
@@ -1475,3 +1488,4 @@ module.exports.SOUND_CHANNELS_FILE = SOUND_CHANNELS_FILE;
 module.exports.CHANNEL_SOUND_PATCHED_V2 = CHANNEL_SOUND_PATCHED_V2;
 
 module.exports.patchLegacySoundSource = patchLegacySoundSource;
+

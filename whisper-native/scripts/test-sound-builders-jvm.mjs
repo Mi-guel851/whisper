@@ -59,12 +59,17 @@ import android.app.NotificationManager
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 class Resources { fun getColor(id: Int, theme: Any?) = 0 }
+class SharedPreferences {
+  fun getString(key: String, fallback: String?): String? = fallback
+  fun getLong(key: String, fallback: Long): Long = fallback
+}
 class Context {
+  fun getSharedPreferences(name: String, mode: Int) = SharedPreferences()
   val packageName = "com.whisper.app"; val packageManager = PackageManager(); val applicationInfo = ApplicationInfo()
   val resources = Resources(); val manager = NotificationManager()
   fun getSystemService(name: String): Any = manager
   fun getString(id: Int) = "Fallback"
-  companion object { const val NOTIFICATION_SERVICE = "notification" }
+  companion object { const val NOTIFICATION_SERVICE = "notification"; const val MODE_PRIVATE = 0 }
 }
 `,
   "PackageManager.kt": `package android.content.pm
@@ -291,3 +296,4 @@ try {
     if (run.error || run.status !== 0) process.exitCode = 1;
   }
 } finally { fs.rmSync(work, { recursive: true, force: true }); }
+

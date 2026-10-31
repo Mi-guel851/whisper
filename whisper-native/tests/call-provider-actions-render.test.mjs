@@ -66,10 +66,11 @@ function harness({ userId = "me", pending = null, rows = [] } = {}) {
     "@/lib/session": { useSession: () => ({ userId: state.userId }) },
     "@/lib/observeBridge": { recordObserveEvent: noop }, "@/lib/toast": { useToast: () => ({ showToast: noop }) },
     "@/lib/calls/webrtcStub": { WEBRTC_AVAILABLE: false, RTCView: null },
+    "@/lib/calls/callKeep": { mintCallUUID: () => "test-call-uuid", reportIncomingCall: noop, reportOutgoingCall: noop, reportCallAnswered: noop, reportCallEnded: noop, subscribeCallKeepActions: () => noop },
     "@/lib/calls/callForeground": { stopCallForeground: noop, syncCallForeground: noop, subscribeCallNotificationActions: () => noop },
     "@/lib/calls/callStatusCopy": { callStatusCopy: () => "" },
     "@/lib/calls/callSurfacePolicy": { callSurfaceFor: () => ({ kind: "none" }), shouldMinimizeOnRouteChange: () => false },
-    "@/lib/calls/incomingCallChannel": { ensureIncomingCallChannel: async () => true },
+    "@/lib/calls/incomingCallChannel": { ensureIncomingCallChannel: async () => true, ensureIncomingCallNotification: async () => true },
     "@/lib/calls/incomingCallChannelCore": timing,
     "./InCallSheet": { __esModule: true, default: component("Sheet") },
     "./InCallPill": { __esModule: true, default: component("Pill") },
@@ -161,3 +162,4 @@ test("a competing row does not replace the active ring's retirement tracking", a
     assert.ok(h.state.cancellations.includes("call-1"));
   } finally { if (view) await Renderer.act(async () => view.unmount()); }
 });
+

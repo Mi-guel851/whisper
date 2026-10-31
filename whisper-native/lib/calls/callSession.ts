@@ -1,3 +1,4 @@
+import { setCallAudioActive } from "./callAudio";
 import { Platform } from "react-native";
 import InCallManager from "react-native-incall-manager";
 import {
@@ -657,9 +658,11 @@ class CallSession {
     try {
       InCallManager.stop();
     } catch {}
+    setCallAudioActive(false);
   }
 
   private startAudioRouting() {
+    setCallAudioActive(true);
     try {
       /* A VOICE-CALL SESSION, NOT A MEDIA SESSION — 2026-10-30.
          `media: "audio"` is what puts Android into
@@ -1609,6 +1612,7 @@ class CallSession {
         this.ringingTimeout = null;
         this.expireRingingCall();
       }, RING_WINDOW_MS);
+      this.startAudioRouting();
       startRingTone(deadlineAt);
 
       const stream = await this.acquireMedia();
@@ -1824,3 +1828,4 @@ class CallSession {
 }
 
 export const callSession = new CallSession();
+

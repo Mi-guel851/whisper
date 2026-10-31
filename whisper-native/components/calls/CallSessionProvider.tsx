@@ -21,7 +21,7 @@ import {
 } from "@/lib/calls/callForeground";
 import { callStatusCopy } from "@/lib/calls/callStatusCopy";
 import { callSurfaceFor, shouldMinimizeOnRouteChange } from "@/lib/calls/callSurfacePolicy";
-import { ensureIncomingCallChannel } from "@/lib/calls/incomingCallChannel";
+import { ensureIncomingCallChannel, ensureIncomingCallNotification } from "@/lib/calls/incomingCallChannel";
 import { remainingRingMs, RING_WINDOW_MS } from "@/lib/calls/incomingCallChannelCore";
 import type { RingIntent } from "@/lib/calls/pendingRing";
 import {
@@ -29,6 +29,7 @@ import {
   reportCallAnswered,
   reportCallEnded,
   reportIncomingCall,
+  reportOutgoingCall,
   subscribeCallKeepActions,
 } from "@/lib/calls/callKeep";
 
@@ -258,6 +259,17 @@ export default function CallSessionProvider() {
               "Whisper User";
             reportIncomingCall(uuid, callerName, displayName);
           }
+          void ensureIncomingCallNotification({
+            callId: ring.callId,
+            conversationId: ring.conversationId,
+            callerName: ring.callerName?.trim() || "Whisper User",
+            startedAt: ring.createdAt,
+            isCurrent: () => {
+              const now = callSession.getSnapshot();
+              return version === ringInvalidationRef.current && now.status === "incoming" &&
+                now.conversationId === ring.conversationId && now.callId === ring.callId;
+            },
+          });
         }
         return started;
       } catch {
@@ -451,6 +463,8 @@ export default function CallSessionProvider() {
 
   useEffect(() => {
     return () => {
+      if (callUUIDRef.current) reportCallEnded(callUUIDRef.current);
+      callUUIDRef.current = null; callUUIDKeyRef.current = null;
       void callSession.forceClearPhantom();
     };
   }, []);
@@ -499,15 +513,15 @@ export default function CallSessionProvider() {
         /* Only the call the OS is actually showing may be answered. A late
            event for a call that has already ended must not accept the next
            one. */
-        if (callUUIDRef.current && uuid && uuid !== callUUIDRef.current) return;
+        if (!callUUIDRef.current || !uuid || uuid !== callUUIDRef.current) return;
         acceptRef.current();
       },
       onDecline: (uuid) => {
-        if (callUUIDRef.current && uuid && uuid !== callUUIDRef.current) return;
+        if (!callUUIDRef.current || !uuid || uuid !== callUUIDRef.current) return;
         declineRef.current();
       },
       onEnd: (uuid) => {
-        if (callUUIDRef.current && uuid && uuid !== callUUIDRef.current) return;
+        if (!callUUIDRef.current || !uuid || uuid !== callUUIDRef.current) return;
         declineRef.current();
       },
     });
@@ -519,6 +533,15 @@ export default function CallSessionProvider() {
      that is where the OS is told — and where the UUID is cleared, so the next
      call mints its own. */
   useEffect(() => {
+    if (call.direction === "outgoing" && call.status !== "idle" && call.conversationId) {
+      const key = `outgoing:${call.conversationId}:${call.callId ?? "legacy"}`;
+      if (callUUIDKeyRef.current !== key || !callUUIDRef.current) {
+        const uuid = mintCallUUID();
+        callUUIDRef.current = uuid;
+        callUUIDKeyRef.current = key;
+        reportOutgoingCall(uuid, name, name);
+      }
+    }
     if (call.status === "in_call" && callUUIDRef.current) {
       reportCallAnswered(callUUIDRef.current);
     }
@@ -527,7 +550,7 @@ export default function CallSessionProvider() {
       callUUIDRef.current = null;
       callUUIDKeyRef.current = null;
     }
-  }, [call.status]);
+  }, [call.status, call.direction, call.conversationId, call.callId, name]);
 
   const hangUp = useCallback(() => callSession.hangUp("Call ended."), []);
   const toggleMute = useCallback(() => callSession.toggleMute(), []);
@@ -784,3 +807,4 @@ const styles = StyleSheet.create({
     elevation: 90, // mirrors zIndex
   },
 });
+

@@ -1,3 +1,5 @@
+import { Platform } from "react-native";
+import { startNativeRingback, stopNativeRingback } from "./callAudio";
 import { createAudioPlayer, setAudioModeAsync } from "expo-audio";
 import { releaseAudioPlayer, waitForAudioPlayerLoad } from "@/lib/audioPlayer";
 import { createRingbackController } from "@/lib/calls/ringbackCore";
@@ -27,6 +29,11 @@ const ringback = createRingbackController({
   onError: (error) => console.warn("[calls] ringback unavailable", error),
 });
 
-export function startRingTone(deadlineAt: number): boolean { return ringback.start(deadlineAt); }
+export function startRingTone(deadlineAt: number): boolean {
+  // An older Android binary remains silent instead of stealing media focus.
+  if (Platform.OS === "android") return startNativeRingback(deadlineAt);
+  return ringback.start(deadlineAt);
+}
 /** Stop immediately on answer, cancellation, failure, or timeout. */
-export function stopRingTone(): void { ringback.stop(); }
+export function stopRingTone(): void { stopNativeRingback(); ringback.stop(); }
+
