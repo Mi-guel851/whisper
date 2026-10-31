@@ -32,11 +32,12 @@ test("offlineCache exposes a synchronous first-frame read", () => {
 });
 
 test("chat paints the cached bubble style and name on frame one", () => {
-  assert.match(conversation, /peekCacheSync<string>\(cacheKey\("bubble-style", userId\)\)/);
-  assert.match(conversation, /peekCacheSync<string>\("bubble-style:device"\)/);
-  /* No bare default initializer may return: that IS the flash. */
+  assert.match(conversation, /useBubblePreference\(userId\)/);
+  assert.doesNotMatch(conversation, /"bubble-style:device"/);
   assert.doesNotMatch(conversation, /useState<BubbleStyleKey>\("aurora"\)/);
-  assert.match(conversation, /void writeCache\(cacheKey\("bubble-style", userId\), bubbleStyleId\);/);
+  const preference = readFileSync(new URL("../lib/bubblePreference.ts", import.meta.url), "utf8");
+  assert.match(preference, /readBubblePreferenceSync/);
+  assert.match(preference, /whisper:bubble-choice:v2:\$\{owner\}/);
   assert.match(conversation, /const cachedPeerName = peekCacheSync<string>\(cacheKey\("peer-name", conversationId\)\)/);
   assert.match(conversation, /\?\? cachedPeerName \?\? anonymousName/);
 });

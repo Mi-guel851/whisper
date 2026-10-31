@@ -11,6 +11,7 @@ import {
   type BubbleStyleKey,
   type BubbleStyleState,
 } from "@/lib/bubbleStyle";
+import { useBubblePreference } from "@/lib/useBubblePreference";
 import { BUBBLE_STYLE_COST } from "@/lib/coins";
 import { vibrate } from "@/lib/haptics";
 import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
@@ -75,7 +76,7 @@ export function BubbleStyleShelf({
     void refresh();
   }, [refresh]);
 
-  const current = state?.current ?? null;
+  const [current] = useBubblePreference(userId);
 
   const choose = useCallback(
     async (style: BubbleStyle) => {
@@ -83,7 +84,7 @@ export function BubbleStyleShelf({
       if (current === style.key) return; /* already in use — nothing to charge */
       setBusy(style.key);
       try {
-        const result = await applyBubbleStyle(style.key);
+        const result = await applyBubbleStyle(style.key, userId);
         if (result.status === "applied") {
           vibrate("success");
           onToast(
@@ -249,3 +250,4 @@ const makeStyles = () => {
 };
 
 export default BubbleStyleShelf;
+

@@ -111,9 +111,9 @@ test("the feed header search opens the search screen, and the route is registere
 
 test("the search screen guards against stale responses and debounces input", () => {
   const screen = read("../app/feed-search.tsx");
-  assert.match(screen, /if \(id !== seq\.current\) return;/);
+  assert.match(screen, /id !== seq\.current \|\| key !== liveKey\.current/);
   assert.match(screen, /DEBOUNCE_MS = 250/);
-  assert.match(screen, /search: query/);
+  assert.match(screen, /searchPosts\(\{ query, sort, topic/);
   assert.doesNotMatch(screen, /DISCOVER/, "search does not navigate to the discover screen");
 });
 

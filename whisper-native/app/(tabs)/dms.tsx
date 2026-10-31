@@ -1,3 +1,8 @@
+import { subscribeInboxLive } from "@/lib/inboxLive";
+import { applyInboxEvent } from "@/lib/inboxLiveCore";
+import { activeConversationId } from "@/lib/activeConversation";
+import { queueDelivered } from "@/lib/messageReceipts";
+import { useTypingState } from "@/lib/useTypingState";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { ViewOnceMark } from "@/components/ViewOnceMark";
 import { LinearGradient } from "expo-linear-gradient";
@@ -5,6 +10,7 @@ import { router, useFocusEffect } from "expo-router";
 import { Image } from "expo-image";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
+  AppState,
   Animated as RNAnimated,
   Easing,
   Modal,
@@ -35,7 +41,7 @@ import { refreshBadges } from "@/lib/badges";
 import { useChatListActions } from "@/lib/chatListActions";
 import { fetchConversations, fetchPreviews, fetchUnreadCounts, otherParticipant, readCachedUnlock } from "@/lib/dms";
 import { computeInboxGate, lockedRowHint } from "@/lib/inboxGate";
-import { cacheKey, useCacheHydrate, writeCache } from "@/lib/offlineCache";
+import { cacheKey, useCacheHydrate, writeCache, writeCacheDeferred } from "@/lib/offlineCache";
 import { NetworkChip } from "@/components/NetworkChip";
 import { chatListTime } from "@/lib/format";
 import { startChatWithFriend } from "@/lib/friends";
@@ -159,6 +165,8 @@ export default function Dms() {
   const [blocking, setBlocking] = useState(false);
   const inboxSnapshotRef = useRef<InboxCache>({ rows: [], previews: {}, unread: {}, locked: [], friendIds: [] });
   const loadRequestRef = useRef(0);
+  const unreadRevisions = useRef(new Map<string, number>());
+  const inboxOwner = useRef(userId); inboxOwner.current = userId;
   const unreadRefreshTimersRef = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const {
     pinned,
@@ -199,6 +207,7 @@ export default function Dms() {
   const load = useCallback(async () => {
     if (!userId) return;
     const request = ++loadRequestRef.current;
+    const unreadAtStart = new Map(unreadRevisions.current);
 
     try {
       /* A known-offline refresh must not spend 25 seconds waiting for a radio
@@ -210,7 +219,7 @@ export default function Dms() {
          as it answers; previews, unread totals, blocks and friend/unlock metadata
          settle in parallel and never hold the inbox behind secondary queries. */
       const conversations = await fetchConversations(userId);
-      if (request !== loadRequestRef.current) return;
+      if (request !== loadRequestRef.current || inboxOwner.current !== userId) return;
 
       const partialSnapshot = { ...inboxSnapshotRef.current, rows: conversations };
       inboxSnapshotRef.current = partialSnapshot;
@@ -231,7 +240,7 @@ export default function Dms() {
            read, the newest rows were the ones wearing a paywall. */
         supabase.from("friend_requests").select("receiver_id").eq("sender_id", userId).eq("status", "pending"),
       ]);
-      if (request !== loadRequestRef.current) return;
+      if (request !== loadRequestRef.current || inboxOwner.current !== userId) return;
 
       setBlockedIds(blocked);
 
@@ -279,7 +288,7 @@ export default function Dms() {
         const bought = await Promise.all(
           [...gated].map(async (id) => ((await readCachedUnlock(userId, id)) ? id : null))
         );
-        if (request !== loadRequestRef.current) return;
+        if (request !== loadRequestRef.current || inboxOwner.current !== userId) return;
         for (const id of bought) if (id) gated.delete(id);
       }
       setLocked(gated);
@@ -301,10 +310,7 @@ export default function Dms() {
       }).sort((left, right) => Date.parse(right.latest_message_at ?? right.last_message_at ?? "") - Date.parse(left.latest_message_at ?? left.last_message_at ?? ""));
       const nextUnread = { ...unreadMap };
       for (const row of nextRows) {
-        const current = live.rows.find((item) => item.id === row.id);
-        const currentAt = Date.parse(current?.latest_message_at ?? current?.last_message_at ?? "");
-        const freshAt = Date.parse(row.latest_message_at ?? row.last_message_at ?? "");
-        if (current && currentAt > freshAt) nextUnread[row.id] = live.unread[row.id] ?? nextUnread[row.id] ?? 0;
+        if (unreadRevisions.current.get(row.id) !== unreadAtStart.get(row.id)) nextUnread[row.id] = live.unread[row.id] ?? nextUnread[row.id] ?? 0;
       }
 
       const snapshot: InboxCache = {
@@ -322,11 +328,11 @@ export default function Dms() {
     } catch (error) {
       /* A transport failure is not an error state for this screen: cached rows
          stay on screen and the network chip explains why they may be stale. */
-      if (request === loadRequestRef.current && inboxSnapshotRef.current.rows.length === 0 && !isTransportError(error)) {
+      if (request === loadRequestRef.current && inboxOwner.current === userId && inboxSnapshotRef.current.rows.length === 0 && !isTransportError(error)) {
         showToast("Couldn't load conversations.", { variant: "error" });
       }
     } finally {
-      if (request === loadRequestRef.current) {
+      if (request === loadRequestRef.current && inboxOwner.current === userId) {
         setLoading(false);
         setRefreshing(false);
       }
@@ -364,85 +370,51 @@ export default function Dms() {
      focus or a pull-to-refresh made the latest chat look stale. */
   useEffect(() => {
     if (!userId) return;
-    const channel = supabase
-      .channel(subscriptionTopic(`inbox-messages-${userId}`))
-      .on(
-        "postgres_changes",
-        { event: "INSERT", schema: "public", table: "direct_messages" },
-        (payload) => {
-          const message = payload.new as DirectMessage;
-          const snapshot = inboxSnapshotRef.current;
-          const conversation = snapshot.rows.find((row) => row.id === message.conversation_id);
-          if (!conversation) {
-            void load();
-            return;
-          }
-          if (snapshot.previews[message.conversation_id]?.id === message.id) return;
-
-          const nextRows = snapshot.rows.map((row) => row.id === message.conversation_id
-            ? {
-                ...row,
-                last_message_at: message.created_at,
-                latest_message_at: message.created_at,
-                last_message_sender_id: message.sender_id,
-                latest_message_sender_id: message.sender_id,
-              }
-            : row
-          ).sort((left, right) => Date.parse(right.latest_message_at ?? right.last_message_at ?? "") - Date.parse(left.latest_message_at ?? left.last_message_at ?? ""));
-          const nextPreviews = { ...snapshot.previews, [message.conversation_id]: message };
-          const nextUnread = message.sender_id === userId
-            ? snapshot.unread
-            : { ...snapshot.unread, [message.conversation_id]: (snapshot.unread[message.conversation_id] ?? 0) + 1 };
-          const nextSnapshot = { ...snapshot, rows: nextRows, previews: nextPreviews, unread: nextUnread };
-          inboxSnapshotRef.current = nextSnapshot;
-          setRows(nextRows);
-          setPreviews(nextPreviews);
-          setUnread(nextUnread);
-          if (inboxKey) void writeCache<InboxCache>(inboxKey, nextSnapshot);
+    let disposed = false;
+    let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+    const reload = () => {
+      if (refreshTimer) clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(() => { refreshTimer = null; void load(); }, 80);
+    };
+    const stop = subscribeInboxLive(userId, event => {
+      if (event.eventType === "typing") return;
+      const message = event.new as DirectMessage;
+      const cid = message.conversation_id ?? event.old.conversation_id;
+      if (cid) {
+        unreadRevisions.current.set(cid, (unreadRevisions.current.get(cid) ?? 0) + 1);
+        if (unreadRevisions.current.size > 2000) for (const id of unreadRevisions.current.keys()) {
+          if (unreadRevisions.current.size <= 1500) break;
+          if (!inboxSnapshotRef.current.rows.some(row => row.id === id)) unreadRevisions.current.delete(id);
         }
-      )
-      .on(
-        "postgres_changes",
-        { event: "UPDATE", schema: "public", table: "direct_messages" },
-        (payload) => {
-          const message = payload.new as DirectMessage;
-          if (!message.read_at && !message.delivered_at) return;
-
-          const snapshot = inboxSnapshotRef.current;
-          const preview = snapshot.previews[message.conversation_id];
-          if (preview?.id === message.id) {
-            const nextPreviews = { ...snapshot.previews, [message.conversation_id]: { ...preview, ...message } };
-            const nextSnapshot = { ...snapshot, previews: nextPreviews };
-            inboxSnapshotRef.current = nextSnapshot;
-            setPreviews(nextPreviews);
-            if (inboxKey) void writeCache<InboxCache>(inboxKey, nextSnapshot);
-          }
-
-          /* A read burst is many row UPDATEs. Recount just this conversation
-             once after the burst instead of reloading the entire inbox for every
-             receipt. */
-          if (message.read_at && message.sender_id !== userId) {
-            const timers = unreadRefreshTimersRef.current;
-            const pending = timers.get(message.conversation_id);
-            if (pending) clearTimeout(pending);
-            timers.set(message.conversation_id, setTimeout(() => {
-              timers.delete(message.conversation_id);
-              void fetchUnreadCounts([message.conversation_id], userId).then((counts) => {
-                const current = inboxSnapshotRef.current;
-                const nextUnread = { ...current.unread, [message.conversation_id]: counts[message.conversation_id] ?? 0 };
-                const nextSnapshot = { ...current, unread: nextUnread };
-                inboxSnapshotRef.current = nextSnapshot;
-                setUnread(nextUnread);
-                if (inboxKey) void writeCache<InboxCache>(inboxKey, nextSnapshot);
-              }).catch(() => {});
-            }, 140));
-          }
-        }
-      )
-      .subscribe();
-
+      }
+      const result = applyInboxEvent(inboxSnapshotRef.current, event, userId, AppState.currentState === "active" ? activeConversationId() : null);
+      if (result.changed) {
+        inboxSnapshotRef.current = result.snapshot;
+        setRows(result.snapshot.rows); setPreviews(result.snapshot.previews); setUnread(result.snapshot.unread);
+        if (inboxKey) writeCacheDeferred(inboxKey, result.snapshot);
+      }
+      if (event.eventType === "INSERT" && message.sender_id !== userId && message.id) queueDelivered([message.id]);
+      if (event.eventType === "UPDATE" && message.read_at && message.sender_id !== userId && cid) {
+        const timers = unreadRefreshTimersRef.current;
+        const old = timers.get(cid); if (old) clearTimeout(old);
+        timers.set(cid, setTimeout(() => {
+          timers.delete(cid);
+          const version = unreadRevisions.current.get(cid);
+          void fetchUnreadCounts([cid], userId).then(counts => {
+            if (disposed || inboxOwner.current !== userId || unreadRevisions.current.get(cid) !== version) return;
+            const current = inboxSnapshotRef.current;
+            const next = { ...current, unread: { ...current.unread, [cid]: counts[cid] ?? 0 } };
+            inboxSnapshotRef.current = next; setUnread(next.unread);
+            if (inboxKey) writeCacheDeferred(inboxKey, next);
+          }).catch(() => {});
+        }, 140));
+      }
+      if (result.reload) reload();
+    }, reload);
     return () => {
-      void supabase.removeChannel(channel);
+      disposed = true; stop(); if (refreshTimer) clearTimeout(refreshTimer);
+      for (const timer of unreadRefreshTimersRef.current.values()) clearTimeout(timer);
+      unreadRefreshTimersRef.current.clear();
     };
   }, [inboxKey, load, userId]);
 
@@ -547,6 +519,7 @@ export default function Dms() {
     (conversation: ConversationRow) => {
       vibrate("tap");
       clearUnread(conversation.id);
+      unreadRevisions.current.set(conversation.id, (unreadRevisions.current.get(conversation.id) ?? 0) + 1);
       setUnread((current) => (current[conversation.id] ? { ...current, [conversation.id]: 0 } : current));
       const other = userId ? otherParticipant(conversation, userId) : null;
       router.push({
@@ -1151,8 +1124,10 @@ function ChatCardBase({
     if (anchorMeasureTimerRef.current) clearTimeout(anchorMeasureTimerRef.current);
   }, []);
   const anonymousName = useAnonName(other);
+  const typing = useTypingState(conversation.id, myId);
+  const typingNow = typing.typing || typing.recording;
   const name = revealedName ?? anonymousName;
-  const body = preview?.content?.trim()
+  const body = typingNow ? (typing.recording ? "recording voice message…" : "typing…") : preview?.content?.trim()
     ? preview.content
     : preview?.audio_path
       ? "Voice note"
@@ -1212,7 +1187,7 @@ function ChatCardBase({
                 <View style={styles.rowPreviewWrap}>
                   {locked ? (
                     <Ionicons name="lock-closed-outline" size={15} color={LOCK_PURPLE} />
-                  ) : mine ? (
+                  ) : mine && !typingNow ? (
                     <DeliveryTicks deliveredAt={preview?.delivered_at ?? null} readAt={preview?.read_at ?? null} />
                   ) : null}
                   {/* THE MESSAGE, ALWAYS.
@@ -1226,11 +1201,11 @@ function ChatCardBase({
                   {/* A view-once latest message carries the same circled 1
                       here as it does in the thread — the list is where the
                       mode is first promised. */}
-                  {!locked && preview?.is_view_once && (preview.audio_path || preview.image_path) ? (
+                  {!typingNow && !locked && preview?.is_view_once && (preview.audio_path || preview.image_path) ? (
                     <ViewOnceMark size={13} color={unread ? COLORS.text : COLORS.muted} />
                   ) : null}
                   <Text
-                    style={[styles.rowPreview, unread && styles.rowPreviewUnread]}
+                    style={[styles.rowPreview, unread && styles.rowPreviewUnread, typingNow && { color: ONLINE_DOT }]}
                     numberOfLines={1}
                     accessibilityLabel={locked ? `${body}. ${lockedRowHint(name)}` : undefined}
                   >
@@ -1534,3 +1509,4 @@ const makeStyles = () =>
     },
     menuOptionLabelDanger: { color: COLORS.danger },
   });
+

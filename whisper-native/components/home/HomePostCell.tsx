@@ -42,6 +42,7 @@ export type HomePostCellProps = {
   reposted?: boolean;
   repostCount?: number;
   highlight?: boolean;
+  searchTerms?: readonly string[];
   myId?: string | null;
   imageState?: FeedImageState;
   openImageUri?: string | null;
@@ -72,6 +73,7 @@ function areHomePostCellPropsEqual(
     prev.reposted === next.reposted &&
     prev.repostCount === next.repostCount &&
     prev.highlight === next.highlight &&
+    prev.searchTerms === next.searchTerms &&
     prev.myId === next.myId &&
     prev.imageState === next.imageState &&
     prev.openImageUri === next.openImageUri &&
@@ -94,6 +96,7 @@ export const HomePostCell = memo(function HomePostCell({
   reposted,
   repostCount,
   highlight,
+  searchTerms,
   myId,
   imageState,
   openImageUri,
@@ -115,6 +118,7 @@ export const HomePostCell = memo(function HomePostCell({
       reposted={reposted}
       repostCount={repostCount}
       highlight={highlight}
+      searchTerms={searchTerms}
       myId={myId}
       imageState={imageState}
       openImageUri={openImageUri}
@@ -174,3 +178,4 @@ export function useHomePostCellActions(actions: {
     [onToggleLike, onToggleRepost, onOpen, onOpenPhoto, onVote]
   );
 }
+

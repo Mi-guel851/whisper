@@ -2,13 +2,14 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { Session } from "@supabase/supabase-js";
 
 import { authStorageKey, parseStoredSession } from "./sessionRestoreCore";
+import { supabaseStorage } from "./storage";
 
 /**
  * The device's own copy of the session — read without touching the network.
  *
  * `lib/sessionRestoreCore.ts` explains why this exists and what it is not. This
- * file is the storage half: one AsyncStorage read against the same key
- * supabase-js persists to, plus the local record this app keeps beside it.
+ * file reads the canonical adapter supabase-js writes and a durable session
+ * mirror beside it. A newer mirror may repair a stale copy for the same user.
  *
  * WHY A SECOND COPY IS KEPT
  *
@@ -20,10 +21,8 @@ import { authStorageKey, parseStoredSession } from "./sessionRestoreCore";
  *
  *   `whisper:session-mirror:v1` → the same session JSON supabase wrote.
  *
- * It is only ever consulted when supabase's entry is missing, never in
- * preference to it, and it is cleared whenever a real sign-out happens. That
- * ordering is the point: the mirror exists to survive a lost storage entry, not
- * to keep somebody signed in after they signed out.
+ * A mirror never replaces a different user's canonical session. Both copies
+ * are cleared whenever a real sign-out happens.
  */
 
 /** The app's own copy of the last session it used. Versioned like every key. */
@@ -48,11 +47,13 @@ async function readKey(key: string | null): Promise<string | null> {
  * The session already on this device, or null when there genuinely is none.
  *
  * Local only: no fetch, no token refresh, no timeout budget to lose a race
- * against. Supabase's own entry wins when it is readable, because it is the one
- * the client itself maintains; the mirror is the fallback.
+ * against. For one owner, use the newer expiry; across owners, the canonical
+ * adapter wins. The mirror also survives a lost canonical storage entry.
  */
 export async function readStoredSession(): Promise<Session | null> {
-  const primary = parseStoredSession(await readKey(AUTH_KEY));
+  // Read the same MMKV/AsyncStorage adapter the auth client actually writes.
+  // A migrated legacy AsyncStorage token can already have been rotated.
+  const primary = parseStoredSession(AUTH_KEY ? await supabaseStorage.getItem(AUTH_KEY).catch(() => null) : null);
   const mirror = parseStoredSession(await readKey(SESSION_MIRROR_KEY));
   /* Newer-of, not first-found. The legacy AsyncStorage entry can predate the
      MMKV migration while the mirror was refreshed after it (and the reverse
@@ -60,7 +61,12 @@ export async function readStoredSession(): Promise<Session | null> {
      hands supabase-js a refresh token the server has already rotated, which
      is how a signed-in device argued itself into "sign in to continue". */
   if (primary && mirror) {
-    return (mirror.expires_at ?? 0) > (primary.expires_at ?? 0) ? mirror : primary;
+    if (primary.user.id !== mirror.user.id) return primary;
+    if ((mirror.expires_at ?? 0) > (primary.expires_at ?? 0)) {
+      if (AUTH_KEY) await supabaseStorage.setItem(AUTH_KEY, JSON.stringify(mirror)).catch(() => {});
+      return mirror;
+    }
+    return primary;
   }
   return primary ?? mirror;
 }
@@ -77,7 +83,10 @@ export async function readStoredSession(): Promise<Session | null> {
 export async function forgetStoredSession(): Promise<void> {
   await clearMirroredSession();
   try {
-    if (AUTH_KEY) await AsyncStorage.removeItem(AUTH_KEY);
+    if (AUTH_KEY) {
+      await supabaseStorage.removeItem(AUTH_KEY);
+      await AsyncStorage.removeItem(AUTH_KEY);
+    }
   } catch (error) {
     console.warn("[session] could not forget the stored auth entry:", error);
   }
@@ -101,3 +110,4 @@ export async function clearMirroredSession(): Promise<void> {
     console.warn("[session] could not clear the session mirror:", error);
   }
 }
+

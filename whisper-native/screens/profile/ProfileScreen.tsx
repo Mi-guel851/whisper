@@ -1107,13 +1107,9 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   const identityFor = (post: FeedPost) => {
     const subjectId = profile?.id ?? resolvedId ?? subjectIdProp ?? null;
     const verified = post.author_id === subjectId ? (mode === "own" ? selfVerified : otherVerified) : Boolean(post.author_verified);
-    // Only an explicit per-post opt-in may show a handle/avatar. Never copy
-    // the owner's real/private identity onto an anonymous post.
-    if (post.is_anonymous !== false) {
-      return { avatarUrl: null, displayName: anonNameFor(post.author_id), username: null, verified };
-    }
-    const handle = post.author_username ?? null;
-    return { avatarUrl: post.author_avatar_url ?? null, displayName: handle ? null : anonNameFor(post.author_id), username: handle, verified };
+    // Profile lists consistently use anonymous identity, including posts whose
+    // public-feed presentation opted into a real name. Author badges remain.
+    return { avatarUrl: null, displayName: anonNameFor(post.author_id), username: null, verified };
   };
 
   /* Optimistic like with rollback: the count on screen moves the moment the

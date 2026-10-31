@@ -6,6 +6,8 @@ import { isTransportError, reportReachable, reportUnreachable } from "./net";
 import { cached, dropCachePrefix, readCache, writeCache } from "./offlineCache";
 import { authRequest, supabase } from "./supabase";
 import { withAuthTimeout } from "./authTimeout";
+import { publishCommittedMessage } from "./inboxLive";
+import { acknowledgeMessages } from "./messageReceipts";
 import { CLOUDINARY_FOLDERS, discardUpload, uploadImage, type LocalImage, type UploadedAsset } from "./uploads";
 import { QUALITY_PROFILES, type PhotoQuality } from "./photoEdit";
 import type { MessageCursor } from "./messageHistoryCore";
@@ -349,14 +351,20 @@ export async function sendMessage(input: {
       .eq("conversation_id", input.conversationId)
       .eq("client_id", clientId)
       .maybeSingle();
-    if (existing.data) return { ok: true, message: existing.data as unknown as DirectMessage };
+    if (existing.data) {
+      const message = { ...existing.data, client_id: clientId } as unknown as DirectMessage;
+      publishCommittedMessage(input.senderId, message);
+      return { ok: true, message };
+    }
     return { ok: false, error: safeErrorMessage(error, "Couldn't send that message.") };
   }
 
   if (error) {
     return { ok: false, error: safeErrorMessage(error, "Couldn't send that message.") };
   }
-  return { ok: true, message: data as unknown as DirectMessage };
+  const message = { ...data, client_id: clientId } as unknown as DirectMessage;
+  publishCommittedMessage(input.senderId, message);
+  return { ok: true, message };
 }
 
 /** True when the database (or PostgREST's schema cache) has no `client_id` yet. */
@@ -712,21 +720,12 @@ export async function stampConversationRead(
 
 /** Marks incoming messages delivered. */
 export async function markDelivered(messageIds: string[]): Promise<void> {
-  if (messageIds.length === 0) return;
-  const now = new Date().toISOString();
-  const { error } = await supabase.from("direct_messages").update({ delivered_at: now }).in("id", messageIds);
-  if (error) console.warn("[dms] delivery stamp failed:", error.message);
+  if (!await acknowledgeMessages(messageIds, false)) console.warn("[dms] delivery receipt deferred");
 }
 
 /** Marks incoming messages read, and stamps the conversation. */
 export async function markRead(messageIds: string[]): Promise<void> {
-  if (messageIds.length === 0) return;
-  const now = new Date().toISOString();
-  const { error } = await supabase
-    .from("direct_messages")
-    .update({ read_at: now, delivered_at: now })
-    .in("id", messageIds);
-  if (error) console.warn("[dms] read stamp failed:", error.message);
+  if (!await acknowledgeMessages(messageIds, true)) console.warn("[dms] read receipt deferred");
 }
 
 /* ---------------------------------------------------------------------------
@@ -1145,3 +1144,4 @@ export async function hideMessageForMe(userId: string, messageId: string): Promi
   }
   return new Set(next);
 }
+

@@ -16,7 +16,7 @@ import {
   readStoredSession,
 } from "./sessionRestore";
 import { subscribeToAuthChanges, supabase, withAuthTimeout } from "./supabase";
-import { activityKey, isInactive } from "./sessionActivity";
+import { activityKey } from "./sessionActivity";
 
 /**
  * Who is signed in.
@@ -75,6 +75,8 @@ const SESSION_RESTORE_BUDGET_MS = 3_500;
  */
 function isRetryableAuthFailure(error: unknown): boolean {
   if (!error) return false;
+  const status = Number((error as { status?: unknown }).status);
+  if (status === 408 || status === 429 || status >= 500) return true;
   const name = String((error as { name?: string }).name ?? "");
   if (name === "AuthRetryableFetchError" || name === "AuthUnknownError") return true;
   const message = String((error as { message?: unknown }).message ?? error);
@@ -156,18 +158,6 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
       if (stored?.user?.id) {
         const key = activityKey(stored.user.id);
-        const previous = await AsyncStorage.getItem(key).catch(() => null);
-        if (isInactive(previous)) {
-          /* A local decision from a local stamp — this one stands offline. */
-          await withAuthTimeout("signOut", () => supabase.auth.signOut({ scope: "local" })).catch(() => null);
-          await clearMirroredSession();
-          initializing = false;
-          if (!cancelled) {
-            setSession(null);
-            setLoading(false);
-          }
-          return;
-        }
         await AsyncStorage.setItem(key, String(Date.now())).catch(() => null);
         if (cancelled) return;
         setSession(stored);
@@ -281,7 +271,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
           void pending.then((late) => settle(late)).catch(() => undefined);
         }
       } catch (error) {
-        // Storage/network failures are not evidence of three weeks of inactivity.
+        // Storage/network failures are not evidence that an account was signed out.
         console.warn("[session] session refresh failed; keeping the stored session", error);
       } finally {
         initializing = false;
@@ -304,13 +294,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       if (AppState.currentState !== "active") return;
       try {
         const key = activityKey(userId);
-        const previous = await AsyncStorage.getItem(key);
         if (disposed) return;
-        if (isInactive(previous)) {
-          await withAuthTimeout("signOut", () => supabase.auth.signOut({ scope: "local" }));
-          if (!disposed) setSession(null);
-          return;
-        }
         await AsyncStorage.setItem(key, String(Date.now()));
         /* THEN MAKE THE SESSION CURRENT. A phone app spends hours backgrounded
            with the refresh timer suspended; the token in React state can be
@@ -433,7 +417,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
        the app" reports. `dismissTo` pops the whole stack back to the start
        surface rather than pushing another screen onto it, so there is nothing to
        step back into, and the cached rows behind it go with it. A cold
-       6-hour-inactivity sign-out takes the same path, which is the point: that
+       server-revoked session takes the same path, which is the point: that
        one is not a user choice and must still not strand them in a dead shell. */
     try {
       router.dismissTo("/" as never);

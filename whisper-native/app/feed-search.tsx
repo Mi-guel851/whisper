@@ -1,5 +1,7 @@
 import { useFeedImpressions } from "@/lib/useFeedImpressions";
-import { searchPeople } from "@/lib/peopleSearch";
+import { peekSearchPage, searchCacheKey, searchPeoplePage, searchPosts, type SearchCursor } from "@/lib/premiumSearch";
+import { parsePremiumSearch, clearPremiumFilter } from "@/lib/premiumSearchCore";
+import { SearchHighlight } from "@/components/SearchHighlight";
 import { FlashList } from "@shopify/flash-list";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { router } from "expo-router";
@@ -24,15 +26,12 @@ import { Shimmer } from "@/components/ui/Shimmer";
 import { SearchResultsSkeleton } from "@/components/skeleton/presets";
 import { ROUTES } from "@/constants/routes";
 import { scheduleIdleTask } from "@/lib/idleTask";
-import { FEED_TOPICS, fetchFeedPage, isSearchFilteringServerSide, subscribeSearchFiltering, type FeedQuery } from "@/lib/feed";
+import { FEED_TOPICS } from "@/lib/feed";
 import { SEARCH_MAX_CHARS, normalizeSearchQuery, parseRecentSearches, pushRecentSearch, removeRecentSearch } from "@/lib/feedSearchCore";
-import { activeFilterChips, clearFilterToken, parseSearchQuery, toggleFilterToken } from "@/lib/feedSearchFilters";
+import { activeFilterChips, toggleFilterToken } from "@/lib/feedSearchFilters";
 import { useFeedEngagement } from "@/lib/useFeedEngagement";
 import { Avatar } from "@/components/Avatar";
-import { useAnonNames } from "@/lib/identity";
-import { fetchPeoplePool, resolveHandle, type PeoplePool } from "@/lib/peopleSearch";
-import { SEARCH_TABS, handleFromQuery, matchPeople, matchTopics, type SearchTabKey } from "@/lib/searchCore";
-import { filterFollowSuggestions } from "@/lib/whoToFollowCore";
+import { SEARCH_TABS, matchTopics, type SearchTabKey } from "@/lib/searchCore";
 import { returnToTab } from "@/lib/navigationActions";
 import { useSession } from "@/lib/session";
 import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
@@ -42,16 +41,11 @@ const PAGE = 20;
 const DEBOUNCE_MS = 250;
 const RECENT_KEY = "whisper:feed-search-recent:v1";
 
-/** How many of each kind a tab shows. X's People tab is a short list too. */
-const PEOPLE_RESULT_LIMIT = 12;
+/** Bound retained row metadata while the server searches the full index. */
+const MAX_SEARCH_ROWS = 1000;
+const clearFilterToken = clearPremiumFilter;
 const TOPIC_RESULT_LIMIT = 6;
 
-/** Top = the server's trending ranking over matches. Latest = newest first. */
-const SORTS = [
-  { key: "trending", label: "Top" },
-  { key: "new", label: "Latest" },
-] as const;
-type SearchSort = (typeof SORTS)[number]["key"];
 
 function useDebounced<T>(value: T, ms: number): T {
   const [debounced, setDebounced] = useState(value);
@@ -67,14 +61,15 @@ type Status = "idle" | "loading" | "ready" | "error";
 export default function FeedSearchScreen() {
   const insets = useSafeAreaInsets();
   const styles = useStyles(makeStyles);
-  const { userId, session } = useSession();
+  const { userId } = useSession();
   const { gate } = useSignInGate();
   const engagement = useFeedEngagement(userId);
   const impressions = useFeedImpressions();
 
   const [tab, setTab] = useState<SearchTabKey>("top");
   const [input, setInput] = useState("");
-  const [sort, setSort] = useState<SearchSort>("trending");
+  const sort = tab === "latest" ? "new" as const : "trending" as const;
+  const postTab = tab === "top" || tab === "latest" || tab === "media";
   const [topic, setTopic] = useState<string | null>(null);
   const [recent, setRecent] = useState<string[]>([]);
   const [results, setResults] = useState<FeedPost[]>([]);
@@ -85,7 +80,18 @@ export default function FeedSearchScreen() {
 
   const paging = useRef(false);
   const query = useDebounced(normalizeSearchQuery(input), DEBOUNCE_MS);
-  const active = query.length > 0 || topic !== null;
+  const active = query.length > 0 || topic !== null || tab === "media";
+  const recentKey = `${RECENT_KEY}:${userId ?? "guest"}`;
+  const liveKey = useRef("");
+  liveKey.current = JSON.stringify([userId, normalizeSearchQuery(input), sort, topic, tab]);
+  const postController = useRef<AbortController | null>(null);
+  const postCursor = useRef<SearchCursor | null>(null);
+  const retainedPosts = useRef<FeedPost[]>([]);
+  const peopleController = useRef<AbortController | null>(null);
+  const peopleCursor = useRef<SearchCursor | null>(null);
+  const peoplePaging = useRef(false);
+  const [peopleHasMore, setPeopleHasMore] = useState(false);
+  const [peopleLoadingMore, setPeopleLoadingMore] = useState(false);
 
   // Search the server index after the shared debounce; late replies cannot replace newer results.
   const [poolState, setPoolState] = useState<"idle" | "loading" | "ready" | "error">("idle");
@@ -93,14 +99,37 @@ export default function FeedSearchScreen() {
   const peopleRequest = useRef(0);
   useEffect(() => {
     const request = ++peopleRequest.current;
-    if (tab !== "people" || !query || !userId) { setPeopleResults([]); setPoolState("idle"); return; }
+    const key = JSON.stringify([userId, query, sort, topic, tab]);
+    const controller = new AbortController(); peopleController.current?.abort(); peopleController.current = controller;
+    peopleCursor.current = null; peoplePaging.current = false; setPeopleLoadingMore(false);
+    if (!query || !userId || tab === "topics") { setPeopleResults([]); setPoolState("idle"); setPeopleHasMore(false); return; }
     setPoolState("loading");
-    void searchPeople(query).then(rows => {
-      if (request !== peopleRequest.current) return;
-      setPeopleResults(rows); setPoolState("ready");
-    }).catch(() => { if (request === peopleRequest.current) setPoolState("error"); });
-    return () => { peopleRequest.current++; };
-  }, [query, tab, userId]);
+    void searchPeoplePage(query, null, controller.signal, tab === "people" ? PAGE : 5).then(page => {
+      if (request !== peopleRequest.current || key !== liveKey.current) return;
+      setPeopleResults(page.rows); peopleCursor.current = page.cursor; setPeopleHasMore(page.hasMore); setPoolState("ready");
+    }).catch(() => {
+      if (!controller.signal.aborted && request === peopleRequest.current && key === liveKey.current) setPoolState("error");
+    });
+    return () => { controller.abort(); peopleRequest.current++; };
+  }, [query, tab, userId, sort, topic]);
+  const loadMorePeople = async () => {
+    if (peoplePaging.current || !peopleHasMore || !peopleCursor.current) return;
+    const key = JSON.stringify([userId, query, sort, topic, tab]);
+    if (key !== liveKey.current) return;
+    const request = peopleRequest.current;
+    peoplePaging.current = true; setPeopleLoadingMore(true);
+    try {
+      const page = await searchPeoplePage(query, peopleCursor.current, peopleController.current?.signal);
+      if (key !== liveKey.current || request !== peopleRequest.current) return;
+      peopleCursor.current = page.cursor;
+      setPeopleResults(previous => {
+        const known = new Set(previous.map(row => row.id));
+        return [...previous, ...page.rows.filter(row => !known.has(row.id))].slice(0, MAX_SEARCH_ROWS);
+      });
+      setPeopleHasMore(page.hasMore && peopleResults.length + page.rows.length < MAX_SEARCH_ROWS);
+    } catch { /* Keep already loaded matches; the footer can retry. */ }
+    finally { if (request === peopleRequest.current) { peoplePaging.current = false; setPeopleLoadingMore(false); } }
+  };
 
   /* Topics are local data: no request, no debounce, no empty flash. */
   const topicResults = useMemo(() => matchTopics(query, FEED_TOPICS, TOPIC_RESULT_LIMIT), [query]);
@@ -112,7 +141,8 @@ export default function FeedSearchScreen() {
 
   useEffect(() => {
     let cancelled = false;
-    AsyncStorage.getItem(RECENT_KEY)
+    setRecent([]);
+    AsyncStorage.getItem(recentKey)
       .then((raw) => {
         if (cancelled) return;
         try {
@@ -127,43 +157,50 @@ export default function FeedSearchScreen() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [recentKey]);
 
   const persistRecent = useCallback((next: string[]) => {
     setRecent(next);
-    AsyncStorage.setItem(RECENT_KEY, JSON.stringify(next)).catch(() => {
+    AsyncStorage.setItem(recentKey, JSON.stringify(next)).catch(() => {
       /* Not saved this time; the in-memory list still works for this visit. */
     });
-  }, []);
+  }, [recentKey]);
 
   const load = useCallback(
     async (offset: number) => {
       const append = offset > 0;
-      if (append && paging.current) return;
+      const key = JSON.stringify([userId, query, sort, topic, tab]);
+      if (key !== liveKey.current || (append && paging.current)) return;
       const id = ++seq.current;
       paging.current = true;
-      const q: FeedQuery = { sort, topic, search: query };
+      postController.current?.abort();
+      const controller = new AbortController(); postController.current = controller;
+      if (!append) postCursor.current = null;
       if (append) setLoadingMore(true);
       else {
         setStatus("loading");
         setErrorText(null);
       }
       try {
-        const page = await fetchFeedPage(q, offset, PAGE);
-        if (id !== seq.current) return;
+        const cached = !append ? peekSearchPage(searchCacheKey(userId, query, sort, topic, tab === "media")) : null;
+        if (cached) { retainedPosts.current = cached.rows; setResults(cached.rows); }
+        const page = await searchPosts({ query, sort, topic, media: tab === "media", owner: userId,
+          cursor: postCursor.current, signal: controller.signal, offset });
+        if (id !== seq.current || key !== liveKey.current) return;
+        postCursor.current = page.cursor;
+        setServerFiltering(page.indexed);
         const rows = page.rows;
         fetched.current = append ? fetched.current + rows.length : rows.length;
-        setResults((previous) => {
-          if (!append) return rows;
-          const seen = new Set(previous.map((row) => row.id));
-          return [...previous, ...rows.filter((row) => !seen.has(row.id))];
-        });
-        setHasMore(page.mode === "rpc" ? page.hasMore : false);
+        const previous = append ? retainedPosts.current : [];
+        const seen = new Set(previous.map(row => row.id));
+        const next = [...previous, ...rows.filter(row => !seen.has(row.id))].slice(0, MAX_SEARCH_ROWS);
+        retainedPosts.current = next; setResults(next);
+        setHasMore(page.hasMore && next.length < MAX_SEARCH_ROWS);
         engagement.seed(rows, userId ?? "");
         setStatus("ready");
         if (!append && query) persistRecent(pushRecentSearch(recent, query));
       } catch {
-        if (id !== seq.current) return;
+        if (controller.signal.aborted || id !== seq.current || key !== liveKey.current) return;
         if (append) setStatus("ready");
         else {
           setStatus("error");
@@ -175,13 +212,13 @@ export default function FeedSearchScreen() {
     },
     // `engagement` is a fresh object each render; only its stable seed is needed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [sort, topic, query, userId, recent, persistRecent, engagement.seed]
+    [sort, topic, query, tab, userId, recent, persistRecent, engagement.seed]
   );
 
   useEffect(() => {
-    if (!active || tab !== "top") {
+    if (!active || !postTab) {
       seq.current++;
-      setResults([]);
+      setResults([]); retainedPosts.current = [];
       paging.current = false;
       setStatus("idle");
       setHasMore(false);
@@ -193,11 +230,11 @@ export default function FeedSearchScreen() {
     });
     // Runs on the debounced query, sort and topic only.
     return () => {
-      task.cancel();
+      task.cancel(); postController.current?.abort();
       seq.current++;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, sort, topic, tab]);
+  }, [query, sort, topic, tab, userId]);
 
   /* ------------------------------------------------------------- Filters
    *
@@ -207,18 +244,18 @@ export default function FeedSearchScreen() {
    * above stays the single source of truth and a searched link is portable
    * between the two apps.
    *
-   * Only the post tab filters: People and Topics are local matches over a small
-   * pool, where a like floor or a media flag would silently empty the list.
+   * Only post tabs use post filters. People searches its own server index;
+   * Topics matches the fixed topic catalogue.
    */
-  const parsed = useMemo(() => parseSearchQuery(input), [input]);
+  const parsed = useMemo(() => parsePremiumSearch(input), [input]);
+  const highlightTerms = useMemo(() => parsePremiumSearch(query).highlightTerms, [query]);
   const filters = activeFilterChips(parsed);
 
   /* Whether the DATABASE is applying these filters. Optimistic until the first
      search answers: warning on mount about a server that has not been asked
      yet would be wrong most of the time. When it turns false, the row says so
      rather than letting a filtered window pass for a full answer. */
-  const [serverFiltering, setServerFiltering] = useState(isSearchFilteringServerSide);
-  useEffect(() => subscribeSearchFiltering(() => setServerFiltering(isSearchFilteringServerSide())), []);
+  const [serverFiltering, setServerFiltering] = useState(true);
 
   /* Only the necessary filters get chips. The date/likes tokens
      (`since:2026-10-01`, `min_likes:50`) still parse from the query field
@@ -261,12 +298,24 @@ export default function FeedSearchScreen() {
           liked={engagement.liked[item.id] ?? Boolean(item.viewer_liked)}
           likeCount={engagement.likeCounts[item.id] ?? item.like_count ?? 0}
           replyCount={engagement.replyCounts[item.id] ?? item.reply_count ?? 0}
+          searchTerms={highlightTerms}
+          myId={userId}
+          reposted={engagement.reposted[item.id]}
+          repostCount={engagement.repostCounts[item.id]}
+          imageState={engagement.imageStates[item.id]}
+          openImageUri={engagement.imageUris[item.id]}
+          pollCounts={engagement.pollCounts[item.id]}
+          pollChoice={engagement.pollChoices[item.id]}
+          pollPending={engagement.pollPending[item.id]}
+          onToggleRepost={cellActions.onToggleRepost}
+          onOpenPhoto={cellActions.onOpenPhoto}
+          onVote={cellActions.onVote}
           onToggleLike={cellActions.onToggleLike}
           onOpen={cellActions.onOpen}
         />
       </View>
     ),
-    [styles, engagement, cellActions]
+    [styles, userId, highlightTerms, engagement.liked, engagement.likeCounts, engagement.replyCounts, engagement.reposted, engagement.repostCounts, engagement.imageStates, engagement.imageUris, engagement.pollCounts, engagement.pollChoices, engagement.pollPending, cellActions]
   );
 
   const runRecent = useCallback((term: string) => {
@@ -317,7 +366,7 @@ export default function FeedSearchScreen() {
           ))}
         </>
       ) : (
-        <Text style={styles.hint}>Search whispers by words, or pick a topic above to browse.</Text>
+        <Text style={styles.hint}>Search by words or anonymous name. Try “late night”, from:someone, filter:photos, or after:2026-10-01.</Text>
       )}
     </View>
   );
@@ -364,7 +413,7 @@ export default function FeedSearchScreen() {
             placeholderTextColor={COLORS.subtle}
             style={styles.input}
             returnKeyType="search"
-            onSubmitEditing={() => { if (active && tab === "top") void load(0); }}
+            onSubmitEditing={() => { if (active && postTab) void load(0); }}
             autoCorrect={false}
             autoCapitalize="none"
             maxLength={SEARCH_MAX_CHARS}
@@ -377,9 +426,7 @@ export default function FeedSearchScreen() {
         </FrostPanel>
       </View>
 
-      {/* ONE SEARCH, THREE KINDS OF ANSWER. X opens results on tabs because a
-          person typing "love" may want the topic, and a person pasting a shared
-          link wants that account; before this the only tab was whisper text. */}
+      {/* Separate relevance, chronology, people and media without stacking sort controls. */}
       <View style={styles.tabs} accessibilityRole="tablist">
         {SEARCH_TABS.map((option) => {
           const selected = option.key === tab;
@@ -398,7 +445,7 @@ export default function FeedSearchScreen() {
         })}
       </View>
 
-      {tab === "top" ? (
+      {postTab ? (
       <View style={styles.filterBlock}>
         {/* ONE ROW, THREE GROUPS — the X pattern. Sort (Top/Latest), then
             the content filters, then topics, separated by hairlines in a
@@ -408,22 +455,6 @@ export default function FeedSearchScreen() {
             down the screen and read as scattered. Active query tokens keep
             their removable-chip row underneath, only while they exist. */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
-          {SORTS.map((option) => {
-            const selected = option.key === sort;
-            return (
-              <Pressable
-                key={option.key}
-                accessibilityRole="tab"
-                accessibilityState={{ selected }}
-                accessibilityLabel={`${option.label} sort`}
-                onPress={() => setSort(option.key)}
-                style={[styles.chip, selected && styles.chipOn]}
-              >
-                <Text style={[styles.chipText, selected && styles.chipTextOn]}>{option.label}</Text>
-              </Pressable>
-            );
-          })}
-          <View style={styles.filterDivider} />
           {QUICK_FILTERS.map((item) => {
             const on = filters.some((chip) => chip.token === item.token);
             return (
@@ -478,9 +509,9 @@ export default function FeedSearchScreen() {
             {parsed.invalid.join(", ")} isn’t a filter we can read — use a date like 2026-10-01 or a whole number of likes.
           </Text>
         ) : null}
-        {filters.length > 0 && !serverFiltering ? (
+        {status === "ready" && !serverFiltering ? (
           <Text style={styles.filterWindow}>
-            Filters cover the posts loaded so far — this server hasn’t had the search update applied.
+            Basic matching is available. Advanced matching is temporarily unavailable.
           </Text>
         ) : null}
         {headerNote ? <Text style={styles.note}>{headerNote}</Text> : null}
@@ -491,6 +522,9 @@ export default function FeedSearchScreen() {
         <FlashList
           drawDistance={600}
           data={active ? peopleResults : []}
+          onEndReachedThreshold={0.6}
+          onEndReached={() => { if (poolState === "ready") void loadMorePeople(); }}
+          ListFooterComponent={peopleLoadingMore ? <Shimmer height={52} borderRadius={10} /> : peopleResults.length >= MAX_SEARCH_ROWS ? <Text style={styles.note}>Refine this search to see more matches.</Text> : null}
           keyExtractor={(item) => item.id}
           contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 24 }]}
           keyboardShouldPersistTaps="handled"
@@ -532,7 +566,7 @@ export default function FeedSearchScreen() {
               <Avatar authorId={item.id} size={40} />
               <View style={styles.personText}>
                 <View style={styles.personNameRow}>
-                  <Text style={styles.personName} numberOfLines={1}>{item.name}</Text>
+                  <Text style={styles.personName} numberOfLines={1}><SearchHighlight text={item.name} terms={highlightTerms} /></Text>
                   {item.friend ? <Text style={styles.personTag}>Friend</Text> : null}
                 </View>
                 <Text style={styles.personHint}>Anonymous profile</Text>
@@ -577,7 +611,7 @@ export default function FeedSearchScreen() {
         />
       ) : null}
 
-      {tab === "top" ? (!active ? (
+      {postTab ? (!active ? (
         renderIdle()
       ) : (
         <FlashList
@@ -587,8 +621,20 @@ export default function FeedSearchScreen() {
           contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 24 }]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
+          ListHeaderComponent={query && peopleResults.length > 0 ? (
+            <View style={{ paddingHorizontal: 16, paddingVertical: 8 }}>
+              <Text style={styles.sectionTitle}>People</Text>
+              {peopleResults.slice(0, 3).map(person => <Pressable key={person.id} style={styles.personRow}
+                accessibilityRole="button" accessibilityLabel={`Open ${person.name}`}
+                onPress={() => router.push({ pathname: "/u", params: { userId: person.id } })}>
+                <Avatar authorId={person.id} size={32} />
+                <Text style={styles.personName}><SearchHighlight text={person.name} terms={highlightTerms} /></Text>
+              </Pressable>)}
+              <Pressable accessibilityRole="button" onPress={() => setTab("people")}><Text style={styles.linkText}>See people results</Text></Pressable>
+            </View>
+          ) : null}
           ListEmptyComponent={listEmpty}
-          ListFooterComponent={loadingMore ? <Shimmer height={80} borderRadius={16} /> : null}
+          ListFooterComponent={loadingMore ? <Shimmer height={80} borderRadius={16} /> : results.length >= MAX_SEARCH_ROWS ? <Text style={styles.note}>Refine this search to see more matches.</Text> : null}
           onViewableItemsChanged={impressions.onViewableItemsChanged}
           viewabilityConfig={impressions.viewabilityConfig}
           onEndReachedThreshold={0.6}
@@ -604,18 +650,13 @@ export default function FeedSearchScreen() {
 
 function makeStyles() {
   return StyleSheet.create({
-    tabs: { flexDirection: "row", gap: 6, paddingHorizontal: 16, paddingBottom: 8 },
+    tabs: { flexDirection: "row", paddingHorizontal: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: GLASS.card.border },
     tab: {
-      paddingHorizontal: 14,
-      paddingVertical: 7,
-      borderRadius: 999,
-      borderWidth: 1,
-      borderColor: GLASS.card.border,
-      backgroundColor: GLASS.buttonSecondary.bg,
+      flex: 1, alignItems: "center", paddingHorizontal: 4, paddingVertical: 12, borderBottomWidth: 3, borderBottomColor: "transparent",
     },
-    tabOn: { borderColor: COLORS.violet, backgroundColor: COLORS.violet },
+    tabOn: { borderBottomColor: COLORS.cyan },
     tabText: { color: COLORS.textSoft, fontSize: 13, fontWeight: "700" },
-    tabTextOn: { color: COLORS.contrast },
+    tabTextOn: { color: COLORS.text },
     personRow: {
       flexDirection: "row",
       alignItems: "center",

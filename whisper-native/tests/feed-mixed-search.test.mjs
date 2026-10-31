@@ -137,19 +137,19 @@ test("only a handle-shaped query triggers the exact lookup", () => {
  * 4. The screen                                                         *
  * ===================================================================== */
 
-test("the search screen carries all three tabs, in X's order", () => {
-  assert.equal(SEARCH_TABS.map((tab) => tab.key).join(","), "top,people,topics");
+test("the search screen carries Top/Latest/People/Media/Topics tabs, in X's order", () => {
+  assert.equal(SEARCH_TABS.map((tab) => tab.key).join(","), "top,latest,people,media,topics");
   assert.match(screen, /const \[tab, setTab\] = useState<SearchTabKey>\("top"\);/);
   assert.match(screen, /\{SEARCH_TABS\.map\(\(option\) => \{/);
   assert.match(screen, /accessibilityRole="tab"/);
   assert.match(screen, /accessibilityLabel=\{`\$\{option\.label\} results`\}/);
   assert.match(screen, /style=\{\[styles\.tab, selected && styles\.tabOn\]\}/);
   /* The whisper-text search that already existed is the Top tab, untouched. */
-  assert.match(screen, /\{tab === "top" \? \(/);
+  assert.match(screen, /\{postTab \? \(/);
 });
 
 test("People search uses the server and ignores superseded replies", () => {
-  assert.match(screen, /searchPeople\(query\)/);
+  assert.match(screen, /searchPeoplePage\(query,/);
   assert.match(screen, /request !== peopleRequest\.current/);
   assert.match(people, /rpc\("search_anonymous_people"/);
   assert.match(people, /if \(error\) throw error/);
@@ -165,7 +165,7 @@ test("no result row can print a username", () => {
      app gives them; the id is what a route takes. */
   const peopleTab = screen.slice(screen.indexOf('{tab === "people" ? ('), screen.indexOf('{tab === "topics" ? ('));
   assert.ok(!/\busername\b/.test(peopleTab), "the People tab must not mention a username");
-  assert.match(peopleTab, /<Text style=\{styles\.personName\} numberOfLines=\{1\}>\{item\.name\}<\/Text>/);
+  assert.match(peopleTab, /<SearchHighlight text=\{item\.name\} terms=\{highlightTerms\} \/>/);
   assert.match(peopleTab, /router\.push\(\{ pathname: "\/u", params: \{ userId: item\.id \} \}\)/);
   /* And the matching input is the anon name, built from `useAnonNames`. */
   assert.match(people, /name: row\.anon_name/);

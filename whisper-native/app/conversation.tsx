@@ -1,3 +1,5 @@
+import { subscribeInboxLive } from "@/lib/inboxLive";
+import { queueDelivered as markDelivered, queueRead as markRead } from "@/lib/messageReceipts";
 import { useScreenActive } from "@/lib/useScreenActive";
 import { SparkTextInput } from "@/components/ui/SparkTextInput";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
@@ -58,7 +60,8 @@ import { rememberChatProfilePreview, takeChatProfileIntent, type ChatProfileInte
 import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { useVerified } from "@/lib/verified";
 import ChatDoodleBackground from "@/components/ChatDoodleBackground";
-import { BUBBLE_STYLES, BUBBLE_STYLE_KEY, MessageActionMenu, type MenuAnchor } from "@/components/chat/MessageActionMenu";
+import { BUBBLE_STYLES, MessageActionMenu, type MenuAnchor } from "@/components/chat/MessageActionMenu";
+import { useBubblePreference } from "@/lib/useBubblePreference";
 import { isMenuFocused, setMenuFocusedMessageId, subscribeMenuFocus } from "@/lib/messageMenuFocus";
 import { BackButton } from "@/components/ui/BackButton";
 import ConnectionCeremony from "@/components/ConnectionCeremony";
@@ -94,8 +97,6 @@ import {
   bubbleStyleFailureMessage,
   bubbleStyleOf,
   fetchBubbleStyleState,
-  isBubbleStyleKey,
-  migrateBubbleStyleKey,
   type BubbleStyleKey,
 } from "@/lib/bubbleStyle";
 import { useCallGate } from "@/lib/calls/callGate";
@@ -108,8 +109,6 @@ import {
   fetchMessages,
   hideMessageForMe,
   chatGate,
-  markDelivered,
-  markRead,
   otherParticipant,
   sendMediaMessage,
   sendMessage,
@@ -675,18 +674,8 @@ export default function ConversationScreen() {
      the very first frame an opened chat paints - no default-style flash on
      open, no revert on reopen offline. The account fetch below still owns
      the truth; this only decides what the first frame shows. */
-  const [bubbleStyleId, setBubbleStyleId] = useState<BubbleStyleKey>(() =>
-    migrateBubbleStyleKey(
-      peekCacheSync<string>(cacheKey("bubble-style", userId))?.data ??
-        peekCacheSync<string>("bubble-style:device")?.data ??
-        null
-    )
-  );
+  const [bubbleStyleId] = useBubblePreference(userId);
   const [ownedStyles, setOwnedStyles] = useState<Set<BubbleStyleKey> | null>(null);
-  useEffect(() => {
-    void writeCache(cacheKey("bubble-style", userId), bubbleStyleId);
-    void writeCache("bubble-style:device", bubbleStyleId);
-  }, [bubbleStyleId, userId]);
   const currentBubbleColors = useMemo(
     () => bubbleStyleOf(bubbleStyleId).colors,
     [bubbleStyleId]
@@ -747,25 +736,12 @@ export default function ConversationScreen() {
      account does not own. */
   useEffect(() => {
     let alive = true;
-    AsyncStorage.getItem(BUBBLE_STYLE_KEY)
-      .then((value) => {
-        if (!alive) return;
-        setBubbleStyleId(migrateBubbleStyleKey(value));
-        if (value !== null && !isBubbleStyleKey(value)) {
-          void AsyncStorage.setItem(BUBBLE_STYLE_KEY, migrateBubbleStyleKey(value)).catch(() => {});
-        }
-      })
-      .catch(() => {});
     if (!userId) return () => {
       alive = false;
     };
     void fetchBubbleStyleState(userId).then((state) => {
       if (!alive) return;
       setOwnedStyles(state.owned);
-      if (state.current) {
-        setBubbleStyleId(state.current);
-        void AsyncStorage.setItem(BUBBLE_STYLE_KEY, state.current).catch(() => {});
-      }
     }).catch(() => { if (alive) setOwnedStyles(null); });
     return () => {
       alive = false;
@@ -1431,21 +1407,19 @@ export default function ConversationScreen() {
    * purchase. The ref closes the gap between two taps before a state repaint. */
   const styleMenuLock = useRef(false);
   const commitMenuStyle = useCallback(async (style: BubbleStyleKey) => {
-    if (styleMenuLock.current) return;
+    if (styleMenuLock.current || !userId) return;
     styleMenuLock.current = true;
     try {
-      const result = await applyBubbleStyle(style);
+      const result = await applyBubbleStyle(style, userId);
       if (result.status !== "applied") { showToast(bubbleStyleFailureMessage(result), { variant: "error" }); return; }
-      setBubbleStyleId(style);
       setOwnedStyles((previous) => new Set<BubbleStyleKey>([...(previous ?? ["aurora"]), style]));
-      void AsyncStorage.setItem(BUBBLE_STYLE_KEY, style).catch(() => {});
       showToast(result.charged > 0
         ? `${bubbleStyleOf(style).label} is yours — ${result.charged} coins.`
         : "Chat style updated.", { variant: "success" });
     } catch {
       showToast("Could not update your chat style. Please try again.", { variant: "error" });
     } finally { styleMenuLock.current = false; }
-  }, [showToast]);
+  }, [showToast, userId]);
 
   const chooseBubbleStyle = useCallback((style: BubbleStyleKey) => {
     if (styleMenuLock.current || style === bubbleStyleId) return;
@@ -1533,23 +1507,20 @@ export default function ConversationScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, messages.length]);
 
+  const realtimeReloadRef = useRef(load); realtimeReloadRef.current = load;
+
   /* Realtime: new messages, and the read/delivered edits the other side
      makes. The topic is unique to this mount — see lib/realtime.ts for why a
      fixed topic here is a fatal crash on any duplicate subscribe. */
   useEffect(() => {
     if (!userId || !conversationId) return;
 
-    const channel = supabase
-      .channel(subscriptionTopic(`chat-${conversationId}`))
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "direct_messages",
-          filter: `conversation_id=eq.${conversationId}`,
-        },
-        (payload) => {
+    const stopMessages = subscribeInboxLive(userId, event => {
+      if (event.eventType === "typing") return;
+      const cid = event.new.conversation_id ?? event.old.conversation_id;
+      if (cid !== conversationId && !(event.eventType === "DELETE" && messagesRef.current.some(row => row.id === event.old.id))) return;
+      const payload = event;
+
           // A queued socket event from a previous scene must not mutate the
           // new conversation while its old channel is being torn down.
           if (!mountedRef.current || activeConversationRef.current !== conversationId) return;
@@ -1567,6 +1538,7 @@ export default function ConversationScreen() {
               // in-flight local bubble instead of briefly showing two copies.
               const optimisticIndex = current.findIndex((message) => {
                 if (!message.id.startsWith("sending-") || message.sender_id !== incoming.sender_id) return false;
+                if (incoming.client_id && message.client_id) return incoming.client_id === message.client_id;
                 const isVoiceEcho = Boolean(incoming.audio_path) &&
                   message.media_kind === "sending-voice" &&
                   message.audio_duration_ms === incoming.audio_duration_ms &&
@@ -1631,8 +1603,9 @@ export default function ConversationScreen() {
               setMessages((current) => current.filter((message) => message.id !== removed.id))
             );
           }
-        }
-      )
+    }, () => { void realtimeReloadRef.current(); });
+    const channel = supabase
+      .channel(subscriptionTopic(`chat-metadata-${conversationId}`))
       .on(
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "pinned_messages", filter: `conversation_id=eq.${conversationId}` },
@@ -1678,11 +1651,12 @@ export default function ConversationScreen() {
       .subscribe();
 
     return () => {
+      stopMessages();
       void supabase.removeChannel(channel);
     };
   }, [conversationId, userId, dissolveOut]);
 
-  /* Typing + Recording: same broadcast dialect as web, extended with recording flag.
+  /* Typing + Recording: verified sender events on the shared account channel.
      Shows "typing..." or "recording..." in header and in-thread bubble. */
   useEffect(() => {
     if (!userId || !conversationId) return;
@@ -1758,6 +1732,7 @@ export default function ConversationScreen() {
     const optimisticId = `sending-${clientId}`;
     const optimistic: DirectMessage = {
       id: optimisticId,
+      client_id: clientId,
       conversation_id: conversationId,
       sender_id: userId,
       content: body,
@@ -1925,6 +1900,7 @@ export default function ConversationScreen() {
       const optimisticId = `sending-${clientId}`;
       const optimistic: DirectMessage = {
         id: optimisticId,
+        client_id: clientId,
         conversation_id: conversationId,
         sender_id: userId,
         content: null,
@@ -2582,10 +2558,6 @@ export default function ConversationScreen() {
     void load(); // server-backed friendship and block state, including changes from this page
     if (userId) void fetchBubbleStyleState(userId).then((state) => {
       setOwnedStyles(state.owned);
-      if (state.current) {
-        setBubbleStyleId(state.current);
-        void AsyncStorage.setItem(BUBBLE_STYLE_KEY, state.current).catch(() => {});
-      }
     }).catch(() => {});
   };
   const onProfileAction = useRef<(intent: ChatProfileIntent) => void>(() => {});

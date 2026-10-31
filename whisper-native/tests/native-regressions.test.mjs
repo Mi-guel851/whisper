@@ -284,13 +284,14 @@ test("failed profile reads stay unknown; another user's private friends are not 
   assert.equal(owner.friends, 1);
 });
 
-test("profile identity defaults anonymous, real identity is explicitly per-post, and ban copy matches web", () => {
+test("profile list identity stays anonymous for every post and ban copy matches web", () => {
   const profile = source("screens/profile/ProfileScreen.tsx");
   assert.match(profile, /profileScopeRef\.current === profileScope && profileLoadRequest\.current === request/);
   assert.match(profile, /loadedScopeRef\.current !== profileScope/);
   assert.match(profile, /if \(scope !== profileScopeRef\.current\) return/);
   assert.match(profile, /const name = fallbackName;/);
-  assert.match(profile, /if \(post\.is_anonymous !== false\)/);
+  const identity = profile.slice(profile.indexOf("  const identityFor ="), profile.indexOf("  /* Optimistic like"));
+  assert.doesNotMatch(identity, /post\.is_anonymous|author_display_name|author_avatar_url|author_username/);
   assert.match(profile, /displayName: anonNameFor\(post\.author_id\)/);
   assert.match(profile, /likeSyncRef\.current\(\[postId\]\)/);
   assert.match(profile, /pendingLikes\.current\.has\(id\)/);
@@ -299,3 +300,4 @@ test("profile identity defaults anonymous, real identity is explicitly per-post,
   for (const text of ["You&apos;ve been banned from Whisper", "Contact Support", "Sign out", "Nothing you sent has been deleted"]) assert.ok(ban.includes(text));
   assert.match(source("lib/bans.ts"), /last server verdict/);
 });
+

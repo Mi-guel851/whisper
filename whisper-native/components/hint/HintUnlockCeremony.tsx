@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Modal, StyleSheet, Text, View, type ViewStyle } from "react-native";
 import Animated, {
   cancelAnimation,
+  runOnJS,
+  ReduceMotion,
   Easing,
   useAnimatedStyle,
   useReducedMotion,
@@ -18,39 +20,21 @@ import { GlassCard } from "@/components/GlassCard";
 import { GradientButton } from "@/components/GradientButton";
 import { vibrate } from "@/lib/haptics";
 import {
-  CEREMONY_CELEBRATE_AT_MS,
-  CEREMONY_HOLD_AT_MS,
-  CEREMONY_PHASES,
   CEREMONY_REDUCED_MS,
-  CEREMONY_REVEAL_AT_MS,
   CEREMONY_TOTAL_MS,
-  ceremonyMessageAt,
   ceremonyPhaseAt,
-  type CeremonyPhaseId,
 } from "@/lib/hintCeremony";
 import { COLORS, GLASS, useStyles } from "@/lib/theme";
 
-/**
- * THE PREMIUM HINT-UNLOCK CEREMONY (native).
- *
- * Same six phases, same copy, same ~15s clock and same authorization rules as
- * the web (`components/hint/HintUnlockCeremony.tsx`): the reveal renders only
- * after `backend === "success"` AND the clock passes CEREMONY_REVEAL_AT_MS;
- * a slow backend holds the show at "Finalizing secure reveal..."; an error
- * aborts into the failure panel with retry - no confetti, no reveal.
- *
- * Animation engineering: ONE shared pulse for rings/glyph, ONE shared radar
- * rotation, ONE shared burst value that every confetti piece reads (pieces
- * are plain Animated.Views with per-piece constants - no per-piece timers,
- * no JS-thread work per frame). Haptics fire once, at the celebration, via
- * the app's existing intent table. Backgrounding pauses the schedule; on
- * return the ceremony reconciles with the authoritative backend state.
+/** Preparation and opening each require a completed UI-thread animation.
+ * Background time never skips either gate. A single progress, pulse, radar and
+ * burst value drive the visuals; no per-piece timers or per-frame JS updates.
  */
 
-export type CeremonyBackend = "pending" | "success" | "error";
+export type CeremonyBackend = "preparing" | "pending" | "success" | "error";
 
 const CONFETTI_COLORS = ["#8B5CF6", "#22D3EE", "#EC4899", "#FBBF24", "#4ADE80", "#F472B6", "#A78BFA"];
-const PIECES = 60;
+const PIECES = 24;
 
 type PieceSpec = { angle: number; distance: number; size: number; color: string; round: boolean; delay: number };
 
@@ -75,133 +59,114 @@ export function HintUnlockCeremony({
   error,
   reveal,
   onDone,
+  onPrepared,
+  onReveal,
   onRetry,
   onClose,
 }: {
   visible: boolean;
   backend: CeremonyBackend;
   error?: string;
-  /** The platform's existing hint reveal rows - rendered only after authorization + clock. */
+  /** The platform's existing hint reveal rows - rendered only after authorization + completed opening. */
   reveal: React.ReactNode;
   onDone: () => void;
+  onPrepared: () => void;
+  onReveal: () => void;
   onRetry: () => void;
   onClose: () => void;
 }) {
   const reduced = useReducedMotion();
   const styles = useStyles(makeStyles);
-  const [phase, setPhase] = useState<CeremonyPhaseId>("init");
-  const [message, setMessage] = useState("Establishing secure connection...");
   const [elapsed, setElapsed] = useState(0);
-  const timers = useRef<number[]>([]);
+  const [revealing, setRevealing] = useState(false);
+  const generation = useRef(0);
+  const prepared = useRef(false);
+  const presented = useRef(false);
   const backendRef = useRef(backend);
   backendRef.current = backend;
-  const holdingRef = useRef(false);
-
+  const callbacks = useRef({ onPrepared, onReveal });
+  callbacks.current = { onPrepared, onReveal };
+  const progress = useSharedValue(0);
   const pulse = useSharedValue(0);
   const radar = useSharedValue(0);
   const burst = useSharedValue(0);
-
-  const clearTimers = () => {
-    for (const t of timers.current) clearTimeout(t);
-    timers.current = [];
+  const active = useRef(AppState.currentState === "active");
+  const preparationComplete = (run: number) => {
+    if (generation.current !== run || !active.current || prepared.current) return;
+    prepared.current = true;
+    setElapsed(CEREMONY_TOTAL_MS);
+    callbacks.current.onPrepared();
   };
-  const at = (ms: number, fn: () => void) => {
-    timers.current.push(setTimeout(fn, ms) as unknown as number);
+  const openingComplete = (run: number) => {
+    if (generation.current !== run || !active.current || presented.current || backendRef.current !== "success") return;
+    presented.current = true;
+    setRevealing(true);
+    callbacks.current.onReveal();
   };
-
-  /* The schedule. Boundaries before the celebration are pure clock; the
-     celebrate boundary WAITS for the backend if it is still in flight. */
-  const runSchedule = (fromMs: number) => {
-    const boundaries: [number, () => void][] = [
-      [CEREMONY_PHASES[0].end, () => setPhase("decrypt")],
-      [CEREMONY_PHASES[1].end, () => setPhase("trace")],
-      [CEREMONY_PHASES[2].end, () => setPhase("analyze")],
-      [
-        CEREMONY_CELEBRATE_AT_MS,
-        () => {
-          if (backendRef.current === "pending") {
-            holdingRef.current = true; // hold: never celebrate an unconfirmed charge
-            return;
-          }
-          celebrate();
-        },
-      ],
-      [CEREMONY_REVEAL_AT_MS, () => setPhase("reveal")],
-      [CEREMONY_TOTAL_MS, () => setElapsed(CEREMONY_TOTAL_MS)],
-    ];
-    for (const [ms, fn] of boundaries) {
-      if (ms > fromMs) at(ms - fromMs, fn);
-    }
-  };
-
-  const celebrate = () => {
-    holdingRef.current = false;
-    setPhase("celebrate");
-    setMessage("Hint successfully unlocked!");
-    vibrate("success");
-    burst.value = 0;
-    burst.value = withTiming(1, { duration: 1800, easing: Easing.out(Easing.cubic) });
-    at(CEREMONY_REVEAL_AT_MS - CEREMONY_CELEBRATE_AT_MS, () => setPhase("reveal"));
-    at(CEREMONY_TOTAL_MS - CEREMONY_CELEBRATE_AT_MS, () => setElapsed(CEREMONY_TOTAL_MS));
-  };
-
-  useEffect(() => {
-    if (!visible) {
-      clearTimers();
-      cancelAnimation(pulse);
-      cancelAnimation(radar);
-      cancelAnimation(burst);
-      setPhase("init");
-      setElapsed(0);
-      holdingRef.current = false;
-      return;
-    }
-    if (reduced) {
-      // Calm, short, still gated: message until the backend confirms, then reveal.
-      setMessage("Preparing your hint...");
-      return;
-    }
-    pulse.value = 0;
-    pulse.value = withRepeat(withSequence(withTiming(1, { duration: 900 }), withTiming(0, { duration: 900 })), -1, false);
-    radar.value = 0;
-    radar.value = withRepeat(withTiming(360, { duration: 2400, easing: Easing.linear }), -1, false);
-    runSchedule(0);
-    const messageTimer = setInterval(() => {
-      setElapsed((prev) => {
-        const next = Math.min(CEREMONY_TOTAL_MS, prev + 250);
-        if (backendRef.current !== "error") setMessage(ceremonyMessageAt(holdingRef.current ? CEREMONY_HOLD_AT_MS : next));
-        return next;
+  const resume = () => {
+    if (!active.current) return;
+    const run = generation.current;
+    if (backendRef.current === "preparing" && !prepared.current) {
+      const duration = reduced ? CEREMONY_REDUCED_MS : CEREMONY_TOTAL_MS;
+      if (progress.value >= 1) { preparationComplete(run); return; }
+      progress.value = withTiming(1, { duration: Math.max(1, duration * (1 - progress.value)), easing: Easing.linear, reduceMotion: ReduceMotion.Never }, finished => {
+        if (finished) runOnJS(preparationComplete)(run);
       });
-    }, 250);
-    const appSub = AppState.addEventListener("change", (state) => {
-      if (state === "active" && backendRef.current === "success" && holdingRef.current) {
-        celebrate(); // reconcile with the authoritative transaction on return
-      }
-    });
-    return () => {
-      clearInterval(messageTimer);
-      appSub.remove();
-      clearTimers();
-      cancelAnimation(pulse);
-      cancelAnimation(radar);
-      cancelAnimation(burst);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible, reduced]);
+    } else if (backendRef.current === "success" && !presented.current) {
+      if (burst.value >= 1) { openingComplete(run); return; }
+      burst.value = withTiming(1, { duration: Math.max(1, (reduced ? 200 : 1800) * (1 - burst.value)), easing: Easing.out(Easing.cubic), reduceMotion: ReduceMotion.Never }, finished => {
+        if (finished) runOnJS(openingComplete)(run);
+      });
+    }
+  };
+  const resumeRef = useRef(resume);
+  resumeRef.current = resume;
 
-  /* Backend lands while holding, or after an early success: release the show. */
   useEffect(() => {
     if (!visible) return;
-    if (backend === "success" && holdingRef.current) celebrate();
-    if (backend === "error") clearTimers();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    generation.current += 1;
+    prepared.current = backendRef.current !== "preparing";
+    presented.current = false;
+    setRevealing(false);
+    progress.value = prepared.current ? 1 : 0;
+    burst.value = 0;
+    active.current = AppState.currentState === "active";
+    if (!reduced) {
+      pulse.value = withRepeat(withSequence(withTiming(1, { duration: 1100 }), withTiming(0, { duration: 1100 })), -1, false);
+      radar.value = withRepeat(withTiming(360, { duration: 5000, easing: Easing.linear }), -1, false);
+    }
+    resumeRef.current();
+    const ticker = setInterval(() => {
+      if (active.current) setElapsed(Math.round(progress.value * CEREMONY_TOTAL_MS));
+    }, 250);
+    const subscription = AppState.addEventListener("change", next => {
+      active.current = next === "active";
+      if (active.current) resumeRef.current();
+      else { cancelAnimation(progress); cancelAnimation(burst); }
+    });
+    return () => {
+      generation.current += 1;
+      clearInterval(ticker); subscription.remove();
+      cancelAnimation(progress); cancelAnimation(burst); cancelAnimation(pulse); cancelAnimation(radar);
+    };
+  }, [visible, reduced]);
+  useEffect(() => {
+    if (!visible) return;
+    if (backend === "error") { cancelAnimation(progress); cancelAnimation(burst); return; }
+    if (backend === "success") vibrate("success");
+    resumeRef.current();
   }, [backend, visible]);
 
+  const phase = ceremonyPhaseAt(elapsed).id;
+  const celebrating = backend === "success" && !revealing;
+  const message = backend === "pending" ? "Confirming your unlock…"
+    : backend === "success" ? "Your hint is ready"
+    : elapsed < 10000 ? "Preparing your private reveal…"
+    : elapsed < 22000 ? "Putting your hint together…" : "Almost ready…";
   const pieces = useMemo(makePieces, []);
-  const celebrating = backend === "success" && (phase === "celebrate" || phase === "reveal");
-  const revealing = backend === "success" && (reduced ? true : phase === "reveal");
-  const ringStyle = useAnimatedStyle(() => ({ opacity: 0.35 + 0.45 * (1 - pulse.value), transform: [{ scale: 1 + 0.04 * pulse.value }] }));
+  const ringStyle = useAnimatedStyle(() => ({ opacity: 0.3 + 0.3 * (1 - pulse.value), transform: [{ scale: 1 + 0.025 * pulse.value }] }));
   const radarStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${radar.value}deg` }] }));
+  const progressStyle = useAnimatedStyle(() => ({ width: `${progress.value * 100}%` as `${number}%` }));
 
   return (
     <Modal visible={visible} transparent animationType="fade" statusBarTranslucent onRequestClose={onClose}>
@@ -278,10 +243,10 @@ export function HintUnlockCeremony({
                 <Ionicons name={celebrating ? "lock-open-outline" : "lock-closed"} size={36} color={celebrating ? "#FBBF24" : "#22D3EE"} />
               </View>
               <Text style={styles.message} accessibilityLiveRegion="polite">
-                {backend === "success" && celebrating ? "Hint successfully unlocked!" : message}
+                {backend === "success" && celebrating ? "Your hint is ready" : message}
               </Text>
               <View style={styles.track}>
-                <View style={[styles.fill, { width: `${Math.min(100, (elapsed / CEREMONY_TOTAL_MS) * 100)}%` }]} />
+                <Animated.View style={[styles.fill, progressStyle]} />
               </View>
             </>
           )}
@@ -352,7 +317,7 @@ function ConfettiPiece({ piece, burst }: { piece: PieceSpec; burst: SharedValue<
         { translateY: Math.sin(rad) * piece.distance * eased + 140 * eased * eased },
         { rotate: `${eased * 540}deg` },
       ],
-      opacity: t <= 0 ? 0 : 1 - 0.25 * eased,
+      opacity: t <= 0 ? 0 : Math.max(0, 1 - burst.value),
     };
   });
   return (
@@ -371,3 +336,4 @@ function ConfettiPiece({ piece, burst }: { piece: PieceSpec; burst: SharedValue<
     />
   );
 }
+

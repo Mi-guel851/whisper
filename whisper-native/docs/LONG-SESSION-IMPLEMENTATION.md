@@ -1,6 +1,6 @@
 # Long-session feed, search and impressions changes
 
-This is a draft implementation against main `9bae01c`. It is not a deployed release or a measured no-lag guarantee.
+This is a reviewable implementation against main `9bae01c`. It is not a deployed release or a measured no-lag guarantee.
 
 Implemented:
 
@@ -9,7 +9,7 @@ Implemented:
 - Conversation read stamps, haptics and foreground notification suppression respect visibility/foreground state. Inbox identity membership is canonicalized so sorting does not resubscribe. Profile subscription topics are unique.
 - Voice setup checks lifecycle generation after audio-mode setup and releases stale players.
 - Public Feed uses 30-row network pages and FlashList recycling with a 10,000-post metadata safety ceiling, replacing the 150-post end. This is not an unbounded disk-paged timeline. Older data can still be loaded again through refreshed queries; deep scroll position retention and memory need hardware testing.
-- People searches use an indexed, authenticated server RPC across anonymous names instead of the first 120 discovery candidates. Results expose id/name only and exclude blocks in both directions. Query replies are generation-guarded, input debounces at 250 ms, and post pagination uses a synchronous in-flight latch. Existing Top/Latest, topic and media filters remain. People results currently return the first 50 matches; this is not full X search parity.
+- People searches use an indexed, authenticated server RPC across anonymous names instead of the first 120 discovery candidates. Results expose id/name only and exclude blocks in both directions. Query replies are generation-guarded, input debounces at 250 ms, and post pagination uses a synchronous in-flight latch. Existing Top/Latest, topic and media filters remain. The later indexed-search update adds cursor-based people/post pagination, Top/Latest/People/Media/Topics and richer matching; see SEARCH-CHAT-SESSION-2026-10-31.md. This is not full X search parity.
 - Ordinary photos have hold previews, full-screen viewing, pinch/double-tap zoom and vertical drag dismissal. View-once media retains its separate claim/protection path. Feed typography has modest hierarchy adjustments; this is not a complete visual redesign.
 - Native Home/search and Public Feed retry visible failed impressions while stationary. Web/native failures no longer masquerade as successful recording when storage/auth is unavailable. The migration repairs both ledger triggers, coalesces null counters, restores a duplicate-safe RPC and backfills proven totals without reducing historical numbers.
 
@@ -23,7 +23,7 @@ Apply `supabase/migrations/202610310001_feed_impressions_and_people_search.sql` 
 
 Eight selected regression files pass: session-growth, cache-hygiene, cache-json-safety, message-store-async, reaction-grouping-scale, verified-cache, feed-search and feed-mixed-search. Search source assertions were updated for server search and the new debounce. `git diff --check` passes.
 
-Dependency installation could not complete because sandbox network permission requests were interrupted. Consequently TypeScript, TSX component/render tests, the full test suite, SQL execution, native builds and visual/device tests have not run. Keep the PR draft until those checks pass.
+Dependency installation could not complete because sandbox network permission requests were interrupted. Consequently TypeScript, TSX component/render tests, the full test suite, SQL execution, native builds and visual/device tests have not run. The PR remains ready for review, as requested; the release checks below still need to pass.
 
 ## Required follow-up before release
 
@@ -32,4 +32,4 @@ Dependency installation could not complete because sandbox network permission re
 3. Test consent revocation, hidden-chat reads, offline retry and account switching.
 4. Soak 30–60 minutes with thousands of posts and repeated route transitions. Measure JS/native memory, frame time, touch latency, realtime channels and native-player counts. Do not infer release performance from these logic tests.
 
-Remaining scope: a disk-paged timeline with bounded retained post metadata, full activity-history pagination, people-result pagination, comprehensive visual polish and measured X-like interaction parity. These are explicitly not certified by this draft.
+Remaining scope: a disk-paged timeline with bounded retained post metadata, full activity-history pagination, comprehensive visual polish and measured X-like interaction parity. These are explicitly not certified by these checks.
