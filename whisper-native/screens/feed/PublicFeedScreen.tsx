@@ -1775,7 +1775,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
               likeCount={likeCounts[item.id] ?? item.like_count ?? 0}
               replyCount={replyCounts[item.id] ?? item.reply_count ?? 0}
               reposted={Boolean(reposted[item.id])}
-              repostCount={repostCounts[item.id] ?? item.repost_count ?? 0}
+              repostCount={repostCounts[item.id] ?? 0}
               quotedPost={quotes[item.id] ?? null}
               imageState={imageStates[item.id] ?? "locked"}
               openImageUri={imageUris[item.id] ?? null}
