@@ -4,12 +4,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
 import android.media.AudioAttributes
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import android.service.notification.NotificationListenerService
 import androidx.annotation.RequiresApi
 import androidx.core.content.FileProvider
 import java.io.File
@@ -21,16 +19,16 @@ private val vibration = longArrayOf(0, 250, 250, 250)
 private const val SUFFIX = "_soundfix1"
 
 /**
- * Repairs only known Whisper channels which were created with the system
- * fallback, or with an old app-private file:// sound. The sender still names
- * the v3 / custom-vN ID; Expo calls this immediately before building either a
- * remote or local notification. Unknown IDs and ringing calls are untouched.
+ * Creates missing known channels and repairs app-created system fallbacks,
+ * unstable numeric resource URIs and old private file:// sounds. The sender
+ * retains its v3/custom-vN IDs. Incoming rings use their own repair helper;
+ * unknown IDs remain untouched. No JS runtime is needed for this path.
  *
  * Android owns channel settings. A fresh ID is needed to change an immutable
  * sound, so migration is deliberately limited to API 30+ channels that still
- * have their original settings and whose sound/importance were not set by the
- * user. Modified, blocked, older, missing or unreadable channels remain on the
- * original ID. No existing channel is deleted or made louder.
+ * whose sound/importance were not set by the user. Other channel settings are
+ * copied, including lock-screen privacy. Blocked, older or unreadable channels
+ * remain on the original ID. No existing channel is deleted or made louder.
  */
 object WhisperSoundChannels {
   /** Built-ins for Android 7, where notification channels do not exist. */
@@ -44,6 +42,7 @@ object WhisperSoundChannels {
   fun resolve(context: Context, requestedId: String): String {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return requestedId
     return try {
+      if (requestedId == WhisperIncomingCall.CHANNEL_ID) return WhisperIncomingCall.resolveChannel(context)
       WhisperSoundChannelsApi26.resolve(context, requestedId)
     } catch (_: Exception) {
       // A sound repair must never prevent the notification from being posted.
@@ -62,7 +61,30 @@ private object WhisperSoundChannelsApi26 {
     if (category == null && defaultCategory == null && customCategory == null) return id
 
     val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return id
-    val old = manager.getNotificationChannel(id) ?: return id
+    // A cold/background delivery must not fall through to Expo's system-sound
+    // fallback just because JS has not recreated this channel yet.
+    val old = manager.getNotificationChannel(id) ?: run {
+      if (customCategory != null) {
+        val fallback = customCategory.groupValues[1] + "_chime_v3"
+        return resolve(context, fallback)
+      }
+      val sound = category?.groupValues?.get(2) ?: "whisper_chime"
+      val uri = bundledSound(context, sound) ?: if (sound == "silent") null else return id
+      val created = NotificationChannel(id, id.replace('_', ' '), when {
+        id.startsWith("calls_") -> NotificationManager.IMPORTANCE_MAX
+        id.startsWith("messages_") || id.startsWith("whispers_") -> NotificationManager.IMPORTANCE_HIGH
+        else -> NotificationManager.IMPORTANCE_DEFAULT
+      })
+      created.setSound(uri, notificationAttributes())
+      created.enableVibration(true)
+      created.vibrationPattern = vibration
+      created.enableLights(true)
+      created.lightColor = 0xff22d3ee.toInt()
+      created.setShowBadge(true)
+      created.lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
+      manager.createNotificationChannel(created)
+      manager.getNotificationChannel(id) ?: return id
+    }
     val oldSound = old.sound
 
     // Refresh the scoped grant before every post: grantUriPermission expires at
@@ -75,19 +97,16 @@ private object WhisperSoundChannelsApi26 {
 
     // hasUserSetSound was introduced in API 30. On older Android releases we
     // cannot safely distinguish the app's mistake from a user's system choice.
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || !WhisperSoundChannelsApi30.isUnmodified(old, id)) return id
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || !WhisperSoundChannelsApi30.isUnmodified(old)) return id
 
     val desired: Uri? = when {
       customCategory != null && oldSound?.scheme == "file" -> fileToContentUri(context, oldSound) ?: return id
       customCategory != null -> return id
-      oldSound != Settings.System.DEFAULT_NOTIFICATION_URI -> return id
+      oldSound != Settings.System.DEFAULT_NOTIFICATION_URI && !isNumericAppResource(context, oldSound) -> return id
       category?.groupValues?.get(2) == "silent" -> null
       else -> {
         val name = category?.groupValues?.get(2) ?: "whisper_chime"
-        val resource = context.resources.getIdentifier(name, "raw", context.packageName)
-        if (resource == 0) return id // never burn another ID without its asset
-        Uri.Builder().scheme("android.resource").authority(context.packageName)
-          .appendPath("raw").appendPath(name).build()
+        bundledSound(context, name) ?: return id // never burn another ID without its asset
       }
     }
 
@@ -96,7 +115,10 @@ private object WhisperSoundChannelsApi26 {
     if (manager.getNotificationChannel(repairedId) == null) {
       val repaired = NotificationChannel(repairedId, "${old.name} (corrected)", old.importance)
       repaired.description = old.description
-      repaired.setSound(desired, old.audioAttributes)
+      repaired.setSound(desired, notificationAttributes())
+      repaired.group = old.group
+      repaired.lockscreenVisibility = old.lockscreenVisibility
+      repaired.setBypassDnd(old.canBypassDnd())
       repaired.setShowBadge(old.canShowBadge())
       repaired.enableLights(old.shouldShowLights())
       repaired.lightColor = old.lightColor
@@ -113,6 +135,21 @@ private object WhisperSoundChannelsApi26 {
     }
     return repairedId
   }
+
+  private fun notificationAttributes(): AudioAttributes = AudioAttributes.Builder()
+    .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+
+  private fun bundledSound(context: Context, name: String): Uri? {
+    if (name == "silent" || context.resources.getIdentifier(name, "raw", context.packageName) == 0) return null
+    // Numeric resource IDs can change between APKs. The name survives upgrades.
+    return Uri.Builder().scheme("android.resource").authority(context.packageName)
+      .appendPath("raw").appendPath(name).build()
+  }
+
+  private fun isNumericAppResource(context: Context, uri: Uri?): Boolean =
+    uri?.scheme == "android.resource" && uri.authority == context.packageName &&
+      uri.pathSegments.size == 1 && uri.pathSegments[0].toIntOrNull() != null
 
   private fun soundFile(context: Context, name: String): File? {
     if (name.isEmpty() || name.contains('/') || name.contains('\\')) return null
@@ -149,23 +186,11 @@ private object WhisperSoundChannelsApi26 {
 // The public user-set flags do not exist before Android 11.
 @RequiresApi(Build.VERSION_CODES.R)
 private object WhisperSoundChannelsApi30 {
-  fun isUnmodified(channel: NotificationChannel, id: String): Boolean {
-    val expectedImportance = when {
-      id.startsWith("calls_") -> NotificationManager.IMPORTANCE_MAX
-      id.startsWith("messages_") || id.startsWith("whispers_") -> NotificationManager.IMPORTANCE_HIGH
-      else -> NotificationManager.IMPORTANCE_DEFAULT
-    }
-    val attrs = channel.audioAttributes
-    // The system may refuse app-supplied lockscreen visibility; only migrate
-    // when there is no channel-specific override to lose on the new ID.
+  fun isUnmodified(channel: NotificationChannel): Boolean {
+    // Sound and importance have explicit user-set flags. Other settings are
+    // copied to the alias, so PRIVATE visibility or a vibration/light choice
+    // must not strand an app-created channel on the system fallback forever.
     return !channel.hasUserSetSound() && !channel.hasUserSetImportance() &&
-      channel.importance == expectedImportance && channel.group == null &&
-      channel.lockscreenVisibility == NotificationListenerService.Ranking.VISIBILITY_NO_OVERRIDE &&
-      !channel.canBypassDnd() && channel.canShowBadge() &&
-      channel.shouldVibrate() && channel.vibrationPattern?.contentEquals(vibration) == true &&
-      channel.shouldShowLights() &&
-      (channel.lightColor == Color.parseColor("#22D3EE") || channel.lightColor == Color.parseColor("#6D3FE0")) &&
-      attrs?.usage == AudioAttributes.USAGE_NOTIFICATION &&
-      attrs.contentType == AudioAttributes.CONTENT_TYPE_SONIFICATION
+      channel.importance != NotificationManager.IMPORTANCE_NONE
   }
 }

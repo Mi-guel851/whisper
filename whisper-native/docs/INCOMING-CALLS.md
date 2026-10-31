@@ -1,6 +1,6 @@
 # Native incoming calls, ringback and timing
 
-Current implementation and verification record: 2026-10-29. This supersedes the
+Current implementation: 2026-10-31 (native 1.2.5 / Android version code 11). This supersedes the
 older 2026-10-20 description of a looped caller tone and 60-second native ring.
 The code and automated tests below do **not** prove behavior on a phone. No
 Android/iOS binary, emulator, device or live push test was available here.
@@ -49,8 +49,9 @@ Android/iOS binary, emulator, device or live push test was available here.
 ## Android: lock screen, other apps and ringtone
 
 The Android prebuild plugins request a high-importance `CATEGORY_CALL`
-notification with Answer/Decline, an insistent sound, the dedicated
-`whisper_incoming_calls_v2` channel, and a full-screen intent. The channel
+notification using AndroidX **CallStyle**, native Answer/Decline response
+intents, an insistent sound, the dedicated `whisper_incoming_calls_v2` channel,
+and a full-screen intent. A duplicate call-id update uses only-alert-once. The channel
 requests the phone's **system default ringtone URI** and ringtone audio usage;
 pre-channel Android uses a corresponding fallback. The channel is created
 before notification construction and re-asserted on app launch/resume without
@@ -62,12 +63,34 @@ that the call UI appears over every app**. Android version, full-screen-intent
 and notification permission/settings, device policy, foreground state, Focus /
 Do Not Disturb, silent mode, battery restrictions, force-stop, push delivery and
 OEM behavior can all alter the result. Modern Android can show a heads-up
-notification instead of opening a full-screen activity. Expo's shared notification
-forwarder currently has no call-specific wake/show-when-locked flags; applying
-those flags to every notification would risk exposing unrelated screens. Whether
-an additional call-specific native activity is justified needs a separate design,
-privacy review and real-device test. The actual ringtone follows the channel's
+notification instead of opening a full-screen activity. The full-screen intent
+now targets an unexported, call-specific native activity with wake/show-when-locked
+flags. It shows only the permitted caller name and Answer/Decline, not the main
+app or chats. Its immutable intent carries the notification's original deadline;
+it finishes when that deadline passes or the call notification disappears. Its
+buttons forward Expo's existing response intents, and the native response handler
+dismisses the ringing row before waiting for JavaScript/session verification.
+The authenticated answer/decline operation remains in the call provider. Android
+may require unlocking before opening the main app. The actual ringtone follows the channel's
 OS/user configuration, not an unconditional app override.
+
+On Android 11+, a known app-created incoming channel with a notification beep or
+incorrect audio usage is routed to `whisper_incoming_calls_v3`, using the system
+ringtone and `USAGE_NOTIFICATION_RINGTONE`. An explicitly user-changed sound or
+importance, and a disabled channel, are preserved. No channel is deleted. Message,
+missed-call and other alert channels use their app-selected bundled/imported sound,
+not this ringtone. Native sound-channel resolution now creates missing built-in
+channels before a background post, repairs eligible system fallbacks even when
+their lock-screen visibility is PRIVATE, and replaces unstable numeric app resource
+URIs with named resources. Other channel settings are copied to the corrected
+channel. Imported files retain scoped FileProvider grants, refreshed on delivery.
+Existing channel migration needs Android 11's user-set flags; older devices keep
+existing choices. Newly created built-in channels work on Android 8+.
+
+These are **native** changes. Build and distribute 1.2.5 after a clean Android
+prebuild; an OTA delivered to 1.2.4 cannot add them. `runtimeVersion: appVersion`
+separates the new binary from incompatible older OTAs. There is no server channel
+rename or SQL migration in this repair. The feed-performance PR can merge separately.
 
 The native notification timeout uses the remaining part of a 30-second window
 from FCM's **send time**, and clearly stale call pushes are dropped. FCM send
@@ -99,7 +122,28 @@ a separately authorized web/backend change and coordinated rollout. The
 The call-log formatting module also has a separate stale-history threshold; it
 is not the native ringing deadline.
 
-## Verification performed
+## Repair verification (2026-10-31)
+
+- 80 selected Node cases passed across eight files, including 10 new call-alert
+  contract checks and the existing Android integration, notification channel,
+  notification flow, CallKeep manifest, action-core, call-log-format and system
+  integration checks. These use source checks or platform mocks.
+- Builder, base-builder and response-handler patches applied idempotently to
+  separately fetched Expo upstream source. This is an anchor compatibility check,
+  not validation against installed SDK packages or a Kotlin compilation.
+- The optional host-JVM channel/builder fixtures were updated for the new behavior.
+  They were **not executed**: this workspace has no Kotlin compiler configuration.
+  The Android SDK, native build, physical phone, project dependencies and parts of
+  the repository's baseline assets/migrations were also unavailable. Broader suites
+  could not complete; no full-suite or Android playback pass is claimed here.
+- Before shipping: compile/prebuild the native release, then check foreground,
+  background, killed-process (not force-stop), locked/unlocked and Doze delivery;
+  phone-selected ringtone, message built-ins/imports, silent/vibrate/DND, explicit
+  channel overrides, duplicate pushes, Answer/Decline, caller cancellation and
+  the 30-second timeout. Confirm the narrow lock-screen activity retires and never
+  reveals the main app before the user opens it. Test Android 16 and an older API.
+
+## Earlier verification record (2026-10-29)
 
 - Native suite: **1022/1022 passed**, including actual session/provider logic
   with mocked network, audio, storage and native boundaries; TypeScript passed.

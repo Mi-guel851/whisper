@@ -6,6 +6,15 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
+import { createRequire } from "node:module";
+import vm from "node:vm";
+
+const require = createRequire(import.meta.url);
+const incomingModule = { exports: {} };
+vm.runInNewContext(fs.readFileSync(new URL("../plugins/withWhisperIncomingCall.js", import.meta.url), "utf8"), {
+  module: incomingModule, exports: incomingModule.exports,
+  require: name => name === "expo/config-plugins" ? { createRunOncePlugin: fn => fn } : require(name),
+});
 
 const javaHome = process.env.JAVA_HOME;
 const kotlinHome = process.env.KOTLIN_HOME;
@@ -94,11 +103,20 @@ class NotificationChannel(val id: String, val name: CharSequence, val importance
   fun canShowBadge() = badge
   fun shouldVibrate() = vibrate
   fun shouldShowLights() = lights
+  fun setBypassDnd(value: Boolean) { bypass = value }
+  fun copy(): NotificationChannel = NotificationChannel(id, name, importance).also {
+    it.description = description; it.sound = sound; it.audioAttributes = audioAttributes
+    it.group = group; it.lockscreenVisibility = lockscreenVisibility; it.lightColor = lightColor
+    it.vibrationPattern = vibrationPattern; it.userSetSound = userSetSound; it.userSetImportance = userSetImportance
+    it.bypass = bypass; it.badge = badge; it.vibrate = vibrate; it.lights = lights
+  }
 }
+object Notification { const val VISIBILITY_PRIVATE = 0; const val VISIBILITY_PUBLIC = 1 }
 class NotificationManager {
   val channels = mutableMapOf<String, NotificationChannel>()
-  fun getNotificationChannel(id: String): NotificationChannel? = channels[id]
-  fun createNotificationChannel(channel: NotificationChannel) { channels.putIfAbsent(channel.id, channel) }
+  val isNotificationPolicyAccessGranted = false
+  fun getNotificationChannel(id: String): NotificationChannel? = channels[id]?.copy()
+  fun createNotificationChannel(channel: NotificationChannel) { channels.putIfAbsent(channel.id, channel.copy()) }
   companion object {
     const val IMPORTANCE_NONE = 0
     const val IMPORTANCE_DEFAULT = 3
@@ -109,7 +127,13 @@ class NotificationManager {
 `,
   "Audio.kt": `package android.media
 class AudioAttributes(val usage: Int = USAGE_NOTIFICATION, val contentType: Int = CONTENT_TYPE_SONIFICATION) {
-  companion object { const val USAGE_NOTIFICATION = 5; const val CONTENT_TYPE_SONIFICATION = 4 }
+  class Builder {
+    private var usage = USAGE_NOTIFICATION; private var type = CONTENT_TYPE_SONIFICATION
+    fun setUsage(value: Int) = apply { usage = value }
+    fun setContentType(value: Int) = apply { type = value }
+    fun build() = AudioAttributes(usage, type)
+  }
+  companion object { const val USAGE_NOTIFICATION = 5; const val USAGE_NOTIFICATION_RINGTONE = 6; const val CONTENT_TYPE_SONIFICATION = 4 }
 }
 `,
   "Color.kt": `package android.graphics
@@ -123,7 +147,10 @@ object Build {
 `,
   "Settings.kt": `package android.provider
 import android.net.Uri
-object Settings { object System { val DEFAULT_NOTIFICATION_URI = Uri.parse("content://settings/system/notification_sound") } }
+object Settings { object System {
+  val DEFAULT_NOTIFICATION_URI = Uri.parse("content://settings/system/notification_sound")
+  val DEFAULT_RINGTONE_URI = Uri.parse("content://settings/system/ringtone")
+} }
 `,
   "Listener.kt": `package android.service.notification
 class NotificationListenerService { object Ranking { const val VISIBILITY_NO_OVERRIDE = -1000 } }
@@ -141,6 +168,7 @@ object FileProvider {
 }
 `,
   "WhisperSoundChannels.kt": fs.readFileSync(new URL("../plugins/android/WhisperSoundChannels.kt", import.meta.url), "utf8"),
+  "WhisperIncomingCall.kt": incomingModule.exports.WHISPER_INCOMING_CALL_KOTLIN,
   "LegacyOnly.kt": `package test
 import android.content.Context
 import android.os.Build
@@ -190,13 +218,13 @@ fun main(args: Array<String>) {
   check(Sounds.resolve(context, id) == id)
   old.userSetImportance = false
   old.vibrate = false
-  check(Sounds.resolve(context, id) == id)
+  check(Sounds.resolve(context, id) == fixed)
   old.vibrate = true
   old.lockscreenVisibility = -1
-  check(Sounds.resolve(context, id) == id)
+  check(Sounds.resolve(context, id) == fixed)
   old.lockscreenVisibility = -1000
   old.bypass = true
-  check(Sounds.resolve(context, id) == id)
+  check(Sounds.resolve(context, id) == fixed)
   old.bypass = false
   val blocked = channel("messages_send_snap_v3", default, NotificationManager.IMPORTANCE_NONE)
   check(Sounds.resolve(context, blocked.id) == blocked.id)
@@ -216,7 +244,30 @@ fun main(args: Array<String>) {
   val missing = channel("friend_requests_send_snap_v3", default, NotificationManager.IMPORTANCE_DEFAULT)
   check(Sounds.resolve(context, missing.id) == missing.id)
   context.resources.available = true
+  val privateChannel = channel("feed_send_snap_v3", default, NotificationManager.IMPORTANCE_DEFAULT)
+  privateChannel.lockscreenVisibility = 0; privateChannel.vibrate = false; privateChannel.badge = false
+  privateChannel.group = "activity"; privateChannel.bypass = true
+  val privateFixed = Sounds.resolve(context, privateChannel.id)
+  check(privateFixed == privateChannel.id + "_soundfix1")
+  check(manager.channels[privateFixed]?.lockscreenVisibility == 0 && manager.channels[privateFixed]?.shouldVibrate() == false)
+  check(manager.channels[privateFixed]?.group == "activity" && manager.channels[privateFixed]?.canBypassDnd() == true)
+  check(manager.channels[privateFixed]?.canShowBadge() == false)
+  check(Sounds.resolve(context, "messages_send_snap_v3") == blocked.id) // blocked remains blocked
+  check(Sounds.resolve(context, "whispers_chime_v3") == "whispers_chime_v3")
+  check(manager.channels["whispers_chime_v3"]?.sound.toString() == "android.resource://com.whisper.app/raw/whisper_chime")
+  val numeric = channel("feed_ring_burst_v3", Uri.parse("android.resource://com.whisper.app/123"), NotificationManager.IMPORTANCE_DEFAULT)
+  check(Sounds.resolve(context, numeric.id) == numeric.id + "_soundfix1")
+  check(manager.channels[numeric.id + "_soundfix1"]?.sound.toString() == "android.resource://com.whisper.app/raw/ring_burst")
   check(Sounds.resolve(context, "whisper_incoming_calls_v2") == "whisper_incoming_calls_v2")
+  // Simulate a previously poisoned channel. The manager returns copies and
+  // ignores same-ID sound updates, like Android, so ensureChannel cannot heal it.
+  val ring = channel("whisper_incoming_calls_v2", default)
+  val ringFixed = Sounds.resolve(context, ring.id)
+  check(ringFixed == "whisper_incoming_calls_v3")
+  check(manager.channels[ringFixed]?.sound == Settings.System.DEFAULT_RINGTONE_URI)
+  check(manager.channels[ringFixed]?.audioAttributes?.usage == android.media.AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+  ring.userSetSound = true; check(Sounds.resolve(context, ring.id) == ring.id)
+  ring.userSetSound = false; ring.userSetImportance = true; check(Sounds.resolve(context, ring.id) == ring.id)
   check(Sounds.resolve(context, "unknown_silent_v3") == "unknown_silent_v3")
   check(Sounds.legacySoundKey("messages_silent_v3") == "silent")
   check(Sounds.legacySoundKey("calls_chime_v3") == "whisper_chime")

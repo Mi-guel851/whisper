@@ -34,6 +34,9 @@ data class Uri(private val value: String) { override fun toString() = value; com
   "Os.kt": `package android.os
 object Build { object VERSION { var SDK_INT = 35 }; object VERSION_CODES { const val N = 24; const val O = 26 } }
 class Bundle {
+  private val longs = mutableMapOf<String, Long>()
+  fun putLong(key: String, value: Long) { longs[key] = value }
+  fun getLong(key: String, fallback: Long) = longs[key] ?: fallback
   fun putString(key: String, value: String?) {} ; fun putByteArray(key: String, value: ByteArray?) {}
   fun containsKey(key: String) = false; fun getInt(key: String) = 0
 }
@@ -44,8 +47,10 @@ import android.net.Uri
 class Notification {
   var channelId: String? = null; var sound: Uri? = null; var defaults = 0; var isSilent = false
   var actions = 0; var title: CharSequence? = null; var text: CharSequence? = null; var flags = 0
+  var callStyle = false; var onlyAlertOnce = false
   companion object { const val FLAG_INSISTENT = 4; const val FLAG_NO_CLEAR = 32 }
 }
+class PendingIntent
 class NotificationChannel(val id: String, val name: CharSequence, val importance: Int) { fun setShowBadge(value: Boolean) {}; fun enableVibration(value: Boolean) {} }
 class NotificationManager {
   val channels = mutableMapOf<String, NotificationChannel>()
@@ -106,6 +111,9 @@ object NotificationCompat {
   const val PRIORITY_DEFAULT = 0; const val PRIORITY_HIGH = 1; const val PRIORITY_MAX = 2
   const val CATEGORY_CALL = "call"
   class BigTextStyle { fun bigText(text: CharSequence?) = this }
+  class CallStyle { companion object {
+    fun forIncomingCall(person: Person, decline: android.app.PendingIntent, answer: android.app.PendingIntent) = CallStyle()
+  } }
   class Action { class Builder(icon: Int, title: CharSequence?, intent: Any) { fun addRemoteInput(input: RemoteInput) = this; fun build() = Action() } }
   class Builder {
     val output = Notification(); val extras = Bundle(); var color = 0
@@ -115,7 +123,10 @@ object NotificationCompat {
     fun setAutoCancel(value: Boolean) = this; fun setOngoing(value: Boolean) = this
     fun setContentTitle(value: CharSequence?): Builder { output.title = value; return this }
     fun setContentText(value: CharSequence?): Builder { output.text = value; return this }
-    fun setSubText(value: CharSequence?) = this; fun setStyle(value: BigTextStyle) = this
+    fun setSubText(value: CharSequence?) = this
+    fun setStyle(value: Any): Builder { if (value is CallStyle) { output.callStyle = true; output.actions = 2 }; return this }
+    fun clearActions(): Builder { output.actions = 0; return this }
+    fun setOnlyAlertOnce(value: Boolean): Builder { output.onlyAlertOnce = value; return this }
     fun setNumber(value: Int) = this; fun addAction(action: Action): Builder { output.actions++; return this }
     fun setExtras(value: Bundle) = this; fun addExtras(value: Bundle) = this
     fun setContentIntent(value: Any) = this; fun setCategory(value: String) = this
@@ -128,6 +139,12 @@ object NotificationCompat {
     fun build() = output
   }
 }
+class Person(val name: CharSequence) { class Builder {
+  private var name: CharSequence = ""
+  fun setName(value: CharSequence) = apply { name = value }
+  fun setImportant(value: Boolean) = this
+  fun build() = Person(name)
+} }
 class RemoteInput { class Builder(key: String) { fun setLabel(value: CharSequence?) = this; fun build() = RemoteInput() } }
 `,
   "R.kt": `package expo.modules.notifications
@@ -190,7 +207,7 @@ import expo.modules.notifications.notifications.model.Notification
 import expo.modules.notifications.notifications.model.NotificationAction
 class NotificationsService { companion object {
   const val USER_TEXT_RESPONSE_KEY = "text"
-  fun createNotificationResponseIntent(context: Context, notification: Notification, action: NotificationAction): Any = Any()
+  fun createNotificationResponseIntent(context: Context, notification: Notification, action: NotificationAction) = android.app.PendingIntent()
 } }
 `,
   "Store.kt": `package expo.modules.notifications.service.delegates
@@ -211,6 +228,11 @@ object WhisperIncomingCall {
   const val RING_WINDOW_MS = 30000L
   fun ensureChannel(context: Context) {}
   fun isRingingCall(data: Map<String, String>) = data["type"] == "call" && (data["action"] == null || data["action"] == "ring")
+}
+object WhisperIncomingCallActivity {
+  const val DEADLINE_EXTRA = "whisper.call.deadline"
+  fun pendingIntent(context: Context, id: String, name: String, deadlineAt: Long,
+                    answer: android.app.PendingIntent, decline: android.app.PendingIntent) = android.app.PendingIntent()
 }
 object WhisperNotificationPolicy {
   fun applyContent(context: Context, id: String, category: String?, title: String?, text: String?, builder: NotificationCompat.Builder) = false
@@ -280,6 +302,7 @@ fun main() {
   val ringing = build("calls_ring_burst_v3", type = "call", categoryId = "whisper-call")
   check(ringing.sound.toString() == "content://settings/ringtone")
   check(ringing.flags and android.app.Notification.FLAG_INSISTENT != 0)
+  check(ringing.callStyle && ringing.onlyAlertOnce && ringing.actions == 2)
   println("PASS: stubbed JVM patched Expo builders: repaired/missing channels, Android 7 sounds and vibration, foreground mute, actions and ringing")
 }
 `,
