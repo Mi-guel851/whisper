@@ -98,8 +98,8 @@ test("the travel uses the site's fast-out curve, not a spring's soft start", () 
   assert.match(core, /A spring leaves rest at zero/);
   assert.match(core, /starts at full speed/);
   assert.match(motion, /easing: Easing\.bezier\(\.\.\.DRAWER_EASE\)/);
-  assert.match(motion, /duration: plan\.duration/);
-  assert.match(motion, /duration: plan\.scrimDuration/);
+  assert.match(motion, /drawerTravelDuration\(drawerSlide.value, plan.x, width, plan.duration, velocity\)/);
+  assert.match(motion, /drawerScrim.value = withTiming\(plan.scrim, \{ duration,/);
   /* The web's spring is gone from the panel and from the motion module. */
   assert.doesNotMatch(motion, /withSpring|stiffness|damping/);
 });
@@ -140,7 +140,7 @@ test("the motion module owns exactly one pair of values, created once per proces
      frame of a launch from ever showing the panel. */
   assert.match(motion, /export const drawerSeated = makeMutable\(0\);/);
   assert.match(motion, /if \(next > 0\) drawerSeated\.value = 1;/);
-  assert.equal((motion.match(/makeMutable\(/g) ?? []).length, 3, "travel pair + the seated gate, no more");
+  assert.equal((motion.match(/makeMutable\(/g) ?? []).length, 6, "travel, seated gate, target, generation and animation flag");
   /* Registered at import: the drawer component imports this module, so the
      subscription exists long before any tap. */
   assert.match(motion, /observeFeedDrawerMotion\(runDrawerMotion\);/);
@@ -148,43 +148,26 @@ test("the motion module owns exactly one pair of values, created once per proces
      the only place that knows them. */
   assert.match(motion, /export function setDrawerPanelWidth/);
   assert.match(motion, /export function setDrawerReducedMotion/);
-  assert.match(motion, /if \(!open\) drawerSlide\.value = drawerRestingX\(false, panelWidth\);/);
+  assert.match(motion, /if \(phase === "closed"\) drawerSlide\.value = drawerRestingX\(false, panelWidth\);/);
 });
 
-test("the drawer reads the travel and never starts it", () => {
-  assert.match(drawer, /import \{\s*drawerScrim,\s*drawerSeated,\s*drawerSlide,\s*setDrawerPanelWidth,\s*setDrawerReducedMotion,\s*\} from "@\/lib\/feedDrawerMotion";/);
-  assert.match(drawer, /opacity: drawerSeated\.value/, "the panel stays invisible until parked shut once");
-  assert.match(drawer, /useLayoutEffect\(\(\) => \{\s*setDrawerPanelWidth\(panelWidth\);/);
-  assert.match(drawer, /const scrimStyle = useAnimatedStyle\(\(\) => \(\{ opacity: drawerScrim\.value \}\)\);/);
-  assert.match(drawer, /transform: \[\{ translateX: drawerSlide\.value \+ dragOffset\.value \}\]/);
+test("the drawer reads shared travel and releases the gesture directly on the UI thread", () => {
+  assert.match(drawer, /opacity: drawerSeated.value/);
+  assert.match(drawer, /transform: \[\{ translateX: drawerSlide.value \}\]/);
   assert.match(drawer, /setDrawerPanelWidth\(panelWidth\)/);
   assert.match(drawer, /setDrawerReducedMotion\(reducedMotion\)/);
-
-  /* NO entrance or exit animation may come back here: the values are not this
-     component's to start. The one spring left is the drag release, which is
-     the one gesture that should carry the finger's momentum. */
-  assert.doesNotMatch(drawer, /withTiming\(/, "no tween may be started by the component");
-  assert.equal((drawer.match(/withSpring\(/g) ?? []).length, 1);
-  assert.match(drawer, /dragOffset\.value = withSpring\(0, SNAP_BACK\)/);
-  assert.doesNotMatch(drawer, /ENTRY_SPRING|SCRIM_FADE|const slide = useSharedValue/);
-  /* The swipe that dismisses still hands the panel over from the thumb. */
-  assert.match(drawer, /drawerSlide\.value = drawerSlide\.value \+ dragOffset\.value;/);
+  assert.match(drawer, /animateDrawer\(!dismiss, panelWidth, reducedMotion, event.velocityX\)/);
+  assert.match(drawer, /if \(!success\) cancelDrawerDrag\(/);
+  assert.doesNotMatch(drawer, /withSpring|dragOffset|DRAG_ELASTIC/);
 });
 
-test("nothing lands while the panel is still travelling", () => {
-  /* The three requests fired on open used to resolve in the middle of the
-     entrance, each re-rendering the whole panel subtree. They now wait for the
-     travel to finish, and a close before then cancels them. */
+test("nonurgent drawer work waits for actual motion completion", () => {
+  assert.match(drawer, /const settledOpen = visible && motionPhase === "open"/);
+  assert.match(drawer, /if \(!settledOpen \|\| !userId\) return undefined/);
   const effect = drawer.slice(drawer.indexOf("NOTHING LANDS WHILE THE PANEL IS STILL TRAVELLING"));
-  assert.match(effect, /const timer = setTimeout\(\(\) => \{/);
-  assert.match(effect, /\}, DRAWER_ENTER_MS\);/);
-  assert.match(effect, /return \(\) => \{\s*alive = false;\s*clearTimeout\(timer\);/);
-  const timerAt = effect.indexOf("const timer = setTimeout");
-  /* Identity, the badge and the balance are already in the account store
-     before the tap, so the only request left is the creator entitlement — and
-     it still waits for the panel's travel. */
-  assert.ok(effect.indexOf("checkCreatorAccessCached(userId)") > timerAt);
-  assert.match(drawer, /const account = useAccount\(userId\);/);
+  assert.match(effect, /const task = scheduleUiWork/);
+  assert.match(effect, /alive = false;\s*task.cancel\(\)/);
+  assert.match(drawer, /const account = useAccount\(userId\)/);
   assert.doesNotMatch(effect, /fetchProfile\(|fetchWallet\(|fetchProfileVerified\(/);
 });
 
@@ -202,3 +185,4 @@ test("the spark card restarts inside the tap's own commit — without a remount"
   assert.match(discovery, /clockBase\.value = null;\s*\n\s*clock\.value = 0;\s*\n\s*\}, \[openCycle/);
   assert.doesNotMatch(drawer, /openId|setOpenId/);
 });
+

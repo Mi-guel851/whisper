@@ -63,6 +63,7 @@ export const DRAWER_PARK_FAR = 4096;
 /** Where the panel rests: flush open, one panel-width off-screen when shut —
  *  and parked far off-screen when shut with no width yet, never at the open x. */
 export function drawerRestingX(open: boolean, panelWidth: number): number {
+  "worklet";
   if (open) return 0;
   const width = Number.isFinite(panelWidth) ? Math.max(0, panelWidth) : 0;
   return width > 0 ? -width : -DRAWER_PARK_FAR;
@@ -74,6 +75,7 @@ export function planDrawerMotion(
   panelWidth: number,
   reducedMotion: boolean
 ): DrawerMotionPlan {
+  "worklet";
   return {
     x: drawerRestingX(open, panelWidth),
     scrim: open ? 1 : 0,
@@ -84,4 +86,15 @@ export function planDrawerMotion(
         ? DRAWER_SCRIM_IN_MS
         : DRAWER_SCRIM_OUT_MS,
   };
+}
+
+
+/** Continue from the finger/reversal position rather than replaying a full trip. */
+export function drawerTravelDuration(from: number, to: number, width: number, full: number, velocity = 0): number {
+  "worklet";
+  const distance = Math.abs(to - from);
+  if (distance < 0.5) return 1;
+  const proportional = full * Math.min(1, distance / Math.max(1, width));
+  const momentum = Math.abs(velocity) > 600 ? 1000 * distance / Math.abs(velocity) : full;
+  return Math.round(Math.max(70, Math.min(full, proportional, momentum)));
 }

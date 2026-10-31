@@ -52,7 +52,9 @@ const RECENCY_HALF_LIFE_HOURS = 36;
 
 export function recencyScore(createdAt: string | null, now = Date.now()): number {
   if (!createdAt) return 0.2;
-  const age = Math.max(0, now - Date.parse(createdAt));
+  const stamp = Date.parse(createdAt);
+  if (!Number.isFinite(stamp)) return 0.2;
+  const age = Math.max(0, now - stamp);
   const hours = age / 3_600_000;
   return Math.pow(0.5, hours / RECENCY_HALF_LIFE_HOURS);
 }
@@ -63,5 +65,37 @@ export function rankScore(post: Rankable, seed: number, now = Date.now()): numbe
 
 /** Stable within a seed; a new seed re-deals the front page. */
 export function rankFeed<T extends Rankable>(posts: T[], seed: number, now = Date.now()): T[] {
-  return [...posts].sort((a, b) => rankScore(b, seed, now) - rankScore(a, seed, now));
+  return posts.map(post => ({ post, score: rankScore(post, seed, now) }))
+    .sort((a, b) => b.score - a.score).map(entry => entry.post);
+}
+
+
+/** One retained timeline's ranker. Counter edits reuse its deal; appending a
+ * page scores only the new rows and inserts them into the existing order. */
+export function createFeedRanker() {
+  let currentSeed: number | null = null;
+  let snapshotAt = 0;
+  const scores = new Map<string, { created: string | null; score: number }>();
+  let order: string[] = [];
+  return function rank<T extends Rankable>(posts: T[], seed: number, now = Date.now()): T[] {
+    if (seed !== currentSeed) { currentSeed = seed; snapshotAt = now; scores.clear(); order = []; }
+    const rows = new Map(posts.map(post => [post.id, post]));
+    const changed: string[] = [];
+    for (const post of posts) {
+      if (!scores.has(post.id) || scores.get(post.id)!.created !== post.created_at) {
+        scores.set(post.id, { created: post.created_at, score: rankScore(post, seed, snapshotAt) }); changed.push(post.id);
+      }
+    }
+    const changedIds = new Set(changed);
+    order = order.filter(id => rows.has(id) && !changedIds.has(id));
+    for (const id of scores.keys()) if (!rows.has(id)) scores.delete(id);
+    const compare = (a: string, b: string) => scores.get(b)!.score - scores.get(a)!.score || a.localeCompare(b);
+    if (!order.length) order = changed.sort(compare);
+    else for (const id of changed) {
+      let low = 0, high = order.length;
+      while (low < high) { const mid = (low + high) >>> 1; if (compare(id, order[mid]) < 0) high = mid; else low = mid + 1; }
+      order.splice(low, 0, id);
+    }
+    return order.map(id => rows.get(id)!);
+  };
 }

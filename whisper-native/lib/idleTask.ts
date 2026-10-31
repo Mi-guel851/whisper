@@ -1,5 +1,5 @@
 /**
- * Runs work when the UI thread is idle — the replacement for
+ * Runs work when the JavaScript event loop has an idle slot — the replacement for
  * `InteractionManager.runAfterInteractions`, which React Native has
  * deprecated ("InteractionManager has been deprecated … use
  * 'requestIdleCallback' instead").
@@ -10,8 +10,8 @@
  * wait: idle callbacks are a scheduling hint, not a promise, and deferred
  * work like a route prefetch should land promptly on a busy thread
  * rather than whenever the thread happens to empty. Where the host has
- * no `requestIdleCallback` at all, a zero timer is the same "after this
- * turn" semantics InteractionManager provided.
+ * no `requestIdleCallback` at all, a zero timer yields until after the current turn. Native transition
+ * completion is a separate concern; lib/uiWork.ts supplies that gate.
  */
 export type IdleTaskHandle = { cancel: () => void };
 
@@ -33,3 +33,4 @@ export function scheduleIdleTask(task: () => void): IdleTaskHandle {
   const timer = setTimeout(task, 0);
   return { cancel: () => clearTimeout(timer) };
 }
+

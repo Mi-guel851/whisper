@@ -65,17 +65,10 @@ test("the root layout keeps the content target for the surfaces that DO frost", 
  * 2. THE QUESTION CARD LOADS THROUGH A SKELETON, NEVER BLINKS            *
  * ===================================================================== */
 
-test("every open puts the question card into its skeleton pass", () => {
-  assert.match(drawer, /const CARD_LOAD_CAP_MS = 900;/);
-  assert.match(drawer, /const CARD_LOAD_MIN_MS = 320;/);
-  assert.match(drawer, /const \[cardLoading, setCardLoading\] = useState\(false\);/);
-  /* The pass starts on the open itself — keyed to visible+openCycle. */
-  assert.match(drawer, /if \(!visible\) return undefined;\s*\n\s*spotlightAtOpen\.current = effectiveSpotlight;\s*\n\s*openStartedAt\.current = Date\.now\(\);\s*\n\s*setCardLoading\(true\);/);
-  assert.match(drawer, /\}, \[visible, openCycle\]\);/);
-  /* It ends when a spotlight that is NOT the open's starting snapshot
-     arrives, held just long enough to read as a load completing. */
-  assert.match(drawer, /if \(spotlight && spotlight !== spotlightAtOpen\.current\) \{/);
-  assert.match(drawer, /Math\.max\(0, CARD_LOAD_MIN_MS - \(Date\.now\(\) - openStartedAt\.current\)\)/);
+test("opening the drawer keeps cached question content in place", () => {
+  assert.match(drawer, /const cardLoading = false/);
+  assert.match(drawer, /motionPhase === "closed" \|\| motionPhase === "open"/);
+  assert.doesNotMatch(drawer, /setCardLoading|CARD_LOAD_MIN_MS|spotlightAtOpen/);
   assert.match(drawer, /loading=\{cardLoading\}/);
 });
 
@@ -102,14 +95,15 @@ test("the card skeletons its DATA, keeps its identity, and never remounts", () =
  * 3. PROFILE: ANON-PARITY NAMES AND LIVE ANALYTICS                       *
  * ===================================================================== */
 
-test("profile rows wear the handle or the anonymous name — never the private display_name", () => {
+test("profile post lists use anonymous names even when a post selected public identity", () => {
   assert.match(profile, /import \{ anonNameFor, useAnonName, ensureAnonNames/);
   /* Every anonymous post gets its actual author's pseudonym; an explicitly
      public post alone may show its handle. The own header is anonymous too. */
   assert.match(profile, /const name = fallbackName;/);
-  assert.match(profile, /if \(post\.is_anonymous !== false\)/);
+  const identity = profile.slice(profile.indexOf("  const identityFor ="), profile.indexOf("  /* Optimistic like"));
+  assert.doesNotMatch(identity, /post\.is_anonymous|author_display_name|author_username/);
   assert.match(profile, /displayName: anonNameFor\(post\.author_id\)/);
-  assert.match(profile, /displayName: handle \? null : anonNameFor\(post\.author_id\)/);
+  assert.match(identity, /avatarUrl: null.*username: null/);
   assert.doesNotMatch(
     profile,
     /displayName: profile\?\.display_name \?\? profile\?\.username \?\? null,\s*\n\s*username: profile\?\.username \?\? null,\s*\n\s*verified: mode === "own"/,
@@ -119,7 +113,7 @@ test("profile rows wear the handle or the anonymous name — never the private d
 });
 
 test("profile counts stream while the screen is mounted (web parity)", () => {
-  assert.match(profile, /\.channel\(`profile-live-\$\{subjectId\}`\)/);
+  assert.match(profile, /\.channel\(subscriptionTopic\(`profile-live-\$\{subjectId\}`\)\)/);
   /* The subject's post rows: views, replies and like totals ride on them. */
   assert.match(profile, /table: "public_feed_posts",\s*\n\s*filter: `author_id=eq\.\$\{subjectId\}`,/);
   assert.match(profile, /view_count: row\.view_count \?\? post\.view_count,/);
@@ -219,3 +213,4 @@ test("a failed fetch transport falls back to the native uploader", () => {
   /* Cancellation is still distinguished from failure on both legs. */
   assert.equal((uploads.match(/throw new UploadError\("Upload cancelled\.", "ABORTED"\)/g) ?? []).length, 3);
 });
+

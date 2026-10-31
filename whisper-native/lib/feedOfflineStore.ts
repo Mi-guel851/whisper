@@ -24,6 +24,21 @@ export function offlineFeedRows(rows: unknown, now = Date.now()): FeedPost[] {
   }).slice(0, OFFLINE_FEED_LIMIT).map(row => Object.fromEntries(Object.entries(row).filter(([field]) => FIELDS.has(field))) as FeedPost);
 }
 
+/** View-counter broadcasts should not repeatedly serialize the same history.
+ * Content, ownership, expiry and viewer choices still invalidate the snapshot. */
+export function sameFeedHistoryRows(previous: FeedPost[], next: FeedPost[]): boolean {
+  if (previous.length !== next.length) return false;
+  for (let index = 0; index < next.length; index++) {
+    const before = previous[index], after = next[index];
+    if (before === after) continue;
+    for (const field of FIELDS) {
+      if (field === "view_count") continue;
+      if ((before as unknown as Record<string, unknown>)[field] !== (after as unknown as Record<string, unknown>)[field]) return false;
+    }
+  }
+  return true;
+}
+
 function readSnapshot(queryKey: string, owner: string, now: number): Snapshot | null {
   try {
     const raw = kvGet(keyFor(queryKey));

@@ -1,3 +1,4 @@
+import { isUiWorkPaused, scheduleUiWork } from "@/lib/uiWork";
 import { useScreenActive } from "@/lib/useScreenActive";
 import { SparkTextInput } from "@/components/ui/SparkTextInput";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
@@ -53,7 +54,7 @@ import {
 } from "@/lib/ownPosts";
 import { cacheKey, dropCachePrefix, peekCacheSync, readCache, writeCache } from "@/lib/offlineCache";
 import { scheduleIdleTask } from "@/lib/idleTask";
-import { OFFLINE_FEED_MAX_AGE_MS, offlineFeedRows, readFeedHistoryPage, removeFeedHistory, writeFeedHistory } from "@/lib/feedOfflineStore";
+import { OFFLINE_FEED_LIMIT, sameFeedHistoryRows, OFFLINE_FEED_MAX_AGE_MS, offlineFeedRows, readFeedHistoryPage, removeFeedHistory, writeFeedHistory } from "@/lib/feedOfflineStore";
 import { getIntents, subscribeIntents } from "@/lib/intentQueue";
 import { isOnline, isTransportError, reportReachable, reportUnreachable, subscribeNetwork, useReconnect } from "@/lib/net";
 import { HomeWindow } from "@/components/feed/HomeWindow";
@@ -126,7 +127,7 @@ import { supabase } from "@/lib/supabase";
 import { useTheme } from "@/lib/ThemeProvider";
 import { Spinner } from "@/components/Spinner";
 import { FeedPageSkeleton, PublicFeedSkeleton } from "@/components/skeleton/presets";
-import { newFeedSeed, rankFeed } from "@/lib/feedRank";
+import { newFeedSeed, createFeedRanker } from "@/lib/feedRank";
 import { useReducedMotion } from "@/components/ui/useReducedMotion";
 
 /**
@@ -502,7 +503,10 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
 
   /* The algorithmic deal: stable within one seed (pagination never reshuffles
      under the thumb), re-dealt on every refresh. */
-  const rankedPosts = useMemo(() => rankFeed(visiblePosts, feedSeed), [visiblePosts, feedSeed]);
+  const rankTimeline = useMemo(() => createFeedRanker(), [feedCacheKey]);
+  const rankedPosts = useMemo(() => rankTimeline(visiblePosts, feedSeed), [visiblePosts, feedSeed, rankTimeline]);
+  const postIndex = useMemo(() => new Map(posts.map(post => [post.id, post])), [posts]);
+  const postIndexRef = useRef(postIndex); postIndexRef.current = postIndex;
 
   /* SCROLL-SMOOTHNESS (2026-10-27): the row's thread payload used to be built
      inline in renderItem — a fresh array per reply per render, which handed
@@ -550,11 +554,10 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
      used by the web feed. The refs make the FlatList callback stable and guard
      against the same item being reported repeatedly during one render pass. */
   const impressionsRecorded = useRef(new Set<string>());
-  /* Rows that have already played their entrance. A stock FlatList mounts
-     and unmounts rows as its window moves, so an unconditional `entering`
-     replayed FadeInDown on every recycled row — a visible shudder and
-     real worklet work mid-fling. A row animates exactly once per id. */
-  const enteredIds = useRef(new Set<string>());
+  const rememberRecorded = (ids: string[]) => {
+    for (const id of ids) { impressionsRecorded.current.delete(id); impressionsRecorded.current.add(id); }
+    while (impressionsRecorded.current.size > MAX_FEED_POSTS) impressionsRecorded.current.delete(impressionsRecorded.current.values().next().value!);
+  };
   const impressionsInFlight = useRef(new Set<string>());
   /* A failed batch used to warn "[feed] impression batch failed" and then be
      retried by the very next viewability event — a scroll through the feed
@@ -600,7 +603,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
            per batch. */
         if (failed.length > 0) noteImpressionFailure();
         else impressionsRetryAfter.current = 0;
-        ids.filter((id) => !failed.includes(id)).forEach((id) => impressionsRecorded.current.add(id));
+        rememberRecorded(ids.filter((id) => !failed.includes(id)));
         const counts = new Map<string, number>();
         for (const row of recorded) {
           if (typeof row.post_id === "string") counts.set(row.post_id, Number(row.view_count) || 0);
@@ -663,7 +666,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
           if (!isScreenActive()) return;
           const row = payload.new as { id?: string; view_count?: number };
           if (!row?.id || typeof row.view_count !== "number") return;
-          const current = postsRef.current.find((post) => post.id === row.id);
+          const current = postIndexRef.current.get(row.id);
           /* Counters only climb; an out-of-order payload cannot roll one back. */
           if (!current || row.view_count <= (current.view_count ?? 0)) return;
           const pending = pendingViewUpdates.current.get(row.id);
@@ -674,7 +677,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
       .subscribe();
 
     viewFlushTimer.current = setInterval(() => {
-      if (!isScreenActive() || pendingViewUpdates.current.size === 0) return;
+      if (!isScreenActive() || isUiWorkPaused() || pendingViewUpdates.current.size === 0) return;
       const updates = new Map(pendingViewUpdates.current);
       pendingViewUpdates.current.clear();
       const next = postsRef.current.map((post) => {
@@ -726,7 +729,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
         const { failed, counts: recorded } = await recordFeedImpressions(ids);
         if (failed.length > 0) noteImpressionFailure();
         else impressionsRetryAfter.current = 0;
-        ids.filter((id) => !failed.includes(id)).forEach((id) => impressionsRecorded.current.add(id));
+        rememberRecorded(ids.filter((id) => !failed.includes(id)));
         const counts = new Map<string, number>();
         for (const row of recorded) {
           if (typeof row.post_id === "string") counts.set(row.post_id, Number(row.view_count) || 0);
@@ -757,23 +760,8 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
     const fresh = rows.filter((row) => !seen.has(row.id));
     if (fresh.length === 0 && !reset) return;
     const combined = prepend ? [...fresh, ...base] : [...base, ...fresh];
-    /* THE CAP APPLIES TO PAGINATION ONLY.
-       A reset is a fresh page — the caller asked for exactly those rows. A
-       prepend is a handful of new whispers going on top. The append path is
-       the one that grows without bound as the reader scrolls, so it is the
-       one that keeps only the newest MAX_FEED_POSTS rows. postsRef gets the
-       same array as the state, so the ref never describes a longer timeline
-       than the screen shows.
-
-       THE KEEP END IS INDEX 0. The timeline is newest-first: index 0 is the
-       top of the feed and each paginated page appends OLDER rows at the end.
-       `slice(0, MAX_FEED_POSTS)` therefore keeps the posts the reader is
-       looking at and drops the ones they have already scrolled far past;
-       slicing from the tail would have thrown away the newest rows instead. */
-    const next =
-      !prepend && !reset && combined.length > MAX_FEED_POSTS
-        ? combined.slice(0, MAX_FEED_POSTS)
-        : combined;
+    // Bound metadata for both pagination and a long-running stream of prepends.
+    const next = combined.length > MAX_FEED_POSTS ? combined.slice(0, MAX_FEED_POSTS) : combined;
     postsRef.current = next;
     setPosts(next);
     if (fresh.length === 0) return;
@@ -965,6 +953,13 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
     reloadRequest.current += 1;
   }, []);
 
+  const historySnapshot = useRef<FeedPost[]>([]);
+  const historyRows = useMemo(() => {
+    const head = posts.slice(0, OFFLINE_FEED_LIMIT);
+    if (!sameFeedHistoryRows(historySnapshot.current, head)) historySnapshot.current = head;
+    return historySnapshot.current;
+  }, [posts]);
+
   /**
    * THE CACHE FOLLOWS THE TIMELINE.
    *
@@ -976,12 +971,13 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
    * empty screen can never overwrite a good cache.
    */
   useEffect(() => {
-    if (postsQueryKey !== feedCacheKey || posts.length === 0) return;
+    if (postsQueryKey !== feedCacheKey || historyRows.length === 0) return;
+    let work: ReturnType<typeof scheduleUiWork> | undefined;
     const timer = setTimeout(() => {
-      if (historyAt !== null) writeFeedHistory(feedCacheKey, historyOwner, posts, historyAt);
+      work = scheduleUiWork(() => { if (historyAt !== null) writeFeedHistory(feedCacheKey, historyOwner, historyRows, historyAt); });
     }, 700);
-    return () => clearTimeout(timer);
-  }, [feedCacheKey, historyAt, historyOwner, posts, postsQueryKey]);
+    return () => { clearTimeout(timer); work?.cancel(); };
+  }, [feedCacheKey, historyAt, historyOwner, historyRows, postsQueryKey]);
 
   useEffect(() => {
     // Superseded per-query first-page entries had no disk budget. Cleanup runs
@@ -1244,26 +1240,31 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
 
 
   useFocusEffect(useCallback(() => {
-    refreshQuestionDay();
-    /* OPEN ≠ REFRESH (user directive, task 28): the feed reloads — with its
-       skeleton and its re-deal — ONLY when it has nothing to show yet (first
-       open, or after a sign-out cleared it) and when the reader explicitly
-       pulls down and releases, exactly like the web feed. Coming back from a
-       thread, or returning to the tab, must never reshuffle the timeline or
-       yank the scroll position: that read as "the feed refreshes itself when
-       I scroll up". New posts still arrive live through the realtime channel,
-       and a lost connection still reconciles silently via useReconnect. */
-    if (!didOpen.current || postsRef.current.length === 0) {
-      didOpen.current = true;
-      void openReloadRef.current();
-    }
-    if (userId) {
-      void fetchWallet(userId).then((wallet) => {
-        if (wallet) setBalance(wallet.balance);
-      }).catch(() => {});
-      void refreshBadges(userId);
-      void fetchProfile(userId).then((profile) => setOwnLink(whisperLink(profile?.username ?? null))).catch(() => {});
-    }
+    let alive = true;
+    const work = scheduleUiWork(() => {
+      if (!alive) return;
+      refreshQuestionDay();
+      /* OPEN ≠ REFRESH (user directive, task 28): the feed reloads — with its
+         skeleton and its re-deal — ONLY when it has nothing to show yet (first
+         open, or after a sign-out cleared it) and when the reader explicitly
+         pulls down and releases, exactly like the web feed. Coming back from a
+         thread, or returning to the tab, must never reshuffle the timeline or
+         yank the scroll position: that read as "the feed refreshes itself when
+         I scroll up". New posts still arrive live through the realtime channel,
+         and a lost connection still reconciles silently via useReconnect. */
+      if (!didOpen.current || postsRef.current.length === 0) {
+        didOpen.current = true;
+        void openReloadRef.current();
+      }
+      if (userId) {
+        void fetchWallet(userId).then((wallet) => {
+          if (alive && wallet) setBalance(wallet.balance);
+        }).catch(() => {});
+        void refreshBadges(userId);
+        void fetchProfile(userId).then((profile) => { if (alive) setOwnLink(whisperLink(profile?.username ?? null)); }).catch(() => {});
+      }
+    });
+    return () => { alive = false; work.cancel(); };
   }, [userId, refreshQuestionDay]));
 
   /* GIVE THE RAM BACK WHEN THE FEED LEAVES THE SCREEN — 2026-10-30.
@@ -1274,13 +1275,16 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
      untouched, so returning to the feed re-decodes from local files instead
      of re-downloading, and nothing on screen flickers while the feed is
      focused. */
-  useFocusEffect(
-    useCallback(() => {
-      return () => {
-        if (isScreenActive()) void ExpoImage.clearMemoryCache();
-      };
-    }, [])
-  );
+  const blurPurge = useRef<ReturnType<typeof scheduleUiWork> | null>(null);
+  useFocusEffect(useCallback(() => {
+    blurPurge.current?.cancel(); blurPurge.current = null;
+    return () => {
+      blurPurge.current = scheduleUiWork(() => {
+        blurPurge.current = null;
+        if (!isScreenActive()) void ExpoImage.clearMemoryCache();
+      });
+    };
+  }, [isScreenActive]));
 
   /* SAFETY NET FOR A SESSION THAT NEVER LEAVES THE FEED — 2026-10-30.
      The blur purge above only runs when the reader navigates away; someone who
@@ -1296,7 +1300,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
      than re-downloaded. */
   useEffect(() => {
     const interval = setInterval(() => {
-      if (isScreenActive()) void ExpoImage.clearMemoryCache();
+      if (isScreenActive() && !isUiWorkPaused()) void ExpoImage.clearMemoryCache();
     }, 5 * 60 * 1000);
     return () => clearInterval(interval);
   }, []);
@@ -1831,18 +1835,16 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
           />
         }
         renderItem={({ item, index }) => {
-          const firstEntry = !enteredIds.current.has(item.id);
-          if (firstEntry) enteredIds.current.add(item.id);
           return (
             <FeedRow
               post={item}
               styles={styles}
               actions={rowActions}
               myId={userId ?? ""}
-              entering={firstEntry && !reducedMotion}
+              entering={false}
               showModule={okToShowModule && index === MODULE_SLOT_INDEX}
               highlightId={highlight}
-              liked={Boolean(liked[item.id])}
+              liked={liked[item.id] ?? Boolean(item.viewer_liked)}
               likeCount={likeCounts[item.id] ?? item.like_count ?? 0}
               replyCount={replyCounts[item.id] ?? item.reply_count ?? 0}
               reposted={Boolean(reposted[item.id])}

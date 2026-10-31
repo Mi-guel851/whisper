@@ -17,6 +17,7 @@
  *      flat-wash lesson) and the discovery card's frame clock ran for the
  *      app's whole lifetime, open or not.
  */
+import { loadStripped } from "./helpers/load-stripped.mjs";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -84,10 +85,11 @@ test("neither host fetches in the tap that opens the drawer", () => {
 test("the layer intercepts for the whole engagement, the panel only while open", () => {
   /* Open flip: engaged is set DURING render, so the first frame of the open
      already intercepts — no second commit on the tap's frame. */
-  assert.match(drawer, /if \(visible\) engagedRef\.current = true;/);
+  assert.match(drawer, /const engaged = visible \|\| motionPhase !== "closed";/);
   assert.match(drawer, /pointerEvents=\{engaged \? "auto" : "none"\} style=\{styles\.layer\}/);
   /* Exit: the layer keeps swallowing taps until the travel has finished. */
-  assert.match(drawer, /\}, DRAWER_EXIT_MS \+ 80\);/);
+  assert.doesNotMatch(drawer, /DRAWER_EXIT_MS \+ 80/);
+  assert.match(drawer, /subscribeDrawerMotion, drawerMotionPhase/);
   /* The panel and its rows gate on `visible`, so a nav destination fires
      exactly once and cannot be re-pressed mid-exit. */
   assert.match(drawer, /pointerEvents=\{visible \? "auto" : "none"\}\s*\n\s*accessibilityViewIsModal=\{visible\}/);
@@ -100,7 +102,7 @@ test("a rapid open/close barrage lands on exactly one answer", async () => {
   /* The executable half of the lifecycle: 20 consecutive cycles against the
      real store, then the duplicate transitions that used to double-animate
      or strand state. */
-  const store = await import("../lib/feedDrawerStore.ts");
+  const store = loadStripped(new URL("../lib/feedDrawerStore.ts", import.meta.url), { react: {} }, ["subscribeFeedDrawer", "openFeedDrawer", "closeFeedDrawer", "getFeedDrawerState"]);
   const payload = { userId: "u1", question: "q", spotlight: null };
   let notifications = 0;
   const off = store.subscribeFeedDrawer(() => {
@@ -198,5 +200,6 @@ test("the panel is a premium surface: rounded right edge, rim, sanctioned lift",
 
 test("the discovery clock ticks only while the drawer is up", () => {
   assert.match(discovery, /frames\.setActive\(active && !reducedMotion\);/);
-  assert.match(drawer, /active=\{visible\}/);
+  assert.match(drawer, /active=\{settledOpen\}/);
 });
+

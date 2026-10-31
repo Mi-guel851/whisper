@@ -20,6 +20,10 @@ export const PUSH_TRANSITION = {
   fullScreenGestureEnabled: true,
 } as const;
 
+/** Feed rows and filter rails own horizontal gestures. Keep native edge-back
+ * rather than letting a full-screen pop compete with those controls. */
+export const PUBLIC_FEED_TRANSITION = { ...PUSH_TRANSITION, fullScreenGestureEnabled: false } as const;
+
 export const MODAL_TRANSITION = {
   presentation: "modal",
   animation: "slide_from_bottom",
@@ -45,3 +49,4 @@ export const PROTECTED_TRANSITION = {
 export const TAB_TRANSITION = {
   animation: "none",
 } as const;
+

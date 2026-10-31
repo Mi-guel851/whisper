@@ -1,6 +1,8 @@
+import { scheduleUiWork } from "@/lib/uiWork";
+import { useScreenActive } from "@/lib/useScreenActive";
+import { ActivityPane } from "@/components/ActivityPane";
 import { writeCacheDeferred } from "@/lib/offlineCache";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
-import { BlurView } from "expo-blur";
 import { LoadingImage } from "@/components/LoadingImage";
 import * as FileSystem from "expo-file-system/legacy";
     /* `Asset.create` is the current expo-media-library API. The old
@@ -12,7 +14,6 @@ import { LinearGradient } from "expo-linear-gradient";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Animated, { Easing, FadeInDown } from "react-native-reanimated";
 
 import { IconButton } from "@/components/GradientButton";
 import { BackButton } from "@/components/ui/BackButton";
@@ -22,7 +23,6 @@ import ShareMessageCard from "@/components/ShareMessageCard";
 import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
 import { ErrorState, Screen } from "@/components/Screen";
 import { Shimmer } from "@/components/ui/Shimmer";
-import { BLUR_METHOD, BLUR_REDUCTION_LIST } from "@/lib/blur";
 import { refreshBadges } from "@/lib/badges";
 import { subscriptionTopic } from "@/lib/realtime";
 import { cacheKey, peekCacheSync, useCacheHydrate, writeCache } from "@/lib/offlineCache";
@@ -127,6 +127,7 @@ export default function Notifications() {
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
   const { userId } = useSession();
+  const isScreenActive = useScreenActive();
   const { showToast } = useToast();
   const activityKey = userId ? cacheKey("activity:trusted-hints:v2", userId) : null;
 
@@ -147,9 +148,6 @@ export default function Notifications() {
     () => new Map(hints.map((hint) => [hint.message_id, hint])),
     [hints]
   );
-  /* Rows that have already played their entrance; recycled rows never
-     re-animate (the index-staggered spring replayed on every window pass). */
-  const enteredIds = useRef(new Set<string>());
   const [expandedHintId, setExpandedHintId] = useState<string | null>(null);
   const [unlockingHintId, setUnlockingHintId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -303,17 +301,13 @@ export default function Notifications() {
     }
   }, [activityKey, setAlertsTracked, setHintsTracked, setUnlocksTracked, userId]);
 
-  useEffect(() => {
-    void load();
-  }, [load]);
-
   useReconnect(
     useCallback(() => {
-      void load();
-    }, [load])
+      if (isScreenActive()) void load();
+    }, [load, isScreenActive])
   );
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     if (!userId) return;
     let active = true;
     async function checkNewHint(id: string) {
@@ -337,6 +331,7 @@ export default function Notifications() {
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "messages", filter: `recipient_id=eq.${userId}` },
         (payload) => {
+          if (!active) return;
           const incoming = payload.new as Whisper;
           const current = activityCacheRef.current.whispers;
           const next = current.some((item) => item.id === incoming.id) ? current : [incoming, ...current];
@@ -350,6 +345,7 @@ export default function Notifications() {
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "notifications", filter: `user_id=eq.${userId}` },
         (payload) => {
+          if (!active) return;
           const incoming = payload.new as NotificationRow;
           const current = alertsRef.current;
           const next = current.some((item) => item.id === incoming.id)
@@ -363,6 +359,7 @@ export default function Notifications() {
         "postgres_changes",
         { event: "UPDATE", schema: "public", table: "notifications", filter: `user_id=eq.${userId}` },
         (payload) => {
+          if (!active) return;
           const updated = payload.new as NotificationRow;
           const current = alertsRef.current;
           const found = current.some((item) => item.id === updated.id);
@@ -379,12 +376,17 @@ export default function Notifications() {
       active = false;
       void supabase.removeChannel(channel);
     };
-  }, [activityKey, setAlertsAndCache, userId]);
+  }, [activityKey, setAlertsAndCache, userId]));
 
   useFocusEffect(
     useCallback(() => {
-      if (userId) void refreshBadges(userId);
-    }, [userId])
+      const task = scheduleUiWork(() => {
+        if (!isScreenActive()) return;
+        if (userId) void refreshBadges(userId);
+        void load();
+      });
+      return () => task.cancel();
+    }, [userId, load, isScreenActive])
   );
 
   /* ------------------------------------------------------------------ */
@@ -428,7 +430,7 @@ export default function Notifications() {
 
   /* Selection follows what is on screen: with the Unread filter on, "Select all"
      means the unread rows the user is looking at, not rows hidden by the chip. */
-  const allSelected = visibleWhispers.length > 0 && visibleWhispers.every((item) => selectedIds.has(item.id));
+  const allSelected = useMemo(() => selectionMode && visibleWhispers.length > 0 && visibleWhispers.every((item) => selectedIds.has(item.id)), [selectionMode, visibleWhispers, selectedIds]);
 
   const exitSelection = () => {
     setSelectionMode(false);
@@ -816,7 +818,7 @@ export default function Notifications() {
     </View>
   );
 
-  const filters = (
+  const filters = useMemo(() => (
     <View style={styles.filters} accessibilityRole="tablist">
       {FILTERS.map((entry) => {
         const active = filter === entry.key;
@@ -837,7 +839,7 @@ export default function Notifications() {
         );
       })}
     </View>
-  );
+  ), [filter, styles]);
 
   /**
    * The scrolling part of the header: the filter chips, or — on the Alerts tab —
@@ -845,27 +847,16 @@ export default function Notifications() {
    * stay outside the list, so switching inboxes never depends on where the user
    * has scrolled to.
    */
-  const listHeader = (
-    <View>
-      {!selectionMode && tab === "whispers" ? filters : null}
-      {!selectionMode && tab === "alerts" ? (
-        <View style={styles.sectionHeader}>
-          {/* The same ● the NEW header wears: a live section, not a heading. */}
-          <View style={styles.sectionLabelRow}>
-            <View style={styles.sectionDot} />
-            <Text style={styles.sectionLabel}>In app notifications</Text>
-          </View>
-          {unreadAlerts > 0 ? (
-            <Pressable onPress={() => void clearAlerts()} disabled={clearingAlerts} accessibilityRole="button">
-              <Text style={styles.sectionAction}>{clearingAlerts ? "Clearing…" : "Clear all"}</Text>
-            </Pressable>
-          ) : null}
-        </View>
-      ) : null}
+  const alertsHeader = useMemo(() => (
+    <View style={styles.sectionHeader}>
+      <View style={styles.sectionLabelRow}><View style={styles.sectionDot} /><Text style={styles.sectionLabel}>In app notifications</Text></View>
+      {unreadAlerts > 0 ? <Pressable onPress={() => void clearAlerts()} disabled={clearingAlerts} accessibilityRole="button">
+        <Text style={styles.sectionAction}>{clearingAlerts ? "Clearing…" : "Clear all"}</Text>
+      </Pressable> : null}
     </View>
-  );
+  ), [styles, unreadAlerts, clearAlerts, clearingAlerts]);
 
-  const sectionHeader = (section: { key: "new" | "earlier"; title: string; count: number }) => (
+  const sectionHeader = useCallback((section: { key: "new" | "earlier"; title: string; count: number }) => (
     <View style={styles.sectionHeader}>
       <View style={styles.sectionLabelRow}>
         {section.key === "new" ? <View style={styles.sectionDot} /> : null}
@@ -880,16 +871,19 @@ export default function Notifications() {
         </Pressable>
       ) : null}
     </View>
-  );
+  ), [styles, markAllRead, markingAll]);
 
-  return (
-    <Screen padded={false} edges={["left", "right"]}>
-      {/* Fixed chrome: the heading row, or — mid-selection — the toolbar that
-          replaces it, and the segment switch under either one. */}
-      {selectionToolbar}
-      {!selectionMode ? segmented : null}
+  const refreshActivity = useCallback(() => { setRefreshing(true); void load(); }, [load]);
+  const renderWhisperItem = useCallback(({ item }: { item: Whisper }) => (
+    <WhisperRow whisper={item} hint={hintByMessageId.get(item.id)} unlocked={hintUnlocks.has(item.id)}
+      available={hintAvailability[item.id] === true} expanded={expandedHintId === item.id}
+      unlocking={unlockingHintId === item.id} selectionMode={selectionMode} selected={selectedIds.has(item.id)}
+      saving={savingId === item.id} actions={rowActions} />
+  ), [hintByMessageId, hintUnlocks, hintAvailability, expandedHintId, unlockingHintId, selectionMode, selectedIds, savingId, rowActions]);
 
-      {tab === "whispers" ? (
+  // Separate persistent list instances retain measurement and scroll state.
+  // Changing only the segment reuses these exact React elements and row props.
+  const whispersPane = useMemo(() => (
         <SectionList
           sections={sections}
           keyExtractor={rowKey}
@@ -900,37 +894,10 @@ export default function Notifications() {
           style={styles.flex}
           stickySectionHeadersEnabled={false}
           contentContainerStyle={[styles.list, { paddingBottom: TAB_BAR_SPACE + 54 }]}
-          ListHeaderComponent={listHeader}
+          ListHeaderComponent={selectionMode ? null : filters}
           renderSectionHeader={({ section }) => sectionHeader(section as typeof sections[number])}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              tintColor={COLORS.purple}
-              onRefresh={() => {
-                setRefreshing(true);
-                void load();
-              }}
-            />
-          }
-          renderItem={({ item }) => {
-            const firstEntry = !enteredIds.current.has(item.id);
-            if (firstEntry) enteredIds.current.add(item.id);
-            return (
-              <WhisperRow
-                whisper={item}
-                hint={hintByMessageId.get(item.id)}
-                unlocked={hintUnlocks.has(item.id)}
-                available={hintAvailability[item.id] === true}
-                expanded={expandedHintId === item.id}
-                unlocking={unlockingHintId === item.id}
-                selectionMode={selectionMode}
-                selected={selectedIds.has(item.id)}
-                saving={savingId === item.id}
-                entering={firstEntry}
-                actions={rowActions}
-              />
-            );
-          }}
+          refreshControl={<RefreshControl refreshing={refreshing} tintColor={COLORS.purple} onRefresh={refreshActivity} />}
+          renderItem={renderWhisperItem}
           ListEmptyComponent={
             loading ? (
               /* Skeleton rows in the shape of the real list — web: three
@@ -940,7 +907,6 @@ export default function Notifications() {
               <ErrorState title="Couldn't load your whispers" body={loadError} onRetry={() => void load()} />
             ) : filteredEmpty ? (
               <View style={styles.emptyCard}>
-                <BlurView intensity={GLASS.card.intensity} tint={GLASS.tint} blurMethod={BLUR_METHOD} blurReductionFactor={BLUR_REDUCTION_LIST} style={StyleSheet.absoluteFill} />
                 <View style={styles.emptyMedallion}>
                   <GhostMark size={26} tintColor={emptyAccent()} />
                 </View>
@@ -956,7 +922,6 @@ export default function Notifications() {
               /* Web empty state: a glass panel, the Ghost medallion, then the
                  title/body — not an icon in a frame. */
               <View style={styles.emptyCard}>
-                <BlurView intensity={GLASS.card.intensity} tint={GLASS.tint} blurMethod={BLUR_METHOD} blurReductionFactor={BLUR_REDUCTION_LIST} style={StyleSheet.absoluteFill} />
                 <View style={styles.emptyMedallion}>
                   <GhostMark size={26} tintColor={emptyAccent()} />
                 </View>
@@ -966,7 +931,8 @@ export default function Notifications() {
             )
           }
         />
-      ) : (
+  ), [sections, styles, refreshing, refreshActivity, selectionMode, filters, sectionHeader, renderWhisperItem, loading, loadError, filteredEmpty, filter, load]);
+  const alertsPane = useMemo(() => (
         <SectionList
           sections={alerts.length > 0 ? [{ key: "alerts" as const, title: "Alerts", count: 0, data: alerts }] : []}
           keyExtractor={rowKey}
@@ -977,24 +943,14 @@ export default function Notifications() {
           style={styles.flex}
           stickySectionHeadersEnabled={false}
           contentContainerStyle={[styles.list, { paddingBottom: TAB_BAR_SPACE + 54 }]}
-          ListHeaderComponent={listHeader}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              tintColor={COLORS.purple}
-              onRefresh={() => {
-                setRefreshing(true);
-                void load();
-              }}
-            />
-          }
+          ListHeaderComponent={selectionMode ? null : alertsHeader}
+          refreshControl={<RefreshControl refreshing={refreshing} tintColor={COLORS.purple} onRefresh={refreshActivity} />}
           renderItem={({ item }) => <AlertRow row={item} actions={rowActions} />}
           ListEmptyComponent={
             loading ? (
               <NotificationsSkeleton count={3} />
             ) : (
               <View style={styles.emptyCard}>
-                <BlurView intensity={GLASS.card.intensity} tint={GLASS.tint} blurMethod={BLUR_METHOD} blurReductionFactor={BLUR_REDUCTION_LIST} style={StyleSheet.absoluteFill} />
                 <View style={styles.emptyMedallion}>
                   <Ionicons name="notifications-off-outline" size={26} color={emptyAccent()} />
                 </View>
@@ -1006,7 +962,19 @@ export default function Notifications() {
             )
           }
         />
-      )}
+  ), [alerts, styles, refreshing, refreshActivity, selectionMode, alertsHeader, rowActions, loading]);
+
+  return (
+    <Screen padded={false} edges={["left", "right"]}>
+      {/* Fixed chrome: the heading row, or — mid-selection — the toolbar that
+          replaces it, and the segment switch under either one. */}
+      {selectionToolbar}
+      {!selectionMode ? segmented : null}
+
+      <View style={styles.flex}>
+        <ActivityPane active={tab === "whispers"} testID="activity-whispers">{whispersPane}</ActivityPane>
+        <ActivityPane active={tab === "alerts"} testID="activity-alerts">{alertsPane}</ActivityPane>
+      </View>
 
       {viewer ? (
         <ShareMessageCard
@@ -1204,7 +1172,6 @@ function WhisperCardItem({
       accessibilityRole="button"
       accessibilityLabel={`${whisper.message || "Photo whisper"}. ${selectionMode ? (selected ? "Selected" : "Not selected") : "Press and hold to select"}`}
     >
-      <BlurView intensity={GLASS.card.intensity} tint={GLASS.tint} blurMethod={BLUR_METHOD} blurReductionFactor={BLUR_REDUCTION_LIST} style={StyleSheet.absoluteFill} />
       {/* The rail: a two-stop ramp down the leading edge, unread only — the
           reference's quietest signal that this row is new. */}
       {unread ? (
@@ -1661,7 +1628,7 @@ const makeStyles = () =>
       paddingHorizontal: 14,
       paddingVertical: 12,
       borderRadius: 16,
-      backgroundColor: GLASS.card.bg,
+      backgroundColor: COLORS.surface,
       borderWidth: 1,
       borderColor: GLASS.card.border,
     },
@@ -1684,7 +1651,7 @@ const makeStyles = () =>
       overflow: "hidden",
       borderWidth: 1,
       borderColor: GLASS.card.border,
-      backgroundColor: GLASS.card.bg,
+      backgroundColor: COLORS.surface,
       padding: 32,
       alignItems: "center",
     },
@@ -1706,8 +1673,8 @@ const makeStyles = () =>
 /* ---------------------------------------------------------------------------
  * MEMOIZED ROWS — a whisper/alert card re-renders only when ITS values move.
  * All callbacks arrive through the one stable actions object, so the props
- * are the row's own data and nothing else. The entrance animation fires once
- * per whisper id; recycled rows mount still.
+ * are the row's own data and nothing else. Rows mount in place without entrance
+ * transforms or live backdrop capture during inbox switches.
  * ------------------------------------------------------------------------- */
 
 type NotificationRowActions = {
@@ -1731,14 +1698,11 @@ const WhisperRow = React.memo(function WhisperRow(props: {
   selectionMode: boolean;
   selected: boolean;
   saving: boolean;
-  entering: boolean;
   actions: NotificationRowActions;
 }) {
   const { whisper, actions } = props;
   return (
-    <Animated.View
-      entering={props.entering ? FadeInDown.duration(220).easing(Easing.out(Easing.quad)) : undefined}
-    >
+    <View>
       <WhisperCardItem
         whisper={whisper}
         hint={props.hint}
@@ -1757,7 +1721,7 @@ const WhisperRow = React.memo(function WhisperRow(props: {
         onLongPress={() => actions.longPress(whisper, props.selectionMode)}
         onDelete={() => actions.remove(whisper)}
       />
-    </Animated.View>
+    </View>
   );
 });
 

@@ -42,9 +42,9 @@ test("feed rows are memoized behind one stable actions object", () => {
   assert.match(feedScreen, /const FeedRow = React\.memo\(function FeedRow/);
   assert.match(feedScreen, /const rowActions = useMemo<FeedRowActions>/);
   assert.match(feedScreen, /rowLatest\.current = \{/);
-  // Entrance animations fire once per post id, never on recycled rows.
-  assert.match(feedScreen, /const enteredIds = useRef\(new Set<string>\(\)\)/);
-  assert.match(feedScreen, /entering=\{firstEntry && !reducedMotion\}/);
+  // Dense timeline rows mount in place; recycled measurement never starts motion.
+  assert.doesNotMatch(feedScreen, /const enteredIds/);
+  assert.match(feedScreen, /entering=\{false\}/);
   // Inline per-row closures into the card are gone from the list.
   const listChunk = feedScreen.slice(feedScreen.indexOf("renderItem={({ item, index })"), feedScreen.indexOf("ListEmptyComponent"));
   assert.doesNotMatch(listChunk, /onToggleLike=\{\(\) =>/);
@@ -89,3 +89,4 @@ test("wallet card tokens resolve against the live palette", () => {
   assert.doesNotMatch(read("app/coins.tsx"), /backgroundColor: WALLET_CARD/);
   assert.doesNotMatch(read("components/coins/CoinUnlockGrid.tsx"), /backgroundColor: WALLET_CARD/);
 });
+

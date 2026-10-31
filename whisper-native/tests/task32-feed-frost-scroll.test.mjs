@@ -88,8 +88,9 @@ test("reconnect reconciles silently instead of re-dealing the feed", () => {
 
 test("the only refresh triggers are the pull-release and an empty open", () => {
   assert.match(feed, /onRefresh=\{\(\) => void refreshFeed\(\)\}/);
-  assert.match(feed, /if \(postsRef\.current\.length === 0\) \{\n      void openReloadRef\.current\(\);\n    \}\n    if \(userId\) \{/,
-    "focus reloads only when there is nothing on screen");
+  assert.match(feed, /if \(!didOpen.current \|\| postsRef.current.length === 0\)/,
+    "focus reloads only on its first open or when the timeline is empty");
+  assert.match(feed, /const work = scheduleUiWork/);
   /* Pagination appends; it never resets, never skeletons the list. */
   assert.match(feed, /if \(loadingMoreRef\.current \|\| !hasMore \|\| loading \|\| posts\.length === 0\) return;/);
   assert.match(feed, /void load\(\{ reset: false \}\)\.finally/);
@@ -110,3 +111,4 @@ test("the list pre-renders ahead of the thumb and pages before the dust", () => 
   assert.match(feed, /drawDistance=\{900\}/);
   assert.match(feed, /onEndReachedThreshold=\{0\.9\}/);
 });
+

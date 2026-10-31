@@ -1,98 +1,85 @@
-import { Easing, ReduceMotion, makeMutable, withTiming } from "react-native-reanimated";
-
+import { cancelAnimation, Easing, ReduceMotion, makeMutable, runOnJS, runOnUI, withTiming } from "react-native-reanimated";
 import { observeFeedDrawerMotion } from "./feedDrawerStore";
-import { DRAWER_EASE, drawerRestingX, planDrawerMotion } from "./feedDrawerMotionCore";
+import { DRAWER_EASE, drawerRestingX, planDrawerMotion, drawerTravelDuration } from "./feedDrawerMotionCore";
+import { pauseUiWork, resumeUiWork } from "./uiWork";
 
-/**
- * THE ONE PANEL'S TRAVEL, OUTSIDE REACT.
- *
- * The values live here rather than in the drawer component so that the tap can
- * start the motion itself. `openFeedDrawer()` (a plain function called from the
- * feed's header) notifies this module *synchronously*, on the tap's own turn,
- * and only then tells React — so the panel is already moving, on the UI thread,
- * while React is still diffing the drawer's subtree. Before this, the first
- * frame of the animation could not happen until that render, its commit and its
- * effects had all finished, which on a busy thread is exactly the pause the
- * user sees before the drawer slides.
- *
- * The panel is mounted once at the app root and never unmounted (`OverlayLayer`
- * in `components/OverlayHost.tsx`), so one pair of values for the whole process
- * is correct — and it is what makes an interrupted flight resume from where the
- * finger left it instead of snapping.
- *
- * The geometry and the OS's motion preference are pushed in by the component,
- * which is the only place that knows them.
- */
-
-/** The panel's x. 0 is open, `-panelWidth` is shut. It is BORN parked far
- *  off-screen (`drawerRestingX(false, 0)`), not at 0: before the drawer has
- *  measured the window there is no width to shut against, and a first frame
- *  painted at the open x is the drawer standing over the launch screen — the
- *  glitch the `drawerSeated` gate used to cover alone. Now no frame of any
- *  cold start can show the panel unless a tap deliberately travels it to 0. */
 export const drawerSlide = makeMutable(drawerRestingX(false, 0));
-/** The veil's opacity. */
 export const drawerScrim = makeMutable(0);
-/**
- * The panel's visibility gate: 0 until the drawer has measured the window and
- * been re-seated shut once, 1 forever after.
- *
- * WHY: the shut x needs the panel's width, and the width only exists once the
- * drawer has measured the window. `drawerSlide` is therefore born parked far
- * off-screen, and this gate is the second lock on the same door: the panel
- * stays invisible until it is provably parked at its REAL width, so no frame
- * of a cold start (slowest of all under the Expo Go bridge) can catch it
- * standing over the launch screen. Motion after that is untouched, because
- * the gate only ever goes 0 → 1.
- */
 export const drawerSeated = makeMutable(0);
-
+const target = makeMutable(0);
+const version = makeMutable(0);
+const animating = makeMutable(false);
 let panelWidth = 0;
 let reducedMotion = false;
 let open = false;
-
-/**
- * The panel's width, from the drawer's own measurement of the window.
- *
- * A width change while the drawer is *shut* must re-seat it instantly — that is
- * how a rotation stops leaving a stub of the panel on screen. While it is open
- * the travel is left alone, because the drawer is on screen and a rotation
- * should not re-run its entrance.
- */
+export type DrawerPhase = "closed" | "opening" | "open" | "dragging" | "closing";
+let phase: DrawerPhase = "closed";
+const listeners = new Set<() => void>();
+function setPhase(next: DrawerPhase, notify = true) {
+  if (phase === next) return;
+  phase = next; if (notify) for (const listener of listeners) listener();
+}
+export const drawerMotionPhase = () => phase;
+export function subscribeDrawerMotion(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; }
+function completed(ticket: number, nextOpen: boolean) {
+  if (version.value !== ticket) return;
+  setPhase(nextOpen ? "open" : "closed");
+  resumeUiWork("feed-drawer");
+}
 export function setDrawerPanelWidth(width: number) {
   const next = Number.isFinite(width) ? Math.max(0, width) : 0;
   if (next === panelWidth) return;
   panelWidth = next;
-  if (!open) drawerSlide.value = drawerRestingX(false, panelWidth);
-  /* Parked at a real width for the first time: the panel may show. */
+  if (phase === "closed") drawerSlide.value = drawerRestingX(false, panelWidth);
+  else if (phase === "open") drawerSlide.value = 0;
+  else runOnUI(animateDrawer)(open, panelWidth, reducedMotion);
   if (next > 0) drawerSeated.value = 1;
 }
+export function setDrawerReducedMotion(value: boolean) { reducedMotion = value; }
 
-/** `useReducedMotion()` at the drawer, mirrored here for the next tap. */
-export function setDrawerReducedMotion(value: boolean) {
-  reducedMotion = value;
+/** Starts on the calling thread; gesture release never waits for JS. */
+export function animateDrawer(nextOpen: boolean, width: number, reduced: boolean, velocity = 0) {
+  "worklet";
+  version.value += 1;
+  const ticket = version.value;
+  target.value = nextOpen ? 1 : 0;
+  animating.value = true;
+  const plan = planDrawerMotion(nextOpen, width, reduced);
+  const duration = drawerTravelDuration(drawerSlide.value, plan.x, width, plan.duration, velocity);
+  drawerSlide.value = withTiming(plan.x, { duration, easing: Easing.bezier(...DRAWER_EASE), reduceMotion: ReduceMotion.Never }, finished => {
+    if (!finished || version.value !== ticket) return;
+    animating.value = false;
+    runOnJS(completed)(ticket, nextOpen);
+  });
+  drawerScrim.value = withTiming(plan.scrim, { duration, easing: Easing.bezier(...DRAWER_EASE), reduceMotion: ReduceMotion.Never });
 }
-
-/** Retarget both values. Called by the store, never by a render. */
+export function cancelDrawerDrag(width: number, reduced: boolean) {
+  "worklet";
+  // Android Back or a scrim dismissal may have changed the target while the
+  // recognizer was being cancelled. Never reopen a drawer already closing.
+  animateDrawer(target.value === 1, width, reduced);
+}
+export function beginDrawerDrag() {
+  pauseUiWork("feed-drawer", 0); setPhase("dragging");
+}
+export function stopDrawerAnimation() {
+  "worklet";
+  version.value += 1; animating.value = false;
+  cancelAnimation(drawerSlide); cancelAnimation(drawerScrim);
+}
+/** The store calls this before notifying React. An already-started UI gesture
+ * close is adopted rather than restarted at a slower, full-length duration. */
+function adoptOrAnimate(nextOpen: boolean, width: number, reduced: boolean) {
+  "worklet";
+  if (animating.value && target.value === (nextOpen ? 1 : 0)) return;
+  animateDrawer(nextOpen, width, reduced);
+}
 export function runDrawerMotion(nextOpen: boolean) {
   open = nextOpen;
-  const plan = planDrawerMotion(nextOpen, panelWidth, reducedMotion);
-  drawerSlide.value = withTiming(plan.x, {
-    duration: plan.duration,
-    easing: Easing.bezier(...DRAWER_EASE),
-    reduceMotion: ReduceMotion.Never,
-  });
-  drawerScrim.value = withTiming(plan.scrim, {
-    duration: plan.scrimDuration,
-    easing: Easing.bezier(...DRAWER_EASE),
-    reduceMotion: ReduceMotion.Never,
-  });
+  pauseUiWork("feed-drawer", 0);
+  // Enqueue UI motion before the store notifies React. Its visible flip already
+  // renders the phase change; no second synchronous subtree render is needed.
+  runOnUI(adoptOrAnimate)(nextOpen, panelWidth, reducedMotion);
+  setPhase(nextOpen ? "opening" : "closing", false);
 }
-
-/*
- * Registered at import time — the drawer component imports this module, so this
- * runs as soon as the panel exists, long before any tap. The store's own tests
- * import only the store, which is why the notification travels as a
- * subscription rather than as an import of reanimated from the store.
- */
 observeFeedDrawerMotion(runDrawerMotion);

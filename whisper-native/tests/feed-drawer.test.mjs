@@ -6,13 +6,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-import {
-  closeFeedDrawer,
-  getFeedDrawerState,
-  observeFeedDrawerMotion,
-  openFeedDrawer,
-  subscribeFeedDrawer,
-} from "../lib/feedDrawerStore.ts";
+import { loadStripped } from "./helpers/load-stripped.mjs";
+const { closeFeedDrawer, getFeedDrawerState, observeFeedDrawerMotion, openFeedDrawer, subscribeFeedDrawer } =
+  loadStripped(new URL("../lib/feedDrawerStore.ts", import.meta.url), { react: {} },
+    ["closeFeedDrawer", "getFeedDrawerState", "observeFeedDrawerMotion", "openFeedDrawer", "subscribeFeedDrawer"]);
 
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), "utf8");
 
@@ -167,3 +164,4 @@ test("each open gets its own cycle, and a refresh does not", () => {
   openFeedDrawer(payload());
   assert.equal(getFeedDrawerState().openCount, before + 2, "and the next open is the next cycle");
 });
+
