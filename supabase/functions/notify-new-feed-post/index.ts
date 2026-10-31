@@ -53,7 +53,7 @@ Deno.serve(async (request) => {
 
     let { data: tokens, error: tokenError } = await supabase
       .from("device_tokens")
-      .select("fcm_token,user_id,platform,notification_sounds,custom_sound_version")
+      .select("fcm_token,user_id,platform,notification_sounds,custom_sound_version,direct_boot_ready")
       .in("user_id", recipients);
     if (tokenError) {
       /* A database without the sound columns must not stop a feed push: retry on
@@ -85,6 +85,7 @@ Deno.serve(async (request) => {
     await Promise.all(
       tokens.map(async (row: {
         fcm_token: string;
+        direct_boot_ready?: boolean;
         user_id: string;
         platform?: string | null;
         notification_sounds?: unknown;
@@ -114,7 +115,7 @@ Deno.serve(async (request) => {
             },
           }),
           ...(isAndroid(row.platform)
-            ? { android: androidDataOnlyNode({ collapseKey: `feed-post-${postId}` }) }
+            ? { android: androidDataOnlyNode({ collapseKey: `feed-post-${postId}`, directBootReady: row.direct_boot_ready === true }) }
             : {}),
           apns: iosAlertNode({ title, body: preview, sound }),
         });

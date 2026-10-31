@@ -13,6 +13,7 @@ import {
   serializePushTokenMutation,
 } from "./pushToken";
 import { supabase } from "./supabase";
+import { removeFeedHistory } from "./feedOfflineStore";
 
 /**
  * The device's side of a sign-in and a sign-out.
@@ -75,6 +76,7 @@ export function releaseDeviceSession(userId: string | null, options: { revokeTok
   const gated = inOrder(async () => {
     setOutboxAccount(null);
     setIntentOwner(null);
+    if (userId) removeFeedHistory(userId);
     try {
       await setNotificationsSignedIn(false);
     } catch {
@@ -121,3 +123,4 @@ export function releaseDeviceSession(userId: string | null, options: { revokeTok
     await clearBadge();
   });
 }
+

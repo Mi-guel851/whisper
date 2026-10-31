@@ -2,7 +2,7 @@
   "expo": {
     "name": "Whisper",
     "slug": "whisper",
-    "version": "1.2.3",
+    "version": "1.2.4",
     "runtimeVersion": {
       "policy": "appVersion"
     },
@@ -74,7 +74,7 @@
         "android.permission.CALL_PHONE"
       ],
       "softwareKeyboardLayoutMode": "resize",
-      "versionCode": 9,
+      "versionCode": 10,
       "allowBackup": false
     },
     "plugins": [
@@ -152,6 +152,7 @@
       "./plugins/withWhisperCallService",
       "./plugins/withWhisperCallKeep",
       "./plugins/withWhisperNotifications",
+      "./plugins/withWhisperPushRecovery",
       "./plugins/withWhisperIncomingCall",
       [
         "expo-navigation-bar",

@@ -3,15 +3,9 @@ import Constants from "expo-constants";
 import { Linking, Platform } from "react-native";
 
 /**
- * ALWAYS-ON PRESENCE — the install-time deal WhatsApp makes with the phone.
- *
- * Android's battery management kills backgrounded apps that it judges
- * "optimisable", and a killed app cannot hold a realtime channel, cannot ring
- * for an incoming call and cannot draw a message notification until the next
- * cold start. WhatsApp survives because it is whitelisted from battery
- * optimization at the user's request. Whisper asks for the same exemption once,
- * right after sign-in, and then never again — the answer is a device-local
- * preference, not data.
+ * Optional manufacturer battery-settings guidance. Native FCM can receive
+ * notifications without a live React runtime or realtime channel. Battery
+ * exemptions can help on restrictive devices; they don't guarantee delivery.
  *
  * The settings screens are opened through plain Android intent actions rather
  * than a native module: `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` (the one-tap
@@ -126,3 +120,4 @@ export async function openNotificationSettings(channelId?: string): Promise<bool
     return false;
   }
 }
+

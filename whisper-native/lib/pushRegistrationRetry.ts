@@ -1,7 +1,6 @@
-/* Event-driven push registration. There is no polling or background service:
- * one initial attempt, then at most one in flight on a foreground/reconnect
- * event. A reconnect during a failed attempt gets one follow-up rather than
- * being lost. The foreground cooldown keeps ordinary app switching cheap. */
+/* Event-driven registration plus three finite retries while active/reachable.
+ * There is no permanent JS polling or background service. A reconnect during
+ * a failed attempt gets one follow-up; foreground churn remains throttled. */
 export const PUSH_FOREGROUND_RETRY_INTERVAL_MS = 30_000;
 export const PUSH_RECONNECT_RETRY_INTERVAL_MS = 5_000;
 
@@ -12,6 +11,8 @@ type RegistrationRetryOptions = {
   onForeground: Subscribe;
   onReconnect: Subscribe;
   now?: () => number;
+  canRetry?: () => boolean;
+  schedule?: (work: () => void, ms: number) => () => void;
 };
 
 export function startPushRegistrationRetry(options: RegistrationRetryOptions): () => void {
@@ -21,8 +22,12 @@ export function startPushRegistrationRetry(options: RegistrationRetryOptions): (
   let pendingReconnect = false;
   let lastAttempt = -Infinity;
   let lastReconnect = -Infinity;
+  let retryIndex = 0;
+  let cancelRetry: (() => void) | null = null;
+  const schedule = options.schedule ?? ((work, ms) => { const timer = setTimeout(work, ms); return () => clearTimeout(timer); });
+  const retryDelays = [8000, 30000, 120000];
 
-  const attempt = async (reason: "initial" | "foreground" | "reconnect"): Promise<void> => {
+  const attempt = async (reason: "initial" | "foreground" | "reconnect" | "retry"): Promise<void> => {
     if (stopped) return;
     if (inFlight) {
       if (reason === "reconnect") pendingReconnect = true;
@@ -32,6 +37,8 @@ export function startPushRegistrationRetry(options: RegistrationRetryOptions): (
     if (reason === "foreground" && time - lastAttempt < PUSH_FOREGROUND_RETRY_INTERVAL_MS) return;
     if (reason === "reconnect" && time - lastReconnect < PUSH_RECONNECT_RETRY_INTERVAL_MS) return;
     if (reason === "reconnect") lastReconnect = time;
+    cancelRetry?.(); cancelRetry = null;
+    if (reason !== "retry") retryIndex = 0;
     lastAttempt = time;
     inFlight = true;
     let registered = false;
@@ -45,6 +52,13 @@ export function startPushRegistrationRetry(options: RegistrationRetryOptions): (
       const retry = pendingReconnect && !registered && !stopped;
       pendingReconnect = false;
       if (retry) void attempt("reconnect");
+      else if (registered) retryIndex = 0;
+      else if (!stopped && options.canRetry?.() && retryIndex < retryDelays.length) {
+        cancelRetry = schedule(() => {
+          cancelRetry = null;
+          if (!stopped && options.canRetry?.()) void attempt("retry");
+        }, retryDelays[retryIndex++]);
+      }
     }
   };
 
@@ -54,8 +68,10 @@ export function startPushRegistrationRetry(options: RegistrationRetryOptions): (
 
   return () => {
     stopped = true;
+    cancelRetry?.(); cancelRetry = null;
     pendingReconnect = false;
     stopForeground();
     stopReconnect();
   };
 }
+

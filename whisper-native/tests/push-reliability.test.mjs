@@ -98,7 +98,7 @@ function harness() {
     "expo-constants": { __esModule: true, default: { expoConfig: { version: "1.2.2" } } },
     "expo-device": { isDevice: true },
     "expo-notifications": notifications,
-    "react-native": { Platform: { OS: "android" } },
+    "react-native": { Platform: { OS: "android" }, AppState: { get currentState() { return state.appState ?? "active"; } } },
     "./activeConversation": { activeConversationId: () => state.activeChat },
     "./coins": { MISSING_FUNCTION_CODES: new Set(["PGRST202", "42883"]) },
     "./notificationPolicy": { getMessagePreviewMode: async () => "hidden" },
@@ -108,6 +108,7 @@ function harness() {
       syncNotificationSoundsToServer: async () => { state.events.push("sync-sounds"); return state.soundResult; },
     },
     "./pushToken": pushToken,
+    "./pushRecovery": { enrollPushRecovery: async () => true, deactivatePushRecovery() {} },
     "./supabase": { supabase, authRequest: async (_operation, request) => request() },
     "@/lib/theme": { COLORS: { cyan: "#00ffff" } },
   });
@@ -117,6 +118,7 @@ function harness() {
     "./notificationPolicy": { setNotificationsSignedIn: async (value) => { state.events.push("gate:" + value); } },
     "./intentQueue": { setIntentOwner: () => {} },
     "./outbox": { setOutboxAccount: () => {}, kickOutbox: () => {} },
+    "./feedOfflineStore": { removeFeedHistory() {} },
     "./push": { clearBadge: async () => {} },
     "./pushToken": pushToken,
     "./supabase": { supabase },
@@ -382,6 +384,8 @@ test("foreground message presentation suppresses either conversation-id spelling
   }
   assert.equal((await decide({ type: "message", conversationId: "chat-b" })).shouldShowBanner, true);
   assert.equal((await decide({ type: "call", conversationId: "chat-a" })).shouldShowBanner, true);
+  state.appState = "background";
+  assert.equal((await decide({ type: "message", conversationId: "chat-a" })).shouldShowBanner, true);
 });
 
 test("reconnect during a failed attempt gets one bounded retry; foreground events are throttled and disposal stops them", async () => {
@@ -428,3 +432,4 @@ test("stopping while a registration is in flight cancels its queued reconnect", 
   await flush();
   assert.equal(count, 1);
 });
+

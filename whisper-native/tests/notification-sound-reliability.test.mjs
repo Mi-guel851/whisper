@@ -138,6 +138,7 @@ function pushHarness({ archived = false, failCreate = false } = {}) {
   };
   let storedToken = null;
   const push = loadTsx(file("../lib/push.ts"), {
+    "./pushRecovery": { enrollPushRecovery: async () => true, deactivatePushRecovery() {} },
     "@react-native-async-storage/async-storage": { __esModule: true, default: storage },
     "expo-constants": { __esModule: true, default: { expoConfig: { version: "1.2.2" } } },
     "expo-device": { isDevice: true }, "expo-notifications": notifications,
@@ -404,3 +405,4 @@ test("native sound patches upgrade cleanly and fail closed when SDK anchors move
   assert.match(upgrade, /Settings\.System\.DEFAULT_RINGTONE_URI/);
   assert.match(upgrade, /return mSoundResolver\.resolve\(filename\)/);
 });
+

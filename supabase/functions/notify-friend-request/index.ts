@@ -90,7 +90,7 @@ Deno.serve(async (req) => {
     // Get tokens
     let { data: tokens, error: tokenError } = await supabase
       .from("device_tokens")
-      .select("fcm_token, platform, notification_sounds, custom_sound_version")
+      .select("fcm_token, platform, notification_sounds, custom_sound_version,direct_boot_ready")
       .eq("user_id", receiverId);
     if (tokenError) {
       /* A database without the notification_sounds column must not stop pushes:
@@ -112,6 +112,7 @@ Deno.serve(async (req) => {
     const results = await Promise.all(
       tokens.map((t: {
         fcm_token: string;
+        direct_boot_ready?: boolean;
         platform?: string | null;
         notification_sounds?: unknown;
         /* The imported-file channel version (202610180004). */
@@ -137,7 +138,7 @@ Deno.serve(async (req) => {
                   },
                 }),
                 ...(isAndroid(t.platform)
-                  ? { android: androidDataOnlyNode({ collapseKey: `friend_request-${event.id ?? ""}` }) }
+                  ? { android: androidDataOnlyNode({ collapseKey: `friend_request-${event.id ?? ""}`, directBootReady: t.direct_boot_ready === true }) }
                   : {}),
                 /* The device's own sound, including Silence. A request is not
                    time-sensitive, so it keeps iOS's default interruption level. */

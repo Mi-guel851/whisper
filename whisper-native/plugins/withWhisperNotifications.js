@@ -483,6 +483,12 @@ import java.util.concurrent.TimeUnit
 
 object WhisperNotificationReliability {
   private const val TAG = "WhisperPush"
+  private fun remember(context: Context, name: String) {
+    try {
+      val safe = if (Build.VERSION.SDK_INT >= 24) context.createDeviceProtectedStorageContext() else context
+      safe.getSharedPreferences("whisper-push-health", Context.MODE_PRIVATE).edit().putLong(name, System.currentTimeMillis()).apply()
+    } catch (_: Exception) { /* Diagnostics cannot fail delivery. */ }
+  }
   private val idCharacters = Regex("[^A-Za-z0-9:._%+-]")
   private val imageExecutor = ThreadPoolExecutor(
     0, 2, 30L, TimeUnit.SECONDS, SynchronousQueue<Runnable>(),
@@ -515,6 +521,7 @@ object WhisperNotificationReliability {
   // A successful notify() call is a post request, not evidence of a visible banner.
   fun postRequested(context: Context, source: Notification, displayed: android.app.Notification) {
     val message = remote(source) ?: return
+    remember(context, "postRequestedAt")
     // Diagnostics must never turn a successful post into a failure.
     val appEnabled: String
     val channelEnabled: String
@@ -534,7 +541,8 @@ object WhisperNotificationReliability {
       " channel_enabled=" + channelEnabled)
   }
 
-  fun postFailed(source: Notification, error: Exception) {
+  fun postFailed(context: Context, source: Notification, error: Exception) {
+    remember(context, "postFailedAt")
     val message = remote(source) ?: return
     Log.w(TAG, "post_failed id=" + id(message) + " exception=" + error.javaClass.simpleName)
   }
@@ -945,7 +953,7 @@ const PRESENTATION_PATCHED_V1 = `    // ${PRESENTATION_MARKER} — Notifications
         expo.modules.notifications.whisper.WhisperNotificationReliability.postRequested(context, notification, androidNotification)
       }
     } catch (error: Exception) {
-      expo.modules.notifications.whisper.WhisperNotificationReliability.postFailed(notification, error)
+      expo.modules.notifications.whisper.WhisperNotificationReliability.postFailed(context, notification, error)
       throw error
     }`;
 
@@ -1010,6 +1018,11 @@ function patchSource(source) {
 }
 
 function patchPresentationSource(source) {
+  // Upgrade already-prebuilt node_modules before comparing complete markers.
+  source = source.replace(
+    "WhisperNotificationReliability.postFailed(notification, error)",
+    "WhisperNotificationReliability.postFailed(context, notification, error)"
+  );
   if (source.includes(PRESENTATION_PATCHED_V2)) return replaceOnce(source, PRESENTATION_PATCHED_V2, PRESENTATION_PATCHED);
   if (source.includes(PRESENTATION_PATCHED_V1)) return replaceOnce(source, PRESENTATION_PATCHED_V1, PRESENTATION_PATCHED);
   if (source.includes(PRESENTATION_MARKER)) {

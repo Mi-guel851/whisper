@@ -25,6 +25,7 @@ import { COLORS, FILLS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 import type { FeedImageState } from "@/lib/feedState";
 import { Spinner } from "@/components/Spinner";
 import { useProtectedImage } from "@/lib/useProtectedImage";
+import { useIsOnline } from "@/lib/net";
 import {
   DOUBLE_TAP_WINDOW_MS,
   LIKE_BURST_MS,
@@ -97,6 +98,8 @@ export function PhotoWhisper({
   const styles = useStyles(makeStyles);
   const [ordinaryIndex, setOrdinaryIndex] = React.useState(0);
   const [viewerOpen, setViewerOpen] = React.useState(false);
+  const online = useIsOnline();
+  const [failedPhoto, setFailedPhoto] = React.useState<string | null>(null);
   const holdingPreview = React.useRef(false);
   const ordinaryGallery = ordinaryUris?.length ? ordinaryUris : ordinaryUri ? [ordinaryUri] : [];
   const selectedOrdinaryUri = ordinaryGallery[Math.min(ordinaryIndex, Math.max(0, ordinaryGallery.length - 1))];
@@ -227,7 +230,8 @@ export function PhotoWhisper({
             onPress={(event) => { if (!holdingPreview.current) handleTap(event, () => setViewerOpen(true)); }}
             style={StyleSheet.absoluteFill}
           >
-            <LoadingImage uri={image} style={styles.preview} contentFit="cover" />
+            <LoadingImage key={`${image}:${online}`} uri={image} style={styles.preview} contentFit="cover" cachePolicy="memory-disk" onError={() => setFailedPhoto(image)} onLoad={() => setFailedPhoto(null)} />
+            {!online && failedPhoto === image ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: "center", justifyContent: "center", padding: 20 }]}><Text style={{ color: COLORS.muted, textAlign: "center" }}>Connect to load this photo</Text></View> : null}
             {likeBurst}
           </Pressable>
           {ordinaryGallery.length > 1 ? (
@@ -248,7 +252,7 @@ export function PhotoWhisper({
           <GestureHandlerRootView style={styles.viewer}>
             <StatusBar hidden />
             <ZoomablePhoto key={image} onClose={() => setViewerOpen(false)}>
-              <LoadingImage uri={image} style={styles.viewerImage} contentFit="contain" cachePolicy="memory" />
+              <LoadingImage key={`${image}:${online}`} uri={image} style={styles.viewerImage} contentFit="contain" cachePolicy="memory-disk" />
             </ZoomablePhoto>
             {ordinaryGallery.length > 1 ? (
               <>

@@ -389,6 +389,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     if (!userId) return;
     return startPushRegistrationRetry({
       register: () => registerForPushNotifications(userId),
+      canRetry: () => AppState.currentState === "active" && isOnline(),
       onForeground,
       onReconnect,
     });
@@ -492,3 +493,4 @@ export function useAccessToken(): string {
   const { session } = useSession();
   return session?.access_token ?? "";
 }
+

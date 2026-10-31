@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { deactivatePushRecovery, dismissLockedPushAlert } from "./pushRecovery";
 import * as FileSystem from "expo-file-system/legacy";
 
 import {
@@ -107,6 +108,8 @@ export async function setBubblesEnabled(enabled: boolean): Promise<void> {
  * is not shown for the account that just left.
  */
 export async function setNotificationsSignedIn(signedIn: boolean): Promise<void> {
+  if (!signedIn) deactivatePushRecovery();
+  else dismissLockedPushAlert();
   const current = await load();
   const next: PolicyState = { ...current, signedIn };
   state = next;
@@ -122,3 +125,4 @@ export async function setNotificationsSignedIn(signedIn: boolean): Promise<void>
 export async function syncNativeNotificationPolicy(): Promise<void> {
   await mirror(await load());
 }
+
