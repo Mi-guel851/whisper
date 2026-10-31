@@ -52,6 +52,13 @@ test("prebuild emits one direct-boot FCM service, protected job and reboot recov
   assert.match(once, /USER_UNLOCKED/); assert.match(once, /LOCKED_BOOT_COMPLETED/);
   const gradle = api.patchGradle("dependencies {}\n");
   assert.equal(api.patchGradle(gradle), gradle);
+  // firebase-messaging-directboot must stay on a messaging 23+ line: the 20.x
+  // artifact drags in firebase-iid, whose classes are now bundled in messaging
+  // and break :app:checkReleaseDuplicateClasses.
+  const directBoot = gradle.match(/firebase-messaging-directboot:(\d+)\.(\d+)\.(\d+)/);
+  assert.ok(directBoot, "directboot dependency is missing");
+  assert.ok(Number(directBoot[1]) >= 23, `directboot ${directBoot[0]} pulls firebase-iid`);
+  assert.match(gradle, /exclude group: 'com\.google\.firebase', module: 'firebase-iid'/);
   const application = "package com.whisper.app\nval packages = PackageList(this).packages.apply {\n}";
   const patched = api.patchApplication(application, "com.whisper.app");
   assert.equal(api.patchApplication(patched, "com.whisper.app"), patched);
