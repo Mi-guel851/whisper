@@ -38,8 +38,8 @@ type FeedDiscoveryProps = {
   /**
    * Whether the drawer is up. The card's clock is a per-frame callback; the
    * panel is always mounted, so without this gate the sparks and the live dot
-   * ticked on the JS thread for the whole app lifetime — every frame of every
-   * feed fling paid for a card nobody could see.
+   * kept UI-thread animation work running for the whole app lifetime,
+   * including while the panel was hidden. No per-frame JS callback is used.
    */
   active: boolean;
   /**
@@ -51,10 +51,8 @@ type FeedDiscoveryProps = {
    */
   openCycle: number;
   /**
-   * The card is fetching/confirming its real-time data for THIS open: it
-   * renders the skeleton until the feed republishes a fresh spotlight or
-   * the drawer's short cap decides the cached card is the newest data.
-   * Every other drawer block is static local content and never skeletons.
+   * A placeholder for callers with no usable data. The drawer keeps this
+   * false when it already has a cached question/spotlight, including travel.
    */
   loading: boolean;
   question: string;
@@ -175,6 +173,7 @@ function FeedDiscoveryBase({
             compact={compact}
             surprising={surprising}
             reducedMotion={reducedMotion}
+            active={active}
             onPress={onSurprise}
           />
         </View>
@@ -324,12 +323,14 @@ function SurpriseButton({
   tokens,
   compact,
   surprising,
+  active,
   reducedMotion,
   onPress,
 }: {
   tokens: DrawerTokens;
   compact: boolean;
   surprising: boolean;
+  active: boolean;
   reducedMotion: boolean;
   onPress: () => void;
 }) {
@@ -343,11 +344,11 @@ function SurpriseButton({
   // Tailwind `animate-spin` on the loader: one turn per second, linear.
   const spin = useSharedValue(0);
   useEffect(() => {
-    if (!surprising) return;
+    if (!surprising || !active || reducedMotion) return;
     spin.value = 0;
     spin.value = withRepeat(withTiming(360, { duration: 1000, easing: Easing.linear }), -1, false);
     return () => cancelAnimation(spin);
-  }, [surprising, spin]);
+  }, [surprising, active, reducedMotion, spin]);
   const spinStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${spin.value}deg` }] }));
 
   return (
@@ -498,3 +499,4 @@ const dotStyles = StyleSheet.create({
   ring: { position: "absolute", left: -4, top: -4, width: 14, height: 14, borderRadius: 7 },
   dot: { width: 6, height: 6, borderRadius: 3 },
 });
+

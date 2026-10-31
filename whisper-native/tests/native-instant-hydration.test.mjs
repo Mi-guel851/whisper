@@ -43,8 +43,8 @@ test("chat paints the cached bubble style and name on frame one", () => {
 });
 
 test("the drawer opens on today's question, never an empty card", () => {
-  assert.match(drawer, /const effectiveQuestion = question \|\| dailyQuestionFor\(\);/);
-  assert.match(drawer, /peekCacheSync<FeedPost>\("drawer:spotlight"\)\?\.data \?\? null;/);
+  assert.match(drawer, /const effectiveQuestion = displayed\.current\.question \|\| dailyQuestionFor\(\);/);
+  assert.match(drawer, /peekCacheSync<FeedPost>\("drawer:spotlight"\)\?\.data \?\? null/);
   assert.match(drawer, /void writeCache\("drawer:spotlight", spotlight\);/);
   assert.match(drawer, /question=\{effectiveQuestion\}/);
 });
@@ -53,7 +53,7 @@ test("public feed seeds cached rows and keeps them readable offline", () => {
   assert.match(feed, /cacheKey\("public-feed:v4", userId \?\? "guest", "for_you", "all"\)/);
   assert.match(feed, /peekCacheSync<FeedPost\[\]>\(publicFeedCacheKey\)/);
   assert.match(feed, /const \[loading, setLoading\] = useState\(!seeded\);/);
-  assert.match(feed, /writeFeedHistory\(feedCacheKey, historyOwner, posts, historyAt\)/);
+  assert.match(feed, /writeFeedHistory\(feedCacheKey, historyOwner, historyRows, historyAt\)/);
   assert.match(feed, /<ScopedFeed key=\{userId \?\? "guest"\}/);
   assert.match(feed, /data=\{!skeletonScreen \? rankedPosts : \[\]\}/);
   assert.match(feed, /Offline · Showing saved posts/);

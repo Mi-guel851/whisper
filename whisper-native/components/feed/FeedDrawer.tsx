@@ -1,13 +1,11 @@
 import { router } from "expo-router";
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { BackHandler, Platform, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { Gesture, GestureDetector, ScrollView } from "react-native-gesture-handler";
 import Animated, {
-  ReduceMotion,
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
-  withSpring,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -20,13 +18,20 @@ import { dailyQuestionFor } from "@/lib/games";
 import { peekCacheSync, writeCache } from "@/lib/offlineCache";
 import { fetchRandomPost } from "@/lib/feed";
 import {
+  animateDrawer,
+  beginDrawerDrag,
+  cancelDrawerDrag,
+  drawerMotionPhase,
+  stopDrawerAnimation,
+  subscribeDrawerMotion,
   drawerScrim,
   drawerSeated,
   drawerSlide,
   setDrawerPanelWidth,
   setDrawerReducedMotion,
 } from "@/lib/feedDrawerMotion";
-import { DRAWER_ENTER_MS, DRAWER_EXIT_MS } from "@/lib/feedDrawerMotionCore";
+import { getFeedDrawerState } from "@/lib/feedDrawerStore";
+import { scheduleUiWork } from "@/lib/uiWork";
 import { vibrate } from "@/lib/haptics";
 import { useAnonName } from "@/lib/identity";
 import { ACCOUNT_FRESH_MS, accountSnapshotFor, hydrateAccount, useAccount } from "@/lib/account";
@@ -52,12 +57,9 @@ import { FeedDrawerHeadSkeleton } from "@/components/skeleton/presets";
  * `drawerTokens`, all labels flat ink because the site's are flat
  * (`.feed-drawer-row { color: var(--theme-text) }`).
  *
- * Motion is the web's in content and direction, and no longer in type: the panel
- * travels on `--ease-out-quint` instead of `spring.gentle`, because a spring
- * leaves rest at zero velocity and read as a drag before the slide. Drags stay
- * springs — 35% elastic leftwards, with the release carrying the thumb's own
- * momentum — and the values themselves live in `lib/feedDrawerMotion.ts`, which
- * the store retargets on the tap's own turn.
+ * Panel and veil travel on the UI thread. A swipe follows the finger directly
+ * and settles from its current position; neither release nor cancellation
+ * waits for a JS render. Content and navigation work wait until motion ends.
  *
  * A drawer is a thing you tap while the timeline is busy, so nothing may be
  * built in the frame after the tap: no `Modal` (a native window appearing costs
@@ -105,23 +107,6 @@ export const DRAWER_MAX_WIDTH = 352;
 export const DRAWER_EDGE_GAP = 12;
 
 /**
- * Snap back when drag released short of threshold — faster bounce.
- */
-const SNAP_BACK = {
-  stiffness: 380,
-  damping: 38,
-  mass: 0.7,
-  restDisplacementThreshold: 0.8,
-  restSpeedThreshold: 8,
-  reduceMotion: ReduceMotion.Never,
-};
-
-/** `dragElastic={{ left: 0.35, right: 0 }}` and the `onDragEnd` thresholds. */
-const DRAG_ELASTIC = 0.35;
-const DISMISS_DISTANCE = 80;
-const DISMISS_VELOCITY = 420;
-
-/**
  * The creator badge sits `vertical-align: middle` in the name's line, which
  * puts its centre on the baseline plus half an x-height — a little below the
  * line's centre, where a flex row would put it.
@@ -157,51 +142,27 @@ export function FeedDrawer({
 }) {
   const styles = useStyles(makeStyles);
   const t = drawerTokens();
+  const motionPhase = useSyncExternalStore(subscribeDrawerMotion, drawerMotionPhase, drawerMotionPhase);
   /* FRAME-ONE DRAWER: the daily question is a pure function of today's date
      and the spotlight lives in MMKV, so the panel's first frame is already
      the real card - no empty/stale blink while a host republishes. The
      store payload still wins the moment it carries anything newer. */
-  const effectiveQuestion = question || dailyQuestionFor();
-  const effectiveSpotlight =
-    spotlight ?? peekCacheSync<FeedPost>("drawer:spotlight")?.data ?? null;
+  const [cachedSpotlight] = useState(() => spotlight ?? peekCacheSync<FeedPost>("drawer:spotlight")?.data ?? null);
+  const displayed = useRef({ owner: userId, question, spotlight: cachedSpotlight });
+  if (displayed.current.owner !== userId || motionPhase === "closed" || motionPhase === "open") {
+    displayed.current = { owner: userId, question, spotlight: spotlight ?? cachedSpotlight };
+  }
+  const effectiveQuestion = displayed.current.question || dailyQuestionFor();
+  const effectiveSpotlight = displayed.current.spotlight;
   useEffect(() => {
-    if (spotlight) void writeCache("drawer:spotlight", spotlight);
+    if (!spotlight) return;
+    const task = scheduleUiWork(() => { void writeCache("drawer:spotlight", spotlight); });
+    return () => task.cancel();
   }, [spotlight]);
 
-  /* THE QUESTION CARD LOADS THROUGH A SKELETON ON EVERY OPEN (2026-10-27).
-     It is the drawer's one real-time block: the daily question and the
-     Whisper of the day come from the feed's live stream, and the card used
-     to blink — cached content on the first frame, the republished payload
-     swapping in mid-slide. Now the card renders its skeleton from frame one
-     of the open and swaps exactly once, when either (a) a spotlight that is
-     NOT the one this open started with arrives from the host, or (b) the
-     short cap decides the card already holds the newest data there is. The
-     rest of the drawer is static local content and never skeletons. */
-  const CARD_LOAD_CAP_MS = 900;
-  const CARD_LOAD_MIN_MS = 320;
-  const [cardLoading, setCardLoading] = useState(false);
-  const spotlightAtOpen = useRef<FeedPost | null>(null);
-  const openStartedAt = useRef(0);
-  useEffect(() => {
-    if (!visible) return undefined;
-    spotlightAtOpen.current = effectiveSpotlight;
-    openStartedAt.current = Date.now();
-    setCardLoading(true);
-    const cap = setTimeout(() => setCardLoading(false), CARD_LOAD_CAP_MS);
-    return () => clearTimeout(cap);
-    /* effectiveSpotlight is the snapshot this open STARTED with — reading it
-       here on purpose; later payload changes settle through the effect below. */
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible, openCycle]);
-  useEffect(() => {
-    if (!visible || !cardLoading) return;
-    if (spotlight && spotlight !== spotlightAtOpen.current) {
-      /* Fresh real-time data for this open: hold the skeleton just long
-         enough that the swap reads as a load completing, not a flicker. */
-      const wait = Math.max(0, CARD_LOAD_MIN_MS - (Date.now() - openStartedAt.current));
-      setTimeout(() => setCardLoading(false), wait);
-    }
-  }, [visible, cardLoading, spotlight]);
+  // Keep cached content laid out during travel; never swap a skeleton over it.
+  const cardLoading = false;
+  const settledOpen = visible && motionPhase === "open";
   const { width: windowWidth } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const reducedMotion = useReducedMotion();
@@ -219,8 +180,8 @@ export function FeedDrawer({
      subtree is still being diffed. All this component does is tell the module
      the two things only it knows: the panel's width, and the OS's motion
      preference. */
-  /** This swipe only. Rests at 0; combined with `slide` in the panel's style. */
-  const dragOffset = useSharedValue(0);
+  /** The slide position where this gesture began. */
+  const dragStart = useSharedValue(0);
 
   // Rotating or resizing a window while the drawer is shut must not leave the
   // resting place set for the old geometry — that is how a drawer opens
@@ -232,8 +193,7 @@ export function FeedDrawer({
      earlier than this commit. */
   useLayoutEffect(() => {
     setDrawerPanelWidth(panelWidth);
-    dragOffset.value = 0;
-  }, [panelWidth, dragOffset]);
+  }, [panelWidth]);
 
   useEffect(() => {
     setDrawerReducedMotion(reducedMotion);
@@ -275,47 +235,22 @@ export function FeedDrawer({
      the drawer skeleton instead of empty rows and invented zeros. */
   const identityReady = Boolean(handle || name) || coins !== null;
 
-  /**
-   * OPEN AND CLOSE ARE NOT AN EFFECT. They are a retarget that already happened:
-   * `openFeedDrawer()` / `closeFeedDrawer()` notify the motion module
-   * synchronously, on the turn the tap arrives, and only then re-render this
-   * component. Starting the travel here instead — one effect after the commit
-   * that re-renders the entire panel — is what made the drawer sit still and
-   * then creep out on a busy phone.
-   *
-   * `dragOffset` is reset on every open so a swipe interrupted mid-flight cannot
-   * offset the next one. That is this component's own value, so it is the one
-   * piece of the motion that does belong in an effect.
-   */
-  useEffect(() => {
-    if (visible) dragOffset.value = 0;
-  }, [visible, dragOffset]);
-
-  /* THE LAYER OUTLIVES `visible` BY ONE EXIT (task 34).
-   *
-   * The store flips `visible` the instant a dismissal begins, but the panel
-   * is still travelling for DRAWER_EXIT_MS after that. When the layer stopped
-   * intercepting at the same instant, the follow-up tap of a double-tap — or
-   * the second press of an impatient thumb — fell through to the feed under
-   * the sliding panel: a post opening "by itself" as the drawer went away,
-   * the "accidental dismissal / unpredictable" report. The layer now stays
-   * engaged until the exit has provably finished. The scrim's own close is a
-   * store no-op while shut, so the extra frames intercept without acting;
-   * the panel gates on `visible`, so a nav row cannot fire twice mid-exit.
-   * The ref is set during render on the OPEN flip so the very first frame of
-   * an open already intercepts — no second commit on the tap's frame. */
-  const engagedRef = useRef(visible);
-  const [, exitTick] = useReducer((count: number) => count + 1, 0);
-  if (visible) engagedRef.current = true;
-  useEffect(() => {
-    if (visible || !engagedRef.current) return undefined;
-    const timer = setTimeout(() => {
-      engagedRef.current = false;
-      exitTick();
-    }, DRAWER_EXIT_MS + 80);
-    return () => clearTimeout(timer);
-  }, [visible]);
-  const engaged = visible || engagedRef.current;
+  // Keep the hit shield until the UI-thread exit has actually completed.
+  const engaged = visible || motionPhase !== "closed";
+  const pendingNavigation = useRef<ReturnType<typeof scheduleUiWork> | null>(null);
+  useEffect(() => () => pendingNavigation.current?.cancel(), []);
+  const closeThen = useCallback((task: () => void) => {
+    const state = getFeedDrawerState();
+    if (!state.visible) return;
+    const cycle = state.openCount;
+    requestClose();
+    pendingNavigation.current?.cancel();
+    pendingNavigation.current = scheduleUiWork(() => {
+      pendingNavigation.current = null;
+      const latest = getFeedDrawerState();
+      if (!latest.visible && latest.openCount === cycle) task();
+    });
+  }, [requestClose]);
 
   /** Android's Back closes the panel, the way Escape does on the web. */
   useEffect(() => {
@@ -349,7 +284,7 @@ export function FeedDrawer({
      gathering. Nothing else in the panel is gated on the network (task 34). */
   const identityBlank = !identityReady || gathering;
   useEffect(() => {
-    if (!visible || !userId) {
+    if (!settledOpen || !userId) {
       /* A first-open fetch INTERRUPTED by a quick dismissal used to strand
          this flag at true: the cleanup cancelled the resolve, and the next
          open — which by then had a cached answer — took the hasAnswer branch
@@ -382,27 +317,16 @@ export function FeedDrawer({
       };
     }
     setGathering(true);
-    /* First-ever open: minimum 650ms so it never flickers, capped at 4s so a
-       slow network can't trap it. */
-    const minimum = new Promise<void>((resolve) => {
-      setTimeout(resolve, 650);
+    // Only a genuinely empty head waits. No artificial minimum or unowned timers.
+    const cap = setTimeout(() => { if (!cancelled) setGathering(false); }, 4000);
+    void hydrateAccount(userId, { force: true }).catch(() => undefined).finally(() => {
+      clearTimeout(cap); if (!cancelled) setGathering(false);
     });
-    const cap = new Promise<void>((resolve) => {
-      setTimeout(resolve, 4000);
-    });
-    void Promise.race([
-      Promise.all([hydrateAccount(userId, { force: true }).catch(() => undefined), minimum]),
-      cap,
-    ]).then(() => {
-      if (!cancelled) setGathering(false);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [visible, userId]);
+    return () => { cancelled = true; clearTimeout(cap); };
+  }, [settledOpen, userId]);
 
   useEffect(() => {
-    if (!visible || !userId) return undefined;
+    if (!settledOpen || !userId) return undefined;
     let alive = true;
     /* NOTHING LANDS WHILE THE PANEL IS STILL TRAVELLING. */
     /* The creator badge is the one value the account store does not own: it is
@@ -410,59 +334,34 @@ export function FeedDrawer({
        is a no-op on every open after the first. It still lands after the panel
        has arrived — a badge appearing must never re-render the whole drawer
        mid-slide. */
-    const timer = setTimeout(() => {
+    const task = scheduleUiWork(() => {
       void checkCreatorAccessCached(userId).then((access) => {
         if (alive) setCreator(access.state === "yes");
       });
-    }, DRAWER_ENTER_MS);
+    });
 
     return () => {
       alive = false;
-      clearTimeout(timer);
+      task.cancel();
     };
-  }, [visible, userId]);
+  }, [settledOpen, userId]);
 
-  /** Links: `vibrate(HAPTIC.tap)` and close, then go. */
-  const go = useCallback(
-    (route: Route) => {
-      vibrate("tap");
-      requestClose();
-      requestAnimationFrame(() => {
-        /* A tab destination is a NAVIGATION, not a push. Pushing a second
-           `(tabs)` entry would stack a second dock and a second copy of the
-           screen; navigating within the existing group is what keeps exactly
-           one route and one highlight. Root-stack pages (friends, saved,
-           settings) are still pushes, which is what their back button expects. */
-        const tabDestination = typeof route === "string" && route.startsWith("/(tabs)/");
-        if (tabDestination) router.navigate(route);
-        else router.push(route);
-      });
-    },
-    [requestClose],
-  );
-
+  /** Navigation waits for the panel's completed exit, including gesture reversal. */
+  const go = useCallback((route: Route) => {
+    vibrate("tap"); closeThen(() => {
+      const tabDestination = typeof route === "string" && route.startsWith("/(tabs)/");
+      if (tabDestination) router.navigate(route); else router.push(route);
+    });
+  }, [closeThen]);
   const answer = useCallback(() => {
-    vibrate("select");
-    requestClose();
-    requestAnimationFrame(() =>
-      router.push({ pathname: "/create-whisper", params: { prompt: effectiveQuestion, topic: "question" } }),
-    );
-  }, [effectiveQuestion, requestClose]);
-
-  const openSpotlight = useCallback(
-    (post: FeedPost) => {
-      vibrate("tap");
-      requestClose();
-      showPost(post);
-    },
-    [requestClose, showPost],
-  );
-
+    vibrate("select"); closeThen(() => router.push({ pathname: "/create-whisper", params: { prompt: effectiveQuestion, topic: "question" } }));
+  }, [closeThen, effectiveQuestion]);
+  const openSpotlight = useCallback((post: FeedPost) => {
+    vibrate("tap"); closeThen(() => showPost(post));
+  }, [closeThen, showPost]);
   const startPoll = useCallback(() => {
-    vibrate("select");
-    requestClose();
-    requestAnimationFrame(() => router.push({ pathname: "/create-whisper", params: { poll: "1" } }));
-  }, [requestClose]);
+    vibrate("select"); closeThen(() => router.push({ pathname: "/create-whisper", params: { poll: "1" } }));
+  }, [closeThen]);
 
   /**
    * The web's `surprise`: the drawer closes first and the whisper is found
@@ -473,7 +372,6 @@ export function FeedDrawer({
   const surprise = useCallback(async () => {
     if (surprisingRef.current) return;
     vibrate("select");
-    requestClose();
     surprisingRef.current = true;
     setSurprising(true);
     try {
@@ -493,50 +391,34 @@ export function FeedDrawer({
       surprisingRef.current = false;
       setSurprising(false);
     }
-  }, [requestClose, showPost, showToast]);
-  const onSurprise = useCallback(() => void surprise(), [surprise]);
+  }, [showPost, showToast]);
+  const onSurprise = useCallback(() => closeThen(() => { void surprise(); }), [closeThen, surprise]);
 
-  /**
-   * `drag="x"` + `dragConstraints={{ left: 0, right: 0 }}` +
-   * `dragElastic={{ left: 0.35, right: 0 }}`: the panel follows the thumb only
-   * left of its resting place, at 35% of the travel, and the swipe is a
-   * *separate* offset from the open/close spring so a release always lands the
-   * panel somewhere sensible (a drawer that drags the slide value itself is a
-   * drawer that can be left standing a quarter of the way out).
-   *
-   * The activation is left-only, as the web's zero right-elasticity is: a
-   * rightward-first touch is a scroll finding its line, and activating the pan
-   * for it would steal the ScrollView's gesture to move nothing. Failing past
-   * ±10pt of vertical travel hands every genuine scroll back the same way.
-   */
-  const pan = useMemo(
-    () =>
-      Gesture.Pan()
-        .enabled(!reducedMotion)
-        .activeOffsetX(-12)
-        .failOffsetY([-10, 10])
-        .onUpdate((event) => {
-          dragOffset.value = event.translationX < 0 ? event.translationX * DRAG_ELASTIC : 0;
-        })
-        .onEnd((event) => {
-          if (event.translationX < -DISMISS_DISTANCE || event.velocityX < -DISMISS_VELOCITY) {
-            // The close spring starts from where the thumb let go, as Framer's
-            // `dragControls` do when `onDragEnd` calls `close()`.
-            drawerSlide.value = drawerSlide.value + dragOffset.value;
-            dragOffset.value = 0;
-            // `onEnd` runs on the UI thread: a plain call would never reach
-            // JS, which is a swipe that visibly drags and then refuses to go.
-            runOnJS(requestClose)();
-          } else {
-            dragOffset.value = withSpring(0, SNAP_BACK);
-          }
-        }),
-    [reducedMotion, requestClose, dragOffset],
-  );
+  // The panel follows the finger 1:1 on the UI thread. Both dismissal and
+  // cancellation animate there immediately; JS only commits the final intent.
+  const pan = useMemo(() => Gesture.Pan()
+    .enabled(visible && !reducedMotion)
+    .activeOffsetX(-12).failOffsetY([-10, 10])
+    .onStart(() => {
+      stopDrawerAnimation(); dragStart.value = drawerSlide.value;
+      runOnJS(beginDrawerDrag)();
+    })
+    .onUpdate(event => {
+      drawerSlide.value = Math.max(-panelWidth, Math.min(0, dragStart.value + event.translationX));
+      drawerScrim.value = Math.max(0, Math.min(1, 1 + drawerSlide.value / Math.max(1, panelWidth)));
+    })
+    .onEnd(event => {
+      const dismiss = drawerSlide.value < -panelWidth * 0.3 || event.velocityX < -600;
+      animateDrawer(!dismiss, panelWidth, reducedMotion, event.velocityX);
+      if (dismiss) runOnJS(requestClose)();
+    })
+    .onFinalize((_event, success) => {
+      if (!success) cancelDrawerDrag(panelWidth, reducedMotion);
+    }), [visible, reducedMotion, panelWidth, requestClose, dragStart]);
 
   const scrimStyle = useAnimatedStyle(() => ({ opacity: drawerScrim.value }));
   const panelStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: drawerSlide.value + dragOffset.value }],
+    transform: [{ translateX: drawerSlide.value }],
     /* Invisible until the module has parked the panel shut once (see
        `drawerSeated`); kills the open-panel flash on every cold start. */
     opacity: drawerSeated.value,
@@ -652,7 +534,7 @@ export function FeedDrawer({
 
               <View style={styles.discovery} testID="discovery">
                 <FeedDiscovery
-                  active={visible}
+                  active={settledOpen}
                   /* No key remount: rebuilding the card subtree mid-slide was
                      the blink. The cycle resets the card's clock in place. */
                   openCycle={openCycle}
@@ -965,3 +847,4 @@ const makeStyles = () => {
 const compactStyles = StyleSheet.create({
   actionCard: { minHeight: 46 },
 });
+

@@ -1,3 +1,4 @@
+import { screenWorkListeners, setUiWorkAppState } from "@/lib/uiWork";
 import "@/lib/textDefaults";
 import { enableFreeze } from "react-native-screens";
 
@@ -28,7 +29,7 @@ import { Stack, router, useSegments } from "expo-router";
 import { PaystackProvider } from "react-native-paystack-webview";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
-import { BackHandler, Platform, StyleSheet, Text, View, Pressable } from "react-native";
+import { AppState, BackHandler, Platform, StyleSheet, Text, View, Pressable } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import * as SplashScreen from "expo-splash-screen";
@@ -501,8 +502,14 @@ const NAVIGATOR_FAIL_OPEN_MS = 2_500;
  *  navigator that was performing the navigation. The props are stable, so the
  *  subtree is skipped now. */
 const AppNavigator = React.memo(function AppNavigator({ contentStyle }: { contentStyle: unknown }) {
+  useEffect(() => {
+    setUiWorkAppState(AppState.currentState);
+    const sub = AppState.addEventListener("change", setUiWorkAppState);
+    return () => { sub.remove(); setUiWorkAppState("active"); };
+  }, []);
   return (
     <Stack
+      screenListeners={screenWorkListeners}
       screenLayout={screenWithAssistant}
       screenOptions={{
         headerShown: false,

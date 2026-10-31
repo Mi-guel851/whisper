@@ -1,3 +1,5 @@
+import { scheduleUiWork } from "@/lib/uiWork";
+import { isOnline, onReconnect } from "@/lib/net";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -13,6 +15,7 @@ import {
 } from "react-native";
 import Animated, {
   Easing,
+  cancelAnimation,
   FadeInDown,
   useAnimatedStyle,
   useReducedMotion,
@@ -225,6 +228,7 @@ export default function Discover() {
   const [onlineFriends, setOnlineFriends] = useState(0);
   const friendsRef = useRef<{ friend_id: string }[]>([]);
   const loadedOnce = useRef(false);
+  const refreshedAt = useRef({ owner: userId, trends: 0, people: 0, friends: 0 });
 
   const railIds = people.map((person) => person.profile_id);
   const names = useAnonNames(railIds);
@@ -233,30 +237,32 @@ export default function Discover() {
   useFocusEffect(
     useCallback(() => {
       let cancelled = false;
+      if (refreshedAt.current.owner !== userId) refreshedAt.current = { owner: userId, trends: 0, people: 0, friends: 0 };
+      const fresh = (kind: "trends" | "people" | "friends") => Date.now() - refreshedAt.current[kind] < 60_000;
 
       /* The trends rail does not need the viewer: it is a ranking of public rows,
          and it is what makes the topic pages reachable from Explore. */
       async function loadTrends() {
+        if (!isOnline() || fresh("trends")) return;
         try {
           const page = await fetchFeedPage({ sort: "trending", topic: null, search: "" }, 0, TREND_SAMPLE);
           if (cancelled) return;
           const roots = page.rows.filter((row) => !row.parent_post_id);
+          refreshedAt.current.trends = Date.now();
           setTrends(rankTopics(roots, FEED_TOPICS, TREND_ROWS));
           setTrendSample(roots.length);
         } catch {
-          if (!cancelled) {
-            setTrends([]);
-            setTrendSample(0);
-          }
+          // Keep the last readable trends during a transient offline failure.
         }
       }
-      void loadTrends();
 
       async function loadRail() {
         if (!userId) {
           setRailLoading(false);
           return;
         }
+        if (!isOnline()) { setRailLoading(false); return; }
+        if (fresh("people")) return;
         if (!loadedOnce.current) setRailLoading(true);
         setRailError(false);
 
@@ -271,6 +277,7 @@ export default function Discover() {
         const next = candidates.filter((candidate) => candidate.profile_id !== userId).slice(0, RAIL_COUNT);
         setPeople(next);
         loadedOnce.current = true;
+        refreshedAt.current.people = Date.now();
 
         if (next.length === 0) {
           setMutuals({});
@@ -304,10 +311,11 @@ export default function Discover() {
       }
 
       async function loadOnline() {
-        if (!userId) return;
+        if (!userId || !isOnline() || fresh("friends")) return;
         try {
           const friends = await fetchFriendRows(userId);
           if (cancelled) return;
+          refreshedAt.current.friends = Date.now();
           friendsRef.current = friends;
           setOnlineFriends(countOnline(friends, new Set(presenceManager.currentIds())));
         } catch {
@@ -319,10 +327,21 @@ export default function Discover() {
       const unsubscribe = presenceManager.subscribe((users) => {
         setOnlineFriends(countOnline(friendsRef.current, new Set(users.map((user) => user.id))));
       });
-      void loadRail();
-      void loadOnline();
+      let work: ReturnType<typeof scheduleUiWork> | undefined;
+      const refreshWhenSettled = () => {
+        work?.cancel();
+        work = scheduleUiWork(() => {
+          if (cancelled) return;
+          void loadTrends();
+          void loadRail().catch(() => { if (!cancelled) { setRailLoading(false); setRailError(true); } });
+          void loadOnline();
+        });
+      };
+      const stopReconnect = onReconnect(refreshWhenSettled);
+      refreshWhenSettled();
       return () => {
         cancelled = true;
+        work?.cancel(); stopReconnect();
         unsubscribe();
       };
     }, [userId])
@@ -762,9 +781,12 @@ function HeroTileCard({
 
 function PulseDot({ color, size }: { color: string; size: number }) {
   const opacity = useSharedValue(1);
-  useEffect(() => {
-    opacity.value = withRepeat(withTiming(0.35, { duration: 900, easing: Easing.inOut(Easing.ease) }), -1, true);
-  }, [opacity]);
+  const reduced = useReducedMotion();
+  useFocusEffect(useCallback(() => {
+    opacity.value = 1;
+    if (!reduced) opacity.value = withRepeat(withTiming(0.35, { duration: 900, easing: Easing.inOut(Easing.ease) }), -1, true);
+    return () => cancelAnimation(opacity);
+  }, [opacity, reduced]));
   const style = useAnimatedStyle(() => ({ opacity: opacity.value }));
   return (
     <Animated.View
@@ -1128,3 +1150,4 @@ const makeStyles = () => {
     pressedLink: { opacity: 0.8 },
   });
 };
+
