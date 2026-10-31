@@ -84,6 +84,45 @@ export async function fetchProfileVerified(username: string): Promise<boolean> {
   }
 }
 
+/**
+ * The gated public-link identity.
+ *
+ * `public_link_identity_for` is the only route by which a real display name
+ * reaches a public link, and the DATABASE decides whether the gate opens:
+ *
+ *   - a signed-in visitor (inside the native app) is always answered with
+ *     the ANONYMOUS handle, so clicking a link can never trace an anonymous
+ *     name back to a username; and
+ *   - an outside guest is answered with the real name and photo ONLY if the
+ *     owner explicitly opted in.
+ *
+ * The answer is per-visit and is never written to the offline cache.
+ */
+export type PublicLinkIdentity = {
+  profile_id: string;
+  username: string;
+  anon_name: string | null;
+  display_name: string | null;
+  avatar_url: string | null;
+  bio: string | null;
+  public_identity_revealed: boolean;
+};
+
+export async function fetchPublicLinkIdentity(username: string): Promise<PublicLinkIdentity | null> {
+  try {
+    const { data, error } = await supabase.rpc("public_link_identity_for", {
+      p_username: username,
+    });
+    if (error || !data) return null;
+    const row = (Array.isArray(data) ? data[0] : data) as PublicLinkIdentity | null;
+    return row ?? null;
+  } catch {
+    /* A failed gate read must read as "no identity", never as a fallback to
+       a name fetched by some other route. */
+    return null;
+  }
+}
+
 /** The subset the settings screen toggles. */
 export type NotificationPrefs = {
   push_notifications: boolean;

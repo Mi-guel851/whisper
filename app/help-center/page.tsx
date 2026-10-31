@@ -16,7 +16,7 @@ const FAQS = [
   },
   {
     q: "Who can see my display name?",
-    a: "Your display name is hidden in normal chats by default. Reveal My Name in Settings controls the global chat default; a chat's profile lets you Reveal, Hide, or use that default. Hide in a chat overrides global Reveal, and only you can change your own preference. Public profiles, links and attributed posts may show your @username even while your display name is hidden; choose a username that does not identify you if you want to stay pseudonymous.",
+    a: "Your display name is never shown in normal chats. Everyone in a chat stays anonymous, and there is no setting to change that. Your real name can only appear where you deliberately publish it: on a public feed post you choose not to post anonymously, or on your own public link if you turn on \"Show my name on my public link\" in Settings. Even then, people who are signed in to the app still see your anonymous name when they open your link. Public profiles, links and attributed posts may show your @username; choose a username that does not identify you if you want to stay pseudonymous.",
   },
   {
     q: "Can I pin a message?",

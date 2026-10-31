@@ -31,7 +31,7 @@ import { openBatteryOptimizationSettings, openNotificationSettings } from "@/lib
 import { RINGING_CHANNEL_ID } from "@/lib/calls/incomingCallChannelCore";
 import { scheduleIdleTask } from "@/lib/idleTask";
 import { supabase } from "@/lib/supabase";
-import { setGlobalNameReveal } from "@/lib/chatNames";
+import { getPublicLinkIdentityReveal, setPublicLinkIdentityReveal } from "@/lib/chatNames";
 import {
   getBubblesEnabled,
   getMessagePreviewMode,
@@ -104,9 +104,9 @@ export default function Settings() {
     const request = ++nameRequest.current;
     setNameStatus(null); // fail closed while offline / after revocation
     if (!userId) return;
-    const { data, error } = await supabase.rpc("my_global_name_reveal");
-    if (request === nameRequest.current && !error) {
-      setNameStatus({ owner: userId, value: data === true });
+    const value = await getPublicLinkIdentityReveal();
+    if (request === nameRequest.current) {
+      setNameStatus({ owner: userId, value });
     }
   }, [userId]);
   useFocusEffect(useCallback(() => {
@@ -126,7 +126,7 @@ export default function Settings() {
     let channel: ReturnType<typeof supabase.channel> | null = null;
     const task = scheduleIdleTask(() => {
       channel = supabase.channel(subscriptionTopic(`name-setting-${userId}`))
-        .on("postgres_changes", { event: "*", schema: "public", table: "chat_name_versions", filter: `user_id=eq.${userId}` },
+        .on("postgres_changes", { event: "*", schema: "public", table: "public_link_identity_visibility", filter: `user_id=eq.${userId}` },
           () => { void refreshNameReveal(); })
         .subscribe((status) => { if (status === "SUBSCRIBED") void refreshNameReveal(); });
     });
@@ -140,7 +140,7 @@ export default function Settings() {
     const owner = userId;
     setNameBusy(true);
     try {
-      await setGlobalNameReveal(value);
+      await setPublicLinkIdentityReveal(value);
       // Avoid replaying a stale success after an account switch or a newer
       // realtime invalidation. Refetch the authoritative state instead.
       if (owner === userId) await refreshNameReveal();
@@ -465,9 +465,9 @@ export default function Settings() {
           />
         </Section>
 
-        <Section title="Chat identity">
-          <SettingRow icon="person-outline" label="Reveal My Name in chats"
-            detail={nameReveal === null ? "Name preference unavailable until connected. Anonymous Whispers never identify you." : "Off by default. A chat-specific Hide wins. Anonymous Whispers never identify you."}
+        <Section title="Public identity">
+          <SettingRow icon="globe-outline" label="Show my name on my public link"
+            detail={nameReveal === null ? "Setting unavailable until connected. Chats are always anonymous." : nameReveal ? "Off-site visitors to your link see your name and photo. People signed in to the app still see your anonymous name." : "Off. Visitors to your link see only your anonymous name and photo."}
             value={nameReveal === true} disabled={nameReveal === null || nameBusy}
             onChange={(value) => void flipNameReveal(value)} />
         </Section>

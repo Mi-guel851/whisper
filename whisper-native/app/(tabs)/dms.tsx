@@ -48,7 +48,6 @@ import { startChatWithFriend } from "@/lib/friends";
 import { vibrate } from "@/lib/haptics";
 import { popupScrim } from "@/lib/blur";
 import { useAnonName } from "@/lib/identity";
-import { useChatIdentities } from "@/lib/chatNames";
 import { presenceManager } from "@/lib/presence";
 import { subscriptionTopic } from "@/lib/realtime";
 import { useSession } from "@/lib/session";
@@ -144,7 +143,6 @@ export default function Dms() {
   const { showToast } = useToast();
 
   const [rows, setRows] = useState<ConversationRow[]>([]);
-  const { rows: authorizedNames } = useChatIdentities(rows.map((row) => row.id), userId);
   const [previews, setPreviews] = useState<Record<string, DirectMessage>>({});
   const [unread, setUnread] = useState<Record<string, number>>({});
   const [locked, setLocked] = useState<Set<string>>(new Set());
@@ -473,7 +471,10 @@ export default function Dms() {
     ? rows.filter((row) => {
         const other = userId ? otherParticipant(row, userId) : null;
         const preview = previews[row.id];
-        const haystack = `${other ?? ""} ${authorizedNames[row.id]?.peer_display_name ?? ""} ${preview?.content ?? ""}`.toLowerCase();
+        /* Chat anonymity is global: the search matches the anonymous handle
+           and the message text. A peer's real display name is not part of
+           the inbox and is never searched. */
+        const haystack = `${other ?? ""} ${preview?.content ?? ""}`.toLowerCase();
         return haystack.includes(search.trim().toLowerCase());
       })
     : rows;
@@ -550,7 +551,7 @@ export default function Dms() {
 
   const selectedOtherId = menuConversation && userId ? otherParticipant(menuConversation, userId) : null;
   const selectedDisplayName = useAnonName(selectedOtherId ?? "");
-  const selectedName = selectedOtherId ? authorizedNames[menuConversation?.id ?? ""]?.peer_display_name ?? selectedDisplayName : "Chat options";
+  const selectedName = selectedOtherId ? selectedDisplayName : "Chat options";
   const selectedIsUnread = menuConversation
     ? (unread[menuConversation.id] ?? 0) > 0 || forcedUnread.has(menuConversation.id)
     : false;
@@ -604,7 +605,6 @@ export default function Dms() {
         conversation={item}
         myId={userId ?? ""}
         preview={previews[item.id]}
-        revealedName={authorizedNames[item.id]?.peer_display_name ?? null}
         unreadCount={unread[item.id] ?? 0}
         forcedUnread={forcedUnread.has(item.id)}
         locked={locked.has(item.id)}
@@ -617,7 +617,7 @@ export default function Dms() {
         onLongPress={openMenu}
       />
     ),
-    [authorizedNames, forcedUnread, locked, menuConversation?.id, menuOpen, onlineIds, openConversation, openMenu, pinned, previews, unread, userId, verifiedIds]
+    [forcedUnread, locked, menuConversation?.id, menuOpen, onlineIds, openConversation, openMenu, pinned, previews, unread, userId, verifiedIds]
   );
 
   return (
@@ -1074,7 +1074,6 @@ function ChatCardBase({
   conversation,
   myId,
   preview,
-  revealedName,
   unreadCount,
   forcedUnread,
   locked,
@@ -1126,7 +1125,9 @@ function ChatCardBase({
   const anonymousName = useAnonName(other);
   const typing = useTypingState(conversation.id, myId);
   const typingNow = typing.typing || typing.recording;
-  const name = revealedName ?? anonymousName;
+  /* Chat anonymity is global: the row shows the anonymous handle only. A
+     peer's real display name is never rendered in the inbox. */
+  const name = anonymousName;
   const body = typingNow ? (typing.recording ? "recording voice message…" : "typing…") : preview?.content?.trim()
     ? preview.content
     : preview?.audio_path
@@ -1241,7 +1242,6 @@ type RowProps = {
   conversation: ConversationRow;
   myId: string;
   preview?: DirectMessage;
-  revealedName: string | null;
   unreadCount: number;
   forcedUnread: boolean;
   locked: boolean;

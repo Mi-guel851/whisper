@@ -13,7 +13,12 @@ function load(path, globals, expose) {
 }
 
 // Execute the actual cache implementation against synchronous storage, as MMKV is.
-const disk = new Map([['whisper-cache-schema', '2']]);
+// The schema marker is read from the source so a cache-version bump (which
+// deliberately wipes old snapshots) does not silently break this harness.
+const cacheSource = fs.readFileSync(new URL('../lib/offlineCache.ts', import.meta.url), 'utf8');
+const schemaVersion = cacheSource.match(/const VERSION = (\d+);/)?.[1];
+assert.ok(schemaVersion, 'offlineCache declares a cache schema VERSION');
+const disk = new Map([['whisper-cache-schema', schemaVersion]]);
 const cache = load('lib/offlineCache.ts', {
   kvGet: k => disk.get(k) ?? null,
   kvGetAsync: async k => disk.get(k) ?? null,
@@ -30,7 +35,7 @@ await cache.readCache('first-miss');
 assert.equal(cache.sizes().memory, 0);
 await cache.writeCache('entry', { generation: 1 });
 await cache.dropCache('entry');
-disk.set('whisper-cache:entry', JSON.stringify({ v: 2, at: Date.now(), data: { generation: 1 } }));
+disk.set('whisper-cache:entry', JSON.stringify({ v: Number(schemaVersion), at: Date.now(), data: { generation: 1 } }));
 assert.equal((await cache.readCache('entry')).data.generation, 1);
 await cache.dropCache('entry');
 const resurrected = await cache.readCache('entry');

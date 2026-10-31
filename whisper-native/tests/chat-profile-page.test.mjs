@@ -33,7 +33,11 @@ test("native profile shows an owner-scoped public header immediately while RLS c
   assert.match(chat, /otherParticipant\(conversation, userId\)\)/);
   assert.match(page, /if \(!isFocused \|\| sessionLoading\) return;/);
   assert.match(page, /loadError \? null : peerId \?\? previewPeerId/);
-  assert.match(page, /useChatIdentities\(\[conversationId\], isFocused && peerId \? userId : null\)/);
+  /* Chat anonymity is global: the counterpart's real display name is never
+     fetched or shown here. The server does not release one. */
+  assert.match(page, /const name = anonymousName;/);
+  assert.doesNotMatch(page, /peer_display_name/);
+  assert.doesNotMatch(page, /useChatIdentities/);
   assert.ok(page.indexOf("setMember({ conversationId, userId, peerId: other })") <
     page.indexOf("const [friends, blocks, pins] = await Promise.all"));
   assert.match(page, /Loading chat settings…/);
