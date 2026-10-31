@@ -1,4 +1,4 @@
-import { kvDelete, kvDeleteAsync, kvGet, kvGetAsync, kvKeys, kvKeysAsync, kvSet, kvSetAsync } from "./storage";
+import { kvDeleteAsync, kvGet, kvGetAsync, kvKeysAsync, kvSetAsync } from "./storage";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { guardJsonSafety } from "./cacheIds";
