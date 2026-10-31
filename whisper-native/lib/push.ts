@@ -1,3 +1,4 @@
+import { AppState } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Constants from "expo-constants";
 import * as Device from "expo-device";
@@ -62,7 +63,7 @@ try {
       const conversationId = typeof data.conversationId === "string"
         ? data.conversationId
         : typeof data.conversation_id === "string" ? data.conversation_id : null;
-      const openChat = data.type === "message" && conversationId !== null && conversationId === activeConversationId();
+      const openChat = AppState.currentState === "active" && data.type === "message" && conversationId !== null && conversationId === activeConversationId();
       return {
         shouldShowBanner: !openChat,
         shouldShowList: !openChat,
@@ -905,3 +906,4 @@ export function detachNotifications(): void {
 export function appVersion(): string {
   return Constants.expoConfig?.version ?? "1.0.0";
 }
+

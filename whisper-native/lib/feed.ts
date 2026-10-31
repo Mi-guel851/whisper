@@ -29,7 +29,7 @@ import type { FeedPost, FeedPostNode } from "./types";
  * for that whole interval — which on a phone is indistinguishable from a crash.
  */
 
-export const FEED_PAGE_SIZE = 10;
+export const FEED_PAGE_SIZE = 30;
 
 /** Cap for the fallback path: the whole window is held in memory and paged locally. */
 const FEED_FALLBACK_MAX = 500;
@@ -828,12 +828,15 @@ export async function recordFeedImpressions(
   // Guests use the route's opaque visitor cookie. The RPC fallback below is
   // authenticated-only, so bypassing the route would never count a guest.
   {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10000);
     try {
       const res = await fetch(`${apiBase()}/api/feed/view`, {
         method: "POST",
         headers: { "Content-Type": "application/json", ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}) },
         credentials: "include",
         body: JSON.stringify({ postIds: ids }),
+        signal: controller.signal,
       });
 
       if (res.ok) {
@@ -848,18 +851,18 @@ export async function recordFeedImpressions(
         return { failed: [], counts };
       }
       /* A refused session will keep being refused; do not retry it forever. */
-      if (res.status === 401 || res.status === 403) return { failed: [], counts: [] };
+      if (res.status === 401 || res.status === 403) return { failed: ids, counts: [] };
     } catch {
       /* Offline — fall through to the RPC, which will fail the same way and be
          retried by the caller. */
-    }
+    } finally { clearTimeout(timeout); }
   }
 
   if (!accessToken) {
     /* Signed-out readers count through the route's visitor cookie alone; the
        RPC is authenticated-only, so calling it as anon would only buy a
        permission-denied and a retry loop that can never succeed. */
-    return { failed: [], counts: [] };
+    return { failed: ids, counts: [] };
   }
 
   const { data, error } = await supabase.rpc("record_public_feed_impressions", { post_ids: ids });
@@ -1181,3 +1184,4 @@ export const OFFICIAL_IDENTITY = {
   handle: "@whisper",
   badge: "Official",
 } as const;
+

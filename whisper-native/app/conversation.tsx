@@ -1,3 +1,4 @@
+import { useScreenActive } from "@/lib/useScreenActive";
 import { SparkTextInput } from "@/components/ui/SparkTextInput";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
@@ -321,6 +322,7 @@ function transcriptCacheKey(conversationId: string | undefined) {
 }
 
 export default function ConversationScreen() {
+  const isScreenActive = useScreenActive();
   const styles = useStyles(makeStyles);
   const params = useLocalSearchParams() as { conversationId?: string; otherId?: string };
   const conversationId = normalizeRouteId(params.conversationId);
@@ -1335,7 +1337,7 @@ export default function ConversationScreen() {
   useReconnect(useCallback(() => { void load(); }, [load]));
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {
-      if (state === "active") void load();
+      if (state === "active" && isScreenActive()) void load();
     });
     return () => subscription.remove();
   }, [load]);
@@ -1504,7 +1506,7 @@ export default function ConversationScreen() {
   /* Read stamps: the per-message column and the conversation's own, so a tick
      means the same thing whether it is asked of a message or of the thread. */
   const stampRead = useCallback(async () => {
-    if (!userId || !conversation) return;
+    if (!userId || !conversation || !isScreenActive()) return;
 
     const unread = messages
       .filter((message) => message.sender_id !== userId && !message.read_at)
@@ -1520,10 +1522,10 @@ export default function ConversationScreen() {
 
   /* While this thread is on screen, a message for it is not announced by a
      banner over the bubble that is already visible. See lib/push.ts. */
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     if (!conversationId) return;
     return enterConversation(conversationId);
-  }, [conversationId]);
+  }, [conversationId]));
 
   useEffect(() => {
     if (loading) return;
@@ -1585,7 +1587,7 @@ export default function ConversationScreen() {
               return next;
             });
 
-            if (incoming.sender_id !== userId) {
+            if (incoming.sender_id !== userId && isScreenActive()) {
               vibrate("tap");
               void markDelivered([incoming.id]);
               void markRead([incoming.id]);
@@ -5278,3 +5280,4 @@ const makeStyles = () => StyleSheet.create({
   recordingDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: COLORS.danger },
   typingText: { color: COLORS.muted, fontSize: 12.5, fontWeight: "700" },
 });
+

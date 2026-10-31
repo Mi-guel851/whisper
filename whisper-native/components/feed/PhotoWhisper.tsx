@@ -1,3 +1,5 @@
+import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { ZoomablePhoto } from "./ZoomablePhoto";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { LoadingImage } from "@/components/LoadingImage";
 import React from "react";
@@ -95,6 +97,7 @@ export function PhotoWhisper({
   const styles = useStyles(makeStyles);
   const [ordinaryIndex, setOrdinaryIndex] = React.useState(0);
   const [viewerOpen, setViewerOpen] = React.useState(false);
+  const holdingPreview = React.useRef(false);
   const ordinaryGallery = ordinaryUris?.length ? ordinaryUris : ordinaryUri ? [ordinaryUri] : [];
   const selectedOrdinaryUri = ordinaryGallery[Math.min(ordinaryIndex, Math.max(0, ordinaryGallery.length - 1))];
   const isOrdinary = Boolean(ordinaryUri);
@@ -218,7 +221,10 @@ export function PhotoWhisper({
             accessibilityRole="button"
             accessibilityLabel={ordinaryGallery.length > 1 ? `Open photo ${ordinaryIndex + 1} of ${ordinaryGallery.length}` : "Open photo"}
             accessibilityHint={onDoubleTapLike ? "Tap twice quickly to like this whisper" : undefined}
-            onPress={(event) => handleTap(event, () => setViewerOpen(true))}
+            delayLongPress={280}
+            onLongPress={() => { cancelPendingOpen(); tapRef.current = null; holdingPreview.current = true; setViewerOpen(true); }}
+            onPressOut={() => { if (holdingPreview.current) { holdingPreview.current = false; setViewerOpen(false); } }}
+            onPress={(event) => { if (!holdingPreview.current) handleTap(event, () => setViewerOpen(true)); }}
             style={StyleSheet.absoluteFill}
           >
             <LoadingImage uri={image} style={styles.preview} contentFit="cover" />
@@ -239,9 +245,11 @@ export function PhotoWhisper({
           ) : null}
         </View>
         <Modal visible={viewerOpen} transparent animationType="fade" onRequestClose={() => setViewerOpen(false)} statusBarTranslucent>
-          <View style={styles.viewer}>
+          <GestureHandlerRootView style={styles.viewer}>
             <StatusBar hidden />
-            <LoadingImage uri={image} style={styles.viewerImage} contentFit="contain" cachePolicy="memory" />
+            <ZoomablePhoto key={image} onClose={() => setViewerOpen(false)}>
+              <LoadingImage uri={image} style={styles.viewerImage} contentFit="contain" cachePolicy="memory" />
+            </ZoomablePhoto>
             {ordinaryGallery.length > 1 ? (
               <>
                 <Pressable onPress={showPrevious} style={[styles.viewerArrow, styles.viewerArrowLeft]} accessibilityRole="button" accessibilityLabel="Previous photo">
@@ -256,7 +264,7 @@ export function PhotoWhisper({
             <Pressable onPress={() => setViewerOpen(false)} style={styles.viewerClose} accessibilityRole="button" accessibilityLabel="Close photo">
               <Ionicons name="close" size={24} color="#fff" />
             </Pressable>
-          </View>
+          </GestureHandlerRootView>
         </Modal>
       </>
     );
@@ -428,3 +436,4 @@ const makeStyles = () => StyleSheet.create({
   spentText: { color: COLORS.muted, fontSize: 11, fontWeight: "700" },
   unavailable: { color: COLORS.muted, fontSize: 13, fontWeight: "600" },
 });
+

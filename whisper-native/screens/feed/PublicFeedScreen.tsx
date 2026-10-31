@@ -1,3 +1,4 @@
+import { useScreenActive } from "@/lib/useScreenActive";
 import { SparkTextInput } from "@/components/ui/SparkTextInput";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { Image as ExpoImage } from "expo-image";
@@ -130,15 +131,11 @@ import { useReducedMotion } from "@/components/ui/useReducedMotion";
  * Matches website layout with frosted glass aesthetic.
  */
 
-/* HOW MUCH TIMELINE THE PHONE KEEPS — 2026-10-30.
-   Pagination used to append forever: every page left its row objects, its
-   avatars and its decoded photos reachable from `posts`, and the list got
-   slower to scroll and slower to answer a tap the longer the session ran.
-   Nothing further back than this window is ever scrolled to in practice, so
-   the pagination append keeps the newest MAX_FEED_POSTS rows and drops the
-   tail. The initial load, a wholesale replace and the new-posts prepend are
-   deliberately not capped. */
-const MAX_FEED_POSTS = 150;
+/** FlashList recycles native views while the lightweight post metadata supports
+ * deep browsing. Network pages are 30 rows; cache and engagement state have
+ * separate budgets. The safety ceiling is explicit rather than silently
+ * stopping after 150 posts. Device soak profiling remains required. */
+const MAX_FEED_POSTS = 10000;
 
 const PAGE_FRAME = 390;
 
@@ -222,6 +219,7 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
 }
 
 function ScopedFeed({ showBack }: { showBack: boolean }) {
+  const isScreenActive = useScreenActive();
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const { userId, session } = useSession();
@@ -623,6 +621,18 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
     })();
   }).current;
 
+  const visibleTokens = useRef<ViewToken[]>([]);
+  const trackVisible = useCallback((event: { viewableItems: ViewToken[] }) => {
+    visibleTokens.current = event.viewableItems;
+    onViewableItemsChanged(event);
+  }, [onViewableItemsChanged]);
+  useEffect(() => {
+    const retry = setInterval(() => {
+      if (isScreenActive()) onViewableItemsChanged({ viewableItems: visibleTokens.current });
+    }, 5000);
+    return () => clearInterval(retry);
+  }, [isScreenActive, onViewableItemsChanged]);
+
   /* Live view counts. `view_count` is the one analytics number that moves while
      a sheet is open — another reader arriving, or the author watching their own
      post — and the phone never subscribed to it, so the figure only ever changed
@@ -637,6 +647,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
         "postgres_changes",
         { event: "UPDATE", schema: "public", table: "public_feed_posts" },
         (payload) => {
+          if (!isScreenActive()) return;
           const row = payload.new as { id?: string; view_count?: number };
           if (!row?.id || typeof row.view_count !== "number") return;
           const current = postsRef.current.find((post) => post.id === row.id);
@@ -650,7 +661,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
       .subscribe();
 
     viewFlushTimer.current = setInterval(() => {
-      if (pendingViewUpdates.current.size === 0) return;
+      if (!isScreenActive() || pendingViewUpdates.current.size === 0) return;
       const updates = new Map(pendingViewUpdates.current);
       pendingViewUpdates.current.clear();
       const next = postsRef.current.map((post) => {
@@ -1207,7 +1218,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
   useFocusEffect(
     useCallback(() => {
       return () => {
-        void ExpoImage.clearMemoryCache();
+        if (isScreenActive()) void ExpoImage.clearMemoryCache();
       };
     }, [])
   );
@@ -1226,7 +1237,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
      than re-downloaded. */
   useEffect(() => {
     const interval = setInterval(() => {
-      void ExpoImage.clearMemoryCache();
+      if (isScreenActive()) void ExpoImage.clearMemoryCache();
     }, 5 * 60 * 1000);
     return () => clearInterval(interval);
   }, []);
@@ -1739,7 +1750,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
         drawDistance={900}
         onEndReachedThreshold={0.9}
         viewabilityConfig={viewabilityConfig}
-        onViewableItemsChanged={onViewableItemsChanged}
+        onViewableItemsChanged={trackVisible}
         contentContainerStyle={[styles.listContent, !visiblePosts.length && styles.emptyListContent]}
         refreshControl={
           <RefreshControl
@@ -1761,10 +1772,10 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
               showModule={okToShowModule && index === MODULE_SLOT_INDEX}
               highlightId={highlight}
               liked={Boolean(liked[item.id])}
-              likeCount={likeCounts[item.id] ?? 0}
-              replyCount={replyCounts[item.id] ?? 0}
+              likeCount={likeCounts[item.id] ?? item.like_count ?? 0}
+              replyCount={replyCounts[item.id] ?? item.reply_count ?? 0}
               reposted={Boolean(reposted[item.id])}
-              repostCount={repostCounts[item.id] ?? 0}
+              repostCount={repostCounts[item.id] ?? item.repost_count ?? 0}
               quotedPost={quotes[item.id] ?? null}
               imageState={imageStates[item.id] ?? "locked"}
               openImageUri={imageUris[item.id] ?? null}
@@ -2540,3 +2551,4 @@ const FeedRow = React.memo(function FeedRow(props: FeedRowProps) {
     </Animated.View>
   );
 });
+

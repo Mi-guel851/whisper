@@ -56,3 +56,15 @@ export async function resolveHandle(handle: string): Promise<string | null> {
   const found = await fetchProfileByUsername(handle).catch(() => null);
   return found?.id ?? null;
 }
+
+
+/** Indexed server search returns public anonymous identities only. */
+export async function searchPeople(query: string, offset = 0) {
+  const { supabase } = await import("./supabase");
+  const { data, error } = await supabase.rpc("search_anonymous_people", {
+    p_query: query.trim().slice(0, 100), p_offset: offset, p_limit: 50,
+  });
+  if (error) throw error;
+  return ((data ?? []) as { id: string; anon_name: string }[])
+    .map(row => ({ id: row.id, name: row.anon_name }));
+}

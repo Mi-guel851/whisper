@@ -242,7 +242,7 @@ export async function POST(req: NextRequest) {
             "Apply supabase/migrations/202610200004_repair_views_and_duplicate_notifications.sql " +
             "and 202610200005_public_feed_guest_views.sql."
         );
-        return withVisitorCookie(NextResponse.json({ counts: [] }), who);
+        return withVisitorCookie(NextResponse.json({ error: "Impression storage unavailable" }, { status: 503 }), who);
       }
 
       if (insertError) {
@@ -264,7 +264,7 @@ export async function POST(req: NextRequest) {
 
     if (countError) {
       console.error("[feed/view] count read failed:", countError.message);
-      return withVisitorCookie(NextResponse.json({ counts: [] }), who);
+      return withVisitorCookie(NextResponse.json({ error: "Count read failed" }, { status: 503 }), who);
     }
 
     return withVisitorCookie(
@@ -387,3 +387,4 @@ export async function GET(req: NextRequest) {
 
   return withVisitorCookie(NextResponse.json({ checks }), viewer);
 }
+

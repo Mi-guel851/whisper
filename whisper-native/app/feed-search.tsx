@@ -1,3 +1,5 @@
+import { useFeedImpressions } from "@/lib/useFeedImpressions";
+import { searchPeople } from "@/lib/peopleSearch";
 import { FlashList } from "@shopify/flash-list";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { router } from "expo-router";
@@ -37,7 +39,7 @@ import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 import type { FeedPost } from "@/lib/types";
 
 const PAGE = 20;
-const DEBOUNCE_MS = 350;
+const DEBOUNCE_MS = 250;
 const RECENT_KEY = "whisper:feed-search-recent:v1";
 
 /** How many of each kind a tab shows. X's People tab is a short list too. */
@@ -68,6 +70,7 @@ export default function FeedSearchScreen() {
   const { userId, session } = useSession();
   const { gate } = useSignInGate();
   const engagement = useFeedEngagement(userId);
+  const impressions = useFeedImpressions();
 
   const [tab, setTab] = useState<SearchTabKey>("top");
   const [input, setInput] = useState("");
@@ -80,89 +83,24 @@ export default function FeedSearchScreen() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
 
+  const paging = useRef(false);
   const query = useDebounced(normalizeSearchQuery(input), DEBOUNCE_MS);
   const active = query.length > 0 || topic !== null;
 
-  /* ---------------------------------------------------------------- People
-   *
-   * The pool is read once per viewer, on the first visit to the tab — never per
-   * keystroke. Matching then happens on the phone, which is what makes typing
-   * feel immediate: a local filter has no network in it at all.
-   *
-   * The pool is a window (see `lib/peopleSearch`), and the tab says so when it
-   * comes up empty rather than implying every account was searched. */
-  const [pool, setPool] = useState<PeoplePool | null>(null);
+  // Search the server index after the shared debounce; late replies cannot replace newer results.
   const [poolState, setPoolState] = useState<"idle" | "loading" | "ready" | "error">("idle");
-  const [handleId, setHandleId] = useState<string | null>(null);
-
+  const [peopleResults, setPeopleResults] = useState<{ id: string; name: string; friend?: boolean }[]>([]);
+  const peopleRequest = useRef(0);
   useEffect(() => {
-    if (tab !== "people" || pool || poolState === "loading" || !userId) return;
-    let alive = true;
+    const request = ++peopleRequest.current;
+    if (tab !== "people" || !query || !userId) { setPeopleResults([]); setPoolState("idle"); return; }
     setPoolState("loading");
-    fetchPeoplePool(userId)
-      .then((next) => {
-        if (!alive) return;
-        setPool(next);
-        setPoolState("ready");
-      })
-      .catch(() => {
-        if (alive) setPoolState("error");
-      });
-    return () => {
-      alive = false;
-    };
-  }, [pool, poolState, tab, userId]);
-
-  /* A pasted shared-link handle resolves to ONE account, and only when the query
-     is handle-shaped — an anon name like `Mystery.4821` never is. */
-  useEffect(() => {
-    const handle = handleFromQuery(query);
-    if (!handle || tab !== "people") {
-      setHandleId(null);
-      return;
-    }
-    let alive = true;
-    void resolveHandle(handle).then((id) => {
-      if (alive) setHandleId(id);
-    });
-    return () => {
-      alive = false;
-    };
-  }, [query, tab]);
-
-  /* The ids the People tab may show: the pool minus everyone the viewer already
-     knows or has blocked — the same exclusion rule the "Who to follow" module
-     uses, so "known" means one thing app-wide — with the resolved handle at the
-     front when the query named one. */
-  const peopleIds = useMemo(() => {
-    const base = pool
-      ? filterFollowSuggestions({
-          candidates: pool.ids.map((id) => ({ profile_id: id })),
-          viewerId: userId,
-          friendIds: pool.related.friendIds,
-          pendingIds: pool.related.pendingIds,
-          blockedIds: pool.related.blockedUserIds,
-          limit: pool.ids.length,
-        }).map((candidate) => candidate.profile_id)
-      : [];
-    if (handleId && !base.includes(handleId)) return [handleId, ...base];
-    return base;
-  }, [handleId, pool, userId]);
-
-  const peopleNames = useAnonNames(peopleIds);
-  const peopleResults = useMemo(
-    () =>
-      matchPeople(
-        query,
-        peopleIds.map((id, index) => ({
-          id,
-          name: peopleNames[index] ?? "",
-          friend: Boolean(pool?.related.friendIds.has(id)),
-        })),
-        PEOPLE_RESULT_LIMIT
-      ),
-    [peopleIds, peopleNames, pool, query]
-  );
+    void searchPeople(query).then(rows => {
+      if (request !== peopleRequest.current) return;
+      setPeopleResults(rows); setPoolState("ready");
+    }).catch(() => { if (request === peopleRequest.current) setPoolState("error"); });
+    return () => { peopleRequest.current++; };
+  }, [query, tab, userId]);
 
   /* Topics are local data: no request, no debounce, no empty flash. */
   const topicResults = useMemo(() => matchTopics(query, FEED_TOPICS, TOPIC_RESULT_LIMIT), [query]);
@@ -200,8 +138,10 @@ export default function FeedSearchScreen() {
 
   const load = useCallback(
     async (offset: number) => {
-      const id = ++seq.current;
       const append = offset > 0;
+      if (append && paging.current) return;
+      const id = ++seq.current;
+      paging.current = true;
       const q: FeedQuery = { sort, topic, search: query };
       if (append) setLoadingMore(true);
       else {
@@ -230,7 +170,7 @@ export default function FeedSearchScreen() {
           setErrorText("Couldn't load whispers. Check your connection and try again.");
         }
       } finally {
-        if (id === seq.current) setLoadingMore(false);
+        if (id === seq.current) { paging.current = false; setLoadingMore(false); }
       }
     },
     // `engagement` is a fresh object each render; only its stable seed is needed.
@@ -239,13 +179,15 @@ export default function FeedSearchScreen() {
   );
 
   useEffect(() => {
-    if (!active) {
+    if (!active || tab !== "top") {
       seq.current++;
       setResults([]);
+      paging.current = false;
       setStatus("idle");
       setHasMore(false);
       return;
     }
+    paging.current = false;
     const task = scheduleIdleTask(() => {
       void load(0);
     });
@@ -255,7 +197,7 @@ export default function FeedSearchScreen() {
       seq.current++;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, sort, topic]);
+  }, [query, sort, topic, tab]);
 
   /* ------------------------------------------------------------- Filters
    *
@@ -415,13 +357,14 @@ export default function FeedSearchScreen() {
         <FrostPanel variant="regular" style={styles.searchField}>
           <Ionicons name="search-outline" size={17} color={COLORS.subtle} />
           <TextInput
-            accessibilityLabel="Search whispers"
+            accessibilityLabel="Search posts or anonymous people"
             value={input}
             onChangeText={setInput}
-            placeholder="Search whispers"
+            placeholder="Search posts or anonymous people"
             placeholderTextColor={COLORS.subtle}
             style={styles.input}
             returnKeyType="search"
+            onSubmitEditing={() => { if (active && tab === "top") void load(0); }}
             autoCorrect={false}
             autoCapitalize="none"
             maxLength={SEARCH_MAX_CHARS}
@@ -546,7 +489,6 @@ export default function FeedSearchScreen() {
 
       {tab === "people" ? (
         <FlashList
-          estimatedItemSize={72}
           drawDistance={600}
           data={active ? peopleResults : []}
           keyExtractor={(item) => item.id}
@@ -572,7 +514,7 @@ export default function FeedSearchScreen() {
                 <Text style={styles.stateText}>
                   {poolState === "error"
                     ? "The people list could not be loaded. Check your connection and try again."
-                    : `No account in the recent people list is called “${query}”. Try the name as it appears on their posts, or find them in Discover.`}
+                    : `No anonymous name matches “${query}”. Try a shorter name or check the spelling.`}
                 </Text>
                 <Pressable accessibilityRole="button" onPress={() => returnToTab("discover")} style={styles.retry}>
                   <Text style={styles.retryText}>Open Discover</Text>
@@ -593,7 +535,7 @@ export default function FeedSearchScreen() {
                   <Text style={styles.personName} numberOfLines={1}>{item.name}</Text>
                   {item.friend ? <Text style={styles.personTag}>Friend</Text> : null}
                 </View>
-                <Text style={styles.personHint}>Whisper name — tap to open the profile</Text>
+                <Text style={styles.personHint}>Anonymous profile</Text>
               </View>
               <Ionicons name="chevron-forward" size={16} color={COLORS.subtle} />
             </Pressable>
@@ -603,7 +545,6 @@ export default function FeedSearchScreen() {
 
       {tab === "topics" ? (
         <FlashList
-          estimatedItemSize={72}
           drawDistance={600}
           data={active ? topicResults : FEED_TOPICS.slice(0, TOPIC_RESULT_LIMIT)}
           keyExtractor={(item) => item.key}
@@ -640,7 +581,6 @@ export default function FeedSearchScreen() {
         renderIdle()
       ) : (
         <FlashList
-          estimatedItemSize={72}
           drawDistance={600}
           data={results}
           keyExtractor={postKeyId}
@@ -649,6 +589,8 @@ export default function FeedSearchScreen() {
           showsVerticalScrollIndicator={false}
           ListEmptyComponent={listEmpty}
           ListFooterComponent={loadingMore ? <Shimmer height={80} borderRadius={16} /> : null}
+          onViewableItemsChanged={impressions.onViewableItemsChanged}
+          viewabilityConfig={impressions.viewabilityConfig}
           onEndReachedThreshold={0.6}
           onEndReached={() => {
             if (hasMore && !loadingMore && status === "ready") void load(fetched.current);
@@ -782,3 +724,4 @@ function makeStyles() {
     retryText: { color: COLORS.contrast, fontSize: 13, fontWeight: "800" },
   });
 }
+

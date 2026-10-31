@@ -57,6 +57,7 @@ export function VoiceNotePlayer({
   const playerUriRef = useRef<string | null>(null);
   const playerSubscriptionRef = useRef<{ remove: () => void } | null>(null);
   const loadingRef = useRef<Promise<AudioPlayer | null> | null>(null);
+  const setupRef = useRef<Promise<AudioPlayer | null> | null>(null);
   const [status, setStatus] = useState<"idle" | "loading" | "playing" | "paused" | "error">("idle");
   const [position, setPosition] = useState(0);
   const [source, setSource] = useState<string | null>(uri);
@@ -64,6 +65,7 @@ export function VoiceNotePlayer({
   const [finishedOnce, setFinishedOnce] = useState(consumed);
   const claimed = useRef(false);
   const mountedRef = useRef(true);
+  const generationRef = useRef(0);
   const finishedOnceRef = useRef(consumed);
   const finishHandledRef = useRef(false);
   const viewOnceRef = useRef(viewOnce);
@@ -72,7 +74,13 @@ export function VoiceNotePlayer({
   viewOnceRef.current = viewOnce;
   onConsumedRef.current = onConsumed;
 
-  useEffect(() => setSource(uri), [uri]);
+  useEffect(() => {
+    generationRef.current++;
+    playerSubscriptionRef.current?.remove(); playerSubscriptionRef.current = null;
+    playerRef.current?.remove(); playerRef.current = null;
+    playerUriRef.current = null; loadingRef.current = null;
+    setSource(uri);
+  }, [uri]);
   useEffect(() => {
     if (consumed) {
       finishedOnceRef.current = true;
@@ -101,6 +109,7 @@ export function VoiceNotePlayer({
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      generationRef.current++;
       loadingRef.current = null;
       playerSubscriptionRef.current?.remove();
       playerSubscriptionRef.current = null;
@@ -111,7 +120,9 @@ export function VoiceNotePlayer({
     };
   }, []);
 
-  const ensureLoaded = useCallback(async (): Promise<AudioPlayer | null> => {
+  const loadPlayer = useCallback(async (): Promise<AudioPlayer | null> => {
+    const generation = generationRef.current;
+    const current = () => mountedRef.current && generationRef.current === generation;
     let target = source;
 
     /* A view-once note is claimed exactly once, when the user first plays it. */
@@ -153,6 +164,7 @@ export function VoiceNotePlayer({
       interruptionMode: "duckOthers",
     });
 
+    if (!current()) return null;
     const player = createAudioPlayer({ uri: target }, { updateInterval: 100 });
     playerRef.current = player;
     playerUriRef.current = target;
@@ -160,7 +172,13 @@ export function VoiceNotePlayer({
 
     const pending = waitForAudioPlayerLoad(player)
       .then(() => {
-        if (!mountedRef.current || playerRef.current !== player) return null;
+        if (!current() || playerRef.current !== player) {
+          if (playerRef.current === player) {
+            playerSubscriptionRef.current?.remove(); playerSubscriptionRef.current = null;
+            playerRef.current = null; player.remove();
+          }
+          return null;
+        }
         onPlaybackStatus(player.currentStatus);
         return player;
       })
@@ -180,6 +198,14 @@ export function VoiceNotePlayer({
     loadingRef.current = pending;
     return pending;
   }, [onClaim, onPlaybackStatus, source]);
+
+  const ensureLoaded = useCallback((): Promise<AudioPlayer | null> => {
+    if (setupRef.current) return setupRef.current;
+    const task = loadPlayer();
+    setupRef.current = task;
+    void task.finally(() => { if (setupRef.current === task) setupRef.current = null; }).catch(() => {});
+    return task;
+  }, [loadPlayer]);
 
   const toggle = useCallback(async () => {
     if (viewOnce && finishedOnce) return;
@@ -293,3 +319,4 @@ const makeStyles = () => StyleSheet.create({
   time: { color: COLORS.muted, fontSize: 11, fontWeight: "700" },
   error: { color: COLORS.danger, fontSize: 11, maxWidth: 120 },
 });
+

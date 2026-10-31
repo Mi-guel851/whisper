@@ -1,3 +1,4 @@
+import { subscriptionTopic } from "@/lib/realtime";
 import { FlashList } from "@shopify/flash-list";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { router, useFocusEffect } from "expo-router";
@@ -516,7 +517,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
       }, 400);
     };
     const channel = supabase
-      .channel(`profile-live-${subjectId}`)
+      .channel(subscriptionTopic(`profile-live-${subjectId}`))
       .on(
         "postgres_changes",
         {
@@ -2870,3 +2871,4 @@ const makeProfileStyles = () => StyleSheet.create({
   editLinkChecking: { color: COLORS.subtle, fontSize: 11, fontWeight: "600" },
   editLinkFree: { color: COLORS.success, fontSize: 11, fontWeight: "800" },
 });
+

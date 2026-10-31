@@ -1,3 +1,4 @@
+import { useScreenActive } from "./useScreenActive";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
@@ -30,6 +31,9 @@ import type { FeedPost } from "@/lib/types";
  */
 
 export function useFeedEngagement(viewerId: string | null) {
+  const isActive = useScreenActive();
+  const trackedIds = useRef(new Set<string>());
+  const repostReads = useRef(new Set<string>());
   const { session } = useSession();
   const { showToast } = useToast();
 
@@ -79,6 +83,12 @@ export function useFeedEngagement(viewerId: string | null) {
 
   const seed = useCallback((rows: FeedPost[], viewer: string) => {
     if (rows.length === 0) return;
+    for (const row of rows) { trackedIds.current.delete(row.id); trackedIds.current.add(row.id); }
+    while (trackedIds.current.size > 2000) trackedIds.current.delete(trackedIds.current.values().next().value!);
+    const retain = <T,>(value: Record<string, T>) => Object.fromEntries(Object.entries(value).filter(([id]) => trackedIds.current.has(id) || hasPendingIntent(FEED_LIKE_KIND, id, viewer))) as Record<string, T>;
+    setLiked(retain); setLikeCounts(retain); setReplyCounts(retain); setReposted(retain);
+    setRepostCounts(retain); setImageStates(retain); setImageUris(retain);
+    setPollChoices(retain); setPollCounts(retain); setSavedIds(retain);
 
     setLiked((value) => {
       const merged = { ...value };
@@ -437,8 +447,9 @@ export function useFeedEngagement(viewerId: string | null) {
      ------------------------------------------------------------------ */
   const syncRepost = useCallback(
     async (postId: string) => {
-      if (!viewerId || repostsInFlight.current.has(postId)) return;
-      const states = await fetchRepostStates([postId], viewerId);
+      if (!viewerId || !isActive() || !trackedIds.current.has(postId) || repostsInFlight.current.has(postId) || repostReads.current.has(postId)) return;
+      repostReads.current.add(postId);
+      const states = await fetchRepostStates([postId], viewerId).finally(() => repostReads.current.delete(postId));
       if (areRepostsAvailable() !== true) return;
       setRepostCounts((value) => ({ ...value, [postId]: states.counts[postId] ?? 0 }));
       const mine = states.mine.has(postId);
@@ -460,7 +471,7 @@ export function useFeedEngagement(viewerId: string | null) {
         (payload) => {
           const row = payload.new as { post_id?: string; user_id?: string };
           /* My own like is already counted by the optimistic tap. */
-          if (!row?.post_id || row.user_id === viewerId) return;
+          if (!row?.post_id || row.user_id === viewerId || !isActive() || !trackedIds.current.has(row.post_id)) return;
           const id = row.post_id;
           setLikeCounts((value) => ({ ...value, [id]: (value[id] ?? 0) + 1 }));
         }
@@ -470,7 +481,7 @@ export function useFeedEngagement(viewerId: string | null) {
         { event: "DELETE", schema: "public", table: "public_feed_likes" },
         (payload) => {
           const row = payload.old as { post_id?: string; user_id?: string };
-          if (!row?.post_id || row.user_id === viewerId) return;
+          if (!row?.post_id || row.user_id === viewerId || !isActive() || !trackedIds.current.has(row.post_id)) return;
           const id = row.post_id;
           setLikeCounts((value) => ({ ...value, [id]: Math.max(0, (value[id] ?? 0) - 1) }));
         }
@@ -524,3 +535,4 @@ export function useFeedEngagement(viewerId: string | null) {
     toggleSaved,
   };
 }
+

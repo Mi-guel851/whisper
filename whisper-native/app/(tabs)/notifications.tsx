@@ -1,3 +1,4 @@
+import { writeCacheDeferred } from "@/lib/offlineCache";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { BlurView } from "expo-blur";
 import { LoadingImage } from "@/components/LoadingImage";
@@ -199,7 +200,7 @@ export default function Notifications() {
     alertsRef.current = rows;
     setAlerts(rows);
     activityCacheRef.current = { ...activityCacheRef.current, alerts: rows };
-    if (activityKey) void writeCache<ActivityCache>(activityKey, activityCacheRef.current);
+    if (activityKey) writeCacheDeferred<ActivityCache>(activityKey, activityCacheRef.current);
   }, [activityKey]);
 
   /** Read-state changes and realtime rows share one ref/cache reconciliation path. */
@@ -274,7 +275,7 @@ export default function Notifications() {
         hintUnlocks: unlockList,
         hints: hintRows,
       };
-      if (activityKey) void writeCache<ActivityCache>(activityKey, activityCacheRef.current);
+      if (activityKey) writeCacheDeferred<ActivityCache>(activityKey, activityCacheRef.current);
     } catch (cause) {
       /* With rows on screen, a dead radio is a chip in the header — not an
          error page over content the user can still read. */
@@ -327,7 +328,7 @@ export default function Notifications() {
           activityCacheRef.current = { ...activityCacheRef.current, whispers: next };
           setWhispers(next);
           void checkNewHint(incoming.id);
-          if (activityKey) void writeCache<ActivityCache>(activityKey, activityCacheRef.current);
+          if (activityKey) writeCacheDeferred<ActivityCache>(activityKey, activityCacheRef.current);
         }
       )
       .on(
@@ -1738,3 +1739,4 @@ const AlertRow = React.memo(function AlertRow(props: {
 }) {
   return <AlertCardItem row={props.row} onPress={() => props.actions.openAlert(props.row)} />;
 });
+
