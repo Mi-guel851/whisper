@@ -1,4 +1,4 @@
-import { kvDelete, kvGet, kvKeys, kvSet } from "./storage";
+import { kvDeleteAsync, kvGet, kvGetAsync, kvKeysAsync, kvSetAsync } from "./storage";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { guardJsonSafety } from "./cacheIds";
@@ -48,16 +48,16 @@ function ensureCacheSchema(): Promise<boolean> {
   if (!schemaReady) {
     schemaReady = (async () => {
       try {
-        if (kvGet(SCHEMA_MARKER) !== String(VERSION)) {
+        if ((await kvGetAsync(SCHEMA_MARKER)) !== String(VERSION)) {
           try {
             const AsyncStorage = (await import("@react-native-async-storage/async-storage")).default;
             const legacyKeys = await AsyncStorage.getAllKeys();
             const legacy = legacyKeys.filter((key) => key.startsWith(PREFIX) || key === SCHEMA_MARKER);
             if (legacy.length) await AsyncStorage.multiRemove(legacy);
           } catch {}
-          for (const key of kvKeys(PREFIX)) kvDelete(key);
+          for (const key of await kvKeysAsync(PREFIX)) await kvDeleteAsync(key);
           clearMemory();
-          kvSet(SCHEMA_MARKER, String(VERSION));
+          await kvSetAsync(SCHEMA_MARKER, String(VERSION));
         }
         return true;
       } catch {
@@ -86,6 +86,13 @@ export type CacheEntry<T> = {
 /** In-process mirror so a repeated read inside one screen is free. */
 const memory = new Map<string, CacheEntry<unknown>>();
 /** De-duplicates concurrent reads of the same key. */
+type PendingRead = { cancelled: boolean; promise: Promise<CacheEntry<unknown> | null> };
+const inflight = new Map<string, PendingRead>();
+function cancelReads(prefix = "", exact = false) {
+  for (const [key, task] of inflight) if (exact ? key === prefix : key.startsWith(prefix)) {
+    task.cancelled = true; inflight.delete(key);
+  }
+}
 const MAX_MEMORY_ENTRIES = 96;
 const MAX_MEMORY_BYTES = 8 * 1024 * 1024;
 const sizes = new Map<string, number>();
@@ -114,7 +121,23 @@ function storageKey(key: string) {
  */
 export async function readCache<T>(key: string): Promise<CacheEntry<T> | null> {
   if (!await ensureCacheSchema()) return null;
-  return peekCacheSync<T>(key);
+  const hit = peekCacheSync<T>(key); if (hit) return hit;
+  const existing = inflight.get(key); if (existing) return await existing.promise as CacheEntry<T> | null;
+  const pending: PendingRead = { cancelled: false, promise: Promise.resolve(null) };
+  pending.promise = (async () => {
+    try {
+      const raw = await kvGetAsync(storageKey(key));
+      if (pending.cancelled) return peekCache<T>(key);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as Envelope<T>;
+      if (!parsed || parsed.v !== VERSION || typeof parsed.at !== "number") return null;
+      const entry: CacheEntry<T> = { data: parsed.data, at: parsed.at, age: Math.max(0, Date.now() - parsed.at) };
+      remember(key, entry, raw.length * 2); return entry;
+    } catch { return null; }
+    finally { if (inflight.get(key) === pending) inflight.delete(key); }
+  })();
+  inflight.set(key, pending);
+  return await pending.promise as CacheEntry<T> | null;
 
 }
 
@@ -178,9 +201,10 @@ export async function writeCache<T>(key: string, data: T): Promise<void> {
   if (!await ensureCacheSchema()) return;
   const at = Date.now();
   try {
+    cancelReads(key, true);
     const raw = JSON.stringify({ v: VERSION, at, data } satisfies Envelope<T>, guardJsonSafety(key));
     remember(key, { data, at, age: 0 }, raw.length * 2);
-    kvSet(storageKey(key), raw);
+    await kvSetAsync(storageKey(key), raw);
   } catch (error) {
     // A full disk is not a reason to fail the screen that just succeeded.
     console.warn("[cache] write failed:", key, error);
@@ -208,9 +232,10 @@ function cancelWrites(prefix = "") {
 
 export async function dropCache(key: string): Promise<void> {
   const pending = pendingWrites.get(key); if (pending) clearTimeout(pending); pendingWrites.delete(key);
+  cancelReads(key, true);
   forgetMemory(key);
   try {
-    kvDelete(storageKey(key));
+    await kvDeleteAsync(storageKey(key));
   } catch {}
 }
 
@@ -221,25 +246,25 @@ export async function dropCache(key: string): Promise<void> {
  * first account's inbox out of the cache.
  */
 export async function dropCachePrefix(prefix: string): Promise<void> {
-  cancelWrites(prefix);
+  cancelWrites(prefix); cancelReads(prefix);
   for (const key of [...memory.keys()]) {
     if (key.startsWith(prefix)) forgetMemory(key);
   }
   try {
-    const keys = kvKeys();
+    const keys = await kvKeysAsync();
     const doomed = keys.filter((key) => key.startsWith(`${PREFIX}${prefix}`));
-    for (const key of doomed) kvDelete(key);
+    for (const key of doomed) await kvDeleteAsync(key);
   } catch {}
 }
 
 /** Deletes every Whisper cache entry. Called on sign-out. */
 export async function dropAllCaches(): Promise<void> {
-  cancelWrites();
+  cancelWrites(); cancelReads();
   clearMemory();
   try {
-    const keys = kvKeys();
+    const keys = await kvKeysAsync();
     const doomed = keys.filter((key) => key.startsWith(PREFIX));
-    for (const key of doomed) kvDelete(key);
+    for (const key of doomed) await kvDeleteAsync(key);
   } catch {}
 }
 

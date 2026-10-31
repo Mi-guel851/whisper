@@ -24,7 +24,9 @@ Implemented on PR #254, ready for review. These changes are source changes, not 
 
 ## Verification and limits
 
-189 selected checks pass across 19 suites, including 32 new cases. The profile-pin suite could not start because its baseline migration is absent from this partial snapshot. New regression suites execute the actual search API/parser, preference/session storage, inbox reducer/bus, typing manager, receipt queue and extracted hint animation/controller code with platform boundaries mocked. They cover late replies, account scope, cache budgets, asynchronous channel teardown, duplicate events, unread ordering, lost typing-stop packets, in-flight stop/release, receipt batching and animation cancellation/completion. SQL checks are source contracts, not database execution. The available Babel parser checks changed TypeScript/TSX syntax, not types or native rendering.
+203 selected checks pass across 22 suites, including 35 new cases. The separate long-session regression script also passes its six groups of assertions. The profile-pin suite could not start because its baseline migration is absent from this partial snapshot. New regression suites execute the actual search API/parser, preference/session storage, inbox reducer/bus, typing manager, receipt queue and extracted hint animation/controller code with platform boundaries mocked. They cover late replies, account scope, cache budgets, asynchronous channel teardown, duplicate events, unread ordering, lost typing-stop packets, in-flight stop/release, receipt batching and animation cancellation/completion. SQL checks are source contracts, not database execution. The available Babel parser checks changed TypeScript/TSX syntax, not types or native rendering.
+
+PR #253 was merged into main during implementation. Its durable storage/outbox/request cleanup is preserved; the cache merge retains bounded memory and cancels late reads after writes or deletion. Three integration cases cover cold fallback hydration and both invalidation races.
 
 Release verification still required:
 

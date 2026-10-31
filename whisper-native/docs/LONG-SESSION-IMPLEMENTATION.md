@@ -1,6 +1,6 @@
 # Long-session feed, search and impressions changes
 
-This is a reviewable implementation against main `9bae01c`. It is not a deployed release or a measured no-lag guarantee.
+This is a reviewable implementation against main `9bae01c`, with the later PR #253 changes integrated. It is not a deployed release or a measured no-lag guarantee.
 
 Implemented:
 

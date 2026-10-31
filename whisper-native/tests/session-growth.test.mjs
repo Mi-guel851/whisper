@@ -16,6 +16,10 @@ function load(path, globals, expose) {
 const disk = new Map([['whisper-cache-schema', '2']]);
 const cache = load('lib/offlineCache.ts', {
   kvGet: k => disk.get(k) ?? null,
+  kvGetAsync: async k => disk.get(k) ?? null,
+  kvSetAsync: async (k, v) => disk.set(k, v),
+  kvDeleteAsync: async k => disk.delete(k),
+  kvKeysAsync: async prefix => [...disk.keys()].filter(k => !prefix || k.startsWith(prefix)),
   kvSet: (k, v) => disk.set(k, v),
   kvDelete: k => disk.delete(k),
   kvKeys: prefix => [...disk.keys()].filter(k => !prefix || k.startsWith(prefix)),
@@ -49,6 +53,7 @@ const engagement = load('lib/useFeedEngagement.ts', {
   useSession: () => ({ session: {} }), useToast: () => ({ showToast() {} }),
   createPendingActions: () => ({}), onIntentRollback: () => () => {}, onFeedLikeReconciled: () => () => {},
   FEED_LIKE_KIND: 'like', subscriptionTopic: s => s,
+  subscribeIntents: () => () => {}, getIntents: () => [], pendingFeedLikes: () => [], hasPendingIntent: () => false,
   supabase: { channel: () => channel, removeChannel() {} },
   fetchRepostStates: async () => { queries++; return { counts: {}, mine: new Set() }; },
   areRepostsAvailable: () => true, confirmServerRepost() {},

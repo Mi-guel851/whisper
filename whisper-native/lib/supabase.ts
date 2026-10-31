@@ -106,9 +106,10 @@ const fetchWithBudget: typeof globalThis.fetch = async (input, init) => {
   const controller = new AbortController();
   let timedOut = false;
   const callerSignal = init?.signal ?? null;
+  const abortFromCaller = () => controller.abort();
   if (callerSignal) {
     if (callerSignal.aborted) controller.abort();
-    else callerSignal.addEventListener("abort", () => controller.abort());
+    else callerSignal.addEventListener("abort", abortFromCaller, { once: true });
   }
   const timer = setTimeout(() => {
     timedOut = true;
@@ -122,6 +123,7 @@ const fetchWithBudget: typeof globalThis.fetch = async (input, init) => {
     throw error;
   } finally {
     clearTimeout(timer);
+    callerSignal?.removeEventListener("abort", abortFromCaller);
   }
 };
 
