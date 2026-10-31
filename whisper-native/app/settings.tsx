@@ -19,6 +19,7 @@ import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "
 
 import { CoinBadge } from "@/components/CoinBadge";
 import { Screen } from "@/components/Screen";
+import { PushDeliveryStatus } from "@/components/PushDeliveryStatus";
 import { Sheet, SheetRow } from "@/components/Sheet";
 import { Toggle } from "@/components/Toggle";
 import { maskAddress, fetchWallet } from "@/lib/coins";
@@ -425,6 +426,7 @@ export default function Settings() {
 
         {Platform.OS === "android" ? (
           <Section title="Background & call alerts">
+            <PushDeliveryStatus onResync={refreshPush} />
             <SheetRow
               icon="call-outline"
               label="Review call alert permissions"
@@ -823,3 +825,4 @@ const makeStyles = () =>
 
     footer: { color: COLORS.subtle, fontSize: 11, textAlign: "center", lineHeight: 16, paddingHorizontal: 12, marginTop: 8 },
   });
+

@@ -1,9 +1,10 @@
+import { useScreenActive } from "@/lib/useScreenActive";
 import { SparkTextInput } from "@/components/ui/SparkTextInput";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { Image as ExpoImage } from "expo-image";
 import { router, useFocusEffect } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   Alert,
   Pressable,
@@ -50,7 +51,10 @@ import {
   retryOwnPost,
   subscribeOwnPosts,
 } from "@/lib/ownPosts";
-import { cacheKey, peekCacheSync, readCache, writeCache } from "@/lib/offlineCache";
+import { cacheKey, dropCachePrefix, peekCacheSync, readCache, writeCache } from "@/lib/offlineCache";
+import { scheduleIdleTask } from "@/lib/idleTask";
+import { OFFLINE_FEED_MAX_AGE_MS, offlineFeedRows, readFeedHistoryPage, removeFeedHistory, writeFeedHistory } from "@/lib/feedOfflineStore";
+import { getIntents, subscribeIntents } from "@/lib/intentQueue";
 import { isOnline, isTransportError, reportReachable, reportUnreachable, subscribeNetwork, useReconnect } from "@/lib/net";
 import { HomeWindow } from "@/components/feed/HomeWindow";
 import { FeedPostMenuSheet } from "@/components/feed/FeedPostMenuSheet";
@@ -130,15 +134,11 @@ import { useReducedMotion } from "@/components/ui/useReducedMotion";
  * Matches website layout with frosted glass aesthetic.
  */
 
-/* HOW MUCH TIMELINE THE PHONE KEEPS — 2026-10-30.
-   Pagination used to append forever: every page left its row objects, its
-   avatars and its decoded photos reachable from `posts`, and the list got
-   slower to scroll and slower to answer a tap the longer the session ran.
-   Nothing further back than this window is ever scrolled to in practice, so
-   the pagination append keeps the newest MAX_FEED_POSTS rows and drops the
-   tail. The initial load, a wholesale replace and the new-posts prepend are
-   deliberately not capped. */
-const MAX_FEED_POSTS = 150;
+/** FlashList recycles native views while the lightweight post metadata supports
+ * deep browsing. Network pages are 30 rows; cache and engagement state have
+ * separate budgets. The safety ceiling is explicit rather than silently
+ * stopping after 150 posts. Device soak profiling remains required. */
+const MAX_FEED_POSTS = 10000;
 
 const PAGE_FRAME = 390;
 
@@ -222,12 +222,21 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
 }
 
 function ScopedFeed({ showBack }: { showBack: boolean }) {
+  const isScreenActive = useScreenActive();
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const { userId, session } = useSession();
   // The ranked page contains viewer-specific likes and block/report filtering;
   // never seed it from a cache written by a different account or a guest.
   const publicFeedCacheKey = cacheKey("public-feed:v4", userId ?? "guest", "for_you", "all");
+  const historyOwner = userId ?? "guest";
+  const [initialHistory] = useState(() => readFeedHistoryPage(
+    cacheKey("feed:v2", historyOwner, "sort=for_you", "topic=all", "search="), historyOwner
+  ));
+  const [historyAt, setHistoryAt] = useState<number | null>(() => initialHistory?.at ?? peekCacheSync<FeedPost[]>(publicFeedCacheKey)?.at ?? null);
+  const pendingLikes = useSyncExternalStore(subscribeIntents,
+    () => getIntents().filter(intent => intent.ownerId === userId && intent.kind === "feed.like").length,
+    () => 0);
   /* Pinning is a verified-badge privilege: the menu hides the pin row for
      everyone else, and the database refuses them either way. */
   const myVerified = useVerified(userId);
@@ -239,11 +248,13 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
      feed paints real posts with real like counts immediately; the refresh
      then updates rows in place - nothing in between shows zeros. */
   const [seeded] = useState<FeedPost[] | null>(() => {
-    const cachedSeed = peekCacheSync<FeedPost[]>(publicFeedCacheKey)?.data ?? null;
-    return Array.isArray(cachedSeed) ? renderableFeedRows(cachedSeed) : null;
+    if (initialHistory?.rows.length) return initialHistory.rows;
+    const cachedSeed = peekCacheSync<FeedPost[]>(publicFeedCacheKey);
+    const rows = cachedSeed && cachedSeed.age <= OFFLINE_FEED_MAX_AGE_MS ? offlineFeedRows(cachedSeed.data) : [];
+    return rows.length ? rows : null;
   });
   const [posts, setPosts] = useState<FeedPost[]>(seeded ?? []);
-  const [firstPaint, setFirstPaint] = useState(true);
+  const [firstPaint, setFirstPaint] = useState(!seeded?.length);
   const [sort, setSort] = useState<FeedSort>("for_you");
   const [topic, setTopic] = useState<string | null>(null);
   /* THE FOLLOWING COLUMN, AS X HAS IT.
@@ -255,7 +266,11 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
      the server for a second listing would double the egress to answer a
      question about rows the client already has. */
   const [friendsOnly, setFriendsOnly] = useState(false);
-  const [friendIds, setFriendIds] = useState<Set<string>>(() => new Set());
+  const [friendIds, setFriendIds] = useState<Set<string>>(() => {
+    const cached = peekCacheSync<string[]>(cacheKey("feed-friends:v1", historyOwner));
+    return new Set(cached && cached.age <= OFFLINE_FEED_MAX_AGE_MS && Array.isArray(cached.data)
+      ? cached.data.filter(id => typeof id === "string").slice(0, 10000) : []);
+  });
   const [search, setSearch] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   // Each account and each complete query has a distinct snapshot. Prefix the
@@ -269,12 +284,9 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
   postsQueryRef.current = postsQueryKey;
   const [loading, setLoading] = useState(!seeded);
   const [refreshing, setRefreshing] = useState(false);
-  /* SKELETON ON EVERY OPEN AND EVERY PULL-REFRESH (signed-off reversal of the
-     old preserve-content refresh): the list yields to the layout-matched
-     skeleton while fresh data is gathered, then the real feed lands in one
-     commit. `feedSeed` is the ranking algorithm's deal: a new seed per
-     refresh re-deals which posts rise to the top. */
-  const [skeletonScreen, setSkeletonScreen] = useState(true);
+  // An empty view gets a skeleton; cached content stays readable during refresh.
+  // Explicit refresh can re-deal ranking once the new data arrives.
+  const [skeletonScreen, setSkeletonScreen] = useState(!seeded?.length);
   const [feedLoadFailed, setFeedLoadFailed] = useState(false);
   useEffect(() => {
     if (!skeletonScreen && !loading) return;
@@ -287,14 +299,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
   }, [skeletonScreen, loading]);
   useObserveScreenReady(!loading && !skeletonScreen);
   const [feedSeed, setFeedSeed] = useState(() => newFeedSeed());
-  useEffect(() => {
-    if (postsQueryKey === feedCacheKey && sort === "for_you" && !topic && !search.trim() && posts.length) {
-      void writeCache(publicFeedCacheKey, posts.slice(0, 30));
-    }
-  }, [feedCacheKey, posts, postsQueryKey, publicFeedCacheKey, search, sort, topic]);
-  /* ONLINE-ONLY BY PRODUCT DECISION: on dead radio the feed shows a
-     reconnect panel instead of letting stale rows and like counts be
-     operated on; `useReconnect` below reloads the moment radio returns. */
+  // Cached posts remain readable; only writes with an idempotent executor queue.
   const [online, setOnline] = useState(() => isOnline());
   useEffect(() => subscribeNetwork(() => setOnline(isOnline())), []);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -327,6 +332,8 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
     openPhoto,
     toggleSaved,
   } = useFeedEngagement(userId);
+
+  useEffect(() => { if (seeded?.length) seed(seeded, userId ?? ""); }, [seed, seeded, userId]);
 
   const [quotes, setQuotes] = useState<Record<string, FeedPost | null>>({});
   const [menuPost, setMenuPost] = useState<FeedPost | null>(null);
@@ -425,12 +432,16 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
       return;
     }
     let alive = true;
+    if (!isOnline()) return () => { alive = false; };
     void fetchRelatedUserIds(userId)
       .then((related) => {
-        if (alive) setFriendIds(related.friendIds);
+        if (alive) {
+          setFriendIds(related.friendIds);
+          void writeCache(cacheKey("feed-friends:v1", userId), [...related.friendIds].slice(0, 10000));
+        }
       })
       .catch(() => {
-        if (alive) setFriendIds(new Set());
+        // A failed read must not erase the last known Friends filter offline.
       });
     return () => {
       alive = false;
@@ -531,7 +542,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
     signedIn: Boolean(userId),
     dismissed: false,
   });
-  const postsRef = useRef<FeedPost[]>([]);
+  const postsRef = useRef<FeedPost[]>(seeded ?? []);
   const pendingViewUpdates = useRef<Map<string, number>>(new Map());
   const viewFlushTimer = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -574,7 +585,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
       .filter((token) => token.isViewable && token.item && typeof token.item.id === "string")
       .map((token) => (token.item as FeedPost).id))]
       .filter((id) => !impressionsRecorded.current.has(id) && !impressionsInFlight.current.has(id));
-    if (!ids.length || impressionsCoolingDown()) return;
+    if (!isOnline() || !ids.length || impressionsCoolingDown()) return;
 
     ids.forEach((id) => impressionsInFlight.current.add(id));
     void (async () => {
@@ -623,6 +634,18 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
     })();
   }).current;
 
+  const visibleTokens = useRef<ViewToken[]>([]);
+  const trackVisible = useCallback((event: { viewableItems: ViewToken[] }) => {
+    visibleTokens.current = event.viewableItems;
+    onViewableItemsChanged(event);
+  }, [onViewableItemsChanged]);
+  useEffect(() => {
+    const retry = setInterval(() => {
+      if (isScreenActive()) onViewableItemsChanged({ viewableItems: visibleTokens.current });
+    }, 5000);
+    return () => clearInterval(retry);
+  }, [isScreenActive, onViewableItemsChanged]);
+
   /* Live view counts. `view_count` is the one analytics number that moves while
      a sheet is open — another reader arriving, or the author watching their own
      post — and the phone never subscribed to it, so the figure only ever changed
@@ -637,6 +660,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
         "postgres_changes",
         { event: "UPDATE", schema: "public", table: "public_feed_posts" },
         (payload) => {
+          if (!isScreenActive()) return;
           const row = payload.new as { id?: string; view_count?: number };
           if (!row?.id || typeof row.view_count !== "number") return;
           const current = postsRef.current.find((post) => post.id === row.id);
@@ -650,7 +674,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
       .subscribe();
 
     viewFlushTimer.current = setInterval(() => {
-      if (pendingViewUpdates.current.size === 0) return;
+      if (!isScreenActive() || pendingViewUpdates.current.size === 0) return;
       const updates = new Map(pendingViewUpdates.current);
       pendingViewUpdates.current.clear();
       const next = postsRef.current.map((post) => {
@@ -687,6 +711,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
    * disagree about what a recorded impression does to the number on screen.
    */
   const recordImpressionsNow = useCallback((rows: FeedPost[]) => {
+    if (!isOnline()) return;
     const ids = [...new Set(
       rows
         .filter((row) => !row.parent_post_id)
@@ -757,7 +782,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
        same cache, so a photo whisper paints immediately instead of decoding
        while the user is mid-scroll. Fire-and-forget: a prefetch failure just
        means the card loads the URL itself. */
-    if (reset) {
+    if (reset && isOnline()) {
       const warm = fresh
         .slice(0, 8)
         .flatMap((p) => [p.image_preview, ...(p.additional_image_previews ?? [])])
@@ -943,7 +968,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
   /**
    * THE CACHE FOLLOWS THE TIMELINE.
    *
-   * Loading persists the first page, but publishing, editing, retrying and
+   * Loading persists a bounded history, but publishing, editing, retrying and
    * reconciling all change what is on screen afterwards. Without this, a cold
    * offline launch would show the page as it was before the edit — or without
    * the post the user just watched land. Debounced so a burst of optimistic →
@@ -953,10 +978,17 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
   useEffect(() => {
     if (postsQueryKey !== feedCacheKey || posts.length === 0) return;
     const timer = setTimeout(() => {
-      void writeCache(feedCacheKey, posts.slice(0, FEED_PAGE_SIZE));
+      if (historyAt !== null) writeFeedHistory(feedCacheKey, historyOwner, posts, historyAt);
     }, 700);
     return () => clearTimeout(timer);
-  }, [feedCacheKey, posts, postsQueryKey]);
+  }, [feedCacheKey, historyAt, historyOwner, posts, postsQueryKey]);
+
+  useEffect(() => {
+    // Superseded per-query first-page entries had no disk budget. Cleanup runs
+    // after hydration/interaction; the default launch page remains available.
+    const task = scheduleIdleTask(() => { void dropCachePrefix(cacheKey("feed:v2", historyOwner) + ":"); });
+    return () => task.cancel();
+  }, [historyOwner]);
 
 
   const load = useCallback(async (options: { reset?: boolean } = {}) => {
@@ -971,17 +1003,38 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
        but only when the timeline is empty, so a pull-to-refresh never yanks the
        list back to an older page mid-scroll. */
     if (reset && (postsRef.current.length === 0 || postsQueryRef.current !== feedCacheKey)) {
-      const saved = await readCache<FeedPost[]>(feedCacheKey);
+      const history = readFeedHistoryPage(feedCacheKey, historyOwner);
+      const saved = history ?? await readCache<FeedPost[]>(feedCacheKey);
       if (!current()) return;
-      const savedRows = renderableFeedRows(saved?.data);
+      const savedRows = saved && Date.now() - saved.at <= OFFLINE_FEED_MAX_AGE_MS
+        ? offlineFeedRows(history?.rows ?? ("data" in saved ? saved.data : [])) : [];
       if (savedRows.length > 0) {
         postsRef.current = savedRows;
         postsQueryRef.current = feedCacheKey;
         setPostsQueryKey(feedCacheKey);
         setPosts(savedRows);
         setFirstPaint(false);
-        void markSaved(savedRows);
+        setSkeletonScreen(false);
+        setHistoryAt(saved?.at ?? null);
+        seed(savedRows, userId ?? "");
+        if (isOnline()) void markSaved(savedRows);
       }
+    }
+
+    if (!isOnline()) {
+      const saved = readFeedHistoryPage(feedCacheKey, historyOwner, reset ? 0 : nextOffset);
+      const rows = saved?.rows ?? [];
+      if (!reset && rows.length) applyRows(rows, false);
+      if (reset && postsQueryRef.current !== feedCacheKey) {
+        postsRef.current = rows; postsQueryRef.current = feedCacheKey;
+        setPostsQueryKey(feedCacheKey); setPosts(rows); seed(rows, userId ?? "");
+      }
+      const cursor = reset ? postsRef.current.length : nextOffset + rows.length;
+      setOffset(cursor); setHasMore(cursor < (saved?.total ?? 0));
+      if (saved) setHistoryAt(saved.at);
+      setSkeletonScreen(false); setFirstPaint(false);
+      setLoading(false); setRefreshing(false); setLoadingMore(false);
+      return;
     }
 
     try {
@@ -1004,12 +1057,11 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
         setPostsQueryKey(feedCacheKey);
       }
       applyRows(all, reset);
+      reportReachable();
+      setHistoryAt(Date.now());
       setFeedLoadFailed(false);
       if (reset) {
         setFirstPaint(false);
-        // Persist only the first page — it is what an offline open needs, and
-        // caching every paginated page would grow the store without bound.
-        void writeCache(feedCacheKey, postsRef.current.slice(0, FEED_PAGE_SIZE));
       }
       setOffset(nextOffset + FEED_PAGE_SIZE);
       /* THE TIMELINE ENDS AT THE CAP — 2026-10-30.
@@ -1041,6 +1093,11 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
          back. */
       if (isTransportError(error)) reportUnreachable(error);
       else reportReachable();
+      if (isTransportError(error)) {
+        const saved = readFeedHistoryPage(feedCacheKey, historyOwner);
+        setOffset(postsRef.current.length);
+        setHasMore(postsRef.current.length < (saved?.total ?? 0));
+      }
       // Keep good rows and provide an inline retry if there is no content;
       // an ordinary page open should not produce a disruptive error toast.
       setFeedLoadFailed(true);
@@ -1051,7 +1108,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
         setLoadingMore(false);
       }
     }
-  }, [applyRows, feedCacheKey, markSaved, offset, query, search, topic, userId]);
+  }, [applyRows, feedCacheKey, historyOwner, markSaved, offset, query, search, seed, topic, userId]);
 
   /**
    * PULL TO REFRESH — and why it asks a second question.
@@ -1071,7 +1128,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
   const openReload = useCallback(() => {
     const request = ++reloadRequest.current;
     setFeedLoadFailed(false);
-    setSkeletonScreen(true);
+    if (postsRef.current.length === 0) setSkeletonScreen(true);
     return load({ reset: true }).finally(() => {
       if (reloadRequest.current === request) setSkeletonScreen(false);
     });
@@ -1080,9 +1137,13 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
   openReloadRef.current = openReload;
 
   const refreshFeed = useCallback(async () => {
+    if (!isOnline()) {
+      showToast("You're offline. Showing saved posts.", { variant: "subtle" });
+      return;
+    }
     const request = ++reloadRequest.current;
     setFeedLoadFailed(false);
-    setSkeletonScreen(true);
+    if (postsRef.current.length === 0) setSkeletonScreen(true);
     try {
     const cursor = postsRef.current.reduce<string | null>((newest, post) => {
       const stamp = post.created_at ? Date.parse(post.created_at) : NaN;
@@ -1124,6 +1185,12 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
      is mid-fling. With rows on screen the sync only prepends what was posted
      while the radio was dead; an empty list gets the real open-reload. */
   useReconnect(useCallback(() => {
+    const request = feedRequest.current;
+    const key = feedCacheKey;
+    // Cached offsets aren't server cursors after an outage. Re-scan server
+    // pages with deduplication while preserving the rendered reading position.
+    setOffset(0);
+    setHasMore(true);
     if (postsRef.current.length === 0) {
       void openReload();
       return;
@@ -1137,14 +1204,16 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
     if (!cursor) return;
     void fetchNewerPosts(query, cursor)
       .then((newer) => {
+        if (queryKeyRef.current !== key || feedRequest.current !== request) return;
         const known = new Set(postsRef.current.map((post) => post.id));
         const fresh = newer.filter((row) => !row.parent_post_id && !known.has(row.id));
         if (fresh.length) applyRows(fresh, false, true);
       })
       .catch(() => {});
-  }, [applyRows, openReload, query]));
+  }, [applyRows, feedCacheKey, openReload, query]));
 
   const firstSortRun = useRef(true);
+  const didOpen = useRef(false);
   useEffect(() => {
     if (firstSortRun.current) {
       firstSortRun.current = false; // the focus effect already loaded this open
@@ -1184,7 +1253,8 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
        yank the scroll position: that read as "the feed refreshes itself when
        I scroll up". New posts still arrive live through the realtime channel,
        and a lost connection still reconciles silently via useReconnect. */
-    if (postsRef.current.length === 0) {
+    if (!didOpen.current || postsRef.current.length === 0) {
+      didOpen.current = true;
       void openReloadRef.current();
     }
     if (userId) {
@@ -1207,7 +1277,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
   useFocusEffect(
     useCallback(() => {
       return () => {
-        void ExpoImage.clearMemoryCache();
+        if (isScreenActive()) void ExpoImage.clearMemoryCache();
       };
     }, [])
   );
@@ -1226,7 +1296,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
      than re-downloaded. */
   useEffect(() => {
     const interval = setInterval(() => {
-      void ExpoImage.clearMemoryCache();
+      if (isScreenActive()) void ExpoImage.clearMemoryCache();
     }, 5 * 60 * 1000);
     return () => clearInterval(interval);
   }, []);
@@ -1264,6 +1334,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
 
   const saveEdit = useCallback(async () => {
     if (!editPost || editBusy) return;
+    if (!isOnline()) { showToast("Connect to save your edit. Your draft is kept here.", { variant: "subtle" }); return; }
     setEditBusy(true);
     const result = await editFeedPost(editPost, editDraft);
     setEditBusy(false);
@@ -1466,6 +1537,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
   const sendReply = useCallback(
     (parent: FeedPost) => {
       const body = replyDraft.trim();
+      if (!isOnline()) { showToast("Connect to send your reply. Your draft is kept here.", { variant: "subtle" }); return; }
       /* No busy latch needed: the composer closes on this same tap, so there is
          no second tap to guard against — which is the point of the change. */
       if (!body || !session?.access_token) return;
@@ -1725,6 +1797,16 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
            show, and useReconnect reconciles silently underneath. */
         data={!skeletonScreen ? rankedPosts : []}
         keyExtractor={(item) => item.id}
+        ListHeaderComponent={!online || pendingLikes > 0 ? (
+          <View accessibilityLiveRegion="polite" style={[styles.body, { paddingHorizontal: 16, paddingVertical: 10, gap: 4 }]}>
+            {!online ? <Text style={{ color: COLORS.muted, fontSize: 12 }}>
+              Offline · Showing saved posts{historyAt ? ` · Updated ${new Date(historyAt).toLocaleString()}` : ""}
+            </Text> : null}
+            {pendingLikes > 0 ? <Text style={{ color: COLORS.cyan, fontSize: 12 }}>
+              {pendingLikes} {pendingLikes === 1 ? "like waiting" : "likes waiting"} to sync
+            </Text> : null}
+          </View>
+        ) : null}
         /* FlashList recycling: photo cards and text cards recycle into
            separate pools (getItemType), so a fling never pays a photo
            card's layout cost for a text row. removeClippedSubviews stays
@@ -1739,7 +1821,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
         drawDistance={900}
         onEndReachedThreshold={0.9}
         viewabilityConfig={viewabilityConfig}
-        onViewableItemsChanged={onViewableItemsChanged}
+        onViewableItemsChanged={trackVisible}
         contentContainerStyle={[styles.listContent, !visiblePosts.length && styles.emptyListContent]}
         refreshControl={
           <RefreshControl
@@ -1761,8 +1843,8 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
               showModule={okToShowModule && index === MODULE_SLOT_INDEX}
               highlightId={highlight}
               liked={Boolean(liked[item.id])}
-              likeCount={likeCounts[item.id] ?? 0}
-              replyCount={replyCounts[item.id] ?? 0}
+              likeCount={likeCounts[item.id] ?? item.like_count ?? 0}
+              replyCount={replyCounts[item.id] ?? item.reply_count ?? 0}
               reposted={Boolean(reposted[item.id])}
               repostCount={repostCounts[item.id] ?? 0}
               quotedPost={quotes[item.id] ?? null}
@@ -1792,10 +1874,10 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
           ) : !online ? (
             <View style={[styles.body, { padding: 28, gap: 10, alignItems: "center" }]}>
               <Text style={{ color: COLORS.muted, fontSize: 14, fontWeight: "800", textAlign: "center" }}>
-                Public feed needs a connection
+                No saved posts for this view
               </Text>
               <Text style={{ color: COLORS.subtle, fontSize: 12, fontWeight: "600", textAlign: "center" }}>
-                Posts and likes refresh the moment you are back online.
+                Connect to download posts. Previously loaded views are available offline.
               </Text>
             </View>
           ) : loading ? (
@@ -1831,7 +1913,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
           loadingMore ? (
             <View style={[styles.body, { paddingHorizontal: 16, paddingBottom: 12 }]}><FeedPageSkeleton /></View>
           ) : !loading && !hasMore && posts.length > 0 ? (
-            <Text allowFontScaling={false} style={[styles.body, styles.caughtUp]}>You're all caught up.</Text>
+            <Text allowFontScaling={false} style={[styles.body, styles.caughtUp]}>{online ? "You're all caught up." : "You've reached the end of your saved posts. Connect for more."}</Text>
           ) : null
         }
         onEndReached={() => {
@@ -1959,6 +2041,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
                   }
                   setPosts((current) => current.filter((post) => post.id !== menuPost.id));
                   postsRef.current = postsRef.current.filter((post) => post.id !== menuPost.id);
+                  removeFeedHistory(historyOwner, { postId: menuPost.id });
                   /* The database cascades the pin away with the whisper; this is
                      the same answer for the copies already on screen. */
                   setPin((current) => ({
@@ -1995,6 +2078,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
                   .then(() => {
                     setPosts((current) => current.filter((post) => post.author_id !== menuPost.author_id));
                     postsRef.current = postsRef.current.filter((post) => post.author_id !== menuPost.author_id);
+                    removeFeedHistory(historyOwner, { authorId: menuPost.author_id });
                     showToast("Blocked — you won't see their whispers again.", { variant: "subtle" });
                   })
                   .catch(() => showToast("Couldn't block that account.", { variant: "error" }));
@@ -2540,3 +2624,4 @@ const FeedRow = React.memo(function FeedRow(props: FeedRowProps) {
     </Animated.View>
   );
 });
+

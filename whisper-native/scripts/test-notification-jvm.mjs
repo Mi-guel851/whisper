@@ -36,7 +36,15 @@ const presentationBlock = presentation.slice(begin, end);
 
 const files = {
   "Context.kt": `package android.content
-class Context
+class SharedPreferences {
+  fun edit() = Editor()
+  class Editor { fun putLong(key: String, value: Long) = this; fun apply() {} }
+}
+class Context {
+  fun createDeviceProtectedStorageContext() = this
+  fun getSharedPreferences(name: String, mode: Int) = SharedPreferences()
+  companion object { const val MODE_PRIVATE = 0 }
+}
 `,
   "AndroidNotifications.kt": `package android.app
 class Notification(val channelId: String = "messages")
@@ -254,3 +262,4 @@ try {
 } finally {
   fs.rmSync(work, { recursive: true, force: true });
 }
+

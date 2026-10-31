@@ -1,138 +1,99 @@
-import type { RealtimeChannel } from "@supabase/supabase-js";
+import { AppState } from "react-native";
+import { subscribeInboxLive } from "./inboxLive";
+import { supabase } from "./supabase";
+import { isOnline } from "./net";
 
-import { sendBroadcast } from "@/lib/realtimeBroadcast";
-import { supabase } from "@/lib/supabase";
-
-/**
- * Who is typing / recording — native port of web's typing manager,
- * extended to also broadcast recording state so the thread can show
- * "recording..." just like "typing..." — web ignores recording field,
- * so cross-platform compat stays.
- */
-
-export type TypingState = {
-  typing: boolean;
-  recording: boolean;
-};
-
-type TypingPayload = {
-  user_id: string;
-  typing?: boolean;
-  recording?: boolean;
-};
+export type TypingState = { typing: boolean; recording: boolean };
+const IDLE: TypingState = Object.freeze({ typing: false, recording: false });
+const EXPIRE_MS = 6500;
+const HEARTBEAT_MS = 2500;
+type Outgoing = { state: TypingState; attemptedAt: number; busy: boolean; timer?: ReturnType<typeof setTimeout> };
 
 class TypingManager {
-  private channels = new Map<string, RealtimeChannel>();
   private listeners = new Map<string, Set<(state: TypingState) => void>>();
   private states = new Map<string, TypingState>();
-  private outgoing = new Map<string, TypingState>();
-
-  private ensureState(conversationId: string): TypingState {
-    let s = this.states.get(conversationId);
-    if (!s) {
-      s = { typing: false, recording: false };
-      this.states.set(conversationId, s);
-    }
-    return s;
+  private stamps = new Map<string, number>();
+  private expiry = new Map<string, ReturnType<typeof setTimeout>>();
+  private outgoing = new Map<string, Outgoing>();
+  private key(owner: string, conversation: string) { return `${owner}:${conversation}`; }
+  constructor() {
+    AppState.addEventListener("change", state => {
+      if (state === "active") return;
+      for (const [key, value] of this.outgoing) {
+        if (value.timer) clearTimeout(value.timer);
+        const split = key.indexOf(":");
+        if (value.state.typing || value.state.recording) void this.broadcast(key.slice(split + 1), key.slice(0, split), IDLE);
+      }
+      for (const key of this.states.keys()) this.setState(key, IDLE);
+    });
   }
-
-  subscribe(
-    conversationId: string,
-    currentUser: string,
-    callback: (state: TypingState) => void | ((typing: boolean) => void)
-  ) {
-    let listeners = this.listeners.get(conversationId);
-    if (!listeners) {
-      listeners = new Set();
-      this.listeners.set(conversationId, listeners);
-    }
-    // Wrap legacy boolean callback
-    const wrapped = callback as (state: TypingState) => void;
-    listeners.add(wrapped);
-
-    if (!this.channels.has(conversationId)) {
-      this.ensureState(conversationId);
-      const channel = supabase
-        .channel(`typing:${conversationId}`)
-        .on("broadcast", { event: "typing" }, ({ payload }) => {
-          const status = payload as TypingPayload;
-          if (status.user_id === currentUser) return;
-          const state = this.ensureState(conversationId);
-          let changed = false;
-          if (typeof status.typing === "boolean" && state.typing !== status.typing) {
-            state.typing = status.typing;
-            changed = true;
-          }
-          if (typeof status.recording === "boolean" && state.recording !== status.recording) {
-            state.recording = status.recording;
-            changed = true;
-          }
-          // If payload only had typing false and recording undefined, keep recording as is? But setTyping sends recording false.
-          if (changed || typeof status.typing === "boolean" || typeof status.recording === "boolean") {
-            this.listeners.get(conversationId)?.forEach((listener) => {
-              try {
-                // Support both signatures: if listener expects boolean, pass typing
-                if ((listener as any).length === 1) {
-                  // Try to detect if it's legacy boolean handler — we pass state, but legacy code that does setOtherTyping(boolean) will get object.
-                  // To keep compat, if the callback was originally boolean, we need to check its usage.
-                  // We'll just pass state; legacy boolean handler in conversation.tsx will be updated.
-                  (listener as (s: TypingState) => void)(state);
-                } else {
-                  (listener as (s: TypingState) => void)(state);
-                }
-              } catch {}
-            });
-          }
-        })
-        .subscribe();
-
-      this.channels.set(conversationId, channel);
-    } else {
-      // Immediately emit current state to new subscriber
-      const current = this.ensureState(conversationId);
-      try {
-        wrapped(current);
-      } catch {}
-    }
-
+  private setState(key: string, state: TypingState) {
+    const old = this.states.get(key) ?? IDLE;
+    if (old.typing === state.typing && old.recording === state.recording) return;
+    this.states.set(key, state);
+    for (const listener of this.listeners.get(key) ?? []) listener(state);
+  }
+  subscribe(conversationId: string, owner: string, callback: (state: TypingState) => void) {
+    if (!owner || !conversationId) { callback(IDLE); return () => {}; }
+    const key = this.key(owner, conversationId);
+    const listeners = this.listeners.get(key) ?? new Set(); listeners.add(callback); this.listeners.set(key, listeners);
+    callback(this.states.get(key) ?? IDLE);
+    const stop = subscribeInboxLive(owner, event => {
+      if (event.eventType !== "typing") return;
+      const payload = event.payload;
+      if (payload.conversation_id !== conversationId || payload.user_id === owner) return;
+      const stamp = Number(payload.sent_at) || 0;
+      if (stamp && stamp < (this.stamps.get(key) ?? 0)) return;
+      if (stamp) this.stamps.set(key, stamp);
+      const pending = this.expiry.get(key); if (pending) clearTimeout(pending);
+      this.setState(key, { recording: payload.recording === true, typing: payload.typing === true && !payload.recording });
+      this.expiry.set(key, setTimeout(() => { this.expiry.delete(key); this.setState(key, IDLE); }, EXPIRE_MS));
+    });
     return () => {
-      const currentListeners = this.listeners.get(conversationId);
-      currentListeners?.delete(wrapped);
-      if (currentListeners && currentListeners.size > 0) return;
-
-      this.listeners.delete(conversationId);
-      this.states.delete(conversationId);
-      this.outgoing.delete(conversationId);
-      const channel = this.channels.get(conversationId);
-      if (channel) supabase.removeChannel(channel);
-      this.channels.delete(conversationId);
+      stop(); listeners.delete(callback);
+      if (listeners.size) return;
+      this.listeners.delete(key); this.states.delete(key); this.stamps.delete(key);
+      const pending = this.expiry.get(key); if (pending) clearTimeout(pending); this.expiry.delete(key);
     };
   }
-
-  private async broadcast(conversationId: string, userId: string, next: TypingState) {
-    const channel = this.channels.get(conversationId);
-    if (!channel) return;
-
-    const current = this.outgoing.get(conversationId);
-    if (current?.typing === next.typing && current.recording === next.recording) return;
-    this.outgoing.set(conversationId, next);
-
-    /* Explicit delivery (see lib/realtimeBroadcast): the websocket once
-       joined, httpSend while the join is still in flight — never send()'s
-       implicit REST fallback and its deprecation warning. */
-    await sendBroadcast(channel, "typing", { user_id: userId, ...next });
+  private async broadcast(conversationId: string, owner: string, requested: TypingState): Promise<void> {
+    if (!owner || !conversationId) return;
+    const key = this.key(owner, conversationId);
+    const next = AppState.currentState === "active" ? requested : IDLE;
+    const previous = this.outgoing.get(key);
+    const same = previous?.state.typing === next.typing && previous.state.recording === next.recording;
+    if (previous?.busy) {
+      // Preserve a stop or newer state while the previous packet is in flight.
+      previous.state = next; return;
+    }
+    if (same && Date.now() - previous!.attemptedAt < HEARTBEAT_MS) return;
+    if (previous?.timer) clearTimeout(previous.timer);
+    const outgoing: Outgoing = { state: next, attemptedAt: Date.now(), busy: true };
+    this.outgoing.set(key, outgoing);
+    try {
+      if (isOnline()) await supabase.rpc("set_whisper_typing", { p_conversation_id: conversationId, p_typing: next.typing, p_recording: next.recording });
+    } catch { /* Presence is ephemeral; heartbeat retries while actively composing. */ }
+    finally {
+      outgoing.busy = false;
+      if (this.outgoing.get(key) !== outgoing) return;
+      const desired = outgoing.state;
+      if (desired.typing !== next.typing || desired.recording !== next.recording) {
+        outgoing.attemptedAt = 0; void this.broadcast(conversationId, owner, desired);
+      } else if ((next.typing || next.recording) && AppState.currentState === "active") {
+        outgoing.timer = setTimeout(() => void this.broadcast(conversationId, owner, outgoing.state), HEARTBEAT_MS);
+      } else this.outgoing.delete(key);
+    }
   }
-
-  async setTyping(conversationId: string, userId: string, typing: boolean) {
-    /* The composer effect runs for every keystroke. Send only transitions, not
-       one realtime packet per character, so typing never competes with the
-       editor or the message send path. */
-    await this.broadcast(conversationId, userId, { typing, recording: false });
+  clearOwner(owner: string | null) {
+    for (const [key, value] of this.outgoing) if (!owner || key.startsWith(`${owner}:`)) {
+      if (value.timer) clearTimeout(value.timer); this.outgoing.delete(key);
+    }
+    for (const key of this.states.keys()) if (!owner || key.startsWith(`${owner}:`)) {
+      this.setState(key, IDLE); const pending = this.expiry.get(key); if (pending) clearTimeout(pending);
+      this.expiry.delete(key); this.stamps.delete(key);
+    }
   }
-
-  async setRecording(conversationId: string, userId: string, recording: boolean) {
-    await this.broadcast(conversationId, userId, { typing: false, recording });
-  }
+  setTyping(conversationId: string, owner: string, typing: boolean) { const recording = this.outgoing.get(this.key(owner, conversationId))?.state.recording ?? false; return this.broadcast(conversationId, owner, { typing: typing && !recording, recording }); }
+  setRecording(conversationId: string, owner: string, recording: boolean) { const typing = !recording && (this.outgoing.get(this.key(owner, conversationId))?.state.typing ?? false); return this.broadcast(conversationId, owner, { typing, recording }); }
 }
-
 export const typingManager = new TypingManager();

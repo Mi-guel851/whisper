@@ -1,3 +1,4 @@
+import { AppState } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Constants from "expo-constants";
 import * as Device from "expo-device";
@@ -18,6 +19,7 @@ import {
 } from "./pushToken";
 import type { PreviewMode } from "./notificationPolicyCore";
 import { authRequest, supabase } from "./supabase";
+import { deactivatePushRecovery, enrollPushRecovery } from "./pushRecovery";
 import { COLORS } from "@/lib/theme";
 import type { MessageNotificationAction } from "./messageNotificationActions";
 
@@ -62,7 +64,7 @@ try {
       const conversationId = typeof data.conversationId === "string"
         ? data.conversationId
         : typeof data.conversation_id === "string" ? data.conversation_id : null;
-      const openChat = data.type === "message" && conversationId !== null && conversationId === activeConversationId();
+      const openChat = AppState.currentState === "active" && data.type === "message" && conversationId !== null && conversationId === activeConversationId();
       return {
         shouldShowBanner: !openChat,
         shouldShowList: !openChat,
@@ -674,9 +676,11 @@ export function saveDeviceToken(
     if (!isCurrentPushTokenOwner(userId, generation)) return false;
     const previewSynced = await syncDeviceMessagePreview();
     const soundsSynced = await syncNotificationSoundsToServer();
+    const recoverySynced = await enrollPushRecovery(userId, fcmToken,
+      () => isCurrentPushTokenOwner(userId, generation));
     // The row may exist even when either preference sync failed. Keep the token
     // for revocation, but report an incomplete resync so an event can retry it.
-    return previewSynced && soundsSynced === "synced" && isCurrentPushTokenOwner(userId, generation);
+    return previewSynced && soundsSynced === "synced" && recoverySynced && isCurrentPushTokenOwner(userId, generation);
   });
 }
 
@@ -879,6 +883,7 @@ export async function clearBadge(): Promise<void> {
  * off and back on, otherwise the next push tap would land nowhere.
  */
 export function detachNotifications(): void {
+  deactivatePushRecovery();
   /* Turning chat pushes off, or leaving the account, is a request to stop being
      interrupted. Clearing the badge alone left every already-presented alert
      sitting in the shade — for a signed-out device, that is the previous
@@ -905,3 +910,4 @@ export function detachNotifications(): void {
 export function appVersion(): string {
   return Constants.expoConfig?.version ?? "1.0.0";
 }
+

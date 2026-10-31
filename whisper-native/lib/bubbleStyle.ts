@@ -1,6 +1,7 @@
 import { supabase } from "./supabase";
 import { BUBBLE_STYLE_COST } from "./coins";
 import { safeErrorMessage } from "./errors";
+import { bubblePreferenceRevision, readBubblePreferenceSync, saveBubblePreference } from "./bubblePreference";
 
 /**
  * Chat bubble styles — the client half of the 5-coin purchase
@@ -39,6 +40,7 @@ export type BubbleStyleState = {
 };
 
 export async function fetchBubbleStyleState(userId: string): Promise<BubbleStyleState> {
+  const revision = bubblePreferenceRevision(userId);
   const [prefsResult, ownedResult] = await Promise.all([
     supabase
       .from("user_preferences")
@@ -53,13 +55,17 @@ export async function fetchBubbleStyleState(userId: string): Promise<BubbleStyle
     throw new Error("Could not load your chat styles. Try again.");
   }
 
-  const current = isBubbleStyleKey(prefsResult.data?.bubble_style)
+  let current = isBubbleStyleKey(prefsResult.data?.bubble_style)
     ? (prefsResult.data!.bubble_style as BubbleStyleKey)
     : "aurora";
   const owned = new Set<BubbleStyleKey>(["aurora"]);
   for (const row of ownedResult.data ?? []) {
     if (isBubbleStyleKey(row?.style)) owned.add(row.style);
   }
+  if (revision !== bubblePreferenceRevision(userId)) {
+    current = readBubblePreferenceSync(userId) ?? current;
+    owned.add(current);
+  } else void saveBubblePreference(userId, current).catch(() => {});
   return { current, owned };
 }
 
@@ -86,7 +92,7 @@ export function bubbleStyleFailureMessage(result: Exclude<ApplyStyleResult, { st
  * sent along, so the server can refuse if its own price changed since the
  * picker was rendered — the user is never billed a number they never saw.
  */
-export async function applyBubbleStyle(style: BubbleStyleKey): Promise<ApplyStyleResult> {
+export async function applyBubbleStyle(style: BubbleStyleKey, owner?: string | null): Promise<ApplyStyleResult> {
   const { data, error } = await supabase.rpc("apply_bubble_style", {
     p_style: style,
     p_expected_price: BUBBLE_STYLE_COST,
@@ -103,6 +109,7 @@ export async function applyBubbleStyle(style: BubbleStyleKey): Promise<ApplyStyl
   if (receipt?.style !== style || !Number.isInteger(receipt.charged) || (receipt.charged as number) < 0) {
     return { status: "error", message: "Could not confirm the chat style. Please refresh before trying again." };
   }
+  if (owner) await saveBubblePreference(owner, style).catch(() => {});
   return {
     status: "applied",
     style,
@@ -110,3 +117,4 @@ export async function applyBubbleStyle(style: BubbleStyleKey): Promise<ApplyStyl
     balance: receipt.balance ?? null,
   };
 }
+

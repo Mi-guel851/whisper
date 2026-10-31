@@ -53,6 +53,7 @@ const NOTIFICATION_ID = 7411;
 const SERVICE_PERMISSIONS = [
   "android.permission.FOREGROUND_SERVICE",
   "android.permission.FOREGROUND_SERVICE_MICROPHONE",
+  "android.permission.FOREGROUND_SERVICE_PHONE_CALL",
   "android.permission.FOREGROUND_SERVICE_DATA_SYNC",
   "android.permission.POST_NOTIFICATIONS",
   "android.permission.WAKE_LOCK",
@@ -176,21 +177,21 @@ class WhisperCallService : Service() {
           NOTIFICATION_ID,
           notification,
           ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL
         )
       } else {
         startForeground(NOTIFICATION_ID, notification)
       }
     } catch (_: Exception) {
-      // Microphone type needs RECORD_AUDIO and a foreground start; dataSync is
-      // always a legal fallback, and a plain foreground service is the last
-      // resort. Losing the type is better than losing the call.
+      // During the microphone prompt, keep the self-managed phoneCall type.
+      // Android 14+ requires MANAGE_OWN_CALLS (declared by this app). A denied
+      // OS start still cannot be bypassed; the legacy call below may fail too.
       try {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
           startForeground(
             NOTIFICATION_ID,
             notification,
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL
           )
         } else {
           startForeground(NOTIFICATION_ID, notification)
@@ -341,6 +342,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import com.facebook.react.bridge.LifecycleEventListener
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
@@ -357,10 +359,11 @@ import com.facebook.react.modules.core.DeviceEventManagerModule
  * start as an update.
  */
 class WhisperCallModule(private val context: ReactApplicationContext) :
-  ReactContextBaseJavaModule(context) {
+  ReactContextBaseJavaModule(context), LifecycleEventListener {
 
   init {
     instance = this
+    context.addLifecycleEventListener(this)
   }
 
   override fun getName(): String = "WhisperCallService"
@@ -380,6 +383,27 @@ class WhisperCallModule(private val context: ReactApplicationContext) :
       options.stringOr(WhisperCallService.EXTRA_CONVERSATION_ID, "")
     )
   }
+
+  override fun onHostResume() { WhisperCallAudio.resume(context.currentActivity) }
+  override fun onHostPause() {}
+  override fun onHostDestroy() { WhisperCallAudio.detachActivity() }
+
+  @ReactMethod
+  fun prepareIncomingCall(identifier: String, deadlineAt: Double, promise: Promise) {
+    val now = System.currentTimeMillis()
+    val deadline = deadlineAt.toLong().coerceAtMost(now + 30000L)
+    if (identifier.isBlank() || deadline <= now) { promise.resolve(false); return }
+    val saved = context.getSharedPreferences("whisper-call-ring-deadline", Context.MODE_PRIVATE)
+      .edit().clear().putString("id", identifier).putLong("deadlineAt", deadline).commit()
+    promise.resolve(saved)
+  }
+
+  @ReactMethod
+  fun setCallAudioActive(active: Boolean) { WhisperCallAudio.setActive(context, context.currentActivity, active) }
+  @ReactMethod
+  fun startCallRingback(remainingMs: Double) { WhisperCallAudio.startRingback(remainingMs.toInt()) }
+  @ReactMethod
+  fun stopCallRingback() { WhisperCallAudio.stopRingback() }
 
   @ReactMethod
   fun update(options: ReadableMap) {
@@ -452,6 +476,8 @@ class WhisperCallModule(private val context: ReactApplicationContext) :
   }
 
   override fun invalidate() {
+    context.removeLifecycleEventListener(this)
+    WhisperCallAudio.setActive(context, context.currentActivity, false)
     if (instance === this) instance = null
     super.invalidate()
   }
@@ -496,7 +522,7 @@ class WhisperCallPackage : ReactPackage {
 }
 `;
 
-  return { service, receiver, module, pkg };
+  return { service, receiver, module, pkg, audio: require("./callAudioSources")(packageName) };
 }
 
 /** Writes the four Kotlin sources next to MainApplication. */
@@ -512,6 +538,7 @@ function withCallSources(config) {
       fs.writeFileSync(path.join(dir, "WhisperCallActionReceiver.kt"), sources.receiver);
       fs.writeFileSync(path.join(dir, "WhisperCallModule.kt"), sources.module);
       fs.writeFileSync(path.join(dir, "WhisperCallPackage.kt"), sources.pkg);
+      fs.writeFileSync(path.join(dir, "WhisperCallAudio.kt"), sources.audio);
       return cfg;
     },
   ]);
@@ -537,7 +564,7 @@ function withCallManifest(config) {
         $: {
           "android:name": ".calls.WhisperCallService",
           "android:exported": "false",
-          "android:foregroundServiceType": "microphone|dataSync",
+          "android:foregroundServiceType": "microphone|phoneCall",
           "android:stopWithTask": "false",
         },
       });
@@ -607,3 +634,4 @@ module.exports = createRunOncePlugin(
 );
 module.exports.kotlinSources = kotlinSources;
 module.exports.javaPackagePath = javaPackagePath;
+

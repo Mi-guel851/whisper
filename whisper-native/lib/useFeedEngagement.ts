@@ -1,3 +1,4 @@
+import { useScreenActive } from "./useScreenActive";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
@@ -14,7 +15,8 @@ import { confirmServerRepost, flipLocalRepost, localReposted } from "@/lib/feedL
 import type { FeedImageState } from "@/lib/feedState";
 import { optimisticLike, optimisticVote } from "@/lib/feedState";
 import { FEED_LIKE_KIND, onFeedLikeReconciled } from "@/lib/feedIntents";
-import { hasPendingIntent, onIntentRollback, recordIntent } from "@/lib/intentQueue";
+import { getIntents, hasPendingIntent, onIntentRollback, recordIntent, subscribeIntents } from "@/lib/intentQueue";
+import { pendingFeedLikes } from "./feedPendingCore";
 import { createPendingActions, type PendingActions } from "@/lib/pendingActions";
 import { isOnline } from "@/lib/net";
 import { vibrate } from "@/lib/haptics";
@@ -30,6 +32,9 @@ import type { FeedPost } from "@/lib/types";
  */
 
 export function useFeedEngagement(viewerId: string | null) {
+  const isActive = useScreenActive();
+  const trackedIds = useRef(new Set<string>());
+  const repostReads = useRef(new Set<string>());
   const { session } = useSession();
   const { showToast } = useToast();
 
@@ -76,9 +81,37 @@ export function useFeedEngagement(viewerId: string | null) {
   likedRef.current = liked;
   /* What the server said before this burst of taps, so a refusal restores it exactly. */
   const likeBaselineRef = useRef<Record<string, { liked: boolean; count: number }>>({});
+  const likeSeedRows = useRef(new Map<string, Pick<FeedPost, "id" | "like_count" | "viewer_liked">>());
+  const restorePendingLikes = useCallback(() => {
+    const pending = pendingFeedLikes([...likeSeedRows.current.values()], getIntents(), viewerId);
+    if (!pending.length) return;
+    const likes: Record<string, boolean> = {}, counts: Record<string, number> = {};
+    for (const value of pending) {
+      likeBaselineRef.current[value.postId] = value.baseline;
+      likedRef.current[value.postId] = value.liked;
+      likes[value.postId] = value.liked; counts[value.postId] = value.count;
+    }
+    setLiked(current => ({ ...current, ...likes }));
+    setLikeCounts(current => ({ ...current, ...counts }));
+  }, [viewerId]);
+  useEffect(() => subscribeIntents(restorePendingLikes), [restorePendingLikes]);
 
   const seed = useCallback((rows: FeedPost[], viewer: string) => {
     if (rows.length === 0) return;
+    for (const row of rows) {
+      likeSeedRows.current.delete(row.id);
+      likeSeedRows.current.set(row.id, { id: row.id, like_count: row.like_count, viewer_liked: row.viewer_liked });
+    }
+    while (likeSeedRows.current.size > 2000) likeSeedRows.current.delete(likeSeedRows.current.keys().next().value!);
+    for (const row of rows) { trackedIds.current.delete(row.id); trackedIds.current.add(row.id); }
+    while (trackedIds.current.size > 2000) trackedIds.current.delete(trackedIds.current.values().next().value!);
+    for (const id of Object.keys(likeBaselineRef.current)) {
+      if (!trackedIds.current.has(id) && !hasPendingIntent(FEED_LIKE_KIND, id, viewer)) delete likeBaselineRef.current[id];
+    }
+    const retain = <T,>(value: Record<string, T>) => Object.fromEntries(Object.entries(value).filter(([id]) => trackedIds.current.has(id) || hasPendingIntent(FEED_LIKE_KIND, id, viewer))) as Record<string, T>;
+    setLiked(retain); setLikeCounts(retain); setReplyCounts(retain); setReposted(retain);
+    setRepostCounts(retain); setImageStates(retain); setImageUris(retain);
+    setPollChoices(retain); setPollCounts(retain); setSavedIds(retain);
 
     setLiked((value) => {
       const merged = { ...value };
@@ -120,7 +153,8 @@ export function useFeedEngagement(viewerId: string | null) {
       for (const row of rows) if (row.poll_counts) merged[row.id] = row.poll_counts;
       return merged;
     });
-  }, []);
+    restorePendingLikes();
+  }, [restorePendingLikes]);
 
   const markSaved = useCallback(async (rows: FeedPost[]) => {
     if (rows.length === 0) return;
@@ -262,6 +296,7 @@ export function useFeedEngagement(viewerId: string | null) {
   const toggleRepost = useCallback(
     async (post: FeedPost) => {
       if (!viewerId) return;
+      if (!isOnline()) { showToast("Connect to repost this whisper.", { variant: "subtle" }); return; }
       /* The realtime sync already refuses to race a write in flight; the button
          must refuse too, or a double-tap sends two inserts for one repost. */
       if (repostsInFlight.current.has(post.id)) return;
@@ -315,6 +350,7 @@ export function useFeedEngagement(viewerId: string | null) {
   const vote = useCallback(
     async (post: FeedPost, optionIndex: number) => {
       if (!viewerId || pollPending[post.id]) return;
+      if (!isOnline()) { showToast("Connect to vote in this poll.", { variant: "subtle" }); return; }
       /* The RPC is an upsert, so a second tap cannot double a vote — but its
          response would overwrite the option the first tap just chose. */
       if (!voteWrites.begin(post.id)) return;
@@ -360,6 +396,7 @@ export function useFeedEngagement(viewerId: string | null) {
   const openPhoto = useCallback(
     async (post: FeedPost) => {
       if (!session?.access_token) return;
+      if (!isOnline()) { showToast("Connect to open a view-once photo.", { variant: "subtle" }); return; }
       if (post.author_id === viewerId) {
         showToast("This is your own photo whisper.", { variant: "subtle" });
         return;
@@ -382,6 +419,7 @@ export function useFeedEngagement(viewerId: string | null) {
 
   const toggleSaved = useCallback(
     async (post: FeedPost): Promise<boolean | null> => {
+      if (!isOnline()) { showToast("Connect to change saved posts.", { variant: "subtle" }); return null; }
       /* A save is a toggle on the server, so two taps that both read the same
          pre-tap state do not undo each other — they repeat it. Ignore the second
          tap while the first is still writing. */
@@ -437,8 +475,9 @@ export function useFeedEngagement(viewerId: string | null) {
      ------------------------------------------------------------------ */
   const syncRepost = useCallback(
     async (postId: string) => {
-      if (!viewerId || repostsInFlight.current.has(postId)) return;
-      const states = await fetchRepostStates([postId], viewerId);
+      if (!viewerId || !isActive() || !trackedIds.current.has(postId) || repostsInFlight.current.has(postId) || repostReads.current.has(postId)) return;
+      repostReads.current.add(postId);
+      const states = await fetchRepostStates([postId], viewerId).finally(() => repostReads.current.delete(postId));
       if (areRepostsAvailable() !== true) return;
       setRepostCounts((value) => ({ ...value, [postId]: states.counts[postId] ?? 0 }));
       const mine = states.mine.has(postId);
@@ -460,7 +499,7 @@ export function useFeedEngagement(viewerId: string | null) {
         (payload) => {
           const row = payload.new as { post_id?: string; user_id?: string };
           /* My own like is already counted by the optimistic tap. */
-          if (!row?.post_id || row.user_id === viewerId) return;
+          if (!row?.post_id || row.user_id === viewerId || !isActive() || !trackedIds.current.has(row.post_id)) return;
           const id = row.post_id;
           setLikeCounts((value) => ({ ...value, [id]: (value[id] ?? 0) + 1 }));
         }
@@ -470,7 +509,7 @@ export function useFeedEngagement(viewerId: string | null) {
         { event: "DELETE", schema: "public", table: "public_feed_likes" },
         (payload) => {
           const row = payload.old as { post_id?: string; user_id?: string };
-          if (!row?.post_id || row.user_id === viewerId) return;
+          if (!row?.post_id || row.user_id === viewerId || !isActive() || !trackedIds.current.has(row.post_id)) return;
           const id = row.post_id;
           setLikeCounts((value) => ({ ...value, [id]: Math.max(0, (value[id] ?? 0) - 1) }));
         }
@@ -524,3 +563,4 @@ export function useFeedEngagement(viewerId: string | null) {
     toggleSaved,
   };
 }
+

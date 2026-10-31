@@ -110,7 +110,7 @@ test("the generated Android project declares the service, its type and its permi
 
   assert.match(sources.service, /class WhisperCallService : Service\(\)/);
   assert.match(sources.service, /ServiceInfo\.FOREGROUND_SERVICE_TYPE_MICROPHONE or/);
-  assert.match(sources.service, /ServiceInfo\.FOREGROUND_SERVICE_TYPE_DATA_SYNC/);
+  assert.match(sources.service, /ServiceInfo\.FOREGROUND_SERVICE_TYPE_PHONE_CALL/);
   assert.match(sources.service, /startForeground\(/);
   assert.match(sources.service, /NotificationChannel\(/);
   assert.match(sources.service, /IMPORTANCE_LOW/);
@@ -133,7 +133,7 @@ test("the generated Android project declares the service, its type and its permi
   assert.match(sources.pkg, /class WhisperCallPackage : ReactPackage/);
 
   const pluginSource = read("../plugins/withWhisperCallService.js");
-  assert.match(pluginSource, /"android:foregroundServiceType": "microphone\|dataSync"/);
+  assert.match(pluginSource, /"android:foregroundServiceType": "microphone\|phoneCall"/);
   assert.match(pluginSource, /"android:stopWithTask": "false"/);
   assert.match(pluginSource, /"android:exported": "false"/);
   assert.match(pluginSource, /FOREGROUND_SERVICE_MICROPHONE/);
@@ -201,3 +201,4 @@ test("the provider asks the policy instead of recomputing the surfaces", () => {
      counts exactly like a tap on the dock. */
   assert.match(provider, /const pathname = usePathname\(\);/);
 });
+

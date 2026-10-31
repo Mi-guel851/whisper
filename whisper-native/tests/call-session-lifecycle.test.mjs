@@ -87,6 +87,7 @@ function harness(options = {}) {
     "./signaling": { callSignaling: signaling },
     "./callPermissions": { ensureCallBluetoothPermission: async () => true },
     "./iceServers": { getIceServers: async () => [{ urls: "turn:relay" }] },
+    "./callAudio": { setCallAudioActive: noop },
     "./ringTone": {
       startRingTone(deadline) { calls.sound = true; calls.starts.push(deadline); return true; },
       stopRingTone() { if (calls.sound) { calls.sound = false; calls.stops++; } },
@@ -324,3 +325,4 @@ test("accept before the deadline wins during slow media setup; a late accept is 
   assert.equal(late.calls.pcs.length, 0);
   assert.ok(late.calls.dismiss.includes("call-1"));
 });
+

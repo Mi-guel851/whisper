@@ -259,6 +259,7 @@ Deno.serve(async (req) => {
     }
 
     type TokenRow = {
+      direct_boot_ready?: boolean;
       fcm_token: string;
       platform?: string | null;
       client_kind?: string | null;
@@ -268,7 +269,7 @@ Deno.serve(async (req) => {
     let tokens: TokenRow[] | null = null;
     const tokenResult = await supabase
       .from("device_tokens")
-      .select("fcm_token, platform, client_kind, notification_sounds, custom_sound_version")
+      .select("fcm_token, platform, client_kind, notification_sounds, custom_sound_version, direct_boot_ready")
       .eq("user_id", notification.user_id);
 
     if (tokenResult.error) {
@@ -556,6 +557,7 @@ Deno.serve(async (req) => {
         const android = isAndroid(t.platform)
           ? androidDataOnlyNode({
               collapseKey: collapse,
+              directBootReady: t.direct_boot_ready === true,
               ...(isCall ? { ttl: "60s" } : {}),
             })
           : undefined;
@@ -653,3 +655,4 @@ Deno.serve(async (req) => {
     );
   }
 });
+

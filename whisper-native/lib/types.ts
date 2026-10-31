@@ -97,6 +97,7 @@ export type ConversationRow = {
 
 /** A direct message. `inbox_message_previews` returns the same shape. */
 export type DirectMessage = {
+  client_id?: string | null;
   id: string;
   conversation_id: string;
   sender_id: string;
@@ -195,3 +196,4 @@ export type VoiceRecording = {
   extension: string;
   blob?: Blob;
 };
+

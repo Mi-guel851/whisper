@@ -39,13 +39,15 @@ test("legacy AsyncStorage entries MOVE into MMKV — they are never left behind 
 test("readStoredSession restores the NEWER of supabase's entry and the mirror", async () => {
   const restore = await read("sessionRestore.ts");
   assert.match(restore, /export async function readStoredSession/);
-  assert.match(restore, /\(mirror\.expires_at \?\? 0\) > \(primary\.expires_at \?\? 0\) \? mirror : primary/);
+  assert.match(restore, /if \(primary\.user\.id !== mirror\.user\.id\) return primary/);
+  assert.match(restore, /if \(\(mirror\.expires_at \?\? 0\) > \(primary\.expires_at \?\? 0\)\)/);
+  assert.match(restore, /supabaseStorage\.getItem\(AUTH_KEY\)/);
 });
 
 test("a proven-dead session is forgotten everywhere, not parked on screen", async () => {
   const restore = await read("sessionRestore.ts");
   assert.match(restore, /export async function forgetStoredSession/);
-  assert.match(restore, /await clearMirroredSession\(\);[\s\S]{0,200}AsyncStorage\.removeItem\(AUTH_KEY\)/);
+  assert.match(restore, /await clearMirroredSession\(\);[\s\S]{0,300}AsyncStorage\.removeItem\(AUTH_KEY\)/);
 
   const session = await read("session.tsx");
   // Server verdict (invalid/rotated refresh token) → clean sign-out + forget.
@@ -104,3 +106,4 @@ test("stored-session parsing still rejects anything unusable (behaviour)", () =>
   assert.equal(parseStoredSession("{half-written"), null);
   assert.equal(normalizeStoredSession({ access_token: "a", refresh_token: "r" }), null); // no user id
 });
+

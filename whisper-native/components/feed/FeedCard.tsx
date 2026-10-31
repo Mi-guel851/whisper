@@ -471,7 +471,7 @@ const makeStyles = () =>
     avatarPress: { width: 42, height: 42, alignItems: "center", justifyContent: "center" },
     main: { flex: 1, minWidth: 0 },
     nameRow: { flexDirection: "row", alignItems: "center", gap: 5, minHeight: 22 },
-    name: { color: COLORS.text, fontSize: 15, fontWeight: "800", flexShrink: 1 },
+    name: { color: COLORS.text, fontSize: 15, fontWeight: "700", flexShrink: 1 },
     featured: { color: COLORS.purple, fontSize: 11, fontWeight: "800", flexShrink: 0 },
     dot: { color: COLORS.muted, fontSize: 13, fontWeight: "700", flexShrink: 0 },
     time: { color: COLORS.muted, fontSize: 13, fontWeight: "500", flexShrink: 0 },
@@ -490,7 +490,7 @@ const makeStyles = () =>
   sendSending: { color: COLORS.muted, fontSize: 11.5, fontWeight: "600" },
   sendFailed: { color: COLORS.danger, fontSize: 11.5, fontWeight: "700" },
   sendRetry: { color: COLORS.danger, fontSize: 11.5, fontWeight: "700", textDecorationLine: "underline" },
-  body: { color: COLORS.text, fontSize: 15.5, lineHeight: 22, marginTop: 2 },
+  body: { color: COLORS.text, fontSize: 16, lineHeight: 23, marginTop: 2 },
     cta: { color: COLORS.purple, fontSize: 13, fontWeight: "800", marginTop: 10 },
     quoteCard: {
       marginTop: 10,
@@ -525,3 +525,4 @@ const makeStyles = () =>
     topicChipLarge: { paddingHorizontal: 12, height: 32, borderRadius: RADIUS.pill, overflow: "hidden", alignItems: "center", justifyContent: "center" },
     topicChipText: { color: COLORS.muted, fontSize: 12, fontWeight: "700" },
   });
+

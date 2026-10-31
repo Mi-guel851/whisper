@@ -137,43 +137,27 @@ test("only a handle-shaped query triggers the exact lookup", () => {
  * 4. The screen                                                         *
  * ===================================================================== */
 
-test("the search screen carries all three tabs, in X's order", () => {
-  assert.equal(SEARCH_TABS.map((tab) => tab.key).join(","), "top,people,topics");
+test("the search screen carries Top/Latest/People/Media/Topics tabs, in X's order", () => {
+  assert.equal(SEARCH_TABS.map((tab) => tab.key).join(","), "top,latest,people,media,topics");
   assert.match(screen, /const \[tab, setTab\] = useState<SearchTabKey>\("top"\);/);
   assert.match(screen, /\{SEARCH_TABS\.map\(\(option\) => \{/);
   assert.match(screen, /accessibilityRole="tab"/);
   assert.match(screen, /accessibilityLabel=\{`\$\{option\.label\} results`\}/);
   assert.match(screen, /style=\{\[styles\.tab, selected && styles\.tabOn\]\}/);
   /* The whisper-text search that already existed is the Top tab, untouched. */
-  assert.match(screen, /\{tab === "top" \? \(/);
+  assert.match(screen, /\{postTab \? \(/);
 });
 
-test("the People pool is read once, not once per keystroke", () => {
-  assert.match(screen, /if \(tab !== "people" \|\| pool \|\| poolState === "loading" \|\| !userId\) return;/);
-  assert.match(screen, /fetchPeoplePool\(userId\)/);
-  /* Matching is local: no request in the results path. */
-  const matcher = screen.slice(screen.indexOf("const peopleResults = useMemo("), screen.indexOf("/* Topics are local data"));
-  assert.ok(!/fetch|supabase|resolveHandle/.test(matcher), "the results path must not hit the network");
-  /* The pool window is bounded and comes from the scan Discover already uses. */
-  assert.match(people, /export const PEOPLE_POOL_SIZE = 120;/);
-  assert.match(people, /const \{ people \} = await fetchDiscoverPage\(userId, 0, PEOPLE_POOL_SIZE, related\);/);
+test("People search uses the server and ignores superseded replies", () => {
+  assert.match(screen, /searchPeoplePage\(query,/);
+  assert.match(screen, /request !== peopleRequest\.current/);
+  assert.match(people, /rpc\("search_anonymous_people"/);
+  assert.match(people, /if \(error\) throw error/);
 });
 
-test("a pasted handle resolves to one account, and only when it is handle-shaped", () => {
-  assert.match(screen, /const handle = handleFromQuery\(query\);/);
-  assert.match(screen, /if \(!handle \|\| tab !== "people"\) \{/);
-  assert.match(screen, /void resolveHandle\(handle\)\.then\(\(id\) => \{/);
-  assert.match(people, /export async function resolveHandle\(handle: string\): Promise<string \| null> \{/);
-  assert.match(people, /const found = await fetchProfileByUsername\(handle\)\.catch\(\(\) => null\);/);
-  /* A failed lookup is no extra result, never a broken tab. */
-  assert.match(people, /A failure\n \* returns null/);
-});
-
-test("the known-people rule is the app's one rule, reused", () => {
-  assert.match(screen, /import \{ filterFollowSuggestions \} from "@\/lib\/whoToFollowCore";/);
-  assert.match(screen, /const base = pool\s*\n?\s*\? filterFollowSuggestions\(\{/);
-  assert.match(screen, /blockedIds: pool\.related\.blockedUserIds,/);
-  assert.match(screen, /pendingIds: pool\.related\.pendingIds,/);
+test("server people search returns only anonymous identity fields", () => {
+  assert.match(people, /name: row\.anon_name/);
+  assert.doesNotMatch(people.slice(people.indexOf('export async function searchPeople')), /row\.(?:username|display_name|avatar_url)/);
 });
 
 test("no result row can print a username", () => {
@@ -181,10 +165,10 @@ test("no result row can print a username", () => {
      app gives them; the id is what a route takes. */
   const peopleTab = screen.slice(screen.indexOf('{tab === "people" ? ('), screen.indexOf('{tab === "topics" ? ('));
   assert.ok(!/\busername\b/.test(peopleTab), "the People tab must not mention a username");
-  assert.match(peopleTab, /<Text style=\{styles\.personName\} numberOfLines=\{1\}>\{item\.name\}<\/Text>/);
+  assert.match(peopleTab, /<SearchHighlight text=\{item\.name\} terms=\{highlightTerms\} \/>/);
   assert.match(peopleTab, /router\.push\(\{ pathname: "\/u", params: \{ userId: item\.id \} \}\)/);
   /* And the matching input is the anon name, built from `useAnonNames`. */
-  assert.match(screen, /const peopleNames = useAnonNames\(peopleIds\);/);
+  assert.match(people, /name: row\.anon_name/);
   assert.ok(!/name: (item|row)\.username/.test(screen), "no username may reach a result's name");
 });
 
@@ -201,7 +185,7 @@ test("Topics are local, and each one opens its page", () => {
 test("every tab has an honest empty state", () => {
   /* People: the pool is a window, and the copy says so rather than pretending
      every account was searched. */
-  assert.match(screen, /No account in the recent people list is called/);
+  assert.match(screen, /No anonymous name matches/);
   assert.match(screen, /The people list could not be loaded\. Check your connection and try again\./);
   assert.match(screen, /Find a person/);
   assert.match(screen, /the one shown on their posts/);
@@ -215,3 +199,4 @@ test("the search core stays pure, because it is what the tests run", () => {
   assert.ok(!/^import /m.test(core), "lib/searchCore must not import anything");
   assert.ok(!/^import /m.test(read("../lib/feedTrends.ts")), "lib/feedTrends must not import anything");
 });
+

@@ -1,3 +1,4 @@
+import { writeCacheDeferred } from "@/lib/offlineCache";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { BlurView } from "expo-blur";
 import { LoadingImage } from "@/components/LoadingImage";
@@ -25,7 +26,7 @@ import { BLUR_METHOD, BLUR_REDUCTION_LIST } from "@/lib/blur";
 import { refreshBadges } from "@/lib/badges";
 import { subscriptionTopic } from "@/lib/realtime";
 import { cacheKey, peekCacheSync, useCacheHydrate, writeCache } from "@/lib/offlineCache";
-import { isTransportError, useReconnect } from "@/lib/net";
+import { isOnline, isTransportError, useReconnect } from "@/lib/net";
 import { NetworkChip } from "@/components/NetworkChip";
 import {
   fetchNotifications,
@@ -176,21 +177,33 @@ export default function Notifications() {
      that fails halfway — alerts down, whispers fine — must keep the rows it
      could not replace instead of blanking a tab, and the cache write must
      record the last known truth rather than an empty failure. */
+  type HintRun = {
+    runId: number; messageId: string; owner: string;
+    backend: "preparing" | "pending" | "success" | "error";
+    hint?: WhisperHint; balance?: number; error?: string; presented?: boolean;
+  };
+  const hintRun = useRef<HintRun | null>(null);
   const alertsRef = React.useRef<NotificationRow[]>([]);
   const unlocksRef = React.useRef<string[]>([]);
   const hintsRef = React.useRef<WhisperHint[]>([]);
   const activityCacheRef = React.useRef<ActivityCache>({ whispers: [], alerts: [], hintUnlocks: [], hints: [] });
   const loadedRef = React.useRef(false);
+  const activityOwner = useRef(userId); activityOwner.current = userId;
+  const activityRequest = useRef(0);
 
   const setAlertsTracked = useCallback((rows: NotificationRow[]) => {
     alertsRef.current = rows;
     setAlerts(rows);
   }, []);
-  const setUnlocksTracked = useCallback((ids: string[]) => {
+  const setUnlocksTracked = useCallback((incoming: string[]) => {
+    const run = hintRun.current;
+    const ids = incoming.filter(id => !run || run.presented || id !== run.messageId);
     unlocksRef.current = ids;
     setHintUnlocks(new Set(ids));
   }, []);
-  const setHintsTracked = useCallback((rows: WhisperHint[]) => {
+  const setHintsTracked = useCallback((incoming: WhisperHint[]) => {
+    const run = hintRun.current;
+    const rows = incoming.filter(row => !run || run.presented || row.message_id !== run.messageId);
     hintsRef.current = rows;
     setHints(rows);
   }, []);
@@ -199,7 +212,7 @@ export default function Notifications() {
     alertsRef.current = rows;
     setAlerts(rows);
     activityCacheRef.current = { ...activityCacheRef.current, alerts: rows };
-    if (activityKey) void writeCache<ActivityCache>(activityKey, activityCacheRef.current);
+    if (activityKey) writeCacheDeferred<ActivityCache>(activityKey, activityCacheRef.current);
   }, [activityKey]);
 
   /** Read-state changes and realtime rows share one ref/cache reconciliation path. */
@@ -234,6 +247,8 @@ export default function Notifications() {
       return;
     }
 
+    const request = ++activityRequest.current;
+    const current = () => activityOwner.current === userId && activityRequest.current === request;
     setLoadError(null);
     try {
       const [messagesResult, alertRows, unlockIds] = await Promise.all([
@@ -247,6 +262,7 @@ export default function Notifications() {
         fetchHintUnlocks(userId).catch(() => null),
       ]);
 
+      if (!current()) return;
       if (messagesResult.error) throw messagesResult.error;
       const nextWhispers = (messagesResult.data as Whisper[] | null) ?? [];
       setWhispers(nextWhispers);
@@ -254,17 +270,18 @@ export default function Notifications() {
       // unavailable hints so no one can pay for only the already-visible time.
       setHintAvailability({});
       void fetchHintAvailability(nextWhispers.map((row) => row.id))
-        .then(setHintAvailability).catch(() => {});
+        .then(value => { if (current()) setHintAvailability(value); }).catch(() => {});
       loadedRef.current = true;
 
       if (alertRows) setAlertsTracked(alertRows);
 
-      const unlockList = unlockIds ?? unlocksRef.current;
       if (unlockIds) setUnlocksTracked(unlockIds);
+      const unlockList = unlocksRef.current;
 
       let hintRows = hintsRef.current;
       if (unlockList.length > 0) {
         hintRows = await fetchHints(unlockList).catch(() => hintsRef.current);
+        if (!current()) return;
         setHintsTracked(hintRows);
       }
 
@@ -272,18 +289,17 @@ export default function Notifications() {
         whispers: nextWhispers,
         alerts: alertRows ?? alertsRef.current,
         hintUnlocks: unlockList,
-        hints: hintRows,
+        hints: hintsRef.current,
       };
-      if (activityKey) void writeCache<ActivityCache>(activityKey, activityCacheRef.current);
+      if (activityKey) writeCacheDeferred<ActivityCache>(activityKey, activityCacheRef.current);
     } catch (cause) {
       /* With rows on screen, a dead radio is a chip in the header — not an
          error page over content the user can still read. */
-      if (!hasRows.current && !isTransportError(cause)) {
+      if (current() && !hasRows.current && !isTransportError(cause)) {
         setLoadError(cause instanceof Error ? cause.message : "Couldn't load your whispers.");
       }
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (current()) { setLoading(false); setRefreshing(false); }
     }
   }, [activityKey, setAlertsTracked, setHintsTracked, setUnlocksTracked, userId]);
 
@@ -327,7 +343,7 @@ export default function Notifications() {
           activityCacheRef.current = { ...activityCacheRef.current, whispers: next };
           setWhispers(next);
           void checkNewHint(incoming.id);
-          if (activityKey) void writeCache<ActivityCache>(activityKey, activityCacheRef.current);
+          if (activityKey) writeCacheDeferred<ActivityCache>(activityKey, activityCacheRef.current);
         }
       )
       .on(
@@ -556,63 +572,74 @@ export default function Notifications() {
    * successful unlock whose hint rows fail to arrive says so instead of silently
    * looking locked again.
    */
-  const [ceremony, setCeremony] = useState<{
-    runId: number;
-    messageId: string;
-    backend: "pending" | "success" | "error";
-    error?: string;
-  } | null>(null);
-
+  const [ceremony, setCeremony] = useState<HintRun | null>(null);
+  const hintSequence = useRef(0);
+  const hintOwner = useRef(userId); hintOwner.current = userId;
+  const updateCeremony = (next: HintRun | null) => { hintRun.current = next; setCeremony(next); };
+  useEffect(() => () => { hintRun.current = null; }, []);
+  useEffect(() => { hintRun.current = null; setCeremony(null); setUnlockingHintId(null); }, [userId]);
   const closeCeremony = () => {
-    setCeremony(null);
+    const run = hintRun.current;
+    if (run && (run.backend === "pending" || (run.backend === "success" && !run.presented))) return;
+    updateCeremony(null); setUnlockingHintId(null);
+  };
+  const runUnlockRpc = async (run: HintRun) => {
+    const current = () => hintRun.current?.runId === run.runId && hintOwner.current === run.owner;
+    try {
+      const { balance } = await unlockHint(run.messageId);
+      if (!current()) return;
+      if (userId) void refreshBadges(userId);
+      const rows = await fetchHints([run.messageId]);
+      if (!current()) return;
+      const hint = rows.find(row => row.message_id === run.messageId);
+      if (!hint) throw new Error("Your hint is unlocked, but it couldn't load. Retry loads it without a second charge.");
+      // Keep the receipt private until the final opening animation completes.
+      updateCeremony({ ...run, backend: "success", balance, hint });
+    } catch (cause) {
+      if (current()) updateCeremony({ ...run, backend: "error", error: safeErrorMessage(cause, "Couldn't unlock the hint.") });
+    }
+  };
+  const prepareUnlock = () => {
+    const run = hintRun.current;
+    if (!run || run.backend !== "preparing" || hintOwner.current !== run.owner) return;
+    const pending: HintRun = { ...run, backend: "pending" };
+    updateCeremony(pending);
+    // Payment cannot start until Reanimated confirms preparation completed.
+    void runUnlockRpc(pending);
+  };
+  const revealUnlock = () => {
+    const run = hintRun.current;
+    if (!run || run.backend !== "success" || run.presented || !run.hint || hintOwner.current !== run.owner) return;
+    updateCeremony({ ...run, presented: true });
+    setUnlocksTracked([...new Set([...unlocksRef.current, run.messageId])]);
+    setHintsTracked([...hintsRef.current.filter(hint => hint.message_id !== run.messageId), run.hint]);
+    showToast(`Hint ready · ${run.balance ?? 0} coins remaining`, { variant: "success" });
   };
   const retryCeremony = () => {
-    const messageId = ceremony?.messageId;
-    if (!messageId) return;
-    setCeremony({ runId: Date.now(), messageId, backend: "pending" });
-    void runUnlockRpc(messageId);
+    const previous = hintRun.current;
+    if (!previous || previous.backend !== "error") return;
+    // Preparation already completed before the first request. The RPC is
+    // idempotent for an existing unlock, including a failed hint-row read.
+    const run: HintRun = { ...previous, runId: ++hintSequence.current, backend: "pending", error: undefined };
+    updateCeremony(run); void runUnlockRpc(run);
   };
-
-  const runUnlockRpc = async (messageId: string) => {
-    try {
-      const { balance } = await unlockHint(messageId);
-      setUnlocksTracked([...unlocksRef.current, messageId]);
-      showToast(`Hint unlocked · ${HINT_UNLOCK_COST} coins · ${balance} left`, { variant: "success" });
-      if (userId) void refreshBadges(userId);
-      const rows = await fetchHints([messageId]);
-      setHintsTracked([...hintsRef.current.filter((hint) => hint.message_id !== messageId), ...rows]);
-      if (rows.length === 0) {
-        showToast("Unlocked, but the hint didn't load. Tap Load to try again.", { variant: "subtle" });
-      }
-      setCeremony((current) => (current ? { ...current, backend: "success" } : current));
-    } catch (cause) {
-      setCeremony((current) =>
-        current ? { ...current, backend: "error", error: safeErrorMessage(cause, "Couldn't unlock the hint.") } : current
-      );
-    } finally {
-      setUnlockingHintId(null);
-    }
-  };
-
   const unlockHintFor = async (messageId: string) => {
-    if (unlockingHintId) return;
+    if (!userId || hintRun.current || unlockingHintId) return;
     if (!hintUnlocks.has(messageId) && hintAvailability[messageId] !== true) {
-      showToast("No reliable sender hint is available for this whisper.", { variant: "subtle" });
-      return;
+      showToast("No reliable sender hint is available for this whisper.", { variant: "subtle" }); return;
     }
     if (hintUnlocks.has(messageId)) {
-      /* Already paid: free re-read, no ceremony, no second charge. */
       setUnlockingHintId(messageId);
-      const rows = await fetchHints([messageId]);
-      setHintsTracked([...hintsRef.current.filter((hint) => hint.message_id !== messageId), ...rows]);
-      setUnlockingHintId(null);
+      try {
+        const rows = await fetchHints([messageId]);
+        if (hintOwner.current === userId) setHintsTracked([...hintsRef.current.filter(hint => hint.message_id !== messageId), ...rows]);
+      } catch { showToast("Couldn't load this hint. Try again when connected.", { variant: "error" }); }
+      finally { setUnlockingHintId(null); }
       return;
     }
-    /* THE CEREMONY: the ~15s choreographed reveal wraps the real transaction.
-       The overlay only reveals once `backend` reports success. */
+    if (!isOnline()) { showToast("Connect to unlock this hint.", { variant: "subtle" }); return; }
     setUnlockingHintId(messageId);
-    setCeremony({ runId: Date.now(), messageId, backend: "pending" });
-    await runUnlockRpc(messageId);
+    updateCeremony({ runId: ++hintSequence.current, owner: userId, messageId, backend: "preparing" });
   };
 
   /**
@@ -1110,11 +1137,13 @@ export default function Notifications() {
           error={ceremony.error}
           reveal={
             (() => {
-              const row = hints.find((entry) => entry.message_id === ceremony.messageId);
+              const row = ceremony.hint;
               return row ? <HintRevealRows hint={row} /> : null;
             })()
           }
           onDone={closeCeremony}
+          onPrepared={prepareUnlock}
+          onReveal={revealUnlock}
           onRetry={retryCeremony}
           onClose={closeCeremony}
         />
@@ -1738,3 +1767,4 @@ const AlertRow = React.memo(function AlertRow(props: {
 }) {
   return <AlertCardItem row={props.row} onPress={() => props.actions.openAlert(props.row)} />;
 });
+

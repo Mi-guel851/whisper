@@ -121,7 +121,7 @@ test("Accept and Decline are registered as real categories, and a push's tap rea
 
 test("the foreground handler silences only a message for the chat already on screen", () => {
   const push = read("../lib/push.ts");
-  assert.match(push, /const openChat = data\.type === "message" && conversationId !== null && conversationId === activeConversationId\(\);/);
+  assert.match(push, /const openChat = AppState\.currentState === "active" && data\.type === "message" && conversationId !== null && conversationId === activeConversationId\(\);/);
   assert.match(push, /shouldShowBanner: !openChat,/);
 });
 
@@ -162,3 +162,4 @@ test("the policy is written to the private files directory the native side reads
   const layout = read("../app/_layout.tsx");
   assert.match(layout, /void syncNativeNotificationPolicy\(\);/);
 });
+

@@ -2,7 +2,7 @@
   "expo": {
     "name": "Whisper",
     "slug": "whisper",
-    "version": "1.2.2",
+    "version": "1.2.4",
     "runtimeVersion": {
       "policy": "appVersion"
     },
@@ -58,6 +58,7 @@
         "android.permission.MODIFY_AUDIO_SETTINGS",
         "android.permission.FOREGROUND_SERVICE",
         "android.permission.FOREGROUND_SERVICE_MICROPHONE",
+        "android.permission.FOREGROUND_SERVICE_PHONE_CALL",
         "android.permission.FOREGROUND_SERVICE_DATA_SYNC",
         "android.permission.POST_NOTIFICATIONS",
         "android.permission.USE_FULL_SCREEN_INTENT",
@@ -73,7 +74,7 @@
         "android.permission.CALL_PHONE"
       ],
       "softwareKeyboardLayoutMode": "resize",
-      "versionCode": 8,
+      "versionCode": 10,
       "allowBackup": false
     },
     "plugins": [
@@ -151,6 +152,7 @@
       "./plugins/withWhisperCallService",
       "./plugins/withWhisperCallKeep",
       "./plugins/withWhisperNotifications",
+      "./plugins/withWhisperPushRecovery",
       "./plugins/withWhisperIncomingCall",
       [
         "expo-navigation-bar",
@@ -174,3 +176,4 @@
     "owner": "mike851s-team"
   }
 }
+

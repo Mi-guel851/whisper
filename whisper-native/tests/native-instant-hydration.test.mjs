@@ -32,11 +32,12 @@ test("offlineCache exposes a synchronous first-frame read", () => {
 });
 
 test("chat paints the cached bubble style and name on frame one", () => {
-  assert.match(conversation, /peekCacheSync<string>\(cacheKey\("bubble-style", userId\)\)/);
-  assert.match(conversation, /peekCacheSync<string>\("bubble-style:device"\)/);
-  /* No bare default initializer may return: that IS the flash. */
+  assert.match(conversation, /useBubblePreference\(userId\)/);
+  assert.doesNotMatch(conversation, /"bubble-style:device"/);
   assert.doesNotMatch(conversation, /useState<BubbleStyleKey>\("aurora"\)/);
-  assert.match(conversation, /void writeCache\(cacheKey\("bubble-style", userId\), bubbleStyleId\);/);
+  const preference = readFileSync(new URL("../lib/bubblePreference.ts", import.meta.url), "utf8");
+  assert.match(preference, /readBubblePreferenceSync/);
+  assert.match(preference, /whisper:bubble-choice:v2:\$\{owner\}/);
   assert.match(conversation, /const cachedPeerName = peekCacheSync<string>\(cacheKey\("peer-name", conversationId\)\)/);
   assert.match(conversation, /\?\? cachedPeerName \?\? anonymousName/);
 });
@@ -48,14 +49,15 @@ test("the drawer opens on today's question, never an empty card", () => {
   assert.match(drawer, /question=\{effectiveQuestion\}/);
 });
 
-test("public feed seeds rows and like counts, and is online-only", () => {
+test("public feed seeds cached rows and keeps them readable offline", () => {
   assert.match(feed, /cacheKey\("public-feed:v4", userId \?\? "guest", "for_you", "all"\)/);
   assert.match(feed, /peekCacheSync<FeedPost\[\]>\(publicFeedCacheKey\)/);
   assert.match(feed, /const \[loading, setLoading\] = useState\(!seeded\);/);
-  assert.match(feed, /void writeCache\(publicFeedCacheKey, posts\.slice\(0, 30\)\);/);
+  assert.match(feed, /writeFeedHistory\(feedCacheKey, historyOwner, posts, historyAt\)/);
   assert.match(feed, /<ScopedFeed key=\{userId \?\? "guest"\}/);
   assert.match(feed, /data=\{!skeletonScreen \? rankedPosts : \[\]\}/);
-  assert.match(feed, /Public feed needs a connection/);
+  assert.match(feed, /Offline · Showing saved posts/);
+  assert.match(feed, /No saved posts for this view/);
   assert.match(feed, /useEffect\(\(\) => subscribeNetwork\(\(\) => setOnline\(isOnline\(\)\)\), \[\]\);/);
 });
 
@@ -67,3 +69,4 @@ test("activity segments and the coins page open painted", () => {
   assert.match(coins, /peekCacheSync<CoinTransaction\[\]>\(cacheKey\("coins:history", userId\)\)/);
   assert.match(coins, /void writeCache\(cacheKey\("coins:wallet", userId\), row\);/);
 });
+

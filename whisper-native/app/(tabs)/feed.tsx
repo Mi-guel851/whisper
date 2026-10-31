@@ -1,3 +1,5 @@
+import { useFeedImpressions } from "@/lib/useFeedImpressions";
+import { useScreenActive } from "@/lib/useScreenActive";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { router, useFocusEffect } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -93,6 +95,8 @@ export default function Home() {
   const { userId } = useSession();
   const { gate } = useSignInGate();
   const engagement = useFeedEngagement(userId);
+  const isActive = useScreenActive();
+  const impressions = useFeedImpressions();
 
   /* Keyed to a UTC day stamp (refreshed on focus and at drawer-open) so a
      long-lived Home never hands the drawer yesterday's question. */
@@ -165,7 +169,7 @@ export default function Home() {
     const seen = new Set(base.map((post) => post.id));
     const fresh = rows.filter((row) => !seen.has(row.id));
     if (fresh.length === 0 && !reset) return;
-    const next = reset ? rows : prepend ? [...fresh, ...base] : [...base, ...fresh];
+    const next = (reset ? rows : prepend ? [...fresh, ...base] : [...base, ...fresh]).slice(0, PREVIEW_COUNT * 2);
     postsRef.current = next;
     setPosts(next);
   }, []);
@@ -203,7 +207,9 @@ export default function Home() {
     ].filter((id) => !impressionsRecorded.current.has(id));
     if (!ids.length) return;
     ids.forEach((id) => impressionsRecorded.current.add(id));
-    void recordFeedImpressions(ids);
+    void recordFeedImpressions(ids).then(({ failed }) => {
+      for (const id of failed) impressionsRecorded.current.delete(id);
+    }).catch(() => { for (const id of ids) impressionsRecorded.current.delete(id); });
   }).current;
 
   const openPost = useCallback((post: FeedPost) => {
@@ -270,6 +276,7 @@ export default function Home() {
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "public_feed_posts" },
         (payload) => {
+          if (!isActive()) return;
           const row = payload.new as Partial<FeedPost> | null;
           if (!row?.id || !row.body || !row.created_at) return;
           if (row.parent_post_id) return;
@@ -504,7 +511,7 @@ export default function Home() {
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
         viewabilityConfig={viewabilityConfig}
-        onViewableItemsChanged={onViewableItemsChanged}
+        onViewableItemsChanged={impressions.onViewableItemsChanged}
         refreshControl={
           <RefreshControl refreshing={preview.refreshing} tintColor={COLORS.purple} onRefresh={() => void refreshPreview()} />
         }
@@ -676,3 +683,4 @@ headerIconButton: {
     rail: { marginTop: 14, gap: 14 },
     pressed: { opacity: 0.85 },
   });
+

@@ -163,7 +163,8 @@ test("a normal exit is never reported as a crash, and history never seizes the s
   /* The wording no longer claims to know how long a screen was open: `at`
      is when the stage was entered, so the report says how far the launch
      got. */
-  assert.match(guard, /into that launch/);
+  assert.match(guard, /startup completion was not recorded/);
+  assert.match(guard, /does not confirm a crash/);
   assert.doesNotMatch(guard, /after that screen opened/);
 
   /* And even a real previous-run incident is announced, not imposed: only an
@@ -171,3 +172,4 @@ test("a normal exit is never reported as a crash, and history never seizes the s
   const layout = read("../app/_layout.tsx");
   assert.match(layout, /if \(!incident \|\| incident\.kind !== "js"\) return null;/);
 });
+

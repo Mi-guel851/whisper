@@ -144,12 +144,10 @@ class RootErrorBoundary extends React.Component<{ children: React.ReactNode }, {
  *
  * Two jobs, both small:
  *
- *  1. If the *previous* launch died, say so — once, as a toast, with the report
- *     on the clipboard so it can be pasted into a message. Deliberately NOT a
- *     screen takeover: the person holding the phone opened the app to use it,
- *     and a stale incident covering their first tap reads as a fresh crash.
- *     The sentence still names the screen instead of a symptom, which is the
- *     whole point of the recorder.
+ *  1. Announce a confirmed previous JS error once. An unfinished launch marker
+ *     is diagnostic history, not proof of a crash: reloads and interrupted
+ *     storage writes can leave the same marker. Do not toast or copy that
+ *     guess during a healthy splash/launch.
  *
  *  2. If *this* launch catches a JS error, cover the app with the same card the
  *     error boundary uses, including the frames behind the long-press that
@@ -163,7 +161,7 @@ function CrashWatch() {
 
   useEffect(() => {
     void bootReport.then((previous) => {
-      if (!previous || announced.current) return;
+      if (!previous || previous.kind === "hard" || announced.current) return;
       announced.current = true;
       /* The clipboard is the delivery mechanism: a toast on a phone cannot be
          copied by hand, and the report is one paste away from the support
@@ -1050,3 +1048,4 @@ const makeErrorStyles = () => StyleSheet.create({
   },
   retryText: { color: COLORS.background, fontWeight: "800", fontSize: 14 },
 });
+

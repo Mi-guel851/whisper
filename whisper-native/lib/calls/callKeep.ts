@@ -71,6 +71,30 @@ function callKeep(): CallKeepModule | null {
  * being dropped.
  */
 let setupPromise: Promise<boolean> | null = null;
+let accountReady = false;
+type OSCall = { active: boolean; registered: boolean };
+const osCalls = new Map<string, OSCall>();
+const endedCalls = new Set<string>();
+let connectionEventsInstalled = false;
+
+function watchConnectionCreation(module: CallKeepModule) {
+  if (connectionEventsInstalled || typeof module.addEventListener !== "function") return;
+  connectionEventsInstalled = true;
+  const created = (payload: unknown) => {
+    const uuid = (payload as { callUUID?: string } | null)?.callUUID;
+    if (!uuid) return;
+    // Telecom creates connections asynchronously. If hang-up won that race,
+    // end the late connection too; never reactivate a finished call.
+    try {
+      if (endedCalls.has(uuid)) { module.endCall(uuid); return; }
+      if (osCalls.get(uuid)?.active) module.setCurrentCallActive(uuid);
+    } catch (error) { console.warn("[callkeep] connection state update failed", error); }
+  };
+  try {
+    module.addEventListener("didDisplayIncomingCall", created);
+    module.addEventListener("didReceiveStartCallAction", created);
+  } catch (error) { console.warn("[callkeep] connection event subscription failed", error); }
+}
 
 /**
  * Call this ONCE at app launch, in `app/_layout.tsx`, before navigation.
@@ -115,30 +139,73 @@ export function setupCallKeep(): void {
         },
       })
     )
-      .then((ok) => {
-        if (!ok) return false;
+      .then(async () => {
+        // CallKeep returns false for normal Android self-managed setup. It is
+        // a "show account settings" result, not registration success.
         /* Android only (the API is a no-op elsewhere): marks the app able to
            receive calls so Telecom routes ringing to it. */
         if (Platform.OS === "android") {
-          try {
-            module.setAvailable(true);
-          } catch {}
+          const available = await module.isConnectionServiceAvailable();
+          const account = available && await module.hasPhoneAccount();
+          if (!account) { setupPromise = null; return false; }
+          module.setAvailable(true);
         }
+        accountReady = true;
+        watchConnectionCreation(module);
         return true;
       })
       .catch((error) => {
+        setupPromise = null;
         console.warn("[callkeep] setup failed", error);
         return false;
       });
   } catch (error) {
     console.warn("[callkeep] setup failed", error);
-    setupPromise = Promise.resolve(false);
+    accountReady = false;
+    setupPromise = null;
   }
 }
 
 /** True once `setupCallKeep()` has reported a usable phone account. */
 export function isCallKeepReady(): boolean {
-  return callKeep() !== null;
+  return accountReady;
+}
+
+function reportOSCall(uuid: string, report: (module: CallKeepModule) => void): void {
+  const module = callKeep();
+  if (!module || !uuid || osCalls.has(uuid)) return;
+  const entry: OSCall = { active: false, registered: false };
+  endedCalls.delete(uuid);
+  osCalls.set(uuid, entry);
+  setupCallKeep();
+  void (setupPromise ?? Promise.resolve(false)).then(async ready => {
+    if (osCalls.get(uuid) !== entry) return; // ended while setup was pending
+    if (!ready) { osCalls.delete(uuid); return; }
+    if (Platform.OS === "android" && !await module.hasPhoneAccount()) {
+      accountReady = false; setupPromise = null;
+      osCalls.delete(uuid);
+      console.warn("[callkeep] Android phone account is unavailable");
+      return;
+    }
+    if (osCalls.get(uuid) !== entry) return;
+    try {
+      report(module);
+      entry.registered = true;
+      if (entry.active) module.setCurrentCallActive(uuid);
+    } catch (error) {
+      osCalls.delete(uuid);
+      console.warn("[callkeep] call registration failed", error);
+    }
+  }).catch(error => {
+    if (osCalls.get(uuid) === entry) osCalls.delete(uuid);
+    accountReady = false; setupPromise = null;
+    console.warn("[callkeep] registration unavailable", error);
+  });
+}
+
+/** Register dialing as an outgoing Telecom/CallKit call, before media starts. */
+export function reportOutgoingCall(uuid: string, handle: string, displayName: string): void {
+  reportOSCall(uuid, module => module.startCall(uuid, handle, displayName, "generic", false));
 }
 
 /**
@@ -154,16 +221,7 @@ export function reportIncomingCall(
   handle: string,
   displayName: string
 ): void {
-  const module = callKeep();
-  if (!module || !callUUID) return;
-  void (setupPromise ?? Promise.resolve(false)).then((ready) => {
-    if (!ready) return;
-    try {
-      module.displayIncomingCall(callUUID, handle, displayName, "generic", false);
-    } catch (error) {
-      console.warn("[callkeep] displayIncomingCall failed", error);
-    }
-  });
+  reportOSCall(callUUID, module => module.displayIncomingCall(callUUID, handle, displayName, "generic", false));
 }
 
 /**
@@ -174,6 +232,11 @@ export function reportIncomingCall(
 export function reportCallAnswered(callUUID: string): void {
   const module = callKeep();
   if (!module || !callUUID) return;
+  const entry = osCalls.get(callUUID);
+  if (entry) {
+    entry.active = true;
+    if (!entry.registered) return;
+  }
   try {
     module.setCurrentCallActive(callUUID);
   } catch (error) {
@@ -188,6 +251,11 @@ export function reportCallAnswered(callUUID: string): void {
 export function reportCallEnded(callUUID: string): void {
   const module = callKeep();
   if (!module || !callUUID) return;
+  const entry = osCalls.get(callUUID);
+  osCalls.delete(callUUID);
+  endedCalls.add(callUUID);
+  while (endedCalls.size > 128) endedCalls.delete(endedCalls.values().next().value!);
+  if (entry && !entry.registered) return;
   try {
     module.endCall(callUUID);
   } catch (error) {
@@ -266,3 +334,4 @@ export function mintCallUUID(): string {
   const rand = () => Math.floor((1 + Math.random()) * 0x10000).toString(16).slice(1);
   return `${rand()}${rand()}-${rand()}-4${rand().slice(1)}-a${rand().slice(1)}-${rand()}${rand()}${rand()}`;
 }
+

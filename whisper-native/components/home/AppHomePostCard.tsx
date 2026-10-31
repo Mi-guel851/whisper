@@ -4,6 +4,7 @@ import { Pressable, Share, StyleSheet, Text, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from "react-native-reanimated";
 
 import { Avatar } from "@/components/Avatar";
+import { SearchHighlight } from "@/components/SearchHighlight";
 import { FrostPanel } from "@/components/glass/FrostPanel";
 import { OfficialBadge } from "@/components/OfficialBadge";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
@@ -44,6 +45,7 @@ export function AppHomePostCard({
   reposted = false,
   repostCount = 0,
   highlight = false,
+  searchTerms,
   onToggleLike,
   onToggleRepost,
   onOpen,
@@ -64,6 +66,7 @@ export function AppHomePostCard({
   reposted?: boolean;
   repostCount?: number;
   highlight?: boolean;
+  searchTerms?: readonly string[];
   onToggleLike: () => void;
   onToggleRepost?: () => void;
   onOpen: () => void;
@@ -147,7 +150,7 @@ export function AppHomePostCard({
           ) : null}
         </View>
 
-        <Text style={styles.body}>{post.body}</Text>
+        <Text style={styles.body}>{searchTerms?.length ? <SearchHighlight text={post.body} terms={searchTerms} /> : post.body}</Text>
 
         {post.has_image ? (
           onOpenPhoto || isOrdinaryFeedPhoto(post) ? (
@@ -301,3 +304,4 @@ const makeStyles = () =>
     actionTextReposted: { color: COLORS.success },
     share: { marginLeft: "auto", alignItems: "center", justifyContent: "center", width: 44, height: 28 },
   });
+

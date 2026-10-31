@@ -21,11 +21,13 @@
  */
 
 /** The tabs, in X's order. `top` is the whisper-text search that already existed. */
-export type SearchTabKey = "top" | "people" | "topics";
+export type SearchTabKey = "top" | "latest" | "people" | "media" | "topics";
 
 export const SEARCH_TABS: { key: SearchTabKey; label: string }[] = [
   { key: "top", label: "Top" },
+  { key: "latest", label: "Latest" },
   { key: "people", label: "People" },
+  { key: "media", label: "Media" },
   { key: "topics", label: "Topics" },
 ];
 
@@ -126,3 +128,4 @@ export function handleFromQuery(query: string): string | null {
   const clean = query.trim().replace(/^@/, "").toLowerCase();
   return /^[a-z0-9_]{3,20}$/.test(clean) ? clean : null;
 }
+

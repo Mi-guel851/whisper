@@ -155,6 +155,10 @@ export async function fetchRelatedUserIds(userId: string): Promise<RelatedUserId
       .or(`user_id.eq.${userId},blocked_user_id.eq.${userId}`),
   ]);
 
+  for (const result of [friendsRes, requestsRes, blockedRes]) {
+    if (result.error) throw result.error;
+  }
+
   const friendIds = new Set((friendsRes.data || []).map((f) => (f as { friend_id: string }).friend_id));
   const pendingIds = new Set<string>();
   for (const r of (requestsRes.data || []) as { sender_id: string; receiver_id: string; status: string }[]) {
@@ -550,3 +554,4 @@ export async function findMatchCandidates(
 
   return { candidates };
 }
+

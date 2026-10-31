@@ -296,7 +296,7 @@ export async function recordImpressions(
      one it answers 401, which the caller would read as transient and re-queue
      forever. Drop the batch instead of looping on a refusal that cannot change. */
   const { data } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
-  if (!data.session) return { failed: [], counts: [] };
+  if (!data.session) return { failed: postIds, counts: [] };
 
   return recordImpressionsViaRpc(postIds);
 }
@@ -311,7 +311,7 @@ let impressionsRouteAvailable: boolean | null = null;
 async function recordImpressionsViaRoute(
   postIds: string[]
 ): Promise<{ failed: string[]; counts: RecordedView[] } | null> {
-  if (impressionsRouteAvailable === false) return null;
+  // Retry the route after deployment/configuration repairs; never disable for the process lifetime.
 
   let accessToken: string | null = null;
   try {
@@ -352,7 +352,7 @@ async function recordImpressionsViaRoute(
 
     /* 401 is not transient — a session that the server refuses will keep being
        refused, and retrying it on every scroll is noise. */
-    if (res.status === 401 || res.status === 403) return { failed: [], counts: [] };
+    if (res.status === 401 || res.status === 403) return { failed: postIds, counts: [] };
 
     /* The route is there but this request failed — a missing service key, a
        database fault. Try the other writer before calling the views lost. */
@@ -387,7 +387,7 @@ async function recordImpressionsViaRoute(
 async function recordImpressionsViaRpc(
   postIds: string[]
 ): Promise<{ failed: string[]; counts: RecordedView[] }> {
-  if (impressionsAvailable === false) return { failed: [], counts: [] };
+  if (impressionsAvailable === false) return { failed: postIds, counts: [] };
 
   const { data, error } = await supabase.rpc("record_public_feed_impressions", {
     post_ids: postIds,
@@ -413,7 +413,7 @@ async function recordImpressionsViaRpc(
         "Apply supabase/migrations/202610200003_feed_analytics_recording.sql to enable view counts."
     );
     impressionsAvailable = false;
-    return { failed: [], counts: [] };
+    return { failed: postIds, counts: [] };
   }
 
   /* Transient — a dropped connection, a timeout, a rate limit. These are real
@@ -1201,3 +1201,4 @@ export async function fetchSavedIds(postIds: string[]): Promise<Set<string>> {
   );
   return new Set(ids.filter(Boolean));
 }
+

@@ -68,6 +68,9 @@ function mmkv(): MMKV | null {
 /* Process-local fallback so a missing native module degrades to
    "cache lives for this run" instead of throwing at import time. */
 const memory = new Map<string, string>();
+// Track only pending disk reads; writes/removals cannot be undone by a late hydration.
+const pendingReads = new Map<string, Set<{ invalidated: boolean }>>();
+function invalidateReads(key: string) { for (const task of pendingReads.get(key) ?? []) task.invalidated = true; }
 
 export function kvGet(key: string): string | null {
   const store = mmkv();
@@ -79,17 +82,21 @@ export function kvGet(key: string): string | null {
 export async function kvGetAsync(key: string): Promise<string | null> {
   const current = kvGet(key);
   if (current !== null || kvIsNative()) return current;
+  const task = { invalidated: false };
+  const reads = pendingReads.get(key) ?? new Set<{ invalidated: boolean }>(); reads.add(task); pendingReads.set(key, reads);
   try {
     const saved = await AsyncStorage.getItem(key);
+    if (task.invalidated) return kvGet(key);
     if (saved !== null && !memory.has(key)) memory.set(key, saved);
     return memory.get(key) ?? null;
   } catch {
     return memory.get(key) ?? null;
-  }
+  } finally { reads.delete(task); if (!reads.size) pendingReads.delete(key); }
 }
 
 /** Await the fallback write when data must survive process termination. */
 export async function kvSetAsync(key: string, value: string): Promise<void> {
+  invalidateReads(key);
   const store = mmkv();
   if (store) {
     store.set(key, value);
@@ -108,6 +115,7 @@ export async function kvKeysAsync(prefix?: string): Promise<string[]> {
 
 /** Await durable removal in fallback mode. */
 export async function kvDeleteAsync(key: string): Promise<void> {
+  invalidateReads(key);
   const store = mmkv();
   if (store) {
     store.remove(key);
@@ -118,6 +126,7 @@ export async function kvDeleteAsync(key: string): Promise<void> {
 }
 
 export function kvSet(key: string, value: string): void {
+  invalidateReads(key);
   const store = mmkv();
   if (store) {
     store.set(key, value);
@@ -131,6 +140,7 @@ export function kvSet(key: string, value: string): void {
 }
 
 export function kvDelete(key: string): void {
+  invalidateReads(key);
   const store = mmkv();
   if (store) {
     store.remove(key);

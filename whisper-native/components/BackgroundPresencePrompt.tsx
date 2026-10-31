@@ -10,14 +10,9 @@ import { useSession } from "@/lib/session";
 import { COLORS, useStyles } from "@/lib/theme";
 
 /**
- * THE ALWAYS-ON ASK — once per install, after sign-in, never again.
- *
- * Android phones ship with battery management that kills backgrounded apps;
- * a killed Whisper cannot ring for a call or deliver a message until the next
- * cold start. WhatsApp solves this by being exempt from optimization, and
- * this prompt is the same deal, asked the way the platform intends: one
- * bottom sheet that walks the reader to the one switch, then stays out of
- * their way forever.
+ * Optional OEM battery-settings guidance, once per install after sign-in.
+ * FCM delivery is native and does not depend on keeping JS or a socket alive.
+ * A manufacturer restriction can still delay delivery; exemption is no promise.
  */
 export default function BackgroundPresencePrompt() {
   const styles = useStyles(makeStyles);
@@ -52,9 +47,9 @@ export default function BackgroundPresencePrompt() {
         <View style={styles.card}>
           <Text style={styles.title}>Stay reachable in the background</Text>
           <Text style={styles.body}>
-            Like WhatsApp, Whisper needs to run quietly in the background so calls ring and
-            messages arrive instantly. Turn off battery optimization for Whisper — it keeps
-            the app alive without noticeable battery use.
+            Some phones restrict background alerts. If calls or messages arrive late,
+            review Whisper's battery settings and allow unrestricted background use.
+            Android still controls delivery and battery usage.
           </Text>
           <Pressable
             accessibilityRole="button"
@@ -119,3 +114,4 @@ const makeStyles = () =>
     linkRow: { alignItems: "center", paddingVertical: 2 },
     link: { color: COLORS.purple, fontSize: 12, fontWeight: "700" },
   });
+

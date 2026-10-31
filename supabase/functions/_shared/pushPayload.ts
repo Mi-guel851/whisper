@@ -433,10 +433,16 @@ export function iosAlertNode(input: IosAlertInput): Record<string, unknown> {
  * `data.channelId` instead, which both services read.
  */
 export function androidDataOnlyNode(
-  options: { collapseKey?: string; ttl?: string } = {}
+  options: { collapseKey?: string; ttl?: string; directBootReady?: boolean } = {}
 ): Record<string, unknown> {
-  const node: Record<string, unknown> = { priority: "high" };
-  if (options.collapseKey) node.collapse_key = options.collapseKey;
+  const node: Record<string, unknown> = { priority: "high", ttl: options.ttl ?? "86400s" };
+  // Only an enrolled native APK has the privacy-safe pre-unlock handler.
+  if (options.directBootReady === true) node.direct_boot_ok = true;
+  // FCM retains only four collapse keys per device. A key per conversation
+  // can silently discard pending alerts when five or more chats are active.
+  // Native notification tags still group/replace rows after delivery.
+  if (options.collapseKey?.startsWith("call-")) node.collapse_key = options.collapseKey;
   if (options.ttl) node.ttl = options.ttl;
   return node;
 }
+

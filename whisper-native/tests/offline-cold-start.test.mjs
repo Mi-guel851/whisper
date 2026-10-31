@@ -20,10 +20,8 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 
 test("a failed auth/profile check is never a sign-out", () => {
   const session = read("../lib/session.tsx");
-  /* The inactivity sign-out is the ONE local verdict that may clear the
-     session, and a catch may not: storage or network failures are explicitly
-     not evidence. Pin both halves of that sentence. */
-  assert.match(session, /isInactive\(previous\)/);
+  /* Local inactivity and transport failures cannot revoke an account. */
+  assert.doesNotMatch(session, /isInactive\(/);
   assert.match(session, /failures are not evidence/);
   assert.match(session, /Never sign out because local storage or a network request failed/);
   /* Session restore reads AsyncStorage-backed storage — offline it simply
@@ -142,3 +140,4 @@ test("optimistic send and the queue still share one order and one identity", () 
   assert.match(conversation, /messageIds\.has\(`pending-\$\{entry\.id\}`\)/);
   assert.match(conversation, /const outbox = useOutbox\(\);/);
 });
+

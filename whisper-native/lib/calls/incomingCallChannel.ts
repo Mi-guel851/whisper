@@ -27,13 +27,14 @@
  * lock-screen choices on every launch.
  */
 import * as Notifications from "expo-notifications";
-import { Platform } from "react-native";
+import { NativeModules, Platform } from "react-native";
 
 import {
   DEFAULT_RINGTONE_SENTINEL,
   RINGING_CHANNEL_ID,
   ringingChannelInput,
   ringingNotificationIdentifier,
+  remainingRingMs,
 } from "./incomingCallChannelCore";
 
 export {
@@ -104,3 +105,65 @@ export async function dismissIncomingCallNotification(
     /* Already gone, or a platform without a tray. */
   }
 }
+
+const pendingPresentations = new Map<string, Promise<boolean>>();
+
+/** Realtime-only arrivals need the same native ringtone notification as FCM.
+ * Reuse the call-id tag, so concurrent delivery replaces one notification.
+ * Never create a second Ringtone/MediaPlayer competing with that owner. */
+export function ensureIncomingCallNotification(options: {
+  callId: string | null;
+  conversationId: string;
+  callerName: string;
+  startedAt: number;
+  isCurrent: () => boolean;
+}): Promise<boolean> {
+  if (Platform.OS !== "android") return Promise.resolve(true);
+  const identifier = ringingNotificationIdentifier(options.callId);
+  if (!identifier) return Promise.resolve(false);
+  const pending = pendingPresentations.get(identifier);
+  if (pending) return pending;
+  const run = async () => {
+    if (!options.isCurrent() || !remainingRingMs(options.startedAt)) return false;
+    if (!await ensureIncomingCallChannel()) return false;
+    const shown = await Notifications.getPresentedNotificationsAsync();
+    if (!options.isCurrent()) return false;
+    if (shown.some(row => row.request.identifier === identifier)) return true;
+    // Persist the original deadline before scheduling: native timeout remains
+    // correct if JS sleeps immediately after a delayed realtime arrival.
+    const bridge = NativeModules.WhisperCallService as {
+      prepareIncomingCall?: (id: string, deadlineAt: number) => Promise<boolean>;
+    } | undefined;
+    if (!bridge?.prepareIncomingCall) return false;
+    const deadlineAt = Math.min(Date.now() + remainingRingMs(options.startedAt), options.startedAt + 30000);
+    if (!await bridge.prepareIncomingCall(identifier, deadlineAt) || !options.isCurrent()) return false;
+    await Notifications.scheduleNotificationAsync({
+      identifier,
+      content: {
+        title: options.callerName,
+        body: "Incoming voice call",
+        categoryIdentifier: "whisper-call",
+        data: { type: "call", route: "call", callId: options.callId,
+          conversationId: options.conversationId, callerName: options.callerName },
+      },
+      trigger: { channelId: RINGING_CHANNEL_ID },
+    });
+    if (!options.isCurrent() || !remainingRingMs(options.startedAt)) {
+      // Either operation can fail independently; a failed scheduler cleanup
+      // must not leave an already presented notification ringing.
+      await Promise.allSettled([
+        Notifications.cancelScheduledNotificationAsync(identifier),
+        Notifications.dismissNotificationAsync(identifier),
+      ]);
+      return false;
+    }
+    return true;
+  };
+  const task = run().catch(error => {
+    console.warn("[calls] incoming ringtone notification unavailable", error);
+    return false;
+  }).finally(() => { if (pendingPresentations.get(identifier) === task) pendingPresentations.delete(identifier); });
+  pendingPresentations.set(identifier, task);
+  return task;
+}
+

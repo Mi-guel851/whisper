@@ -20,7 +20,7 @@ export function useChatIdentities(conversationIds: string[], myId: string | null
   // switch cannot render the previous user's revealed peer name for a frame.
   const [snapshot, setSnapshot] = useState<{ owner: string; key: string; rows: Record<string, ChatIdentity> } | null>(null);
   const generation = useRef(0);
-  const key = conversationIds.filter(Boolean).join(",");
+  const key = [...new Set(conversationIds.filter(Boolean))].sort().join(",");
   const ids = useMemo(() => key.split(",").filter(Boolean), [key]);
 
   const refresh = useCallback(async () => {
@@ -47,7 +47,7 @@ export function useChatIdentities(conversationIds: string[], myId: string | null
     const channel = supabase.channel(`chat-names-${myId}-${Date.now()}-${Math.random()}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "chat_name_versions" },
         () => { void refresh(); })
-      .subscribe((status) => { if (status === "SUBSCRIBED") void refresh(); });
+      .subscribe();
     const onActive = AppState.addEventListener("change", (state) => {
       if (state === "active") void refresh();
     });
@@ -80,3 +80,4 @@ export async function setChatNameVisibility(conversationId: string, visibility: 
   });
   if (error) throw error;
 }
+

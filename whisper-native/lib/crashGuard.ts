@@ -40,7 +40,7 @@ import { reportObserveError } from "./observeBridge";
 export type BootStage = "boot" | "welcome" | "auth" | "app";
 
 export type Incident = {
-  /** `js` — an uncaught JS error the guard caught. `hard` — the previous run died. */
+  /** `js`: captured exception; `hard`: unconfirmed interruption inferred from a marker. */
   kind: "js" | "hard";
   stage: BootStage;
   at: number;
@@ -225,7 +225,7 @@ export async function beginGuardedRun(): Promise<Incident | null> {
     /* `at` is when that stage was entered, not when the process died (that
        moment runs no code), so the honest claim is how far into the launch
        the app got — not how long the screen was open. */
-    message: `The app stopped while ${stageLabel(previous.stage ?? "boot")} (about ${(lasted / 1000).toFixed(1)}s into that launch).`,
+    message: `The previous launch reached ${stageLabel(previous.stage ?? "boot")} about ${(lasted / 1000).toFixed(1)}s after starting, but startup completion was not recorded. This does not confirm a crash.`,
   };
   await appendIncident(incident);
   return incident;
@@ -385,3 +385,4 @@ export function installJsErrorGuard(): void {
     console.warn("[whisper] could not install the JS error guard:", error);
   }
 }
+

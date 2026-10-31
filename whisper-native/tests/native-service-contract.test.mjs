@@ -87,7 +87,7 @@ test("losing the microphone type never loses the call", async () => {
 
   /* Android 14 enforces the declared foreground-service type: starting with
      `microphone` can throw when the app is not eligible for a microphone start
-     from the background. The fallback chain is microphone|dataSync → dataSync →
+     from the background. The fallback chain is microphone|phoneCall → phoneCall →
      plain, so the notification (and the process) survive a refusal instead of
      the service dying with the call. */
   const chain = service.slice(
@@ -97,8 +97,8 @@ test("losing the microphone type never loses the call", async () => {
   const types = chain.match(/ServiceInfo\.FOREGROUND_SERVICE_TYPE_[A-Z_]+/g) ?? [];
   assert.deepEqual(types, [
     "ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE",
-    "ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC",
-    "ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC",
+    "ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL",
+    "ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL",
   ]);
   assert.match(chain, /startForeground\(NOTIFICATION_ID, notification\)/, "plain start is the last resort");
   /* Every attempt is guarded (the outer try plus one wrap per fallback): an
@@ -202,3 +202,4 @@ test("a channel opened for a one-way broadcast cannot leave signaling deaf", () 
   assert.match(signaling, /this\.listening\.add\(conversationId\);/);
   assert.match(signaling, /this\.listening\.delete\(conversationId\);/);
 });
+
