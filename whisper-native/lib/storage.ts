@@ -75,6 +75,48 @@ export function kvGet(key: string): string | null {
   return memory.get(key) ?? null;
 }
 
+/** Durable fallback read: the synchronous API cannot hydrate AsyncStorage after a restart. */
+export async function kvGetAsync(key: string): Promise<string | null> {
+  const current = kvGet(key);
+  if (current !== null || kvIsNative()) return current;
+  try {
+    const saved = await AsyncStorage.getItem(key);
+    if (saved !== null && !memory.has(key)) memory.set(key, saved);
+    return memory.get(key) ?? null;
+  } catch {
+    return memory.get(key) ?? null;
+  }
+}
+
+/** Await the fallback write when data must survive process termination. */
+export async function kvSetAsync(key: string, value: string): Promise<void> {
+  const store = mmkv();
+  if (store) {
+    store.set(key, value);
+    return;
+  }
+  memory.set(key, value);
+  await AsyncStorage.setItem(key, value);
+}
+
+/** Enumerate persisted fallback keys, not just keys written this process. */
+export async function kvKeysAsync(prefix?: string): Promise<string[]> {
+  const store = mmkv();
+  const keys = store ? store.getAllKeys() : await AsyncStorage.getAllKeys();
+  return prefix ? keys.filter((key) => key.startsWith(prefix)) : keys;
+}
+
+/** Await durable removal in fallback mode. */
+export async function kvDeleteAsync(key: string): Promise<void> {
+  const store = mmkv();
+  if (store) {
+    store.remove(key);
+    return;
+  }
+  memory.delete(key);
+  await AsyncStorage.removeItem(key);
+}
+
 export function kvSet(key: string, value: string): void {
   const store = mmkv();
   if (store) {

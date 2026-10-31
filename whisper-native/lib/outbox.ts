@@ -1,4 +1,4 @@
-import { kvGet, kvSet } from "./storage";
+import { kvGetAsync, kvSetAsync } from "./storage";
 import { useEffect, useState } from "react";
 
 import { beginSync, endSync, isOnline, isTransportError, onForeground, onReconnect } from "./net";
@@ -66,7 +66,7 @@ function emit() {
 
 async function persist() {
   try {
-    kvSet(STORAGE_KEY, JSON.stringify(entries));
+    await kvSetAsync(STORAGE_KEY, JSON.stringify(entries));
   } catch (error) {
     console.warn("[outbox] persist failed:", error);
   }
@@ -76,7 +76,7 @@ export async function loadOutbox(): Promise<void> {
   if (loaded) return;
   loaded = true;
   try {
-    const raw = kvGet(STORAGE_KEY);
+    const raw = await kvGetAsync(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as OutboxEntry[];
       if (Array.isArray(parsed)) entries = parsed;

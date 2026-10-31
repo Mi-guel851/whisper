@@ -1,4 +1,4 @@
-import { kvDelete, kvGet, kvKeys, kvSet } from "./storage";
+import { kvDeleteAsync, kvGet, kvGetAsync, kvKeysAsync, kvSetAsync } from "./storage";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { guardJsonSafety } from "./cacheIds";
@@ -48,16 +48,16 @@ function ensureCacheSchema(): Promise<boolean> {
   if (!schemaReady) {
     schemaReady = (async () => {
       try {
-        if (kvGet(SCHEMA_MARKER) !== String(VERSION)) {
+        if ((await kvGetAsync(SCHEMA_MARKER)) !== String(VERSION)) {
           try {
             const AsyncStorage = (await import("@react-native-async-storage/async-storage")).default;
             const legacyKeys = await AsyncStorage.getAllKeys();
             const legacy = legacyKeys.filter((key) => key.startsWith(PREFIX) || key === SCHEMA_MARKER);
             if (legacy.length) await AsyncStorage.multiRemove(legacy);
           } catch {}
-          for (const key of kvKeys(PREFIX)) kvDelete(key);
+          for (const key of await kvKeysAsync(PREFIX)) await kvDeleteAsync(key);
           memory.clear();
-          kvSet(SCHEMA_MARKER, String(VERSION));
+          await kvSetAsync(SCHEMA_MARKER, String(VERSION));
         }
         return true;
       } catch {
@@ -105,7 +105,7 @@ export async function readCache<T>(key: string): Promise<CacheEntry<T> | null> {
 
   const task = (async () => {
     try {
-      const raw = kvGet(storageKey(key));
+      const raw = await kvGetAsync(storageKey(key));
       if (!raw) return null;
       const parsed = JSON.parse(raw) as Envelope<T>;
       if (!parsed || parsed.v !== VERSION || typeof parsed.at !== "number") return null;
@@ -181,7 +181,7 @@ export async function writeCache<T>(key: string, data: T): Promise<void> {
   const at = Date.now();
   memory.set(key, { data, at, age: 0 });
   try {
-    kvSet(
+    await kvSetAsync(
       storageKey(key),
       JSON.stringify({ v: VERSION, at, data } satisfies Envelope<T>, guardJsonSafety(key))
     );
@@ -194,7 +194,7 @@ export async function writeCache<T>(key: string, data: T): Promise<void> {
 export async function dropCache(key: string): Promise<void> {
   memory.delete(key);
   try {
-    kvDelete(storageKey(key));
+    await kvDeleteAsync(storageKey(key));
   } catch {}
 }
 
@@ -209,9 +209,9 @@ export async function dropCachePrefix(prefix: string): Promise<void> {
     if (key.startsWith(prefix)) memory.delete(key);
   }
   try {
-    const keys = kvKeys();
+    const keys = await kvKeysAsync();
     const doomed = keys.filter((key) => key.startsWith(`${PREFIX}${prefix}`));
-    for (const key of doomed) kvDelete(key);
+    for (const key of doomed) await kvDeleteAsync(key);
   } catch {}
 }
 
@@ -219,9 +219,9 @@ export async function dropCachePrefix(prefix: string): Promise<void> {
 export async function dropAllCaches(): Promise<void> {
   memory.clear();
   try {
-    const keys = kvKeys();
+    const keys = await kvKeysAsync();
     const doomed = keys.filter((key) => key.startsWith(PREFIX));
-    for (const key of doomed) kvDelete(key);
+    for (const key of doomed) await kvDeleteAsync(key);
   } catch {}
 }
 
