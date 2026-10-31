@@ -903,13 +903,13 @@ export function apiBase(): string {
  *
  * `GET /api/feed/photo?post=<id>` serves the bytes for a post whose author chose
  * a normal photo, refuses a view-once one (404 — a whisper has no public
- * address), and caches hard. It carries no author identity, which is what lets
+ * address), and revalidates live visibility per request. It carries no author identity, which is what lets
  * the same address be shared, previewed and opened without spending anything.
  */
-export function publicFeedPhotoUrl(postId: string, photoIndex = 0): string {
+export function publicFeedPhotoUrl(postId: string, photoIndex = 0, variant?: "feed"): string {
   const index = Math.max(0, Math.floor(photoIndex));
   const extra = index > 0 ? `&index=${index}` : "";
-  return `${apiBase()}/api/feed/photo?post=${encodeURIComponent(postId)}${extra}`;
+  return `${apiBase()}/api/feed/photo?post=${encodeURIComponent(postId)}${extra}${variant === "feed" ? "&variant=feed" : ""}`;
 }
 
 /* ---------------------------------------------------------------------------
