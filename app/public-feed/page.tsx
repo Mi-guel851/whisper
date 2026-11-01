@@ -69,7 +69,6 @@ import {
   areRepostsAvailable,
   toggleRepost as writeRepost,
   toggleSave,
-  recordImpressions,
   reportPost,
   votePoll,
   type FeedQuery,
@@ -415,19 +414,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
   useEffect(() => { topicRef.current = topic; }, [topic]);
   useEffect(() => { searchRef.current = search; }, [search]);
 
-  /* ---------------------------------------------------------------------
-     Impressions — batched so a fast scroll doesn't fire one request per card.
-
-     Keep the pending observations in an array so failed batches can be put
-     back unchanged. The server deduplicates IDs for each request and the
-     database ledger counts a viewer at most once per post; scrolling away
-     and returning never inflates the public view total. The observer's
-     `viewed` flag below also avoids redundant requests for one continuous
-     on-screen glance.
-     --------------------------------------------------------------------- */
-  const pendingImpressions = useRef<string[]>([]);
-  const flushTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
+  // Visible-exposure recording is shared by all FeedPostCard surfaces.
   /**
    * Applies authoritative counts from the database to the feed rows.
    *
@@ -450,168 +437,6 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
     );
   }, []);
 
-  const flushImpressions = useCallback(async () => {
-    const batch = pendingImpressions.current;
-    pendingImpressions.current = [];
-    if (!batch.length) return;
-
-    /* Held rather than spent while offline. These are real views — the reader is
-       looking at cached posts — so putting them back means they are counted once
-       on reconnect instead of thrown away by a request that cannot succeed. The
-       array is bounded by the size of the loaded feed, so it cannot grow without
-       limit. */
-    if (!isOnline()) {
-      pendingImpressions.current = batch;
-      return;
-    }
-
-    const { failed, counts } = await recordImpressions(batch);
-
-    if (counts.length) applyViewCounts(counts);
-
-    /* Real views that failed on a transient error go back in the queue rather
-       than being dropped. The array is bounded by the loaded feed, so it cannot
-       grow without limit. Preserving order is not important here — each id just
-       needs another chance to be counted. */
-    if (failed.length) pendingImpressions.current.push(...failed);
-  }, [applyViewCounts]);
-
-  /**
-   * Records the feed a reader was just given.
-   *
-   * THE RULE, STATED IN THE REPORT: "anytime a user opens the public feeds, it
-   * counts". Not "when 50% of a card is on screen", which is a scroll-depth
-   * metric wearing the word views — it fired for nobody who opened the feed and
-   * left, and for nobody whose first card was taller than the phone.
-   *
-   * Called once per first page, with every root post in it. The server refuses
-   * the author's own posts, and the ledger's primary key makes a repeat open a
-   * no-op rather than an inflation, so a refresh cannot pump the number.
-   *
-   * Deliberately not awaited by the caller: a view is a side effect of reading,
-   * and the feed must never wait on the counter to paint.
-   */
-  const recordOpenedPosts = useCallback(
-    (rows: FeedPost[]) => {
-      const ids = rows
-        .filter((row) => !row.parent_post_id)
-        .filter((row) => !myIdRef.current || row.author_id !== myIdRef.current)
-        .map((row) => row.id);
-      if (!ids.length) return;
-      pendingImpressions.current.push(...ids);
-      void flushImpressions();
-    },
-    [flushImpressions]
-  );
-
-
-  /** A root card became visible. Forward the observation; the ledger, not
-   * this callback, decides whether this viewer adds a new view. */
-  const trackImpression = useCallback((postId: string) => {
-    /* No session gate any more. A signed-out reader is a real reader and the
-       route records them against the guest ledger; requiring a session here is
-       what made every public/share-link view invisible. The author check below
-       is the only exclusion that survives — and the server enforces it again. */
-    pendingImpressions.current.push(postId);
-
-    if (flushTimer.current) clearTimeout(flushTimer.current);
-    flushTimer.current = setTimeout(() => { void flushImpressions(); }, 900);
-  }, [flushImpressions]);
-
-  useEffect(() => {
-    return () => { if (flushTimer.current) clearTimeout(flushTimer.current); };
-  }, []);
-
-  /*
-   * The two moments a held backlog has to be given another chance.
-   *
-   * `flushImpressions` is otherwise only reached from `trackImpression`, i.e. when a
-   * *new* post comes into view — so a reader who went offline, or hit a transient
-   * failure, and then stopped scrolling would keep those views in the queue forever
-   * and the counters would sit wrong.
-   *
-   *   `online`           — the reconnect the offline branch is explicitly waiting for.
-   *   `visibilitychange` — leaving the tab or backgrounding the app, which is the
-   *                        last chance to spend the queue before the page may be
-   *                        discarded outright.
-   *
-   * `flushImpressions` is stable (`useCallback` with no dependencies), so this
-   * subscribes once for the life of the page.
-   */
-  useEffect(() => {
-    const onOnline = () => { void flushImpressions(); };
-    const onHide = () => { if (document.hidden) void flushImpressions(); };
-
-    window.addEventListener("online", onOnline);
-    document.addEventListener("visibilitychange", onHide);
-
-    return () => {
-      window.removeEventListener("online", onOnline);
-      document.removeEventListener("visibilitychange", onHide);
-    };
-  }, [flushImpressions]);
-
-  // A single observer for every root card, so a long feed costs one observer.
-  const observer = useRef<IntersectionObserver | null>(null);
-  const observedNodes = useRef<Set<HTMLElement>>(new Set());
-  // Per-card view state: tracks how much of the card is on screen and whether
-  // this pass of "on screen" has already been counted.
-  const viewState = useRef<Map<HTMLElement, { ratio: number; viewed: boolean }>>(new Map());
-  const trackRef = useRef(trackImpression);
-  useEffect(() => { trackRef.current = trackImpression; }, [trackImpression]);
-
-  useEffect(() => {
-    if (typeof IntersectionObserver === "undefined") return;
-
-    const instance = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          const node = entry.target as HTMLElement;
-          const state = viewState.current.get(node) ?? { ratio: 0, viewed: false };
-
-          /* A small visible slice counts even for cards taller than the screen.
-             The first page is recorded on load; scrolling records later cards.
-             The ledger deduplicates overlapping observations per viewer and
-             the `viewed` flag avoids needless requests during one glance. */
-          const enoughOnScreen = entry.intersectionRect.height >= 40;
-
-          if (entry.isIntersecting && enoughOnScreen && !state.viewed) {
-            const postId = node.dataset.postId;
-            if (postId) {
-              trackRef.current(postId);
-              state.viewed = true;
-            }
-          }
-
-          /* Only re-arm once the card has clearly left the viewport (≤20%),
-             so scrolling a little within a post does not re-trigger, but a real
-             scroll-away-and-back (or a refresh / reopen) counts again. */
-          if (entry.intersectionRatio <= 0.2) {
-            state.viewed = false;
-          }
-
-          state.ratio = entry.intersectionRatio;
-          viewState.current.set(node, state);
-        }
-      },
-      { threshold: [0, 0.2, 0.5, 0.75] }
-    );
-
-    observer.current = instance;
-    observedNodes.current.forEach((node) => {
-      viewState.current.set(node, viewState.current.get(node) ?? { ratio: 0, viewed: false });
-      instance.observe(node);
-    });
-
-    return () => { instance.disconnect(); observer.current = null; };
-  }, []);
-
-  const impressionRef = useCallback((node: HTMLElement | null) => {
-    if (!node) return;
-    observedNodes.current.add(node);
-    viewState.current.set(node, viewState.current.get(node) ?? { ratio: 0, viewed: false });
-    observer.current?.observe(node);
-  }, []);
 
   /* ---------------------------------------------------------------------
      Verification + friend states + posting cooldown
@@ -837,8 +662,6 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
         void seedRepostsAndQuotes(rows);
         if (replace) {
           threadsLoaded.current.clear();
-          /* "Anytime a user opens the public feeds, it counts." */
-          recordOpenedPosts(rows);
         }
         return;
       }
@@ -864,8 +687,6 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
 
       void refreshFriendStates(rows);
 
-      if (replace) recordOpenedPosts(rows);
-
       const ids = rows.map((row) => row.id);
       const likes = await fetchLikes(ids);
       setLikeRows((current) => [
@@ -890,7 +711,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
       });
       void seedRepostsAndQuotes(rows);
     },
-    [query, seedLikes, showToast, refreshFriendStates, seedRepostsAndQuotes, recordOpenedPosts]
+    [query, seedLikes, showToast, refreshFriendStates, seedRepostsAndQuotes]
   );
 
   // Session, profile, first page, notifications, realtime.
@@ -1223,7 +1044,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
       expandedRef.current = expanded;
       setExpandedThreads(expanded);
       setHighlight(focusId === root.id ? null : focusId);
-      recordOpenedPosts([root]);
+
       setLoading(false);
       if (focusId !== root.id) setTimeout(() => scrollToPost(focusId), 90);
     })();
@@ -2583,7 +2404,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
           setRootOrder((current) => [...fresh.map((post) => post.id).filter((id) => !current.includes(id)), ...current]);
           seedLikes(fresh);
           void seedRepostsAndQuotes(fresh);
-          recordOpenedPosts(fresh);
+
           showToast(fresh.length === 1 ? "1 new whisper" : `${fresh.length} new whispers`);
         }
       }
@@ -2595,7 +2416,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
       refreshingRef.current = false;
       setRefreshing(false);
     }
-  }, [loadPage, query, recordOpenedPosts, seedLikes, seedRepostsAndQuotes, showToast, isConversation]);
+  }, [loadPage, query, seedLikes, seedRepostsAndQuotes, showToast, isConversation]);
 
   /** A downward gesture at the very top refreshes the feed on touchscreens and
    * desktop. Ignore fields and buttons so composing and tapping never pull the
@@ -2818,7 +2639,6 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
                   node={post}
                   controller={controller}
                   depth={0}
-                  impressionRef={impressionRef}
                   highlightId={highlight}
                 />
               ))}

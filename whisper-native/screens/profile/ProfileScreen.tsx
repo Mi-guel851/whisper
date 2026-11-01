@@ -1,3 +1,4 @@
+import { useFeedImpressionTracker } from "@/lib/useFeedImpressions";
 import { subscriptionTopic } from "@/lib/realtime";
 import { FlashList } from "@shopify/flash-list";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
@@ -206,6 +207,8 @@ export type ProfileScreenProps = {
 
 export default function ProfileScreen({ userId: subjectIdProp, username: usernameParam, openSend = false, publicLinkIdentity = false }: ProfileScreenProps) {
   const styles = useStyles(makeProfileStyles);
+  const trackVisible = useFeedImpressionTracker((item) => item?.post?.id ?? null);
+  const viewabilityConfig = useRef({ viewAreaCoveragePercentThreshold: 5, minimumViewTime: 0 }).current;
   const { userId: viewerId, session, loading: sessionLoading } = useSession();
   const { showToast } = useToast();
   const insets = useSafeAreaInsets();
@@ -2095,6 +2098,8 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
         <FlashList
           key={activeTab}
           data={tabRows}
+          onViewableItemsChanged={trackVisible}
+          viewabilityConfig={viewabilityConfig}
           numColumns={activeTab === "media" ? 3 : 1}
           keyExtractor={(item) => item.key}
           estimatedItemSize={activeTab === "media" ? 120 : 88}
@@ -2122,6 +2127,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
               <MediaCell uri={item.uri ?? null} onPress={() => openThread(item.post.id)} />
             ) : (
               <ProfilePostRow
+                postId={item.post.id}
                 body={item.post.body}
                 quotedPost={item.post.quoted_post}
                 onOpenQuote={()=>{if(item.post.quoted_post)openThread(item.post.quoted_post.id);}}

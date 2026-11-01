@@ -1,3 +1,4 @@
+import { useFeedImpressionTracker } from "@/lib/useFeedImpressions";
 import { FlashList } from "@shopify/flash-list";
 import { scheduleIdleTask } from "@/lib/idleTask";
 import { safeErrorMessage } from "@/lib/errors";
@@ -32,7 +33,7 @@ import { WhisperDetailSkeleton } from "@/components/skeleton/presets";
 import { Sheet, SheetRow } from "@/components/Sheet";
 import { FeedCard } from "@/components/feed/FeedCard";
 import { FEED_REPLY_COST, fetchWallet } from "@/lib/coins";
-import { PUBLIC_FEED_TTL_MS, apiBase, blockAuthor, claimFeedPhoto, isCreatorPost, createFeedPost, fetchPost, fetchQuoteRefs, fetchThread, recordFeedImpressions, reportPost, sanitizePost, toggleLike } from "@/lib/feed";
+import { PUBLIC_FEED_TTL_MS, apiBase, blockAuthor, claimFeedPhoto, isCreatorPost, createFeedPost, fetchPost, fetchQuoteRefs, fetchThread, reportPost, sanitizePost, toggleLike } from "@/lib/feed";
 import { emitOwnPostEvent, pendingPostId, registerPostRetry } from "@/lib/ownPosts";
 import { cacheKey, useCacheHydrate, writeCache } from "@/lib/offlineCache";
 import { flattenThread } from "@/lib/threadTree";
@@ -245,18 +246,6 @@ export default function WhisperDetail() {
       if (!canUpdate()) return;
       setQuotedPosts(Object.fromEntries(Object.entries(refs).map(([id, quotedId]) => [id, targets.get(quotedId) ?? null])));
     })();
-    const seen = [...new Set([post, target].filter((row): row is FeedPost => Boolean(row))
-      .filter((row) => !userId || row.author_id !== userId).map((row) => row.id))];
-    if (seen.length) void recordFeedImpressions(seen).then(({ counts }) => {
-      const counted = new Map(counts.map((row) => [row.post_id, row.view_count]));
-      if (!canUpdate()) return;
-      setRoot((current) => current && counted.has(current.id)
-        ? { ...current, view_count: counted.get(current.id) } : current);
-      if (!canUpdate()) return;
-      setReplies((current) => current.map((row) => counted.has(row.id)
-        ? { ...row, view_count: counted.get(row.id) } : row));
-    }).catch(() => {});
-
     if (!canUpdate()) return;
 
     setLiked((current) => {
@@ -522,6 +511,8 @@ export default function WhisperDetail() {
     setAnalyticsPost(post);
   }, []);
 
+  const trackVisible = useFeedImpressionTracker((item) => item?.post?.id ?? null);
+  const viewabilityConfig = useRef({ viewAreaCoveragePercentThreshold: 5, minimumViewTime: 0 }).current;
   const nestedReplies = useMemo(() => flattenThread(root?.id ?? "", replies), [root?.id, replies]);
 
   const header = useMemo(
@@ -624,13 +615,15 @@ export default function WhisperDetail() {
         <FlashList
           estimatedItemSize={100}
           drawDistance={600}
-          data={nestedReplies}
+          data={root ? [{ post: root, depth: 0 }, ...nestedReplies] : nestedReplies}
+          onViewableItemsChanged={trackVisible}
+          viewabilityConfig={viewabilityConfig}
           keyExtractor={(item) => item.post.id}
-          ListHeaderComponent={header}
           contentContainerStyle={styles.list}
           keyboardShouldPersistTaps="handled"
           renderItem={({ item: branch }) => {
             const item = branch.post;
+            if (item.id === root?.id) return header;
             return <View style={{ marginLeft: Math.min(branch.depth, 3) * 10, borderLeftWidth: branch.depth > 1 ? 1 : 0, borderLeftColor: COLORS.border }}>
             <FeedCard
               post={item}

@@ -196,7 +196,7 @@ export default function Home() {
      thresholds as the public feed, so one glance counts the same everywhere
      and analytics finally sees registered readers scrolling Home. */
   const impressionsRecorded = useRef<Set<string>>(new Set());
-  const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 35, minimumViewTime: 450 }).current;
+  const viewabilityConfig = useRef({ viewAreaCoveragePercentThreshold: 5, minimumViewTime: 0 }).current;
   const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
     const ids = [
       ...new Set(

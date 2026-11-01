@@ -142,6 +142,7 @@ test("a failed impression batch cools down instead of warning per batch", () => 
   const screen = read("screens/feed/PublicFeedScreen.tsx");
   assert.ok(!screen.includes('throw new Error("impressions were not recorded")'));
   assert.ok(!/console\.warn\("\[feed\] (open-)?impression batch failed/.test(screen));
-  assert.match(screen, /noteImpressionFailure/);
-  assert.match(screen, /impressionsRetryAfter/);
+  assert.match(screen, /useFeedImpressionTracker/);
+  const queue = readFileSync(new URL("../../shared/feedImpressions.ts", import.meta.url), "utf8");
+  assert.match(queue, /retryAt = .*now\(\) \+ 5000/);
 });

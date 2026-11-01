@@ -138,9 +138,10 @@ export default function ActivityChart({ initialUserId }: { initialUserId?: strin
   const [loading, setLoading] = useState(true);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
 
-  /* Latched off once the RPC turns out to be missing, so an unapplied migration
-     costs one failed call rather than one per refresh. */
+  /* Back off temporary schema misses, then discover an applied migration
+     without requiring the reader to reload the page. */
   const rpcAvailable = useRef(true);
+  const rpcRetryAt = useRef(0);
   /* Realtime can push several events in the same instant — a post being liked
      while a whisper lands. Without this each one starts its own reload. */
   const inFlight = useRef(false);
@@ -153,6 +154,7 @@ export default function ActivityChart({ initialUserId }: { initialUserId?: strin
       const buckets = emptyDays();
       const byDate = new Map(buckets.map((bucket) => [bucket.date, bucket]));
 
+      if (!rpcAvailable.current && Date.now() >= rpcRetryAt.current) rpcAvailable.current = true;
       if (rpcAvailable.current) {
         const { data: rows, error } = await supabase.rpc("whisper_author_engagement", {
           days: DAYS,
@@ -165,6 +167,7 @@ export default function ActivityChart({ initialUserId }: { initialUserId?: strin
             /could not find the function|does not exist/i.test(error.message ?? "");
           if (missing) {
             rpcAvailable.current = false;
+            rpcRetryAt.current = Date.now() + 30_000;
             console.warn(
               "[activity-chart] whisper_author_engagement() not found — showing whispers and profile views only until supabase/migrations/202608200002_author_engagement_series.sql is applied."
             );
@@ -293,7 +296,7 @@ export default function ActivityChart({ initialUserId }: { initialUserId?: strin
       )
       .on(
         "postgres_changes",
-        { event: "INSERT", schema: "public", table: "public_feed_post_views" },
+        { event: "UPDATE", schema: "public", table: "public_feed_posts", filter: `author_id=eq.${userId}` },
         () => void loadData(userId)
       )
       .subscribe();

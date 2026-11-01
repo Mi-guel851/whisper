@@ -1,3 +1,4 @@
+import { useFeedImpressionTracker } from "@/lib/useFeedImpressions";
 import { createFeedScrollWork } from "@/lib/feedScrollWork";
 import { createFeedInterestTracker } from "@/lib/feedInterest";
 import { fetchRecommendedFeedPage, recordFeedInterest, type RecommendationCursor } from "@/lib/feedRecommendations";
@@ -95,7 +96,6 @@ import {
   fetchQuoteRefs,
   fetchSpotlight,
   fetchThread,
-  recordFeedImpressions,
   reportPost,
   sanitizePost,
   sliceFallback,
@@ -580,90 +580,12 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
   const pendingViewUpdates = useRef<Map<string, number>>(new Map());
   const viewFlushTimer = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  /* Record native feed impressions through the same RPC and view_count column
-     used by the web feed. The refs make the FlatList callback stable and guard
-     against the same item being reported repeatedly during one render pass. */
-  const impressionsRecorded = useRef(new Set<string>());
-  const rememberRecorded = (ids: string[]) => {
-    for (const id of ids) { impressionsRecorded.current.delete(id); impressionsRecorded.current.add(id); }
-    while (impressionsRecorded.current.size > MAX_FEED_POSTS) impressionsRecorded.current.delete(impressionsRecorded.current.values().next().value!);
-  };
-  const impressionsInFlight = useRef(new Set<string>());
-  /* A failed batch used to warn "[feed] impression batch failed" and then be
-     retried by the very next viewability event — a scroll through the feed
-     became a console flood and a request loop against an endpoint that had
-     just refused. Impressions are best-effort analytics: one announcement
-     per process, then a cooldown before any retry, and silence after that.
-     A success clears the cooldown, so a transient outage costs at most one
-     batch's delay, never the counts themselves. */
-  const impressionsRetryAfter = useRef(0);
-  const impressionsFailureWarned = useRef(false);
-  const noteImpressionFailure = () => {
-    impressionsRetryAfter.current = Date.now() + 30_000;
-    if (impressionsFailureWarned.current) return;
-    impressionsFailureWarned.current = true;
-    console.warn(
-      "[feed] impressions could not be recorded; views keep retrying quietly in the background."
-    );
-  };
-  const impressionsCoolingDown = () => Date.now() < impressionsRetryAfter.current;
-  /* `itemVisiblePercentThreshold` is measured against the ITEM, so a card taller
-     than the phone could never reach 55% and was never counted — the same defect
-     the web feed had with `intersectionRatio`. 35% of a tall card is well over
-     half the screen; 35% of a short one is still an item the reader has clearly
-     stopped on, and `minimumViewTime` is the guard against a fast scroll. */
-  const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 35, minimumViewTime: 450 }).current;
-  const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
-    const ids = [...new Set(viewableItems
-      .filter((token) => token.isViewable && token.item && typeof token.item.id === "string")
-      .map((token) => (token.item as FeedPost).id))]
-      .filter((id) => !impressionsRecorded.current.has(id) && !impressionsInFlight.current.has(id));
-    if (!isOnline() || !ids.length || impressionsCoolingDown()) return;
-
-    ids.forEach((id) => impressionsInFlight.current.add(id));
-    void (async () => {
-      try {
-        /* `/api/feed/view` first — it writes the same ledger rows with the
-           service role and a real ON CONFLICT DO NOTHING, so a view counts even
-           where the recorder function is broken or missing. The RPC inside is
-           the fallback. */
-        const { failed, counts: recorded } = await recordFeedImpressions(ids);
-        /* Unrecorded ids stay unrecorded locally and are retried after the
-           cooldown — a failure is a delay, not an exception worth a warning
-           per batch. */
-        if (failed.length > 0) noteImpressionFailure();
-        else impressionsRetryAfter.current = 0;
-        rememberRecorded(ids.filter((id) => !failed.includes(id)));
-        const counts = new Map<string, number>();
-        for (const row of recorded) {
-          if (typeof row.post_id === "string") counts.set(row.post_id, Number(row.view_count) || 0);
-        }
-        for (const [id, count] of counts) {
-          pendingViewUpdates.current.set(id, Math.max(count, pendingViewUpdates.current.get(id) ?? 0));
-        }
-      } catch {
-        // Leave failed ids unrecorded locally so a later viewability event can
-        // retry after the cooldown; a transient disconnect must not permanently
-        // lose impressions — nor announce itself once per batch.
-        noteImpressionFailure();
-      } finally {
-        ids.forEach((id) => impressionsInFlight.current.delete(id));
-      }
-    })();
-  }).current;
-
-  const visibleTokens = useRef<ViewToken[]>([]);
+  const recordVisibleImpressions = useFeedImpressionTracker();
+  const viewabilityConfig = useRef({ viewAreaCoveragePercentThreshold: 5, minimumViewTime: 0 }).current;
   const trackVisible = useCallback((event: { viewableItems: ViewToken[] }) => {
-    visibleTokens.current = event.viewableItems;
+    recordVisibleImpressions(event);
     interestTracker.update(event.viewableItems.filter(token => token.isViewable && token.item?.id).map(token => token.item.id));
-    onViewableItemsChanged(event);
-  }, [onViewableItemsChanged,interestTracker]);
-  useEffect(() => {
-    const retry = setInterval(() => {
-      if (isScreenActive()) onViewableItemsChanged({ viewableItems: visibleTokens.current });
-    }, 5000);
-    return () => clearInterval(retry);
-  }, [isScreenActive, onViewableItemsChanged]);
+  }, [recordVisibleImpressions, interestTracker]);
 
   /* Live view counts. `view_count` is the one analytics number that moves while
      a sheet is open — another reader arriving, or the author watching their own
@@ -723,44 +645,6 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
     };
   }, [userId]);
 
-  /**
-   * Records one batch of ids and folds the authoritative counts back in.
-   *
-   * Shared by the on-open pass and the viewability callback so the two cannot
-   * disagree about what a recorded impression does to the number on screen.
-   */
-  const recordImpressionsNow = useCallback((rows: FeedPost[]) => {
-    if (!isOnline()) return;
-    const ids = [...new Set(
-      rows
-        .filter((row) => !row.parent_post_id)
-        .filter((row) => !userId || row.author_id !== userId)
-        .map((row) => row.id)
-    )].filter((id) => !impressionsRecorded.current.has(id) && !impressionsInFlight.current.has(id));
-    if (!ids.length || impressionsCoolingDown()) return;
-
-    ids.forEach((id) => impressionsInFlight.current.add(id));
-    void (async () => {
-      try {
-        const { failed, counts: recorded } = await recordFeedImpressions(ids);
-        if (failed.length > 0) noteImpressionFailure();
-        else impressionsRetryAfter.current = 0;
-        rememberRecorded(ids.filter((id) => !failed.includes(id)));
-        const counts = new Map<string, number>();
-        for (const row of recorded) {
-          if (typeof row.post_id === "string") counts.set(row.post_id, Number(row.view_count) || 0);
-        }
-        for (const [id, count] of counts) {
-          pendingViewUpdates.current.set(id, Math.max(count, pendingViewUpdates.current.get(id) ?? 0));
-        }
-      } catch {
-        noteImpressionFailure();
-      } finally {
-        ids.forEach((id) => impressionsInFlight.current.delete(id));
-      }
-    })();
-  }, [userId]);
-
   const applyRows = useCallback((rows: FeedPost[], reset: boolean, prepend = false) => {
     const base = reset ? [] : postsRef.current;
     const seen = new Set(base.map((post) => post.id));
@@ -785,20 +669,6 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
         .slice(0, 12);
       if (warm.length) void ExpoImage.prefetch(warm).catch(() => {});
     }
-    /* RECORD THE FEED THE READER WAS GIVEN — 2026-10-20.
-     *
-     * "Anytime a user opens the public feeds, it counts." Until now a view was
-     * only recorded once 35% of a card had been on screen for 450ms, so opening
-     * the feed and reading the top of it without scrolling counted for nothing —
-     * and the analytics number the author sees stayed at zero.
-     *
-     * Every root post in a fresh first page is recorded here, once per load. The
-     * server drops the viewer's own posts and the ledger's primary key makes a
-     * repeat open a no-op, so this can never inflate a count. Scroll-depth
-     * tracking below still covers posts that arrive later.
-     */
-    if (reset) recordImpressionsNow(fresh);
-
     void markReposts(fresh);
     void (async () => {
       const refs = await fetchQuoteRefs(fresh.map((p) => p.id));
