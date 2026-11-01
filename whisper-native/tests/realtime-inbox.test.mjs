@@ -131,5 +131,9 @@ test('the web typing topic survives unmount/remount during a failed-topic remova
     channel:topic=>{const channel={topic,state:'joining',on(){return this},subscribe(fn){this.ready=fn;return this}};channels.push(channel);return channel},
     removeChannel:()=>new Promise(resolve=>pending.push(resolve)),
   }}},['subscribeInboxLive'],{...c,window:browser,document:doc});
-  let stop=api.subscribeInboxLive('me',()=>{});channels[0].state='errored';channels[0].ready('CHANNEL_ERROR');c.advance(500);stop();stop=api.subscribeInboxLive('me',()=>{});assert.equal(channels.length,1);assert.ok(callbacks.has('online'));pending.shift()('ok');await tick();assert.equal(channels.length,2);stop();pending.shift()('ok');await tick();assert.equal(callbacks.has('online'),false);
+  let stop=api.subscribeInboxLive('me',()=>{});channels[0].state='errored';channels[0].ready('CHANNEL_ERROR');c.advance(500);stop();stop=api.subscribeInboxLive('me',()=>{});assert.equal(channels.length,1);assert.ok(callbacks.has('online'));pending.shift()('ok');await tick();assert.equal(channels.length,2);
+  // Cancel a scheduled retry, remount during teardown, and then fail again.
+  // A retained cancelled timer handle must not suppress the new repair.
+  channels[1].state='errored';channels[1].ready('CHANNEL_ERROR');stop();stop=api.subscribeInboxLive('me',()=>{});pending.shift()('ok');await tick();assert.equal(channels.length,3);
+  channels[2].state='errored';channels[2].ready('CHANNEL_ERROR');c.advance(500);assert.equal(pending.length,1);stop();pending.shift()('ok');await tick();assert.equal(callbacks.has('online'),false);
 });

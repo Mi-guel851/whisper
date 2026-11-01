@@ -47,6 +47,7 @@ export function subscribeInboxLive(owner: string, callback: (event: TypingEvent)
     target.listeners.delete(callback);
     if (target.listeners.size) return;
     if (target.retry) clearTimeout(target.retry);
+    target.retry = undefined;
     target.stops.forEach(stop => stop()); target.stops = [];
     // A repair may already be removing this topic. Let that removal finish;
     // starting another cleanup would permit a premature same-topic rejoin.
