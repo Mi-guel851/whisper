@@ -98,7 +98,7 @@ function photos({status=200,mime='image/jpeg',size=1024}={}) {
     downloadAsync:async(url,uri,options)=>{calls.push(['download',url,options]);return{status,headers:{'Content-Type':mime}};},getInfoAsync:async()=>({exists:true,size}),moveAsync:async options=>calls.push(['move',options])};
   const api=loadStripped(new URL('../lib/feedPhotoActions.ts',import.meta.url),{
     'expo-file-system/legacy':fs,'expo-clipboard':{},'expo-sharing':{},'./safeMediaLibrary':{},'./feed':{publicFeedPhotoUrl:(id,index)=>`https://whisper.test/api/feed/photo?post=${id}&index=${index}`},
-    './supabase':{supabase:{auth:{getSession:async()=>({data:{session:{access_token:'owned-session'}}})}}},
+    './supabase':{authRequest:(_,run)=>run(),supabase:{auth:{getSession:async()=>({data:{session:{access_token:'owned-session'}}})}}},
   },['downloadPublicFeedPhoto']);return{api,calls};
 }
 const uuid='11111111-1111-4111-8111-111111111111';

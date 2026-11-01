@@ -3,7 +3,7 @@ import * as Clipboard from "expo-clipboard";
 import * as Sharing from "expo-sharing";
 import { Asset, requestPermissionsAsync } from "./safeMediaLibrary";
 import { publicFeedPhotoUrl } from "./feed";
-import { supabase } from "./supabase";
+import { authRequest, supabase } from "./supabase";
 
 /** This public GET refuses view-once/hidden/expired/blocked media. Never take
  * an arbitrary remote URL or a local path from a deep link. */
@@ -16,7 +16,7 @@ export async function downloadPublicFeedPhoto(postId: string,index=0) {
   names.sort((a,b)=>Number(b.split("-")[0])-Number(a.split("-")[0]));
   for (const [position,name] of names.entries()) if (position>=23 || Number(name.split("-")[0]) < Date.now()-15*60*1000) await FS.deleteAsync(dir+name,{idempotent:true}).catch(()=>{});
   const local = dir+`${Date.now()}-${postId}-${index}`;
-  const {data:session}=await supabase.auth.getSession();
+  const {data:session}=await authRequest("getSession/feed-photo",()=>supabase.auth.getSession());
   const token=session.session?.access_token;
   const response = await FS.downloadAsync(publicFeedPhotoUrl(postId,index),local,token?{headers:{Authorization:`Bearer ${token}`}}:{});
   if (response.status!==200) { await FS.deleteAsync(local,{idempotent:true}); throw new Error("This photo is no longer available."); }
