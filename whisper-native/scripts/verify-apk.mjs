@@ -796,6 +796,17 @@ if (entries.some((entry) => entry.name === "classes.dex")) {
   fail("No classes.dex — this is not a valid application APK.");
 }
 
+// Verify the shipped artifact, not only the prebuild source. R8 keeps this
+// literal because it is stored in each notification's public extras.
+const rendererMarker = "whisper-android-notifications-6";
+const dexFiles = entries.filter(entry => /^classes(?:\d+)?\.dex$/.test(entry.name));
+if (!dexFiles.some(entry => extract(fd, entry).includes(Buffer.from(rendererMarker)))) {
+  fail("The APK does not contain the current native notification renderer. Clean prebuild and rebuild; OTA cannot add it.");
+}
+for (const name of ["whisper_chime", "ring_burst", "send_snap"]) {
+  if (!entries.some(entry => entry.name.startsWith("res/raw/") && entry.name.split("/").pop().startsWith(name + ".")))
+    fail(`Bundled notification sound ${name} is missing from the APK.`);
+}
 closeSync(fd);
 
 console.log("Checks:");
@@ -808,3 +819,4 @@ if (problems.length) {
   process.exit(1);
 }
 console.log(`\n✔ This APK should install and launch on Android 8+ phones.${warnings.length ? " (warnings above)" : ""}\n`);
+

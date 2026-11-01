@@ -186,10 +186,38 @@ class WhisperPushBootReceiver : BroadcastReceiver() {
 }
 `,
     WhisperMessagingService: `package ${packageName}.push
+import android.content.Intent
 import com.google.firebase.messaging.RemoteMessage
 import expo.modules.notifications.service.ExpoFirebaseMessagingService
 
 class WhisperMessagingService : ExpoFirebaseMessagingService() {
+  /** Firebase otherwise auto-displays mixed notification+data pushes while the
+   * app is backgrounded, bypassing every app sound, avatar and CallStyle patch.
+   * Normalize at the SDK ingress so old backend payloads use our renderer too. */
+  override fun handleIntent(intent: Intent) {
+    val raw = intent.getStringExtra("type") ?: intent.getStringExtra("notification_type") ?: when (
+      intent.getStringExtra("categoryId") ?: intent.getStringExtra("categoryIdentifier")) {
+      "whisper-call" -> "call"; "whisper-message" -> "message"; "whisper-missed-call" -> "missed_call"; else -> null
+    }
+    val kind = when (raw) { "direct_message", "dm" -> "message"; "incoming_call" -> "call"; else -> raw }
+    if (kind != null) intent.putExtra("type", kind)
+    if (kind == "call_cancel") intent.putExtra("action", "cancel")
+    if (kind == "message_read") intent.putExtra("action", "dismiss")
+    if (intent.getStringExtra("gcm.n.e") == "1" || intent.getStringExtra("gcm.notification.e") == "1") {
+      fun copy(target: String, vararg sources: String) {
+        if (!intent.getStringExtra(target).isNullOrBlank()) return
+        for (source in sources) {
+          val value = intent.getStringExtra(source)
+          if (!value.isNullOrBlank()) { intent.putExtra(target, value); return }
+        }
+      }
+      copy("title", "gcm.n.title", "gcm.notification.title")
+      copy("message", "body", "gcm.n.body", "gcm.notification.body")
+      copy("image", "gcm.n.image", "gcm.notification.image", "senderAvatar", "sender_avatar")
+      intent.removeExtra("gcm.n.e"); intent.removeExtra("gcm.notification.e")
+    }
+    super.handleIntent(intent)
+  }
   override fun onMessageReceived(message: RemoteMessage) {
     WhisperPushRecovery.event(this, "receivedAt")
     WhisperPushRecovery.health(this).edit().putBoolean("priorityReduced", message.priority != message.originalPriority).apply()
@@ -298,6 +326,7 @@ class WhisperPushModule(private val context: ReactApplicationContext) : ReactCon
     try {
       val result = Arguments.createMap()
       val health = WhisperPushRecovery.health(context)
+      result.putString("rendererVersion", expo.modules.notifications.whisper.WhisperNotificationPolicy.RENDERER_VERSION)
       result.putBoolean("notificationsEnabled", NotificationManagerCompat.from(context).areNotificationsEnabled())
       result.putBoolean("backgroundRestricted", Build.VERSION.SDK_INT >= 28 && (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).isBackgroundRestricted)
       result.putBoolean("batteryExempt", (context.getSystemService(Context.POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(context.packageName))

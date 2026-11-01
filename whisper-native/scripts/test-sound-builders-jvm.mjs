@@ -28,6 +28,9 @@ const builder = plugin.patchLegacySoundSource(plugin.patchBuilderImageFallbackSo
 ));
 
 const files = {
+  "IconCompat.kt": `package androidx.core.graphics.drawable
+class IconCompat { companion object { fun createWithBitmap(bitmap: android.graphics.Bitmap) = IconCompat() } }
+`,
   "Uri.kt": `package android.net
 data class Uri(private val value: String) { override fun toString() = value; companion object { fun parse(value: String) = Uri(value) } }
 `,
@@ -143,6 +146,7 @@ class Person(val name: CharSequence) { class Builder {
   private var name: CharSequence = ""
   fun setName(value: CharSequence) = apply { name = value }
   fun setImportant(value: Boolean) = this
+  fun setIcon(value: androidx.core.graphics.drawable.IconCompat) = this
   fun build() = Person(name)
 } }
 class RemoteInput { class Builder(key: String) { fun setLabel(value: CharSequence?) = this; fun build() = RemoteInput() } }
@@ -218,6 +222,7 @@ class SharedPreferencesNotificationCategoriesStore(val category: NotificationCat
 import android.content.Context
 import androidx.core.app.NotificationCompat
 object WhisperSoundChannels {
+  fun forPush(context: Context, data: Map<String,String>, requested: String?) = resolve(context, requested ?: "messages_chime_v3")
   fun resolve(context: Context, id: String): String = if (context.manager.getNotificationChannel(id + "_soundfix1") != null) id + "_soundfix1" else id
   fun legacySoundKey(id: String?): String? = when (id) {
     "messages_ring_burst_v3" -> "ring_burst"; "messages_silent_v3" -> "silent"
@@ -235,7 +240,9 @@ object WhisperIncomingCallActivity {
                     answer: android.app.PendingIntent, decline: android.app.PendingIntent) = android.app.PendingIntent()
 }
 object WhisperNotificationPolicy {
-  fun applyContent(context: Context, id: String, category: String?, title: String?, text: String?, builder: NotificationCompat.Builder) = false
+  const val RENDERER_VERSION = "whisper-android-notifications-6"
+  fun fallbackAvatar(data: Map<String,String>) = android.graphics.Bitmap()
+  fun applyContent(context: Context, id: String, category: String?, title: String?, text: String?, builder: NotificationCompat.Builder, data: Map<String,String> = emptyMap(), avatar: android.graphics.Bitmap? = null) = false
   fun hidesSender(context: Context, category: String?) = false
 }
 `,

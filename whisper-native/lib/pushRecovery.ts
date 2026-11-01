@@ -2,6 +2,7 @@ import { NativeModules, Platform } from "react-native";
 import { supabase } from "./supabase";
 
 export type PushHealth = {
+  rendererVersion?: string;
   notificationsEnabled: boolean;
   backgroundRestricted: boolean;
   batteryExempt: boolean;

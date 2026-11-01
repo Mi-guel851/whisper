@@ -7,7 +7,7 @@ import {
   anonymousName,
   generatedAvatarUrl,
   iosAlertNode,
-  isAndroid,
+  usesAndroidRenderer,
   MESSAGE_CATEGORY_ID,
   parseSoundPrefs,
   soundForRoute,
@@ -158,7 +158,7 @@ Deno.serve(async (req) => {
                    against nothing — so every inbox push landed on the default
                    channel and its tap opened the dashboard instead of the
                    conversation. "message" is the value that switch expects. */
-                ...(isAndroid(t.platform)
+                ...(usesAndroidRenderer(t.platform)
                   ? {
                       data: androidPushData({
                         route: "message",

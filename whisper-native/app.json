@@ -2,7 +2,7 @@
   "expo": {
     "name": "Whisper",
     "slug": "whisper",
-    "version": "1.2.5",
+    "version": "1.2.6",
     "runtimeVersion": {
       "policy": "appVersion"
     },
@@ -74,7 +74,7 @@
         "android.permission.CALL_PHONE"
       ],
       "softwareKeyboardLayoutMode": "resize",
-      "versionCode": 11,
+      "versionCode": 12,
       "allowBackup": false
     },
     "plugins": [
@@ -176,4 +176,3 @@
     "owner": "mike851s-team"
   }
 }
-

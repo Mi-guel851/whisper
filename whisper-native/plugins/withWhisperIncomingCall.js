@@ -234,16 +234,17 @@ private object WhisperIncomingCallRepair {
   fun resolve(context: Context): String {
     val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return WhisperIncomingCall.CHANNEL_ID
     val old = manager.getNotificationChannel(WhisperIncomingCall.CHANNEL_ID) ?: return WhisperIncomingCall.CHANNEL_ID
-    if (old.importance == NotificationManager.IMPORTANCE_NONE || old.hasUserSetSound() || old.hasUserSetImportance()) return old.id
+    if (old.importance == NotificationManager.IMPORTANCE_NONE || old.hasUserSetSound()) return old.id
     val sound = old.sound
-    val badSound = sound == Settings.System.DEFAULT_NOTIFICATION_URI ||
+    val badSound = sound == null || sound == Settings.System.DEFAULT_NOTIFICATION_URI ||
       (sound?.scheme == "android.resource" && sound.authority == context.packageName)
     val badUsage = sound == Settings.System.DEFAULT_RINGTONE_URI &&
       old.audioAttributes?.usage != AudioAttributes.USAGE_NOTIFICATION_RINGTONE
-    if (!badSound && !badUsage) return old.id
+    val badImportance = !old.hasUserSetImportance() && old.importance < NotificationManager.IMPORTANCE_HIGH
+    if (!badSound && !badUsage && !badImportance) return old.id
     val id = "whisper_incoming_calls_v3"
     if (manager.getNotificationChannel(id) == null) {
-      val channel = NotificationChannel(id, WhisperIncomingCall.CHANNEL_NAME, old.importance)
+      val channel = NotificationChannel(id, WhisperIncomingCall.CHANNEL_NAME, if (badImportance) NotificationManager.IMPORTANCE_HIGH else old.importance)
       channel.description = WhisperIncomingCall.CHANNEL_DESCRIPTION
       channel.setSound(Settings.System.DEFAULT_RINGTONE_URI, AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)

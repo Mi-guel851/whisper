@@ -329,11 +329,18 @@ const CUSTOM_SOUND_EXISTS_PATCHED = `    // FileProvider URIs and the system rin
 const SOUND_ROUTE_MARKER = "WHISPER_REPAIR_SOUND_CHANNEL";
 const SOUND_ROUTE_ANCHOR = `      val channelForRequestedId =
         notificationsChannelManager.getNotificationChannel(requestedChannelId)`;
-const SOUND_ROUTE_PATCHED = `      // ${SOUND_ROUTE_MARKER} — repairs only untouched app-owned channels;
+const SOUND_ROUTE_PATCHED_V1 = `      // ${SOUND_ROUTE_MARKER} — repairs only untouched app-owned channels;
       // blocked and user-customized channels retain their original settings.
       val resolvedChannelId = expo.modules.notifications.whisper.WhisperSoundChannels.resolve(context, requestedChannelId)
       val channelForRequestedId =
         notificationsChannelManager.getNotificationChannel(resolvedChannelId)`;
+
+const SOUND_ROUTE_PATCHED = SOUND_ROUTE_PATCHED_V1.replace(
+  "expo.modules.notifications.whisper.WhisperSoundChannels.resolve(context, requestedChannelId)",
+  `(trigger as? expo.modules.notifications.notifications.model.triggers.FirebaseNotificationTrigger)?.remoteMessage?.let {
+        expo.modules.notifications.whisper.WhisperSoundChannels.forPush(context, it.data, requestedChannelId)
+      } ?: expo.modules.notifications.whisper.WhisperSoundChannels.resolve(context, requestedChannelId)`
+);
 
 const LEGACY_SOUND_MARKER = "WHISPER_PRE_O_NOTIFICATION_SOUND";
 const LEGACY_SOUND_ANCHOR = "    applySoundsAndVibrations(content, builder)";
@@ -345,7 +352,7 @@ const LEGACY_SOUND_PATCHED = `    applySoundsAndVibrations(content, builder)
       val remote = (notification.notificationRequest.trigger as?
         expo.modules.notifications.notifications.model.triggers.FirebaseNotificationTrigger)?.remoteMessage
       if (remote != null && !expo.modules.notifications.whisper.WhisperIncomingCall.isRingingCall(remote.data)) {
-        val key = expo.modules.notifications.whisper.WhisperSoundChannels.legacySoundKey(remote.data["channelId"])
+        val key = expo.modules.notifications.whisper.WhisperSoundChannels.legacySoundKey(expo.modules.notifications.whisper.WhisperSoundChannels.forPush(context, remote.data, remote.data["channelId"]))
         if (key != null) {
           val defaults = if (shouldVibrate() && content.shouldUseDefaultVibrationPattern)
             NotificationCompat.DEFAULT_VIBRATE else 0
@@ -355,7 +362,13 @@ const LEGACY_SOUND_PATCHED = `    applySoundsAndVibrations(content, builder)
       }
     }`;
 
+const LEGACY_SOUND_PATCHED_V1 = LEGACY_SOUND_PATCHED.replace(
+  'expo.modules.notifications.whisper.WhisperSoundChannels.forPush(context, remote.data, remote.data["channelId"])',
+  'remote.data["channelId"]'
+);
+
 function patchLegacySoundSource(source) {
+  if (source.includes(LEGACY_SOUND_PATCHED_V1)) return replaceOnce(source, LEGACY_SOUND_PATCHED_V1, LEGACY_SOUND_PATCHED);
   if (source.includes(LEGACY_SOUND_PATCHED)) return source;
   if (source.includes(LEGACY_SOUND_MARKER)) throw new Error("withWhisperNotifications: existing legacy sound patch changed");
   if (!source.includes(LEGACY_SOUND_ANCHOR)) {
@@ -365,6 +378,7 @@ function patchLegacySoundSource(source) {
 }
 
 function patchSoundChannelRouteSource(source) {
+  if (source.includes(SOUND_ROUTE_PATCHED_V1)) return replaceOnce(source, SOUND_ROUTE_PATCHED_V1, SOUND_ROUTE_PATCHED);
   if (source.includes(SOUND_ROUTE_PATCHED)) return source;
   if (source.includes(SOUND_ROUTE_MARKER)) throw new Error("withWhisperNotifications: existing sound-channel patch changed");
   if (!source.includes(SOUND_ROUTE_ANCHOR)) {
@@ -439,10 +453,25 @@ const BUILDER_PATCHED_V1 = `    // ${POLICY_BUILDER_MARKER} — message notifica
       builder.setStyle(NotificationCompat.BigTextStyle().bigText(content.text))
     }`;
 
-const BUILDER_PATCHED = BUILDER_PATCHED_V1.replace(
+const BUILDER_PATCHED_V2 = BUILDER_PATCHED_V1.replace(
   "        builder\n",
   "        builder,\n        (notification.notificationRequest.trigger as? expo.modules.notifications.notifications.model.triggers.FirebaseNotificationTrigger)?.remoteMessage?.data ?: emptyMap()\n"
 );
+
+const BUILDER_PATCHED = BUILDER_PATCHED_V2
+  .replace(`    // ${POLICY_BUILDER_MARKER}`, `    builder.extras.putString("whisper.renderer", expo.modules.notifications.whisper.WhisperNotificationPolicy.RENDERER_VERSION)
+    val whisperData = (notification.notificationRequest.trigger as? expo.modules.notifications.notifications.model.triggers.FirebaseNotificationTrigger)?.remoteMessage?.data ?: emptyMap<String, String>()
+    val whisperAvatar = if ((content.categoryId == "whisper-message" || content.categoryId == "whisper-call") &&
+        !expo.modules.notifications.whisper.WhisperNotificationPolicy.hidesSender(context, content.categoryId)) {
+      content.getImage(context) ?: expo.modules.notifications.whisper.WhisperNotificationPolicy.fallbackAvatar(whisperData)
+    } else null
+    // ${POLICY_BUILDER_MARKER}`)
+  .replace(`?.remoteMessage?.data ?: emptyMap()
+      )`, `?.remoteMessage?.data ?: emptyMap(),
+        whisperAvatar
+      )`);
+
+const BUILDER_PATCHED_V3 = BUILDER_PATCHED.replace('    builder.extras.putString("whisper.renderer", expo.modules.notifications.whisper.WhisperNotificationPolicy.RENDERER_VERSION)\n', '');
 
 /* The sender's face is withheld only in "hidden" mode, and only for messages. */
 const LARGE_ICON_GATE_ANCHOR = "    if (notificationContent.containsImage()) {";
@@ -552,7 +581,10 @@ object WhisperNotificationReliability {
     Log.w(TAG, "post_failed id=" + id(message) + " exception=" + error.javaClass.simpleName)
   }
 
+  private val imageCache = LinkedHashMap<String, Bitmap>(32, 0.75f, true)
   fun loadImage(uri: Uri): Bitmap? {
+    val key = uri.toString()
+    synchronized(imageCache) { imageCache[key] }?.let { return it }
     if (uri.scheme != "https" && uri.scheme != "http") return null
     val task = try {
       imageExecutor.submit(Callable<Bitmap?> {
@@ -565,7 +597,12 @@ object WhisperNotificationReliability {
       return null
     }
     return try {
-      task.get(1200L, TimeUnit.MILLISECONDS)
+      val bitmap = task.get(1200L, TimeUnit.MILLISECONDS)
+      if (bitmap != null && key.startsWith("https://api.dicebear.com/")) synchronized(imageCache) {
+        imageCache[key] = bitmap
+        while (imageCache.size > 32) imageCache.remove(imageCache.keys.first())
+      }
+      bitmap
     } catch (_: InterruptedException) {
       task.cancel(true)
       Thread.currentThread().interrupt()
@@ -604,6 +641,7 @@ import org.json.JSONArray
  * install is never silenced.
  */
 object WhisperNotificationPolicy {
+  const val RENDERER_VERSION = "whisper-android-notifications-6"
   const val POLICY_FILE_NAME = "whisper-notification-policy.json"
   const val MESSAGE_CATEGORY_ID = "whisper-message"
   const val FRIEND_REQUEST_CATEGORY_ID = "whisper-friend-request"
@@ -646,8 +684,13 @@ object WhisperNotificationPolicy {
    * names only the receiver and has nothing left to act on.
    */
   fun fallbackCategoryId(data: Map<String, String>): String? {
-    if (data["type"] != FRIEND_REQUEST_TYPE) return null
-    return if (data["sender_id"] != null || data["senderId"] != null) FRIEND_REQUEST_CATEGORY_ID else null
+    return when (data["type"] ?: data["notification_type"]) {
+      "message", "direct_message", "dm" -> MESSAGE_CATEGORY_ID
+      "call" -> "whisper-call"
+      "missed_call" -> "whisper-missed-call"
+      FRIEND_REQUEST_TYPE -> if (data["sender_id"] != null || data["senderId"] != null) FRIEND_REQUEST_CATEGORY_ID else null
+      else -> data["categoryIdentifier"]?.takeIf { it in setOf(MESSAGE_CATEGORY_ID, "whisper-call", "whisper-missed-call", FRIEND_REQUEST_CATEGORY_ID) }
+    }
   }
 
   /**
@@ -662,7 +705,8 @@ object WhisperNotificationPolicy {
     title: String?,
     text: String?,
     builder: NotificationCompat.Builder,
-    data: Map<String, String> = emptyMap()
+    data: Map<String, String> = emptyMap(),
+    avatar: android.graphics.Bitmap? = null
   ): Boolean {
     if (categoryId != MESSAGE_CATEGORY_ID) return false
     val policy = read(context)
@@ -683,6 +727,9 @@ object WhisperNotificationPolicy {
     }
 
     val senderName = safeName
+    val sender = Person.Builder().setName(senderName)
+      .setKey(data["sender_id"] ?: data["senderId"] ?: identifier)
+      .setIcon(androidx.core.graphics.drawable.IconCompat.createWithBitmap(avatar ?: fallbackAvatar(data))).build()
     val fullPreview = previewMode == PREVIEW_FULL
     val incoming: String =
       if (fullPreview) (text?.trim()?.takeIf { it.isNotEmpty() } ?: PLACEHOLDER_TEXT) else PLACEHOLDER_TEXT
@@ -705,14 +752,14 @@ object WhisperNotificationPolicy {
     if (snapshot.length() > 0) {
       for (index in maxOf(0, snapshot.length() - HISTORY_LIMIT) until snapshot.length()) {
         val item = snapshot.optJSONObject(index) ?: continue
-        style.addMessage(NotificationCompat.MessagingStyle.Message(item.optString("text", PLACEHOLDER_TEXT).take(120), item.optLong("timestamp_ms", now), Person.Builder().setName(senderName).build()))
+        style.addMessage(NotificationCompat.MessagingStyle.Message(item.optString("text", PLACEHOLDER_TEXT).take(120), item.optLong("timestamp_ms", now), sender))
       }
     } else {
       for (prior in history.takeLast(if (duplicate) HISTORY_LIMIT else HISTORY_LIMIT - 1)) {
         val kept: CharSequence = if (fullPreview) (prior.text ?: PLACEHOLDER_TEXT) else PLACEHOLDER_TEXT
         style.addMessage(NotificationCompat.MessagingStyle.Message(kept, prior.timestamp, prior.person))
       }
-      if (!duplicate) style.addMessage(NotificationCompat.MessagingStyle.Message(incoming, now, Person.Builder().setName(senderName).build()))
+      if (!duplicate) style.addMessage(NotificationCompat.MessagingStyle.Message(incoming, now, sender))
     }
 
     builder.setStyle(style)
@@ -725,8 +772,23 @@ object WhisperNotificationPolicy {
     if (burst) builder.setOnlyAlertOnce(true)
     /* Android 11+: name the conversation so the shade groups it under
        Conversations, and offer it as a bubble when the user asked for that. */
-    WhisperConversations.attach(context, identifier, senderName, policy.bubbles, builder)
+    WhisperConversations.attach(context, identifier, senderName, policy.bubbles, builder, avatar)
     return true
+  }
+
+  /** Never substitute the app logo for a missing anonymous sender portrait. */
+  fun fallbackAvatar(data: Map<String, String>): android.graphics.Bitmap {
+    val seed = data["sender_id"] ?: data["senderId"] ?: data["caller_id"] ?: data["callerId"] ?: "anonymous"
+    val colors = intArrayOf(0xff7c3aed.toInt(), 0xff0891b2.toInt(), 0xff2563eb.toInt(), 0xffdb2777.toInt())
+    val bitmap = android.graphics.Bitmap.createBitmap(160, 160, android.graphics.Bitmap.Config.ARGB_8888)
+    val canvas = android.graphics.Canvas(bitmap)
+    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    paint.color = colors[(seed.hashCode() and Int.MAX_VALUE) % colors.size]
+    canvas.drawCircle(80f, 80f, 80f, paint)
+    paint.color = android.graphics.Color.WHITE
+    canvas.drawCircle(80f, 59f, 25f, paint)
+    canvas.drawOval(36f, 91f, 124f, 155f, paint)
+    return bitmap
   }
 
   fun badgedAvatar(context: Context, source: android.graphics.Bitmap): android.graphics.Bitmap {
@@ -839,11 +901,12 @@ object WhisperConversations {
     identifier: String?,
     senderName: String,
     bubblesEnabled: Boolean,
-    builder: NotificationCompat.Builder
+    builder: NotificationCompat.Builder,
+    avatar: android.graphics.Bitmap? = null
   ) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
     val conversationId = conversationIdOf(identifier) ?: return
-    val shortcutId = publish(context, conversationId, senderName) ?: return
+    val shortcutId = publish(context, conversationId, senderName, avatar) ?: return
 
     builder.setShortcutId(shortcutId)
 
@@ -864,7 +927,7 @@ object WhisperConversations {
    * below is swallowed: a conversation that cannot be published is still a
    * notification that has to be posted.
    */
-  private fun publish(context: Context, conversationId: String, senderName: String): String? {
+  private fun publish(context: Context, conversationId: String, senderName: String, avatar: android.graphics.Bitmap?): String? {
     return try {
       val launch = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return null
       launch.action = Intent.ACTION_VIEW
@@ -874,7 +937,7 @@ object WhisperConversations {
          otherwise. Looked up by name because this file is compiled into the
          expo-notifications package and cannot import the app's R class. */
       val named = context.resources.getIdentifier("notification_icon", "drawable", context.packageName)
-      val icon = IconCompat.createWithResource(context, if (named != 0) named else context.applicationInfo.icon)
+      val icon = if (avatar != null) IconCompat.createWithBitmap(avatar) else IconCompat.createWithResource(context, if (named != 0) named else context.applicationInfo.icon)
       val person = Person.Builder()
         .setName(senderName)
         .setKey(conversationId)
@@ -1220,6 +1283,9 @@ function patchExpoNotificationBuilderSource(source) {
       }`);
   }
 
+  const oldCaller = '.setImportant(true).build()\n      builder.clearActions()';
+  const callerWithAvatar = '.setImportant(true)\n        .setIcon(androidx.core.graphics.drawable.IconCompat.createWithBitmap(whisperAvatar ?: expo.modules.notifications.whisper.WhisperNotificationPolicy.fallbackAvatar(whisperData))).build()\n      builder.clearActions()';
+  if (out.includes("WHISPER_NATIVE_INCOMING_CALL_STYLE") && out.includes(oldCaller)) out = replaceOnce(out, oldCaller, callerWithAvatar);
   const callStyleMarker = "WHISPER_NATIVE_INCOMING_CALL_STYLE";
   if (!out.includes(callStyleMarker)) {
     const timeout = "      builder.setTimeoutAfter(remainingMs)";
@@ -1241,7 +1307,8 @@ function patchExpoNotificationBuilderSource(source) {
         NotificationAction("whisper-call-decline", "Decline", true))
       val caller = androidx.core.app.Person.Builder()
         .setName(notificationContent.title?.toString()?.takeIf { it.isNotBlank() } ?: "Whisper call")
-        .setImportant(true).build()
+        .setImportant(true)
+        .setIcon(androidx.core.graphics.drawable.IconCompat.createWithBitmap(whisperAvatar ?: expo.modules.notifications.whisper.WhisperNotificationPolicy.fallbackAvatar(whisperData))).build()
       builder.clearActions()
       builder.setStyle(NotificationCompat.CallStyle.forIncomingCall(caller, decline, answer))
       val expiresAt = builder.extras.getLong(expo.modules.notifications.whisper.WhisperIncomingCallActivity.DEADLINE_EXTRA, 0L)
@@ -1310,6 +1377,9 @@ function patchRemoteContentPolicySource(source) {
 
 /** Message notifications take the Whisper policy in the builder. */
 function patchBuilderPolicySource(source) {
+  if (source.includes(BUILDER_PATCHED)) return source;
+  if (source.includes(BUILDER_PATCHED_V3)) source = replaceOnce(source, BUILDER_PATCHED_V3, BUILDER_PATCHED);
+  if (source.includes(BUILDER_PATCHED_V2)) source = replaceOnce(source, BUILDER_PATCHED_V2, BUILDER_PATCHED);
   if (source.includes(BUILDER_PATCHED_V1)) source = replaceOnce(source, BUILDER_PATCHED_V1, BUILDER_PATCHED);
   if (source.includes(POLICY_BUILDER_MARKER)) return source;
   if (!source.includes(BUILDER_ANCHOR) || !source.includes(LARGE_ICON_GATE_ANCHOR)) {
@@ -1353,7 +1423,10 @@ function patchBuilderImageFallbackSource(source) {
   const marker = "WHISPER_BOUNDED_AVATAR_FALLBACK";
   const anchor = "      bitmap?.let { builder.setLargeIcon(it) }";
   const previous = `      // ${marker} — a slow or unavailable avatar must not prevent a notification.\n      if (bitmap != null) builder.setLargeIcon(bitmap) else builder.setLargeIcon(largeIcon)`;
-  const patched = `      // ${marker} — anonymous sender avatar with the Whisper app badge.\n      if (bitmap != null) builder.setLargeIcon(if (content.categoryId == "whisper-message") expo.modules.notifications.whisper.WhisperNotificationPolicy.badgedAvatar(context, bitmap) else bitmap) else builder.setLargeIcon(largeIcon)`;
+  const previousV2 = `      // ${marker} — anonymous sender avatar with the Whisper app badge.\n      if (bitmap != null) builder.setLargeIcon(if (content.categoryId == "whisper-message") expo.modules.notifications.whisper.WhisperNotificationPolicy.badgedAvatar(context, bitmap) else bitmap) else builder.setLargeIcon(largeIcon)`;
+  const patched = `      // ${marker} — Android Conversations draws the app badge over the sender shortcut.\n      if (bitmap != null) builder.setLargeIcon(if (content.categoryId == "whisper-message" && Build.VERSION.SDK_INT < 30) expo.modules.notifications.whisper.WhisperNotificationPolicy.badgedAvatar(context, bitmap) else bitmap) else builder.setLargeIcon(largeIcon)`;
+  source = source.replace("      val bitmap = notificationContent.getImage(context)", "      val bitmap = whisperAvatar ?: notificationContent.getImage(context)");
+  if (source.includes(previousV2)) return replaceOnce(source, previousV2, patched);
   if (source.includes(previous)) return replaceOnce(source, previous, patched);
   if (source.includes(marker)) {
     if (!source.includes(patched)) throw new Error("withWhisperNotifications: existing avatar fallback patch changed");
@@ -1475,7 +1548,11 @@ function applyPatch(projectRoot, fs = require("fs")) {
     patchBuilderPolicySource(patchExpoNotificationBuilderSource(builderSource))
   ));
   const patchedChannelManager = patchChannelManagerSource(channelManagerSource);
-  const patchedBaseBuilder = patchSoundChannelRouteSource(baseBuilderSource);
+  const patchedBaseBuilder = patchSoundChannelRouteSource(baseBuilderSource).replace(
+    '      val requestedChannelId = trigger.getNotificationChannel()\n        ?: return fallbackNotificationChannel!!.id',
+    '      val requestedChannelId = trigger.getNotificationChannel()\n        ?: "general_chime_v3"'
+  );
+  if (!patchedBaseBuilder.includes('?: "general_chime_v3"')) throw new Error("withWhisperNotifications: missing native channel fallback");
   const patchedPresentation = patchPresentationSource(presentationSource);
   const patchedHandler = patchForegroundHandlerSource(handlerSource);
   const patchedSerializer = patchDirectMessageSerializerSource(serializerSource);
