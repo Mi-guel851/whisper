@@ -99,6 +99,38 @@ test("the plugin pins an Android 8+ floor and the Expo SDK 57 / React Native 0.8
   assert.equal(props.get("hermesEnabled"), "true");
 });
 
+test("prebuild copies every required bundled notification sound into Android raw resources", async () => {
+  const { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } = await import("node:fs");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const projectRoot = mkdtempSync(path.join(os.tmpdir(), "whisper-notification-sounds-"));
+  const appDir = path.join(projectRoot, "android", "app");
+  const sourceDir = path.join(projectRoot, "assets", "sounds");
+  mkdirSync(appDir, { recursive: true });
+  mkdirSync(sourceDir, { recursive: true });
+  writeFileSync(path.join(appDir, "build.gradle"), "android {}\n");
+  const sounds = ["whisper_chime.wav", "ring_burst.wav", "send_snap.wav"];
+  for (const [index, sound] of sounds.entries()) writeFileSync(path.join(sourceDir, sound), Buffer.from([index + 1]));
+
+  try {
+    const config = withEnv({ WHISPER_R8: "0", WHISPER_REQUIRE_ENV: "0" }, () =>
+      loadPlugin()({ name: "Whisper", slug: "whisper", android: { package: "com.whisper.app" } })
+    );
+    const mod = config.mods?.android?.dangerous;
+    assert.equal(typeof mod, "function", "prebuild must register the notification-sound asset copy");
+    await mod({ ...config, modRequest: { projectRoot, nextMod: (value) => value } });
+    for (const sound of sounds) {
+      assert.deepEqual(
+        readFileSync(path.join(appDir, "src", "main", "res", "raw", sound)),
+        readFileSync(path.join(sourceDir, sound)),
+        `${sound} must be copied unchanged into res/raw`
+      );
+    }
+  } finally {
+    rmSync(projectRoot, { recursive: true, force: true });
+  }
+});
+
 test("the plugin keeps the APK to ARM phones and turns on the size switches", async () => {
   const props = await gradleProperties();
   const abis = props.get("reactNativeArchitectures").split(",");
@@ -170,7 +202,12 @@ test("the release shrinking mod writes targeted keep rules, never a blanket keep
 
   const projectRoot = mkdtempSync(path.join(os.tmpdir(), "whisper-r8-"));
   const appDir = path.join(projectRoot, "android", "app");
+  const soundsDir = path.join(projectRoot, "assets", "sounds");
   mkdirSync(appDir, { recursive: true });
+  mkdirSync(soundsDir, { recursive: true });
+  for (const [index, sound] of ["whisper_chime.wav", "ring_burst.wav", "send_snap.wav"].entries()) {
+    writeFileSync(path.join(soundsDir, sound), Buffer.from([index + 1]));
+  }
   // The Expo template's own rules file, with its Reanimated/Fabric keeps.
   writeFileSync(
     path.join(appDir, "build.gradle"),
@@ -241,7 +278,7 @@ test("the release shrinking mod refuses to write without a generated android pro
   const mod = config.mods?.android?.dangerous;
   await assert.rejects(
     () => mod({ ...config, modRequest: { projectRoot, nextMod: (value) => value } }),
-    /needs a generated android\/ project/
+    /needs a generated android\/ project|notification sounds need a generated android\//
   );
 });
 
