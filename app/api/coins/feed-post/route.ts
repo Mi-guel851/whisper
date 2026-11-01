@@ -7,7 +7,8 @@ import { cloudinaryImageExists, destroyCloudinaryUrl } from "@/lib/cloudinary.se
 import { errorTextFor } from "@/lib/errorTextFor";
 import { BANNED_MESSAGE } from "@/lib/admin/auth";
 import { checkActionCooldown, rateLimitedJson } from "@/lib/serverRateLimit";
-import { MODERATION_BLOCK_MESSAGE, moderateText } from "@/lib/moderation/engine";
+import { moderateText } from "@/lib/moderation/engine";
+import { blockedPublicContentResponse, approvePublicContent, moderatePublicContent, MODERATION_UNAVAILABLE_MESSAGE } from "@/lib/moderation/publicContent";
 
 /**
  * Creating something on the Public Feed.
@@ -136,6 +137,8 @@ async function logModeration(
     console.error("[coins/feed-post] moderation log error:", err);
   }
 }
+
+export const maxDuration = 120;
 
 export async function POST(req: NextRequest) {
   try {
@@ -348,16 +351,8 @@ export async function POST(req: NextRequest) {
     const moderation = await moderateText(text + (pollOptions ? "\n" + pollOptions.join("\n") : ""));
 
     if (moderation.verdict === "block") {
-      await logModeration(supabaseAdmin, {
-        content_id: null,
-        content_type: isReply ? "reply" : "post",
-        user_id: user.id,
-        action: "blocked",
-        category: moderation.category,
-        confidence: moderation.confidence,
-        reason: moderation.reason,
-      });
-      return NextResponse.json({ error: MODERATION_BLOCK_MESSAGE }, { status: 400 });
+      return blockedPublicContentResponse(moderation, { authorId: user.id,
+        text: text + (pollOptions ? "\n" + pollOptions.join("\n") : ""), imagePaths, imagePreviews, contentType: isReply ? "reply" : "post" });
     }
 
     /* ------------------------------------------------------------------
@@ -471,6 +466,18 @@ export async function POST(req: NextRequest) {
           { status: 400 }
         );
       }
+    }
+
+    const aiCheck = await moderatePublicContent(text + (pollOptions ? "\n" + pollOptions.join("\n") : ""), imagePaths, imagePreviews);
+    if (aiCheck.verdict === "unavailable") {
+      return NextResponse.json({ error: MODERATION_UNAVAILABLE_MESSAGE }, { status: 503 });
+    }
+    if (aiCheck.verdict === "block") {
+      return blockedPublicContentResponse(aiCheck, { authorId: user.id,
+        text: text + (pollOptions ? "\n" + pollOptions.join("\n") : ""), imagePaths, imagePreviews, contentType: isReply ? "reply" : "post" });
+    }
+    if (!(await approvePublicContent({ authorId: user.id, text, imagePaths, imagePreviews, pollOptions }))) {
+      return NextResponse.json({ error: MODERATION_UNAVAILABLE_MESSAGE }, { status: 503 });
     }
 
     /* ------------------------------------------------------------------

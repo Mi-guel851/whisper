@@ -3,7 +3,9 @@ import { createClient } from "@supabase/supabase-js";
 import { checkActionCooldown, rateLimitedJson } from "@/lib/serverRateLimit";
 import { errorTextFor } from "@/lib/errorTextFor";
 import { feedPostCost } from "@/lib/coins";
-import { MODERATION_BLOCK_MESSAGE, moderateText } from "@/lib/moderation/engine";
+import { blockedPublicContentResponse, approvePublicContent, moderatePublicContent, MODERATION_UNAVAILABLE_MESSAGE } from "@/lib/moderation/publicContent";
+
+export const maxDuration = 120;
 
 export async function POST(req: NextRequest) {
   try {
@@ -47,20 +49,16 @@ export async function POST(req: NextRequest) {
     );
 
     // Moderation — server-side, case-insensitive, substring anywhere
-    const moderation = await moderateText(text);
+    const moderation = await moderatePublicContent(text);
+    if (moderation.verdict === "unavailable") {
+      return NextResponse.json({ error: MODERATION_UNAVAILABLE_MESSAGE }, { status: 503 });
+    }
     if (moderation.verdict === "block") {
-      try {
-        await supabaseAdmin.from("moderation_events").insert({
-          content_id: null,
-          content_type: "reply",
-          user_id: user.id,
-          action: "blocked",
-          category: moderation.category,
-          confidence: moderation.confidence,
-          reason: moderation.reason ? moderation.reason.slice(0, 300) : null,
-        });
-      } catch {}
-      return NextResponse.json({ error: MODERATION_BLOCK_MESSAGE }, { status: 400 });
+      return blockedPublicContentResponse(moderation, { authorId: user.id, text, contentType: "reply" });
+    }
+
+    if (!(await approvePublicContent({ authorId: user.id, text }))) {
+      return NextResponse.json({ error: MODERATION_UNAVAILABLE_MESSAGE }, { status: 503 });
     }
 
     /* The legacy reply route, kept so a stale client keeps working through a

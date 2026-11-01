@@ -116,12 +116,12 @@ test("the queue left over from a previous session is drained after the launch, n
      probe — registered work must not depend on this layer's diagnosis. */
   assert.match(
     net,
-    /if \(next !== "active"\) return;\n    \/\* Foreground work first[\s\S]*?runForegroundListeners\(\);\n    if \(state === "offline"\) \{/
+    /if \(next !== "active"\) \{[\s\S]*?return;\n    \}\n    \/\* Foreground work first[\s\S]*?runForegroundListeners\(\);\n    if \(state === "offline"\) \{/
   );
 
   assert.match(outbox, /const stopForeground = onForeground\(\(\) => kickOutbox\(\)\);/);
   assert.match(outbox, /const FIRST_DRAIN_MS = 1_500;/);
-  assert.match(outbox, /const firstDrain = setTimeout\(\(\) => kickOutbox\(\), FIRST_DRAIN_MS\);/);
+  assert.match(outbox, /const firstDrain = setTimeout\(\(\) => \{[\s\S]*?kickOutbox\(\);\n  \}, FIRST_DRAIN_MS\);/);
   /* Both triggers are torn down with the registration; a leaked foreground
      listener would keep flushing after the root sender is gone. */
   assert.match(outbox, /stopForeground\(\);\n    clearTimeout\(firstDrain\);/);
@@ -140,4 +140,3 @@ test("optimistic send and the queue still share one order and one identity", () 
   assert.match(conversation, /messageIds\.has\(`pending-\$\{entry\.id\}`\)/);
   assert.match(conversation, /const outbox = useOutbox\(\);/);
 });
-

@@ -173,8 +173,9 @@ export function reportReachable() {
     // We were down and the server just answered: go through RECONNECTING so
     // the UI can show "Back online — syncing" instead of snapping silently.
     setState("reconnecting");
-    runReconnectListeners();
     setState("syncing");
+    // Consumers may send immediately; isOnline() must already be true.
+    runReconnectListeners();
     // SYNCING is a short, honest, transient flag: pending work is flushing.
     setTimeout(() => {
       if (state === "syncing") setState("online");
@@ -211,6 +212,7 @@ export function endSync() {
 }
 
 function scheduleProbe() {
+  if (AppState.currentState === "background" || AppState.currentState === "inactive") return;
   if (!PROBE_URL || probing) return;
   if (probeTimer) return;
   const delay = BACKOFF_MS[Math.min(probeAttempt, BACKOFF_MS.length - 1)];
@@ -224,20 +226,29 @@ function scheduleProbe() {
 async function probe() {
   if (!PROBE_URL || probing) return;
   probing = true;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS);
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS);
     const response = await fetch(PROBE_URL, { method: "GET", signal: controller.signal });
-    clearTimeout(timer);
     // Any HTTP answer at all means the network path works.
     if (response.status > 0) reportReachable();
-    else scheduleProbe();
+    else setState("offline");
   } catch {
     if (state !== "offline") setState("offline");
-    scheduleProbe();
   } finally {
+    clearTimeout(timer);
     probing = false;
+    // Scheduling while probing=true silently discarded every subsequent probe.
+    if (state === "offline") scheduleProbe();
   }
+}
+
+/** Pending sends can check now instead of waiting for the idle 30s backoff. */
+export function checkConnectionNow() {
+  if (isOnline() || AppState.currentState === "background" || AppState.currentState === "inactive") return;
+  if (probeTimer) clearTimeout(probeTimer);
+  probeTimer = null;
+  void probe();
 }
 
 /**
@@ -248,9 +259,9 @@ async function probe() {
  * wrapped here, so the `withReachability` helper below covers those call sites.
  */
 export async function reachableFetch(input: RequestInfo, init?: RequestInit, timeoutMs = 20_000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
     const response = await fetch(input, { ...init, signal: controller.signal });
     clearTimeout(timer);
     reportReachable();
@@ -258,6 +269,8 @@ export async function reachableFetch(input: RequestInfo, init?: RequestInit, tim
   } catch (error) {
     reportUnreachable(error);
     throw error;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -275,7 +288,7 @@ export async function withReachability<T extends { error?: { message?: string } 
   try {
     const result = await run();
     if (result && "error" in result) {
-      if (result.error) reportReachable();
+      if (result.error) reportUnreachable(result.error);
       else reportReachable();
     } else {
       reportReachable();
@@ -305,7 +318,11 @@ export function startNetworkMonitor(): () => void {
   started = true;
 
   const handleAppState = (next: AppStateStatus) => {
-    if (next !== "active") return;
+    if (next !== "active") {
+      if (probeTimer) clearTimeout(probeTimer);
+      probeTimer = null;
+      return;
+    }
     /* Foreground work first — it is registered work the app already owes, and
        it must not depend on this layer's own diagnosis of the radio. A queued
        message drains on resume even when we still believe we are online. */

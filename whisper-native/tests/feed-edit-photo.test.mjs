@@ -67,7 +67,10 @@ test("a photo is ordinary only when the server says so — never by omission", (
 
 test("editing writes through the server's function, never a client UPDATE", () => {
   const capabilities = source("lib/feedCapabilities.ts");
-  assert.match(capabilities, /supabase\.rpc\("edit_own_feed_post"/);
+  assert.match(capabilities, /\/api\/feed\/edit/);
+  const route = source("../app/api/feed/edit/route.ts");
+  assert.match(route, /asUser\.rpc\("edit_own_feed_post"/);
+  assert.ok(route.indexOf("await moderatePublicContent(") < route.indexOf('asUser.rpc("edit_own_feed_post"'));
   assert.doesNotMatch(capabilities, /\.update\(/);
   assert.doesNotMatch(capabilities, /from\("public_feed_posts"\)/);
 

@@ -2,7 +2,7 @@ import * as FileSystem from "expo-file-system/legacy";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { safeErrorMessage } from "./errors";
-import { isTransportError, reportReachable, reportUnreachable } from "./net";
+import { isOnline, isTransportError, reportReachable, reportUnreachable, withReachability } from "./net";
 import { cached, dropCachePrefix, readCache, writeCache } from "./offlineCache";
 import { authRequest, supabase } from "./supabase";
 import { withAuthTimeout } from "./authTimeout";
@@ -319,6 +319,7 @@ export async function sendMessage(input: {
   /** Stable per-message id from the sender. Retries reuse it. */
   clientId?: string | null;
 }): Promise<{ ok: true; message: DirectMessage } | { ok: false; error: string }> {
+  if (!isOnline()) return { ok: false, error: "You look offline. Check your connection and try again." };
   const row: Record<string, unknown> = {
     conversation_id: input.conversationId,
     sender_id: input.senderId,
@@ -329,7 +330,7 @@ export async function sendMessage(input: {
   if (clientId) row.client_id = clientId;
 
   const insert = (payload: Record<string, unknown>) =>
-    supabase.from("direct_messages").insert(payload).select(MESSAGE_COLUMNS).single();
+    withReachability(() => supabase.from("direct_messages").insert(payload).select(MESSAGE_COLUMNS).single());
 
   let { data, error } = await insert(row);
 
@@ -1144,4 +1145,3 @@ export async function hideMessageForMe(userId: string, messageId: string): Promi
   }
   return new Set(next);
 }
-

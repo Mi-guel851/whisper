@@ -1,4 +1,4 @@
-import { supabase } from "./supabase";
+import { authRequest, supabase } from "./supabase";
 import { isOnline, onForeground, onReconnect } from "./net";
 
 /** Server-side recipient checks and coalescing keep receipts monotonic. */
@@ -11,7 +11,7 @@ export async function acknowledgeMessages(ids: string[], read: boolean): Promise
       if (!error) continue;
       if (!["PGRST202", "42883"].includes(error.code ?? "")) return false;
       // Deploy-order fallback remains constrained to an authenticated recipient.
-      const { data } = await supabase.auth.getSession();
+      const { data } = await authRequest("getSession/message-receipts", () => supabase.auth.getSession());
       const owner = data.session?.user.id; if (!owner) return false;
       const now = new Date().toISOString();
       const result = await supabase.from("direct_messages")
