@@ -41,7 +41,7 @@ export function readRawResourceFiles(buffer) {
   const table = chunk(0);
   if (table.type !== 2 || table.header < 12 || table.end !== buffer.length) invalid();
   let strings;
-  const packages = [], result = new Map();
+  const packages = [], result = new Map(), values = new Map(), rawIds = new Map();
   for (let at = table.header; at < table.end;) {
     const c = chunk(at, table.end);
     if (c.type === 1 && !strings) strings = pool(c);
@@ -51,6 +51,8 @@ export function readRawResourceFiles(buffer) {
   if (!strings) invalid();
   for (const pkg of packages) {
     if (pkg.header < 284) invalid();
+    const packageId = buffer.readUInt32LE(pkg.at + 8);
+    const typeIdOffset = pkg.header >= 288 ? buffer.readUInt32LE(pkg.at + 284) : 0;
     const typeAt = pkg.at + buffer.readUInt32LE(pkg.at + 268);
     const keyAt = pkg.at + buffer.readUInt32LE(pkg.at + 276);
     if (typeAt < pkg.at + pkg.header || keyAt < pkg.at + pkg.header) invalid();
@@ -59,7 +61,8 @@ export function readRawResourceFiles(buffer) {
       const c = chunk(at, pkg.end); at = c.end;
       if (c.type !== 0x201) continue;
       if (c.header < 20) invalid();
-      if (types(buffer[c.at + 8] - 1) !== 'raw') continue;
+      const typeId = buffer[c.at + 8], typeName = types(typeId - 1);
+      if (packageId > 255 || typeId + typeIdOffset > 255) invalid();
       const flags = buffer[c.at + 9], count = buffer.readUInt32LE(c.at + 12);
       const entryStart = c.at + buffer.readUInt32LE(c.at + 16);
       const step = flags & 1 ? 4 : flags & 2 ? 2 : 4;
@@ -67,8 +70,8 @@ export function readRawResourceFiles(buffer) {
       if (entryStart < c.at + c.header + count * step || entryStart > c.end) invalid();
       for (let i = 0; i < count; i++) {
         const indexAt = c.at + c.header + i * step;
-        let offset;
-        if (flags & 1) offset = buffer.readUInt16LE(indexAt + 2) * 4;
+        let offset, entryId = i;
+        if (flags & 1) { entryId = buffer.readUInt16LE(indexAt); offset = buffer.readUInt16LE(indexAt + 2) * 4; }
         else if (flags & 2) { const v = buffer.readUInt16LE(indexAt); if (v === 0xffff) continue; offset = v * 4; }
         else { offset = buffer.readUInt32LE(indexAt); if (offset === 0xffffffff) continue; }
         const entry = entryStart + offset;
@@ -85,12 +88,37 @@ export function readRawResourceFiles(buffer) {
           if (buffer.readUInt16LE(value) < 8) invalid();
           key = buffer.readUInt32LE(entry + 4); dataType = buffer[value + 3]; data = buffer.readUInt32LE(value + 4);
         }
-        if (dataType !== 3) continue; // TYPE_STRING contains the actual ZIP path.
-        const name = keys(key), file = strings(data);
-        if (!result.has(name)) result.set(name, new Set());
-        result.get(name).add(file);
+        const id = packageId * 0x1000000 + (typeId + typeIdOffset) * 0x10000 + entryId;
+        const name = keys(key);
+        if (typeName === 'raw') {
+          if (!rawIds.has(name)) rawIds.set(name, new Set());
+          rawIds.get(name).add(id);
+        }
+        if (!values.has(id)) values.set(id, []);
+        // AAPT2 can replace an identical raw file with TYPE_REFERENCE to a
+        // Metro-bundled resource. Android follows it; checking TYPE_STRING
+        // alone falsely reports the alias as missing.
+        if (dataType === 3) values.get(id).push({ file: strings(data) });
+        else if (dataType === 1 || dataType === 7) values.get(id).push({
+          reference: data >= 0x1000000 ? data : packageId * 0x1000000 + data,
+        });
       }
     }
+  }
+  const resolve = (id, visiting = new Set()) => {
+    if (visiting.has(id) || visiting.size >= 64) return new Set();
+    const next = new Set(visiting); next.add(id);
+    const files = new Set();
+    for (const value of values.get(id) ?? []) {
+      if (value.file) files.add(value.file);
+      else if (value.reference !== undefined) for (const file of resolve(value.reference, next)) files.add(file);
+    }
+    return files;
+  };
+  for (const [name, ids] of rawIds) {
+    const files = new Set();
+    for (const id of ids) for (const file of resolve(id)) files.add(file);
+    result.set(name, files);
   }
   return result;
 }
@@ -105,6 +133,10 @@ export function inspectNotificationSounds(entries, readEntry) {
       const entry = entries.find(entry => entry.name === path);
       return entry && readEntry(entry).length > 0;
     });
-    return { name, file };
+    if (file) return { name, file };
+    const problem = !resources.has(name) ? 'resource name is absent from resources.arsc'
+      : !paths.size ? 'resource exists but its value/reference chain does not resolve to a file'
+      : `resource resolves to ${[...paths].join(', ')} but the referenced file is missing or empty`;
+    return { name, file, problem };
   });
 }
