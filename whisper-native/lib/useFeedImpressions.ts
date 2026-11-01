@@ -1,3 +1,4 @@
+import { useSession } from "./session";
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { AppState, type ViewToken } from "react-native";
 import { useFocusEffect } from "expo-router";
@@ -8,16 +9,17 @@ import { createImpressionQueue, publishViewCounts, readViewCount, subscribeViewC
 
 const defaultPostId = (item: any) => typeof item?.id === "string" ? item.id : null;
 export function useFeedImpressionTracker(getPostId = defaultPostId) {
+  const { userId } = useSession();
   const queue = useRef<ReturnType<typeof createImpressionQueue> | null>(null);
   const ids = useRef<string[]>([]), focused = useRef(false), extract = useRef(getPostId); extract.current = getPostId;
   useEffect(() => {
-    const current = createImpressionQueue({ send: recordImpressionEvents, onCounts: publishViewCounts, canSend: isOnline }); queue.current = current;
+    const current = createImpressionQueue({ send: recordImpressionEvents, onCounts: publishViewCounts, canSend: isOnline, scope: userId ?? "guest" }); queue.current = current;
     const resume = () => { if (focused.current && AppState.currentState === "active") { current.resume(); current.observe(ids.current); } };
     const app = AppState.addEventListener("change", state => { if (state === "active") resume(); else { void current.flush(); current.pause(); } });
     const stop = onReconnect(() => { void current.flush(); resume(); });
     resume();
     return () => { app.remove(); stop(); current.dispose(); if (queue.current === current) queue.current = null; };
-  }, []);
+  }, [userId]);
   useFocusEffect(useCallback(() => {
     focused.current = true; queue.current?.resume(); queue.current?.observe(ids.current);
     return () => { focused.current = false; void queue.current?.flush(); queue.current?.pause(); };

@@ -1,0 +1,38 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {PGlite} from '@electric-sql/pglite';
+const read=file=>readFileSync(new URL('../../supabase/migrations/'+file,import.meta.url),'utf8');
+const id=n=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
+const db=new PGlite();
+try {
+ await db.exec(`create role anon;create role authenticated;create role service_role;create schema auth;
+ create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('test.uid',true),'')::uuid$$;
+ create function auth.role() returns text language sql stable as $$select current_setting('test.role',true)$$;
+ create table profiles(id uuid primary key);
+ create table public_feed_posts(id uuid primary key,author_id uuid,parent_post_id uuid,hidden boolean default false,expires_at timestamptz default now()+interval '1 day',view_count integer default 0);
+ create table blocked_users(user_id uuid,blocked_user_id uuid);create table public_feed_reports(post_id uuid,reporter_id uuid);
+ create table messages(recipient_id uuid,created_at timestamptz);create table profile_views(profile_id uuid,created_at timestamptz);create table public_feed_likes(post_id uuid,created_at timestamptz);
+ insert into profiles values('${id(1)}'),('${id(2)}');insert into public_feed_posts(id,author_id)values('${id(10)}','${id(1)}');select set_config('test.role','service_role',false);`);
+ await db.exec(read('202611010003_reliable_feed_impressions.sql'));
+ await db.exec(read('202611010008_deduplicate_feed_exposures.sql'));
+ const record=async(event,viewer=null,guest=id(90))=>(await db.query('select record_feed_view_events($1,$2,$3) as result',[JSON.stringify([{postId:id(10),eventId:id(event)}]),viewer,viewer?null:guest])).rows[0].result;
+ assert.equal((await record(100)).recorded,1);
+ await db.exec(`update public_feed_impression_events set created_at=clock_timestamp()-interval '3 seconds'`);
+ assert.equal((await record(101)).recorded,0,'Home to feed return after old 2-second guard does not count twice');
+ await db.exec(`update public_feed_impression_events set created_at=clock_timestamp()-interval '40 seconds'`);
+ assert.equal((await record(101)).recorded,0,'suppressed retry remains suppressed after the guard');
+ assert.equal((await record(102)).recorded,1,'distinct later exposure counts');
+ assert.equal((await record(100,null,id(91))).recorded,0,'lost guest cookie cannot count the same nonce as a new visitor');
+ assert.equal((await record(100,id(2))).recorded,0,'guest to authenticated identity cannot double count a retry');
+ assert.equal((await record(103,id(1))).recorded,1,'author own view counts once');
+ await db.exec(`update public_feed_impression_events set created_at=clock_timestamp()-interval '3 seconds' where event_id='${id(103)}'`);
+ assert.equal((await record(104,id(1))).recorded,0,'author returning from a thread is not a second impression');
+ assert.equal((await record(105,id(2))).recorded,1,'another genuine reader still counts');
+ const count=(await db.query(`select view_count from public_feed_posts where id='${id(10)}'`)).rows[0].view_count;
+ assert.equal(count,4);
+ await db.exec(read('202611010008_deduplicate_feed_exposures.sql'));
+ assert.equal((await record(105,id(2))).recorded,0,'migration rerun and delivery retry stay idempotent');
+ await db.exec(`select set_config('test.role','authenticated',false)`);
+ await assert.rejects(record(106,id(1)),/Server recorder only/);
+ console.log('impression deduplication SQL: PASS (cross-screen/member/author/guest-cookie/auth-transition/retry/later-view)');
+} finally {await db.close();}

@@ -1,3 +1,4 @@
+import { discoverLayout } from "@/lib/layout";
 import { cacheKey, peekCacheSync, writeCache } from "@/lib/offlineCache";
 import { scheduleUiWork } from "@/lib/uiWork";
 import { isOnline, onReconnect } from "@/lib/net";
@@ -59,17 +60,15 @@ import { FrostPanel } from "@/components/glass/FrostPanel";
 const RAIL_COUNT = 8;
 const RAIL_GAP = 12;
 const PAGE_INSET = 16;
-/** Phone frame from the web screenshot. Wider devices center this; they do not stretch it. */
-const PAGE_FRAME = 390;
 const TILE_WIDTH = 244;
 const TILE_HEIGHT = 118;
 const PERSON_WIDTH = 150;
 const PERSON_HEIGHT = 188;
 const ON_DARK = "#ffffff";
 
-/** System font scaling must not grow these tiles or buttons. */
+/** Respect the phone's text-size setting; layout grows with the content. */
 function Text(props: TextProps) {
-  return <RNText allowFontScaling={false} maxFontSizeMultiplier={1} {...props} />;
+  return <RNText {...props} />;
 }
 
 type HeroTile = {
@@ -198,16 +197,13 @@ export default function Discover() {
      keeps the reader's focus on the content. Reduced motion drops it entirely. */
   const reduceMotion = useReducedMotion();
   const styles = useStyles(makeStyles);
-  const { width: screenWidth } = useWindowDimensions();
+  const { width: screenWidth, fontScale } = useWindowDimensions();
   const { showToast } = useToast();
   const { userId } = useSession();
   const tokens = pageTokens();
   const ramp = accentRamp();
 
-  /* Locked to the phone screenshot. A wider device centers the frame; it does
-     not grow the tiles, the type, or the buttons. A narrower phone only
-     lets the two-column support grid fill whatever width it has. */
-  const frameWidth = Math.min(screenWidth, PAGE_FRAME);
+  const { frameWidth, tileWidth, personWidth, tileHeight } = discoverLayout(screenWidth, fontScale);
 
   const [people, setPeople] = useState<MatchCandidate[]>([]);
   useEffect(() => {
@@ -384,6 +380,7 @@ export default function Discover() {
     <HeroTileCard
       key={tile.href}
       tile={tile}
+      width={tileWidth}
       onlineCount={tile.href.startsWith("/friends") ? onlineFriends : 0}
       delay={index * 60}
     />
@@ -429,8 +426,8 @@ export default function Discover() {
           removeClippedSubviews={false}
           showsHorizontalScrollIndicator={false}
           decelerationRate="fast"
-          snapToInterval={TILE_WIDTH + RAIL_GAP}
-          style={styles.featureRailViewport}
+          snapToInterval={tileWidth + RAIL_GAP}
+          style={[styles.featureRailViewport, { height: tileHeight + 8 }]}
           contentContainerStyle={styles.featureRail}
         >
           {featureTiles}
@@ -490,7 +487,7 @@ export default function Discover() {
               onPress={() => openHref("/friends?tab=discover")}
               style={({ pressed }) => [styles.seeAll, pressed && styles.pressedLink]}
             >
-              <Text style={styles.seeAllText} allowFontScaling={false}>See all</Text>
+              <Text style={styles.seeAllText}>See all</Text>
               <LucideIcon name="arrow-right" size={13} color={COLORS.muted} strokeWidth={2.6} />
             </Pressable>
           </View>
@@ -533,7 +530,7 @@ export default function Discover() {
               removeClippedSubviews={false}
               showsHorizontalScrollIndicator={false}
               decelerationRate="fast"
-              snapToInterval={PERSON_WIDTH + RAIL_GAP}
+              snapToInterval={personWidth + RAIL_GAP}
               style={styles.personRailViewport}
               contentContainerStyle={styles.personRail}
             >
@@ -553,7 +550,7 @@ export default function Discover() {
                             .easing(Easing.out(Easing.quad))
                     }
                   >
-                    <View style={styles.personCard}>
+                    <View style={[styles.personCard, { width: personWidth, minHeight: PERSON_HEIGHT * Math.max(1, fontScale) }]}>
                       <View style={styles.personAvatarWrap}>
                         <LinearGradient
                           colors={ringColors}
@@ -645,7 +642,7 @@ export default function Discover() {
                           <LucideIcon name={card.icon} size={24} color={card.tint} strokeWidth={2.1} />
                         </View>
                         <View style={styles.supportMeta}>
-                          <Text style={styles.supportLabel} numberOfLines={1} allowFontScaling={false}>
+                          <Text style={styles.supportLabel} numberOfLines={1}>
                             {card.label}
                           </Text>
                           <LucideIcon name="chevron-right" size={13} color={COLORS.subtle} strokeWidth={2.4} />
@@ -681,7 +678,7 @@ export default function Discover() {
                       <LucideIcon name={row.icon} size={20} color={row.tint} strokeWidth={2.1} />
                     </View>
                     <View style={styles.legalText}>
-                      <Text style={styles.legalLabel} numberOfLines={1} allowFontScaling={false}>
+                      <Text style={styles.legalLabel} numberOfLines={1}>
                         {row.label}
                       </Text>
                       <Text style={styles.legalDesc} numberOfLines={1}>
@@ -720,10 +717,12 @@ export default function Discover() {
 
 function HeroTileCard({
   tile,
+  width,
   onlineCount,
   delay,
 }: {
   tile: HeroTile;
+  width: number;
   onlineCount: number;
   delay: number;
 }) {
@@ -739,7 +738,7 @@ function HeroTileCard({
           ? undefined
           : FadeInDown.delay(delay).duration(240).easing(Easing.out(Easing.quad))
       }
-      style={{ width: TILE_WIDTH }}
+      style={{ width }}
     >
       <Pressable
         accessibilityRole="button"
@@ -748,7 +747,7 @@ function HeroTileCard({
         onPress={() => openHref(tile.href)}
         style={({ pressed }) => [
           styles.featureCard,
-          { width: TILE_WIDTH, backgroundColor: "transparent" },
+          { width, backgroundColor: "transparent" },
           pressed && styles.pressedTile,
         ]}
       >
@@ -769,7 +768,7 @@ function HeroTileCard({
               </View>
               <View style={styles.featureText}>
                 <View style={styles.featureTitleRow}>
-                  <Text style={styles.featureLabel} numberOfLines={1} allowFontScaling={false}>{tile.title}</Text>
+                  <Text style={styles.featureLabel} numberOfLines={1}>{tile.title}</Text>
                   {badge ? (
                     <View style={styles.featureBadge}>
                       <PulseDot color={COLORS.success} size={6} />

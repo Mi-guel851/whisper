@@ -37,3 +37,7 @@ test('rate limit does not claim success; health check is read only',async()=>{
  const h=harness({guard:{}}),r=await h.api.POST(h.req());assert.equal(r.status,429);assert.equal(h.calls.length,0);
  const healthy=harness();assert.equal((await healthy.api.GET()).status,200);assert.equal(healthy.calls[0].args.p_events.length,0);
 });
+test('an expired account token is retried instead of becoming a separately counted guest',async()=>{
+ const h=harness();const result=await h.api.POST(h.req(undefined,{token:'expired'}));
+ assert.equal(result.status,503);assert.equal(h.calls.filter(call=>call.name).length,0);assert.equal(result.headers.get('set-cookie'),null);
+});

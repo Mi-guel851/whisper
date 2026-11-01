@@ -1,6 +1,6 @@
 # Feed, inbox notification and account stability rollout
 
-This update hard-hides the closed feed drawer and releases stalled navigation holds if an animation completion is lost. Android feed/header navigation uses opaque themed surfaces instead of live backdrop blur. Public feed images default to disk caching, quote lookups are batched, inline reply previews are small, and inline thread caches are limited to 12. FlashList v2 owns cell sizing; obsolete v1 sizing and layout props have been removed.
+This update hard-hides the closed feed drawer and releases stalled navigation holds if an animation completion is lost. The Android feed header uses an opaque themed surface. The tab dock retains one native blur targeted to its active scene. Public feed images default to disk caching, quote lookups are batched, inline reply previews are small, and inline thread caches are limited to 12. FlashList v2 owns cell sizing; obsolete v1 sizing and layout props have been removed.
 
 Native and web timelines page through history with a 1,000-root client window. The window advances instead of stopping at the cap. Replies never enter the root timeline through local publish events or stale cached rows. Conversations have chronological cursor pages of 100, arbitrary-depth ancestry resolved by PostgreSQL and iterative native flattening. Shared reply links remain in their actual conversation; inaccessible parents do not promote children to posts. Reply counts change on submission and roll back on failure. Native offline content remains available. Pull-to-refresh and returning to the feed request a fresh recommendation session online; the web also refreshes when the browser tab becomes visible again.
 
@@ -39,3 +39,13 @@ Payment callbacks are accepted only after provider verification and ownership/pa
 - `prebuild` runs both SQL regressions before Next compilation.
 
 The 20,000-row tests validate data retention/traversal, not Android frame rates. Test a release build on the affected Android 16 phone: repeated drawer opens, rapid image flings for 15–30 minutes, tab taps, offline/reconnect, nested reply submission/failure/retry, browser pull-refresh and a background/locked-screen DM burst. Confirm one conversation alert, correct `+N`, preview privacy, anonymous avatar badge and each chosen sound. Test a small real sandbox payment and duplicate callback before production release.
+
+## Refresh, display-size and duplicate-view follow-up
+
+Apply `202611010008_deduplicate_feed_exposures.sql` after the earlier migrations. It extends the overlap guard to 30 seconds and makes a delivery nonce idempotent across guest-cookie loss and account-token changes. Own-post views remain enabled and obey the same guard. A genuinely later new exposure can count; retries never add another view. The clients reuse one nonce across Home, feed and detail during that interval. An expired account token now retries instead of being recorded as a guest.
+
+The bottom dock blur is restored on Android, with an opaque fallback until the active scene has registered its blur target. Phone content uses the available window dp width instead of a fixed 390dp frame; a 720dp reading cap applies on wider windows. Discover tile sizes respond to window width and text-size settings. No density multipliers or global font-scaling overrides are applied.
+
+Manual pull refresh promotes new/unseen root posts (or a different available top card when no new posts exist), blocks pagination during the refresh and scrolls the committed list to the top. Ordinary paging keeps its visible-position anchoring. The web uses the same refresh-order helper and rejects stale page responses.
+
+`npm run test:feed-regressions` executes refresh controller/ordering, responsive-width/font-scale, overlapping-surface nonce tests and the actual database deduplication migration. Test a release or compatible OTA on the affected phones at their normal and changed Display size/Font size settings; native blur appearance and physical touch/layout behavior still need device verification.

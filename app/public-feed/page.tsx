@@ -1,5 +1,7 @@
 "use client";
 
+import { refreshedFeedRows } from "@/shared/feedRefresh";
+
 import { appendRootWindow, retainRootContexts } from "@/shared/feedWindow";
 import { fetchRecommendedFeedPage, type RecommendationCursor } from "@/lib/feedRecommendations";
 
@@ -403,6 +405,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
   const threadRequests = useRef(new Set<string>());
   const recommendation = useRef<RecommendationCursor | null>(null);
   const pageOffset = useRef(0);
+  const feedReadGeneration = useRef(0);
   const scrollAnchor = useRef<{id:string;top:number}|null>(null);
   useLayoutEffect(() => {
     const anchor = scrollAnchor.current; scrollAnchor.current = null;
@@ -663,16 +666,19 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
   }, []);
 
   const loadPage = useCallback(
-    async (offset: number, replace: boolean) => {
+    async (offset: number, replace: boolean, refresh?: { previousTop: string[]; newer: Promise<FeedPost[]> }) => {
+      const generation = replace ? ++feedReadGeneration.current : feedReadGeneration.current;
       const personalized = Boolean(myIdRef.current) && query.sort === "for_you" && !query.topic && !query.search.trim();
       const response = personalized
         ? await fetchRecommendedFeedPage(replace ? null : recommendation.current, offset, FEED_PAGE_SIZE)
         : await fetchFeedPage(query, offset);
+      const newer = refresh ? await refresh.newer : [];
+      if (generation !== feedReadGeneration.current) return;
       if ("recommendation" in response) recommendation.current = response.recommendation;
       pageOffset.current = offset + response.rows.length;
 
       if (response.mode === "rpc") {
-        const rows = response.rows.map(sanitize);
+        const rows = refresh ? refreshedFeedRows(response.rows.map(sanitize), refresh.previousTop, newer.map(sanitize)) : response.rows.map(sanitize);
         setMode("rpc");
         if (!replace && offset >= 1000) {
           const anchor = document.elementFromPoint(window.innerWidth / 2, Math.min(140, window.innerHeight - 1))?.closest<HTMLElement>("[data-post-id]");
@@ -690,7 +696,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
            is a fixed permutation of the page, so a later page cannot reorder
            what is already read. */
         const mixed =
-          !personalized && !query.topic && !query.search.trim()
+          !refresh && !personalized && !query.topic && !query.search.trim()
             ? diversifyFeedPage(rows, query.sort, myIdRef.current || "guest")
             : rows;
         setRootOrder((current) => {
@@ -1255,7 +1261,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
      --------------------------------------------------------------------- */
 
   const loadMore = useCallback(async () => {
-    if (loadingMore || !moreAvailable) return;
+    if (refreshingRef.current || loadingMore || !moreAvailable) return;
 
     if (modeRef.current === "fallback") {
       setVisibleCount((current) => current + FEED_PAGE_SIZE);
@@ -2435,16 +2441,17 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
 
     try {
       // A fresh server recommendation session is the complete new deal.
-      await loadPage(0, true);
-
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      const previousTop = postsRef.current.filter(post => !post.parent_post_id).slice(0, FEED_PAGE_SIZE).map(post => post.id);
+      const cursor = postsRef.current.reduce<string | null>((newest, post) => !newest || Date.parse(post.created_at) > Date.parse(newest) ? post.created_at : newest, null);
+      await loadPage(0, true, { previousTop, newer: cursor ? fetchNewerPosts(query, cursor).catch(() => []) : Promise.resolve([]) });
+      window.scrollTo({ top: 0, behavior: "instant" });
     } catch {
       showToast("Couldn't refresh. Please try again.", { variant: "error" });
     } finally {
       refreshingRef.current = false;
       setRefreshing(false);
     }
-  }, [loadPage, showToast, isConversation]);
+  }, [loadPage, query, showToast, isConversation]);
 
   useEffect(() => {
     if (!ready || isConversation) return;
