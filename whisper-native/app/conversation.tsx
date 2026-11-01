@@ -4317,7 +4317,7 @@ function MessageBubble({
               the message came from. A separate row below the bubble leaves the
               emoji floating between the message and its timestamp, which reads
               as if it belonged to the next message instead. */}
-          <View style={styles.bubbleWrap}>
+          <View style={[styles.bubbleWrap, reactionSummary.total > 0 && styles.bubbleWithReactions]}>
             {isSticker && !message.content ? (
               <View style={styles.stickerBare}>{body}</View>
             ) : mine ? (
@@ -4350,11 +4350,9 @@ function MessageBubble({
             )}
 
             {reactionSummary.total > 0 ? (
-              /* REACTIONS ARE STAMPED ON THE WALLPAPER (2026-10-27). The
-                 emoji + count sit in normal flow just under the bubble the
-                 way the web row does — no gradient pill, no absolute bead
-                 straddling the bubble edge into the next message's gap.
-                 Flat on the chat background, hugging the sender's side. */
+              /* Attach the compact badge to this bubble's lower edge. The
+                 wallpaper-colored rim separates it from the message, and
+                 reserved space keeps it clear of the following message. */
               <View
                 pointerEvents="none"
                 style={[styles.reactionRow, mine ? styles.reactionRowMine : styles.reactionRowTheirs]}
@@ -5083,20 +5081,25 @@ const makeStyles = () => StyleSheet.create({
   photoBubble: { borderRadius: 16, overflow: "hidden", marginBottom: 6 },
   photoWrap: { width: 220, height: 220, borderRadius: 16, overflow: "hidden" },
   photo: { width: 220, height: 220 },
-  /* The bubble's frame: it sizes the cap and stacks the bubble with its
-     reaction stamps in normal flow. */
   bubbleWrap: { position: "relative" },
-  /* Reactions on the wallpaper (2026-10-27): a flat row hugging the bubble's
-     bottom on the sender's side — no fill, no rim, no absolute straddle into
-     the next message's gap, no painted shadow (flat-controls policy). */
+  bubbleWithReactions: { marginBottom: 16, minWidth: 64 },
   reactionRow: {
+    position: "absolute",
+    bottom: -12,
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    marginTop: 2,
+    gap: 3,
+    minHeight: 26,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 16,
+    borderWidth: 2,
+    borderColor: CHAT.canvas,
+    backgroundColor: CHAT.bubbleIn,
+    maxWidth: "100%",
   },
-  reactionRowTheirs: { alignSelf: "flex-start", marginLeft: 4 },
-  reactionRowMine: { alignSelf: "flex-end", marginRight: 4 },
+  reactionRowTheirs: { left: 8 },
+  reactionRowMine: { right: 8 },
   reactionEmoji: {
     fontSize: 16,
     lineHeight: 20,

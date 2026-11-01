@@ -1,14 +1,12 @@
-import { apiBase } from "./feed";
 import { authRequest, supabase } from "./supabase";
 
 /**
  * The native half of Whispers AI.
  *
  * A DIRECT PORT of the web app's `lib/ai/whispersAi.ts`. One endpoint, and it is
- * our own route: `POST /api/whispers-ai` on the deployment. There is no Gemini
+ * our own route: `POST /api/whisper-ai` on the deployment. There is no Groq
  * URL, model name or API key anywhere in this bundle — those live in the server's
- * environment and are read only inside `lib/ai/server/gemini.ts` there. Needing
- * `GEMINI_API_KEY` here would mean the design had gone wrong.
+ * environment and are read only inside `lib/ai/server/groq.ts` there. Provider credentials are never read on the device.
  *
  * The limits mirror `lib/ai/server/config.ts`. They exist so the screen can
  * enforce a character count and trim history *before* spending a round trip; the
@@ -60,7 +58,8 @@ export type AiResult =
   | { ok: true; reply: string }
   | { ok: false; code: AiErrorCode; message: string; retryable: boolean; retryAfterSeconds?: number };
 
-const FALLBACK_MESSAGE = "Whispers AI is temporarily unavailable. Please try again in a moment.";
+const BUSY_MESSAGE = "Whisper AI is a little busy right now — try again in a moment ✨";
+const FALLBACK_MESSAGE = "Whisper AI is unavailable right now — try again shortly";
 
 type ServerBody = {
   ok?: boolean;
@@ -195,25 +194,35 @@ export async function askWhispersAi(input: {
       };
     }
 
-    const response = await fetch(`${apiBase()}/api/whispers-ai`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${accessToken}`,
-      },
-      body: JSON.stringify({
-        message,
-        history: trimHistory(input.history ?? []),
-        ...(input.context && Object.keys(input.context).length > 0
-          ? { context: input.context }
-          : {}),
-      }),
-    });
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 30_000);
+    try {
+      const response = await fetch(`${(process.env.EXPO_PUBLIC_API_URL || "https://whisper-anonymous.vercel.app").replace(/\/$/, "")}/api/whisper-ai`, {
+        method: "POST",
+        signal: controller.signal,
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+          message,
+          history: trimHistory(input.history ?? []),
+          ...(input.context && Object.keys(input.context).length > 0
+            ? { context: input.context }
+            : {}),
+        }),
+      });
 
-    return toResult(await readBody(response));
+      const body = await readBody(response);
+      if (response.status === 429) return { ok: false, code: "rate_limited", message: BUSY_MESSAGE, retryable: true,
+        ...(typeof body?.retryAfterSeconds === "number" ? { retryAfterSeconds: body.retryAfterSeconds } : {}) };
+      if (!response.ok) return { ok: false, code: asErrorCode(body?.code), message: FALLBACK_MESSAGE, retryable: body?.retryable ?? true };
+      return toResult(body);
+    } finally { clearTimeout(timer); }
   } catch {
     /* A network-level failure. No detail is surfaced deliberately — there is
        nothing here a user can act on, and the server log has the real story. */
     return { ok: false, code: "unavailable", message: FALLBACK_MESSAGE, retryable: true };
   }
 }
+

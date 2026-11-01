@@ -2,10 +2,10 @@
  * The browser half of Whispers AI.
  *
  * This module is the only thing in the app that talks to the assistant, and it
- * talks to exactly one place: `POST /api/whispers-ai`, our own route. There is no
- * Gemini URL, model name, or API key anywhere in the client bundle — those live
+ * talks to exactly one place: `POST /api/whisper-ai`, our own route. There is no
+ * Groq URL, model name, or API key anywhere in the client bundle — those live
  * in server environment variables and are read only inside
- * lib/ai/server/gemini.ts. If you ever find yourself needing `GEMINI_API_KEY`
+ * lib/ai/server/groq.ts. If you ever find yourself needing `GROQ_API_KEY`
  * here, the design has gone wrong.
  *
  * A relative URL is deliberate. The Capacitor shells load the deployed site
@@ -22,7 +22,7 @@
 
 import { getCachedSession } from "@/lib/supabase/session";
 
-const ENDPOINT = "/api/whispers-ai";
+const ENDPOINT = "/api/whisper-ai";
 
 export const AI_LIMITS = {
   /** Matches MAX_QUESTION_CHARS server-side. */
@@ -68,7 +68,8 @@ export type AiResult =
   | { ok: true; reply: string }
   | { ok: false; code: AiErrorCode; message: string; retryable: boolean; retryAfterSeconds?: number };
 
-const FALLBACK_MESSAGE = "Whispers AI is temporarily unavailable. Please try again in a moment.";
+const BUSY_MESSAGE = "Whisper AI is a little busy right now — try again in a moment ✨";
+const FALLBACK_MESSAGE = "Whisper AI is unavailable right now — try again shortly";
 const OFFLINE_MESSAGE = "You're offline. Reconnect and Whispers AI will pick up where you left off.";
 
 type ServerBody = {
@@ -210,22 +211,31 @@ export async function askWhispersAi(input: {
       };
     }
 
-    const response = await fetch(ENDPOINT, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${accessToken}`,
-      },
-      body: JSON.stringify({
-        message,
-        history: trimHistory(input.history ?? []),
-        ...(input.context && Object.keys(input.context).length > 0
-          ? { context: input.context }
-          : {}),
-      }),
-    });
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 30_000);
+    try {
+      const response = await fetch(ENDPOINT, {
+        method: "POST",
+        signal: controller.signal,
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+          message,
+          history: trimHistory(input.history ?? []),
+          ...(input.context && Object.keys(input.context).length > 0
+            ? { context: input.context }
+            : {}),
+        }),
+      });
 
-    return toResult(await readBody(response));
+      const body = await readBody(response);
+      if (response.status === 429) return { ok: false, code: "rate_limited", message: BUSY_MESSAGE, retryable: true,
+        ...(typeof body?.retryAfterSeconds === "number" ? { retryAfterSeconds: body.retryAfterSeconds } : {}) };
+      if (!response.ok) return { ok: false, code: asErrorCode(body?.code), message: FALLBACK_MESSAGE, retryable: body?.retryable ?? true };
+      return toResult(body);
+    } finally { clearTimeout(timer); }
   } catch {
     /* A network-level failure. No detail is surfaced deliberately — there is
        nothing here a user can act on, and the server log has the real story. */

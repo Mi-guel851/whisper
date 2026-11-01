@@ -88,7 +88,7 @@ function parseHistory(value: unknown): ChatTurn[] {
 
   /* Keep the most recent turns, and make sure the window starts on a user turn
      so the model never sees an assistant reply with no question in front of it.
-     Gemini rejects a `contents` array that opens on a model turn. */
+     The context window should start with a question, not an orphan reply. */
   const tail = turns.slice(-LIMITS.MAX_HISTORY_MESSAGES);
   while (tail.length > 0 && tail[0].role === "assistant") tail.shift();
 
