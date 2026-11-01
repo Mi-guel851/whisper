@@ -24,6 +24,7 @@ export function PushDeliveryStatus({ onResync }: { onResync: () => Promise<boole
   return (
     <View style={{ paddingHorizontal: 18, paddingVertical: 12, gap: 8 }} accessibilityLiveRegion="polite">
       <Text style={{ color: COLORS.text, fontSize: 13, fontWeight: "700" }}>{status}</Text>
+      {health.rendererVersion !== "whisper-android-notifications-7" ? <Text style={{ color: COLORS.muted, fontSize: 12 }}>Install the latest Android build to update call ringing and notification sounds.</Text> : null}
       {health.receivedAt > 0 ? <Text style={{ color: COLORS.muted, fontSize: 12 }}>Last push received: {new Date(health.receivedAt).toLocaleString()}</Text> : null}
       {health.postRequestedAt > 0 ? <Text style={{ color: COLORS.muted, fontSize: 12 }}>Last notification submitted to Android: {new Date(health.postRequestedAt).toLocaleString()}</Text> : null}
       {health.postFailedAt > health.postRequestedAt ? <Text style={{ color: COLORS.muted, fontSize: 12 }}>The latest notification could not be submitted.</Text> : null}

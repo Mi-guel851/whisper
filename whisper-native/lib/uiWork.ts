@@ -1,4 +1,5 @@
 import { scheduleIdleTask, type IdleTaskHandle } from "./idleTask";
+export type { IdleTaskHandle } from "./idleTask";
 
 // Only nonurgent screen work uses this queue. Calls, message delivery, auth and
 // push presentation never wait for a navigation animation.

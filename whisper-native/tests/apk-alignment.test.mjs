@@ -244,10 +244,12 @@ const googleServices = (hash, packageName = "com.whisper.app") => ({
 
 const BUNDLE = Buffer.concat([HERMES_MAGIC, Buffer.alloc(256, 7)]);
 const DEX = Buffer.alloc(512, 1);
+DEX.write("whisper-android-notifications-7", 64);
 
 function apkEntries({ alignTo, compressed = false }) {
   return [
     { name: "classes.dex", data: DEX },
+    ...["whisper_chime","ring_burst","send_snap"].map(name => ({name: `res/raw/${name}.wav`,data: Buffer.from("RIFF-fixture")})),
     { name: "assets/index.android.bundle", data: BUNDLE },
     { name: "META-INF/CERT.RSA", data: Buffer.alloc(64, 9) },
     {
@@ -418,4 +420,13 @@ test("the verifier prints both fingerprints, as EAS and Play report them", () =>
   const sha256 = createHash("sha256").update(CERT_DER).digest("hex");
   assert.match(stdout, new RegExp(`Signing certificate SHA-1: ${sha1}`));
   assert.match(stdout, new RegExp(`Signing certificate SHA-256: ${sha256}`));
+});
+
+
+
+test("an APK with stale native notification code or missing sounds fails verification", () => {
+  const old = apkEntries({alignTo:16*1024}).map(entry => entry.name === "classes.dex" ? {...entry,data:Buffer.alloc(512,1)} : entry);
+  assert.notEqual(runVerifier(old).status,0);
+  const noSound=apkEntries({alignTo:16*1024}).filter(entry=>entry.name!=="res/raw/ring_burst.wav");
+  const result=runVerifier(noSound);assert.notEqual(result.status,0);assert.match(result.stdout,/ring_burst.*missing/);
 });

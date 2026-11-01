@@ -40,13 +40,15 @@ export function formatCallDuration(ms: number): string {
 export function callStatusCopy(
   status: CallStatusName,
   startedAt: number | null,
-  now: number = Date.now()
+  now: number = Date.now(),
+  remoteRinging: boolean = false,
 ): string {
   if (status === "in_call") {
     return startedAt !== null ? formatCallDuration(Math.max(0, now - startedAt)) : "0:00";
   }
-  if (status === "outgoing") return "Ringing…";
+  if (status === "outgoing") return remoteRinging ? "Ringing…" : "Calling…";
   if (status === "reconnecting") return "Reconnecting…";
   if (status === "incoming") return "Incoming call";
   return "Connecting…";
 }
+

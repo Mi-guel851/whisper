@@ -68,6 +68,24 @@ object WhisperSoundChannels {
     } catch (_: Exception) { requestedId }
   }
 
+  /** Route from the notification kind as well as old server channel names.
+   * This runs before Expo can fall back to its system-sound channel. */
+  fun forPush(context: Context, data: Map<String, String>, requestedId: String?): String {
+    val type = data["type"] ?: data["notification_type"]
+    if (WhisperIncomingCall.isRingingCall(data)) return WhisperIncomingCall.resolveChannel(context)
+    val fallback = when (type) {
+      "message", "direct_message", "dm" -> "messages_chime_v3"
+      "missed_call" -> "calls_chime_v3"
+      "friend_request" -> "friend_requests_chime_v3"
+      "whisper" -> "messages_chime_v3"
+      "feed", "public_feed", "reply", "coins", "verification" -> "feed_chime_v3"
+      else -> "general_chime_v3"
+    }
+    val known = requestedId != null && (builtin.matches(requestedId) || defaults.matches(requestedId) || imported.matches(requestedId))
+    val routeDefault = requestedId == null || requestedId.startsWith("general_") || requestedId.startsWith("whispers_") || requestedId.startsWith("coins_")
+    return resolve(context, preferredChannel(context, if (known && !routeDefault) requestedId!! else fallback))
+  }
+
   fun resolve(context: Context, requestedId: String): String {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return requestedId
     return try {
@@ -219,7 +237,7 @@ private object WhisperSoundChannelsApi30 {
     // Sound and importance have explicit user-set flags. Other settings are
     // copied to the alias, so PRIVATE visibility or a vibration/light choice
     // must not strand an app-created channel on the system fallback forever.
-    return !channel.hasUserSetSound() && !channel.hasUserSetImportance() &&
+    return !channel.hasUserSetSound() &&
       channel.importance != NotificationManager.IMPORTANCE_NONE
   }
 }

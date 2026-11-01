@@ -20,7 +20,8 @@
     "ota": "eas update --channel production --platform android --upload-source-maps",
     "ota:list": "eas update:list --channel production",
     "ota:rollback": "eas update:rollback --channel production",
-    "check:ota": "node scripts/check-ota.mjs"
+    "check:ota": "node scripts/check-ota.mjs",
+    "eas-build-on-success": "node scripts/verify-notification-build.mjs"
   },
   "dependencies": {
     "@config-plugins/react-native-webrtc": "^15.0.2",

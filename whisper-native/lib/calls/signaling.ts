@@ -21,7 +21,7 @@ import { supabase } from "@/lib/supabase";
  * WebRTC.
  */
 
-export type CallSignalEvent = "offer" | "answer" | "ice" | "end" | "busy" | "decline";
+export type CallSignalEvent = "offer" | "answer" | "ice" | "end" | "busy" | "decline" | "ringing";
 
 export type CallSignalPayload = {
   /** SDP for offer/answer. */
@@ -126,3 +126,4 @@ class CallSignaling {
 }
 
 export const callSignaling = new CallSignaling();
+

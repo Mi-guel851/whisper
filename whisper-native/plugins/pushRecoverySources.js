@@ -18,6 +18,7 @@ import java.util.UUID
 /** Only a scoped installation lease is stored here, never Supabase auth tokens.
  * Credential-protected app storage remains inaccessible until the first unlock.
  * The device-protected store holds only an opt-in bit and numeric diagnostics. */
+@androidx.annotation.Keep
 object WhisperPushRecovery {
   private const val PREFS = "whisper-push-recovery"
   const val HEALTH = "whisper-push-health"
@@ -32,6 +33,34 @@ object WhisperPushRecovery {
   }
   fun enabledBeforeUnlock(context: Context): Boolean = health(context).getBoolean("enabled", false)
   private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+  /** Invoked by the notification module after Android accepts a call post. */
+  @JvmStatic fun acknowledgeCallPosted(context: Context, callId: String) {
+    if (!unlocked(context) || !runCatching { UUID.fromString(callId) }.isSuccess) return
+    val prefs = prefs(context)
+    val id: String; val secret: String; val endpoint: String; val key: String
+    synchronized(this) {
+      if (prefs.getString("state", "") != "ready") return
+      id = prefs.getString("id", null) ?: return
+      secret = prefs.getString("secret", null) ?: return
+      endpoint = prefs.getString("endpoint", null) ?: return
+      key = prefs.getString("key", null) ?: return
+    }
+    try {
+      val connection = URL(endpoint + "/rest/v1/rpc/acknowledge_installation_call_ringing").openConnection() as HttpURLConnection
+      try {
+        connection.connectTimeout = 2000; connection.readTimeout = 2000
+        connection.requestMethod = "POST"; connection.doOutput = true
+        connection.setRequestProperty("Content-Type", "application/json")
+        connection.setRequestProperty("apikey", key)
+        if (key.startsWith("eyJ")) connection.setRequestProperty("Authorization", "Bearer " + key)
+        val body = JSONObject().put("p_installation_id", id).put("p_secret", secret).put("p_call_id", callId)
+        synchronized(this) { if (prefs.getString("state", "") != "ready" || prefs.getString("secret", null) != secret) return }
+        connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+        if (connection.responseCode in 200..299 && connection.inputStream.bufferedReader().use { it.readText().trim() } == "true") event(context, "callReceiptAt")
+      } finally { connection.disconnect() }
+    } catch (_: Exception) { /* A receipt failure must not stop the ring. */ }
+  }
 
   @Synchronized fun provision(context: Context, owner: String, endpoint: String, key: String): JSONObject {
     require(unlocked(context) && owner.isNotBlank() && key.isNotBlank())
@@ -186,10 +215,38 @@ class WhisperPushBootReceiver : BroadcastReceiver() {
 }
 `,
     WhisperMessagingService: `package ${packageName}.push
+import android.content.Intent
 import com.google.firebase.messaging.RemoteMessage
 import expo.modules.notifications.service.ExpoFirebaseMessagingService
 
 class WhisperMessagingService : ExpoFirebaseMessagingService() {
+  /** Firebase otherwise auto-displays mixed notification+data pushes while the
+   * app is backgrounded, bypassing every app sound, avatar and CallStyle patch.
+   * Normalize at the SDK ingress so old backend payloads use our renderer too. */
+  override fun handleIntent(intent: Intent) {
+    val raw = intent.getStringExtra("type") ?: intent.getStringExtra("notification_type") ?: when (
+      intent.getStringExtra("categoryId") ?: intent.getStringExtra("categoryIdentifier")) {
+      "whisper-call" -> "call"; "whisper-message" -> "message"; "whisper-missed-call" -> "missed_call"; else -> null
+    }
+    val kind = when (raw) { "direct_message", "dm" -> "message"; "incoming_call" -> "call"; else -> raw }
+    if (kind != null) intent.putExtra("type", kind)
+    if (kind == "call_cancel") intent.putExtra("action", "cancel")
+    if (kind == "message_read") intent.putExtra("action", "dismiss")
+    if (intent.getStringExtra("gcm.n.e") == "1" || intent.getStringExtra("gcm.notification.e") == "1") {
+      fun copy(target: String, vararg sources: String) {
+        if (!intent.getStringExtra(target).isNullOrBlank()) return
+        for (source in sources) {
+          val value = intent.getStringExtra(source)
+          if (!value.isNullOrBlank()) { intent.putExtra(target, value); return }
+        }
+      }
+      copy("title", "gcm.n.title", "gcm.notification.title")
+      copy("message", "body", "gcm.n.body", "gcm.notification.body")
+      copy("image", "gcm.n.image", "gcm.notification.image", "senderAvatar", "sender_avatar")
+      intent.removeExtra("gcm.n.e"); intent.removeExtra("gcm.notification.e")
+    }
+    super.handleIntent(intent)
+  }
   override fun onMessageReceived(message: RemoteMessage) {
     WhisperPushRecovery.event(this, "receivedAt")
     WhisperPushRecovery.health(this).edit().putBoolean("priorityReduced", message.priority != message.originalPriority).apply()
@@ -298,6 +355,7 @@ class WhisperPushModule(private val context: ReactApplicationContext) : ReactCon
     try {
       val result = Arguments.createMap()
       val health = WhisperPushRecovery.health(context)
+      result.putString("rendererVersion", expo.modules.notifications.whisper.WhisperNotificationPolicy.RENDERER_VERSION)
       result.putBoolean("notificationsEnabled", NotificationManagerCompat.from(context).areNotificationsEnabled())
       result.putBoolean("backgroundRestricted", Build.VERSION.SDK_INT >= 28 && (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).isBackgroundRestricted)
       result.putBoolean("batteryExempt", (context.getSystemService(Context.POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(context.packageName))

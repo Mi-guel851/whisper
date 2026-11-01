@@ -614,7 +614,7 @@ export default function CallSessionProvider() {
     const startService = () =>
       syncCallForeground({
         name,
-        subtitle: callStatusCopy(call.status, call.startedAt),
+        subtitle: callStatusCopy(call.status, call.startedAt, Date.now(), call.remoteRinging),
         startedAt: call.startedAt ?? 0,
         muted: call.muted,
         conversationId: call.conversationId,
@@ -634,7 +634,7 @@ export default function CallSessionProvider() {
       if (state === "active") startService();
     });
     return () => subscription.remove();
-  }, [call.conversationId, call.muted, call.startedAt, call.status, name]);
+  }, [call.conversationId, call.muted, call.startedAt, call.status, call.remoteRinging, name]);
 
   /* The notification's buttons. "end" runs the engine's own hang-up path
      (settle the call log, broadcast end, release media); "mute" is the same
@@ -726,6 +726,7 @@ export default function CallSessionProvider() {
             avatarUrl={avatarUrl}
             status={pillStatus as "outgoing" | "connecting" | "reconnecting" | "in_call"}
             startedAt={call.startedAt}
+            remoteRinging={call.remoteRinging}
             muted={call.muted}
             onExpand={expand}
             onToggleMute={toggleMute}
@@ -753,6 +754,7 @@ export default function CallSessionProvider() {
           transparent
           visible
           animationType="fade"
+          onShow={callSession.acknowledgeIncomingPresentation}
           presentationStyle="overFullScreen"
           statusBarTranslucent
           navigationBarTranslucent
@@ -770,6 +772,7 @@ export default function CallSessionProvider() {
               avatarUrl={avatarUrl}
               status={call.status as "incoming" | "outgoing" | "connecting" | "reconnecting" | "in_call"}
               startedAt={call.startedAt}
+              remoteRinging={call.remoteRinging}
               muted={call.muted}
               speakerSupported={call.speakerSupported}
               speakerOn={call.speakerOn}

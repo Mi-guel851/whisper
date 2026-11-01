@@ -1,6 +1,6 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { LinearGradient } from "expo-linear-gradient";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { LoadingImage } from "@/components/LoadingImage";
 import Animated, {
@@ -17,7 +17,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CALL_COLORS } from "@/lib/calls/callColors";
-import { formatCallDuration } from "@/lib/calls/callFormat";
+import { callStatusCopy } from "@/lib/calls/callStatusCopy";
 import type { CallStatus } from "@/lib/calls/callSession";
 import { vibrate } from "@/lib/haptics";
 import { useStyles } from "@/lib/theme";
@@ -41,6 +41,7 @@ type InCallSheetProps = {
   avatarUrl: string | null;
   status: LiveCallStatus;
   startedAt: number | null;
+  remoteRinging: boolean;
   muted: boolean;
   speakerSupported: boolean;
   speakerOn: boolean;
@@ -52,14 +53,6 @@ type InCallSheetProps = {
   onDecline?: () => void;
   onMinimize?: () => void;
   isLoading?: boolean;
-};
-
-const STATUS_LABEL: Record<LiveCallStatus, string> = {
-  incoming: "Incoming call",
-  outgoing: "Ringing…",
-  connecting: "Connecting…",
-  reconnecting: "Reconnecting…",
-  in_call: "Connected",
 };
 
 const SUB_LABEL: Record<LiveCallStatus, string> = {
@@ -191,6 +184,7 @@ export default function InCallSheet({
   avatarUrl,
   status,
   startedAt,
+  remoteRinging,
   muted,
   speakerSupported,
   speakerOn,
@@ -214,10 +208,7 @@ export default function InCallSheet({
     return () => clearInterval(timer);
   }, [startedAt]);
 
-  const label = useMemo(() => {
-    if (status === "in_call" && startedAt !== null) return formatCallDuration(now - startedAt);
-    return STATUS_LABEL[status];
-  }, [now, startedAt, status]);
+  const label = callStatusCopy(status, startedAt, now, remoteRinging);
 
   return (
     <Animated.View
@@ -502,3 +493,4 @@ const makeStyles = () =>
     encryptionNote: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, marginTop: 16, paddingHorizontal: 8 },
     encryptionText: { color: "rgba(255,255,255,0.6)", fontSize: 11, fontWeight: "600", textAlign: "center" },
   });
+

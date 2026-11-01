@@ -107,7 +107,7 @@ function harness(options = {}) {
       assert.ok(handler, "a call must own its signaling subscription");
       handler({ event, user_id: "peer", payload }, "chat", "peer");
     },
-    logUpdate(status, callId) { assert.ok(logUpdate); logUpdate({ new: { status, call_id: callId } }); },
+    logUpdate(status, callId, receivedAt = null) { assert.ok(logUpdate); logUpdate({ new: { status, call_id: callId, ringing_received_at: receivedAt } }); },
   };
 }
 
@@ -115,6 +115,49 @@ const clock = (t) => t.mock.timers.enable({ apis: ["setTimeout", "setInterval", 
 const dial = (h) => h.session.startCall({ conversationId: "chat", peerId: "peer" });
 const outcomes = (h) => h.calls.rpc.filter((x) => x.name === "end_call_log").map((x) => x.args.p_outcome);
 const incoming = (h, extra = {}) => h.session.beginIncomingRing({ conversationId: "chat", callerId: "peer", callId: "call-1", createdAt: Date.now(), ...extra });
+
+test("Calling changes to Ringing only for a receipt for this exact outgoing attempt, and resets for the next call", async (t) => {
+  clock(t); const h = harness(); await dial(h);
+  const callId = h.session.getSnapshot().callId;
+  assert.equal(h.session.getSnapshot().remoteRinging, false);
+  h.signal("ringing", { callId: "another-attempt" });
+  h.signal("ringing");
+  assert.equal(h.session.getSnapshot().remoteRinging, false);
+  h.signal("ringing", { callId });
+  assert.equal(h.session.getSnapshot().remoteRinging, true);
+  h.session.hangUp();
+  assert.equal(h.session.getSnapshot().remoteRinging, false);
+  await dial(h);
+  assert.equal(h.session.getSnapshot().remoteRinging, false);
+  h.logUpdate("ringing", callId, new Date().toISOString());
+  assert.equal(h.session.getSnapshot().remoteRinging, false);
+  h.session.hangUp();
+});
+
+test("receipt polling catches delivery before realtime joined and stops after hangup", async (t) => {
+  clock(t); let receipt = null;
+  const h = harness({ getRow: async () => ({ data: receipt }) });
+  await dial(h); await tickMicrotasks();
+  assert.equal(h.session.getSnapshot().remoteRinging, false);
+  receipt = { call_id: h.session.getSnapshot().callId, status: "ringing", ringing_received_at: new Date().toISOString() };
+  t.mock.timers.tick(1500); await tickMicrotasks();
+  assert.equal(h.session.getSnapshot().remoteRinging, true);
+  h.session.hangUp();
+  t.mock.timers.tick(5000); await tickMicrotasks();
+  assert.equal(h.session.getSnapshot().status, "idle");
+  assert.equal(h.session.getSnapshot().remoteRinging, false);
+});
+
+test("an incoming row does not acknowledge presentation before the incoming modal appears", async (t) => {
+  clock(t); const h = harness(); await incoming(h);
+  assert.equal(h.calls.broadcast.filter(s => s.event === "ringing").length, 0);
+  h.session.acknowledgeIncomingPresentation();
+  assert.equal(h.calls.broadcast.filter(s => s.event === "ringing" && s.payload.callId === "call-1").length, 1);
+  assert.ok(h.calls.rpc.some(r => r.name === "acknowledge_call_ringing" && r.args.p_call_id === "call-1"));
+  h.session.hangUp();
+  h.session.acknowledgeIncomingPresentation();
+  assert.equal(h.calls.broadcast.filter(s => s.event === "ringing").length, 1);
+});
 
 test("outgoing ringing ends at 30 seconds and settles missed exactly once", async (t) => {
   clock(t); const h = harness();

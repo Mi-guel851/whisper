@@ -33,7 +33,8 @@ const bridge = read("../lib/calls/callForeground.ts");
 
 test("call status copy is shared, and starts counting only once connected", () => {
   const now = 1_000_000;
-  assert.equal(callStatusCopy("outgoing", null, now), "Ringing…");
+  assert.equal(callStatusCopy("outgoing", null, now), "Calling…");
+  assert.equal(callStatusCopy("outgoing", null, now, true), "Ringing…");
   assert.equal(callStatusCopy("connecting", null, now), "Connecting…");
   assert.equal(callStatusCopy("reconnecting", null, now), "Reconnecting…");
   assert.equal(callStatusCopy("in_call", now - 65_000, now), "1:05");
@@ -79,7 +80,7 @@ test("the foreground service starts for active calls, updates on mute, and stops
   assert.match(provider, /call\.status === "reconnecting" \|\|/);
   assert.match(provider, /call\.status === "in_call"/);
   assert.match(provider, /syncCallForeground\(\{/);
-  assert.match(provider, /subtitle: callStatusCopy\(call\.status, call\.startedAt\)/);
+  assert.match(provider, /subtitle: callStatusCopy\(call\.status, call\.startedAt, Date\.now\(\), call\.remoteRinging\)/);
   assert.match(provider, /startedAt: call\.startedAt \?\? 0/);
   assert.match(provider, /muted: call\.muted/);
   assert.match(provider, /stopCallForeground\(\);/);

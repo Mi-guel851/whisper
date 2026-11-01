@@ -35,10 +35,22 @@ export function parseImpressionReceipt(raw: unknown, events: ImpressionEvent[]):
     counts: body.counts.flatMap((row: any) => row && posts.has(row.post_id) && typeof row.view_count === 'number' && Number.isFinite(row.view_count) && row.view_count >= 0 ? [{ post_id: row.post_id, view_count: row.view_count }] : []),
   };
 }
+export const IMPRESSION_DEDUP_MS = 30_000;
+// A post shown by Home, feed and detail during the same short visit uses one
+// nonce. Individual queues retain their dwell, retries and visibility timers.
+const recentExposures = new Map<string, { at: number; event: ImpressionEvent }>();
+function exposureEvent(scope: string, postId: string, at: number, makeId: () => string): ImpressionEvent {
+  const key = `${scope}:${postId}`, previous = recentExposures.get(key);
+  if (previous && at >= previous.at && at - previous.at < IMPRESSION_DEDUP_MS) return previous.event;
+  const event = { postId, eventId: makeId() };
+  recentExposures.delete(key); recentExposures.set(key, { at, event });
+  while (recentExposures.size > 2000) recentExposures.delete(recentExposures.keys().next().value!);
+  return event;
+}
 export function createImpressionQueue(options: {
   send: (events: ImpressionEvent[]) => Promise<ImpressionReceipt>;
   onCounts: (counts: ViewCount[]) => void; canSend: () => boolean;
-  now?: () => number; id?: () => string;
+  now?: () => number; id?: () => string; scope?: string;
   setTimer?: typeof setTimeout; clearTimer?: typeof clearTimeout;
 }) {
   const now = options.now ?? Date.now, id = options.id ?? impressionEventId;
@@ -48,7 +60,7 @@ export function createImpressionQueue(options: {
   let timer: ReturnType<typeof setTimeout> | undefined, sending = false, active = true, disposed = false, retryAt = 0;
   function collect() {
     for (const [postId, row] of visible) if (active && !row.counted && now() - row.since >= 500) {
-      row.counted = true; const event = { postId, eventId: id() }; pending.set(event.eventId, event);
+      row.counted = true; const event = exposureEvent(options.scope ?? "guest", postId, now(), id); pending.set(event.eventId, event);
       while (pending.size > 1000) pending.delete(pending.keys().next().value!);
     }
   }

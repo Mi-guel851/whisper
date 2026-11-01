@@ -135,6 +135,10 @@ const SOUND_CHANNEL_STEM: Record<string, string> = {
  * choice: the user who silenced calls asked for a silent missed-call alert too.
  */
 const ROUTE_SOUND_CATEGORY: Record<string, SoundCategoryKey> = {
+  whisper: "message",
+  coins: "feed",
+  verification: "feed",
+  default: "feed",
   message: "message",
   call: "call",
   friend_request: "friend_request",
@@ -242,6 +246,14 @@ export function isAndroid(platform?: string | null): boolean {
   return platformOf(platform) === "android";
 }
 
+/** Android must never receive an FCM notification block: Google Play Services
+ * would display it before Whisper can apply its sound, avatar or call style.
+ * Legacy registrations without a platform use the native data renderer. */
+export function usesAndroidRenderer(platform?: string | null): boolean {
+  return platformOf(platform) !== "ios";
+}
+
+
 /**
  * The first actor id in the metadata: whoever caused the notification. Used to
  * pick the face. Never the recipient — the recipient's own face would be a lie.
@@ -331,7 +343,7 @@ export function androidPushData({
     /* The ONE place a push's channel is decided. `sound` is the device's
        choice KEY (never a channel id — a channel id is not a sound key, and
        feeding one back in here silently falls to the default channel). */
-    channelId: soundChannelFor(route, sound, customSoundVersion) ?? CHANNELS[route] ?? "general_chime_v3",
+    channelId: route === "call" ? "whisper_incoming_calls_v2" : soundChannelFor(route, sound, customSoundVersion) ?? CHANNELS[route] ?? "general_chime_v3",
     vibrate: "true",
     ...(category ? { categoryId: category, categoryIdentifier: category } : {}),
     ...(image ? { image, senderAvatar: image } : {}),

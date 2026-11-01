@@ -9,7 +9,7 @@ import {
   categoryForRoute,
   generatedAvatarUrl,
   iosAlertNode,
-  isAndroid,
+  usesAndroidRenderer,
   parseSoundPrefs,
   soundForRoute,
 } from "../_shared/pushPayload.ts";
@@ -543,7 +543,7 @@ Deno.serve(async (req) => {
         /* Android is data-only: both apps render their own notification, which
            is the only way action buttons exist, and the only way the large icon
            can be the sender instead of the launcher mark. iOS keeps the alert. */
-        const android = isAndroid(t.platform)
+        const android = usesAndroidRenderer(t.platform)
           ? androidDataOnlyNode({
               collapseKey: collapse,
               directBootReady: t.direct_boot_ready === true,
@@ -552,7 +552,7 @@ Deno.serve(async (req) => {
           : undefined;
         const message: Record<string, unknown> = {
           token: t.fcm_token,
-          ...(isAndroid(t.platform)
+          ...(usesAndroidRenderer(t.platform)
             ? {}
             : { notification: { title: alertTitle, body: alertBody } }),
           data: messageData,

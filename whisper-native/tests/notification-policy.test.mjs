@@ -160,13 +160,14 @@ test("the Kotlin policy is a single, self-contained object in the expo-notificat
 const EXPO = "node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/";
 const installed = (relative) => readFileSync(new URL(`../${EXPO}${relative}`, import.meta.url), "utf8");
 
-test("the content-model patch falls back to the push's type for friend requests only", () => {
+test("the content-model patch falls back to the push's type for legacy message/call/friend-request payloads", () => {
   const patched = plugin.patchRemoteContentPolicySource(
     plugin.patchSource(installed("notifications/model/RemoteNotificationContent.kt"))
   );
   assert.match(patched, /override val categoryId = notificationData\.categoryId \?: expo\.modules\.notifications\.whisper\.WhisperNotificationPolicy\.fallbackCategoryId\(remoteMessage\.data\)/);
   assert.equal(plugin.patchRemoteContentPolicySource(patched), patched, "the content patch must be idempotent");
-  assert.match(kotlin, /if \(data\["type"\] != FRIEND_REQUEST_TYPE\) return null/);
+  assert.match(kotlin, /"message", "direct_message", "dm" -> MESSAGE_CATEGORY_ID/);
+  assert.match(kotlin, /"call" -> "whisper-call"/);
   assert.match(kotlin, /data\["sender_id"\] != null \|\| data\["senderId"\] != null/,
     "the accepted-notice must not get the Accept/Decline buttons");
 });
@@ -231,3 +232,4 @@ test("applying the patches to a project writes the policy once, and only once", 
     rmSync(root, { recursive: true, force: true });
   }
 });
+

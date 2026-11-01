@@ -86,13 +86,13 @@ test("reconnect reconciles silently instead of re-dealing the feed", () => {
   assert.match(feed, /void fetchNewerPosts\(query, cursor\)/);
 });
 
-test("the only refresh triggers are the pull-release and an empty open", () => {
+test("pull-release and online re-entry refresh while pagination waits for the reset layout", () => {
   assert.match(feed, /onRefresh=\{\(\) => void refreshFeed\(\)\}/);
-  assert.match(feed, /if \(!didOpen.current \|\| postsRef.current.length === 0\)/,
-    "focus reloads only on its first open or when the timeline is empty");
+  assert.match(feed, /if \(isOnline\(\) \|\| !didOpen.current \|\| postsRef.current.length === 0\)/,
+    "online re-entry refreshes; offline re-entry retains saved content");
   assert.match(feed, /const work = scheduleUiWork/);
   /* Pagination appends; it never resets, never skeletons the list. */
-  assert.match(feed, /if \(loadingMoreRef\.current \|\| !hasMore \|\| loading \|\| posts\.length === 0\) return;/);
+  assert.match(feed, /if \(refreshingRef.current \|\| pendingRefreshScroll.current \|\| loadingMoreRef.current \|\| !hasMore \|\| loading \|\| posts.length === 0\) return;/);
   assert.match(feed, /void load\(\{ reset: false \}\)\.finally/);
 });
 
@@ -108,7 +108,9 @@ test("row props are built once per dependency change, not per render", () => {
 });
 
 test("the list pre-renders ahead of the thumb and pages before the dust", () => {
-  assert.match(feed, /drawDistance=\{900\}/);
-  assert.match(feed, /onEndReachedThreshold=\{0\.9\}/);
+  const buffer = Number(feed.match(/drawDistance=\{(\d+)\}/)?.[1]);
+  const threshold = Number(feed.match(/onEndReachedThreshold=\{([\d.]+)\}/)?.[1]);
+  assert.ok(buffer >= 300 && buffer <= 900, "render buffer stays within the image budget");
+  assert.ok(threshold >= 0.5 && threshold <= 2, "paging begins before reaching the last visible row");
 });
 

@@ -1,7 +1,10 @@
 "use client";
 
+import { refreshedFeedRows } from "@/shared/feedRefresh";
+
 import { appendRootWindow, retainRootContexts } from "@/shared/feedWindow";
 import { fetchRecommendedFeedPage, type RecommendationCursor } from "@/lib/feedRecommendations";
+import { withRequestDeadline } from "@/lib/requestDeadline";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
@@ -237,6 +240,8 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
   const [hasMore, setHasMore] = useState(false);
   const [visibleCount, setVisibleCount] = useState(FEED_PAGE_SIZE);
   const [loading, setLoading] = useState(true);
+  const [feedLoadError, setFeedLoadError] = useState(false);
+  const [feedRetry, setFeedRetry] = useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [pullDistance, setPullDistance] = useState(0);
@@ -403,6 +408,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
   const threadRequests = useRef(new Set<string>());
   const recommendation = useRef<RecommendationCursor | null>(null);
   const pageOffset = useRef(0);
+  const feedReadGeneration = useRef(0);
   const scrollAnchor = useRef<{id:string;top:number}|null>(null);
   useLayoutEffect(() => {
     const anchor = scrollAnchor.current; scrollAnchor.current = null;
@@ -663,16 +669,19 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
   }, []);
 
   const loadPage = useCallback(
-    async (offset: number, replace: boolean) => {
+    async (offset: number, replace: boolean, refresh?: { previousTop: string[]; newer: Promise<FeedPost[]> }) => {
+      const generation = replace ? ++feedReadGeneration.current : feedReadGeneration.current;
       const personalized = Boolean(myIdRef.current) && query.sort === "for_you" && !query.topic && !query.search.trim();
       const response = personalized
         ? await fetchRecommendedFeedPage(replace ? null : recommendation.current, offset, FEED_PAGE_SIZE)
-        : await fetchFeedPage(query, offset);
+        : await withRequestDeadline(fetchFeedPage(query, offset), 13000);
+      const newer = refresh ? await withRequestDeadline(refresh.newer, 4000).catch(() => []) : [];
+      if (generation !== feedReadGeneration.current) return;
       if ("recommendation" in response) recommendation.current = response.recommendation;
       pageOffset.current = offset + response.rows.length;
 
       if (response.mode === "rpc") {
-        const rows = response.rows.map(sanitize);
+        const rows = refresh ? refreshedFeedRows(response.rows.map(sanitize), refresh.previousTop, newer.map(sanitize)) : response.rows.map(sanitize);
         setMode("rpc");
         if (!replace && offset >= 1000) {
           const anchor = document.elementFromPoint(window.innerWidth / 2, Math.min(140, window.innerHeight - 1))?.closest<HTMLElement>("[data-post-id]");
@@ -690,7 +699,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
            is a fixed permutation of the page, so a later page cannot reorder
            what is already read. */
         const mixed =
-          !personalized && !query.topic && !query.search.trim()
+          !refresh && !personalized && !query.topic && !query.search.trim()
             ? diversifyFeedPage(rows, query.sort, myIdRef.current || "guest")
             : rows;
         setRootOrder((current) => {
@@ -731,7 +740,8 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
       void refreshFriendStates(rows);
 
       const ids = rows.map((row) => row.id);
-      const likes = await fetchLikes(ids);
+      const likes = await withRequestDeadline(fetchLikes(ids), 3000).catch(() => null);
+      if (!likes) return;
       setLikeRows((current) => [
         ...likes.filter((row) => !likesInFlight.current.has(row.post_id)),
         ...current.filter((row) => likesInFlight.current.has(row.post_id)),
@@ -763,7 +773,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
     let channel: ReturnType<typeof supabase.channel> | null = null;
 
     async function init() {
-      const { data: { session } } = await supabase.auth.getSession();
+      const { data: { session } } = await withRequestDeadline(supabase.auth.getSession(), 5000);
 
       /* A GUEST READS THE FEED — 2026-10-20.
        *
@@ -791,14 +801,15 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
       setMyId(uid);
       setAuthResolved(true);
 
-      const { data: profile } = await supabase
+      void supabase
         .from("profiles")
         .select("username")
         .eq("id", uid)
-        .single();
+        .single().then(({ data: profile }) => {
+          if (!cancelled) setUsername(profile?.username || "");
+        }, () => {});
 
       if (cancelled) return;
-      setUsername(profile?.username || "");
 
       /* Non-blocking: the feed renders with the standard limit until this
          resolves, and the route re-checks the badge anyway. Resolved through
@@ -1010,7 +1021,9 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
         .subscribe();
     }
 
-    void init();
+    void init().catch(() => {
+      if (!cancelled) { setAuthResolved(true); setReady(true); }
+    });
     return () => { cancelled = true; if (channel) supabase.removeChannel(channel); };
     // showToast is stable from the provider; init must run exactly once per mount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1024,16 +1037,20 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
     queueMicrotask(() => {
       if (cancelled) return;
       setLoading(true);
+      setFeedLoadError(false);
       void loadPage(0, true).then(() => {
         if (!cancelled) {
-          setLoading(false);
           setPendingNew([]);
         }
+      }).catch(() => {
+        if (!cancelled) setFeedLoadError(true);
+      }).finally(() => {
+        if (!cancelled) setLoading(false);
       });
     });
 
     return () => { cancelled = true; };
-  }, [ready, loadPage, isConversation]);
+  }, [ready, loadPage, isConversation, feedRetry]);
 
   const scrollToPost = useCallback((postId: string) => {
     window.requestAnimationFrame(() => {
@@ -1255,7 +1272,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
      --------------------------------------------------------------------- */
 
   const loadMore = useCallback(async () => {
-    if (loadingMore || !moreAvailable) return;
+    if (refreshingRef.current || loadingMore || !moreAvailable) return;
 
     if (modeRef.current === "fallback") {
       setVisibleCount((current) => current + FEED_PAGE_SIZE);
@@ -1265,6 +1282,8 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
     setLoadingMore(true);
     try {
       await loadPage(pageOffset.current, false);
+    } catch {
+      showToast("Couldn't load more posts. Please retry.");
     } finally {
       setLoadingMore(false);
     }
@@ -2435,16 +2454,17 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
 
     try {
       // A fresh server recommendation session is the complete new deal.
-      await loadPage(0, true);
-
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      const previousTop = postsRef.current.filter(post => !post.parent_post_id).slice(0, FEED_PAGE_SIZE).map(post => post.id);
+      const cursor = postsRef.current.reduce<string | null>((newest, post) => !newest || Date.parse(post.created_at) > Date.parse(newest) ? post.created_at : newest, null);
+      await loadPage(0, true, { previousTop, newer: cursor ? fetchNewerPosts(query, cursor).catch(() => []) : Promise.resolve([]) });
+      window.scrollTo({ top: 0, behavior: "instant" });
     } catch {
       showToast("Couldn't refresh. Please try again.", { variant: "error" });
     } finally {
       refreshingRef.current = false;
       setRefreshing(false);
     }
-  }, [loadPage, showToast, isConversation]);
+  }, [loadPage, query, showToast, isConversation]);
 
   useEffect(() => {
     if (!ready || isConversation) return;
@@ -2656,6 +2676,10 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
         >
           {loading ? (
             <FeedSkeleton />
+          ) : feedLoadError && roots.length === 0 ? (
+            <EmptyState icon={<MessageSquareDashed size={26} />} title="Couldn't load the feed"
+              description="Please check your connection and try again."
+              action={{ label: "Retry", onClick: () => setFeedRetry(value => value + 1) }} />
           ) : roots.length === 0 ? (
             isConversation ? (
               <EmptyState icon={<MessageSquareDashed size={26} />} title="Post unavailable" description="This whisper has expired or was removed." />
