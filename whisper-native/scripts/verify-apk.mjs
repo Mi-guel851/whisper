@@ -805,9 +805,9 @@ if (!dexFiles.some(entry => extract(fd, entry).includes(Buffer.from(rendererMark
   fail("The APK does not contain the current native notification renderer. Clean prebuild and rebuild; OTA cannot add it.");
 }
 try {
-  for (const { name, file } of inspectNotificationSounds(entries, entry => extract(fd, entry))) {
+  for (const { name, file, problem } of inspectNotificationSounds(entries, entry => extract(fd, entry))) {
     if (file) notes.push(`Bundled notification sound @raw/${name}: ${file}`);
-    else fail(`Bundled notification sound @raw/${name} has no packaged, nonempty audio resource in the APK.`);
+    else fail(`Bundled notification sound @raw/${name} has no packaged, nonempty audio resource in the APK: ${problem}.`);
   }
 } catch (error) {
   fail(`Could not verify bundled notification sounds: ${error.message}`);

@@ -7,6 +7,49 @@ import { resourceTable } from './helpers/android-resource-table.mjs';
 const read = entry => entry.data;
 const files = paths => paths.map(name => ({ name, data: Buffer.from('RIFF-test-wave') }));
 
+for (const mode of ['dense', 'sparse', 'offset16']) for (const compact of [true, false]) {
+  test(`ring_burst alias to deduplicated Metro audio resolves (${mode}/${compact ? 'compact' : 'full'})`, () => {
+    const paths = ['res/Y1.wav', 'res/shared.wav', 'res/VX.wav'];
+    const data = resourceTable({ paths, mode, compact,
+      keys: [...names, 'assets_sounds_ring_burst'],
+      values: [{ type: 3, data: 0 }, { type: 1, data: 0x7f010006 }, { type: 3, data: 2 }, { type: 3, data: 1 }],
+    });
+    const result = inspectNotificationSounds([{ name: 'resources.arsc', data }, ...files(paths)], read);
+    assert.deepEqual(result, names.map((name, i) => ({ name, file: paths[i] })));
+  });
+}
+test('multi-hop aliases and package-local dynamic references preserve the named sound', () => {
+  const data = resourceTable({ keys: [...names, 'middle', 'metro_asset'],
+    values: [{ type: 3, data: 0 }, { type: 1, data: 0x7f010006 }, { type: 3, data: 2 },
+      { type: 7, data: 0x00010008 }, { type: 3, data: 1 }],
+  });
+  const result = inspectNotificationSounds([{ name: 'resources.arsc', data }, ...files(['res/a.wav', 'res/b.wav', 'res/c.wav'])], read);
+  assert.equal(result[1].file, 'res/b.wav');
+});
+test('type ID offsets are included when resolving aliases', () => {
+  const data = resourceTable({ keys: [...names, 'metro_asset'], typeIdOffset: 2,
+    values: [{ type: 3, data: 0 }, { type: 1, data: 0x7f030006 }, { type: 3, data: 2 }, { type: 3, data: 1 }],
+  });
+  assert.equal(inspectNotificationSounds([{ name: 'resources.arsc', data }, ...files(['res/a.wav', 'res/b.wav', 'res/c.wav'])], read)[1].file, 'res/b.wav');
+});
+test('cyclic and dangling references fail clearly without looping or accepting unrelated audio', () => {
+  for (const target of [0x7f010002, 0x7f010099]) {
+    const data = resourceTable({ values: [{ type: 3, data: 0 }, { type: 1, data: target }, { type: 3, data: 2 }] });
+    const result = inspectNotificationSounds([{ name: 'resources.arsc', data }, ...files(['res/a.wav', 'res/b.wav', 'res/c.wav'])], read);
+    assert.equal(result[1].file, undefined);
+    assert.match(result[1].problem, /reference chain/);
+  }
+});
+test('an alias to absent or empty packaged audio still fails validation', () => {
+  const data = resourceTable({ keys: [...names, 'metro_asset'],
+    values: [{ type: 3, data: 0 }, { type: 1, data: 0x7f010006 }, { type: 3, data: 2 }, { type: 3, data: 1 }],
+  });
+  for (const extra of [[], [{ name: 'res/b.wav', data: Buffer.alloc(0) }]]) {
+    const result = inspectNotificationSounds([{ name: 'resources.arsc', data }, ...files(['res/a.wav', 'res/c.wav']), ...extra], read);
+    assert.equal(result[1].file, undefined); assert.match(result[1].problem, /res\/b.wav.*missing or empty/);
+  }
+});
+
 for (const utf8 of [true, false]) for (const mode of ['dense', 'sparse', 'offset16']) for (const compact of [true, false]) {
   test(`renamed packaged audio resolves through ${utf8 ? 'UTF8' : 'UTF16'}/${mode}/${compact ? 'compact' : 'full'} resources`, () => {
     const paths = ['res/a.wav', 'res/b.wav', 'res/c.wav'];
