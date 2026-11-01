@@ -195,6 +195,7 @@ type TabRow = {
 };
 
 export type ProfileScreenProps = {
+  verificationRequest?: string;
   /** Other-user mode: the profile id (the /u route's `userId` param). */
   userId?: string;
   /** Other-user mode: resolve by @username instead (the /u `username` param). */
@@ -205,7 +206,7 @@ export type ProfileScreenProps = {
   publicLinkIdentity?: boolean;
 };
 
-export default function ProfileScreen({ userId: subjectIdProp, username: usernameParam, openSend = false, publicLinkIdentity = false }: ProfileScreenProps) {
+export default function ProfileScreen({ userId: subjectIdProp, username: usernameParam, openSend = false, publicLinkIdentity = false, verificationRequest }: ProfileScreenProps) {
   const styles = useStyles(makeProfileStyles);
   const trackVisible = useFeedImpressionTracker((item) => item?.post?.id ?? null);
   const viewabilityConfig = useRef({ viewAreaCoveragePercentThreshold: 5, minimumViewTime: 0 }).current;
@@ -281,6 +282,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   /* Sheets. */
   const [accountSheet, setAccountSheet] = useState(false);
   const [verificationSheet, setVerificationSheet] = useState(false);
+  useEffect(() => { if (verificationRequest && mode === "own") setVerificationSheet(true); }, [verificationRequest, mode]);
   const [menuPost, setMenuPost] = useState<FeedPost | null>(null);
   const [repostMenu,setRepostMenu] = useState<{post:FeedPost;open:boolean;scope:string}|null>(null);
   const [interactionPost,setInteractionPost] = useState<{post:FeedPost;scope:string}|null>(null);
@@ -2102,13 +2104,13 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           viewabilityConfig={viewabilityConfig}
           numColumns={activeTab === "media" ? 3 : 1}
           keyExtractor={(item) => item.key}
-          estimatedItemSize={activeTab === "media" ? 120 : 88}
+
           drawDistance={800}
           getItemType={(item) => activeTab === "media" ? "media" : "post"}
           /* ONE column for everything that is read; the media tab keeps its
              dense three-column grid because photos are scanned, not read. */
           contentContainerStyle={styles.list}
-          columnWrapperStyle={activeTab === "media" ? styles.gridRow : undefined}
+
           ListHeaderComponent={header}
           refreshControl={
             <RefreshControl

@@ -579,6 +579,40 @@ async function filterDirectPostVisibility(rows: FeedPost[]): Promise<FeedPost[]>
   return visiblePostsForViewer(rows, blocked, reported);
 }
 
+export type ConversationCursor = { created_at: string; id: string };
+/** Page-sized quote hydration avoids a separate visibility/identity request tree per image. */
+export async function fetchPostsByIds(ids: string[]): Promise<FeedPost[]> {
+  const unique = [...new Set(ids)].filter(id => /^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(id));
+  const rows: FeedPost[] = [];
+  for (let offset = 0; offset < unique.length; offset += 60) {
+    const read = (columns: string) => supabase.from("public_feed_posts").select(columns)
+      .in("id", unique.slice(offset, offset + 60)).eq("hidden", false).gt("expires_at", new Date().toISOString());
+    const rich = await read(`${BASE_COLUMNS},parent_post_id,view_count,topic,image_preview,is_view_once,poll_options,author_role,featured,quote_post_id,is_anonymous`);
+    const result = rich.error ? await read(`${BASE_COLUMNS},parent_post_id`) : rich;
+    if (result.error) throw result.error;
+    rows.push(...((result.data ?? []) as unknown as (FeedPost & { is_view_once?: boolean | null })[])
+      .map(row => ({ ...row, has_image: Boolean(row.image_preview), photo_view_once: row.image_preview ? row.is_view_once !== false : undefined })));
+  }
+  if (!rows.length) return [];
+  const visible = await withFeedAuthorIdentity(await filterDirectPostVisibility(rows));
+  const verified = await fetchPublicFeedVerifiedAuthors(visible.map(row => row.author_id));
+  return visible.map(row => ({ ...row, author_verified: verified.has(row.author_id) }));
+}
+
+export async function fetchConversationPage(postId: string, cursor: ConversationCursor | null = null) {
+  const { data, error } = await supabase.rpc("public_feed_conversation_page", {
+    p_post_id: postId, p_after_created_at: cursor?.created_at ?? null, p_after_id: cursor?.id ?? null, p_limit: 100,
+  });
+  if (error) { if (isMissingSchema(error)) return null; throw error; }
+  if (!data || !Array.isArray(data.rows) || typeof data.has_more !== "boolean") throw new Error("Invalid conversation page");
+  if (data.has_more && (!data.cursor || typeof data.cursor.created_at !== "string" || typeof data.cursor.id !== "string" ||
+      (cursor?.created_at === data.cursor.created_at && cursor?.id === data.cursor.id))) throw new Error("Conversation cursor did not advance");
+  const all = new Map<string, FeedPost>();
+  for (const row of [data.root, ...(data.context ?? []), ...data.rows]) if (row?.id) all.set(row.id,row);
+  const rows = await withFeedAuthorIdentity([...all.values()]);
+  return { root: rows.find(row => row.id === data.root?.id) ?? null, rows, hasMore: data.has_more, cursor: data.cursor as ConversationCursor | null };
+}
+
 /** Every visible reply under one root, including nested replies. The RPC is
  * preferred for authoritative counts and personalized results; older databases
  * still get a bounded recursive walk rather than a blank conversation. */

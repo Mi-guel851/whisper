@@ -1,6 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { appendRootWindow, retainRootContexts } from "@/shared/feedWindow";
+import { fetchRecommendedFeedPage, type RecommendationCursor } from "@/lib/feedRecommendations";
+
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -60,9 +63,12 @@ import {
   fetchLikes,
   fetchNewerPosts,
   fetchPostById,
+  fetchPostsByIds,
   fetchRandomPost,
   fetchSpotlight,
   fetchThread,
+  fetchConversationPage,
+  type ConversationCursor,
   fetchSavedIds,
   fetchQuoteRefs,
   fetchRepostStates,
@@ -378,6 +384,8 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
      --------------------------------------------------------------------- */
   const myIdRef = useRef("");
   const postsRef = useRef<FeedPost[]>([]);
+  const loadedPostIds = useMemo(() => new Set(posts.map(post => post.id)), [posts]);
+  const loadedPostIdsRef = useRef(loadedPostIds); loadedPostIdsRef.current = loadedPostIds;
   const likedRef = useRef<Record<string, boolean>>({});
   const likeCountRef = useRef<Record<string, number>>({});
   /** One write per post. A double tap while a request is in flight must not
@@ -390,6 +398,32 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
   const expandedRef = useRef<Record<string, boolean>>({});
   const modeRef = useRef<"rpc" | "fallback" | null>(null);
   const threadsLoaded = useRef<Set<string>>(new Set());
+  const threadCursors = useRef(new Map<string, ConversationCursor | null>());
+  const [threadHasMore, setThreadHasMore] = useState<Record<string, boolean>>({});
+  const threadRequests = useRef(new Set<string>());
+  const recommendation = useRef<RecommendationCursor | null>(null);
+  const pageOffset = useRef(0);
+  const scrollAnchor = useRef<{id:string;top:number}|null>(null);
+  useLayoutEffect(() => {
+    const anchor = scrollAnchor.current; scrollAnchor.current = null;
+    if (!anchor) return;
+    const element = document.querySelector<HTMLElement>(`[data-post-id="${anchor.id}"]`);
+    if (element) window.scrollBy(0, element.getBoundingClientRect().top - anchor.top);
+  }, [posts]);
+  useEffect(() => {
+    const keep = loadedPostIdsRef.current;
+    const prune = <T,>(value: Record<string,T>): Record<string,T> => {
+      const keys = Object.keys(value);
+      return keys.every(id => keep.has(id) || likesInFlight.current.has(id) || repostsInFlight.current.has(id))
+        ? value : Object.fromEntries(Object.entries(value).filter(([id]) => keep.has(id) || likesInFlight.current.has(id) || repostsInFlight.current.has(id)));
+    };
+    setLikeCount(prune); setLiked(prune); setRepostCount(prune); setReposted(prune); setQuotes(prune);
+    setReplyOpen(prune); setReplyTextMap(prune); setReplyAnonymousMap(prune); setReplySendingMap(prune);
+    setExpandedThreads(prune); setThreadHasMore(prune); setThreadLoading(prune); setTranslateNonce(prune);
+    setLikeRows(current => current.filter(row => keep.has(row.post_id)));
+    for (const id of threadsLoaded.current) if (!keep.has(id)) threadsLoaded.current.delete(id);
+    for (const id of threadCursors.current.keys()) if (!keep.has(id)) threadCursors.current.delete(id);
+  }, [rootOrder]);
   const imageStateRef = useRef<Record<string, FeedImageState>>({});
   const pollPendingRef = useRef<Record<string, boolean>>({});
   const seenRandom = useRef<string[]>([]);
@@ -614,16 +648,12 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
     const missing = [...new Set(refEntries.map(([, quotedId]) => quotedId))].filter(
       (quotedId) => !onScreen.has(quotedId)
     );
-    const fetched = new Map<string, FeedPost | null>();
-    await Promise.all(
-      missing.map(async (quotedId) => {
-        const row = await fetchPostById(quotedId);
-        fetched.set(quotedId, row ? sanitize(row) : null);
-      })
-    );
+    const fetched = new Map((await fetchPostsByIds(missing)).map(row => [row.id, sanitize(row)]));
     setQuotes((current) => {
       const next = { ...current };
+      const retained = new Set(postsRef.current.map(post => post.id));
       for (const [quotingId, quotedId] of refEntries) {
+        if (!retained.has(quotingId)) continue;
         if (next[quotingId] === undefined) {
           next[quotingId] = onScreen.get(quotedId) ?? fetched.get(quotedId) ?? null;
         }
@@ -634,12 +664,25 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
 
   const loadPage = useCallback(
     async (offset: number, replace: boolean) => {
-      const response = await fetchFeedPage(query, offset);
+      const personalized = Boolean(myIdRef.current) && query.sort === "for_you" && !query.topic && !query.search.trim();
+      const response = personalized
+        ? await fetchRecommendedFeedPage(replace ? null : recommendation.current, offset, FEED_PAGE_SIZE)
+        : await fetchFeedPage(query, offset);
+      if ("recommendation" in response) recommendation.current = response.recommendation;
+      pageOffset.current = offset + response.rows.length;
 
       if (response.mode === "rpc") {
         const rows = response.rows.map(sanitize);
         setMode("rpc");
-        setPosts((current) => (replace ? rows : mergeRows(current, rows)));
+        if (!replace && offset >= 1000) {
+          const anchor = document.elementFromPoint(window.innerWidth / 2, Math.min(140, window.innerHeight - 1))?.closest<HTMLElement>("[data-post-id]");
+          if (anchor?.dataset.postId) scrollAnchor.current = { id: anchor.dataset.postId, top: anchor.getBoundingClientRect().top };
+        }
+        setPosts(current => {
+          const all = replace ? rows : mergeRows(current, rows);
+          const window = appendRootWindow(current, rows, {reset:replace, limit:1000});
+          return retainRootContexts(all, window.rows);
+        });
         /* For You is mixed after the server has ranked it: the strongest posts
            stay near the top, but a band of five is re-rolled for this reader
            and one author cannot take consecutive slots. A topic or search
@@ -647,14 +690,14 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
            is a fixed permutation of the page, so a later page cannot reorder
            what is already read. */
         const mixed =
-          !query.topic && !query.search.trim()
+          !personalized && !query.topic && !query.search.trim()
             ? diversifyFeedPage(rows, query.sort, myIdRef.current || "guest")
             : rows;
         setRootOrder((current) => {
           const ids = mixed.map((row) => row.id);
           if (replace) return ids;
           const seen = new Set(current);
-          return [...current, ...ids.filter((id) => !seen.has(id))];
+          return [...current, ...ids.filter((id) => !seen.has(id))].slice(-1000);
         });
         setHasMore(response.hasMore);
         seedLikes(rows);
@@ -812,7 +855,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
          matches the server. */
       const syncRepost = async (postId: string) => {
         const viewer = myIdRef.current;
-        if (!viewer || repostsInFlight.current.has(postId)) return;
+        if (!viewer || !loadedPostIdsRef.current.has(postId) || repostsInFlight.current.has(postId)) return;
         const states = await fetchRepostStates([postId], viewer);
         if (areRepostsAvailable() !== true) return;
         setRepostCount((current) => ({ ...current, [postId]: states.counts[postId] ?? 0 }));
@@ -828,7 +871,9 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
           "postgres_changes",
           { event: "INSERT", schema: "public", table: "public_feed_posts" },
           async (payload) => {
-            const row = (await withFeedAuthorIdentity([sanitize(payload.new as FeedPost)]))[0];
+            const incoming = sanitize(payload.new as FeedPost);
+            if (incoming.parent_post_id && !loadedPostIdsRef.current.has(incoming.parent_post_id)) return;
+            const row = (await withFeedAuthorIdentity([incoming]))[0];
             if (!row || new Date(row.expires_at).getTime() <= Date.now()) return;
             /* My own post is already in state from the POST response, which
                carries more of the row than this payload does. */
@@ -861,17 +906,15 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
               !topicRef.current && !searchRef.current.trim();
 
             if (canPrepend) {
-              setPosts((current) => mergeRows(current, [row]));
-              setRootOrder((current) =>
-                current.includes(row.id) ? current : [row.id, ...current]
-              );
+              setPosts(current => retainRootContexts(mergeRows(current, [row]), appendRootWindow(current, [row], {prepend:true}).rows));
+              setRootOrder(current => current.includes(row.id) ? current : [row.id, ...current].slice(0,1000));
               seedLikes([row]);
               void seedRepostsAndQuotes([row]);
               return;
             }
 
             setPendingNew((current) =>
-              current.includes(row.id) ? current : [...current, row.id]
+              current.includes(row.id) ? current : [...current, row.id].slice(-1000)
             );
           }
         )
@@ -885,14 +928,12 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
             setPendingNew((current) => current.filter((pendingId) => pendingId !== id));
           }
         )
-        /* A view landed somewhere — another reader, or the current one's own
-           RPC response arriving via the socket. `public_feed_posts` is already
-           in the realtime publication, so a `view_count` UPDATE reaches every
-           open feed. We apply only the count, never the whole row, so the
-           RPC-computed fields the payload does not carry are left untouched. */
+        /* Own-post counters update live. The visible-impression transport and
+           periodic reconciliation update other posts without broadcasting every
+           impression on the entire network to every open feed. */
         .on(
           "postgres_changes",
-          { event: "UPDATE", schema: "public", table: "public_feed_posts" },
+          { event: "UPDATE", schema: "public", table: "public_feed_posts", filter: `author_id=eq.${uid}` },
           (payload) => {
             const updated = payload.new as { id?: string; view_count?: number };
             const id = updated.id;
@@ -907,7 +948,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
           (payload) => {
             const like = payload.new as FeedLike;
             // My own like is already counted locally; counting it twice is the bug.
-            if (like.user_id === myIdRef.current) return;
+            if (like.user_id === myIdRef.current || !loadedPostIdsRef.current.has(like.post_id)) return;
             setLikeCount((current) => ({
               ...current,
               [like.post_id]: (current[like.post_id] ?? 0) + 1,
@@ -924,7 +965,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
           { event: "DELETE", schema: "public", table: "public_feed_likes" },
           (payload) => {
             const like = payload.old as FeedLike;
-            if (like.user_id === myIdRef.current) return;
+            if (like.user_id === myIdRef.current || !loadedPostIdsRef.current.has(like.post_id)) return;
             setLikeCount((current) => ({
               ...current,
               [like.post_id]: Math.max(0, (current[like.post_id] ?? 0) - 1),
@@ -1008,25 +1049,33 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
     let cancelled = false;
     void (async () => {
       setLoading(true);
-      const target = await fetchPostById(focusId);
+      const page = await fetchConversationPage(focusId);
       if (cancelled) return;
-      if (!target) { setLoading(false); return; }
-      const chain: FeedPost[] = [sanitize(target)];
-      const ancestors = new Set([target.id]);
-      while (chain[0].parent_post_id && chain.length < 12) {
-        const parent = await fetchPostById(chain[0].parent_post_id);
-        if (!parent || ancestors.has(parent.id)) break;
-        ancestors.add(parent.id);
-        chain.unshift(sanitize(parent));
+      let root = page?.root ?? null;
+      let descendants: FeedPost[] | null = page?.rows ?? null;
+      let rows: FeedPost[] = page?.rows ?? [];
+      if (!page) {
+        const target = await fetchPostById(focusId);
+        if (!target) { setLoading(false); return; }
+        const chain: FeedPost[] = [sanitize(target)];
+        const ancestors = new Set([target.id]);
+        while (chain[0].parent_post_id && chain.length < 12) {
+          const parent = await fetchPostById(chain[0].parent_post_id);
+          if (!parent || ancestors.has(parent.id)) break;
+          ancestors.add(parent.id); chain.unshift(sanitize(parent));
+        }
+        // A hidden or unresolved parent cannot turn its child into a root post.
+        root = chain[0].parent_post_id ? null : chain[0];
+        if (root) {
+          descendants = await fetchThread(root.id);
+          rows = [root, ...chain.slice(1), ...(descendants ?? [])];
+        }
       }
-      const original = chain[0];
-      // A missing/hidden parent never makes the valid target disappear as an
-      // orphan: make the first visible ancestor the top of this conversation.
-      const root = original.parent_post_id ? { ...original, parent_post_id: null } : original;
-      const descendants = await fetchThread(root.id);
       if (cancelled) return;
-      const rows = [root, ...chain.slice(1), ...(descendants ?? [])].map(sanitize);
-      const visible = Array.from(new Map(rows.map((row) => [row.id, row])).values());
+      if (!root) { setPosts([]); setRootOrder([]); setThreadUnavailable(true); setLoading(false); return; }
+      threadCursors.current.set(root.id, page?.cursor ?? null);
+      setThreadHasMore({ [root.id]: page?.hasMore ?? false });
+      const visible = Array.from(new Map(rows.map(row => [row.id, sanitize(row)])).values());
       /* Direct root/ancestor lookups have neither viewer_liked nor like_count.
          Batch-fill those fields before the cards become tappable. */
       const unique = await hydrateMissingFeedLikes(visible, myIdRef.current || null);
@@ -1047,7 +1096,9 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
 
       setLoading(false);
       if (focusId !== root.id) setTimeout(() => scrollToPost(focusId), 90);
-    })();
+    })().catch(() => {
+      if (!cancelled) { setThreadUnavailable(true); setLoading(false); }
+    });
     return () => { cancelled = true; };
   // The URL's id is the identity of this conversation. Other feed handlers
   // must not re-fetch it when a local counter or tab changes.
@@ -1210,7 +1261,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
 
     setLoadingMore(true);
     try {
-      await loadPage(rootOrder.length, false);
+      await loadPage(pageOffset.current, false);
     } finally {
       setLoadingMore(false);
     }
@@ -1436,7 +1487,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
    * none of the upload path. What the two do share is the need to survive the
    * composer being cleared, which is what makes Retry possible.
    */
-  const pendingRepliesRef = useRef<Map<string, { parentId: string; text: string; isAnonymous: boolean }>>(new Map());
+  const pendingRepliesRef = useRef<Map<string, { parentId: string; text: string; isAnonymous: boolean; counted?: boolean }>>(new Map());
 
   /**
    * Sends one reply and reconciles the optimistic row.
@@ -1448,11 +1499,11 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
   const deliverReply = useCallback(
     async (temp: FeedPost, parentId: string, text: string, isAnonymous: boolean) => {
       const fail = (message: string) => {
-        setPosts((current) =>
-          current.map((post) =>
-            post.id === temp.id ? { ...post, send_state: "failed" as const } : post
-          )
-        );
+        const pending = pendingRepliesRef.current.get(temp.id);
+        const rollback = Boolean(pending?.counted);
+        if (pending) pending.counted = false;
+        setPosts(current => current.map(post => post.id === temp.id ? { ...post, send_state: "failed" as const }
+          : rollback && post.id === parentId ? { ...post, reply_count: Math.max(0, (post.reply_count ?? 1) - 1) } : post));
         showToast(message, { variant: "error" });
       };
 
@@ -1479,7 +1530,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
         }
 
         if (json.post) {
-          const row = sanitize(json.post as FeedPost);
+          const row = { ...sanitize(json.post as FeedPost), parent_post_id: parentId };
           /* Swap in place rather than append: the temporary row is already
              attached to its parent in the tree, and replacing it keeps the reply
              exactly where the author saw it appear. */
@@ -1524,6 +1575,10 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
             post.id === postId ? { ...post, send_state: "sending" as const } : post
           )
         );
+        if (!pendingReply.counted) {
+          pendingReply.counted = true;
+          setPosts(current => current.map(post => post.id === pendingReply.parentId ? { ...post, reply_count: (post.reply_count ?? 0) + 1 } : post));
+        }
         void deliverReply({ id: postId } as FeedPost, pendingReply.parentId, pendingReply.text, pendingReply.isAnonymous);
         return;
       }
@@ -1710,12 +1765,12 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
 
       /* Composer cleared and the reply on screen in the same commit. This is the
          whole point: the author's next action is not blocked on the network. */
-      setPosts((current) => [optimistic, ...current]);
+      setPosts(current => [optimistic, ...current.map(post => post.id === postId ? { ...post, reply_count: (post.reply_count ?? 0) + 1 } : post)]);
       setReplyTextMap((map) => ({ ...map, [postId]: "" }));
       setReplyOpen((map) => ({ ...map, [postId]: false }));
       setExpandedThreads((map) => ({ ...map, [postId]: true }));
       setReplySendingMap((map) => ({ ...map, [postId]: false }));
-      pendingRepliesRef.current.set(tempReplyId, { parentId: postId, text, isAnonymous });
+      pendingRepliesRef.current.set(tempReplyId, { parentId: postId, text, isAnonymous, counted: true });
 
       void deliverReply(optimistic, postId, text, isAnonymous);
     },
@@ -1859,26 +1914,26 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
     setReplyTextMap((map) => ({ ...map, [postId]: value }));
   }, []);
 
+  const loadConversationPage = useCallback(async (postId: string, more = false) => {
+    if (threadRequests.current.has(postId)) return;
+    threadRequests.current.add(postId); setThreadLoading(map => ({ ...map, [postId]: true }));
+    try {
+      const page = await fetchConversationPage(postId, more ? threadCursors.current.get(postId) ?? null : null);
+      const rows = page ? page.rows : more ? [] : await fetchThread(postId);
+      if (rows) {
+        const clean = await hydrateMissingFeedLikes(rows.map(sanitize), myIdRef.current || null);
+        threadsLoaded.current.add(postId); setPosts(current => mergeRows(current, clean)); seedLikes(clean);
+      }
+      threadCursors.current.set(postId, page?.cursor ?? null);
+      setThreadHasMore(map => ({ ...map, [postId]: page?.hasMore ?? false }));
+    } catch { showToast("Couldn't load replies. Try again."); }
+    finally { threadRequests.current.delete(postId); setThreadLoading(map => ({ ...map, [postId]: false })); }
+  }, [seedLikes, showToast]);
   const toggleThread = useCallback(async (postId: string) => {
     const willOpen = !expandedRef.current[postId];
-    expandedRef.current = { ...expandedRef.current, [postId]: willOpen };
-    setExpandedThreads(expandedRef.current);
-
-    if (!willOpen) return;
-    // The fallback path already holds the whole window, replies included.
-    if (modeRef.current === "fallback") return;
-    if (threadsLoaded.current.has(postId)) return;
-
-    setThreadLoading((map) => ({ ...map, [postId]: true }));
-    const rows = await fetchThread(postId);
-    if (rows) {
-      const clean = await hydrateMissingFeedLikes(rows.map(sanitize), myIdRef.current || null);
-      threadsLoaded.current.add(postId);
-      setPosts((current) => mergeRows(current, clean));
-      seedLikes(clean);
-    }
-    setThreadLoading((map) => ({ ...map, [postId]: false }));
-  }, [seedLikes]);
+    expandedRef.current = { ...expandedRef.current, [postId]: willOpen }; setExpandedThreads(expandedRef.current);
+    if (willOpen && !threadsLoaded.current.has(postId)) await loadConversationPage(postId);
+  }, [loadConversationPage]);
 
   /**
    * Casts or changes a poll vote.
@@ -2032,15 +2087,11 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
         return;
       }
 
-      const chain: FeedPost[] = [sanitize(first)];
-      let hops = 0;
-      while (chain[0].parent_post_id && hops < 6) {
-        const parent = await fetchPostById(chain[0].parent_post_id);
-        if (!parent) break;
-        chain.unshift(sanitize(parent));
-        hops += 1;
+      if (first.parent_post_id) {
+        router.push(`/post/${encodeURIComponent(postId)}`);
+        return;
       }
-
+      const chain: FeedPost[] = [sanitize(first)];
       const hydratedChain = await hydrateMissingFeedLikes(chain, myIdRef.current || null);
       const root = hydratedChain[0];
       setPosts((current) => mergeRows(current, hydratedChain));
@@ -2064,7 +2115,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
       setHighlight(postId);
       scrollToPost(postId);
     },
-    [scrollToPost, seedLikes, showToast]
+    [router, scrollToPost, seedLikes, showToast]
   );
 
   // A shared link. Read from `location` rather than `useSearchParams` so this
@@ -2379,35 +2430,9 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
     vibrate(HAPTIC.tap);
     setPendingNew([]);
 
-    /* Compared as instants, not strings: the driver's timestamptz spelling is
-       stable today and this should not depend on that. */
-    const cursor = postsRef.current.reduce<string | null>((newest, post) => {
-      const stamp = post.created_at ? Date.parse(post.created_at) : NaN;
-      if (!Number.isFinite(stamp)) return newest;
-      const best = newest ? Date.parse(newest) : NaN;
-      return Number.isFinite(best) && best >= stamp ? newest : new Date(stamp).toISOString();
-    }, null);
-
     try {
-      // Keep the current timeline in view while a drag refresh is in flight.
-      const [newer] = await Promise.all([
-        cursor ? fetchNewerPosts(query, cursor).catch(() => [] as FeedPost[]) : Promise.resolve([] as FeedPost[]),
-        loadPage(0, true),
-      ]);
-
-      if (newer.length) {
-        const clean = newer.map(sanitize);
-        const known = new Set(postsRef.current.map((post) => post.id));
-        const fresh = clean.filter((post) => !known.has(post.id));
-        if (fresh.length) {
-          setPosts((current) => mergeRows(current, fresh));
-          setRootOrder((current) => [...fresh.map((post) => post.id).filter((id) => !current.includes(id)), ...current]);
-          seedLikes(fresh);
-          void seedRepostsAndQuotes(fresh);
-
-          showToast(fresh.length === 1 ? "1 new whisper" : `${fresh.length} new whispers`);
-        }
-      }
+      // A fresh server recommendation session is the complete new deal.
+      await loadPage(0, true);
 
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch {
@@ -2416,7 +2441,18 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
       refreshingRef.current = false;
       setRefreshing(false);
     }
-  }, [loadPage, query, seedLikes, seedRepostsAndQuotes, showToast, isConversation]);
+  }, [loadPage, showToast, isConversation]);
+
+  useEffect(() => {
+    if (!ready || isConversation) return;
+    let hidden = document.visibilityState === "hidden";
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") { hidden = true; return; }
+      if (hidden) { hidden = false; void refreshFeed(); }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, [ready, isConversation, refreshFeed]);
 
   /** A downward gesture at the very top refreshes the feed on touchscreens and
    * desktop. Ignore fields and buttons so composing and tapping never pull the
@@ -2433,6 +2469,14 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
     if (window.scrollY > 3) { pullStart.current = null; setPullDistance(0); return; }
     pullDistanceRef.current = Math.min(110, Math.max(0, (y - pullStart.current) * 0.55));
     setPullDistance(pullDistanceRef.current);
+  }, []);
+  const cancelPull = useCallback(() => {
+    pullStart.current = null; pullDistanceRef.current = 0; setPullDistance(0);
+  }, []);
+  useEffect(() => {
+    const prior = document.documentElement.style.overscrollBehaviorY;
+    document.documentElement.style.overscrollBehaviorY = "contain";
+    return () => { document.documentElement.style.overscrollBehaviorY = prior; };
   }, []);
   const endPull = useCallback(() => {
     if (pullStart.current === null) return;
@@ -2480,6 +2524,8 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
       onToggleReplyIdentity: toggleReplyIdentity,
       onRequestSend: requestSend,
       onToggleThread: toggleThread,
+      threadHasMore,
+      onLoadMoreThread: (postId: string) => { void loadConversationPage(postId, true); },
       onRequestDelete: requestDelete,
       onShare: openShare,
       onVote: vote,
@@ -2498,7 +2544,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
       quotes, translateNonce, replyOpen, replyTextMap, replyAnonymousMap, replySendingMap,
       expandedThreads, threadLoading, pollCounts, pollChoice, pollPending, imageState,
       toggleLike, toggleRepost, openRepost, openAnalytics, startQuote, toggleSavePost,
-      toggleReplyBox, setReplyText, requestSend, toggleReplyIdentity, toggleThread, requestDelete,
+      toggleReplyBox, setReplyText, requestSend, toggleReplyIdentity, toggleThread, threadHasMore, loadConversationPage, requestDelete,
       openShare, vote, openImage, openOrdinaryPhoto, openMenu, retryPost, friendStates, onFriendAction,
       filterHashtag, router, isConversation,
     ]
@@ -2509,11 +2555,11 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
       onTouchStart={(event) => startPull(event.touches[0]?.clientY ?? 0, event.target)}
       onTouchMove={(event) => movePull(event.touches[0]?.clientY ?? 0)}
       onTouchEnd={endPull}
-      onTouchCancel={endPull}
+      onTouchCancel={cancelPull}
       onPointerDown={(event) => { if (event.pointerType === "mouse" && event.button === 0) startPull(event.clientY, event.target); }}
       onPointerMove={(event) => { if (event.pointerType === "mouse") movePull(event.clientY); }}
       onPointerUp={(event) => { if (event.pointerType === "mouse") endPull(); }}
-      onPointerCancel={endPull}
+      onPointerCancel={cancelPull}
       className={`feed-page min-h-screen theme-bg-gradient pb-28 ${
         chromeHidden ? "is-chrome-hidden" : ""
       }`}

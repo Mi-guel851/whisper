@@ -25,7 +25,7 @@ import {
   PROTECTED_TRANSITION,
 } from "@/lib/transitions";
 import { ThemeProvider, useTheme } from "@/lib/ThemeProvider";
-import { Stack, router, useSegments } from "expo-router";
+import { Stack, router, usePathname, useSegments } from "expo-router";
 import { PaystackProvider } from "react-native-paystack-webview";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
@@ -436,6 +436,12 @@ export default function RootLayout() {
  * tap is a drawer that arrives late and stops half way.
  */
 function FeedDrawerOverlay() {
+  const pathname = usePathname();
+  useEffect(() => { closeFeedDrawer(); }, [pathname]);
+  useEffect(() => {
+    const listener = AppState.addEventListener("change", state => { if (state !== "active") closeFeedDrawer(); });
+    return () => listener.remove();
+  }, []);
   const { visible, payload, openCount } = useFeedDrawer();
   return (
     <OverlayLayer>
@@ -528,6 +534,7 @@ const AppNavigator = React.memo(function AppNavigator({ contentStyle }: { conten
       {/* Modals — slide from bottom */}
       <Stack.Screen name="create-whisper" options={MODAL_TRANSITION} />
       <Stack.Screen name="settings" options={MODAL_TRANSITION} />
+      <Stack.Screen name="change-password" options={MODAL_TRANSITION} />
       <Stack.Screen name="coins" options={MODAL_TRANSITION} />
       <Stack.Screen name="whisper" options={MODAL_TRANSITION} />
 
@@ -813,6 +820,7 @@ function RootShell() {
         return;
       }
       const navigate = () => {
+        if (hint.type === "verification") { router.push("/verification"); return; }
         /* Ids from a payload are validated before they become a route parameter.
            A malformed id opens nothing rather than a screen for the wrong thing. */
         if (hint.conversationId) {

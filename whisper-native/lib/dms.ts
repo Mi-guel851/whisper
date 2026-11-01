@@ -353,7 +353,7 @@ export async function sendMessage(input: {
       .eq("client_id", clientId)
       .maybeSingle();
     if (existing.data) {
-      const message = { ...existing.data, client_id: clientId } as unknown as DirectMessage;
+      const message = { ...(existing.data as unknown as Record<string, unknown>), client_id: clientId } as unknown as DirectMessage;
       publishCommittedMessage(input.senderId, message);
       return { ok: true, message };
     }
@@ -363,7 +363,8 @@ export async function sendMessage(input: {
   if (error) {
     return { ok: false, error: safeErrorMessage(error, "Couldn't send that message.") };
   }
-  const message = { ...data, client_id: clientId } as unknown as DirectMessage;
+  if (!data || typeof data !== "object") return { ok: false, error: "Message delivery was not confirmed. Try again." };
+  const message = { ...(data as Record<string, unknown>), client_id: clientId } as unknown as DirectMessage;
   publishCommittedMessage(input.senderId, message);
   return { ok: true, message };
 }

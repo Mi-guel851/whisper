@@ -151,7 +151,7 @@ export default function CoinHistoryScreen() {
         </View>
 
         <FlashList
-          estimatedItemSize={68}
+
           drawDistance={600}
           data={visible}
           keyExtractor={(row) => row.id}
@@ -218,3 +218,4 @@ const makeStyles = () =>
     moreButton: { marginTop: 16, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 10, borderRadius: 16, borderWidth: 1, borderColor: accentLine(), backgroundColor: walletCard() },
     moreText: { color: walletInk(), fontSize: 13, fontWeight: "700" },
   });
+

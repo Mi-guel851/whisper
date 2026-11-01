@@ -116,6 +116,7 @@ export default function AnalyticsScreen() {
    * dashboard is a sum over posts, never a recount of events.)
    */
   const postViewsById = useRef<Map<string, number>>(new Map());
+  const aggregateMode = useRef(false);
 
   /* A slow response must not land on an unmounted screen — and, with the
      reconciliation poll below, it must not land after a newer one either. */
@@ -144,7 +145,11 @@ export default function AnalyticsScreen() {
         supabase.from("messages").select("id", { count: "exact", head: true }).eq("recipient_id", userId).gte("created_at", weekAgo.toISOString()),
         supabase.from("profile_views").select("id", { count: "exact", head: true }).eq("profile_id", userId),
         supabase.from("profile_views").select("id", { count: "exact", head: true }).eq("profile_id", userId).gte("created_at", today.toISOString()),
-        readAllProfilePostMetrics(userId, false).then((data) => ({ data, error: null })).catch((error) => ({ data: null, error })),
+        (async () => {
+          const totals = await supabase.rpc("my_feed_totals");
+          if (!totals.error && totals.data) return { data: [], error: null, totals: totals.data as { post_views:number; live_posts:number } };
+          return { data: await readAllProfilePostMetrics(userId, false), error: null, totals: null };
+        })().catch(error => ({ data: null, error, totals: null })),
         supabase.from("messages").select("id,message,image_url,created_at,is_read").eq("recipient_id", userId).order("created_at", { ascending: false }).limit(3),
       ]);
 
@@ -166,13 +171,14 @@ export default function AnalyticsScreen() {
         throw new Error("Analytics could not be loaded. Try again.");
       }
 
+      aggregateMode.current = Boolean(posts.totals);
       const postRows = (posts.data ?? []) as { id: string; view_count: number | null; expires_at: string }[];
       const byId = postViewsById.current;
       if (!posts.error) {
         byId.clear();
         for (const row of postRows) byId.set(row.id, numberValue(row.view_count));
       }
-      const feedTotal = posts.error ? null : [...byId.values()].reduce((sum, value) => sum + value, 0);
+      const feedTotal = posts.totals ? Number(posts.totals.post_views) : posts.error ? null : [...byId.values()].reduce((sum, value) => sum + value, 0);
       const now = Date.now();
 
       setStats((current) => ({
@@ -185,7 +191,7 @@ export default function AnalyticsScreen() {
            "how many are earning views right now" is the delta that means something
            next to a lifetime total — the web tile uses the same pair, and a
            "+N today" beside a lifetime sum would be two clocks in one number. */
-        livePosts: posts.error ? current.livePosts : postRows.filter((row) => new Date(row.expires_at).getTime() > now).length,
+        livePosts: posts.totals ? Number(posts.totals.live_posts) : posts.error ? current.livePosts : postRows.filter((row) => new Date(row.expires_at).getTime() > now).length,
       }));
       if (!messages.error) setRecent((messages.data ?? []) as RecentMessage[]);
 
@@ -251,12 +257,22 @@ export default function AnalyticsScreen() {
      twice — not a recount that has to catch up. */
   useEffect(() => {
     if (!userId) return;
+    let aggregateTimer: ReturnType<typeof setTimeout> | null = null;
     const channel = supabase
       .channel(subscriptionTopic(`analytics-views-${userId}`))
       .on(
         "postgres_changes",
         { event: "UPDATE", schema: "public", table: "public_feed_posts", filter: `author_id=eq.${userId}` },
         (payload) => {
+          if (aggregateMode.current) {
+            if (!aggregateTimer) aggregateTimer = setTimeout(() => {
+              aggregateTimer = null;
+              void supabase.rpc("my_feed_totals").then(({data,error}) => {
+                if (alive.current && !error && data) setStats(current => ({...current,postViews:Number(data.post_views),livePosts:Number(data.live_posts)}));
+              });
+            }, 1000);
+            return;
+          }
           const row = payload.new as { id?: string; view_count?: number | null };
           if (!row.id || typeof row.view_count !== "number") return;
           const previous = postViewsById.current.get(row.id);
@@ -272,6 +288,7 @@ export default function AnalyticsScreen() {
       )
       .subscribe();
     return () => {
+      if (aggregateTimer) clearTimeout(aggregateTimer);
       void supabase.removeChannel(channel);
     };
   }, [userId]);

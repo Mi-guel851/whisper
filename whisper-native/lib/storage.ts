@@ -110,7 +110,7 @@ export async function kvSetAsync(key: string, value: string): Promise<void> {
 export async function kvKeysAsync(prefix?: string): Promise<string[]> {
   const store = mmkv();
   const keys = store ? store.getAllKeys() : await AsyncStorage.getAllKeys();
-  return prefix ? keys.filter((key) => key.startsWith(prefix)) : keys;
+  return prefix ? keys.filter((key) => key.startsWith(prefix)) : [...keys];
 }
 
 /** Await durable removal in fallback mode. */
@@ -155,7 +155,7 @@ export function kvDelete(key: string): void {
 export function kvKeys(prefix?: string): string[] {
   const store = mmkv();
   const keys = store ? store.getAllKeys() : [...memory.keys()];
-  return prefix ? keys.filter((key) => key.startsWith(prefix)) : keys;
+  return prefix ? keys.filter((key) => key.startsWith(prefix)) : [...keys];
 }
 
 /** True when the real memory-mapped store is live (diagnostics/tests). */

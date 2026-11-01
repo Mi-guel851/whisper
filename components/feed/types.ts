@@ -109,6 +109,8 @@ export type FeedController = {
   onRequestSend: (postId: string) => void;
   /** Opens a closed thread, closes an open one. Threads start closed. */
   onToggleThread: (postId: string) => void;
+  threadHasMore?: Record<string, boolean>;
+  onLoadMoreThread?: (postId: string) => void;
   onRequestDelete: (postId: string) => void;
   onShare: (post: FeedPost) => void;
   onVote: (postId: string, optionIndex: number) => void;
@@ -155,3 +157,4 @@ export type FeedController = {
   /** The dedicated conversation keeps its own reply composer; feed rows navigate. */
   conversationMode?: boolean;
 };
+

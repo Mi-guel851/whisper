@@ -1087,7 +1087,7 @@ export default function Friends() {
 
       {tab === "requests" ? (
         <FlashList<RequestListEntry>
-          estimatedItemSize={72}
+
           drawDistance={600}
           data={requestItems}
           keyExtractor={(entry) => entry.kind === "heading" || entry.kind === "empty" ? entry.id : entry.row.id}
@@ -1214,7 +1214,7 @@ export default function Friends() {
 
       {tab === "active" ? (
         <FlashList
-          estimatedItemSize={72}
+
           drawDistance={600}
           data={visibleActive}
           keyExtractor={(id) => id}
@@ -1330,7 +1330,7 @@ export default function Friends() {
 
       {tab === "discover" ? (
         <FlashList
-          estimatedItemSize={72}
+
           drawDistance={600}
           data={visiblePeople}
           keyExtractor={(row) => row.id}
@@ -2299,3 +2299,4 @@ const makeStyles = () => {
   scanAgainText: { color: COLORS.cyan, fontSize: 13, fontWeight: "700" },
   });
 };
+

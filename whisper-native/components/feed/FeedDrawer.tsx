@@ -427,7 +427,7 @@ export function FeedDrawer({
   return (
     // Mounted by the root layout inside `OverlayLayer` (see components/OverlayHost.tsx),
     // which is the native stand-in for the web's `createPortal(…, document.body)`.
-    <Animated.View pointerEvents={engaged ? "auto" : "none"} style={styles.layer}>
+    <Animated.View pointerEvents={engaged ? "auto" : "none"} style={[styles.layer, !engaged && { display: "none" }]}>
       {/* The web's scrim is a bare `div` a screen reader passes over; closing
           is Escape — VoiceOver's escape scrub below, and Android's Back, which
           `BackHandler` routes to the same `requestClose`. */}

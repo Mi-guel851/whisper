@@ -250,7 +250,7 @@ export default function EmojiPanel({ onPick }: { onPick: (emoji: string) => void
 
       {hits ? (
         <FlashList
-          estimatedItemSize={50}
+
           drawDistance={600}
           data={hitRows}
           keyExtractor={rowKey}
@@ -513,3 +513,4 @@ const makeStyles = () =>
     },
     stripContent: { flexDirection: "row", alignItems: "center", gap: 2 },
   });
+

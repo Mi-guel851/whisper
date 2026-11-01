@@ -33,8 +33,8 @@ import { WhisperDetailSkeleton } from "@/components/skeleton/presets";
 import { Sheet, SheetRow } from "@/components/Sheet";
 import { FeedCard } from "@/components/feed/FeedCard";
 import { FEED_REPLY_COST, fetchWallet } from "@/lib/coins";
-import { PUBLIC_FEED_TTL_MS, apiBase, blockAuthor, claimFeedPhoto, isCreatorPost, createFeedPost, fetchPost, fetchQuoteRefs, fetchThread, reportPost, sanitizePost, toggleLike } from "@/lib/feed";
-import { emitOwnPostEvent, pendingPostId, registerPostRetry } from "@/lib/ownPosts";
+import { PUBLIC_FEED_TTL_MS, apiBase, blockAuthor, claimFeedPhoto, isCreatorPost, createFeedPost, fetchPost, fetchPostsByIds, fetchQuoteRefs, fetchThread, fetchConversationPage, type ConversationCursor, reportPost, sanitizePost, toggleLike } from "@/lib/feed";
+import { clearPostRetry, emitOwnPostEvent, pendingPostId, registerPostRetry } from "@/lib/ownPosts";
 import { cacheKey, useCacheHydrate, writeCache } from "@/lib/offlineCache";
 import { flattenThread } from "@/lib/threadTree";
 import { optimisticLike, optimisticVote } from "@/lib/feedState";
@@ -100,11 +100,16 @@ export default function WhisperDetail() {
 
   const [root, setRoot] = useState<FeedPost | null>(null);
   const [replies, setReplies] = useState<FeedPost[]>([]);
+  const pageCursor = useRef<ConversationCursor | null>(null);
+  const [moreReplies, setMoreReplies] = useState(false);
+  const [pagingReplies, setPagingReplies] = useState(false);
+  const pagingBusy = useRef(false);
   const [quotedPosts, setQuotedPosts] = useState<Record<string, FeedPost | null>>({});
   const [loading, setLoading] = useState(true);
   const [draft, setDraft] = useState("");
   const [isAnonymous, setIsAnonymous] = useState(true);
   const [sending, setSending] = useState(false);
+  const submissionBusy = useRef(false);
   const [liked, setLiked] = useState<Record<string, boolean>>({});
   const [likeCounts, setLikeCounts] = useState<Record<string, number>>({});
   /* Keep the next tap's baseline in sync even if the previous request resolves
@@ -197,21 +202,25 @@ export default function WhisperDetail() {
   const load = useCallback(async (isAlive?: () => boolean) => {
     let alive = true;
     const canUpdate = () => alive && (!isAlive || isAlive()) && loadAliveRef.current;
-    const target = await fetchPost(postId);
-    const ancestors: FeedPost[] = target ? [target] : [];
-    const visited = new Set(ancestors.map((row) => row.id));
-    while (ancestors[0]?.parent_post_id && ancestors.length < 12) {
-      const parent = await fetchPost(ancestors[0].parent_post_id!);
-      if (!parent || visited.has(parent.id)) break;
-      visited.add(parent.id);
-      ancestors.unshift(parent);
+    const page = await fetchConversationPage(postId);
+    if (!canUpdate()) return;
+    let post: FeedPost | null = page?.root ?? null;
+    let replies: FeedPost[] = page?.rows ?? [];
+    pageCursor.current = page?.cursor ?? null; setMoreReplies(page?.hasMore ?? false);
+    if (!page) {
+      const target = await fetchPost(postId);
+      const ancestors: FeedPost[] = target ? [target] : [];
+      const visited = new Set(ancestors.map(row => row.id));
+      while (ancestors[0]?.parent_post_id && ancestors.length < 12) {
+        const parent = await fetchPost(ancestors[0].parent_post_id!);
+        if (!parent || visited.has(parent.id)) break;
+        visited.add(parent.id); ancestors.unshift(parent);
+      }
+      const first = ancestors[0] ?? null;
+      post = first && !first.parent_post_id ? first : null;
+      const thread = post ? await fetchThread(post.id) : [];
+      replies = [...new Map([...ancestors.slice(1), ...thread].map(row => [row.id,row])).values()];
     }
-    const first = ancestors[0] ?? null;
-    const post = first?.parent_post_id ? { ...first, parent_post_id: null } : first;
-    const thread = post ? await fetchThread(post.id) : [];
-    const replies = [...ancestors.slice(1), ...thread].filter((row, index, all) =>
-      all.findIndex((candidate) => candidate.id === row.id) === index
-    );
     // A null direct read also means the post was hidden, blocked or reported.
     // Preserve an offline snapshot only while actually offline; otherwise clear
     // the old thread so a restricted row never remains visible after a refresh.
@@ -242,10 +251,10 @@ export default function WhisperDetail() {
     void (async () => {
       const refs = await fetchQuoteRefs(all.map((row) => row.id));
       const uniqueIds = [...new Set(Object.values(refs))];
-      const targets = new Map(await Promise.all(uniqueIds.map(async (id) => [id, await fetchPost(id)] as const)));
+      const targets = new Map((await fetchPostsByIds(uniqueIds)).map(row => [row.id, row]));
       if (!canUpdate()) return;
       setQuotedPosts(Object.fromEntries(Object.entries(refs).map(([id, quotedId]) => [id, targets.get(quotedId) ?? null])));
-    })();
+    })().catch(() => {});
     if (!canUpdate()) return;
 
     setLiked((current) => {
@@ -301,7 +310,9 @@ export default function WhisperDetail() {
     let alive = true;
     loadAliveRef.current = alive;
     const task = scheduleIdleTask(() => {
-      void load(() => alive);
+      void load(() => alive).catch(() => {
+        if (alive) { setLoading(false); showToast("Couldn't load the conversation. Try again.", { variant: "error" }); }
+      });
     });
     return () => {
       task.cancel();
@@ -415,7 +426,7 @@ export default function WhisperDetail() {
 
   const reply = useCallback(async () => {
     const body = draft.trim();
-    if (!body || !userId || sending) return;
+    if (!body || !userId || sending || submissionBusy.current) return;
 
     if (!session?.access_token) {
       showToast("Your session expired. Sign in again.", { variant: "error" });
@@ -429,6 +440,7 @@ export default function WhisperDetail() {
        flips the row to `failed` with a Retry and puts the text back in the
        composer, so nothing the author typed is ever lost.
        -------------------------------------------------------------- */
+    submissionBusy.current = true; setSending(true);
     const tempId = pendingPostId();
     /* Same shape the server returns, so the swap on confirmation is a rename
        and nothing on screen moves. */
@@ -448,38 +460,42 @@ export default function WhisperDetail() {
 
     setDraft("");
     setReplies((current) => [...current, optimistic]);
+    emitOwnPostEvent({ kind: "optimistic", post: optimistic });
     setReplyCounts((current) => ({ ...current, [postId]: (current[postId] ?? 0) + 1 }));
     vibrate("select");
 
     const deliver = async (id: string) => {
-      const result = await createFeedPost({ body, parentPostId: postId, isAnonymous }, session.access_token);
+      const result = await createFeedPost({ body, parentPostId: postId, isAnonymous }, session.access_token).catch(() => ({ error: "Your reply could not be sent. Tap Retry." }));
 
       if ("error" in result) {
         setReplies((current) =>
           current.map((reply) => (reply.id === id ? { ...reply, send_state: "failed" as const } : reply))
         );
         setReplyCounts((current) => ({ ...current, [postId]: Math.max(0, (current[postId] ?? 1) - 1) }));
+        emitOwnPostEvent({ kind: "failed", tempId: id, post: { ...optimistic, id, send_state: "failed" } });
         setDraft((current) => current || body);
+        registerPostRetry(id, retry);
         showToast(safeErrorMessage(result.error), { variant: "error" });
         return;
       }
 
-      const confirmed = sanitizePost(result.post);
+      clearPostRetry(id);
+      const confirmed = { ...sanitizePost(result.post), parent_post_id: postId };
       setReplies((current) => current.map((reply) => (reply.id === id ? confirmed : reply)));
-      emitOwnPostEvent({ kind: "created", post: confirmed });
+      emitOwnPostEvent({ kind: "confirmed", tempId: id, post: confirmed });
       vibrate("success");
     };
 
     /* Registered before the first attempt so a failed row can be retried from
        the thread even if the screen has been left and returned to. */
-    registerPostRetry(tempId, () => {
-      const retryId = pendingPostId();
-      const retryRow: FeedPost = { ...optimistic, id: retryId, send_state: "sending" };
-      setReplies((current) => [...current, retryRow]);
-      void deliver(retryId);
-    });
-
-    void deliver(tempId);
+    const retry = () => {
+      setReplies(current => current.map(row => row.id === tempId ? { ...row, send_state: "sending" } : row));
+      setReplyCounts(current => ({ ...current, [postId]: (current[postId] ?? 0) + 1 }));
+      emitOwnPostEvent({ kind: "optimistic", post: optimistic });
+      void deliver(tempId);
+    };
+    registerPostRetry(tempId, retry);
+    void deliver(tempId).finally(() => { submissionBusy.current = false; if (loadAliveRef.current) setSending(false); });
   }, [draft, isAnonymous, postId, root?.whisper_link, sending, session?.access_token, showToast, userId]);
 
   const openAuthor = useCallback((post: FeedPost) => {
@@ -511,9 +527,23 @@ export default function WhisperDetail() {
     setAnalyticsPost(post);
   }, []);
 
+  const loadMoreReplies = useCallback(async () => {
+    if (pagingBusy.current || !moreReplies || !pageCursor.current || !isOnline()) return;
+    pagingBusy.current = true; setPagingReplies(true);
+    try {
+      const page = await fetchConversationPage(postId, pageCursor.current);
+      if (!loadAliveRef.current || !page) return;
+      pageCursor.current = page.cursor; setMoreReplies(page.hasMore);
+      setReplies(current => [...new Map([...current,...page.rows].map(row => [row.id,row])).values()]);
+    } catch { showToast("Couldn't load more replies. Try again.", { variant: "error" }); }
+    finally { pagingBusy.current = false; if (loadAliveRef.current) setPagingReplies(false); }
+  }, [moreReplies, postId, showToast]);
+
   const trackVisible = useFeedImpressionTracker((item) => item?.post?.id ?? null);
   const viewabilityConfig = useRef({ viewAreaCoveragePercentThreshold: 5, minimumViewTime: 0 }).current;
   const nestedReplies = useMemo(() => flattenThread(root?.id ?? "", replies), [root?.id, replies]);
+
+  const conversationRows = useMemo(() => root ? [{ post: root, depth: 0 }, ...nestedReplies] : nestedReplies, [root, nestedReplies]);
 
   const header = useMemo(
     () => (
@@ -613,9 +643,12 @@ export default function WhisperDetail() {
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
         <FlashList
-          estimatedItemSize={100}
+
           drawDistance={600}
-          data={root ? [{ post: root, depth: 0 }, ...nestedReplies] : nestedReplies}
+          data={conversationRows}
+          onEndReached={() => void loadMoreReplies()}
+          onEndReachedThreshold={0.5}
+          ListFooterComponent={moreReplies ? <Pressable onPress={() => void loadMoreReplies()} disabled={pagingReplies}><Text style={{ color: COLORS.cyan, padding: 16, textAlign: "center" }}>{pagingReplies ? "Loading replies…" : "Load more replies"}</Text></Pressable> : null}
           onViewableItemsChanged={trackVisible}
           viewabilityConfig={viewabilityConfig}
           keyExtractor={(item) => item.post.id}

@@ -72,7 +72,7 @@ function ipnSuccess({ reference = "whisper_ref_001", coins = "300", amount = 300
       customer: { email },
     },
   });
-  return { body, signature: paystackSignature(body, process.env.PAYSTACK_WEBHOOK_SECRET) };
+  return { body, signature: paystackSignature(body, process.env.PAYSTACK_SECRET_KEY) };
 }
 
 /* --------------------------------------------------------------------- */
@@ -166,7 +166,7 @@ seedUser("token-owner", OWNER, 0);
     event: "charge.success",
     data: { reference: "whisper_ref_005", amount: 300000, currency: "NGN", status: "pending", metadata: { coins: "300", region: "ngn", user_id: OWNER }, customer: { email: MASKED } },
   });
-  const r4 = await post(webhookPost, pendingBody, { "x-paystack-signature": paystackSignature(pendingBody, process.env.PAYSTACK_WEBHOOK_SECRET) });
+  const r4 = await post(webhookPost, pendingBody, { "x-paystack-signature": paystackSignature(pendingBody, process.env.PAYSTACK_SECRET_KEY) });
   const d4 = await r4.json();
   ok("a still-pending transaction is acked without credit", r4.status === 200 && d4.credited === false && state.credits.length === creditsBefore);
 
@@ -182,7 +182,7 @@ seedUser("token-owner", OWNER, 0);
       customer: { email: MASKED },
     },
   });
-  const r5 = await post(webhookPost, legacyBody, { "x-paystack-signature": paystackSignature(legacyBody, process.env.PAYSTACK_WEBHOOK_SECRET) });
+  const r5 = await post(webhookPost, legacyBody, { "x-paystack-signature": paystackSignature(legacyBody, process.env.PAYSTACK_SECRET_KEY) });
   await r5.json();
   ok("a legacy reference still redeems to the user it encodes", state.wallets.get(OWNER) === 100);
 }
@@ -265,7 +265,7 @@ ok("the webhook verifies the signature before it parses or settles anything",
   webhookHandler.indexOf("verifyPaystackSignature") < webhookHandler.indexOf("JSON.parse")
     && webhookHandler.indexOf("JSON.parse") < webhookHandler.indexOf("settleVerifiedPayment"));
 ok("an unconfigured webhook refuses loudly instead of opening up",
-  /PAYSTACK_WEBHOOK_SECRET is not set — refusing to accept IPN/.test(webhookSrc)
+  /PAYSTACK_SECRET_KEY is not set — refusing to accept IPN/.test(webhookSrc)
     && webhookSrc.includes('status: 503'));
 ok("webhook and verify settle through the same rule chain",
   webhookSrc.includes('from "../credit"') && verifySrc.includes('from "../credit"'));
@@ -289,4 +289,20 @@ ok("a settled pending payment is cleared; a rejected one is final",
 ok("re-verification is guarded against concurrent runs",
   /reconcileInFlight\.current/.test(pageSrc));
 
+reset(); seedUser("token-owner", OWNER, 5);
+{
+ const {body,signature}=ipnSuccess({reference:"retryable-settlement"});
+ const wrongSecret=await post(webhookPost,body,{"x-paystack-signature":paystackSignature(body,process.env.PAYSTACK_WEBHOOK_SECRET)});
+ ok("an unrelated webhook secret cannot forge provider confirmation",wrongSecret.status===401);
+ state.rpcError="temporary database outage";
+ const failed=await post(webhookPost,body,{"x-paystack-signature":signature});
+ ok("a confirmed payment whose credit failed is retried rather than acknowledged",failed.status===503 && state.credits.length===0);
+ state.rpcError=null;
+ const recovered=await post(webhookPost,body,{"x-paystack-signature":signature});
+ ok("a retried settlement credits exactly once",recovered.status===200 && state.wallets.get(OWNER)===305);
+ const key=process.env.PAYSTACK_SECRET_KEY;delete process.env.PAYSTACK_SECRET_KEY;
+ const unconfigured=await post(webhookPost,body,{"x-paystack-signature":signature});
+ ok("missing provider secret fails closed even if a legacy webhook variable exists",unconfigured.status===503);
+ process.env.PAYSTACK_SECRET_KEY=key;
+}
 console.log("\nPAYMENTS FLOW PASSED");

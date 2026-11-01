@@ -92,7 +92,7 @@ function FeedPostCardBase({
 
   const children = node.children;
   const replyCount =
-    children.length > 0 ? (isRoot ? countDescendants(node) : children.length) : node.reply_count ?? 0;
+    Math.max(node.reply_count ?? 0, isRoot ? countDescendants(node) : children.filter(child => child.send_state !== "failed").length);
   const isReplyOpen = Boolean(controller.replyOpen[node.id]);
   const isExpanded = Boolean(controller.expanded[node.id]);
   const isThreadLoading = Boolean(controller.threadLoading[node.id]);
@@ -119,7 +119,7 @@ function FeedPostCardBase({
   const hasRail = visibleChildren.length > 0 || isReplyOpen || isThreadLoading;
 
   // Unloaded branches still expose their server-provided reply count.
-  const canToggleThread = replyCount > 0;
+  const canToggleThread = replyCount > 0 || children.length > 0;
 
   /* Where the profile icon goes.
    *
@@ -162,6 +162,7 @@ function FeedPostCardBase({
             window.getSelection()?.toString()) return;
         controller.onOpenPost(node.id);
       }}
+      style={depth === 0 ? { contentVisibility: "auto", containIntrinsicSize: "auto 240px" } : undefined}
       data-post-id={node.id}
       data-author-id={node.author_id}
       className={`${isRoot ? "feed-post" : "feed-post feed-post-reply"}${
@@ -451,6 +452,12 @@ function FeedPostCardBase({
               highlightId={highlightId}
             />
           ))}
+
+          {controller.threadHasMore?.[node.id] && (
+            <button type="button" disabled={isThreadLoading} onClick={() => controller.onLoadMoreThread?.(node.id)} className="feed-show-more">
+              {isThreadLoading ? "Loading replies…" : "Load more replies"}
+            </button>
+          )}
 
           {/* Closing from the bottom of a long thread saves scrolling back up
               to the reply icon that opened it. */}

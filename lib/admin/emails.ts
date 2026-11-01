@@ -68,3 +68,9 @@ export function isAdminEmail(
   if (!email) return false;
   return adminEmails(side).has(email.trim().toLowerCase());
 }
+
+/** The two operator identities stay protected even if the panel allowlist changes. */
+export function isProtectedAdminEmail(email: string | null | undefined) {
+  const normalized = email?.trim().toLowerCase();
+  return Boolean(normalized && (DEFAULT_ADMIN_EMAILS as readonly string[]).includes(normalized));
+}

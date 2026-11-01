@@ -267,9 +267,8 @@ export function reportCallEnded(callUUID: string): void {
  * Register the OS-initiated actions. Returns the cleanup; call it on unmount.
  *
  * `answerCall` / `endCall` are what the lock-screen buttons emit on both
- * platforms. `didPerformEndCallAction` is the post-hoc confirmation iOS sends
- * once the end has actually been applied — the same user action, so it maps to
- * the same handler and is idempotent behind the session's own guards.
+ * platforms. CallKeep exposes this through its supported `endCall` event;
+ * the session guards make duplicate OS callbacks idempotent.
  */
 export function subscribeCallKeepActions(callbacks: {
   onAnswer: (callUUID: string) => void;
@@ -289,13 +288,12 @@ export function subscribeCallKeepActions(callbacks: {
 
   const answer = guard(callbacks.onAnswer);
   const decline = guard(callbacks.onDecline);
-  const ended = guard(callbacks.onEnd);
   const handles: Array<{ remove?: () => void } | undefined> = [];
 
   try {
     handles.push(module.addEventListener("answerCall", answer));
     handles.push(module.addEventListener("endCall", decline));
-    handles.push(module.addEventListener("didPerformEndCallAction", ended));
+
   } catch (error) {
     console.warn("[callkeep] could not subscribe to call actions", error);
   }
@@ -308,7 +306,7 @@ export function subscribeCallKeepActions(callbacks: {
     }
     /* Belt and braces: `removeEventListener(type)` drops every listener of
        that type, which is also what covers a handle that never returned. */
-    for (const type of ["answerCall", "endCall", "didPerformEndCallAction"] as const) {
+    for (const type of ["answerCall", "endCall"] as const) {
       try {
         module.removeEventListener(type);
       } catch {}

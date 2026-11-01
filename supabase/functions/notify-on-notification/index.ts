@@ -1,3 +1,5 @@
+import { unreadMessageSnapshot } from "../_shared/messageSnapshot.ts";
+import { readPushDeviceTokens } from "../_shared/deviceTokens.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import {
   actorIdFrom,
@@ -258,41 +260,7 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ skipped: "notifications disabled" }), { status: 200 });
     }
 
-    type TokenRow = {
-      direct_boot_ready?: boolean;
-      fcm_token: string;
-      platform?: string | null;
-      client_kind?: string | null;
-      notification_sounds?: unknown;
-      custom_sound_version?: number | null;
-    };
-    let tokens: TokenRow[] | null = null;
-    const tokenResult = await supabase
-      .from("device_tokens")
-      .select("fcm_token, platform, client_kind, notification_sounds, custom_sound_version, direct_boot_ready")
-      .eq("user_id", notification.user_id);
-
-    if (tokenResult.error) {
-      // A rolling deploy may reach this function before one of the migrations
-      // (the client kind discriminator, the per-device sound choices). In that
-      // case preserve delivery for every device on the columns that have always
-      // existed; each device then uses its default channel.
-      if (
-        tokenResult.error.code === "42703" ||
-        /client_kind|notification_sounds/i.test(tokenResult.error.message ?? "")
-      ) {
-        const legacy = await supabase
-          .from("device_tokens")
-          .select("fcm_token, platform")
-          .eq("user_id", notification.user_id);
-        if (legacy.error) throw legacy.error;
-        tokens = (legacy.data ?? []).map((row) => ({ ...row, client_kind: "expo" }));
-      } else {
-        throw tokenResult.error;
-      }
-    } else {
-      tokens = (tokenResult.data ?? []) as TokenRow[];
-    }
+    const tokens = await readPushDeviceTokens(supabase, notification.user_id);
 
     if (!tokens || tokens.length === 0) {
       console.log("[notify-on-notification] no tokens for user:", notification.user_id);
@@ -311,7 +279,18 @@ Deno.serve(async (req) => {
     }
 
     const route = routeFor(notification);
-    const meta = notification.metadata ?? {};
+    const meta = { ...(notification.metadata ?? {}) };
+    // Older notification rows can omit routing metadata. Resolve it from the
+    // trusted message row so all pushes still update the same conversation.
+    if (route === "message" && notification.source_id &&
+        (!(meta.conversation_id || meta.conversationId) || !(meta.sender_id || meta.senderId))) {
+      const { data: message } = await supabase.from("direct_messages")
+        .select("conversation_id,sender_id").eq("id", notification.source_id).maybeSingle();
+      if (message) {
+        meta.conversation_id = message.conversation_id;
+        meta.sender_id = message.sender_id;
+      }
+    }
     const isCall = route === "call";
     /* A missed call is delivered as `metadata.type = 'missed_call'` on a row
        that stays `type = 'message'` (see 202610140001): the web client's inbox
@@ -462,6 +441,9 @@ Deno.serve(async (req) => {
       route === "message" || isMissedCall
         ? await previewModesByToken(supabase, String(notification.user_id))
         : new Map<string, string>();
+    const messageConversation = String(enrichedMeta.conversation_id ?? enrichedMeta.conversationId ?? "");
+    const unread = route === "message" && messageConversation && senderId
+      ? await unreadMessageSnapshot(supabase, notification.user_id, messageConversation, senderId).catch(() => null) : null;
     const dataFor = (
       shown: { title: string; body: string; image: string | null },
       /* The device's sound CHOICE KEY for this category (from
@@ -542,6 +524,13 @@ Deno.serve(async (req) => {
           t.custom_sound_version,
           anonymous,
         );
+        if (route === "message") {
+          if (notification.source_id) messageData.message_id = String(notification.source_id);
+          if (unread) {
+            messageData.unread_count = String(unread.count);
+            if (previewModes.get(t.fcm_token) === "full") messageData.unread_messages = JSON.stringify(unread.messages);
+          }
+        }
         /* The metadata, because a friend request only has a category when the
            request's requester is known (`categoryForRoute` refuses to attach
            Accept/Decline to a request from nobody). Passing the route alone gave

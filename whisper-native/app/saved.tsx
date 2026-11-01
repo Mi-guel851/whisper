@@ -207,7 +207,7 @@ export default function Saved() {
   return (
     <Screen padded={false} edges={["left", "right"]}>
       <FlashList
-        estimatedItemSize={120}
+
         drawDistance={600}
         data={rows}
         keyExtractor={(item) => item.id}
@@ -400,3 +400,4 @@ const makeStyles = () => StyleSheet.create({
   moreText: { color: COLORS.muted, fontSize: 13, textAlign: "center", paddingVertical: 13 },
   moreLoading: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
 });
+

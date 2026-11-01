@@ -98,5 +98,8 @@ export async function settleVerifiedPayment(
     return { ok: false, status: 500, error: "Failed to credit account" };
   }
 
-  return { ok: true, balance: Number(newBalance ?? 0), coins };
+  if (typeof newBalance !== "number" || !Number.isSafeInteger(newBalance) || newBalance < 0) {
+    return { ok: false, status: 503, error: "Payment credit was not confirmed" };
+  }
+  return { ok: true, balance: newBalance, coins };
 }

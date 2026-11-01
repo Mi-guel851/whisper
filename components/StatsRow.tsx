@@ -59,6 +59,7 @@ export default function StatsRow({
   const postViewsById = useRef<Map<string, number>>(new Map());
 
   // Guards against a slow poll resolving after unmount.
+  const aggregateMode = useRef(false);
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -103,27 +104,14 @@ export default function StatsRow({
         .select("id", { count: "exact", head: true })
         .eq("profile_id", uid)
         .gte("created_at", todayStart.toISOString()),
-      /*
-       * Feed impressions, summed client-side from the user's own rows.
-       *
-       * `view_count` is already denormalised onto the post by a trigger (see
-       * 202608030001_public_feed_metrics.sql), so this reads a column rather than
-       * counting a join table — the aggregate is the cheap part.
-       *
-       * Not `head: true` with a count, because the wanted number is a *sum* of a
-       * column and PostgREST has no aggregate for that without a view. The row
-       * count here is bounded by how many posts one person has written inside a
-       * week-long window, so selecting the column is genuinely cheaper than adding
-       * a database object for it.
-       *
-       * The feed expires posts after a week, and this is deliberately *not* filtered
-       * on `expires_at`: total impressions earned is a lifetime figure, and having
-       * it reset to zero every night is the opposite of a stat.
-       */
-      supabase
-        .from("public_feed_posts")
-        .select("id,view_count,expires_at")
-        .eq("author_id", uid),
+      // Aggregate on the server: totals must cover authors with more than
+      // PostgREST's default 1,000-row response limit.
+      (async () => {
+        const totals = await supabase.rpc("my_feed_totals");
+        if (!totals.error && totals.data) return { data: [], error: null, totals: totals.data as { post_views: number; live_posts: number } };
+        const rows = await supabase.from("public_feed_posts").select("id,view_count,expires_at").eq("author_id", uid);
+        return { ...rows, totals: null };
+      })(),
     ]);
 
     if (!alive.current) return;
@@ -133,6 +121,7 @@ export default function StatsRow({
        a transient failure (which makes a working number read as zero), each
        figure is only overwritten when its own query answered; the previous
        value stands in until the next poll. */
+    aggregateMode.current = Boolean(feedPosts.totals);
     const feedRows = (feedPosts.data ?? []) as {
       id: string;
       view_count: number | null;
@@ -144,7 +133,7 @@ export default function StatsRow({
     byId.clear();
     for (const row of feedRows) byId.set(row.id, row.view_count ?? 0);
 
-    const feedTotal = feedPosts.error
+    const feedTotal = feedPosts.totals ? Number(feedPosts.totals.post_views) : feedPosts.error
       ? null
       : feedRows.reduce((sum, row) => sum + (row.view_count ?? 0), 0);
     const now = Date.now();
@@ -155,7 +144,7 @@ export default function StatsRow({
       totalViews: totalView.error ? current.totalViews : totalView.count || 0,
       viewsToday: todayView.error ? current.viewsToday : todayView.count || 0,
       postViews: feedTotal ?? current.postViews,
-      livePosts: feedPosts.error
+      livePosts: feedPosts.totals ? Number(feedPosts.totals.live_posts) : feedPosts.error
         ? current.livePosts
         : feedRows.filter((row) => new Date(row.expires_at).getTime() > now).length,
     }));
@@ -190,6 +179,7 @@ export default function StatsRow({
   useEffect(() => {
     if (!userId || !live) return;
 
+    let timer: ReturnType<typeof setTimeout> | null = null;
     const channel = supabase
       .channel(`stats-views-${userId}`)
       .on(
@@ -201,6 +191,15 @@ export default function StatsRow({
           filter: `author_id=eq.${userId}`,
         },
         (payload) => {
+          if (aggregateMode.current) {
+            if (!timer) timer = setTimeout(() => {
+              timer = null;
+              void supabase.rpc("my_feed_totals").then(({data,error}) => {
+                if (alive.current && !error && data) setStats(current => ({ ...current, postViews: Number(data.post_views), livePosts: Number(data.live_posts) }));
+              });
+            }, 1000);
+            return;
+          }
           const row = payload.new as { id?: string; view_count?: number | null };
           if (!row.id || typeof row.view_count !== "number") return;
           const prev = postViewsById.current.get(row.id);
@@ -216,6 +215,7 @@ export default function StatsRow({
       .subscribe();
 
     return () => {
+      if (timer) clearTimeout(timer);
       void supabase.removeChannel(channel);
     };
   }, [userId, live]);

@@ -149,7 +149,7 @@ export default function StickerPanel({
       </Text>
 
       <FlashList
-        estimatedItemSize={100}
+
         drawDistance={600}
         key={activePack}
         data={stickers}
@@ -229,3 +229,4 @@ const makeStyles = () =>
       justifyContent: "center",
     },
   });
+

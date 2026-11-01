@@ -22,7 +22,7 @@ import type { PaystackTransaction } from "@/lib/paystack/shared";
  *
  * SECURITY
  *
- *   * `x-paystack-signature` is verified against PAYSTACK_WEBHOOK_SECRET
+ *   * `x-paystack-signature` is verified against PAYSTACK_SECRET_KEY
  *     BEFORE the body is even parsed. An unverified body is a public-URL
  *     byte string and must never reach the ledger.
  *   * Without a configured secret the endpoint answers 503 and says so in
@@ -44,16 +44,16 @@ import type { PaystackTransaction } from "@/lib/paystack/shared";
  *        URL:    https://<your-deployment>/api/paystack/webhook
  *        Event:  charge.success   (add charge.pending too if you like — it
  *                is acked and ignored)
- *   2. Copy the endpoint's secret into the deployment environment as
- *        PAYSTACK_WEBHOOK_SECRET
+ *   2. Use the Paystack account secret key in the deployment environment as
+ *        PAYSTACK_SECRET_KEY
  */
 
 export async function POST(req: NextRequest) {
-  const secret = process.env.PAYSTACK_WEBHOOK_SECRET;
+  const secret = process.env.PAYSTACK_SECRET_KEY;
   if (!secret) {
     console.error(
-      "[paystack-webhook] PAYSTACK_WEBHOOK_SECRET is not set — refusing to accept IPN. " +
-        "Set the endpoint secret from the Paystack dashboard; credits will not " +
+      "[paystack-webhook] PAYSTACK_SECRET_KEY is not set — refusing to accept IPN. " +
+        "Set your Paystack secret key on the server; credits will not " +
         "happen automatically until then."
     );
     return NextResponse.json({ error: "Webhook not configured" }, { status: 503 });
@@ -93,6 +93,9 @@ export async function POST(req: NextRequest) {
   const result: CreditResult = await settleVerifiedPayment(tx, reference, userId);
 
   if (!result.ok) {
+    // Transient settlement failures must be retried by Paystack. A 200 here
+    // acknowledges a paid transaction whose coins have not been credited.
+    if (result.status >= 500) return NextResponse.json({ error: "Payment confirmation is temporarily unavailable" }, { status: 503 });
     /* Ack anyway: this is a policy rejection (tampered amount, unknown
        owner, currency drift), not a transient failure — Paystack must not
        retry it forever. The log line is the audit trail for support. */
