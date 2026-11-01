@@ -138,8 +138,8 @@ export default function ActivityChart({ initialUserId }: { initialUserId?: strin
   const [loading, setLoading] = useState(true);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
 
-  /* Latched off once the RPC turns out to be missing, so an unapplied migration
-     costs one failed call rather than one per refresh. */
+  /* Back off temporary schema misses, then discover an applied migration
+     without requiring the reader to reload the page. */
   const rpcAvailable = useRef(true);
   const rpcRetryAt = useRef(0);
   /* Realtime can push several events in the same instant — a post being liked

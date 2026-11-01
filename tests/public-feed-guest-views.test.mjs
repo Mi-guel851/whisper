@@ -34,3 +34,16 @@ test('guest reading stays public; only real exposed cards are observed',()=>{
  assert.doesNotMatch(read('whisper-native/screens/feed/PublicFeedScreen.tsx'),/recordImpressionsNow\(/);
  assert.match(read('app/public-feed/page.tsx'),/const uid = session\?\.user\?\.id \?\? "";/);
 });
+test('impression transport refactoring preserves feed reader availability and search RPC execution',async()=>{
+ const calls=[];
+ const api=loadStripped(new URL('../lib/feedApi.ts',import.meta.url),{
+  '@/lib/supabase/client':{supabase:{rpc:async(name,args)=>{calls.push({name,args});return{data:[],error:null};}}},
+  '@/lib/offline':{isOnline:()=>true},'@/lib/feedVisibilityCore':{visiblePostsForViewer:rows=>rows},
+  '@/lib/verification':{fetchPublicFeedVerifiedAuthors:async()=>new Set()},
+  '@/lib/feedSearchFilters':{parseSearchQuery:()=>({}),searchRpcArgs:()=>({}),stripSearchFilters:()=>'',hasActiveFilters:()=>false,filterRowsLocally:rows=>rows},
+  '@/lib/feedViewRecording':{recordImpressions:()=>{},recordImpressionEvents:()=>{}}
+ },['isFeedRpcAvailable','fetchFeedPage'],{});
+ assert.equal(api.isFeedRpcAvailable(),null);
+ const result=await api.fetchFeedPage({sort:'new',topic:null,search:''},0,10);
+ assert.equal(result.mode,'rpc');assert.equal(calls[0].name,'public_feed_search');assert.equal(api.isFeedRpcAvailable(),true);
+});

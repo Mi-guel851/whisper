@@ -239,10 +239,12 @@ function isMissingSchema(error: QueryError) {
   return /does not exist|could not find the function|schema cache/i.test(error.message ?? "");
 }
 
+/** Availability of the feed reader, independent of impression recording. */
+let rpcAvailable: boolean | null = null;
+
 export { recordImpressions, recordImpressionEvents } from "@/lib/feedViewRecording";
 export type RecordedView = { post_id: string; view_count: number };
 export function areImpressionsAvailable() { return null; }
-
 
 /** Exposed for the page's one-time "running in degraded mode" notice. */
 export function isFeedRpcAvailable() {
