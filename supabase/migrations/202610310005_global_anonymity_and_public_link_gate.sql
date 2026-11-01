@@ -14,7 +14,80 @@
 -- The gatewalls are enforced in the DATABASE, not in the client. A stale or
 -- hostile web/native build cannot ask for a peer's real name, because no RPC
 -- returns one anymore.
+--
+-- PREREQUISITES (do not apply this migration alone)
+-- -------------------------------------------------
+-- This migration CREATES its own objects, but it also READS objects that
+-- earlier migrations create. Applying it to a database that has not applied
+-- the anonymous-identity chain fails with a bare, unhelpful error:
+--
+--     ERROR: 42703: column p.anon_name does not exist
+--     LINE 136: p.anon_name,
+--
+-- That error comes from public.public_link_identity_for() below. The function
+-- is SECURITY DEFINER and PostgreSQL validates the body at CREATE time, so
+-- the failure is raised while the migration runs. It means public.profiles
+-- has no anon_name column -- i.e. 202608210001 was never applied.
+--
+-- Apply, in this order, before this migration:
+--
+--   202608210001_unique_identities.sql            profiles.anon_name,
+--                                                  anon_name_serial,
+--                                                  whisper_assign_anon_name
+--   202608240001_stable_anon_names.sql            stable handle generator
+--   202610210007_global_anonymous_names.sql        normalized unique index,
+--                                                  handle repair + audit
+--   202610210008_chat_name_consent.sql            chat_identities_for,
+--                                                  chat_name_overrides,
+--                                                  profile_global_name_visibility
+--                                                  and the consent RPCs that
+--                                                  this migration retires
+--
+-- The preflight block below checks for these and refuses to run with an
+-- actionable message instead of the bare 42703.
+--
+-- Do NOT work around this by hand-adding a column. "alter table public.profiles
+-- add column anon_name text" would leave the assigning trigger, the normalized
+-- unique index and the consent RPCs absent, so the gate would run against
+-- profiles with no handles. Apply the missing migrations instead.
+-- See docs/anonymous-identity-rollout.md and
+-- supabase/scripts/anonymity-migration-preflight.sql.
 begin;
+
+-- ---------------------------------------------------------------------------
+-- 0. Preflight: refuse to run on a database that is missing a prerequisite.
+-- ---------------------------------------------------------------------------
+do $$
+declare
+  missing text[] := array[]::text[];
+begin
+  if not exists (
+    select 1 from pg_attribute
+     where attrelid = 'public.profiles'::regclass
+       and attname = 'anon_name' and not attisdropped
+  ) then
+    missing := array_append(missing, 'public.profiles.anon_name (from 202608210001_unique_identities.sql)');
+  end if;
+  if not exists (
+    select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace
+     where n.nspname = 'public' and c.relname = 'chat_name_overrides'
+  ) then
+    missing := array_append(missing, 'public.chat_name_overrides (from 202610210008_chat_name_consent.sql)');
+  end if;
+  if not exists (
+    select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace
+     where n.nspname = 'public' and c.relname = 'profile_global_name_visibility'
+  ) then
+    missing := array_append(missing, 'public.profile_global_name_visibility (from 202610210008_chat_name_consent.sql)');
+  end if;
+  if cardinality(missing) > 0 then
+    raise exception using
+      errcode = 'P0001',
+      message = '202310005_global_anonymity_and_public_link_gate: missing prerequisites -- ' || array_to_string(missing, '; '),
+      detail = 'Apply the anonymous-identity chain first (202608210001, 202608240001, 202610210007, 202610210008). Do not hand-add the columns: the handle trigger, the normalized unique index and the consent RPCs would still be missing. See docs/anonymous-identity-rollout.md and supabase/scripts/anonymity-migration-preflight.sql.',
+      hint = 'supabase db push after confirming the linked project and the migration list.';
+  end if;
+end $$;
 
 -- ---------------------------------------------------------------------------
 -- 1. Owner preference for the public link.
