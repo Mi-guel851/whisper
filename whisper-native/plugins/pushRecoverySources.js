@@ -1,3 +1,5 @@
+const RENDERER_VERSION = require("./notificationRendererVersion");
+
 module.exports = function pushRecoverySources(packageName) {
   return {
     WhisperPushRecovery: `package ${packageName}.push
@@ -339,6 +341,8 @@ import com.facebook.react.ReactPackage
 import com.facebook.react.bridge.*
 import com.facebook.react.uimanager.ViewManager
 
+private const val WHISPER_NOTIFICATION_RENDERER_VERSION = "${RENDERER_VERSION}"
+
 class WhisperPushModule(private val context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
   override fun getName() = "WhisperPushRecovery"
   @ReactMethod fun provision(owner: String, endpoint: String, key: String, promise: Promise) {
@@ -355,7 +359,7 @@ class WhisperPushModule(private val context: ReactApplicationContext) : ReactCon
     try {
       val result = Arguments.createMap()
       val health = WhisperPushRecovery.health(context)
-      result.putString("rendererVersion", expo.modules.notifications.whisper.WhisperNotificationPolicy.RENDERER_VERSION)
+      result.putString("rendererVersion", WHISPER_NOTIFICATION_RENDERER_VERSION)
       result.putBoolean("notificationsEnabled", NotificationManagerCompat.from(context).areNotificationsEnabled())
       result.putBoolean("backgroundRestricted", Build.VERSION.SDK_INT >= 28 && (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).isBackgroundRestricted)
       result.putBoolean("batteryExempt", (context.getSystemService(Context.POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(context.packageName))
