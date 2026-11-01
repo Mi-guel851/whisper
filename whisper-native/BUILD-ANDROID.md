@@ -133,7 +133,7 @@ tests/android-build.test.mjs      `npm test` guards all of the above
 | `expo.useLegacyPackaging` | `true`, or `false` under `WHISPER_UNCOMPRESSED_LIBS=1` | Compressed `.so` is smaller and is what a sideloaded APK wants. The Play release stores them uncompressed so Android 15's 16 KB-page devices can map them directly from the APK; that build is also the one `verify:apk` alignment-checks. |
 | `android.enableBundleCompression` | `true` | The Hermes bundle is stored deflated. |
 | `android.enableProguardInReleaseBuilds` | `false`, or `true` under `WHISPER_R8=1` | R8 plus resource shrinking is the Play profile's job. Default off: a developer's `npm run apk` must stay byte-for-byte the known-good build. |
-| `android.enableShrinkResourcesInReleaseBuilds` | `false`, or `true` under `WHISPER_R8=1` | The resource shrinker only runs with R8, and it is exactly the tool that deletes assets the JS looks up by name — `res/raw/keep.xml` is written alongside the rules to keep them (see §3b). |
+| `android.enableShrinkResourcesInReleaseBuilds` | `false`, or `true` under `WHISPER_R8=1` | The resource shrinker only runs with R8, and it is exactly the tool that deletes assets the JS looks up by name — `res/raw/com_whisper_app_keep.xml` is written alongside the rules to keep them (see §3b). The name is package-scoped because Expo's Metro asset step also writes a `res/raw/keep.xml`; AGP would merge the two same-named files and discard one set of rules. |
 | `expo.webp.enabled` / `expo.webp.animated` | `true` / `false` | The welcome layers and every sticker are WebP; animated WebP costs ~3 MB and is unused. |
 | `android.packagingOptions.pickFirsts` | `libcrypto`, `libssl`, `libc++_shared`, `libreact_native_jni`, `libjscexecutor` | Several libraries ship these; without the list, packaging fails with *"2 files found with path 'lib/arm64-v8a/libcrypto.so'"*. |
 | `org.gradle.jvmargs` | `-Xmx4096m -XX:MaxMetaspaceSize=1024m` | Enough heap for an R8-free release build. Lower it on a small machine if Gradle is killed. |
@@ -610,8 +610,9 @@ npm run typecheck
    `production-apk` only. If a device pass finds a stripped class that a native
    module reached by reflection, add a *targeted* `-keep` for that module in
    `plugins/withWhisperAndroid.js` — never `-keep class ** { *; }`, which would
-   make the shrinking pointless and hide the next failure. The rules file also
-   keeps the resources the JS resolves by name (`res/raw/keep.xml`).
+   make the shrinking pointless and hide the next failure. The package-scoped
+   `res/raw/com_whisper_app_keep.xml` keeps the resources the JS resolves by
+   name without colliding with Metro's generated `res/raw/keep.xml`.
 7. **Anything that talks to the store is the `play` profile.** It is the
    only one that builds an `.aab`, the only one that stops compressing the native
    libraries, and therefore the only one whose 16 KB alignment matters. A build

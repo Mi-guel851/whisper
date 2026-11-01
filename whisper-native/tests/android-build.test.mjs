@@ -202,9 +202,17 @@ test("the release shrinking mod writes targeted keep rules, never a blanket keep
 
   const projectRoot = mkdtempSync(path.join(os.tmpdir(), "whisper-r8-"));
   const appDir = path.join(projectRoot, "android", "app");
+  const rawDir = path.join(appDir, "src", "main", "res", "raw");
   const soundsDir = path.join(projectRoot, "assets", "sounds");
   mkdirSync(appDir, { recursive: true });
+  mkdirSync(rawDir, { recursive: true });
   mkdirSync(soundsDir, { recursive: true });
+  /* Expo's Metro asset step generates a same-named keep.xml in the Android
+   * resource overlay. A second file called keep.xml from this plugin is merged
+   * away, silently dropping @raw/ring_burst. It must survive alongside the
+   * package-scoped Whisper keep file. */
+  const metroKeepXml = '<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@raw/assets_sounds_ring_burst" />\n';
+  writeFileSync(path.join(rawDir, "keep.xml"), metroKeepXml);
   for (const [index, sound] of ["whisper_chime.wav", "ring_burst.wav", "send_snap.wav"].entries()) {
     writeFileSync(path.join(soundsDir, sound), Buffer.from([index + 1]));
   }
@@ -255,7 +263,12 @@ test("the release shrinking mod writes targeted keep rules, never a blanket keep
     "re-running prebuild must not append the block twice"
   );
 
-  const keepXml = readFileSync(path.join(appDir, "src", "main", "res", "raw", "keep.xml"), "utf8");
+  assert.equal(
+    readFileSync(path.join(rawDir, "keep.xml"), "utf8"),
+    metroKeepXml,
+    "Metro's generated keep.xml must not be overwritten"
+  );
+  const keepXml = readFileSync(path.join(rawDir, "com_whisper_app_keep.xml"), "utf8");
   /* All three bundled sounds are addressed by name from JS. One kept and two
      stripped is how a channel gets the system sound baked in at creation —
      permanently, because a created channel's sound is immutable. */
@@ -264,6 +277,40 @@ test("the release shrinking mod writes targeted keep rules, never a blanket keep
   }
   assert.ok(keepXml.includes('tools:shrinkMode="safe"'));
   assert.ok(existsSync(path.join(appDir, "proguard-rules.pro")));
+});
+
+test("the release shrinking mod retires Whisper's old colliding keep.xml", async () => {
+  const { mkdtempSync, mkdirSync, existsSync, readFileSync, writeFileSync, rmSync } = await import("node:fs");
+  const os = await import("node:os");
+  const path = await import("node:path");
+
+  const projectRoot = mkdtempSync(path.join(os.tmpdir(), "whisper-legacy-keep-"));
+  const appDir = path.join(projectRoot, "android", "app");
+  const rawDir = path.join(appDir, "src", "main", "res", "raw");
+  const soundsDir = path.join(projectRoot, "assets", "sounds");
+  mkdirSync(rawDir, { recursive: true });
+  mkdirSync(soundsDir, { recursive: true });
+  writeFileSync(path.join(appDir, "build.gradle"), "android {}\n");
+  for (const [index, sound] of ["whisper_chime.wav", "ring_burst.wav", "send_snap.wav"].entries()) {
+    writeFileSync(path.join(soundsDir, sound), Buffer.from([index + 1]));
+  }
+  writeFileSync(
+    path.join(rawDir, "keep.xml"),
+    '<resources xmlns:tools="http://schemas.android.com/tools" tools:shrinkMode="safe" tools:keep="@raw/whisper_chime,@raw/ring_burst,@raw/send_snap" />\n'
+  );
+
+  try {
+    const config = withEnv({ WHISPER_R8: "1" }, () =>
+      loadPlugin()({ name: "Whisper", slug: "whisper", android: { package: "com.whisper.app" } })
+    );
+    const mod = config.mods?.android?.dangerous;
+    await mod({ ...config, modRequest: { projectRoot, nextMod: (value) => value } });
+
+    assert.equal(existsSync(path.join(rawDir, "keep.xml")), false, "the colliding legacy file must go");
+    assert.ok(readFileSync(path.join(rawDir, "com_whisper_app_keep.xml"), "utf8").includes("@raw/ring_burst"));
+  } finally {
+    rmSync(projectRoot, { recursive: true, force: true });
+  }
 });
 
 test("the release shrinking mod refuses to write without a generated android project", async () => {

@@ -28,8 +28,8 @@
  *   - R8 + resource shrinking are OFF by default and switched on only for the
  *     release profiles that set WHISPER_R8=1. Turning them on also writes the
  *     keep rules (`app/proguard-rules.pro`) and the resource keep list
- *     (`res/raw/keep.xml`) that the refelection- and JNI-driven parts of this
- *     app need — never a blanket `-keep class ** { *; }`.
+ *     (`res/raw/com_whisper_app_keep.xml`) that the reflection- and JNI-driven
+ *     parts of this app need — never a blanket `-keep class ** { *; }`.
  *
  * OVERRIDES
  *
@@ -291,12 +291,20 @@ const PROGUARD_RULES = `
  *  R8 can still strip those by-name resources. All three must be kept: a user
  *  who chose Ring Burst or Snap resolves `@raw/ring_burst` / `@raw/send_snap`
  *  by name exactly the same way, and a channel created against a missing sound
- *  can never be repaired in place because Android channel sounds are immutable. */
+ *  can never be repaired in place because Android channel sounds are immutable.
+ *
+ *  The filename is package-scoped on purpose. Expo's Metro asset step writes a
+ *  different `res/raw/keep.xml` listing only `@raw/assets_sounds_*` resources.
+ *  AGP merges same-named resources and keeps one file, so a second `keep.xml`
+ *  silently discarded these `@raw/ring_burst` rules. Keep files have global
+ *  scope; distinct filenames let both sets of rules survive resource merging. */
 const RESOURCE_KEEP_RULES = `<?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools"
     tools:shrinkMode="safe"
     tools:keep="@raw/whisper_chime,@raw/ring_burst,@raw/send_snap,@drawable/notification_icon" />
 `;
+const RESOURCE_KEEP_FILENAME = "com_whisper_app_keep.xml";
+const LEGACY_RESOURCE_KEEP_FILENAME = "keep.xml";
 const BUNDLED_NOTIFICATION_SOUNDS = ["whisper_chime.wav", "ring_burst.wav", "send_snap.wav"];
 
 /** Copy the built-in channel sounds ourselves as well as declaring them to
@@ -396,7 +404,8 @@ function warnIfLegacyDevClientFlag() {
  *
  *  A dangerous mod because these are files, not config: `app/proguard-rules.pro`
  *  is appended to (the Expo template's own Reanimated/Fabric rules stay), and
- *  `app/src/main/res/raw/keep.xml` is created for the by-name resources.
+ *  `app/src/main/res/raw/com_whisper_app_keep.xml` is created for the by-name
+ *  resources. The package-scoped name does not collide with Metro's `keep.xml`.
  *
  *  It refuses to write unless prebuild has actually generated the Android
  *  project, so a mis-set projectRoot cannot scatter files. */
@@ -421,7 +430,18 @@ function withReleaseShrinking(config) {
 
       const rawDir = path.join(appDir, "src", "main", "res", "raw");
       fs.mkdirSync(rawDir, { recursive: true });
-      fs.writeFileSync(path.join(rawDir, "keep.xml"), RESOURCE_KEEP_RULES);
+      /* An incremental prebuild can still contain Whisper's old generic
+       * keep.xml. Remove only that recognizable file: it would still collide
+       * with Metro's generated rules even after the new scoped file is written.
+       * Never delete another tool's keep.xml. */
+      const legacyKeepPath = path.join(rawDir, LEGACY_RESOURCE_KEEP_FILENAME);
+      if (fs.existsSync(legacyKeepPath)) {
+        const legacy = fs.readFileSync(legacyKeepPath, "utf8");
+        if (legacy.includes('tools:shrinkMode="safe"') && legacy.includes("@raw/ring_burst")) {
+          fs.rmSync(legacyKeepPath);
+        }
+      }
+      fs.writeFileSync(path.join(rawDir, RESOURCE_KEEP_FILENAME), RESOURCE_KEEP_RULES);
 
       return cfg;
     },

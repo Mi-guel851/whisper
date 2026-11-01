@@ -134,7 +134,7 @@ export function inspectNotificationSounds(entries, readEntry) {
       return entry && readEntry(entry).length > 0;
     });
     if (file) return { name, file };
-    const problem = !resources.has(name) ? 'resource name is absent from resources.arsc'
+    const problem = !resources.has(name) ? 'resource name is absent from resources.arsc — a colliding res/raw/keep.xml can drop its by-name keep rule'
       : !paths.size ? 'resource exists but its value/reference chain does not resolve to a file'
       : `resource resolves to ${[...paths].join(', ')} but the referenced file is missing or empty`;
     return { name, file, problem };
