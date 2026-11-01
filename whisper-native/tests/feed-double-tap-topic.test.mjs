@@ -106,7 +106,7 @@ test("the window is only open where double tap was asked for", () => {
   assert.match(photo, /if \(verdict\.double\) \{\s*\n\s*cancelPendingOpen\(\);\s*\n\s*onDoubleTapLike\(\);\s*\n\s*showBurst\(locationX, locationY\);/);
   /* A pending single tap is cancelled on unmount, so a card scrolled away
      cannot open a viewer or spend a look from beyond the grave. */
-  assert.match(photo, /React\.useEffect\(\(\) => cancelPendingOpen, \[cancelPendingOpen\]\);/);
+  assert.match(photo, /React\.useEffect\(\(\) => \(\) => \{ cancelPendingOpen\(\); if \(burstTimer\.current\) clearTimeout\(burstTimer\.current\); \}, \[cancelPendingOpen\]\);/);
 });
 
 test("the locked plate likes WITHOUT spending the look", () => {
@@ -116,7 +116,7 @@ test("the locked plate likes WITHOUT spending the look", () => {
   assert.match(photo, /onPress=\{\s*\n\s*state === "locked" && onOpen\s*\n\s*\? \(event\) => handleTap\(event, onOpen\)\s*\n\s*: undefined\s*\n\s*\}/);
   assert.match(photo, /two quick taps like the whisper WITHOUT paying for the picture/);
   /* The ordinary photo keeps its gallery, through the same handler. */
-  assert.match(photo, /onPress=\{\(event\) => handleTap\(event, \(\) => setViewerOpen\(true\)\)\}/);
+  assert.match(photo, /onPress=\{\(event\) => \{ if \(!holdingPreview\.current\) handleTap\(event, \(\) => setViewerOpen\(true\)\); \}\}/);
   /* Both surfaces draw the heart, and the heart is deaf to the next tap. */
   assert.equal((photo.match(/\{likeBurst\}/g) ?? []).length, 2, "both press surfaces show the burst");
   assert.match(photo, /<Animated\.View\s*\n\s*pointerEvents="none"/);
@@ -126,7 +126,7 @@ test("the locked plate likes WITHOUT spending the look", () => {
 test("the burst animates and then leaves", () => {
   assert.match(photo, /burstProgress\.value = withSequence\(/);
   assert.match(photo, /withDelay\(LIKE_BURST_MS \* 0\.35, withTiming\(0, \{ duration: 1, easing: Easing\.linear \}\)\)/);
-  assert.match(photo, /setTimeout\(\(\) => setBurst\(\(current\) => \(current && current\.id === burstIdRef\.current \? null : current\)\), LIKE_BURST_MS\);/);
+  assert.match(photo, /burstTimer\.current = setTimeout\(\(\) => setBurst\(\(current\) => \(current\?\.id === id \? null : current\)\), LIKE_BURST_MS\);/);
   /* The heart is a flourish on top of the picture, not a second press target. */
   assert.match(photo, /burst: \{\s*\n\s*position: "absolute",\s*\n\s*width: 84,\s*\n\s*height: 84,/);
 });
@@ -150,7 +150,7 @@ test("a topic is a route, and the card's label goes there", () => {
   /* The constant must carry the dynamic segment: `/topic` alone names no file
      (there is no `app/topic.tsx`), so a push of it lands on not-found. */
   assert.match(routes, /TOPIC: '\/topic\/\[topic\]',/);
-  assert.match(layout, /<Stack\.Screen name="topic\/\[topic\]" options=\{\{ animation: "slide_from_right", animationDuration: 200 \}\} \/>/);
+  assert.match(layout, /\.\.\.PUSH_TRANSITION/);
   /* The label on a post is a button now, not inert text. */
   assert.match(card, /router\.push\(\{ pathname: "\/topic\/\[topic\]", params: \{ topic: post\.topic \} \}\)/);
   assert.match(card, /accessibilityLabel=\{`Open the \$\{topic\.label\} topic`\}/);

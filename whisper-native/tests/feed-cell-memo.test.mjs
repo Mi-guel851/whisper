@@ -94,7 +94,9 @@ test("the chat transcript stays a FlatList — the collision decision stands", (
   assert.doesNotMatch(conversation, /<FlashList/, "the transcript is a normal-flow list on purpose");
 });
 
-test("the view-once viewer never reaches the disk cache", () => {
-  assert.match(photoWhisper, /styles\.viewerImage[\s\S]{0,80}cachePolicy="memory"/);
-  assert.doesNotMatch(photoWhisper, /cachePolicy="memory-disk"/, "protected photos are memory-only");
+test("view-once originals remain protected and memory-only beside ordinary galleries", () => {
+  assert.match(photoWhisper, /showPhoto && protection.ready/);
+  assert.match(photoWhisper, /uri=\{openUri!\}[^\n]*cachePolicy="memory"/);
+  assert.match(photoWhisper, /uri=\{preview\}[^\n]*cachePolicy="memory"/);
+  assert.match(photoWhisper, /viewerOpen \? <Modal visible/);
 });

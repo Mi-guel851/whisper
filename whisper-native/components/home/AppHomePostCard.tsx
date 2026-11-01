@@ -122,6 +122,7 @@ export function AppHomePostCard({
       >
         <View style={styles.head}>
           <Avatar
+            timeline
             authorId={post.author_id}
             size={44}
             ring
@@ -155,6 +156,8 @@ export function AppHomePostCard({
         {post.has_image ? (
           onOpenPhoto || isOrdinaryFeedPhoto(post) ? (
             <PhotoWhisper
+              postId={post.id}
+              timelineUri={isOrdinaryFeedPhoto(post) ? publicFeedPhotoUrl(post.id, 0, "feed") : null}
               preview={post.image_preview ?? null}
               state={imageState ?? (post.viewer_image_viewed ? "spent" : "locked")}
               isAuthor={Boolean(myId) && post.author_id === myId}

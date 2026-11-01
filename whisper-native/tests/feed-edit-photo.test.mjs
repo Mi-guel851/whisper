@@ -187,7 +187,7 @@ test("an ordinary photo is rendered plainly; a view-once photo keeps its lock", 
      that waited for a returned path would draw a normal photo as a locked plate
      the moment the row is reconciled. */
   assert.match(card, /ordinaryUri=\{isOrdinaryFeedPhoto\(post\) \? publicFeedPhotoUrl\(post\.id\) : null\}/);
-  assert.match(source("lib/feed.ts"), /export function publicFeedPhotoUrl\(postId: string, photoIndex = 0\): string \{/);
+  assert.match(source("lib/feed.ts"), /export function publicFeedPhotoUrl\(postId: string, photoIndex = 0, variant\?: "feed"\): string \{/);
 
   const whisper = source("components/feed/PhotoWhisper.tsx");
   /* The ordinary branch returns before the lock overlay and the claim state. */
@@ -236,8 +236,8 @@ test("the offline caches follow an edit and the timeline, not just the first loa
   /* And the feed's own page is written through after any change, debounced, and
      never from an empty timeline. */
   const persist = feed.slice(feed.indexOf("THE CACHE FOLLOWS THE TIMELINE"));
-  assert.match(persist, /if \(postsQueryKey !== feedCacheKey \|\| posts\.length === 0\) return;/);
-  assert.match(persist, /writeCache\(feedCacheKey, posts\.slice\(0, FEED_PAGE_SIZE\)\)/);
+  assert.match(persist, /if \(postsQueryKey !== feedCacheKey \|\| historyRows\.length === 0\) return;/);
+  assert.match(persist, /writeFeedHistory\(feedCacheKey, historyOwner, historyRows, historyAt\)/);
   assert.match(persist, /clearTimeout\(timer\)/);
 });
 

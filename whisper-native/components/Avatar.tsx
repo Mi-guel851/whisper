@@ -5,6 +5,7 @@ import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 
 import OfficialBadge from "@/components/OfficialBadge";
+import { TimelineImage } from "@/components/TimelineImage";
 import { LoadingImage } from "@/components/LoadingImage";
 import { useAnonName } from "@/lib/identity";
 import { generatedAvatarUrl } from "@/lib/identity";
@@ -30,6 +31,7 @@ export function Avatar({
   official = false,
   imageUrl,
   ring = true,
+  timeline = false,
 }: {
   authorId?: string | null;
   size?: number;
@@ -37,9 +39,12 @@ export function Avatar({
   /** A real avatar (the signed-in user's own profile picture). */
   imageUrl?: string | null;
   ring?: boolean;
+  /** Lean native recycling for dense timelines; capture surfaces keep their decode gate. */
+  timeline?: boolean;
 }) {
   const styles = useStyles(makeStyles);
   const rounded = size / 2;
+  const ImageView = timeline ? TimelineImage : LoadingImage;
 
   const inner = official ? (
     <View
@@ -55,7 +60,7 @@ export function Avatar({
       />
     </View>
   ) : imageUrl ? (
-    <LoadingImage
+    <ImageView
       uri={imageUrl}
       style={{ width: size - 4, height: size - 4, borderRadius: rounded }}
       contentFit="cover"
@@ -63,7 +68,7 @@ export function Avatar({
       cachePolicy="memory-disk"
     />
   ) : authorId ? (
-    <LoadingImage
+    <ImageView
       uri={generatedAvatarUrl(authorId)}
       style={{ width: size - 4, height: size - 4, borderRadius: rounded }}
       contentFit="cover"
