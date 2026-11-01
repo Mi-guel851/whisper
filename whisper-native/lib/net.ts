@@ -48,6 +48,7 @@ type Listener = () => void;
 
 let state: NetworkState = "online";
 let lastReachableAt = 0;
+let reachableEpoch = 0;
 let probeTimer: ReturnType<typeof setTimeout> | null = null;
 let probeAttempt = 0;
 let probing = false;
@@ -163,6 +164,7 @@ export function isTransportError(error: unknown): boolean {
  * is also a server answer.
  */
 export function reportReachable() {
+  reachableEpoch += 1;
   lastReachableAt = Date.now();
   probeAttempt = 0;
   if (probeTimer) {
@@ -226,15 +228,18 @@ function scheduleProbe() {
 async function probe() {
   if (!PROBE_URL || probing) return;
   probing = true;
+  const evidenceAtStart = reachableEpoch;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS);
   try {
     const response = await fetch(PROBE_URL, { method: "GET", signal: controller.signal });
     // Any HTTP answer at all means the network path works.
     if (response.status > 0) reportReachable();
-    else setState("offline");
+    else if (reachableEpoch === evidenceAtStart) setState("offline");
   } catch {
-    if (state !== "offline") setState("offline");
+    // An old radio request can reject after a newer message already reached
+    // the server. That stale failure must not take the app offline again.
+    if (reachableEpoch === evidenceAtStart && state !== "offline") setState("offline");
   } finally {
     clearTimeout(timer);
     probing = false;

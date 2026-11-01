@@ -14,11 +14,11 @@ function appState() {
   const listeners=new Set();return {currentState:'active',addEventListener(_,fn){listeners.add(fn);return{remove(){listeners.delete(fn)}}},change(value){this.currentState=value;for(const fn of [...listeners])fn(value)}};
 }
 function network() {
-  const clock=timers(),app=appState();let fetches=0,healthy=false;
+  const clock=timers(),app=appState();let fetches=0,healthy=false,held=null;
   const api=loadStripped(new URL('../lib/net.ts',import.meta.url),{'react-native':{AppState:app},react:{}},
     ['reportReachable','reportUnreachable','onReconnect','isOnline','getNetworkState','withReachability','checkConnectionNow','startNetworkMonitor'],
-    {...clock,AbortController,TypeError,process:{env:{EXPO_PUBLIC_SUPABASE_URL:'https://test.supabase.co'}},fetch:async()=>{fetches++;if(!healthy)throw new TypeError('Network request failed');return{status:200}}});
-  return {...api,clock,app,get fetches(){return fetches},healthy(){healthy=true}};
+    {...clock,AbortController,TypeError,process:{env:{EXPO_PUBLIC_SUPABASE_URL:'https://test.supabase.co'}},fetch:async()=>{fetches++;if(held)return held;if(!healthy)throw new TypeError('Network request failed');return{status:200}}});
+  return {...api,clock,app,get fetches(){return fetches},healthy(){healthy=true},hold(value){held=value}};
 }
 test('reconnect listeners can send immediately because the state is already usable',()=>{
   const n=network();let usable=false;n.reportUnreachable();n.onReconnect(()=>{usable=n.isOnline()});n.reportReachable();assert.equal(usable,true);
@@ -28,6 +28,9 @@ test('failed probes keep rescheduling and recover without another request or nav
 });
 test('pending work can bypass the idle probe backoff',async()=>{
   const n=network();n.reportUnreachable();await n.clock.tick(2000);n.healthy();n.checkConnectionNow();await settle();assert.equal(n.fetches,2);assert.equal(n.isOnline(),true);
+});
+test('a stale failed probe cannot undo a newer confirmed message connection',async()=>{
+  const n=network();let reject;const held=new Promise((_,fail)=>{reject=fail});n.hold(held);n.reportUnreachable();await n.clock.tick(2000);n.reportReachable();reject(new TypeError('Network request failed'));await settle();assert.equal(n.isOnline(),true);
 });
 test('wrapped PostgREST transport errors do not falsely declare a live connection',async()=>{
   const n=network();await n.withReachability(async()=>({error:{message:'TypeError: Network request failed'}}));assert.equal(n.isOnline(),false);
