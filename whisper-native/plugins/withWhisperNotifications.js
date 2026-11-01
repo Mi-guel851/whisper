@@ -52,6 +52,7 @@
  * installed module instead of trusting that they do.
  */
 const path = require("path");
+const RENDERER_VERSION = require("./notificationRendererVersion");
 /* SDK 57: config-plugins is a sub-export of the expo package; a direct
    @expo/config-plugins dependency is the doctor's "should not be installed
    directly" finding and can drift from the CLI's own copy. */
@@ -657,7 +658,7 @@ import org.json.JSONArray
  * install is never silenced.
  */
 object WhisperNotificationPolicy {
-  const val RENDERER_VERSION = "whisper-android-notifications-7"
+  const val RENDERER_VERSION = "${RENDERER_VERSION}"
   const val POLICY_FILE_NAME = "whisper-notification-policy.json"
   const val MESSAGE_CATEGORY_ID = "whisper-message"
   const val FRIEND_REQUEST_CATEGORY_ID = "whisper-friend-request"
