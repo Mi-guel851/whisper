@@ -7,6 +7,8 @@ const { getDefaultConfig } = require("expo/metro-config");
  * babel.config.js.
  */
 const config = getDefaultConfig(__dirname);
+// The web and native impression queues share a platform-neutral implementation.
+config.watchFolders = [...(config.watchFolders ?? []), require("path").resolve(__dirname, "../shared")];
 config.resolver.assetExts.push("wasm");
 
 module.exports = config;

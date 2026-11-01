@@ -1,3 +1,4 @@
+import { usePostViewCount } from "@/lib/useFeedImpressions";
 import React from "react";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { Avatar } from "@/components/Avatar";
@@ -102,6 +103,7 @@ export function ProfileTabBar({
  * heavy rectangle, so a timeline scans as one column of writing.
  */
 export const ProfilePostRow = React.memo(function ProfilePostRow({
+  postId,
   body,
   quotedPost,
   onOpenQuote,
@@ -131,6 +133,7 @@ export const ProfilePostRow = React.memo(function ProfilePostRow({
   onBookmark,
   onShare,
 }: {
+  postId?: string;
   body: string;
   quotedPost?: FeedPost["quoted_post"];
   onOpenQuote?: () => void;
@@ -163,6 +166,7 @@ export const ProfilePostRow = React.memo(function ProfilePostRow({
   onBookmark?: () => void;
   onShare?: () => void;
 }) {
+  const liveViewCount = usePostViewCount(postId ?? "", viewCount ?? 0);
   const styles = useStyles(makeStyles);
   const scale = useSharedValue(1);
   const animatedStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
@@ -294,7 +298,7 @@ export const ProfilePostRow = React.memo(function ProfilePostRow({
           {action("repeat", repostCount ?? 0, reposted, COLORS.success, "Repost", onRepost)}
           {action(liked ? "heart" : "heart-outline", likeCount, liked, COLORS.danger, "Like", onLike)}
           {viewCount !== null && viewCount !== undefined
-            ? action("bar-chart-outline", viewCount, false, COLORS.cyan, "Views")
+            ? action("bar-chart-outline", liveViewCount, false, COLORS.cyan, "Views")
             : null}
           {saved !== null
             ? action(saved ? "bookmark" : "bookmark-outline", null, saved, COLORS.cyan, "Save", onBookmark)

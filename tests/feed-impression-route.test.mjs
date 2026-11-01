@@ -1,86 +1,39 @@
-/**
- * GUARDS FOR THE IMPRESSION ROUTE — analytics that records without SQL.
- *
- * The recorder function on this project lost its `on conflict ... do nothing`,
- * so the second view of any post raises 23505, Postgres aborts the insert, and
- * the client discards the whole batch. Fixing that needs a migration, and until
- * it is applied every counter sits at zero.
- *
- * `/api/feed/view` is the fix that needs no SQL: it writes the same ledger rows
- * with the service role using `ignoreDuplicates` — a real ON CONFLICT DO NOTHING
- * — and reads the totals back from the post rows the database's trigger already
- * keeps. It is correct on a database with the fix, with the broken function, or
- * with no function at all.
- *
- * What must stay true:
- *   1. identity comes from the session, never the body;
- *   2. an author never counts their own view, and an expired post never counts;
- *   3. the insert is deduplicated by the ledger's own key;
- *   4. a missing ledger table degrades to "no counts" loudly, never to an
- *      inflated counter;
- *   5. both clients call it first, with the RPC kept as the fallback.
- */
-import assert from "node:assert/strict";
-import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-
-const root = fileURLToPath(new URL("../", import.meta.url));
-const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
-
-const route = read("app/api/feed/view/route.ts");
-const feedApi = read("lib/feedApi.ts");
-const nativeFeed = read("whisper-native/lib/feed.ts");
-const nativeScreen = read("whisper-native/screens/feed/PublicFeedScreen.tsx");
-const migration = read("supabase/migrations/202610200003_feed_analytics_recording.sql");
-
-/* 1. The viewer is the session's user. A body field must never be believed. */
-/* 2026-10-20: the token is sliced inline (`authHeader.slice("Bearer ".length)`)
-   because the same route now serves guests. The contract is unchanged — the
-   identity comes from the verified token, never from the request body. */
-assert.ok(route.includes("auth.getUser("), "identity comes from a verified token");
-assert.ok(route.includes('authHeader.slice("Bearer ".length)'), "…the one in the Authorization header");
-assert.ok(!/body\??\.(userId|viewerId|user_id)/.test(route), "the route never reads an identity from the body");
-
-/* 2. The two rules the old RPC enforced. */
-assert.ok(route.includes("row.author_id !== who.id"), "an author does not count toward their own post");
-assert.ok(route.includes("new Date(row.expires_at).getTime() > Date.now()"), "an expired post is not counted");
-assert.ok(route.includes('.eq("hidden", false)'), "a hidden post is not counted");
-assert.ok(route.includes('from("public_feed_reports")') && route.includes('from("blocked_users")'), "viewer-specific exclusions apply even to direct count requests");
-
-/* 3. Deduplicated by the ledger's key, not by a guessed time window. */
-assert.ok(route.includes('ignoreDuplicates: true'), "the insert is ON CONFLICT DO NOTHING");
-assert.ok(route.includes('onConflict: "post_id,viewer_id"'), "…on the ledger's own primary key");
-assert.ok(!route.includes("interval '2 seconds'"), "no time-window pretending to be uniqueness");
-
-/* 4. A missing ledger is loud and refuses to inflate the counter. */
-assert.ok(route.includes("missingTable(insertError)"), "a missing table is detected");
-assert.ok(route.includes('return NextResponse.json({ counts: [] })'), "…and reports no counts rather than guessing");
-
-/* 5. Both clients call the route first and keep the RPC as the fallback. */
-assert.ok(feedApi.includes('fetch("/api/feed/view"'), "web posts to the route");
-assert.ok(feedApi.includes('supabase.rpc("record_public_feed_impressions"'), "web keeps the RPC fallback");
-assert.ok(
-  feedApi.indexOf('fetch("/api/feed/view"') < feedApi.indexOf('supabase.rpc("record_public_feed_impressions"'),
-  "the route is tried before the RPC"
-);
-assert.ok(nativeFeed.includes("`${apiBase()}/api/feed/view`"), "native posts to the same route");
-assert.ok(nativeFeed.includes('supabase.rpc("record_public_feed_impressions"'), "native keeps the RPC fallback");
-assert.ok(
-  nativeFeed.indexOf("/api/feed/view") < nativeFeed.indexOf('supabase.rpc("record_public_feed_impressions"'),
-  "native tries the route first"
-);
-assert.ok(nativeScreen.includes("await recordFeedImpressions(ids)"), "the screen records through the helper");
-
-/* 6. The migration no longer assumes the ledger exists — a deployment that
-      skipped the earlier one still ends up with a working recorder. */
-assert.ok(migration.includes("create table if not exists public.public_feed_post_views"));
-assert.ok(migration.includes("add column if not exists view_count integer not null default 0"));
-assert.ok(migration.includes('create policy "Users can view own feed impressions"'));
-
-/* 7. Native counts a tall card too: the threshold is measured against the item,
-      so it has to be low enough for a card taller than the screen. */
-assert.ok(nativeScreen.includes("itemVisiblePercentThreshold: 35"), "native counts a card taller than the phone");
-assert.ok(nativeScreen.includes("minimumViewTime: 450"), "…and still requires a pause");
-
-console.log("feed-impression-route: ok");
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import * as crypto from 'node:crypto';
+import { loadStripped } from '../whisper-native/tests/helpers/load-stripped.mjs';
+const post='00000000-0000-4000-8000-000000000001', event='00000000-0000-4000-8000-000000000002', user='00000000-0000-4000-8000-000000000003';
+function harness({receipt,dbError,authUser,guard=null}={}){
+ const calls=[];const json=(body,{status=200,headers={}}={})=>new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json',...headers}});
+ const api=loadStripped(new URL('../app/api/feed/view/route.ts',import.meta.url),{
+  'next/server':{NextResponse:{json}},'node:crypto':crypto,
+  '@supabase/supabase-js':{createClient:()=>({auth:{getUser:async token=>{calls.push({token});return{data:{user:authUser??null}};}},rpc:async(name,args)=>{calls.push({name,args});return{error:dbError??null,data:receipt??{accepted:[event],counts:[{post_id:post,view_count:4}]}};}})},
+  '@/lib/apiGuard':{clientIp:()=> 'ip',consumeLocal:()=>guard,rateLimitedResponse:()=>json({error:'rate limited'},{status:429})}
+ },['POST','GET'],{Buffer,Response,process:{env:{NEXT_PUBLIC_SUPABASE_URL:'https://db.test',NEXT_PUBLIC_SUPABASE_ANON_KEY:'anon',SUPABASE_SERVICE_ROLE_KEY:'server-secret',NODE_ENV:'production'}}});
+ const req=(body={events:[{postId:post,eventId:event}]},{cookie,token}={})=>({json:async()=>body,headers:new Headers(token?{authorization:`Bearer ${token}`} : {}),cookies:{get:name=>name==='whisper-visitor-v2'&&cookie?{value:cookie}:undefined}});
+ return{api,calls,req};
+}
+test('guest records through transactional RPC and receives signed HttpOnly cookie',async()=>{
+ const h=harness(),response=await h.api.POST(h.req());assert.equal(response.status,200);assert.equal((await response.json()).counts[0].view_count,4);
+ const call=h.calls.find(c=>c.name);assert.equal(call.name,'record_feed_view_events');assert.equal(call.args.p_viewer_id,null);assert.match(call.args.p_visitor_key,/^[a-f0-9-]{36}$/);
+ const cookie=response.headers.get('set-cookie');assert.match(cookie,/whisper-visitor-v2=[a-f0-9-]{36}\.[a-f0-9]{64};/);assert.match(cookie,/HttpOnly; SameSite=Lax; Secure/);
+ const again=await h.api.POST(h.req(undefined,{cookie:cookie.split(';')[0].split('=')[1]}));assert.equal(again.headers.get('set-cookie'),null);assert.equal(h.calls.at(-1).args.p_visitor_key,call.args.p_visitor_key);
+});
+test('body identity and forged guest cookies are never trusted',async()=>{
+ const h=harness({authUser:{id:user}});await h.api.POST(h.req({events:[{postId:post,eventId:event}],viewerId:post,userId:post},{token:'valid'}));
+ assert.equal(h.calls[0].token,'valid');assert.equal(h.calls[1].args.p_viewer_id,user);assert.equal(h.calls[1].args.p_visitor_key,null);
+ const g=harness();await g.api.POST(g.req(undefined,{cookie:`${post}.${'0'.repeat(64)}`}));assert.notEqual(g.calls[0].args.p_visitor_key,post);
+});
+test('missing migration and malformed DB receipts fail rather than acknowledge an unrecorded view',async()=>{
+ for(const options of [{dbError:{code:'PGRST202'}},{receipt:{}},{receipt:{counts:[]}}]){
+  const h=harness(options),r=await h.api.POST(h.req());assert.equal(r.status,503);assert.equal((await r.json()).accepted,undefined);
+ }
+});
+test('legacy clients are supported; invalid IDs are never sent to SQL',async()=>{
+ const h=harness();const r=await h.api.POST(h.req({postIds:[post,'invalid']}));assert.equal(r.status,200);assert.equal(h.calls[0].args.p_events.length,1);assert.match(h.calls[0].args.p_events[0].eventId,/^[a-f0-9-]{36}$/);
+ const bad=await h.api.POST(h.req({postIds:['invalid']}));assert.equal((await bad.json()).accepted.length,0);assert.equal(h.calls.length,1);
+});
+test('rate limit does not claim success; health check is read only',async()=>{
+ const h=harness({guard:{}}),r=await h.api.POST(h.req());assert.equal(r.status,429);assert.equal(h.calls.length,0);
+ const healthy=harness();assert.equal((await healthy.api.GET()).status,200);assert.equal(healthy.calls[0].args.p_events.length,0);
+});

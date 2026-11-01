@@ -1,3 +1,5 @@
+
+import { usePostViewCount } from "@/lib/useFeedImpressions";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
@@ -40,7 +42,7 @@ export function FeedAnalyticsSheet({
   onClose,
 }: FeedAnalyticsSheetProps) {
   const styles = useStyles(makeStyles);
-  const views = post?.view_count ?? 0;
+  const views = usePostViewCount(post?.id ?? "", post?.view_count ?? 0, Boolean(post));
   const denominator = Math.max(views, 0);
   const rate = denominator > 0 ? ((likes + replies + reposts) / denominator) * 100 : 0;
   const rows = [

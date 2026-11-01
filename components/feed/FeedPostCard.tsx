@@ -1,6 +1,7 @@
 "use client";
 
 import { memo } from "react";
+import { usePostImpressionRef, usePostViewCount } from "@/lib/useFeedImpressions";
 import Link from "next/link";
 import { Clock3, Loader2, MoreHorizontal, Repeat2 } from "lucide-react";
 import { useAnonNames } from "@/lib/anonNames";
@@ -64,6 +65,8 @@ function FeedPostCardBase({
   impressionRef,
   highlightId = null,
 }: FeedPostCardProps) {
+  const automaticImpressionRef = usePostImpressionRef();
+  const viewCount = usePostViewCount(node.id, node.view_count ?? 0);
   const isRoot = depth === 0;
   const highlighted = highlightId === node.id;
   const isMine = node.author_id === controller.myId;
@@ -159,7 +162,6 @@ function FeedPostCardBase({
             window.getSelection()?.toString()) return;
         controller.onOpenPost(node.id);
       }}
-      ref={isRoot ? impressionRef : undefined}
       data-post-id={node.id}
       data-author-id={node.author_id}
       className={`${isRoot ? "feed-post" : "feed-post feed-post-reply"}${
@@ -176,7 +178,7 @@ function FeedPostCardBase({
         </p>
       )}
 
-      <div className="flex gap-3">
+      <div className="flex gap-3" ref={impressionRef ?? automaticImpressionRef} data-impression-post-id={node.id}>
         <div className="relative flex shrink-0 flex-col items-center">
           {profileHref ? (
             /* The profile icon is the only thing on the card that opens who
@@ -389,7 +391,7 @@ function FeedPostCardBase({
             replyCount={replyCount}
             repostCount={repostCount}
             likeCount={likeCount}
-            viewCount={node.view_count ?? 0}
+            viewCount={viewCount}
             liked={liked}
             reposted={reposted}
             saved={saved}

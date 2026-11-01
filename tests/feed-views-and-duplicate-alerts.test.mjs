@@ -36,7 +36,8 @@ const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 const repair = read("supabase/migrations/202610200004_repair_views_and_duplicate_notifications.sql");
 const ledger = read("supabase/migrations/202610200003_feed_analytics_recording.sql");
 const route = read("app/api/feed/view/route.ts");
-const feedApi = read("lib/feedApi.ts");
+const feedApi = read("lib/feedViewRecording.ts");
+const observer = read("lib/useFeedImpressions.ts");
 const feedPage = read("app/public-feed/page.tsx");
 const card = read("components/feed/FeedPostCard.tsx");
 
@@ -145,23 +146,22 @@ assert.ok(
   !/if \(!accessToken\) return \{ failed: \[\], counts: \[\] \};/.test(feedApi),
   "a missing session must not be reported as a successful batch"
 );
-assert.match(feedApi, /accessToken \? \{ Authorization/);
-assert.match(feedApi, /recordImpressionsViaRoute/);
+assert.match(feedApi, /token \? \{ Authorization/);
+assert.match(feedApi, /parseImpressionReceipt/);
 assert.match(feedApi, /fetch\("\/api\/feed\/view"/);
 
 /* The card the observer tracks must carry the id the observer reads. */
 assert.match(card, /data-post-id=\{node\.id\}/);
-assert.match(feedPage, /node\.dataset\.postId/);
-assert.match(feedPage, /impressionRef=\{impressionRef\}/);
+assert.match(observer, /node\.dataset\.impressionPostId/);
+assert.match(card, /ref=\{impressionRef \?\? automaticImpressionRef\}/);
 
 /* ------------------------------------------------------------------------- *
  *  5. The route: a read-only health check, and a limiter that cannot refuse a
  *     real reader
  * ------------------------------------------------------------------------- */
 
-assert.match(route, /export async function GET\(req: NextRequest\)/);
-assert.match(route, /checks\.countersBehindLedger/);
-assert.match(route, /checks\.verdict/);
+assert.match(route, /export async function GET\(\)/);
+assert.match(route, /checks\.recorderFunction/);
 
 /* `consume()` is the durable limiter and it FAILS CLOSED: any database fault
    answers 429 for every impression. On a view counter that converts a broken

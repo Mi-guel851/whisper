@@ -1,40 +1,56 @@
-import { useCallback, useEffect, useRef } from "react";
-import type { ViewToken } from "react-native";
-import { recordFeedImpressions } from "./feed";
-import { useScreenActive } from "./useScreenActive";
+import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
+import { AppState, type ViewToken } from "react-native";
+import { useFocusEffect } from "expo-router";
+import { supabase } from "./supabase";
+import { isOnline, onReconnect } from "./net";
+import { recordImpressionEvents } from "./feedViewRecording";
+import { createImpressionQueue, publishViewCounts, readViewCount, subscribeViewCount } from "../../shared/feedImpressions";
 
-/** Retry failed visible impressions even if the reader stops scrolling. */
-export function useFeedImpressions() {
-  const active = useScreenActive();
-  const visible = useRef(new Set<string>());
-  const recorded = useRef(new Set<string>());
-  const busy = useRef(false);
-  const retryAfter = useRef(0);
-  const mounted = useRef(true);
-  const flush = useCallback(async () => {
-    if (!active() || busy.current || Date.now() < retryAfter.current) return;
-    const ids = [...visible.current].filter(id => !recorded.current.has(id)).slice(0, 100);
-    if (!ids.length) return;
-    busy.current = true;
-    try {
-      const result = await recordFeedImpressions(ids);
-      if (!mounted.current) return;
-      const failed = new Set(result.failed);
-      ids.forEach(id => { if (!failed.has(id)) recorded.current.add(id); });
-      // The server ledger owns durable dedupe; this is only a small hot set.
-      while (recorded.current.size > 2000) recorded.current.delete(recorded.current.values().next().value!);
-      retryAfter.current = result.failed.length ? Date.now() + 30000 : 0;
-    } catch { retryAfter.current = Date.now() + 30000; }
-    finally { busy.current = false; }
-  }, [active]);
+const defaultPostId = (item: any) => typeof item?.id === "string" ? item.id : null;
+export function useFeedImpressionTracker(getPostId = defaultPostId) {
+  const queue = useRef<ReturnType<typeof createImpressionQueue> | null>(null);
+  const ids = useRef<string[]>([]), focused = useRef(false), extract = useRef(getPostId); extract.current = getPostId;
   useEffect(() => {
-    mounted.current = true;
-    const timer = setInterval(() => { void flush(); }, 1000);
-    return () => { mounted.current = false; clearInterval(timer); };
-  }, [flush]);
+    const current = createImpressionQueue({ send: recordImpressionEvents, onCounts: publishViewCounts, canSend: isOnline }); queue.current = current;
+    const resume = () => { if (focused.current && AppState.currentState === "active") { current.resume(); current.observe(ids.current); } };
+    const app = AppState.addEventListener("change", state => { if (state === "active") resume(); else { void current.flush(); current.pause(); } });
+    const stop = onReconnect(() => { void current.flush(); resume(); });
+    resume();
+    return () => { app.remove(); stop(); current.dispose(); if (queue.current === current) queue.current = null; };
+  }, []);
+  useFocusEffect(useCallback(() => {
+    focused.current = true; queue.current?.resume(); queue.current?.observe(ids.current);
+    return () => { focused.current = false; void queue.current?.flush(); queue.current?.pause(); };
+  }, []));
   const onViewableItemsChanged = useCallback(({ viewableItems }: { viewableItems: ViewToken[] }) => {
-    visible.current = new Set(viewableItems.filter(token => token.isViewable && typeof token.item?.id === "string").map(token => token.item.id as string));
-    void flush();
-  }, [flush]);
-  return { onViewableItemsChanged, viewabilityConfig: useRef({ itemVisiblePercentThreshold: 35, minimumViewTime: 450 }).current };
+    ids.current = viewableItems.filter(token => token.isViewable).map(token => extract.current(token.item)).filter((id): id is string => Boolean(id));
+    queue.current?.observe(ids.current);
+  }, []);
+  return onViewableItemsChanged;
+}
+export function usePostViewCount(id: string, fallback = 0, refresh = false) {
+  const subscribe = useCallback((listener: () => void) => subscribeViewCount(id, listener), [id]);
+  const snapshot = useCallback(() => readViewCount(id), [id]);
+  const count = useSyncExternalStore(subscribe, snapshot, () => undefined);
+  useEffect(() => {
+    if (!id || !refresh) return;
+    let alive = true, busy = false;
+    const update = async () => {
+      if (busy || AppState.currentState !== "active" || !isOnline()) return; busy = true;
+      try {
+        const { data, error } = await supabase.from("public_feed_posts").select("id,view_count").eq("id", id).maybeSingle();
+        if (alive && !error && data && typeof data.view_count === "number") publishViewCounts([{ post_id: id, view_count: data.view_count }]);
+      } finally { busy = false; }
+    };
+    void update().catch(() => {}); const timer = setInterval(() => { void update().catch(() => {}); }, 10_000);
+    return () => { alive = false; clearInterval(timer); };
+  }, [id, refresh]);
+  return Math.max(count ?? 0, fallback);
+}
+
+/** Existing search/discover surfaces share the same visible-event semantics. */
+export function useFeedImpressions() {
+  const onViewableItemsChanged = useFeedImpressionTracker();
+  const viewabilityConfig = useRef({ viewAreaCoveragePercentThreshold: 5, minimumViewTime: 0 }).current;
+  return { onViewableItemsChanged, viewabilityConfig };
 }

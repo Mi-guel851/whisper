@@ -1,5 +1,7 @@
 "use client";
 
+import { usePostViewCount } from "@/lib/useFeedImpressions";
+
 import { BarChart3, Bookmark, Eye, Heart, MessageCircle, Repeat2 } from "lucide-react";
 import Modal from "@/components/Modal";
 import {
@@ -35,7 +37,7 @@ export default function FeedAnalyticsSheet({
   saved,
   onClose,
 }: FeedAnalyticsSheetProps) {
-  const views = post?.view_count ?? 0;
+  const views = usePostViewCount(post?.id ?? "", post?.view_count ?? 0, Boolean(post));
   const rate = engagementRate({ views, likes, replies, reposts });
 
   const rows = [

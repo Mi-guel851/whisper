@@ -1,3 +1,4 @@
+import { usePostViewCount } from "@/lib/useFeedImpressions";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { router } from "expo-router";
 import { FeedRepostMenu } from "./FeedRepostMenu";
@@ -152,7 +153,7 @@ export const FeedCard = React.memo(function FeedCard({
   const surfaceOwner = React.useRef(surfaceKey); surfaceOwner.current=surfaceKey;
   const topic = topicMeta(post.topic);
   const sendUsername = isRoot && !official ? usernameFromWhisperLink(post.whisper_link) : null;
-  const viewCount = post.view_count ?? 0;
+  const viewCount = usePostViewCount(post.id, post.view_count ?? 0);
 
   const heartScale = useSharedValue(1);
   React.useEffect(() => {
