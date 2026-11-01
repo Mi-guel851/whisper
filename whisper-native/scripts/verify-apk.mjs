@@ -45,6 +45,7 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { inflateRawSync } from "node:zlib";
+import { inspectNotificationSounds } from "./apk-resources.mjs";
 
 const HERMES_MAGIC = [0xc6, 0x1f, 0xbc, 0x03, 0xc1, 0x03, 0x19, 0x1f];
 const EOCD_SIGNATURE = 0x06054b50;
@@ -803,9 +804,13 @@ const dexFiles = entries.filter(entry => /^classes(?:\d+)?\.dex$/.test(entry.nam
 if (!dexFiles.some(entry => extract(fd, entry).includes(Buffer.from(rendererMarker)))) {
   fail("The APK does not contain the current native notification renderer. Clean prebuild and rebuild; OTA cannot add it.");
 }
-for (const name of ["whisper_chime", "ring_burst", "send_snap"]) {
-  if (!entries.some(entry => entry.name.startsWith("res/raw/") && entry.name.split("/").pop().startsWith(name + ".")))
-    fail(`Bundled notification sound ${name} is missing from the APK.`);
+try {
+  for (const { name, file } of inspectNotificationSounds(entries, entry => extract(fd, entry))) {
+    if (file) notes.push(`Bundled notification sound @raw/${name}: ${file}`);
+    else fail(`Bundled notification sound @raw/${name} has no packaged, nonempty audio resource in the APK.`);
+  }
+} catch (error) {
+  fail(`Could not verify bundled notification sounds: ${error.message}`);
 }
 closeSync(fd);
 

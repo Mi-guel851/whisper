@@ -6,6 +6,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { deflateRawSync } from "node:zlib";
+import { resourceTable } from "./helpers/android-resource-table.mjs";
 
 /**
  * THE APK VERIFIER'S 16 KB CHECK, PROVEN ON SYNTHETIC ARCHIVES.
@@ -249,6 +250,7 @@ DEX.write("whisper-android-notifications-7", 64);
 function apkEntries({ alignTo, compressed = false }) {
   return [
     { name: "classes.dex", data: DEX },
+    { name: "resources.arsc", data: resourceTable({ paths: ["whisper_chime", "ring_burst", "send_snap"].map(name => `res/raw/${name}.wav`) }) },
     ...["whisper_chime","ring_burst","send_snap"].map(name => ({name: `res/raw/${name}.wav`,data: Buffer.from("RIFF-fixture")})),
     { name: "assets/index.android.bundle", data: BUNDLE },
     { name: "META-INF/CERT.RSA", data: Buffer.alloc(64, 9) },
@@ -428,5 +430,5 @@ test("an APK with stale native notification code or missing sounds fails verific
   const old = apkEntries({alignTo:16*1024}).map(entry => entry.name === "classes.dex" ? {...entry,data:Buffer.alloc(512,1)} : entry);
   assert.notEqual(runVerifier(old).status,0);
   const noSound=apkEntries({alignTo:16*1024}).filter(entry=>entry.name!=="res/raw/ring_burst.wav");
-  const result=runVerifier(noSound);assert.notEqual(result.status,0);assert.match(result.stdout,/ring_burst.*missing/);
+  const result=runVerifier(noSound);assert.notEqual(result.status,0);assert.match(result.stdout,/ring_burst.*no packaged/);
 });
