@@ -216,7 +216,7 @@ export async function askWhispersAi(input: {
       const body = await readBody(response);
       if (response.status === 429) return { ok: false, code: "rate_limited", message: BUSY_MESSAGE, retryable: true,
         ...(typeof body?.retryAfterSeconds === "number" ? { retryAfterSeconds: body.retryAfterSeconds } : {}) };
-      if (!response.ok) return { ok: false, code: asErrorCode(body?.code), message: FALLBACK_MESSAGE, retryable: body?.retryable ?? true };
+      if (!response.ok) return { ok: false, code: asErrorCode(body?.code), message: FALLBACK_MESSAGE, retryable: typeof body?.retryable === "boolean" ? body.retryable : true };
       return toResult(body);
     } finally { clearTimeout(timer); }
   } catch {
