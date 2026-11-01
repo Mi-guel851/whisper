@@ -17,6 +17,7 @@ import {
   Text,
   View,
   ScrollView,
+  type TextInput,
 } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -107,6 +108,9 @@ export default function WhisperDetail() {
   const [quotedPosts, setQuotedPosts] = useState<Record<string, FeedPost | null>>({});
   const [loading, setLoading] = useState(true);
   const [draft, setDraft] = useState("");
+  const [replyParent, setReplyParent] = useState(postId);
+  const replyInputRef = useRef<TextInput>(null);
+  useEffect(() => { setReplyParent(postId); }, [postId]);
   const [isAnonymous, setIsAnonymous] = useState(true);
   const [sending, setSending] = useState(false);
   const submissionBusy = useRef(false);
@@ -451,7 +455,7 @@ export default function WhisperDetail() {
       whisper_link: root?.whisper_link ?? "",
       created_at: new Date().toISOString(),
       expires_at: new Date(Date.now() + PUBLIC_FEED_TTL_MS).toISOString(),
-      parent_post_id: postId,
+      parent_post_id: replyParent,
       is_anonymous: isAnonymous,
       like_count: 0,
       reply_count: 0,
@@ -461,17 +465,17 @@ export default function WhisperDetail() {
     setDraft("");
     setReplies((current) => [...current, optimistic]);
     emitOwnPostEvent({ kind: "optimistic", post: optimistic });
-    setReplyCounts((current) => ({ ...current, [postId]: (current[postId] ?? 0) + 1 }));
+    setReplyCounts((current) => ({ ...current, [replyParent]: (current[replyParent] ?? 0) + 1 }));
     vibrate("select");
 
     const deliver = async (id: string) => {
-      const result = await createFeedPost({ body, parentPostId: postId, isAnonymous }, session.access_token).catch(() => ({ error: "Your reply could not be sent. Tap Retry." }));
+      const result = await createFeedPost({ body, parentPostId: replyParent, isAnonymous }, session.access_token).catch(() => ({ error: "Your reply could not be sent. Tap Retry." }));
 
       if ("error" in result) {
         setReplies((current) =>
           current.map((reply) => (reply.id === id ? { ...reply, send_state: "failed" as const } : reply))
         );
-        setReplyCounts((current) => ({ ...current, [postId]: Math.max(0, (current[postId] ?? 1) - 1) }));
+        setReplyCounts((current) => ({ ...current, [replyParent]: Math.max(0, (current[replyParent] ?? 1) - 1) }));
         emitOwnPostEvent({ kind: "failed", tempId: id, post: { ...optimistic, id, send_state: "failed" } });
         setDraft((current) => current || body);
         registerPostRetry(id, retry);
@@ -480,7 +484,7 @@ export default function WhisperDetail() {
       }
 
       clearPostRetry(id);
-      const confirmed = { ...sanitizePost(result.post), parent_post_id: postId };
+      const confirmed = { ...sanitizePost(result.post), parent_post_id: replyParent };
       setReplies((current) => current.map((reply) => (reply.id === id ? confirmed : reply)));
       emitOwnPostEvent({ kind: "confirmed", tempId: id, post: confirmed });
       vibrate("success");
@@ -490,13 +494,13 @@ export default function WhisperDetail() {
        the thread even if the screen has been left and returned to. */
     const retry = () => {
       setReplies(current => current.map(row => row.id === tempId ? { ...row, send_state: "sending" } : row));
-      setReplyCounts(current => ({ ...current, [postId]: (current[postId] ?? 0) + 1 }));
+      setReplyCounts(current => ({ ...current, [replyParent]: (current[replyParent] ?? 0) + 1 }));
       emitOwnPostEvent({ kind: "optimistic", post: optimistic });
       void deliver(tempId);
     };
     registerPostRetry(tempId, retry);
     void deliver(tempId).finally(() => { submissionBusy.current = false; if (loadAliveRef.current) setSending(false); });
-  }, [draft, isAnonymous, postId, root?.whisper_link, sending, session?.access_token, showToast, userId]);
+  }, [draft, isAnonymous, replyParent, root?.whisper_link, sending, session?.access_token, showToast, userId]);
 
   const openAuthor = useCallback((post: FeedPost) => {
     /* Official posts carry the badge, not the creator's identity: tapping an
@@ -534,10 +538,39 @@ export default function WhisperDetail() {
       const page = await fetchConversationPage(postId, pageCursor.current);
       if (!loadAliveRef.current || !page) return;
       pageCursor.current = page.cursor; setMoreReplies(page.hasMore);
-      setReplies(current => [...new Map([...current,...page.rows].map(row => [row.id,row])).values()]);
+      const rows = page.rows;
+      setReplies(current => [...new Map([...current, ...rows].map(row => [row.id, row])).values()]);
+      setLiked(current => {
+        const next = { ...current };
+        for (const row of rows) if (!likesInFlight.current.has(row.id) && typeof row.viewer_liked === "boolean") next[row.id] = row.viewer_liked;
+        return next;
+      });
+      setLikeCounts(current => {
+        const next = { ...current };
+        for (const row of rows) if (!likesInFlight.current.has(row.id) && typeof row.like_count === "number") next[row.id] = row.like_count;
+        return next;
+      });
+      setReplyCounts(current => {
+        const next = { ...current };
+        for (const row of rows) next[row.id] = Math.max(next[row.id] ?? 0, Number(row.reply_count ?? 0));
+        return next;
+      });
+      setImageState(current => {
+        const next = { ...current };
+        for (const row of rows) if (row.has_image && !next[row.id]) next[row.id] = row.author_id === userId || row.viewer_image_viewed ? "spent" : "locked";
+        return next;
+      });
+      setPollChoices(current => ({ ...current, ...Object.fromEntries(rows.filter(row => typeof row.viewer_vote === "number").map(row => [row.id, row.viewer_vote!])) }));
+      setPollCounts(current => ({ ...current, ...Object.fromEntries(rows.filter(row => row.poll_counts).map(row => [row.id, row.poll_counts!])) }));
+      void markReposts(rows); void markSaved(rows);
+      void (async () => {
+        const refs = await fetchQuoteRefs(rows.map(row => row.id));
+        const targets = new Map((await fetchPostsByIds(Object.values(refs))).map(row => [row.id, row]));
+        if (loadAliveRef.current) setQuotedPosts(current => ({ ...current, ...Object.fromEntries(Object.entries(refs).map(([id, quote]) => [id, targets.get(quote) ?? null])) }));
+      })().catch(() => {});
     } catch { showToast("Couldn't load more replies. Try again.", { variant: "error" }); }
     finally { pagingBusy.current = false; if (loadAliveRef.current) setPagingReplies(false); }
-  }, [moreReplies, postId, showToast]);
+  }, [markReposts, markSaved, moreReplies, postId, showToast, userId]);
 
   const trackVisible = useFeedImpressionTracker((item) => item?.post?.id ?? null);
   const viewabilityConfig = useRef({ viewAreaCoveragePercentThreshold: 5, minimumViewTime: 0 }).current;
@@ -568,7 +601,7 @@ export default function WhisperDetail() {
             onToggleRepost={() => void toggleRepost(root)}
             onVote={(index: number) => void vote(root, index)}
             onOpenGallery={() => void openPhoto(root)}
-            onOpenThread={() => router.back()}
+            onOpenThread={() => { setReplyParent(root.id); replyInputRef.current?.focus(); }}
             onOpenThreadScreen={() => router.push({ pathname: "/whisper-detail", params: { postId: root.id } })}
             onOpenAuthor={() => openAuthor(root)}
             onOpenAnalytics={openAnalytics}
@@ -714,6 +747,7 @@ export default function WhisperDetail() {
                 <Text style={styles.replyIdentityText}>{isAnonymous ? "Anonymous" : "@Username"}</Text>
               </Pressable>
               <SparkTextInput
+                ref={replyInputRef}
                 value={draft}
                 onChangeText={setDraft}
                 placeholder="Write a reply…"

@@ -18,6 +18,7 @@ try {
  create table blocked_users(user_id uuid,blocked_user_id uuid);
  create table public_feed_reports(post_id uuid,reporter_id uuid);
  create table public_feed_likes(post_id uuid,user_id uuid);
+ create table public_feed_poll_votes(post_id uuid,user_id uuid,option_index integer);
  create table public_feed_post_image_views(post_id uuid,viewer_id uuid);
  create table notifications(id uuid primary key default gen_random_uuid(),user_id uuid,type text,title text,body text,source_id uuid,metadata jsonb default '{}',created_at timestamptz default now());
  create unique index notifications_user_type_source_uniq on notifications(user_id,type,source_id) where source_id is not null;
@@ -53,10 +54,11 @@ try {
  // small, ancestors remain attached and hidden branches never leak children.
  await db.exec(`insert into public_feed_posts(id,author_id)values('${id(100)}','${id(1)}');
  insert into public_feed_posts(id,author_id,parent_post_id,created_at)select ('00000000-0000-4000-8000-'||lpad(i::text,12,'0'))::uuid,'${id(1)}','${id(100)}',now()+i*interval '1 millisecond' from generate_series(101,650)i;`);
+ await db.exec(`update public_feed_posts set poll_options=array['One','Two'] where id='${id(100)}';insert into public_feed_poll_votes values('${id(100)}','${id(1)}',1);select set_config('test.uid','${id(1)}',false)`);
  let cursor=null,total=0;
  do {
   const r=(await one(`select public_feed_conversation_page($1,$2,$3,100) as page`,[id(100),cursor?.created_at??null,cursor?.id??null])).page;
-  assert.equal(r.root.id,id(100));assert.ok(r.rows.length<=100);total+=r.rows.length;
+  assert.equal(r.root.id,id(100));assert.deepEqual(r.root.poll_counts,[0,1]);assert.equal(r.root.viewer_vote,1);assert.ok(r.rows.length<=100);total+=r.rows.length;
   assert.ok(r.rows.every(p=>!('image_path' in p)&&!('author_username' in p)));
   if(!r.has_more)break;cursor=r.cursor;
  }while(total<1000);

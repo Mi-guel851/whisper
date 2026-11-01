@@ -10,7 +10,11 @@ returns jsonb language sql stable security definer set search_path=public,pg_tem
  'created_at',p.created_at,'edited_at',p.edited_at,'expires_at',p.expires_at,'parent_post_id',p.parent_post_id,
  'view_count',p.view_count,'topic',p.topic,'has_image',p.image_path is not null,
  'image_preview',p.image_preview,'photo_view_once',p.image_path is not null and p.is_view_once,
- 'poll_options',p.poll_options,'author_role',p.author_role,'featured',p.featured,
+ 'poll_options',p.poll_options,
+ 'poll_counts',array(select (select count(*) from public.public_feed_poll_votes v where v.post_id=p.id and v.option_index=option.idx-1)
+   from generate_subscripts(p.poll_options,1) option(idx) order by option.idx),
+ 'viewer_vote',(select v.option_index from public.public_feed_poll_votes v where v.post_id=p.id and v.user_id=auth.uid()),
+ 'author_role',p.author_role,'featured',p.featured,
  'is_anonymous',p.is_anonymous,'quote_post_id',p.quote_post_id,
  'like_count',(select count(*) from public.public_feed_likes l where l.post_id=p.id),
  'reply_count',(select count(*) from public.public_feed_posts c where c.parent_post_id=p.id and not c.hidden and c.expires_at>now()),

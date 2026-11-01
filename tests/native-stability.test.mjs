@@ -63,3 +63,18 @@ test('a burst snapshot stays scoped to both conversation members and includes fi
  members={user_a:'other',user_b:'sender'};const before=calls.filter(x=>x[1]==='direct_messages').length;
  assert.equal(await unreadMessageSnapshot(db,'recipient','conversation','sender'),null);assert.equal(calls.filter(x=>x[1]==='direct_messages').length,before);
 });
+test('new conversation pages keep their real like/reply counts, photo access, poll state and quote/repost/save actions',async()=>{
+ const {readFileSync}=await import('node:fs');const {loadStrippedSource}=await import('../whisper-native/tests/helpers/load-stripped.mjs');
+ const source=readFileSync(new URL('../whisper-native/app/whisper-detail.tsx',import.meta.url),'utf8');
+ const start=source.indexOf('  const loadMoreReplies = useCallback('),end=source.indexOf('  const trackVisible',start);
+ const state={replies:[],liked:{busy:true},likeCounts:{busy:9},replyCounts:{photo:6},imageState:{},pollChoices:{},pollCounts:{},quotedPosts:{}};
+ const rows=[{id:'photo',author_id:'viewer',has_image:true,like_count:12,viewer_liked:true,reply_count:3,poll_counts:[4,2],viewer_vote:1},{id:'busy',author_id:'other',like_count:0,viewer_liked:false}];
+ const called=[],globals={useCallback:fn=>fn,pagingBusy:{current:false},moreReplies:true,pageCursor:{current:{id:'cursor',created_at:'time'}},isOnline:()=>true,loadAliveRef:{current:true},postId:'root',userId:'viewer',likesInFlight:{current:new Set(['busy'])},
+ setPagingReplies:()=>{},setMoreReplies:()=>{},fetchConversationPage:async()=>({rows,cursor:null,hasMore:false}),showToast:()=>{},markReposts:async values=>called.push(['reposts',values.length]),markSaved:async values=>called.push(['saved',values.length]),fetchQuoteRefs:async()=>({photo:'original'}),fetchPostsByIds:async()=>[{id:'original'}]};
+ for(const name of Object.keys(state))globals['set'+name[0].toUpperCase()+name.slice(1)]=update=>{state[name]=update(state[name]);};
+ const api=loadStrippedSource(source.slice(start,end),{},['loadMoreReplies'],globals);
+ await api.loadMoreReplies();for(let i=0;i<10;i++)await Promise.resolve();
+ assert.equal(state.replies.length,2);assert.equal(state.liked.photo,true);assert.equal(state.likeCounts.photo,12);assert.equal(state.likeCounts.busy,9,'in-flight like is preserved');
+ assert.equal(state.replyCounts.photo,6,'late page cannot erase an optimistic reply');assert.equal(state.imageState.photo,'spent');assert.equal(state.pollChoices.photo,1);assert.deepEqual(Array.from(state.pollCounts.photo),[4,2]);
+ assert.equal(state.quotedPosts.photo.id,'original');assert.equal(called.length,2);
+});

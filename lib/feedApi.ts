@@ -609,7 +609,9 @@ export async function fetchConversationPage(postId: string, cursor: Conversation
       (cursor?.created_at === data.cursor.created_at && cursor?.id === data.cursor.id))) throw new Error("Conversation cursor did not advance");
   const all = new Map<string, FeedPost>();
   for (const row of [data.root, ...(data.context ?? []), ...data.rows]) if (row?.id) all.set(row.id,row);
-  const rows = await withFeedAuthorIdentity([...all.values()]);
+  const resolved = await withFeedAuthorIdentity([...all.values()]);
+  const verified = await fetchPublicFeedVerifiedAuthors(resolved.map(row => row.author_id));
+  const rows = resolved.map(row => ({ ...row, author_verified: verified.has(row.author_id) }));
   return { root: rows.find(row => row.id === data.root?.id) ?? null, rows, hasMore: data.has_more, cursor: data.cursor as ConversationCursor | null };
 }
 

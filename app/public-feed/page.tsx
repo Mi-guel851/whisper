@@ -884,8 +884,11 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
               /* A reply only belongs in the tree if its parent's thread is
                  loaded; otherwise the count is the honest thing to move, and
                  opening the thread will fetch it properly. */
-              if (threadsLoaded.current.has(parentId) || modeRef.current === "fallback") {
-                setPosts((current) => mergeRows(current, [row]));
+              if (threadsLoaded.current.has(parentId) || expandedRef.current[parentId] || modeRef.current === "fallback") {
+                setPosts(current => {
+                  if (current.some(post => post.id === row.id)) return current;
+                  return mergeRows(current.map(post => post.id === parentId ? { ...post, reply_count: (post.reply_count ?? 0) + 1 } : post), [row]);
+                });
               } else {
                 setPosts((current) =>
                   current.map((post) =>
@@ -1051,7 +1054,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
       setLoading(true);
       const page = await fetchConversationPage(focusId);
       if (cancelled) return;
-      let root = page?.root ?? null;
+      let root: FeedPost | null = page?.root ?? null;
       let descendants: FeedPost[] | null = page?.rows ?? null;
       let rows: FeedPost[] = page?.rows ?? [];
       if (!page) {
