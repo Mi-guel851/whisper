@@ -16,7 +16,7 @@ export const TimelineImage = React.memo(function TimelineImage({ uri, preview, o
   const handleLoad: ImageProps["onLoad"] = event => { if (current.current.generation === generation) onLoad?.(event); };
   return <Image {...props} source={source} placeholder={placeholder} recyclingKey={uri}
     contentFit={props.contentFit ?? "cover"} placeholderContentFit={props.contentFit ?? "cover"}
-    cachePolicy={props.cachePolicy ?? "memory-disk"} allowDownscaling autoplay={false} transition={0}
+    cachePolicy={props.cachePolicy ?? "disk"} allowDownscaling autoplay={false} transition={0}
     onError={onError ? handleError : undefined}
     onLoad={onLoad ? handleLoad : undefined} />;
 });

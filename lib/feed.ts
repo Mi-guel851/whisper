@@ -310,7 +310,10 @@ export function buildPostTree(postList: FeedPost[]): FeedPostNode[] {
 
 /** Total descendants, so a root post can report its whole thread size. */
 export function countDescendants(node: FeedPostNode): number {
-  return node.children.reduce((total, child) => total + 1 + countDescendants(child), 0);
+  const seen = new Set([node.id]), stack = [...node.children];
+  let count = 0;
+  while (stack.length) { const child = stack.pop()!; if (seen.has(child.id) || child.send_state === "failed") continue; seen.add(child.id); count++; stack.push(...child.children); }
+  return count;
 }
 
 export function upsertPost(current: FeedPost[], incoming: FeedPost) {
@@ -709,3 +712,4 @@ export function engagementRate(input: {
   if (input.views <= 0 || engagements <= 0) return 0;
   return Math.min(100, (engagements / input.views) * 100);
 }
+

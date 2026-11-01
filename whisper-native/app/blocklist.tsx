@@ -217,7 +217,7 @@ export default function Blocklist() {
         </View>
       ) : (
         <FlashList
-          estimatedItemSize={64}
+
           drawDistance={600}
           data={ids}
           keyExtractor={(id) => id}
@@ -395,3 +395,4 @@ const makeStyles = () =>
     errorText: { color: COLORS.text, fontSize: 14, lineHeight: 20 },
     errorCta: { marginTop: 14 },
   });
+

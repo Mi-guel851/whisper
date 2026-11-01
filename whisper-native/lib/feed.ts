@@ -486,6 +486,39 @@ function detailPost(row: FeedPost & { is_view_once?: boolean | null }): FeedPost
     photo_view_once: row.image_preview ? row.is_view_once !== false : undefined };
 }
 
+export type ConversationCursor = { created_at: string; id: string };
+/** Resolve quote covers once per page, rather than starting one request tree per card. */
+export async function fetchPostsByIds(ids: string[]): Promise<FeedPost[]> {
+  const unique = [...new Set(ids)].filter(id => /^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(id));
+  const rows: FeedPost[] = [];
+  for (let offset = 0; offset < unique.length; offset += 60) {
+    const read = (columns: string) => supabase.from("public_feed_posts").select(columns)
+      .in("id", unique.slice(offset, offset + 60)).eq("hidden", false).gt("expires_at", new Date().toISOString());
+    const rich = await read(DETAIL_COLUMNS);
+    const result = rich.error ? await read(`${BASE_COLUMNS},parent_post_id`) : rich;
+    if (result.error) throw result.error;
+    rows.push(...((result.data ?? []) as unknown as FeedPost[]).map(detailPost));
+  }
+  if (!rows.length) return [];
+  return withDirectFeedVerification(await withAuthorIdentity(await filterDirectPostVisibility(rows)));
+}
+
+export async function fetchConversationPage(postId: string, cursor: ConversationCursor | null = null) {
+  const { data, error } = await supabase.rpc("public_feed_conversation_page", {
+    p_post_id: postId, p_after_created_at: cursor?.created_at ?? null, p_after_id: cursor?.id ?? null, p_limit: 100,
+  });
+  if (error) { if (isMissingSchema(error)) return null; throw error; }
+  if (!data || !Array.isArray(data.rows) || typeof data.has_more !== "boolean") throw new Error("Invalid conversation page");
+  if (data.has_more && (!data.cursor || typeof data.cursor.created_at !== "string" || typeof data.cursor.id !== "string" ||
+      (cursor?.created_at === data.cursor.created_at && cursor?.id === data.cursor.id))) throw new Error("Conversation cursor did not advance");
+  const unique = new Map<string, FeedPost>();
+  for (const row of [data.root, ...(data.context ?? []), ...data.rows]) if (row?.id) unique.set(row.id, row);
+  const all = await withDirectFeedVerification(await withAuthorIdentity([...unique.values()]));
+  const root = data.root ? all.find(row => row.id === data.root.id) ?? null : null;
+  const rows = all.filter(row => row.id !== root?.id);
+  return { root, rows, hasMore: data.has_more, cursor: data.cursor as ConversationCursor | null };
+}
+
 /** One thread: the authoritative recursive RPC, or a bounded recursive walk
  * over live/visible public rows when that RPC hasn't been migrated yet. */
 export async function fetchThread(postId: string): Promise<FeedPost[]> {

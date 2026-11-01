@@ -423,7 +423,7 @@ const CATEGORY_PATCHED = `  // ${POLICY_CATEGORY_MARKER} — a friend-request pu
   override val categoryId = notificationData.categoryId ?: expo.modules.notifications.whisper.WhisperNotificationPolicy.fallbackCategoryId(remoteMessage.data)`;
 
 const BUILDER_ANCHOR = "    builder.setStyle(NotificationCompat.BigTextStyle().bigText(content.text))";
-const BUILDER_PATCHED = `    // ${POLICY_BUILDER_MARKER} — message notifications take the Whisper policy: the
+const BUILDER_PATCHED_V1 = `    // ${POLICY_BUILDER_MARKER} — message notifications take the Whisper policy: the
     // preview setting decides what is shown, and a conversation is one
     // MessagingStyle thread whose recent lines come from the notification already
     // on screen. Every other category keeps Expo's BigText presentation as before.
@@ -438,6 +438,11 @@ const BUILDER_PATCHED = `    // ${POLICY_BUILDER_MARKER} — message notificatio
     ) {
       builder.setStyle(NotificationCompat.BigTextStyle().bigText(content.text))
     }`;
+
+const BUILDER_PATCHED = BUILDER_PATCHED_V1.replace(
+  "        builder\n",
+  "        builder,\n        (notification.notificationRequest.trigger as? expo.modules.notifications.notifications.model.triggers.FirebaseNotificationTrigger)?.remoteMessage?.data ?: emptyMap()\n"
+);
 
 /* The sender's face is withheld only in "hidden" mode, and only for messages. */
 const LARGE_ICON_GATE_ANCHOR = "    if (notificationContent.containsImage()) {";
@@ -584,6 +589,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
 import java.io.File
 import org.json.JSONObject
+import org.json.JSONArray
 
 /**
  * Whisper's notification policy, read by expo-notifications' native builder.
@@ -655,7 +661,8 @@ object WhisperNotificationPolicy {
     categoryId: String?,
     title: String?,
     text: String?,
-    builder: NotificationCompat.Builder
+    builder: NotificationCompat.Builder,
+    data: Map<String, String> = emptyMap()
   ): Boolean {
     if (categoryId != MESSAGE_CATEGORY_ID) return false
     val policy = read(context)
@@ -683,25 +690,37 @@ object WhisperNotificationPolicy {
     /* The conversation's recent lines are whatever the notification already on
        screen carries. Nothing is stored by Whisper itself, so a dismissed
        conversation starts again from zero. */
-    val history = previousMessages(context, identifier)
+    val previous = previousNotification(context, identifier)
+    val history = previous?.let { NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(it)?.messages } ?: emptyList()
+    val duplicate = data["message_id"] != null && previous?.extras?.getString("whisper.last_message") == data["message_id"]
+    val suppliedCount = data["unread_count"]?.toIntOrNull()?.coerceAtLeast(0)
+    val unreadCount = if (suppliedCount != null) maxOf(suppliedCount, previous?.number ?: 0)
+      else (previous?.number ?: history.size) + if (duplicate) 0 else 1
+    val snapshot = if (fullPreview) try { JSONArray(data["unread_messages"] ?: "[]") } catch (_: Exception) { JSONArray() } else JSONArray()
+    builder.extras.putString("whisper.last_message", data["message_id"])
+
     val burst = history.lastOrNull()?.let { now - it.timestamp < BURST_WINDOW_MS } ?: false
 
     val style = NotificationCompat.MessagingStyle(Person.Builder().setName(YOU_NAME).build())
-    for (previous in history.takeLast(HISTORY_LIMIT - 1)) {
-      /* Re-redacted on every update: a preview mode changed to "sender" must not
-         keep showing text an earlier notification displayed. */
-      val kept: CharSequence = if (fullPreview) (previous.text ?: PLACEHOLDER_TEXT) else PLACEHOLDER_TEXT
-      style.addMessage(NotificationCompat.MessagingStyle.Message(kept, previous.timestamp, previous.person))
+    if (snapshot.length() > 0) {
+      for (index in maxOf(0, snapshot.length() - HISTORY_LIMIT) until snapshot.length()) {
+        val item = snapshot.optJSONObject(index) ?: continue
+        style.addMessage(NotificationCompat.MessagingStyle.Message(item.optString("text", PLACEHOLDER_TEXT).take(120), item.optLong("timestamp_ms", now), Person.Builder().setName(senderName).build()))
+      }
+    } else {
+      for (prior in history.takeLast(if (duplicate) HISTORY_LIMIT else HISTORY_LIMIT - 1)) {
+        val kept: CharSequence = if (fullPreview) (prior.text ?: PLACEHOLDER_TEXT) else PLACEHOLDER_TEXT
+        style.addMessage(NotificationCompat.MessagingStyle.Message(kept, prior.timestamp, prior.person))
+      }
+      if (!duplicate) style.addMessage(NotificationCompat.MessagingStyle.Message(incoming, now, Person.Builder().setName(senderName).build()))
     }
-    style.addMessage(
-      NotificationCompat.MessagingStyle.Message(incoming, now, Person.Builder().setName(senderName).build())
-    )
 
     builder.setStyle(style)
     builder.setContentTitle(senderName)
-    builder.setContentText(incoming)
+    builder.setContentText(if (unreadCount > 1) incoming + "  +" + (unreadCount - 1) else incoming)
     builder.setCategory(NotificationCompat.CATEGORY_MESSAGE)
-    builder.setNumber(style.messages.size)
+    builder.setNumber(unreadCount)
+    if (unreadCount > 1) builder.setSubText("+" + unreadCount.toString() + " messages")
     /* A burst of messages alerts once; the rest update the conversation quietly. */
     if (burst) builder.setOnlyAlertOnce(true)
     /* Android 11+: name the conversation so the shade groups it under
@@ -710,15 +729,41 @@ object WhisperNotificationPolicy {
     return true
   }
 
-  private fun previousMessages(context: Context, identifier: String): List<NotificationCompat.MessagingStyle.Message> {
-    val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return emptyList()
+  fun badgedAvatar(context: Context, source: android.graphics.Bitmap): android.graphics.Bitmap {
+    val size = 160
+    val result = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+    val canvas = android.graphics.Canvas(result)
+    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    val shader = android.graphics.BitmapShader(source, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP)
+    val matrix = android.graphics.Matrix()
+    val scale = maxOf(160f / source.width, 160f / source.height)
+    matrix.setScale(scale, scale)
+    matrix.postTranslate((160f-source.width*scale)/2f, (160f-source.height*scale)/2f)
+    shader.setLocalMatrix(matrix); paint.shader = shader
+    canvas.drawCircle(80f, 80f, 79f, paint)
+    paint.shader = null; paint.color = android.graphics.Color.WHITE
+    canvas.drawCircle(136f, 136f, 24f, paint)
+    paint.color = android.graphics.Color.rgb(124, 58, 237)
+    canvas.drawCircle(136f, 136f, 22f, paint)
+    val notificationIcon = context.resources.getIdentifier("notification_icon", "drawable", context.packageName)
+    val icon = context.getDrawable(if (notificationIcon != 0) notificationIcon else context.applicationInfo.icon)
+    if (icon != null) {
+      icon.setBounds(121, 121, 151, 151)
+      if (notificationIcon != 0) icon.setTint(android.graphics.Color.WHITE)
+      icon.draw(canvas)
+    }
+    return result
+  }
+
+  private fun previousNotification(context: Context, identifier: String): android.app.Notification? {
+    val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return null
     val active = try {
       manager.activeNotifications
     } catch (error: Exception) {
-      return emptyList()
+      return null
     }
-    val match = active.firstOrNull { it.tag == identifier } ?: return emptyList()
-    return NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(match.notification)?.messages ?: emptyList()
+    val match = active.firstOrNull { it.tag == identifier } ?: return null
+    return match.notification
   }
 }
 `;
@@ -1265,6 +1310,7 @@ function patchRemoteContentPolicySource(source) {
 
 /** Message notifications take the Whisper policy in the builder. */
 function patchBuilderPolicySource(source) {
+  if (source.includes(BUILDER_PATCHED_V1)) source = replaceOnce(source, BUILDER_PATCHED_V1, BUILDER_PATCHED);
   if (source.includes(POLICY_BUILDER_MARKER)) return source;
   if (!source.includes(BUILDER_ANCHOR) || !source.includes(LARGE_ICON_GATE_ANCHOR)) {
     throw new Error(
@@ -1306,7 +1352,9 @@ function patchDirectMessageSerializerSource(source) {
 function patchBuilderImageFallbackSource(source) {
   const marker = "WHISPER_BOUNDED_AVATAR_FALLBACK";
   const anchor = "      bitmap?.let { builder.setLargeIcon(it) }";
-  const patched = `      // ${marker} — a slow or unavailable avatar must not prevent a notification.\n      if (bitmap != null) builder.setLargeIcon(bitmap) else builder.setLargeIcon(largeIcon)`;
+  const previous = `      // ${marker} — a slow or unavailable avatar must not prevent a notification.\n      if (bitmap != null) builder.setLargeIcon(bitmap) else builder.setLargeIcon(largeIcon)`;
+  const patched = `      // ${marker} — anonymous sender avatar with the Whisper app badge.\n      if (bitmap != null) builder.setLargeIcon(if (content.categoryId == "whisper-message") expo.modules.notifications.whisper.WhisperNotificationPolicy.badgedAvatar(context, bitmap) else bitmap) else builder.setLargeIcon(largeIcon)`;
+  if (source.includes(previous)) return replaceOnce(source, previous, patched);
   if (source.includes(marker)) {
     if (!source.includes(patched)) throw new Error("withWhisperNotifications: existing avatar fallback patch changed");
     return source;
@@ -1357,6 +1405,20 @@ function resolveChannelManagerFile(projectRoot) {
 }
 
 /** Applies three small, audited patches on disk. Returns true when it wrote anything. */
+function patchMessageIdentifierSource(source) {
+  const marker = "WHISPER_ONE_CONVERSATION_NOTIFICATION";
+  if (source.includes(marker)) return source;
+  const anchor = '    return remoteMessage.data["tag"] ?: remoteMessage.messageId ?: UUID.randomUUID().toString()';
+  const replacement = `    // WHISPER_ONE_CONVERSATION_NOTIFICATION
+    if (remoteMessage.data["type"] == "message") {
+      val conversation = remoteMessage.data["conversation_id"] ?: remoteMessage.data["conversationId"]
+      if (conversation != null && Regex("^[a-fA-F0-9-]{36}$").matches(conversation)) return conversation
+    }
+` + anchor;
+  if (!source.includes(anchor)) throw new Error("withWhisperNotifications: notification identifier anchor changed");
+  return replaceOnce(source, anchor, replacement);
+}
+
 function applyPatch(projectRoot, fs = require("fs")) {
   const moduleFile = resolveModuleFile(projectRoot);
   const delegateFile = resolveDelegateFile(projectRoot);
@@ -1407,7 +1469,7 @@ function applyPatch(projectRoot, fs = require("fs")) {
      a half-applied native patch if Expo moves one of the entry points. */
   const patchedModule = patchRemoteContentPolicySource(patchSource(moduleSource));
   const patchedDelegate = patchDeliveryDiagnosticsSource(
-    patchSignedInGateSource(patchFirebaseMessagingDelegateSource(delegateSource))
+    patchSignedInGateSource(patchFirebaseMessagingDelegateSource(patchMessageIdentifierSource(delegateSource)))
   );
   const patchedBuilder = patchLegacySoundSource(patchBuilderImageFallbackSource(
     patchBuilderPolicySource(patchExpoNotificationBuilderSource(builderSource))

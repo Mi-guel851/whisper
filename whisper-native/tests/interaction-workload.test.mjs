@@ -27,6 +27,7 @@ function discoverHarness(){
   let focus,reconnect,online=true;const tasks=new Set(),calls={trends:0,people:0,friends:0},writes=[];
   const refreshedAt={current:{owner:'me',trends:0,people:0,friends:0}},loadedOnce={current:false};
   const globals={useFocusEffect:fn=>focus=fn,useCallback:fn=>fn,onReconnect:cb=>{reconnect=cb;return()=>{reconnect=undefined}},userId:'me',refreshedAt,loadedOnce,isOnline:()=>online,
+    cacheKey:(...parts)=>parts.join(':'),writeCache:async()=>{},
     scheduleUiWork:fn=>{tasks.add(fn);return{cancel:()=>tasks.delete(fn)}},
     fetchFeedPage:async()=>{calls.trends++;return{rows:[{id:'t'}]}},rankTopics:()=>['ranked'],FEED_TOPICS:[],TREND_SAMPLE:60,TREND_ROWS:5,
     findMatchCandidates:async()=>{calls.people++;return{candidates:[{profile_id:'peer'}],error:null}},RAIL_COUNT:8,
@@ -63,7 +64,7 @@ test('drawer per-frame drag work stays on UI and content never skeletons over a 
   assert.match(source,/const cardLoading = false/);assert.match(source,/active=\{settledOpen\}/);assert.match(source,/motionPhase !== "closed"/);assert.doesNotMatch(source,/requestAnimationFrame|DRAWER_EXIT_MS \+ 80/);
 });
 test('feed maintenance waits for navigation and the metadata cap also covers live prepends',()=>{
-  const source=read('screens/feed/PublicFeedScreen.tsx');assert.match(source,/const next = combined.length > MAX_FEED_POSTS/);assert.match(source,/work = scheduleUiWork\(\(\) => \{ if \(historyAt/);
+  const source=read('screens/feed/PublicFeedScreen.tsx');assert.match(source,/appendRootWindow\(postsRef.current, rows, \{ reset, prepend, limit: MAX_FEED_POSTS \}\)/);assert.match(source,/work = scheduleUiWork\(\(\) => \{ if \(historyAt/);
   assert.match(source,/blurPurge.current = scheduleUiWork/);assert.match(source,/if \(!isScreenActive\(\)\) void ExpoImage.clearMemoryCache/);
   assert.match(source,/postIndexRef.current.get\(row.id\)/);assert.match(source,/entering=\{false\}/);
   assert.match(read("app/public-feed.tsx"), /options=\{PUBLIC_FEED_TRANSITION\}/);

@@ -1,3 +1,5 @@
+import { flattenThread } from "@/lib/threadTree";
+import { appendRootWindow } from "../../../shared/feedWindow";
 import { useFeedImpressionTracker } from "@/lib/useFeedImpressions";
 import { createFeedScrollWork } from "@/lib/feedScrollWork";
 import { createFeedInterestTracker } from "@/lib/feedInterest";
@@ -13,6 +15,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExtern
 import {
   Alert,
   AppState,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -94,6 +97,7 @@ import {
   fetchNewerPosts,
   fetchPost,
   fetchQuoteRefs,
+  fetchPostsByIds,
   fetchSpotlight,
   fetchThread,
   reportPost,
@@ -141,7 +145,7 @@ import { useReducedMotion } from "@/components/ui/useReducedMotion";
  * deep browsing. Network pages are 30 rows; cache and engagement state have
  * separate budgets. The safety ceiling is explicit rather than silently
  * stopping after 150 posts. Device soak profiling remains required. */
-const MAX_FEED_POSTS = 10000;
+const MAX_FEED_POSTS = 1000;
 
 const PAGE_FRAME = 390;
 
@@ -527,7 +531,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
      (the rows still exist; only their display is narrowed). */
   const visiblePosts = useMemo(() => {
     if (postsQueryKey !== feedCacheKey) return [];
-    return friendsOnly ? posts.filter((post) => friendIds.has(post.author_id)) : posts;
+    return posts.filter(post => !post.parent_post_id && (!friendsOnly || friendIds.has(post.author_id)));
   }, [feedCacheKey, friendIds, friendsOnly, posts, postsQueryKey]);
 
   /* The algorithmic deal: stable within one seed (pagination never reshuffles
@@ -547,8 +551,8 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
   const threadDataById = useMemo(() => {
     const map: Record<string, ThreadReplyData[]> = {};
     for (const [id, thread] of Object.entries(threads)) {
-      map[id] = thread.map((reply) => ({
-        reply,
+      map[id] = flattenThread(id, thread).slice(0, 4).map(({ post: reply, depth }) => ({
+        reply, depth,
         liked: Boolean(liked[reply.id]),
         likeCount: likeCounts[reply.id] ?? 0,
         replyCount: replyCounts[reply.id] ?? 0,
@@ -646,15 +650,19 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
   }, [userId]);
 
   const applyRows = useCallback((rows: FeedPost[], reset: boolean, prepend = false) => {
-    const base = reset ? [] : postsRef.current;
-    const seen = new Set(base.map((post) => post.id));
-    const fresh = rows.filter((row) => !seen.has(row.id));
-    if (fresh.length === 0 && !reset) return;
-    const combined = prepend ? [...fresh, ...base] : [...base, ...fresh];
-    // Bound metadata for both pagination and a long-running stream of prepends.
-    const next = combined.length > MAX_FEED_POSTS ? combined.slice(0, MAX_FEED_POSTS) : combined;
+    const { added: fresh, rows: next } = appendRootWindow(postsRef.current, rows, { reset, prepend, limit: MAX_FEED_POSTS });
+    if (!fresh.length && !reset) return;
     postsRef.current = next;
     setPosts(next);
+    const retained = new Set(next.map(post => post.id));
+    setThreads(current => {
+      const entries = Object.entries(current).filter(([id]) => retained.has(id));
+      return entries.length === Object.keys(current).length ? current : Object.fromEntries(entries);
+    });
+    setQuotes(current => {
+      const entries = Object.entries(current).filter(([id]) => retained.has(id));
+      return entries.length === Object.keys(current).length ? current : Object.fromEntries(entries);
+    });
     if (fresh.length === 0) return;
     seed(fresh, userId ?? "");
     /* Warm expo-image's cache for the first screen of photos. Cards read the
@@ -667,7 +675,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
         .flatMap((p) => [p.image_preview, ...(p.additional_image_previews ?? [])])
         .filter((u): u is string => typeof u === "string" && u.startsWith("http"))
         .slice(0, 12);
-      if (warm.length) void ExpoImage.prefetch(warm).catch(() => {});
+      if (warm.length) void ExpoImage.prefetch(warm, { cachePolicy: "disk" }).catch(() => {});
     }
     void markReposts(fresh);
     void (async () => {
@@ -676,19 +684,17 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
       if (entries.length === 0) return;
       const onScreen = new Map(fresh.map((p) => [p.id, p]));
       const missing = [...new Set(entries.map(([, qid]) => qid))].filter((qid) => !onScreen.has(qid));
-      const fetched = new Map<string, FeedPost | null>();
-      await Promise.all(missing.map(async (qid) => {
-        const row = await fetchPost(qid);
-        fetched.set(qid, row ?? null);
-      }));
+      const fetched = new Map((await fetchPostsByIds(missing)).map(row => [row.id, row]));
       setQuotes((cur) => {
         const nxt = { ...cur };
+        const retained = new Set(postsRef.current.map(post => post.id));
         for (const [quotingId, quotedId] of entries) {
+          if (!retained.has(quotingId)) continue;
           nxt[quotingId] = (onScreen.get(quotedId) as FeedPost | undefined) ?? fetched.get(quotedId) ?? null;
         }
         return nxt;
       });
-    })();
+    })().catch(() => {});
   }, [markReposts, seed, userId]);
 
   /*
@@ -799,6 +805,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
   useEffect(
     () =>
       subscribeOwnPosts((event) => {
+        if (event.post.parent_post_id) return;
         switch (event.kind) {
           case "optimistic":
           case "created":
@@ -919,7 +926,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
         ? await fetchRecommendedFeedPage(reset ? null : recommendationCursor.current, FEED_PAGE_SIZE, nextOffset)
         : await fetchFeedPage(query, reset ? 0 : nextOffset, FEED_PAGE_SIZE);
       if (!current()) return;
-      if ("recommendation" in page) recommendationCursor.current = page.recommendation;
+      if ("recommendation" in page) recommendationCursor.current = page.recommendation as RecommendationCursor | null;
       const pageRows = (page.mode === "rpc" ? page.rows : sliceFallback(page.rows, nextOffset)).filter(
         (row) => !row.parent_post_id
       );
@@ -938,22 +945,8 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
         setFirstPaint(false);
       }
       setOffset(nextOffset + FEED_PAGE_SIZE);
-      /* THE TIMELINE ENDS AT THE CAP — 2026-10-30.
-         Pagination appends OLDER rows, so once the timeline is at
-         MAX_FEED_POSTS the cap in `applyRows` discards each new page. Without
-         this, the list kept asking for pages it immediately threw away: wasted
-         requests on every end-reach, and a feed that silently stopped growing
-         at 150 while still claiming there was more. The server's own answer is
-         only consulted below the cap — a reset always starts a fresh page, so
-         `atCap` is false there and a pull-to-refresh is never blocked. */
-      const atCap = !reset && postsRef.current.length >= MAX_FEED_POSTS;
-      setHasMore(
-        atCap
-          ? false
-          : page.mode === "rpc"
-            ? page.hasMore
-            : nextOffset + FEED_PAGE_SIZE < page.rows.length
-      );
+      // Keep paging through history; applyRows evicts older offscreen client rows.
+      setHasMore(page.mode === "rpc" ? page.hasMore : nextOffset + FEED_PAGE_SIZE < page.rows.length);
       void markSaved(all);
       recordObserveEvent("whisper.feed", "loaded", observeStartedAt);
     } catch (error) {
@@ -1097,7 +1090,9 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
     // Pagination changes load/openReload identity; it must not restart page 0.
   }, [sort, topic]);
 
+  const firstSearchRun = useRef(true);
   useEffect(() => {
+    if (firstSearchRun.current) { firstSearchRun.current = false; return; }
     const timer = setTimeout(() => {
       if (loading) return;
       setLoading(true);
@@ -1120,15 +1115,9 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
     const work = scheduleUiWork(() => {
       if (!alive) return;
       refreshQuestionDay();
-      /* OPEN ≠ REFRESH (user directive, task 28): the feed reloads — with its
-         skeleton and its re-deal — ONLY when it has nothing to show yet (first
-         open, or after a sign-out cleared it) and when the reader explicitly
-         pulls down and releases, exactly like the web feed. Coming back from a
-         thread, or returning to the tab, must never reshuffle the timeline or
-         yank the scroll position: that read as "the feed refreshes itself when
-         I scroll up". New posts still arrive live through the realtime channel,
-         and a lost connection still reconciles silently via useReconnect. */
-      if (!didOpen.current || postsRef.current.length === 0) {
+      // Re-entering the feed gets a fresh recommendation session. Cached rows
+      // stay visible until the first new page is ready; offline opens keep them.
+      if (isOnline() || !didOpen.current || postsRef.current.length === 0) {
         didOpen.current = true;
         void openReloadRef.current();
       }
@@ -1291,7 +1280,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
       userId
     );
     setLoadingThread((v) => ({ ...v, [post.id]: false }));
-    setThreads((v) => ({ ...v, [post.id]: replies }));
+    setThreads(v => Object.fromEntries([...Object.entries(v).filter(([id]) => id !== post.id), [post.id, replies]].slice(-12)));
     seed(replies, userId ?? "");
   }, [replyTo, seed, threads, userId]);
 
@@ -1351,6 +1340,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
       whisper_link: ownLink ?? "",
       created_at: new Date().toISOString(),
       expires_at: parent.expires_at ?? null,
+      parent_post_id: parent.id,
       topic: null,
       has_image: false,
       poll_options: null,
@@ -1375,7 +1365,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
         return;
       }
 
-      const result = await createFeedPost({ body, parentPostId: parent.id, isAnonymous: anonymous }, token);
+      const result = await createFeedPost({ body, parentPostId: parent.id, isAnonymous: anonymous }, token).catch(() => ({ error: "Your reply could not be sent. Tap Retry." }));
 
       if ("error" in result) {
         /* Keep the words. The row stays in the thread, marked, with a Retry. */
@@ -1383,12 +1373,13 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
           ...optimisticReply(parent, body, anonymous, tempId),
           send_state: "failed",
         });
+        emitOwnPostEvent({ kind: "failed", tempId, post: { ...optimisticReply(parent, body, anonymous, tempId), send_state: "failed" } });
         showToast(result.error, { variant: "error" });
         return;
       }
 
       clearPostRetry(tempId);
-      const confirmed = sanitizePost(result.post);
+      const confirmed = { ...sanitizePost(result.post), parent_post_id: parent.id };
       replaceThreadRow(parent.id, tempId, confirmed);
       seed([confirmed], userId ?? "");
       /* Announce the reply without letting the bus drop it at the top of the
@@ -1416,13 +1407,14 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
       setReplyIsAnonymous(true);
       vibrate("success");
 
-      setThreads((value) => ({ ...value, [parent.id]: [...(value[parent.id] ?? []), row] }));
-      noteReply(parent.id);
+      setThreads(value => Object.fromEntries([...Object.entries(value).filter(([id]) => id !== parent.id), [parent.id, [...(value[parent.id] ?? []), row]]].slice(-12)));
+      emitOwnPostEvent({ kind: "optimistic", post: row });
       /* Deliberately NOT emitted as an optimistic bus event: the bus's
          optimistic path prepends to the main timeline, and a reply belongs in
          its parent's thread, not at the top of the feed. Only the confirmation
          is announced, which reconciles caches without moving the row. */
       registerPostRetry(tempId, () => {
+        emitOwnPostEvent({ kind: "optimistic", post: { ...row, send_state: "sending" } });
         replaceThreadRow(parent.id, tempId, { ...row, send_state: "sending" });
         void publishReply({ parent, body, anonymous, tempId });
       });
@@ -1453,7 +1445,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
   );
 
   const header = (
-    <BlurView
+    <FeedHeaderBackdrop
       intensity={80}
       tint={GLASS.tint}
       blurMethod={BLUR_METHOD}
@@ -1586,7 +1578,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
           })}
         </ScrollView>
       </View>
-    </BlurView>
+    </FeedHeaderBackdrop>
   );
 
   /* ROW ACTIONS — one stable object for every row, forever.
@@ -2293,6 +2285,12 @@ const makeStyles = () => StyleSheet.create({
  * the screen arrives through those, never as a fresh closure.
  * ------------------------------------------------------------------------- */
 
+/** Android uses an opaque header; scrolling images need no live blur capture. */
+function FeedHeaderBackdrop({ children, style, ...props }: React.ComponentProps<typeof BlurView>) {
+  if (Platform.OS === "android") return <View style={[style, { backgroundColor: COLORS.background }]}>{children}</View>;
+  return <BlurView {...props} style={style}>{children}</BlurView>;
+}
+
 const EMPTY_THREAD: FeedPost[] = [];
 const EMPTY_THREAD_DATA: ThreadReplyData[] = [];
 
@@ -2300,6 +2298,7 @@ const EMPTY_THREAD_DATA: ThreadReplyData[] = [];
    stay interactive inside the memoized row. Built only for the rare row
    whose thread is open. */
 type ThreadReplyData = {
+  depth?: number;
   reply: FeedPost;
   liked: boolean;
   likeCount: number;
@@ -2421,10 +2420,10 @@ const FeedRow = React.memo(function FeedRow(props: FeedRowProps) {
           <Spinner color={COLORS.cyan} size="small" />
         </View>
       )}
-      {threadData.map((entry) => {
+      {threadData.slice(0, 3).map((entry) => {
         const reply = entry.reply;
         return (
-          <View key={reply.id} style={styles.threadReply}>
+          <View key={reply.id} style={[styles.threadReply, { marginLeft: Math.min(entry.depth ?? 1, 3) * 10 }]}>
             <FeedCard
               post={reply}
               myId={myId}
@@ -2458,6 +2457,7 @@ const FeedRow = React.memo(function FeedRow(props: FeedRowProps) {
           </View>
         );
       })}
+      {threadData.length > 3 && <Pressable onPress={() => actions.openThread(post)} accessibilityRole="button"><Text style={{ color: COLORS.cyan, padding: 12 }}>View conversation</Text></Pressable>}
       {replyComposerOpen && (
         <View style={styles.replyComposer}>
           <View style={{ flex: 1 }}>

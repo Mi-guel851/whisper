@@ -251,6 +251,7 @@ export default function Home() {
   useEffect(
     () =>
       subscribeOwnPosts((event) => {
+        if (event.post.parent_post_id) return;
         switch (event.kind) {
           case "optimistic":
           case "created":

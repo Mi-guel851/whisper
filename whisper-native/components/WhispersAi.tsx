@@ -1,4 +1,4 @@
-import { FlashList } from "@shopify/flash-list";
+import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { KeyboardShift } from "@/components/KeyboardShift";
 import { SparkTextInput } from "@/components/ui/SparkTextInput";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
@@ -123,7 +123,7 @@ export function WhispersAi({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<{ message: string; retryable: boolean } | null>(null);
 
-  const listRef = useRef<FlashList<Bubble>>(null);
+  const listRef = useRef<FlashListRef<Bubble>>(null);
   const retryRef = useRef<string | null>(null);
   const bubblesRef = useRef<Bubble[]>([]);
 
@@ -261,7 +261,7 @@ export function WhispersAi({
               </View>
 
               <FlashList
-                estimatedItemSize={80}
+
                 drawDistance={600}
                 ref={listRef}
                 data={bubbles}
@@ -472,4 +472,5 @@ const makeStyles = () => StyleSheet.create({
   sendOff: { opacity: 0.45 },
   sendGradient: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
 });
+
 

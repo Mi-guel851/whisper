@@ -136,7 +136,12 @@ export function watchBadges(userId: string): () => void {
     .on(
       "postgres_changes",
       { event: "*", schema: "public", table: "notifications", filter: `user_id=eq.${userId}` },
-      () => scheduleBadgeRefresh(userId)
+      payload => {
+        scheduleBadgeRefresh(userId);
+        if ((payload.new as { type?: string })?.type === "verification") {
+          void import("./account").then(account => account.refreshAccountVerification(userId)).catch(() => {});
+        }
+      }
     )
     .subscribe();
 
@@ -196,4 +201,5 @@ export function useBadges(): Badges {
 
   return badges;
 }
+
 

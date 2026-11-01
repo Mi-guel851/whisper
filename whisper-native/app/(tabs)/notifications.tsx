@@ -535,6 +535,9 @@ export default function Notifications() {
       case "friends":
         router.push({ pathname: "/friends", params: { tab: "friends" } });
         break;
+      case "verification":
+        router.push("/verification");
+        break;
       case "coins":
         router.push("/coins");
         break;

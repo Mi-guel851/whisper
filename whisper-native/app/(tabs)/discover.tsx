@@ -1,3 +1,4 @@
+import { cacheKey, peekCacheSync, writeCache } from "@/lib/offlineCache";
 import { scheduleUiWork } from "@/lib/uiWork";
 import { isOnline, onReconnect } from "@/lib/net";
 import { LinearGradient } from "expo-linear-gradient";
@@ -209,6 +210,12 @@ export default function Discover() {
   const frameWidth = Math.min(screenWidth, PAGE_FRAME);
 
   const [people, setPeople] = useState<MatchCandidate[]>([]);
+  useEffect(() => {
+    const saved = userId ? peekCacheSync<MatchCandidate[]>(cacheKey("discover-people", userId))?.data : null;
+    setPeople(saved ?? []);
+    if (saved?.length) setRailLoading(false);
+  }, [userId]);
+
 
   /* Verified badges for the rail, from the shared store: answers come from
      cache on the first paint and are batched with every other screen's
@@ -276,6 +283,12 @@ export default function Discover() {
 
         const next = candidates.filter((candidate) => candidate.profile_id !== userId).slice(0, RAIL_COUNT);
         setPeople(next);
+        // Cache only anonymous card data, never registered names or photos.
+        void writeCache(cacheKey("discover-people", userId), next.map(person => ({
+          profile_id: person.profile_id, country_code: person.country_code,
+          active_recent: person.active_recent,
+        })));
+        setRailLoading(false);
         loadedOnce.current = true;
         refreshedAt.current.people = Date.now();
 

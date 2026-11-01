@@ -17,15 +17,13 @@ export function flattenThread(rootId: string, rows: FeedPost[]): { post: FeedPos
   }
   const result: { post: FeedPost; depth: number }[] = [];
   const seen = new Set([rootId]);
-  const visit = (id: string, depth: number) => {
-    for (const child of byParent.get(id) ?? []) {
-      if (seen.has(child.id)) continue;
-      seen.add(child.id);
-      result.push({ post: child, depth });
-      if (result.length >= 200) return;
-      visit(child.id, depth + 1);
-    }
-  };
-  visit(rootId, 1);
+  const stack = (byParent.get(rootId) ?? []).slice().reverse().map(post => ({ post, depth: 1 }));
+  while (stack.length) {
+    const entry = stack.pop()!;
+    if (seen.has(entry.post.id)) continue;
+    seen.add(entry.post.id); result.push(entry);
+    const children = byParent.get(entry.post.id) ?? [];
+    for (let i = children.length - 1; i >= 0; i--) stack.push({ post: children[i], depth: entry.depth + 1 });
+  }
   return result;
 }

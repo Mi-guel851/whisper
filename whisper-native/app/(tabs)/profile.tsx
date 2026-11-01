@@ -1,10 +1,7 @@
-export { default } from "@/screens/profile/ProfileScreen";
-
-/**
- * The Profile tab.
- *
- * The screen itself lives at `@/screens/profile/ProfileScreen` so it can be
- * shared with the `/u` route, which renders the same component in its
- * other-user mode. This file is just the route binding — the tab navigator
- * needs a default export here and nothing else.
- */
+import React from 'react';
+import { useLocalSearchParams } from 'expo-router';
+import ProfileScreen from '@/screens/profile/ProfileScreen';
+export default function ProfileTab() {
+ const {verification}=useLocalSearchParams<{verification?:string}>();
+ return <ProfileScreen verificationRequest={verification}/>;
+}

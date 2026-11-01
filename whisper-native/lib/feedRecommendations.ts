@@ -21,7 +21,7 @@ export async function fetchRecommendedFeedPage(cursor: RecommendationCursor | nu
     available = false;
   }
   const page = await fetchFeedPage({ sort: "for_you", topic: null, search: "" } as FeedQuery, fallbackOffset, limit);
-  return { ...page, recommendation: null };
+  return { ...page, recommendation: null as RecommendationCursor | null };
 }
 
 export async function recordFeedInterest(ownerId: string, events: Array<{ post_id: string; kind: string }>): Promise<void> {

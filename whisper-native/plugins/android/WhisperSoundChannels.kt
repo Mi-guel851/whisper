@@ -11,6 +11,7 @@ import android.provider.Settings
 import androidx.annotation.RequiresApi
 import androidx.core.content.FileProvider
 import java.io.File
+import org.json.JSONObject
 
 private val builtin = Regex("^(messages|calls|friend_requests|feed)_(whisper_chime|ring_burst|send_snap|silent)_v3$")
 private val defaults = Regex("^(messages|calls|friend_requests|whispers|feed|coins|general)_chime_v3$")
@@ -39,11 +40,39 @@ object WhisperSoundChannels {
     return if (defaults.matches(id)) "whisper_chime" else null
   }
 
+  /** Local settings win during background delivery or a delayed server sync.
+   * Live incoming calls are handled before this and always use the ringtone. */
+  private fun preferredChannel(context: Context, requestedId: String): String {
+    val stem = requestedId.substringBefore('_')
+    val category = when {
+      requestedId.startsWith("messages_") -> "message"
+      requestedId.startsWith("friend_requests_") -> "friend_request"
+      requestedId.startsWith("calls_") -> "call"
+      requestedId.startsWith("feed_") -> "feed"
+      else -> return requestedId
+    }
+    return try {
+      val file = File(context.filesDir, "whisper-notification-sounds.json")
+      if (!file.isFile || file.length() > 16384) return requestedId
+      val state = JSONObject(file.readText())
+      val choice = state.optJSONObject("prefs")?.optString(category, "") ?: return requestedId
+      val channelStem = if (category == "friend_request") "friend_requests" else stem
+      when (choice) {
+        "whisper_chime", "ring_burst", "send_snap", "silent" -> "${channelStem}_${choice}_v3"
+        "custom" -> {
+          val version = state.optInt("customVersion", 0)
+          if (version in 1..999) "${channelStem}_custom_v${version}" else requestedId
+        }
+        else -> requestedId
+      }
+    } catch (_: Exception) { requestedId }
+  }
+
   fun resolve(context: Context, requestedId: String): String {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return requestedId
     return try {
       if (requestedId == WhisperIncomingCall.CHANNEL_ID) return WhisperIncomingCall.resolveChannel(context)
-      WhisperSoundChannelsApi26.resolve(context, requestedId)
+      WhisperSoundChannelsApi26.resolve(context, preferredChannel(context, requestedId))
     } catch (_: Exception) {
       // A sound repair must never prevent the notification from being posted.
       requestedId

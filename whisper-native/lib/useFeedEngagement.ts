@@ -1,3 +1,5 @@
+import { createReplyCountLedger } from "./replyCountsCore";
+import { subscribeOwnPosts } from "./ownPosts";
 import { useScreenActive } from "./useScreenActive";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -41,6 +43,8 @@ export function useFeedEngagement(viewerId: string | null) {
   const [liked, setLiked] = useState<Record<string, boolean>>({});
   const [likeCounts, setLikeCounts] = useState<Record<string, number>>({});
   const [replyCounts, setReplyCounts] = useState<Record<string, number>>({});
+  const replyLedger = useRef<ReturnType<typeof createReplyCountLedger> | null>(null);
+  if (!replyLedger.current) replyLedger.current = createReplyCountLedger();
   const [reposted, setReposted] = useState<Record<string, boolean>>({});
   const [repostCounts, setRepostCounts] = useState<Record<string, number>>({});
   const [imageStates, setImageStates] = useState<Record<string, FeedImageState>>({});
@@ -131,7 +135,7 @@ export function useFeedEngagement(viewerId: string | null) {
     });
     setReplyCounts((value) => {
       const merged = { ...value };
-      for (const row of rows) merged[row.id] = Number(row.reply_count ?? 0);
+      Object.assign(merged, replyLedger.current!.seed(rows));
       return merged;
     });
     setImageStates((value) => {
@@ -208,8 +212,13 @@ export function useFeedEngagement(viewerId: string | null) {
     [viewerId]
   );
 
+  useEffect(() => subscribeOwnPosts(event => {
+    const update = replyLedger.current!.event(event);
+    if (update) setReplyCounts(value => ({ ...value, [update.id]: update.count }));
+  }), []);
   const noteReply = useCallback((parentPostId: string) => {
-    setReplyCounts((value) => ({ ...value, [parentPostId]: (value[parentPostId] ?? 0) + 1 }));
+    const update = replyLedger.current!.event({kind:"created",post:{id:`local-${Date.now()}-${Math.random()}`,parent_post_id:parentPostId}});
+    if (update) setReplyCounts(value => ({ ...value, [update.id]: update.count }));
   }, []);
 
   /*
@@ -495,6 +504,12 @@ export function useFeedEngagement(viewerId: string | null) {
 
     const channel = supabase
       .channel(subscriptionTopic("feed-social"))
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "public_feed_posts" }, payload => {
+        const row = payload.new as { id: string; parent_post_id?: string; author_id?: string };
+        if (!row.parent_post_id || row.author_id === viewerId || !trackedIds.current.has(row.parent_post_id) || !isActive()) return;
+        const update = replyLedger.current!.event({kind:"created",post:row});
+        if (update) setReplyCounts(value => ({ ...value, [update.id]: update.count }));
+      })
       .on(
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "public_feed_likes" },

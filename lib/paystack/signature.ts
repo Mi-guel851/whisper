@@ -19,7 +19,7 @@ export function paystackSignature(body: string, secret: string): string {
 }
 
 export function verifyPaystackSignature(body: string, signature: string | null): boolean {
-  const secret = process.env.PAYSTACK_WEBHOOK_SECRET;
+  const secret = process.env.PAYSTACK_SECRET_KEY;
   if (!secret || !signature) return false;
   const expected = paystackSignature(body, secret);
   const given = Buffer.from(signature, "utf8");

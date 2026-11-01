@@ -74,7 +74,7 @@ test('repost summaries batch large reads and leave failed reads unknown instead 
 });
 test('an unknown repost read preserves a confirmed row while a successful zero read can clear it',async()=>{
   let counts={post:4},mine={post:true},known=false;const writes=[];
-  const api=loadStrippedSource(part('lib/useFeedEngagement.ts','  const markReposts = useCallback(','  const noteReply'),{},['markReposts'],{
+  const api=loadStrippedSource(part('lib/useFeedEngagement.ts','  const markReposts = useCallback(','  useEffect(() => subscribeOwnPosts'),{},['markReposts'],{
     useCallback:fn=>fn,viewerId:'viewer',repostsInFlight:{current:new Set()},areRepostsAvailable:()=>true,
     fetchRepostStates:async()=>({counts:known?{post:0}:{},mine:new Set()}),
     setRepostCounts:fn=>{counts=fn(counts);},setReposted:fn=>{mine=fn(mine);},confirmServerRepost:(id,state)=>writes.push([id,state]),

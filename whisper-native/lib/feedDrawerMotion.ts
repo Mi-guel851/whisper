@@ -12,6 +12,31 @@ const animating = makeMutable(false);
 let panelWidth = 0;
 let reducedMotion = false;
 let open = false;
+let completionGuard: ReturnType<typeof setTimeout> | null = null;
+let requestVersion = 0;
+function clearCompletionGuard() {
+  if (completionGuard) clearTimeout(completionGuard);
+  completionGuard = null;
+}
+/** Interrupted native animation callbacks must never strand navigation work. */
+function guardCompletion(nextOpen: boolean) {
+  clearCompletionGuard();
+  const request = ++requestVersion;
+  completionGuard = setTimeout(() => {
+    completionGuard = null;
+    if (request !== requestVersion || open !== nextOpen) return;
+    runOnUI(settleDrawer)(nextOpen, panelWidth);
+    setPhase(nextOpen ? "open" : "closed");
+    resumeUiWork("feed-drawer");
+  }, 1000);
+}
+function settleDrawer(nextOpen: boolean, width: number) {
+  "worklet";
+  stopDrawerAnimation();
+  target.value = nextOpen ? 1 : 0;
+  drawerSlide.value = drawerRestingX(nextOpen, width);
+  drawerScrim.value = nextOpen ? 1 : 0;
+}
 export type DrawerPhase = "closed" | "opening" | "open" | "dragging" | "closing";
 let phase: DrawerPhase = "closed";
 const listeners = new Set<() => void>();
@@ -22,7 +47,8 @@ function setPhase(next: DrawerPhase, notify = true) {
 export const drawerMotionPhase = () => phase;
 export function subscribeDrawerMotion(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; }
 function completed(ticket: number, nextOpen: boolean) {
-  if (version.value !== ticket) return;
+  if (version.value !== ticket || nextOpen !== open) return;
+  clearCompletionGuard();
   setPhase(nextOpen ? "open" : "closed");
   resumeUiWork("feed-drawer");
 }
@@ -60,7 +86,8 @@ export function cancelDrawerDrag(width: number, reduced: boolean) {
   animateDrawer(target.value === 1, width, reduced);
 }
 export function beginDrawerDrag() {
-  pauseUiWork("feed-drawer", 0); setPhase("dragging");
+  clearCompletionGuard(); requestVersion += 1;
+  pauseUiWork("feed-drawer", 1500); setPhase("dragging");
 }
 export function stopDrawerAnimation() {
   "worklet";
@@ -76,7 +103,8 @@ function adoptOrAnimate(nextOpen: boolean, width: number, reduced: boolean) {
 }
 export function runDrawerMotion(nextOpen: boolean) {
   open = nextOpen;
-  pauseUiWork("feed-drawer", 0);
+  pauseUiWork("feed-drawer", 1500);
+  guardCompletion(nextOpen);
   // Enqueue UI motion before the store notifies React. Its visible flip already
   // renders the phase change; no second synchronous subtree render is needed.
   runOnUI(adoptOrAnimate)(nextOpen, panelWidth, reducedMotion);

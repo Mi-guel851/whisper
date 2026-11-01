@@ -163,6 +163,7 @@ export async function loadNotificationSounds(): Promise<NotificationSoundState> 
         const raw = await AsyncStorage.getItem(STATE_KEY);
         cached = raw ? sanitizeState(JSON.parse(raw)) : EMPTY_STATE;
         storedStateReadable = true;
+        mirrorNativeSoundPrefs(cached);
       } catch {
         cached = EMPTY_STATE;
         storedStateReadable = false;
@@ -177,11 +178,21 @@ export async function loadNotificationSounds(): Promise<NotificationSoundState> 
   }
 }
 
+/** The Android receiver can route to the local choice before JS/server sync. */
+function mirrorNativeSoundPrefs(state: NotificationSoundState) {
+  if (Platform.OS !== "android") return;
+  try {
+    const file = new File(Paths.document, "whisper-notification-sounds.json");
+    file.write(JSON.stringify({ prefs: prefsForServer(state.prefs), customVersion: state.customVersion }));
+  } catch { /* Server preferences remain available if local storage is unavailable. */ }
+}
+
 async function persist(next: NotificationSoundState): Promise<void> {
   try {
     await AsyncStorage.setItem(STATE_KEY, JSON.stringify(next));
     cached = next;
     storedStateReadable = true;
+    mirrorNativeSoundPrefs(next);
   } catch {
     // Do not tell the user the choice was saved, or replace a readable cache
     // with a value that will disappear on restart.
@@ -839,3 +850,4 @@ export async function scheduleTestNotification(): Promise<TestNotificationOutcom
     return { status: "failed" };
   }
 }
+

@@ -205,7 +205,7 @@ export default function MyStickersPanel({
         </View>
       ) : (
         <FlashList
-          estimatedItemSize={100}
+
           drawDistance={600}
           data={visibleStickers}
           numColumns={COLS}
@@ -959,3 +959,4 @@ const makeStyles = () =>
     },
     changePhoto: { color: CHAT.meta, fontSize: 12, fontWeight: "600" },
   });
+

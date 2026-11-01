@@ -189,7 +189,7 @@ export function CountryPickerSheet({
           </View>
 
           <FlashList
-            estimatedItemSize={52}
+
             drawDistance={600}
             data={rows}
             keyExtractor={(item) => item.code}
@@ -197,11 +197,11 @@ export function CountryPickerSheet({
             /* Fixed-height rows + getItemLayout: scroll offsets are computed
                instead of measured, so a long list cannot render a blank window
                while it works out where it is. */
-            getItemLayout={(_data, index) => ({ length: ROW_HEIGHT, offset: ROW_HEIGHT * index, index })}
-            initialNumToRender={14}
-            maxToRenderPerBatch={14}
-            windowSize={7}
-            removeClippedSubviews={Platform.OS === "android"}
+
+
+
+
+
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
             contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 8) }}
@@ -282,3 +282,4 @@ const makeStyles = () => {
 };
 
 export default CountryPickerSheet;
+

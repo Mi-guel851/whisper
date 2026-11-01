@@ -16,11 +16,12 @@ export const ROUTES = {
   /** The Premium page — the home's upgrade card. */
   PREMIUM: '/premium',
   SETTINGS: '/settings',
+  CHANGE_PASSWORD: '/change-password',
   APPEARANCE: '/appearance',
   NOTIFICATION_SOUNDS: '/notification-sounds',
   FEED_SEARCH: '/feed-search',
   ANALYTICS: '/analytics',
-  VERIFICATION: '/settings',
+  VERIFICATION: '/verification',
   PRIVACY: '/privacy',
   NOTIFICATIONS_SETTINGS: '/settings',
   FEEDBACK: '/feedback',
@@ -50,3 +51,4 @@ export type AppRoute = typeof ROUTES[keyof typeof ROUTES];
 export function isAppRoute(target: string): target is AppRoute {
   return (Object.values(ROUTES) as readonly string[]).includes(target);
 }
+

@@ -201,7 +201,7 @@ export default function TopicScreen() {
   return (
     <Screen padded={false}>
       <FlashList
-        estimatedItemSize={120}
+
         drawDistance={600}
         data={rows}
         keyExtractor={(item) => item.id}
@@ -346,3 +346,4 @@ const makeStyles = () =>
     },
     emptyCtaText: { color: "#fff", fontWeight: "700", fontSize: 13 },
   });
+

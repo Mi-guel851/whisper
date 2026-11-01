@@ -486,6 +486,7 @@ export default function Settings() {
         </Section>
 
         <Section title="Account">
+          <SheetRow icon="key-outline" label="Change password" detail="Update your password while signed in" onPress={() => router.push("/change-password")} />
           <SheetRow
             icon="bar-chart-outline"
             label="Analytics"

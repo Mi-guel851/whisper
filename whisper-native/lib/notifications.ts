@@ -99,9 +99,11 @@ export type NotificationTarget =
   | { kind: "feed"; postId: string | null }
   | { kind: "friends" }
   | { kind: "coins" }
+  | { kind: "verification" }
   | { kind: "none" };
 
 export function notificationTarget(row: NotificationRow): NotificationTarget {
+  if (row.type === "verification") return { kind: "verification" };
   const metadata = row.metadata ?? {};
   const conversationId = metadata.conversationId ?? metadata.conversation_id;
   const postId = metadata.post_id ?? null;
@@ -192,3 +194,4 @@ export function notificationVisual(type: string): {
       return { icon: "notifications-outline", accent: COLORS.cyan };
   }
 }
+

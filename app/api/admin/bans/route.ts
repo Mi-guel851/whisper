@@ -1,3 +1,4 @@
+import { isProtectedAdminEmail } from "@/lib/admin/emails";
 import type { NextRequest } from "next/server";
 import { handleAdminError, logAdmin, requireAdmin } from "@/lib/admin/auth";
 
@@ -89,6 +90,10 @@ export async function POST(req: NextRequest) {
       return Response.json({ error: "That is not a valid user id." }, { status: 400 });
     }
 
+    const { data: target, error: targetError } = await admin.db.auth.admin.getUserById(userId);
+    if (targetError || !target.user) return Response.json({ error: "Could not verify the target account." }, { status: 503 });
+    if (isProtectedAdminEmail(target.user.email)) return Response.json({ error: "Operator accounts cannot be banned." }, { status: 403 });
+
     /* Reason is required and capped. Required because a ban with no reason is
        unappealable and unauditable — the person reading it six weeks later,
        including the person who wrote it, cannot tell what happened. Capped
@@ -176,3 +181,4 @@ function parseGoDurationMs(go: string): number {
   if (!match) throw new Error(`Unsupported ban duration: ${go}`);
   return Number.parseInt(match[1], 10) * 60 * 60 * 1000;
 }
+

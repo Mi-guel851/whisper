@@ -1,3 +1,5 @@
+import { unreadMessageSnapshot } from "../_shared/messageSnapshot.ts";
+import { readPushDeviceTokens } from "../_shared/deviceTokens.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import {
   androidDataOnlyNode,
@@ -47,6 +49,9 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ error: "conversation not found" }), { status: 200 });
     }
 
+    if (senderId !== convo.user_a && senderId !== convo.user_b) {
+      return new Response(JSON.stringify({ skipped: "invalid sender" }), { status: 200 });
+    }
     const receiverId = convo.user_a === senderId ? convo.user_b : convo.user_a;
 
     /* ONE DELIVERY PATH, ENFORCED AT RUNTIME (not just in a migration note).
@@ -97,20 +102,7 @@ Deno.serve(async (req) => {
     if (muted) return new Response(JSON.stringify({ skipped: "chat muted" }), { status: 200 });
 
     // 3. Get FCM tokens
-    let { data: tokens, error: tokenError } = await supabase
-      .from("device_tokens")
-      .select("fcm_token, platform, notification_sounds, custom_sound_version,direct_boot_ready")
-      .eq("user_id", receiverId);
-    if (tokenError) {
-      /* A database without the notification_sounds column must not stop pushes:
-         retry on the columns that have always existed. Every device then uses
-         its default channel. */
-      console.warn("[push] sound choices unavailable; using the default channel");
-      ({ data: tokens } = await supabase
-        .from("device_tokens")
-        .select("fcm_token, platform")
-        .eq("user_id", receiverId));
-    }
+    const tokens = await readPushDeviceTokens(supabase, receiverId);
 
     if (!tokens || tokens.length === 0) {
       return new Response(JSON.stringify({ skipped: "no device tokens" }), { status: 200 });
@@ -138,6 +130,7 @@ Deno.serve(async (req) => {
     /* The face the chat itself draws for this sender — one hash, one style
        list, shared with the app through _shared/pushPayload. */
     const senderAvatar = senderId ? generatedAvatarUrl(String(senderId)) : "";
+    const unread = await unreadMessageSnapshot(supabase, receiverId, conversationId, senderId).catch(() => null);
     // 5. Send FCM push to all devices
     const results = await Promise.all(
       tokens.map((t: {
@@ -178,6 +171,9 @@ Deno.serve(async (req) => {
                         extra: {
                           conversationId: String(conversationId ?? ""),
                           messageId: String(message.id ?? ""),
+                          message_id: String(message.id ?? ""),
+                          ...(unread ? { unread_count: String(unread.count),
+                            ...(previewModes.get(t.fcm_token) === "full" ? { unread_messages: JSON.stringify(unread.messages) } : {}) } : {}),
                           senderId: String(senderId ?? ""),
                         },
                       }),
@@ -199,6 +195,9 @@ Deno.serve(async (req) => {
                         extra: {
                           conversationId: String(conversationId ?? ""),
                           messageId: String(message.id ?? ""),
+                          message_id: String(message.id ?? ""),
+                          ...(unread ? { unread_count: String(unread.count),
+                            ...(previewModes.get(t.fcm_token) === "full" ? { unread_messages: JSON.stringify(unread.messages) } : {}) } : {}),
                           senderId: String(senderId ?? ""),
                         },
                       }),
