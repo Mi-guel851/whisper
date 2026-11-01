@@ -77,6 +77,11 @@ const TABS: Array<{ key: TabKey; label: string }> = [
 const PAGE_SIZE = 24;
 
 type PostRow = {
+  author_id?: string;
+  expires_at?: string;
+  profile_reposted?: boolean;
+  quote_post_id?: string|null;
+  quoted_post?: Pick<FeedPost,"id"|"author_id"|"body"|"created_at"|"expires_at">|null;
   id: string;
   body: string;
   created_at: string;
@@ -121,7 +126,7 @@ export default function ProfileContent({ profileId, myId, isOwn }: ProfileConten
 
   /* Author identity per post: the subject for their own tabs, mixed authors
      on the Saved tab. One chunked profiles read per page. */
-  const [identities, setIdentities] = useState<Record<string, Identity>>({});
+  const [identities] = useState<Record<string, Identity>>({});
 
   /* Pins: oldest pin first, rendered above the rest of the timeline. */
   const [pinIds, setPinIds] = useState<string[]>([]);
@@ -242,43 +247,9 @@ export default function ProfileContent({ profileId, myId, isOwn }: ProfileConten
     };
   }, [rows, myId]);
 
-  /* Author identity for every row on screen: the subject's own tabs resolve
-     to one profiles row; the Saved tab mixes authors, so chunk by author id. */
-  useEffect(() => {
-    const authorIds = Array.from(new Set(rows.map((row) => row.id && authorIdFor(row, profileId))));
-    if (authorIds.length === 0) return;
-    let alive = true;
+  // Public profile cards resolve anonymous names in FeedPostCard. Never fetch
+  // registered names/handles/avatar data for profile rows, including Saved.
 
-    async function run() {
-      const next: Record<string, Identity> = {};
-      for (let start = 0; start < authorIds.length; start += 200) {
-        const chunk = authorIds.slice(start, start + 200);
-        const { data } = await supabase
-          .from("profiles")
-          .select("id,username,display_name,avatar_url")
-          .in("id", chunk);
-        for (const row of (data ?? []) as Array<{
-          id: string;
-          username: string | null;
-          display_name: string | null;
-          avatar_url: string | null;
-        }>) {
-          next[row.id] = {
-            id: row.id,
-            username: row.username,
-            displayName: row.display_name,
-            avatarUrl: row.avatar_url,
-          };
-        }
-      }
-      if (alive) setIdentities((current) => ({ ...current, ...next }));
-    }
-
-    void run();
-    return () => {
-      alive = false;
-    };
-  }, [rows, profileId]);
 
   /* ── actions (optimistic, rollback on refusal) ──────────────────────── */
   const toggleLike = useCallback(
@@ -550,18 +521,18 @@ export default function ProfileContent({ profileId, myId, isOwn }: ProfileConten
     const byId = new Map(rows.map((row) => [row.id, row]));
     const toNode = (row: PostRow): FeedPostNode => {
       const authorId = authorIdFor(row, profileId);
-      const identity = identities[authorId];
       return {
         id: row.id,
         author_id: authorId,
         body: row.body || "",
-        whisper_link: identity?.username ? `https://whisper.app/u/${identity.username}` : "",
+        quote_post_id: row.quote_post_id ?? null,
+        whisper_link: "",
         created_at: row.created_at,
-        expires_at: "",
-        is_anonymous: false,
-        author_display_name: identity?.displayName ?? null,
-        author_username: identity?.username ?? null,
-        author_avatar_url: identity?.avatarUrl ?? null,
+        expires_at: row.expires_at ?? "",
+        is_anonymous: true,
+        author_display_name: null,
+        author_username: null,
+        author_avatar_url: null,
         parent_post_id: row.parent_post_id,
         view_count: row.view_count,
         has_image: row.has_image,
@@ -585,6 +556,7 @@ export default function ProfileContent({ profileId, myId, isOwn }: ProfileConten
   }, [rows, pinIds, identities, profileId, likeCount, replyCounts, repostCount, liked, reposted, isVerified]);
 
   const pinnedSet = useMemo(() => new Set(pinIds), [pinIds]);
+  const profileReposts=useMemo(()=>new Set(rows.filter(row=>row.profile_reposted).map(row=>row.id)),[rows]);
 
   const controller: FeedController = useMemo(
     () => ({
@@ -596,7 +568,9 @@ export default function ProfileContent({ profileId, myId, isOwn }: ProfileConten
       repostCount,
       reposted,
       savedIds,
-      quotes: {},
+      quotes: Object.fromEntries(rows.filter(row=>row.quote_post_id && row.quoted_post).map(row=>[row.id,{
+        ...row.quoted_post!,whisper_link:"",is_anonymous:true,author_username:null,author_display_name:null,author_avatar_url:null,
+      }])),
       translateNonce: {},
       replyOpen: {},
       replyText: {},
@@ -784,6 +758,7 @@ export default function ProfileContent({ profileId, myId, isOwn }: ProfileConten
                     {PIN_MARKER}
                   </div>
                 ) : null}
+                {profileReposts.has(node.id) && !reposted[node.id] ? <p className="px-4 pt-3 text-xs" style={{color:"var(--theme-text-muted)"}}>Reposted</p> : null}
                 <FeedPostCard node={node} controller={controller} depth={0} />
               </div>
             ))}
@@ -881,17 +856,17 @@ function authorIdFor(row: PostRow & { author_id?: string }, profileId: string): 
 }
 
 function nodeToPost(row: PostRow, authorId: string, identities: Record<string, Identity>): FeedPost {
-  const identity = identities[authorId];
   return {
     id: row.id,
     author_id: authorId,
     body: row.body || "",
-    whisper_link: identity?.username ? `https://whisper.app/u/${identity.username}` : "",
+    whisper_link: "",
     created_at: row.created_at,
-    expires_at: "",
-    author_display_name: identity?.displayName ?? null,
-    author_username: identity?.username ?? null,
-    author_avatar_url: identity?.avatarUrl ?? null,
+    expires_at: row.expires_at ?? "",
+    is_anonymous: true,
+    author_display_name: null,
+    author_username: null,
+    author_avatar_url: null,
     parent_post_id: row.parent_post_id,
     view_count: row.view_count,
     has_image: row.has_image,
@@ -903,6 +878,9 @@ type PageResult = { rows: (PostRow & { author_id?: string })[]; hasMore: boolean
 /** whispers / replies / media — one definer RPC, clamped server-side. */
 async function loadRpcPage(tab: TabKey, profileId: string, offset: number): Promise<PageResult> {
   try {
+    const current=await supabase.rpc("profile_feed_page",{p_author:profileId,p_tab:tab,p_limit:PAGE_SIZE,p_offset:offset});
+    if(!current.error){const rows=(current.data??[]) as PostRow[];return{rows,hasMore:rows.length===PAGE_SIZE,error:false};}
+    if(current.error.code!=="PGRST202" && current.error.code!=="42883")return{rows:[],hasMore:false,error:true};
     const { data, error } = await supabase.rpc("profile_posts_for", {
       p_author: profileId,
       p_tab: tab,

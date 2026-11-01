@@ -10,6 +10,8 @@ import { FrostPanel } from "@/components/glass/FrostPanel";
 import { formatCount, timeAgo } from "@/lib/format";
 import { vibrate } from "@/lib/haptics";
 import { COLORS, useStyles, SPRINGS } from "@/lib/theme";
+import { useAnonName } from "@/lib/identity";
+import type { FeedPost } from "@/lib/types";
 
 /**
  * The profile content chrome: the tab bar and the compact card the tabs render.
@@ -101,6 +103,8 @@ export function ProfileTabBar({
  */
 export const ProfilePostRow = React.memo(function ProfilePostRow({
   body,
+  quotedPost,
+  onOpenQuote,
   created_at,
   likeCount = 0,
   replyCount = 0,
@@ -128,6 +132,8 @@ export const ProfilePostRow = React.memo(function ProfilePostRow({
   onShare,
 }: {
   body: string;
+  quotedPost?: FeedPost["quoted_post"];
+  onOpenQuote?: () => void;
   created_at: string;
   likeCount?: number | null;
   replyCount?: number | null;
@@ -161,7 +167,8 @@ export const ProfilePostRow = React.memo(function ProfilePostRow({
   const scale = useSharedValue(1);
   const animatedStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
   const longBody = body.length > 280 || body.split("\n").length > 8;
-  const name = displayName || (username ? `@${username}` : "Whisper");
+  const name = useAnonName(authorId);
+  const quotedName=useAnonName(quotedPost?.author_id);
 
   const action = (
     icon: keyof typeof Ionicons.glyphMap,
@@ -269,6 +276,11 @@ export const ProfilePostRow = React.memo(function ProfilePostRow({
           </Pressable>
         ) : null}
 
+        {quotedPost ? <Pressable onPress={onOpenQuote} accessibilityRole="button" accessibilityLabel="Open quoted whisper"
+          style={{borderWidth:StyleSheet.hairlineWidth,borderColor:COLORS.border,borderRadius:12,padding:12,marginVertical:10}}>
+          <Text style={{color:COLORS.muted,fontWeight:"700"}}>{quotedName}</Text>
+          <Text numberOfLines={4} style={{color:COLORS.text,marginTop:5}}>{quotedPost.body}</Text>
+        </Pressable> : null}
         {hasMedia ? (
           <View style={styles.mediaTag}>
             <Ionicons name="image-outline" size={12} color={COLORS.cyan} />

@@ -80,7 +80,7 @@ export const BUILT_IN_SOUNDS: Record<BuiltInSoundKey, { label: string; descripti
     resource: "whisper_chime.wav",
   },
   ring_burst: {
-    label: "Ring burst",
+    label: "Bright burst",
     description: "A brighter, quicker burst for busy conversations.",
     resource: "ring_burst.wav",
   },

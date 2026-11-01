@@ -1,5 +1,7 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { router } from "expo-router";
+import { FeedRepostMenu } from "./FeedRepostMenu";
+import { FeedInteractionsSheet } from "./FeedInteractionsSheet";
 import React from "react";
 import { Pressable, StyleSheet, Text as RNText, View, type TextProps } from "react-native";
 import Animated, {
@@ -62,6 +64,7 @@ export const FeedCard = React.memo(function FeedCard({
   repostCount,
   quotedPost,
   onToggleRepost,
+  onQuote,
   imageState = "locked",
   openImageUri = null,
   onToggleLike,
@@ -142,6 +145,11 @@ export const FeedCard = React.memo(function FeedCard({
   const official = isCreatorPost(post);
   const verified = !official && post.author_verified === true;
   const isMine = post.author_id === myId;
+  const surfaceEpoch=React.useRef({id:post.id,epoch:0});
+  if(surfaceEpoch.current.id!==post.id)surfaceEpoch.current={id:post.id,epoch:surfaceEpoch.current.epoch+1};
+  const surfaceKey=`${post.id}:${surfaceEpoch.current.epoch}`;
+  const [repostSurface,setRepostSurface] = React.useState<{owner:string;kind:"menu"|"interactions"|"closed"}|null>(null);
+  const surfaceOwner = React.useRef(surfaceKey); surfaceOwner.current=surfaceKey;
   const topic = topicMeta(post.topic);
   const sendUsername = isRoot && !official ? usernameFromWhisperLink(post.whisper_link) : null;
   const viewCount = post.view_count ?? 0;
@@ -162,7 +170,7 @@ export const FeedCard = React.memo(function FeedCard({
   const avatar = <Avatar timeline authorId={post.author_id} size={isRoot ? 42 : 34} official={official} imageUrl={post.is_anonymous === false ? post.author_avatar_url : null} />;
 
   return (
-    <Animated.View
+    <><Animated.View
       entering={
         enteringIndex !== undefined && !reducedMotion
           ? FadeInDown.delay(Math.min(enteringIndex, 6) * 30)
@@ -352,7 +360,7 @@ export const FeedCard = React.memo(function FeedCard({
               )}
               {onToggleRepost ? (
                 <Pressable
-                  onPress={onToggleRepost}
+                  onPress={() => setRepostSurface({owner:surfaceKey,kind:"menu"})}
                   style={styles.action}
                   accessibilityRole="button"
                   accessibilityLabel={reposted ? "Undo repost" : "Repost"}
@@ -404,6 +412,13 @@ export const FeedCard = React.memo(function FeedCard({
         </View>
       </View>
     </Animated.View>
+    {repostSurface?.owner === surfaceKey ? <>
+      <FeedRepostMenu visible={repostSurface.kind==="menu"} reposted={Boolean(reposted)} onClose={()=>setRepostSurface({owner:surfaceKey,kind:"closed"})}
+        onRepost={()=>{if(surfaceOwner.current===surfaceKey)onToggleRepost?.();}}
+        onQuote={()=>{if(surfaceOwner.current!==surfaceKey)return; if(onQuote)onQuote();else router.push({pathname:"/create-whisper",params:{quotePostId:post.id,quoteBody:post.body.slice(0,120)}});}}
+        onInteractions={()=>{if(surfaceOwner.current===surfaceKey)setRepostSurface({owner:surfaceKey,kind:"interactions"});}} />
+      <FeedInteractionsSheet post={repostSurface.kind==="interactions"?post:null} onClose={()=>setRepostSurface(null)} />
+    </> : null}</>
   );
 });
 

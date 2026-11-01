@@ -253,11 +253,12 @@ test("For You ordering is not strict creation order even before the page mix", (
   assert.ok(new Set(orders).size > 1, "different readers must be able to get different orders");
 });
 
-test("the screens mix the page after the fetch, and only when no filter is active", () => {
+test("the personalized timeline preserves server snapshot order through pagination", () => {
   const screen = read("../screens/feed/PublicFeedScreen.tsx");
-  assert.match(screen, /import \{ diversifyFeedPage \} from "@\/lib\/feedRanking"/);
-  assert.match(screen, /const mixed = !topic && !search\.trim\(\);/);
-  assert.match(screen, /diversifyFeedPage\(pageRows, query\.sort, userId \?\? "guest"\)/);
+  assert.match(screen, /fetchRecommendedFeedPage/);
+  assert.match(screen, /const all = pageRows;/);
+  assert.match(screen, /const rankedPosts = visiblePosts;/);
+  assert.doesNotMatch(screen, /createFeedRanker|diversifyFeedPage/);
 });
 
 test("entrance animations no longer overshoot", () => {

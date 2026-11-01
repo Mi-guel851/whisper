@@ -9,6 +9,10 @@
 
 /** One page of `public_feed_page` / a row of `public_feed_posts`. */
 export type FeedPost = {
+  quote_post_id?: string | null;
+  quoted_post?: {id:string;author_id:string;body:string}|null;
+  profile_reposted?: boolean;
+  profile_activity_at?: string;
   id: string;
   author_id: string;
   body: string;

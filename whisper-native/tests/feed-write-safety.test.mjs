@@ -88,7 +88,7 @@ test("the timeline footer shows the spinner before the caught-up notice", () => 
     screen.indexOf("onEndReached={() => {")
   );
   const spinner = footer.indexOf("loadingMore ? (");
-  const caughtUp = footer.indexOf("]}>You're all caught up.");
+  const caughtUp = footer.indexOf("online ? \"You're all caught up.\"");
   assert.ok(spinner >= 0 && caughtUp >= 0, "both states are rendered");
   assert.ok(spinner < caughtUp, "an in-flight page must not read as the end of the timeline");
   assert.match(footer, /!loading && !hasMore && posts\.length > 0/, "the caught-up notice waits for the real end");

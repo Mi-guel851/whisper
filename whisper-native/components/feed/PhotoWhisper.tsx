@@ -2,6 +2,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { ZoomablePhoto } from "./ZoomablePhoto";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { TimelineImage } from "@/components/TimelineImage";
+import { PhotoContextMenu } from "./PhotoContextMenu";
 import { LoadingImage } from "@/components/LoadingImage";
 import React from "react";
 import {
@@ -104,6 +105,8 @@ export function PhotoWhisper({
   const [gallery, setGallery] = React.useState({ postId, index: 0, open: false });
   const currentPost = React.useRef(postId);
   const postChanged = currentPost.current !== postId; currentPost.current = postId;
+  const photoEpoch=React.useRef(0);if(postChanged)photoEpoch.current++;
+  const photoOwnerKey=`${postId}:${photoEpoch.current}`;
   const ordinaryIndex = gallery.postId === postId ? gallery.index : 0;
   const viewerOpen = gallery.postId === postId && gallery.open;
   const setOrdinaryIndex = (change: number | ((value: number) => number)) => {
@@ -116,6 +119,8 @@ export function PhotoWhisper({
     setGallery(previous => ({ postId, open, index: previous.postId === postId ? previous.index : 0 }));
   };
   const online = useIsOnline();
+  const [contextOwner,setContextOwner] = React.useState<string|null>(null);
+  const suppressTapUntil=React.useRef(0);
   const [retry, setRetry] = React.useState(0);
   const wasOnline = React.useRef(online);
   const [failedPhoto, setFailedPhoto] = React.useState<string | null>(null);
@@ -253,9 +258,8 @@ export function PhotoWhisper({
             accessibilityLabel={ordinaryGallery.length > 1 ? `Open photo ${ordinaryIndex + 1} of ${ordinaryGallery.length}` : "Open photo"}
             accessibilityHint={onDoubleTapLike ? "Tap twice quickly to like this whisper" : undefined}
             delayLongPress={280}
-            onLongPress={() => { if (currentPost.current !== postId) return; cancelPendingOpen(); tapRef.current = null; holdingPreview.current = true; setViewerOpen(true); }}
-            onPressOut={() => { if (currentPost.current !== postId) return; if (holdingPreview.current) { holdingPreview.current = false; setViewerOpen(false); } }}
-            onPress={(event) => { if (!holdingPreview.current) handleTap(event, () => setViewerOpen(true)); }}
+            onLongPress={() => { if (currentPost.current !== postId) return; cancelPendingOpen(); tapRef.current = null; suppressTapUntil.current=Date.now()+500; setContextOwner(photoOwnerKey); }}
+            onPress={(event) => { if (Date.now()>=suppressTapUntil.current) handleTap(event, () => setViewerOpen(true)); }}
             style={StyleSheet.absoluteFill}
           >
             <TimelineImage key={`retry-${retry}`} uri={thumbnail} preview={ordinaryIndex === 0 ? preview : null} style={styles.preview}
@@ -278,6 +282,7 @@ export function PhotoWhisper({
             </>
           ) : null}
         </View>
+        {contextOwner===photoOwnerKey ? <PhotoContextMenu visible postId={postId} index={ordinaryIndex} uri={image} previewUri={thumbnail} onClose={()=>setContextOwner(null)} /> : null}
         {viewerOpen ? <Modal visible transparent animationType="fade" onRequestClose={() => setViewerOpen(false)} statusBarTranslucent>
           <GestureHandlerRootView style={styles.viewer}>
             <StatusBar hidden />

@@ -44,6 +44,8 @@ import { IconButton, GradientButton } from "@/components/GradientButton";
 import { BackButton } from "@/components/ui/BackButton";
 import { EmptyState, LoadingScreen, Screen, SkeletonRow } from "@/components/Screen";
 import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
+import { FeedRepostMenu } from "@/components/feed/FeedRepostMenu";
+import { FeedInteractionsSheet } from "@/components/feed/FeedInteractionsSheet";
 import { VerificationSheet } from "@/screens/profile/VerificationSheet";
 import { formatVerifiedUntil, fetchMyVerificationStatus, type VerificationStatus } from "@/lib/verification";
 import { accountSnapshotFor, patchAccountProfile, setAccountBalance, setAccountVerification } from "@/lib/account";
@@ -277,6 +279,9 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   const [accountSheet, setAccountSheet] = useState(false);
   const [verificationSheet, setVerificationSheet] = useState(false);
   const [menuPost, setMenuPost] = useState<FeedPost | null>(null);
+  const [repostMenu,setRepostMenu] = useState<{post:FeedPost;open:boolean;scope:string}|null>(null);
+  const [interactionPost,setInteractionPost] = useState<{post:FeedPost;scope:string}|null>(null);
+  const pendingReposts=useRef(new Set<string>());
   const [deleteTarget, setDeleteTarget] = useState<FeedPost | null>(null);
   const [deleting, setDeleting] = useState(false);
   /* The pinned whisper: whose it is (`pin.postId`), whether this deployment can
@@ -351,6 +356,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     setLikedMap({});
     setLikeCountMap({});
     setRepostedMap({});
+    setRepostMenu(null); setInteractionPost(null); pendingReposts.current.clear();
     setRepostCounts({});
     setSavedMap({});
     setSavedRows([]);
@@ -802,9 +808,9 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   /* Replies: resolve the parent posts' authors so the attribution header can
      say who a reply went to. Parents past their week-long window are gone from
      the table — those cards fall back to a plain "Reply" label. */
-  const replyPosts = useMemo(() => posts.filter((post) => Boolean(post.parent_post_id)), [posts]);
-  const topPosts = useMemo(() => posts.filter((post) => !post.parent_post_id), [posts]);
-  const mediaPosts = useMemo(() => posts.filter((post) => post.has_image), [posts]);
+  const replyPosts = useMemo(() => posts.filter((post) => Boolean(post.parent_post_id) && !post.profile_reposted), [posts]);
+  const topPosts = useMemo(() => posts.filter((post) => !post.parent_post_id || post.profile_reposted), [posts]);
+  const mediaPosts = useMemo(() => posts.filter((post) => post.has_image && !post.profile_reposted), [posts]);
 
   /* THE PIN OUTLIVES THE PAGE. `fetchMyPosts` returns the newest forty, and the
      pinned whisper is whatever the account chose — usually recent, but not
@@ -861,21 +867,11 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           .in("id", parentIds);
 
         const authorIds = [...new Set(((parents ?? []) as { author_id: string }[]).map((p) => p.author_id))];
-        const usernames: Record<string, string> = {};
-        if (authorIds.length > 0) {
-          const { data: authors } = await supabase
-            .from("profiles")
-            .select("id,username")
-            .in("id", authorIds);
-          for (const author of (authors ?? []) as { id: string; username: string | null }[]) {
-            if (author.username) usernames[author.id] = author.username;
-          }
-        }
+        await ensureAnonNames(authorIds);
 
         const map: Record<string, string> = {};
         for (const parent of (parents ?? []) as { id: string; author_id: string }[]) {
-          const uname = usernames[parent.author_id];
-          if (uname) map[parent.id] = uname;
+          map[parent.id] = anonNameFor(parent.author_id);
         }
         if (!cancelled) {
           setReplyParents((prev) =>
@@ -1158,7 +1154,9 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   };
 
   const handleRepost = async (post: FeedPost) => {
-    if (!viewerId) return;
+    const operation=`${profileScope}:${post.id}`;
+    if (!viewerId || pendingReposts.current.has(operation)) return;
+    pendingReposts.current.add(operation);
     const before = Boolean(repostedMap[post.id]);
     const baseCount = repostCounts[post.id] ?? 0;
     setRepostedMap((current) => ({ ...current, [post.id]: !before }));
@@ -1167,13 +1165,21 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
       [post.id]: Math.max(0, baseCount + (before ? -1 : 1)),
     }));
     try {
-      await toggleRepost(post.id, viewerId, before);
+      const confirmed=await toggleRepost(post.id, viewerId, before);
+      if(profileScopeRef.current!==profileScope)return;
+      if(confirmed===null)throw new Error("Reposts are unavailable. Try again after the server update.");
+      setRepostedMap(current=>({...current,[post.id]:confirmed}));
+      setRepostCounts(current=>({...current,[post.id]:Math.max(0,baseCount+(confirmed===before?0:confirmed?1:-1))}));
+      if(mode==="own")void load();
     } catch (error) {
+      if(profileScopeRef.current!==profileScope)return;
       setRepostedMap((current) => ({ ...current, [post.id]: before }));
       setRepostCounts((current) => ({ ...current, [post.id]: baseCount }));
       showToast(error instanceof Error ? error.message : "Couldn't update that repost.", {
         variant: "error",
       });
+    } finally {
+      pendingReposts.current.delete(operation);
     }
   };
 
@@ -1405,7 +1411,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
         key: post.id,
         post,
         header: replyParents[post.parent_post_id ?? ""]
-          ? `Reply to @${replyParents[post.parent_post_id ?? ""]}`
+          ? `Reply to ${replyParents[post.parent_post_id ?? ""]}`
           : "Reply",
         headerIcon: "return-up-back-outline",
       }));
@@ -1420,7 +1426,8 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
       ...pinnedExtras
         .filter((post) => !topPosts.some((entry) => entry.id === post.id))
         .map((post) => ({ key: post.id, post })),
-      ...topPosts.map((post) => ({ key: post.id, post })),
+      ...topPosts.map((post) => ({ key: post.id, post,
+        ...(post.profile_reposted ? {header:`${mode==="own"?"You":fallbackName} reposted`,headerIcon:"repeat-outline" as const}:{} ) })),
     ];
     const { rows, pinnedKeys } = applyPins(whisperRows, pins.postIds);
     return rows.map((row) => {
@@ -1431,11 +1438,11 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
         pinned: true,
         /* A pinned reply keeps its attribution: "Pinned" is the card's own line
            above the body, not a replacement for who it answered. */
-        header: row.post.parent_post_id ? (parentName ? `Reply to @${parentName}` : "Reply") : row.header ?? null,
+        header: row.post.parent_post_id ? (parentName ? `Reply to ${parentName}` : "Reply") : row.header ?? null,
         headerIcon: row.post.parent_post_id ? "return-up-back-outline" : row.headerIcon,
       };
     });
-  }, [activeTab, mediaPosts, pinnedExtras, pins.postIds, replyPosts, replyParents, savedRows, topPosts]);
+  }, [activeTab, mediaPosts, pinnedExtras, pins.postIds, replyPosts, replyParents, savedRows, topPosts,mode,fallbackName]);
 
   // Batch anonymous-name resolution and exact like state for every visible row,
   // including saved posts and older/pinned items.
@@ -1489,8 +1496,14 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
       ((saves.data ?? []) as { post_id: string }[]).forEach((row) => {
         saved[row.post_id] = true;
       });
-      setRepostedMap(reposted);
-      setRepostCounts(reposts.counts);
+      setRepostedMap(current=>{
+        const next={...current};
+        for(const id of ids)if(reposts.counts[id]!==undefined&&!pendingReposts.current.has(`${profileScope}:${id}`))next[id]=Boolean(reposted[id]);
+        return next;
+      });
+      setRepostCounts(current=>{
+        const next={...current};for(const id of ids)if(reposts.counts[id]!==undefined&&!pendingReposts.current.has(`${profileScope}:${id}`))next[id]=reposts.counts[id];return next;
+      });
       setSavedMap(saved);
     })().catch(() => {
       // These are optional row decorations; a failed read must not crash Profile.
@@ -1656,11 +1669,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           ) : null}
         </View>
 
-        {mode === "own" || !anonymousOther || revealedName ? (
-          <Text style={styles.handle}>
-            @{profile?.username ?? (mode === "own" ? "set-a-username" : "anonymous")}
-          </Text>
-        ) : null}
+        {revealedName ? <Text style={styles.handle}>@{profile?.username ?? "profile"}</Text> : <Text style={styles.handle}>Anonymous profile</Text>}
 
         {/* COINS CHIP — the dock's sixth slot, moved here when the navbar
             became the five reference tabs. It is now the wallet pill: the brand
@@ -2114,6 +2123,8 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
             ) : (
               <ProfilePostRow
                 body={item.post.body}
+                quotedPost={item.post.quoted_post}
+                onOpenQuote={()=>{if(item.post.quoted_post)openThread(item.post.quoted_post.id);}}
                 created_at={item.post.created_at}
                 likeCount={likeCountMap[item.post.id] ?? item.post.like_count ?? null}
                 replyCount={item.post.reply_count ?? 0}
@@ -2143,7 +2154,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
                    is reading — the sheet below decides, never the gesture. */
                 onMenu={() => setMenuPost(item.post)}
                 onLike={viewerId && (likedMap[item.post.id] !== undefined || typeof item.post.viewer_liked === "boolean") ? () => void handleLike(item.post) : undefined}
-                onRepost={viewerId ? () => void handleRepost(item.post) : undefined}
+                onRepost={viewerId ? () => setRepostMenu({post:item.post,open:true,scope:profileScope}) : undefined}
                 onBookmark={viewerId ? () => void handleBookmark(item.post) : undefined}
                 onShare={() => void shareRow(item.post)}
               />
@@ -2500,6 +2511,12 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
         )}
       </Sheet> : null}
 
+      {repostMenu?.scope===profileScope ? <FeedRepostMenu visible={repostMenu.open} reposted={Boolean(repostedMap[repostMenu.post.id])}
+        onClose={()=>setRepostMenu(current=>current?{...current,open:false}:null)}
+        onRepost={()=>void handleRepost(repostMenu.post)}
+        onQuote={()=>router.push({pathname:"/create-whisper",params:{quotePostId:repostMenu.post.id,quoteBody:repostMenu.post.body.slice(0,120)}})}
+        onInteractions={()=>setInteractionPost({post:repostMenu.post,scope:profileScope})} /> : null}
+      <FeedInteractionsSheet post={interactionPost?.scope===profileScope?interactionPost.post:null} onClose={()=>setInteractionPost(null)} />
       {mode === "user" && sendSheetMounted && (
         <SendWhisperSheet
           visible={sendSheet}

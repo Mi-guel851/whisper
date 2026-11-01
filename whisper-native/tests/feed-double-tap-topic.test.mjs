@@ -116,7 +116,7 @@ test("the locked plate likes WITHOUT spending the look", () => {
   assert.match(photo, /onPress=\{\s*\n\s*state === "locked" && onOpen\s*\n\s*\? \(event\) => handleTap\(event, onOpen\)\s*\n\s*: undefined\s*\n\s*\}/);
   assert.match(photo, /two quick taps like the whisper WITHOUT paying for the picture/);
   /* The ordinary photo keeps its gallery, through the same handler. */
-  assert.match(photo, /onPress=\{\(event\) => \{ if \(!holdingPreview\.current\) handleTap\(event, \(\) => setViewerOpen\(true\)\); \}\}/);
+  assert.match(photo, /onPress=\{\(event\) => \{ if \(Date\.now\(\)>=suppressTapUntil\.current\) handleTap\(event, \(\) => setViewerOpen\(true\)\); \}\}/);
   /* Both surfaces draw the heart, and the heart is deaf to the next tap. */
   assert.equal((photo.match(/\{likeBurst\}/g) ?? []).length, 2, "both press surfaces show the burst");
   assert.match(photo, /<Animated\.View\s*\n\s*pointerEvents="none"/);
