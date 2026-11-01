@@ -283,20 +283,44 @@ const PROGUARD_RULES = `
  *  `expo.modules.notifications.default_notification_icon` meta-data; the splash
  *  drawable and both launcher icons come from XML), so those are already roots.
  *
- *  The three bundled notification sounds are copied into `res/raw` by
- *  expo-notifications' plugin and then addressed only by the string the app
- *  passes when it creates a notification channel / schedules a push. Without
- *  this file, R8's resource shrinking removes them and every push silently
- *  loses its custom sound. All three must be kept: a user who chose Ring
- *  Burst or Snap resolves `@raw/ring_burst` / `@raw/send_snap` by name exactly
- *  the same way, and a channel created against a resource the shrinker
- *  stripped rings the system default — the sound can never be fixed on that
- *  channel again, since a created channel's sound is immutable. */
+ *  Notification sounds are copied into `res/raw` by expo-notifications and
+ *  addressed by name from JS when the app creates channels. Whisper also copies
+ *  its required sound files explicitly during prebuild: this guards against a
+ *  config-plugin/resource-shrinker omission that would otherwise silently make
+ *  an installed build fall back to the system sound. Without the keep file,
+ *  R8 can still strip those by-name resources. All three must be kept: a user
+ *  who chose Ring Burst or Snap resolves `@raw/ring_burst` / `@raw/send_snap`
+ *  by name exactly the same way, and a channel created against a missing sound
+ *  can never be repaired in place because Android channel sounds are immutable. */
 const RESOURCE_KEEP_RULES = `<?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools"
     tools:shrinkMode="safe"
     tools:keep="@raw/whisper_chime,@raw/ring_burst,@raw/send_snap,@drawable/notification_icon" />
 `;
+const BUNDLED_NOTIFICATION_SOUNDS = ["whisper_chime.wav", "ring_burst.wav", "send_snap.wav"];
+
+/** Copy the built-in channel sounds ourselves as well as declaring them to
+ *  expo-notifications. The raw resources are addressed dynamically by name,
+ *  so this makes their presence independent of another plugin's copy step. */
+function withBundledNotificationSounds(config) {
+  return withDangerousMod(config, ["android", async (cfg) => {
+    const projectRoot = cfg.modRequest.projectRoot;
+    const appDir = path.join(projectRoot, "android", "app");
+    if (!fs.existsSync(path.join(appDir, "build.gradle"))) {
+      throw new Error("withWhisperAndroid: notification sounds need a generated android/ project before copying");
+    }
+    const rawDir = path.join(appDir, "src", "main", "res", "raw");
+    fs.mkdirSync(rawDir, { recursive: true });
+    for (const name of BUNDLED_NOTIFICATION_SOUNDS) {
+      const source = path.join(projectRoot, "assets", "sounds", name);
+      if (!fs.existsSync(source) || fs.statSync(source).size === 0) {
+        throw new Error(`withWhisperAndroid: required notification sound is missing or empty: assets/sounds/${name}`);
+      }
+      fs.copyFileSync(source, path.join(rawDir, name));
+    }
+    return cfg;
+  }]);
+}
 
 function withPinnedNativeVersions(config) {
   return withProjectBuildGradle(config, (cfg) => {
@@ -702,6 +726,7 @@ function withWhisperAndroid(config) {
   config = withPinnedNativeVersions(config);
 
   config = withAbiSplits(config);
+  config = withBundledNotificationSounds(config);
 
   /* SDK 57: the dev client family stays linked in every build; its release
      variants are no-op stubs by construction (see warnIfLegacyDevClientFlag).
