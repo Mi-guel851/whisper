@@ -41,7 +41,7 @@
  */
 const fs = require("fs");
 const path = require("path");
-const { withDangerousMod, createRunOncePlugin } = require("expo/config-plugins");
+const { withAndroidManifest, withDangerousMod, createRunOncePlugin } = require("expo/config-plugins");
 
 const TRIGGER_FILE = path.join(
   "android",
@@ -102,6 +102,11 @@ const WHISPER_DIR = path.join(
 );
 
 const CALL_FILE = path.join(WHISPER_DIR, "WhisperIncomingCall.kt");
+const CALL_ACTIVITY = "expo.modules.notifications.whisper.WhisperIncomingCallActivity";
+const RESPONSE_FILE = path.join(
+  "android", "src", "main", "java", "expo", "modules", "notifications",
+  "service", "delegates", "ExpoHandlingDelegate.kt"
+);
 
 /** Markers, kept in step with `withWhisperNotifications.js`. */
 const RING_STATE_MARKER = "WHISPER_INCOMING_CALL_RING_STATE";
@@ -212,6 +217,50 @@ object WhisperIncomingCall {
     }
     manager.createNotificationChannel(channel)
   }
+
+  /** Repair an app-created notification-beep channel without resetting a
+   * user's mute, importance or explicit ringtone override. Android fixes
+   * sound/usage at creation, so the corrected channel needs a fresh ID. */
+  fun resolveChannel(context: Context): String {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return CHANNEL_ID
+    ensureChannel(context)
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return CHANNEL_ID
+    return WhisperIncomingCallRepair.resolve(context)
+  }
+}
+
+@androidx.annotation.RequiresApi(Build.VERSION_CODES.R)
+private object WhisperIncomingCallRepair {
+  fun resolve(context: Context): String {
+    val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return WhisperIncomingCall.CHANNEL_ID
+    val old = manager.getNotificationChannel(WhisperIncomingCall.CHANNEL_ID) ?: return WhisperIncomingCall.CHANNEL_ID
+    if (old.importance == NotificationManager.IMPORTANCE_NONE || old.hasUserSetSound() || old.hasUserSetImportance()) return old.id
+    val sound = old.sound
+    val badSound = sound == Settings.System.DEFAULT_NOTIFICATION_URI ||
+      (sound?.scheme == "android.resource" && sound.authority == context.packageName)
+    val badUsage = sound == Settings.System.DEFAULT_RINGTONE_URI &&
+      old.audioAttributes?.usage != AudioAttributes.USAGE_NOTIFICATION_RINGTONE
+    if (!badSound && !badUsage) return old.id
+    val id = "whisper_incoming_calls_v3"
+    if (manager.getNotificationChannel(id) == null) {
+      val channel = NotificationChannel(id, WhisperIncomingCall.CHANNEL_NAME, old.importance)
+      channel.description = WhisperIncomingCall.CHANNEL_DESCRIPTION
+      channel.setSound(Settings.System.DEFAULT_RINGTONE_URI, AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+      channel.group = old.group
+      channel.lockscreenVisibility = old.lockscreenVisibility
+      channel.setShowBadge(old.canShowBadge())
+      channel.enableLights(old.shouldShowLights())
+      channel.lightColor = old.lightColor
+      channel.vibrationPattern = old.vibrationPattern
+      channel.enableVibration(old.shouldVibrate())
+      channel.setBypassDnd(old.canBypassDnd())
+      manager.createNotificationChannel(channel)
+    }
+    // Reuse an existing corrected channel as-is, including subsequent user edits.
+    return if (manager.getNotificationChannel(id) != null) id else old.id
+  }
 }
 `;
 
@@ -236,6 +285,22 @@ function patchTriggerSource(source) {
     );
   }
   return source.replace(TRIGGER_ANCHOR, () => TRIGGER_PATCHED);
+}
+
+/** Stop the OS ringtone as soon as Answer/Decline is delivered, before a cold
+ * JS runtime/session has loaded. Keep the response queued for Expo/JS to do
+ * the authenticated call operation; tapping the banner alone keeps ringing. */
+function patchCallResponseSource(source) {
+  const marker = "WHISPER_STOP_RING_ON_CALL_ACTION";
+  if (source.includes(marker)) return source;
+  const anchor = "  override fun handleNotificationResponse(notificationResponse: NotificationResponse) {";
+  if (!source.includes(anchor)) throw new Error("withWhisperIncomingCall: Expo call response anchor changed");
+  return source.replace(anchor, anchor + `
+    // ${marker}: no JavaScript is needed to silence the ringing row.
+    if (notificationResponse.notification.notificationRequest.content.categoryId == "whisper-call" &&
+        notificationResponse.actionIdentifier in listOf("whisper-call-accept", "whisper-call-decline")) {
+      NotificationsService.dismiss(context, arrayOf(notificationResponse.notification.notificationRequest.identifier))
+    }`);
 }
 
 /**
@@ -266,6 +331,7 @@ function companionPatchesPresent(notificationsRoot) {
       read(BUILDER_FILE).includes("WHISPER_CALL_REMAINING_RING_WINDOW") &&
       read(BUILDER_FILE).includes("WHISPER_CALL_ENSURE_CHANNEL_BEFORE_BUILDER") &&
       read(BUILDER_FILE).includes("WHISPER_CALL_LEGACY_RINGTONE") &&
+      read(BUILDER_FILE).includes("WHISPER_NATIVE_INCOMING_CALL_STYLE") &&
       read(DELEGATE_FILE).includes("WHISPER_DROP_STALE_CALL_PUSH") &&
       read(CHANNEL_MANAGER_FILE).includes(RINGTONE_SENTINEL_MARKER)
     );
@@ -280,7 +346,8 @@ function assertCompanionPatches(notificationsRoot) {
   if (!builder.includes(RING_STATE_MARKER) ||
       !builder.includes("WHISPER_CALL_REMAINING_RING_WINDOW") ||
       !builder.includes("WHISPER_CALL_ENSURE_CHANNEL_BEFORE_BUILDER") ||
-      !builder.includes("WHISPER_CALL_LEGACY_RINGTONE")) {
+      !builder.includes("WHISPER_CALL_LEGACY_RINGTONE") ||
+      !builder.includes("WHISPER_NATIVE_INCOMING_CALL_STYLE")) {
     throw new Error(
       "withWhisperIncomingCall: the incoming-call builder patches did not apply completely."
     );
@@ -312,6 +379,7 @@ function applyIncomingCallPatch(projectRoot) {
   const whisperDir = path.join(notificationsRoot, WHISPER_DIR);
   fs.mkdirSync(whisperDir, { recursive: true });
   fs.writeFileSync(path.join(whisperDir, "WhisperIncomingCall.kt"), WHISPER_INCOMING_CALL_KOTLIN);
+  fs.copyFileSync(path.join(__dirname, "android", "WhisperIncomingCallActivity.kt"), path.join(whisperDir, "WhisperIncomingCallActivity.kt"));
 
   /* MOD ORDER IN EXPO IS NOT THE ORDER IN app.json.
    *
@@ -333,7 +401,12 @@ function applyIncomingCallPatch(projectRoot) {
   const patched = patchTriggerSource(trigger);
   if (patched !== trigger) fs.writeFileSync(triggerPath, patched);
 
-  return { notificationsRoot, changed: patched !== trigger };
+  const responsePath = path.join(notificationsRoot, RESPONSE_FILE);
+  const response = fs.readFileSync(responsePath, "utf8");
+  const patchedResponse = patchCallResponseSource(response);
+  if (patchedResponse !== response) fs.writeFileSync(responsePath, patchedResponse);
+
+  return { notificationsRoot, changed: patched !== trigger || patchedResponse !== response };
 }
 
 /** Writes the Kotlin object and patches the trigger. */
@@ -348,8 +421,25 @@ function withIncomingCallSources(config) {
 }
 
 function withWhisperIncomingCall(config) {
+  config = withAndroidManifest(config, cfg => {
+    addCallActivity(cfg.modResults.manifest);
+    return cfg;
+  });
   config = withIncomingCallSources(config);
   return config;
+}
+
+function addCallActivity(manifest) {
+  const application = manifest.application?.[0];
+  if (!application) throw new Error("withWhisperIncomingCall: Android application missing");
+  application.activity ??= [];
+  let activity = application.activity.find(entry => entry.$?.["android:name"] === CALL_ACTIVITY);
+  if (!activity) { activity = { $: {} }; application.activity.push(activity); }
+  Object.assign(activity.$, {
+    "android:name": CALL_ACTIVITY, "android:exported": "false",
+    "android:excludeFromRecents": "true", "android:showWhenLocked": "true",
+    "android:turnScreenOn": "true", "android:theme": "@android:style/Theme.Material.NoActionBar",
+  });
 }
 
 module.exports = createRunOncePlugin(withWhisperIncomingCall, "withWhisperIncomingCall", "1.0.0");
@@ -361,3 +451,7 @@ module.exports.TRIGGER_MARKER = TRIGGER_MARKER;
 module.exports.TRIGGER_FILE = TRIGGER_FILE;
 module.exports.resolveNotificationsRoot = resolveNotificationsRoot;
 module.exports.CALL_FILE = CALL_FILE;
+module.exports.RESPONSE_FILE = RESPONSE_FILE;
+module.exports.patchCallResponseSource = patchCallResponseSource;
+module.exports.addCallActivity = addCallActivity;
+module.exports.CALL_ACTIVITY = CALL_ACTIVITY;

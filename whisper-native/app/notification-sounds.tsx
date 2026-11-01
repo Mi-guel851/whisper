@@ -330,7 +330,7 @@ export default function NotificationSounds() {
           <View style={styles.row}>
             <Ionicons name="call-outline" size={20} color={COLORS.cyan} />
             <View style={styles.flex}>
-              <Text style={styles.rowTitle}>Incoming calls always ring with your phone's ringtone</Text>
+              <Text style={styles.rowTitle}>Incoming call ringtone</Text>
               <Text style={styles.rowSub}>
                 Whisper uses the ringtone you chose in Android settings, at your ringtone volume. Silent mode and Do
                 Not Disturb still apply. The sounds below are for messages, missed calls and other alerts — they never
@@ -345,8 +345,8 @@ export default function NotificationSounds() {
                 <View style={styles.flex}>
                   <Text style={styles.rowTitle}>Full-screen calls are off</Text>
                   <Text style={styles.rowSub}>
-                    Android will show the incoming call as a notification with Answer and Decline. Allow full-screen
-                    notifications to see the call over your lock screen.
+                    Android will show a compact call banner with Answer and Decline. Allow full-screen
+                    calls to see the incoming-call screen over your lock screen.
                   </Text>
                 </View>
               </View>

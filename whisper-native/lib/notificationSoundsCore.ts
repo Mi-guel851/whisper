@@ -30,7 +30,9 @@
  *     and `<stem>_custom_v<N>` channels. Playback still needs device testing.
  *     Version 0 makes the server fall back to the category default.
  *   - On Android 11+ the native builder conservatively repairs known untouched
- *     channels via a local alias without changing the server's v3 contract.
+ *     channels via a local alias, preserving privacy/vibration settings and
+ *     creating missing built-in channels without waiting for JavaScript.
+ *     This does not change the server's v3 contract.
  *     Modified channels and older Android versions keep their system settings.
  */
 

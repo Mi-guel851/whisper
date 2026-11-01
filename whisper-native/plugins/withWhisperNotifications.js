@@ -1175,6 +1175,41 @@ function patchExpoNotificationBuilderSource(source) {
       }`);
   }
 
+  const callStyleMarker = "WHISPER_NATIVE_INCOMING_CALL_STYLE";
+  if (!out.includes(callStyleMarker)) {
+    const timeout = "      builder.setTimeoutAfter(remainingMs)";
+    const localTimeout = "        builder.setTimeoutAfter(minOf(remainingMs, localRemaining))";
+    if (!out.includes(timeout) || !out.includes(localTimeout)) throw new Error("withWhisperNotifications: call activity deadline anchors changed");
+    const deadline = "expo.modules.notifications.whisper.WhisperIncomingCallActivity.DEADLINE_EXTRA";
+    out = out.replace(timeout, timeout + `\n      builder.extras.putLong(${deadline}, System.currentTimeMillis() + remainingMs)`)
+      .replace(localTimeout, localTimeout + `\n        builder.extras.putLong(${deadline}, System.currentTimeMillis() + minOf(remainingMs, localRemaining))`);
+    const anchor = "    val built = builder.build()";
+    if (!out.includes(anchor)) throw new Error("withWhisperNotifications: call style build anchor changed");
+    out = out.replace(anchor, `    // ${callStyleMarker} — Android draws the compact Answer/Decline
+    // call banner (and lock-screen template). These are Expo's existing
+    // response intents, so cold/background actions retain the same IDs.
+    // Build them natively: JS category registration need not have run yet.
+    if (notificationContent.categoryId == "whisper-call") {
+      val answer = createNotificationResponseIntent(context, notification,
+        NotificationAction("whisper-call-accept", "Answer", true))
+      val decline = createNotificationResponseIntent(context, notification,
+        NotificationAction("whisper-call-decline", "Decline", true))
+      val caller = androidx.core.app.Person.Builder()
+        .setName(notificationContent.title?.toString()?.takeIf { it.isNotBlank() } ?: "Whisper call")
+        .setImportant(true).build()
+      builder.clearActions()
+      builder.setStyle(NotificationCompat.CallStyle.forIncomingCall(caller, decline, answer))
+      val expiresAt = builder.extras.getLong(expo.modules.notifications.whisper.WhisperIncomingCallActivity.DEADLINE_EXTRA, 0L)
+      val callScreen = expo.modules.notifications.whisper.WhisperIncomingCallActivity.pendingIntent(
+        context, notification.notificationRequest.identifier, caller.name.toString(), expiresAt, answer, decline)
+      builder.setFullScreenIntent(callScreen, true)
+      // One call-id notification owns the ring; a duplicate push must not
+      // restart it or emit a second beep. Android channel/DND settings apply.
+      builder.setOnlyAlertOnce(true)
+    }
+${anchor}`);
+  }
+
   return out;
 }
 
