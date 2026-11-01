@@ -5,7 +5,8 @@ import { CLOUDINARY_FOLDERS, cloudinaryPublicId } from "@/lib/cloudinary";
 import { cloudinaryImageExists, destroyCloudinaryUrl } from "@/lib/cloudinary.server";
 import { consume, rateLimitedResponse } from "@/lib/apiGuard";
 import { errorTextFor } from "@/lib/errorTextFor";
-import { MODERATION_BLOCK_MESSAGE, moderateText } from "@/lib/moderation/engine";
+import { moderateText } from "@/lib/moderation/engine";
+import { blockedPublicContentResponse, approvePublicContent, moderatePublicContent, MODERATION_UNAVAILABLE_MESSAGE } from "@/lib/moderation/publicContent";
 
 /**
  * Publishing an official Whisper creator post.
@@ -45,6 +46,8 @@ function isMissingSchema(error: RpcError | null) {
   if (error.code === "42883" || error.code === "PGRST202") return true;
   return /could not find the function|does not exist|schema cache/i.test(error.message ?? "");
 }
+
+export const maxDuration = 120;
 
 export async function POST(req: NextRequest) {
   try {
@@ -117,7 +120,7 @@ export async function POST(req: NextRequest) {
     // Moderation — server-side, case-insensitive, applies to creator posts too
     const moderation = await moderateText(text);
     if (moderation.verdict === "block") {
-      return NextResponse.json({ error: MODERATION_BLOCK_MESSAGE }, { status: 400 });
+      return blockedPublicContentResponse(moderation, { authorId: user.id, text });
     }
 
     const imagePath =
@@ -149,6 +152,14 @@ export async function POST(req: NextRequest) {
           { status: 400 }
         );
       }
+    }
+
+    const aiCheck = await moderatePublicContent(text, imagePath ? [imagePath] : [], imagePath && imagePreview ? [imagePreview] : []);
+    if (aiCheck.verdict === "unavailable") return NextResponse.json({ error: MODERATION_UNAVAILABLE_MESSAGE }, { status: 503 });
+    if (aiCheck.verdict === "block") return blockedPublicContentResponse(aiCheck, { authorId: user.id, text, imagePaths: imagePath ? [imagePath] : [], imagePreviews: imagePath && imagePreview ? [imagePreview] : [] });
+    if (!(await approvePublicContent({ authorId: user.id, text,
+      imagePaths: imagePath ? [imagePath] : [], imagePreviews: imagePath && imagePreview ? [imagePreview] : [] }))) {
+      return NextResponse.json({ error: MODERATION_UNAVAILABLE_MESSAGE }, { status: 503 });
     }
 
     /* Server-side check #2 and #3 happen inside this call: the function refuses

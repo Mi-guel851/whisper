@@ -3,6 +3,23 @@ import type { MessageEvent } from "./inboxLive";
 type Snapshot = { rows: ConversationRow[]; previews: Record<string, DirectMessage>; unread: Record<string, number> };
 const stamp = (value: string | null | undefined) => { const time = Date.parse(value ?? ""); return Number.isFinite(time) ? time : 0; };
 
+/** Merge a slow refresh without undoing any message event received since it
+ * started. This includes receipts, edits and deletes, not only newer timestamps. */
+export function reconcileInboxRows(fresh: ConversationRow[], live: ConversationRow[], changed: Set<string>) {
+  const byId = new Map(fresh.map(row => [row.id, row]));
+  for (const row of live) if (changed.has(row.id)) byId.set(row.id, { ...byId.get(row.id), ...row });
+  return [...byId.values()].sort((a, b) => stamp(b.latest_message_at ?? b.last_message_at) - stamp(a.latest_message_at ?? a.last_message_at));
+}
+
+export function reconcileInboxRefresh<T extends Snapshot>(fresh: T, live: T, changed: Set<string>): T {
+  const previews = { ...fresh.previews }, unread = { ...fresh.unread };
+  for (const id of changed) {
+    if (live.previews[id]) previews[id] = live.previews[id]; else delete previews[id];
+    if (live.unread[id] !== undefined) unread[id] = live.unread[id];
+  }
+  return { ...fresh, rows: reconcileInboxRows(fresh.rows, live.rows, changed), previews, unread };
+}
+
 /** A late older message can increase unread without replacing the latest preview. */
 export function applyInboxEvent<T extends Snapshot>(snapshot: T, event: MessageEvent, owner: string, activeConversation: string | null) {
   const message = event.new as DirectMessage;

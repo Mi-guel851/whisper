@@ -71,26 +71,15 @@ test("the composer is opaque chrome sitting on the bottom edge", () => {
 /* Reactions                                                           */
 /* ------------------------------------------------------------------ */
 
-test("reactions are stamped flat on the wallpaper, in flow under the bubble", () => {
-  /* The owner's ruling (2026-10-27): no coloured pill anywhere. The emoji
-     and its count sit directly on the chat background, in normal flow under
-     the bubble on the sender's side — nothing absolute straddling the
-     bubble edge into the next message's gap, no gradient fill, no rim. */
-  assert.match(conversation, /<View style=\{styles\.bubbleWrap\}>/);
-  assert.match(conversation, /bubbleWrap: \{ position: "relative" \},/);
-  assert.doesNotMatch(conversation, /reactionOverlay|reactionChip:|reactionOverflow/,
-    "the pill system is gone from the transcript");
-  assert.match(conversation, /style=\{\[styles\.reactionRow, mine \? styles\.reactionRowMine : styles\.reactionRowTheirs\]\}/);
-  /* Inert: the stamps never eat a tap meant for the bubble. */
+test("reactions attach to the bubble with a wallpaper rim and reserved space", () => {
+  assert.match(conversation, /reactionSummary.total > 0 && styles.bubbleWithReactions/);
+  assert.match(conversation, /bubbleWithReactions: \{ marginBottom: 16, minWidth: 64 \}/);
+  assert.match(conversation, /reactionRow: \{\s*position: "absolute",\s*bottom: -12,/);
+  assert.match(conversation, /borderColor: CHAT.canvas/);
+  assert.match(conversation, /reactionRowTheirs: \{ left: 8 \}/);
+  assert.match(conversation, /reactionRowMine: \{ right: 8 \}/);
   assert.match(conversation, /<View\s*pointerEvents="none"\s*style=\{\[styles\.reactionRow,/);
-  assert.match(conversation, /reactionRow: \{\s*flexDirection: "row",\s*alignItems: "center",\s*gap: 6,\s*marginTop: 2,\s*\},/);
-  assert.match(conversation, /reactionRowTheirs: \{ alignSelf: "flex-start", marginLeft: 4 \},/);
-  assert.match(conversation, /reactionRowMine: \{ alignSelf: "flex-end", marginRight: 4 \},/);
-  /* Flat: the emoji is bare text; the count is theme-aware subtle ink — no
-     painted shadow (flat-controls policy) — and shows above one only, web
-     parity. */
   assert.match(conversation, /\{chip\.count > 1 \? <Text style=\{styles\.reactionCount\}>\{chip\.count\}<\/Text> : null\}/);
-  assert.match(conversation, /reactionCount: \{ color: COLORS\.subtle, fontSize: 11, fontWeight: "700" \},/);
   assert.doesNotMatch(conversation, /textShadow/);
   /* THE METADATA LIVES WITH ITS MESSAGE (task: WhatsApp-level layout): the
      time+ticks row sits INSIDE the bubble's padding; bare photos wear a
@@ -348,3 +337,4 @@ test("brand and control text is never left to the RN default black", () => {
   assert.match(create, /aiWriteText: \{ color: COLORS\.cyan, fontSize: 11, fontWeight: "700", letterSpacing: 0\.2 \},/);
   assert.match(create, /<Ionicons name="sparkles" size=\{12\} color=\{COLORS\.cyan\} \/>/);
 });
+

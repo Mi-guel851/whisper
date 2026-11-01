@@ -1,5 +1,6 @@
-import { MISSING_FUNCTION_CODES } from "./coins";
-import { supabase } from "./supabase";
+import { authRequest, supabase } from "./supabase";
+import { apiBase } from "./feed";
+import { reachableFetch } from "./net";
 import { EDIT_MAX_LENGTH, EDIT_WINDOW_MS, PHOTO_MODE_FORCED_ON, PHOTO_MODE_FORCED_OFF } from "./feedRules";
 import type { FeedPost } from "./types";
 
@@ -186,23 +187,13 @@ export function editSupportKnown(): boolean | null {
   return editSupport;
 }
 
-/** True when the RPC answered that it does not exist yet. */
-function isMissingFunction(error: { code?: string; message?: string } | null): boolean {
-  if (!error) return false;
-  if (MISSING_FUNCTION_CODES.has(error.code ?? "")) return true;
-  return /could not find the function|does not exist|schema cache/i.test(error.message ?? "");
-}
-
 export type EditResult = { ok: true; body: string } | { ok: false; error: string; unsupported?: boolean };
 
 /**
  * Saves an edited body.
  *
- * Through the function, never a direct UPDATE: the window, the authorship and
- * the character limit are all rules the database has to enforce, and the client
- * does not get to assert them. When the function is missing this reports
- * `unsupported` and remembers it, which is what hides the Edit action for the
- * rest of the session instead of letting the user tap into an error.
+ * The server moderates the new body before the existing database function
+ * enforces authorship, the edit window and character limit.
  */
 export async function editFeedPost(post: FeedPost, body: string): Promise<EditResult> {
   const trimmed = body.trim();
@@ -211,32 +202,18 @@ export async function editFeedPost(post: FeedPost, body: string): Promise<EditRe
     return { ok: false, error: `Keep it under ${EDIT_MAX_LENGTH} characters.` };
   }
 
-  const { data, error } = await supabase.rpc("edit_own_feed_post", {
-    p_post_id: post.id,
-    p_body: trimmed,
-  });
-
-  if (error) {
-    if (isMissingFunction(error)) {
-      editSupport = false;
-      return {
-        ok: false,
-        unsupported: true,
-        error: "Editing isn't enabled on this deployment yet.",
-      };
-    }
-    /* The function owns the window and the authorship check, so its refusal is
-       the authoritative one — surface it in the user's words, not the SQL's. */
-    const message = /window|too late|expired/i.test(error.message)
-      ? "The ten-minute edit window has closed."
-      : /author/i.test(error.message)
-        ? "Only the author can edit a whisper."
-        : "Couldn't save that edit.";
-    return { ok: false, error: message };
+  try {
+    const { data: { session } } = await authRequest("getSession/feed-edit", () => supabase.auth.getSession());
+    if (!session) return { ok: false, error: "Sign in to edit this whisper." };
+    const response = await reachableFetch(`${apiBase()}/api/feed/edit`, {
+      method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` },
+      body: JSON.stringify({ postId: post.id, message: trimmed }),
+    }, 60_000);
+    const data = await response.json();
+    if (!response.ok) return { ok: false, error: data.error ?? "Couldn't save that edit." };
+    editSupport = true;
+    return { ok: true, body: data.body ?? trimmed };
+  } catch {
+    return { ok: false, error: "Couldn't save that edit. Check your connection and try again." };
   }
-
-  editSupport = true;
-
-  const row = data as { body?: string } | null;
-  return { ok: true, body: row?.body ?? trimmed };
 }

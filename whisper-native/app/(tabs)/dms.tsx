@@ -1,5 +1,5 @@
 import { subscribeInboxLive } from "@/lib/inboxLive";
-import { applyInboxEvent } from "@/lib/inboxLiveCore";
+import { applyInboxEvent, reconcileInboxRows, reconcileInboxRefresh } from "@/lib/inboxLiveCore";
 import { activeConversationId } from "@/lib/activeConversation";
 import { queueDelivered } from "@/lib/messageReceipts";
 import { useTypingState } from "@/lib/useTypingState";
@@ -219,9 +219,11 @@ export default function Dms() {
       const conversations = await fetchConversations(userId);
       if (request !== loadRequestRef.current || inboxOwner.current !== userId) return;
 
-      const partialSnapshot = { ...inboxSnapshotRef.current, rows: conversations };
+      const changedAtIndex = new Set([...unreadRevisions.current].filter(([id, revision]) => revision !== unreadAtStart.get(id)).map(([id]) => id));
+      const indexedRows = reconcileInboxRows(conversations, inboxSnapshotRef.current.rows, changedAtIndex);
+      const partialSnapshot = { ...inboxSnapshotRef.current, rows: indexedRows };
       inboxSnapshotRef.current = partialSnapshot;
-      setRows(conversations);
+      setRows(indexedRows);
       setLoading(false);
       if (inboxKey) void writeCache<InboxCache>(inboxKey, partialSnapshot);
 
@@ -295,33 +297,11 @@ export default function Dms() {
          realtime message newer than the fetched preview must not be rolled back
          by a slow inbox refresh. */
       const live = inboxSnapshotRef.current;
-      const nextPreviews = { ...previewMap };
-      const nextRows = conversations.map((fresh) => {
-        const current = live.rows.find((row) => row.id === fresh.id);
-        const freshAt = Date.parse(fresh.latest_message_at ?? fresh.last_message_at ?? "");
-        const liveAt = Date.parse(current?.latest_message_at ?? current?.last_message_at ?? "");
-        if (current && liveAt > freshAt) {
-          nextPreviews[fresh.id] = live.previews[fresh.id] ?? nextPreviews[fresh.id];
-          return { ...fresh, ...current };
-        }
-        return fresh;
-      }).sort((left, right) => Date.parse(right.latest_message_at ?? right.last_message_at ?? "") - Date.parse(left.latest_message_at ?? left.last_message_at ?? ""));
-      const nextUnread = { ...unreadMap };
-      for (const row of nextRows) {
-        if (unreadRevisions.current.get(row.id) !== unreadAtStart.get(row.id)) nextUnread[row.id] = live.unread[row.id] ?? nextUnread[row.id] ?? 0;
-      }
-
-      const snapshot: InboxCache = {
-        rows: nextRows,
-        previews: nextPreviews,
-        unread: nextUnread,
-        locked: [...gated],
-        friendIds: roster,
-      };
+      const changed = new Set([...unreadRevisions.current].filter(([id, revision]) => revision !== unreadAtStart.get(id)).map(([id]) => id));
+      const snapshot = reconcileInboxRefresh<InboxCache>({ rows: conversations, previews: previewMap,
+        unread: unreadMap, locked: [...gated], friendIds: roster }, live, changed);
       inboxSnapshotRef.current = snapshot;
-      setRows(nextRows);
-      setPreviews(nextPreviews);
-      setUnread(nextUnread);
+      setRows(snapshot.rows); setPreviews(snapshot.previews); setUnread(snapshot.unread);
       if (inboxKey) void writeCache<InboxCache>(inboxKey, snapshot);
     } catch (error) {
       /* A transport failure is not an error state for this screen: cached rows
@@ -371,21 +351,21 @@ export default function Dms() {
     let disposed = false;
     let refreshTimer: ReturnType<typeof setTimeout> | null = null;
     const reload = () => {
-      if (refreshTimer) clearTimeout(refreshTimer);
+      if (refreshTimer) return;
       refreshTimer = setTimeout(() => { refreshTimer = null; void load(); }, 80);
     };
     const stop = subscribeInboxLive(userId, event => {
-      if (event.eventType === "typing") return;
+      if (disposed || inboxOwner.current !== userId || event.eventType === "typing") return;
       const message = event.new as DirectMessage;
       const cid = message.conversation_id ?? event.old.conversation_id;
-      if (cid) {
+      const result = applyInboxEvent(inboxSnapshotRef.current, event, userId, AppState.currentState === "active" ? activeConversationId() : null);
+      if (cid && (result.changed || (event.eventType === "UPDATE" && message.read_at))) {
         unreadRevisions.current.set(cid, (unreadRevisions.current.get(cid) ?? 0) + 1);
         if (unreadRevisions.current.size > 2000) for (const id of unreadRevisions.current.keys()) {
           if (unreadRevisions.current.size <= 1500) break;
           if (!inboxSnapshotRef.current.rows.some(row => row.id === id)) unreadRevisions.current.delete(id);
         }
       }
-      const result = applyInboxEvent(inboxSnapshotRef.current, event, userId, AppState.currentState === "active" ? activeConversationId() : null);
       if (result.changed) {
         inboxSnapshotRef.current = result.snapshot;
         setRows(result.snapshot.rows); setPreviews(result.snapshot.previews); setUnread(result.snapshot.unread);

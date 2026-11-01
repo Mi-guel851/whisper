@@ -1,7 +1,8 @@
 import { kvGetAsync, kvSetAsync } from "./storage";
 import { useEffect, useState } from "react";
+import { AppState } from "react-native";
 
-import { beginSync, endSync, isOnline, isTransportError, onForeground, onReconnect } from "./net";
+import { beginSync, checkConnectionNow, endSync, isOnline, isTransportError, onForeground, onReconnect, reportUnreachable } from "./net";
 import { beginObserveTiming, recordObserveEvent } from "./observeBridge";
 
 /**
@@ -57,6 +58,7 @@ let entries: OutboxEntry[] = [];
    or before the session is known, so nothing is sent until it is. */
 let outboxAccount: string | null = null;
 let loaded = false;
+let loading: Promise<void> | null = null;
 let flushing = false;
 const listeners = new Set<() => void>();
 
@@ -64,17 +66,19 @@ function emit() {
   for (const listener of [...listeners]) listener();
 }
 
-async function persist() {
-  try {
-    await kvSetAsync(STORAGE_KEY, JSON.stringify(entries));
-  } catch (error) {
+let persistence: Promise<void> = Promise.resolve();
+function persist() {
+  const snapshot = JSON.stringify(entries);
+  persistence = persistence.then(() => kvSetAsync(STORAGE_KEY, snapshot)).catch(error => {
     console.warn("[outbox] persist failed:", error);
-  }
+  });
+  return persistence;
 }
 
 export async function loadOutbox(): Promise<void> {
   if (loaded) return;
-  loaded = true;
+  if (loading) return loading;
+  loading = (async () => {
   try {
     const raw = await kvGetAsync(STORAGE_KEY);
     if (raw) {
@@ -82,12 +86,16 @@ export async function loadOutbox(): Promise<void> {
       if (Array.isArray(parsed)) entries = parsed;
     }
   } catch {}
+  loaded = true;
   emit();
+  })();
+  return loading;
 }
 
 /** Set on sign-in, cleared on sign-out. Only this account's entries are sent. */
 export function setOutboxAccount(userId: string | null): void {
   outboxAccount = userId;
+  if (userId) kickOutbox();
 }
 
 export function getOutbox(): OutboxEntry[] {
@@ -111,13 +119,16 @@ export function isQueued(id: string): boolean {
 }
 
 export async function enqueue(entry: Omit<OutboxEntry, "attempts" | "createdAt"> & { createdAt?: number }) {
+  await loadOutbox();
   const row: OutboxEntry = { ...entry, createdAt: entry.createdAt ?? Date.now(), attempts: 0, error: null };
-  entries = [...entries, row].sort((a, b) => a.createdAt - b.createdAt);
+  entries = [...entries.filter(old => old.id !== row.id), row].sort((a, b) => a.createdAt - b.createdAt);
   await persist();
   emit();
+  kickOutbox();
 }
 
 export async function dequeue(id: string) {
+  await loadOutbox();
   const next = entries.filter((entry) => entry.id !== id);
   if (next.length === entries.length) return;
   entries = next;
@@ -126,6 +137,7 @@ export async function dequeue(id: string) {
 }
 
 export async function clearConversationOutbox(conversationId: string) {
+  await loadOutbox();
   const next = entries.filter((entry) => entry.conversationId !== conversationId);
   if (next.length === entries.length) return;
   entries = next;
@@ -141,6 +153,7 @@ export async function clearConversationOutbox(conversationId: string) {
  * message cannot spin against the server. Returns whether the entry existed.
  */
 export async function retryOutboxEntry(id: string): Promise<boolean> {
+  await loadOutbox();
   const index = entries.findIndex((entry) => entry.id === id);
   if (index < 0) return false;
   const next = [...entries];
@@ -152,6 +165,7 @@ export async function retryOutboxEntry(id: string): Promise<boolean> {
 }
 
 export async function clearOutbox() {
+  await loadOutbox();
   entries = [];
   await persist();
   emit();
@@ -186,6 +200,8 @@ export async function flushOutbox(send: OutboxSender): Promise<{ sent: number; f
   if (flushing) return { sent: 0, failed: 0 };
   if (!isOnline()) return { sent: 0, failed: 0 };
   await loadOutbox();
+  // Two callers may both have been waiting for storage hydration.
+  if (flushing) return { sent: 0, failed: 0 };
   if (entries.length === 0) return { sent: 0, failed: 0 };
 
   const observeStartedAt = beginObserveTiming();
@@ -212,7 +228,16 @@ export async function flushOutbox(send: OutboxSender): Promise<{ sent: number; f
          re-sent automatically; `retryOutboxEntry` is the only door back. */
       if (entry.error) continue;
 
-      const result = await send(entry);
+      let result: Awaited<ReturnType<OutboxSender>>;
+      try {
+        result = await send(entry);
+      } catch (error) {
+        // A thrown transport failure must not become an unhandled rejection or
+        // turn a durable pending message into a terminal refusal.
+        result = { ok: false, error: isTransportError(error)
+          ? `Network: ${error instanceof Error ? error.message : String(error)}`
+          : "Network send interrupted. Try again." };
+      }
       if (result.ok) {
         sent += 1;
         await dequeue(entry.id);
@@ -220,11 +245,12 @@ export async function flushOutbox(send: OutboxSender): Promise<{ sent: number; f
         continue;
       }
 
-      const transport = /network|fetch|timeout|offline|socket/i.test(result.error);
+      const transport = isTransportError(result.error) || /network|fetch|timeout|offline|socket/i.test(result.error);
       if (transport) {
         // Still down. Leave this and everything after it queued.
         interrupted = true;
         lastError = result.error;
+        reportUnreachable(new TypeError(result.error));
         break;
       }
 
@@ -293,6 +319,7 @@ const senders: OutboxSender[] = [];
 
 export function registerOutboxSender(sender: OutboxSender): () => void {
   senders.push(sender);
+  if (running) kickOutbox();
   return () => {
     const index = senders.lastIndexOf(sender);
     if (index >= 0) senders.splice(index, 1);
@@ -317,28 +344,51 @@ function activeSender(): OutboxSender | null {
  * empty (`flushOutbox` returns before its first await).
  */
 const FIRST_DRAIN_MS = 1_500;
+const RETRY_PENDING_MS = 2_000;
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
+let running = false;
+
+function schedulePendingRetry() {
+  if (retryTimer) clearTimeout(retryTimer);
+  retryTimer = null;
+  if (!running || !outboxAccount || !activeSender() ||
+      AppState.currentState === "background" || AppState.currentState === "inactive" ||
+      !entries.some(entry => entry.senderId === outboxAccount && !entry.error)) return;
+  retryTimer = setTimeout(() => { retryTimer = null; kickOutbox(); }, RETRY_PENDING_MS);
+}
 
 /**
  * Starts the queue's three triggers: reconnecting after a drop, returning to
  * the foreground, and one deferred drain after a cold start.
  */
 export function startOutbox(): () => void {
+  running = true;
   void loadOutbox();
   const stopReconnect = onReconnect(() => {
-    const sender = activeSender();
-    if (!sender) return;
-    void flushOutbox(sender);
+    kickOutbox();
   });
   /* A phone out of a pocket is not a reconnect: `onReconnect` deliberately
      stays quiet when the network never went down, so the resume path needs its
      own trigger. `kickOutbox` is a no-op when the queue is empty or we are
      offline, so this costs nothing on the resumes where there is no work. */
   const stopForeground = onForeground(() => kickOutbox());
-  const firstDrain = setTimeout(() => kickOutbox(), FIRST_DRAIN_MS);
+  const firstDrain = setTimeout(() => {
+    if (AppState.currentState !== "background" && AppState.currentState !== "inactive") kickOutbox();
+  }, FIRST_DRAIN_MS);
+  const stopQueue = subscribeOutbox(schedulePendingRetry);
+  const appState = AppState.addEventListener("change", next => {
+    if (next === "active") kickOutbox();
+    else if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
+  });
   return () => {
+    running = false;
     stopReconnect();
     stopForeground();
     clearTimeout(firstDrain);
+    stopQueue();
+    appState.remove();
+    if (retryTimer) clearTimeout(retryTimer);
+    retryTimer = null;
   };
 }
 
@@ -346,5 +396,8 @@ export function startOutbox(): () => void {
 export function kickOutbox() {
   const sender = activeSender();
   if (!sender) return;
-  void flushOutbox(sender);
+  if (!isOnline()) checkConnectionNow();
+  void flushOutbox(sender).catch(error => {
+    console.warn("[outbox] drain interrupted:", error);
+  }).finally(schedulePendingRetry);
 }

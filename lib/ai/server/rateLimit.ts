@@ -11,7 +11,7 @@
  *
  *  2. Durable (Postgres). One `security definer` RPC, keyed by user id, storing
  *     counters only — never a question, never an answer. This is the layer that
- *     actually protects the Gemini allowance, and the only one that holds across
+ *     actually protects the Groq allowance, and the only one that holds across
  *     the several serverless instances Vercel may have warm at once.
  *
  * Layer 2 is optional: if its migration hasn't been applied the route keeps
@@ -172,3 +172,4 @@ export async function checkDurable(
     return permissive;
   }
 }
+

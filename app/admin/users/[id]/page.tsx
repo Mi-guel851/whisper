@@ -283,7 +283,7 @@ export default function AdminUserDetailPage() {
                           : `Until ${ban.expires_at ? new Date(ban.expires_at).toLocaleDateString() : "—"}`}
                       </AdminTd>
                       <AdminTd className="text-[12.5px] text-[var(--admin-muted)]">
-                        {ban.banned_by ? `@${ban.banned_by}` : "—"}
+                        {ban.banned_by ? `@${ban.banned_by}` : ban.reason?.startsWith("Three public publishing attempts") ? "Automatic moderation" : "—"}
                       </AdminTd>
                       <AdminTd>
                         <AdminBadge tone={ban.active ? "danger" : "neutral"}>

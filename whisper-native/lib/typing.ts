@@ -14,6 +14,7 @@ class TypingManager {
   private states = new Map<string, TypingState>();
   private stamps = new Map<string, number>();
   private expiry = new Map<string, ReturnType<typeof setTimeout>>();
+  private receivers = new Map<string, () => void>();
   private outgoing = new Map<string, Outgoing>();
   private key(owner: string, conversation: string) { return `${owner}:${conversation}`; }
   constructor() {
@@ -38,22 +39,27 @@ class TypingManager {
     const key = this.key(owner, conversationId);
     const listeners = this.listeners.get(key) ?? new Set(); listeners.add(callback); this.listeners.set(key, listeners);
     callback(this.states.get(key) ?? IDLE);
-    const stop = subscribeInboxLive(owner, event => {
+    if (!this.receivers.has(owner)) this.receivers.set(owner, subscribeInboxLive(owner, event => {
       if (event.eventType !== "typing") return;
       const payload = event.payload;
-      if (payload.conversation_id !== conversationId || payload.user_id === owner) return;
+      if (payload.user_id === owner) return;
+      const key = this.key(owner, payload.conversation_id);
+      if (!this.listeners.has(key)) return;
       const stamp = Number(payload.sent_at) || 0;
       if (stamp && stamp < (this.stamps.get(key) ?? 0)) return;
       if (stamp) this.stamps.set(key, stamp);
       const pending = this.expiry.get(key); if (pending) clearTimeout(pending);
       this.setState(key, { recording: payload.recording === true, typing: payload.typing === true && !payload.recording });
       this.expiry.set(key, setTimeout(() => { this.expiry.delete(key); this.setState(key, IDLE); }, EXPIRE_MS));
-    });
+    }));
     return () => {
-      stop(); listeners.delete(callback);
+      listeners.delete(callback);
       if (listeners.size) return;
       this.listeners.delete(key); this.states.delete(key); this.stamps.delete(key);
       const pending = this.expiry.get(key); if (pending) clearTimeout(pending); this.expiry.delete(key);
+      if (![...this.listeners.keys()].some(candidate => candidate.startsWith(`${owner}:`))) {
+        this.receivers.get(owner)?.(); this.receivers.delete(owner);
+      }
     };
   }
   private async broadcast(conversationId: string, owner: string, requested: TypingState): Promise<void> {
@@ -85,6 +91,7 @@ class TypingManager {
     }
   }
   clearOwner(owner: string | null) {
+    for (const [id, stop] of this.receivers) if (!owner || id === owner) { stop(); this.receivers.delete(id); }
     for (const [key, value] of this.outgoing) if (!owner || key.startsWith(`${owner}:`)) {
       if (value.timer) clearTimeout(value.timer); this.outgoing.delete(key);
     }

@@ -959,8 +959,9 @@ export default function ConversationScreen() {
     // Long histories and offline backlogs must not scan the whole transcript
     // once per queued message when the list or a receipt changes.
     const messageIds = new Set(messages.map((message) => message.id));
+    const confirmedClientIds = new Set(messages.filter(message => !/^(sending-|pending-|local-)/.test(message.id)).map(message => message.client_id).filter(Boolean));
     return queued
-      .filter((entry) => !messageIds.has(`local-${entry.id}`) && !messageIds.has(`pending-${entry.id}`))
+      .filter((entry) => !confirmedClientIds.has(entry.id) && !messageIds.has(`sending-${entry.id}`) && !messageIds.has(`local-${entry.id}`) && !messageIds.has(`pending-${entry.id}`))
       .map((entry) => ({
         id: `pending-${entry.id}`,
         /* Local-only, like the optimistic row's `sending-` prefix: a refused
@@ -1053,11 +1054,12 @@ export default function ConversationScreen() {
       });
       if (!result.ok) return { ok: false as const, error: result.error };
       if (entry.conversationId === conversationId && activeConversationRef.current === conversationId) {
-        setMessages((current) =>
-          current.some((message) => message.id === result.message.id)
-            ? current
-            : [...current, result.message].sort((a, b) => a.created_at.localeCompare(b.created_at))
-        );
+        setMessages((current) => {
+          const retained = current.filter(message =>
+            message.id !== `pending-${entry.id}` && message.id !== `sending-${entry.id}` && message.id !== `local-${entry.id}`);
+          return retained.some(message => message.id === result.message.id) ? retained
+            : [...retained, result.message].sort((a, b) => a.created_at.localeCompare(b.created_at));
+        });
         void playSendTone();
       }
       return { ok: true as const, messageId: result.message.id };
@@ -1780,9 +1782,6 @@ export default function ConversationScreen() {
         pendingFlightRef.current = null;
         if (transportFailure || !isOnline()) {
           reportUnreachable(result.error);
-          setMessages((current) => current.map((message) =>
-            message.id === optimisticId ? { ...message, id: `pending-${clientId}` } : message
-          ));
           await enqueueOutbox({
             id: clientId,
             conversationId,
@@ -1790,8 +1789,10 @@ export default function ConversationScreen() {
             content: body,
             replyToId,
           });
+          // The durable queue now owns this bubble, including future refusal
+          // and retry state. Keeping a second local row hid those updates.
+          setMessages(current => current.filter(message => message.id !== optimisticId));
           recordObserveEvent("whisper.message", "queued", observeStartedAt);
-          showToast("Queued — it'll send when you're back online.", { variant: "subtle" });
           kickOutbox();
           return;
         }
@@ -4157,10 +4158,7 @@ function MessageBubble({
         </>
       ) : pending ? (
         <>
-          <Ionicons name="time-outline" size={11} color={onScrim ? "rgba(255,255,255,0.92)" : "rgba(255,255,255,0.82)"} />
-          <Text style={[styles.meta, onScrim && styles.metaOnScrim, !onScrim && styles.metaMine]}>
-            {isSending ? "Sending" : "Queued"}
-          </Text>
+          <Ionicons name="time-outline" size={11} accessibilityLabel="Waiting to send" color={onScrim ? "rgba(255,255,255,0.92)" : "rgba(255,255,255,0.82)"} />
         </>
       ) : null}
     </>
@@ -4319,7 +4317,7 @@ function MessageBubble({
               the message came from. A separate row below the bubble leaves the
               emoji floating between the message and its timestamp, which reads
               as if it belonged to the next message instead. */}
-          <View style={styles.bubbleWrap}>
+          <View style={[styles.bubbleWrap, reactionSummary.total > 0 && styles.bubbleWithReactions]}>
             {isSticker && !message.content ? (
               <View style={styles.stickerBare}>{body}</View>
             ) : mine ? (
@@ -4352,11 +4350,9 @@ function MessageBubble({
             )}
 
             {reactionSummary.total > 0 ? (
-              /* REACTIONS ARE STAMPED ON THE WALLPAPER (2026-10-27). The
-                 emoji + count sit in normal flow just under the bubble the
-                 way the web row does — no gradient pill, no absolute bead
-                 straddling the bubble edge into the next message's gap.
-                 Flat on the chat background, hugging the sender's side. */
+              /* Attach the compact badge to this bubble's lower edge. The
+                 wallpaper-colored rim separates it from the message, and
+                 reserved space keeps it clear of the following message. */
               <View
                 pointerEvents="none"
                 style={[styles.reactionRow, mine ? styles.reactionRowMine : styles.reactionRowTheirs]}
@@ -5085,20 +5081,25 @@ const makeStyles = () => StyleSheet.create({
   photoBubble: { borderRadius: 16, overflow: "hidden", marginBottom: 6 },
   photoWrap: { width: 220, height: 220, borderRadius: 16, overflow: "hidden" },
   photo: { width: 220, height: 220 },
-  /* The bubble's frame: it sizes the cap and stacks the bubble with its
-     reaction stamps in normal flow. */
   bubbleWrap: { position: "relative" },
-  /* Reactions on the wallpaper (2026-10-27): a flat row hugging the bubble's
-     bottom on the sender's side — no fill, no rim, no absolute straddle into
-     the next message's gap, no painted shadow (flat-controls policy). */
+  bubbleWithReactions: { marginBottom: 16, minWidth: 64 },
   reactionRow: {
+    position: "absolute",
+    bottom: -12,
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    marginTop: 2,
+    gap: 3,
+    minHeight: 26,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 16,
+    borderWidth: 2,
+    borderColor: CHAT.canvas,
+    backgroundColor: CHAT.bubbleIn,
+    maxWidth: "100%",
   },
-  reactionRowTheirs: { alignSelf: "flex-start", marginLeft: 4 },
-  reactionRowMine: { alignSelf: "flex-end", marginRight: 4 },
+  reactionRowTheirs: { left: 8 },
+  reactionRowMine: { right: 8 },
   reactionEmoji: {
     fontSize: 16,
     lineHeight: 20,
@@ -5248,4 +5249,3 @@ const makeStyles = () => StyleSheet.create({
   recordingDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: COLORS.danger },
   typingText: { color: COLORS.muted, fontSize: 12.5, fontWeight: "700" },
 });
-
