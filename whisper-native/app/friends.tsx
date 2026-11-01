@@ -2,7 +2,7 @@ import { FlashList } from "@shopify/flash-list";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
-import { scheduleIdleTask, type IdleTaskHandle } from "@/lib/idleTask";
+import { scheduleUiWork, type IdleTaskHandle } from "@/lib/uiWork";
 import { safeErrorMessage } from "@/lib/errors";
 import { BLUR_METHOD } from "@/lib/blur";
 import { useLocalSearchParams, router, useFocusEffect } from "expo-router";
@@ -23,7 +23,7 @@ import FriendRequestsCard from "@/components/friends/FriendRequestsCard";
 import OnlineNowRail from "@/components/friends/OnlineNowRail";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { useVerified, useVerifiedSet } from "@/lib/verified";
-import { GradientButton } from "@/components/GradientButton";
+import { GradientButton, IconButton } from "@/components/GradientButton";
 import { SearchField } from "@/components/Input";
 import { EmptyState, Screen } from "@/components/Screen";
 import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
@@ -221,6 +221,8 @@ export default function Friends() {
   }, [params.tab]);
 
   const [loading, setLoading] = useState(true);
+  const tabRef = useRef(tab);
+  tabRef.current = tab;
   const [friends, setFriends] = useState<FriendRow[]>([]);
   /* Who is online right now — the web friends page's presence dots. */
   const [onlineIds, setOnlineIds] = useState<Set<string>>(new Set());
@@ -326,7 +328,7 @@ export default function Friends() {
     const incomingItems: RequestListEntry[] = visibleRequests.filter((entry) => entry.kind === "in");
     const outgoingItems: RequestListEntry[] = visibleRequests.filter((entry) => entry.kind === "out");
     return [
-      { kind: "heading" as const, id: "incoming-heading", label: "Incoming" },
+      { kind: "heading" as const, id: "incoming-heading", label: `Wants to be friends  ${incomingItems.length} ${incomingItems.length === 1 ? "request" : "requests"}` },
       ...(incomingItems.length
         ? incomingItems
         : [{
@@ -336,7 +338,7 @@ export default function Friends() {
             body: "When someone asks to be friends, their request lands here with the two buttons that answer it.",
             actionLabel: "Discover people",
           }]),
-      { kind: "heading" as const, id: "outgoing-heading", label: "You asked" },
+      { kind: "heading" as const, id: "outgoing-heading", label: `You asked  ${outgoingItems.length} ${outgoingItems.length === 1 ? "request" : "requests"}` },
       ...(outgoingItems.length
         ? outgoingItems
         : [{
@@ -400,11 +402,13 @@ export default function Friends() {
   /* The same store as the rows behind the sheet: opening the menu no longer
      blanks the badge and re-asks the server for one person. */
   const menuVerified = useVerified(menuTarget?.id);
+  const peopleRequestRef = useRef(0);
 
   const loadPeople = useCallback(
     async (page: number, current: RelatedUserIds | null, isAlive?: () => boolean) => {
       if (!userId || !current) return;
       if (isAlive && !isAlive()) return;
+      const request = ++peopleRequestRef.current;
       setDiscoverLoading(true);
       try {
         const result = await fetchDiscoverPage(userId, page, PAGE_SIZE, current);
@@ -416,8 +420,7 @@ export default function Friends() {
         if (isAlive && !isAlive()) return;
         showToast(safeErrorMessage(error, "Could not discover people."), { variant: "error" });
       } finally {
-        if (isAlive && !isAlive()) return;
-        setDiscoverLoading(false);
+        if (request === peopleRequestRef.current) setDiscoverLoading(false);
       }
     },
     [showToast, userId]
@@ -465,7 +468,7 @@ export default function Friends() {
          loading surface when entered from Discover. */
       if (isAlive && !isAlive()) return;
       setLoading(false);
-      await loadPeople(discoverPage, relatedIds, isAlive);
+      if (tabRef.current === "discover") await loadPeople(discoverPage, relatedIds, isAlive);
       if (isAlive && !isAlive()) return;
       if (friendsKey) {
         void writeCache<FriendsCache>(friendsKey, {
@@ -491,6 +494,13 @@ export default function Friends() {
     }
   }, [discoverPage, friendsKey, friends.length, incoming.length, loadPeople, showToast, userId]);
 
+  useEffect(() => {
+    if (tab !== "discover" || !related || loading || discoverLoading || people.length) return;
+    let alive = true;
+    const task = scheduleUiWork(() => { void loadPeople(discoverPage, related, () => alive); });
+    return () => { alive = false; task.cancel(); };
+  }, [tab, related, loading, people.length, loadPeople, discoverPage]);
+
   useReconnect(
     useCallback(() => {
       void refreshAll();
@@ -506,7 +516,7 @@ export default function Friends() {
       /* Presence is cheap and always reconnects; the roster read is throttled. */
       if (shouldRevalidate(friendsLoadedAt.current, 20_000)) {
         friendsLoadedAt.current = Date.now();
-        refreshTask = scheduleIdleTask(() => {
+        refreshTask = scheduleUiWork(() => {
           void refreshAll(() => alive);
         });
       }
@@ -538,6 +548,7 @@ export default function Friends() {
 
       return () => {
         alive = false;
+        friendsLoadedAt.current = 0;
         refreshTask?.cancel();
         supabase.removeChannel(requestChannel);
         supabase.removeChannel(friendsChannel);
@@ -633,9 +644,11 @@ export default function Friends() {
     [refreshAll, showToast, userId]
   );
 
+  const chatOpeningRef = useRef(false);
   const message = useCallback(
     async (friendId: string) => {
-      if (!userId) return;
+      if (!userId || chatOpeningRef.current) return;
+      chatOpeningRef.current = true;
       setBusyId(friendId);
       try {
         const result = await startChatWithFriend(userId, friendId);
@@ -643,8 +656,9 @@ export default function Friends() {
           if (result.error) showToast(safeErrorMessage(result.error), { variant: "error" });
           return;
         }
-        router.push({ pathname: "/conversation", params: { conversationId: result.conversationId } });
+        router.navigate({ pathname: "/conversation", params: { conversationId: result.conversationId, otherId: friendId } });
       } finally {
+        chatOpeningRef.current = false;
         setBusyId(null);
       }
     },
@@ -653,6 +667,8 @@ export default function Friends() {
 
   const openThread = useCallback(
     async (profileId: string) => {
+      if (chatOpeningRef.current) return;
+      chatOpeningRef.current = true;
       setBusyId(profileId);
       try {
         const result = await openPendingThread(profileId);
@@ -662,8 +678,9 @@ export default function Friends() {
           });
           return;
         }
-        router.push({ pathname: "/conversation", params: { conversationId: result.conversationId } });
+        router.navigate({ pathname: "/conversation", params: { conversationId: result.conversationId, otherId: profileId } });
       } finally {
+        chatOpeningRef.current = false;
         setBusyId(null);
       }
     },
@@ -798,19 +815,6 @@ export default function Friends() {
           />
           <View style={styles.heroTopSpacer} />
           <NetworkChip style={styles.heroChip} />
-          <Pressable
-            onPress={() => {
-              vibrate();
-              void invite();
-            }}
-            style={({ pressed }) => [styles.inviteButton, pressed && { opacity: 0.75 }]}
-            accessibilityRole="button"
-            accessibilityLabel="Invite someone to Whisper"
-          >
-            {/* `.friends-invite`: the icon inherits the flat theme text colour. */}
-            <Ionicons name="person-add-outline" size={15} color={COLORS.text} />
-            <Text style={styles.inviteText}>Invite</Text>
-          </Pressable>
           {myBlocked.length > 0 ? (
             <Pressable
               onPress={() => {
@@ -842,6 +846,19 @@ export default function Friends() {
             <Text style={styles.heroTitle}>Friends</Text>
             <Text style={styles.heroSubtitle} numberOfLines={2}>Meet Whisper users anonymously.</Text>
           </View>
+            <Pressable
+            onPress={() => {
+              vibrate();
+              void invite();
+            }}
+            style={({ pressed }) => [styles.inviteButton, pressed && { opacity: 0.75 }]}
+            accessibilityRole="button"
+            accessibilityLabel="Invite someone to Whisper"
+          >
+            {/* `.friends-invite`: the icon inherits the flat theme text colour. */}
+            <Ionicons name="person-add-outline" size={15} color={COLORS.text} />
+            <Text style={styles.inviteText}>Invite</Text>
+          </Pressable>
         </View>
 
         <View style={styles.statsRow} accessibilityRole="tablist">
@@ -886,7 +903,7 @@ export default function Friends() {
         <SearchField
           value={tab === "friends" ? friendQuery : searchQuery}
           onChangeText={tab === "friends" ? setFriendQuery : setSearchQuery}
-          placeholder={tab === "friends" ? "Search friends..." : "Search people..."}
+          placeholder={tab === "friends" ? "Search friends..." : tab === "requests" ? "Search requests..." : "Search people..."}
           style={styles.friendSearch}
           rightAccessory={
             (tab === "friends" ? friendQuery : searchQuery).length > 0 ? (
@@ -915,16 +932,16 @@ export default function Friends() {
                 accessibilityRole="tab"
                 accessibilityState={{ selected: on }}
               >
-                {/* `.friends-stat[data-active]`: a 14% purple tint and a 44%
-                    hairline, with the label lifted to the theme's own text. The
-                    web paints nothing here — a gradient belongs to buttons. */}
-                <Ionicons name={icon} size={14} color={on ? COLORS.text : COLORS.subtle} />
+                {on ? <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} /> : null}
+                <Ionicons name={icon} size={18} color={on ? "#FFFFFF" : COLORS.subtle} />
+                <View style={styles.tabCaption}>
                 <Text style={[styles.tabLabel, on && styles.tabLabelOn]} numberOfLines={1}>{label}</Text>
                 {key === "requests" && requestCount > 0 ? (
                   <View style={styles.tabBadge}>
                     <Text style={styles.tabBadgeText}>{requestCount}</Text>
                   </View>
                 ) : null}
+                </View>
               </Pressable>
             );
           })}
@@ -1136,75 +1153,27 @@ export default function Friends() {
               );
             }
             const busy = busyId === item.row.id;
+            const personId = item.kind === "in" ? item.row.sender_id : item.row.receiver_id;
             return (
-              <View style={styles.card}>
-                <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} blurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
-                <View style={styles.personRow}>
-                  <Avatar
-                    authorId={item.kind === "in" ? item.row.sender_id : item.row.receiver_id}
-                    size={44}
-                  />
-                  <View style={styles.personText}>
-                    <View style={styles.personNameRow}>
-                      <AnonName
-                        userId={item.kind === "in" ? item.row.sender_id : item.row.receiver_id}
-                        style={styles.personName}
-                      />
-                      {verifiedIds.has(item.kind === "in" ? item.row.sender_id : item.row.receiver_id) ? <VerifiedBadge size={14} /> : null}
-                    </View>
-                    <Text style={styles.personSub} numberOfLines={1}>
-                      {item.kind === "in" ? "Wants to be friends" : "Request pending"}
-                    </Text>
+              <View style={styles.requestRow}>
+                <Avatar authorId={personId} size={48} />
+                <View style={styles.personText}>
+                  <View style={styles.personNameRow}>
+                    <AnonName userId={personId} style={styles.personName} />
+                    {verifiedIds.has(personId) ? <VerifiedBadge size={14} /> : null}
                   </View>
-                  <Pressable
-                    onPress={() =>
-                      setMenuTarget({
-                        kind: item.kind === "in" ? "incoming" : "outgoing",
-                        id: item.kind === "in" ? item.row.sender_id : item.row.receiver_id,
-                        requestId: item.row.id,
-                      })
-                    }
-                    hitSlop={10}
-                  >
-                    <Ionicons name="ellipsis-vertical" size={20} color={COLORS.muted} />
-                  </Pressable>
+                  <Text style={styles.personSub} numberOfLines={1}>{item.kind === "in" ? "Wants to be friends" : "Waiting for an answer"}</Text>
+                  {item.kind === "out" ? <View style={styles.pendingRow}>
+                    <Text style={styles.pendingChip}>◷ Pending</Text>
+                    <Text style={styles.sentDate}>Sent {new Date(item.row.created_at).toLocaleDateString(undefined, { month: "short", year: "numeric" })}</Text>
+                  </View> : null}
                 </View>
-                <View style={styles.actions}>
-                  {item.kind === "in" ? (
-                    <>
-                      <GradientButton
-                        label={busy ? "…" : "Accept"}
-                        icon="checkmark"
-                        size="sm"
-                        onPress={() => void accept(item.row.id)}
-                        style={styles.actionBtn}
-                      />
-                      <GradientButton
-                        label="Decline"
-                        variant="glass"
-                        size="sm"
-                        onPress={() => void decline(item.row.id)}
-                        style={styles.actionBtn}
-                      />
-                    </>
-                  ) : (
-                    <>
-                      <GradientButton
-                        label="Open chat"
-                        icon="chatbubble-outline"
-                        size="sm"
-                        onPress={() => void openThread(item.kind === "out" ? item.row.receiver_id : item.row.sender_id)}
-                        style={styles.actionBtn}
-                      />
-                      <GradientButton
-                        label="Cancel"
-                        variant="glass"
-                        size="sm"
-                        onPress={() => void cancel(item.row.id)}
-                        style={styles.actionBtn}
-                      />
-                    </>
-                  )}
+                <View style={styles.requestActions}>
+                  {item.kind === "in" ? <>
+                    <IconButton icon="checkmark" gradient size={38} disabled={busy} onPress={() => void accept(item.row.id)} accessibilityLabel="Accept friend request" />
+                    <IconButton icon="close" size={38} disabled={busy} onPress={() => void decline(item.row.id)} accessibilityLabel="Decline friend request" />
+                  </> : <IconButton icon="chatbubble-outline" size={38} disabled={busy} onPress={() => void openThread(personId)} accessibilityLabel="Open pending chat" />}
+                  <IconButton icon="ellipsis-vertical" size={36} onPress={() => setMenuTarget({ kind: item.kind === "in" ? "incoming" : "outgoing", id: personId, requestId: item.row.id })} accessibilityLabel="Request options" />
                 </View>
               </View>
             );
@@ -1970,11 +1939,11 @@ const makeStyles = () => {
     gap: 10,
     marginTop: 16,
     marginBottom: 6,
-    paddingHorizontal: 12,
+    paddingHorizontal: 0,
     paddingVertical: 12,
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: isDark ? "rgba(255,255,255,0.08)" : GLASS.border,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: GLASS.border,
     overflow: "hidden",
   },
   friendSearch: { minHeight: 46, borderRadius: 999 },
@@ -1989,23 +1958,24 @@ const makeStyles = () => {
     gap: 4,
   },
   tab: {
-    flexDirection: "row",
+    flexDirection: "column",
     alignItems: "center",
     justifyContent: "center",
     gap: 5,
-    minHeight: 36,
-    paddingHorizontal: 8,
+    flex: 1,
+    minHeight: 56,
+    paddingHorizontal: 6,
     paddingVertical: 6,
-    borderRadius: 999,
+    borderRadius: 22,
     overflow: "hidden",
   },
   tabOn: {
-    paddingHorizontal: 14,
-    backgroundColor: "rgba(139,92,246,0.14)",
-    borderColor: "rgba(139,92,246,0.44)",
+    flex: 1.25,
+    backgroundColor: COLORS.purple,
   },
   tabLabel: { color: COLORS.subtle, fontSize: 12, fontWeight: "700" },
-  tabLabelOn: { color: COLORS.text },
+  tabLabelOn: { color: "#FFFFFF" },
+  tabCaption: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4 },
   sectionHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 16, marginBottom: 10, paddingHorizontal: 2 },
   sectionTitleWrap: { flexDirection: "row", alignItems: "baseline", gap: 8, flex: 1, minWidth: 0 },
   sectionTitle: { color: COLORS.muted, fontSize: 11, fontWeight: "800", letterSpacing: 1.2, textTransform: "uppercase" },
@@ -2193,8 +2163,13 @@ const makeStyles = () => {
   findMatchLinkText: { color: COLORS.cyan, fontSize: 12, fontWeight: "800" },
   findPeopleHeader: { paddingHorizontal: 2, marginBottom: 2 },
   requestSectionHeader: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 9, marginBottom: 1, paddingHorizontal: 3 },
-  requestSectionTitle: { color: COLORS.text, fontSize: 15, fontWeight: "900" },
-  requestSectionLine: { flex: 1, height: 1, backgroundColor: GLASS.border },
+  requestSectionTitle: { color: COLORS.muted, fontSize: 11, fontWeight: "800", letterSpacing: 1.1, textTransform: "uppercase", marginTop: 18, marginBottom: 12 },
+  requestSectionLine: { display: "none" },
+  requestRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingVertical: 18, borderRadius: 24, borderWidth: 1, borderColor: GLASS.border, backgroundColor: isDark ? "rgba(30,29,39,0.94)" : GLASS.card.bg },
+  requestActions: { flexDirection: "row", alignItems: "center", gap: 3 },
+  pendingRow: { flexDirection: "row", flexWrap: "wrap", gap: 5, marginTop: 7 },
+  pendingChip: { color: COLORS.warning, fontSize: 10, fontWeight: "700", backgroundColor: "rgba(245,158,11,0.1)", borderRadius: 10, paddingHorizontal: 7, paddingVertical: 4 },
+  sentDate: { color: COLORS.muted, fontSize: 10, paddingVertical: 4 },
   discoverHeader: { gap: 14, marginBottom: 8 },
   discoverList: { paddingTop: 8 },
   discoverSectionHeader: { flexDirection: "row", alignItems: "baseline", gap: 8, paddingHorizontal: 2, marginTop: 4 },

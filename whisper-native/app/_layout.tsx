@@ -1,4 +1,4 @@
-import { screenWorkListeners, setUiWorkAppState } from "@/lib/uiWork";
+import { pauseUiWork, resumeUiWork, screenWorkListeners, setUiWorkAppState } from "@/lib/uiWork";
 import "@/lib/textDefaults";
 import { enableFreeze } from "react-native-screens";
 
@@ -27,7 +27,7 @@ import {
 import { ThemeProvider, useTheme } from "@/lib/ThemeProvider";
 import { Stack, router, usePathname, useSegments } from "expo-router";
 import { PaystackProvider } from "react-native-paystack-webview";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { AppState, BackHandler, Platform, StyleSheet, Text, View, Pressable } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -462,6 +462,17 @@ function FeedDrawerOverlay() {
   );
 }
 
+function RouteTransitionWork({ routeKey, children }: { routeKey?: string; children: React.ReactNode }) {
+  useLayoutEffect(() => {
+    const owner = `route:${routeKey ?? "root"}`;
+    // Mount precedes transitionStart on Android. Reserve the quiet window now;
+    // transitionEnd releases it. Initial/deep-linked scenes have a short fallback.
+    pauseUiWork(owner, 350);
+    return () => resumeUiWork(owner);
+  }, [routeKey]);
+  return <>{children}</>;
+}
+
 function screenWithAssistant({
   children,
   route,
@@ -476,7 +487,9 @@ function screenWithAssistant({
      own key, so a retry on one screen cannot reset another's recovery state. */
   return (
     <RouteErrorBoundary key={route?.key} label={route?.key}>
-      <GlobalWhispersAiScreen>{children}</GlobalWhispersAiScreen>
+      <RouteTransitionWork routeKey={route?.key}>
+        <GlobalWhispersAiScreen>{children}</GlobalWhispersAiScreen>
+      </RouteTransitionWork>
     </RouteErrorBoundary>
   );
 }

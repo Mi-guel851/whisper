@@ -1,6 +1,8 @@
 import { apiBase } from "./feed";
 import { authRequest, supabase } from "./supabase";
 import { safeErrorMessage } from "./errors";
+import { cacheKey, peekCacheSync } from "./offlineCache";
+import type { ConversationRow } from "./types";
 
 /**
  * Friends — the data layer of the web app's `/friends` page, query for query.
@@ -431,6 +433,11 @@ export async function startChatWithFriend(
   myId: string,
   friendId: string
 ): Promise<{ ok: boolean; conversationId?: string; error?: string }> {
+  // Cached IDs speed up navigation only. The destination and call RPC still
+  // re-check membership/friendship/blocks; the cache cannot grant an action.
+  const cachedThread = peekCacheSync<{ rows?: ConversationRow[] }>(cacheKey("inbox", myId))?.data.rows?.find(row =>
+    (row.user_a === myId && row.user_b === friendId) || (row.user_b === myId && row.user_a === friendId));
+  if (cachedThread) return { ok: true, conversationId: cachedThread.id };
   const userA = myId < friendId ? myId : friendId;
   const userB = myId < friendId ? friendId : myId;
 

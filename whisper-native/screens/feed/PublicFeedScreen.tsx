@@ -1,3 +1,5 @@
+import { refreshedFeedRows } from "../../../shared/feedRefresh";
+import { CONTENT_MAX_WIDTH } from "@/lib/layout";
 import { flattenThread } from "@/lib/threadTree";
 import { appendRootWindow } from "../../../shared/feedWindow";
 import { useFeedImpressionTracker } from "@/lib/useFeedImpressions";
@@ -147,7 +149,7 @@ import { useReducedMotion } from "@/components/ui/useReducedMotion";
  * stopping after 150 posts. Device soak profiling remains required. */
 const MAX_FEED_POSTS = 1000;
 
-const PAGE_FRAME = 390;
+const PAGE_FRAME = CONTENT_MAX_WIDTH;
 
 function FeedEmptyPanel({
   filtering,
@@ -314,6 +316,9 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
   postsQueryRef.current = postsQueryKey;
   const [loading, setLoading] = useState(!seeded);
   const [refreshing, setRefreshing] = useState(false);
+  const refreshingRef = useRef(false);
+  const pendingRefreshScroll = useRef(false);
+  const [resetRefreshPosition, setResetRefreshPosition] = useState(false);
   // An empty view gets a skeleton; cached content stays readable during refresh.
   // Explicit refresh can re-deal ranking once the new data arrives.
   const [skeletonScreen, setSkeletonScreen] = useState(!seeded?.length);
@@ -874,7 +879,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
   }, [historyOwner]);
 
 
-  const load = useCallback(async (options: { reset?: boolean } = {}) => {
+  const load = useCallback(async (options: { reset?: boolean; refresh?: { previousTop: string[]; newer: Promise<FeedPost[]> } } = {}) => {
     const observeStartedAt = beginObserveTiming();
     const request = ++feedRequest.current;
     const current = () => feedRequest.current === request && queryKeyRef.current === feedCacheKey;
@@ -922,9 +927,12 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
 
     try {
       const personalized = Boolean(userId) && query.sort === "for_you" && !topic && !search.trim();
-      const page = personalized
-        ? await fetchRecommendedFeedPage(reset ? null : recommendationCursor.current, FEED_PAGE_SIZE, nextOffset)
-        : await fetchFeedPage(query, reset ? 0 : nextOffset, FEED_PAGE_SIZE);
+      const [page, newer] = await Promise.all([
+        personalized
+          ? fetchRecommendedFeedPage(reset ? null : recommendationCursor.current, FEED_PAGE_SIZE, nextOffset)
+          : fetchFeedPage(query, reset ? 0 : nextOffset, FEED_PAGE_SIZE),
+        options.refresh?.newer ?? Promise.resolve([] as FeedPost[]),
+      ]);
       if (!current()) return;
       if ("recommendation" in page) recommendationCursor.current = page.recommendation as RecommendationCursor | null;
       const pageRows = (page.mode === "rpc" ? page.rows : sliceFallback(page.rows, nextOffset)).filter(
@@ -932,7 +940,8 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
       );
       // The server snapshot owns relevance and diversity. Append exactly that
       // order; no loaded-window sorting can move a row under the reader.
-      const all = pageRows;
+      const all = options.refresh ? refreshedFeedRows(pageRows, options.refresh.previousTop, newer) : pageRows;
+      if (options.refresh) pendingRefreshScroll.current = true;
       if (reset) {
         postsQueryRef.current = feedCacheKey;
         setPostsQueryKey(feedCacheKey);
@@ -968,31 +977,19 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
       // Keep good rows and provide an inline retry if there is no content;
       // an ordinary page open should not produce a disruptive error toast.
       setFeedLoadFailed(true);
+      if (options.refresh) throw error;
     } finally {
       if (current()) {
         setLoading(false);
-        setRefreshing(false);
+        if (!refreshingRef.current) setRefreshing(false);
         setLoadingMore(false);
       }
     }
   }, [applyRows, feedCacheKey, historyOwner, markSaved, offset, query, search, seed, topic, userId]);
 
-  /**
-   * PULL TO REFRESH — and why it asks a second question.
-   *
-   * `load({reset:true})` replaces the list with the top of the ranking. On
-   * `trending`, `discussed` and `for_you` a whisper posted since the last look
-   * has no likes, replies or views yet, so it ranks below a page it is not on
-   * and the screen after pulling down is identical to the one before. That is
-   * the refresh bug: it looked like the app was ignoring new posts, and it was
-   * really answering a different question.
-   *
-   * So the pull also asks for everything created after the newest instant
-   * already on screen — newest first, regardless of the sort in force — and
-   * puts those rows on top. The reload still runs: it refreshes counts and the
-   * ranking underneath, which is the other half of what the gesture means.
-   */
+  /** Opening reconciles quietly; an explicit pull also promotes fresh roots. */
   const openReload = useCallback(() => {
+    if (refreshingRef.current) return Promise.resolve();
     const request = ++reloadRequest.current;
     setFeedLoadFailed(false);
     if (postsRef.current.length === 0) setSkeletonScreen(true);
@@ -1004,44 +1001,25 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
   openReloadRef.current = openReload;
 
   const refreshFeed = useCallback(async () => {
+    if (refreshingRef.current) return;
     if (!isOnline()) {
-      showToast("You're offline. Showing saved posts.", { variant: "subtle" });
-      return;
+      showToast("You're offline. Showing saved posts.", { variant: "subtle" }); return;
     }
-    const request = ++reloadRequest.current;
-    setFeedLoadFailed(false);
-    if (postsRef.current.length === 0) setSkeletonScreen(true);
+    refreshingRef.current = true;
+    setRefreshing(true); setResetRefreshPosition(true);
+    const previousTop = postsRef.current.slice(0, FEED_PAGE_SIZE).map(post => post.id);
+    const cursor = postsRef.current.reduce<string | null>((newest, post) =>
+      !newest || Date.parse(post.created_at) > Date.parse(newest) ? post.created_at : newest, null);
     try {
-    const cursor = postsRef.current.reduce<string | null>((newest, post) => {
-      const stamp = post.created_at ? Date.parse(post.created_at) : NaN;
-      if (!Number.isFinite(stamp)) return newest;
-      const best = newest ? Date.parse(newest) : NaN;
-      return Number.isFinite(best) && best >= stamp ? newest : new Date(stamp).toISOString();
-    }, null);
-
-    setRefreshing(true);
-    setHasMore(true);
-
-    const [newer] = await Promise.all([
-      cursor ? fetchNewerPosts(query, cursor).catch(() => [] as FeedPost[]) : Promise.resolve([] as FeedPost[]),
-      load({ reset: true }),
-    ]);
-    if (reloadRequest.current !== request) return;
-
-    const known = new Set(postsRef.current.map((post) => post.id));
-    const fresh = newer.filter((row) => !row.parent_post_id && !known.has(row.id));
-    if (fresh.length) {
-      applyRows(fresh, false, true);
-      showToast(fresh.length === 1 ? "1 new whisper" : `${fresh.length} new whispers`, { variant: "subtle" });
-    }
-
-    void fetchSpotlight().then((post) => {
-      if (reloadRequest.current === request) setSpotlight(post);
-    }).catch(() => undefined);
+      await load({ reset: true, refresh: { previousTop,
+        newer: cursor ? fetchNewerPosts(query, cursor).catch(() => []) : Promise.resolve([]) } });
+    } catch {
+      showToast("Couldn't refresh. Please try again.", { variant: "error" });
     } finally {
-      if (reloadRequest.current === request) setSkeletonScreen(false);
+      refreshingRef.current = false; setRefreshing(false);
+      if (!pendingRefreshScroll.current) setResetRefreshPosition(false);
     }
-  }, [applyRows, load, query, showToast]);
+  }, [load, query, showToast]);
 
   /* Silent reconcile when the connection comes back: the same list, the same
      scroll position, newer rows. No spinner — this is a background sync. */
@@ -1647,6 +1625,13 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
       <View style={styles.stickyHeader}>{header}</View>
       <FlashList
         ref={listRef}
+        maintainVisibleContentPosition={{ disabled: resetRefreshPosition }}
+        onCommitLayoutEffect={() => {
+          if (!pendingRefreshScroll.current) return;
+          pendingRefreshScroll.current = false;
+          listRef.current?.scrollToOffset({ offset: 0, animated: false });
+          setResetRefreshPosition(false);
+        }}
         /* `online` deliberately no longer gates the data: a 4.5G radio blip
            used to empty the list for the reconnect panel and yank the reader
            to the top mid-fling. Rows stay on screen and scrollable offline;
@@ -1775,7 +1760,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
           ) : null
         }
         onEndReached={() => {
-          if (loadingMoreRef.current || !hasMore || loading || posts.length === 0) return;
+          if (refreshingRef.current || pendingRefreshScroll.current || loadingMoreRef.current || !hasMore || loading || posts.length === 0) return;
           loadingMoreRef.current = true;
           setLoadingMore(true);
           void load({ reset: false }).finally(() => {

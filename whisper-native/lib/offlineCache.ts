@@ -1,5 +1,6 @@
 import { kvDeleteAsync, kvGet, kvGetAsync, kvKeysAsync, kvSetAsync } from "./storage";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { scheduleUiWork, type IdleTaskHandle } from "./uiWork";
 
 import { guardJsonSafety } from "./cacheIds";
 import { isOnline, isTransportError, reportReachable, reportUnreachable } from "./net";
@@ -370,11 +371,15 @@ export function useCacheHydrate<T>(key: string | null, apply: (value: T, at: num
   useEffect(() => {
     if (!key) return;
     let alive = true;
+    let work: IdleTaskHandle | undefined;
     void readCache<T>(key).then((entry) => {
-      if (alive && entry) applyRef.current(entry.data, entry.at);
+      if (alive && entry) work = scheduleUiWork(() => {
+        if (alive) applyRef.current(entry.data, entry.at);
+      });
     });
     return () => {
       alive = false;
+      work?.cancel();
     };
   }, [key]);
 }

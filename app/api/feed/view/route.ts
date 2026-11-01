@@ -34,6 +34,7 @@ async function resolveViewer(req: NextRequest): Promise<Viewer> {
       } = await supabaseAuth.auth.getUser(authHeader.slice("Bearer ".length));
       if (user) return { kind: "user", id: user.id };
     }
+    throw new Error("Account view could not be authenticated");
   }
 
   const existing = req.cookies.get(VISITOR_COOKIE)?.value ?? "";

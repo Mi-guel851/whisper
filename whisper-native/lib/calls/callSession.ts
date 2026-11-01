@@ -85,6 +85,8 @@ export type CallSnapshot = {
   callId: string | null;
   /** ms epoch the call connected, for the duration readout. */
   startedAt: number | null;
+  /** A recipient device presented this exact call; FCM acceptance is insufficient. */
+  remoteRinging: boolean;
   muted: boolean;
   speakerSupported: boolean;
   speakerOn: boolean;
@@ -142,6 +144,7 @@ const IDLE: CallSnapshot = {
   peerId: null,
   callId: null,
   startedAt: null,
+  remoteRinging: false,
   muted: false,
   speakerSupported: true,
   speakerOn: false,
@@ -196,6 +199,7 @@ class CallSession {
   private pendingPeerAvatar: string | null = null;
 
   private ringingTimeout: ReturnType<typeof setTimeout> | null = null;
+  private receiptTimer: ReturnType<typeof setInterval> | null = null;
   private ringExpiryTimeout: ReturnType<typeof setTimeout> | null = null;
   /** Wall-clock deadline also checked on resume and before accepting an answer. */
   private ringDeadlineAt: number | null = null;
@@ -290,6 +294,10 @@ class CallSession {
   }
 
   private setStatus(next: CallStatus) {
+    if (next !== "outgoing" && this.receiptTimer) {
+      clearInterval(this.receiptTimer);
+      this.receiptTimer = null;
+    }
     this.state.status = next;
     this.publish();
   }
@@ -391,7 +399,8 @@ class CallSession {
           filter: `conversation_id=eq.${conversationId}`,
         },
         (payload) => {
-          const row = payload.new as { status?: string; call_id?: string | null };
+          const row = payload.new as { status?: string; call_id?: string | null; ringing_received_at?: string | null };
+          if (row.status === "ringing" && row.ringing_received_at) this.receiveRingingReceipt(row.call_id);
           if (
             (this.state.status === "incoming" || this.state.status === "outgoing") &&
             this.state.conversationId === conversationId &&
@@ -587,6 +596,8 @@ class CallSession {
   }
 
   private clearTimers() {
+    if (this.receiptTimer) clearInterval(this.receiptTimer);
+    this.receiptTimer = null;
     this.ringDeadlineAt = null;
     for (const field of [
       "ringingTimeout",
@@ -750,6 +761,7 @@ class CallSession {
   }
 
   private resetState() {
+    this.state.remoteRinging = false;
     this.state.direction = null;
     this.state.conversationId = null;
     this.state.peerId = null;
@@ -1014,6 +1026,10 @@ class CallSession {
     if (this.state.conversationId && this.state.conversationId !== conversationId) return;
 
     switch (signal.event) {
+      case "ringing": {
+        this.receiveRingingReceipt(signal.payload?.callId);
+        return;
+      }
       case "offer": {
         const sdp = signal.payload?.sdp ?? null;
         const callId = typeof signal.payload?.callId === "string" ? signal.payload.callId : null;
@@ -1224,6 +1240,43 @@ class CallSession {
    * Idempotent by call_id. A known call ID is verified against the server
    * before any notification, push tap or offer takes the screen.
    */
+  private receiveRingingReceipt(callId: string | null | undefined) {
+    if (!callId || callId !== this.state.callId || this.state.status !== "outgoing" || this.state.remoteRinging) return;
+    if (this.expireRingingCallIfOverdue()) return;
+    this.state.remoteRinging = true;
+    if (this.receiptTimer) clearInterval(this.receiptTimer);
+    this.receiptTimer = null;
+    this.publish();
+  }
+
+  private watchRingingReceipt(callId: string) {
+    let pending = false;
+    const generation = this.callGeneration;
+    const read = async () => {
+      if (pending || generation !== this.callGeneration || this.state.status !== "outgoing" || this.state.remoteRinging) return;
+      pending = true;
+      try {
+        const { data } = await supabase.from("call_logs").select("call_id,status,ringing_received_at")
+          .eq("call_id", callId).maybeSingle();
+        if (generation === this.callGeneration && data?.status === "ringing" && data.ringing_received_at) {
+          this.receiveRingingReceipt(data.call_id);
+        }
+      } catch { /* Keep Calling if delivery cannot be confirmed. */ }
+      finally { pending = false; }
+    };
+    // Covers a receipt committed before our realtime subscription joined.
+    this.receiptTimer = setInterval(() => { void read(); }, 1500);
+    void read();
+  }
+
+  /** Modal.onShow is the foreground presentation receipt, not push arrival. */
+  acknowledgeIncomingPresentation = () => {
+    const { status, callId } = this.state;
+    if (status !== "incoming" || !callId || this.expireRingingCallIfOverdue()) return;
+    this.broadcast({ event: "ringing", payload: { callId } });
+    void Promise.resolve(supabase.rpc("acknowledge_call_ringing", { p_call_id: callId })).catch(() => {});
+  };
+
   async beginIncomingRing(ring: IncomingRing): Promise<boolean> {
     if (!this.hasWebRTC()) {
       this.notice(CALLS_UNAVAILABLE_MESSAGE);
@@ -1607,6 +1660,7 @@ class CallSession {
       this.ringDeadlineAt = deadlineAt;
       this.setStatus("outgoing");
       if (!activeDial()) return;
+      if (serverReserved) this.watchRingingReceipt(callId);
       if (this.ringingTimeout) clearTimeout(this.ringingTimeout);
       this.ringingTimeout = setTimeout(() => {
         this.ringingTimeout = null;

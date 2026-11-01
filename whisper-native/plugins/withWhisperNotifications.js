@@ -554,7 +554,12 @@ object WhisperNotificationReliability {
 
   // A successful notify() call is a post request, not evidence of a visible banner.
   fun postRequested(context: Context, source: Notification, displayed: android.app.Notification) {
-    val message = remote(source) ?: return
+    val message = remote(source)
+    val messageId = message?.let { id(it) } ?: source.notificationRequest.identifier
+    val local = source.notificationRequest.content.body
+    val callData = message?.data ?: if (source.notificationRequest.content.categoryId == "whisper-call") {
+      mapOf("type" to "call", "callId" to (local?.optString("callId")?.takeIf { it.isNotBlank() } ?: local?.optString("call_id").orEmpty()))
+    } else emptyMap<String, String>()
     remember(context, "postRequestedAt")
     // Diagnostics must never turn a successful post into a failure.
     val appEnabled: String
@@ -568,11 +573,22 @@ object WhisperNotificationReliability {
         } ?: "unknown"
       } else "not_applicable"
     } catch (_: Exception) {
-      Log.i(TAG, "post_requested id=" + id(message) + " app_enabled=unknown channel_enabled=unknown")
+      Log.i(TAG, "post_requested id=" + messageId + " app_enabled=unknown channel_enabled=unknown")
       return
     }
-    Log.i(TAG, "post_requested id=" + id(message) + " app_enabled=" + appEnabled +
+    Log.i(TAG, "post_requested id=" + messageId + " app_enabled=" + appEnabled +
       " channel_enabled=" + channelEnabled)
+    if (WhisperIncomingCall.isRingingCall(callData) && appEnabled == "true" &&
+        channelEnabled != "false" && channelEnabled != "unknown") {
+      val callId = callData["callId"] ?: callData["call_id"]
+      if (!callId.isNullOrBlank()) try {
+        // The library cannot depend on the app module. @Keep preserves this
+        // scoped bridge in release builds; no JS runtime or account JWT needed.
+        Class.forName(context.packageName + ".push.WhisperPushRecovery")
+          .getMethod("acknowledgeCallPosted", Context::class.java, String::class.java)
+          .invoke(null, context, callId)
+      } catch (_: Exception) { /* Ring presentation succeeds even without a receipt. */ }
+    }
   }
 
   fun postFailed(context: Context, source: Notification, error: Exception) {
@@ -641,7 +657,7 @@ import org.json.JSONArray
  * install is never silenced.
  */
 object WhisperNotificationPolicy {
-  const val RENDERER_VERSION = "whisper-android-notifications-6"
+  const val RENDERER_VERSION = "whisper-android-notifications-7"
   const val POLICY_FILE_NAME = "whisper-notification-policy.json"
   const val MESSAGE_CATEGORY_ID = "whisper-message"
   const val FRIEND_REQUEST_CATEGORY_ID = "whisper-friend-request"

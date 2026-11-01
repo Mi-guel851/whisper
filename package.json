@@ -12,9 +12,10 @@
     "test:post-previews:smoke": "node tests/post-previews.smoke.mjs",
     "test:public-moderation": "node tests/public-content-moderation.test.mjs",
     "test:whisper-ai": "node tests/whisper-ai-groq.test.mjs",
-    "prebuild": "node tests/sql/reliable-feed-impressions.check.mjs && node tests/sql/stability-security.check.mjs",
+    "prebuild": "node tests/sql/reliable-feed-impressions.check.mjs && node tests/sql/stability-security.check.mjs && node tests/sql/impression-deduplication.check.mjs && node tests/sql/call-delivery-receipts.check.mjs",
     "test:feed-views": "node tests/feed-view-events.test.mjs && node tests/feed-impression-route.test.mjs && node tests/public-feed-guest-views.test.mjs && node tests/feed-analytics-recording.test.mjs && node tests/feed-views-and-duplicate-alerts.test.mjs",
-    "test:stability": "node tests/native-stability.test.mjs && node tests/payments.test.mjs && node tests/sql/stability-security.check.mjs"
+    "test:stability": "node tests/native-stability.test.mjs && node tests/payments.test.mjs && node tests/sql/stability-security.check.mjs",
+    "test:feed-regressions": "node tests/feed-regressions.test.mjs && node tests/sql/impression-deduplication.check.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.4.1",

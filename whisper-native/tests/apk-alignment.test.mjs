@@ -244,7 +244,7 @@ const googleServices = (hash, packageName = "com.whisper.app") => ({
 
 const BUNDLE = Buffer.concat([HERMES_MAGIC, Buffer.alloc(256, 7)]);
 const DEX = Buffer.alloc(512, 1);
-DEX.write("whisper-android-notifications-6", 64);
+DEX.write("whisper-android-notifications-7", 64);
 
 function apkEntries({ alignTo, compressed = false }) {
   return [

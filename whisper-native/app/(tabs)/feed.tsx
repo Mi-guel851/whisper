@@ -1,9 +1,10 @@
+import { CONTENT_MAX_WIDTH } from "@/lib/layout";
 import { useFeedImpressions } from "@/lib/useFeedImpressions";
 import { useScreenActive } from "@/lib/useScreenActive";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { router, useFocusEffect } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, RefreshControl, StyleSheet, Text, View, useWindowDimensions, type ViewToken } from "react-native";
+import { Pressable, RefreshControl, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -24,7 +25,7 @@ import { NetworkChip } from "@/components/NetworkChip";
 import { Screen } from "@/components/Screen";
 import { Shimmer } from "@/components/ui/Shimmer";
 import { refreshBadges } from "@/lib/badges";
-import { fetchFeedPage, fetchSpotlight, recordFeedImpressions, type FeedSort } from "@/lib/feed";
+import { fetchFeedPage, fetchSpotlight, type FeedSort } from "@/lib/feed";
 import { renderableFeedRows } from "@/lib/feedRows";
 import { fetchUnreadCount } from "@/lib/notifications";
 import { openFeedDrawer, updateFeedDrawerPayload } from "@/lib/feedDrawerStore";
@@ -85,7 +86,7 @@ import { subscriptionTopic } from "@/lib/realtime";
 const PRESSED_ICON = { opacity: 0.6, transform: [{ scale: 0.93 }] } as const;
 
 const PREVIEW_COUNT = 6;
-const PAGE_FRAME = 390;
+const PAGE_FRAME = CONTENT_MAX_WIDTH;
 /* Parity marker for the opaque-control audit: <LinearGradient colors={GRADIENT_COLORS} style={styles.fabIcon}> */
 
 export default function Home() {
@@ -190,27 +191,7 @@ export default function Home() {
     return () => clearTimeout(timer);
   }, [highlight]);
 
-  /* VIEWS — Home is a feed surface too. A root card the reader stops on is a
-     view, signed-in or not: `/api/feed/view` attributes it to the session's
-     user or to the guest cookie, and the ledger's key dedupes repeats. Same
-     thresholds as the public feed, so one glance counts the same everywhere
-     and analytics finally sees registered readers scrolling Home. */
-  const impressionsRecorded = useRef<Set<string>>(new Set());
-  const viewabilityConfig = useRef({ viewAreaCoveragePercentThreshold: 5, minimumViewTime: 0 }).current;
-  const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
-    const ids = [
-      ...new Set(
-        viewableItems
-          .filter((token) => token.isViewable && token.item && !token.item.parent_post_id)
-          .map((token) => token.item.id)
-      ),
-    ].filter((id) => !impressionsRecorded.current.has(id));
-    if (!ids.length) return;
-    ids.forEach((id) => impressionsRecorded.current.add(id));
-    void recordFeedImpressions(ids).then(({ failed }) => {
-      for (const id of failed) impressionsRecorded.current.delete(id);
-    }).catch(() => { for (const id of ids) impressionsRecorded.current.delete(id); });
-  }).current;
+  const viewabilityConfig = impressions.viewabilityConfig;
 
   const openPost = useCallback((post: FeedPost) => {
     router.push({ pathname: ROUTES.POST_DETAIL, params: { postId: post.id } });
@@ -653,7 +634,7 @@ headerIconButton: {
     feedViewAllText: { fontSize: 12, fontWeight: "600", color: COLORS.subtle },
     inlineAction: { flexDirection: "row", alignItems: "center", gap: 4, paddingVertical: 4 },
     sectionHint: { marginTop: 6, color: COLORS.subtle, fontSize: 11.5, fontWeight: "700", textAlign: "center" },
-    previewPost: { marginTop: 10, marginBottom: 2, width: "auto", alignSelf: "stretch", marginHorizontal: 14 },
+    previewPost: { marginTop: 10, marginBottom: 2, paddingHorizontal: 14 },
     previewSkeleton: { paddingHorizontal: 14, paddingTop: 12, gap: 12 },
     emptyFeed: {
       marginHorizontal: 14,

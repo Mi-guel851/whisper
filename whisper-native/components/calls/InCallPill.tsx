@@ -5,7 +5,7 @@ import { LoadingImage } from "@/components/LoadingImage";
 import Animated, { SlideInUp, SlideOutUp } from "react-native-reanimated";
 
 import { CALL_COLORS } from "@/lib/calls/callColors";
-import { formatCallDuration } from "@/lib/calls/callFormat";
+import { callStatusCopy } from "@/lib/calls/callStatusCopy";
 import type { CallStatus } from "@/lib/calls/callSession";
 import { vibrate } from "@/lib/haptics";
 import { useStyles } from "@/lib/theme";
@@ -29,6 +29,7 @@ type InCallPillProps = {
   avatarUrl: string | null;
   status: Exclude<CallStatus, "idle" | "incoming">;
   startedAt: number | null;
+  remoteRinging: boolean;
   muted: boolean;
   onExpand: () => void;
   onToggleMute: () => void;
@@ -40,6 +41,7 @@ export default function InCallPill({
   avatarUrl,
   status,
   startedAt,
+  remoteRinging,
   muted,
   onExpand,
   onToggleMute,
@@ -54,16 +56,7 @@ export default function InCallPill({
     return () => clearInterval(timer);
   }, [startedAt]);
 
-  const label =
-    status === "in_call"
-      ? startedAt !== null
-        ? formatCallDuration(now - startedAt)
-        : "0:00"
-      : status === "outgoing"
-        ? "Ringing…"
-        : status === "reconnecting"
-          ? "Reconnecting…"
-          : "Connecting…";
+  const label = callStatusCopy(status, startedAt, now, remoteRinging);
 
   return (
     <Animated.View entering={SlideInUp.springify().damping(17)} exiting={SlideOutUp.duration(180)} style={styles.layer}>
@@ -164,3 +157,4 @@ const makeStyles = () => StyleSheet.create({
   pillActionOn: { backgroundColor: CALL_COLORS.accept },
   pillActionEnd: { backgroundColor: CALL_COLORS.decline },
 });
+

@@ -3,7 +3,7 @@ import { Tabs, type BottomTabBarProps } from "expo-router/js-tabs";
 import { LinearGradient } from "expo-linear-gradient";
 import MaskedView from "@react-native-masked-view/masked-view";
 import React, { useEffect } from "react";
-import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BlurTargetView } from "@/lib/safeBlur";
 import type { BlurTargetRef } from "@/lib/blurTargetContext";
@@ -249,7 +249,7 @@ function GlassTabBar({ state, navigation }: BottomTabBarProps) {
    * list rows do not inherit this live backdrop effect. */
   const tint = GLASS.tint;
   const idleColor = tint === "dark" ? "rgba(255,255,255,0.5)" : "rgba(22,23,44,0.45)";
-  const barBackground = GLASS.tabBar.bg;
+  const barBackground = activeScreenTarget ? GLASS.tabBar.bg : COLORS.surfaceSolid;
 
 
   const countFor = (name: string) => {
@@ -263,7 +263,7 @@ function GlassTabBar({ state, navigation }: BottomTabBarProps) {
       <View style={[styles.bar, { paddingBottom: insets.bottom, backgroundColor: barBackground }]}>
         {/* A single live backdrop for the dock; its sample is restricted to
             the active scene so it never blurs itself or another tab. */}
-        {Platform.OS !== "android" && <GlassSurface
+        <GlassSurface
           material="liquid"
           blurTarget={activeScreenTarget}
           intensity={GLASS.tabBar.intensity}
@@ -271,7 +271,7 @@ function GlassTabBar({ state, navigation }: BottomTabBarProps) {
           tint={tint}
           style={StyleSheet.absoluteFill}
           pointerEvents="none"
-        />}
+        />
 
         {ITEMS.map((item) => {
           const index = state.routes.findIndex((route) => route.name === item.name);
@@ -428,7 +428,7 @@ const makeStyles = () =>
          invisible, which is half of why a themed bar used to read as flat. */
       borderTopWidth: StyleSheet.hairlineWidth,
       borderTopColor: GLASS.tint === "dark" ? "rgba(255,255,255,0.08)" : "rgba(22,23,44,0.08)",
-      /* The tint film + (iOS) the blur live inside this clipped frame;
+      /* The tint film + native blur live inside this clipped frame;
          Android's stack property is left at its default — declaring it
          explicitly only ever tripped the opaque-control audit. */
       overflow: "hidden",

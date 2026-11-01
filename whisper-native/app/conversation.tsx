@@ -8,7 +8,7 @@ import { BlurView, BlurTargetView } from "expo-blur";
 import { enterConversation } from "@/lib/activeConversation";
 import { loadChatDraft, saveChatDraft } from "@/lib/chatDraft";
 import { dismissDeviceNotification } from "@/lib/push";
-import { scheduleIdleTask } from "@/lib/idleTask";
+import { scheduleUiWork } from "@/lib/uiWork";
 import { BLUR_METHOD, BLUR_REDUCTION, BLUR_REDUCTION_LIST } from "@/lib/blur";
 import { Image } from "expo-image";
 import { LoadingImage } from "@/components/LoadingImage";
@@ -687,6 +687,7 @@ export default function ConversationScreen() {
   /* Calls exist only between accepted friends — the same gate the web chat
      applies before it attaches the thread to the engine. */
   const [isFriend, setIsFriend] = useState(false);
+  const [callAccessReady, setCallAccessReady] = useState(false);
   const [callEntries, setCallEntries] = useState<Record<string, CallEntryInfo>>({});
   const [pinDurationFor, setPinDurationFor] = useState<DirectMessage | null>(null);
   const [pinCursor, setPinCursor] = useState(0);
@@ -810,7 +811,7 @@ export default function ConversationScreen() {
     const key = `${userId}:${conversationId}`;
     if (profilePrefetchedFor.current === key) return;
     let active = true;
-    const work = scheduleIdleTask(() => {
+    const work = scheduleUiWork(() => {
       if (!active) return;
       profilePrefetchedFor.current = key;
       router.prefetch({ pathname: "/chat-profile", params: { conversationId } });
@@ -840,6 +841,29 @@ export default function ConversationScreen() {
    * and unverified here. `useVerified` answers from the last server answer in
    * the first frame and refreshes in the background; see lib/verified.ts. */
   const otherVerified = useVerified(otherId);
+
+  // These small checks own the call control independently of the transcript,
+  // wallet and message counts. Route hints identify the peer, never grant access.
+  useEffect(() => {
+    let active = true;
+    setCallAccessReady(false);
+    setIsFriend(false);
+    if (!userId || !otherId || !conversationId) return;
+    void Promise.all([
+      areFriends(userId, otherId),
+      supabase.from("blocked_users").select("user_id")
+        .or(`and(user_id.eq.${userId},blocked_user_id.eq.${otherId}),and(user_id.eq.${otherId},blocked_user_id.eq.${userId})`),
+    ]).then(([friend, blocks]) => {
+      if (!active) return;
+      setIsFriend(friend === true);
+      if (!blocks.error) {
+        const rows = blocks.data ?? [];
+        setBlockState({ byMe: rows.some(row => row.user_id === userId), either: rows.length > 0 });
+      }
+      setCallAccessReady(friend !== null && !blocks.error);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [userId, otherId, conversationId]);
 
   /* -----------------------------------------------------------------------
      ROW PLUMBING — stable identities, so typing does not repaint the thread
@@ -1150,7 +1174,10 @@ export default function ConversationScreen() {
 
     try {
       const [row, transcript, wallet, sentCountResult, blocks] = await Promise.all([
-        fetchConversation(conversationId),
+        fetchConversation(conversationId).then(row => {
+          if (stillCurrent()) setConversation(row);
+          return row;
+        }),
         fetchRecentThroughAnchor(
           (before) => fetchMessages(conversationId, MESSAGE_PAGE_SIZE, before),
           MESSAGE_PAGE_SIZE,
@@ -1253,6 +1280,7 @@ export default function ConversationScreen() {
       if (!stillCurrent()) return;
       unlockedRef.current = gate.unlocked === true;
       setIsFriend(gate.isFriend === true);
+      setCallAccessReady(gate.isFriend !== null && !blocks.error);
       setLocked(
         gate.unlocked === true
           ? false
@@ -1455,6 +1483,7 @@ export default function ConversationScreen() {
 
   const startVoiceCall = useCallback(() => {
     if (!conversationId || !otherId) return;
+    if (!callAccessReady || !isFriend || blockState.either) return;
     /* The seven-day rule is the server's (start_call_log raises WH100), but a
        card must not dial into a refusal the thread already knows about: this
        repeats the same sentence the lock shows, with the real progress. A null
@@ -1469,10 +1498,11 @@ export default function ConversationScreen() {
       return;
     }
     void callSession.startCall({ conversationId, peerId: otherId });
-  }, [callGate, conversationId, otherId]);
+  }, [callGate, conversationId, otherId, callAccessReady, isFriend, blockState.either]);
 
   useEffect(() => {
-    void load();
+    const task = scheduleUiWork(() => { void load(); });
+    return () => task.cancel();
   }, [load]);
 
   /* Read stamps: the per-message column and the conversation's own, so a tick
@@ -2961,7 +2991,7 @@ export default function ConversationScreen() {
     ]
   );
 
-  if (loading || openSkeleton || !conversationId) return <ConversationSkeleton />;
+  if (!conversationId) return <ConversationSkeleton />;
 
   return (
     <View
@@ -3004,7 +3034,7 @@ export default function ConversationScreen() {
             </View>
           </Pressable>
 
-          {isFriend && !locked && !blockState.either ? (
+          {!callAccessReady || (isFriend && !blockState.either) ? (
             /* The 7-day gate (202610180002): while locked, the button carries
                the lock and explains itself on tap. A null gate (RPC missing /
                offline) shows the normal button — the server still refuses an
@@ -3028,6 +3058,7 @@ export default function ConversationScreen() {
               <IconButton
                 icon="call-outline"
                 size={40}
+                disabled={!callAccessReady}
                 color={WEBRTC_AVAILABLE ? undefined : COLORS.subtle}
                 onPress={
                   WEBRTC_AVAILABLE
@@ -3038,7 +3069,7 @@ export default function ConversationScreen() {
                           { variant: "subtle" }
                         )
                 }
-                accessibilityLabel={WEBRTC_AVAILABLE ? "Start a voice call" : "Calls not available in Expo Go"}
+                accessibilityLabel={!callAccessReady ? "Checking call availability" : WEBRTC_AVAILABLE ? "Start a voice call" : "Calls not available in Expo Go"}
               />
             )
           ) : null}
@@ -3160,7 +3191,12 @@ export default function ConversationScreen() {
           }
           ListFooterComponent={
             <>
-              {loadingOlder ? (
+              {loading || openSkeleton ? (
+                <View style={styles.loadingOlder} accessibilityLabel="Loading messages">
+                  <ActivityIndicator color={COLORS.subtle} />
+                  <Text style={styles.loadingOlderText}>Loading messages…</Text>
+                </View>
+              ) : loadingOlder ? (
                 <View style={styles.loadingOlder}>
                   <ActivityIndicator color={COLORS.subtle} />
                   <Text style={styles.loadingOlderText}>Loading older messages…</Text>
