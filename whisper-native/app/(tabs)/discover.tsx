@@ -1,3 +1,4 @@
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { discoverLayout } from "@/lib/layout";
 import { cacheKey, peekCacheSync, writeCache } from "@/lib/offlineCache";
 import { scheduleUiWork } from "@/lib/uiWork";
@@ -198,12 +199,13 @@ export default function Discover() {
   const reduceMotion = useReducedMotion();
   const styles = useStyles(makeStyles);
   const { width: screenWidth, fontScale } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const { showToast } = useToast();
   const { userId } = useSession();
   const tokens = pageTokens();
   const ramp = accentRamp();
 
-  const { frameWidth, tileWidth, personWidth, tileHeight } = discoverLayout(screenWidth, fontScale);
+  const { frameWidth, tileWidth, personWidth, tileHeight } = discoverLayout(screenWidth - insets.left - insets.right, fontScale);
 
   const [people, setPeople] = useState<MatchCandidate[]>([]);
   useEffect(() => {
