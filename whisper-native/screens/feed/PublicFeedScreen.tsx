@@ -68,12 +68,13 @@ import { OFFLINE_FEED_LIMIT, sameFeedHistoryRows, OFFLINE_FEED_MAX_AGE_MS, offli
 import { getIntents, subscribeIntents } from "@/lib/intentQueue";
 import { isOnline, isTransportError, reportReachable, reportUnreachable, subscribeNetwork, useReconnect } from "@/lib/net";
 import { HomeWindow } from "@/components/feed/HomeWindow";
+import { NetworkChip } from "@/components/NetworkChip";
 import { FeedPostMenuSheet } from "@/components/feed/FeedPostMenuSheet";
 import { loadProfilePin, pinPost, unpinPost, type ProfilePin } from "@/lib/profilePins";
 import { canPinPost, nextPinAfterDelete, pinMenuLabel, pinRefusal, pinRefusalMessage } from "@/lib/pinCore";
 import { SearchField } from "@/components/Input";
 import { GhostMark } from "@/components/Logo";
-import { Screen } from "@/components/Screen";
+import { EmptyState, Screen } from "@/components/Screen";
 import { Shimmer } from "@/components/ui/Shimmer";
 import { CoinTipSheet } from "@/components/CoinTipSheet";
 import { Sheet } from "@/components/Sheet";
@@ -311,6 +312,16 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
     () => cacheKey("feed:v2", userId ?? "guest", `sort=${sort}`, `topic=${topic ?? "all"}`, `search=${encodeURIComponent(search.trim().toLowerCase())}`),
     [search, sort, topic, userId]
   );
+  const defaultFeedCacheKey = useMemo(
+    () => cacheKey("feed:v2", userId ?? "guest", "sort=for_you", "topic=all", "search="),
+    [userId]
+  );
+  const feedCacheKeyRef = useRef(feedCacheKey);
+  feedCacheKeyRef.current = feedCacheKey;
+  const publicFeedCacheKeyRef = useRef(publicFeedCacheKey);
+  publicFeedCacheKeyRef.current = publicFeedCacheKey;
+  const defaultFeedCacheKeyRef = useRef(defaultFeedCacheKey);
+  defaultFeedCacheKeyRef.current = defaultFeedCacheKey;
   const [postsQueryKey, setPostsQueryKey] = useState(feedCacheKey);
   const postsQueryRef = useRef(postsQueryKey);
   postsQueryRef.current = postsQueryKey;
@@ -659,6 +670,18 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
     if (!fresh.length && !reset) return;
     postsRef.current = next;
     setPosts(next);
+    /* Persist every timeline change — network load, optimistic publish,
+       reconnect catch-up and realtime inserts — under the exact query key.
+       The default snapshot also feeds the frame-one cache on a cold open. */
+    if (postsQueryRef.current === feedCacheKeyRef.current) {
+      const firstPage = offlineFeedRows(next.slice(0, FEED_PAGE_SIZE));
+      if (firstPage.length) {
+        void writeCache(feedCacheKeyRef.current, firstPage);
+        if (feedCacheKeyRef.current === defaultFeedCacheKeyRef.current) {
+          void writeCache(publicFeedCacheKeyRef.current, firstPage);
+        }
+      }
+    }
     const retained = new Set(next.map(post => post.id));
     setThreads(current => {
       const entries = Object.entries(current).filter(([id]) => retained.has(id));
@@ -885,6 +908,16 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
     const current = () => feedRequest.current === request && queryKeyRef.current === feedCacheKey;
     const reset = options.reset ?? true;
     const nextOffset = reset ? 0 : offset;
+
+    if (!isOnline() && postsRef.current.length > 0 && reset) {
+      // Already showing cached content — don't wipe it with a failed fetch attempt.
+      setLoading(false);
+      setRefreshing(false);
+      setLoadingMore(false);
+      setFirstPaint(false);
+      setSkeletonScreen(false);
+      return;
+    }
 
     /* OFFLINE-FIRST PAINT.
        Before the request, hydrate the exact query's last good page from disk —
@@ -1628,6 +1661,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
         keyExtractor={(item) => item.id}
         ListHeaderComponent={!online || pendingLikes > 0 ? (
           <View accessibilityLiveRegion="polite" style={[styles.body, { paddingHorizontal: 16, paddingVertical: 10, gap: 4 }]}>
+            <NetworkChip />
             {!online ? <Text style={{ color: COLORS.muted, fontSize: 12 }}>
               Offline · Showing saved posts{historyAt ? ` · Updated ${new Date(historyAt).toLocaleString()}` : ""}
             </Text> : null}
@@ -1702,14 +1736,9 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
               <PublicFeedSkeleton count={4} />
             </View>
           ) : !online ? (
-            <View style={[styles.body, { padding: 28, gap: 10, alignItems: "center" }]}>
-              <Text style={{ color: COLORS.muted, fontSize: 14, fontWeight: "800", textAlign: "center" }}>
-                No saved posts for this view
-              </Text>
-              <Text style={{ color: COLORS.subtle, fontSize: 12, fontWeight: "600", textAlign: "center" }}>
-                Connect to download posts. Previously loaded views are available offline.
-              </Text>
-            </View>
+            /* Replaces the old "No saved posts for this view" panel with the
+               app-wide offline empty copy. Cached rows above still win. */
+            <EmptyState icon="cloud-offline-outline" title="You're offline" body="Connect to the internet to load this content." />
           ) : loading ? (
             <View style={styles.body}>
               <PublicFeedSkeleton count={3} />

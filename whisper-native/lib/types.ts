@@ -32,6 +32,8 @@ export type FeedPost = {
   topic?: string | null;
   has_image?: boolean | null;
   image_preview?: string | null;
+  /** Optional direct image URL on deployments that return one. */
+  image_url?: string | null;
   /** Blurred previews for additional verified-user photos; full bytes stay behind the guarded route. */
   additional_image_previews?: string[];
   /**

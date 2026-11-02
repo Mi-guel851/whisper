@@ -21,12 +21,12 @@ import { GhostMark } from "@/components/Logo";
 import { NotificationGhost } from "@/components/NotificationGhost";
 import ShareMessageCard from "@/components/ShareMessageCard";
 import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
-import { ErrorState, Screen } from "@/components/Screen";
+import { EmptyState, ErrorState, Screen } from "@/components/Screen";
 import { Shimmer } from "@/components/ui/Shimmer";
 import { refreshBadges } from "@/lib/badges";
 import { subscriptionTopic } from "@/lib/realtime";
 import { cacheKey, peekCacheSync, useCacheHydrate, writeCache } from "@/lib/offlineCache";
-import { isOnline, isTransportError, useReconnect } from "@/lib/net";
+import { isOnline, isTransportError, subscribeNetwork, useReconnect } from "@/lib/net";
 import { NetworkChip } from "@/components/NetworkChip";
 import {
   fetchNotifications,
@@ -130,6 +130,8 @@ export default function Notifications() {
   const isScreenActive = useScreenActive();
   const { showToast } = useToast();
   const activityKey = userId ? cacheKey("activity:trusted-hints:v2", userId) : null;
+  const [online, setOnline] = useState(isOnline());
+  useEffect(() => subscribeNetwork(() => setOnline(isOnline())), []);
 
   /* FRAME-ONE SEGMENTS: the whole activity bundle seeds from MMKV in the
      useState initializers, so switching Whispers/Alerts - even on the very
@@ -248,6 +250,11 @@ export default function Notifications() {
     const request = ++activityRequest.current;
     const current = () => activityOwner.current === userId && activityRequest.current === request;
     setLoadError(null);
+    if (!isOnline()) {
+      setLoading(false);
+      setRefreshing(false);
+      return;
+    }
     try {
       const [messagesResult, alertRows, unlockIds] = await Promise.all([
         supabase
@@ -906,6 +913,8 @@ export default function Notifications() {
               /* Skeleton rows in the shape of the real list — web: three
                  h-[84px] rounded-2xl rows. */
               <NotificationsSkeleton count={3} />
+            ) : !online && whispers.length === 0 ? (
+              <EmptyState icon="cloud-offline-outline" title="You're offline" body="Connect to the internet to load this content." />
             ) : loadError ? (
               <ErrorState title="Couldn't load your whispers" body={loadError} onRetry={() => void load()} />
             ) : filteredEmpty ? (
@@ -952,6 +961,8 @@ export default function Notifications() {
           ListEmptyComponent={
             loading ? (
               <NotificationsSkeleton count={3} />
+            ) : !online && alerts.length === 0 ? (
+              <EmptyState icon="cloud-offline-outline" title="You're offline" body="Connect to the internet to load this content." />
             ) : (
               <View style={styles.emptyCard}>
                 <View style={styles.emptyMedallion}>
@@ -1231,7 +1242,7 @@ function WhisperCardItem({
 
         {whisper.image_url ? (
           <View style={styles.imageWrap}>
-            <LoadingImage uri={whisper.image_url} style={styles.messageImage} contentFit="cover" cachePolicy="memory" />
+            <LoadingImage uri={whisper.image_url} style={styles.messageImage} contentFit="cover" cachePolicy="memory-disk" />
             {/* The web row's Save chip — a dark scrim pill over the photo. */}
             <Pressable
               onPress={(event) => {

@@ -16,15 +16,30 @@ function plugin(path) {
 }
 const require = createRequire(import.meta.url);
 const sources = require("../plugins/pushRecoverySources.js")("com.whisper.app");
+const sharedVersion = require("../plugins/notificationRendererVersion.js");
 
 test("push diagnostics report the shared renderer version without cross-module Kotlin references", () => {
   const notificationPlugin = plugin("plugins/withWhisperNotifications.js");
   const rendererVersion = /const val RENDERER_VERSION = "([^"]+)"/.exec(notificationPlugin.WHISPER_POLICY_KOTLIN)?.[1];
   const pushVersion = /private const val WHISPER_NOTIFICATION_RENDERER_VERSION = "([^"]+)"/.exec(sources.WhisperPushPackage)?.[1];
   assert.ok(rendererVersion, "notification policy renderer version is missing");
+  assert.equal(rendererVersion, sharedVersion, "policy source must use the shared renderer revision");
+  assert.equal(pushVersion, sharedVersion, "push diagnostics must use the shared renderer revision");
   assert.equal(pushVersion, rendererVersion);
   assert.match(sources.WhisperPushPackage, /result\.putString\("rendererVersion", WHISPER_NOTIFICATION_RENDERER_VERSION\)/);
   assert.doesNotMatch(sources.WhisperPushPackage, /expo\.modules\.notifications\.whisper\.WhisperNotificationPolicy/);
+});
+
+test("the APK verifier and push-health UI read the shared renderer revision", () => {
+  const verifier = read("scripts/verify-apk.mjs");
+  const healthUi = read("components/PushDeliveryStatus.tsx");
+  const jvmFixture = read("scripts/test-sound-builders-jvm.mjs");
+  assert.match(verifier, /notificationRendererVersion\.js/);
+  assert.doesNotMatch(verifier, /whisper-android-notifications-\d+/);
+  assert.match(healthUi, /notificationRendererVersion/);
+  assert.doesNotMatch(healthUi, /whisper-android-notifications-\d+/);
+  assert.match(jvmFixture, /notificationRendererVersion\.js/);
+  assert.doesNotMatch(jvmFixture, /whisper-android-notifications-\d+/);
 });
 
 test("ordinary chat alerts don't consume FCM's four collapse-key slots; call controls keep expiry", () => {

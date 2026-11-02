@@ -526,6 +526,7 @@ function ShareFrame({
                     { borderRadius: u(32), borderWidth: u(2) },
                   ]}
                   contentFit="contain"
+                  cachePolicy="memory-disk"
                   onLoad={(event) => {
                     const { width: sourceWidth, height: sourceHeight } = event.source;
                     if (sourceWidth > 0 && sourceHeight > 0) setImageRatio(sourceWidth / sourceHeight);
@@ -544,7 +545,7 @@ function ShareFrame({
                     { borderRadius: u(32), borderWidth: u(2) },
                   ]}
                   contentFit="contain"
-                  cachePolicy="memory"
+                  cachePolicy="memory-disk"
                   onLoad={(event) => {
                     const { width: sourceWidth, height: sourceHeight } = event.source;
                     if (sourceWidth > 0 && sourceHeight > 0) setImageRatio(sourceWidth / sourceHeight);

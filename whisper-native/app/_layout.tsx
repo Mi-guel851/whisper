@@ -17,6 +17,7 @@ enableFreeze(true);
 
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { SystemBars } from "@/components/SystemBars";
+import { NetworkChip } from "@/components/NetworkChip";
 import { openTab } from "@/lib/navigationActions";
 import {
   PUSH_TRANSITION,
@@ -31,7 +32,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { AppState, BackHandler, Platform, StyleSheet, Text, View, Pressable } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
-import { SafeAreaProvider } from "react-native-safe-area-context";
+import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import * as SplashScreen from "expo-splash-screen";
 
 import { resetBadges, watchBadges } from "@/lib/badges";
@@ -572,6 +573,7 @@ const PRE_APP_SEGMENTS = new Set(["(auth)", "complete-profile", "onboarding", "l
 
 function RootShell() {
   const styles = useStyles(makeStyles);
+  const insets = useSafeAreaInsets();
   const { userId, loading, user } = useSession();
   /* One shared activity row per app launch - the web records its own. */
   useEffect(() => {
@@ -888,6 +890,14 @@ function RootShell() {
     <WelcomeArtworkReady.Provider value={welcomeArtwork}>
       <View style={styles.root}>
         {showShell && <AppNavigator contentStyle={navigatorStyle} />}
+
+        {/* One app-wide offline indicator. Screens keep their own header chip
+            where the layout has room; this one also covers every pushed screen
+            added later without another per-screen change. It sits below the
+            launch overlay and the crash card, and never intercepts touches. */}
+        <View pointerEvents="none" style={{ position: "absolute", top: insets.top + 8, right: 16, zIndex: 900, elevation: 900 }}>
+          <NetworkChip />
+        </View>
 
         {/* THE LAUNCH SURFACE.
           One overlay for the whole launch: it covers the first real destination

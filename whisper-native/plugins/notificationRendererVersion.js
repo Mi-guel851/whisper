@@ -1,3 +1,6 @@
-/* Shared by the notification renderer and app-level push diagnostics. Keep
- * the app module independent of Kotlin classes owned by expo-notifications. */
-module.exports = "whisper-android-notifications-7";
+/* Single source of truth for the Android notification renderer revision.
+ * The prebuild plugins, push-health UI, APK verifier and test fixtures all
+ * read this value so a native bump cannot leave a stale marker behind.
+ * Keep the app module independent of Kotlin classes owned by
+ * expo-notifications. */
+module.exports = "whisper-android-notifications-8";

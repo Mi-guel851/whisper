@@ -55,7 +55,7 @@ import { useSession } from "@/lib/session";
 import { useObserveScreenReady } from "@/lib/useObserveScreenReady";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
-import { isOnline, isTransportError, useReconnect } from "@/lib/net";
+import { isOnline, isTransportError, subscribeNetwork, useReconnect } from "@/lib/net";
 import { COLORS, FILLS, GLASS, TAB_BAR_SPACE, popupShadow, useStyles } from "@/lib/theme";
 import type { ConversationRow, DirectMessage } from "@/lib/types";
 import { shouldRevalidate } from "@/lib/freshness";
@@ -152,6 +152,8 @@ export default function Dms() {
   const [onlineIds, setOnlineIds] = useState<Set<string>>(new Set());
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
+  const [online, setOnline] = useState(isOnline());
+  useEffect(() => subscribeNetwork(() => setOnline(isOnline())), []);
   useObserveScreenReady(Boolean(userId) && !loading);
   const [refreshing, setRefreshing] = useState(false);
   const [openingId, setOpeningId] = useState<string | null>(null);
@@ -693,6 +695,10 @@ export default function Dms() {
             loading ? (
               <ChatListSkeleton />
 
+            ) : !online && visibleRows.length === 0 ? (
+              <View style={styles.emptyWrap}>
+                <EmptyState icon="cloud-offline-outline" title="You're offline" body="Connect to the internet to load this content." />
+              </View>
             ) : (
               <View style={styles.emptyWrap}>
                 <EmptyState

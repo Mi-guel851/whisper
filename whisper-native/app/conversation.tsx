@@ -71,7 +71,7 @@ import { ViewOnceMark } from "@/components/ViewOnceMark";
 import { PhotoViewer } from "@/components/chat/PhotoViewer";
 import PaperPlaneFlight from "@/components/PaperPlaneFlight";
 import { IconButton } from "@/components/GradientButton";
-import { LoadingScreen } from "@/components/Screen";
+import { EmptyState, LoadingScreen } from "@/components/Screen";
 import { ConversationSkeleton } from "@/components/skeleton/presets";
 import {
   enqueue as enqueueOutbox,
@@ -82,7 +82,7 @@ import {
   useOutbox,
   type OutboxEntry,
 } from "@/lib/outbox";
-import { isOnline, isTransportError, reportReachable, reportUnreachable, useReconnect } from "@/lib/net";
+import { isOnline, isTransportError, reportReachable, reportUnreachable, subscribeNetwork, useReconnect } from "@/lib/net";
 import { cacheKey, peekCacheSync, readCache, writeCacheDeferred } from "@/lib/offlineCache";
 import { loadTranscript, reconcileCachedRange, removeTranscriptMessages, saveTranscript } from "@/lib/messageStore";
 import { hydrateCachedTranscript } from "@/lib/messageStoreCore";
@@ -426,6 +426,8 @@ export default function ConversationScreen() {
   cacheHydrationRef.current = messageState.hydration;
   const [historyError, setHistoryError] = useState<"latest" | "older" | null>(null);
   const [loading, setLoading] = useState(true);
+  const [online, setOnline] = useState(isOnline());
+  useEffect(() => subscribeNetwork(() => setOnline(isOnline())), []);
   const activeConversationRef = useRef(conversationId);
   activeConversationRef.current = conversationId;
   const refreshSeqRef = useRef(0);
@@ -1057,7 +1059,7 @@ export default function ConversationScreen() {
         (durable.length || previous.size || (freshHint?.reachedStart && !freshHint.oldest))) {
       // Coalesce receipt/echo bursts. SQLite above still persists each durable
       // delta; the bounded recovery blob need not serialize on every render.
-      writeCacheDeferred(transcriptCacheKey(conversationId), durable.slice(-120));
+      writeCacheDeferred(transcriptCacheKey(conversationId), durable.slice(-300));
     }
     persistedRowsRef.current = { conversationId, rows: next };
   }, [conversationId, messages, messageState.hydration, messageState.persistence]);
@@ -1173,6 +1175,13 @@ export default function ConversationScreen() {
         });
         setLoading(false);
       });
+    }
+
+    /* Known-offline: the cache hydration above is the transcript. Do not spend
+       a radio request, a wallet read or a gate query on a dead connection. */
+    if (!isOnline()) {
+      setLoading(false);
+      return;
     }
 
     try {
@@ -1356,6 +1365,7 @@ export default function ConversationScreen() {
      a failed page must not poison the thread. */
   const loadOlder = useCallback(async () => {
     if (!conversationId || loadingOlderRef.current || !hasMoreHistory || historyError === "latest") return;
+    if (!isOnline()) return;
     const before = oldestLoadedRef.current;
     if (!before) return;
     loadingOlderRef.current = true;
@@ -1691,6 +1701,11 @@ export default function ConversationScreen() {
      Shows "typing..." or "recording..." in header and in-thread bubble. */
   useEffect(() => {
     if (!userId || !conversationId) return;
+    if (!isOnline()) {
+      setOtherTyping(false);
+      setOtherRecording(false);
+      return;
+    }
     const unsubscribe = typingManager.subscribe(conversationId, userId, (state: any) => {
       if (typeof state === "boolean") {
         // Legacy fallback
@@ -1716,6 +1731,7 @@ export default function ConversationScreen() {
   /* Announce recording — so other side sees "recording..." like web shows typing */
   useEffect(() => {
     if (!userId || !conversationId) return;
+    if (!isOnline()) return;
     if (recorder.isRecording) {
       void typingManager.setRecording(conversationId, userId, true).catch(() => {});
     } else {
@@ -3209,14 +3225,18 @@ export default function ConversationScreen() {
                   <Text style={styles.loadingOlderText}>Loading older messages…</Text>
                 </View>
               ) : hasMoreHistory || historyError ? (
-                <Pressable
-                  onPress={() => { if (historyError === "latest" || !oldestLoadedRef.current) void load(); else void loadOlder(); }}
-                  accessibilityRole="button"
-                  accessibilityLabel={historyError ? "Retry loading message history" : "Load older messages"}
-                  style={styles.loadingOlder}
-                >
-                  <Text style={styles.loadingOlderText}>{historyError ? "Couldn't sync messages. Tap to retry." : "Load older messages"}</Text>
-                </Pressable>
+                !online ? (
+                  <EmptyState icon="cloud-offline-outline" title="You're offline" body="Connect to the internet to load this content." />
+                ) : (
+                  <Pressable
+                    onPress={() => { if (historyError === "latest" || !oldestLoadedRef.current) void load(); else void loadOlder(); }}
+                    accessibilityRole="button"
+                    accessibilityLabel={historyError ? "Retry loading message history" : "Load older messages"}
+                    style={styles.loadingOlder}
+                  >
+                    <Text style={styles.loadingOlderText}>{historyError ? "Couldn't sync messages. Tap to retry." : "Load older messages"}</Text>
+                  </Pressable>
+                )
               ) : null}
               {locked ? (
                 <LockedBanner
@@ -3838,6 +3858,13 @@ const ComposerRow = memo(function ComposerRow({
     if (!userId || !conversationId) return undefined;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const announce = () => {
+      if (!isOnline()) {
+        if (timer) {
+          clearTimeout(timer);
+          timer = null;
+        }
+        return;
+      }
       if (timer) {
         clearTimeout(timer);
         timer = null;
@@ -4235,6 +4262,7 @@ function MessageBubble({
       viewed={viewed}
       claiming={claiming}
       photoUri={showPhoto}
+      photoPersistent={Boolean(showPhoto && showPhoto === lastingPhoto && !viewed)}
       audioUri={isSendingVoice ? message.media_url ?? undefined : claimedAudioUri}
       audioConsumed={audioConsumed}
       viewOnce={!isSendingVoice && (viewOncePhoto || hasVoice)}
@@ -4452,6 +4480,7 @@ function BubbleBody({
   viewed,
   claiming,
   photoUri,
+  photoPersistent = false,
   audioUri,
   audioConsumed,
   viewOnce,
@@ -4469,6 +4498,7 @@ function BubbleBody({
   viewed: boolean;
   claiming: boolean;
   photoUri?: string;
+  photoPersistent?: boolean;
   audioUri?: string;
   audioConsumed: boolean;
   viewOnce: boolean;
@@ -4500,7 +4530,7 @@ function BubbleBody({
             style={[styles.photoBubble, { width: mediaSize(220), height: mediaSize(220) }]}
             accessibilityLabel="Open photo"
           >
-            <FadingPhoto uri={photoUri} />
+            <FadingPhoto uri={photoUri} persistent={photoPersistent} />
             {metaOverlay}
           </Pressable>
         ) : (
@@ -4564,7 +4594,7 @@ function BubbleBody({
               uri={remoteUri}
               style={[styles.sticker, { width: mediaSize(132), height: mediaSize(132) }]}
               contentFit="contain"
-              cachePolicy="memory"
+              cachePolicy="memory-disk"
             />
           ) : source ? (
             <Image
@@ -4581,10 +4611,10 @@ function BubbleBody({
   );
 }
 
-/** One of a kind, so it cannot be cached: a claimed view-once photo is bytes
-    held in memory for as long as the bubble is mounted, and `expo-image`'s disk
-    cache would outlive the claim it belongs to. */
-function FadingPhoto({ uri }: { uri: string }) {
+/** Lasting photo messages use expo-image's disk cache so a thread opened on a
+    train still shows them. Claimed view-once bytes deliberately stay in memory:
+    a disk copy would outlive the one-time claim it belongs to. */
+function FadingPhoto({ uri, persistent = false }: { uri: string; persistent?: boolean }) {
   const styles = useStyles(makeStyles);
   const opacity = useSharedValue(0);
 
@@ -4596,7 +4626,11 @@ function FadingPhoto({ uri }: { uri: string }) {
 
   return (
     <Animated.View style={[styles.photoWrap, style]}>
-      <LoadingImage uri={uri} style={styles.photo} contentFit="cover" cachePolicy="memory" />
+      {persistent ? (
+        <LoadingImage uri={uri} style={styles.photo} contentFit="cover" cachePolicy="memory-disk" />
+      ) : (
+        <LoadingImage uri={uri} style={styles.photo} contentFit="cover" cachePolicy="memory" />
+      )}
     </Animated.View>
   );
 }

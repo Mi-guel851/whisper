@@ -11,4 +11,8 @@ import { createMessageStore } from "./messageStoreCore";
  */
 const store = createMessageStore(() => SQLite.openDatabaseAsync("whisper.db"));
 
-export const { saveTranscript, loadTranscript, removeTranscriptMessages, reconcileCachedRange, clearTranscript } = store;
+export const { saveTranscript, removeTranscriptMessages, reconcileCachedRange, clearTranscript } = store;
+/** The transcript cache now hydrates 300 rows without changing the call shape
+    every conversation screen and source-contract test already uses. */
+export const loadTranscript = (conversationId: string, limit = 300) =>
+  store.loadTranscript(conversationId, limit);

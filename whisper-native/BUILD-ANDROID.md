@@ -621,4 +621,9 @@ npm run typecheck
    `eas submit -p android --profile play`). If the
    Play console complains about page sizes, run `npm run verify:apk` on the APK
    extracted from the AAB (`bundletool build-apks`) before touching Gradle.
-he AAB (`bundletool build-apks`) before touching Gradle.
+8. **Bump the native renderer revision in one place.** `plugins/notificationRendererVersion.js`
+   is the single source of truth for the `whisper-android-notifications-*` marker.
+   The prebuild plugins, push-health UI, `verify-apk.mjs` and APK test fixtures all
+   read it. Hardcoding a new revision in only one place lets EAS build an APK whose
+   DEX still carries the old marker, and the success hook correctly rejects it as
+   a stale native build.
