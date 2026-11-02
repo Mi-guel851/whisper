@@ -8,10 +8,10 @@ import type { CoinTransaction, Wallet } from "./types";
  * Most prices mirror the web app, and both clients now read the deployed
  * `send_voice_note` RPC's 20-coin charge (the web one carried a legacy 5 until
  * 2026-10-18). These are not purely display values: showing a different number
- * than the server bills reads as theft. The purchase
- * packages matter for a different reason: `/api/paystack/verify` derives the
- * expected amount from the same table and refuses a charge whose amount does
- * not match the package it claims to be, so these numbers are part of a
+ * than the server bills reads as theft. The coin-purchase rate matters for a
+ * different reason: `/api/paystack/verify` recomputes the expected charge
+ * from these same constants for the coin QUANTITY the charge claims and
+ * refuses an amount that does not match, so these numbers are part of a
  * security check.
  */
 
@@ -56,20 +56,56 @@ export const BUBBLE_STYLE_COST = 5;
 export const NGN_PER_100_COINS = 1000;
 export const USD_PER_100_COINS = 1;
 
-export type CoinPackage = {
-  coins: number;
-  label: string;
-  ngnAmount: number;
-  usdAmount: number;
-  popular?: boolean;
-};
+/**
+ * CUSTOM COIN PURCHASING (2026-11-02) — the mirror of web `lib/coins.ts`,
+ * pinned equal by tests. No fixed bundles: the buyer types a whole quantity
+ * and the price is derived from the central rate below. The server recomputes
+ * the expected charge from the same constants, so these numbers are part of
+ * the amount-validation security check, not just display.
+ *
+ *   - NGN region (Africa + India): 100 coins = ₦1,000 → ₦10 per coin.
+ *   - USD region: 100 coins = $1, charged to Paystack in NGN at the live rate.
+ */
+export const MIN_COIN_PURCHASE = 1000;
+/** Agrees with credit_verified_payment's `coin_amount <= 1000000` cap. */
+export const MAX_COIN_PURCHASE = 1000000;
 
-export const COIN_PACKAGES: CoinPackage[] = [
-  { coins: 100, label: "Starter Pack", ngnAmount: 1000, usdAmount: 1 },
-  { coins: 300, label: "Whisper Bundle", ngnAmount: 3000, usdAmount: 3, popular: true },
-  { coins: 500, label: "Whisper Vault", ngnAmount: 5000, usdAmount: 5 },
-  { coins: 1000, label: "Whisper Fortune", ngnAmount: 10000, usdAmount: 10 },
-];
+export type ChargeRegion = "ngn" | "usd_via_ngn";
+
+/** True only for a whole-number coin quantity inside the purchasable range. */
+export function isPurchasableCoinAmount(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isSafeInteger(value) &&
+    value >= MIN_COIN_PURCHASE &&
+    value <= MAX_COIN_PURCHASE
+  );
+}
+
+/** Parses the Enter Coin Amount field; null for empty or non-digit input. */
+export function parseCoinAmountInput(raw: string): number | null {
+  const cleaned = raw.replace(/[,\s]/g, "");
+  if (!/^\d+$/.test(cleaned)) return null;
+  const value = Number(cleaned);
+  return Number.isSafeInteger(value) ? value : null;
+}
+
+/** Base price of a coin quantity at the central rate, before any FX. */
+export function basePriceForCoins(
+  coins: number,
+  ngnRegion: boolean
+): { amount: number; currency: "NGN" | "USD" } {
+  return ngnRegion
+    ? { amount: (coins / 100) * NGN_PER_100_COINS, currency: "NGN" }
+    : { amount: (coins / 100) * USD_PER_100_COINS, currency: "USD" };
+}
+
+/** The kobo amount Paystack is charged — always NGN on this account. */
+export function chargeKoboForCoins(coins: number, region: ChargeRegion, ngnPerUsd: number): number {
+  const base = basePriceForCoins(coins, region === "ngn");
+  if (base.currency === "NGN") return Math.round(base.amount * 100);
+  return Math.round(base.amount * ngnPerUsd * 100);
+}
 
 /**
  * The email every charge is billed under.

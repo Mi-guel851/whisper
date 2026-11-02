@@ -19,6 +19,7 @@
 
 import { createClient } from "@supabase/supabase-js";
 import { paymentBelongsToUser } from "@/lib/paymentOwnership";
+import { isPurchasableCoinAmount, MAX_COIN_PURCHASE, MIN_COIN_PURCHASE } from "@/lib/coins";
 import {
   MASKED_EMAIL,
   claimedCoins,
@@ -62,9 +63,25 @@ export async function settleVerifiedPayment(
 
   const coins = claimedCoins(tx.metadata);
   if (coins === null) {
-    return { ok: false, status: 400, error: "Missing package metadata" };
+    return { ok: false, status: 400, error: "Missing coin amount metadata" };
   }
 
+  /* Custom-amount rule, enforced here rather than in the client: a MODERN
+     checkout (one that names its owner in metadata.user_id) must claim a
+     whole coin quantity inside the purchasable range. Legacy charges — the
+     reference-encoded checkouts from before custom amounts, which carry no
+     metadata user_id — keep redeeming at their original amounts, so already
+     purchased entitlements are never invalidated by the new minimum. */
+  if (typeof tx.metadata?.user_id === "string" && !isPurchasableCoinAmount(coins)) {
+    return {
+      ok: false,
+      status: 400,
+      error: `Coin amount must be a whole number between ${MIN_COIN_PURCHASE.toLocaleString()} and ${MAX_COIN_PURCHASE.toLocaleString()}.`,
+    };
+  }
+
+  /* The expected charge is recomputed from the central rate for the claimed
+     quantity — never trusted from the client. */
   const amountValid = await validateAmount(chargeRegion(tx.metadata), coins, Number(tx.amount));
   if (!amountValid) {
     return { ok: false, status: 400, error: "Amount mismatch" };

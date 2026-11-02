@@ -88,7 +88,12 @@ test('both platforms keep two columns and theme-specific surfaces', () => {
   assert.match(css, /grid-template-columns: repeat\(2,minmax\(0,1fr\)\)/);
   assert.match(css, /data-theme="light"/);
   assert.match(css, /prefers-color-scheme: light/);
-  assert.match(native, /packageCell: \{ flexBasis: "48%", flexGrow: 1, minWidth: 0/);
+  /* 2026-11-02: the bundle grid is gone with the fixed packs; the unlock
+     grid keeps the two flexible columns and the buy section is one full-width
+     amount card. */
+  assert.match(nativeGrid, /cell: \{ flexBasis: "48%", flexGrow: 1, minWidth: 0/);
+  assert.match(native, /amountCard: \{[^}]*borderRadius: 16/);
+  assert.doesNotMatch(native, /packageCell/, 'no bundle-cell style survives');
   assert.match(native, /canvas:.*GLASS.tint === "light"/);
   assert.match(native, /@expo\/vector-icons\/Ionicons/);
 });
@@ -96,7 +101,10 @@ test('the store never restates a price', () => {
   /* Every cost and every package price comes out of lib/coins.ts. The number of
      digits in a Whisper Coin price is a policy the database enforces, so a
      literal in a view file is a price waiting to disagree with the server. */
-  assert.match(web, /COIN_PACKAGES/, 'the web store renders the shared package table');
+  /* 2026-11-02: no bundles any more — the store renders the custom amount
+     field, priced from the central constants. */
+  assert.match(web, /Enter Coin Amount/, 'the web store renders the custom coin amount field');
+  assert.match(web, /MIN_COIN_PURCHASE/, 'the web store reads the purchase minimum');
   /* Order-independent on purpose: which cost is listed first in a grid is a
      design decision, and a test that pins the order pins nothing worth pinning.
      Which costs are read at all is the part that must not regress. */
@@ -111,7 +119,8 @@ test('the store never restates a price', () => {
     assert.ok(web.includes(name), `the web store reads ${name}`);
     assert.ok(native.includes(name), `the native store reads ${name}`);
   }
-  assert.match(native, /COIN_PACKAGES/, 'the native store renders the shared package table');
+  assert.match(native, /Enter Coin Amount/, 'the native store renders the custom coin amount field');
+  assert.match(native, /MIN_COIN_PURCHASE/, 'the native store reads the purchase minimum');
   assert.match(native, /<CoinUnlockGrid[\s\S]*title="What coins unlock"/, 'the native store mounts the shared grid');
   assert.match(nativeGrid, /unlockRows\(\)/, 'the native grid builds its rows from the constants');
   const nativeGridBody = nativeLib.slice(nativeLib.indexOf('export function unlockRows'));
@@ -135,8 +144,10 @@ test('the store never restates a price', () => {
     assert.deepEqual(prices, [], `${name} must not type a package price by hand`);
     assert.doesNotMatch(code, /coins:\s*\d/, `${name} must not hardcode a pack size`);
   }
-  assert.match(web, /COIN_PACKAGES\.map/, 'the web store renders the shared package table');
-  assert.match(native, /COIN_PACKAGES\.map|COIN_PACKAGES\n\s*\.map|COIN_PACKAGES\n?\s*\.map/, 'the native store renders the shared package table');
+  assert.match(web, /localPriceForCoins/, 'the web store prices the amount from the central rate');
+  assert.match(native, /localPriceForCoins/, 'the native store prices the amount from the central rate');
+  assert.doesNotMatch(web, /COIN_PACKAGES/, 'no fixed bundles remain on web');
+  assert.doesNotMatch(native, /COIN_PACKAGES/, 'no fixed bundles remain on native');
 });
 
 test('the ledger filters and the empty state exist on both clients', () => {

@@ -3,8 +3,8 @@ import type { Session } from "@supabase/supabase-js";
 import { PaystackContext } from "react-native-paystack-webview";
 
 import { apiBase } from "./feed";
-import { COIN_PACKAGES, MASKED_EMAIL, type CoinPackage } from "./coins";
-import { type CountryInfo, fetchLiveRatesPerUsd, getCountryInfo, localPriceFor } from "./currency";
+import { MASKED_EMAIL, chargeKoboForCoins, isPurchasableCoinAmount, type ChargeRegion } from "./coins";
+import { type CountryInfo, fetchLiveRatesPerUsd, getCountryInfo, localPriceForCoins } from "./currency";
 import { authRequest, supabase } from "./supabase";
 
 /**
@@ -62,27 +62,24 @@ export function buildReference(userId: string, coins: number): string {
 }
 
 /**
- * The charge for a package, in kobo.
+ * The charge for a CUSTOM COIN QUANTITY, in kobo — the web's
+ * `chargeKoboForCoins` (lib/coins.ts), verbatim.
  *
  * The Paystack account behind this app has only the NGN channel active (USD
  * requires a separate international-payments approval), so every charge goes
  * out in naira — international cards work and the card network converts. The
  * `region` in the charge metadata records which price list the amount came
- * from, and the verify route uses it to check the amount against the right
- * package price.
+ * from, and the verify route recomputes the expected amount from the same
+ * central rate for the same quantity.
  */
-export function chargeFor(pkg: CoinPackage, country: CountryInfo, ngnPerUsd = 1550) {
-  /* The web's `/premium` rule, verbatim: Africa + India pay the flat naira
-     price; everyone else pays their dollar price converted to naira at the
-     live rate, and the charge is tagged so the verify route checks it against
-     the USD list with the same rate (with its own tolerance). */
-  const region: "ngn" | "usd_via_ngn" = country.ngnRegion ? "ngn" : "usd_via_ngn";
-  const amountNaira = country.ngnRegion ? pkg.ngnAmount : Math.round(pkg.usdAmount * ngnPerUsd);
+export function chargeForCoins(coins: number, country: CountryInfo, ngnPerUsd = 1550) {
+  const region: ChargeRegion = country.ngnRegion ? "ngn" : "usd_via_ngn";
+  const amountKobo = chargeKoboForCoins(coins, region, ngnPerUsd);
   return {
     /** What Paystack will record, and what `/api/paystack/verify` checks. */
-    amountKobo: amountNaira * 100,
+    amountKobo,
     /** What the SDK is given — it applies the ×100 itself. */
-    amountNaira,
+    amountNaira: amountKobo / 100,
     region,
     currency: "NGN" as const,
     ngnPerUsd,
@@ -90,10 +87,11 @@ export function chargeFor(pkg: CoinPackage, country: CountryInfo, ngnPerUsd = 15
 }
 
 /**
- * Where the buyer is and what a pack costs them — the web's pricing state on
- * `/premium`: the country they gave at signup (`profiles.country_code`, no IP
- * guessing, no picker) and live FX from the site. `priceFor` is the string
- * the store shows; `country`/`rates` are what `purchase` charges with.
+ * Where the buyer is and what a coin quantity costs them — the web's pricing
+ * state on `/premium`: the country they gave at signup
+ * (`profiles.country_code`, no IP guessing, no picker) and live FX from the
+ * site. `priceForCoins` is the string the store shows; `country`/`rates` are
+ * what `purchase` charges with.
  */
 export function useCoinPricing(userId: string | null | undefined) {
   const [country, setCountry] = useState<CountryInfo>(getCountryInfo(null));
@@ -120,9 +118,12 @@ export function useCoinPricing(userId: string | null | undefined) {
     };
   }, [userId]);
 
-  const priceFor = useCallback((pkg: CoinPackage) => localPriceFor(pkg, country, rates), [country, rates]);
+  const priceForCoins = useCallback(
+    (coins: number) => localPriceForCoins(coins, country, rates),
+    [country, rates]
+  );
 
-  return { country, rates, ready, priceFor };
+  return { country, rates, ready, priceForCoins };
 }
 
 /**
@@ -174,9 +175,11 @@ export async function verifyReference(
 /**
  * The checkout hook.
  *
- * `purchase(pkg)` opens the Paystack sheet and resolves when the user has
- * either finished or dismissed it. Callers get a `PurchaseOutcome` in every
- * path — including cancel — so a screen can always leave its spinner behind.
+ * `purchase(coins)` opens the Paystack sheet for a whole coin quantity and
+ * resolves when the user has either finished or dismissed it. Callers get a
+ * `PurchaseOutcome` in every path — including cancel — so a screen can always
+ * leave its spinner behind. The quantity is validated against the purchasable
+ * range before the sheet opens; the server re-checks it at settlement.
  */
 export function useCoinPurchase() {
   /* The context, not `usePaystack()`.
@@ -194,9 +197,13 @@ export function useCoinPurchase() {
   const [busyCoins, setBusyCoins] = useState<number | null>(null);
 
   const purchase = useCallback(
-    async (pkg: CoinPackage, pricing: { country: CountryInfo; rates: Record<string, number> | null }): Promise<PurchaseOutcome> => {
+    async (coins: number, pricing: { country: CountryInfo; rates: Record<string, number> | null }): Promise<PurchaseOutcome> => {
       if (!popup) {
         return { kind: "rejected", error: PAYMENTS_UNAVAILABLE };
+      }
+
+      if (!isPurchasableCoinAmount(coins)) {
+        return { kind: "rejected", error: "Enter a whole number of coins within the allowed range." };
       }
 
       let session: Session | null = null;
@@ -212,9 +219,9 @@ export function useCoinPurchase() {
         return { kind: "rejected", error: "You need to be signed in to buy coins." };
       }
 
-      const reference = buildReference(session.user.id, pkg.coins);
-      const charge = chargeFor(pkg, pricing.country, pricing.rates?.NGN ?? 1550);
-      setBusyCoins(pkg.coins);
+      const reference = buildReference(session.user.id, coins);
+      const charge = chargeForCoins(coins, pricing.country, pricing.rates?.NGN ?? 1550);
+      setBusyCoins(coins);
 
       return new Promise<PurchaseOutcome>((resolve) => {
         let settled = false;
@@ -236,7 +243,7 @@ export function useCoinPurchase() {
             amount: charge.amountNaira,
             reference,
             metadata: {
-              coins: pkg.coins,
+              coins,
               region: charge.region,
               user_id: session.user.id,
             },
@@ -268,11 +275,6 @@ export function useCoinPurchase() {
     ready,
     unavailableReason: ready ? null : PAYMENTS_UNAVAILABLE,
   };
-}
-
-/** Looks a package up by its coin count — used when a reference comes back. */
-export function packageForCoins(coins: number): CoinPackage | undefined {
-  return COIN_PACKAGES.find((pkg) => pkg.coins === coins);
 }
 
 /** A sentence for each outcome, so every screen says the same things. */

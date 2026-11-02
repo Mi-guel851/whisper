@@ -1,3 +1,5 @@
+import { basePriceForCoins } from "./coins";
+
 // Country -> currency mapping used to price Whisper Coins for every region.
 //
 // Pricing rule (set by product):
@@ -276,6 +278,27 @@ export async function getLiveRatesPerUsd(): Promise<{
   }
   return ratesCache;
 }
+/**
+ * The display price of a WHOLE COIN QUANTITY in the buyer's own currency —
+ * the "Total to pay" line under the Enter Coin Amount field. The base amount
+ * comes from the central rate (`basePriceForCoins`, lib/coins.ts), converted
+ * to the local currency with the live rates (falling back to the table above
+ * when the provider is unreachable). Display only: the actual Paystack charge
+ * is always NGN, and the settlement line under the total says so.
+ */
+export function localPriceForCoins(
+  coins: number,
+  country: CountryInfo,
+  rates: Record<string, number> | null
+): string {
+  const base = basePriceForCoins(coins, country.ngnRegion);
+  if (country.currency === base.currency) {
+    return formatLocalAmount(base.amount, country.symbol);
+  }
+  const converted = convertForDisplay(base.amount, base.currency, country.currency, rates ?? {});
+  return formatLocalAmount(converted, country.symbol);
+}
+
 export function formatLocalAmount(amount: number, symbol: string): string {
   // Currencies with very large unit counts (e.g. IDR, VND, UGX) read better
   // rounded to whole numbers; everything else gets 2 decimal places.

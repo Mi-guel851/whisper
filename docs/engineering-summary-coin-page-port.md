@@ -186,13 +186,14 @@ finds it later and calls it drift.
 
 ### 5. The web's box-shadows are not reproduced
 
-`.coins-gradient`, `.coins-action-well` and `.coins-package.is-selected` all
-carry glows on the web. This app bans view shadows on controls — an iOS view
-shadow can silhouette its own contents — and enforces it in
-`tests/native-flat-controls.test.mjs` plus `scrubGlow` in `lib/theme.ts`. So the
-port carries the *shape* of each state (the gradient rim on the selected pack,
-the gradient circle on the rail) and drops the blur. Selection is still
-unmistakable: it is the only pack with a 1.5px gradient ring.
+`.coins-gradient` and `.coins-action-well` carry glows on the web. This app
+bans view shadows on controls — an iOS view shadow can silhouette its own
+contents — and enforces it in `tests/native-flat-controls.test.mjs` plus
+`scrubGlow` in `lib/theme.ts`. So the port carries the *shape* of each state
+(the gradient circle on the rail, the gradient CTA on the amount card) and
+drops the blur. (The 1.5px selection ring the old bundle cards wore went away
+with the bundles on 2026-11-02; the buy section is a single amount card with
+no selected state.)
 
 Also native-only, and outside this page: `app/coin-history.tsx`, a full-height
 ledger route the web does not need because its page is the whole canvas. It
@@ -208,7 +209,7 @@ reuses the same rows, filters, receipts and empty state, and keeps a
   2. the sections must appear in the web page's order, anchored at each render
      root, with one native beat per web beat;
   3. twelve measured numbers are compared as CSS-rule-to-native-style pairs
-     (package ring 1.5px, card line, pill 34/9/5/148, rail 52/10/22, unlock
+     (amount card/input 20px, card line, pill 34/9/5/148, rail 52/10/22, unlock
      152/14/32, ledger 58/10/12, count 11, chest 28/20);
   4. the four exceptions above are documented, there is no `<BottomNavigation`
      and no `isAdminEmail` on the store, and `app/admin/page.tsx` still does not

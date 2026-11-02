@@ -251,7 +251,7 @@ test("the reply field has a box on both surfaces", () => {
 test("the coin page carries the web's controls in the web's order", () => {
   /* Order: rail → address → what coins unlock → premium → buy → note →
      bubble styles → ledger. The shelf sits where the web puts it. */
-  const order = ["CoinActionRail", "Wallet Address", "CoinUnlockGrid", "CoinPremiumCard", "COIN_PACKAGES.map", "chargeNote", "BubbleStyleShelf", "historySection"];
+  const order = ["CoinActionRail", "Wallet Address", "CoinUnlockGrid", "CoinPremiumCard", "Enter Coin Amount", "chargeNote", "BubbleStyleShelf", "historySection"];
   let previous = -1;
   for (const marker of order) {
     const next = coins.indexOf(marker, previous + 1);

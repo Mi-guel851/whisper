@@ -93,20 +93,91 @@ export const USD_PER_100_COINS = 1;
 export const COIN_NAME = "Whisper Coins";
 export const COIN_UNIT = "Coins";
 
-export type CoinPackage = {
-  coins: number;
-  label: string;
-  ngnAmount: number; // whole naira, charge currency for the NGN region
-  usdAmount: number; // whole dollars, charge currency for the USD region
-  popular?: boolean;
-};
+/**
+ * CUSTOM COIN PURCHASING (2026-11-02).
+ *
+ * There are no fixed coin bundles any more: the buyer types a whole coin
+ * quantity into the "Enter Coin Amount" field, and the price is derived from
+ * the one central rate below — never from a package table, never from a
+ * client-calculated payment amount. The server recomputes the expected charge
+ * from these same constants in `lib/paystack/shared.ts` (validateAmount) and
+ * refuses a gateway amount that does not match, so a tampered amount is a
+ * rejected payment, not a cheap purchase.
+ *
+ *   - NGN region (Africa + India): 100 coins = ₦1,000 → ₦10 per coin.
+ *   - USD region (everywhere else): 100 coins = $1 → $0.01 per coin, charged
+ *     to Paystack in NGN at the live rate (this merchant account only has the
+ *     NGN channel active; the card network does the real conversion).
+ */
 
-export const COIN_PACKAGES: CoinPackage[] = [
-  { coins: 100, label: "Starter Pack", ngnAmount: 1000, usdAmount: 1 },
-  { coins: 300, label: "Whisper Bundle", ngnAmount: 3000, usdAmount: 3, popular: true },
-  { coins: 500, label: "Whisper Vault", ngnAmount: 5000, usdAmount: 5 },
-  { coins: 1000, label: "Whisper Fortune", ngnAmount: 10000, usdAmount: 10 },
-];
+/** Smallest whole-coin purchase. New checkouts below this are refused
+    server-side (app/api/paystack/credit.ts); already-settled legacy payments
+    keep redeeming at their original amounts. */
+export const MIN_COIN_PURCHASE = 1000;
+/** Largest whole-coin purchase. Agrees with credit_verified_payment's own
+    `coin_amount <= 1000000` cap, and at ₦10/coin it stays under Paystack's
+    per-transaction NGN ceiling — the provider limit is the binding rule. */
+export const MAX_COIN_PURCHASE = 1000000;
+
+/** True only for a whole-number coin quantity inside the purchasable range. */
+export function isPurchasableCoinAmount(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isSafeInteger(value) &&
+    value >= MIN_COIN_PURCHASE &&
+    value <= MAX_COIN_PURCHASE
+  );
+}
+
+/**
+ * Parses the "Enter Coin Amount" field. Accepts grouping separators users
+ * paste in ("1,500", "1 500"), rejects anything that is not a plain run of
+ * digits — decimals, signs, exponents — and returns null for the empty
+ * field so the caller can distinguish "nothing typed" from "invalid".
+ */
+export function parseCoinAmountInput(raw: string): number | null {
+  const cleaned = raw.replace(/[,\s]/g, "");
+  if (!/^\d+$/.test(cleaned)) return null;
+  const value = Number(cleaned);
+  return Number.isSafeInteger(value) ? value : null;
+}
+
+/**
+ * The base price of a coin quantity at the central rate, BEFORE any FX —
+ * the NGN figure for the NGN region, the USD figure everywhere else. This is
+ * the only place the rate is applied to a quantity; the charge and the
+ * display price both derive from it.
+ */
+export function basePriceForCoins(
+  coins: number,
+  ngnRegion: boolean
+): { amount: number; currency: "NGN" | "USD" } {
+  return ngnRegion
+    ? { amount: (coins / 100) * NGN_PER_100_COINS, currency: "NGN" }
+    : { amount: (coins / 100) * USD_PER_100_COINS, currency: "USD" };
+}
+
+/** Which price list a charge was computed from (recorded in the gateway
+    metadata; the server validates the amount against the matching list). */
+export type ChargeRegion = "ngn" | "usd_via_ngn";
+
+/**
+ * The amount Paystack is asked to charge, in KOBO. The charge currency is
+ * always NGN (the merchant account's only active channel): NGN-region buyers
+ * pay the flat naira price, everyone else's USD price is converted at
+ * `ngnPerUsd` — the live rate the server uses for the same computation when it
+ * validates the charge. Rounded to whole kobo; the NGN arm is exact because
+ * the rate is a whole number of kobo per coin.
+ */
+export function chargeKoboForCoins(
+  coins: number,
+  region: ChargeRegion,
+  ngnPerUsd: number
+): number {
+  const base = basePriceForCoins(coins, region === "ngn");
+  if (base.currency === "NGN") return Math.round(base.amount * 100);
+  return Math.round(base.amount * ngnPerUsd * 100);
+}
 
 export function sanitizeGmailName(email?: string | null) {
   if (!email) return null;
