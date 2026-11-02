@@ -29,7 +29,7 @@ import { FeedShareSheet } from "@/components/feed/FeedShareSheet";
 import { useSignInGate } from "@/components/SignInPrompt";
 import { BackButton } from "@/components/ui/BackButton";
 import { IconButton } from "@/components/GradientButton";
-import { LoadingScreen, Screen } from "@/components/Screen";
+import { EmptyState, LoadingScreen, Screen } from "@/components/Screen";
 import { WhisperDetailSkeleton } from "@/components/skeleton/presets";
 import { Sheet, SheetRow } from "@/components/Sheet";
 import { FeedCard } from "@/components/feed/FeedCard";
@@ -46,12 +46,13 @@ import { loadProfilePin, pinPost, unpinPost, type ProfilePin } from "@/lib/profi
 import { canPinPost, nextPinAfterDelete, pinMenuLabel, pinRefusal, pinRefusalMessage } from "@/lib/pinCore";
 import { useSession } from "@/lib/session";
 import { useVerified } from "@/lib/verified";
-import { isOnline } from "@/lib/net";
+import { isOnline, subscribeNetwork } from "@/lib/net";
 import { useToast } from "@/lib/toast";
 import { useFeedEngagement } from "@/lib/useFeedEngagement";
 import { hydrateMissingFeedLikes, readPostLikeSnapshot } from "@/lib/feedLikes";
 import { COLORS, GLASS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
 import { supabase } from "@/lib/supabase";
+import { NetworkChip } from "@/components/NetworkChip";
 import type { FeedPost } from "@/lib/types";
 
 /**
@@ -137,6 +138,12 @@ export default function WhisperDetail() {
   const [tipping, setTipping] = useState(false);
   const [pollChoices, setPollChoices] = useState<Record<string, number>>({});
   const [pollCounts, setPollCounts] = useState<Record<string, number[]>>({});
+  const [online, setOnline] = useState(isOnline());
+  useEffect(() => subscribeNetwork(() => setOnline(isOnline())), []);
+  const rootRef = useRef<FeedPost | null>(null);
+  rootRef.current = root;
+  const repliesRef = useRef<FeedPost[]>([]);
+  repliesRef.current = replies;
 
   useEffect(() => {
     if (!userId) return;
@@ -204,6 +211,10 @@ export default function WhisperDetail() {
   );
 
   const load = useCallback(async (isAlive?: () => boolean) => {
+    if (!isOnline()) {
+      setLoading(false);
+      return;
+    }
     let alive = true;
     const canUpdate = () => alive && (!isAlive || isAlive()) && loadAliveRef.current;
     const page = await fetchConversationPage(postId);
@@ -539,7 +550,10 @@ export default function WhisperDetail() {
       if (!loadAliveRef.current || !page) return;
       pageCursor.current = page.cursor; setMoreReplies(page.hasMore);
       const rows = page.rows;
-      setReplies(current => [...new Map([...current, ...rows].map(row => [row.id, row])).values()]);
+      const nextReplies = [...new Map([...repliesRef.current, ...rows].map(row => [row.id, row])).values()];
+      repliesRef.current = nextReplies;
+      setReplies(nextReplies);
+      void writeCache(cacheKey("thread", postId), { root: rootRef.current, replies: nextReplies });
       setLiked(current => {
         const next = { ...current };
         for (const row of rows) if (!likesInFlight.current.has(row.id) && typeof row.viewer_liked === "boolean") next[row.id] = row.viewer_liked;
@@ -654,6 +668,7 @@ export default function WhisperDetail() {
             {root && !isCreatorPost(root) && root.author_verified === true ? <VerifiedBadge size={14} /> : null}
           </View>
         </View>
+        <NetworkChip />
         <IconButton
           icon="ellipsis-horizontal"
           size={40}
@@ -725,11 +740,15 @@ export default function WhisperDetail() {
             </View>;
           }}
           ListEmptyComponent={
-            <View style={styles.emptyThread}>
-              <Text style={styles.emptyThreadText}>
-                Nobody has replied yet. Yours would be the first.
-              </Text>
-            </View>
+            !online && !root && replies.length === 0 ? (
+              <EmptyState icon="cloud-offline-outline" title="You're offline" body="Connect to the internet to load this content." />
+            ) : (
+              <View style={styles.emptyThread}>
+                <Text style={styles.emptyThreadText}>
+                  Nobody has replied yet. Yours would be the first.
+                </Text>
+              </View>
+            )
           }
         />
 

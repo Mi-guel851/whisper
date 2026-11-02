@@ -29,7 +29,7 @@ const COLS = 4;
 
 function StickerArtwork({ source, style }: { source: ImageSourcePropType; style: StyleProp<ImageStyle> }) {
   const uri = typeof source === "object" && !Array.isArray(source) ? source.uri : undefined;
-  return uri ? <LoadingImage uri={uri} style={style} contentFit="contain" cachePolicy="memory" /> : <Image source={source} style={style} contentFit="contain" />;
+  return uri ? <LoadingImage uri={uri} style={style} contentFit="contain" cachePolicy="memory-disk" /> : <Image source={source} style={style} contentFit="contain" />;
 }
 
 function hexSoft(hex: string, alpha: number): string {

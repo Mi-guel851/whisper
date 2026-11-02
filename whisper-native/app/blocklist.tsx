@@ -20,6 +20,9 @@ import { EmptyState, Screen } from "@/components/Screen";
 import { ConfirmSheet } from "@/components/Sheet";
 import { Shimmer } from "@/components/ui/Shimmer";
 import { fetchBlockedIds, unblockUser } from "@/lib/blocks";
+import { cacheKey, peekCacheSync, useCacheHydrate, writeCache } from "@/lib/offlineCache";
+import { isOnline, subscribeNetwork } from "@/lib/net";
+import { NetworkChip } from "@/components/NetworkChip";
 import { useAnonName } from "@/lib/identity";
 import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
@@ -42,21 +45,26 @@ import { useToast } from "@/lib/toast";
  */
 
 const NO_FRIENDS = ["00000000-0000-0000-0000-000000000000"];
+type BlockedCache = { ids: string[]; friendIds: string[] };
 
 export default function Blocklist() {
   const styles = useStyles(makeStyles);
   const { userId } = useSession();
   const { showToast } = useToast();
 
-  const [ids, setIds] = useState<string[]>([]);
+  const blocklistKey = userId ? cacheKey("blocklist:v1", userId) : null;
+  const seeded = blocklistKey ? peekCacheSync<BlockedCache>(blocklistKey)?.data ?? null : null;
+  const [ids, setIds] = useState<string[]>(seeded?.ids ?? []);
   /* Mirrors `ids` for the unblock rollback: the snapshot has to be taken before
      the optimistic removal, and a state read inside the same callback would be
      the pre-render value. */
-  const idsRef = useRef<string[]>([]);
+  const idsRef = useRef<string[]>(seeded?.ids ?? []);
   idsRef.current = ids;
   /** Which blocked accounts are still friends underneath the pause. */
-  const [friendIds, setFriendIds] = useState<Set<string>>(new Set());
-  const [loading, setLoading] = useState(true);
+  const [friendIds, setFriendIds] = useState<Set<string>>(() => new Set(seeded?.friendIds ?? []));
+  const [loading, setLoading] = useState(!seeded?.ids?.length);
+  const [online, setOnline] = useState(isOnline());
+  const loadedRef = useRef(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [pendingUnblock, setPendingUnblock] = useState<string | null>(null);
@@ -67,12 +75,30 @@ export default function Blocklist() {
     return () => { aliveRef.current = false; };
   }, []);
 
+  useEffect(() => subscribeNetwork(() => setOnline(isOnline())), []);
+
+  useCacheHydrate<BlockedCache>(blocklistKey, (saved) => {
+    if (loadedRef.current) return;
+    const cachedIds = saved?.ids ?? [];
+    const cachedFriends = saved?.friendIds ?? [];
+    idsRef.current = cachedIds;
+    setIds(cachedIds);
+    setFriendIds(new Set(cachedFriends));
+    setLoading(false);
+  });
+
   const load = useCallback(async () => {
     if (!userId) return;
     if (!aliveRef.current) return;
+    if (!isOnline()) {
+      setLoading(false);
+      setError("");
+      return;
+    }
     setLoading(true);
     if (!aliveRef.current) return;
     setError("");
+    loadedRef.current = true;
     try {
       const blocked = await fetchBlockedIds(userId);
       if (!aliveRef.current) return;
@@ -88,16 +114,19 @@ export default function Blocklist() {
         .in("friend_id", blocked.size ? [...blocked] : NO_FRIENDS);
 
       if (!aliveRef.current) return;
-      setFriendIds(new Set((data ?? []).map((row) => (row as { friend_id: string }).friend_id)));
+      const friendSet = new Set((data ?? []).map((row) => (row as { friend_id: string }).friend_id));
+      setFriendIds(friendSet);
+      if (blocklistKey) void writeCache(blocklistKey, { ids: [...blocked], friendIds: [...friendSet] });
     } catch {
-      /* Never surface SQL/RLS/framework text on a privacy screen. */
+      /* Never surface SQL/RLS/framework text on a privacy screen, and never
+         replace cached rows with an error card. */
       if (!aliveRef.current) return;
-      setError("Could not load blocked accounts. Check your connection and try again.");
+      if (idsRef.current.length === 0) setError("Could not load blocked accounts. Check your connection and try again.");
     } finally {
       if (!aliveRef.current) return;
       setLoading(false);
     }
-  }, [userId]);
+  }, [blocklistKey, userId]);
 
   /* Reloaded on focus: unblocking from a profile or the chat's block strip
      changes this list underneath us. */
@@ -121,6 +150,9 @@ export default function Blocklist() {
        refusal put the row back exactly where it was, position included. */
     const snapshot = idsRef.current;
     setIds((current) => current.filter((value) => value !== id));
+    const optimisticIds = snapshot.filter((value) => value !== id);
+    idsRef.current = optimisticIds;
+    if (blocklistKey) void writeCache(blocklistKey, { ids: optimisticIds, friendIds: [...friendIds] });
     setPendingUnblock(null);
 
     const result = await unblockUser(id);
@@ -135,12 +167,14 @@ export default function Blocklist() {
         { variant: "success" }
       );
     } else {
+      idsRef.current = snapshot;
       setIds(snapshot);
+      if (blocklistKey) void writeCache(blocklistKey, { ids: snapshot, friendIds: [...friendIds] });
       showToast(safeErrorMessage(result.error), { variant: "error" });
     }
 
     setBusy(null);
-  }, [busy, idsRef, pendingUnblock, showToast]);
+  }, [blocklistKey, busy, friendIds, idsRef, pendingUnblock, showToast]);
 
   const header = (
     <View style={styles.intro}>
@@ -176,6 +210,7 @@ export default function Blocklist() {
         <Text style={styles.topTitle} numberOfLines={1}>
           Privacy
         </Text>
+        <NetworkChip />
         <View style={styles.back} />
       </View>
 
@@ -224,11 +259,19 @@ export default function Blocklist() {
           contentContainerStyle={styles.list}
           ListHeaderComponent={header}
           ListEmptyComponent={
-            <EmptyState
-              icon="shield-checkmark-outline"
-              title="No blocked accounts"
-              body="Accounts you block will appear here, with the pause they are holding."
-            />
+            !online && ids.length === 0 ? (
+              <EmptyState
+                icon="cloud-offline-outline"
+                title="You're offline"
+                body="Connect to the internet to load this content."
+              />
+            ) : (
+              <EmptyState
+                icon="shield-checkmark-outline"
+                title="No blocked accounts"
+                body="Accounts you block will appear here, with the pause they are holding."
+              />
+            )
           }
           renderItem={({ item, index }) => (
             <BlockedRow

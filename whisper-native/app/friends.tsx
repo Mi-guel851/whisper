@@ -45,7 +45,7 @@ import { FriendsSkeleton } from "@/components/skeleton/presets";
 import { NetworkChip } from "@/components/NetworkChip";
 import { asIdArray, asIdSet } from "@/lib/cacheIds";
 import { cacheKey, useCacheHydrate, writeCache } from "@/lib/offlineCache";
-import { isTransportError, useReconnect } from "@/lib/net";
+import { isOnline, isTransportError, subscribeNetwork, useReconnect } from "@/lib/net";
 import { shouldRevalidate } from "@/lib/freshness";
 
 const PAGE_SIZE = 5;
@@ -206,6 +206,8 @@ export default function Friends() {
   const params = useLocalSearchParams<{ tab?: string }>();
   const { userId } = useSession();
   const { showToast } = useToast();
+  const [online, setOnline] = useState(isOnline());
+  useEffect(() => subscribeNetwork(() => setOnline(isOnline())), []);
 
   const [tab, setTab] = useState<Tab>(
     TABS.some((entry) => entry.key === params.tab) ? (params.tab as Tab) : "discover"
@@ -317,6 +319,7 @@ export default function Friends() {
   );
   const requestItems = useMemo<RequestListEntry[]>(() => {
     if (loading) return [];
+    if (!online && liveRequests.length === 0) return [];
     const needle = searchQuery.trim().toLowerCase();
     const visibleRequests = needle
       ? liveRequests.filter((entry) => {
@@ -349,7 +352,7 @@ export default function Friends() {
             actionLabel: "Discover people",
           }]),
     ];
-  }, [liveRequests, loading, searchQuery, anonVersion]);
+  }, [liveRequests, loading, online, searchQuery, anonVersion]);
   const friendIdSet = useMemo(() => new Set(friends.map((row) => row.friend_id)), [friends]);
   const pendingIdSet = useMemo(
     () => new Set([...incoming.map((row) => row.sender_id), ...outgoing.map((row) => row.receiver_id)]),
@@ -408,6 +411,10 @@ export default function Friends() {
     async (page: number, current: RelatedUserIds | null, isAlive?: () => boolean) => {
       if (!userId || !current) return;
       if (isAlive && !isAlive()) return;
+      if (!isOnline()) {
+        setDiscoverLoading(false);
+        return;
+      }
       const request = ++peopleRequestRef.current;
       setDiscoverLoading(true);
       try {
@@ -445,6 +452,11 @@ export default function Friends() {
   const refreshAll = useCallback(async (isAlive?: () => boolean) => {
     if (!userId) return;
     if (isAlive && !isAlive()) return;
+    if (!isOnline()) {
+      setLoading(false);
+      setDiscoverLoading(false);
+      return;
+    }
     setDiscoverLoading(true);
     try {
       const [friendRows, requests, relatedIds, countryCode, blockedRows] = await Promise.all([
@@ -468,8 +480,8 @@ export default function Friends() {
          loading surface when entered from Discover. */
       if (isAlive && !isAlive()) return;
       setLoading(false);
-      if (tabRef.current === "discover") await loadPeople(discoverPage, relatedIds, isAlive);
-      if (isAlive && !isAlive()) return;
+      /* Persist the roster before the slower Discover page: a failed discovery
+         read must not cost the user their cached friends and requests. */
       if (friendsKey) {
         void writeCache<FriendsCache>(friendsKey, {
           friends: friendRows,
@@ -480,6 +492,8 @@ export default function Friends() {
           countryCode,
         });
       }
+      if (tabRef.current === "discover") await loadPeople(discoverPage, relatedIds, isAlive);
+      if (isAlive && !isAlive()) return;
     } catch (error) {
       /* Keep whatever is on screen. Only a first load with nothing cached — or
          a genuine server refusal — is worth a toast. */
@@ -1010,6 +1024,8 @@ export default function Friends() {
             <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} blurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
             {loading ? (
               <FriendsSkeleton />
+            ) : !online && friends.length === 0 ? (
+              <EmptyState icon="cloud-offline-outline" title="You're offline" body="Connect to the internet to load this content." />
             ) : visibleFriends.length === 0 ? (
               <View style={styles.rosterEmpty}>
                 <View style={styles.rosterEmptyIcon}>
@@ -1114,6 +1130,8 @@ export default function Friends() {
               <View style={styles.discoverLoading}>
                 <Spinner color={COLORS.cyan} />
               </View>
+            ) : !online ? (
+              <EmptyState icon="cloud-offline-outline" title="You're offline" body="Connect to the internet to load this content." />
             ) : searchQuery.trim() ? (
               <EmptyState
                 icon="search-outline"
@@ -1214,6 +1232,8 @@ export default function Friends() {
               <View style={styles.discoverLoading}>
                 <Spinner color={COLORS.cyan} />
               </View>
+            ) : !online && activeNow.length === 0 ? (
+              <EmptyState icon="cloud-offline-outline" title="You're offline" body="Connect to the internet to load this content." />
             ) : searchQuery.trim() ? (
               <EmptyState
                 icon="search-outline"
@@ -1357,6 +1377,8 @@ export default function Friends() {
               <View style={styles.discoverLoading}>
                 <Spinner color={COLORS.cyan} />
               </View>
+            ) : !online && people.length === 0 ? (
+              <EmptyState icon="cloud-offline-outline" title="You're offline" body="Connect to the internet to load this content." />
             ) : searchQuery.trim() ? (
               <EmptyState
                 icon="search-outline"

@@ -20,6 +20,9 @@ import { CoinTipSheet } from "@/components/CoinTipSheet";
 import { scheduleIdleTask } from "@/lib/idleTask";
 import { COLORS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
 import { fetchSavedPosts, type SavedPost } from "@/lib/feed";
+import { cacheKey, peekCacheSync, useCacheHydrate, writeCache } from "@/lib/offlineCache";
+import { isOnline, subscribeNetwork } from "@/lib/net";
+import { NetworkChip } from "@/components/NetworkChip";
 import { fetchWallet } from "@/lib/coins";
 import { vibrate } from "@/lib/haptics";
 import { useSession } from "@/lib/session";
@@ -72,11 +75,15 @@ export default function Saved() {
     toggleSaved,
   } = useFeedEngagement(userId);
 
-  const [rows, setRows] = useState<SavedPost[]>([]);
+  const savedKey = userId ? cacheKey("saved-posts:v1", userId) : null;
+  const seededSaved = savedKey ? peekCacheSync<SavedPost[]>(savedKey)?.data ?? null : null;
+  const [rows, setRows] = useState<SavedPost[]>(seededSaved ?? []);
   /* A ref of what is on screen, so the merge is computed before any setter runs —
      an updater has to be pure, and `seed` writes eight other states. */
-  const rowsRef = useRef<SavedPost[]>([]);
-  const [loading, setLoading] = useState(true);
+  const rowsRef = useRef<SavedPost[]>(seededSaved ?? []);
+  const [loading, setLoading] = useState(!seededSaved?.length);
+  const [online, setOnline] = useState(isOnline());
+  const loadedRef = useRef(false);
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(false);
@@ -93,18 +100,42 @@ export default function Saved() {
     return () => { aliveRef.current = false; };
   }, []);
 
+  useEffect(() => subscribeNetwork(() => setOnline(isOnline())), []);
+
+  useCacheHydrate<SavedPost[]>(savedKey, (saved) => {
+    if (loadedRef.current) return;
+    if (saved?.length) {
+      rowsRef.current = saved;
+      setRows(saved);
+    }
+    setLoading(false);
+  });
+
   const load = useCallback(
     async (options: { reset?: boolean; offset?: number } = {}) => {
       const reset = options.reset ?? true;
       const offset = reset ? 0 : options.offset ?? 0;
 
+      if (!isOnline()) {
+        if (!aliveRef.current) return;
+        setUnavailable(false);
+        setLoading(false);
+        setRefreshing(false);
+        setLoadingMore(false);
+        return;
+      }
+
+      loadedRef.current = true;
       try {
         const page = await fetchSavedPosts(offset, PAGE_SIZE);
         if (!aliveRef.current) return;
 
         if (page.mode === "unavailable") {
-          setUnavailable(true);
-          setRows([]);
+          /* A missing migration is not a reason to erase a cached shelf. */
+          if (rowsRef.current.length === 0) {
+            setUnavailable(true);
+            setRows([]);
+          }
           setHasMore(false);
           return;
         }
@@ -116,6 +147,7 @@ export default function Saved() {
         const next = [...base, ...page.rows.filter((row) => !seen.has(row.id))];
         rowsRef.current = next;
         setRows(next);
+        if (savedKey) void writeCache(savedKey, next.slice(0, 300));
 
         /* The freshly arrived page seeds the engagement state: the server's
            counts for this viewer win over anything optimistic. */
@@ -125,8 +157,8 @@ export default function Saved() {
       } catch (error) {
         if (!aliveRef.current) return;
         console.warn("[saved] load failed:", error);
-        if (reset) setRows([]);
-        showToast("Couldn't load your saved whispers.", { variant: "error" });
+        /* A failed refresh must never blank cached rows. */
+        if (rowsRef.current.length === 0) showToast("Couldn't load your saved whispers.", { variant: "error" });
       } finally {
         if (!aliveRef.current) return;
         setLoading(false);
@@ -134,7 +166,7 @@ export default function Saved() {
         setLoadingMore(false);
       }
     },
-    [markReposts, seed, showToast, userId]
+    [markReposts, savedKey, seed, showToast, userId]
   );
 
   useFocusEffect(
@@ -163,6 +195,7 @@ export default function Saved() {
       const next = snapshot.filter((row) => row.id !== post.id);
       rowsRef.current = next;
       setRows(next);
+      if (savedKey) void writeCache(savedKey, next.slice(0, 300));
       vibrate("select");
 
       const nowSaved = await toggleSaved(post);
@@ -173,12 +206,13 @@ export default function Saved() {
       if (nowSaved !== false) {
         rowsRef.current = snapshot;
         setRows(snapshot);
+        if (savedKey) void writeCache(savedKey, snapshot.slice(0, 300));
         if (nowSaved === null) {
           showToast("Saved posts aren't available on this database.", { variant: "error" });
         }
       }
     },
-    [showToast, toggleSaved]
+    [savedKey, showToast, toggleSaved]
   );
 
   const loadMore = () => {
@@ -241,6 +275,7 @@ export default function Saved() {
                   posts a week after they are written.
                 </Text>
               </View>
+              {!online ? <NetworkChip /> : null}
             </View>
           </View>
         }
@@ -281,6 +316,12 @@ export default function Saved() {
               <SkeletonRow height={148} />
               <SkeletonRow height={168} />
             </View>
+          ) : !online && rows.length === 0 ? (
+            <EmptyState
+              icon="cloud-offline-outline"
+              title="You're offline"
+              body="Connect to the internet to load this content."
+            />
           ) : unavailable ? (
             <EmptyState
               icon="cloud-offline-outline"

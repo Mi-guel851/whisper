@@ -9,7 +9,7 @@ export const OFFLINE_FEED_MAX_BYTES = 4 * 1024 * 1024;
 export const OFFLINE_FEED_MAX_AGE_MS = 7 * 86400000;
 const PREFIX = "whisper-feed-history:v1:";
 const MAX_QUERY_BYTES = 1024 * 1024;
-const FIELDS = new Set(("id author_id body whisper_link created_at expires_at is_anonymous author_display_name author_username author_avatar_url parent_post_id view_count topic has_image image_preview additional_image_previews photo_view_once poll_options poll_counts like_count reply_count viewer_liked viewer_image_viewed viewer_vote rank_score author_role author_verified featured").split(" "));
+const FIELDS = new Set(("id author_id body whisper_link created_at expires_at is_anonymous author_display_name author_username author_avatar_url parent_post_id view_count topic has_image image_preview image_url additional_image_previews photo_view_once poll_options poll_counts like_count reply_count viewer_liked viewer_image_viewed viewer_vote rank_score author_role author_verified featured").split(" "));
 type Snapshot = { owner: string; at: number; touched: number; rows: FeedPost[] };
 const keyFor = (queryKey: string) => PREFIX + queryKey;
 
