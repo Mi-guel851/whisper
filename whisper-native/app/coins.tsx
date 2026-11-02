@@ -28,7 +28,7 @@ import { VerificationSheet } from "@/screens/profile/VerificationSheet";
 import { Screen } from "@/components/Screen";
 import { TransferCoinsSheet } from "@/components/TransferCoinsSheet";
 import { scheduleIdleTask } from "@/lib/idleTask";
-import { COIN_UNIT, HISTORY_FILTERS, MAX_COIN_PURCHASE, MIN_COIN_PURCHASE, NGN_PER_100_COINS, USD_PER_100_COINS, chargeKoboForCoins, ensureWallet, fetchTransactions, fetchWallet, isPurchasableCoinAmount, parseCoinAmountInput, type HistoryFilter, type WalletReceipt } from "@/lib/coins";
+import { COIN_UNIT, HISTORY_FILTERS, MIN_COIN_PURCHASE, NGN_PER_100_COINS, USD_PER_100_COINS, chargeKoboForCoins, ensureWallet, fetchTransactions, fetchWallet, isPurchasableCoinAmount, parseCoinAmountInput, type HistoryFilter, type WalletReceipt } from "@/lib/coins";
 import { formatLocalAmount, localPriceForCoins } from "@/lib/currency";
 import { cacheKey, peekCacheSync, writeCache } from "@/lib/offlineCache";
 import { failedTransferReceipt, toSheetReceipt, useWalletReceipts } from "@/lib/coinLedger";
@@ -192,9 +192,7 @@ export default function CoinsScreen() {
       ? "Enter a whole number of coins."
       : coinAmount < MIN_COIN_PURCHASE
         ? `Minimum purchase is ${MIN_COIN_PURCHASE.toLocaleString()} coins.`
-        : coinAmount > MAX_COIN_PURCHASE
-          ? `Maximum purchase is ${MAX_COIN_PURCHASE.toLocaleString()} coins.`
-          : pricing.country.ngnRegion
+        : pricing.country.ngnRegion
             ? `Rate: 100 ${COIN_UNIT.toLowerCase()} = ₦${NGN_PER_100_COINS.toLocaleString()}`
             : `Rate: 100 ${COIN_UNIT.toLowerCase()} = $${USD_PER_100_COINS}`;
 
@@ -202,7 +200,7 @@ export default function CoinsScreen() {
     async (coins: number) => {
       if (!userId || buying) return;
       if (!isPurchasableCoinAmount(coins)) {
-        showToast(`Enter a whole number between ${MIN_COIN_PURCHASE.toLocaleString()} and ${MAX_COIN_PURCHASE.toLocaleString()} coins.`, { variant: "warning" });
+        showToast(`Enter a whole number of at least ${MIN_COIN_PURCHASE.toLocaleString()} coins.`, { variant: "warning" });
         return;
       }
       if (!ready) {

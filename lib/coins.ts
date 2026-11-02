@@ -114,18 +114,20 @@ export const COIN_UNIT = "Coins";
     server-side (app/api/paystack/credit.ts); already-settled legacy payments
     keep redeeming at their original amounts. */
 export const MIN_COIN_PURCHASE = 1000;
-/** Largest whole-coin purchase. Agrees with credit_verified_payment's own
-    `coin_amount <= 1000000` cap, and at ₦10/coin it stays under Paystack's
-    per-transaction NGN ceiling — the provider limit is the binding rule. */
-export const MAX_COIN_PURCHASE = 1000000;
+/** HARD CAP per single payment — a technical ceiling, NOT a product maximum.
+    The product rule is minimum-only (any whole number >= MIN_COIN_PURCHASE);
+    this bound exists because credit_verified_payment's integer-column guard
+    rejects coin_amount above it and Paystack's own per-transaction NGN ceiling
+    sits at the same place (₦10/coin x 1,000,000 = ₦10M). Enforced server-side
+    in app/api/paystack/credit.ts; larger totals are simply multiple payments. */
+export const HARD_CAP_COIN_PURCHASE = 1000000;
 
-/** True only for a whole-number coin quantity inside the purchasable range. */
+/** True for any whole-number coin quantity at or above the minimum. */
 export function isPurchasableCoinAmount(value: unknown): value is number {
   return (
     typeof value === "number" &&
     Number.isSafeInteger(value) &&
-    value >= MIN_COIN_PURCHASE &&
-    value <= MAX_COIN_PURCHASE
+    value >= MIN_COIN_PURCHASE
   );
 }
 

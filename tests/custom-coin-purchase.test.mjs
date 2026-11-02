@@ -14,7 +14,7 @@
  *      quantities, both regions, with the FX-drift band;
  *   4. the settlement chain: a custom-quantity charge credits exactly the
  *      purchased coins, once, through the webhook AND the browser verify;
- *      below-minimum / above-maximum / tampered / replayed / forged charges
+ *      below-minimum / above-hard-cap / tampered / replayed / forged charges
  *      never credit; legacy sub-minimum references still redeem;
  *   5. the source contract: both stores render the Enter Coin Amount flow,
  *      no COIN_PACKAGES anywhere, and the min/max constants are defined once
@@ -114,9 +114,12 @@ function ipnSuccess({ reference, coins, amount, region = "ngn", userId = OWNER, 
 section("1. the Enter Coin Amount parser and the purchasable range");
 /* --------------------------------------------------------------------- */
 {
-  const { parseCoinAmountInput, isPurchasableCoinAmount, MIN_COIN_PURCHASE, MAX_COIN_PURCHASE } = coinsLib;
+  const { parseCoinAmountInput, isPurchasableCoinAmount, MIN_COIN_PURCHASE, HARD_CAP_COIN_PURCHASE } = coinsLib;
   assert.equal(MIN_COIN_PURCHASE, 1000);
-  assert.equal(MAX_COIN_PURCHASE, 1000000);
+  /* The product rule is a MINIMUM ONLY — no product maximum. The hard cap is
+     a technical ceiling (DB guard + provider per-transaction limit). */
+  assert.equal(HARD_CAP_COIN_PURCHASE, 1000000);
+  assert.ok(!("MAX_COIN_PURCHASE" in coinsLib), "no product maximum constant exists");
 
   assert.equal(parseCoinAmountInput("1500"), 1500);
   assert.equal(parseCoinAmountInput("1,500"), 1500, "grouping comma is accepted");
@@ -135,17 +138,18 @@ section("1. the Enter Coin Amount parser and the purchasable range");
   assert.ok(!isPurchasableCoinAmount(999), "below the 1,000 minimum");
   assert.ok(isPurchasableCoinAmount(1000), "the minimum itself is allowed");
   assert.ok(isPurchasableCoinAmount(1500));
-  assert.ok(isPurchasableCoinAmount(MAX_COIN_PURCHASE));
-  assert.ok(!isPurchasableCoinAmount(MAX_COIN_PURCHASE + 1), "above the maximum");
+  assert.ok(isPurchasableCoinAmount(999999999), "no product maximum — huge whole quantities are purchasable");
   assert.ok(!isPurchasableCoinAmount(1000.5), "not a whole number");
   assert.ok(!isPurchasableCoinAmount("1500"), "a string is not a quantity");
   assert.ok(!isPurchasableCoinAmount(NaN));
   assert.ok(!isPurchasableCoinAmount(null));
+  assert.ok(!isPurchasableCoinAmount(Number.MAX_SAFE_INTEGER + 1), "beyond safe-integer range is rejected");
 
   /* The native mirror is pinned identical at the source level (the web copy
      above is the one executed). */
   assert.match(nativeCoinsSrc, /export const MIN_COIN_PURCHASE = 1000;/);
-  assert.match(nativeCoinsSrc, /export const MAX_COIN_PURCHASE = 1000000;/);
+  assert.match(nativeCoinsSrc, /export const HARD_CAP_COIN_PURCHASE = 1000000;/);
+  assert.doesNotMatch(nativeCoinsSrc, /MAX_COIN_PURCHASE/);
   assertSameFn("parseCoinAmountInput", webCoinsSrc, nativeCoinsSrc);
   assertSameFn("isPurchasableCoinAmount", webCoinsSrc, nativeCoinsSrc);
   assertSameFn("basePriceForCoins", webCoinsSrc, nativeCoinsSrc);
@@ -256,36 +260,45 @@ seedUser("token-owner", OWNER, 5);
   ok("a below-minimum modern charge is acked but never credited", r2.status === 200 && d2.credited === false
     && state.wallets.get(OWNER) === 1505 && state.credits.length === 1);
 
-  /* Above the maximum. */
+  /* Above the HARD CAP (technical ceiling, not a product maximum): one
+     payment cannot settle more than HARD_CAP coins, so the charge is
+     refused before the ledger. */
   const huge = ipnSuccess({ reference: "whisper_custom_003", coins: "1000001", amount: 1000001000 });
   const r3 = await post(webhookPost, huge.body, { "x-paystack-signature": huge.signature });
   const d3 = await r3.json();
-  ok("an above-maximum charge is never credited", d3.credited === false && state.credits.length === 1);
+  ok("an above-hard-cap charge is never credited", d3.credited === false && state.credits.length === 1);
+
+  /* Large but within the hard cap — no product maximum: 500,000 coins. */
+  const large = ipnSuccess({ reference: "whisper_custom_003b", coins: "500000", amount: 500000000 });
+  const r3b = await post(webhookPost, large.body, { "x-paystack-signature": large.signature });
+  const d3b = await r3b.json();
+  ok("a large custom quantity (no product maximum) credits", d3b.credited === true
+    && state.wallets.get(OWNER) === 1505 + 500000 && state.credits[1].coin_amount === 500000);
 
   /* Tampered amount for the claimed quantity. */
   const tampered = ipnSuccess({ reference: "whisper_custom_004", coins: "1500", amount: 1499999 });
   const r4 = await post(webhookPost, tampered.body, { "x-paystack-signature": tampered.signature });
   const d4 = await r4.json();
-  ok("a tampered amount is refused", d4.credited === false && state.wallets.get(OWNER) === 1505);
+  ok("a tampered amount is refused", d4.credited === false && state.wallets.get(OWNER) === 501505);
 
   /* Fractional coin claim. */
   const frac = ipnSuccess({ reference: "whisper_custom_005", coins: "1500.5", amount: 1500000 });
   const r5 = await post(webhookPost, frac.body, { "x-paystack-signature": frac.signature });
   const d5 = await r5.json();
-  ok("a fractional coin claim is refused", d5.credited === false && state.credits.length === 1);
+  ok("a fractional coin claim is refused", d5.credited === false && state.credits.length === 2);
 
   /* USD-region custom quantity inside the drift band (stub rate 1600). */
   const usd = ipnSuccess({ reference: "whisper_custom_006", coins: "2500", amount: 4000000, region: "usd_via_ngn" });
   const r6 = await post(webhookPost, usd.body, { "x-paystack-signature": usd.signature });
   const d6 = await r6.json();
   ok("a foreign custom-quantity charge inside the band credits", d6.credited === true
-    && state.wallets.get(OWNER) === 1505 + 2500 && state.credits[1].coin_amount === 2500);
+    && state.wallets.get(OWNER) === 501505 + 2500 && state.credits[2].coin_amount === 2500);
 
   /* …and outside the band. */
   const usdOut = ipnSuccess({ reference: "whisper_custom_007", coins: "2500", amount: 4400000, region: "usd_via_ngn" });
   const r7 = await post(webhookPost, usdOut.body, { "x-paystack-signature": usdOut.signature });
   const d7 = await r7.json();
-  ok("a foreign charge outside the 5% band is refused", d7.credited === false && state.wallets.get(OWNER) === 4005);
+  ok("a foreign charge outside the 5% band is refused", d7.credited === false && state.wallets.get(OWNER) === 504005);
 
   /* Legacy reference-encoded purchase (no metadata user_id): a sub-minimum
      amount that was already paid keeps redeeming — purchased entitlements
@@ -298,7 +311,7 @@ seedUser("token-owner", OWNER, 5);
   });
   const r8 = await post(webhookPost, legacy.body, { "x-paystack-signature": legacy.signature });
   const d8 = await r8.json();
-  ok("a legacy sub-minimum payment still redeems", d8.credited === true && state.wallets.get(OWNER) === 4105);
+  ok("a legacy sub-minimum payment still redeems", d8.credited === true && state.wallets.get(OWNER) === 504105);
 }
 
 /* The browser verify path, same rules. */
@@ -365,15 +378,18 @@ section("5. the source contract: both stores sell the amount field, no bundles")
   ok("no fixed bundles remain anywhere in the purchasing code",
     !/COIN_PACKAGES/.test(webLib) && !/COIN_PACKAGES/.test(nativeLib) && !/COIN_PACKAGES/.test(nativePaystack)
     && !/COIN_PACKAGES/.test(sharedSrc) && !/coins-packages|coins-package\b/.test(webCss));
-  ok("the minimum is defined once per client and the two agree",
+  ok("the minimum is defined once per client and the two agree; no product maximum exists",
     (webLib.match(/MIN_COIN_PURCHASE = 1000/g) || []).length === 1
     && (nativeLib.match(/MIN_COIN_PURCHASE = 1000/g) || []).length === 1
-    && (webLib.match(/MAX_COIN_PURCHASE = 1000000/g) || []).length === 1
-    && (nativeLib.match(/MAX_COIN_PURCHASE = 1000000/g) || []).length === 1);
+    && !/MAX_COIN_PURCHASE/.test(webLib) && !/MAX_COIN_PURCHASE/.test(nativeLib)
+    && !/MAX_COIN_PURCHASE/.test(webPage) && !/MAX_COIN_PURCHASE/.test(nativeScreen)
+    && (webLib.match(/HARD_CAP_COIN_PURCHASE = 1000000/g) || []).length === 1
+    && (nativeLib.match(/HARD_CAP_COIN_PURCHASE = 1000000/g) || []).length === 1);
   ok("the server validates the amount from the central rate, not a package list",
     sharedSrc.includes("basePriceForCoins") && !/COIN_PACKAGES/.test(sharedSrc));
-  ok("the settlement chain enforces the purchasable range for modern checkouts",
-    creditSrc.includes("isPurchasableCoinAmount") && creditSrc.includes('tx.metadata?.user_id === "string"'));
+  ok("the settlement chain enforces minimum-only + hard cap for modern checkouts",
+    creditSrc.includes("isPurchasableCoinAmount") && creditSrc.includes('tx.metadata?.user_id === "string"')
+    && creditSrc.includes("HARD_CAP_COIN_PURCHASE") && creditSrc.includes("at least"));
   ok("the web charge and the server check use the same function family",
     webPage.includes("chargeKoboForCoins") && sharedSrc.includes("basePriceForCoins"));
   ok("web CSS owns the amount card, and the old package grid is gone",

@@ -9,7 +9,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Loader2, ShieldCheck, Gift, ChevronRight, ChevronLeft, Copy, Send, Link2, BadgeCheck, Camera, Check, Globe, History, Lock, MessageSquare, Mic, MoreHorizontal, ReceiptText, RefreshCw, SendHorizontal, ShoppingBag, Wallet } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
-import { COIN_UNIT, FEED_PHOTO_POST_COST, FEED_POST_COST, FREE_MESSAGE_COUNT, HINT_UNLOCK_COST, MAX_COIN_PURCHASE, MIN_COIN_PURCHASE, NGN_PER_100_COINS, SEND_IMAGE_COST, SEND_VOICE_COST, UNLOCK_CHAT_COST, USD_PER_100_COINS, chargeKoboForCoins, isPurchasableCoinAmount, parseCoinAmountInput } from "@/lib/coins";
+import { COIN_UNIT, FEED_PHOTO_POST_COST, FEED_POST_COST, FREE_MESSAGE_COUNT, HINT_UNLOCK_COST, MIN_COIN_PURCHASE, NGN_PER_100_COINS, SEND_IMAGE_COST, SEND_VOICE_COST, UNLOCK_CHAT_COST, USD_PER_100_COINS, chargeKoboForCoins, isPurchasableCoinAmount, parseCoinAmountInput } from "@/lib/coins";
 import { VERIFICATION_COST, VERIFICATION_PERIOD, fetchMyVerificationStatus, formatVerifiedUntil, isLiveExpiry, type VerificationStatus } from "@/lib/verification";
 import CoinPill from "@/components/wallet/CoinPill";
 import VerificationModal from "@/components/verification/VerificationModal";
@@ -514,9 +514,7 @@ export default function PremiumPage() {
       ? "Enter a whole number of coins."
       : coinAmount < MIN_COIN_PURCHASE
         ? `Minimum purchase is ${MIN_COIN_PURCHASE.toLocaleString()} coins.`
-        : coinAmount > MAX_COIN_PURCHASE
-          ? `Maximum purchase is ${MAX_COIN_PURCHASE.toLocaleString()} coins.`
-          : null;
+        : null;
 
   /** The rail's scrolls. `scrollIntoView` rather than a router push: the ledger
    *  and the packs are on this page, and the reference wallets keep you in one

@@ -67,18 +67,17 @@ export const USD_PER_100_COINS = 1;
  *   - USD region: 100 coins = $1, charged to Paystack in NGN at the live rate.
  */
 export const MIN_COIN_PURCHASE = 1000;
-/** Agrees with credit_verified_payment's `coin_amount <= 1000000` cap. */
-export const MAX_COIN_PURCHASE = 1000000;
-
+/** HARD CAP per single payment — technical ceiling (DB guard + Paystack's
+    per-transaction limit at ₦10/coin), NOT a product maximum. */
+export const HARD_CAP_COIN_PURCHASE = 1000000;
 export type ChargeRegion = "ngn" | "usd_via_ngn";
 
-/** True only for a whole-number coin quantity inside the purchasable range. */
+/** True for any whole-number coin quantity at or above the minimum. */
 export function isPurchasableCoinAmount(value: unknown): value is number {
   return (
     typeof value === "number" &&
     Number.isSafeInteger(value) &&
-    value >= MIN_COIN_PURCHASE &&
-    value <= MAX_COIN_PURCHASE
+    value >= MIN_COIN_PURCHASE
   );
 }
 

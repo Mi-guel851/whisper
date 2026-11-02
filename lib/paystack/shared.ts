@@ -90,8 +90,9 @@ export function chargeRegion(metadata: PaystackTransaction["metadata"]): ChargeR
 }
 
 /** The coin quantity the charge claims, or null when the metadata carries no
- *  positive whole number. The purchasable-range rule (MIN_COIN_PURCHASE …
- *  MAX_COIN_PURCHASE) is enforced by the settlement chain for modern
+ *  positive whole number. The product rule is a MINIMUM only
+ *  (MIN_COIN_PURCHASE; the hard per-payment cap HARD_CAP_COIN_PURCHASE is a
+ *  technical ceiling) and is enforced by the settlement chain for modern
  *  checkouts — see app/api/paystack/credit.ts — while already-settled legacy
  *  payments keep redeeming at their original (smaller) amounts. */
 export function claimedCoins(metadata: PaystackTransaction["metadata"]): number | null {

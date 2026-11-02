@@ -3,7 +3,7 @@ import type { Session } from "@supabase/supabase-js";
 import { PaystackContext } from "react-native-paystack-webview";
 
 import { apiBase } from "./feed";
-import { MASKED_EMAIL, chargeKoboForCoins, isPurchasableCoinAmount, type ChargeRegion } from "./coins";
+import { HARD_CAP_COIN_PURCHASE, MASKED_EMAIL, MIN_COIN_PURCHASE, chargeKoboForCoins, isPurchasableCoinAmount, type ChargeRegion } from "./coins";
 import { type CountryInfo, fetchLiveRatesPerUsd, getCountryInfo, localPriceForCoins } from "./currency";
 import { authRequest, supabase } from "./supabase";
 
@@ -203,7 +203,17 @@ export function useCoinPurchase() {
       }
 
       if (!isPurchasableCoinAmount(coins)) {
-        return { kind: "rejected", error: "Enter a whole number of coins within the allowed range." };
+        return { kind: "rejected", error: `Enter a whole number of at least ${MIN_COIN_PURCHASE.toLocaleString()} coins.` };
+      }
+
+      /* Product rule is minimum-only, but ONE payment cannot settle more
+         than the hard cap (the DB guard and Paystack's per-transaction limit
+         both sit there) — refuse before the sheet opens; the server re-checks. */
+      if (coins > HARD_CAP_COIN_PURCHASE) {
+        return {
+          kind: "rejected",
+          error: `A single payment can settle at most ${HARD_CAP_COIN_PURCHASE.toLocaleString()} coins — split a larger purchase into multiple payments.`,
+        };
       }
 
       let session: Session | null = null;
