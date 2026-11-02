@@ -77,7 +77,10 @@ for (const width of [360, 390, 430]) {
     assert.doesNotMatch(read('components/coins/CoinActionRail.tsx'), /FlatList|onLayout=/);
   });
   test(`${width}dp: direct grid children own their widths, with exactly two flexible columns`, () => {
-    for (const [grid, cell] of [[screen.packageList, screen.packageCell], [unlock.grid, unlock.cell]]) {
+    /* 2026-11-02: the bundle grid is gone; the unlock grid is the last
+       two-column grid on the page, and the amount card is a single full-width
+       column, not a grid cell. */
+    for (const [grid, cell] of [[unlock.grid, unlock.cell]]) {
       const inner = Math.min(width, screen.page.maxWidth) - screen.page.paddingHorizontal * 2;
       const basis = parseFloat(cell.flexBasis) / 100 * inner;
       assert.ok(2 * basis + grid.gap <= inner);
@@ -86,6 +89,11 @@ for (const width of [360, 390, 430]) {
       assert.equal(cell.minWidth, 0);
       assert.equal(grid.gap, 10);
     }
+    assert.equal(screen.packageList, undefined, 'the package grid was retired with the bundles');
+    assert.equal(screen.amountCard.flexBasis, undefined, 'the amount card spans the full column');
+    assert.equal(screen.amountCard.gap, 10);
+    assert.equal(screen.amountInput.paddingRight, 76, 'the unit has reserved room inside the field');
+    assert.equal(screen.amountInput.fontSize, 20, 'the web .coins-amount-input figure');
     assert.match(read('components/coins/CoinUnlockGrid.tsx'), /<View style=\{styles.cell\} accessible/);
     assert.equal(unlock.chip.width, '100%');
     assert.equal(unlock.chip.flexDirection, 'column');
@@ -95,7 +103,7 @@ for (const width of [360, 390, 430]) {
   });
 }
 
-test('a balance change cannot resize the header, and a chosen package cannot move the grid', () => {
+test('a balance change cannot resize the header, and the amount card cannot move as the buyer types', () => {
   /* The pill reserves its height, and the amount is the only flexible part of
      it: a balance that gains a digit truncates the number instead of growing
      the row. That is what the retired `delta`/`balanceMeta` pair used to buy,
@@ -111,14 +119,13 @@ test('a balance change cannot resize the header, and a chosen package cannot mov
   assert.equal(pill.walletPill.paddingRight, 9);
   assert.equal(pill.walletPill.gap, 5);
   assert.equal(pill.walletPill.maxWidth, 148);
-  /* Selection changes ink, never geometry. */
-  assert.equal(screen.packageShellChosen.transform, undefined);
-  /* `.coins-package-status { min-height: 18px }` keeps the Popular ribbon from
-     growing the cards that have one. */
-  assert.equal(screen.packageStatus.minHeight, 18);
+  /* The bundle grid and its selection ring are gone (2026-11-02); the amount
+     card has no selection state, so typing cannot change any geometry. */
+  assert.equal(screen.packageShellChosen, undefined, 'no chosen-package ring survives');
+  assert.equal(screen.packageStatus, undefined, 'no Popular ribbon survives');
+  assert.equal(screen.amountCard.transform, undefined, 'the amount card has no selection transform');
   assert.ok(screen.buyButton.minHeight <= 40);
-  assert.equal(screen.packageCell.flexGrow, 1);
-  assert.equal(screen.packageCell.minWidth, 0);
+  assert.equal(screen.amountTotal.flexDirection, 'row', 'the total is one label/figure row');
 });
 test('ledger uses separate 32dp icon, flexible copy and compact one-line metadata', () => {
   assert.equal(ledger.iconWell.width, 32);

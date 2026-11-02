@@ -9,12 +9,12 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Loader2, ShieldCheck, Gift, ChevronRight, ChevronLeft, Copy, Send, Link2, BadgeCheck, Camera, Check, Globe, History, Lock, MessageSquare, Mic, MoreHorizontal, ReceiptText, RefreshCw, SendHorizontal, ShoppingBag, Wallet } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
-import { COIN_PACKAGES, COIN_UNIT, FEED_PHOTO_POST_COST, FEED_POST_COST, FREE_MESSAGE_COUNT, HINT_UNLOCK_COST, NGN_PER_100_COINS, SEND_IMAGE_COST, SEND_VOICE_COST, UNLOCK_CHAT_COST, USD_PER_100_COINS, type CoinPackage } from "@/lib/coins";
+import { COIN_UNIT, FEED_PHOTO_POST_COST, FEED_POST_COST, FREE_MESSAGE_COUNT, HINT_UNLOCK_COST, MIN_COIN_PURCHASE, NGN_PER_100_COINS, SEND_IMAGE_COST, SEND_VOICE_COST, UNLOCK_CHAT_COST, USD_PER_100_COINS, chargeKoboForCoins, isPurchasableCoinAmount, parseCoinAmountInput } from "@/lib/coins";
 import { VERIFICATION_COST, VERIFICATION_PERIOD, fetchMyVerificationStatus, formatVerifiedUntil, isLiveExpiry, type VerificationStatus } from "@/lib/verification";
 import CoinPill from "@/components/wallet/CoinPill";
 import VerificationModal from "@/components/verification/VerificationModal";
 import { isAdminEmail } from "@/lib/admin/emails";
-import { CountryInfo, convertForDisplay, formatLocalAmount, getCountryInfo } from "@/lib/currency";
+import { CountryInfo, formatLocalAmount, getCountryInfo, localPriceForCoins } from "@/lib/currency";
 import {
   CoinTransaction,
   HISTORY_FILTERS,
@@ -191,11 +191,12 @@ export default function PremiumPage() {
      gave no feedback at all while the round trip was in flight. */
   const [receiptLoadingId, setReceiptLoadingId] = useState<string | null>(null);
 
-  /* THE SELECTED PACKAGE. The reference wallets make the chosen card the loud
-     one (gradient rim, lifted), so the grid is selectable — but selection is
-     presentation only: `buyCoins(pkg, …)` still charges the package whose button
-     was tapped, so no order of taps can buy the wrong pack. */
-  const [selectedCoins, setSelectedCoins] = useState<number | null>(null);
+  /* THE CUSTOM COIN AMOUNT. There are no packages any more: the buyer types a
+     whole quantity into the Enter Coin Amount field and the price is derived
+     from the central rate (lib/coins.ts). `coinAmountInput` is the raw field
+     text; `coinAmount` is the parsed integer or null while the field holds
+     nothing invalid-but-unparsable; validity is `isPurchasableCoinAmount`. */
+  const [coinAmountInput, setCoinAmountInput] = useState("");
   /* Which of the four ledger filters is on. `all` is the store's default; the
      other three partition on `transaction_type` using the same buckets
      `isTransferTransaction` and `transactionTypeLabel` recognise, so a filter
@@ -485,16 +486,35 @@ export default function PremiumPage() {
     [userId, refresh]
   );
 
-  function localPriceFor(pkg: CoinPackage) {
-    const baseAmount = country.ngnRegion ? pkg.ngnAmount : pkg.usdAmount;
-    const baseCurrency = country.ngnRegion ? "NGN" : "USD";
-    if (country.currency === baseCurrency) {
-      return formatLocalAmount(baseAmount, country.symbol);
-    }
-    const effectiveRates = rates ?? {};
-    const converted = convertForDisplay(baseAmount, baseCurrency, country.currency, effectiveRates);
-    return formatLocalAmount(converted, country.symbol);
-  }
+  /* ------------------------------------------------------------------
+   * CUSTOM COIN AMOUNT — derived, never restated.
+   *
+   * Everything the buy card shows comes out of the central constants in
+   * lib/coins.ts: the parsed quantity (`parseCoinAmountInput`), its validity
+   * (`isPurchasableCoinAmount`), the Paystack charge in kobo
+   * (`chargeKoboForCoins`) and the local-currency display total
+   * (`localPriceForCoins`). The server recomputes the charge from the same
+   * constants when it verifies the payment, so what the buyer sees is what
+   * the gateway is asked for is what the ledger credits.
+   * ------------------------------------------------------------------ */
+  const coinAmount = parseCoinAmountInput(coinAmountInput);
+  const coinAmountValid = isPurchasableCoinAmount(coinAmount);
+  const buyRegion: "ngn" | "usd_via_ngn" = country.ngnRegion ? "ngn" : "usd_via_ngn";
+  const ngnPerUsd = rates?.NGN ?? 1550;
+  const chargeKobo = coinAmountValid ? chargeKoboForCoins(coinAmount, buyRegion, ngnPerUsd) : null;
+  const localTotal = coinAmountValid ? localPriceForCoins(coinAmount, country, rates) : null;
+  /* The settlement currency is always NGN on this merchant account, so the
+     naira charge is shown explicitly — for a buyer whose local currency is
+     not NGN that is the "supported settlement currency" line, not a
+     pretend-local checkout. */
+  const chargeNairaText = chargeKobo === null ? null : formatLocalAmount(chargeKobo / 100, "₦");
+  const amountHint = coinAmountInput.trim() === ""
+    ? `Minimum ${MIN_COIN_PURCHASE.toLocaleString()} coins.`
+    : coinAmount === null
+      ? "Enter a whole number of coins."
+      : coinAmount < MIN_COIN_PURCHASE
+        ? `Minimum purchase is ${MIN_COIN_PURCHASE.toLocaleString()} coins.`
+        : null;
 
   /** The rail's scrolls. `scrollIntoView` rather than a router push: the ledger
    *  and the packs are on this page, and the reference wallets keep you in one
@@ -506,12 +526,12 @@ export default function PremiumPage() {
     node.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
   }
 
-  async function buyCoins(pkg: CoinPackage, eventTimeStamp: number) {
+  async function buyCoins(coins: number, eventTimeStamp: number) {
     if (!userId) return;
-    await payWithPaystack(pkg, `whisper_${userId}_${pkg.coins}_${Math.round(eventTimeStamp)}`);
+    await payWithPaystack(coins, `whisper_${userId}_${coins}_${Math.round(eventTimeStamp)}`);
   }
 
-  async function payWithPaystack(pkg: CoinPackage, reference: string) {
+  async function payWithPaystack(coins: number, reference: string) {
     const { data: { session } } = await supabase.auth.getSession();
 
     if (!session?.user.email) {
@@ -528,28 +548,25 @@ export default function PremiumPage() {
     // separate international-payments approval from Paystack), so every
     // charge goes out in NGN — Paystack still accepts international
     // Visa/Mastercard for NGN charges, the buyer's card network converts.
-    // Foreign buyers' $ price is converted to NGN at the live rate so they
-    // still pay the equivalent of $1/$3/$5/$10.
-    const region: "ngn" | "usd_via_ngn" = country.ngnRegion ? "ngn" : "usd_via_ngn";
-    const ngnPerUsd = rates?.NGN ?? 1550;
-    const chargeAmountKobo = country.ngnRegion
-      ? pkg.ngnAmount * 100
-      : Math.round(pkg.usdAmount * ngnPerUsd * 100);
+    // Foreign buyers' $ price is converted to NGN at the live rate.
+    // The kobo amount comes from the central rate (chargeKoboForCoins), and
+    // the server recomputes the same number when it verifies the charge.
+    const chargeAmountKobo = chargeKoboForCoins(coins, buyRegion, ngnPerUsd);
 
-    setBusy(`buy-${pkg.coins}`);
+    setBusy(`buy-${coins}`);
 
     /* The charge is about to leave this browser; remember it so a lost
        confirm (closed app, network blip, transfer still settling) is
        reconciled on the next visit instead of paid-for coins that never
        show up. */
-    stashPendingPayment(reference, pkg.coins);
+    stashPendingPayment(reference, coins);
 
     const handler = window.PaystackPop.setup({
       key: process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY,
       email: MASKED_EMAIL,
       amount: chargeAmountKobo,
       currency: "NGN",
-      metadata: { coins: pkg.coins, region, user_id: session.user.id },
+      metadata: { coins, region: buyRegion, user_id: session.user.id },
       ref: reference,
       callback: (response: { reference: string }) => {
         (async () => {
@@ -558,7 +575,7 @@ export default function PremiumPage() {
             if (outcome.kind === "credited") {
               try { sessionStorage.removeItem(PENDING_PAYMENT_KEY); } catch {}
               setBalance(outcome.balance);
-              showToast(`${outcome.coins || pkg.coins} Whisper Coins added to your wallet!`);
+              showToast(`${outcome.coins || coins} Whisper Coins added to your wallet!`);
               setVisibleCount(HISTORY_PAGE_SIZE);
               await refresh(userId);
             } else if (outcome.kind === "pending") {
@@ -887,30 +904,65 @@ export default function PremiumPage() {
           </button>
         </section>
 
+        {/* GET WHISPER COINS — one amount field instead of a wall of bundles.
+            The quantity is the buyer's choice; the price is the central rate
+            applied to it, shown live in the local currency, with the NGN
+            settlement amount stated plainly underneath. */}
         <section id="coin-packages" className="coins-buy" aria-label="Buy coins">
-          <div className="coins-section-heading"><h2>Buy Coins</h2><span>Via Paystack</span></div>
-          <div className="coins-packages">
-            {COIN_PACKAGES.map((pkg) => (
-              <div
-                key={pkg.coins}
-                className={`coins-package ${pkg.popular ? "is-popular" : ""} ${selectedCoins === pkg.coins ? "is-selected" : ""}`}
-                onClick={() => setSelectedCoins((current) => (current === pkg.coins ? null : pkg.coins))}
-              >
-                <span className="coins-package-status">{pkg.popular && <span className="coins-popular">Popular</span>}</span>
-                {/* Whisper's own coin, not a stock medallion: the same SVG the
-                    profile chip and the tip sheet draw, at card scale. */}
-                <span className="coins-package-name">{pkg.label}</span>
-                <p className="coins-package-amount">{pkg.coins.toLocaleString()}</p>
-                <p className="coins-package-unit">Coins</p>
-                {/* There is no bonus line to print. Every pack is the same rate
-                    (NGN_PER_100_COINS per 100 coins, USD_PER_100_COINS per 100),
-                    so the value a buyer can check is that rate — and the Popular
-                    ribbon is the only editorial claim this page makes. */}
-                
-                <p className="coins-price">{ratesLoading ? <Loader2 size={16} className="mx-auto animate-spin" /> : localPriceFor(pkg)}</p>
-                <button onClick={(event) => { event.stopPropagation(); setSelectedCoins(pkg.coins); void buyCoins(pkg, event.timeStamp); }} disabled={busy !== null || ratesLoading} className="coins-gradient coins-buy-button" aria-label={`Buy ${pkg.coins} Whisper Coins`}>{busy === `buy-${pkg.coins}` ? "Processing…" : "Buy"}</button>
-              </div>
-            ))}
+          <div className="coins-section-heading"><h2>Get Whisper Coins</h2><span>Via Paystack</span></div>
+          <p className="coins-section-hint">{"Choose how many coins you'd like to add."}</p>
+          <div className="coins-amount-card">
+            <label className="coins-amount-label" htmlFor="coin-amount-input">Enter Coin Amount</label>
+            <div className="coins-amount-field">
+              <input
+                id="coin-amount-input"
+                className="premium-input coins-amount-input"
+                /* `inputMode="numeric"` rather than `type="number"`: coins are
+                   whole numbers, and a number input would let the spinner and
+                   locale commas disagree with parseCoinAmountInput. */
+                inputMode="numeric"
+                autoComplete="off"
+                placeholder={MIN_COIN_PURCHASE.toLocaleString()}
+                value={coinAmountInput}
+                onChange={(event) => setCoinAmountInput(event.target.value)}
+                aria-invalid={coinAmountInput.trim() !== "" && !coinAmountValid}
+                aria-describedby="coin-amount-hint coin-amount-total"
+              />
+              <span className="coins-amount-unit">{COIN_UNIT}</span>
+            </div>
+            <p className="coins-amount-hint" id="coin-amount-hint" aria-live="polite">
+              {amountHint ?? (country.ngnRegion
+                ? `Rate: 100 ${COIN_UNIT.toLowerCase()} = ₦${NGN_PER_100_COINS.toLocaleString()}`
+                : `Rate: 100 ${COIN_UNIT.toLowerCase()} = $${USD_PER_100_COINS}`)}
+            </p>
+            <div className="coins-amount-total" id="coin-amount-total">
+              <span>Total to pay</span>
+              <strong>
+                {ratesLoading
+                  ? <Loader2 size={16} className="animate-spin" aria-label="Loading today's rate" />
+                  : localTotal ?? "—"}
+              </strong>
+            </div>
+            {/* The settlement line is always explicit: this merchant account
+                charges NGN only, so a buyer whose local currency is something
+                else sees the real charge currency before paying, not a
+                pretend-local checkout. */}
+            <p className="coins-amount-settlement">
+              {chargeNairaText === null
+                ? "Enter an amount to see the total."
+                : country.currency === "NGN"
+                  ? `Charged as ${chargeNairaText} NGN via Paystack.`
+                  : `Shown in ${country.currency}; charged as ${chargeNairaText} NGN via Paystack — your card network converts automatically.`}
+            </p>
+            <button
+              type="button"
+              className="coins-gradient coins-buy-button"
+              disabled={!coinAmountValid || ratesLoading || busy !== null}
+              onClick={(event) => { if (coinAmountValid) void buyCoins(coinAmount, event.timeStamp); }}
+              aria-label="Continue to payment"
+            >
+              {busy !== null ? "Processing…" : "Continue to Payment"}
+            </button>
           </div>
           <p className="coins-charge-note">Charged securely via Paystack — your card network converts automatically.</p>
         </section>

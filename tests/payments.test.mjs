@@ -59,8 +59,8 @@ function post(handler, body, headers = {}) {
   return handler(request);
 }
 
-/** A charge.success IPN body for the 300-pack (₦3,000 = 300,000 kobo). */
-function ipnSuccess({ reference = "whisper_ref_001", coins = "300", amount = 300000, region = "ngn", userId = OWNER, email = MASKED } = {}) {
+/** A charge.success IPN body for a custom 1,500-coin purchase (₦15,000 = 1,500,000 kobo). */
+function ipnSuccess({ reference = "whisper_ref_001", coins = "1500", amount = 1500000, region = "ngn", userId = OWNER, email = MASKED } = {}) {
   const body = JSON.stringify({
     event: "charge.success",
     data: {
@@ -113,17 +113,17 @@ seedUser("token-owner", OWNER, 5);
   const res = await post(webhookPost, body, { "x-paystack-signature": signature });
   const data = await res.json();
   ok("the webhook answers success", res.status === 200 && data.credited === true);
-  ok("the wallet moved by exactly the package", state.wallets.get(OWNER) === 305);
+  ok("the wallet moved by exactly the purchased quantity", state.wallets.get(OWNER) === 1505);
   ok("one ledger credit, with the gateway's numbers", state.credits.length === 1
-    && state.credits[0].coin_amount === 300
+    && state.credits[0].coin_amount === 1500
     && state.credits[0].payment_reference === "whisper_ref_002"
-    && state.credits[0].amount_minor_units === 300000);
+    && state.credits[0].amount_minor_units === 1500000);
 
   /* The same event arrives again — Paystack retries, or the browser's own
      verify raced the IPN. The replay guard makes it a no-op. */
   const replay = await post(webhookPost, body, { "x-paystack-signature": signature });
   await replay.json();
-  ok("a replayed event does not credit twice", state.wallets.get(OWNER) === 305 && state.credits.length === 1);
+  ok("a replayed event does not credit twice", state.wallets.get(OWNER) === 1505 && state.credits.length === 1);
 }
 
 /* --------------------------------------------------------------------- */
@@ -133,8 +133,8 @@ console.log("3. a confirmed charge that is not ours does not become coins");
 reset();
 seedUser("token-owner", OWNER, 0);
 {
-  /* Tampered amount: the 300-pack charged as ₦2,999.99. */
-  const amount = ipnSuccess({ reference: "whisper_ref_003", amount: 299999 });
+  /* Tampered amount: the 1,500-coin purchase charged as ₦14,999.99. */
+  const amount = ipnSuccess({ reference: "whisper_ref_003", amount: 1499999 });
   const r1 = await post(webhookPost, amount.body, { "x-paystack-signature": amount.signature });
   const d1 = await r1.json();
   ok("a tampered amount is acked but not credited", r1.status === 200 && d1.credited === false);
@@ -152,7 +152,7 @@ seedUser("token-owner", OWNER, 0);
   const r3 = await post(webhookPost, crossed.body, { "x-paystack-signature": crossed.signature });
   const d3 = await r3.json();
   ok("a charge owned by another account credits that account, not this one", r3.status === 200 && d3.credited === true);
-  ok("…to the owner the metadata names", state.wallets.get(OTHER) === 300 && state.wallets.get(OWNER) === 0);
+  ok("…to the owner the metadata names", state.wallets.get(OTHER) === 1500 && state.wallets.get(OWNER) === 0);
 
   const missingEmail = ipnSuccess({ reference: "whisper_ref_004b", email: "" });
   const r3b = await post(webhookPost, missingEmail.body, { "x-paystack-signature": missingEmail.signature });
@@ -164,7 +164,7 @@ seedUser("token-owner", OWNER, 0);
   const creditsBefore = state.credits.length;
   const pendingBody = JSON.stringify({
     event: "charge.success",
-    data: { reference: "whisper_ref_005", amount: 300000, currency: "NGN", status: "pending", metadata: { coins: "300", region: "ngn", user_id: OWNER }, customer: { email: MASKED } },
+    data: { reference: "whisper_ref_005", amount: 1500000, currency: "NGN", status: "pending", metadata: { coins: "1500", region: "ngn", user_id: OWNER }, customer: { email: MASKED } },
   });
   const r4 = await post(webhookPost, pendingBody, { "x-paystack-signature": paystackSignature(pendingBody, process.env.PAYSTACK_SECRET_KEY) });
   const d4 = await r4.json();
@@ -199,47 +199,47 @@ globalThis.fetch = async () => new Response(JSON.stringify(paystackReply), { sta
 try {
   const auth = { Authorization: "Bearer token-owner" };
 
-  const successTx = { status: "success", data: { reference: "whisper_ref_010", amount: 300000, currency: "NGN", status: "success", metadata: { coins: "300", region: "ngn", user_id: OWNER }, customer: { email: MASKED } } };
+  const successTx = { status: "success", data: { reference: "whisper_ref_010", amount: 1500000, currency: "NGN", status: "success", metadata: { coins: "1500", region: "ngn", user_id: OWNER }, customer: { email: MASKED } } };
   paystackReply = successTx;
   const r1 = await post(verifyPost, { reference: "whisper_ref_010" }, auth);
   const d1 = await r1.json();
-  ok("a verified success credits the wallet", r1.status === 200 && d1.success === true && d1.balance === 300 && state.wallets.get(OWNER) === 300);
+  ok("a verified success credits the wallet", r1.status === 200 && d1.success === true && d1.balance === 1500 && state.wallets.get(OWNER) === 1500);
 
   /* The IPN for the SAME payment then arrives: the reference guard means
      the second path is a free no-op, not a double credit. */
   const ipn = ipnSuccess({ reference: "whisper_ref_010" });
   await post(webhookPost, ipn.body, { "x-paystack-signature": ipn.signature });
-  ok("verify and webhook racing the same payment credit exactly once", state.wallets.get(OWNER) === 300 && state.credits.length === 1);
+  ok("verify and webhook racing the same payment credit exactly once", state.wallets.get(OWNER) === 1500 && state.credits.length === 1);
 
-  const pendingTx = { status: "success", data: { reference: "whisper_ref_011", amount: 300000, currency: "NGN", status: "pending", metadata: { coins: "300", region: "ngn", user_id: OWNER }, customer: { email: MASKED } } };
+  const pendingTx = { status: "success", data: { reference: "whisper_ref_011", amount: 1500000, currency: "NGN", status: "pending", metadata: { coins: "1500", region: "ngn", user_id: OWNER }, customer: { email: MASKED } } };
   paystackReply = pendingTx;
   const r2 = await post(verifyPost, { reference: "whisper_ref_011" }, auth);
   const d2 = await r2.json();
   ok("a still-settling transfer is 'pending', not a failure", r2.status === 202 && d2.pending === true);
   ok("…and nothing was credited yet", state.credits.length === 1);
 
-  const emailTx = { status: "success", data: { reference: "whisper_ref_012", amount: 300000, currency: "NGN", status: "success", metadata: { coins: "300", region: "ngn", user_id: OWNER }, customer: { email: "someone.else@gmail.com" } } };
+  const emailTx = { status: "success", data: { reference: "whisper_ref_012", amount: 1500000, currency: "NGN", status: "success", metadata: { coins: "1500", region: "ngn", user_id: OWNER }, customer: { email: "someone.else@gmail.com" } } };
   paystackReply = emailTx;
   const r3 = await post(verifyPost, { reference: "whisper_ref_012" }, auth);
   ok("a charge that named a different email is refused", r3.status === 400);
 
-  const missingEmailTx = { status: "success", data: { reference: "whisper_ref_012b", amount: 300000, currency: "NGN", status: "success", metadata: { coins: "300", region: "ngn", user_id: OWNER }, customer: {} } };
+  const missingEmailTx = { status: "success", data: { reference: "whisper_ref_012b", amount: 1500000, currency: "NGN", status: "success", metadata: { coins: "1500", region: "ngn", user_id: OWNER }, customer: {} } };
   paystackReply = missingEmailTx;
   const r3b = await post(verifyPost, { reference: "whisper_ref_012b" }, auth);
-  ok("a verified transaction with missing customer email is refused", r3b.status === 400 && state.wallets.get(OWNER) === 300);
+  ok("a verified transaction with missing customer email is refused", r3b.status === 400 && state.wallets.get(OWNER) === 1500);
 
-  const crossedTx = { status: "success", data: { reference: "whisper_ref_013", amount: 300000, currency: "NGN", status: "success", metadata: { coins: "300", region: "ngn", user_id: OTHER }, customer: { email: MASKED } } };
+  const crossedTx = { status: "success", data: { reference: "whisper_ref_013", amount: 1500000, currency: "NGN", status: "success", metadata: { coins: "1500", region: "ngn", user_id: OTHER }, customer: { email: MASKED } } };
   paystackReply = crossedTx;
   const r4 = await post(verifyPost, { reference: "whisper_ref_013" }, auth);
   ok("a charge owned by another account is refused for this session", r4.status === 403);
 
-  /* Foreign buyer: $1 pack converted at the fixed 1600 NGN/USD. */
-  const usdTx = { status: "success", data: { reference: "whisper_ref_014", amount: 160000, currency: "NGN", status: "success", metadata: { coins: "100", region: "usd_via_ngn", user_id: OWNER }, customer: { email: MASKED } } };
+  /* Foreign buyer: a custom 1,000-coin purchase at $10, converted at the fixed 1600 NGN/USD. */
+  const usdTx = { status: "success", data: { reference: "whisper_ref_014", amount: 1600000, currency: "NGN", status: "success", metadata: { coins: "1000", region: "usd_via_ngn", user_id: OWNER }, customer: { email: MASKED } } };
   paystackReply = usdTx;
   const r5 = await post(verifyPost, { reference: "whisper_ref_014" }, auth);
-  ok("a foreign-converted charge inside the band credits", r5.status === 200 && state.wallets.get(OWNER) === 400);
+  ok("a foreign-converted charge inside the band credits", r5.status === 200 && state.wallets.get(OWNER) === 2500);
 
-  const drifted = { status: "success", data: { reference: "whisper_ref_015", amount: 180000, currency: "NGN", status: "success", metadata: { coins: "100", region: "usd_via_ngn", user_id: OWNER }, customer: { email: MASKED } } };
+  const drifted = { status: "success", data: { reference: "whisper_ref_015", amount: 1800000, currency: "NGN", status: "success", metadata: { coins: "1000", region: "usd_via_ngn", user_id: OWNER }, customer: { email: MASKED } } };
   paystackReply = drifted;
   const r6 = await post(verifyPost, { reference: "whisper_ref_015" }, auth);
   ok("a foreign charge outside the 5% band is refused", r6.status === 400 && state.credits.length === 2);
@@ -299,7 +299,7 @@ reset(); seedUser("token-owner", OWNER, 5);
  ok("a confirmed payment whose credit failed is retried rather than acknowledged",failed.status===503 && state.credits.length===0);
  state.rpcError=null;
  const recovered=await post(webhookPost,body,{"x-paystack-signature":signature});
- ok("a retried settlement credits exactly once",recovered.status===200 && state.wallets.get(OWNER)===305);
+ ok("a retried settlement credits exactly once",recovered.status===200 && state.wallets.get(OWNER)===1505);
  const key=process.env.PAYSTACK_SECRET_KEY;delete process.env.PAYSTACK_SECRET_KEY;
  const unconfigured=await post(webhookPost,body,{"x-paystack-signature":signature});
  ok("missing provider secret fails closed even if a legacy webhook variable exists",unconfigured.status===503);

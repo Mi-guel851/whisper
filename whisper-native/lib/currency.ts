@@ -8,6 +8,7 @@
  * Keep this file in step with the web one; the pricing rule is product policy.
  */
 import { apiBase } from "./feed";
+import { basePriceForCoins } from "./coins";
 
 // Country -> currency mapping used to price Whisper Coins for every region.
 //
@@ -277,13 +278,15 @@ export async function fetchLiveRatesPerUsd(): Promise<{ rates: Record<string, nu
 }
 
 /**
- * The price of a pack in the buyer's own currency, as a string — the web's
- * `localPriceFor` on `/premium`, line for line.
+ * The display price of a WHOLE COIN QUANTITY in the buyer's own currency —
+ * the web's `localPriceForCoins` on `/premium`, line for line. Display only:
+ * the actual Paystack charge is always NGN.
  */
-export function localPriceFor(pkg: { ngnAmount: number; usdAmount: number }, country: CountryInfo, rates: Record<string, number> | null): string {
-  const baseAmount = country.ngnRegion ? pkg.ngnAmount : pkg.usdAmount;
-  const baseCurrency: "NGN" | "USD" = country.ngnRegion ? "NGN" : "USD";
-  if (country.currency === baseCurrency) return formatLocalAmount(baseAmount, country.symbol);
-  const converted = convertForDisplay(baseAmount, baseCurrency, country.currency, rates ?? {});
+export function localPriceForCoins(coins: number, country: CountryInfo, rates: Record<string, number> | null): string {
+  const base = basePriceForCoins(coins, country.ngnRegion);
+  if (country.currency === base.currency) {
+    return formatLocalAmount(base.amount, country.symbol);
+  }
+  const converted = convertForDisplay(base.amount, base.currency, country.currency, rates ?? {});
   return formatLocalAmount(converted, country.symbol);
 }

@@ -9,11 +9,11 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
   useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Animated, { FadeInDown, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 
 import { CoinReceiptSheet } from "@/components/CoinReceiptSheet";
 import { BubbleStyleShelf } from "@/components/coins/BubbleStyleShelf";
@@ -28,7 +28,8 @@ import { VerificationSheet } from "@/screens/profile/VerificationSheet";
 import { Screen } from "@/components/Screen";
 import { TransferCoinsSheet } from "@/components/TransferCoinsSheet";
 import { scheduleIdleTask } from "@/lib/idleTask";
-import { COIN_PACKAGES, COIN_UNIT, HISTORY_FILTERS, NGN_PER_100_COINS, ensureWallet, fetchTransactions, fetchWallet, type CoinPackage, type HistoryFilter, type WalletReceipt } from "@/lib/coins";
+import { COIN_UNIT, HISTORY_FILTERS, MIN_COIN_PURCHASE, NGN_PER_100_COINS, USD_PER_100_COINS, chargeKoboForCoins, ensureWallet, fetchTransactions, fetchWallet, isPurchasableCoinAmount, parseCoinAmountInput, type HistoryFilter, type WalletReceipt } from "@/lib/coins";
+import { formatLocalAmount, localPriceForCoins } from "@/lib/currency";
 import { cacheKey, peekCacheSync, writeCache } from "@/lib/offlineCache";
 import { failedTransferReceipt, toSheetReceipt, useWalletReceipts } from "@/lib/coinLedger";
 import { formatCoins } from "@/lib/format";
@@ -37,8 +38,8 @@ import { describeOutcome, useCoinPricing, useCoinPurchase } from "@/lib/paystack
 import { supabase } from "@/lib/supabase";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
-import { COLORS, FILLS, GLASS, SPRINGS, useStyles } from "@/lib/theme";
-import { WALLET_ACTION_GRADIENT, walletCard, WALLET_CYAN, WALLET_DIAGONAL_END, WALLET_DIAGONAL_START, WALLET_ON_GRADIENT, WALLET_POPULAR_GRADIENT, accentLine, accentWash, cardLine, heroFill, heroInk, heroLine, sectionAccent, walletInk, walletMuted } from "@/lib/walletTheme";
+import { COLORS, FILLS, GLASS, useStyles } from "@/lib/theme";
+import { WALLET_ACTION_GRADIENT, walletCard, WALLET_CYAN, WALLET_DIAGONAL_END, WALLET_DIAGONAL_START, WALLET_ON_GRADIENT, accentLine, accentWash, cardLine, heroFill, heroInk, heroLine, sectionAccent, walletInk, walletMuted } from "@/lib/walletTheme";
 import { VERIFICATION_COST, VERIFICATION_PERIOD, fetchMyVerificationStatus, isLiveExpiry, verificationAvailable, type VerificationStatus } from "@/lib/verification";
 import type { CoinTransaction, Wallet } from "@/lib/types";
 import { subscriptionTopic } from "@/lib/realtime";
@@ -70,12 +71,11 @@ export default function CoinsScreen() {
   const [visibleCount, setVisibleCount] = useState(HISTORY_PAGE_SIZE);
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [selected, setSelected] = useState<CoinPackage | null>(null);
-  /* THE CHOSEN PACKAGE. The reference cards are selectable — the picked one
-     wears a gradient ring and lifts — and the ring is presentation only: `buy`
-     still charges the package whose Buy button was tapped, and tapping a card
-     never opens Paystack. */
-  const [chosenCoins, setChosenCoins] = useState<number | null>(null);
+  /* THE CUSTOM COIN AMOUNT — no packages any more. The raw field text lives
+     in `coinAmountInput`; everything derived (parsed quantity, validity, the
+     charge, the local total) comes from the central constants in lib/coins.ts
+     and lib/currency.ts, never restated here. */
+  const [coinAmountInput, setCoinAmountInput] = useState("");
   const [buying, setBuying] = useState(false);
   const [transferOpen, setTransferOpen] = useState(false);
   const [cancelNotice, setCancelNotice] = useState(false);
@@ -176,22 +176,44 @@ export default function CoinsScreen() {
     };
   }, [userId, wallet]);
 
+  /* Derived buy state — the same derivations the web store makes in
+     app/premium/page.tsx: parse the field, check the purchasable range,
+     price at the central rate. */
+  const coinAmount = parseCoinAmountInput(coinAmountInput);
+  const coinAmountValid = isPurchasableCoinAmount(coinAmount);
+  const buyRegion = pricing.country.ngnRegion ? ("ngn" as const) : ("usd_via_ngn" as const);
+  const ngnPerUsd = pricing.rates?.NGN ?? 1550;
+  const chargeKobo = coinAmountValid ? chargeKoboForCoins(coinAmount, buyRegion, ngnPerUsd) : null;
+  const localTotal = coinAmountValid ? localPriceForCoins(coinAmount, pricing.country, pricing.rates) : null;
+  const chargeNairaText = chargeKobo === null ? null : formatLocalAmount(chargeKobo / 100, "₦");
+  const amountHint = coinAmountInput.trim() === ""
+    ? `Minimum ${MIN_COIN_PURCHASE.toLocaleString()} coins.`
+    : coinAmount === null
+      ? "Enter a whole number of coins."
+      : coinAmount < MIN_COIN_PURCHASE
+        ? `Minimum purchase is ${MIN_COIN_PURCHASE.toLocaleString()} coins.`
+        : pricing.country.ngnRegion
+            ? `Rate: 100 ${COIN_UNIT.toLowerCase()} = ₦${NGN_PER_100_COINS.toLocaleString()}`
+            : `Rate: 100 ${COIN_UNIT.toLowerCase()} = $${USD_PER_100_COINS}`;
+
   const buy = useCallback(
-    async (pkg: CoinPackage) => {
+    async (coins: number) => {
       if (!userId || buying) return;
+      if (!isPurchasableCoinAmount(coins)) {
+        showToast(`Enter a whole number of at least ${MIN_COIN_PURCHASE.toLocaleString()} coins.`, { variant: "warning" });
+        return;
+      }
       if (!ready) {
         showToast(unavailableReason ?? "Payments not configured.", { variant: "warning" });
         return;
       }
       setBuying(true);
-      setSelected(pkg);
-      const outcome = await purchase(pkg, { country: pricing.country, rates: pricing.rates });
+      const outcome = await purchase(coins, { country: pricing.country, rates: pricing.rates });
       setBuying(false);
-      setSelected(null);
       if (outcome.kind === "credited") {
         vibrate("success");
         // Announce the settled purchase.
-        showToast(`${formatCoins(pkg.coins)} Whisper Coins added to your wallet!`, { variant: "success" });
+        showToast(`${formatCoins(outcome.coins || coins)} Whisper Coins added to your wallet!`, { variant: "success" });
         setVisibleCount(HISTORY_PAGE_SIZE);
         await load();
         return;
@@ -200,7 +222,7 @@ export default function CoinsScreen() {
         setCancelNotice(true);
         return;
       }
-      const described = describeOutcome(outcome, pkg.coins);
+      const described = describeOutcome(outcome, coins);
       showToast(described.message, { variant: described.tone === "error" ? "error" : "subtle" });
     },
     [buying, load, pricing.country, pricing.rates, purchase, ready, showToast, unavailableReason, userId]
@@ -448,32 +470,63 @@ export default function CoinsScreen() {
           }}
         />
 
-        {/* --- BUY COINS ---------------------------------------------------- */}
-        <View style={styles.buySection} onLayout={(event) => { buyY.current = event.nativeEvent.layout.y; }}>
+        {/* --- GET WHISPER COINS ---------------------------------------------
+            One amount field instead of a wall of bundles — the web's
+            #coin-packages card, section for section. The quantity is the
+            buyer's choice; the total is the central rate applied to it. */}
+        <View style={styles.buySection} accessibilityLabel="Buy Coins" onLayout={(event) => { buyY.current = event.nativeEvent.layout.y; }}>
           <View style={styles.sectionTitleRow}>
-            <Text style={styles.sectionTitle}>Buy Coins</Text>
+            <Text style={styles.sectionTitle}>Get Whisper Coins</Text>
             <Text style={styles.provider}>Via Paystack</Text>
           </View>
-          <View style={styles.packageList}>
-            {COIN_PACKAGES.map((pkg, index) => (
-              <PackageCard
-                key={pkg.coins}
-                pkg={pkg}
-                price={pricing.ready ? pricing.priceFor(pkg) : null}
-                busy={buying && selected?.coins === pkg.coins}
-                /* `disabled={busy !== null || ratesLoading}` on web: a second
-                   purchase cannot start while the first Paystack sheet is open,
-                   so every Buy goes inert, not just the one clicked. */
-                anyBusy={buying}
-                chosen={chosenCoins === pkg.coins}
-                onChoose={() => setChosenCoins((current) => (current === pkg.coins ? null : pkg.coins))}
-                onBuy={() => {
-                  setChosenCoins(pkg.coins);
-                  void buy(pkg);
-                }}
-                index={index}
+          <Text style={styles.buyHint}>Choose how many coins you'd like to add.</Text>
+          <View style={styles.amountCard}>
+            <Text style={styles.amountLabel}>Enter Coin Amount</Text>
+            <View style={styles.amountField}>
+              <TextInput
+                style={styles.amountInput}
+                keyboardType="number-pad"
+                inputMode="numeric"
+                autoComplete="off"
+                placeholder={MIN_COIN_PURCHASE.toLocaleString()}
+                placeholderTextColor={walletMuted()}
+                value={coinAmountInput}
+                onChangeText={setCoinAmountInput}
+                maxLength={10}
+                accessibilityLabel="Enter Coin Amount"
+                accessibilityHint={`Whole number, ${MIN_COIN_PURCHASE.toLocaleString()} or more`}
               />
-            ))}
+              <Text style={styles.amountUnit}>{COIN_UNIT}</Text>
+            </View>
+            <Text style={styles.amountHint} accessibilityLiveRegion="polite">{amountHint}</Text>
+            <View style={styles.amountTotal}>
+              <Text style={styles.amountTotalLabel}>Total to pay</Text>
+              {localTotal === null && !pricing.ready ? (
+                <ActivityIndicator size={16} color={WALLET_CYAN} />
+              ) : (
+                <Text style={styles.amountTotalValue}>{localTotal ?? "—"}</Text>
+              )}
+            </View>
+            {/* The settlement line is always explicit: this merchant account
+                charges NGN only, so a buyer whose local currency is something
+                else sees the real charge currency before paying. */}
+            <Text style={styles.amountSettlement}>
+              {chargeNairaText === null
+                ? "Enter an amount to see the total."
+                : pricing.country.currency === "NGN"
+                  ? `Charged as ${chargeNairaText} NGN via Paystack.`
+                  : `Shown in ${pricing.country.currency}; charged as ${chargeNairaText} NGN via Paystack — your card network converts automatically.`}
+            </Text>
+            <Pressable
+              onPress={() => { if (coinAmountValid) void buy(coinAmount); }}
+              disabled={!coinAmountValid || !pricing.ready || buying}
+              style={({ pressed }) => [styles.buyButton, pressed && styles.pressed, (!coinAmountValid || !pricing.ready || buying) && styles.buyDisabled]}
+              accessibilityRole="button"
+              accessibilityLabel="Continue to payment"
+            >
+              <LinearGradient colors={WALLET_ACTION_GRADIENT} start={WALLET_DIAGONAL_START} end={WALLET_DIAGONAL_END} style={StyleSheet.absoluteFill} />
+              <Text style={styles.buyText}>{buying ? "Processing…" : "Continue to Payment"}</Text>
+            </Pressable>
           </View>
           {/* The web's sentence, word for word. A wallet page that explains the
               same charge in two different ways is two products. */}
@@ -671,108 +724,6 @@ export default function CoinsScreen() {
   );
 }
 
-/** Where the buy section starts, so the rail's first tile can scroll to it
-    without a `ScrollView` child measuring itself. */
-function PackageCard({
-  pkg,
-  price,
-  busy,
-  anyBusy,
-  chosen,
-  onChoose,
-  onBuy,
-  index,
-}: {
-  pkg: CoinPackage;
-  /** Null while live FX is still loading — the web shows its spinner then. */
-  price: string | null;
-  busy: boolean;
-  /** Any package mid-purchase — locks the whole grid, as the web does. */
-  anyBusy: boolean;
-  /** The selected card: gradient ring + lift, the reference's chosen state. */
-  chosen: boolean;
-  onChoose: () => void;
-  onBuy: () => void;
-  index: number;
-}) {
-  const styles = useStyles(makeStyles);
-  const { width } = useWindowDimensions();
-  const scale = useSharedValue(1);
-  const animatedStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
-
-  return (
-    <Animated.View style={styles.packageCell} entering={FadeInDown.delay(Math.min(index, 4) * 100).springify()}>
-      <Pressable
-        onPress={onChoose}
-        accessibilityRole="button"
-        accessibilityLabel={`${pkg.label}: ${formatCoins(pkg.coins)} ${COIN_UNIT}${pkg.popular ? ", most popular" : ""}`}
-        style={({ pressed }) => [
-          styles.packageShell,
-          pkg.popular && styles.popularShell,
-          chosen && styles.packageShellChosen,
-          pressed && styles.packageShellPressed,
-        ]}
-      >
-        {/* The ring is the SELECTED state and nothing else — on web it is
-            `.coins-package.is-selected::after`, a 1.5px masked gradient. An
-            unselected card keeps its hairline, because a bright rim on all four
-            cards is the same as a bright rim on none of them. */}
-        {chosen ? (
-          <LinearGradient
-            colors={WALLET_ACTION_GRADIENT}
-            start={WALLET_DIAGONAL_START}
-            end={WALLET_DIAGONAL_END}
-            style={StyleSheet.absoluteFill}
-            pointerEvents="none"
-          />
-        ) : null}
-        <View style={[styles.packageCard, width <= 360 && { padding: 12 }]}>
-          <Text style={styles.packageName} numberOfLines={2}>{pkg.label}</Text>
-          <View style={styles.packageStatus}>
-            {pkg.popular ? (
-              <View style={styles.popularBadge}>
-                <LinearGradient colors={WALLET_POPULAR_GRADIENT} start={{ x: 0, y: .5 }} end={{ x: 1, y: .5 }} style={StyleSheet.absoluteFill} />
-                <Text style={styles.popularText}>Popular</Text>
-              </View>
-            ) : null}
-          </View>
-          <Text style={[styles.packageAmount, width <= 360 && { fontSize: 27 }]}>{formatCoins(pkg.coins)}</Text>
-          <Text style={styles.packageUnit}>COINS</Text>
-          {/* No bonus line: `COIN_PACKAGES` prices every pack at the same rate
-              (NGN_PER_100_COINS per 100 coins, USD_PER_100_COINS per 100), so
-              there is nothing extra to claim — the rate is the value. */}
-          {/* The web swaps the price for a spinning loader while live FX rates
-              are in flight — and disables Buy until they land. */}
-          {price === null ? (
-            <ActivityIndicator size={16} color={WALLET_CYAN} style={styles.packagePriceLoader} />
-          ) : (
-            <Text style={styles.packagePrice}>{price}</Text>
-          )}
-          <Animated.View style={[styles.buyButtonWrap, animatedStyle]}>
-            <Pressable
-              onPressIn={() => {
-                scale.value = withSpring(0.96, SPRINGS.snappy);
-              }}
-              onPressOut={() => {
-                scale.value = withSpring(1, SPRINGS.snappy);
-              }}
-              onPress={onBuy}
-              disabled={anyBusy || price === null}
-              style={({ pressed }) => [styles.buyButton, pressed && styles.pressed, (anyBusy || price === null) && styles.buyDisabled]}
-              accessibilityRole="button"
-              accessibilityLabel={`Buy ${pkg.coins} Whisper Coins`}
-            >
-              <LinearGradient colors={WALLET_ACTION_GRADIENT} start={WALLET_DIAGONAL_START} end={WALLET_DIAGONAL_END} style={StyleSheet.absoluteFill} />
-              {/* `Processing…` — the web's glyph, not three dots. */}
-              <Text style={styles.buyText}>{busy ? "Processing…" : "Buy"}</Text>
-            </Pressable>
-          </Animated.View>
-        </View>
-      </Pressable>
-    </Animated.View>
-  );
-}
-
 const makeStyles = () =>
   StyleSheet.create({
     canvas: { backgroundColor: GLASS.tint === "light" ? "#f1edff" : "#100d20" },
@@ -838,47 +789,47 @@ const makeStyles = () =>
     sectionTitle: { color: walletMuted(), fontSize: 12, lineHeight: 16, fontWeight: "700", letterSpacing: .9, textTransform: "uppercase" },
     provider: { marginLeft: "auto", color: walletMuted(), fontSize: 11 },
 
-    /* --- BUY COINS --- */
+    /* --- GET WHISPER COINS ---
+       One amount card instead of a bundle grid (2026-11-02), the web's
+       `.coins-amount-card` section for section. Single column, full width —
+       there is no grid to keep square, and nothing in the card changes height
+       as the buyer types. */
     buySection: { marginTop: 24 },
-    /* Two flexible columns share the remaining width after the 8px gutter. */
-    packageList: { flexDirection: "row", flexWrap: "wrap", gap: 10, alignItems: "stretch" },
-    packageCell: { flexBasis: "48%", flexGrow: 1, minWidth: 0 },
-    /* The ring: a gradient plate with the card inset 1px on top of it. When the
-       card is unselected the plate is the hairline colour, so there is one
-       mechanism for both states instead of a second border style. */
-    /* `.coins-package { border: 1px solid var(--wallet-card-line) }` — a hairline,
-       not `accentLine()`. A grid where all four cards wear a 29% accent rim makes
-       the chosen one indistinguishable. */
-    packageShell: { flex: 1, borderRadius: 16, overflow: "hidden", padding: 1.5, backgroundColor: cardLine() },
-    /* `.coins-package.is-selected { border-color: transparent; box-shadow: 0 8px
-       26px var(--wallet-glow) }`. The RING is the reproduced half; the glow is
-       not, because this app bans view shadows on controls
-       (`tests/native-flat-controls.test.mjs`, and `scrubGlow` in lib/theme) — an
-       iOS view shadow can silhouette its own contents. Selection is still
-       unmistakable: it is the only card with a gradient rim. */
-    packageShellChosen: { borderRadius: 16 },
-    packageShellPressed: { opacity: 0.94 },
-    /* `.coins-package.is-popular` on web lifts the border to the accent — the
-       same `accentLine()` the chips use, so "popular" is one accent, not a
-       second palette. */
-    popularShell: { backgroundColor: accentLine() }, /* color-mix(accent 26%) */
-    /* Flat card, single ink, one accent: a small label, a bold figure, a price,
-       then a full-width gradient CTA. `flex: 1` plus the equal-height row in
-       `packageList` keeps every card in the grid the same height. */
-    packageCard: { borderRadius: 14.5, overflow: "hidden", backgroundColor: walletCard(), padding: 14, gap: 6, alignItems: "center", flex: 1 },
-    packageStatus: { minHeight: 18, justifyContent: "center" },
-    popularBadge: { alignSelf: "center", overflow: "hidden", borderRadius: 99, paddingHorizontal: 8, paddingVertical: 2 },
-    popularText: { color: heroInk(), fontSize: 8, lineHeight: 12, fontWeight: "800", letterSpacing: .6, textTransform: "uppercase" },
-    packageName: { color: walletMuted(), fontSize: 10.5, lineHeight: 14, minHeight: 28, fontWeight: "700", textAlign: "center", textTransform: "uppercase", letterSpacing: .7 },
-    packageAmount: { color: walletInk(), fontSize: 30, lineHeight: 34, fontWeight: "800", letterSpacing: -.9, fontVariant: ["tabular-nums"] },
-    packageUnit: { color: walletMuted(), fontSize: 9.5, lineHeight: 13, letterSpacing: .8, textTransform: "uppercase" },
-    packageBonus: { color: walletMuted(), fontSize: 10, lineHeight: 14, marginTop: 2, fontWeight: "600", fontVariant: ["tabular-nums"] },
-    /* `.coins-price { color: var(--wallet-ink) }` — the price is body ink, not
-       the accent. The accent belongs to the Buy button directly under it. */
-    packagePrice: { color: walletInk(), fontSize: 14, lineHeight: 20, marginTop: 2, minHeight: 20, fontWeight: "700", fontVariant: ["tabular-nums"] },
-    packagePriceLoader: { height: 20 },
+    buyHint: { color: walletMuted(), fontSize: 11.5, lineHeight: 16, marginTop: -6, marginBottom: 12 },
+    /* `.coins-amount-card { padding: 16px; border-radius: var(--wallet-radius-card);
+       background: var(--wallet-card); border: 1px solid var(--wallet-card-line) }` */
+    amountCard: { padding: 16, borderRadius: 16, backgroundColor: walletCard(), borderWidth: 1, borderColor: cardLine(), gap: 10 },
+    /* `.coins-amount-label { font-size: 11px; uppercase; letter-spacing: .8px }` */
+    amountLabel: { color: walletMuted(), fontSize: 11, lineHeight: 15, fontWeight: "700", letterSpacing: .8, textTransform: "uppercase" },
+    /* `.coins-amount-field { position: relative }` with the unit absolutely
+       placed at the field's trailing edge. */
+    amountField: { position: "relative" },
+    /* `.coins-amount-input` — the web field is 20px/800 with a reserved
+       trailing area for the unit. */
+    amountInput: {
+      height: 48,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: cardLine(),
+      backgroundColor: heroFill(),
+      color: walletInk(),
+      fontSize: 20,
+      lineHeight: 26,
+      fontWeight: "800",
+      fontVariant: ["tabular-nums"],
+      paddingHorizontal: 14,
+      paddingRight: 76,
+    },
+    amountUnit: { position: "absolute", right: 14, top: 0, bottom: 0, textAlignVertical: "center", color: walletMuted(), fontSize: 10, fontWeight: "700", letterSpacing: .8, textTransform: "uppercase" },
+    /* `.coins-amount-hint { font-size: 11px; color: var(--wallet-muted) }` */
+    amountHint: { color: walletMuted(), fontSize: 11, lineHeight: 15 },
+    /* `.coins-amount-total` — the hero-fill row: label left, figure right. */
+    amountTotal: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 12, backgroundColor: heroFill(), borderWidth: 1, borderColor: heroLine() },
+    amountTotalLabel: { color: walletMuted(), fontSize: 11, fontWeight: "600" },
+    amountTotalValue: { color: walletInk(), fontSize: 17, lineHeight: 22, fontWeight: "800", fontVariant: ["tabular-nums"] },
+    /* `.coins-amount-settlement` — the explicit NGN charge line. */
+    amountSettlement: { color: walletMuted(), fontSize: 11, lineHeight: 16 },
     buyDisabled: { opacity: 0.6 }, // web: disabled:opacity-60
-    buyButtonWrap: { alignSelf: "stretch", marginTop: 6 },
     /* `.coins-buy-button { min-height: 40px; height: 40px; border-radius: 12px }`;
        the web's `0 5px 14px` glow is not reproduced — native controls are flat
        by policy, see `native-flat-controls`. */

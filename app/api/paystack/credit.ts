@@ -19,6 +19,7 @@
 
 import { createClient } from "@supabase/supabase-js";
 import { paymentBelongsToUser } from "@/lib/paymentOwnership";
+import { HARD_CAP_COIN_PURCHASE, isPurchasableCoinAmount, MIN_COIN_PURCHASE } from "@/lib/coins";
 import {
   MASKED_EMAIL,
   claimedCoins,
@@ -62,9 +63,38 @@ export async function settleVerifiedPayment(
 
   const coins = claimedCoins(tx.metadata);
   if (coins === null) {
-    return { ok: false, status: 400, error: "Missing package metadata" };
+    return { ok: false, status: 400, error: "Missing coin amount metadata" };
   }
 
+  /* Custom-amount rule, enforced here rather than in the client. The PRODUCT
+     rule is a minimum only: a MODERN checkout (one that names its owner in
+     metadata.user_id) must claim a whole coin quantity of at least
+     MIN_COIN_PURCHASE — there is no product maximum. The only ceiling is the
+     HARD CAP: one payment cannot settle more than HARD_CAP_COIN_PURCHASE
+     coins (credit_verified_payment's integer guard and Paystack's own
+     per-transaction limit both sit there), so larger totals are split into
+     multiple payments. Legacy charges — the reference-encoded checkouts from
+     before custom amounts, which carry no metadata user_id — keep redeeming
+     at their original amounts. */
+  if (typeof tx.metadata?.user_id === "string") {
+    if (!isPurchasableCoinAmount(coins)) {
+      return {
+        ok: false,
+        status: 400,
+        error: `Coin amount must be a whole number of at least ${MIN_COIN_PURCHASE.toLocaleString()}.`,
+      };
+    }
+    if (coins > HARD_CAP_COIN_PURCHASE) {
+      return {
+        ok: false,
+        status: 400,
+        error: `A single payment can settle at most ${HARD_CAP_COIN_PURCHASE.toLocaleString()} coins — split a larger purchase into multiple payments.`,
+      };
+    }
+  }
+
+  /* The expected charge is recomputed from the central rate for the claimed
+     quantity — never trusted from the client. */
   const amountValid = await validateAmount(chargeRegion(tx.metadata), coins, Number(tx.amount));
   if (!amountValid) {
     return { ok: false, status: 400, error: "Amount mismatch" };

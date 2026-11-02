@@ -71,7 +71,12 @@ test("the store speaks the web page's copy, word for word", async () => {
     "Transfer",
     "What coins unlock",
     "Via Paystack",
-    // Buy grid.
+    // Buy section (2026-11-02: one custom amount field instead of a bundle grid).
+    "Get Whisper Coins",
+    "Choose how many coins you'd like to add.",
+    "Enter Coin Amount",
+    "Total to pay",
+    "Continue to Payment",
     "Processing…",
     /* The rate line is a template on both clients — assert the expression, not
        an interpolated string that only exists at runtime. */
@@ -199,15 +204,22 @@ test("the measured numbers are the stylesheet's, not a native invention", async 
   /* Each pair is: the web rule that defines the number, then the native line
      that must carry the same number. Kept adjacent so a CSS edit shows up as a
      single failing pair rather than a mystery number in a far-away file. */
-  assert.match(css, /\.coins-package\.is-selected::after \{[^}]*padding: 1\.5px/);
-  assert.match(nativeStore, /packageShell: \{[^}]*padding: 1\.5/);
-  assert.match(nativeStore, /packageCard: \{[^}]*backgroundColor: walletCard\(\)/);
+  /* 2026-11-02: the bundle grid is replaced by one custom-amount card. The
+     pairs below are the web rule and the native line that must carry the same
+     number, in the same spirit as the pairs around them. */
+  assert.match(css, /\.coins-amount-card \{[^}]*border: 1px solid var\(--wallet-card-line\)/);
+  assert.match(nativeStore, /amountCard: \{[^}]*borderColor: cardLine\(\)/);
+  assert.match(nativeStore, /amountCard: \{[^}]*backgroundColor: walletCard\(\)/);
 
-  assert.match(css, /\.coins-package \{[\s\S]*?border: 1px solid var\(--wallet-card-line\)/);
-  assert.match(nativeStore, /packageShell: \{[^}]*backgroundColor: cardLine\(\)/);
-  /* …and the one card allowed a brighter rim is the popular one. */
-  assert.match(css, /\.coins-package\.is-popular \{ border-color: color-mix\(in srgb, var\(--wallet-accent\) 26%/);
-  assert.match(nativeStore, /popularShell: \{ backgroundColor: accentLine\(\) \}/);
+  assert.match(css, /\.coins-amount-input \{[^}]*font-size: 20px/);
+  assert.match(nativeStore, /amountInput: \{[\s\S]*?fontSize: 20/);
+  assert.match(css, /\.coins-amount-unit \{[^}]*right: 14px/);
+  assert.match(nativeStore, /amountUnit: \{[^}]*right: 14/);
+  assert.match(css, /\.coins-amount-total strong \{[^}]*font-size: 17px/);
+  assert.match(nativeStore, /amountTotalValue: \{[^}]*fontSize: 17/);
+
+  assert.match(css, /\.coins-buy-button \{[^}]*min-height: 40px; height: 40px/);
+  assert.match(nativeStore, /buyButton: \{[^}]*minHeight: 40/);
 
   assert.match(css, /\.coins-header \.coin-pill \{ height: 34px; min-height: 34px; max-width: 148px; gap: 5px; padding: 0 9px/);
   assert.match(pill, /walletPill: \{ minHeight: 34, paddingLeft: 9, paddingRight: 9, gap: 5, maxWidth: 148 \}/);
