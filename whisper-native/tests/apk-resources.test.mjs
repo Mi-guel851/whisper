@@ -72,6 +72,22 @@ test('a resource name or unrelated WAV alone cannot conceal stripped or empty au
   const result = inspectNotificationSounds(entries, read);
   assert.equal(result[0].file, paths[0]); assert.equal(result[1].file, undefined); assert.equal(result[2].file, undefined);
 });
+for (const mode of ['dense', 'sparse', 'offset16']) for (const compact of [true, false]) {
+  test(`resource-name obfuscation cannot hide a missing ring_burst name (${mode}/${compact ? 'compact' : 'full'})`, () => {
+    // AAPT2's --collapse-resource-names replaces unprotected keys with one
+    // shared string. Chime and Snap survived in the failed EAS APK because
+    // their keep rules were merged; Ring Burst's were lost to a same-named
+    // keep.xml. A present WAV file is not evidence that Android can resolve it.
+    const paths = ['res/Y1.wav', 'res/KN.wav', 'res/VX.wav', 'res/rF.xml'];
+    const keys = ['whisper_chime', '0_resource_name_obfuscated', 'send_snap', '0_resource_name_obfuscated'];
+    const table = resourceTable({ paths, keys, mode, compact });
+    const result = inspectNotificationSounds([{ name: 'resources.arsc', data: table }, ...files(paths)], read);
+    assert.equal(result[0].file, paths[0]);
+    assert.equal(result[2].file, paths[2]);
+    assert.equal(result[1].file, undefined);
+    assert.match(result[1].problem, /resource name is absent/);
+  });
+}
 test('keys in a non-raw type are not evidence that sound resources exist', () => {
   const entries = [{ name: 'resources.arsc', data: resourceTable({ type: 'drawable' }) }, ...files(['res/a.wav', 'res/b.wav', 'res/c.wav'])];
   assert.ok(inspectNotificationSounds(entries, read).every(row => !row.file));
