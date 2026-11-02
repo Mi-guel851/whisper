@@ -799,7 +799,7 @@ if (entries.some((entry) => entry.name === "classes.dex")) {
 
 // Verify the shipped artifact, not only the prebuild source. R8 keeps this
 // literal because it is stored in each notification's public extras.
-const rendererMarker = "whisper-android-notifications-7";
+const rendererMarker = "whisper-android-notifications-8";
 const dexFiles = entries.filter(entry => /^classes(?:\d+)?\.dex$/.test(entry.name));
 if (!dexFiles.some(entry => extract(fd, entry).includes(Buffer.from(rendererMarker)))) {
   fail("The APK does not contain the current native notification renderer. Clean prebuild and rebuild; OTA cannot add it.");

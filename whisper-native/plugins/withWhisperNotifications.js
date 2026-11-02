@@ -52,7 +52,6 @@
  * installed module instead of trusting that they do.
  */
 const path = require("path");
-const RENDERER_VERSION = require("./notificationRendererVersion");
 /* SDK 57: config-plugins is a sub-export of the expo package; a direct
    @expo/config-plugins dependency is the doctor's "should not be installed
    directly" finding and can drift from the CLI's own copy. */
@@ -163,7 +162,7 @@ const IMAGE_PATCHED_V1 = `  override suspend fun getImage(context: Context): Bit
     return uri?.let { downloadImage(it) }
   }`;
 
-const IMAGE_PATCHED = `  override suspend fun getImage(context: Context): Bitmap? {
+const IMAGE_PATCHED_V2 = `  override suspend fun getImage(context: Context): Bitmap? {
     // ${MARKER} — data-only pushes carry their avatar in data["image"].
     // The avatar is optional: never let slow DNS or a stalled image host hold
     // the broadcast execution window (and the actual notification) hostage.
@@ -171,6 +170,13 @@ const IMAGE_PATCHED = `  override suspend fun getImage(context: Context): Bitmap
       ?: remoteMessage.data["image"]?.let { Uri.parse(it) }
     return uri?.let { expo.modules.notifications.whisper.WhisperNotificationReliability.loadImage(it) }
   }`;
+
+// Accept legacy aliases and reconstruct the same anonymous avatar when an
+// older deployed sender did not include an image field.
+const IMAGE_PATCHED = IMAGE_PATCHED_V2.replace(
+  'remoteMessage.data["image"]?.let { Uri.parse(it) }',
+  'expo.modules.notifications.whisper.WhisperNotificationReliability.avatarUri(remoteMessage.data)'
+);
 
 const CONTAINS_ANCHOR = `  override fun containsImage(): Boolean {
     return remoteMessage.notification?.imageUrl != null
@@ -476,8 +482,10 @@ const BUILDER_PATCHED_V3 = BUILDER_PATCHED.replace('    builder.extras.putString
 
 /* The sender's face is withheld only in "hidden" mode, and only for messages. */
 const LARGE_ICON_GATE_ANCHOR = "    if (notificationContent.containsImage()) {";
-const LARGE_ICON_GATE_PATCHED =
+const LARGE_ICON_GATE_PATCHED_V1 =
   "    if (notificationContent.containsImage() && !expo.modules.notifications.whisper.WhisperNotificationPolicy.hidesSender(context, content.categoryId)) {";
+const LARGE_ICON_GATE_PATCHED =
+  "    if ((whisperAvatar != null || notificationContent.containsImage()) && !expo.modules.notifications.whisper.WhisperNotificationPolicy.hidesSender(context, content.categoryId)) {";
 
 const SIGNED_IN_ANCHOR = `    DebugLogging.logRemoteMessage("FirebaseMessagingDelegate.onMessageReceived: message", remoteMessage)`;
 const SIGNED_IN_PATCHED_V1 = `${SIGNED_IN_ANCHOR}
@@ -598,6 +606,27 @@ object WhisperNotificationReliability {
     Log.w(TAG, "post_failed id=" + id(message) + " exception=" + error.javaClass.simpleName)
   }
 
+  /** Android bitmap decoders cannot render the SVG endpoint. DiceBear exposes
+   * the identical seeded artwork as PNG; other hosts are left unchanged. */
+  fun avatarUri(data: Map<String, String>): Uri? {
+    val supplied = sequenceOf("image", "senderAvatar", "sender_avatar", "callerAvatar", "caller_avatar")
+      .mapNotNull { data[it]?.takeIf { value -> value.isNotBlank() } }.firstOrNull()
+    if (supplied != null) {
+      val uri = Uri.parse(supplied)
+      if (uri.host == "api.dicebear.com" && uri.path?.endsWith("/svg") == true) {
+        return uri.buildUpon().path(uri.path!!.removeSuffix("/svg") + "/png").build()
+      }
+      return uri
+    }
+    val sender = data["sender_id"] ?: data["senderId"] ?: data["caller_id"] ?: data["callerId"] ?: return null
+    if (sender.isBlank() || sender.length > 256) return null
+    var hash = 0x811c9dc5L
+    for (character in sender) hash = ((hash xor character.code.toLong()) * 0x01000193L) and 0xffffffffL
+    val styles = arrayOf("adventurer", "lorelei", "notionists", "open-peeps", "personas", "micah")
+    return Uri.parse("https://api.dicebear.com/9.x/" + styles[(hash % styles.size).toInt()] + "/png")
+      .buildUpon().appendQueryParameter("size", "160").appendQueryParameter("seed", sender).build()
+  }
+
   private val imageCache = LinkedHashMap<String, Bitmap>(32, 0.75f, true)
   fun loadImage(uri: Uri): Bitmap? {
     val key = uri.toString()
@@ -658,7 +687,7 @@ import org.json.JSONArray
  * install is never silenced.
  */
 object WhisperNotificationPolicy {
-  const val RENDERER_VERSION = "${RENDERER_VERSION}"
+  const val RENDERER_VERSION = "whisper-android-notifications-8"
   const val POLICY_FILE_NAME = "whisper-notification-policy.json"
   const val MESSAGE_CATEGORY_ID = "whisper-message"
   const val FRIEND_REQUEST_CATEGORY_ID = "whisper-friend-request"
@@ -780,6 +809,10 @@ object WhisperNotificationPolicy {
     }
 
     builder.setStyle(style)
+    // Set the portrait even when legacy data omitted the image field, so the
+    // large-icon gate cannot leave a launcher logo in the conversation row.
+    val portrait = avatar ?: fallbackAvatar(data)
+    builder.setLargeIcon(if (Build.VERSION.SDK_INT < 30) badgedAvatar(context, portrait) else portrait)
     builder.setContentTitle(senderName)
     builder.setContentText(if (unreadCount > 1) incoming + "  +" + (unreadCount - 1) else incoming)
     builder.setCategory(NotificationCompat.CATEGORY_MESSAGE)
@@ -1120,6 +1153,7 @@ const RECEIVED_DIAGNOSTICS_MARKER = "WHISPER_SAFE_FCM_DIAGNOSTICS";
 /** The Kotlin file with the fallback in place. Pure, so it can be tested. */
 function patchSource(source) {
   if (source.includes(IMAGE_PATCHED_V1)) return source.replace(IMAGE_PATCHED_V1, IMAGE_PATCHED);
+  if (source.includes(IMAGE_PATCHED_V2)) return source.replace(IMAGE_PATCHED_V2, IMAGE_PATCHED);
   if (source.includes(MARKER)) {
     if (!source.includes(IMAGE_PATCHED)) throw new Error("withWhisperNotifications: existing image patch changed");
     return source;
@@ -1394,6 +1428,7 @@ function patchRemoteContentPolicySource(source) {
 
 /** Message notifications take the Whisper policy in the builder. */
 function patchBuilderPolicySource(source) {
+  source = source.replace(LARGE_ICON_GATE_PATCHED_V1, LARGE_ICON_GATE_PATCHED);
   if (source.includes(BUILDER_PATCHED)) return source;
   if (source.includes(BUILDER_PATCHED_V3)) source = replaceOnce(source, BUILDER_PATCHED_V3, BUILDER_PATCHED);
   if (source.includes(BUILDER_PATCHED_V2)) source = replaceOnce(source, BUILDER_PATCHED_V2, BUILDER_PATCHED);

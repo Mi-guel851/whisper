@@ -58,6 +58,22 @@ object BitmapFactory { fun decodeStream(input: InputStream): Bitmap? = if (input
   "Uri.kt": `package android.net
 class Uri private constructor(private val value: String) {
   val scheme: String? get() = java.net.URI(value).scheme
+  val host: String? get() = java.net.URI(value).host
+  val path: String? get() = java.net.URI(value).path
+  fun buildUpon() = Builder(value)
+  class Builder(private var value: String) {
+    fun path(path: String): Builder {
+      val uri = java.net.URI(value)
+      value = java.net.URI(uri.scheme, uri.authority, path, uri.query, uri.fragment).toString()
+      return this
+    }
+    fun appendQueryParameter(key: String, field: String): Builder {
+      val encoded = java.net.URLEncoder.encode(field, "UTF-8").replace("+", "%20")
+      value += (if (value.contains("?")) "&" else "?") + key + "=" + encoded
+      return this
+    }
+    fun build() = parse(value)
+  }
   override fun toString() = value
   companion object { fun parse(value: String) = Uri(value) }
 }
@@ -215,6 +231,10 @@ fun main() {
   server.start()
   val base = "http://127.0.0.1:" + server.address.port
   try {
+    check(WhisperNotificationReliability.avatarUri(mapOf("senderAvatar" to "https://api.dicebear.com/9.x/micah/svg?seed=a"))?.toString() == "https://api.dicebear.com/9.x/micah/png?seed=a")
+    check(WhisperNotificationReliability.avatarUri(emptyMap()) == null)
+    val reconstructed = WhisperNotificationReliability.avatarUri(mapOf("sender_id" to "alice"))?.toString().orEmpty()
+    check(reconstructed == "https://api.dicebear.com/9.x/micah/png?size=160&seed=alice")
     check(WhisperNotificationReliability.loadImage(Uri.parse(base + "/fast")) != null) { "fast image failed" }
     check(WhisperNotificationReliability.loadImage(Uri.parse("content://not-network")) == null)
     check(WhisperNotificationReliability.loadImage(Uri.parse(base + "/missing")) == null)
