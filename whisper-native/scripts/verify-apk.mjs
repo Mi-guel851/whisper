@@ -42,11 +42,13 @@
 
 import { closeSync, existsSync, openSync, readFileSync, readSync, statSync } from "node:fs";
 import { createHash } from "node:crypto";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { inflateRawSync } from "node:zlib";
 import { inspectNotificationSounds } from "./apk-resources.mjs";
 
+const require = createRequire(import.meta.url);
 const HERMES_MAGIC = [0xc6, 0x1f, 0xbc, 0x03, 0xc1, 0x03, 0x19, 0x1f];
 const EOCD_SIGNATURE = 0x06054b50;
 const CENTRAL_SIGNATURE = 0x02014b50;
@@ -798,8 +800,9 @@ if (entries.some((entry) => entry.name === "classes.dex")) {
 }
 
 // Verify the shipped artifact, not only the prebuild source. R8 keeps this
-// literal because it is stored in each notification's public extras.
-const rendererMarker = "whisper-android-notifications-8";
+// literal because the renderer and push-health diagnostics both use it at
+// runtime; read the revision from the same file the prebuild plugins use.
+const rendererMarker = require("../plugins/notificationRendererVersion.js");
 const dexFiles = entries.filter(entry => /^classes(?:\d+)?\.dex$/.test(entry.name));
 if (!dexFiles.some(entry => extract(fd, entry).includes(Buffer.from(rendererMarker)))) {
   fail("The APK does not contain the current native notification renderer. Clean prebuild and rebuild; OTA cannot add it.");

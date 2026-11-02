@@ -3,6 +3,7 @@ import { AppState, Pressable, Text, View } from "react-native";
 import { getPushHealth, type PushHealth } from "@/lib/pushRecovery";
 import { COLORS } from "@/lib/theme";
 import { useToast } from "@/lib/toast";
+import RENDERER_VERSION from "@/plugins/notificationRendererVersion";
 
 /** On-demand delivery evidence. No polling, payloads, tokens, or account IDs. */
 export function PushDeliveryStatus({ onResync }: { onResync: () => Promise<boolean> }) {
@@ -24,7 +25,7 @@ export function PushDeliveryStatus({ onResync }: { onResync: () => Promise<boole
   return (
     <View style={{ paddingHorizontal: 18, paddingVertical: 12, gap: 8 }} accessibilityLiveRegion="polite">
       <Text style={{ color: COLORS.text, fontSize: 13, fontWeight: "700" }}>{status}</Text>
-      {health.rendererVersion !== "whisper-android-notifications-8" ? <Text style={{ color: COLORS.muted, fontSize: 12 }}>Install the latest Android build to update call ringing and notification sounds.</Text> : null}
+      {health.rendererVersion !== RENDERER_VERSION ? <Text style={{ color: COLORS.muted, fontSize: 12 }}>Install the latest Android build to update call ringing and notification sounds.</Text> : null}
       {health.receivedAt > 0 ? <Text style={{ color: COLORS.muted, fontSize: 12 }}>Last push received: {new Date(health.receivedAt).toLocaleString()}</Text> : null}
       {health.postRequestedAt > 0 ? <Text style={{ color: COLORS.muted, fontSize: 12 }}>Last notification submitted to Android: {new Date(health.postRequestedAt).toLocaleString()}</Text> : null}
       {health.postFailedAt > health.postRequestedAt ? <Text style={{ color: COLORS.muted, fontSize: 12 }}>The latest notification could not be submitted.</Text> : null}

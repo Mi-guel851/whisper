@@ -2,11 +2,15 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { createRequire } from "node:module";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { deflateRawSync } from "node:zlib";
 import { resourceTable } from "./helpers/android-resource-table.mjs";
+
+const require = createRequire(import.meta.url);
+const rendererVersion = require("../plugins/notificationRendererVersion.js");
 
 /**
  * THE APK VERIFIER'S 16 KB CHECK, PROVEN ON SYNTHETIC ARCHIVES.
@@ -245,7 +249,7 @@ const googleServices = (hash, packageName = "com.whisper.app") => ({
 
 const BUNDLE = Buffer.concat([HERMES_MAGIC, Buffer.alloc(256, 7)]);
 const DEX = Buffer.alloc(512, 1);
-DEX.write("whisper-android-notifications-8", 64);
+DEX.write(rendererVersion, 64);
 
 function apkEntries({ alignTo, compressed = false }) {
   return [
@@ -431,4 +435,15 @@ test("an APK with stale native notification code or missing sounds fails verific
   assert.notEqual(runVerifier(old).status,0);
   const noSound=apkEntries({alignTo:16*1024}).filter(entry=>entry.name!=="res/raw/ring_burst.wav");
   const result=runVerifier(noSound);assert.notEqual(result.status,0);assert.match(result.stdout,/ring_burst.*no packaged/);
+});
+
+test("a DEX carrying an older renderer revision fails the current build check", () => {
+  const staleVersion = "whisper-android-notifications-7";
+  assert.notEqual(staleVersion, rendererVersion);
+  const staleDex = Buffer.alloc(512, 1);
+  staleDex.write(staleVersion, 64);
+  const stale = apkEntries({alignTo:16*1024}).map(entry => entry.name === "classes.dex" ? {...entry,data:staleDex} : entry);
+  const result = runVerifier(stale);
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, /does not contain the current native notification renderer/);
 });

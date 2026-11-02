@@ -10,6 +10,7 @@ import { spawnSync } from "node:child_process";
 
 const require = createRequire(import.meta.url);
 const plugin = require("../plugins/withWhisperNotifications.js");
+const rendererVersion = require("../plugins/notificationRendererVersion.js");
 const javaHome = process.env.JAVA_HOME;
 const kotlinHome = process.env.KOTLIN_HOME;
 if (!javaHome || !kotlinHome) {
@@ -240,7 +241,7 @@ object WhisperIncomingCallActivity {
                     answer: android.app.PendingIntent, decline: android.app.PendingIntent) = android.app.PendingIntent()
 }
 object WhisperNotificationPolicy {
-  const val RENDERER_VERSION = "whisper-android-notifications-6"
+  const val RENDERER_VERSION = "${rendererVersion}"
   fun fallbackAvatar(data: Map<String,String>) = android.graphics.Bitmap()
   fun applyContent(context: Context, id: String, category: String?, title: String?, text: String?, builder: NotificationCompat.Builder, data: Map<String,String> = emptyMap(), avatar: android.graphics.Bitmap? = null) = false
   fun hidesSender(context: Context, category: String?) = false

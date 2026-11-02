@@ -6,12 +6,13 @@ import test from 'node:test';
 import { androidPushData } from '../../supabase/functions/_shared/pushPayload.ts';
 import { isRingingCallPush } from '../lib/calls/incomingCallChannelCore.ts';
 
-const require = createRequire(import.meta.url);
 const read = p => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 function plugin(name) {
+  const path = `plugins/${name}`;
+  const requireFromPlugin = createRequire(new URL(`../${path}`, import.meta.url));
   const module = { exports: {} };
-  vm.runInNewContext(read(`plugins/${name}`), { module, exports: module.exports,
-    require: id => id === 'expo/config-plugins' ? { createRunOncePlugin: fn => fn } : require(id) });
+  vm.runInNewContext(read(path), { module, exports: module.exports,
+    require: id => id === 'expo/config-plugins' ? { createRunOncePlugin: fn => fn } : requireFromPlugin(id) });
   return module.exports;
 }
 const notifications = plugin('withWhisperNotifications.js');

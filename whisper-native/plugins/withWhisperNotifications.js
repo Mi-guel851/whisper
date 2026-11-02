@@ -52,6 +52,7 @@
  * installed module instead of trusting that they do.
  */
 const path = require("path");
+const RENDERER_VERSION = require("./notificationRendererVersion");
 /* SDK 57: config-plugins is a sub-export of the expo package; a direct
    @expo/config-plugins dependency is the doctor's "should not be installed
    directly" finding and can drift from the CLI's own copy. */
@@ -661,9 +662,10 @@ object WhisperNotificationReliability {
 }
 `;
 
-/* The policy module itself. Kotlin only: no template placeholders, no `$`. The
-   two strings it shares with JavaScript (file name, category ids, preview modes)
-   are pinned by tests/notification-policy.test.mjs against lib/notificationPolicy.ts. */
+/* The policy module itself. Apart from the shared renderer revision, this is
+   Kotlin only: no template placeholders, no `$`. The other strings it shares
+   with JavaScript (file name, category ids, preview modes) are pinned by
+   tests/notification-policy.test.mjs against lib/notificationPolicy.ts. */
 const WHISPER_POLICY_KOTLIN = `package expo.modules.notifications.whisper
 
 import android.app.NotificationManager
@@ -687,7 +689,7 @@ import org.json.JSONArray
  * install is never silenced.
  */
 object WhisperNotificationPolicy {
-  const val RENDERER_VERSION = "whisper-android-notifications-8"
+  const val RENDERER_VERSION = "${RENDERER_VERSION}"
   const val POLICY_FILE_NAME = "whisper-notification-policy.json"
   const val MESSAGE_CATEGORY_ID = "whisper-message"
   const val FRIEND_REQUEST_CATEGORY_ID = "whisper-friend-request"
@@ -1712,6 +1714,7 @@ module.exports.patchBuilderPolicySource = patchBuilderPolicySource;
 module.exports.patchSignedInGateSource = patchSignedInGateSource;
 module.exports.POLICY_FILE = POLICY_FILE;
 module.exports.WHISPER_POLICY_KOTLIN = WHISPER_POLICY_KOTLIN;
+module.exports.RENDERER_VERSION = RENDERER_VERSION;
 module.exports.CONVERSATIONS_FILE = CONVERSATIONS_FILE;
 module.exports.WHISPER_CONVERSATIONS_KOTLIN = WHISPER_CONVERSATIONS_KOTLIN;
 module.exports.MESSAGE_RECEIVED_PATCHED = MESSAGE_RECEIVED_PATCHED;
