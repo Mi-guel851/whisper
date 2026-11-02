@@ -40,6 +40,7 @@ export async function fetchProfile(userId: string): Promise<Profile | null> {
   // onboarding state after sign-in. Neither snapshot contains a real name.
   const guest = !session;
   const result = await cached<Profile | null>({
+    deduplicate: true,
     key: guest ? `profile:public:v2:${userId}` : `profile:safe:v2:${userId}`,
     loader: async () => {
       const { data, error } = await supabase

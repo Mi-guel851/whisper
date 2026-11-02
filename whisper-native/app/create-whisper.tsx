@@ -1,3 +1,4 @@
+import { scheduleUiWork } from "@/lib/uiWork";
 import { safeErrorMessage } from "@/lib/errors";
 import { downloadPublicFeedPhoto } from "@/lib/feedPhotoActions";
 import { useVerified } from "@/lib/verified";
@@ -202,12 +203,19 @@ export default function CreateWhisper() {
 
   useEffect(() => {
     if (!userId) return;
-    void fetchWallet(userId).then((wallet) => setBalance(wallet?.balance ?? 0));
-    void fetchProfile(userId).then((profile) => {
-      const name = profile?.username;
-      setLinkLabel(name ? `whisper.app/u/${name}` : "Set a username to get your link");
-      setOwnLink(name ? `https://whisper-anonymous.vercel.app/u/${name}` : null);
+    let active = true;
+    const work = scheduleUiWork(() => {
+      void fetchWallet(userId).then(wallet => {
+        if (active) setBalance(wallet?.balance ?? 0);
+      }).catch(() => {});
+      void fetchProfile(userId).then(profile => {
+        if (!active) return;
+        const name = profile?.username;
+        setLinkLabel(name ? `whisper.app/u/${name}` : "Set a username to get your link");
+        setOwnLink(name ? `https://whisper-anonymous.vercel.app/u/${name}` : null);
+      }).catch(() => {});
     });
+    return () => { active = false; work.cancel(); };
   }, [userId]);
 
   /**

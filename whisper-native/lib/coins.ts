@@ -85,6 +85,7 @@ export const MASKED_EMAIL = "whisper.anonymous.app@gmail.com";
 /** The user's wallet row. */
 export async function fetchWallet(userId: string): Promise<Wallet | null> {
   const result = await cached<Wallet | null>({
+    deduplicate: true,
     key: cacheKey("wallet", userId),
     loader: async () => {
       const { data, error } = await supabase
@@ -528,3 +529,4 @@ export async function spendForImage(conversationId: string): Promise<void> {
  * user to update the app and asking them to try again.
  */
 export const MISSING_FUNCTION_CODES = new Set(["PGRST202", "42883"]);
+

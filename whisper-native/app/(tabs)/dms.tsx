@@ -1,3 +1,4 @@
+import { useScreenActive } from "@/lib/useScreenActive";
 import { subscribeInboxLive } from "@/lib/inboxLive";
 import { applyInboxEvent, reconcileInboxRows, reconcileInboxRefresh } from "@/lib/inboxLiveCore";
 import { activeConversationId } from "@/lib/activeConversation";
@@ -138,6 +139,7 @@ type BlockPrompt = {
 };
 
 export default function Dms() {
+  const isScreenActive = useScreenActive();
   const styles = useStyles(makeStyles);
   const { userId } = useSession();
   const { showToast } = useToast();
@@ -322,8 +324,9 @@ export default function Dms() {
      down, and one bundled refresh is cheaper than three targeted ones. */
   useReconnect(
     useCallback(() => {
-      void load();
-    }, [load])
+      if (isScreenActive()) void load();
+      else inboxLoadedAt.current = 0;
+    }, [load, isScreenActive])
   );
 
   /* Keep the event handler's snapshot aligned with local actions such as
@@ -351,6 +354,7 @@ export default function Dms() {
     let disposed = false;
     let refreshTimer: ReturnType<typeof setTimeout> | null = null;
     const reload = () => {
+      if (!isScreenActive()) { inboxLoadedAt.current = 0; return; }
       if (refreshTimer) return;
       refreshTimer = setTimeout(() => { refreshTimer = null; void load(); }, 80);
     };
@@ -394,7 +398,7 @@ export default function Dms() {
       for (const timer of unreadRefreshTimersRef.current.values()) clearTimeout(timer);
       unreadRefreshTimersRef.current.clear();
     };
-  }, [inboxKey, load, userId]);
+  }, [inboxKey, load, userId, isScreenActive]);
 
   /* BADGES FOR THE WHOLE LIST, FROM THE SHARED STORE.
    *
@@ -413,7 +417,7 @@ export default function Dms() {
     )
   );
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     if (!userId) {
       setOnlineIds(new Set());
       return;
@@ -423,7 +427,7 @@ export default function Dms() {
     });
     void presenceManager.connect(userId);
     return unsubscribe;
-  }, [userId]);
+  }, [userId]));
 
   /* Focus is not a refresh signal on its own — a user moving between the
      inbox and a chat would otherwise re-read every conversation on each

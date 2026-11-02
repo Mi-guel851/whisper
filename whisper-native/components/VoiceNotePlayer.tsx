@@ -11,7 +11,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { Waveform } from "./Waveform";
 import { formatDuration } from "@/lib/format";
-import { waitForAudioPlayerLoad } from "@/lib/audioPlayer";
+import { releaseAudioPlayer, waitForAudioPlayerLoad } from "@/lib/audioPlayer";
 import { COLORS, GLASS, useStyles } from "@/lib/theme";
 import { Spinner } from "@/components/Spinner";
 
@@ -77,7 +77,7 @@ export function VoiceNotePlayer({
   useEffect(() => {
     generationRef.current++;
     playerSubscriptionRef.current?.remove(); playerSubscriptionRef.current = null;
-    playerRef.current?.remove(); playerRef.current = null;
+    releaseAudioPlayer(playerRef.current); playerRef.current = null;
     playerUriRef.current = null; loadingRef.current = null;
     setSource(uri);
   }, [uri]);
@@ -90,10 +90,18 @@ export function VoiceNotePlayer({
 
   const onPlaybackStatus = useCallback((update: AudioStatus) => {
     if (!mountedRef.current || !update.isLoaded) return;
-    setPosition(Math.max(0, Math.round(update.currentTime * 1000)));
+    if (update.playing || update.didJustFinish) setPosition(Math.max(0, Math.round(update.currentTime * 1000)));
 
     if (update.didJustFinish && !finishHandledRef.current) {
       finishHandledRef.current = true;
+      // Completed notes must not keep native players and status listeners
+      // alive for the rest of a long chat. Replay creates a fresh player.
+      playerSubscriptionRef.current?.remove();
+      playerSubscriptionRef.current = null;
+      const completed = playerRef.current;
+      playerRef.current = null;
+      playerUriRef.current = null;
+      releaseAudioPlayer(completed);
       setStatus("idle");
       setPosition(0);
       if (viewOnceRef.current) {
@@ -116,7 +124,7 @@ export function VoiceNotePlayer({
       const player = playerRef.current;
       playerRef.current = null;
       playerUriRef.current = null;
-      player?.remove();
+      releaseAudioPlayer(player);
     };
   }, []);
 
@@ -152,7 +160,7 @@ export function VoiceNotePlayer({
     /* A changed source gets a fresh player; the previous one must not survive. */
     playerSubscriptionRef.current?.remove();
     playerSubscriptionRef.current = null;
-    playerRef.current?.remove();
+    releaseAudioPlayer(playerRef.current);
     playerRef.current = null;
     playerUriRef.current = null;
 
@@ -175,7 +183,7 @@ export function VoiceNotePlayer({
         if (!current() || playerRef.current !== player) {
           if (playerRef.current === player) {
             playerSubscriptionRef.current?.remove(); playerSubscriptionRef.current = null;
-            playerRef.current = null; player.remove();
+            playerRef.current = null; releaseAudioPlayer(player);
           }
           return null;
         }
@@ -188,7 +196,7 @@ export function VoiceNotePlayer({
           playerSubscriptionRef.current = null;
           playerRef.current = null;
           playerUriRef.current = null;
-          player.remove();
+          releaseAudioPlayer(player);
         }
         throw cause;
       })

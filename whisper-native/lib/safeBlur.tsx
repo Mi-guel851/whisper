@@ -1,3 +1,6 @@
+import { usePathname } from "expo-router";
+import { allowsCardGlass } from "./glassBudget";
+import { COLORS } from "./theme";
 import React, { useContext } from "react";
 import { Platform, View } from "react-native";
 
@@ -22,9 +25,11 @@ import { BlurTargetContext } from "@/lib/blurTargetContext";
  * or not-yet-migrated call site, but always forward the stable `blurMethod`
  * prop to expo-blur 57.
  */
-export function BlurView(props: BlurViewProps) {
+export function BlurView(props: BlurViewProps & { allowLiveBlur?: boolean }) {
+  const pathname = usePathname();
   const ambientTarget = useContext(BlurTargetContext);
   const {
+    allowLiveBlur = false,
     experimentalBlurMethod: legacyMethod,
     blurMethod: requestedMethod,
     blurTarget: explicitTarget,
@@ -35,7 +40,7 @@ export function BlurView(props: BlurViewProps) {
   const requested = requestedMethod ?? legacyMethod ?? BLUR_METHOD;
   const method = Platform.OS === "android" && requested !== "none" && !blurTarget ? "none" : requested;
 
-  if (method === "none") {
+  if ((!allowLiveBlur && !allowsCardGlass(pathname)) || method === "none") {
     const {
       intensity: _intensity,
       tint: _tint,
@@ -48,7 +53,7 @@ export function BlurView(props: BlurViewProps) {
     void _intensity;
     void _tint;
     void _blurReductionFactor;
-    return <View {...viewProps} />;
+    return <View {...viewProps} style={[viewProps.style, !allowLiveBlur && !allowsCardGlass(pathname) && { backgroundColor: COLORS.surfaceSolid }]} />;
   }
 
   return <NativeBlurView {...nativeProps} blurTarget={blurTarget} blurMethod={method} />;
@@ -58,3 +63,4 @@ export function BlurView(props: BlurViewProps) {
 export const BlurTargetView = NativeBlurTargetView;
 
 export * from "../node_modules/expo-blur/build/BlurView.types";
+

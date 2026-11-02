@@ -238,7 +238,9 @@ private object WhisperIncomingCallRepair {
     val sound = old.sound
     val badSound = sound == null || sound == Settings.System.DEFAULT_NOTIFICATION_URI ||
       (sound?.scheme == "android.resource" && sound.authority == context.packageName)
-    val badUsage = sound == Settings.System.DEFAULT_RINGTONE_URI &&
+    // A resolved content:// ringtone may still use the notification stream.
+    // URI representation must not prevent repairing the app-created channel.
+    val badUsage = sound != null &&
       old.audioAttributes?.usage != AudioAttributes.USAGE_NOTIFICATION_RINGTONE
     val badImportance = !old.hasUserSetImportance() && old.importance < NotificationManager.IMPORTANCE_HIGH
     if (!badSound && !badUsage && !badImportance) return old.id

@@ -1,3 +1,5 @@
+import { createSingleFlight } from "./singleFlight";
+const sharedReads = createSingleFlight();
 import { kvDeleteAsync, kvGet, kvGetAsync, kvKeysAsync, kvSetAsync } from "./storage";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { scheduleUiWork, type IdleTaskHandle } from "./uiWork";
@@ -297,6 +299,8 @@ export type CachedResult<T> = {
 };
 
 export async function cached<T>(options: {
+  /** Opt in only for equivalent reads under the same account-scoped key. */
+  deduplicate?: boolean;
   key: string;
   loader: () => Promise<T>;
   /** Skip the network entirely — used by the offline outbox flusher. */
@@ -332,7 +336,7 @@ export async function cached<T>(options: {
   }
 
   try {
-    const fresh = await loader();
+    const fresh = await (options.deduplicate ? sharedReads(key, loader) : loader());
     reportReachable();
     if (!shouldWrite || shouldWrite(fresh)) void writeCache(key, fresh);
     return { data: fresh, stale: false, error: null, at: Date.now() };

@@ -68,7 +68,7 @@ test("voice-note playback claims view-once media before loading and removes the 
   assert.match(player, /target = await onClaim\(\)/);
   assert.ok(player.indexOf("target = await onClaim()") < player.indexOf("createAudioPlayer({ uri: target }"));
   assert.match(player, /waitForAudioPlayerLoad\(player\)/);
-  assert.match(player, /player\.remove\(\)/);
+  assert.match(player, /releaseAudioPlayer\(player\)/);
   assert.match(player, /if \(viewOnceRef\.current\)/);
   assert.doesNotMatch(player, /from "expo-av"/);
 });
@@ -130,3 +130,4 @@ test("recorder startup checks screen lifetime after each asynchronous setup stag
   assert.match(recorder, /prepareToRecordAsync\(\);\s*if \(!isCurrent\(\)\)/);
   assert.match(recorder, /Promise\.resolve\(\)\.then\(\(\) => recorder\.stop\(\)\)/);
 });
+
