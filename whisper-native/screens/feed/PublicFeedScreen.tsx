@@ -251,13 +251,13 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
   useEffect(() => {
     const app = AppState.addEventListener("change",state => { if (state !== "active") interestTracker.reset(); });
     const timer = setInterval(() => {
-      if (!userId || !isOnline() || isUiWorkPaused() || !feedback.current.size) return;
+      if (!isScreenActive() || !userId || !isOnline() || isUiWorkPaused() || !feedback.current.size) return;
       const events = [...feedback.current].slice(0,40).map(([post_id,kind]) => ({post_id,kind}));
       events.forEach(event => feedback.current.delete(event.post_id));
       void recordFeedInterest(userId,events).catch(() => {});
     },4000);
     return () => { app.remove(); clearInterval(timer); feedback.current.clear(); interestTracker.reset(); };
-  },[userId,interestTracker]);
+  },[userId,interestTracker,isScreenActive]);
   // The ranked page contains viewer-specific likes and block/report filtering;
   // never seed it from a cache written by a different account or a guest.
   const publicFeedCacheKey = cacheKey("public-feed:v4", userId ?? "guest", "for_you", "all");
@@ -1110,24 +1110,11 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
     return () => { alive = false; work.cancel(); };
   }, [userId, refreshQuestionDay]));
 
-  /* GIVE THE RAM BACK WHEN THE FEED LEAVES THE SCREEN — 2026-10-30.
-     expo-image keeps every decoded bitmap it has shown in a memory cache, so
-     an hour of scrolling left hundreds of full-screen photos resident and the
-     process started fighting the OS for memory — which is what the lag felt
-     like. Purging on blur drops the decoded bitmaps; the disk cache is
-     untouched, so returning to the feed re-decodes from local files instead
-     of re-downloading, and nothing on screen flickers while the feed is
-     focused. */
-  const blurPurge = useRef<ReturnType<typeof scheduleUiWork> | null>(null);
-  useFocusEffect(useCallback(() => {
-    blurPurge.current?.cancel(); blurPurge.current = null;
-    return () => {
-      blurPurge.current = scheduleUiWork(() => {
-        blurPurge.current = null;
-        if (!isScreenActive()) void ExpoImage.clearMemoryCache();
-      });
-    };
-  }, [isScreenActive]));
+  // Release decoded cache on blur before the composer allocates its views.
+  // Disk files remain cached, and mounted image views retain their drawable.
+  useFocusEffect(useCallback(() => () => {
+    void ExpoImage.clearMemoryCache().catch(() => {});
+  }, []));
 
   // The native image loader owns its bounded decoded cache. Clearing that
   // process-wide cache on a five-minute timer forces cold decodes mid-fling.

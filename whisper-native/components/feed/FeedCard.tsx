@@ -471,7 +471,7 @@ const makeStyles = () =>
       paddingHorizontal: 16,
       borderBottomWidth: StyleSheet.hairlineWidth,
       borderBottomColor: COLORS.border,
-      backgroundColor: "transparent",
+      backgroundColor: COLORS.surfaceSolid,
     },
     replyPost: { paddingTop: 10, paddingBottom: 8 },
     // `.feed-post.is-highlighted` rounds the row while the mark is on it.

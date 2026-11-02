@@ -83,7 +83,7 @@ import {
   type OutboxEntry,
 } from "@/lib/outbox";
 import { isOnline, isTransportError, reportReachable, reportUnreachable, useReconnect } from "@/lib/net";
-import { cacheKey, peekCacheSync, readCache, writeCache } from "@/lib/offlineCache";
+import { cacheKey, peekCacheSync, readCache, writeCacheDeferred } from "@/lib/offlineCache";
 import { loadTranscript, reconcileCachedRange, removeTranscriptMessages, saveTranscript } from "@/lib/messageStore";
 import { hydrateCachedTranscript } from "@/lib/messageStoreCore";
 import { compareMessageCursor, diffTranscriptCache, fetchRecentThroughAnchor, mergeCachedWithLive, reconcileOlderMessages, reconcileRecentMessages, type MessageCursor, type StartupMessageChange } from "@/lib/messageHistoryCore";
@@ -1053,8 +1053,11 @@ export default function ConversationScreen() {
     const removedIds = [...new Set([...removed, ...(freshHint?.deletedIds ?? [])])];
     if (removedIds.length) void removeTranscriptMessages(conversationId, removedIds);
     if (changed.length) void saveTranscript(conversationId, changed);
-    if (durable.length || previous.size || (freshHint?.reachedStart && !freshHint.oldest)) {
-      void writeCache(transcriptCacheKey(conversationId), durable.slice(-120));
+    if ((changed.length || removedIds.length || freshHint) &&
+        (durable.length || previous.size || (freshHint?.reachedStart && !freshHint.oldest))) {
+      // Coalesce receipt/echo bursts. SQLite above still persists each durable
+      // delta; the bounded recovery blob need not serialize on every render.
+      writeCacheDeferred(transcriptCacheKey(conversationId), durable.slice(-120));
     }
     persistedRowsRef.current = { conversationId, rows: next };
   }, [conversationId, messages, messageState.hydration, messageState.persistence]);
@@ -3137,6 +3140,10 @@ export default function ConversationScreen() {
         <FlatList
           ref={listRef}
           data={newestFirstRows}
+          initialNumToRender={12}
+          maxToRenderPerBatch={8}
+          windowSize={7}
+          updateCellsBatchingPeriod={50}
           inverted
           keyExtractor={transcriptKeyExtractor}
           contentContainerStyle={styles.list}

@@ -1,3 +1,5 @@
+import { usePathname } from "expo-router";
+import { allowsCardGlass } from "@/lib/glassBudget";
 import {
   AccessibilityInfo,
   Platform,
@@ -93,6 +95,8 @@ export type GlassSurfaceProps = Omit<ViewProps, "style"> & {
   children?: ReactNode;
   style?: StyleProp<ViewStyle>;
   material?: GlassMaterial;
+  /** Reserved for the persistent navigation dock. */
+  allowLiveBlur?: boolean;
   level?: GlassLevel;
   intensity?: number;
   blurReductionFactor?: number;
@@ -108,6 +112,7 @@ export function GlassSurface({
   children,
   style,
   material = "tint",
+  allowLiveBlur = false,
   level = "medium",
   intensity = GLASS_LEVELS[level].blurIntensity,
   blurReductionFactor = BLUR_REDUCTION,
@@ -120,8 +125,14 @@ export function GlassSurface({
   ...viewProps
 }: GlassSurfaceProps) {
   const styles = useStyles(makeSurfaceStyles);
+  const pathname = usePathname();
+  const opaque = !allowLiveBlur && !allowsCardGlass(pathname);
   const nativeGlassReady = material === "liquid" && blurMethod !== "none" && supportsNativeLiquidGlass();
   const reduceTransparency = useReducedTransparency(true);
+
+  if (opaque) {
+    return <View {...viewProps} style={[style, styles.opaque]}>{children}</View>;
+  }
 
   if (nativeGlassReady && !reduceTransparency) {
     return (
@@ -143,6 +154,7 @@ export function GlassSurface({
     return (
       <BlurView
         {...viewProps}
+        allowLiveBlur={allowLiveBlur}
         intensity={intensity}
         tint={tint}
         blurMethod={blurMethod}
@@ -234,3 +246,4 @@ const makePillStyles = () =>
         : GLASS_LEVELS.subtle.backgroundLight,
     },
   });
+

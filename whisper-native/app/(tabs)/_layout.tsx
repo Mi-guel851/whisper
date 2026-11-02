@@ -1,3 +1,4 @@
+import { pauseUiWork } from "@/lib/uiWork";
 import { router, usePathname } from "expo-router";
 import { Tabs, type BottomTabBarProps } from "expo-router/js-tabs";
 import { LinearGradient } from "expo-linear-gradient";
@@ -264,6 +265,7 @@ function GlassTabBar({ state, navigation }: BottomTabBarProps) {
         {/* A single live backdrop for the dock; its sample is restricted to
             the active scene so it never blurs itself or another tab. */}
         <GlassSurface
+          allowLiveBlur
           material="liquid"
           blurTarget={activeScreenTarget}
           intensity={GLASS.tabBar.intensity}
@@ -308,6 +310,8 @@ function GlassTabBar({ state, navigation }: BottomTabBarProps) {
                 const event = navigation.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
                 if (!event.defaultPrevented) {
                   lastPressRef.current = { tab: item.name as TabName, at: now };
+                  // Hold nonurgent work before the destination begins mounting.
+                  pauseUiWork("tab-press", 250);
                   navigation.navigate(route.name);
                 }
               }}

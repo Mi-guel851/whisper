@@ -199,6 +199,7 @@ class CallSession {
   private pendingPeerAvatar: string | null = null;
 
   private ringingTimeout: ReturnType<typeof setTimeout> | null = null;
+  private incomingStateTimer: ReturnType<typeof setInterval> | null = null;
   private receiptTimer: ReturnType<typeof setInterval> | null = null;
   private ringExpiryTimeout: ReturnType<typeof setTimeout> | null = null;
   /** Wall-clock deadline also checked on resume and before accepting an answer. */
@@ -294,6 +295,10 @@ class CallSession {
   }
 
   private setStatus(next: CallStatus) {
+    if (next !== "incoming" && this.incomingStateTimer) {
+      clearInterval(this.incomingStateTimer);
+      this.incomingStateTimer = null;
+    }
     if (next !== "outgoing" && this.receiptTimer) {
       clearInterval(this.receiptTimer);
       this.receiptTimer = null;
@@ -596,6 +601,8 @@ class CallSession {
   }
 
   private clearTimers() {
+    if (this.incomingStateTimer) clearInterval(this.incomingStateTimer);
+    this.incomingStateTimer = null;
     if (this.receiptTimer) clearInterval(this.receiptTimer);
     this.receiptTimer = null;
     this.ringDeadlineAt = null;
@@ -1277,6 +1284,28 @@ class CallSession {
     void Promise.resolve(supabase.rpc("acknowledge_call_ringing", { p_call_id: callId })).catch(() => {});
   };
 
+  /** Realtime cancellation can be missed during resume/reconnect. Only a
+   * successful, matching server answer may retire the currently ringing call. */
+  private watchIncomingState(callId: string) {
+    if (this.incomingStateTimer) clearInterval(this.incomingStateTimer);
+    const generation = this.callGeneration;
+    let pending = false;
+    const read = async () => {
+      if (pending || generation !== this.callGeneration || this.state.status !== "incoming" || this.answering) return;
+      pending = true;
+      try {
+        const { data, error } = await supabase.from("call_logs")
+          .select("call_id,status").eq("call_id", callId).maybeSingle();
+        if (error || generation !== this.callGeneration || this.state.status !== "incoming" || this.answering ||
+            this.state.callId !== callId) return;
+        if (!data || data.status !== "ringing") this.cancelRing(callId);
+      } catch { /* Offline is not proof of a hangup; the original deadline remains. */ }
+      finally { pending = false; }
+    };
+    this.incomingStateTimer = setInterval(() => { void read(); }, 1500);
+    void read();
+  }
+
   async beginIncomingRing(ring: IncomingRing): Promise<boolean> {
     if (!this.hasWebRTC()) {
       this.notice(CALLS_UNAVAILABLE_MESSAGE);
@@ -1303,7 +1332,10 @@ class CallSession {
         // push/offer describes this exact conversation and its participants;
         // a readable call ID alone is not proof that its other fields match.
         if (!row || row.status !== "ringing" || row.conversation_id !== ring.conversationId ||
-            row.caller_id !== ring.callerId || row.callee_id !== identity) return false;
+            row.caller_id !== ring.callerId || row.callee_id !== identity) {
+          void dismissIncomingCallNotification(ring.callId);
+          return false;
+        }
         const rawStartedAt = row.started_at;
         const serverStartedAt = typeof rawStartedAt === "string" ? Date.parse(rawStartedAt) : NaN;
         if (Number.isFinite(serverStartedAt)) startedAt = Math.min(startedAt, serverStartedAt);
@@ -1355,6 +1387,7 @@ class CallSession {
     this.armIncomingRingExpiry(startedAt);
     this.setStatus("incoming");
     if (this.state.status !== "incoming" || this.state.callId !== ring.callId) return false;
+    if (ring.callId) this.watchIncomingState(ring.callId);
     /* THE RING IS THE PHONE'S, NOT OURS.
      *
      * An incoming call is announced by its notification on
