@@ -15135,3 +15135,15 @@ main.inbox-page.theme-bg-gradient {
     transition: none;
   }
 }
+
+/* Membership tier tokens: readable on both the light and dark canvas. */
+:root {
+  --membership-hero-1:#9270ef;--membership-hero-2:#4f91ed;
+  --membership-free-accent-1:#59687b;--membership-free-accent-2:#59687b;--membership-free-border:#78889d;--membership-free-wash:rgba(117,133,155,.10);--membership-free-tint:rgba(117,133,155,.20);--membership-free-icon:#c4d1df;--membership-free-on-accent:#fff;
+  --membership-premium-accent-1:#4046b6;--membership-premium-accent-2:#155da9;--membership-premium-border:#4b82d2;--membership-premium-wash:rgba(35,92,197,.14);--membership-premium-tint:rgba(52,128,220,.20);--membership-premium-icon:#8dd2ff;--membership-premium-on-accent:#fff;
+  --membership-gold-accent-1:#f4c457;--membership-gold-accent-2:#df9f2e;--membership-gold-border:#c79535;--membership-gold-wash:rgba(192,130,28,.14);--membership-gold-tint:rgba(192,130,28,.20);--membership-gold-icon:#f9ce6f;--membership-gold-on-accent:#211504;
+}
+:root[data-theme="light"] {
+  --membership-free-icon:#465769;--membership-premium-icon:#175b9e;--membership-gold-icon:#78500a;
+  --membership-free-wash:rgba(117,133,155,.08);--membership-premium-wash:rgba(35,92,197,.08);--membership-gold-wash:rgba(192,130,28,.08);
+}

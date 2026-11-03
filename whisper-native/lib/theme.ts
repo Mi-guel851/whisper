@@ -676,3 +676,17 @@ export const MOTION = {
   stagger: 55,
   staggerHero: 75,
 } as const;
+
+/** Membership colours are separate from the app-wide brand ramp. */
+export const MEMBERSHIP_TIER_TOKENS = {
+  dark: {
+    free: { accent1: "#59687b", accent2: "#59687b", border: "#78889d", wash: "rgba(117,133,155,0.10)", tint: "rgba(117,133,155,0.20)", icon: "#c4d1df", onAccent: "#ffffff" },
+    premium: { accent1: "#4046b6", accent2: "#155da9", border: "#4b82d2", wash: "rgba(35,92,197,0.14)", tint: "rgba(52,128,220,0.20)", icon: "#8dd2ff", onAccent: "#ffffff" },
+    gold: { accent1: "#f4c457", accent2: "#df9f2e", border: "#c79535", wash: "rgba(192,130,28,0.14)", tint: "rgba(192,130,28,0.20)", icon: "#f9ce6f", onAccent: "#211504" },
+  },
+  light: {
+    free: { accent1: "#59687b", accent2: "#59687b", border: "#78889d", wash: "rgba(117,133,155,0.08)", tint: "rgba(117,133,155,0.14)", icon: "#465769", onAccent: "#ffffff" },
+    premium: { accent1: "#4046b6", accent2: "#155da9", border: "#4b82d2", wash: "rgba(35,92,197,0.08)", tint: "rgba(52,128,220,0.14)", icon: "#175b9e", onAccent: "#ffffff" },
+    gold: { accent1: "#f4c457", accent2: "#df9f2e", border: "#b38225", wash: "rgba(192,130,28,0.08)", tint: "rgba(192,130,28,0.14)", icon: "#78500a", onAccent: "#211504" },
+  },
+} as const;

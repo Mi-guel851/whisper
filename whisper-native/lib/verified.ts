@@ -72,7 +72,9 @@ export function isVerified(userId: string | null | undefined): boolean {
 /** Records the signed-in account's own reconciled answer (see lib/account.ts). */
 export function rememberVerified(userId: string | null | undefined, verified: boolean): void {
   if (!userId) return;
-  if (cache.set(userId, verified)) notify();
+  const changed = cache.set(userId, verified);
+  const badgeRemoved = !verified && badgeRecords.delete(userId);
+  if (changed || badgeRemoved) notify();
 }
 
 /** Clears one id, or everything on sign-out. */
@@ -80,6 +82,10 @@ export function forgetVerified(userId?: string): void {
   cache.forget(userId);
   if (userId === undefined) {
     pending = new Set<string>();
+    badgeRecords.clear();
+    notify();
+  } else {
+    badgeRecords.delete(userId);
     notify();
   }
 }
@@ -93,12 +99,16 @@ async function runBatch(): Promise<void> {
     try { records = await fetchVerifiedAuthorBadgeRecords(chunk); } catch { continue; }
     const now = Date.now();
     const verified = new Set<string>();
+    let badgeChanged = false;
     for (const [id, record] of records) {
+      const previous = badgeRecords.get(id);
+      if (!previous || previous.type !== record.type || previous.expiresAt !== record.expiresAt) badgeChanged = true;
       badgeRecords.set(id, record);
       if (new Date(record.expiresAt).getTime() > now) verified.add(id);
     }
-    for (const id of chunk) if (!records.has(id)) badgeRecords.delete(id);
-    if (cache.apply(chunk, verified)) notify();
+    for (const id of chunk) if (!records.has(id) && badgeRecords.delete(id)) badgeChanged = true;
+    const cacheChanged = cache.apply(chunk, verified);
+    if (cacheChanged || badgeChanged) notify();
   }
 }
 
@@ -110,7 +120,7 @@ async function runBatch(): Promise<void> {
  * joins it. Resolves when the store has been updated; it never throws.
  */
 export function ensureVerified(ids: readonly (string | null | undefined)[]): Promise<void> {
-  const missing = idsNeedingVerification(ids, cache);
+  const missing = [...new Set([...idsNeedingVerification(ids, cache), ...ids.filter((id): id is string => Boolean(id && cache.read(id) === true && !badgeRecords.has(id)))])];
   for (const id of missing) pending.add(id);
   if (pending.size === 0) return inFlight ?? Promise.resolve();
 
@@ -205,7 +215,7 @@ export function useVerifiedBadgeType(userId: string | null | undefined): BadgeTy
     setType(verifiedBadgeType(userId));
     const unsubscribe = subscribeVerified(() => setType(verifiedBadgeType(userId)));
     void ensureVerified([userId]);
-    const timer = setInterval(() => setType(verifiedBadgeType(userId)), 30000);
+    const timer = setInterval(() => { setType(verifiedBadgeType(userId)); void ensureVerified([userId]); }, 30000);
     return () => { unsubscribe(); clearInterval(timer); };
   }, [userId]);
   return type;
