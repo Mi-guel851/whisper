@@ -20,7 +20,7 @@ import { shouldShowPlatformChoice } from "@/lib/platformChoice";
 const links = [
   { href: "/#features", label: "Features" },
   { href: "/#how-it-works", label: "How it works" },
-  { href: "/premium", label: "Pricing" },
+  { href: "/coins", label: "Pricing" },
   { href: "/community-guidelines", label: "Safety" },
 ];
 

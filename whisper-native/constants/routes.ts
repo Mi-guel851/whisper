@@ -13,8 +13,8 @@ export const ROUTES = {
   FRIENDS: '/friends',
   /** The games hub — `app/games.tsx`. */
   GAMES: '/games',
-  /** The Premium page — the home's upgrade card. */
-  PREMIUM: '/premium',
+  /** The unified Coins + Membership screen — the home's upgrade card. */
+  PREMIUM: '/coins',
   SETTINGS: '/settings',
   CHANGE_PASSWORD: '/change-password',
   APPEARANCE: '/appearance',

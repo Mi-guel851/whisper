@@ -123,7 +123,7 @@ export default function DashboardSidebar({ profile }: { profile: DashboardProfil
 
       <div className="dashboard-side-spacer" />
 
-      <Link href="/premium" className="dashboard-premium-mini">
+      <Link href="/coins" className="dashboard-premium-mini">
         <span className="dashboard-premium-mini-icon"><Gem size={18} /></span>
         <span className="min-w-0">
           <strong>Unlock more</strong>

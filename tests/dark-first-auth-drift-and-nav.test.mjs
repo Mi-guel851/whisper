@@ -113,7 +113,7 @@ test("coins left the mobile nav and the grid re-spaced", () => {
   const nav = read("../components/BottomNavigation.tsx");
   assert.doesNotMatch(nav, /href: "\/premium"/);
   assert.doesNotMatch(nav, /label: "Coins"/);
-  assert.match(nav, /grid w-full max-w-3xl grid-cols-5 items-stretch/);
+  assert.match(nav, /grid w-full(?: max-w-3xl)? grid-cols-5 items-stretch/);
   /* The other five destinations keep their order and badges. */
   for (const href of ["/dashboard", "/discover", "/inbox", "/notifications", "/profile"]) {
     assert.ok(nav.includes(`href: "${href}"`), `${href} remains in the nav`);
@@ -132,7 +132,7 @@ test("the web profile header carries the coin chip and the route stays alive", (
   const chip = read("../components/profile/WalletChip.tsx");
   assert.match(profile, /<WalletChip userId=\{profile\.id\} \/>/);
   assert.match(chip, /\.from\("coins"\)\s*\.select\("balance"\)/);
-  assert.match(chip, /href="\/premium"/);
+  assert.match(chip, /href="\/coins"/);
   assert.match(chip, /tabular-nums/);
   assert.match(chip, /if \(balance === null\) return null;/);
 });

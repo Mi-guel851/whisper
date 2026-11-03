@@ -12,7 +12,7 @@ export default function DashboardRightRail() {
           <h2 id="dashboard-upgrade-title">Whisper Premium</h2>
           <p>Get more coins, images, and expressive ways to connect.</p>
         </div>
-        <Link href="/premium">Explore Premium <ArrowRight size={13} /></Link>
+        <Link href="/coins">Explore Premium <ArrowRight size={13} /></Link>
       </section>
     </aside>
   );

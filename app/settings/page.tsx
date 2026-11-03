@@ -25,7 +25,7 @@ import {
    itself. */
 const MORE_LINKS = [
   { href: "/public-feed", label: "Public Feed", icon: Newspaper },
-  { href: "/premium", label: "Coin Store", icon: Coins },
+  { href: "/coins", label: "Coin Store", icon: Coins },
   { href: "/activity-log", label: "Activity Log", icon: History },
   { href: "/analytics", label: "Analytics", icon: History },
 ];

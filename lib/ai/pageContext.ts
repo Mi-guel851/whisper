@@ -25,6 +25,7 @@ import type { AiPageContext } from "./whispersAi";
  */
 const EXACT: Record<string, string> = {
   "/dashboard": "dashboard",
+  "/coins": "coins",
   "/premium": "coins",
   "/inbox": "chats",
   "/notifications": "whispers",
@@ -143,6 +144,7 @@ const NAV_ROUTES = new Set([
   "/inbox",
   "/notifications",
   "/profile",
+  "/coins",
   "/premium",
   "/friends",
   "/public-feed",

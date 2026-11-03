@@ -134,7 +134,7 @@ test("the native coin wallet mirrors the web store gradient instead of the brigh
   /* THE VISIBLE LABELS, as the screen reads today. `Current balance` and
      `Wallet History` are gone with the headline figure and the old ledger head:
      the balance is the header pill, and the ledger is a toolbar plus rows. */
-  for (const label of ["Premium Wallet", "Buy Coins", "Send Coins", "History", "More", "Wallet Address", "Copy Address", "Transfer", "What coins unlock", "Via Paystack"]) {
+  for (const label of ["Premium Wallet", "Buy Coins", "Send Coins", "History", "More", "Wallet Address", "Copy Address", "Transfer", "<CoinMembershipPlans", "Via Paystack", "<CoinMembershipStatus"]) {
     assert.ok(coins.includes(label), `${label} is on the native store`);
   }
   /* The ledger's `Wallet History` heading came BACK with the port: the web
@@ -144,7 +144,7 @@ test("the native coin wallet mirrors the web store gradient instead of the brigh
   assert.match(await source("components/coins/CoinHistoryList.tsx"), />Wallet History</, "the ledger heading is the web's");
   assert.doesNotMatch(coins, />Current balance</, "the figure lives in the header pill, not the hero");
   {
-    const order = ["Premium Wallet", "Buy Coins", "Send Coins", "History", "More", "Wallet Address", "Copy Address", "Transfer", "What coins unlock", "Via Paystack"];
+    const order = ["Premium Wallet", "Buy Coins", "Send Coins", "History", "More", "Wallet Address", "Copy Address", "Transfer", "<CoinMembershipPlans", "Via Paystack", "<CoinMembershipStatus"];
     let previous = -1;
     for (const label of order) {
       const next = coins.indexOf(label, previous + 1);
