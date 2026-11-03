@@ -246,7 +246,7 @@ export function ChatProfilePage() {
         <ScrollView style={styles.scroll} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets>
           <View style={styles.person}>
             <Avatar authorId={displayPeerId} size={94} />
-            <View style={styles.nameLine}><Text style={styles.personName} numberOfLines={1} accessibilityLabel={`${name}${verified ? ", verified" : ""}`}>{name}</Text>{verified ? <VerifiedBadge size={17} /> : null}</View>
+            <View style={styles.nameLine}><Text style={styles.personName} numberOfLines={1} accessibilityLabel={`${name}${verified ? ", verified" : ""}`}>{name}</Text>{verified ? <VerifiedBadge size={17} userId={displayPeerId} /> : null}</View>
             <View style={styles.presence}><View style={[styles.presenceDot, !detailsPending && online && styles.presenceLive]} /><Text style={styles.presenceText}>{detailsPending ? "Loading chat details…" : online ? "Online now" : "Not showing online"}</Text></View>
             <View style={styles.quickActions} accessibilityLabel="Chat actions">
               <Pressable accessibilityRole="button" accessibilityLabel="Return to messages" onPress={() => returnToChat()} style={styles.quickAction}><View style={styles.quickIcon}><Ionicons name="chatbubble-outline" size={18} color={COLORS.violet} /></View><Text style={styles.quickLabel}>Message</Text></Pressable>

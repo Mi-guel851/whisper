@@ -626,6 +626,7 @@ export default function PublicProfile() {
               username={anonymousMode ? null : profile.username}
               bio={anonymousMode ? null : profile.bio}
               verified={ownerVerified}
+              userId={profile.id}
               anonymous={anonymousMode}
             />
           </motion.div>

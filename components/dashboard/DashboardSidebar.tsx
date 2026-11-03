@@ -138,7 +138,7 @@ export default function DashboardSidebar({ profile }: { profile: DashboardProfil
         <Link href="/profile" className="min-w-0 flex-1">
           <strong className="flex items-center gap-1">
             <span className="truncate">{profile.display_name || profile.username}</span>
-            {ownVerified && <VerifiedBadge size="compact" />}
+            {ownVerified && <VerifiedBadge size="compact" userId={profile.id} />}
           </strong>
           <span className="block truncate">@{profile.username}</span>
         </Link>

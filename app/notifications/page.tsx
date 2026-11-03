@@ -123,6 +123,7 @@ export default function NotificationsPage() {
   const [hintUnlocks, setHintUnlocks] = useState<HintUnlock[]>([]);
   const [hints, setHints] = useState<WhisperHint[]>([]);
   const [hintAvailability, setHintAvailability] = useState<Record<string, boolean>>({});
+  const [hintCosts, setHintCosts] = useState<Record<string, number>>({});
   const [expandedHintId, setExpandedHintId] = useState<string | null>(null);
   const [unlockingHintId, setUnlockingHintId] = useState<string | null>(null);
   /* THE CEREMONY: a ~15s choreographed reveal wrapped around the REAL unlock
@@ -152,6 +153,7 @@ export default function NotificationsPage() {
         if (!active || error) return;
         if (data?.[0]?.can_unlock) {
           setHintAvailability((prev) => ({ ...prev, [id]: true }));
+          setHintCosts((prev) => ({ ...prev, [id]: Number(data[0].cost ?? 0) }));
           return;
         }
       }
@@ -183,18 +185,21 @@ export default function NotificationsPage() {
         setLoadError(null);
         setNotifications(data || []);
         setHintAvailability({});
+        setHintCosts({});
         const ids = (data || []).map((row) => row.id);
         const statuses: Record<string, boolean> = {};
+        const costs: Record<string, number> = {};
         for (let i = 0; i < ids.length; i += 200) {
           const { data: statusRows, error: statusError } = await supabase.rpc("whisper_hint_availability", {
             p_message_ids: ids.slice(i, i + 200),
           });
           if (statusError) break;
-          for (const row of (statusRows ?? []) as { message_id: string; can_unlock: boolean }[]) {
+          for (const row of (statusRows ?? []) as { message_id: string; can_unlock: boolean; cost?: number }[]) {
             statuses[row.message_id] = row.can_unlock;
+            costs[row.message_id] = Number(row.cost ?? 0);
           }
         }
-        if (active) setHintAvailability(statuses);
+        if (active) { setHintAvailability(statuses); setHintCosts(costs); }
       }
 
       const { data: unlocks } = await supabase
@@ -929,7 +934,7 @@ export default function NotificationsPage() {
                                 <p className="text-sm font-black" style={{ color: "var(--theme-text)" }}>
                                   {hintUnlocked(item.id)
                                     ? "Load unlocked hint"
-                                    : hintAvailability[item.id] === true ? `Unlock hint for ${HINT_UNLOCK_COST} coins` : "Hint unavailable"}
+                                    : hintAvailability[item.id] === true ? ((hintCosts[item.id] ?? HINT_UNLOCK_COST) === 0 ? "Unlock hint (included)" : `Unlock hint for ${hintCosts[item.id] ?? HINT_UNLOCK_COST} coins`) : "Hint unavailable"}
                                 </p>
                                 <p className="mt-1 text-xs" style={{ color: "var(--theme-text-muted)" }}>
                                   {hintAvailability[item.id] === true || hintUnlocked(item.id) ? "Approximate IP region and browser/app-reported device — never a name." : "No reliable location or device was recorded. You will not be charged."}

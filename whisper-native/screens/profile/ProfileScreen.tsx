@@ -145,8 +145,8 @@ import { PublicFeedSkeleton, PublicProfileSkeleton } from "@/components/skeleton
  *   Verified badge → `profiles.is_verified` is server-writable only; clients
  *     read `my_verification_status()` (own) and `profile_is_verified_by_
  *     username()` (others). Badge and expiry copy come from those RPCs.
- *   VerificationScreen → purchase flows through the coin store (/coins),
- *     the only payment surface this app ships.
+ *   Verified badge → application is free via VerificationSheet; review is
+ *     gated on membership eligibility and granted manually after approval.
  *   AnalyticsScreen → /analytics, the native engagement dashboard.
  *
  * The profile uses the shared app canvas rather than a separate opaque backdrop,
@@ -1740,9 +1740,9 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           It used to appear only once a badge was live or pending, which meant
           the app had no way to APPLY at all — the pitch lived on the website.
           The row is now always here, and each state opens the verification
-          centre: "Get verified" to apply (600 coins, a review — never a
+          centre: "Get verified" to apply (free, a review — never an automatic
           badge), "pending" to watch it, "declined"/"expired" to see why and
-          apply again, "verified" to see the expiry and auto-renew. */}
+          apply again, "verified" to see the expiry and renewal status. */}
       {mode === "own" ? (
         <Pressable
           style={({ pressed }) => [
@@ -1772,7 +1772,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           <FrostPanel variant="regular" pointerEvents="none" style={StyleSheet.absoluteFill} />
           <View style={styles.verifyRowIcon}>
             {verificationRow === "verified" ? (
-              <VerifiedBadge size={22} official={officialIdentity} />
+              <VerifiedBadge size={22} official={officialIdentity} userId={resolvedId} />
             ) : (
               <Ionicons
                 name={
@@ -2202,7 +2202,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
             visible={verificationSheet}
             onClose={() => setVerificationSheet(false)}
             onStatusChange={setVerification}
-            onOpenCoins={() => router.push("/coins")}
+            onOpenMembership={() => router.push("/premium")}
           /> : null}
 
           {deleteSheetMounted ? <ConfirmSheet

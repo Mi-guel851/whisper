@@ -147,7 +147,7 @@ export default function FindMatchSection({
 
                   <span className="match-tile-name">
                     <span className="match-tile-name-text">{name}</span>
-                    {isVerified(candidate.profile_id) && <VerifiedBadge size="compact" />}
+                    {isVerified(candidate.profile_id) && <VerifiedBadge size="compact" userId={candidate.profile_id} />}
                   </span>
 
                   <span className="match-tile-region" data-same={sameRegion || undefined}>

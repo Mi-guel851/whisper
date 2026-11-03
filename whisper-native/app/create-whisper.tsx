@@ -2,6 +2,8 @@ import { scheduleUiWork } from "@/lib/uiWork";
 import { safeErrorMessage } from "@/lib/errors";
 import { downloadPublicFeedPhoto } from "@/lib/feedPhotoActions";
 import { useVerified } from "@/lib/verified";
+import { useMembership } from "@/lib/membership";
+import { planFor } from "../../shared/membership";
 import { SparkTextInput } from "@/components/ui/SparkTextInput";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { LinearGradient } from "expo-linear-gradient";
@@ -193,6 +195,8 @@ export default function CreateWhisper() {
      the first frame when this screen is opened from a profile that showed
      the badge. Server-confirmed only; see lib/verified.ts. */
   const verified = useVerified(userId);
+  const { state: membership } = useMembership();
+  const feedPhotoLimit = Math.max(planFor(membership?.tier ?? "free").feed_photos, verified ? 4 : 1);
   const [linkLabel, setLinkLabel] = useState("whisper.app/u/…");
   const [pendingAiText, setPendingAiText] = useState<string | null>(null);
   const [showReplaceConfirm, setShowReplaceConfirm] = useState(false);
@@ -362,7 +366,7 @@ export default function CreateWhisper() {
       /* Verified grants the gallery, and only on a deployment that can store
          one: the picker must not offer four photos the server would refuse
          after the upload. */
-      const limit = verified && galleriesOffered && !isReply ? 4 : 1;
+      const limit = galleriesOffered && !isReply ? feedPhotoLimit : 1;
       const picked = await pickImagesFromLibrary(limit);
       if (!picked.length) return;
       /* Keep the picker's measurements: the upload pipeline's size check and
@@ -387,7 +391,7 @@ export default function CreateWhisper() {
       const msg = err instanceof UploadError ? err.message : "Couldn't pick those photos. Try again.";
       showToast(msg, { variant: "warning" });
     }
-  }, [galleriesOffered, isReply, pollOptions, showToast, verified]);
+  }, [galleriesOffered, isReply, pollOptions, showToast, feedPhotoLimit]);
 
   /* Upload happens transactionally on submit — preview is immediate, upload
      is verified with ownership and retry, and the post never inserts before
@@ -951,7 +955,7 @@ export default function CreateWhisper() {
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={
-                  verified && galleriesOffered && !isReply ? "Attach up to four photos" : "Attach a photo"
+                  galleriesOffered && !isReply && feedPhotoLimit > 1 ? `Attach up to ${feedPhotoLimit} photos` : "Attach a photo"
                 }
                 disabled={uploading}
                 onPress={() => void pickImage()}

@@ -177,7 +177,7 @@ function ChatRowBase({
           <span className="chat-row-heading">
             <span className={`chat-row-title${unread ? " is-unread" : ""}`}>
               <span className="chat-row-name">{label}</span>
-              {verified && <VerifiedBadge size="compact" />}
+              {verified && <VerifiedBadge size="compact" userId={avatarUserId} />}
             </span>
             {pinned && (
               <Pin

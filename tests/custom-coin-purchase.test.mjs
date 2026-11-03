@@ -352,7 +352,7 @@ seedUser("token-owner", OWNER, 0);
 section("5. the source contract: both stores sell the amount field, no bundles");
 /* --------------------------------------------------------------------- */
 {
-  const webPage = await readFile(new URL("../app/premium/page.tsx", import.meta.url), "utf8");
+  const webPage = await readFile(new URL("../app/coins/page.tsx", import.meta.url), "utf8");
   const webCss = await readFile(new URL("../app/premium/coins.css", import.meta.url), "utf8");
   const nativeScreen = await readFile(new URL("../whisper-native/app/coins.tsx", import.meta.url), "utf8");
   const webLib = await readFile(new URL("../lib/coins.ts", import.meta.url), "utf8");

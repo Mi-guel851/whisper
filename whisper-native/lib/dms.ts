@@ -390,15 +390,14 @@ function isDuplicate(error: { code?: string | null; message?: string | null }): 
  *      `/api/cloudinary/destroy` reads to decide who may delete the asset, which
  *      is why the rollback below can clean up after a failed send and nobody
  *      else can.
- *   2. `spend_coins_for_image` charges the 10 coins. The charge is a separate
- *      RPC because the insert has to happen *after* it — an insert-then-charge
- *      leaves a free photo in the thread whenever the charge fails.
- *   3. Insert the message with `image_path` holding the Cloudinary URL and
- *      `is_view_once` true. `/api/photos/view` is the only reader of that
- *      column, and it nulls it and destroys the asset on the single view.
+ *   2. `send_chat_photo` atomically grants the permanent chat receipt, uses
+ *      the included photo on Premium/Gold or charges Free ten coins, and
+ *      inserts the message and ledger entry together.
+ *   3. The server always stores `is_view_once: true`; a client cannot turn
+ *      a chat photo into a permanent photo. `/api/photos/view` consumes it.
  *
- * A failed charge discards the upload before returning, so a rejected send
- * leaves nothing behind in the Cloudinary account.
+ * A failed send discards the upload. A lost-response retry uses the same
+ * client id and asset URL, so it cannot insert or charge twice.
  */
 export async function sendPhotoMessage(input: {
   conversationId: string;
@@ -409,6 +408,8 @@ export async function sendPhotoMessage(input: {
   replyToId?: string | null;
   /** Editor-chosen upload tier (lib/photoEdit). Default stays the fast tier. */
   quality?: PhotoQuality;
+  /** Stable across retries of the same picked photo; server-side idempotency. */
+  clientId?: string;
 }): Promise<{ ok: true; message: DirectMessage } | { ok: false; error: string }> {
   let uploaded: UploadedAsset;
 
@@ -446,36 +447,28 @@ export async function sendPhotoMessage(input: {
     return { ok: false, error: safeErrorMessage(cause, "Couldn't upload that photo.") };
   }
 
-  const { error: spendError } = await supabase.rpc("spend_coins_for_image", {
-    target_conversation_id: input.conversationId,
+  /* One atomic server transaction: permanent chat receipt, membership photo
+     allowance or 10-coin Free charge, message row and ledger. The client id
+     makes a lost-response retry replay the same message instead of charging or
+     inserting twice. */
+  const { data, error } = await supabase.rpc("send_chat_photo", {
+    p_conversation_id: input.conversationId,
+    p_asset_url: uploaded.url,
+    p_client_id: input.clientId ?? randomId(),
+    p_caption: input.caption?.trim() ? input.caption.trim() : null,
+    p_reply_to: input.replyToId ?? null,
   });
 
-  if (spendError) {
-    await discardUpload(uploaded.url, input.accessToken);
-    return { ok: false, error: safeErrorMessage(spendError, "You don't have enough coins for that.") };
-  }
-
-  const { data, error } = await supabase
-    .from("direct_messages")
-    .insert({
-      conversation_id: input.conversationId,
-      sender_id: input.senderId,
-      content: input.caption?.trim() ? input.caption.trim() : null,
-      reply_to_id: input.replyToId ?? null,
-      image_path: uploaded.url,
-      is_view_once: true,
-    })
-    .select(MESSAGE_COLUMNS)
-    .single();
-
   if (error) {
-    /* The coins are already spent at this point and the web client does not
-       refund either — the ledger row is the record of what happened, and a
-       client-side refund would be a second write to a balance the server owns. */
+    await discardUpload(uploaded.url, input.accessToken);
     return { ok: false, error: safeErrorMessage(error, "Couldn't send that photo.") };
   }
-
-  return { ok: true, message: data as unknown as DirectMessage };
+  const result = data as { success?: boolean; message?: DirectMessage; error?: string } | null;
+  if (!result?.success || !result.message) {
+    await discardUpload(uploaded.url, input.accessToken);
+    return { ok: false, error: result?.error ?? "Couldn't send that photo." };
+  }
+  return { ok: true, message: result.message };
 }
 
 /** A sticker or GIF — an ordinary DM carrying `media_url` + `media_kind`. */
@@ -515,8 +508,8 @@ export async function sendMediaMessage(input: {
  *     decorative: the bucket's storage policies parse it back out to decide
  *     whether the caller is a participant, so a note uploaded under a different
  *     prefix is refused.
- *  2. `send_voice_note` creates the message row, charges its deployed 20-coin
- *     price and stores the waveform in one transaction. Doing it as "upload,
+ *  2. `send_voice_note` creates the free message row and stores the waveform
+ *     in one transaction, always enforcing view-once. Doing it as "upload,
  *     then insert" from the client is what used to charge for a note that never
  *     arrived.
  *
@@ -885,14 +878,20 @@ export async function chatGate(input: {
   sentCount: number;
   freeMessageCount: number;
 }): Promise<{ unlocked: boolean | null; isFriend: boolean | null; canSendFree: boolean | null }> {
-  const [unlocked, isFriend, pendingMine] = await Promise.all([
+  const [unlocked, isFriend, pendingMine, membership] = await Promise.all([
     isChatUnlocked(input.conversationId, input.userId),
     areFriends(input.userId, input.otherId),
     hasPendingRequestTo(input.userId, input.otherId),
+    supabase.rpc("my_membership").then(({ data, error }) => error ? null : data as { usage?: { chat_unlocks: number; chat_limit: number } } | null),
   ]);
 
-  const relationship = isFriend === true || pendingMine === true ? true : isFriend === null || pendingMine === null ? null : false;
-  const canSendFree = relationship === null ? null : relationship && input.sentCount < input.freeMessageCount;
+  /* The old 100-message lifetime cap is superseded by the monthly NEW-chat
+     allowance. A permanent unlock always wins; otherwise an unused allowance
+     lets the first message open the chat atomically on the server. Unknown
+     membership stays optimistic (null) and the database remains the enforcer. */
+  const remaining = membership?.usage ? Math.max(0, membership.usage.chat_limit - membership.usage.chat_unlocks) : null;
+  const canSendFree = unlocked === true ? true : remaining === null ? null : remaining > 0;
+  void pendingMine;
 
   return { unlocked, isFriend, canSendFree };
 }

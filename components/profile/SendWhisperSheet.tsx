@@ -353,7 +353,7 @@ function SendWhisperForm({ receiver }: { receiver: SendWhisperReceiver }) {
             style={{ color: "var(--theme-text)", fontSize: 21, letterSpacing: "-0.01em" }}
           >
             <span className="truncate">{name}</span>
-            {receiver.verified && <VerifiedBadge size="compact" />}
+            {receiver.verified && <VerifiedBadge size="compact" userId={receiver.id} />}
           </p>
           <p className="truncate" style={{ color: "var(--profile-brand-blue-ink)", fontSize: 13.5 }}>
             {receiver.anonymousIdentity ? "Anonymous identity" : `@${receiver.username}`}

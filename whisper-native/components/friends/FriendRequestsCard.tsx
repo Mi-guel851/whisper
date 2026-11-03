@@ -53,7 +53,7 @@ export default function FriendRequestsCard({
         {ids.slice(0, 3).map((id, index) => (
           <View key={`${id}-${index}`} style={[styles.face, { zIndex: ids.length - index }]}>
             <Avatar authorId={id} size={44} ring={false} />
-            {verifiedIds.has(id) ? <View style={styles.faceVerified}><VerifiedBadge size={14} /></View> : null}
+            {verifiedIds.has(id) ? <View style={styles.faceVerified}><VerifiedBadge size={14} userId={id} /></View> : null}
           </View>
         ))}
       </View>

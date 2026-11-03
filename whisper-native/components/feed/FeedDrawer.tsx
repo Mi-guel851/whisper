@@ -498,7 +498,7 @@ export function FeedDrawer({
                         {name}
                       </DrawerText>
                       {creator ? <CreatorBadge tokens={t} /> : null}
-                      {verified ? <VerifiedBadge size={15} /> : null}
+                      {verified ? <VerifiedBadge size={15} userId={userId} /> : null}
                     </View>
                     {handle ? (
                       <DrawerText style={styles.handle} numberOfLines={1} testID="handle">

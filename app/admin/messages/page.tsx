@@ -19,7 +19,7 @@ import {
  * It does not show message contents — not anonymous whispers, not inbox threads,
  * not replies. There is no existing moderation surface in this codebase that
  * authorises an admin to read private correspondence: `messages` carries a paid
- * "sender hint" that even the *recipient* has to pay 40 coins to see
+ * "sender hint" that the recipient unlocks with a membership allowance or 4 coins
  * (202609070001 §S2), and 202609070001 went further and revoked the sender
  * identity columns from client roles outright because storing a sender identifier
  * a recipient could read for free defeated the product's premise.
@@ -117,7 +117,7 @@ export default function AdminMessagesPage() {
               The sender-hint columns on <code className="rounded bg-[var(--admin-hover)] px-1">messages</code>{" "}
               are revoked from <code className="rounded bg-[var(--admin-hover)] px-1">anon</code> and{" "}
               <code className="rounded bg-[var(--admin-hover)] px-1">authenticated</code>, and the
-              recipient pays 40 coins to see them. Reading them from an admin screen
+              recipient spends an included hint or 4 coins to see them. Reading them from an admin screen
               would be the same leak with a different name.
             </p>
             <p>

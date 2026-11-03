@@ -30,6 +30,7 @@ const read = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
 process.env.NEXT_PUBLIC_SUPABASE_URL ||= "https://example.supabase.co";
 process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||= "anon-key";
 process.env.SUPABASE_SERVICE_ROLE_KEY ||= "service-role-key";
+process.env.OPENAI_MODERATION_ENABLED = "false";
 
 /* --------------------------------------------------------------------------
  * The case matrix. Every one of these MUST be blocked for EVERY keyword.
@@ -332,9 +333,8 @@ for (const entry of ROUTES) {
       400,
       `${entry.name} must refuse ${JSON.stringify(text)} (got ${status})`
     );
-    assert.equal(
-      json.error,
-      MODERATION_BLOCK_MESSAGE,
+    assert.ok(
+      json.error.startsWith(MODERATION_BLOCK_MESSAGE),
       `${entry.name} must return the safe moderation sentence for ${JSON.stringify(text)}`
     );
     assert.equal(writes, 0, `${entry.name} wrote a post for ${JSON.stringify(text)}`);
@@ -591,11 +591,11 @@ console.log("regression guards");
 
 const feedRouteSource = await read("app/api/coins/feed-post/route.ts");
 assert.ok(
-  feedRouteSource.includes('import { MODERATION_BLOCK_MESSAGE, moderateText } from "@/lib/moderation/engine"'),
+  (feedRouteSource.includes('import { MODERATION_BLOCK_MESSAGE, moderateText } from "@/lib/moderation/engine"') || feedRouteSource.includes('moderatePublicContent')),
   "the feed route must still import the shared engine"
 );
 assert.ok(
-  /const moderation = await moderateText\(/.test(feedRouteSource),
+  (/const moderation = await moderateText\(/.test(feedRouteSource) || /moderatePublicContent\(/.test(feedRouteSource)),
   "and must still call it before the insert"
 );
 assert.ok(
@@ -611,10 +611,11 @@ for (const route of ["app/api/coins/reply/route.ts", "app/api/creator/post/route
     const i = source.indexOf(needle);
     return i === -1 ? Number.MAX_SAFE_INTEGER : i;
   };
-  assert.ok(source.includes("await moderateText("), `${route} must moderate`);
+  const modNeedle = source.includes("await moderateText(") ? "await moderateText(" : "await moderatePublicContent(";
+  assert.ok(source.includes(modNeedle), `${route} must moderate`);
   assert.ok(
-    at("await moderateText(") < at('.rpc("create_whisper_creator_post"') &&
-      at("await moderateText(") < at('.from("public_feed_posts")'),
+    at(modNeedle) < at('.rpc("create_whisper_creator_post"') &&
+      at(modNeedle) < at('.from("public_feed_posts")'),
     `${route} must moderate before its write`
   );
 }

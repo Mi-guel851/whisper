@@ -9,8 +9,12 @@ const badge = read("../components/VerifiedBadge.tsx");
 test("the shared native verified mark is a premium rosette, never a check-in-circle", () => {
   assert.match(badge, /const SEAL_PATH\s*=/);
   assert.match(badge, /M7\.6 12\.5 10\.7 15\.6 16\.6 9/);
-  assert.match(badge, /#c084fc[\s\S]*#8b5cf6[\s\S]*#6d28d9/);
-  assert.match(badge, /Verified on Whisper/);
+  assert.match(badge, /badgeType === "white" \? "#ffffff" : "#38bdf8"/);
+  assert.match(badge, /badgeType === "white" \? "#f1f5f9" : "#3b82f6"/);
+  assert.match(badge, /badgeType === "white" \? "#cbd5e1" : "#2563eb"/);
+  assert.match(badge, /Blue badge verified on Whisper/);
+  assert.match(badge, /White badge verified on Whisper/);
+  assert.match(badge, /if \(userId && !resolvedType && !type\) return null;/);
   assert.doesNotMatch(badge, /<Circle\b|checkmark-circle|Ionicons/);
 });
 
@@ -100,7 +104,7 @@ test("the gold official seal is not inferred from a username", () => {
   const profileScreen = readFileSync(new URL("../screens/profile/ProfileScreen.tsx", import.meta.url), "utf8");
   assert.match(profileScreen, /const officialIdentity = useMemo\(\(\) => posts\.some\(isCreatorPost\), \[posts\]\);/);
   assert.match(profileScreen, /<VerifiedBadge official \/>/);
-  assert.match(profileScreen, /<VerifiedBadge size=\{22\} official=\{officialIdentity\} \/>/);
+  assert.match(profileScreen, /<VerifiedBadge size=\{22\} official=\{officialIdentity\} userId=\{resolvedId\} \/>/);
   assert.doesNotMatch(profileScreen, /username\?\.toLowerCase\(\) === "whisper"/);
   const feed = readFileSync(new URL("../lib/feed.ts", import.meta.url), "utf8");
   assert.match(feed, /export function isCreatorPost\(post: Pick<FeedPost, "author_role">\): boolean/);

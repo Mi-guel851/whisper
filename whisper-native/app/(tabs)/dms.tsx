@@ -1046,7 +1046,7 @@ function FriendItem({
           <Text style={styles.friendName} numberOfLines={1}>
             {handle}
           </Text>
-          {verified ? <VerifiedBadge size={12} /> : null}
+          {verified ? <VerifiedBadge size={12} userId={friendId} /> : null}
         </View>
         {tag ? (
           <Text style={styles.friendName} numberOfLines={1}>
@@ -1168,7 +1168,7 @@ function ChatCardBase({
                   <Text style={styles.rowName} numberOfLines={1}>
                     {name}
                   </Text>
-                  {verified ? <VerifiedBadge size={16} /> : null}
+                  {verified ? <VerifiedBadge size={16} userId={other} /> : null}
                   {pinned ? <Ionicons name="pin" size={12} color={COLORS.muted} /> : null}
                 </View>
                 {when ? <Text style={styles.rowWhen}>{chatListTime(when)}</Text> : null}

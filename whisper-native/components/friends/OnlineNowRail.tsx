@@ -82,7 +82,7 @@ export default function OnlineNowRail({
             </View>
             <View style={styles.nameRow}>
               <Text style={styles.name} numberOfLines={1}>{person.name}</Text>
-              {verifiedIds.has(person.id) ? <VerifiedBadge size={13} /> : null}
+              {verifiedIds.has(person.id) ? <VerifiedBadge size={13} userId={person.id} /> : null}
             </View>
           </Pressable>
         ))}

@@ -213,6 +213,7 @@ export default function ProfilePage() {
           username={profile.username}
           bio={profile.bio}
           verified={verified}
+          userId={profile.id}
           appearance="own"
         />
       </motion.div>

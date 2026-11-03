@@ -117,7 +117,7 @@ export default function DiscoverPeopleCard({ myId }: { myId: string }) {
                 <span className="min-w-0 flex-1">
                   <strong className="flex items-center gap-1">
                     <span className="truncate">{nameOf(person.profile_id)}</span>
-                    {isVerified(person.profile_id) && <VerifiedBadge size="compact" />}
+                    {isVerified(person.profile_id) && <VerifiedBadge size="compact" userId={person.profile_id} />}
                   </strong>
                   <small>{person.active_recent ? "Recently active" : "Suggested for you"}</small>
                 </span>

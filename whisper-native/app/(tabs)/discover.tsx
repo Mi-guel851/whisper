@@ -571,7 +571,7 @@ export default function Discover() {
                         <Text style={styles.personName} numberOfLines={1}>
                           {name}
                         </Text>
-                        {verifiedIds.has(person.profile_id) ? <VerifiedBadge size={15} /> : null}
+                        {verifiedIds.has(person.profile_id) ? <VerifiedBadge size={15} userId={person.profile_id} /> : null}
                       </View>
 
                       {mutualCount > 0 ? (

@@ -9,9 +9,9 @@ import { VERIFICATION_ELIGIBILITY_MS } from "@/lib/verification";
  * THE ELIGIBILITY CHECK — deliberately slow (native twin of
  * `components/verification/EligibilityCheck.tsx`).
  *
- * Before a user spends 600 coins on a verified badge, the check runs for about
- * twenty seconds and says so. Verification is reviewed by people and the coins
- * are not refundable: a purchase that resolves in 200ms reads as a vending
+ * Before a user applies for a free membership-backed badge, the check runs for about
+ * twenty seconds and says so. Verification is reviewed by people: an application
+ * that resolves in 200ms reads as a vending
  * machine, while twenty seconds of visible, specific work ("confirming account
  * age", "checking for duplicate applications") makes the weight of the purchase
  * land before the wallet is touched.

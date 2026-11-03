@@ -1,231 +1,80 @@
 import { supabase } from "@/lib/supabase/client";
+import { newRequestKey, type BadgeType } from "@/shared/membership";
+import { publicBadge, type MemberVerificationState, type MemberVerificationApplication } from "@/shared/member-verification";
 
-/**
- * Client-side verification helpers.
- *
- * THE RULES THESE HELPERS RESPECT
- *
- *  - Reading state goes through server-computed functions
- *    (`my_verification_status`, `profile_is_verified_by_username`), never
- *    through client-writable columns.
- *  - Paying goes through /api/verification/apply, which calls the atomic
- *    purchase RPC. Nothing here deducts coins.
- *  - "Verified" always means approved AND unexpired; every consumer also
- *    re-checks `expires_at > now` so a stale badge can never render.
- */
-
-export const VERIFICATION_COST = 600;
-
-/**
- * How long an approved badge stays live, as it should be SAID in the UI.
- *
- * The database stamps `expires_at = now() + interval '1 month'`
- * (approve_verification_application, 202610300002). That is a calendar month —
- * 28 to 31 days — so a day count would be wrong in most months: "30 days" is a
- * lie in February, "31 days" in April. Copy therefore says "1 month", and this
- * constant exists so every surface says it the same way.
- */
-export const VERIFICATION_PERIOD = "1 month";
-
-/**
- * The eligibility check is intentionally ~20 seconds, and the wait is visible
- * (components/verification/EligibilityCheck.tsx). Verification is human-reviewed
- * and the coins are not refundable, so the check is paced to feel like the
- * scrutiny it stands for instead of resolving instantly.
- *
- * Nothing about correctness depends on this number: every rule is enforced
- * server-side in /api/verification/apply. Changing it changes pacing only.
- */
-export const VERIFICATION_ELIGIBILITY_MS = 20_000;
-
-export type VerificationApplication = {
-  id: string;
-  status: "pending" | "approved" | "rejected" | "expired";
-  amount_paid: number;
-  submitted_at: string;
-  reviewed_at: string | null;
-  rejection_reason: string | null;
-  activated_at: string | null;
-  expires_at: string | null;
-};
-
+export const VERIFICATION_COST = 0;
+export const VERIFICATION_PERIOD = "while your membership is eligible";
+export const VERIFICATION_ELIGIBILITY_MS = 0;
+export type VerificationApplication = MemberVerificationApplication;
 export type VerificationStatus = {
   verified: boolean;
+  badge: BadgeType | null;
   expires_at: string | null;
-  /** Whether the badge will re-apply (and re-pay) itself when it expires. */
+  /** Legacy camelCase alias kept for existing profile consumers. */
+  expiresAt: string | null;
   auto_renew: boolean;
   latest: VerificationApplication | null;
   history: VerificationApplication[];
+  member: MemberVerificationState;
 };
-
-export type ApplyResult =
-  | { ok: true; applicationId: string }
-  | { ok: false; error: string; status?: number };
-
-/** Whether a timestamp is still in the future (the badge's second lock). */
-export function isLiveExpiry(expiresAt: string | null | undefined): boolean {
-  if (!expiresAt) return false;
-  const at = new Date(expiresAt).getTime();
-  return Number.isFinite(at) && at > Date.now();
+export type ApplyResult = { ok: true; applicationId: string } | { ok: false; error: string; status?: number };
+export function isLiveExpiry(value: string | null | undefined): boolean {
+  return Boolean(value && Number.isFinite(new Date(value).getTime()) && new Date(value).getTime() > Date.now());
 }
-
-/** The caller's own verification state + history. */
+export async function fetchMemberVerification(): Promise<MemberVerificationState | null> {
+  const { data, error } = await supabase.rpc("my_member_verification");
+  return error || !data || !(data as MemberVerificationState).success ? null : data as MemberVerificationState;
+}
 export async function fetchMyVerificationStatus(): Promise<VerificationStatus | null> {
-  try {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    if (!session) return null;
-
-    const response = await fetch("/api/verification/status", {
-      headers: { Authorization: `Bearer ${session.access_token}` },
-      cache: "no-store",
-    });
-
-    if (!response.ok) return null;
-    const payload = (await response.json()) as {
-      success?: boolean;
-      verified?: boolean;
-      expires_at?: string | null;
-      auto_renew?: boolean;
-      latest?: VerificationApplication | null;
-      history?: VerificationApplication[];
-    };
-    if (!payload?.success) return null;
-
-    const verified = Boolean(payload.verified) && isLiveExpiry(payload.expires_at);
-    return {
-      verified,
-      expires_at: payload.expires_at ?? null,
-      auto_renew: Boolean(payload.auto_renew),
-      latest: payload.latest ?? null,
-      history: Array.isArray(payload.history) ? payload.history : [],
-    };
-  } catch {
-    return null;
-  }
+  const member = await fetchMemberVerification();
+  if (!member) return null;
+  const badge = publicBadge(member.badge);
+  const active = member.badges.find(b => b.badge_type === member.badge && b.status === "active" && isLiveExpiry(b.expires_at));
+  return { verified: Boolean(badge && active), badge: badge && active ? badge : null,
+    expires_at: active?.expires_at ?? null, expiresAt: active?.expires_at ?? null, auto_renew: false,
+    latest: member.applications[0] ?? null, history: member.applications, member };
 }
-
-/** Direct-RPC fallback for surfaces that already hold a session; returns null
- *  when the verification system is not deployed yet. */
-export async function fetchMyVerificationStatusRpc(): Promise<VerificationStatus | null> {
-  const { data, error } = await supabase.rpc("my_verification_status");
-  if (error || !data) return null;
-  const payload = data as {
-    success?: boolean;
-    verified?: boolean;
-    expires_at?: string | null;
-    auto_renew?: boolean;
-    latest?: VerificationApplication | null;
-    history?: VerificationApplication[];
-  };
-  if (!payload.success) return null;
-  return {
-    verified: Boolean(payload.verified) && isLiveExpiry(payload.expires_at),
-    expires_at: payload.expires_at ?? null,
-    auto_renew: Boolean(payload.auto_renew),
-    latest: payload.latest ?? null,
-    history: Array.isArray(payload.history) ? payload.history : [],
-  };
+export const fetchMyVerificationStatusRpc = fetchMyVerificationStatus;
+export async function verificationAvailable(): Promise<boolean> { return (await fetchMemberVerification()) !== null; }
+export async function applyForVerification(badge: BadgeType = "blue", requestKey = newRequestKey()): Promise<ApplyResult> {
+  const { data, error } = await supabase.rpc("apply_member_verification", { p_badge: badge, p_request_key: requestKey });
+  if (error) return { ok: false, error: error.message };
+  const result = data as { success: boolean; application_id?: string; error?: string };
+  return result.success && result.application_id ? { ok: true, applicationId: result.application_id }
+    : { ok: false, error: result.error === "not_eligible" ? "A few eligibility steps still need attention. No coins were charged." : result.error ?? "Your application could not be submitted." };
 }
-
-/**
- * Apply & pay 600 coins. The debit, the application row and the notification
- * happen atomically server-side; this only reports the outcome. `autoRenew`
- * records whether the badge should re-apply (and re-pay) itself on expiry.
- */
-export async function applyForVerification(autoRenew = false): Promise<ApplyResult> {
-  try {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    if (!session) {
-      return { ok: false, error: "Sign in to apply for verification." };
-    }
-
-    const response = await fetch("/api/verification/apply", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${session.access_token}`,
-      },
-      body: JSON.stringify({ auto_renew: autoRenew }),
-    });
-
-    const payload = (await response.json().catch(() => ({}))) as {
-      success?: boolean;
-      application_id?: string;
-      error?: string;
-    };
-
-    if (response.ok && payload.success && payload.application_id) {
-      return { ok: true, applicationId: payload.application_id };
-    }
-
-    return {
-      ok: false,
-      error: payload.error ?? "Your application could not be submitted. You have not been charged.",
-      status: response.status,
-    };
-  } catch {
-    return { ok: false, error: "Network error. Please try again." };
-  }
+export async function setVerificationAutoRenew(_enabled: boolean): Promise<boolean> {
+  // Keep the old client call signature, but badge renewal can never enable a debit.
+  void _enabled;
+  return false;
 }
-
-/** Flip the auto-renew preference for the current (or next) badge. */
-export async function setVerificationAutoRenew(enabled: boolean): Promise<boolean> {
-  try {
-    const { data, error } = await supabase.rpc("set_verification_auto_renew", { enabled });
-    if (error) return false;
-    return (data as { success?: boolean } | null)?.success === true;
-  } catch {
-    return false;
-  }
+export async function fetchProfileBadge(username: string): Promise<BadgeType | null> {
+  const { data, error } = await supabase.rpc("profile_badge_by_username", { uname: username });
+  return error ? null : publicBadge(data as BadgeType | "legacy_blue" | null);
 }
-
-/** Whether any other user (by username) is verified right now — for /u pages. */
-export async function fetchProfileVerified(username: string): Promise<boolean> {
-  try {
-    const { data, error } = await supabase.rpc("profile_is_verified_by_username", {
-      uname: username,
-    });
-    if (error) return false;
-    return data === true;
-  } catch {
-    return false;
-  }
+export async function fetchProfileVerified(username: string): Promise<boolean> { return (await fetchProfileBadge(username)) !== null; }
+export type VerifiedBadgeRecord = { type: BadgeType; expiresAt: string };
+export async function fetchVerifiedAuthorBadgeRecords(authorIds: string[], publicFeed = false): Promise<Map<string, VerifiedBadgeRecord>> {
+  if (!authorIds.length) return new Map();
+  const { data, error } = await supabase.rpc(publicFeed ? "public_feed_verified_author_badges" : "verified_author_badges", { ids: [...new Set(authorIds)].slice(0, 200) });
+  if (error || !Array.isArray(data)) return new Map();
+  return new Map(data.map(row => [row.user_id as string, { type: publicBadge(row.badge_type as BadgeType)!, expiresAt: row.expires_at as string }]));
 }
-
-/**
- * Batch badge lookup for publicly readable feed posts, including a guest's
- * shared-link conversation. Unlike the general authenticated lookup, this RPC
- * only considers authors with a currently visible feed post. Older deployments
- * fall back to the original lookup for signed-in readers; guests see no
- * unverified-on-the-client badge until the narrow public migration is applied.
- */
-export async function fetchPublicFeedVerifiedAuthors(authorIds: string[]): Promise<Set<string>> {
-  if (!authorIds.length) return new Set();
-  try {
-    const { data, error } = await supabase.rpc("public_feed_verified_author_ids", {
-      ids: Array.from(new Set(authorIds)).slice(0, 200),
-    });
-    if (!error) return new Set(Array.isArray(data) ? (data as string[]) : []);
-  } catch { /* Older deployment or offline: use the authenticated-only lookup. */ }
-  return fetchVerifiedAuthors(authorIds);
+export async function fetchVerifiedAuthorBadges(authorIds: string[]): Promise<Map<string, BadgeType>> {
+  return new Map([...await fetchVerifiedAuthorBadgeRecords(authorIds)].map(([id, record]) => [id, record.type]));
 }
-
-/** Batch: which of these author ids are verified right now. */
-export async function fetchVerifiedAuthors(authorIds: string[]): Promise<Set<string>> {
-  if (authorIds.length === 0) return new Set();
-  try {
-    const { data, error } = await supabase.rpc("verified_author_ids", {
-      ids: Array.from(new Set(authorIds)).slice(0, 200),
-    });
-    if (error) return new Set();
-    return new Set(Array.isArray(data) ? (data as string[]) : []);
-  } catch {
-    return new Set();
-  }
+export async function fetchPublicFeedVerifiedAuthorBadges(authorIds: string[]): Promise<Map<string, BadgeType>> {
+  return new Map([...await fetchVerifiedAuthorBadgeRecords(authorIds, true)].map(([id, record]) => [id, record.type]));
+}
+export async function fetchVerifiedAuthors(ids: string[]): Promise<Set<string>> { return new Set((await fetchVerifiedAuthorBadges(ids)).keys()); }
+export async function fetchPublicFeedVerifiedAuthors(ids: string[]): Promise<Set<string>> { return new Set((await fetchPublicFeedVerifiedAuthorBadges(ids)).keys()); }
+export function formatVerifiedUntil(value: string | null | undefined): string {
+  if (!value) return "";
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) ? date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "";
+}
+export function daysUntil(value: string | null | undefined): number {
+  return value ? Math.max(0, Math.ceil((new Date(value).getTime() - Date.now()) / 86400000)) : 0;
 }
 
 export type FriendState = "none" | "outgoing" | "incoming" | "friends";
@@ -309,12 +158,4 @@ export async function sendFriendRequest(
   } catch {
     return { ok: false, error: "Network error. Please try again." };
   }
-}
-
-/** "Verified until Sep 23" — the active-state line in the status UI. */
-export function formatVerifiedUntil(expiresAt: string | null): string {
-  if (!expiresAt) return "";
-  const date = new Date(expiresAt);
-  if (!Number.isFinite(date.getTime())) return "";
-  return date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 }

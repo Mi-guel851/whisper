@@ -1,5 +1,6 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { useSignInGate } from "@/components/SignInPrompt";
+import { useSession } from "@/lib/session";
 import { GhostMark } from "@/components/Logo";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { WordWall } from "@/components/WordWall";
@@ -49,6 +50,7 @@ const HERO_ORB_BOTTOM = { dark: "rgba(219, 39, 119, 0.2)", light: "rgba(219, 39,
 
 export function HomeHero({ displayName, username, verified = false }: { displayName?: string | null; username?: string | null; verified?: boolean }) {
   const styles = useStyles(makeStyles);
+  const { userId } = useSession();
   const tint = GLASS.tint;
   const { showToast } = useToast();
   const { gate, prompt } = useSignInGate();
@@ -102,7 +104,7 @@ export function HomeHero({ displayName, username, verified = false }: { displayN
           <Text style={styles.title} numberOfLines={1}>
             Hey, {name} ✦
           </Text>
-          {verified ? <VerifiedBadge size={18} /> : null}
+          {verified ? <VerifiedBadge size={18} userId={userId} /> : null}
         </View>
         <Text style={styles.sub}>Your inbox is open. Let the honest thoughts in.</Text>
 

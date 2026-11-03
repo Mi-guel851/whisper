@@ -62,7 +62,7 @@ describe("1 — the two-column gallery is gone from the reading tabs", () => {
 describe("2 — every row has the full post anatomy", () => {
   it("native rows: header, un-clipped body, action row with real slots", () => {
     assert.match(nativeRow, /<Avatar authorId=\{authorId\}/);
-    assert.match(nativeRow, /<VerifiedBadge size=\{13\} \/>/);
+    assert.match(nativeRow, /<VerifiedBadge size=\{13\} userId=\{authorId\} \/>/);
     assert.match(nativeRow, /timeAgo\(created_at\)/);
     assert.match(nativeRow, /name="ellipsis-horizontal"/, "the three-dot overflow");
     /* Never a fixed height that cuts a sentence: clamp + Show more instead. */
@@ -81,7 +81,7 @@ describe("2 — every row has the full post anatomy", () => {
     assert.match(body, /whitespace-pre-wrap break-words/);
     assert.doesNotMatch(body, /line-clamp|maxHeight/);
     const card = read("../components/feed/FeedPostCard.tsx");
-    assert.match(card, /<VerifiedBadge size="compact" \/>/);
+    assert.match(card, /<VerifiedBadge size="compact" userId=\{node\.author_id\} type="blue" \/>/);
   });
 
   it("counts on screen are hydrated from real rows, never invented", () => {

@@ -723,7 +723,7 @@ export default function ChatPage() {
     });
   }, [call, conversationId, otherUserId, isFriendConversation, loading, myId, blockState.either]);
 
-  /* The 7-day call gate (202610180002). The rule is the server's; this is the
+  /* The membership-or-streak call gate (202610180002). The rule is the server's; this is the
      courtesy layer — the lock, the real progress, and the moment it lifts.
      Disabled for non-friend conversations because the call buttons do not
      exist there, so there is nothing to explain. */
@@ -749,7 +749,7 @@ export default function ChatPage() {
        (RPC missing, offline, still loading) dials and lets the server answer,
        because an unreachable truth must not mute a working feature. */
     if (callGate && !callGate.eligible) {
-      showToast(callBackRestriction(callGate) ?? "Calls unlock after you both chat here for 7 days.");
+      showToast(callBackRestriction(callGate) ?? "Calls are included with Premium and Gold, or unlock after 7 mutual chat days.");
       return;
     }
     void call.startCall({ conversationId, peerId: otherUserId });
@@ -758,7 +758,7 @@ export default function ChatPage() {
   /** A locked conversation's call button still explains itself — a lock that
       says nothing is just a dead button. */
   const explainCallLock = useCallback(() => {
-    showToast(callBackRestriction(callGate) ?? "Calls unlock after you both chat here for 7 days.");
+    showToast(callBackRestriction(callGate) ?? "Calls are included with Premium and Gold, or unlock after 7 mutual chat days.");
   }, [callGate, showToast]);
 
   /* The timeline of call outcomes. Fetch once the thread is open, then keep
@@ -855,6 +855,7 @@ export default function ChatPage() {
   const [actionMenuFor, setActionMenuFor] = useState<string | null>(null);
   const [pendingPhoto, setPendingPhoto] = useState<PendingPhoto | null>(null);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const photoClientRef = useRef<{ key: string; id: string } | null>(null);
   const [recordingVoice, setRecordingVoice] = useState(false);
   const [viewingPhotoId, setViewingPhotoId] = useState<string | null>(null);
   const [photoModalUrl, setPhotoModalUrl] = useState<string | null>(null);
@@ -1771,7 +1772,7 @@ export default function ChatPage() {
     }
     if (shouldShowUnlockGate) {
       showToast(isFriendConversation
-        ? "You need 40 coins to unlock this conversation."
+        ? "This cycle’s chat unlocks are used. Unlock permanently for 40 coins, or upgrade membership."
         : `Unlock this chat once for ${UNLOCK_CHAT_COST} Whisper Coins first.`);
       return;
     }
@@ -1815,7 +1816,7 @@ export default function ChatPage() {
       }
       if (shouldShowUnlockGate) {
         showToast(isFriendConversation
-          ? "You need 40 coins to unlock this conversation."
+          ? "This cycle’s chat unlocks are used. Unlock permanently for 40 coins, or upgrade membership."
           : `Unlock this chat once for ${UNLOCK_CHAT_COST} Whisper Coins first.`);
         return;
       }
@@ -1996,30 +1997,9 @@ export default function ChatPage() {
          behind (another device, a race), snap it to the cap so the paywall
          appears now instead of a bare "failed" row. */
       const text = (error.message ?? "").toLowerCase();
-      if (!chatUnlocked && (text.includes("row-level security") || text.includes("violates"))) {
-        /* An RLS refusal has several possible reasons — the 100-message cap,
-           the relationship arm (no accepted friendship and no pending request
-           you sent), a block, or a sender id that disagrees with the session
-           token — and PostgREST's text names none of them. Asking the server's
-           own counter is what separates the paywall case from the rest:
-           claiming "you've used all 100 free messages" on a three-message
-           thread is a lie that sends everyone hunting the wrong bug. */
-        const { data: remaining } = await supabase.rpc("free_messages_remaining", {
-          target_conversation_id: conversationId,
-          target_sender_id: pending.sender_id,
-        });
-        if (remaining === 0) {
-          /* The insert policy (202609190005) refuses message FREE_MESSAGE_COUNT+1
-             from a sender who hasn't unlocked the chat. If the local counter
-             was behind (another device, a race), snap it to the cap so the
-             paywall appears now instead of a bare "failed" row. */
-          setSentCount((n) => Math.max(n, FREE_MESSAGE_COUNT));
-          showToast(`You've used all ${FREE_MESSAGE_COUNT} free messages. Unlock this chat once for ${UNLOCK_CHAT_COST} coins to keep chatting.`);
-        } else {
-          /* Not the cap: surface the server's own words so the failure is
-             diagnosable from the screen instead of from a guess. */
-          showToast(safeErrorMessage(error, "Couldn't send that message."));
-        }
+      if (!chatUnlocked && (text.includes("monthly_chat_limit") || text.includes("wh200"))) {
+        setSentCount((n) => Math.max(n, FREE_MESSAGE_COUNT));
+        showToast(`This cycle's private chat unlocks are used. Unlock this chat permanently for ${UNLOCK_CHAT_COST} coins, or upgrade membership.`);
       } else if (isOnline()) {
         /* A refusal that is not RLS (a ban guard, a missing column, a duplicate
            client id, a dead connection that still reports online) used to leave
@@ -2068,7 +2048,7 @@ export default function ChatPage() {
   async function sendPendingPhoto() {
     if (!pendingPhoto || !myId) return;
     if (shouldShowUnlockGate) {
-      showToast(isFriendConversation ? "You need 40 coins to unlock this conversation." : `Unlock this chat once for ${UNLOCK_CHAT_COST} Whisper Coins first.`);
+      showToast(isFriendConversation ? "This cycle’s chat unlocks are used. Unlock permanently for 40 coins, or upgrade membership." : `Unlock this chat once for ${UNLOCK_CHAT_COST} Whisper Coins first.`);
       return;
     }
 
@@ -2082,10 +2062,6 @@ export default function ChatPage() {
 
     setUploadingPhoto(true);
     try {
-      const { data: wallet, error: walletError } = await supabase.from("coins").select("balance").eq("user_id", myId).maybeSingle();
-      if (walletError) { showToast(walletError.message); return; }
-      if ((wallet?.balance ?? 0) < SEND_IMAGE_COST) { showToast(`You need ${SEND_IMAGE_COST} coins to send an image.`); return; }
-
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) { showToast("Please sign in again to send a photo."); return; }
 
@@ -2106,27 +2082,27 @@ export default function ChatPage() {
         return;
       }
 
-      const { error: spendError } = await supabase.rpc("spend_coins_for_image", { target_conversation_id: conversationId });
-      if (spendError) {
-        await discardCloudinaryUpload(imageUrl, session.access_token);
-        showToast(spendError.message);
-        return;
-      }
-
       const caption = input.trim();
       const replyId = replyingTo?.id || null;
-      const { error: insertError } = await supabase.from("direct_messages").insert({
-        conversation_id: conversationId,
-        sender_id: myId,
-        content: caption || null,
-        reply_to_id: replyId,
-        /* A full Cloudinary URL now, not a storage key. It is never selected into
-           the browser — /api/photos/view is the only reader, and it nulls this
-           column and destroys the asset on the single view. */
-        image_path: imageUrl,
-        is_view_once: true,
+      const photoKey = pendingPhoto.previewUrl;
+      if (!photoClientRef.current || photoClientRef.current.key !== photoKey) {
+        photoClientRef.current = { key: photoKey, id: crypto.randomUUID() };
+      }
+      /* Atomic on the server: permanent chat receipt, included photo or Free
+         10-coin charge, message and ledger commit together; retries replay. */
+      const { data: photoResult, error: photoError } = await supabase.rpc("send_chat_photo", {
+        p_conversation_id: conversationId,
+        p_asset_url: imageUrl,
+        p_client_id: photoClientRef.current.id,
+        p_caption: caption || null,
+        p_reply_to: replyId,
       });
-      if (insertError) { showToast(insertError.message); return; }
+      if (photoError || !(photoResult as { success?: boolean } | null)?.success) {
+        await discardCloudinaryUpload(imageUrl, session.access_token);
+        showToast(photoError?.message ?? (photoResult as { error?: string } | null)?.error ?? "Couldn't send that photo.");
+        return;
+      }
+      photoClientRef.current = null;
 
       /* A photo is the same event as a message, so it gets the same send-off.
          After the insert, never before it. */
@@ -2279,7 +2255,7 @@ export default function ChatPage() {
   function triggerPhotoPicker() {
     if (acceptLocked) { showToast("Accept the friend request to reply."); return; }
     if (shouldShowUnlockGate) {
-      showToast(isFriendConversation ? "You need 40 coins to unlock this conversation." : `Unlock this chat once for ${UNLOCK_CHAT_COST} Whisper Coins first.`);
+      showToast(isFriendConversation ? "This cycle’s chat unlocks are used. Unlock permanently for 40 coins, or upgrade membership." : `Unlock this chat once for ${UNLOCK_CHAT_COST} Whisper Coins first.`);
       return;
     }
     fileInputRef.current?.click();
@@ -2288,7 +2264,7 @@ export default function ChatPage() {
   function triggerCameraPicker() {
     if (acceptLocked) { showToast("Accept the friend request to reply."); return; }
     if (shouldShowUnlockGate) {
-      showToast(isFriendConversation ? "You need 40 coins to unlock this conversation." : `Unlock this chat once for ${UNLOCK_CHAT_COST} Whisper Coins first.`);
+      showToast(isFriendConversation ? "This cycle’s chat unlocks are used. Unlock permanently for 40 coins, or upgrade membership." : `Unlock this chat once for ${UNLOCK_CHAT_COST} Whisper Coins first.`);
       return;
     }
     cameraInputRef.current?.click();
@@ -2307,6 +2283,7 @@ export default function ChatPage() {
 
   function cancelPendingPhoto() {
     if (pendingPhoto) URL.revokeObjectURL(pendingPhoto.previewUrl);
+    photoClientRef.current = null;
     setPendingPhoto(null);
   }
 
@@ -2620,7 +2597,7 @@ export default function ChatPage() {
                 {shownOtherLabel ? (
                   <p className="flex min-w-0 items-center gap-1 text-[15px] font-bold">
                     <span className="truncate">{shownOtherLabel}</span>
-                    {isOtherVerified && <VerifiedBadge size="compact" />}
+                    {isOtherVerified && <VerifiedBadge size="compact" userId={otherUserId} />}
                   </p>
                 ) : (
                   <div className="skeleton my-[0.3rem] h-3.5 w-28 rounded-full" aria-hidden />
@@ -2645,7 +2622,7 @@ export default function ChatPage() {
                   not while a block stands: start_call_log refuses a blocked
                   peer server-side, so offering the button would be offering
                   a failure. */}
-              {/* The call button is gated by the 7-day mutual streak
+              {/* The call button is gated by membership or the earned mutual streak
                   (202610180002). While locked, the button shows the lock and
                   explains itself — a lock that says nothing is just a dead
                   button. A null gate (RPC missing / offline) shows the button
@@ -2657,7 +2634,7 @@ export default function ChatPage() {
                     type="button"
                     onClick={explainCallLock}
                     className="chat-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
-                    aria-label="Calls are locked until you both chat here for 7 days"
+                    aria-label="Calls need Premium/Gold or 7 mutual chat days"
                     data-call-gate-button="locked"
                   >
                     <Lock size={17} style={{ color: "var(--text-3)" }} />
@@ -2696,7 +2673,7 @@ export default function ChatPage() {
           </div>
         )}
 
-        {/* The 7-day gate, when it is still closed: the rule, the real
+        {/* The membership-or-streak gate, when it is still closed: the rule, the real
             progress, and what is behind it. Renders nothing once unlocked. */}
         {callGate && !callGate.eligible && (
           <CallGateBanner gate={callGate} peerName={shownOtherLabel || null} />
@@ -2777,7 +2754,7 @@ export default function ChatPage() {
                 >
                   <Coins size={18} /> {unlocking ? "Unlocking..." : `Unlock for ${UNLOCK_CHAT_COST} Coins`}
                 </button>
-                <p className="mt-3 text-[11px] text-white/40">{Math.min(sentCount, FREE_MESSAGE_COUNT)}/{FREE_MESSAGE_COUNT} free messages used</p>
+                <p className="mt-3 text-[11px] text-white/40">Permanent unlock · text, voice notes and stickers stay free</p>
               </div>
             )}
 
@@ -2885,7 +2862,7 @@ export default function ChatPage() {
         {pendingPhoto && (
           <div className="chat-context-recede chat-field mx-3 mb-2 flex flex-shrink-0 items-center gap-3 rounded-xl px-3 py-2 md:mx-6">
             <img src={pendingPhoto.previewUrl} alt="Selected photo" className="h-12 w-12 shrink-0 rounded-lg object-cover" />
-            <p className="chat-meta flex-1 truncate text-xs">Ready to send — costs {SEND_IMAGE_COST} coins</p>
+            <p className="chat-meta flex-1 truncate text-xs">Ready to send — included with Premium/Gold, {SEND_IMAGE_COST} coins on Free</p>
             <button type="button" onClick={cancelPendingPhoto} disabled={uploadingPhoto} className="chat-icon disabled:opacity-60">
               <X size={14} />
             </button>
@@ -2934,7 +2911,7 @@ export default function ChatPage() {
                 Camera
               </button>
               <p className="chat-meta ml-auto max-w-[46%] text-[11px] leading-4">
-                Photos send as view-once and cost {SEND_IMAGE_COST} coins. This does not change your chat name preference.
+                Photos send as view-once. Included with Premium/Gold; {SEND_IMAGE_COST} coins on Free. Your chat name preference stays unchanged.
               </p>
             </div>
           </div>
@@ -3011,7 +2988,7 @@ export default function ChatPage() {
               {!loading && !gateError && !acceptLocked && composerLocked && (
                 <div className="on-dark mb-2 flex items-center gap-3 rounded-2xl border border-[#FFD700]/20 bg-[#0a0814] px-3 py-2">
                   <p className="min-w-0 flex-1 truncate text-xs font-semibold text-white/80">
-                    You&apos;ve used all {FREE_MESSAGE_COUNT} free messages — unlock once to continue.
+                    This cycle’s chat unlocks are used — unlock permanently or upgrade.
                   </p>
                   <button
                     type="button"
@@ -3053,23 +3030,23 @@ export default function ChatPage() {
                      keyboard to make room for, and WhatsApp Web keeps its
                      panel open while you type. */
                   onFocus={() => { if (!isDesktop) closePicker(); }}
-                  placeholder={blockedEither ? "This conversation is blocked" : pendingPhoto ? "Add a caption (optional)..." : acceptLocked ? "Accept the request to reply" : composerLocked ? `Unlock to continue · ${FREE_MESSAGE_COUNT}/${FREE_MESSAGE_COUNT} free used` : "Message"}
+                  placeholder={blockedEither ? "This conversation is blocked" : pendingPhoto ? "Add a caption (optional)..." : acceptLocked ? "Accept the request to reply" : composerLocked ? "Unlock to continue · monthly chat allowance used" : "Message"}
                   disabled={loading || acceptLocked || blockedEither}
                   rows={1}
                   className="max-h-32 w-full min-w-0 resize-none overflow-y-auto bg-transparent px-1 py-2.5 leading-6 outline-none placeholder:text-[var(--chat-meta)] disabled:cursor-not-allowed disabled:opacity-60"
                 />
               </ExplodingInput>
-              <button type="button" onClick={() => { setShowAttachSheet((open) => !open); closePicker(); }} disabled={uploadingPhoto} title={`Attach an image (${SEND_IMAGE_COST} coins)`} aria-label="Attach" className="chat-icon mb-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition disabled:opacity-60" aria-expanded={showAttachSheet}>
+              <button type="button" onClick={() => { setShowAttachSheet((open) => !open); closePicker(); }} disabled={uploadingPhoto} title="Attach an image — included with Premium/Gold, 10 coins on Free" aria-label="Attach" className="chat-icon mb-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition disabled:opacity-60" aria-expanded={showAttachSheet}>
                 <Paperclip size={20} />
               </button>
-              <button type="button" onClick={() => { closePicker(); setShowAttachSheet(false); triggerCameraPicker(); }} disabled={uploadingPhoto} title={`Take a photo (${SEND_IMAGE_COST} coins)`} aria-label="Camera" className="chat-icon mb-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition disabled:opacity-60">
+              <button type="button" onClick={() => { closePicker(); setShowAttachSheet(false); triggerCameraPicker(); }} disabled={uploadingPhoto} title="Take a photo — included with Premium/Gold, 10 coins on Free" aria-label="Camera" className="chat-icon mb-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition disabled:opacity-60">
                 <Camera size={20} />
               </button>
             </div>
             {!recordingVoice && (input.trim().length > 0 || pendingPhoto) ? (
-              <button ref={sendButtonRef} type="submit" disabled={blockedEither || (pendingPhoto ? uploadingPhoto : false)} aria-label={pendingPhoto ? `Send photo for ${SEND_IMAGE_COST} coins` : "Send message"} className={`chat-send-circle chat-send-circle-press flex h-[52px] shrink-0 items-center justify-center rounded-full disabled:cursor-not-allowed disabled:opacity-50 ${pendingPhoto ? "gap-1.5 px-4" : "w-[52px]"}`}>
+              <button ref={sendButtonRef} type="submit" disabled={blockedEither || (pendingPhoto ? uploadingPhoto : false)} aria-label={pendingPhoto ? "Send photo" : "Send message"} className={`chat-send-circle chat-send-circle-press flex h-[52px] shrink-0 items-center justify-center rounded-full disabled:cursor-not-allowed disabled:opacity-50 ${pendingPhoto ? "gap-1.5 px-4" : "w-[52px]"}`}>
                 {pendingPhoto ? (
-                  uploadingPhoto ? <Loader2 size={18} className="animate-spin" /> : (<><Coins size={17} /><span className="text-sm font-black">{SEND_IMAGE_COST}</span></>)
+                  uploadingPhoto ? <Loader2 size={18} className="animate-spin" /> : (<><ImagePlus size={17} /></>)
                 ) : (
                   <Send size={19} />
                 )}
@@ -3079,7 +3056,7 @@ export default function ChatPage() {
                 canRecord={!loading && !composerLocked && !acceptLocked && !blockedEither}
                 cost={SEND_VOICE_COST}
                 busy={uploadingPhoto}
-                onBlocked={() => showToast(blockedEither ? "This conversation is blocked." : gateError ? "Couldn't verify this chat — tap Try again." : acceptLocked ? "Accept the friend request to reply." : loading ? "One moment — still opening this chat." : isFriendConversation ? "You need 40 coins to unlock this conversation." : `Unlock this chat once for ${UNLOCK_CHAT_COST} Whisper Coins first.`)}
+                onBlocked={() => showToast(blockedEither ? "This conversation is blocked." : gateError ? "Couldn't verify this chat — tap Try again." : acceptLocked ? "Accept the friend request to reply." : loading ? "One moment — still opening this chat." : isFriendConversation ? "This cycle’s chat unlocks are used. Unlock permanently for 40 coins, or upgrade membership." : `Unlock this chat once for ${UNLOCK_CHAT_COST} Whisper Coins first.`)}
                 onSend={handleVoiceNote}
                 onError={showToast}
                 onRecordingChange={setRecordingVoice}

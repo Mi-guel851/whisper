@@ -249,7 +249,7 @@ export default function ChatProfilePage() {
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={generatedAvatarUrl(displayPeerId)} alt="" width={88} height={88} />
               </div>
-              <div className="chat-profile-name"><h2>{name}</h2>{verified && <VerifiedBadge size="compact" />}</div>
+              <div className="chat-profile-name"><h2>{name}</h2>{verified && <VerifiedBadge size="compact" userId={displayPeerId} />}</div>
               <p className="chat-profile-presence"><span className={!detailsPending && online ? "is-online" : ""} />{detailsPending ? "Loading chat details…" : online ? "Online now" : "Not showing online"}</p>
               <div className="chat-profile-quick" role="group" aria-label="Chat actions">
                 <button type="button" onClick={() => goToThread()} aria-label="Return to messages"><span><ArrowLeft size={18} /></span>Message</button>

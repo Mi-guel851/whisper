@@ -358,7 +358,7 @@ export function SendWhisperCard({
                   <Text style={styles.identityName} numberOfLines={1}>
                     {name}
                   </Text>
-                  {subjectVerified ? <VerifiedBadge size={17} /> : null}
+                  {subjectVerified ? <VerifiedBadge size={17} userId={subject.id} /> : null}
                 </View>
                 <Text style={styles.identityHandle} numberOfLines={1}>
                   {showPublicIdentity && subject.username ? `@${subject.username}` : "Anonymous identity"}

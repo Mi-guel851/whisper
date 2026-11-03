@@ -21,12 +21,13 @@ import { formatCount } from "@/lib/formatCount";
 import { spring } from "@/lib/motion";
 import { useSafeReducedMotion } from "@/lib/useSafeReducedMotion";
 import { Skeleton } from "@/components/Skeleton";
+import VerifiedBadge from "@/components/verification/VerifiedBadge";
 import {
   CLOUDINARY_FOLDERS,
   CloudinaryUploadError,
   uploadToCloudinary,
 } from "@/lib/cloudinary";
-import { formatVerifiedUntil, VERIFICATION_COST, VERIFICATION_PERIOD } from "@/lib/verification";
+import { formatVerifiedUntil } from "@/lib/verification";
 
 /* --------------------------------------------------------------------------
  * Shared building blocks for the redesigned profile pages
@@ -594,7 +595,7 @@ function stateRowCopy(
     case "none":
       return [
         "Get Verified",
-        detail ?? `Whisper Officials–approved badge · ${VERIFICATION_COST} coins · ${VERIFICATION_PERIOD}`,
+        detail ?? "Free application · eligible Premium or Gold membership · human review",
       ];
   }
 }
@@ -982,6 +983,7 @@ type IdentityBlockProps = {
   username: string | null;
   bio: string | null;
   verified: boolean;
+  userId?: string | null;
   anonymous?: boolean;
   appearance?: "default" | "own";
 };
@@ -991,6 +993,7 @@ export function IdentityBlock({
   username,
   bio,
   verified,
+  userId,
   anonymous = false,
   appearance = "default",
 }: IdentityBlockProps) {
@@ -1009,34 +1012,7 @@ export function IdentityBlock({
         }}
       >
         <span className="max-w-full truncate">{name}</span>
-        {verified && (
-          <span className="flex flex-none items-center gap-1.5">
-            <span
-              className="grid place-items-center rounded-full"
-              style={{
-                width: 18,
-                height: 18,
-                background: "var(--profile-brand-gradient)",
-              }}
-              aria-hidden
-            >
-              <Check
-                size={11}
-                strokeWidth={3.5}
-                style={{ color: "var(--profile-brand-ink)" }}
-              />
-            </span>
-            <span
-              style={{
-                fontSize: 13,
-                fontWeight: 600,
-                color: "var(--profile-brand-blue-ink)",
-              }}
-            >
-              Verified
-            </span>
-          </span>
-        )}
+        {verified && userId && <VerifiedBadge userId={userId} size="sm" />}
       </div>
 
       {!anonymous && <p

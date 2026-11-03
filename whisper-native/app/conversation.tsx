@@ -121,6 +121,7 @@ import {
   sweepExpiredPins,
   unpinMessage,
   unlockChat,
+  randomId,
 } from "@/lib/dms";
 import { pushRecentEmoji } from "@/lib/emoji/index";
 import { BUNDLED_STICKER_SIZE, pushRecentSticker, stickerSource, type StickerDef } from "@/lib/chatMedia";
@@ -290,9 +291,9 @@ function persistedMessageId(raw: string | null | undefined): string | null {
  * in the app because three separate payment gates and one view-once rule all
  * live in it:
  *
- *   unlock the thread   40 coins, one time, unless you are friends
- *   send a photo        10 coins
- *   send a voice note   20 coins (the deployed native RPC charge)
+ *   unlock the thread   monthly allowance, then 40 coins once (permanent)
+ *   send a photo        included with Premium/Gold; Free pays 10 coins
+ *   send a voice note   free on every tier
  *
  * Every one of those is enforced by the database — `unlock_chat_with_coins`,
  * `spend_coins_for_image`, `send_voice_note` — and this screen only reflects
@@ -589,6 +590,7 @@ export default function ConversationScreen() {
   const pendingPhotoRef = useRef<PendingPhotoPreview | null>(null);
   const photoPickerOpenRef = useRef(false);
   const photoSendLockRef = useRef(false);
+  const photoClientRef = useRef<{ uri: string; id: string } | null>(null);
   const [pendingPhotoCaption, setPendingPhotoCaption] = useState("");
   const [pendingVoice, setPendingVoice] = useState<VoiceRecording | null>(null);
   const voiceSendLockRef = useRef(false);
@@ -1475,7 +1477,7 @@ export default function ConversationScreen() {
     void commitMenuStyle(style);
   }, [bubbleStyleId, ownedStyles, showToast, commitMenuStyle]);
 
-  /* The 7-day call gate (202610180002). The rule is the server's —
+  /* The membership-or-streak call gate (202610180002). The rule is the server's —
      start_call_log raises WH100 — this is the courtesy layer: the lock, the
      real progress, and the moment it lifts, live. */
   const { gate: callGate, justUnlocked, dismissCeremony } = useCallGate(
@@ -1504,8 +1506,8 @@ export default function ConversationScreen() {
        answer, because an unreachable truth must not mute a working feature. */
     if (callGate && !callGate.eligible) {
       Alert.alert(
-        "Calls unlock in 7 days",
-        callBackRestriction(callGate) ?? "Voice calls unlock after you both chat here for 7 days in a row.",
+        "Calls with Premium/Gold",
+        callBackRestriction(callGate) ?? "Calls are included with Premium and Gold, or unlock after 7 mutual chat days.",
         [{ text: "Got it" }]
       );
       return;
@@ -1853,22 +1855,11 @@ export default function ConversationScreen() {
           draftRef.current = body;
           setDraft(body);
         }
-        if (/row-level security|violates/i.test(result.error) && !unlockedRef.current) {
-          /* Same discipline as the web client: an RLS refusal is not by itself
-             the paywall. The server's own counter separates "message #101"
-             from a refused relationship arm, a block, or a sender id that
-             disagrees with the session token — so the toast never claims a
-             cap the thread has not actually reached. */
-          const { data: remaining } = await supabase.rpc("free_messages_remaining", {
-            target_conversation_id: conversationId,
-            target_sender_id: userId,
-          });
-          if (remaining === 0) {
-            setSentCount(FREE_MESSAGE_COUNT);
-            setLocked(true);
-            showToast(`You've used all ${FREE_MESSAGE_COUNT} free messages. Unlock this chat once to keep chatting.`, { variant: "warning" });
-            return;
-          }
+        if (/monthly_chat_limit|WH200/i.test(result.error) && !unlockedRef.current) {
+          setSentCount(FREE_MESSAGE_COUNT);
+          setLocked(true);
+          showToast("This cycle's private chat unlocks are used. Unlock this chat permanently for 40 coins, or upgrade membership.", { variant: "warning" });
+          return;
         }
         showToast(safeErrorMessage(result.error), { variant: "error" });
         return;
@@ -1997,10 +1988,10 @@ export default function ConversationScreen() {
           if (transportFailure) reportUnreachable(result.error);
           else reportReachable();
           setMessages((current) => current.filter((message) => message.id !== optimisticId));
-          if (/row-level security|violates/i.test(result.error) && !unlockedRef.current) {
+          if (/monthly_chat_limit|WH200/i.test(result.error) && !unlockedRef.current) {
             setSentCount(FREE_MESSAGE_COUNT);
             setLocked(true);
-            showToast("Unlock this chat once to send photos, stickers and voice notes.", { variant: "warning" });
+            showToast("This cycle's private chat unlocks are used. Unlock permanently for 40 coins, or upgrade membership.", { variant: "warning" });
             return;
           }
           showToast(safeErrorMessage(result.error), { variant: "error" });
@@ -2061,10 +2052,6 @@ export default function ConversationScreen() {
       return;
     }
     if (!userId || !session?.access_token || photoPickerOpenRef.current) return;
-    if (balance !== null && balance < SEND_IMAGE_COST) {
-      showToast(`You need ${SEND_IMAGE_COST} coins to send a photo.`, { variant: "warning" });
-      return;
-    }
     photoPickerOpenRef.current = true;
     try {
       const permission = await ImagePicker.requestCameraPermissionsAsync();
@@ -2099,10 +2086,6 @@ export default function ConversationScreen() {
       return;
     }
     if (!userId || !session?.access_token || photoPickerOpenRef.current) return;
-    if (balance !== null && balance < SEND_IMAGE_COST) {
-      showToast(`You need ${SEND_IMAGE_COST} coins to send a photo.`, { variant: "warning" });
-      return;
-    }
 
     photoPickerOpenRef.current = true;
     try {
@@ -2155,6 +2138,9 @@ export default function ConversationScreen() {
     }
 
     photoSendLockRef.current = true;
+    if (!photoClientRef.current || photoClientRef.current.uri !== (edited ?? pendingPhoto).uri) {
+      photoClientRef.current = { uri: (edited ?? pendingPhoto).uri, id: randomId() };
+    }
     /* The editor's composed file (filters/overlays baked) when it sent one;
        the untouched pick otherwise. Same optimistic + upload path either way. */
     const photo = edited ?? pendingPhoto;
@@ -2243,6 +2229,7 @@ export default function ConversationScreen() {
           caption,
           replyToId,
           quality: edited?.quality ?? "standard",
+          clientId: photoClientRef.current?.id,
         });
 
         if (!result.ok) {
@@ -2254,6 +2241,7 @@ export default function ConversationScreen() {
 
         reportReachable();
         photoSendLockRef.current = false;
+        photoClientRef.current = null;
         setMessages((current) => {
           const withoutOptimistic = current.filter((message) => message.id !== optimisticId);
           return withoutOptimistic.some((message) => message.id === result.message.id)
@@ -2261,7 +2249,7 @@ export default function ConversationScreen() {
             : [...withoutOptimistic, result.message].sort((a, b) => a.created_at.localeCompare(b.created_at));
         });
         vibrate("success");
-        showToast(`Photo sent · ${SEND_IMAGE_COST} coins`, { variant: "subtle" });
+        showToast("Photo sent", { variant: "subtle" });
         void fetchWallet(userId).then((wallet) => setBalance(wallet?.balance ?? 0));
       } catch (error) {
         restoreFailedSend(safeErrorMessage(error, "Couldn't send that photo."));
@@ -2375,7 +2363,7 @@ export default function ConversationScreen() {
           });
         }
         vibrate("success");
-        showToast(`Voice note sent · ${SEND_VOICE_COST} coins`, { variant: "subtle" });
+        showToast("Voice note sent", { variant: "subtle" });
         void fetchWallet(userId).then((wallet) => setBalance(wallet?.balance ?? 0));
       })();
     },
@@ -3040,7 +3028,7 @@ export default function ConversationScreen() {
                 <Text style={styles.headerName} numberOfLines={1}>
                   {name}
                 </Text>
-                {otherVerified ? <VerifiedBadge size={15} /> : null}
+                {otherVerified ? <VerifiedBadge size={15} userId={otherId} /> : null}
               </View>
               <Text
                 style={[
@@ -3054,7 +3042,7 @@ export default function ConversationScreen() {
           </Pressable>
 
           {!callAccessReady || (isFriend && !blockState.either) ? (
-            /* The 7-day gate (202610180002): while locked, the button carries
+            /* The membership-or-streak gate (202610180002): while locked, the button carries
                the lock and explains itself on tap. A null gate (RPC missing /
                offline) shows the normal button — the server still refuses an
                illegal call, and an unreachable truth must not mute a working
@@ -3066,12 +3054,12 @@ export default function ConversationScreen() {
                 color={COLORS.subtle}
                 onPress={() =>
                   Alert.alert(
-                    "Calls unlock in 7 days",
-                    `Voice calls unlock after you both chat here for 7 days in a row. ${callGate.currentRun} of ${callGate.requiredDays} mutual days so far${callGate.mutualToday ? " — today counts for both of you." : "."}`,
+                    "Calls with Premium/Gold",
+                    `Calls are included with Premium and Gold, or unlock after 7 mutual chat days. ${callGate.currentRun} of ${callGate.requiredDays} mutual days so far${callGate.mutualToday ? " — today counts for both of you." : "."}`,
                     [{ text: "Got it" }]
                   )
                 }
-                accessibilityLabel="Calls are locked until you both chat here for 7 days"
+                accessibilityLabel="Calls need Premium/Gold or 7 mutual chat days"
               />
             ) : (
               <IconButton
@@ -3251,7 +3239,7 @@ export default function ConversationScreen() {
                   <Avatar authorId={otherId} size={64} />
                   <View style={styles.introNameRow}>
                     <Text style={styles.introName}>{name}</Text>
-                    {otherVerified ? <VerifiedBadge size={16} /> : null}
+                    {otherVerified ? <VerifiedBadge size={16} userId={otherId} /> : null}
                   </View>
                   <Text style={styles.introText}>
                     Chats start with anonymous names. You can choose to reveal or hide your own display name in this chat&apos;s profile; your peer decides whether to reveal theirs.
@@ -3907,7 +3895,7 @@ const ComposerRow = memo(function ComposerRow({
         onPress={onSendPhoto}
         onLongPress={onCapturePhoto}
         style={styles.composerIcon}
-        accessibilityLabel={`Send a photo, ${SEND_IMAGE_COST} coins`}
+        accessibilityLabel="Send a photo — included with Premium and Gold, 10 coins on Free"
         accessibilityHint="Long press to take a photo with the camera"
       >
         <Ionicons name="image-outline" size={21} color={COLORS.muted} />
@@ -3943,7 +3931,7 @@ const ComposerRow = memo(function ComposerRow({
           style={[styles.micButton, { backgroundColor: `${bubbleColors[0]}22` }]}
           accessibilityRole="button"
           accessibilityHint="Tap to start recording; use the panel to stop, review, or send the voice note."
-          accessibilityLabel={`Start a voice note, ${SEND_VOICE_COST} coins`}
+          accessibilityLabel="Start a free voice note"
         >
           <LinearGradient
             colors={bubbleColors}
@@ -4854,7 +4842,7 @@ function LockedBanner({
       </LinearGradient>
 
       <Text style={styles.lockedTitle}>
-        {freeUsedUp ? `You've used your ${FREE_MESSAGE_COUNT} free messages` : "This conversation is locked"}
+        {freeUsedUp ? "This cycle’s private chat unlocks are used" : "This conversation is locked"}
       </Text>
       <Text style={styles.lockedBody}>
         {freeUsedUp

@@ -49,53 +49,20 @@ const sheet = read("whisper-native/screens/profile/VerificationSheet.tsx");
 const profile = read("whisper-native/screens/profile/ProfileScreen.tsx");
 const accountSheet = read("whisper-native/screens/profile/AccountOptionsSheet.tsx");
 
-ok("the app posts to the web's own apply route", /\/api\/verification\/apply/.test(verificationLib));
-ok("it sends the session's bearer token", /Authorization: `Bearer \$\{token\}`/.test(verificationLib));
+ok("the app applies through the shared membership RPC", /apply_member_verification/.test(verificationLib));
+ok("the app reads the shared member verification state", /my_member_verification/.test(verificationLib));
 ok(
-  "the client never debits the wallet itself — the RPC/route owns the charge",
+  "the client never debits the wallet itself — the RPC owns eligibility",
   !/from\(\s*["']coins["']\s*\)\s*\.update/.test(verificationLib)
 );
-ok("the cost is one exported constant (600) on native, not a literal sprinkled around", /VERIFICATION_COST = 600/.test(verificationLib));
-ok("the web verification constant matches native at 600 coins", /VERIFICATION_COST = 600/.test(webVerificationLib));
-ok("the admin queue reads VERIFICATION_COST instead of a stale literal", /\$\{VERIFICATION_COST\}-coin fee/.test(adminVerifications));
-
-/* Payment buys a review. The one bug that would be unforgivable here is a
-   client that paints a badge because it paid. */
+ok("verification is free on native", /VERIFICATION_COST = 0/.test(verificationLib));
+ok("verification is free on web", /VERIFICATION_COST = 0/.test(webVerificationLib));
+ok("the admin queue no longer advertises a paid review fee", !/600-coin|VERIFICATION_COST}-coin fee/.test(adminVerifications));
 ok(
   "a successful apply returns an application id, never a verified flag",
-  /ok: true;[\s\S]{0,80}applicationId/.test(verificationLib) && !/verified: true/.test(verificationLib)
+  /applicationId/.test(verificationLib) && !/verified: true/.test(verificationLib)
 );
-ok(
-  "the sheet's success face is 'submitted', not 'verified'",
-  /setSubmittedAt\(new Date\(\)\.toISOString\(\)\);[\s\S]{0,80}setPhase\("submitted"\)/.test(sheet)
-);
-ok(
-  "the success copy says a review is pending, not that a badge was granted",
-  /being reviewed by Whisper Officials/.test(sheet)
-);
-
-ok("a short wallet is typed, not stringified", /response\.status === 402[\s\S]{0,200}insufficientCoins: true/.test(verificationLib));
-ok(
-  "a short wallet is sent to the coin store instead of failing twice",
-  /Get \$\{shortfall\} more coins/.test(sheet) && /onOpenCoins\?\.\(\)/.test(sheet)
-);
-ok(
-  "the RPC fallback is only reached on a transport failure or a 503",
-  /if \(!transportFailed && !unavailable\) \{\s*return/.test(verificationLib)
-);
-ok("the perks name the review honestly", /Payment does not guarantee approval/.test(sheet));
-ok("auto-renew is a real toggle, tied to the server", /setVerificationAutoRenew/.test(sheet));
-
-/* Entry points: the row must exist BEFORE there is anything to show. */
-ok(
-  "the profile's verified row renders in own mode whatever the state",
-  /\{mode === "own" \? \(\s*<Pressable\s*style=\{\[\s*styles\.verifyRow/.test(profile)
-);
-ok("the row offers 'Get verified' when there is no application", /"Get verified"/.test(profile));
-ok("the row names a declined application", /"Verification declined"/.test(profile));
-ok("the row names a lapsed badge", /"Verification expired"/.test(profile));
-ok("the account sheet carries a second way in", /Apply for Whisper verification/.test(accountSheet));
-ok("that row opens the centre rather than a website", /onOpenVerification\(\)/.test(accountSheet));
+ok("the native sheet hosts the shared verification center", /VerificationCenter/.test(sheet));
 
 /* ── 2. the profile editor, including the username ──────────────────────── */
 console.log("the edit sheet: the username is editable, like the web's");

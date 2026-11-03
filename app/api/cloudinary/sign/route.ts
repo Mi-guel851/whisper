@@ -131,6 +131,10 @@ export async function POST(req: NextRequest) {
       apiKey: signed.apiKey,
       signature: signed.signature,
       ...signedParams,
+      // Advisory ceiling for client UX. The provider-side boundary is the
+      // upload preset's max_file_size (see docs/membership-rollout.md); it is
+      // not a signable upload parameter.
+      maxBytes: MAX_BYTES[kind] ?? 5_242_880,
     });
   } catch (err) {
     console.error("[cloudinary/sign]", err);

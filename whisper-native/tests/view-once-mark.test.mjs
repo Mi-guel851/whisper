@@ -52,9 +52,14 @@ test("every view-once surface renders the same mark", () => {
 
 test("the icon follows the persisted mode, not a local toggle", () => {
   const dmsLib = read("lib/dms.ts");
-  // The voice RPC and the photo insert both carry the flag to the server.
+  // Both atomic RPCs enforce view-once on the server. The photo client no
+  // longer inserts a writable flag after a separate payment call.
   assert.match(dmsLib, /supabase\.rpc\("send_voice_note"/);
-  assert.match(dmsLib, /is_view_once: true,/);
+  assert.match(dmsLib, /view_once: true,/);
+  assert.match(dmsLib, /supabase\.rpc\("send_chat_photo"/);
+  const migration = read("../supabase/migrations/202611020001_membership_entitlements.sql");
+  const photoRpc = migration.slice(migration.indexOf("create or replace function public.send_chat_photo("), migration.indexOf("create or replace function public.spend_coins_for_image("));
+  assert.match(photoRpc, /image_path,is_view_once,client_id\)\s*values\([^;]+,true,p_client_id::text\)/);
   // The bubble derives its indicator from the row's own flag.
   assert.match(conversation, /const viewOncePhoto = Boolean\(message\.is_view_once\) \|\| hasPhoto;/);
   // Playback still refuses a second play of a consumed view-once note.

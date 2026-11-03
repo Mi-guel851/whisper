@@ -209,7 +209,7 @@ export const FeedCard = React.memo(function FeedCard({
               {official ? "Whisper" : name}
             </Text>
             {official ? <OfficialBadge size="sm" /> : null}
-            {verified ? <VerifiedBadge size={15} /> : null}
+            {verified ? <VerifiedBadge size={15} userId={post.author_id} /> : null}
             {post.featured === true ? <Text style={styles.featured}>✦ Featured</Text> : null}
             <Text style={styles.dot}>·</Text>
             <Text style={styles.time}>{timeAgo(post.created_at)}</Text>
@@ -301,7 +301,7 @@ export const FeedCard = React.memo(function FeedCard({
                 <Text style={styles.quoteAuthor} numberOfLines={1}>
                   {isCreatorPost(quotedPost) ? "Whisper" : quotedName}
                 </Text>
-                {!isCreatorPost(quotedPost) && quotedPost.author_verified === true ? <VerifiedBadge size={14} /> : null}
+                {!isCreatorPost(quotedPost) && quotedPost.author_verified === true ? <VerifiedBadge size={14} userId={quotedPost.author_id} /> : null}
                 <Text style={styles.quoteTime}>{timeAgo(quotedPost.created_at)}</Text>
               </View>
               <Text style={styles.quoteBody} numberOfLines={4}>

@@ -44,7 +44,7 @@ import { authRequest, supabase } from "@/lib/supabase";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { vibrate } from "@/lib/haptics";
-import { fetchHintAvailability, fetchHintUnlocks, fetchHints, markAllWhispersRead, unlockHint, deleteWhispers } from "@/lib/whispers";
+import { fetchHintAvailabilityDetailed, fetchHintUnlocks, fetchHints, markAllWhispersRead, unlockHint, deleteWhispers } from "@/lib/whispers";
 import type { NotificationRow, Whisper, WhisperHint } from "@/lib/types";
 import { openTab } from "@/lib/navigationActions";
 import { safeErrorMessage } from "@/lib/errors";
@@ -143,6 +143,7 @@ export default function Notifications() {
   const [hintUnlocks, setHintUnlocks] = useState<Set<string>>(() => new Set(seededActivity?.hintUnlocks ?? []));
   const [hints, setHints] = useState<WhisperHint[]>(seededActivity?.hints ?? []);
   const [hintAvailability, setHintAvailability] = useState<Record<string, boolean>>({});
+  const [hintCosts, setHintCosts] = useState<Record<string, number>>({});
   /* Rows used to find their hint with a linear scan — O(rows x hints) on
      every render of the busiest list in the app. One Map, built once per
      hints change. */
@@ -274,8 +275,13 @@ export default function Notifications() {
       // Fail closed on a lost status request; the purchase RPC also refuses
       // unavailable hints so no one can pay for only the already-visible time.
       setHintAvailability({});
-      void fetchHintAvailability(nextWhispers.map((row) => row.id))
-        .then(value => { if (current()) setHintAvailability(value); }).catch(() => {});
+      setHintCosts({});
+      void fetchHintAvailabilityDetailed(nextWhispers.map((row) => row.id))
+        .then(value => {
+          if (!current()) return;
+          setHintAvailability(Object.fromEntries(Object.entries(value).map(([id, v]) => [id, v.available])));
+          setHintCosts(Object.fromEntries(Object.entries(value).map(([id, v]) => [id, v.cost])));
+        }).catch(() => {});
       loadedRef.current = true;
 
       if (alertRows) setAlertsTracked(alertRows);
@@ -322,10 +328,11 @@ export default function Notifications() {
         if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
         if (!active) return;
         try {
-          const status = await fetchHintAvailability([id]);
+          const status = await fetchHintAvailabilityDetailed([id]);
           if (!active) return;
-          if (status[id]) {
+          if (status[id]?.available) {
             setHintAvailability((prev) => ({ ...prev, [id]: true }));
+            setHintCosts((prev) => ({ ...prev, [id]: status[id].cost }));
             return;
           }
         } catch { return; }
@@ -886,10 +893,10 @@ export default function Notifications() {
   const refreshActivity = useCallback(() => { setRefreshing(true); void load(); }, [load]);
   const renderWhisperItem = useCallback(({ item }: { item: Whisper }) => (
     <WhisperRow whisper={item} hint={hintByMessageId.get(item.id)} unlocked={hintUnlocks.has(item.id)}
-      available={hintAvailability[item.id] === true} expanded={expandedHintId === item.id}
+      available={hintAvailability[item.id] === true} cost={hintCosts[item.id] ?? HINT_UNLOCK_COST} expanded={expandedHintId === item.id}
       unlocking={unlockingHintId === item.id} selectionMode={selectionMode} selected={selectedIds.has(item.id)}
       saving={savingId === item.id} actions={rowActions} />
-  ), [hintByMessageId, hintUnlocks, hintAvailability, expandedHintId, unlockingHintId, selectionMode, selectedIds, savingId, rowActions]);
+  ), [hintByMessageId, hintUnlocks, hintAvailability, hintCosts, expandedHintId, unlockingHintId, selectionMode, selectedIds, savingId, rowActions]);
 
   // Separate persistent list instances retain measurement and scroll state.
   // Changing only the segment reuses these exact React elements and row props.
@@ -1069,7 +1076,7 @@ export default function Notifications() {
         />
         <SheetRow
           icon="bulb-outline"
-          label={replyTo && hintUnlocks.has(replyTo.id) ? "Show hint" : replyTo && hintAvailability[replyTo.id] !== true ? "Hint unavailable" : `Unlock hint · ${HINT_UNLOCK_COST} coins`}
+          label={!replyTo ? "Hint unavailable" : hintUnlocks.has(replyTo.id) ? "Show hint" : hintAvailability[replyTo.id] !== true ? "Hint unavailable" : (hintCosts[replyTo.id] ?? HINT_UNLOCK_COST) === 0 ? "Unlock hint · included" : `Unlock hint · ${hintCosts[replyTo.id] ?? HINT_UNLOCK_COST} coins`}
           onPress={() => {
             const target = replyTo;
             setReplyTo(null);
@@ -1143,6 +1150,7 @@ function WhisperCardItem({
   hint,
   unlocked,
   available,
+  cost,
   expanded,
   onToggleHint,
   onUnlock,
@@ -1160,6 +1168,7 @@ function WhisperCardItem({
   hint?: WhisperHint;
   unlocked: boolean;
   available: boolean;
+  cost: number;
   expanded: boolean;
   onToggleHint: () => void;
   onUnlock: () => void;
@@ -1326,7 +1335,7 @@ function WhisperCardItem({
               /* Web mobile: the copy block, then the unlock button under it. */
               <View style={styles.unlockColumn}>
                 <View style={styles.unlockCopy}>
-                  <Text style={styles.unlockTitle}>{unlocked ? "Load unlocked hint" : available ? `Unlock hint for ${HINT_UNLOCK_COST} coins` : "Hint unavailable"}</Text>
+                  <Text style={styles.unlockTitle}>{unlocked ? "Load unlocked hint" : available ? (cost === 0 ? "Unlock hint (included)" : `Unlock hint for ${cost} coins`) : "Hint unavailable"}</Text>
                   <Text style={styles.unlockBody}>
                     {available || unlocked ? "Approximate IP region and self-reported device, not who sent it." : "No reliable location or device was recorded. You will not be charged."}
                   </Text>
@@ -1707,6 +1716,7 @@ const WhisperRow = React.memo(function WhisperRow(props: {
   hint?: WhisperHint;
   unlocked: boolean;
   available: boolean;
+  cost: number;
   expanded: boolean;
   unlocking: boolean;
   selectionMode: boolean;
@@ -1722,6 +1732,7 @@ const WhisperRow = React.memo(function WhisperRow(props: {
         hint={props.hint}
         unlocked={props.unlocked}
         available={props.available}
+        cost={props.cost}
         expanded={props.expanded}
         onToggleHint={() => actions.toggleHint(whisper)}
         onUnlock={() => actions.unlockHint(whisper)}

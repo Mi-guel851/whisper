@@ -13,7 +13,7 @@ import { blockedPublicContentResponse, approvePublicContent, moderatePublicConte
 /**
  * Creating something on the Public Feed.
  *
- * Pricing as of 2026-10-18: **text is free, photos cost 20 coins a post.** A
+ * Membership pricing: **text is free; photos are included but count-limited per post** (Free 1, Premium 4, Gold 10). A
  * root post used to cost 5 and a reply nothing, which charged new accounts (0
  * coins — nothing in the schema provisions a wallet at signup) for typing at all
  * and made the feed look locked rather than priced. The shape here is the honest
@@ -51,7 +51,7 @@ const TOPICS = new Set([
 const MAX_POLL_OPTIONS = 4;
 const MAX_POLL_OPTION_CHARS = 60;
 const MAX_PREVIEW_CHARS = 4000;
-const MAX_FEED_PHOTOS = 4;
+const MAX_FEED_PHOTOS = 10;
 
 /** Character limits. Verification is verified server-side; the 280 limit for
  *  everyone else is a hard rule, not a placeholder. */
@@ -371,6 +371,15 @@ export async function POST(req: NextRequest) {
         new Date(authorProfile.verification_expires_at).getTime() > Date.now()
     );
 
+    /* Membership, not verification, now decides gallery size. The database
+       trigger is the authority; this pre-check only gives a kind error before
+       moderation/upload work. Legacy verified users keep at least four. */
+    const { data: photoLimit, error: photoLimitError } = await supabaseAdmin.rpc("membership_feed_photo_limit", { p_user: user.id });
+    const allowedPhotos = photoLimitError ? 1 : Math.max(1, Math.min(MAX_FEED_PHOTOS, Number(photoLimit ?? 1)));
+    if (imagePaths.length > allowedPhotos) {
+      return NextResponse.json({ error: `Your plan allows ${allowedPhotos} photo${allowedPhotos === 1 ? "" : "s"} per post. Upgrade membership for a larger gallery.` }, { status: 403 });
+    }
+
     const limit = isReply ? REPLY_LIMIT : authorVerified ? VERIFIED_POST_LIMIT : STANDARD_POST_LIMIT;
     /* MULTI-PHOTO IS A BADGE FEATURE — 2026-10-20.
        Four photos per post is bought with verification. The shape rules are
@@ -380,12 +389,6 @@ export async function POST(req: NextRequest) {
        gallery from an unverified author, so a request that gets here with more
        than one photo and no badge is either an old build or a hand-made call —
        and both get the same answer. */
-    if (imagePaths.length > 1 && !authorVerified) {
-      return NextResponse.json(
-        { error: "Multiple photos come with the verified badge." },
-        { status: 403 }
-      );
-    }
     if (text.length > limit) {
       return NextResponse.json(
         {

@@ -6,10 +6,8 @@ import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-na
 
 import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
 
-import { COIN_UNIT } from "@/lib/coins";
-import { formatCoins } from "@/lib/format";
 import { SPRINGS, useStyles } from "@/lib/theme";
-import { VERIFICATION_COST, VERIFICATION_PERIOD, formatVerifiedUntil, isLiveExpiry, type VerificationStatus } from "@/lib/verification";
+import { formatVerifiedUntil, isLiveExpiry, type VerificationStatus } from "@/lib/verification";
 import {
   WALLET_ACTION_GRADIENT,
   walletCard,
@@ -59,12 +57,12 @@ export function CoinPremiumCard({
   const scale = useSharedValue(1);
   const animatedStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
 
-  const live = Boolean(status?.verified && isLiveExpiry(status.latest?.expires_at));
+  const live = Boolean(status?.verified && isLiveExpiry(status.expires_at));
   const pending = status?.latest?.status === "pending";
-  const title = live ? "Verified badge is live" : pending ? "Review in progress" : "Get the verified badge";
+  const title = live ? "Verified badge is live" : pending ? "Review in progress" : "Earn your verified badge";
   const sub = live
-    ? "Renew before it lapses — a human Whisper Official re-checks every application."
-    : `${formatCoins(VERIFICATION_COST)} ${COIN_UNIT} for ${VERIFICATION_PERIOD}, reviewed by a person.`;
+    ? "Your badge stays active while your membership and eligibility remain valid."
+    : "Free to apply with eligible Premium or Gold. Separate human approval.";
 
   return (
     <View style={styles.shell}>
@@ -99,22 +97,20 @@ export function CoinPremiumCard({
               {title}
             </Text>
             <Text style={styles.sub} numberOfLines={2}>{sub}</Text>
-            {live && status?.latest?.expires_at ? (
+            {live && status?.expires_at ? (
               <View style={styles.expiry}>
                 <Ionicons name="time-outline" size={12} color={walletInk()} />
-                <Text style={styles.expiryText}>Verified until {formatVerifiedUntil(status.latest.expires_at)}</Text>
+                <Text style={styles.expiryText}>Verified until {formatVerifiedUntil(status.expires_at)}</Text>
               </View>
             ) : null}
           </View>
         </View>
 
         <View style={styles.benefits}>
-          <Benefit text="A checkmark on your profile, posts and replies" />
-          <Benefit text={`${VERIFICATION_PERIOD} per approval, renewable from here`} />
-          <Benefit text="Auto-renew only if you switch it on in the review sheet" />
-          {/* Mirrors the review sheet's closing line: the list is not the whole
-              list, and that is the part that sells the badge. */}
-          <Benefit text="and lots more…" />
+          <Benefit text="Blue with Premium or Gold · White with Gold" />
+          <Benefit text="Genuine activity and a separate human review" />
+          <Benefit text="No badge purchase or automatic badge renewal" />
+          <Benefit text="Your posts and conversations stay if eligibility ends" />
         </View>
 
         {onPress ? (
@@ -128,7 +124,7 @@ export function CoinPremiumCard({
                 scale.value = withSpring(1, SPRINGS.snappy);
               }}
               accessibilityRole="button"
-              accessibilityLabel={ctaLabel ?? (live ? "Renew verified badge" : "Apply for verification")}
+              accessibilityLabel={ctaLabel ?? (live ? "View verification" : pending ? "View application" : "Apply for verification")}
               style={({ pressed }) => [styles.cta, pressed && styles.ctaPressed]}
             >
               <LinearGradient
@@ -141,7 +137,7 @@ export function CoinPremiumCard({
               {/* No chevron: `.coins-premium-cta` on web is one gradient pill
                   carrying a sentence. An arrow in a 40dp pill is a second
                   thing to read on the smallest control on the card. */}
-              <Text style={styles.ctaText}>{ctaLabel ?? (live ? "Renew badge" : "Apply for verification")}</Text>
+              <Text style={styles.ctaText}>{ctaLabel ?? (live ? "View verification" : pending ? "View application" : "Apply for verification")}</Text>
             </Pressable>
           </Animated.View>
         ) : null}

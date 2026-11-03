@@ -240,7 +240,7 @@ export const ProfilePostRow = React.memo(function ProfilePostRow({
           <View style={styles.rowHeaderText}>
             <View style={styles.rowHeaderLine}>
               <Text style={styles.rowName} numberOfLines={1}>{name}</Text>
-              {verified ? <VerifiedBadge size={13} /> : null}
+              {verified ? <VerifiedBadge size={13} userId={authorId} /> : null}
               <Text style={styles.rowMeta} numberOfLines={1}>
                 {username ? `  @${username} · ` : "  "}{timeAgo(created_at)}
               </Text>

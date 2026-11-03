@@ -157,7 +157,7 @@ assert.match(sweep, /rpc\("expire_stale_calls"\)/, 'it calls the server-side exp
 const cronCfg = JSON.parse(await read('vercel.json'));
 assert.ok(!cronCfg.crons || cronCfg.crons.length === 0, 'free-tier Vercel: no scheduled crons');
 const sweepLib = await read('lib/serverVerificationSweep.ts');
-assert.match(sweepLib, /expire_verifications/, 'the opportunistic sweep calls the expiry RPC');
+assert.match(sweepLib, /expire_memberships|expire_verifications/, 'the opportunistic sweep calls the expiry RPC');
 const verificationStatus = await read('app/api/verification/status/route.ts');
 assert.match(verificationStatus, /sweepExpiredVerificationsSoon/, 'verification status traffic triggers the sweep');
 

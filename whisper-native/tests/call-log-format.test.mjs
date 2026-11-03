@@ -155,7 +155,7 @@ test("the seven-day lock states the real progress", () => {
   assert.equal(callBackRestriction({ eligible: true, currentRun: 7, requiredDays: 7 }), null);
   assert.equal(
     callBackRestriction({ eligible: false, currentRun: 3, requiredDays: 7, mutualToday: false }),
-    "Calls unlock after you both chat here for 7 days — 3 of 7 mutual days so far."
+    "Calls are included with Premium and Gold, or unlock after 7 mutual chat days — 3 of 7 so far."
   );
   assert.match(
     callBackRestriction({ eligible: false, currentRun: 3, requiredDays: 7, mutualToday: true }),

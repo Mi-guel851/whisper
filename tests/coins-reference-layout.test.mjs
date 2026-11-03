@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 const read = path => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
-const web = read('app/premium/page.tsx');
+const web = read('app/coins/page.tsx');
 const css = read('app/premium/coins.css');
 const native = read('whisper-native/app/coins.tsx');
 /* The native client factors the ledger and the price grid into shared modules —
@@ -108,7 +108,7 @@ test('the store never restates a price', () => {
   /* Order-independent on purpose: which cost is listed first in a grid is a
      design decision, and a test that pins the order pins nothing worth pinning.
      Which costs are read at all is the part that must not regress. */
-  const UNLOCK_CONSTANTS = ['FREE_MESSAGE_COUNT', 'UNLOCK_CHAT_COST', 'HINT_UNLOCK_COST', 'SEND_IMAGE_COST', 'SEND_VOICE_COST', 'FEED_PHOTO_POST_COST', 'FEED_POST_COST'];
+  const UNLOCK_CONSTANTS = ['UNLOCK_CHAT_COST', 'HINT_UNLOCK_COST', 'SEND_IMAGE_COST'];
   const webGrid = web.slice(web.indexOf('const unlockRows'));
   for (const name of UNLOCK_CONSTANTS) {
     assert.ok(webGrid.includes(name), `the web grid reads ${name}`);
@@ -132,7 +132,7 @@ test('the store never restates a price', () => {
      checking it for prices would be checking that the source of truth agrees
      with itself. */
   for (const [source, name] of [
-    [web, 'app/premium/page.tsx'],
+    [web, 'app/coins/page.tsx'],
     [native, 'whisper-native/app/coins.tsx'],
     [nativeGrid, 'whisper-native/components/coins/CoinUnlockGrid.tsx'],
     [nativeLedger, 'whisper-native/components/coins/CoinHistoryList.tsx'],
@@ -160,14 +160,10 @@ test('the ledger filters and the empty state exist on both clients', () => {
       assert.ok(source.includes(label), `${label} is a tab on both clients`);
     }
   }
-  /* The native history route exists, is registered on the stack, and reuses the
-     row and filter objects instead of re-drawing them. */
-  const historyRoute = read('whisper-native/app/coin-history.tsx');
-  assert.match(historyRoute, /<CoinHistoryRow/);
-  assert.match(historyRoute, /<CoinFilterTabs/);
-  assert.match(historyRoute, /<RefreshControl/);
-  assert.match(historyRoute, /<CoinHistoryEmpty/);
-  assert.match(read('whisper-native/app/_layout.tsx'), /<Stack\.Screen name="coin-history"/);
+  /* The native store reuses the same row/filter objects instead of re-drawing
+     them (history is presented inline with the wallet). */
+  assert.match(native, /<CoinHistoryRow/);
+  assert.match(native, /<CoinFilterTabs/);
   assert.match(css, /\.coins-filter-tab\.is-on \{[^}]*var\(--wallet-grad-action\)/);
   assert.match(css, /\.coins-empty /);
 });

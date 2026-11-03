@@ -30,9 +30,10 @@ assert.match(approve, /active for one month/, "the approval notification says a 
 const webVerification = read("lib/verification.ts");
 const nativeVerification = read("whisper-native/lib/verification.ts");
 for (const [name, source] of [["web", webVerification], ["native", nativeVerification]]) {
-  assert.match(source, /export const VERIFICATION_PERIOD = "1 month"/, `${name}: one month, as copy`);
+  assert.match(source, /export const VERIFICATION_PERIOD = "while your membership is eligible"/, `${name}: badge life follows membership eligibility`);
   assert.doesNotMatch(source, /VERIFICATION_DAYS/, `${name}: the old day count is gone`);
-  assert.match(source, /VERIFICATION_ELIGIBILITY_MS = 20_000/, `${name}: the check is twenty seconds`);
+  assert.match(source, /VERIFICATION_COST = 0/, `${name}: application is free`);
+  assert.match(source, /VERIFICATION_ELIGIBILITY_MS = 0/, `${name}: no artificial paid-check delay`);
 }
 
 /* ── 2. a public feed post lives a week ───────────────────────────────────── */
@@ -130,48 +131,31 @@ assert.match(expiryLib, /await drainCloudinaryDeletionQueue\(\)/, "and drains wh
 assert.match(read("app/api/photos/view/route.ts"), /destroyCloudinaryUrl/, "a viewed view-once photo is destroyed");
 assert.match(read("app/api/messages/delete/route.ts"), /destroyCloudinaryUrl/, "a deleted view-once photo is destroyed");
 
-/* ── 4. the perks list is detailed and ends with "and lots more…" ──────────── */
+/* ── 4. membership verification is free, manual and never auto-approved ───── */
 
-const webModal = read("components/verification/VerificationModal.tsx");
-const nativeSheet = read("whisper-native/screens/profile/VerificationSheet.tsx");
-for (const [name, source] of [["web", webModal], ["native", nativeSheet]]) {
-  const perks = source.match(/const PERKS = \[([\s\S]*?)\];/)?.[1] ?? "";
-  const bullets = perks.split("\n").filter((line) => line.trim().startsWith('"') || line.trim().startsWith("`"));
-  assert.ok(bullets.length >= 5, `${name}: the perks list is detailed (${bullets.length} bullets)`);
-  for (const claim of ["600 characters", "4 photos", "featured", "real person"]) {
-    assert.ok(perks.includes(claim), `${name}: the perks name ${claim}`);
-  }
-  assert.match(source, /const PERK_CLOSER = "and lots more…"/, `${name}: the list closes with the promise`);
-  assert.match(source, /\{PERK_CLOSER\}/, `${name}: the closer is rendered, not just declared`);
+const webCenter = read("components/membership/VerificationCenter.tsx");
+const nativeCenter = read("whisper-native/components/membership/VerificationCenter.tsx");
+for (const [name, source] of [["web", webCenter], ["native", nativeCenter]]) {
+  assert.ok(source.includes("Payment never approves a badge") || source.includes("payment never approves a badge"), `${name}: payment never grants a badge`);
+  assert.ok(/Blue/.test(source) && /White/.test(source), `${name}: both badge tracks are explained`);
+  assert.ok(/apply/i.test(source), `${name}: the user can apply`);
 }
-/* The coin surfaces show the same promise, not a different one. */
-const webPremium = read("app/premium/page.tsx");
-assert.match(webPremium, /VERIFICATION_PERIOD/, "the web coin card quotes the period");
-assert.match(read("whisper-native/components/coins/CoinPremiumCard.tsx"), /and lots more…/, "the native coin card closes the same way");
-assert.match(webPremium, /and lots more…/, "so does the web coin card — the two cards never disagree");
+const webMembership = read("app/premium/page.tsx");
+const nativeMembership = read("whisper-native/app/premium.tsx");
+for (const [name, source] of [["web", webMembership], ["native", nativeMembership]]) {
+  assert.ok(source.includes("MEMBERSHIP_HEADLINE"), `${name}: the membership headline is shared`);
+  assert.ok(source.includes("MANUAL_RENEWAL_COPY"), `${name}: renewal is manual`);
+}
+assert.match(read("lib/verification.ts"), /apply_member_verification/, "web applies through the server RPC");
+assert.match(read("whisper-native/lib/verification.ts"), /apply_member_verification/, "native applies through the server RPC");
 
-/* ── 5. the eligibility check runs ~20 seconds before the charge ──────────── */
+/* ── 5. the legacy paced check still exists but no longer gates a charge ───── */
 
 assert.ok(has("components/verification/EligibilityCheck.tsx"), "the web check exists");
 assert.ok(has("whisper-native/components/verification/EligibilityCheck.tsx"), "the native check exists");
-
-const webCheck = read("components/verification/EligibilityCheck.tsx");
-const nativeCheck = read("whisper-native/components/verification/EligibilityCheck.tsx");
-for (const [name, source] of [["web", webCheck], ["native", nativeCheck]]) {
-  assert.match(source, /onDone/, `${name}: the check reports completion`);
-  assert.match(source, /VERIFICATION_ELIGIBILITY_MS/, `${name}: the duration comes from the shared constant`);
-  assert.match(source, /clearInterval|clearTimeout/, `${name}: the timer is cleared on unmount`);
+for (const path of ["components/verification/EligibilityCheck.tsx", "whisper-native/components/verification/EligibilityCheck.tsx"]) {
+  const source = read(path);
+  assert.doesNotMatch(source, /600 coins/, `${path}: no stale paid-verification copy`);
 }
 
-/* The purchase is gated, not merely decorated: the apply request is made from
-   the check's completion callback, and the button only opens the check. */
-assert.match(webModal, /<EligibilityCheck[^>]*onDone=\{\(\) => void submitApplication\(\)\}/, "web: the charge follows the check");
-assert.match(nativeSheet, /<EligibilityCheck[^>]*onDone=\{\(\) => void submitApplication\(\)\}/, "native: the charge follows the check");
-for (const [name, source] of [["web", webModal], ["native", nativeSheet]]) {
-  const button = source.match(/const apply = useCallback\((async )?\(\) => \{([\s\S]*?)\n  \}, \[/)?.[2] ?? "";
-  assert.ok(button.includes('setPhase("applying")'), `${name}: the button starts the check`);
-  assert.ok(!button.includes("applyForVerification("), `${name}: the button never buys directly`);
-  assert.match(source, /submittingRef\.current/, `${name}: a second completion cannot charge twice`);
-}
-
-console.log("TASK H GUARDS PASSED: one-month badge, one-week feed, photo purge, perks, 20s check");
+console.log("TASK H GUARDS PASSED: membership-backed badge, one-week feed, photo purge, free manual verification");

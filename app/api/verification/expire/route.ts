@@ -30,7 +30,7 @@ export async function POST(req: NextRequest) {
     if (guard) return rateLimitedResponse(guard);
 
     const admin = getSupabaseAdmin();
-    const { data, error } = await admin.rpc("expire_verifications");
+    const { data, error } = await admin.rpc("expire_memberships");
     if (error) {
       console.error("[verification/expire] RPC failed:", error.message);
       return NextResponse.json({ error: "sweep failed" }, { status: 500 });
