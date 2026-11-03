@@ -344,6 +344,6 @@ const makeStyles = () =>
       borderRadius: 999,
       backgroundColor: COLORS.purple,
     },
-    emptyCtaText: { color: "#fff", fontWeight: "700", fontSize: 13 },
+    emptyCtaText: { color: COLORS.contrast, fontWeight: "700", fontSize: 13 },
   });
 

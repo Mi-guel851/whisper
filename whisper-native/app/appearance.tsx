@@ -19,6 +19,7 @@ import { FrostPanel } from "@/components/glass";
 
 const THEMES = [
   { id: "dark", name: "Deep Dark", swatch: ["#000000", "#111114", "#8B5CF6"] },
+  { id: "mono", name: "Black & White", swatch: ["#000000", "#16181C", "#FFFFFF"] },
   { id: "light", name: "Luminous", swatch: ["#F2F4FB", "#FFFFFF", "#6D3FE0"] },
   { id: "system", name: "Follow the device", swatch: ["#000000", "#8B5CF6", "#F2F4FB"] },
 ];
@@ -76,7 +77,7 @@ const makeStyles = () => StyleSheet.create({
   themeItemWrap: { borderRadius: 20, overflow: "hidden" },
   themeItem: { flexDirection: "row", alignItems: "center", padding: 16, gap: 16, borderWidth: 1, borderColor: COLORS.border },
   themeItemActive: { borderColor: COLORS.cyan, borderWidth: 2 },
-  swatch: { width: 48, height: 48, borderRadius: 12, overflow: "hidden", flexDirection: "row" },
+  swatch: { width: 48, height: 48, borderRadius: 12, overflow: "hidden", flexDirection: "row", borderWidth: 1, borderColor: COLORS.borderStrong },
   swatchPart: { flex: 1 },
   themeName: { flex: 1, color: COLORS.text, fontSize: 16, fontWeight: "700" },
   check: { width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center" },

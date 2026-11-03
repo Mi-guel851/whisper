@@ -86,7 +86,7 @@
   --wallet-card-line: color-mix(in srgb, var(--wallet-accent) 10%, transparent);
 }
 @media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]):not([data-theme="light"]) .coins-page {
+  :root:not([data-theme="dark"]):not([data-theme="mono"]):not([data-theme="light"]) .coins-page {
     --wallet-bg: #f1edff;
     --wallet-card: #fff;
     --wallet-ink: #191427;
@@ -103,6 +103,31 @@
     --wallet-glow: color-mix(in srgb, var(--brand-purple) 20%, transparent);
     --wallet-card-line: color-mix(in srgb, var(--wallet-accent) 10%, transparent);
   }
+}
+
+:root[data-theme="mono"] .coins-page {
+  --wallet-bg: #000000;
+  --wallet-card: #16181c;
+  --wallet-ink: #e7e9ea;
+  --wallet-muted: #71767b;
+  --wallet-accent: #eff3f4;
+  --wallet-grad-action: linear-gradient(110deg, #ffffff, #d6d9db);
+  --wallet-grad-rim: linear-gradient(90deg, #ffffff, #3e4144);
+  --wallet-grad-popular: linear-gradient(90deg, #ffffff, #d6d9db);
+  --wallet-on-hero: #0f1419;
+  --wallet-hero-line: rgba(231, 233, 234, 0.16);
+  --wallet-hero-fill: rgba(231, 233, 234, 0.06);
+  --wallet-hero-fill-strong: rgba(231, 233, 234, 0.12);
+  --wallet-hero-soft-ink: #a1a6ad;
+  --wallet-accent-wash: rgba(239, 243, 244, 0.10);
+  --wallet-accent-wash-soft: rgba(239, 243, 234, 0.06);
+  --wallet-accent-line: #2f3336;
+  --wallet-card-hover: #202327;
+  --wallet-glow: rgba(255, 255, 255, 0.10);
+  --wallet-card-line: #2f3336;
+}
+:root[data-theme="mono"] .coins-page .coins-section-heading svg {
+  color: #e7e9ea;
 }
 
 /* Credit/debit ink for ledger amounts — the semantic pair from globals.css, not

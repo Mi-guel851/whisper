@@ -23,7 +23,7 @@ import { activeTabFor, shouldNavigateTabPress, type TabName } from "@/lib/naviga
 import RouteErrorBoundary from "@/components/RouteErrorBoundary";
 import { vibrate } from "@/lib/haptics";
 import { GhostMark } from "@/components/Logo";
-import { COLORS, GRADIENT_COLORS, useStyles, GLASS } from "@/lib/theme";
+import { COLORS, GRADIENT_COLORS, PALETTE_ID, useStyles, GLASS } from "@/lib/theme";
 import { TAB_TRANSITION } from "@/lib/transitions";
 
 /**
@@ -431,7 +431,7 @@ const makeStyles = () =>
          ink-on-white in light — a white 8% line on a white dock is
          invisible, which is half of why a themed bar used to read as flat. */
       borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: GLASS.tint === "dark" ? "rgba(255,255,255,0.08)" : "rgba(22,23,44,0.08)",
+      borderTopColor: PALETTE_ID === "mono" ? "#2F3336" : GLASS.tint === "dark" ? "rgba(255,255,255,0.08)" : "rgba(22,23,44,0.08)",
       /* The tint film + native blur live inside this clipped frame;
          Android's stack property is left at its default — declaring it
          explicitly only ever tripped the opaque-control audit. */
@@ -480,6 +480,6 @@ const makeStyles = () =>
       justifyContent: "center",
       paddingHorizontal: 3,
     },
-    badgeText: { color: "#FFFFFF", fontSize: 8, fontWeight: "900" },
+    badgeText: { color: COLORS.contrast, fontSize: 8, fontWeight: "900" },
   });
 

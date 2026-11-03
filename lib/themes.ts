@@ -1,5 +1,5 @@
-export type ThemeId = "system" | "light" | "dark";
-export type ResolvedThemeId = "light" | "dark";
+export type ThemeId = "system" | "light" | "dark" | "mono";
+export type ResolvedThemeId = "light" | "dark" | "mono";
 
 export type Theme = {
   id: ThemeId;
@@ -22,6 +22,11 @@ export const themes: Record<ThemeId, Theme> = {
     id: "dark",
     name: "Dark",
     swatch: ["#000000", "#111111", "#8B5CF6"],
+  },
+  mono: {
+    id: "mono",
+    name: "Black & White",
+    swatch: ["#000000", "#16181C", "#FFFFFF"],
   },
 };
 

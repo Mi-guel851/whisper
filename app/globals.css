@@ -250,7 +250,7 @@
 
 /* System preference resolves to light only when no explicit theme is set. */
 @media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]):not([data-theme="light"]) {
+  :root:not([data-theme="dark"]):not([data-theme="mono"]):not([data-theme="light"]) {
     color-scheme: light;
   }
 }
@@ -15159,7 +15159,7 @@ main.inbox-page.theme-bg-gradient {
   --membership-gold-surface-1:#f0ddb6;--membership-gold-surface-2:#e4c890;--membership-gold-pedestal:#c1984e;--membership-gold-ambient:rgba(108,68,8,.26);--membership-gold-divider:rgba(120,80,10,.14);--membership-gold-glow:rgba(208,138,18,.90);--membership-gold-glow-mid:rgba(208,138,18,.40);--membership-gold-glow-soft:rgba(192,130,28,.30);
 }
 @media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]):not([data-theme="light"]) {
+  :root:not([data-theme="dark"]):not([data-theme="mono"]):not([data-theme="light"]) {
     --membership-free-icon:#364658;--membership-premium-icon:#124b88;--membership-gold-icon:#694406;--membership-gold-border:#b38225;
     --membership-free-wash:rgba(117,133,155,.08);--membership-premium-wash:rgba(35,92,197,.08);--membership-gold-wash:rgba(192,130,28,.08);
     --membership-free-tint:rgba(89,108,134,.18);--membership-premium-tint:rgba(35,98,196,.18);--membership-gold-tint:rgba(182,120,18,.20);
@@ -15167,4 +15167,214 @@ main.inbox-page.theme-bg-gradient {
     --membership-premium-surface-1:#cfe0fa;--membership-premium-surface-2:#bad0f6;--membership-premium-pedestal:#8baae2;--membership-premium-ambient:rgba(22,56,130,.26);--membership-premium-divider:rgba(24,72,156,.13);--membership-premium-glow:rgba(36,104,226,.88);--membership-premium-glow-mid:rgba(36,104,226,.38);--membership-premium-glow-soft:rgba(35,92,197,.28);
     --membership-gold-surface-1:#f0ddb6;--membership-gold-surface-2:#e4c890;--membership-gold-pedestal:#c1984e;--membership-gold-ambient:rgba(108,68,8,.26);--membership-gold-divider:rgba(120,80,10,.14);--membership-gold-glow:rgba(208,138,18,.90);--membership-gold-glow-mid:rgba(208,138,18,.40);--membership-gold-glow-soft:rgba(192,130,28,.30);
   }
+}
+
+/* ==========================================================================
+   BLACK & WHITE ("LIGHTS OUT" / X DARK MODE) MONOCHROME THEME
+   --------------------------------------------------------------------------
+   Pure OLED black (#000000) canvas, neutral zinc elevated surfaces (#16181c)
+   and hairlines (#2f3336), crisp off-white primary copy (#e7e9ea), neutral
+   secondary/muted copy (#a1a6ad / #71767b), and solid crisp white primary
+   pills/actions with dark contrast ink (#0f1419). All decorative colour blobs
+   and aurora washes are neutralized.
+   ========================================================================== */
+
+:root[data-theme="mono"] {
+  color-scheme: dark;
+
+  --mono-brand-fill: linear-gradient(135deg, #ffffff, #eff3f4);
+  --brand-cyan:   #ffffff;
+  --brand-blue:   #d6d9db;
+  --brand-purple: #eff3f4;
+  --brand-pink:   #a1a6ad;
+  --brand-gradient:     var(--mono-brand-fill);
+  --brand-ink-gradient: var(--mono-brand-fill);
+  --profile-brand-ink:  #0f1419;
+
+  --theme-bg:             #000000;
+  --theme-surface:        #0a0a0a;
+  --theme-surface-solid:  #000000;
+  --theme-card:           #16181c;
+  --theme-elevated:       #202327;
+  --theme-border:         #2f3336;
+  --theme-border-strong:  #3e4144;
+
+  --theme-text:           #e7e9ea;
+  --theme-text-secondary: #a1a6ad;
+  --theme-text-muted:     #71767b;
+
+  --theme-accent-purple:   #eff3f4;
+  --theme-accent-pink:     #ffffff;
+  --theme-hover-purple:    #ffffff;
+  --theme-hover-pink:      #d6d9db;
+  --theme-accent-from:     #ffffff;
+  --theme-accent-to:       #d6d9db;
+  --theme-accent-contrast: #0f1419;
+
+  --theme-glass:
+    linear-gradient(155deg, rgba(22, 24, 28, 0.94), rgba(10, 10, 10, 0.9)),
+    rgba(10, 10, 10, 0.92);
+  --theme-glass-strong:
+    linear-gradient(155deg, rgba(24, 26, 30, 0.97), rgba(10, 10, 10, 0.95)),
+    rgba(0, 0, 0, 0.96);
+  --theme-glass-film:   rgba(0, 0, 0, 0.86);
+  --theme-glass-border: #2f3336;
+  --theme-glass-sheen:  rgba(255, 255, 255, 0.12);
+  --theme-glass-chrome:
+    linear-gradient(180deg, rgba(0, 0, 0, 0.92), rgba(0, 0, 0, 0.85)),
+    rgba(0, 0, 0, 0.88);
+
+  --theme-nav-bg:          #000000;
+  --theme-nav-solid:       #000000;
+  --theme-nav-border:      #2f3336;
+  --theme-nav-shadow:      0 -10px 34px rgba(0, 0, 0, 0.72);
+  --theme-nav-inactive:    #71767b;
+  --theme-nav-active-text: #ffffff;
+
+  --fill-1: rgba(231, 233, 234, 0.04);
+  --fill-2: rgba(231, 233, 234, 0.08);
+  --fill-3: rgba(231, 233, 234, 0.12);
+  --fill-4: rgba(231, 233, 234, 0.16);
+  --hairline: #2f3336;
+
+  --theme-blob-1: none;
+  --theme-blob-2: none;
+  --theme-blob-3: none;
+  --grid-line: rgba(231, 233, 234, 0.06);
+
+  /* Chat surfaces in X Lights Out monochrome */
+  --chat-canvas:         #000000;
+  --chat-bubble-in:      #16181c;
+  --chat-bubble-in-bd:   #2f3336;
+  --chat-bubble-out:     #272c30;
+  --chat-bubble-out-bd:  #3e4144;
+  --chat-bubble-text:    #e7e9ea;
+  --chat-meta:           #71767b;
+  --chat-chrome:         rgba(0, 0, 0, 0.88);
+  --chat-chrome-bd:      #2f3336;
+  --chat-field:          rgba(231, 233, 234, 0.06);
+  --chat-recording-bg:   #16181c;
+  --chat-ctrl:           rgba(231, 233, 234, 0.08);
+  --chat-ctrl-text:      #e7e9ea;
+  --chat-icon:           #71767b;
+  --chat-icon-hover:     rgba(231, 233, 234, 0.09);
+  --chat-chip:           rgba(22, 24, 28, 0.94);
+  --chat-chip-text:      #a1a6ad;
+  --chat-quote-bg:       rgba(231, 233, 234, 0.06);
+  --chat-quote-text:     #d6d9db;
+
+  /* Dashboard tokens — pure black canvas, crisp neutral cards, zero aurora */
+  --dash-canvas-a: #000000;
+  --dash-canvas-b: #000000;
+  --dash-canvas-c: #000000;
+  --dash-glow-violet: transparent;
+  --dash-glow-pink:   transparent;
+  --dash-glow-blue:   transparent;
+  --dash-ink: #e7e9ea;
+  --dash-card: #16181c;
+  --dash-card-border: #2f3336;
+  --dash-card-rim: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  --dash-frost: #16181c;
+  --dash-frost-strong: #202327;
+  --dash-frost-border: #2f3336;
+  --dash-chrome: #000000;
+  --dash-cta: var(--brand-gradient);
+  --dash-cta-shadow: none;
+}
+
+:root[data-theme="mono"] .app-tabbar {
+  --nav-accent: #ffffff;
+  --nav-neutral: #71767b;
+  --nav-muted: #71767b;
+  --nav-surface: #000000;
+  --nav-border: #2f3336;
+}
+
+:root[data-theme="mono"] .app-tabbar-count {
+  background: #eff3f4;
+  color: #0f1419;
+}
+
+:root[data-theme="mono"] .coin-pill {
+  --on-brand: #0f1419;
+}
+
+/* Primary controls & pills sitting on the white monochrome brand fill take
+   X's dark contrast ink (#0f1419) instead of white-on-white. */
+:root[data-theme="mono"] .premium-button-primary,
+:root[data-theme="mono"] .feed-sheet-item.is-primary,
+:root[data-theme="mono"] .creator-btn-primary,
+:root[data-theme="mono"] .dashboard-side-badge,
+:root[data-theme="mono"] .logo-mark,
+:root[data-theme="mono"] .dashboard-phone-bubble.is-reply,
+:root[data-theme="mono"] .dashboard-upgrade-card > a,
+:root[data-theme="mono"] .phone-app-mic,
+:root[data-theme="mono"] .requests-cta,
+:root[data-theme="mono"] .friend-ico[data-primary],
+:root[data-theme="mono"] .signup-gate .auth-submit.signup-gate-primary,
+:root[data-theme="mono"] .feed-guest-strip button,
+:root[data-theme="mono"] .feed-topbar-signup,
+:root[data-theme="mono"] .dashboard-shell .home-hero-copy,
+:root[data-theme="mono"] .auth-submit {
+  color: #0f1419;
+  --bridge-text: #0f1419;
+  --bridge-text-secondary: rgba(15, 20, 25, 0.82);
+  --bridge-text-muted: rgba(15, 20, 25, 0.68);
+}
+
+:root[data-theme="mono"] .dashboard-phone-bubble.is-reply small {
+  color: rgba(15, 20, 25, 0.68);
+}
+
+:root[data-theme="mono"] .dashboard-shell {
+  background: #000000;
+}
+
+:root[data-theme="mono"] .dashboard-ambient,
+:root[data-theme="mono"] .dashboard-ambient::after {
+  display: none;
+}
+
+:root[data-theme="mono"] .dashboard-shell .home-hero {
+  --hero-ink: #e7e9ea;
+  --hero-muted: #a1a6ad;
+  --hero-accent: #ffffff;
+  --hero-panel: rgba(22, 24, 28, 0.84);
+  --hero-panel-border: #2f3336;
+  --hero-url-bg: rgba(0, 0, 0, 0.72);
+  border-color: #2f3336;
+}
+
+:root[data-theme="mono"] .dashboard-shell .home-hero-img {
+  filter: grayscale(1) contrast(1.06) brightness(0.72);
+}
+
+:root[data-theme="mono"] .dashboard-upgrade-card {
+  border-color: #2f3336;
+  background: #16181c;
+  box-shadow: none;
+}
+
+:root[data-theme="mono"] .dashboard-upgrade-crown {
+  color: #e7e9ea;
+}
+
+:root[data-theme="mono"] .dashboard-upgrade-card p {
+  color: #a1a6ad;
+}
+
+:root[data-theme="mono"] .own-profile-page,
+:root[data-theme="mono"] .profile-page {
+  --profile-cover-bg: linear-gradient(135deg, #16181c 0%, #0a0a0a 56%, #000000 100%);
+  --profile-cover-glow: transparent;
+  --profile-cover-glow-secondary: transparent;
+  --profile-cover-control-bg: rgba(22, 24, 28, 0.86);
+  --profile-cover-control-border: #2f3336;
+  --profile-cover-control-ink: #e7e9ea;
+}
+
+:root[data-theme="mono"] .signup-gate-footnote .auth-link,
+:root[data-theme="mono"] .signup-gate-login-label {
+  color: #ffffff;
+  -webkit-text-fill-color: #ffffff;
 }

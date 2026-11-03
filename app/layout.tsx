@@ -88,13 +88,13 @@ export default function RootLayout({
                scan is gone: a preference that survives sign-out cannot also
                depend on a session, and dark remains only what a device that was
                never asked shows. */
-            var pref = stored === "light" || stored === "dark" || stored === "system" ? stored : "dark";
+            var pref = stored === "light" || stored === "dark" || stored === "mono" || stored === "system" ? stored : "dark";
             var resolved = pref === "system"
               ? (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
               : pref;
             document.documentElement.dataset.themePreference = pref;
             document.documentElement.dataset.theme = resolved;
-            document.documentElement.style.colorScheme = resolved;
+            document.documentElement.style.colorScheme = resolved === "light" ? "light" : "dark";
           } catch {}
 
           /* Inside the Capacitor shell, mark the document before the first

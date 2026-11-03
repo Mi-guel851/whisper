@@ -47,9 +47,10 @@ test("the splash will not reveal before the theme read settles (or fails open)",
   assert.match(boot, /if \(!themeSettled\) return;/);
 });
 
-test("appearance offers Dark, Light and System", () => {
+test("appearance offers Dark, Black & White, Light and System", () => {
   const appearance = read("../app/appearance.tsx");
   assert.match(appearance, /\{ id: "dark", name: "Deep Dark"/);
+  assert.match(appearance, /\{ id: "mono", name: "Black & White"/);
   assert.match(appearance, /\{ id: "light", name: "Luminous"/);
   assert.match(appearance, /\{ id: "system", name: "Follow the device"/);
 });

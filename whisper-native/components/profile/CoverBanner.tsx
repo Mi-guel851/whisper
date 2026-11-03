@@ -3,7 +3,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { vibrate } from "@/lib/haptics";
-import { BRAND_GRADIENT, COLORS, useStyles, withAlpha } from "@/lib/theme";
+import { BRAND_GRADIENT, COLORS, PALETTE_ID, useStyles, withAlpha } from "@/lib/theme";
 
 export { VerifiedBadge } from "../VerifiedBadge";
 
@@ -78,11 +78,10 @@ export function CoverBanner({
         end={{ x: 1, y: 1 }}
         style={StyleSheet.absoluteFill}
       />
-      {/* Accent: the shared brand ramp, brushed corner to corner. One pass,
-         one accent — the cover is tinted by the ramp, never painted with it,
-         so the banner still reads as night rather than as a bright plate. */}
+      {/* Accent: the shared brand ramp, brushed corner to corner (or a neutral
+         obsidian-zinc gradient in X Lights Out monochrome mode). */}
       <LinearGradient
-        colors={COVER_SHEEN}
+        colors={PALETTE_ID === "mono" ? ["#16181C", "#0A0A0A", "#000000"] : COVER_SHEEN}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={StyleSheet.absoluteFill}

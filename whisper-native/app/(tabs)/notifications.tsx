@@ -39,7 +39,7 @@ import {
 import { HINT_UNLOCK_COST } from "@/lib/coins";
 import { HintUnlockCeremony } from "@/components/hint/HintUnlockCeremony";
 import { HintRevealRows } from "@/components/WhisperCard";
-import { COLORS, FILLS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
+import { COLORS, FILLS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, PALETTE_ID, RADIUS, TAB_BAR_SPACE, useStyles, withAlpha } from "@/lib/theme";
 import { authRequest, supabase } from "@/lib/supabase";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
@@ -814,12 +814,12 @@ export default function Notifications() {
             ) : null}
             <View style={styles.segmentContent}>
               {entry.icon === "ghost" ? (
-                <GhostMark size={19} tintColor={active ? "#FFFFFF" : COLORS.muted} />
+                <GhostMark size={19} tintColor={active ? COLORS.contrast : COLORS.muted} />
               ) : (
                 <Ionicons
                   name={active ? "notifications" : "notifications-outline"}
                   size={18}
-                  color={active ? "#FFFFFF" : COLORS.muted}
+                  color={active ? COLORS.contrast : COLORS.muted}
                 />
               )}
               <Text style={[styles.segmentLabel, active && styles.segmentLabelActive]}>{entry.label}</Text>
@@ -1351,9 +1351,9 @@ function WhisperCardItem({
                 >
                   <LinearGradient colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={StyleSheet.absoluteFill} />
                   {unlocking ? (
-                    <ActivityIndicator size="small" color="#FFFFFF" />
+                    <ActivityIndicator size="small" color={COLORS.contrast} />
                   ) : (
-                    <Ionicons name={unlocked ? "refresh-outline" : "lock-closed-outline"} size={16} color="#FFFFFF" />
+                    <Ionicons name={unlocked ? "refresh-outline" : "lock-closed-outline"} size={16} color={COLORS.contrast} />
                   )}
                   <Text style={styles.unlockText}>{unlocking ? "Loading..." : unlocked ? "Load" : available ? "Unlock" : "Unavailable"}</Text>
                 </Pressable>
@@ -1487,7 +1487,7 @@ const makeStyles = () =>
     segmentActive: {},
     segmentContent: { flexDirection: "row", alignItems: "center", gap: 8 },
     segmentLabel: { color: COLORS.muted, fontSize: 15, fontWeight: "800", letterSpacing: -0.2 },
-    segmentLabelActive: { color: "#FFFFFF" },
+    segmentLabelActive: { color: COLORS.contrast },
     segmentBadge: {
       minWidth: 20,
       height: 20,
@@ -1502,7 +1502,7 @@ const makeStyles = () =>
     /* Filters. */
     filters: { flexDirection: "row", gap: 8, paddingHorizontal: 16, marginBottom: 4 },
     filterChip: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: RADIUS.pill, backgroundColor: FILLS[0], borderWidth: 1, borderColor: GLASS.border },
-    filterChipActive: { backgroundColor: "rgba(139,92,246,0.18)", borderColor: "rgba(139,92,246,0.55)" },
+    filterChipActive: { backgroundColor: withAlpha(COLORS.violet, 0.16), borderColor: withAlpha(COLORS.violet, 0.45) },
     filterLabel: { color: COLORS.muted, fontSize: 12.5, fontWeight: "700" },
     filterLabelActive: { color: COLORS.violet, fontWeight: "900" },
 
@@ -1622,7 +1622,7 @@ const makeStyles = () =>
     unlockTitle: { color: COLORS.text, fontSize: 14, fontWeight: "900" },
     unlockBody: { color: COLORS.muted, fontSize: 12, lineHeight: 17, marginTop: 4 },
     unlockButton: { overflow: "hidden", flexDirection: "row", alignItems: "center", gap: 8, borderRadius: RADIUS.md, paddingHorizontal: 16, paddingVertical: 9 },
-    unlockText: { color: "#FFFFFF", fontSize: 14, fontWeight: "900" },
+    unlockText: { color: COLORS.contrast, fontSize: 14, fontWeight: "900" },
     hintDetails: {
       gap: 8,
       borderRadius: 16,
@@ -1685,7 +1685,7 @@ const makeStyles = () =>
       alignItems: "center",
       justifyContent: "center",
       marginBottom: 16,
-      backgroundColor: GLASS.tint === "light" ? "rgba(109,63,224,0.11)" : "rgba(139,92,246,0.11)",
+      backgroundColor: PALETTE_ID === "mono" ? "rgba(239,243,244,0.08)" : GLASS.tint === "light" ? "rgba(109,63,224,0.11)" : "rgba(139,92,246,0.11)",
     },
     emptyTitle: { color: COLORS.text, fontSize: 20, fontWeight: "700" },
     emptyBody: { color: COLORS.textSoft, fontSize: 14.5, marginTop: 8, textAlign: "center", lineHeight: 21 },

@@ -24,7 +24,7 @@ import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { GLASS, useStyles } from "@/lib/theme";
 import type { CoinTransaction, Wallet } from "@/lib/types";
-import { walletCard, accentLine, walletInk, walletMuted } from "@/lib/walletTheme";
+import { accentWash, walletBg, walletCard, accentLine, walletInk, walletMuted } from "@/lib/walletTheme";
 import { subscriptionTopic } from "@/lib/realtime";
 import { CoinHistorySkeleton } from "@/components/skeleton/presets";
 
@@ -204,10 +204,10 @@ export default function CoinHistoryScreen() {
 
 const makeStyles = () =>
   StyleSheet.create({
-    canvas: { backgroundColor: GLASS.tint === "light" ? "#f1edff" : "#100d20" },
+    canvas: { backgroundColor: walletBg() },
     page: { flex: 1, paddingHorizontal: 16, width: "100%", maxWidth: 460, alignSelf: "center" },
     header: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 14 },
-    backButton: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: GLASS.tint === "light" ? "rgba(117,70,207,0.10)" : "rgba(183,160,255,0.10)" },
+    backButton: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: accentWash() },
     titleBlock: { flex: 1, minWidth: 0 },
     title: { color: walletInk(), fontSize: 19, fontWeight: "800", letterSpacing: -0.3 },
     subtitle: { color: walletMuted(), fontSize: 11, marginTop: 2 },

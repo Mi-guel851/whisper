@@ -786,7 +786,7 @@ const makeStyles = () =>
     },
     usernameSaveDisabled: { opacity: 0.45 },
     usernameSavePressed: { opacity: 0.85 },
-    usernameSaveText: { color: "#ffffff", fontSize: 14.5, fontWeight: "900" },
+    usernameSaveText: { color: COLORS.contrast, fontSize: 14.5, fontWeight: "900" },
 
     walletRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12 },
     addressRow: {

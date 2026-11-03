@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { useColorScheme } from "react-native";
 
 import { subscribeToAuthChanges, supabase, withAuthTimeout } from "@/lib/supabase";
-import { applyPalette, DARK, LIGHT, type Palette } from "@/lib/theme";
+import { applyPalette, DARK, LIGHT, MONO, type Palette } from "@/lib/theme";
 
 /**
  * THEME PROVIDER — DARK-FIRST EVERYWHERE (policy of 2026-10, §2).
@@ -38,14 +38,14 @@ import { applyPalette, DARK, LIGHT, type Palette } from "@/lib/theme";
  * cleaned up once for users carrying it from that build.
  */
 
-export type ThemePreference = "system" | "light" | "dark";
-export type ResolvedTheme = "dark" | "light";
+export type ThemePreference = "system" | "light" | "dark" | "mono";
+export type ResolvedTheme = "dark" | "light" | "mono";
 
 const STORAGE_KEY = "whisper-theme";
 const LEGACY_EXPLICIT_KEY = "whisper-theme-explicit-v1";
 
 const isPreference = (value: unknown): value is ThemePreference =>
-  value === "system" || value === "light" || value === "dark";
+  value === "system" || value === "light" || value === "dark" || value === "mono";
 
 /* ── The handoff gate ─────────────────────────────────────────────────── */
 /* A module flag, not just context state: BootSplash must be able to read
@@ -109,7 +109,9 @@ type ThemeContextValue = {
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 function paletteFor(resolved: ResolvedTheme): Palette {
-  return resolved === "light" ? LIGHT : DARK;
+  if (resolved === "light") return LIGHT;
+  if (resolved === "mono") return MONO;
+  return DARK;
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
@@ -349,7 +351,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const toggleTheme = useCallback(() => {
-    setThemeId(resolvedTheme === "dark" ? "light" : "dark");
+    setThemeId(resolvedTheme === "light" ? "dark" : "light");
   }, [resolvedTheme, setThemeId]);
 
   const value = useMemo(

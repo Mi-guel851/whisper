@@ -1,4 +1,4 @@
-import { GLASS } from "@/lib/theme";
+import { GLASS, PALETTE_ID } from "@/lib/theme";
 
 /**
  * THE WALLET'S OWN INK — one set of numbers for both coin surfaces.
@@ -33,10 +33,12 @@ import { GLASS } from "@/lib/theme";
  * Every other token in this file was already a function for this reason.
  */
 export function walletBg(): string {
+  if (PALETTE_ID === "mono") return "#000000";
   return GLASS.tint === "light" ? "#f1edff" : "#100d20";
 }
 
 export function walletCard(): string {
+  if (PALETTE_ID === "mono") return "#16181c";
   return GLASS.tint === "light" ? "#ffffff" : "#211b34";
 }
 
@@ -79,14 +81,17 @@ export const WALLET_CYAN = "#29b5d5";
 
 /* `.coins-page` tokens: --wallet-ink / --wallet-muted / --wallet-accent. */
 export function walletInk(): string {
+  if (PALETTE_ID === "mono") return "#e7e9ea";
   return GLASS.tint === "light" ? "#191427" : "#f7f4ff";
 }
 
 export function walletMuted(): string {
+  if (PALETTE_ID === "mono") return "#71767b";
   return GLASS.tint === "light" ? "#70677f" : "#b6adc9";
 }
 
 export function sectionAccent(): string {
+  if (PALETTE_ID === "mono") return "#eff3f4";
   return GLASS.tint === "light" ? "#7546cf" : "#b7a0ff";
 }
 
@@ -118,20 +123,24 @@ export function heroFill(strong = false): string {
   return strong ? "rgba(255,255,255,0.14)" : "rgba(255,255,255,0.08)";
 }
 export function accentWash(soft = false): string {
+  if (PALETTE_ID === "mono") return soft ? "rgba(239,243,244,0.06)" : "rgba(239,243,244,0.10)";
   if (GLASS.tint === "light") return soft ? "rgba(117,70,207,0.09)" : "rgba(117,70,207,0.12)";
   return soft ? "rgba(183,160,255,0.09)" : "rgba(183,160,255,0.12)";
 }
 export function accentLine(): string {
+  if (PALETTE_ID === "mono") return "#2f3336";
   return GLASS.tint === "light" ? "rgba(117,70,207,0.26)" : "rgba(183,160,255,0.29)";
 }
 /** `--wallet-card-line` — the accent at 9%, the hairline every wallet card
  *  wears on web. A card that used the 29% `accentLine()` instead read as a
  *  focused input rather than a surface, which is not what the store looks like. */
 export function cardLine(): string {
+  if (PALETTE_ID === "mono") return "#2f3336";
   return GLASS.tint === "light" ? "rgba(117,70,207,0.10)" : "rgba(183,160,255,0.09)";
 }
 
 export function cardHover(): string {
+  if (PALETTE_ID === "mono") return "#202327";
   return GLASS.tint === "light" ? "rgba(22,23,44,0.05)" : "rgba(255,255,255,0.06)";
 }
 

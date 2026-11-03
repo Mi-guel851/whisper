@@ -77,6 +77,9 @@ export const BRAND_GRADIENT: BrandGradient = ["#22D3EE", "#3B82F6", "#A855F7"];
 /** Light theme keeps the same Start-button ramp for a consistent identity. */
 export const BRAND_GRADIENT_LIGHT: BrandGradient = BRAND_GRADIENT;
 
+/** Monochrome ("Lights Out" / X dark mode) uses a crisp high-contrast white ramp. */
+export const BRAND_GRADIENT_MONO: BrandGradient = ["#FFFFFF", "#EFF3F4", "#D6D9DB"];
+
 /**
  * One ramp stop at a chosen alpha, as an `rgba()` string.
  *
@@ -164,7 +167,7 @@ export interface DoodleColors {
 }
 
 export interface Palette {
-  id: "dark" | "light";
+  id: "dark" | "light" | "mono";
   colors: ThemeColors;
   glass: {
     card: { intensity: number; bg: string; border: string; radius: number };
@@ -381,14 +384,111 @@ export const LIGHT: Palette = {
 };
 
 /* ------------------------------------------------------------------ */
+/* MONO — X "Lights Out" Pure Black & White Monochrome                */
+/* ------------------------------------------------------------------ */
+
+export const MONO: Palette = {
+  id: "mono",
+  colors: {
+    background: "#000000",
+    backgroundDeep: "#000000",
+    backgroundElevated: "#000000",
+    surface: "#0A0A0A",
+    surfaceSolid: "#000000",
+    card: "#16181C",
+    elevated: "#202327",
+    border: "#2F3336",
+    borderStrong: "#3E4144",
+    hairlineStrong: "#2F3336",
+    text: "#E7E9EA",
+    textSoft: "#D6D9DB",
+    muted: "#71767B",
+    subtle: "#536471",
+    placeholder: "#71767B",
+    cyan: "#EFF3F4",
+    cyanSoft: "rgba(239,243,244,0.10)",
+    purple: "#FFFFFF",
+    violet: "#EFF3F4",
+    pink: "#EFF3F4",
+    magenta: "#D6D9DB",
+    info: "#D6D9DB",
+    success: "#00BA7C",
+    successSoft: "rgba(0,186,124,0.12)",
+    warning: "#FFD400",
+    warningSoft: "rgba(255,212,0,0.12)",
+    danger: "#F4212E",
+    dangerSoft: "rgba(244,33,46,0.12)",
+    rose: "#EFF3F4",
+    hoverPink: "#FFFFFF",
+    contrast: "#0F1419",
+    brandInk: "#0F1419",
+    green400: "#00BA7C",
+    emerald500: "#00BA7C",
+    teal300: "#D6D9DB",
+    amber400: "#FFD400",
+    sky500: "#D6D9DB",
+    indigo500: "#EFF3F4",
+  },
+  chat: {
+    canvas: "#000000",
+    bubbleIn: "#16181C",
+    bubbleInBorder: "#2F3336",
+    bubbleOut: "#272C30",
+    bubbleOutBorder: "#3E4144",
+    bubbleText: "#E7E9EA",
+    meta: "#71767B",
+    chrome: "rgba(0,0,0,0.88)",
+    chromeSolid: "#000000",
+    chromeBorder: "#2F3336",
+    field: "rgba(231,233,234,0.06)",
+    recordingBg: "#16181C",
+    ctrl: "rgba(231,233,234,0.08)",
+    ctrlText: "#E7E9EA",
+    danger: "#F4212E",
+    dangerSoft: "rgba(244,33,46,0.14)",
+    icon: "#71767B",
+    iconHover: "rgba(231,233,234,0.08)",
+    chip: "rgba(22,24,28,0.94)",
+    chipText: "#A1A6AD",
+    quoteBg: "rgba(231,233,234,0.06)",
+    quoteText: "#D6D9DB",
+  },
+  blobs: {
+    1: "transparent",
+    2: "transparent",
+    3: "transparent",
+    gridLine: "rgba(231,233,234,0.04)",
+    alpha: 0,
+  },
+  doodles: {
+    color: "#E7E9EA",
+    opacity: 0.04,
+    glowA: "transparent",
+    glowB: "transparent",
+  },
+  glass: {
+    card: { intensity: 70, bg: "#16181C", border: "#2F3336", radius: 20 },
+    header: { intensity: 85, bg: "rgba(0,0,0,0.85)" },
+    tabBar: { intensity: 68, bg: "rgba(0,0,0,0.92)", radius: 28, margin: 14 },
+    input: { intensity: 50, bg: "rgba(231,233,234,0.06)", border: "#2F3336", radius: 14 },
+    sheet: { intensity: 85, bg: "#000000", radius: 28 },
+    buttonSecondary: { intensity: 0, bg: "#16181C", border: "#2F3336" },
+  },
+  gradient: BRAND_GRADIENT_MONO,
+  gradientPrimary: BRAND_GRADIENT_MONO,
+};
+
+/* ------------------------------------------------------------------ */
 /* Live exports                                                       */
 /* ------------------------------------------------------------------ */
 
+export let PALETTE_ID: Palette["id"] = DARK.id;
 export let COLORS: ThemeColors = DARK.colors;
-export let GLASS: Palette["glass"] & { blurIntensity: number; tint: "dark" | "light"; background: string; border: string; borderStrong: string } = {
+export let GLASS: Palette["glass"] & { blurIntensity: number; tint: "dark" | "light"; paletteId: Palette["id"]; background: string; border: string; borderStrong: string } = {
   ...DARK.glass,
   blurIntensity: DARK.glass.card.intensity,
   tint: "dark",
+  paletteId: DARK.id,
   background: DARK.glass.card.bg,
   border: DARK.glass.card.border,
   borderStrong: DARK.colors.borderStrong,
@@ -471,10 +571,12 @@ export function getPaletteVersion(): number {
 
 export function applyPalette(palette: Palette): void {
   COLORS = palette.colors;
+  PALETTE_ID = palette.id;
   GLASS = {
     ...palette.glass,
     blurIntensity: palette.glass.card.intensity,
-    tint: palette.id,
+    tint: palette.id === "light" ? "light" : "dark",
+    paletteId: palette.id,
     background: palette.glass.card.bg,
     border: palette.glass.card.border,
     borderStrong: palette.colors.borderStrong,
@@ -482,7 +584,7 @@ export function applyPalette(palette: Palette): void {
   CHAT = palette.chat;
   BLOBS = palette.blobs;
   DOODLES = palette.doodles;
-  FILLS = palette.id === "dark"
+  FILLS = palette.id !== "light"
     ? [
         "rgba(255,255,255,0.03)",
         "rgba(255,255,255,0.07)",
@@ -793,6 +895,62 @@ export const MEMBERSHIP_TIER_TOKENS = {
       edgeGlowMid: "rgba(208,138,18,0.40)",
       edgeGlowSoft: "rgba(192,130,28,0.28)",
       edgeGlowClear: "rgba(192,130,28,0)",
+    },
+  },
+  mono: {
+    free: {
+      accent1: "#59687b",
+      accent2: "#465365",
+      border: "#78889d",
+      wash: "rgba(117,133,155,0.10)",
+      tint: "rgba(148,168,194,0.22)",
+      icon: "#d3dfec",
+      onAccent: "#ffffff",
+      surface1: "#273044",
+      surface2: "#1a2130",
+      pedestal: "#0e131d",
+      ambient: "rgba(6,9,18,0.58)",
+      divider: "rgba(188,206,230,0.12)",
+      edgeGlow: "rgba(182,204,232,0.84)",
+      edgeGlowMid: "rgba(140,165,198,0.34)",
+      edgeGlowSoft: "rgba(132,158,192,0.22)",
+      edgeGlowClear: "rgba(132,158,192,0)",
+    },
+    premium: {
+      accent1: "#4046b6",
+      accent2: "#155da9",
+      border: "#4b82d2",
+      wash: "rgba(35,92,197,0.14)",
+      tint: "rgba(66,142,238,0.24)",
+      icon: "#9ad8ff",
+      onAccent: "#ffffff",
+      surface1: "#202f5e",
+      surface2: "#141d3e",
+      pedestal: "#0a1026",
+      ambient: "rgba(5,10,28,0.62)",
+      divider: "rgba(130,192,255,0.13)",
+      edgeGlow: "rgba(104,190,255,0.88)",
+      edgeGlowMid: "rgba(68,142,245,0.38)",
+      edgeGlowSoft: "rgba(56,134,242,0.26)",
+      edgeGlowClear: "rgba(56,134,242,0)",
+    },
+    gold: {
+      accent1: "#f4c457",
+      accent2: "#df9f2e",
+      border: "#c79535",
+      wash: "rgba(192,130,28,0.14)",
+      tint: "rgba(218,156,42,0.24)",
+      icon: "#fbd57b",
+      onAccent: "#211504",
+      surface1: "#3d2c15",
+      surface2: "#261b0c",
+      pedestal: "#140d04",
+      ambient: "rgba(18,11,3,0.62)",
+      divider: "rgba(248,204,106,0.14)",
+      edgeGlow: "rgba(252,208,102,0.90)",
+      edgeGlowMid: "rgba(232,168,52,0.40)",
+      edgeGlowSoft: "rgba(224,158,42,0.28)",
+      edgeGlowClear: "rgba(224,158,42,0)",
     },
   },
 } as const;

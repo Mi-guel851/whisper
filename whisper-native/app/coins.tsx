@@ -40,7 +40,7 @@ import { supabase } from "@/lib/supabase";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { COLORS, FILLS, GLASS, useStyles } from "@/lib/theme";
-import { WALLET_ACTION_GRADIENT, walletCard, WALLET_CYAN, WALLET_DIAGONAL_END, WALLET_DIAGONAL_START, WALLET_ON_GRADIENT, accentLine, accentWash, cardLine, heroFill, heroInk, heroLine, sectionAccent, walletInk, walletMuted } from "@/lib/walletTheme";
+import { WALLET_ACTION_GRADIENT, walletBg, walletCard, WALLET_CYAN, WALLET_DIAGONAL_END, WALLET_DIAGONAL_START, WALLET_ON_GRADIENT, accentLine, accentWash, cardLine, heroFill, heroInk, heroLine, sectionAccent, walletInk, walletMuted } from "@/lib/walletTheme";
 import { fetchMyVerificationStatus, isLiveExpiry, verificationAvailable, type VerificationStatus } from "@/lib/verification";
 import type { CoinTransaction, Wallet } from "@/lib/types";
 import { subscriptionTopic } from "@/lib/realtime";
@@ -771,7 +771,7 @@ export default function CoinsScreen() {
 
 const makeStyles = () =>
   StyleSheet.create({
-    canvas: { backgroundColor: GLASS.tint === "light" ? "#f1edff" : "#100d20" },
+    canvas: { backgroundColor: GLASS.tint === "light" ? "#f1edff" : walletBg() },
     /* `.coins-header { min-height: 44px; margin-bottom: 8px }` */
     header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 8, minHeight: 44 },
     /* `.coins-icon-button { width: 36px; height: 36px }`, and the first child

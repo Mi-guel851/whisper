@@ -522,7 +522,7 @@ export default function Discover() {
               >
                 <LinearGradient colors={ramp} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={StyleSheet.absoluteFill} />
                 <Text style={styles.railEmptyBtnText}>Find a match</Text>
-                <LucideIcon name="arrow-right" size={13} color={ON_DARK} strokeWidth={2.6} />
+                <LucideIcon name="arrow-right" size={13} color={COLORS.contrast} strokeWidth={2.6} />
               </Pressable>
             </View>
           ) : (
@@ -606,7 +606,7 @@ export default function Discover() {
                         ) : sent ? (
                           <LucideIcon name="check" size={13} color={COLORS.success} strokeWidth={3} />
                         ) : (
-                          <LucideIcon name="user-plus" size={13} color={ON_DARK} strokeWidth={2.6} />
+                          <LucideIcon name="user-plus" size={13} color={COLORS.contrast} strokeWidth={2.6} />
                         )}
                         <Text style={[styles.addBtnText, sent && styles.addBtnTextSent]}>
                           {sent ? "Requested" : busy ? "Sending" : "+ Add"}
@@ -841,7 +841,7 @@ const makeStyles = () => {
       overflow: "hidden",
     },
     exploreBadgeSm: { paddingHorizontal: 14, paddingVertical: 6 },
-    exploreText: { color: ON_DARK, fontSize: 10, fontWeight: "900", letterSpacing: 1.4 },
+    exploreText: { color: COLORS.contrast, fontSize: 10, fontWeight: "900", letterSpacing: 1.4 },
     exploreTextSm: { fontSize: 11, letterSpacing: 1.54 },
     subtitle: {
       color: COLORS.muted,
@@ -1034,7 +1034,7 @@ const makeStyles = () => {
       borderWidth: 1,
       borderColor: withAlpha(COLORS.success, 0.3),
     },
-    addBtnText: { color: ON_DARK, fontSize: 12, fontWeight: "700" },
+    addBtnText: { color: COLORS.contrast, fontSize: 12, fontWeight: "700" },
     addBtnTextSent: { color: COLORS.success },
 
     railEmpty: {
@@ -1067,7 +1067,7 @@ const makeStyles = () => {
       paddingHorizontal: 16,
       paddingVertical: 8,
     },
-    railEmptyBtnText: { color: ON_DARK, fontSize: 12, fontWeight: "700" },
+    railEmptyBtnText: { color: COLORS.contrast, fontSize: 12, fontWeight: "700" },
 
     skeletonAvatar: { width: 64, height: 64, borderRadius: 32, backgroundColor: tokens.fill2 },
     skeletonName: { width: 96, height: 12, borderRadius: 6, backgroundColor: tokens.fill2 },
