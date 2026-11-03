@@ -249,9 +249,9 @@ test("the reply field has a box on both surfaces", () => {
  * ------------------------------------------------------------------------ */
 
 test("the coin page carries the web's controls in the web's order", () => {
-  /* Order: rail → address → what coins unlock → premium → buy → note →
-     bubble styles → ledger. The shelf sits where the web puts it. */
-  const order = ["CoinActionRail", "Wallet Address", "CoinUnlockGrid", "CoinPremiumCard", "Enter Coin Amount", "chargeNote", "BubbleStyleShelf", "historySection"];
+  /* Order: rail → address → membership plans → verified badge → buy → note →
+     your membership → ledger. */
+  const order = ["CoinActionRail", "Wallet Address", "CoinMembershipPlans", "CoinPremiumCard", "Enter Coin Amount", "chargeNote", "CoinMembershipStatus", "historySection"];
   let previous = -1;
   for (const marker of order) {
     const next = coins.indexOf(marker, previous + 1);
@@ -284,7 +284,7 @@ test("the bubble-style shelf follows the web's purchase rules", () => {
   assert.match(bubbleShelf, /result\.status === "applied"/);
   assert.match(bubbleShelf, /if \(current === style\.key\) return;/, "the active style is never re-charged");
   assert.match(bubbleShelf, /BUBBLE_STYLE_COST/);
-  /* Nothing is marked owned or active optimistically. */
+  /* Nothing is marked owned or active optimistically, and the shelf is retired from the wallet screen. */
   assert.doesNotMatch(bubbleShelf, /setState\(\{[^}]*owned:/, "ownership comes back from the server, never from a tap");
-  assert.match(coins, /<BubbleStyleShelf/);
+  assert.doesNotMatch(coins, /<BubbleStyleShelf/);
 });

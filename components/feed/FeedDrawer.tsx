@@ -49,7 +49,7 @@ const PRIMARY_ROWS: NavRow[] = [
 ];
 
 const FOOTER_ROWS: NavRow[] = [
-  { href: "/premium", label: "Whisper+", icon: Crown },
+  { href: "/coins", label: "Whisper+", icon: Crown },
   { href: "/settings", label: "Settings and privacy", icon: Settings },
 ];
 
@@ -233,7 +233,7 @@ export default function FeedDrawer({
 
                 {coins !== null && (
                   <Link
-                    href="/premium"
+                    href="/coins"
                     onClick={closeOnNavigate}
                     className="feed-drawer-stats"
                   >

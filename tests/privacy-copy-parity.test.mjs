@@ -61,7 +61,11 @@ for (const path of [
   assert.doesNotMatch(read(path), /never know it was you|completely anonymous|100% anonymous, always|sender identity is\s+never stored|all anonymous, all in real time, all free/i,
     `${path} must not promise that paid hints or optional chat reveal do not exist`);
 }
-for (const path of ["app/coins/page.tsx", "whisper-native/lib/coins.ts"]) {
+for (const path of [
+  "components/wallet/CoinMembershipPlans.tsx",
+  "whisper-native/components/coins/CoinMembershipPlans.tsx",
+  "whisper-native/lib/coins.ts",
+]) {
   assert.doesNotMatch(read(path), /note: "who sent the whisper"/);
   assert.match(read(path), /coarse metadata, not an identity/);
 }

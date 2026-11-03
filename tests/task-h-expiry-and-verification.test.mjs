@@ -140,8 +140,18 @@ for (const [name, source] of [["web", webCenter], ["native", nativeCenter]]) {
   assert.ok(/Blue/.test(source) && /White/.test(source), `${name}: both badge tracks are explained`);
   assert.ok(/apply/i.test(source), `${name}: the user can apply`);
 }
-const webMembership = read("app/premium/page.tsx");
-const nativeMembership = read("whisper-native/app/premium.tsx");
+const webMembership =
+  read("app/coins/page.tsx") +
+  "\n" +
+  read("components/wallet/CoinMembershipPlans.tsx") +
+  "\n" +
+  read("components/wallet/CoinMembershipStatus.tsx");
+const nativeMembership =
+  read("whisper-native/app/coins.tsx") +
+  "\n" +
+  read("whisper-native/components/coins/CoinMembershipPlans.tsx") +
+  "\n" +
+  read("whisper-native/components/coins/CoinMembershipStatus.tsx");
 for (const [name, source] of [["web", webMembership], ["native", nativeMembership]]) {
   assert.ok(source.includes("MEMBERSHIP_HEADLINE"), `${name}: the membership headline is shared`);
   assert.ok(source.includes("MANUAL_RENEWAL_COPY"), `${name}: renewal is manual`);

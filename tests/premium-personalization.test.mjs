@@ -72,9 +72,10 @@ test("the purchased style paints only the sender's own bubbles, via one attribut
   assert.match(css, /:root\[data-theme="light"\] \[data-bubble-style="midnight"\]/);
 });
 
-test("the wallet page carries the shelf next to where coins are bought", () => {
-  assert.match(premium, /<BubbleStylePicker/);
-  assert.match(premium, /onBalanceChange=\{setBalance\}/);
+test("the wallet page replaces the retired bubble-style shelf with membership controls", () => {
+  assert.doesNotMatch(premium, /<BubbleStylePicker/);
+  assert.match(premium, /<CoinMembershipPlans/);
+  assert.match(premium, /<CoinMembershipStatus/);
 });
 
 /* ------------------------------------------------------------------ */

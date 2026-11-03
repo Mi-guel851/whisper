@@ -2202,7 +2202,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
             visible={verificationSheet}
             onClose={() => setVerificationSheet(false)}
             onStatusChange={setVerification}
-            onOpenMembership={() => router.push("/premium")}
+            onOpenMembership={() => router.push("/coins")}
           /> : null}
 
           {deleteSheetMounted ? <ConfirmSheet

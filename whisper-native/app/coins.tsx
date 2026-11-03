@@ -16,12 +16,12 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CoinReceiptSheet } from "@/components/CoinReceiptSheet";
-import { BubbleStyleShelf } from "@/components/coins/BubbleStyleShelf";
+import { CoinMembershipPlans } from "@/components/coins/CoinMembershipPlans";
+import { CoinMembershipStatus } from "@/components/coins/CoinMembershipStatus";
 import { CoinActionRail } from "@/components/coins/CoinActionRail";
 import { CoinFilterTabs, CoinHistoryEmpty, CoinHistoryHeading, CoinHistoryRow, filterTransactions } from "@/components/coins/CoinHistoryList";
 import { CoinPremiumCard } from "@/components/coins/CoinPremiumCard";
 import { CoinPill } from "@/components/coins/CoinPill";
-import { CoinUnlockGrid } from "@/components/coins/CoinUnlockGrid";
 import { FlyingCoins } from "@/components/coins/FlyingCoins";
 import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
 import { VerificationSheet } from "@/screens/profile/VerificationSheet";
@@ -34,6 +34,7 @@ import { cacheKey, peekCacheSync, writeCache } from "@/lib/offlineCache";
 import { failedTransferReceipt, toSheetReceipt, useWalletReceipts } from "@/lib/coinLedger";
 import { formatCoins } from "@/lib/format";
 import { vibrate } from "@/lib/haptics";
+import { useMembership } from "@/lib/membership";
 import { describeOutcome, useCoinPricing, useCoinPurchase } from "@/lib/paystack";
 import { supabase } from "@/lib/supabase";
 import { useSession } from "@/lib/session";
@@ -43,6 +44,7 @@ import { WALLET_ACTION_GRADIENT, walletCard, WALLET_CYAN, WALLET_DIAGONAL_END, W
 import { fetchMyVerificationStatus, isLiveExpiry, verificationAvailable, type VerificationStatus } from "@/lib/verification";
 import type { CoinTransaction, Wallet } from "@/lib/types";
 import { subscriptionTopic } from "@/lib/realtime";
+import type { BadgeType, MembershipTier } from "../../shared/membership";
 
 // Reference wallet layout; live balance, payment and receipt flows are preserved.
 const FETCH_SIZE = 20;
@@ -97,10 +99,20 @@ export default function CoinsScreen() {
   const [moreOpen, setMoreOpen] = useState(false);
   const [coinsFlying, setCoinsFlying] = useState(false);
   const [verificationOpen, setVerificationOpen] = useState(false);
-  /* Where the buy section starts, so the rail's first tile can scroll to it
-     instead of measuring a child. `onLayout` on the section writes it. */
+  /* Where the buy and membership sections start, so action tiles and prompts
+     can scroll straight to them. `onLayout` on each section writes its Y. */
   const buyY = useRef(0);
+  const plansY = useRef(0);
+  const amountInputRef = useRef<TextInput>(null);
   const [verification, setVerification] = useState<VerificationStatus | null>(null);
+  const {
+    state: membershipState,
+    loading: membershipLoading,
+    error: membershipError,
+    refresh: refreshMembership,
+  } = useMembership();
+  const [chosenPlan, setChosenPlan] = useState<MembershipTier | null>(null);
+  const activePlan: MembershipTier = chosenPlan ?? (membershipState?.tier === "gold" ? "gold" : "premium");
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -175,6 +187,11 @@ export default function CoinsScreen() {
       active = false;
     };
   }, [userId, wallet]);
+
+  useEffect(() => {
+    if (!userId) return;
+    void refreshMembership();
+  }, [userId, wallet?.balance, refreshMembership]);
 
   /* Derived buy state — the same derivations the web store makes in
      app/premium/page.tsx: parse the field, check the purchasable range,
@@ -270,13 +287,31 @@ export default function CoinsScreen() {
   const refresh = useCallback(async () => {
     setRefreshing(true);
     try {
-      await load();
+      await Promise.all([load(), refreshMembership()]);
     } catch {
       showToast("Couldn't refresh your wallet.", { variant: "error" });
     } finally {
       setRefreshing(false);
     }
-  }, [load, showToast]);
+  }, [load, refreshMembership, showToast]);
+
+  const handleMembershipPurchased = useCallback(async () => {
+    setVisibleCount(HISTORY_PAGE_SIZE);
+    await Promise.all([refreshMembership(), load().catch(() => {})]);
+  }, [load, refreshMembership]);
+
+  const handleExplorePlan = useCallback((badge?: BadgeType) => {
+    const target: MembershipTier = badge === "white" ? "gold" : "premium";
+    setChosenPlan(target);
+    scrollRef.current?.scrollTo({ y: Math.max(0, plansY.current - 12), animated: true });
+  }, []);
+
+  const handleTopUpNeeded = useCallback(() => {
+    scrollRef.current?.scrollTo({ y: Math.max(0, buyY.current - 12), animated: true });
+    setTimeout(() => {
+      amountInputRef.current?.focus();
+    }, 240);
+  }, []);
 
   const scrollToHistory = useCallback(() => {
     scrollRef.current?.scrollTo({ y: Math.max(0, historyY.current - 8), animated: true });
@@ -453,8 +488,22 @@ export default function CoinsScreen() {
           <Pressable onPress={() => { vibrate("tap"); setTransferOpen(true); }} disabled={!address} style={[styles.miniTransfer, !address && styles.disabled]} accessibilityRole="button" accessibilityLabel="Transfer coins"><LinearGradient colors={WALLET_ACTION_GRADIENT} start={WALLET_DIAGONAL_START} end={WALLET_DIAGONAL_END} style={StyleSheet.absoluteFill} /><Ionicons name="send-outline" size={17} color={WALLET_ON_GRADIENT} /></Pressable>
         </View>
 
-        {/* --- WHAT COINS UNLOCK ------------------------------------------- */}
-        <CoinUnlockGrid title="What coins unlock" />
+        {/* --- MEMBERSHIP PLANS -------------------------------------------- */}
+        <CoinMembershipPlans
+          state={membershipState}
+          loading={membershipLoading}
+          error={membershipError}
+          activePlan={activePlan}
+          onSelectPlan={setChosenPlan}
+          balance={balance}
+          onRetry={() => void refreshMembership()}
+          onPurchased={handleMembershipPurchased}
+          onTopUpNeeded={handleTopUpNeeded}
+          onToast={(message) => showToast(message, { variant: "success" })}
+          onLayoutY={(y) => {
+            plansY.current = y;
+          }}
+        />
 
         {/* --- PREMIUM / VERIFIED ------------------------------------------ */}
         {/* Same card, same flow as the web store's: the CTA opens
@@ -484,6 +533,7 @@ export default function CoinsScreen() {
             <Text style={styles.amountLabel}>Enter Coin Amount</Text>
             <View style={styles.amountField}>
               <TextInput
+                ref={amountInputRef}
                 style={styles.amountInput}
                 keyboardType="number-pad"
                 inputMode="numeric"
@@ -535,14 +585,10 @@ export default function CoinsScreen() {
           </Text>
         </View>
 
-        {/* --- CHAT BUBBLE STYLES ------------------------------------------
-            Same slot as `app/premium/page.tsx`: after the packs, before the
-            ledger. Coins are bought here and spent here. */}
-        <BubbleStyleShelf
-          userId={userId ?? null}
-          balance={balance}
-          onBalanceChange={(next) => setWallet((current) => (current ? { ...current, balance: next } : current))}
-          onToast={showToast}
+        {/* --- YOUR MEMBERSHIP --------------------------------------------- */}
+        <CoinMembershipStatus
+          state={membershipState}
+          onExplorePlan={handleExplorePlan}
         />
 
         {/* --- WALLET HISTORY ---------------------------------------------- */}
@@ -660,9 +706,9 @@ export default function CoinsScreen() {
         onClose={() => setVerificationOpen(false)}
         onStatusChange={setVerification}
         /* Badge eligibility needs a membership, not a paid badge application. */
-        onOpenMembership={() => {
+        onOpenMembership={(badge) => {
           setVerificationOpen(false);
-          router.push("/premium");
+          handleExplorePlan(badge);
         }}
       />
       {/* THE RAIL'S FOURTH SLOT — the web's `coins-more` modal, same three

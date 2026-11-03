@@ -56,8 +56,10 @@ test("pricing constants and membership headline agree across platforms", () => {
   }
   const headline = "Connect More. Discover More. Stay Anonymous.";
   assert.ok(read("shared/membership.ts").includes(headline));
-  assert.ok(read("app/premium/page.tsx").includes("MEMBERSHIP_HEADLINE"));
-  assert.ok(read("whisper-native/app/premium.tsx").includes("MEMBERSHIP_HEADLINE"));
+  assert.ok(read("components/wallet/CoinMembershipPlans.tsx").includes("MEMBERSHIP_HEADLINE"));
+  assert.ok(read("whisper-native/components/coins/CoinMembershipPlans.tsx").includes("MEMBERSHIP_HEADLINE"));
+  assert.match(read("app/premium/page.tsx"), /export \{ default \} from "\.\.\/coins\/page"/);
+  assert.match(read("whisper-native/app/premium.tsx"), /export \{ default \} from "\.\/coins"/);
 });
 
 test("migrations seed the policy and keep verification free / manual", () => {

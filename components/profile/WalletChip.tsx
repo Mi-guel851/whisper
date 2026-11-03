@@ -50,7 +50,7 @@ export default function WalletChip({ userId }: { userId: string }) {
             <span className="own-profile-coins-label">coins</span>
           </div>
           <Link
-            href="/premium"
+            href="/coins"
             aria-label={`Open the coin wallet. Balance ${balance.toLocaleString()} coins`}
             className="own-profile-coins-cta"
           >

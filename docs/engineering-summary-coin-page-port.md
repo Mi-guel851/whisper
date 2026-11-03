@@ -1,8 +1,8 @@
 # The coin page, ported
 
 **Status:** done on `arena/0bdab621-whisper`, 2026-10-20.
-**Source of truth:** `app/premium/page.tsx` + `app/premium/coins.css` (web).
-**Port:** `whisper-native/app/coins.tsx` + `whisper-native/components/coins/*`,
+**Source of truth:** `app/coins/page.tsx` + `components/wallet/CoinMembership*.tsx` + `app/premium/coins.css` (web; `app/premium/page.tsx` re-exports `../coins/page`).
+**Port:** `whisper-native/app/coins.tsx` + `whisper-native/components/coins/*` (`whisper-native/app/premium.tsx` re-exports `./coins`),
 `components/TransferCoinsSheet.tsx`, `components/CoinReceiptSheet.tsx`.
 **Guards:** `whisper-native/tests/coins-web-parity.test.mjs`,
 `whisper-native/tests/coins-minimal-layout.test.mjs`,
@@ -25,12 +25,12 @@ the web page, with reasons.
 | 2 | Hero | `.coins-hero` — **the action rail, no figure** | `CoinActionRail` in `styles.heroCard` |
 | 3 | Rail | Buy Coins / Send Coins / History / More | same four, same order, same labels |
 | 4 | Address | one line: link mark, address, copy, gradient transfer pill | `styles.addressCard` |
-| 5 | Unlock grid | `What coins unlock` + `1,000 ₦ / 100`, six chips | `CoinUnlockGrid` |
+| 5 | Membership plans | `CoinMembershipPlans` (`Free` / `Premium` / `Gold` switcher, 9 `32×32`-icon benefit rows, `All features`, manual purchase confirm modal) | `CoinMembershipPlans` |
 | 6 | Verified card | `coins-premium` — badge, state, benefits, one CTA | `CoinPremiumCard` |
-| 7 | Buy grid | `Buy Coins` / `Via Paystack`, four packs | `styles.buySection` |
-| 8 | Bubble styles | `BubbleStylePicker` | `BubbleStyleShelf` |
+| 7 | Buy coins | `Get Whisper Coins` / `Via Paystack`, `Enter Coin Amount` | `styles.buySection` |
+| 8 | Your membership | `CoinMembershipStatus` (`This cycle` / `Verification` tabs + `Nothing you’ve built gets left behind`) | `CoinMembershipStatus` |
 | 9 | Ledger | toolbar (4 filter tabs + Refresh), `Wallet History` heading + count, rows, empty state | `styles.historyToolbar`, `CoinHistoryHeading`, `CoinHistoryRow`, `CoinHistoryEmpty` |
-| 10 | Overlays | More modal, verification, transfer, receipt | More `Sheet`, `VerificationSheet`, `TransferCoinsSheet`, `CoinReceiptSheet` |
+| 10 | Overlays | More modal, verification, transfer, receipt, membership confirm | More `Sheet`, `VerificationSheet`, `TransferCoinsSheet`, `CoinReceiptSheet`, membership confirm `Sheet` |
 
 The balance appears exactly once as a number — in the header pill. That was
 already true on the web (2026-10-20) and is now true natively; the store has no

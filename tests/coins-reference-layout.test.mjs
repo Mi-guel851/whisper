@@ -3,38 +3,61 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 const read = path => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const web = read('app/coins/page.tsx');
+const webPlans = read('components/wallet/CoinMembershipPlans.tsx');
+const webStatus = read('components/wallet/CoinMembershipStatus.tsx');
 const css = read('app/premium/coins.css');
+const membershipCss = read('app/premium/membership.css');
 const native = read('whisper-native/app/coins.tsx');
-/* The native client factors the ledger and the price grid into shared modules —
-   `components/coins/*` (the store and `app/coin-history.tsx` render the same two
-   objects) and `lib/coins.ts` (the constants both clients mirror) — so "does it
-   restate a price" and "does it have the tabs" have to be asked of the composed
-   screen, not of one file. */
+const nativePlans = read('whisper-native/components/coins/CoinMembershipPlans.tsx');
+const nativeStatus = read('whisper-native/components/coins/CoinMembershipStatus.tsx');
+/* The native client factors the ledger and membership modules into shared components —
+   `components/coins/*` — and `lib/coins.ts` (the constants both clients mirror). */
 const nativeGrid = read('whisper-native/components/coins/CoinUnlockGrid.tsx');
 const nativeLedger = read('whisper-native/components/coins/CoinHistoryList.tsx');
 const nativeLib = read('whisper-native/lib/coins.ts');
-const nativeAll = [native, nativeGrid, nativeLedger, nativeLib].join('\n');
+const nativeAll = [native, nativePlans, nativeStatus, nativeLedger, nativeLib].join('\n');
 /* …and the web side splits the same way: the tabs' labels and the bucket mapping
    live in `lib/wallet.ts`, the rows in `components/wallet/TransactionHistory.tsx`. */
 const webLib = read('lib/wallet.ts');
 const webHistory = read('components/wallet/TransactionHistory.tsx');
-const webAll = [web, webLib, webHistory].join('\n');
+const webAll = [web, webPlans, webStatus, webLib, webHistory].join('\n');
 test('the fintech wallet hierarchy matches on web and native', () => {
-  /* The order the redesign prescribes, in both clients: identify the currency,
-     name the card, state what the number is, show the number, offer the four
-     actions, then the address, then what the money buys, then the price of
-     buying it, then the ledger. A client that reorders these has drifted from
-     the other one even if every string survives. */
-  /* 'Whisper Coins' is deliberately NOT in this list. It stopped being a
-     visible heading (2026-10-20): the header is a back control and the balance
-     pill, and the words now only survive as the web `sr-only` h1 and the
-     native header's accessibility label. The hierarchy below therefore starts
-     at the section name, exactly as the eye reads it. */
-  const labels = ['Premium Wallet', 'Buy Coins', 'Send Coins', 'History', 'More', 'Wallet Address', 'Copy Address', 'Transfer', 'What coins unlock', 'Via Paystack'];
-  /* The native header is identified by its accessibility label rather than its
-     style attribute: the header no longer has a visible title, and an anchor on
-     `styles.header` would break the moment the row is laid out differently. */
-  for (const [source, anchor] of [[web, '<header className="coins-header"'], [native, 'accessibilityLabel="Whisper Coins"']]) {
+  /* Same reading order on both clients, with What coins unlock replaced by
+     Membership Plans and Chat bubble styles replaced by Your membership. */
+  const webOrder = [
+    'Premium Wallet',
+    'Buy Coins',
+    'Send Coins',
+    'History',
+    'More',
+    'Wallet Address',
+    'Copy Address',
+    'Transfer',
+    '<CoinMembershipPlans',
+    'Verified badge',
+    'Via Paystack',
+    '<CoinMembershipStatus',
+    '<TransactionHistory',
+  ];
+  const nativeOrder = [
+    'Premium Wallet',
+    'Buy Coins',
+    'Send Coins',
+    'History',
+    'More',
+    'Wallet Address',
+    'Copy Address',
+    'Transfer',
+    '<CoinMembershipPlans',
+    '<CoinPremiumCard',
+    'Via Paystack',
+    '<CoinMembershipStatus',
+    '<CoinFilterTabs',
+  ];
+  for (const [source, anchor, labels] of [
+    [web, '<header className="coins-header"', webOrder],
+    [native, 'accessibilityLabel="Whisper Coins"', nativeOrder],
+  ]) {
     const render = source.slice(source.indexOf(anchor));
     let previous = -1;
     for (const label of labels) {
@@ -43,6 +66,10 @@ test('the fintech wallet hierarchy matches on web and native', () => {
       previous = next;
     }
   }
+  assert.doesNotMatch(web, /What coins unlock|<BubbleStylePicker/);
+  assert.doesNotMatch(native, /CoinUnlockGrid|<BubbleStyleShelf/);
+  assert.match(read('app/premium/page.tsx'), /export \{ default \} from "\.\.\/coins\/page"/);
+  assert.match(read('whisper-native/app/premium.tsx'), /export \{ default \} from "\.\/coins"/);
 });
 test('the wallet header carries no visible text except the balance', () => {
   /* The report: the top of the coins page was three pieces of text in a 44px
@@ -98,47 +125,32 @@ test('both platforms keep two columns and theme-specific surfaces', () => {
   assert.match(native, /@expo\/vector-icons\/Ionicons/);
 });
 test('the store never restates a price', () => {
-  /* Every cost and every package price comes out of lib/coins.ts. The number of
-     digits in a Whisper Coin price is a policy the database enforces, so a
-     literal in a view file is a price waiting to disagree with the server. */
-  /* 2026-11-02: no bundles any more — the store renders the custom amount
-     field, priced from the central constants. */
+  /* Every cost and every package price comes out of lib/coins.ts or shared/membership.ts. */
   assert.match(web, /Enter Coin Amount/, 'the web store renders the custom coin amount field');
   assert.match(web, /MIN_COIN_PURCHASE/, 'the web store reads the purchase minimum');
-  /* Order-independent on purpose: which cost is listed first in a grid is a
-     design decision, and a test that pins the order pins nothing worth pinning.
-     Which costs are read at all is the part that must not regress. */
-  const UNLOCK_CONSTANTS = ['UNLOCK_CHAT_COST', 'HINT_UNLOCK_COST', 'SEND_IMAGE_COST'];
-  const webGrid = web.slice(web.indexOf('const unlockRows'));
-  for (const name of UNLOCK_CONSTANTS) {
-    assert.ok(webGrid.includes(name), `the web grid reads ${name}`);
-  }
-  /* The rate the packs are priced at is read by both stores' value line — and
-     nowhere else in a view file. */
   for (const name of ['NGN_PER_100_COINS', 'USD_PER_100_COINS']) {
     assert.ok(web.includes(name), `the web store reads ${name}`);
     assert.ok(native.includes(name), `the native store reads ${name}`);
   }
   assert.match(native, /Enter Coin Amount/, 'the native store renders the custom coin amount field');
   assert.match(native, /MIN_COIN_PURCHASE/, 'the native store reads the purchase minimum');
-  assert.match(native, /<CoinUnlockGrid[\s\S]*title="What coins unlock"/, 'the native store mounts the shared grid');
-  assert.match(nativeGrid, /unlockRows\(\)/, 'the native grid builds its rows from the constants');
-  const nativeGridBody = nativeLib.slice(nativeLib.indexOf('export function unlockRows'));
-  for (const name of UNLOCK_CONSTANTS) {
-    assert.ok(nativeGridBody.includes(name), `the native grid reads ${name}`);
-  }
-  assert.match(nativeGrid, /backgroundColor: walletCard\(\)/, 'the native chips wear the wallet card ink, resolved per palette');
-  /* The view files only. `lib/coins.ts` on each client IS the table of prices —
-     checking it for prices would be checking that the source of truth agrees
-     with itself. */
+  assert.match(webPlans, /MEMBERSHIP_POLICY/, 'web membership plans read shared policy');
+  assert.match(nativePlans, /MEMBERSHIP_POLICY/, 'native membership plans read shared policy');
+
+  /* Guard against the feature-icon overflow/alignment regression. */
+  assert.match(css, /\.coins-plan-feature-icon\s*\{[^}]*width:\s*32px;[^}]*height:\s*32px;[^}]*display:\s*inline-flex;[^}]*align-items:\s*center;[^}]*justify-content:\s*center;[^}]*overflow:\s*hidden;/s);
+  assert.doesNotMatch(membershipCss, /\.membership-benefits li>span\{/);
+  assert.match(membershipCss, /\.membership-benefits li>\.benefit-label\{/);
+
   for (const [source, name] of [
     [web, 'app/coins/page.tsx'],
+    [webPlans, 'components/wallet/CoinMembershipPlans.tsx'],
+    [webStatus, 'components/wallet/CoinMembershipStatus.tsx'],
     [native, 'whisper-native/app/coins.tsx'],
-    [nativeGrid, 'whisper-native/components/coins/CoinUnlockGrid.tsx'],
+    [nativePlans, 'whisper-native/components/coins/CoinMembershipPlans.tsx'],
+    [nativeStatus, 'whisper-native/components/coins/CoinMembershipStatus.tsx'],
     [nativeLedger, 'whisper-native/components/coins/CoinHistoryList.tsx'],
   ]) {
-    /* Comments are where a price legitimately appears in these files — as the
-       sentence explaining what the constant means. Code is not. */
     const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1');
     const prices = code.match(/[\u20A6$]\s?\d/g) ?? [];
     assert.deepEqual(prices, [], `${name} must not type a package price by hand`);

@@ -73,7 +73,7 @@ export function useCoinBalance(userId: string | null | undefined) {
 export default function CoinPill({
   balance,
   loading = false,
-  href = "/premium",
+  href = "/coins",
   className = "",
   ariaLabel,
 }: {

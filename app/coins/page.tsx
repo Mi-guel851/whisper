@@ -7,10 +7,12 @@ import { motion } from "framer-motion";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Loader2, ShieldCheck, Gift, ChevronRight, ChevronLeft, Copy, Send, Link2, BadgeCheck, Camera, Check, Globe, History, Lock, MessageSquare, Mic, MoreHorizontal, ReceiptText, RefreshCw, SendHorizontal, ShoppingBag, Wallet } from "lucide-react";
+import { Loader2, ShieldCheck, Gift, ChevronRight, ChevronLeft, Copy, Send, Link2, BadgeCheck, Check, History, MoreHorizontal, RefreshCw, SendHorizontal, ShoppingBag, Wallet } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
-import { COIN_UNIT, FEED_PHOTO_POST_COST, FEED_POST_COST, FREE_MESSAGE_COUNT, HINT_UNLOCK_COST, MIN_COIN_PURCHASE, NGN_PER_100_COINS, SEND_IMAGE_COST, SEND_VOICE_COST, UNLOCK_CHAT_COST, USD_PER_100_COINS, chargeKoboForCoins, isPurchasableCoinAmount, parseCoinAmountInput } from "@/lib/coins";
+import { COIN_UNIT, MIN_COIN_PURCHASE, NGN_PER_100_COINS, USD_PER_100_COINS, chargeKoboForCoins, isPurchasableCoinAmount, parseCoinAmountInput } from "@/lib/coins";
 import { fetchMyVerificationStatus, formatVerifiedUntil, isLiveExpiry, type VerificationStatus } from "@/lib/verification";
+import { useMembership } from "@/lib/membership";
+import type { BadgeType, MembershipTier } from "@/shared/membership";
 import CoinPill from "@/components/wallet/CoinPill";
 import VerificationModal from "@/components/verification/VerificationModal";
 import { isAdminEmail } from "@/lib/admin/emails";
@@ -35,7 +37,8 @@ import WalletReceiptModal from "@/components/wallet/WalletReceiptModal";
 import TransactionHistory, {
   HISTORY_PAGE_SIZE,
 } from "@/components/wallet/TransactionHistory";
-import BubbleStylePicker from "@/components/wallet/BubbleStylePicker";
+import CoinMembershipPlans from "@/components/wallet/CoinMembershipPlans";
+import CoinMembershipStatus from "@/components/wallet/CoinMembershipStatus";
 
 type PaystackSetupOptions = {
   key: string | undefined;
@@ -206,6 +209,14 @@ export default function CoinsPage() {
   const [verificationOpen, setVerificationOpen] = useState(false);
   const [verification, setVerification] = useState<VerificationStatus | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const {
+    state: membershipState,
+    loading: membershipLoading,
+    error: membershipError,
+    refresh: refreshMembership,
+  } = useMembership();
+  const [chosenPlan, setChosenPlan] = useState<MembershipTier | null>(null);
+  const activePlan: MembershipTier = chosenPlan ?? (membershipState?.tier === "gold" ? "gold" : "premium");
   /* The "changed just now" chip. A wallet in the reference designs shows a
      percentage; Whisper Coins have no price history to derive one from (the rate
      is fixed at NGN_PER_100_COINS / USD_PER_100_COINS), so the honest version is
@@ -688,6 +699,19 @@ export default function CoinsPage() {
     return () => { active = false; };
   }, [userId, balance]);
 
+  useEffect(() => {
+    if (!userId) return;
+    void refreshMembership();
+  }, [userId, balance, refreshMembership]);
+
+  useEffect(() => {
+    if (loading) return;
+    const hash = window.location.hash;
+    if (hash === "#membership-plans" || hash === "#plans-heading") {
+      requestAnimationFrame(() => scrollToAnchor("membership-plans"));
+    }
+  }, [loading]);
+
   /** The Refresh control and the pull-to-refresh on the native ledger call the
    *  same `refresh` the realtime subscription calls, so a manual pull can never
    *  be a different read than a live update. */
@@ -695,41 +719,38 @@ export default function CoinsPage() {
     if (!userId) return;
     setRefreshing(true);
     try {
-      await refresh(userId);
+      await Promise.all([refresh(userId), refreshMembership()]);
     } catch {
       showToast("Couldn't refresh your wallet.", { variant: "error" });
     } finally {
       setRefreshing(false);
     }
-  }, [userId, refresh, showToast]);
+  }, [userId, refresh, refreshMembership, showToast]);
+
+  const handleMembershipPurchased = useCallback(async () => {
+    setVisibleCount(HISTORY_PAGE_SIZE);
+    await Promise.all([
+      refreshMembership(),
+      userId ? refresh(userId) : Promise.resolve(),
+    ]);
+  }, [refresh, refreshMembership, userId]);
+
+  const handleExplorePlan = useCallback((badge?: BadgeType) => {
+    const target: MembershipTier = badge === "white" ? "gold" : "premium";
+    setChosenPlan(target);
+    scrollToAnchor("membership-plans");
+  }, []);
+
+  const handleTopUpNeeded = useCallback(() => {
+    scrollToAnchor("coin-packages");
+    requestAnimationFrame(() => {
+      document.getElementById("coin-amount-input")?.focus();
+    });
+  }, []);
 
   const verifiedNow = Boolean(
     verification?.verified && isLiveExpiry(verification.expires_at)
   );
-
-  /* Every price in the unlock grid, read from lib/coins.ts at render time. This
-     page never restates a number: the constants are the contract both clients and
-     the database share, and a literal here would be a fifth copy of a price. */
-  const unlockRows = [
-    {
-      id: "free",
-      icon: MessageSquare,
-      label: "Free membership included",
-      note: "5 private chat unlocks each month · anonymous messaging",
-      cost: null as number | null,
-    },
-    { id: "chat", icon: Lock, label: "Unlock a chat", note: "after your monthly allowance · permanent", cost: UNLOCK_CHAT_COST },
-    { id: "hint", icon: ReceiptText, label: "Reveal a hint", note: "after included hints · coarse metadata, not an identity", cost: HINT_UNLOCK_COST },
-    { id: "image", icon: Camera, label: "Send a photo", note: "Free plan · included with Premium/Gold", cost: SEND_IMAGE_COST },
-    { id: "voice", icon: Mic, label: "Send a voice note", note: "free in every chat", cost: null as number | null },
-    {
-      id: "feed",
-      icon: Globe,
-      label: "Post photos to the feed",
-      note: "1 / 4 / 10 photos per post by membership",
-      cost: null as number | null,
-    },
-  ];
 
   if (loading) {
     return <main className="min-h-screen theme-bg-gradient flex items-center justify-center text-white"><Loader2 className="animate-spin text-purple-400" /></main>;
@@ -839,31 +860,21 @@ export default function CoinsPage() {
         )}
         </div>
 
-        {/* WHAT THE MONEY BUYS. A wallet that only ever sells you more coins is a
-            cash register; the reference layouts put the value right under the
-            balance. Six chips, every one of them a constant out of lib/coins.ts —
-            including the free tier, which is a number people ask about first. */}
-        <section className="coins-unlock" aria-label="What coins unlock">
-          <div className="coins-section-heading"><h2>What coins unlock</h2></div>
-          <div className="coins-unlock-grid">
-            {unlockRows.map((row) => (
-              <div key={row.id} className={`coins-unlock-chip${row.cost === 0 ? " is-free" : ""}`}>
-                <span className="coins-unlock-icon"><row.icon size={15} /></span>
-                <span className="coins-unlock-copy">
-                  <span className="coins-unlock-label">{row.label}</span>
-                  <span className="coins-unlock-note">{row.note}</span>
-                </span>
-                <span className="coins-unlock-cost">
-                  {row.cost === null
-                    ? "Free"
-                    : row.cost === 0
-                      ? "Free"
-                      : `${row.cost.toLocaleString()} ${COIN_UNIT}`}
-                </span>
-              </div>
-            ))}
-          </div>
-        </section>
+        {/* MEMBERSHIP PLANS — replaces the retired static unlock grid with the
+            live Free / Premium / Gold subscription switcher and manual coin
+            purchase flow. */}
+        <CoinMembershipPlans
+          state={membershipState}
+          loading={membershipLoading}
+          error={membershipError}
+          activePlan={activePlan}
+          onSelectPlan={setChosenPlan}
+          balance={balance}
+          onRetry={() => void refreshMembership()}
+          onPurchased={handleMembershipPurchased}
+          onTopUpNeeded={handleTopUpNeeded}
+          onToast={showToast}
+        />
 
         {/* PREMIUM / VERIFIED. Same card in both clients, same four parts: the
             badge mark, the state in words, the expiry date, and one gradient pill
@@ -965,13 +976,12 @@ export default function CoinsPage() {
           <p className="coins-charge-note">Charged securely via Paystack — your card network converts automatically.</p>
         </section>
 
-        {/* Where coins are spent, next to where they are bought. The picker's
-            prices are the server's; this page's balance is only the display. */}
-        <BubbleStylePicker
-          userId={userId || null}
-          balance={balance}
-          onBalanceChange={setBalance}
-          onToast={showToast}
+        {/* YOUR MEMBERSHIP — cycle usage allowances, verification progress and
+            the permanent-unlock reassurance disclosure, replacing the retired
+            chat-bubble shelf. */}
+        <CoinMembershipStatus
+          state={membershipState}
+          onExplorePlan={handleExplorePlan}
         />
         <div id="wallet-history" className="coins-history">
           <div className="coins-history-toolbar">
@@ -1031,6 +1041,7 @@ export default function CoinsPage() {
         open={verificationOpen}
         onClose={() => setVerificationOpen(false)}
         onStatusChange={setVerification}
+        onOpenMembership={handleExplorePlan}
       />
 
       <TransferCoinsModal

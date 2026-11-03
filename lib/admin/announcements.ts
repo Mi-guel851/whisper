@@ -26,6 +26,7 @@ const INTERNAL_ROUTES = new Set([
   "/dashboard",
   "/public-feed",
   "/inbox",
+  "/coins",
   "/premium",
   "/profile",
   "/creator",

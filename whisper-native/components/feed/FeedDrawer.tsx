@@ -88,7 +88,7 @@ const PRIMARY_ROWS: readonly NavRow[] = [
 
 /** The web `FOOTER_ROWS`: the quieter account group. */
 const FOOTER_ROWS: readonly NavRow[] = [
-  { label: "Whisper+", icon: "crown", route: "/premium" },
+  { label: "Whisper+", icon: "crown", route: "/coins" },
   { label: "Settings and privacy", icon: "settings", route: "/settings" },
 ];
 
@@ -514,7 +514,7 @@ export function FeedDrawer({
                     accessibilityRole="link"
                     accessibilityLabel={`${coins} Whisper ${coins === 1 ? "coin" : "coins"}, open Whisper+`}
                     pressedBackground={t.fill2}
-                    onPress={() => go("/premium")}
+                    onPress={() => go("/coins")}
                     style={styles.stats}
                     testID="stats"
                   >
