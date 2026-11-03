@@ -1,4 +1,4 @@
-export const HINT_UNLOCK_COST = 40;
+export const HINT_UNLOCK_COST = 4;
 export const UNLOCK_CHAT_COST = 40;
 /** Free tier: the length ceiling on a free message. The per-conversation
     unlock (UNLOCK_CHAT_COST) lifts it. Attachments are NOT gated by this — a
@@ -9,24 +9,17 @@ export const UNLOCK_CHAT_COST = 40;
     and leave media_url null). The database enforces the number in the
     direct_messages insert policy (202609170001 + 202610180001). */
 export const FREE_MESSAGE_LIMIT = 500;
-/** Free tier: a user may send this many messages per conversation for free.
-    From the next one on, the database refuses the insert until they unlock
-    the chat permanently for UNLOCK_CHAT_COST (202609190005). */
-export const FREE_MESSAGE_COUNT = 100;
+/** Legacy per-conversation cap, retired by the membership new-chat allowance.
+    Never use this as an authorization gate: the server enforces the plan's
+    monthly unlocks and permanent chat receipts. */
+export const FREE_MESSAGE_COUNT = Number.MAX_SAFE_INTEGER;
 export const SEND_IMAGE_COST = 10;
 /**
- * The price the server actually charges. `public.send_voice_note`
- * (202608070001) hard-codes `voice_cost := 20` and refuses the send below it,
- * so this constant is not a price we set — it is a copy of the price the
- * database sets, and it has to agree. While it read 5, a user with 5–19 coins
- * was told "5", passed the client's own balance check, and then met
- * "You need 20 coins to send a voice note." from the RPC. whisper-native has
- * carried 20 throughout for exactly that reason (see its lib/coins.ts).
- *
- * If 5 is the price you want, change it in the function — the RPC is the gate,
- * and a client-only discount is a mismatch, not a deal.
+ * Voice notes are free on every membership tier. The legacy RPC charged 20
+ * coins; the membership migration replaced it with a zero-cost send while
+ * keeping the same signature. This constant mirrors that server price.
  */
-export const SEND_VOICE_COST = 20;
+export const SEND_VOICE_COST = 0;
 
 /**
  * Public Feed pricing.
@@ -57,7 +50,7 @@ export const SEND_VOICE_COST = 20;
  * future decision to price text again is one number here, not a re-plumbing.
  */
 export const FEED_POST_COST = 0;
-export const FEED_PHOTO_POST_COST = 20;
+export const FEED_PHOTO_POST_COST = 0;
 export const FEED_REPLY_COST = 0;
 
 /**

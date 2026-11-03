@@ -119,7 +119,7 @@ ok("the native hub has its blocked list with Unblock", /Blocked accounts/.test(n
 
 const nativeChat = read("whisper-native/app/conversation.tsx");
 ok("the native composer dies while a block stands", /blockState\.either/.test(nativeChat) && /This conversation is blocked\./.test(nativeChat));
-ok("the native call button dies while a block stands", /isFriend && !locked && !blockState\.either/.test(nativeChat));
+ok("the native call button dies while a block stands", /isFriend && !blockState\.either/.test(nativeChat));
 
 /* ------------------------------------------------------------------------ */
 console.log("the glass template, on both clients");

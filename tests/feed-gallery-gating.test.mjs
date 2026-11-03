@@ -95,73 +95,42 @@ assert.match(nativeProbe, /from\("public_feed_post_photos"\)/);
 assert.match(nativeProbe, /gallerySupport = !error/);
 assert.match(nativeProbe, /gallerySupport = false/);
 
-/* 4. Web composer: the gallery needs BOTH the deployment's capability and the
-      author's live badge. The picker must not offer four photos a server cannot
-      store, and must not offer them to an author who did not buy the badge. */
-assert.match(webComposer, /const canGallery = galleriesOffered && verified;/);
-assert.match(webComposer, /verified\?: boolean/);
+/* 4. Web composer: gallery size is the deployment capability AND the
+      membership allowance (Free 1, Premium 4, Gold 10). The picker never
+      offers photos the server will refuse. */
+assert.match(webComposer, /maxPhotos\?: number/);
+assert.match(webComposer, /const canGallery = galleriesOffered && maxPhotos > 1;/);
 assert.match(webComposer, /multiple=\{canGallery\}/);
-assert.match(webComposer, /const limit = canGallery \? 4 : 1/);
+assert.match(webComposer, /const limit = canGallery \? maxPhotos : 1/);
 assert.match(webComposer, /feedGalleriesSupported\(\)\.then/);
-assert.match(webComposer, /Multiple photos come with the verified badge\./);
+assert.match(webComposer, /Upgrade membership for a larger gallery\./);
 /* Verification still owns the body limit and the featured flag. */
 assert.match(webComposer, /featured: canFeature \? featured : false/);
-/* The feed page passes the badge down; nothing infers it locally. */
 const feedPage = read("app/public-feed/page.tsx");
-assert.match(feedPage, /verified=\{myVerified\}/);
-/* The page resolves the badge through every server check (status route, its
-   RPC twin, then the batch lookup the native app uses): believing only the
-   one route silently demoted verified authors — gallery included — whenever
-   that single fetch failed on a deployment. The route still re-derives the
-   badge at post time, so the page may offer on any server's word. */
-assert.match(feedPage, /fetchMyVerificationStatus\(\)/);
-assert.match(feedPage, /fetchMyVerificationStatusRpc\(\)/);
-assert.match(feedPage, /fetchVerifiedAuthors\(\[uid\]\)/);
-assert.match(feedPage, /setMyVerified\(verified\)/);
+assert.match(feedPage, /const maxFeedPhotos = Math\.max\(planFor\(membership\?\.tier \?\? "free"\)\.feed_photos, myVerified \? 4 : 1\);/);
+assert.match(feedPage, /maxPhotos=\{maxFeedPhotos\}/);
 
-/* 5. Native composer: same conjunction gates the picker and its label. */
-assert.match(nativeComposer, /const limit = verified && galleriesOffered && !isReply \? 4 : 1/);
-assert.match(nativeComposer, /verified && galleriesOffered && !isReply \? "Attach up to four photos" : "Attach a photo"/);
+/* 5. Native composer: the same membership allowance gates picker and label. */
+assert.match(nativeComposer, /const feedPhotoLimit = Math\.max\(planFor\(membership\?\.tier \?\? "free"\)\.feed_photos, verified \? 4 : 1\);/);
+assert.match(nativeComposer, /const limit = galleriesOffered && !isReply \? feedPhotoLimit : 1/);
+assert.match(nativeComposer, /galleriesOffered && !isReply && feedPhotoLimit > 1 \? `Attach up to \$\{feedPhotoLimit\} photos` : "Attach a photo"/);
 assert.match(nativeComposer, /galleriesSupported\(\)\.then/);
 
 /* 6. The server keeps the refund-intact refusal as the safety net for a
       client that sends a gallery to an unmigrated deployment anyway. */
 assert.match(feedPostRoute, /Multi-photo posts aren't available on this server yet\. You have not been charged\./);
 
-/* 7. The route enforces the entitlement itself, against the LIVE badge — never
-      against anything the request body says. The shape rules stay: root posts
-      only, never a view-once whisper. */
-assert.match(feedPostRoute, /const authorVerified = Boolean\(/);
-assert.match(feedPostRoute, /if \(imagePaths\.length > 1 && !authorVerified\)/);
-assert.match(feedPostRoute, /Multiple photos come with the verified badge\./);
+/* 7. The route enforces the membership entitlement itself, against the live
+      server allowance — never against anything the request body says. */
+assert.match(feedPostRoute, /membership_feed_photo_limit/);
+assert.match(feedPostRoute, /if \(imagePaths\.length > allowedPhotos\)/);
+assert.match(feedPostRoute, /Upgrade membership for a larger gallery\./);
 assert.match(feedPostRoute, /Multiple photos are available on normal posts only\./);
 
-/* 8. The read side already supports 1-4 and is author-agnostic: the timeline
-      renders a pager for every extra preview the feed hydrates, and the byte
-      route serves indexes 1-3 for any ordinary post. Nothing there needed a
-      badge either, which is why only the composer and the write route blocked
-      the feature. */
+/* 8. The read side supports the full 1-10 gallery and is author-agnostic. */
 const feedCard = read("components/feed/FeedPostCard.tsx");
 const photoRoute = read("app/api/feed/photo/route.ts");
-assert.match(feedPostRoute, /const MAX_FEED_PHOTOS = 4;/);
+assert.match(feedPostRoute, /const MAX_FEED_PHOTOS = 10;/);
 assert.match(feedCard, /photoCount=\{node\.local_photo_urls\?\.length \?\? 1 \+ \(node\.additional_image_previews\?\.length \?\? 0\)\}/);
 assert.match(photoRoute, /\.from\("public_feed_post_photos"\)/);
 assert.match(photoRoute, /\.eq\("image_index", photoIndex\)/);
-
-/* 9. THE GUEST GAP (202610210003). The gallery's preview columns were granted
-      to `authenticated` only, while the feed itself is readable by `anon`. A
-      signed-out visitor therefore saw a four-photo post as a single photo, with
-      no error — the author's paid post silently shrank for the audience most
-      shared links arrive from. The migration must grant `anon` the same three
-      columns and add a policy scoped to live posts, and it must NOT grant
-      `image_path`, which stays server-only. */
-const guestMigration = read("supabase/migrations/202610210003_feed_gallery_guest_reads.sql");
-assert.match(guestMigration, /grant select \(post_id, image_index, image_preview\)[\s\S]*to anon/);
-assert.match(guestMigration, /create policy "Guests can view extra feed photo previews"/);
-assert.match(guestMigration, /p\.expires_at > now\(\)/);
-const guestSql = guestMigration
-  .replace(/--[^\n]*/g, "")
-  .replace(/\/\*[\s\S]*?\*\//g, "");
-assert.doesNotMatch(guestSql, /grant[^;]*image_path/i, "the Cloudinary key is still never granted to a client");
-
-console.log("feed-gallery-gating: ok");

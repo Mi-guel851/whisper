@@ -133,7 +133,7 @@ export function AppHomePostCard({
               <Text style={styles.user} numberOfLines={1}>
                 {name}
               </Text>
-              {official ? <OfficialBadge /> : post.author_verified ? <VerifiedBadge size={14} /> : null}
+              {official ? <OfficialBadge /> : post.author_verified ? <VerifiedBadge size={14} userId={post.author_id} /> : null}
             </View>
             <View style={styles.metaRow}>
               <Text style={styles.meta} numberOfLines={1}>

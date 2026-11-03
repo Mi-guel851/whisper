@@ -39,6 +39,7 @@ export default function FriendActionSheet({
   avatarUrl,
   online = false,
   verified = false,
+  userId,
   actions,
 }: {
   open: boolean;
@@ -48,6 +49,7 @@ export default function FriendActionSheet({
   avatarUrl: string;
   online?: boolean;
   verified?: boolean;
+  userId?: string | null;
   actions: FriendAction[];
 }) {
   return (
@@ -64,7 +66,7 @@ export default function FriendActionSheet({
         <div className="min-w-0">
           <p className="friend-sheet-name">
             <span className="truncate">{name}</span>
-            {verified && <VerifiedBadge size="compact" />}
+            {verified && <VerifiedBadge size="compact" userId={userId} />}
           </p>
           <p className="friend-sheet-sub">{subtitle}</p>
         </div>

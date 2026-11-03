@@ -1,0 +1,61 @@
+import type { BadgeType, MembershipTier } from "./membership";
+
+export type VerificationEligibility = {
+  badge_type: BadgeType;
+  active_membership: boolean;
+  activity_days: number;
+  required_activity_days: number;
+  no_previous_bans: boolean;
+  no_confirmed_violations: boolean;
+  integrity_passed: boolean;
+  enhanced_integrity_passed: boolean;
+  eligible: boolean;
+};
+export type MemberVerificationApplication = {
+  id: string;
+  user_id: string;
+  status: "pending" | "approved" | "rejected" | "expired";
+  badge_type: BadgeType | "legacy_blue";
+  is_legacy: boolean;
+  amount_paid: number;
+  submitted_at: string;
+  reviewed_at: string | null;
+  rejection_reason: string | null;
+  activated_at: string | null;
+  expires_at: string | null;
+};
+export type MemberBadge = {
+  badge_type: BadgeType | "legacy_blue";
+  status: "active" | "suspended" | "expired" | "revoked";
+  expires_at: string;
+  suspension_reason: string | null;
+  is_legacy: boolean;
+};
+export type MemberVerificationState = {
+  success: boolean;
+  badge: BadgeType | "legacy_blue" | null;
+  tier: MembershipTier;
+  blue: VerificationEligibility;
+  white: VerificationEligibility;
+  badges: MemberBadge[];
+  applications: MemberVerificationApplication[];
+  activity: { day: string; source: string; qualified: boolean }[];
+  server_time: string;
+};
+export function verificationProgress(eligibility: VerificationEligibility) {
+  return Math.min(100, Math.round((eligibility.activity_days / Math.max(1, eligibility.required_activity_days)) * 100));
+}
+export function verificationRequirements(e: VerificationEligibility) {
+  return [
+    { label: e.badge_type === "white" ? "Active Whisper Gold" : "Active Premium or Gold", met: e.active_membership },
+    { label: `${e.required_activity_days} genuine activity days`, met: e.activity_days >= e.required_activity_days },
+    { label: "No previous account bans", met: e.no_previous_bans },
+    { label: "No confirmed guideline or hate-speech violations", met: e.no_confirmed_violations },
+    { label: "Account-integrity review", met: e.integrity_passed },
+    ...(e.badge_type === "white" ? [{ label: "Enhanced Gold integrity review", met: e.enhanced_integrity_passed }] : []),
+    { label: "Administrator approval", met: false },
+  ];
+}
+export function publicBadge(type: BadgeType | "legacy_blue" | null | undefined): BadgeType | null {
+  return type === "white" ? "white" : type ? "blue" : null;
+}

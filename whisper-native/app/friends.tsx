@@ -1064,7 +1064,7 @@ export default function Friends() {
                       <View style={styles.friendRowText}>
                         <View style={styles.friendNameRow}>
                           <AnonName userId={item.friend_id} style={styles.friendRowName} />
-                          {verifiedIds.has(item.friend_id) ? <VerifiedBadge size={14} /> : null}
+                          {verifiedIds.has(item.friend_id) ? <VerifiedBadge size={14} userId={item.friend_id} /> : null}
                         </View>
                         <Text style={[styles.friendRowSub, online && styles.friendRowOnline]} numberOfLines={1}>
                           {online ? "Active now" : friendsSince(item.created_at)}
@@ -1178,7 +1178,7 @@ export default function Friends() {
                 <View style={styles.personText}>
                   <View style={styles.personNameRow}>
                     <AnonName userId={personId} style={styles.personName} />
-                    {verifiedIds.has(personId) ? <VerifiedBadge size={14} /> : null}
+                    {verifiedIds.has(personId) ? <VerifiedBadge size={14} userId={personId} /> : null}
                   </View>
                   <Text style={styles.personSub} numberOfLines={1}>{item.kind === "in" ? "Wants to be friends" : "Waiting for an answer"}</Text>
                   {item.kind === "out" ? <View style={styles.pendingRow}>
@@ -1269,7 +1269,7 @@ export default function Friends() {
                   <View style={styles.personText}>
                     <View style={styles.personNameRow}>
                       <AnonName userId={id} style={styles.personName} />
-                      {verifiedIds.has(id) ? <VerifiedBadge size={14} /> : null}
+                      {verifiedIds.has(id) ? <VerifiedBadge size={14} userId={id} /> : null}
                     </View>
                     <Text style={styles.personSub} numberOfLines={1}>
                       Active now
@@ -1423,7 +1423,7 @@ export default function Friends() {
                 <View style={styles.personText}>
                   <View style={styles.personNameRow}>
                     <AnonName userId={item.id} style={styles.personName} />
-                    {verifiedIds.has(item.id) ? <VerifiedBadge size={14} /> : null}
+                    {verifiedIds.has(item.id) ? <VerifiedBadge size={14} userId={item.id} /> : null}
                   </View>
                   <Text style={styles.personSub} numberOfLines={1}>
                     {online ? "Active now" : "New on Whisper"}
@@ -1497,7 +1497,7 @@ export default function Friends() {
                   <Text style={styles.menuIdentityName} numberOfLines={1}>
                     {menuName}
                   </Text>
-                  {menuVerified ? <VerifiedBadge size={16} /> : null}
+                  {menuVerified ? <VerifiedBadge size={16} userId={menuTarget?.id} /> : null}
                 </View>
                 <Text style={styles.menuIdentitySubtitle} numberOfLines={1}>
                   {menuSubtitle}
@@ -1696,7 +1696,7 @@ export default function Friends() {
                 <View style={{ flex: 1 }}>
                   <View style={styles.personNameRow}>
                     <AnonName userId={id} style={styles.personName} />
-                    {verifiedIds.has(id) ? <VerifiedBadge size={14} /> : null}
+                    {verifiedIds.has(id) ? <VerifiedBadge size={14} userId={id} /> : null}
                   </View>
                   <Text style={styles.personSub}>Friendship paused</Text>
                 </View>
@@ -1834,7 +1834,7 @@ function FindMatchSection({
               </View>
               <View style={styles.resultNameRow}>
                 <AnonName userId={c.profile_id} style={styles.resultName} />
-                {verifiedIds.has(c.profile_id) ? <VerifiedBadge size={14} /> : null}
+                {verifiedIds.has(c.profile_id) ? <VerifiedBadge size={14} userId={c.profile_id} /> : null}
               </View>
               <Text style={[styles.resultRegion, sameRegion && styles.resultRegionSame]} numberOfLines={1}>
                 {sameRegion ? "Your region" : region}

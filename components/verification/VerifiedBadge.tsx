@@ -1,6 +1,8 @@
 "use client";
 
 import { useId } from "react";
+import type { BadgeType } from "@/shared/membership";
+import { useVerifiedBadgeType } from "@/lib/useVerifiedUsers";
 
 /**
  * The moderator-approved Verified mark.
@@ -43,13 +45,20 @@ export default function VerifiedBadge({
   size = "sm",
   title,
   className = "",
+  type,
+  userId,
 }: {
   size?: "compact" | "sm" | "md";
   title?: string;
   className?: string;
+  type?: BadgeType;
+  userId?: string | null;
 }) {
-  const label = title ?? "Verified by Whisper Officials";
+  const resolvedType = useVerifiedBadgeType(userId);
   const gradientId = useId();
+  const badgeType = resolvedType ?? type ?? "blue";
+  if (userId && !resolvedType && !type) return null;
+  const label = title ?? (badgeType === "white" ? "White badge verified by Whisper Officials" : "Blue badge verified by Whisper Officials");
 
   return (
     <span
@@ -62,16 +71,16 @@ export default function VerifiedBadge({
         <svg viewBox="0 0 24 24" aria-hidden focusable="false">
           <defs>
             <linearGradient id={gradientId} x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="#c084fc" />
-              <stop offset="55%" stopColor="#8b5cf6" />
-              <stop offset="100%" stopColor="#6d28d9" />
+              <stop offset="0%" stopColor={badgeType === "white" ? "#ffffff" : "#38bdf8"} />
+              <stop offset="55%" stopColor={badgeType === "white" ? "#f1f5f9" : "#3b82f6"} />
+              <stop offset="100%" stopColor={badgeType === "white" ? "#cbd5e1" : "#2563eb"} />
             </linearGradient>
           </defs>
           <path d={SEAL_PATH} fill={`url(#${gradientId})`} />
           <path
             d="M7.6 12.5 10.7 15.6 16.6 9"
             fill="none"
-            stroke="#fff"
+            stroke={badgeType === "white" ? "#172033" : "#fff"}
             strokeWidth={2.6}
             strokeLinecap="round"
             strokeLinejoin="round"

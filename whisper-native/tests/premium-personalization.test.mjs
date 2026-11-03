@@ -257,7 +257,7 @@ test("the gate reads the server's eligibility, live", () => {
 test("the locked call button explains itself; the unlocked one still calls", () => {
   const convo = read("../app/conversation.tsx");
   assert.match(convo, /lock-closed-outline/);
-  assert.match(convo, /Calls unlock in 7 days/);
+  assert.match(convo, /Calls are included with Premium and Gold, or unlock after 7 mutual chat days/);
   assert.match(convo, /useCallGate\(/);
   assert.match(convo, /callSession\.startCall\(\{ conversationId, peerId: otherId \}\)/);
   /* The engine surfaces the server's refusal — WH100 is a sentence, not a

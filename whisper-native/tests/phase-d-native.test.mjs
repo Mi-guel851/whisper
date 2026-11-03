@@ -275,7 +275,7 @@ test("the coin page carries the web's controls in the web's order", () => {
      same charge. */
   const sentinel = "Charged securely via Paystack — your card network converts automatically.";
   assert.ok(coins.includes(sentinel));
-  assert.ok(read("../../app/premium/page.tsx").includes(sentinel), "both clients say the same thing");
+  assert.ok(read("../../app/coins/page.tsx").includes(sentinel), "both clients say the same thing");
 });
 
 test("the bubble-style shelf follows the web's purchase rules", () => {

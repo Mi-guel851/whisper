@@ -282,7 +282,7 @@ export default function InboxPreviewPane({
             >
               {label}
             </p>
-            {verified && <VerifiedBadge size="compact" />}
+            {verified && <VerifiedBadge size="compact" userId={otherUserId} />}
           </div>
           <p
             className="truncate text-xs font-medium"

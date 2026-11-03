@@ -24,7 +24,7 @@ const banner = read("../components/chat/CallGateBanner.tsx");
 const ceremony = read("../components/chat/ConnectionCeremony.tsx");
 const chat = read("../app/chat/[conversationId]/page.tsx");
 const picker = read("../components/wallet/BubbleStylePicker.tsx");
-const premium = read("../app/premium/page.tsx");
+const premium = read("../app/coins/page.tsx");
 const css = read("../app/globals.css");
 const engine = read("../lib/calls/callSession.ts");
 const market = read("../supabase/migrations/202610180004_personalization_market.sql");
@@ -100,8 +100,8 @@ test("the banner states the rule and the server-stated progress, and vanishes wh
 test("the chat locks its call button with an explanation, not a dead button", () => {
   assert.match(chat, /useCallGate\(/);
   assert.match(chat, /callGate && !callGate.eligible/);
-  assert.match(chat, /explainCallLock/);
-  assert.match(chat, /Calls unlock after you both chat here for 7 days\./);
+  assert.match(chat, /callBackRestriction/);
+  assert.match(chat, /Calls are included with Premium and Gold/);
   /* A null gate (RPC missing/offline) keeps the working button. */
   assert.match(chat, /aria-label="Start voice call"/);
 });

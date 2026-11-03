@@ -80,6 +80,8 @@ type FeedComposerProps = {
    * picker offers.
    */
   verified?: boolean;
+  /** Membership gallery allowance; the server enforces the same limit. */
+  maxPhotos?: number;
   cooldownSeconds?: number;
   quote?: { id: string; authorId: string; body: string } | null;
   onRemoveQuote?: () => void;
@@ -99,7 +101,7 @@ export default function FeedComposer({
   fieldRef,
   maxChars = STANDARD_BODY_LIMIT,
   canFeature = false,
-  verified = false,
+  maxPhotos = 1,
   cooldownSeconds = 0,
   quote = null,
   onRemoveQuote,
@@ -312,18 +314,18 @@ export default function FeedComposer({
    * Offering four photos to an unverified author, or on a server that cannot
    * hold them, is the two ways this feature has already failed: silently, after
    * the bytes were spent. */
-  const canGallery = galleriesOffered && verified;
+  const canGallery = galleriesOffered && maxPhotos > 1;
 
   async function pickImages(files: File[]) {
     if (!files.length) return;
-    const limit = canGallery ? 4 : 1;
+    const limit = canGallery ? maxPhotos : 1;
     if (files.length > limit)
       showToast(
         canGallery
-          ? "Choose up to four photos."
-          : verified
+          ? `Choose up to ${maxPhotos} photos.`
+          : maxPhotos > 1
               ? "Multiple photos aren't available on this server yet."
-              : "Multiple photos come with the verified badge."
+              : "Your plan includes one photo per post. Upgrade membership for a larger gallery."
       );
     setPreparingImage(true);
     try {

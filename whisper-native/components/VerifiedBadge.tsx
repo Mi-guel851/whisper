@@ -3,6 +3,8 @@ import { View } from "react-native";
 import Svg, { Defs, LinearGradient, Path, Stop } from "react-native-svg";
 
 import OfficialBadge from "@/components/OfficialBadge";
+import type { BadgeType } from "../../shared/membership";
+import { useVerifiedBadgeType } from "@/lib/verified";
 
 /** Sixteen-scallop seal used by the web app's verified identity badge. */
 const SEAL_PATH =
@@ -24,11 +26,18 @@ export function VerifiedBadge({
   size = 18,
   label,
   official = false,
+  type,
+  userId,
 }: {
   size?: number;
   label?: string;
   official?: boolean;
+  type?: BadgeType;
+  userId?: string | null;
 }) {
+  const resolvedType = useVerifiedBadgeType(userId);
+  const badgeType = type ?? resolvedType ?? "blue";
+  if (userId && !resolvedType && !type) return null;
   const gradientId = `whisperVerified${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const badgeSize = official ? Math.max(20, size) : size;
 
@@ -41,22 +50,22 @@ export function VerifiedBadge({
   return (
     <View
       accessibilityRole="image"
-      accessibilityLabel={label ?? "Verified on Whisper"}
+      accessibilityLabel={label ?? (badgeType === "white" ? "White badge verified on Whisper" : "Blue badge verified on Whisper")}
       style={{ width: size, height: size, flexShrink: 0 }}
     >
       <Svg width={size} height={size} viewBox="0 0 24 24">
         <Defs>
           <LinearGradient id={gradientId} x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0" stopColor="#c084fc" />
-            <Stop offset="0.55" stopColor="#8b5cf6" />
-            <Stop offset="1" stopColor="#6d28d9" />
+            <Stop offset="0" stopColor={badgeType === "white" ? "#ffffff" : "#38bdf8"} />
+            <Stop offset="0.55" stopColor={badgeType === "white" ? "#f1f5f9" : "#3b82f6"} />
+            <Stop offset="1" stopColor={badgeType === "white" ? "#cbd5e1" : "#2563eb"} />
           </LinearGradient>
         </Defs>
         <Path d={SEAL_PATH} fill={`url(#${gradientId})`} />
         <Path
           d="M7.6 12.5 10.7 15.6 16.6 9"
           fill="none"
-          stroke="#ffffff"
+          stroke={badgeType === "white" ? "#172033" : "#ffffff"}
           strokeWidth={2.6}
           strokeLinecap="round"
           strokeLinejoin="round"

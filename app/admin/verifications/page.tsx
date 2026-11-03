@@ -2,448 +2,124 @@
 
 import { useCallback, useMemo, useState } from "react";
 import { RefreshCw, ShieldAlert, ShieldCheck } from "lucide-react";
-
 import { adminFetch, withQuery } from "@/lib/admin/client";
 import { runAdminAction, useAdminData } from "@/lib/admin/useAdminData";
 import { useToast } from "@/components/ToastProvider";
 import { generatedAvatarUrl } from "@/lib/generatedAvatar";
-import { VERIFICATION_COST } from "@/lib/verification";
-import {
-  AdminBadge,
-  AdminButton,
-  AdminEmptyState,
-  AdminErrorState,
-  AdminPanel,
-  AdminSkeletonRows,
-  AdminTable,
-  AdminTableScroll,
-  AdminTd,
-  AdminTh,
-} from "@/components/admin/primitives";
-
-/**
- * The verification review queue.
- *
- * Authorization is NOT this page: it is the three-part gate in
- * lib/admin/auth.ts that every route below re-runs per request (validated
- * session + allowlisted email + PIN), plus service-role-only RPCs at the
- * database. Hiding this screen would protect nothing; the approvals are
- * impossible without passing both.
- *
- * Approve and reject each require an explicit confirmation, and the RPCs
- * refuse anything that is not `pending` under a row lock — so two moderators
- * double-clicking produce exactly one verdict.
- */
+import { AdminBadge, AdminButton, AdminEmptyState, AdminErrorState, AdminPanel, AdminSkeletonRows, AdminTable, AdminTableScroll, AdminTd, AdminTh } from "@/components/admin/primitives";
+import type { VerificationEligibility } from "@/shared/member-verification";
 
 type QueueRow = {
-  id: string;
-  user_id: string;
-  username: string | null;
-  display_name: string | null;
-  avatar_url: string | null;
-  status: "pending" | "approved" | "rejected" | "expired";
-  amount_paid: number;
-  submitted_at: string;
-  reviewed_at: string | null;
-  reviewed_by: string | null;
-  reviewed_by_username: string | null;
-  rejection_reason: string | null;
-  activated_at: string | null;
-  expires_at: string | null;
-  coin_balance: number;
-  verification_active: boolean;
-  verification_expires_at: string | null;
-  application_count: number;
+  id: string; user_id: string; username: string | null; display_name: string | null; avatar_url: string | null;
+  status: "pending" | "approved" | "rejected" | "expired"; badge_type: "blue" | "white" | "legacy_blue"; is_legacy: boolean;
+  amount_paid: number; submitted_at: string; reviewed_at: string | null; rejection_reason: string | null;
+  activated_at: string | null; expires_at: string | null; tier: "free" | "premium" | "gold";
+  eligibility: VerificationEligibility; previous_bans: number; confirmed_violations: number; reports: number;
+  moderation_strikes: number; integrity: { baseline_passed?: boolean; enhanced_passed?: boolean; notes?: string | null } | null;
+  badge_status: "active" | "suspended" | "expired" | "revoked" | null; suspension_reason: string | null;
 };
-
-type QueueResponse = { applications: QueueRow[] };
-
-const TABS = [
-  { key: "pending", label: "Pending" },
-  { key: "approved", label: "Approved" },
-  { key: "rejected", label: "Rejected" },
-  { key: "expired", label: "Expired" },
-] as const;
-
+const TABS = [{ key: "pending", label: "Pending" }, { key: "approved", label: "Approved" }, { key: "rejected", label: "Rejected" }, { key: "expired", label: "Expired" }] as const;
 type TabKey = (typeof TABS)[number]["key"];
-
-const STATUS_TONE: Record<QueueRow["status"], "warning" | "success" | "danger" | "neutral"> = {
-  pending: "warning",
-  approved: "success",
-  rejected: "danger",
-  expired: "neutral",
-};
-
-function formatDate(value: string | null): string {
-  if (!value) return "—";
-  const date = new Date(value);
-  return Number.isFinite(date.getTime()) ? date.toLocaleString() : "—";
-}
+const TONE: Record<QueueRow["status"], "warning" | "success" | "danger" | "neutral"> = { pending: "warning", approved: "success", rejected: "danger", expired: "neutral" };
+const fmt = (v: string | null) => v && Number.isFinite(new Date(v).getTime()) ? new Date(v).toLocaleString() : "—";
+const badgeLabel = (t: QueueRow["badge_type"]) => t === "white" ? "White" : t === "legacy_blue" ? "Legacy Blue" : "Blue";
 
 export default function AdminVerificationsPage() {
   const { showToast } = useToast();
-
   const [tab, setTab] = useState<TabKey>("pending");
-  const { data, loading, error, reload } = useAdminData<QueueResponse>(
-    withQuery("/api/admin/verifications", { status: tab, limit: 100 })
-  );
-
+  const { data, loading, error, reload } = useAdminData<{ applications: QueueRow[] }>(withQuery("/api/admin/verifications", { status: tab, limit: 100 }));
   const applications = useMemo(() => data?.applications ?? [], [data]);
-
-  /* The application being reviewed in the dialog. */
-  const [reviewTarget, setReviewTarget] = useState<QueueRow | null>(null);
+  const [target, setTarget] = useState<QueueRow | null>(null);
   const [confirming, setConfirming] = useState<"approve" | "reject" | null>(null);
-  const [rejectReason, setRejectReason] = useState("");
+  const [reason, setReason] = useState("");
+  const [integrity, setIntegrity] = useState(false);
+  const [enhanced, setEnhanced] = useState(false);
+  const [legacyAck, setLegacyAck] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [badgeReason, setBadgeReason] = useState("");
+  const [violation, setViolation] = useState({ category: "community", reason: "", confirmed: true });
+  const close = useCallback(() => { setTarget(null); setConfirming(null); setReason(""); setIntegrity(false); setEnhanced(false); setLegacyAck(false); setBusy(false); setBadgeReason(""); setViolation({ category: "community", reason: "", confirmed: true }); }, []);
+  const open = (row: QueueRow) => { close(); setTarget(row); setIntegrity(Boolean(row.integrity?.baseline_passed)); setEnhanced(Boolean(row.integrity?.enhanced_passed)); };
 
-  const closeReview = useCallback(() => {
-    setReviewTarget(null);
-    setConfirming(null);
-    setRejectReason("");
-    setBusy(false);
-  }, []);
-
-  const approve = useCallback(async () => {
-    if (!reviewTarget) return;
+  const review = async (approve: boolean) => {
+    if (!target) return;
     setBusy(true);
-    const result = await runAdminAction(() =>
-      adminFetch<{ success: boolean; expires_at?: string }>(
-        `/api/admin/verifications/${reviewTarget.id}/approve`,
-        { method: "POST", body: {} }
-      )
-    );
+    const result = await runAdminAction(() => adminFetch<{ success: boolean }>(`/api/admin/verifications/${target.id}/${approve ? "approve" : "reject"}`, {
+      method: "POST", body: approve ? { integrity, enhanced, legacy_ack: legacyAck } : { reason: reason.trim() || null },
+    }));
     setBusy(false);
-
-    if (!result.ok) {
-      showToast(result.error, { variant: "error" });
-      if (!result.misconfigured) setConfirming(null);
-      return;
-    }
-
-    showToast("Application approved — badge active for one month.", { variant: "success" });
-    closeReview();
-    reload();
-  }, [reviewTarget, showToast, closeReview, reload]);
-
-  const reject = useCallback(async () => {
-    if (!reviewTarget) return;
+    if (!result.ok) { showToast(result.error, { variant: "error" }); return; }
+    showToast(approve ? "Application approved. Badge eligibility is now server-enforced." : "Application rejected.", { variant: "success" });
+    close(); reload();
+  };
+  const setSuspension = async (suspend: boolean) => {
+    if (!target || badgeReason.trim().length < 3) { showToast("Add a reason of at least 3 characters.", { variant: "error" }); return; }
     setBusy(true);
-    const result = await runAdminAction(() =>
-      adminFetch<{ success: boolean }>(
-        `/api/admin/verifications/${reviewTarget.id}/reject`,
-        { method: "POST", body: { reason: rejectReason.trim() || null } }
-      )
-    );
+    const result = await runAdminAction(() => adminFetch<{ success: boolean }>("/api/admin/verifications/suspension", { method: "POST", body: { user_id: target.user_id, badge_type: target.badge_type, suspend, reason: badgeReason.trim() } }));
     setBusy(false);
+    if (!result.ok) { showToast(result.error, { variant: "error" }); return; }
+    showToast(suspend ? "Badge suspended." : "Badge restored.", { variant: "success" }); setBadgeReason(""); reload();
+  };
+  const recordViolation = async () => {
+    if (!target || violation.reason.trim().length < 3) { showToast("Add a violation reason of at least 3 characters.", { variant: "error" }); return; }
+    setBusy(true);
+    const result = await runAdminAction(() => adminFetch<{ success: boolean }>("/api/admin/verifications/violations", { method: "POST", body: { user_id: target.user_id, category: violation.category, reason: violation.reason.trim(), confirmed: violation.confirmed } }));
+    setBusy(false);
+    if (!result.ok) { showToast(result.error, { variant: "error" }); return; }
+    showToast(violation.confirmed ? "Confirmed violation recorded." : "Unconfirmed note recorded. It does not disqualify the account.", { variant: "success" });
+    setViolation({ category: "community", reason: "", confirmed: true }); reload();
+  };
 
-    if (!result.ok) {
-      showToast(result.error, { variant: "error" });
-      if (!result.misconfigured) setConfirming(null);
-      return;
-    }
+  const e = target?.eligibility;
+  const canApprove = target?.is_legacy ? legacyAck : Boolean(integrity && (target?.badge_type !== "white" || enhanced) && e?.eligible);
+  return <>
+    <AdminPanel title="Verification queue" subtitle="Free membership-backed applications and legacy paid reviews. Payment never grants a badge; approval re-checks membership, activity and integrity." actions={<AdminButton onClick={reload} disabled={loading}><RefreshCw size={14} className={loading ? "animate-spin" : ""} />Refresh</AdminButton>}>
+      <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="Application status">{TABS.map(t => <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} onClick={() => setTab(t.key)} className={`rounded-full px-4 py-1.5 text-xs font-bold uppercase tracking-wide ${tab === t.key ? "bg-gradient-to-r from-cyan-400 to-purple-500 text-black" : "border border-white/10 bg-white/[0.04] text-white/60"}`}>{t.label}</button>)}</div>
+      {loading ? <AdminSkeletonRows rows={5} columns={6} /> : error ? <AdminErrorState message={error.message} onRetry={reload} /> : applications.length === 0 ? <AdminEmptyState title="No applications" body="Nothing in this status right now." /> : <AdminTableScroll><AdminTable head={<tr><AdminTh>Applicant</AdminTh><AdminTh>Badge</AdminTh><AdminTh>Plan</AdminTh><AdminTh>Submitted</AdminTh><AdminTh>Status</AdminTh><AdminTh>Activity</AdminTh><AdminTh /></tr>}>{applications.map(a => <tr key={a.id}>
+          <AdminTd><div className="flex items-center gap-3"><img src={a.avatar_url || generatedAvatarUrl(a.user_id)} alt="" className="h-9 w-9 rounded-full object-cover" /><div className="min-w-0"><p className="truncate text-sm font-semibold text-white">{a.display_name || a.username || "Unknown"}</p><p className="truncate text-xs text-white/40">@{a.username || "—"}{a.is_legacy ? " · legacy paid" : ""}</p></div></div></AdminTd>
+          <AdminTd><AdminBadge tone={a.badge_type === "white" ? "neutral" : "success"}>{badgeLabel(a.badge_type)}</AdminBadge></AdminTd>
+          <AdminTd><span className="text-xs capitalize text-white/70">{a.tier}</span></AdminTd>
+          <AdminTd><span className="text-xs text-white/60">{fmt(a.submitted_at)}</span></AdminTd>
+          <AdminTd><AdminBadge tone={TONE[a.status]}>{a.status}</AdminBadge>{a.badge_status === "suspended" && <span className="ml-2 text-xs text-amber-300">suspended</span>}</AdminTd>
+          <AdminTd><span className="text-xs text-white/70">{a.eligibility?.activity_days ?? 0}/{a.eligibility?.required_activity_days ?? (a.badge_type === "white" ? 30 : 7)} days</span></AdminTd>
+          <AdminTd><AdminButton onClick={() => open(a)}>{a.status === "pending" ? "Review" : "Details"}</AdminButton></AdminTd>
+        </tr>)}
+      </AdminTable></AdminTableScroll>}
+    </AdminPanel>
 
-    showToast("Application rejected.", { variant: "success" });
-    closeReview();
-    reload();
-  }, [reviewTarget, rejectReason, showToast, closeReview, reload]);
+    {target && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Application review" onClick={ev => { if (ev.target === ev.currentTarget) close(); }}>
+      <div className="max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-white/10 bg-[#0d0b18] p-6 shadow-2xl">
+        <div className="flex items-start gap-3"><img src={target.avatar_url || generatedAvatarUrl(target.user_id)} alt="" className="h-12 w-12 rounded-full object-cover" /><div className="min-w-0 flex-1"><h2 className="truncate text-lg font-bold text-white">{target.display_name || target.username || "Applicant"}</h2><p className="text-xs text-white/40">@{target.username || "—"} · {badgeLabel(target.badge_type)} · {target.tier}</p></div><AdminBadge tone={TONE[target.status]}>{target.status}</AdminBadge></div>
+        <dl className="mt-5 grid grid-cols-2 gap-3 text-xs sm:grid-cols-3">
+          <div><dt className="text-white/40">Submitted</dt><dd className="text-white/80">{fmt(target.submitted_at)}</dd></div>
+          <div><dt className="text-white/40">Legacy payment</dt><dd className="text-white/80">{target.amount_paid} coins</dd></div>
+          <div><dt className="text-white/40">Badge expiry</dt><dd className="text-white/80">{fmt(target.expires_at)}</dd></div>
+          <div><dt className="text-white/40">Previous bans</dt><dd className="text-white/80">{target.previous_bans}</dd></div>
+          <div><dt className="text-white/40">Confirmed violations</dt><dd className="text-white/80">{target.confirmed_violations}</dd></div>
+          <div><dt className="text-white/40">Reports / strikes</dt><dd className="text-white/80">{target.reports} / {target.moderation_strikes}</dd></div>
+        </dl>
+        {e && <div className="mt-5 rounded-xl border border-white/10 bg-white/[0.03] p-4"><p className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-white/60"><ShieldAlert size={14} /> Server eligibility</p><ul className="mt-3 grid gap-2 text-xs text-white/70 sm:grid-cols-2">
+          <li>Membership: {e.active_membership ? "eligible" : "not eligible"}</li><li>Activity: {e.activity_days}/{e.required_activity_days} days</li><li>No prior bans: {e.no_previous_bans ? "yes" : "no"}</li><li>No confirmed violations: {e.no_confirmed_violations ? "yes" : "no"}</li><li>Baseline integrity: {e.integrity_passed ? "passed" : "pending"}</li>{target.badge_type === "white" && <li>Enhanced integrity: {e.enhanced_integrity_passed ? "passed" : "pending"}</li>}
+        </ul><p className="mt-3 text-[11px] text-white/40">Unconfirmed reports do not disqualify. Blue approval never implies White approval.</p></div>}
+        {target.rejection_reason && <p className="mt-4 rounded-xl border border-rose-400/20 bg-rose-500/10 p-3 text-xs text-rose-200">Previous rejection: {target.rejection_reason}</p>}
+        {target.suspension_reason && <p className="mt-4 rounded-xl border border-amber-400/20 bg-amber-500/10 p-3 text-xs text-amber-200">Suspension: {target.suspension_reason}</p>}
 
-  return (
-    <>
-      <AdminPanel
-        title="Verification queue"
-        subtitle="Paid verification applications. Payment buys a review — the badge only activates when you approve it, and it expires one month later."
-        actions={
-          <AdminButton onClick={reload} disabled={loading}>
-            <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
-            Refresh
-          </AdminButton>
-        }
-      >
-        <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="Application status">
-          {TABS.map((entry) => (
-            <button
-              key={entry.key}
-              type="button"
-              role="tab"
-              aria-selected={tab === entry.key}
-              onClick={() => setTab(entry.key)}
-              className={`rounded-full px-4 py-1.5 text-xs font-bold uppercase tracking-wide transition ${
-                tab === entry.key
-                  ? "bg-gradient-to-r from-cyan-400 to-purple-500 text-black"
-                  : "border border-white/10 bg-white/[0.04] text-white/60 hover:text-white"
-              }`}
-            >
-              {entry.label}
-            </button>
-          ))}
-        </div>
-
-        {loading ? (
-          <AdminSkeletonRows rows={5} columns={6} />
-        ) : error ? (
-          <AdminErrorState message={error.message} onRetry={reload} />
-        ) : applications.length === 0 ? (
-          <AdminEmptyState
-            title={tab === "pending" ? "No pending applications" : `No ${tab} applications`}
-            body={
-              tab === "pending"
-                ? `New verification applications will appear here the moment a user pays the ${VERIFICATION_COST}-coin fee.`
-                : "Nothing reviewed in this bucket yet."
-            }
-          />
-        ) : (
-          <AdminTableScroll>
-            <AdminTable
-              head={
-                <>
-                  <AdminTh>Applicant</AdminTh>
-                  <AdminTh>Application</AdminTh>
-                  <AdminTh>Submitted</AdminTh>
-                  <AdminTh>Status</AdminTh>
-                  <AdminTh>Payment</AdminTh>
-                  <AdminTh>Current badge</AdminTh>
-                  <AdminTh>{""}</AdminTh>
-                </>
-              }
-            >
-              {applications.map((application) => (
-                <tr key={application.id} className="border-t border-white/5">
-                  <AdminTd>
-                    <div className="flex items-center gap-2.5">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={application.avatar_url || generatedAvatarUrl(application.user_id)}
-                        alt=""
-                        className="h-8 w-8 flex-none rounded-full object-cover"
-                      />
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-white">
-                          {application.display_name || application.username || "Unknown"}
-                        </p>
-                        <p className="truncate text-xs text-white/40">
-                          @{application.username || "—"} · {application.application_count}{" "}
-                          application{application.application_count === 1 ? "" : "s"}
-                        </p>
-                      </div>
-                    </div>
-                  </AdminTd>
-                  <AdminTd>
-                    <span className="font-mono text-xs text-white/50">
-                      {application.id.slice(0, 8)}…
-                    </span>
-                  </AdminTd>
-                  <AdminTd>
-                    <span className="text-xs text-white/60">{formatDate(application.submitted_at)}</span>
-                  </AdminTd>
-                  <AdminTd>
-                    <AdminBadge tone={STATUS_TONE[application.status]}>{application.status}</AdminBadge>
-                  </AdminTd>
-                  <AdminTd>
-                    <span className="text-xs font-semibold text-amber-200/90">
-                      {application.amount_paid} coins ✓
-                    </span>
-                  </AdminTd>
-                  <AdminTd>
-                    {application.verification_active ? (
-                      <span className="text-xs font-semibold text-emerald-300">Active</span>
-                    ) : (
-                      <span className="text-xs text-white/40">Inactive</span>
-                    )}
-                  </AdminTd>
-                  <AdminTd>
-                    {application.status === "pending" ? (
-                      <AdminButton onClick={() => setReviewTarget(application)}>Review</AdminButton>
-                    ) : (
-                      <AdminButton onClick={() => setReviewTarget(application)}>Details</AdminButton>
-                    )}
-                  </AdminTd>
-                </tr>
-              ))}
-            </AdminTable>
-          </AdminTableScroll>
-        )}
-      </AdminPanel>
-
-      {/* ── Review dialog ─────────────────────────────────────────────────── */}
-      {reviewTarget && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm sm:p-6"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Application review"
-          onClick={(event) => {
-            if (event.target === event.currentTarget) closeReview();
-          }}
-        >
-          <div className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-white/10 bg-[#0d0b18] p-6 shadow-2xl">
-            <div className="flex items-start gap-3">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={reviewTarget.avatar_url || generatedAvatarUrl(reviewTarget.user_id)}
-                alt=""
-                className="h-12 w-12 flex-none rounded-full object-cover"
-              />
-              <div className="min-w-0 flex-1">
-                <h2 className="truncate text-lg font-bold text-white">
-                  {reviewTarget.display_name || reviewTarget.username || "Unknown applicant"}
-                </h2>
-                <p className="truncate text-xs text-white/40">
-                  @{reviewTarget.username || "—"} · {reviewTarget.user_id.slice(0, 8)}…
-                </p>
-              </div>
-              <AdminBadge tone={STATUS_TONE[reviewTarget.status]}>{reviewTarget.status}</AdminBadge>
-            </div>
-
-            <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-3 text-xs">
-              <div>
-                <dt className="text-white/40">Application ID</dt>
-                <dd className="mt-0.5 font-mono text-white/80">{reviewTarget.id}</dd>
-              </div>
-              <div>
-                <dt className="text-white/40">Submitted</dt>
-                <dd className="mt-0.5 text-white/80">{formatDate(reviewTarget.submitted_at)}</dd>
-              </div>
-              <div>
-                <dt className="text-white/40">Payment</dt>
-                <dd className="mt-0.5 font-semibold text-amber-200/90">
-                  {reviewTarget.amount_paid} coins received
-                </dd>
-              </div>
-              <div>
-                <dt className="text-white/40">Wallet balance</dt>
-                <dd className="mt-0.5 text-white/80">{reviewTarget.coin_balance} coins</dd>
-              </div>
-              <div>
-                <dt className="text-white/40">Current verification</dt>
-                <dd className="mt-0.5 text-white/80">
-                  {reviewTarget.verification_active
-                    ? `Active until ${formatDate(reviewTarget.verification_expires_at)}`
-                    : "Inactive"}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-white/40">Application history</dt>
-                <dd className="mt-0.5 text-white/80">
-                  {reviewTarget.application_count} total
-                </dd>
-              </div>
-              {reviewTarget.reviewed_at && (
-                <div className="col-span-2">
-                  <dt className="text-white/40">Reviewed</dt>
-                  <dd className="mt-0.5 text-white/80">
-                    {formatDate(reviewTarget.reviewed_at)}
-                    {reviewTarget.reviewed_by_username ? ` by @${reviewTarget.reviewed_by_username}` : ""}
-                    {reviewTarget.rejection_reason ? ` — "${reviewTarget.rejection_reason}"` : ""}
-                  </dd>
-                </div>
-              )}
-              {reviewTarget.expires_at && (
-                <div className="col-span-2">
-                  <dt className="text-white/40">Badge window</dt>
-                  <dd className="mt-0.5 text-white/80">
-                    {formatDate(reviewTarget.activated_at)} → {formatDate(reviewTarget.expires_at)}
-                  </dd>
-                </div>
-              )}
-            </dl>
-
-            <div className="mt-5 rounded-xl border border-white/8 bg-white/[0.03] px-3.5 py-3 text-[0.6875rem] leading-relaxed text-white/45">
-              <p className="flex items-center gap-1.5 font-semibold uppercase tracking-wide text-white/55">
-                <ShieldAlert size={12} aria-hidden /> Review checklist
-              </p>
-              <p className="mt-1">
-                Approval activates the badge for one calendar month and notifies the applicant. Payment
-                alone never justifies approval — check the account for abuse, spam or impersonation
-                before deciding.
-              </p>
-            </div>
-
-            {/* Confirmations happen inline: the first tap reveals the second. */}
-            {reviewTarget.status === "pending" && confirming === null && (
-              <div className="mt-5 flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => setConfirming("approve")}
-                  className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-400 to-cyan-400 px-4 py-2.5 text-sm font-black text-black transition hover:brightness-110"
-                >
-                  <ShieldCheck size={15} aria-hidden /> Approve
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirming("reject")}
-                  className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-rose-400/30 bg-rose-500/10 px-4 py-2.5 text-sm font-black text-rose-200 transition hover:bg-rose-500/20"
-                >
-                  Reject
-                </button>
-              </div>
-            )}
-
-            {confirming === "approve" && (
-              <div className="mt-5 rounded-xl border border-emerald-400/25 bg-emerald-500/10 p-4">
-                <p className="text-sm font-semibold text-emerald-200">
-                  Approve this application?
-                </p>
-                <p className="mt-1 text-xs text-emerald-200/70">
-                  The badge activates immediately and expires one month from now. The applicant is
-                  notified in-app.
-                </p>
-                <div className="mt-3 flex gap-2">
-                  <AdminButton onClick={() => setConfirming(null)} disabled={busy}>
-                    Cancel
-                  </AdminButton>
-                  <button
-                    type="button"
-                    onClick={() => void approve()}
-                    disabled={busy}
-                    className="flex-1 rounded-lg bg-emerald-400 px-4 py-2 text-sm font-black text-black transition hover:brightness-110 disabled:opacity-50"
-                  >
-                    {busy ? "Approving…" : "Confirm approval"}
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {confirming === "reject" && (
-              <div className="mt-5 rounded-xl border border-rose-400/25 bg-rose-500/10 p-4">
-                <label className="text-sm font-semibold text-rose-200" htmlFor="reject-reason">
-                  Reason for rejection <span className="font-normal text-rose-200/60">(optional)</span>
-                </label>
-                <textarea
-                  id="reject-reason"
-                  value={rejectReason}
-                  onChange={(event) => setRejectReason(event.target.value.slice(0, 200))}
-                  rows={2}
-                  maxLength={200}
-                  placeholder="Shown to the applicant in their notification."
-                  className="mt-2 w-full resize-none rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-white outline-none focus:border-rose-300/40"
-                />
-                <p className="mt-1 text-right text-[0.625rem] text-white/35">
-                  {200 - rejectReason.length} characters left
-                </p>
-                <div className="mt-2 flex gap-2">
-                  <AdminButton onClick={() => setConfirming(null)} disabled={busy}>
-                    Cancel
-                  </AdminButton>
-                  <button
-                    type="button"
-                    onClick={() => void reject()}
-                    disabled={busy}
-                    className="flex-1 rounded-lg bg-rose-400 px-4 py-2 text-sm font-black text-black transition hover:brightness-110 disabled:opacity-50"
-                  >
-                    {busy ? "Rejecting…" : "Confirm rejection"}
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {reviewTarget.status !== "pending" && (
-              <div className="mt-5">
-                <AdminButton onClick={closeReview}>Close</AdminButton>
-              </div>
-            )}
+        {target.status === "pending" && <>
+          <div className="mt-5 space-y-2 rounded-xl border border-white/10 p-4 text-xs text-white/70">
+            {target.is_legacy ? <label className="flex items-start gap-2"><input type="checkbox" checked={legacyAck} onChange={ev => setLegacyAck(ev.target.checked)} className="mt-0.5" /><span>This is a legacy paid application. I acknowledge the original purchase and approve a legacy Blue badge for one month without removing the paid entitlement.</span></label> : <>
+              <label className="flex items-center gap-2"><input type="checkbox" checked={integrity} onChange={ev => setIntegrity(ev.target.checked)} />Baseline account-integrity review passed</label>
+              {target.badge_type === "white" && <label className="flex items-center gap-2"><input type="checkbox" checked={enhanced} onChange={ev => setEnhanced(ev.target.checked)} />Enhanced Gold integrity review passed</label>}
+            </>}
           </div>
-        </div>
-      )}
-    </>
-  );
+          {confirming === null ? <div className="mt-5 flex gap-2"><button type="button" disabled={!canApprove} onClick={() => setConfirming("approve")} className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-400 to-cyan-400 px-4 py-2.5 text-sm font-black text-black disabled:opacity-40"><ShieldCheck size={15} />Approve</button><button type="button" onClick={() => setConfirming("reject")} className="flex-1 rounded-xl border border-rose-400/30 bg-rose-500/10 px-4 py-2.5 text-sm font-black text-rose-200">Reject</button></div>
+          : <div className="mt-5 rounded-xl border border-white/10 bg-white/[0.03] p-4"><p className="text-sm font-semibold text-white">{confirming === "approve" ? "Confirm approval?" : "Reason for rejection (optional)"}</p>{confirming === "reject" && <textarea value={reason} onChange={ev => setReason(ev.target.value.slice(0, 1000))} rows={2} className="mt-2 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-white" placeholder="Shown to the applicant." />}<div className="mt-3 flex gap-2"><AdminButton onClick={() => setConfirming(null)} disabled={busy}>Cancel</AdminButton><button type="button" disabled={busy} onClick={() => void review(confirming === "approve")} className="flex-1 rounded-lg bg-white px-4 py-2 text-sm font-black text-black disabled:opacity-50">{busy ? "Saving…" : confirming === "approve" ? "Confirm approval" : "Confirm rejection"}</button></div></div>}
+        </>}
+
+        {target.badge_status && <div className="mt-5 rounded-xl border border-white/10 p-4"><p className="text-xs font-bold uppercase tracking-wide text-white/60">Badge state · {target.badge_status}</p><textarea value={badgeReason} onChange={ev => setBadgeReason(ev.target.value.slice(0, 1000))} rows={2} className="mt-2 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-white" placeholder="Reason for suspension or restoration" /><div className="mt-2 flex gap-2"><AdminButton disabled={busy} onClick={() => void setSuspension(true)}>Suspend badge</AdminButton><AdminButton disabled={busy || target.badge_status !== "suspended"} onClick={() => void setSuspension(false)}>Restore badge</AdminButton></div></div>}
+
+        <details className="mt-5 rounded-xl border border-white/10 p-4 text-xs text-white/70"><summary className="cursor-pointer font-semibold">Record a violation or note</summary><div className="mt-3 grid gap-2"><select value={violation.category} onChange={ev => setViolation(v => ({ ...v, category: ev.target.value }))} className="rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-white"><option value="community">Community guidelines</option><option value="hate_speech">Hate speech</option><option value="integrity">Account integrity</option><option value="other">Other</option></select><textarea value={violation.reason} onChange={ev => setViolation(v => ({ ...v, reason: ev.target.value.slice(0, 1000) }))} rows={2} className="rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-white" placeholder="Moderator reason" /><label className="flex items-center gap-2"><input type="checkbox" checked={violation.confirmed} onChange={ev => setViolation(v => ({ ...v, confirmed: ev.target.checked }))} />Confirmed violation (unconfirmed notes do not disqualify)</label><AdminButton disabled={busy} onClick={() => void recordViolation()}>Record</AdminButton></div></details>
+        <div className="mt-5 flex justify-end"><AdminButton onClick={close}>Close</AdminButton></div>
+      </div>
+    </div>}
+  </>;
 }

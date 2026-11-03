@@ -141,19 +141,28 @@ export async function fetchHints(messageIds: string[]): Promise<WhisperHint[]> {
   return (data as WhisperHint[] | null) ?? [];
 }
 
-/** The free status RPC returns no metadata; fail closed if unavailable. */
-export async function fetchHintAvailability(messageIds: string[]): Promise<Record<string, boolean>> {
-  const result: Record<string, boolean> = {};
+export type HintAvailability = { available: boolean; cost: number };
+
+/** The free status RPC returns no metadata; fail closed if unavailable.
+ * `cost` is server-authoritative: 0 while the membership allowance covers the
+ * hint, otherwise the configured coin price (currently 4). */
+export async function fetchHintAvailabilityDetailed(messageIds: string[]): Promise<Record<string, HintAvailability>> {
+  const result: Record<string, HintAvailability> = {};
   for (let i = 0; i < messageIds.length; i += 200) {
     const { data, error } = await supabase.rpc("whisper_hint_availability", {
       p_message_ids: messageIds.slice(i, i + 200),
     });
     if (error) throw error;
-    for (const row of (data ?? []) as { message_id: string; can_unlock: boolean }[]) {
-      result[row.message_id] = row.can_unlock;
+    for (const row of (data ?? []) as { message_id: string; can_unlock: boolean; cost?: number }[]) {
+      result[row.message_id] = { available: row.can_unlock, cost: Number(row.cost ?? 0) };
     }
   }
   return result;
+}
+
+export async function fetchHintAvailability(messageIds: string[]): Promise<Record<string, boolean>> {
+  const detailed = await fetchHintAvailabilityDetailed(messageIds);
+  return Object.fromEntries(Object.entries(detailed).map(([id, value]) => [id, value.available]));
 }
 
 /**

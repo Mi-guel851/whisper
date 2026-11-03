@@ -150,6 +150,7 @@ export function useCallGate(
         },
         refresh
       )
+      .on("postgres_changes", { event: "*", schema: "public", table: "membership_accounts" }, refresh)
       .subscribe();
 
     return () => {

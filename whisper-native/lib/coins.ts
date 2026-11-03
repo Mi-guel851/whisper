@@ -5,9 +5,9 @@ import type { CoinTransaction, Wallet } from "./types";
 /**
  * Coins: the wallet, the prices, and the transfer rules.
  *
- * Most prices mirror the web app, and both clients now read the deployed
- * `send_voice_note` RPC's 20-coin charge (the web one carried a legacy 5 until
- * 2026-10-18). These are not purely display values: showing a different number
+ * Prices mirror the web app and the membership RPCs. Voice notes are free;
+ * hints use the included allowance first, then four coins. Chat photos cost
+ * ten coins on Free and are included with Premium/Gold. These are not purely display values: showing a different number
  * than the server bills reads as theft. The coin-purchase rate matters for a
  * different reason: `/api/paystack/verify` recomputes the expected charge
  * from these same constants for the coin QUANTITY the charge claims and
@@ -15,24 +15,18 @@ import type { CoinTransaction, Wallet } from "./types";
  * security check.
  */
 
-export const HINT_UNLOCK_COST = 40;
+export const HINT_UNLOCK_COST = 4;
 export const UNLOCK_CHAT_COST = 40;
-/** Free messages per conversation before the permanent unlock is required. */
-export const FREE_MESSAGE_COUNT = 100;
+/** Legacy cap, retired by the server-enforced monthly new-chat allowance. */
+export const FREE_MESSAGE_COUNT = Number.MAX_SAFE_INTEGER;
 export const SEND_IMAGE_COST = 10;
-/**
- * The price `send_voice_note` charges, which is the only price that exists:
- * the function raises 'You need 20 coins to send a voice note.' below it, and
- * it is not configurable from a client. lib/coins.ts (web) reads 20 for the
- * same reason.
- */
-export const SEND_VOICE_COST = 20;
-/** Text is free on the Public Feed; photos are the priced act — 20 coins once
- *  per post, at any number of photos. Mirrors lib/coins.ts (web) and the server
- *  that both clients post through (`/api/coins/feed-post` derives the debit from
- *  the same three numbers), so this label and that charge cannot disagree. */
+/** Voice notes are free on every membership tier; mirrors the server RPC. */
+export const SEND_VOICE_COST = 0;
+/** Public Feed text and photos are free; membership caps the photo count per
+ *  post (Free 1, Premium 4, Gold 10). Mirrors lib/coins.ts (web) and the server
+ *  gallery trigger, so the label and the enforced limit cannot disagree. */
 export const FEED_POST_COST = 0;
-export const FEED_PHOTO_POST_COST = 20;
+export const FEED_PHOTO_POST_COST = 0;
 export const FEED_REPLY_COST = 0;
 
 /** The composer's price, derived the same way the server derives the debit. */
@@ -393,19 +387,19 @@ export function unlockRows(): UnlockRow[] {
   return [
     {
       id: "free",
-      label: `${FREE_MESSAGE_COUNT.toLocaleString()} free messages`,
-      note: "per conversation, then it unlocks for good",
+      label: "Free membership included",
+      note: "5 private chat unlocks each month · anonymous messaging",
       cost: null,
     },
-    { id: "chat", label: "Unlock a chat", note: "permanent, unlimited length", cost: UNLOCK_CHAT_COST },
-    { id: "hint", label: "Reveal a hint", note: "coarse metadata, not an identity", cost: HINT_UNLOCK_COST },
-    { id: "image", label: "Send a photo", note: "in chat", cost: SEND_IMAGE_COST },
-    { id: "voice", label: "Send a voice note", note: "recorded in chat", cost: SEND_VOICE_COST },
+    { id: "chat", label: "Unlock a chat", note: "after your monthly allowance · permanent", cost: UNLOCK_CHAT_COST },
+    { id: "hint", label: "Reveal a hint", note: "after included hints · coarse metadata, not an identity", cost: HINT_UNLOCK_COST },
+    { id: "image", label: "Send a photo", note: "Free plan · included with Premium/Gold", cost: SEND_IMAGE_COST },
+    { id: "voice", label: "Send a voice note", note: "free in every chat", cost: null },
     {
       id: "feed",
       label: "Post photos to the feed",
-      note: `text posts are ${FEED_POST_COST === 0 ? "free" : `${FEED_POST_COST} ${COIN_UNIT}`}`,
-      cost: FEED_PHOTO_POST_COST,
+      note: "1 / 4 / 10 photos per post by membership",
+      cost: null,
     },
   ];
 }

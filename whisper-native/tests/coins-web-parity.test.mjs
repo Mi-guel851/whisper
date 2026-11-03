@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 /**
  * THE COIN PAGE, PORTED FROM THE WEB — AND PINNED THERE.
  *
- * `app/premium/page.tsx` is the source of truth for the wallet. The native
+ * `app/coins/page.tsx` is the source of truth for the wallet. The native
  * store (`app/coins.tsx` plus `components/coins/*`) is a port of it, section by
  * section, and this suite is what keeps the two from drifting: the copy, the
  * order of the sections, and the measured numbers out of `coins.css` are
@@ -28,7 +28,7 @@ const read = (relative) => readFile(path.join(repo, relative), "utf8");
 async function sources() {
   const [webPage, webLedger, webTransfer, webReceipt, nativeStore, nativeLedger, nativeTransfer, nativeReceipt, nativePremium] =
     await Promise.all([
-      read("app/premium/page.tsx"),
+      read("app/coins/page.tsx"),
       read("components/wallet/TransactionHistory.tsx"),
       read("components/wallet/TransferCoinsModal.tsx"),
       read("components/wallet/WalletReceiptModal.tsx"),
@@ -114,10 +114,13 @@ test("the store speaks the web page's copy, word for word", async () => {
     // Premium card.
     "Verified badge is live",
     "Review in progress",
-    "Get the verified badge",
-    "A checkmark on your profile, posts and replies",
-    "Auto-renew only if you switch it on in the review sheet",
-    "Renew badge",
+    "Earn your verified badge",
+    "Free to apply with eligible Premium or Gold. Separate human approval.",
+    "Blue with Premium or Gold · White with Gold",
+    "Genuine activity and a separate human review",
+    "No badge purchase or automatic badge renewal",
+    "Your posts and conversations stay if eligibility ends",
+    "View verification",
     "Apply for verification",
   ];
 
@@ -127,6 +130,7 @@ test("the store speaks the web page's copy, word for word", async () => {
     [],
     `copy that drifted between the web store and the native port: ${missing.join(", ")}`
   );
+  assert.doesNotMatch(web + native, /Auto-renew only|Renew badge|VERIFICATION_COST/);
 });
 
 test("the sections render in the web page's order", async () => {
@@ -287,11 +291,19 @@ test("the four platform exceptions are documented, and no others are smuggled in
   assert.match(nativeStore, /<FlyingCoins/);
 });
 
-test("the verified badge price is 600 coins on both web and native", async () => {
+test("the wallet uses the active badge expiry, not a newer application's expiry", async () => {
+  const { webPage, nativeStore } = await sources();
+  const nativeCard = await read("whisper-native/components/coins/CoinPremiumCard.tsx");
+  assert.match(webPage, /verification\?\.verified && isLiveExpiry\(verification\.expires_at\)/);
+  assert.match(nativeStore, /verification\?\.verified && isLiveExpiry\(verification\.expires_at\)/);
+  assert.match(nativeCard, /status\?\.verified && isLiveExpiry\(status\.expires_at\)/);
+});
+
+test("verification applications are free on both web and native", async () => {
   const [webVerification, nativeVerification] = await Promise.all([
     read("lib/verification.ts"),
     read("whisper-native/lib/verification.ts"),
   ]);
-  assert.match(webVerification, /export const VERIFICATION_COST = 600;/);
-  assert.match(nativeVerification, /export const VERIFICATION_COST = 600;/);
+  assert.match(webVerification, /export const VERIFICATION_COST = 0;/);
+  assert.match(nativeVerification, /export const VERIFICATION_COST = 0;/);
 });

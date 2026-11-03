@@ -70,6 +70,7 @@ type Section = {
 const SECTIONS: Section[] = [
   { href: "/admin", label: "Overview", icon: LayoutDashboard, match: "/admin" },
   { href: "/admin/users", label: "Users", icon: Users, match: "/admin/users" },
+  { href: "/admin/memberships", label: "Memberships", icon: ShieldCheck, match: "/admin/memberships" },
   { href: "/admin/messages", label: "Messages", icon: MessageSquare, match: "/admin/messages" },
   { href: "/admin/media", label: "Media", icon: ImageIcon, match: "/admin/media" },
   { href: "/admin/moderation", label: "Moderation", icon: ShieldAlert, match: "/admin/moderation" },

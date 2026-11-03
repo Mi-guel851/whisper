@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useSyncExternalStore } from "react";
-import { fetchVerifiedAuthors } from "@/lib/verification";
+import { fetchVerifiedAuthorBadgeRecords, type VerifiedBadgeRecord } from "@/lib/verification";
+import type { BadgeType } from "@/shared/membership";
 
 /**
  * Verified states for a set of users, in one batch.
@@ -29,7 +30,7 @@ import { fetchVerifiedAuthors } from "@/lib/verification";
  *     badge renders. One failed request, then silence.
  */
 
-type Entry = { verified: boolean; at: number };
+type Entry = { verified: boolean; at: number; badge?: VerifiedBadgeRecord };
 
 /** Resolved states. Fresh entries win; stale ones are re-asked. */
 const states = new Map<string, Entry>();
@@ -67,30 +68,20 @@ function getVersion() {
 }
 
 function isFresh(entry: Entry | undefined): entry is Entry {
-  return Boolean(entry) && Date.now() - (entry as Entry).at < TTL_MS;
+  return Boolean(entry) && Date.now() - (entry as Entry).at < TTL_MS && (!(entry as Entry).badge || new Date((entry as Entry).badge!.expiresAt).getTime() > Date.now());
 }
 
 async function fetchChunk(ids: string[]) {
-  let verified: Set<string>;
-  try {
-    verified = await fetchVerifiedAuthors(ids);
-  } catch {
-    verified = new Set();
-  }
-
-  /* An empty answer is ambiguous — it means \"nobody verified\" on a working
-     database and \"RPC missing\" on a pre-migration one. `fetchVerifiedAuthors`
-     already swallows both into an empty set, so a totally empty answer marks
-     nothing as known-verified and everything as answered: badges stay hidden,
-     which is the safe direction in both cases. The ids that ARE verified are
-     exactly the set members. */
+  let badges = new Map<string, VerifiedBadgeRecord>();
+  try { badges = await fetchVerifiedAuthorBadgeRecords(ids); } catch { /* fail closed */ }
   const now = Date.now();
   let changed = false;
   for (const id of ids) {
-    const next = verified.has(id);
+    const badge = badges.get(id);
+    const next = Boolean(badge && new Date(badge.expiresAt).getTime() > now);
     const prev = states.get(id);
-    if (!prev || prev.verified !== next) changed = true;
-    states.set(id, { verified: next, at: now });
+    if (!prev || prev.verified !== next || prev.badge?.type !== badge?.type) changed = true;
+    states.set(id, { verified: next, at: now, badge });
   }
   return changed;
 }
@@ -162,4 +153,16 @@ export function useVerifiedUsers(ids: readonly (string | null | undefined)[]) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [snapshot]
   );
+}
+
+export function verifiedBadgeType(userId?: string | null): BadgeType | null {
+  if (!userId) return null;
+  const entry = states.get(userId);
+  return entry?.badge && isFresh(entry) ? entry.badge.type : null;
+}
+export function useVerifiedBadgeType(userId?: string | null): BadgeType | null {
+  useVerifiedUsers([userId]);
+  const snapshot = useSyncExternalStore(subscribe, getVersion, getVersion);
+  void snapshot;
+  return verifiedBadgeType(userId);
 }

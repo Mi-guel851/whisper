@@ -29,6 +29,8 @@
 import { useEffect, useState } from "react";
 
 import { supabase } from "./supabase";
+import { fetchVerifiedAuthorBadgeRecords, type VerifiedBadgeRecord } from "./verification";
+import type { BadgeType } from "../../shared/membership";
 import {
   VERIFIED_TTL_MS,
   chunkIds,
@@ -38,6 +40,7 @@ import {
 } from "./verifiedCore";
 
 const cache = createVerifiedCache();
+const badgeRecords = new Map<string, VerifiedBadgeRecord>();
 const listeners = new Set<() => void>();
 
 /** Ids waiting for the next batch. */
@@ -85,15 +88,16 @@ async function runBatch(): Promise<void> {
   const batch = [...pending].slice(0, 200);
   for (const id of batch) pending.delete(id);
   if (batch.length === 0) return;
-
-  /* Chunked at the RPC's own ceiling. A chunk that fails contributes nothing:
-     its ids keep whatever answer they had and stay eligible for a retry. */
   for (const chunk of chunkIds(batch)) {
-    const { data, error } = await supabase.rpc("verified_author_ids", { ids: chunk });
-    if (error) continue;
-    const verified = new Set<string>(
-      Array.isArray(data) ? (data as unknown[]).filter((id): id is string => typeof id === "string") : []
-    );
+    let records = new Map<string, VerifiedBadgeRecord>();
+    try { records = await fetchVerifiedAuthorBadgeRecords(chunk); } catch { continue; }
+    const now = Date.now();
+    const verified = new Set<string>();
+    for (const [id, record] of records) {
+      badgeRecords.set(id, record);
+      if (new Date(record.expiresAt).getTime() > now) verified.add(id);
+    }
+    for (const id of chunk) if (!records.has(id)) badgeRecords.delete(id);
     if (cache.apply(chunk, verified)) notify();
   }
 }
@@ -187,4 +191,22 @@ export function useVerifiedSet(ids: readonly (string | null | undefined)[]): Set
   }, [key]);
 
   return set;
+}
+
+export function verifiedBadgeType(userId: string | null | undefined): BadgeType | null {
+  if (!userId) return null;
+  const record = badgeRecords.get(userId);
+  return record && new Date(record.expiresAt).getTime() > Date.now() ? record.type : null;
+}
+export function useVerifiedBadgeType(userId: string | null | undefined): BadgeType | null {
+  const [type, setType] = useState<BadgeType | null>(() => verifiedBadgeType(userId));
+  useEffect(() => {
+    if (!userId) { setType(null); return; }
+    setType(verifiedBadgeType(userId));
+    const unsubscribe = subscribeVerified(() => setType(verifiedBadgeType(userId)));
+    void ensureVerified([userId]);
+    const timer = setInterval(() => setType(verifiedBadgeType(userId)), 30000);
+    return () => { unsubscribe(); clearInterval(timer); };
+  }, [userId]);
+  return type;
 }

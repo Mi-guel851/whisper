@@ -248,7 +248,7 @@ export function WhoToFollowModule({ onShowMore }: { onShowMore?: () => void }) {
                   <Text style={styles.name} numberOfLines={1}>
                     {name}
                   </Text>
-                  {verified.has(person.profile_id) ? <VerifiedBadge size={14} /> : null}
+                  {verified.has(person.profile_id) ? <VerifiedBadge size={14} userId={person.profile_id} /> : null}
                 </View>
                 {reason ? <Text style={styles.reason}>{reason}</Text> : null}
               </View>

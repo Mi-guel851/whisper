@@ -93,6 +93,8 @@ import {
 } from "@/lib/feedLocal";
 import { tempId } from "@/lib/tempId";
 import { FEED_PHOTO_POST_COST, FEED_POST_COST, FEED_REPLY_COST, feedPostCost } from "@/lib/coins";
+import { useMembership } from "@/lib/membership";
+import { planFor } from "@/shared/membership";
 import { requireOnline, isOnline } from "@/lib/offline";
 import { useAnonNames } from "@/lib/anonNames";
 import { tween } from "@/lib/motion";
@@ -285,6 +287,8 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
      own check (approved AND unexpired); the route re-derives the same answer,
      so this only decides what the author SEES as their limit. */
   const [myVerified, setMyVerified] = useState(false);
+  const { state: membership } = useMembership();
+  const maxFeedPhotos = Math.max(planFor(membership?.tier ?? "free").feed_photos, myVerified ? 4 : 1);
   /* Posting cooldown: remaining seconds, seeded from the server's
      retry_after_seconds and ticked down locally for display. The authority is
      public.rate_limits — a stale display here costs nothing, the next request
@@ -2772,6 +2776,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
         maxChars={myVerified ? VERIFIED_BODY_LIMIT : STANDARD_BODY_LIMIT}
         canFeature={myVerified}
         verified={myVerified}
+        maxPhotos={maxFeedPhotos}
         cooldownSeconds={cooldownSeconds}
         quote={quoteTarget}
         onRemoveQuote={() => setQuoteTarget(null)}

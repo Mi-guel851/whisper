@@ -141,6 +141,10 @@ function makeClient(key) {
   const isService = key === SERVICE_ROLE_KEY;
 
   const rpc = async (name, args) => {
+    if (name === "membership_feed_photo_limit") return { data: 10, error: null };
+    if (name === "approve_feed_content") return { data: null, error: null };
+    if (name === "record_public_moderation_violation") { state.moderationEvents.push({ action: "blocked", category: args?.p_category ?? "policy" }); return { data: { strikes: 1, banned: false, ban_id: null }, error: null }; }
+    if (name === "admin_mark_sessions_revoked") return { data: null, error: null };
     switch (name) {
       case "consume_action_rate_limit":
         return { data: { allowed: true, retry_after_seconds: 120 }, error: null };

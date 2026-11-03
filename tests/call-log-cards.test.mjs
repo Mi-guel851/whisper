@@ -234,9 +234,11 @@ check("the lock states the real progress, and an open gate says nothing", () => 
   assert.equal(callBackRestriction(null), null);
   assert.equal(callBackRestriction({ eligible: true, currentRun: 9, requiredDays: 7 }), null);
   const message = callBackRestriction({ eligible: false, currentRun: 3, requiredDays: 7, mutualToday: false });
-  assert.equal(message, "Calls unlock after you both chat here for 7 days — 3 of 7 mutual days so far.");
+  assert.match(message, /Premium and Gold/);
+  assert.match(message, /3 of 7 so far/);
   const withToday = callBackRestriction({ eligible: false, currentRun: 3, requiredDays: 7, mutualToday: true });
-  assert.match(withToday, /3 of 7 mutual days so far\. Today already counts for both of you\.$/);
+  assert.match(withToday, /3 of 7 so far/);
+  assert.match(withToday, /Today already counts/);
   assert.match(callBackRestriction({ eligible: false, currentRun: 12, requiredDays: 7 }), /7 of 7/);
 });
 

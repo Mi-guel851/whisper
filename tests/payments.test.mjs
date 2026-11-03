@@ -257,7 +257,7 @@ console.log("5. the source contract: the pieces cannot drift apart");
 const webhookSrc = await readFile(new URL("../app/api/paystack/webhook/route.ts", import.meta.url), "utf8");
 const verifySrc = await readFile(new URL("../app/api/paystack/verify/route.ts", import.meta.url), "utf8");
 const creditSrc = await readFile(new URL("../app/api/paystack/credit.ts", import.meta.url), "utf8");
-const pageSrc = await readFile(new URL("../app/premium/page.tsx", import.meta.url), "utf8");
+const pageSrc = await readFile(new URL("../app/coins/page.tsx", import.meta.url), "utf8");
 const sharedSrc = await readFile(new URL("../lib/paystack/shared.ts", import.meta.url), "utf8");
 
 const webhookHandler = webhookSrc.slice(webhookSrc.indexOf("export async function POST"));

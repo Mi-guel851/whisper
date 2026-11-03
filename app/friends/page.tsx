@@ -1264,6 +1264,7 @@ function FriendsPageContent() {
                         avatarUrl={generatedAvatarUrl(profile.id)}
                         name={anonymousName(profile.id)}
                         verified={isVerified(profile.id)}
+                        userId={profile.id}
                         online={onlineSet.has(profile.id)}
                         subtitle={onlineSet.has(profile.id) ? <ActiveNowLabel /> : "New on Whisper"}
                         busy={busyId === profile.id}
@@ -1338,6 +1339,7 @@ function FriendsPageContent() {
                         name={anonymousName(id)}
                         online
                         verified={isVerified(id)}
+                          userId={id}
                         subtitle={<ActiveNowLabel />}
                         busy={busyId === id}
                         onPress={
@@ -1423,6 +1425,7 @@ function FriendsPageContent() {
                           name={anonymousName(id)}
                           online={onlineSet.has(id)}
                           verified={isVerified(id)}
+                          userId={id}
                           subtitle="Wants to be friends"
                           busy={busy}
                           actions={
@@ -1488,6 +1491,7 @@ function FriendsPageContent() {
                           name={anonymousName(id)}
                           online={onlineSet.has(id)}
                           verified={isVerified(id)}
+                          userId={id}
                           subtitle="Waiting for an answer"
                           meta={
                             <>
@@ -1590,6 +1594,7 @@ function FriendsPageContent() {
                         name={anonymousName(id)}
                         online={online}
                         verified={isVerified(id)}
+                          userId={id}
                         subtitle={online ? <ActiveNowLabel /> : friendsSince(friend.created_at)}
                         onPress={
                           manageMode
@@ -1643,6 +1648,7 @@ function FriendsPageContent() {
         avatarUrl={menuPerson?.avatarUrl ?? generatedAvatarUrl("whisper")}
         online={menuPerson?.online ?? false}
         verified={menuPerson?.verified ?? false}
+        userId={menuTarget?.id}
         actions={sheetActions()}
       />
 

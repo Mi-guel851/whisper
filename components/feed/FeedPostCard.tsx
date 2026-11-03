@@ -223,7 +223,7 @@ function FeedPostCardBase({
             {/* Moderator-approved verification, computed by the feed readers.
                 Never for official posts (they carry their own mark) and never
                 from anything the client holds. */}
-            {!official && node.author_verified === true && <VerifiedBadge size="compact" />}
+            {!official && node.author_verified === true && <VerifiedBadge size="compact" userId={node.author_id} type="blue" />}
             {node.featured === true && (
               <span
                 className="feed-featured-tag shrink-0"

@@ -170,8 +170,11 @@ test("the thread still owns the price the inbox refuses to print", () => {
   assert.match(conversation, /cost=\{UNLOCK_CHAT_COST\}/);
   const coins = read("../lib/coins.ts");
   assert.match(coins, /export const UNLOCK_CHAT_COST = 40;/);
-  /* 40 is what `unlock_chat_with_coins` charges (202607080001), and the free
-     allowance the gate respects is the same 100 the INSERT policy enforces. */
-  assert.match(coins, /export const FREE_MESSAGE_COUNT = 100;/);
+  /* 40 remains the paid fallback after the monthly allowance. The old
+     100-message cap is retired; the server owns the new-chat allowance. */
+  assert.match(coins, /export const FREE_MESSAGE_COUNT = Number.MAX_SAFE_INTEGER;/);
+  const dms = read("../lib/dms.ts");
+  assert.match(dms, /supabase\.rpc\("my_membership"\)/);
+  assert.match(dms, /membership\.usage\.chat_limit - membership\.usage\.chat_unlocks/);
 });
 

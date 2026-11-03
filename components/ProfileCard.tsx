@@ -12,6 +12,7 @@ import VerifiedBadge from "@/components/verification/VerifiedBadge";
 import { fetchMyVerificationStatus } from "@/lib/verification";
 
 type Profile = {
+  id: string;
   display_name: string | null;
   username: string;
   bio: string | null;
@@ -37,7 +38,7 @@ export default function ProfileCard() {
 
       const { data } = await supabase
         .from("profiles")
-        .select("username,bio,avatar_url")
+        .select("id,username,bio,avatar_url")
         .eq("id", session.user.id)
         .single();
 
@@ -87,7 +88,7 @@ export default function ProfileCard() {
 
               <h2 className="flex flex-wrap items-center gap-2 text-3xl font-bold text-white">
                 <span>{profile.display_name || "New User"}</span>
-                {verified && <VerifiedBadge size="sm" />}
+                {verified && <VerifiedBadge size="sm" userId={profile?.id} />}
               </h2>
 
               <p className="text-purple-400">

@@ -575,7 +575,7 @@ export default function DiscoverPage() {
                         >
                           {name}
                         </span>
-                        {isVerified(person.id) && <VerifiedBadge size="compact" />}
+                        {isVerified(person.id) && <VerifiedBadge size="compact" userId={person.id} />}
                       </div>
 
                       {mutualCount > 0 ? (

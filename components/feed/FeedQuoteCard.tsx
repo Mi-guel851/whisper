@@ -54,7 +54,7 @@ function FeedQuoteCardBase({ quoted, onOpen }: FeedQuoteCardProps) {
         <span className="feed-quote-author truncate">{authorName}</span>
         {/* The quoted post keeps its author's full identity — the mark that
             follows the name on the original follows it into the quote. */}
-        {quoted.author_verified === true && <VerifiedBadge size="compact" />}
+        {quoted.author_verified === true && <VerifiedBadge size="compact" userId={quoted.author_id} type="blue" />}
         <span className="feed-dot shrink-0" aria-hidden>
           ·
         </span>

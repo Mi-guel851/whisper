@@ -55,6 +55,7 @@ type FeedComposerSheetProps = {
   canFeature?: boolean;
   /** Whether the author holds a live badge — decides the gallery, pass-through. */
   verified?: boolean;
+  maxPhotos?: number;
   cooldownSeconds?: number;
   /** The post being quoted, when opened as a quote. Pass-through only. */
   quote?: { id: string; authorId: string; body: string } | null;
@@ -76,6 +77,7 @@ export default function FeedComposerSheet({
   maxChars,
   canFeature,
   verified,
+  maxPhotos,
   cooldownSeconds,
   quote = null,
   onRemoveQuote,
@@ -113,6 +115,7 @@ export default function FeedComposerSheet({
           maxChars={maxChars}
           canFeature={canFeature}
           verified={verified}
+          maxPhotos={maxPhotos}
           cooldownSeconds={cooldownSeconds}
           quote={quote}
           onRemoveQuote={onRemoveQuote}

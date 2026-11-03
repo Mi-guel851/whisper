@@ -33,6 +33,7 @@ export default function FriendRow({
   pressLabel,
   online = false,
   verified = false,
+  userId,
   tone = "default",
   busy = false,
 }: {
@@ -46,6 +47,7 @@ export default function FriendRow({
   pressLabel?: string;
   online?: boolean;
   verified?: boolean;
+  userId?: string | null;
   /** "request" marks an incoming ask, which carries the accent treatment. */
   tone?: "default" | "request";
   busy?: boolean;
@@ -57,7 +59,7 @@ export default function FriendRow({
       <span className="friend-row-text">
         <span className="friend-row-name">
           <span className="friend-row-name-text">{name}</span>
-          {verified && <VerifiedBadge size="compact" />}
+          {verified && <VerifiedBadge size="compact" userId={userId} />}
         </span>
 
         {subtitle ? <span className="friend-row-sub">{subtitle}</span> : null}

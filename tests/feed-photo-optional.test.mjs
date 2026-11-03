@@ -8,6 +8,7 @@ const stub = await import("./feed-moderation/stubs/supabase-js.mjs");
 process.env.NEXT_PUBLIC_SUPABASE_URL = "https://example.supabase.co";
 process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon-key";
 process.env.SUPABASE_SERVICE_ROLE_KEY = stub.SERVICE_ROLE_KEY;
+process.env.OPENAI_MODERATION_ENABLED = "false";
 
 const { POST } = await import("@/app/api/coins/feed-post/route");
 const { MODERATION_BLOCK_MESSAGE } = await import("@/lib/moderation/engine");
@@ -76,7 +77,7 @@ try {
     for (const media of [{ imagePath: null, imagePreview: null }, { imagePath, imagePreview }]) {
       const result = await attempt({ message, isViewOnce: false, ...media });
       assert.equal(result.status, 400);
-      assert.equal(result.json.error, MODERATION_BLOCK_MESSAGE, "the existing moderation message is unchanged");
+      assert.ok(result.json.error.startsWith(MODERATION_BLOCK_MESSAGE), "the existing moderation message is unchanged");
       assert.equal(stub.feedWrites(), 0, "blocked text must never be inserted");
       assert.equal(stub.state.debits.length, 0, "blocked text must not be charged");
       assert.equal(stub.state.moderationEvents[0]?.action, "blocked");

@@ -40,7 +40,7 @@ import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { COLORS, FILLS, GLASS, useStyles } from "@/lib/theme";
 import { WALLET_ACTION_GRADIENT, walletCard, WALLET_CYAN, WALLET_DIAGONAL_END, WALLET_DIAGONAL_START, WALLET_ON_GRADIENT, accentLine, accentWash, cardLine, heroFill, heroInk, heroLine, sectionAccent, walletInk, walletMuted } from "@/lib/walletTheme";
-import { VERIFICATION_COST, VERIFICATION_PERIOD, fetchMyVerificationStatus, isLiveExpiry, verificationAvailable, type VerificationStatus } from "@/lib/verification";
+import { fetchMyVerificationStatus, isLiveExpiry, verificationAvailable, type VerificationStatus } from "@/lib/verification";
 import type { CoinTransaction, Wallet } from "@/lib/types";
 import { subscriptionTopic } from "@/lib/realtime";
 
@@ -348,7 +348,7 @@ export default function CoinsScreen() {
   /* The same two-part test the web page and the card use: the badge has to be
      granted AND still inside its expiry. An expired sweep must never leave a
      live-looking "Active" in the More sheet. */
-  const verifiedNow = Boolean(verification?.verified && isLiveExpiry(verification.latest?.expires_at));
+  const verifiedNow = Boolean(verification?.verified && isLiveExpiry(verification.expires_at));
   const filterLabel = HISTORY_FILTERS.find((entry) => entry.id === historyFilter)?.label ?? "All";
 
   return (
@@ -659,11 +659,10 @@ export default function CoinsScreen() {
         visible={verificationOpen}
         onClose={() => setVerificationOpen(false)}
         onStatusChange={setVerification}
-        /* A short wallet is the one reason the sheet cannot finish the job; the
-           sheet hands that case back here and this scrolls to the packs. */
-        onOpenCoins={() => {
+        /* Badge eligibility needs a membership, not a paid badge application. */
+        onOpenMembership={() => {
           setVerificationOpen(false);
-          scrollRef.current?.scrollTo({ y: Math.max(0, buyY.current - 12), animated: true });
+          router.push("/premium");
         }}
       />
       {/* THE RAIL'S FOURTH SLOT — the web's `coins-more` modal, same three
@@ -697,8 +696,8 @@ export default function CoinsScreen() {
           label="Verified badge"
           detail={
             verifiedNow
-              ? "Active — renew before it lapses."
-              : `${VERIFICATION_COST.toLocaleString()} ${COIN_UNIT} · ${VERIFICATION_PERIOD} · human review`
+              ? "Active — linked to your membership."
+              : "Free application · eligible membership · human review"
           }
           onPress={() => {
             setMoreOpen(false);

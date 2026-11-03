@@ -319,7 +319,7 @@ export function callBackRestriction(gate: CallBackGate): string | null {
   if (!gate || gate.eligible) return null;
   const run = Math.max(0, Math.min(gate.currentRun, gate.requiredDays));
   const today = gate.mutualToday ? " Today already counts for both of you." : "";
-  return `Calls unlock after you both chat here for ${gate.requiredDays} days — ${run} of ${gate.requiredDays} mutual days so far.${today}`;
+  return `Calls are included with Premium and Gold, or unlock after ${gate.requiredDays} mutual chat days — ${run} of ${gate.requiredDays} so far.${today}`;
 }
 
 /** A compact clock label for the card's meta line. */

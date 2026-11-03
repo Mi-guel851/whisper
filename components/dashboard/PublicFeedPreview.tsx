@@ -267,7 +267,7 @@ export default function PublicFeedPreview({ feed }: { feed: DashboardFeedControl
                       {official ? (
                         <OfficialBadge />
                       ) : post.author_verified ? (
-                        <VerifiedBadge size="compact" />
+                        <VerifiedBadge size="compact" userId={post.author_id} />
                       ) : null}
                     </div>
                     <span className="home-feed-meta">

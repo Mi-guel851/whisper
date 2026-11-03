@@ -665,7 +665,7 @@ export default function WhisperDetail() {
             <Text style={styles.headerSub}>
               {root ? `${rootAuthor} · ${timeAgo(root.created_at)}` : "This post is gone"}
             </Text>
-            {root && !isCreatorPost(root) && root.author_verified === true ? <VerifiedBadge size={14} /> : null}
+            {root && !isCreatorPost(root) && root.author_verified === true ? <VerifiedBadge size={14} userId={root.author_id} /> : null}
           </View>
         </View>
         <NetworkChip />
