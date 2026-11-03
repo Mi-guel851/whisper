@@ -15136,22 +15136,35 @@ main.inbox-page.theme-bg-gradient {
   }
 }
 
-/* Membership tier tokens: readable on both the light and dark canvas. */
+/* Membership tier tokens: readable on both the light and dark canvas.
+   Each tier owns an opaque sculptural slab (`surface-1 -> surface-2`), a 3D
+   extruded pedestal base (`pedestal`), an ambient cushion (`ambient`), and a
+   slim optical edge-glowing light (`glow` / `glow-mid` / `glow-soft`) that
+   rhymes with that tier's colour when selected. */
 :root {
   --membership-hero-1:#9270ef;--membership-hero-2:#4f91ed;
-  --membership-free-accent-1:#59687b;--membership-free-accent-2:#59687b;--membership-free-border:#78889d;--membership-free-wash:rgba(117,133,155,.10);--membership-free-tint:rgba(117,133,155,.20);--membership-free-icon:#c4d1df;--membership-free-on-accent:#fff;
-  --membership-premium-accent-1:#4046b6;--membership-premium-accent-2:#155da9;--membership-premium-border:#4b82d2;--membership-premium-wash:rgba(35,92,197,.14);--membership-premium-tint:rgba(52,128,220,.20);--membership-premium-icon:#8dd2ff;--membership-premium-on-accent:#fff;
-  --membership-gold-accent-1:#f4c457;--membership-gold-accent-2:#df9f2e;--membership-gold-border:#c79535;--membership-gold-wash:rgba(192,130,28,.14);--membership-gold-tint:rgba(192,130,28,.20);--membership-gold-icon:#f9ce6f;--membership-gold-on-accent:#211504;
+  --membership-free-accent-1:#59687b;--membership-free-accent-2:#465365;--membership-free-border:#78889d;--membership-free-wash:rgba(117,133,155,.10);--membership-free-tint:rgba(148,168,194,.22);--membership-free-icon:#d3dfec;--membership-free-on-accent:#fff;
+  --membership-free-surface-1:#273044;--membership-free-surface-2:#1a2130;--membership-free-pedestal:#0e131d;--membership-free-ambient:rgba(6,9,18,.58);--membership-free-divider:rgba(188,206,230,.12);--membership-free-glow:rgba(182,204,232,.82);--membership-free-glow-mid:rgba(140,165,198,.34);--membership-free-glow-soft:rgba(132,158,192,.24);
+  --membership-premium-accent-1:#4046b6;--membership-premium-accent-2:#155da9;--membership-premium-border:#4b82d2;--membership-premium-wash:rgba(35,92,197,.14);--membership-premium-tint:rgba(66,142,238,.24);--membership-premium-icon:#9ad8ff;--membership-premium-on-accent:#fff;
+  --membership-premium-surface-1:#202f5e;--membership-premium-surface-2:#141d3e;--membership-premium-pedestal:#0a1026;--membership-premium-ambient:rgba(5,10,28,.62);--membership-premium-divider:rgba(130,192,255,.13);--membership-premium-glow:rgba(104,190,255,.88);--membership-premium-glow-mid:rgba(68,142,245,.38);--membership-premium-glow-soft:rgba(56,134,242,.28);
+  --membership-gold-accent-1:#f4c457;--membership-gold-accent-2:#df9f2e;--membership-gold-border:#c79535;--membership-gold-wash:rgba(192,130,28,.14);--membership-gold-tint:rgba(218,156,42,.24);--membership-gold-icon:#fbd57b;--membership-gold-on-accent:#211504;
+  --membership-gold-surface-1:#3d2c15;--membership-gold-surface-2:#261b0c;--membership-gold-pedestal:#140d04;--membership-gold-ambient:rgba(18,11,3,.62);--membership-gold-divider:rgba(248,204,106,.14);--membership-gold-glow:rgba(252,208,102,.90);--membership-gold-glow-mid:rgba(232,168,52,.40);--membership-gold-glow-soft:rgba(224,158,42,.30);
 }
 :root[data-theme="light"] {
-  --membership-free-icon:#465769;--membership-premium-icon:#175b9e;--membership-gold-icon:#78500a;--membership-gold-border:#b38225;
+  --membership-free-icon:#364658;--membership-premium-icon:#124b88;--membership-gold-icon:#694406;--membership-gold-border:#b38225;
   --membership-free-wash:rgba(117,133,155,.08);--membership-premium-wash:rgba(35,92,197,.08);--membership-gold-wash:rgba(192,130,28,.08);
-  --membership-free-tint:rgba(117,133,155,.14);--membership-premium-tint:rgba(52,128,220,.14);--membership-gold-tint:rgba(192,130,28,.14);
+  --membership-free-tint:rgba(89,108,134,.18);--membership-premium-tint:rgba(35,98,196,.18);--membership-gold-tint:rgba(182,120,18,.20);
+  --membership-free-surface-1:#d8e1ee;--membership-free-surface-2:#c7d3e4;--membership-free-pedestal:#a3b4cb;--membership-free-ambient:rgba(42,56,80,.24);--membership-free-divider:rgba(42,58,82,.12);--membership-free-glow:rgba(92,118,152,.84);--membership-free-glow-mid:rgba(92,118,152,.36);--membership-free-glow-soft:rgba(89,104,123,.26);
+  --membership-premium-surface-1:#cfe0fa;--membership-premium-surface-2:#bad0f6;--membership-premium-pedestal:#8baae2;--membership-premium-ambient:rgba(22,56,130,.26);--membership-premium-divider:rgba(24,72,156,.13);--membership-premium-glow:rgba(36,104,226,.88);--membership-premium-glow-mid:rgba(36,104,226,.38);--membership-premium-glow-soft:rgba(35,92,197,.28);
+  --membership-gold-surface-1:#f0ddb6;--membership-gold-surface-2:#e4c890;--membership-gold-pedestal:#c1984e;--membership-gold-ambient:rgba(108,68,8,.26);--membership-gold-divider:rgba(120,80,10,.14);--membership-gold-glow:rgba(208,138,18,.90);--membership-gold-glow-mid:rgba(208,138,18,.40);--membership-gold-glow-soft:rgba(192,130,28,.30);
 }
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]):not([data-theme="light"]) {
-    --membership-free-icon:#465769;--membership-premium-icon:#175b9e;--membership-gold-icon:#78500a;--membership-gold-border:#b38225;
+    --membership-free-icon:#364658;--membership-premium-icon:#124b88;--membership-gold-icon:#694406;--membership-gold-border:#b38225;
     --membership-free-wash:rgba(117,133,155,.08);--membership-premium-wash:rgba(35,92,197,.08);--membership-gold-wash:rgba(192,130,28,.08);
-    --membership-free-tint:rgba(117,133,155,.14);--membership-premium-tint:rgba(52,128,220,.14);--membership-gold-tint:rgba(192,130,28,.14);
+    --membership-free-tint:rgba(89,108,134,.18);--membership-premium-tint:rgba(35,98,196,.18);--membership-gold-tint:rgba(182,120,18,.20);
+    --membership-free-surface-1:#d8e1ee;--membership-free-surface-2:#c7d3e4;--membership-free-pedestal:#a3b4cb;--membership-free-ambient:rgba(42,56,80,.24);--membership-free-divider:rgba(42,58,82,.12);--membership-free-glow:rgba(92,118,152,.84);--membership-free-glow-mid:rgba(92,118,152,.36);--membership-free-glow-soft:rgba(89,104,123,.26);
+    --membership-premium-surface-1:#cfe0fa;--membership-premium-surface-2:#bad0f6;--membership-premium-pedestal:#8baae2;--membership-premium-ambient:rgba(22,56,130,.26);--membership-premium-divider:rgba(24,72,156,.13);--membership-premium-glow:rgba(36,104,226,.88);--membership-premium-glow-mid:rgba(36,104,226,.38);--membership-premium-glow-soft:rgba(35,92,197,.28);
+    --membership-gold-surface-1:#f0ddb6;--membership-gold-surface-2:#e4c890;--membership-gold-pedestal:#c1984e;--membership-gold-ambient:rgba(108,68,8,.26);--membership-gold-divider:rgba(120,80,10,.14);--membership-gold-glow:rgba(208,138,18,.90);--membership-gold-glow-mid:rgba(208,138,18,.40);--membership-gold-glow-soft:rgba(192,130,28,.30);
   }
 }

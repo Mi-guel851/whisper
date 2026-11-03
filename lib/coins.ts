@@ -1,4 +1,4 @@
-export const HINT_UNLOCK_COST = 4;
+export const HINT_UNLOCK_COST = 40;
 export const UNLOCK_CHAT_COST = 40;
 /** Free tier: the length ceiling on a free message. The per-conversation
     unlock (UNLOCK_CHAT_COST) lifts it. Attachments are NOT gated by this — a

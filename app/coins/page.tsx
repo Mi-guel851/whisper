@@ -11,6 +11,7 @@ import { Loader2, ShieldCheck, Gift, ChevronRight, ChevronLeft, Copy, Send, Link
 import { supabase } from "@/lib/supabase/client";
 import { COIN_UNIT, MIN_COIN_PURCHASE, NGN_PER_100_COINS, USD_PER_100_COINS, chargeKoboForCoins, isPurchasableCoinAmount, parseCoinAmountInput } from "@/lib/coins";
 import { fetchMyVerificationStatus, formatVerifiedUntil, isLiveExpiry, type VerificationStatus } from "@/lib/verification";
+import { canApplyForAnyVerification } from "@/shared/member-verification";
 import { useMembership } from "@/lib/membership";
 import type { BadgeType, MembershipTier } from "@/shared/membership";
 import CoinPill from "@/components/wallet/CoinPill";
@@ -751,6 +752,9 @@ export default function CoinsPage() {
   const verifiedNow = Boolean(
     verification?.verified && isLiveExpiry(verification.expires_at)
   );
+  const verificationPending = verification?.latest?.status === "pending";
+  const verificationEligible = canApplyForAnyVerification(verification?.member);
+  const canOpenVerificationCta = verifiedNow || verificationPending || verificationEligible;
 
   if (loading) {
     return <main className="min-h-screen theme-bg-gradient flex items-center justify-center text-white"><Loader2 className="animate-spin text-purple-400" /></main>;
@@ -908,8 +912,22 @@ export default function CoinsPage() {
             <li><span className="coins-inline-icon"><Check size={14} /></span> No badge purchase or automatic badge renewal</li>
             <li><span className="coins-inline-icon"><Check size={14} /></span> Your posts and conversations stay if eligibility ends</li>
           </ul>
-          <button type="button" className="coins-premium-cta" onClick={() => setVerificationOpen(true)}>
-            {verifiedNow ? "View verification" : verification?.latest?.status === "pending" ? "View application" : "Apply for verification"}
+          <button
+            type="button"
+            className="coins-premium-cta"
+            disabled={!canOpenVerificationCta}
+            onClick={() => {
+              if (!canOpenVerificationCta) return;
+              setVerificationOpen(true);
+            }}
+          >
+            {verifiedNow
+              ? "View verification"
+              : verificationPending
+                ? "View application"
+                : verificationEligible
+                  ? "Apply for verification"
+                  : "Requirements not met"}
           </button>
         </section>
 

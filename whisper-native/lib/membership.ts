@@ -4,7 +4,7 @@ import { supabase } from "@/lib/supabase";
 import { useSession } from "@/lib/session";
 import { friendlyMembershipError, newRequestKey, type MembershipState, type PurchaseResult } from "../../shared/membership";
 import type { BadgeType, MembershipTier } from "../../shared/membership";
-import type { MemberVerificationState } from "../../shared/member-verification";
+import { friendlyVerificationError, type MemberVerificationState } from "../../shared/member-verification";
 
 /** Native uses the same server-authoritative RPC contract as web. */
 export async function fetchMembership(): Promise<MembershipState | null> {
@@ -31,7 +31,8 @@ export async function fetchMemberVerification(): Promise<MemberVerificationState
 export async function applyMemberVerification(badge: BadgeType, requestKey = newRequestKey()) {
   const { data, error } = await supabase.rpc("apply_member_verification", { p_badge: badge, p_request_key: requestKey });
   if (error) return { success: false, error: error.message };
-  return data as { success: boolean; error?: string; application_id?: string };
+  const result = data as { success: boolean; error?: string; application_id?: string };
+  return result.success ? result : { ...result, error: friendlyVerificationError(result.error) };
 }
 export function watchMembership(userId: string, refresh: () => void): () => void {
   let channel = supabase.channel(`membership-native-${userId}-${newRequestKey()}`);

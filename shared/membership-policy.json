@@ -2,7 +2,7 @@
   "version": 1,
   "period_days": 30,
   "free_cycle": "calendar_month_utc",
-  "hint_coin_cost": 4,
+  "hint_coin_cost": 40,
   "chat_photo_coin_cost": 10,
   "legacy_chat_coin_cost": 40,
   "plans": {

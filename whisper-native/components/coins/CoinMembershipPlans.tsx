@@ -7,9 +7,9 @@ import Animated, {
   FadeInDown,
   LinearTransition,
   interpolate,
-  interpolateColor,
   useAnimatedStyle,
   useSharedValue,
+  withSequence,
   withTiming,
   type SharedValue,
 } from "react-native-reanimated";
@@ -29,7 +29,6 @@ import {
   accentLine,
   accentWash,
   cardLine,
-  heroFill,
   sectionAccent,
   walletCard,
   walletInk,
@@ -130,6 +129,8 @@ export function CoinMembershipPlans({
   const { resolvedTheme } = useTheme();
   const reducedMotion = useReducedMotion();
   const slide = useSharedValue(MEMBERSHIP_TIERS.indexOf(activePlan));
+  const edgeGlow = useSharedValue(0.92);
+  const cardLift = useSharedValue(0);
   const [switchWidth, setSwitchWidth] = useState(0);
   const [selected, setSelected] = useState<"premium" | "gold" | null>(null);
   const [expanded, setExpanded] = useState(false);
@@ -143,22 +144,53 @@ export function CoinMembershipPlans({
   const palette = MEMBERSHIP_TIER_TOKENS[resolvedTheme];
   const theme = palette[activePlan];
 
+  const triggerEdgeGlow = () => {
+    if (reducedMotion) {
+      edgeGlow.value = 0.92;
+      cardLift.value = 0;
+      return;
+    }
+    edgeGlow.value = withSequence(
+      withTiming(0.28, { duration: 60 }),
+      withTiming(1, { duration: 180 }),
+      withTiming(0.92, { duration: 160 })
+    );
+    cardLift.value = withSequence(
+      withTiming(-2.5, { duration: 150 }),
+      withTiming(0, { duration: 180 })
+    );
+  };
+
   useEffect(() => {
     slide.value = withTiming(MEMBERSHIP_TIERS.indexOf(activePlan), {
       duration: reducedMotion ? 0 : 240,
     });
-  }, [activePlan, reducedMotion, slide]);
+    if (reducedMotion) {
+      edgeGlow.value = 0.92;
+      cardLift.value = 0;
+    } else {
+      edgeGlow.value = withSequence(
+        withTiming(0.3, { duration: 50 }),
+        withTiming(1, { duration: 190 }),
+        withTiming(0.92, { duration: 150 })
+      );
+      cardLift.value = withSequence(
+        withTiming(-2, { duration: 160 }),
+        withTiming(0, { duration: 180 })
+      );
+    }
+  }, [activePlan, cardLift, edgeGlow, reducedMotion, slide]);
 
   const slideStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: (slide.value * switchWidth) / 3 }],
   }));
 
-  const cardSurfaceStyle = useAnimatedStyle(() => ({
-    borderColor: interpolateColor(
-      slide.value,
-      [0, 1, 2],
-      [palette.free.border, palette.premium.border, palette.gold.border]
-    ),
+  const edgeGlowStyle = useAnimatedStyle(() => ({
+    opacity: edgeGlow.value,
+  }));
+
+  const cardLiftStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: cardLift.value }],
   }));
 
   const openPurchase = (target: "premium" | "gold") => {
@@ -281,8 +313,12 @@ export function CoinMembershipPlans({
               accessibilityState={{ selected: isSelected }}
               onPress={() => {
                 vibrate("tap");
-                onSelectPlan(t);
-                setExpanded(false);
+                if (activePlan === t) {
+                  triggerEdgeGlow();
+                } else {
+                  onSelectPlan(t);
+                  setExpanded(false);
+                }
               }}
               style={styles.tierTab}
             >
@@ -310,134 +346,201 @@ export function CoinMembershipPlans({
             : FadeInDown.duration(220).withInitialValues({ transform: [{ translateY: 6 }] })
         }
         layout={reducedMotion ? undefined : LinearTransition.duration(220)}
-        style={[styles.planCard, cardSurfaceStyle]}
+        style={[styles.planLiftWrap, cardLiftStyle]}
       >
-        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: theme.wash }]} />
+        {/* Soft dark ground cushion beneath the 3D slab so the card floats visibly
+            off the wallet canvas without flat-controls-forbidden RN shadow props. */}
+        <View
+          pointerEvents="none"
+          style={[styles.ambientUnderlay, { backgroundColor: theme.ambient }]}
+        />
 
-        <View style={styles.planHead}>
-          <View style={[styles.planBadgeIcon, { backgroundColor: theme.tint }]}>
-            <Ionicons
-              name={
-                activePlan === "gold"
-                  ? "ribbon-outline"
-                  : activePlan === "premium"
-                    ? "diamond-outline"
-                    : "person-outline"
-              }
-              size={20}
-              color={theme.icon}
-            />
-          </View>
-          <View style={styles.planTitleWrap}>
-            <Text style={styles.planTitle} numberOfLines={1}>
-              {plan.name}
-            </Text>
-            <Text style={styles.planPromise} numberOfLines={2}>
-              {activePlan === "free"
-                ? "A private place to start connecting."
-                : activePlan === "premium"
-                  ? "More conversations. More discovery."
-                  : "Our fullest way to connect and share."}
-            </Text>
-          </View>
-          {current ? (
-            <View style={[styles.planPill, { backgroundColor: theme.tint, borderColor: theme.border }]}>
-              <Text style={[styles.planPillText, { color: theme.icon }]}>Current plan</Text>
-            </View>
-          ) : activePlan === "premium" ? (
-            <View style={[styles.planPill, { backgroundColor: theme.tint, borderColor: theme.border }]}>
-              <Text style={[styles.planPillText, { color: theme.icon }]}>Popular</Text>
-            </View>
-          ) : null}
-        </View>
+        {/* Subtle outer ambient halo rhyming with the selected card's tier colour. */}
+        <Animated.View pointerEvents="none" style={[styles.edgeOuterHalo, edgeGlowStyle]}>
+          <LinearGradient
+            colors={[theme.edgeGlowSoft, theme.edgeGlowMid, theme.edgeGlowClear]}
+            start={{ x: 0.5, y: 0 }}
+            end={{ x: 0.5, y: 0.9 }}
+            style={StyleSheet.absoluteFill}
+          />
+        </Animated.View>
 
-        <View style={styles.planPrice}>
-          <Text
-            style={[
-              styles.planPriceNumber,
-              { color: activePlan === "free" ? walletInk() : theme.icon },
-            ]}
-          >
-            {plan.price === 0 ? "Free" : plan.price.toLocaleString()}
-          </Text>
-          {plan.price > 0 ? (
-            <Text style={styles.planPricePeriod}>coins / {periodDays} days</Text>
-          ) : null}
-        </View>
+        {/* 4dp extruded 3D pedestal base giving the card real physical slab thickness. */}
+        <View style={[styles.cardPedestal, { backgroundColor: theme.pedestal }]}>
+          {/* 1.25dp slim optical edge-glowing light: luminous along the top & upper
+              bevel, fading smoothly to transparent at the pedestal base (zero stroke). */}
+          <View style={[styles.edgeLightRim, { backgroundColor: theme.surface2 }]}>
+            <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, edgeGlowStyle]}>
+              <LinearGradient
+                colors={[theme.edgeGlow, theme.edgeGlowMid, theme.edgeGlowClear]}
+                start={{ x: 0.16, y: 0 }}
+                end={{ x: 0.84, y: 0.88 }}
+                style={StyleSheet.absoluteFill}
+              />
+            </Animated.View>
 
-        <View style={styles.featuresList}>
-          {primaryRows.map((row) => (
-            <View key={row.label} style={styles.featureRow}>
-              <View style={[styles.featureIcon, { backgroundColor: theme.tint }]}>
-                <Ionicons name={row.icon} size={16} color={theme.icon} />
-              </View>
-              <Text style={styles.featureLabel}>{row.label}</Text>
-              <Text style={styles.featureValue}>{row.value}</Text>
-            </View>
-          ))}
-        </View>
-
-        <AnimatedDisclosure open={expanded}>
-          <View style={styles.featuresList}>
-            {extraRows.map((row) => (
-              <View key={row.label} style={styles.featureRow}>
-                <View style={[styles.featureIcon, { backgroundColor: theme.tint }]}>
-                  <Ionicons name={row.icon} size={16} color={theme.icon} />
-                </View>
-                <Text style={styles.featureLabel}>{row.label}</Text>
-                <Text style={styles.featureValue}>{row.value}</Text>
-              </View>
-            ))}
-          </View>
-        </AnimatedDisclosure>
-
-        <View style={styles.planActions}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ expanded }}
-            onPress={() => {
-              vibrate("tap");
-              setExpanded((prev) => !prev);
-            }}
-            style={({ pressed }) => [styles.toggleButton, pressed && styles.pressed]}
-          >
-            <Text style={styles.toggleText}>{expanded ? "Fewer features" : "All features"}</Text>
-            <Ionicons
-              name={expanded ? "chevron-up" : "chevron-down"}
-              size={15}
-              color={walletInk()}
-            />
-          </Pressable>
-
-          {activePlan === "free" ? (
             <Pressable
-              accessibilityRole="button"
+              accessible={false}
               onPress={() => {
                 vibrate("tap");
-                router.push("/public-feed");
+                triggerEdgeGlow();
               }}
-              style={({ pressed }) => [styles.secondaryCta, pressed && styles.pressed]}
+              style={[styles.planCard, { backgroundColor: theme.surface2 }]}
             >
-              <Text style={styles.secondaryCtaText}>Keep connecting</Text>
+              {/* Thick, 100% opaque top-to-bottom tier slab fill. */}
+              <LinearGradient
+                pointerEvents="none"
+                colors={[theme.surface1, theme.surface2]}
+                start={{ x: 0.5, y: 0 }}
+                end={{ x: 0.5, y: 1 }}
+                style={StyleSheet.absoluteFill}
+              />
+
+              {/* Subtle top-edge inner light kiss rhyming with the tier colour. */}
+              <Animated.View pointerEvents="none" style={[styles.topInnerBloom, edgeGlowStyle]}>
+                <LinearGradient
+                  colors={[theme.edgeGlowSoft, theme.edgeGlowClear]}
+                  start={{ x: 0.5, y: 0 }}
+                  end={{ x: 0.5, y: 1 }}
+                  style={StyleSheet.absoluteFill}
+                />
+              </Animated.View>
+
+              <View style={styles.planHead}>
+                <View style={[styles.planBadgeIcon, { backgroundColor: theme.tint }]}>
+                  <Ionicons
+                    name={
+                      activePlan === "gold"
+                        ? "ribbon-outline"
+                        : activePlan === "premium"
+                          ? "diamond-outline"
+                          : "person-outline"
+                    }
+                    size={20}
+                    color={theme.icon}
+                  />
+                </View>
+                <View style={styles.planTitleWrap}>
+                  <Text style={styles.planTitle} numberOfLines={1}>
+                    {plan.name}
+                  </Text>
+                  <Text style={styles.planPromise} numberOfLines={2}>
+                    {activePlan === "free"
+                      ? "A private place to start connecting."
+                      : activePlan === "premium"
+                        ? "More conversations. More discovery."
+                        : "Our fullest way to connect and share."}
+                  </Text>
+                </View>
+                {current ? (
+                  <View style={[styles.planPill, { backgroundColor: theme.tint }]}>
+                    <Text style={[styles.planPillText, { color: theme.icon }]}>Current plan</Text>
+                  </View>
+                ) : activePlan === "premium" ? (
+                  <View style={[styles.planPill, { backgroundColor: theme.tint }]}>
+                    <Text style={[styles.planPillText, { color: theme.icon }]}>Popular</Text>
+                  </View>
+                ) : null}
+              </View>
+
+              <View style={styles.planPrice}>
+                <Text
+                  style={[
+                    styles.planPriceNumber,
+                    { color: activePlan === "free" ? walletInk() : theme.icon },
+                  ]}
+                >
+                  {plan.price === 0 ? "Free" : plan.price.toLocaleString()}
+                </Text>
+                {plan.price > 0 ? (
+                  <Text style={styles.planPricePeriod}>coins / {periodDays} days</Text>
+                ) : null}
+              </View>
+
+              <View style={styles.featuresList}>
+                {primaryRows.map((row) => (
+                  <View key={row.label} style={[styles.featureRow, { borderTopColor: theme.divider }]}>
+                    <View style={[styles.featureIcon, { backgroundColor: theme.tint }]}>
+                      <Ionicons name={row.icon} size={16} color={theme.icon} />
+                    </View>
+                    <Text style={styles.featureLabel}>{row.label}</Text>
+                    <Text style={styles.featureValue}>{row.value}</Text>
+                  </View>
+                ))}
+              </View>
+
+              <AnimatedDisclosure open={expanded}>
+                <View style={styles.featuresList}>
+                  {extraRows.map((row) => (
+                    <View key={row.label} style={[styles.featureRow, { borderTopColor: theme.divider }]}>
+                      <View style={[styles.featureIcon, { backgroundColor: theme.tint }]}>
+                        <Ionicons name={row.icon} size={16} color={theme.icon} />
+                      </View>
+                      <Text style={styles.featureLabel}>{row.label}</Text>
+                      <Text style={styles.featureValue}>{row.value}</Text>
+                    </View>
+                  ))}
+                </View>
+              </AnimatedDisclosure>
+
+              <View style={styles.planActions}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded }}
+                  onPress={() => {
+                    vibrate("tap");
+                    setExpanded((prev) => !prev);
+                  }}
+                  style={({ pressed }) => [
+                    styles.toggleButton,
+                    { backgroundColor: theme.tint },
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <Text style={styles.toggleText}>{expanded ? "Fewer features" : "All features"}</Text>
+                  <Ionicons
+                    name={expanded ? "chevron-up" : "chevron-down"}
+                    size={15}
+                    color={walletInk()}
+                  />
+                </Pressable>
+
+                {activePlan === "free" ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => {
+                      vibrate("tap");
+                      router.push("/public-feed");
+                    }}
+                    style={({ pressed }) => [
+                      styles.secondaryCta,
+                      { backgroundColor: theme.tint },
+                      pressed && styles.pressed,
+                    ]}
+                  >
+                    <Text style={[styles.secondaryCtaText, { color: theme.icon }]}>Keep connecting</Text>
+                  </Pressable>
+                ) : (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled }}
+                    disabled={disabled}
+                    onPress={() => openPurchase(activePlan)}
+                    style={({ pressed }) => [
+                      styles.primaryCta,
+                      disabled && styles.disabled,
+                      pressed && !disabled && styles.pressed,
+                    ]}
+                  >
+                    <TierGradient slide={slide} mode={resolvedTheme} />
+                    <Text style={[styles.primaryCtaText, { color: theme.onAccent }]}>
+                      {planActionLabel(tier, activePlan, Boolean(state?.next_subscription))}
+                    </Text>
+                  </Pressable>
+                )}
+              </View>
             </Pressable>
-          ) : (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ disabled }}
-              disabled={disabled}
-              onPress={() => openPurchase(activePlan)}
-              style={({ pressed }) => [
-                styles.primaryCta,
-                disabled && styles.disabled,
-                pressed && !disabled && styles.pressed,
-              ]}
-            >
-              <TierGradient slide={slide} mode={resolvedTheme} />
-              <Text style={[styles.primaryCtaText, { color: theme.onAccent }]}>
-                {planActionLabel(tier, activePlan, Boolean(state?.next_subscription))}
-              </Text>
-            </Pressable>
-          )}
+          </View>
         </View>
       </Animated.View>
 
@@ -611,13 +714,54 @@ const makeStyles = () =>
     },
     tierTabText: { color: walletMuted(), fontSize: 12.5, fontWeight: "700", flexShrink: 1 },
 
+    planLiftWrap: {
+      position: "relative",
+      marginTop: 2,
+      marginBottom: 8,
+    },
+    ambientUnderlay: {
+      position: "absolute",
+      left: 5,
+      right: 5,
+      top: 10,
+      bottom: -6,
+      borderRadius: 20,
+    },
+    edgeOuterHalo: {
+      position: "absolute",
+      left: -2,
+      right: -2,
+      top: -2,
+      bottom: 2,
+      borderRadius: 20,
+      overflow: "hidden",
+    },
+    cardPedestal: {
+      borderRadius: 18,
+      paddingBottom: 4.5,
+      overflow: "hidden",
+    },
+    edgeLightRim: {
+      position: "relative",
+      borderRadius: 17.5,
+      padding: 1.25,
+      overflow: "hidden",
+    },
     planCard: {
       position: "relative",
       overflow: "hidden",
-      padding: 18,
-      borderRadius: 16,
-      backgroundColor: walletCard(),
-      borderWidth: 1,
+      paddingTop: 20,
+      paddingHorizontal: 18,
+      paddingBottom: 18,
+      borderRadius: 16.5,
+      borderWidth: 0,
+    },
+    topInnerBloom: {
+      position: "absolute",
+      top: 0,
+      left: 0,
+      right: 0,
+      height: 60,
     },
     planHead: { flexDirection: "row", alignItems: "flex-start", gap: 12, minWidth: 0 },
     planBadgeIcon: {
@@ -634,10 +778,10 @@ const makeStyles = () =>
     planPromise: { color: walletMuted(), fontSize: 12, lineHeight: 16, marginTop: 3 },
     planPill: {
       flexShrink: 0,
-      paddingHorizontal: 9,
+      paddingHorizontal: 10,
       paddingVertical: 4,
       borderRadius: 999,
-      borderWidth: 1,
+      borderWidth: 0,
       alignItems: "center",
       justifyContent: "center",
     },
@@ -690,9 +834,7 @@ const makeStyles = () =>
       minHeight: 40,
       paddingHorizontal: 14,
       borderRadius: 12,
-      borderWidth: 1,
-      borderColor: cardLine(),
-      backgroundColor: heroFill(),
+      borderWidth: 0,
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
@@ -714,9 +856,7 @@ const makeStyles = () =>
       minHeight: 42,
       paddingHorizontal: 16,
       borderRadius: 12,
-      borderWidth: 1,
-      borderColor: accentLine(),
-      backgroundColor: accentWash(true),
+      borderWidth: 0,
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",

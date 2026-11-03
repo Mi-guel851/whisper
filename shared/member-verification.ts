@@ -59,3 +59,49 @@ export function verificationRequirements(e: VerificationEligibility) {
 export function publicBadge(type: BadgeType | "legacy_blue" | null | undefined): BadgeType | null {
   return type === "white" ? "white" : type ? "blue" : null;
 }
+
+/**
+ * Strict client gate matching `public.apply_member_verification`: a user cannot
+ * apply for a verified badge unless every eligibility requirement is satisfied,
+ * no application is currently pending, and they do not already hold an active
+ * badge at or above the requested tier.
+ */
+export function canApplyForVerification(
+  state: MemberVerificationState | null | undefined,
+  badge: BadgeType
+): boolean {
+  if (!state?.success) return false;
+  if (state.applications.some((a) => a.status === "pending")) return false;
+  if (publicBadge(state.badge) === badge) return false;
+  if (badge === "blue" && state.badge === "white") return false;
+  const eligibility = state[badge];
+  if (!eligibility) return false;
+  return Boolean(
+    eligibility.eligible &&
+      eligibility.active_membership &&
+      eligibility.activity_days >= eligibility.required_activity_days &&
+      eligibility.no_previous_bans &&
+      eligibility.no_confirmed_violations
+  );
+}
+
+export function canApplyForAnyVerification(
+  state: MemberVerificationState | null | undefined
+): boolean {
+  return canApplyForVerification(state, "blue") || canApplyForVerification(state, "white");
+}
+
+export function friendlyVerificationError(code: string | undefined): string {
+  switch (code) {
+    case "not_eligible":
+      return "Verification requirements are not met yet. No coins were charged.";
+    case "already_pending":
+      return "You already have a verification application under review.";
+    case "already_verified":
+      return "Your verified badge is already active.";
+    case "unauthorized":
+      return "Sign in to check your verification status.";
+    default:
+      return code || "We couldn’t submit your application right now.";
+  }
+}

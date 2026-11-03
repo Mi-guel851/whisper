@@ -17,10 +17,12 @@ import {
   accentLine,
   accentWash,
   cardLine,
+  heroFill,
   sectionAccent,
   walletInk,
   walletMuted,
 } from "@/lib/walletTheme";
+import { canApplyForAnyVerification } from "../../../shared/member-verification";
 
 /**
  * THE PREMIUM / VERIFIED CARD.
@@ -59,6 +61,17 @@ export function CoinPremiumCard({
 
   const live = Boolean(status?.verified && isLiveExpiry(status.expires_at));
   const pending = status?.latest?.status === "pending";
+  const eligible = canApplyForAnyVerification(status?.member);
+  const canInteract = live || pending || eligible;
+  const resolvedLabel =
+    ctaLabel ??
+    (live
+      ? "View verification"
+      : pending
+        ? "View application"
+        : eligible
+          ? "Apply for verification"
+          : "Requirements not met");
   const title = live ? "Verified badge is live" : pending ? "Review in progress" : "Earn your verified badge";
   const sub = live
     ? "Your badge stays active while your membership and eligibility remain valid."
@@ -116,28 +129,41 @@ export function CoinPremiumCard({
         {onPress ? (
           <Animated.View style={[styles.ctaWrap, animatedStyle]}>
             <Pressable
-              onPress={onPress}
+              disabled={!canInteract}
+              onPress={() => {
+                if (!canInteract) return;
+                onPress();
+              }}
               onPressIn={() => {
+                if (!canInteract) return;
                 scale.value = withSpring(0.965, SPRINGS.snappy);
               }}
               onPressOut={() => {
+                if (!canInteract) return;
                 scale.value = withSpring(1, SPRINGS.snappy);
               }}
               accessibilityRole="button"
-              accessibilityLabel={ctaLabel ?? (live ? "View verification" : pending ? "View application" : "Apply for verification")}
-              style={({ pressed }) => [styles.cta, pressed && styles.ctaPressed]}
+              accessibilityState={{ disabled: !canInteract }}
+              accessibilityLabel={resolvedLabel}
+              style={({ pressed }) => [
+                styles.cta,
+                !canInteract && styles.ctaDisabled,
+                canInteract && pressed && styles.ctaPressed,
+              ]}
             >
-              <LinearGradient
-                colors={WALLET_ACTION_GRADIENT}
-                start={WALLET_DIAGONAL_START}
-                end={WALLET_DIAGONAL_END}
-                style={StyleSheet.absoluteFill}
-                pointerEvents="none"
-              />
+              {canInteract ? (
+                <LinearGradient
+                  colors={WALLET_ACTION_GRADIENT}
+                  start={WALLET_DIAGONAL_START}
+                  end={WALLET_DIAGONAL_END}
+                  style={StyleSheet.absoluteFill}
+                  pointerEvents="none"
+                />
+              ) : null}
               {/* No chevron: `.coins-premium-cta` on web is one gradient pill
                   carrying a sentence. An arrow in a 40dp pill is a second
                   thing to read on the smallest control on the card. */}
-              <Text style={styles.ctaText}>{ctaLabel ?? (live ? "View verification" : pending ? "View application" : "Apply for verification")}</Text>
+              <Text style={[styles.ctaText, !canInteract && styles.ctaTextDisabled]}>{resolvedLabel}</Text>
             </Pressable>
           </Animated.View>
         ) : null}
@@ -194,5 +220,12 @@ const makeStyles = () =>
       overflow: "hidden",
     },
     ctaPressed: { opacity: 0.9 },
+    ctaDisabled: {
+      backgroundColor: heroFill(),
+      borderWidth: 1,
+      borderColor: cardLine(),
+      opacity: 0.72,
+    },
     ctaText: { color: WALLET_ON_GRADIENT, fontSize: 13, fontWeight: "700" },
+    ctaTextDisabled: { color: walletMuted() },
   });
