@@ -30,6 +30,11 @@ function guardCompletion(nextOpen: boolean) {
     resumeUiWork("feed-drawer");
   }, 1000);
 }
+export function stopDrawerAnimation() {
+  "worklet";
+  version.value += 1; animating.value = false;
+  cancelAnimation(drawerSlide); cancelAnimation(drawerScrim);
+}
 function settleDrawer(nextOpen: boolean, width: number) {
   "worklet";
   stopDrawerAnimation();
@@ -88,11 +93,6 @@ export function cancelDrawerDrag(width: number, reduced: boolean) {
 export function beginDrawerDrag() {
   clearCompletionGuard(); requestVersion += 1;
   pauseUiWork("feed-drawer", 1500); setPhase("dragging");
-}
-export function stopDrawerAnimation() {
-  "worklet";
-  version.value += 1; animating.value = false;
-  cancelAnimation(drawerSlide); cancelAnimation(drawerScrim);
 }
 /** The store calls this before notifying React. An already-started UI gesture
  * close is adopted rather than restarted at a slower, full-length duration. */

@@ -37,9 +37,10 @@ export function VerifiedBadge({
 }) {
   const resolvedType = useVerifiedBadgeType(userId);
   const badgeType = type ?? resolvedType ?? "blue";
-  if (userId && !resolvedType && !type) return null;
   const gradientId = `whisperVerified${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const badgeSize = official ? Math.max(20, size) : size;
+
+  if (userId && !resolvedType && !type && !official) return null;
 
   if (official) {
     /* One official mark in the app: the web's gold seal, from `OfficialBadge`.
