@@ -26,7 +26,7 @@ test("official tier policy matches the product contract", () => {
   assert.equal(policy.plans.free.calls, false);
   assert.equal(policy.plans.premium.calls, true);
   assert.equal(policy.plans.gold.calls, true);
-  assert.equal(policy.hint_coin_cost, 4);
+  assert.equal(policy.hint_coin_cost, 40);
   assert.equal(policy.chat_photo_coin_cost, 10);
 });
 
@@ -49,7 +49,7 @@ test("web and native call the same server-authoritative membership RPCs", () => 
 test("pricing constants and membership headline agree across platforms", () => {
   for (const path of ["lib/coins.ts", "whisper-native/lib/coins.ts"]) {
     const src = read(path);
-    assert.match(src, /HINT_UNLOCK_COST\s*=\s*4/);
+    assert.match(src, /HINT_UNLOCK_COST\s*=\s*40/);
     assert.match(src, /SEND_VOICE_COST\s*=\s*0/);
     assert.match(src, /FEED_POST_COST\s*=\s*0/);
     assert.match(src, /FEED_PHOTO_POST_COST\s*=\s*0/);
@@ -60,6 +60,37 @@ test("pricing constants and membership headline agree across platforms", () => {
   assert.ok(read("whisper-native/components/coins/CoinMembershipPlans.tsx").includes("MEMBERSHIP_HEADLINE"));
   assert.match(read("app/premium/page.tsx"), /export \{ default \} from "\.\.\/coins\/page"/);
   assert.match(read("whisper-native/app/premium.tsx"), /export \{ default \} from "\.\/coins"/);
+});
+
+test("verified badge application is gated behind eligibility requirements on web and native", () => {
+  const sharedVerification = read("shared/member-verification.ts");
+  assert.match(sharedVerification, /export function canApplyForVerification\(/);
+  assert.match(sharedVerification, /export function canApplyForAnyVerification\(/);
+  assert.match(read("components/membership/VerificationCenter.tsx"), /!canApplyForVerification\(state,\s*badge\)/);
+  assert.match(read("whisper-native/components/membership/VerificationCenter.tsx"), /!canApplyForVerification\(state,\s*badge\)/);
+  assert.match(read("app/coins/page.tsx"), /disabled=\{!canOpenVerificationCta\}/);
+  assert.match(read("whisper-native/components/coins/CoinPremiumCard.tsx"), /disabled=\{!canInteract\}/);
+});
+
+test("subscription purchase cards are thick, opaque, strokeless, uplifted and carry tier-matched edge glow", () => {
+  const webCss = read("app/premium/coins.css");
+  const globalsCss = read("app/globals.css");
+  const nativePlans = read("whisper-native/components/coins/CoinMembershipPlans.tsx");
+  const nativeTheme = read("whisper-native/lib/theme.ts");
+
+  assert.match(webCss, /\.coins-plan-card\s*\{[\s\S]*?border:\s*0;[\s\S]*?linear-gradient\(180deg,\s*var\(--tier-surface-1\)\s*0%,\s*var\(--tier-surface-2\)\s*100%\)/);
+  assert.match(webCss, /0 4px 0 0 var\(--tier-pedestal\)/);
+  assert.match(webCss, /\.coins-plan-card::after[\s\S]*?var\(--tier-glow\)/);
+  assert.match(globalsCss, /--membership-premium-surface-1:/);
+  assert.match(globalsCss, /--membership-gold-glow:/);
+
+  assert.match(nativePlans, /planCard:\s*\{[\s\S]*?borderWidth:\s*0/);
+  assert.match(nativePlans, /cardPedestal/);
+  assert.match(nativePlans, /edgeLightRim/);
+  assert.match(nativePlans, /colors=\{\[theme\.surface1,\s*theme\.surface2\]\}/);
+  assert.match(nativePlans, /colors=\{\[theme\.edgeGlow,\s*theme\.edgeGlowMid,\s*theme\.edgeGlowClear\]\}/);
+  assert.match(nativeTheme, /surface1:/);
+  assert.match(nativeTheme, /edgeGlow:/);
 });
 
 test("migrations seed the policy and keep verification free / manual", () => {

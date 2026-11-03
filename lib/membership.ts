@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase/client";
 import { friendlyMembershipError, newRequestKey, type MembershipState, type PurchaseResult } from "@/shared/membership";
 import type { BadgeType, MembershipTier } from "@/shared/membership";
-import type { MemberVerificationState } from "@/shared/member-verification";
+import { friendlyVerificationError, type MemberVerificationState } from "@/shared/member-verification";
 
 /** Both platforms call these same definer RPCs. No local tier, price or usage
  * calculation is ever used to authorize a feature. */
@@ -32,7 +32,8 @@ export async function fetchMemberVerification(): Promise<MemberVerificationState
 export async function applyMemberVerification(badge: BadgeType, requestKey = newRequestKey()) {
   const { data, error } = await supabase.rpc("apply_member_verification", { p_badge: badge, p_request_key: requestKey });
   if (error) return { success: false, error: error.message };
-  return data as { success: boolean; error?: string; application_id?: string };
+  const result = data as { success: boolean; error?: string; application_id?: string };
+  return result.success ? result : { ...result, error: friendlyVerificationError(result.error) };
 }
 export function watchMembership(userId: string, refresh: () => void): () => void {
   let channel = supabase.channel(`membership-${userId}-${newRequestKey()}`);

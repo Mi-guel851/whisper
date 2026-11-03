@@ -330,7 +330,7 @@ const COIN_PACKS = [
 ];
 
 const WALLET_HISTORY = [
-  { id: "h1", kind: "spent" as const, title: "Unlock hint", date: "Sep 17, 2026", delta: "−4" },
+  { id: "h1", kind: "spent" as const, title: "Unlock hint", date: "Sep 17, 2026", delta: "−40" },
   { id: "h2", kind: "earned" as const, title: "Coin purchase", date: "Sep 15, 2026", delta: "+300" },
 ];
 
@@ -1002,14 +1002,14 @@ export default function WhisperWebApp() {
                           <button
                             type="button"
                             className="wwa-btn wwa-btn-ghost wwa-btn-coin"
-                            aria-label={isUnlocked ? "Hide the unlocked hint" : "Unlock hint for 4 coins"}
+                            aria-label={isUnlocked ? "Hide the unlocked hint" : "Unlock hint for 40 coins"}
                             onClick={() => {
-                              if (!isUnlocked) showToast("Hint unlocked · −4 coins");
+                              if (!isUnlocked) showToast("Hint unlocked · −40 coins");
                               setUnlocked((prev) => ({ ...prev, [item.id]: !prev[item.id] }));
                             }}
                           >
                             <WwaIcon name="coin" size={13} />
-                            {isUnlocked ? "Hide hint" : "Unlock hint −4 coins"}
+                            {isUnlocked ? "Hide hint" : "Unlock hint −40 coins"}
                           </button>
                           <button
                             type="button"

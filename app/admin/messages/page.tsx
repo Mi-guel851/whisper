@@ -117,7 +117,7 @@ export default function AdminMessagesPage() {
               The sender-hint columns on <code className="rounded bg-[var(--admin-hover)] px-1">messages</code>{" "}
               are revoked from <code className="rounded bg-[var(--admin-hover)] px-1">anon</code> and{" "}
               <code className="rounded bg-[var(--admin-hover)] px-1">authenticated</code>, and the
-              recipient spends an included hint or 4 coins to see them. Reading them from an admin screen
+              recipient spends an included hint or 40 coins to see them. Reading them from an admin screen
               would be the same leak with a different name.
             </p>
             <p>

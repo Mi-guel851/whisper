@@ -257,7 +257,7 @@ describe("permanent chat access and photos", () => {
 });
 
 describe("hints, feed and calls", () => {
-  it("uses included hints first, then four coins, with permanent receipts", async () => {
+  it("uses included hints first, then 40 coins, with permanent receipts", async () => {
     const user = await newUser(10000);
     const messages = [];
     for (let i = 0; i < 3; i++) {
@@ -266,16 +266,23 @@ describe("hints, feed and calls", () => {
       await admin(() => db.query("insert into public.anonymous_hint_metadata(message_id,country) values($1,'Nigeria')", [id]));
     }
     const freeBal = await rpc(db, user, "unlock_hint_with_coins", [messages[0]]);
-    assert.equal(freeBal, 9996);
-    assert.equal(await rpc(db, user, "unlock_hint_with_coins", [messages[0]]), 9996);
+    assert.equal(freeBal, 9960);
+    assert.equal(await rpc(db, user, "unlock_hint_with_coins", [messages[0]]), 9960);
     await buy(user, "premium");
     const availability = (await asUser(db, user, () => db.query("select * from public.whisper_hint_availability($1)", [[messages[1]]]))).rows;
     assert.equal(availability[0].cost, 0);
-    assert.equal(await rpc(db, user, "unlock_hint_with_coins", [messages[1]]), 9196);
+    assert.equal(await rpc(db, user, "unlock_hint_with_coins", [messages[1]]), 9160);
     await admin(() => db.query("update public.membership_usage set hints=30 where user_id=$1", [user]));
     const paidAvailability = (await asUser(db, user, () => db.query("select * from public.whisper_hint_availability($1)", [[messages[2]]]))).rows;
-    assert.equal(paidAvailability[0].cost, 4);
-    assert.equal(await rpc(db, user, "unlock_hint_with_coins", [messages[2]]), 9192);
+    assert.equal(paidAvailability[0].cost, 40);
+    assert.equal(await rpc(db, user, "unlock_hint_with_coins", [messages[2]]), 9120);
+
+    const lowUser = await newUser(39);
+    const lowMsg = randomUUID();
+    await admin(() => db.query("insert into public.messages(id,recipient_id,message) values($1,$2,'hint')", [lowMsg, lowUser]));
+    await admin(() => db.query("insert into public.anonymous_hint_metadata(message_id,country) values($1,'Nigeria')", [lowMsg]));
+    await assert.rejects(() => rpc(db, lowUser, "unlock_hint_with_coins", [lowMsg]), /You need 40 coins to unlock this hint\./);
+    assert.equal(await balance(lowUser), 39);
   });
   it("enforces Free/Premium/Gold feed gallery limits without stacking legacy badges", async () => {
     const peer = await newUser();
@@ -396,6 +403,9 @@ describe("activity and verification", () => {
     await admin(() => db.query("update public.profiles set verification_auto_renew=false where id=$1", [legacy]));
     const v = await rpc(db, legacy, "my_member_verification");
     assert.equal(v.badge, "legacy_blue");
+    await buy(legacy, "premium");
+    await seedActivity(legacy, 7);
+    assert.equal((await rpc(db, legacy, "apply_member_verification", ["blue", key()])).error, "already_verified");
     assert.equal((await rpc(db, legacy, "set_verification_auto_renew", [true])).auto_renew, false);
     const oldPurchase = await rpc(db, legacy, "purchase_verification_application", [legacy, true]);
     assert.equal(oldPurchase.error, "verification_now_free");

@@ -231,8 +231,11 @@ export default function CoinMembershipPlans({
               id={`plan-panel-${planTier}`}
               role="tabpanel"
               aria-labelledby={`plan-tab-${planTier}`}
-              key={planTier}
+              key={`${planTier}-${activePlan === planTier ? "active" : "idle"}`}
               className={`coins-plan-card coins-tier-${planTier}${activePlan === planTier ? " is-selected" : ""}`}
+              onClick={() => {
+                if (activePlan !== planTier) onSelectPlan(planTier);
+              }}
             >
               <div className="coins-plan-head">
                 <span className="coins-plan-badge-icon" aria-hidden="true">

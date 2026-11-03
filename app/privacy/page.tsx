@@ -43,7 +43,7 @@ export default function PrivacyPage() {
             body={
               <>
                 When you send a message through a Whisper link, your account identity is not shared
-                with the recipient. With Premium/Gold a recipient may use an included hint, or spend 4 coins on Free, to unlock an available hint: an
+                with the recipient. With Premium/Gold a recipient may use an included hint, or spend 40 coins on Free, to unlock an available hint: an
                 estimated country/region, broad request-reported device/browser or app-reported
                 platform, and time sent. It is not an account, name, exact location or verified
                 device identity; estimates can be wrong or unavailable. In normal chats your real

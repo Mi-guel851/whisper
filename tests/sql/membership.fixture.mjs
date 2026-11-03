@@ -5,6 +5,7 @@ export const MEMBERSHIP_MIGRATIONS = [
   "202611020002_membership_feature_gates.sql",
   "202611020003_membership_verification.sql",
   "202611020004_membership_admin.sql",
+  "202611030001_hint_cost_and_verification_guard.sql",
 ];
 export const migrationSql = () => MEMBERSHIP_MIGRATIONS.map(name => readFileSync(new URL(`../../supabase/migrations/${name}`, import.meta.url), "utf8")).join("\n");
 export const ids = {

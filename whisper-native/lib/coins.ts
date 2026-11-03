@@ -15,7 +15,7 @@ import type { CoinTransaction, Wallet } from "./types";
  * security check.
  */
 
-export const HINT_UNLOCK_COST = 4;
+export const HINT_UNLOCK_COST = 40;
 export const UNLOCK_CHAT_COST = 40;
 /** Legacy cap, retired by the server-enforced monthly new-chat allowance. */
 export const FREE_MESSAGE_COUNT = Number.MAX_SAFE_INTEGER;
