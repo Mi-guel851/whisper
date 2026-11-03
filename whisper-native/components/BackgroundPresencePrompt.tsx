@@ -108,7 +108,7 @@ const makeStyles = () =>
       alignItems: "center",
       backgroundColor: COLORS.purple,
     },
-    primaryLabel: { color: "#FFFFFF", fontWeight: "800", fontSize: 14 },
+    primaryLabel: { color: COLORS.contrast, fontWeight: "800", fontSize: 14 },
     secondary: { borderRadius: 14, paddingVertical: 10, alignItems: "center" },
     secondaryLabel: { color: COLORS.muted, fontWeight: "700", fontSize: 13 },
     linkRow: { alignItems: "center", paddingVertical: 2 },

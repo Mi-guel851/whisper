@@ -3,7 +3,7 @@
  * be unit-tested in Node (tests/system-integration.test.mjs).
  */
 
-export type ResolvedBarTheme = "dark" | "light";
+export type ResolvedBarTheme = "dark" | "light" | "mono";
 export type NavigationBarButtonStyle = "light" | "dark";
 
 /**

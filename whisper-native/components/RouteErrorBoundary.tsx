@@ -167,7 +167,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  primaryText: { color: "#FFFFFF", fontSize: 14.5, fontWeight: "900" },
+  primaryText: { color: COLORS.contrast, fontSize: 14.5, fontWeight: "900" },
   secondary: { minHeight: 42, paddingHorizontal: 18, alignItems: "center", justifyContent: "center" },
   secondaryText: { color: COLORS.textSoft, fontSize: 13.5, fontWeight: "700" },
   privacy: { color: COLORS.muted, fontSize: 11, lineHeight: 16, textAlign: "center" },

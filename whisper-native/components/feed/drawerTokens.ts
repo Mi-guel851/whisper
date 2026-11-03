@@ -1,6 +1,6 @@
 import { PixelRatio } from "react-native";
 
-import { GLASS } from "@/lib/theme";
+import { GLASS, PALETTE_ID } from "@/lib/theme";
 
 /**
  * A CSS border width as the browser paints it on this screen.
@@ -170,7 +170,42 @@ const LIGHT_TOKENS: DrawerTokens = {
   ],
 };
 
+const MONO_TOKENS: DrawerTokens = {
+  surface: "#000000",
+  themeSurface: "#0a0a0a",
+  card: "#16181c",
+  border: "#2f3336",
+  borderStrong: "#3e4144",
+  text: "#e7e9ea",
+  textSecondary: "#a1a6ad",
+  textMuted: "#71767b",
+  purple: "#eff3f4",
+  pink: "#ffffff",
+  accentFrom: "#ffffff",
+  accentTo: "#d6d9db",
+  contrast: "#0f1419",
+  brandInk: "#0f1419",
+  fill1: "rgba(231, 233, 234, 0.04)",
+  fill2: "rgba(231, 233, 234, 0.08)",
+  hairline: "#2f3336",
+  discoveryBorder: "#2f3336",
+  rim: "rgba(255, 255, 255, 0.05)",
+  elev1: [
+    { x: 0, y: 1, blur: 2, color: "#000000", opacity: 0.45 },
+    { x: 0, y: 2, blur: 6, color: "#000000", opacity: 0.32 },
+  ],
+  elev2: [
+    { x: 0, y: 2, blur: 4, color: "#000000", opacity: 0.45 },
+    { x: 0, y: 6, blur: 16, color: "#000000", opacity: 0.36 },
+  ],
+  elev5: [
+    { x: 0, y: 12, blur: 24, color: "#000000", opacity: 0.4 },
+    { x: 0, y: 40, blur: 100, color: "#000000", opacity: 0.62 },
+  ],
+};
+
 export function drawerTokens(): DrawerTokens {
+  if (PALETTE_ID === "mono") return MONO_TOKENS;
   return GLASS.tint === "light" ? LIGHT_TOKENS : DARK_TOKENS;
 }
 

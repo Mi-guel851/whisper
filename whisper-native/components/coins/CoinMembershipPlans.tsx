@@ -85,7 +85,7 @@ function TierGradientLayer({
   );
 }
 
-function TierGradient({ slide, mode }: { slide: SharedValue<number>; mode: "light" | "dark" }) {
+function TierGradient({ slide, mode }: { slide: SharedValue<number>; mode: "light" | "dark" | "mono" }) {
   return (
     <>
       {MEMBERSHIP_TIERS.map((tier, index) => (

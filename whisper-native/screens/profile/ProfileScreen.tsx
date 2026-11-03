@@ -109,7 +109,7 @@ import { ROUTES } from "@/constants/routes";
 import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 import { FrostPanel } from "@/components/glass/FrostPanel";
-import { COLORS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, TAB_BAR_SPACE, useStyles, withAlpha } from "@/lib/theme";
 import { openTab } from "@/lib/navigationActions";
 import { useToast } from "@/lib/toast";
 import { saveAvatarUrl, uploadAvatar } from "@/lib/uploads";
@@ -1702,7 +1702,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
               pointerEvents="none"
             />
             <View style={styles.walletChipIcon}>
-              <CoinsGlyph size={13} color="#fff" strokeWidth={2.2} />
+              <CoinsGlyph size={13} color={COLORS.contrast} strokeWidth={2.2} />
             </View>
             <Text style={styles.walletChipBalance} numberOfLines={1} maxFontSizeMultiplier={1.1}>
               {wallet.balance.toLocaleString()}
@@ -2682,16 +2682,16 @@ const makeProfileStyles = () => StyleSheet.create({
     borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(255,255,255,0.22)",
+    backgroundColor: withAlpha(COLORS.contrast, 0.16),
   },
   walletChipBalance: {
-    color: "#fff",
+    color: COLORS.contrast,
     fontSize: 15,
     fontWeight: "900",
     fontVariant: ["tabular-nums"],
   },
   walletChipLabel: {
-    color: "#fff",
+    color: COLORS.contrast,
     opacity: 0.8,
     fontSize: 10,
     fontWeight: "800",
@@ -2703,9 +2703,9 @@ const makeProfileStyles = () => StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 999,
-    backgroundColor: "rgba(255,255,255,0.22)",
+    backgroundColor: withAlpha(COLORS.contrast, 0.16),
   },
-  walletChipActionText: { color: "#fff", fontSize: 11, fontWeight: "900" },
+  walletChipActionText: { color: COLORS.contrast, fontSize: 11, fontWeight: "900" },
   bioText: {
     color: COLORS.muted,
     fontSize: 13,

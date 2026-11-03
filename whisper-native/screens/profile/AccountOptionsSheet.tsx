@@ -97,7 +97,14 @@ export function AccountOptionsSheet({
   const { signOut } = useSession();
   const { themeId, resolvedTheme } = useTheme();
 
-  const themeLabel = themeId === "system" ? "System" : resolvedTheme === "light" ? "Light" : "Dark";
+  const themeLabel =
+    themeId === "system"
+      ? "System"
+      : resolvedTheme === "light"
+        ? "Light"
+        : resolvedTheme === "mono"
+          ? "Black & White"
+          : "Dark";
 
   /* The verification row's three faces. "Verified" is the server's answer
      recomputed against the clock, never a flag taken on trust. */

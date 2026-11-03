@@ -82,7 +82,7 @@ function applyTheme(themeId: ThemeId, options: { animate?: boolean } = {}) {
 
   root.dataset.themePreference = themeId;
   root.dataset.theme = resolved;
-  root.style.colorScheme = resolved;
+  root.style.colorScheme = resolved === "light" ? "light" : "dark";
 }
 
 export default function ThemeProvider({ children }: { children: React.ReactNode }) {
@@ -251,7 +251,7 @@ export default function ThemeProvider({ children }: { children: React.ReactNode 
   }, []);
 
   const toggleTheme = useCallback(() => {
-    setThemeId(resolvedTheme === "dark" ? "light" : "dark");
+    setThemeId(resolvedTheme === "light" ? "dark" : "light");
   }, [resolvedTheme, setThemeId]);
 
   const value = useMemo(

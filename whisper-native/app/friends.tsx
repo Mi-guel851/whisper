@@ -947,7 +947,7 @@ export default function Friends() {
                 accessibilityState={{ selected: on }}
               >
                 {on ? <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} /> : null}
-                <Ionicons name={icon} size={18} color={on ? "#FFFFFF" : COLORS.subtle} />
+                <Ionicons name={icon} size={18} color={on ? COLORS.contrast : COLORS.subtle} />
                 <View style={styles.tabCaption}>
                 <Text style={[styles.tabLabel, on && styles.tabLabelOn]} numberOfLines={1}>{label}</Text>
                 {key === "requests" && requestCount > 0 ? (
@@ -1996,7 +1996,7 @@ const makeStyles = () => {
     backgroundColor: COLORS.purple,
   },
   tabLabel: { color: COLORS.subtle, fontSize: 12, fontWeight: "700" },
-  tabLabelOn: { color: "#FFFFFF" },
+  tabLabelOn: { color: COLORS.contrast },
   tabCaption: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4 },
   sectionHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 16, marginBottom: 10, paddingHorizontal: 2 },
   sectionTitleWrap: { flexDirection: "row", alignItems: "baseline", gap: 8, flex: 1, minWidth: 0 },

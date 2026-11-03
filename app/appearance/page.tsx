@@ -74,7 +74,10 @@ export default function AppearancePage() {
                 }`}
                 onClick={() => setThemeId(t.id)}
               >
-                <div className="flex h-12 w-12 shrink-0 overflow-hidden rounded-xl">
+                <div
+                  className="flex h-12 w-12 shrink-0 overflow-hidden rounded-xl border"
+                  style={{ borderColor: "var(--theme-border-strong)" }}
+                >
                   {t.swatch.map((c, i) => (
                     <div key={i} className="h-full w-1/3" style={{ background: c }} />
                   ))}
@@ -84,7 +87,7 @@ export default function AppearancePage() {
                 </div>
                 {active && (
                   <div className="flex h-6 w-6 items-center justify-center rounded-full premium-gradient">
-                    <Check size={14} className="text-black" />
+                    <Check size={14} style={{ color: "var(--theme-accent-contrast)" }} />
                   </div>
                 )}
               </GlassPanel>

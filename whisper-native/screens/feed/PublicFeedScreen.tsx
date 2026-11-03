@@ -1481,7 +1481,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
         <View style={styles.headerActions}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`Switch to ${resolvedTheme === "dark" ? "light" : "dark"} theme`}
+            accessibilityLabel={`Switch to ${resolvedTheme === "light" ? "dark" : "light"} theme`}
             onPress={() => {
               vibrate("tap");
               toggleTheme();
@@ -1489,7 +1489,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
             style={({ pressed }) => [styles.themeControl, pressed && { opacity: 0.72, transform: [{ scale: 0.94 }] }]}
           >
             <Ionicons
-              name={resolvedTheme === "dark" ? "sunny-outline" : "moon-outline"}
+              name={resolvedTheme === "light" ? "moon-outline" : "sunny-outline"}
               size={18}
               color={COLORS.textSoft}
             />
@@ -2210,7 +2210,7 @@ const makeStyles = () => StyleSheet.create({
   editCancel: { borderWidth: 1, borderColor: COLORS.border, backgroundColor: "transparent" },
   editCancelText: { color: COLORS.text, fontSize: 14, fontWeight: "700" },
   editSave: { backgroundColor: COLORS.purple },
-  editSaveText: { color: "#FFFFFF", fontSize: 14, fontWeight: "800" },
+  editSaveText: { color: COLORS.contrast, fontSize: 14, fontWeight: "800" },
   editDisabled: { opacity: 0.45 },
   spotlightShare: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 999, backgroundColor: GLASS.buttonSecondary.bg, borderWidth: 1, borderColor: GLASS.buttonSecondary.border },
   spotlightShareText: { color: COLORS.purple, fontSize: 13, fontWeight: "800" },

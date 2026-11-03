@@ -33,7 +33,8 @@ test("the base CSS and metadata paint dark before anything else", () => {
   /* The pre-paint script paints the stored preference whatever the session
      state is — and it no longer scans every localStorage entry looking for a
      token to decide, which is both the gate and the cost. */
-  assert.match(layout, /var pref = stored === "light" \|\| stored === "dark" \|\| stored === "system" \? stored : "dark";/);
+  assert.match(layout, /var pref = stored === "light" \|\| stored === "dark" \|\| stored === "mono" \|\| stored === "system" \? stored : "dark";/);
+  assert.match(layout, /document\.documentElement\.style\.colorScheme = resolved === "light" \? "light" : "dark";/);
   assert.doesNotMatch(layout, /indexOf\("-auth-token"\)/);
   assert.doesNotMatch(layout, /var signedIn = false;/);
 });

@@ -23,7 +23,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { COLORS, FILLS, GLASS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, FILLS, GLASS, GRADIENT_COLORS, PALETTE_ID, RADIUS, useStyles } from "@/lib/theme";
 import { WhispersAiLauncher } from "@/components/WhispersAiLauncher";
 import { vibrate } from "@/lib/haptics";
 import { safeErrorMessage } from "@/lib/errors";
@@ -388,7 +388,7 @@ const makeStyles = () => StyleSheet.create({
     borderWidth: 1,
     borderColor: GLASS.border,
     overflow: "hidden",
-    backgroundColor: GLASS.tint === "dark" ? "#1a1025" : "#ffffff",
+    backgroundColor: PALETTE_ID === "mono" ? "#000000" : GLASS.tint === "dark" ? "#1a1025" : "#ffffff",
   },
 
   header: {
@@ -432,7 +432,7 @@ const makeStyles = () => StyleSheet.create({
     borderBottomLeftRadius: 6,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    backgroundColor: GLASS.tint === "dark" ? "#251a31" : "#f8f9fd",
+    backgroundColor: PALETTE_ID === "mono" ? "#16181c" : GLASS.tint === "dark" ? "#251a31" : "#f8f9fd",
     borderWidth: 1,
     borderColor: COLORS.border,
   },

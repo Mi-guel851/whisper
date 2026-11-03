@@ -25,8 +25,10 @@ test("the navigation bar follows the APP theme, not the device theme", () => {
      naive same-name copy. */
   assert.equal(navigationBarStyleFor("light"), "dark");
   assert.equal(navigationBarStyleFor("dark"), "light");
+  assert.equal(navigationBarStyleFor("mono"), "light");
   assert.equal(statusBarStyleFor("light"), "dark");
   assert.equal(statusBarStyleFor("dark"), "light");
+  assert.equal(statusBarStyleFor("mono"), "light");
 
   const bars = read("../lib/systemBars.ts");
   assert.match(bars, /\.setStyle\(navigationBarStyleFor\(theme\)\)/);
