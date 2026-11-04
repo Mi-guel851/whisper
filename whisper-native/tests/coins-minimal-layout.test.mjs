@@ -18,7 +18,7 @@ function styles(file, tint = 'dark') {
   return vm.runInNewContext(`${factory}; makeStyles()`, {
     StyleSheet: { create: value => value }, GLASS: { tint, border: 'border' },
     COLORS: { textSoft: 'ink' }, FILLS: ['fill', 'fill'], RADIUS: { pill: 99 },
-    WALLET_HERO_BASE_GRADIENT: ['base'], walletCard: () => 'card', WALLET_CYAN: 'cyan',
+    WALLET_HERO_BASE_GRADIENT: ['base'], walletBg: () => 'bg', walletCard: () => 'card', WALLET_CYAN: 'cyan',
     WALLET_ON_GRADIENT: 'white', walletInk: () => 'ink', walletMuted: () => 'muted',
     sectionAccent: () => 'accent', heroInk: () => 'white', heroSoftInk: () => 'soft',
     heroDimInk: () => 'dim', heroLine: () => 'line', heroFill: () => 'fill',

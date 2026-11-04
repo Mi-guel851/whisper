@@ -17,7 +17,7 @@ test("web and native both keep System, Light, Dark and add Black & White ('mono'
   assert.match(webThemes, /name:\s*"Black & White"/);
   assert.match(nativeAppearance, /name:\s*"Black & White"/);
   assert.match(nativeAccountOptions, /resolvedTheme === "mono"\s*\?\s*"Black & White"/);
-  assert.match(webAppearance, /var\(--theme-accent-contrast\)/);
+  assert.match(webAppearance, /var\(--profile-brand-ink\)/);
 });
 
 test("pre-paint initialization and both ThemeProviders persist 'mono' with valid dark color-scheme", () => {
@@ -100,3 +100,68 @@ test("X 'Lights Out' monochrome palette matches across Web CSS and Native tokens
   assert.match(drawerTokens, /if \(PALETTE_ID === "mono"\) return MONO_TOKENS;/);
   assert.match(walletTheme, /if \(PALETTE_ID === "mono"\) return "#000000";/);
 });
+
+test("all primary controls, tabs, switches, and coin pills maintain contrast in Black & White on Web and Native", () => {
+  const css = read("app/globals.css");
+  const segmentedTabs = read("components/SegmentedTabs.tsx");
+  const discoverPage = read("app/discover/page.tsx");
+  const notificationsPage = read("app/notifications/page.tsx");
+  const publicProfile = read("app/u/[username]/ClientPage.tsx");
+  const aiAssistant = read("components/ai/WhispersAiAssistant.tsx");
+
+  assert.match(segmentedTabs, /color:\s*active\s*\?\s*"var\(--profile-brand-ink\)"/);
+  assert.doesNotMatch(discoverPage, /className="on-dark[^"]*"[\s\S]{0,160}var\(--theme-accent-from\)/);
+  assert.match(discoverPage, /color:\s*"var\(--profile-brand-ink\)"/);
+  assert.match(notificationsPage, /color:\s*"var\(--profile-brand-ink\)"/);
+  assert.match(publicProfile, /color:\s*"var\(--profile-brand-ink\)"/);
+  assert.match(aiAssistant, /color:\s*"var\(--profile-brand-ink\)"/);
+  assert.match(css, /:root\[data-theme="mono"\] \[role="switch"\]\[aria-checked="true"\] > span[\s\S]*?background-color:\s*#0f1419/);
+
+  const nativeCoinPill = read("whisper-native/components/coins/CoinPill.tsx");
+  const nativeToggle = read("whisper-native/components/Toggle.tsx");
+  const nativeNotifications = read("whisper-native/app/(tabs)/notifications.tsx");
+  const nativeCreateWhisper = read("whisper-native/app/create-whisper.tsx");
+  const nativeHomeHero = read("whisper-native/components/home/HomeHero.tsx");
+
+  assert.match(nativeCoinPill, /color=\{COLORS\.contrast\}/);
+  assert.match(nativeToggle, /value \? COLORS\.contrast : "#FFFFFF"/);
+  assert.match(nativeNotifications, /newBadgeText:\s*\{\s*color:\s*COLORS\.contrast/);
+  assert.match(nativeNotifications, /replyText:\s*\{\s*color:\s*COLORS\.contrast/);
+  assert.match(nativeCreateWhisper, /postText:\s*\{\s*color:\s*COLORS\.contrast/);
+  assert.match(nativeHomeHero, /mono:\s*\["#16181C",\s*"#16181C"\]/);
+});
+
+test("glows are retired across all themes on both Web and Native, including avatar rings and verified badges", () => {
+  const css = read("app/globals.css");
+  const coinsCss = read("app/premium/coins.css");
+  const webBg = read("components/Background.tsx");
+  const nativeTheme = read("whisper-native/lib/theme.ts");
+  const nativeBg = read("whisper-native/components/Background.tsx");
+  const nativeEdgeGlow = read("whisper-native/components/ui/EdgeGlow.tsx");
+  const nativeCoinPill = read("whisper-native/components/coins/CoinPill.tsx");
+
+  assert.doesNotMatch(css, /\.verified-seal \{[^}]*drop-shadow/);
+  assert.doesNotMatch(css, /\.official-seal \{[^}]*drop-shadow/);
+  assert.match(css, /\.profile-avatar-ring \{[^}]*box-shadow:\s*none;/);
+  assert.match(css, /\.own-profile-page \.own-profile-avatar::before \{\s*display:\s*none;/);
+  assert.match(css, /\.coin-pill::before \{\s*display:\s*none;/);
+  assert.match(css, /--membership-gold-glow:transparent;/);
+  assert.match(coinsCss, /--wallet-glow:\s*transparent;/);
+  assert.match(webBg, /const BLOB_ALPHA = 0;/);
+
+  const darkPalette = nativeTheme.slice(
+    nativeTheme.indexOf("export const DARK: Palette = {"),
+    nativeTheme.indexOf("export const LIGHT: Palette = {")
+  );
+  const lightPalette = nativeTheme.slice(
+    nativeTheme.indexOf("export const LIGHT: Palette = {"),
+    nativeTheme.indexOf("export const MONO: Palette = {")
+  );
+  assert.match(darkPalette, /alpha:\s*0/);
+  assert.match(lightPalette, /alpha:\s*0/);
+  assert.doesNotMatch(nativeTheme, /edgeGlow:\s*"rgba\(/);
+  assert.match(nativeBg, /const washOpacity = 0;/);
+  assert.doesNotMatch(nativeEdgeGlow, /Animated\.loop/);
+  assert.match(nativeCoinPill, /export function CoinGlow[\s\S]*?return null;/);
+});
+

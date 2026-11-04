@@ -297,11 +297,10 @@ export default function InboxPreviewPane({
           href={`/chat/${conversationId}`}
           className="inline-flex h-10 flex-none items-center gap-1.5 rounded-full px-4 text-[13px] font-bold"
           style={{
-            color: "var(--theme-accent-contrast)",
+            color: "var(--profile-brand-ink)",
             background:
               "linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-purple))",
-            boxShadow:
-              "0 4px 18px color-mix(in srgb, var(--theme-accent-purple) 35%, transparent)",
+            boxShadow: "var(--elev-1)",
           }}
         >
           Full chat

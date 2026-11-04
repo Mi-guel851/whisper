@@ -343,7 +343,7 @@ const makeStyles = () =>
       paddingVertical: 10,
       borderRadius: RADIUS.lg,
     },
-    doneText: { color: "#FFFFFF", fontSize: 15, fontWeight: "700" }, // text-[0.9375rem] font-bold
+    doneText: { color: COLORS.contrast, fontSize: 15, fontWeight: "700" }, // text-[0.9375rem] font-bold
     pressed: { opacity: 0.85 },
   });
 

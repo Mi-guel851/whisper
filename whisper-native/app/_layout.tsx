@@ -895,7 +895,16 @@ function RootShell() {
             where the layout has room; this one also covers every pushed screen
             added later without another per-screen change. It sits below the
             launch overlay and the crash card, and never intercepts touches. */}
-        <View pointerEvents="none" style={{ position: "absolute", top: insets.top + 8, right: 16, zIndex: 900, elevation: 900 }}>
+        <View
+          pointerEvents="none"
+          style={{
+            position: "absolute",
+            top: insets.top + 8,
+            right: 16,
+            zIndex: 900,
+            elevation: 900, // mirrors zIndex
+          }}
+        >
           <NetworkChip />
         </View>
 

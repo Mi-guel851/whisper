@@ -1199,7 +1199,7 @@ function WhisperCardItem({
           reference's quietest signal that this row is new. */}
       {unread ? (
         <LinearGradient
-          colors={[...RAIL_COLORS]}
+          colors={GRADIENT_COLORS}
           start={{ x: 0, y: 0 }}
           end={{ x: 0, y: 1 }}
           style={styles.cardRail}
@@ -1234,7 +1234,7 @@ function WhisperCardItem({
                 New Whisper
               </Text>
               {unread ? (
-                <LinearGradient colors={[...NEW_BADGE_COLORS]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.newBadge}>
+                <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.newBadge}>
                   <Text style={styles.newBadgeText}>New</Text>
                 </LinearGradient>
               ) : null}
@@ -1303,8 +1303,8 @@ function WhisperCardItem({
                 accessibilityRole="button"
                 accessibilityLabel="Reply to this whisper"
               >
-                <LinearGradient colors={[...REPLY_COLORS]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-                <Ionicons name="arrow-undo" size={14} color="#FFFFFF" />
+                <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+                <Ionicons name="arrow-undo" size={14} color={COLORS.contrast} />
                 <Text style={styles.replyText}>Reply</Text>
               </Pressable>
             ) : null}
@@ -1568,7 +1568,7 @@ const makeStyles = () =>
     cardTitleRow: { flexDirection: "row", alignItems: "center", gap: 7 },
     cardLabel: { color: COLORS.text, fontSize: 15.5, fontWeight: "800", letterSpacing: -0.2, flexShrink: 1 },
     newBadge: { paddingHorizontal: 7, paddingVertical: 2.5, borderRadius: 6 },
-    newBadgeText: { color: "#FFFFFF", fontSize: 9.5, fontWeight: "900", letterSpacing: 0.6, textTransform: "uppercase" },
+    newBadgeText: { color: COLORS.contrast, fontSize: 9.5, fontWeight: "900", letterSpacing: 0.6, textTransform: "uppercase" },
     cardBody: { color: COLORS.textSoft, fontSize: 13.5, lineHeight: 19, marginTop: 3 },
     cardDate: { color: COLORS.muted, fontSize: 11.5, marginLeft: 4 },
     readText: { color: COLORS.muted },
@@ -1597,7 +1597,7 @@ const makeStyles = () =>
       paddingVertical: 9,
       borderRadius: RADIUS.pill,
     },
-    replyText: { color: "#FFFFFF", fontSize: 12.5, fontWeight: "900" },
+    replyText: { color: COLORS.contrast, fontSize: 12.5, fontWeight: "900" },
     deleteButton: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: GLASS.input.bg },
 
     imageWrap: { marginTop: 12 },

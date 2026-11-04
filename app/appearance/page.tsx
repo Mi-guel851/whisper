@@ -87,7 +87,7 @@ export default function AppearancePage() {
                 </div>
                 {active && (
                   <div className="flex h-6 w-6 items-center justify-center rounded-full premium-gradient">
-                    <Check size={14} style={{ color: "var(--theme-accent-contrast)" }} />
+                    <Check size={14} style={{ color: "var(--profile-brand-ink)" }} />
                   </div>
                 )}
               </GlassPanel>

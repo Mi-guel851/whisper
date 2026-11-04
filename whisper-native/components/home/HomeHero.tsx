@@ -44,14 +44,15 @@ import { StreakChip } from "./StreakChip";
 const HERO_SURFACE = {
   dark: ["#170a2c", "#120722"] as const,
   light: ["#ffffff", "#f7f3ff"] as const,
+  mono: ["#16181C", "#16181C"] as const,
 };
-const HERO_ORB_TOP = { dark: "rgba(124, 58, 237, 0.38)", light: "rgba(124, 58, 237, 0.14)" } as const;
-const HERO_ORB_BOTTOM = { dark: "rgba(219, 39, 119, 0.2)", light: "rgba(219, 39, 119, 0.08)" } as const;
+const HERO_ORB_TOP = { dark: "transparent", light: "transparent", mono: "transparent" } as const;
+const HERO_ORB_BOTTOM = { dark: "transparent", light: "transparent", mono: "transparent" } as const;
 
 export function HomeHero({ displayName, username, verified = false }: { displayName?: string | null; username?: string | null; verified?: boolean }) {
   const styles = useStyles(makeStyles);
   const { userId } = useSession();
-  const tint = GLASS.tint;
+  const tint = GLASS.paletteId;
   const { showToast } = useToast();
   const { gate, prompt } = useSignInGate();
   const name = (displayName || username || "friend").split(/\s+/)[0];
@@ -126,9 +127,9 @@ export function HomeHero({ displayName, username, verified = false }: { displayN
               end={GRADIENT_END}
               style={StyleSheet.absoluteFill}
             />
-            <Ionicons name="mail-open-outline" size={16} color="#ffffff" />
+            <Ionicons name="mail-open-outline" size={16} color={COLORS.contrast} />
             <Text style={styles.primaryText}>Open whispers</Text>
-            <Ionicons name="arrow-forward" size={16} color="#ffffff" />
+            <Ionicons name="arrow-forward" size={16} color={COLORS.contrast} />
           </Pressable>
 
           <Pressable
@@ -137,7 +138,7 @@ export function HomeHero({ displayName, username, verified = false }: { displayN
             accessibilityRole="button"
             accessibilityLabel="Share my link"
           >
-            <Ionicons name="link-outline" size={16} color="#ffffff" />
+            <Ionicons name="link-outline" size={16} color={COLORS.text} />
             <Text style={styles.ghostText}>Share my link</Text>
           </Pressable>
         </View>

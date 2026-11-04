@@ -1,5 +1,5 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
-import { GRADIENT_COLORS, GRADIENT_END, GRADIENT_START } from "@/lib/theme";
+import { COLORS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START } from "@/lib/theme";
 import { LinearGradient } from "expo-linear-gradient";
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View, useWindowDimensions } from "react-native";
@@ -158,7 +158,7 @@ export default function PaperPlaneFlight({
           end={GRADIENT_END}
           style={styles.gradient}
         >
-          <Ionicons name="send" size={16} color="#ffffff" />
+          <Ionicons name="send" size={16} color={COLORS.contrast} />
         </LinearGradient>
       </Animated.View>
     </View>

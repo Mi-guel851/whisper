@@ -68,7 +68,7 @@ export default function Banned() {
             </Text>
             <Pressable onPress={support} accessibilityRole="button" style={styles.support}>
               <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={styles.supportInner}>
-                <Ionicons name="help-buoy-outline" size={18} color="#fff" />
+                <Ionicons name="help-buoy-outline" size={18} color={COLORS.contrast} />
                 <Text style={styles.supportText}>Contact Support</Text>
               </LinearGradient>
             </Pressable>
@@ -103,7 +103,7 @@ const makeStyles = () => StyleSheet.create({
   emphasis: { color: COLORS.text, fontWeight: "600" },
   support: { alignSelf: "stretch", borderRadius: 16, overflow: "hidden", marginTop: 28 },
   supportInner: { minHeight: 56, flexDirection: "row", gap: 8, alignItems: "center", justifyContent: "center" },
-  supportText: { color: "#fff", fontWeight: "800", fontSize: 15 },
+  supportText: { color: COLORS.contrast, fontWeight: "800", fontSize: 15 },
   signOut: { alignSelf: "stretch", minHeight: 50, borderRadius: 16, borderWidth: 1, borderColor: GLASS.card.border, marginTop: 12, flexDirection: "row", gap: 8, alignItems: "center", justifyContent: "center" },
   signOutText: { color: COLORS.muted, fontWeight: "600", fontSize: 14 },
   footer: { flexDirection: "row", alignItems: "flex-start", gap: 6, marginTop: 20, maxWidth: 310 },

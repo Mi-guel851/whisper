@@ -269,8 +269,7 @@ export default function SocialFollowPrompt() {
           className="relative mx-auto grid h-16 w-16 place-items-center rounded-[1.35rem]"
           style={{
             background: "linear-gradient(140deg, #22d3ee 0%, #a78bfa 52%, #c04491 100%)",
-            boxShadow:
-              "0 10px 28px rgba(167,139,250,0.32), inset 0 1px 0 rgba(255,255,255,0.42)",
+            boxShadow: "var(--elev-2), inset 0 1px 0 rgba(255,255,255,0.42)",
           }}
         >
           <Image src="/ghost.png" alt="" width={34} height={34} aria-hidden />

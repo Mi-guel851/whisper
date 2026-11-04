@@ -73,13 +73,19 @@ export default function ProfileCard() {
                   className="h-24 w-24 rounded-full object-cover border-4 border-purple-500"
                 />
               ) : (
-                <div className="flex h-24 w-24 items-center justify-center rounded-full bg-gradient-to-br from-purple-600 to-purple-600">
-                  <User size={40} className="text-white" />
+                <div
+                  className="flex h-24 w-24 items-center justify-center rounded-full bg-gradient-to-br from-purple-600 to-purple-600"
+                  style={{ color: "var(--profile-brand-ink)" }}
+                >
+                  <User size={40} />
                 </div>
               )}
 
-              <div className="absolute bottom-0 right-0 rounded-full bg-purple-500 p-2">
-                <Camera size={16} className="text-black" />
+              <div
+                className="absolute bottom-0 right-0 rounded-full bg-purple-500 p-2"
+                style={{ color: "var(--profile-brand-ink)" }}
+              >
+                <Camera size={16} />
               </div>
 
             </div>

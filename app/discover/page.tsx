@@ -349,17 +349,6 @@ export default function DiscoverPage() {
         >
           {/* ── HEADER ─────────────────────────────────────────────── */}
           <motion.header variants={itemVariants} className="relative mb-8 sm:mb-10">
-            {/* Soft aurora band behind the wordmark — pure decoration, the
-                same token-derived tint family as the ambient glows. */}
-            <div
-              aria-hidden
-              className="pointer-events-none absolute -inset-x-3 -top-7 h-[128px] rounded-[40px]"
-              style={{
-                background:
-                  "radial-gradient(58% 120% at 16% 0%, color-mix(in srgb, var(--theme-accent-purple) 15%, transparent), transparent 72%), radial-gradient(52% 130% at 88% 8%, color-mix(in srgb, var(--theme-accent-pink) 10%, transparent), transparent 72%)",
-              }}
-            />
-
             <div className="relative flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <h1
@@ -396,12 +385,11 @@ export default function DiscoverPage() {
                   this replaces is rewritten by the theme bridge — which would
                   flip the label to dark ink on a dark gradient in light mode. */}
               <span
-                className="on-dark inline-flex flex-none items-center gap-1.5 rounded-full px-3.5 py-2 text-[10px] font-black tracking-[0.16em]"
+                className="inline-flex flex-none items-center gap-1.5 rounded-full px-3.5 py-2 text-[10px] font-black tracking-[0.16em]"
                 style={{
-                  color: "#ffffff",
+                  color: "var(--profile-brand-ink)",
                   background: "linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-purple))",
-                  boxShadow:
-                    "0 12px 28px -10px color-mix(in srgb, var(--theme-accent-purple) 60%, transparent), inset 0 1px 0 rgba(255,255,255,0.35)",
+                  boxShadow: "var(--elev-1)",
                   marginTop: "0.4rem",
                 }}
               >
@@ -503,11 +491,11 @@ export default function DiscoverPage() {
                 </p>
                 <Link
                   href="/friends?tab=discover"
-                  className="on-dark mt-1.5 inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-[12px] font-bold"
+                  className="mt-1.5 inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-[12px] font-bold"
                   style={{
-                    color: "#ffffff",
+                    color: "var(--profile-brand-ink)",
                     background: "linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-purple))",
-                    boxShadow: "0 4px 18px color-mix(in srgb, var(--theme-accent-purple) 35%, transparent)",
+                    boxShadow: "var(--elev-1)",
                   }}
                 >
                   Find a match <ArrowRight size={13} strokeWidth={2.6} />
@@ -540,9 +528,7 @@ export default function DiscoverPage() {
                         className="rounded-full p-[2.5px]"
                         style={{
                           background: "var(--brand-gradient)",
-                          boxShadow: person.activeRecent
-                            ? "0 0 18px color-mix(in srgb, var(--theme-accent-purple) 40%, transparent)"
-                            : "none",
+                          boxShadow: "none",
                         }}
                       >
                         <div className="relative">
@@ -622,9 +608,8 @@ export default function DiscoverPage() {
                             : {
                                 background:
                                   "linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-purple))",
-                                boxShadow:
-                                  "0 3px 14px color-mix(in srgb, var(--theme-accent-purple) 35%, transparent)",
-                                color: "#ffffff",
+                                boxShadow: "var(--elev-1)",
+                                color: "var(--profile-brand-ink)",
                               }
                         }
                       >
@@ -744,7 +729,7 @@ function HeroTileCard({ tile, onlineCount }: { tile: HeroTile; onlineCount: numb
         className="dc-hero on-dark relative isolate flex h-full min-h-[198px] flex-col overflow-hidden rounded-[22px] p-4 sm:min-h-[212px] sm:p-[18px] lg:min-h-[236px]"
         style={{
           background: tile.gradient,
-          boxShadow: `0 22px 46px -22px ${tile.glow}, 0 2px 12px rgba(0, 0, 0, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.24)`,
+          boxShadow: "0 2px 12px rgba(0, 0, 0, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.24)",
         }}
       >
         {/* Layered art: a bloom high-right, a legibility vignette low, and a

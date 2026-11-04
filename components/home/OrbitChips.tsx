@@ -59,7 +59,7 @@ export default function OrbitChips() {
               // need their own blur to read as glass rather than as flat tiles.
               backdropFilter: "blur(18px) saturate(170%)",
               WebkitBackdropFilter: "blur(18px) saturate(170%)",
-              boxShadow: `0 12px 34px rgba(0, 0, 0, 0.45), 0 0 26px color-mix(in srgb, ${chip.tint} 28%, transparent)`,
+              boxShadow: "0 12px 34px rgba(0, 0, 0, 0.45)",
             }}
           >
             <Icon size={20} strokeWidth={2.1} />

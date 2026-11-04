@@ -95,34 +95,26 @@ export function ProfileCover({ onEdit, appearance = "default" }: ProfileCoverPro
         background: "var(--profile-cover-bg)",
       }}
     >
-      {/* Blob 1 — violet, centred, 220px. */}
-      <div className="pointer-events-none absolute inset-0 grid place-items-center" aria-hidden>
+      {/* Blob 1 — token preserved for theme parity, kept invisible so nothing glows. */}
+      <div className="pointer-events-none absolute inset-0 hidden place-items-center" aria-hidden>
         <motion.div
           className="h-[220px] w-[220px] rounded-full"
           style={{
             background: "var(--profile-cover-glow)",
-            filter: "blur(42px)",
           }}
-          animate={reduced ? undefined : { scale: [1, 1.12, 1] }}
-          transition={{ duration: 6, repeat: Infinity, ease: "easeInOut" }}
         />
       </div>
 
-      {/* Blob 2 — cyan, top-right, 160px. Half a beat out of phase with the
-          first so the two never breathe in unison. */}
-      <div className="pointer-events-none absolute -right-8 -top-10" aria-hidden>
+      {/* Blob 2 — token preserved for theme parity, kept invisible so nothing glows. */}
+      <div className="pointer-events-none absolute -right-8 -top-10 hidden" aria-hidden>
         <motion.div
           className="h-[160px] w-[160px] rounded-full"
           style={{
             background: "var(--profile-cover-glow-secondary)",
-            filter: "blur(36px)",
           }}
-          animate={reduced ? undefined : { scale: [1, 1.12, 1] }}
-          transition={{ duration: 6, repeat: Infinity, ease: "easeInOut", delay: 1.8 }}
         />
       </div>
 
-      {/* Rotating conic rim — same keyframes the auth pages sweep with. */}
       <div className="profile-cover-edge pointer-events-none absolute inset-0" aria-hidden />
 
       {onEdit && (
@@ -165,48 +157,7 @@ export const COVER_EDGE_CSS = `
   border-radius: 0;
 }
 .profile-cover-edge::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  --edge-angle: 0deg;
-  animation: edgeSpin 13s linear infinite;
-  /* The rim is the brand ramp travelling round the banner: cyan at the start,
-     white at the highlight, purple where it leaves. Both cover variants use
-     it, so the two profile pages share one seam. */
-  background: conic-gradient(
-    from var(--edge-angle) at 50% 50%,
-    transparent 0deg,
-    color-mix(in srgb, var(--brand-cyan) 55%, transparent) 48deg,
-    color-mix(in srgb, var(--theme-text) 62%, transparent) 76deg,
-    color-mix(in srgb, var(--brand-purple) 62%, transparent) 118deg,
-    transparent 190deg,
-    transparent 300deg,
-    color-mix(in srgb, var(--brand-blue) 38%, transparent) 330deg,
-    transparent 360deg);
-  -webkit-mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  mask-composite: exclude;
-  padding: 1.5px;
-}
-.own-profile-cover .profile-cover-edge::before {
-  background: conic-gradient(
-    from var(--edge-angle) at 50% 50%,
-    transparent 0deg,
-    color-mix(in srgb, var(--brand-cyan) 62%, transparent) 50deg,
-    color-mix(in srgb, var(--theme-text) 46%, transparent) 82deg,
-    color-mix(in srgb, var(--brand-purple) 60%, transparent) 126deg,
-    transparent 190deg,
-    transparent 300deg,
-    color-mix(in srgb, var(--brand-blue) 40%, transparent) 330deg,
-    transparent 360deg);
-}
-@media (prefers-reduced-motion: reduce) {
-  .profile-cover-edge::before { animation: none; }
+  display: none;
 }
 `;
 

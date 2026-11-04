@@ -3,7 +3,7 @@
 import { useScroll, useTransform, motion } from "framer-motion";
 import { useSafeReducedMotion } from "@/lib/useSafeReducedMotion";
 
-const BLOB_ALPHA = 0.55;
+const BLOB_ALPHA = 0;
 
 export default function Background() {
   const { scrollY } = useScroll();

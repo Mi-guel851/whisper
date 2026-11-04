@@ -34,9 +34,7 @@ export default function Logo({
         width={size}
         height={size}
         priority
-        className={`drop-shadow-[0_0_14px_rgba(34,211,238,0.55)]${
-          compact ? " h-[clamp(26px,8vw,32px)] w-[clamp(26px,8vw,32px)]" : ""
-        }`}
+        className={compact ? "h-[clamp(26px,8vw,32px)] w-[clamp(26px,8vw,32px)]" : undefined}
       />
 
       <div className="leading-none">

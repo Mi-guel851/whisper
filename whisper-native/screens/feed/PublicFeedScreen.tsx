@@ -2151,7 +2151,7 @@ const makeStyles = () => StyleSheet.create({
     height: 42,
     borderRadius: 21,
     top: 2,
-    backgroundColor: `${COLORS.purple}42`,
+    backgroundColor: "transparent",
   },
   emptyTitle: {
     color: COLORS.text,

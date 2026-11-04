@@ -256,7 +256,6 @@ export default function InCallSheet({
                 className="h-40 w-40 rounded-full object-cover"
                 style={{
                   border: "3px solid rgba(37,211,102,0.65)",
-                  boxShadow: "0 0 60px rgba(37,211,102,0.35)",
                   background: "var(--fill-2, #0a1a14)",
                 }}
               />

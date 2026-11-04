@@ -1,6 +1,5 @@
 import React, { useEffect } from "react";
 import { StyleSheet, View, type ViewProps } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
 import Svg, { Defs, LinearGradient as SvgLinearGradient, RadialGradient, Rect, Stop } from "react-native-svg";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from "react-native-reanimated";
 
@@ -24,7 +23,7 @@ import { useReducedMotion } from "./ui/useReducedMotion";
  */
 export function Background({ children, subtle = false }: { children?: React.ReactNode; subtle?: boolean }) {
   const styles = useStyles(makeStyles);
-  const washOpacity = subtle ? 0.55 : 1;
+  const washOpacity = 0;
 
   return (
     <View style={styles.root} pointerEvents="none">
@@ -36,26 +35,21 @@ export function Background({ children, subtle = false }: { children?: React.Reac
             <Stop offset="100%" stopColor={COLORS.surface} stopOpacity={1} />
           </SvgLinearGradient>
 
-          {/* Large ellipses approximate the web CSS radial-gradient dimensions
-              while remaining responsive on phones and tablets. */}
           <RadialGradient id="whisper-canvas-purple" cx="8%" cy="-8%" rx="145%" ry="92%" fx="8%" fy="-8%">
-            <Stop offset="0%" stopColor={COLORS.violet} stopOpacity={0.16 * washOpacity} />
+            <Stop offset="0%" stopColor={COLORS.violet} stopOpacity={0 * washOpacity} />
             <Stop offset="70%" stopColor={COLORS.violet} stopOpacity={0} />
           </RadialGradient>
           <RadialGradient id="whisper-canvas-cyan" cx="96%" cy="4%" rx="125%" ry="82%" fx="96%" fy="4%">
-            <Stop offset="0%" stopColor={COLORS.cyan} stopOpacity={0.12 * washOpacity} />
+            <Stop offset="0%" stopColor={COLORS.cyan} stopOpacity={0 * washOpacity} />
             <Stop offset="70%" stopColor={COLORS.cyan} stopOpacity={0} />
           </RadialGradient>
           <RadialGradient id="whisper-canvas-pink" cx="50%" cy="108%" rx="138%" ry="92%" fx="50%" fy="108%">
-            <Stop offset="0%" stopColor={COLORS.pink} stopOpacity={0.1 * washOpacity} />
+            <Stop offset="0%" stopColor={COLORS.pink} stopOpacity={0 * washOpacity} />
             <Stop offset="70%" stopColor={COLORS.pink} stopOpacity={0} />
           </RadialGradient>
         </Defs>
 
         <Rect width="100%" height="100%" fill="url(#whisper-canvas-base)" />
-        <Rect width="100%" height="100%" fill="url(#whisper-canvas-purple)" />
-        <Rect width="100%" height="100%" fill="url(#whisper-canvas-cyan)" />
-        <Rect width="100%" height="100%" fill="url(#whisper-canvas-pink)" />
       </Svg>
       {children}
     </View>
@@ -64,20 +58,12 @@ export function Background({ children, subtle = false }: { children?: React.Reac
 
 /**
  * Premium Splash Background — used during launch animation (§10).
- * It shares the web-parity canvas and adds a restrained launch wash without
- * changing the app's actual backdrop once navigation is ready.
  */
 export function SplashBackground() {
   const styles = useStyles(makeStyles);
   return (
     <View style={styles.root}>
       <Background subtle />
-      <LinearGradient
-        colors={["rgba(34,211,238,0.10)", "transparent", "rgba(168,85,247,0.14)"]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={styles.splashGlow}
-      />
     </View>
   );
 }

@@ -54,7 +54,7 @@
   --wallet-accent-wash-soft: color-mix(in srgb, var(--wallet-accent) 7%, transparent);
   --wallet-accent-line: color-mix(in srgb, var(--wallet-accent) 24%, transparent);
   --wallet-card-hover: color-mix(in srgb, var(--wallet-card) 94%, var(--wallet-accent));
-  --wallet-glow: color-mix(in srgb, var(--brand-purple) 34%, transparent);
+  --wallet-glow: transparent;
   --wallet-card-line: color-mix(in srgb, var(--wallet-accent) 9%, transparent);
 
   --wallet-radius-card: 16px;
@@ -82,7 +82,7 @@
   --wallet-accent-wash-soft: color-mix(in srgb, var(--wallet-accent) 8%, transparent);
   --wallet-accent-line: color-mix(in srgb, var(--wallet-accent) 24%, transparent);
   --wallet-card-hover: color-mix(in srgb, var(--wallet-card) 92%, var(--wallet-accent));
-  --wallet-glow: color-mix(in srgb, var(--brand-purple) 20%, transparent);
+  --wallet-glow: transparent;
   --wallet-card-line: color-mix(in srgb, var(--wallet-accent) 10%, transparent);
 }
 @media (prefers-color-scheme: light) {
@@ -100,7 +100,7 @@
     --wallet-accent-wash-soft: color-mix(in srgb, var(--wallet-accent) 8%, transparent);
     --wallet-accent-line: color-mix(in srgb, var(--wallet-accent) 24%, transparent);
     --wallet-card-hover: color-mix(in srgb, var(--wallet-card) 92%, var(--wallet-accent));
-    --wallet-glow: color-mix(in srgb, var(--brand-purple) 20%, transparent);
+    --wallet-glow: transparent;
     --wallet-card-line: color-mix(in srgb, var(--wallet-accent) 10%, transparent);
   }
 }
@@ -123,7 +123,7 @@
   --wallet-accent-wash-soft: rgba(239, 243, 234, 0.06);
   --wallet-accent-line: #2f3336;
   --wallet-card-hover: #202327;
-  --wallet-glow: rgba(255, 255, 255, 0.10);
+  --wallet-glow: transparent;
   --wallet-card-line: #2f3336;
 }
 :root[data-theme="mono"] .coins-page .coins-section-heading svg {
@@ -209,7 +209,7 @@
   border-radius: 50%;
   background: var(--wallet-grad-action);
   color: var(--wallet-on-hero);
-  box-shadow: 0 6px 18px color-mix(in srgb, var(--brand-purple) 32%, transparent);
+  box-shadow: none;
   transition: transform var(--dur-base) var(--ease-spring), box-shadow var(--dur-base) var(--ease-soft);
 }
 .coins-action-well svg { width: 20px; height: 20px; }
@@ -232,7 +232,7 @@
 .coins-address button svg { width: 17px; height: 17px; }
 .coins-address button.coins-gradient { width: 38px; height: 38px; background: var(--wallet-grad-action); color: var(--wallet-on-hero); border: 0; }
 
-.coins-page .coins-gradient { background: var(--wallet-grad-action); color: var(--wallet-on-hero); box-shadow: 0 5px 14px color-mix(in srgb, var(--brand-purple) 24%, transparent); }
+.coins-page .coins-gradient { background: var(--wallet-grad-action); color: var(--wallet-on-hero); box-shadow: none; }
 .coins-page button:disabled { opacity: .5; cursor: not-allowed; }
 .coins-page button:focus-visible, .coins-history-row:focus-visible, .coins-filter-tab:focus-visible, .coins-unlock-chip:focus-visible { outline: 3px solid var(--wallet-accent); outline-offset: 3px; }
 
@@ -1024,7 +1024,7 @@
   cursor: pointer;
 }
 .coins-membership-confirm-cancel { border: 1px solid var(--theme-border); background: var(--theme-card); color: var(--theme-text); }
-.coins-membership-confirm-submit { border: 0; background: var(--brand-gradient); color: #fff; }
+.coins-membership-confirm-submit { border: 0; background: var(--brand-gradient); color: var(--profile-brand-ink); }
 .coins-membership-confirm-cancel:disabled, .coins-membership-confirm-submit:disabled { opacity: 0.5; cursor: not-allowed; }
 
 /* ── 13. REDUCED MOTION ──────────────────────────────────────────────────

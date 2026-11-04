@@ -195,13 +195,14 @@ export default function AvatarUpload({
               style={{
                 background:
                   "var(--brand-gradient)",
+                color: "var(--profile-brand-ink)",
               }}
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={tween.fast}
             >
-              <User size={size * 0.4} className="text-white" />
+              <User size={size * 0.4} />
             </motion.div>
           )}
         </AnimatePresence>
@@ -237,7 +238,7 @@ export default function AvatarUpload({
           boxShadow: "var(--elev-2)",
         }}
       >
-        <Camera size={17} style={{ color: "var(--theme-accent-contrast)" }} />
+        <Camera size={17} style={{ color: "var(--profile-brand-ink)" }} />
         <span className="sr-only">Change profile picture</span>
       </button>
 

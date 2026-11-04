@@ -230,7 +230,7 @@ export default function Modal({
                     border:
                       "1px solid color-mix(in srgb, var(--theme-text) 14%, transparent)",
                     boxShadow:
-                      "0 24px 90px rgba(0, 0, 0, 0.55), 0 0 70px color-mix(in srgb, var(--theme-accent-purple) 16%, transparent), inset 0 1px 0 color-mix(in srgb, var(--theme-text) 9%, transparent)",
+                      "0 24px 90px rgba(0, 0, 0, 0.55), inset 0 1px 0 color-mix(in srgb, var(--theme-text) 9%, transparent)",
                     backdropFilter: "blur(30px) saturate(180%)",
                     WebkitBackdropFilter: "blur(30px) saturate(180%)",
                   }

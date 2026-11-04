@@ -758,8 +758,8 @@ export default function NotificationsPage() {
               className="mt-5 w-full rounded-2xl py-3.5 font-bold transition active:scale-[0.98] hover:opacity-95"
               style={{
                 background: "linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-purple))",
-                color: "var(--theme-accent-contrast)",
-                boxShadow: "0 8px 26px color-mix(in srgb, var(--theme-accent-purple) 30%, transparent)",
+                color: "var(--profile-brand-ink)",
+                boxShadow: "var(--elev-1)",
               }}
             >
               Try again
@@ -840,7 +840,7 @@ export default function NotificationsPage() {
                         {unread && (
                           <span
                             className="notification-unread-dot"
-                            style={{ borderColor: "var(--theme-card)", boxShadow: "0 2px 8px color-mix(in srgb, var(--theme-error) 45%, transparent)" }}
+                            style={{ borderColor: "var(--theme-card)" }}
                           />
                         )}
                       </div>
@@ -946,8 +946,8 @@ export default function NotificationsPage() {
                                 className="inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-black transition active:scale-95 disabled:opacity-60"
                                 style={{
                                   background: "linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-purple))",
-                                  color: "var(--theme-accent-contrast)",
-                                  boxShadow: "0 4px 16px color-mix(in srgb, var(--theme-accent-purple) 30%, transparent)",
+                                  color: "var(--profile-brand-ink)",
+                                  boxShadow: "var(--elev-1)",
                                 }}
                               >
                                 <span className="notification-small-icon">{unlockingHintId === item.id ? <Loader2 size={16} className="animate-spin" /> : <LockKeyhole size={16} />}</span>

@@ -106,7 +106,7 @@ export default function SegmentedTabs<T extends string>({
               className="relative truncate text-xs font-bold"
               // Explicit on both branches. An active tab that inherits its
               // colour is one cascade change away from being invisible.
-              style={{ color: active ? "#ffffff" : "var(--theme-text-muted)" }}
+              style={{ color: active ? "var(--profile-brand-ink)" : "var(--theme-text-muted)" }}
             >
               {tab.icon && (
                 <span className="segmented-icon" aria-hidden>
@@ -125,9 +125,9 @@ export default function SegmentedTabs<T extends string>({
                 className="relative grid h-4 min-w-4 place-items-center rounded-full px-1 text-[0.625rem] font-black tabular-nums"
                 style={{
                   background: active
-                    ? "rgba(255, 255, 255, 0.28)"
+                    ? "color-mix(in srgb, var(--profile-brand-ink) 20%, transparent)"
                     : "color-mix(in srgb, var(--theme-accent-purple) 26%, transparent)",
-                  color: active ? "#ffffff" : "var(--theme-accent-purple)",
+                  color: active ? "var(--profile-brand-ink)" : "var(--theme-accent-purple)",
                 }}
               >
                 {tab.badge}

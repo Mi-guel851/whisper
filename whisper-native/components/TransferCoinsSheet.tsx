@@ -294,13 +294,13 @@ export function TransferCoinsSheet({
           />
           {submitting ? (
             <>
-              <ActivityIndicator size="small" color="#FFFFFF" />
+              <ActivityIndicator size="small" color={COLORS.contrast} />
               <Text style={styles.submitText}>Processing transfer…</Text>
             </>
           ) : (
             <>
               <Text style={styles.submitText}>{`Send${amountCheck.valid ? ` ${Number(amount).toLocaleString()} coins` : " coins"}`}</Text>
-              <Ionicons name="arrow-forward" size={16} color="#FFFFFF" />
+              <Ionicons name="arrow-forward" size={16} color={COLORS.contrast} />
             </>
           )}
         </Pressable>
@@ -391,7 +391,7 @@ const makeStyles = () =>
       gap: 8,
       paddingVertical: 12,
     },
-    submitText: { color: "#FFFFFF", fontSize: 15, fontWeight: "700" }, // .premium-button: 650 → closest native weight
+    submitText: { color: COLORS.contrast, fontSize: 15, fontWeight: "700" }, // .premium-button: 650 → closest native weight
     legalNote: { marginTop: 12, textAlign: "center", fontSize: 11, lineHeight: 18, color: COLORS.subtle }, // leading-relaxed
   });
 

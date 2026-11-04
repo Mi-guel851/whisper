@@ -77,8 +77,10 @@ ok("the rosette path is the seal silhouette", /A2\.419 2\.419 0 0 1 15\.827 2\.7
 ok("sixteen scallops close the ring", (badge.match(/A2\.419/g) || []).length === 16);
 ok("the check is a white stroke over the seal", /stroke="#fff"/.test(badge));
 ok(
-  "the seal's CSS owns the silhouette — no disc, no border-radius",
-  /\.verified-seal \{[^}]*filter: drop-shadow/.test(globals) &&
+  "the seal's CSS owns the silhouette — no disc, no border-radius, no shadow or glow",
+  /\.verified-seal \{/.test(globals) &&
+    !/\.verified-seal \{[^}]*drop-shadow/.test(globals) &&
+    !/\.verified-seal \{[^}]*box-shadow/.test(globals) &&
     !/\.verified-seal \{[^}]*border-radius/.test(globals)
 );
 

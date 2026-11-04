@@ -64,7 +64,6 @@ export default function ConnectionCeremony({
                   className="block h-2.5 w-2.5 rounded-full"
                   style={{
                     background: "linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-to))",
-                    boxShadow: "0 0 12px color-mix(in srgb, var(--theme-accent-to) 55%, transparent)",
                   }}
                   initial={{ scale: 0, opacity: 0.25 }}
                   animate={{ scale: 1, opacity: 1 }}
@@ -81,7 +80,6 @@ export default function ConnectionCeremony({
               className="mt-6 flex h-20 w-20 items-center justify-center rounded-full"
               style={{
                 background: "linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-to))",
-                boxShadow: "0 0 60px color-mix(in srgb, var(--theme-accent-to) 60%, transparent)",
               }}
               initial={{ scale: 0.4, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
@@ -91,7 +89,7 @@ export default function ConnectionCeremony({
                   : { delay: 0.15 + 7 * 0.14, type: "spring", stiffness: 320, damping: 16 }
               }
             >
-              <Sparkles size={34} color="var(--theme-accent-contrast)" aria-hidden />
+              <Sparkles size={34} color="var(--profile-brand-ink)" aria-hidden />
             </motion.div>
 
             <motion.h2
@@ -127,8 +125,11 @@ export default function ConnectionCeremony({
             <motion.button
               type="button"
               onClick={onDismiss}
-              className="mt-7 rounded-full px-5 py-2.5 text-sm font-black text-white active:scale-95"
-              style={{ background: "linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-to))" }}
+              className="mt-7 rounded-full px-5 py-2.5 text-sm font-black active:scale-95"
+              style={{
+                background: "linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-to))",
+                color: "var(--profile-brand-ink)",
+              }}
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               transition={reduced ? { duration: 0 } : { delay: 0.15 + 7 * 0.14 + 0.38 }}

@@ -81,7 +81,6 @@ export default function StreakRewardDialog({
                 className="absolute grid h-6 w-6 place-items-center rounded-full"
                 style={{
                   background: "linear-gradient(135deg, #fde68a, #f59e0b)",
-                  boxShadow: "0 2px 8px rgba(245,158,11,0.4)",
                 }}
                 initial={{ x: 0, y: 0, scale: 0.3, opacity: 0 }}
                 animate={{
@@ -107,8 +106,7 @@ export default function StreakRewardDialog({
             className="relative grid h-20 w-20 place-items-center rounded-[1.6rem]"
             style={{
               background: "linear-gradient(140deg, #fbbf24 0%, #f59e0b 52%, #ea9308 100%)",
-              boxShadow:
-                "0 10px 30px rgba(245,158,11,0.34), inset 0 1px 0 rgba(255,255,255,0.5)",
+              boxShadow: "var(--elev-2), inset 0 1px 0 rgba(255,255,255,0.5)",
             }}
           >
             <Coins size={38} className="text-[#3a2708]" strokeWidth={2.1} />

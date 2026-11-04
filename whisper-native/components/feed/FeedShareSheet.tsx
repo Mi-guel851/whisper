@@ -9,7 +9,7 @@ import { Linking, Pressable, Share, StyleSheet, Text, View, useWindowDimensions 
 import { apiBase } from "@/lib/feed";
 import { vibrate } from "@/lib/haptics";
 import { useToast } from "@/lib/toast";
-import { COLORS, FILLS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, FILLS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, useStyles } from "@/lib/theme";
 import type { FeedPost } from "@/lib/types";
 
 const TARGETS = ["whatsapp", "x", "facebook"] as const;
@@ -89,7 +89,7 @@ export function FeedShareSheet({ post, onClose, onQuote }: {
           <Text style={styles.heading}>Share this post</Text>
           <Pressable style={({ pressed }) => [styles.main, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel="Share via another app" onPress={shareVia}>
             <LinearGradient pointerEvents="none" colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={StyleSheet.absoluteFill} />
-            <View style={styles.mainIcon}><Ionicons name="share-social-outline" size={18} color="#ffffff" /></View>
+            <View style={styles.mainIcon}><Ionicons name="share-social-outline" size={18} color={COLORS.contrast} /></View>
             <Text style={styles.mainText}>Share via…</Text>
           </Pressable>
 
@@ -145,8 +145,8 @@ const makeStyles = () => StyleSheet.create({
   quoteText: { color: COLORS.muted, fontSize: 12.5, lineHeight: 18.5 },
   heading: { color: COLORS.subtle, fontSize: 10.5, fontWeight: "900", letterSpacing: 1.1, textTransform: "uppercase", marginTop: 16, marginBottom: 9 },
   main: { height: 52, borderRadius: RADIUS.lg, flexDirection: "row", alignItems: "center", gap: 11, overflow: "hidden", paddingHorizontal: 14, marginBottom: 10 },
-  mainIcon: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.18)" },
-  mainText: { color: "#ffffff", fontSize: 14.5, fontWeight: "800" },
+  mainIcon: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center", backgroundColor: GLASS.paletteId === "mono" ? "rgba(15,20,25,0.12)" : "rgba(255,255,255,0.18)" },
+  mainText: { color: COLORS.contrast, fontSize: 14.5, fontWeight: "800" },
   utilities: { flexDirection: "row", gap: 9 },
   utilitiesNarrow: { flexDirection: "column" },
   utility: { flex: 1, minWidth: 0, minHeight: 52, borderRadius: RADIUS.lg, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 10, backgroundColor: FILLS[1], borderColor: COLORS.border, borderWidth: 1 },

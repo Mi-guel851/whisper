@@ -52,8 +52,7 @@ export default function ErrorScreen({
         justifyContent: "center",
         textAlign: "center",
         padding: "0 24px",
-        background:
-          "radial-gradient(ellipse 80% 50% at 50% -10%, rgba(139,92,246,0.18), transparent), radial-gradient(ellipse 60% 40% at 80% 110%, rgba(236,72,153,0.12), transparent), #000000",
+        background: "#000000",
         color: "#ffffff",
         fontFamily:
           'ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
@@ -67,7 +66,6 @@ export default function ErrorScreen({
         style={{
           width: 72,
           height: 72,
-          filter: "drop-shadow(0 0 22px rgba(34,211,238,0.45))",
         }}
       />
 
@@ -147,8 +145,7 @@ export default function ErrorScreen({
               color: "#ffffff",
               cursor: "pointer",
               background: "linear-gradient(135deg, #22d3ee, #3b82f6, #a855f7)",
-              boxShadow:
-                "0 6px 16px rgba(0,0,0,0.32), 0 0 26px rgba(139,92,246,0.34), inset 0 1px 0 rgba(255,255,255,0.24)",
+              boxShadow: "0 6px 16px rgba(0,0,0,0.32), inset 0 1px 0 rgba(255,255,255,0.24)",
             }}
           >
             Try again

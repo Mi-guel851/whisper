@@ -68,14 +68,12 @@ export const LIQUID_GLASS_PANEL: CSSProperties = {
   background: [
     /* Specular sheen. */
     "linear-gradient(150deg, color-mix(in srgb, var(--theme-glass-sheen) 90%, transparent) 0%, transparent 42%)",
-    /* Brand bloom behind the top edge — part of the one ramp. */
-    "radial-gradient(130% 90% at 50% -25%, color-mix(in srgb, var(--brand-blue) 26%, transparent) 0%, transparent 62%)",
     /* The film itself: dense, brand-tinted, theme-aware. */
     "linear-gradient(165deg, color-mix(in srgb, color-mix(in srgb, var(--brand-blue) 18%, var(--theme-elevated)) 76%, transparent) 0%, color-mix(in srgb, var(--theme-bg) 84%, transparent) 100%)",
   ].join(", "),
   border: "1px solid color-mix(in srgb, var(--theme-text) 14%, transparent)",
   boxShadow:
-    "var(--elev-5), 0 0 90px color-mix(in srgb, var(--brand-blue) 22%, transparent), inset 0 1px 0 color-mix(in srgb, var(--theme-glass-sheen) 70%, transparent)",
+    "var(--elev-5), inset 0 1px 0 color-mix(in srgb, var(--theme-glass-sheen) 70%, transparent)",
   backdropFilter: "blur(36px) saturate(190%)",
   WebkitBackdropFilter: "blur(36px) saturate(190%)",
 };
@@ -331,7 +329,6 @@ function SendWhisperForm({ receiver }: { receiver: SendWhisperReceiver }) {
             className="h-14 w-14 flex-none rounded-full object-cover"
             style={{
               border: "2px solid color-mix(in srgb, var(--brand-cyan) 58%, transparent)",
-              boxShadow: "0 0 22px color-mix(in srgb, var(--brand-cyan) 32%, transparent)",
             }}
           />
         ) : (
@@ -341,7 +338,6 @@ function SendWhisperForm({ receiver }: { receiver: SendWhisperReceiver }) {
               color: "var(--profile-brand-ink)",
               background:
                 "var(--profile-brand-gradient)",
-              boxShadow: "0 0 22px color-mix(in srgb, var(--brand-cyan) 32%, transparent)",
             }}
           >
             {(displayName?.trim()[0] || receiver.username[0] || "W").toUpperCase()}
@@ -550,8 +546,7 @@ function SendWhisperForm({ receiver }: { receiver: SendWhisperReceiver }) {
               color: "var(--profile-brand-ink)",
               background:
                 "var(--profile-brand-gradient)",
-              boxShadow:
-                "0 4px 28px color-mix(in srgb, var(--brand-blue) 40%, transparent)",
+              boxShadow: "var(--elev-1)",
             }}
           >
             {loading ? "Sending..." : "Send Message"}

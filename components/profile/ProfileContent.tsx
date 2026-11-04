@@ -687,10 +687,7 @@ export default function ProfileContent({ profileId, myId, isOwn }: ProfileConten
                   : active
                     ? "1px solid color-mix(in srgb, var(--brand-blue) 34%, transparent)"
                     : "1px solid transparent",
-                boxShadow:
-                  isOwn && active
-                    ? "0 3px 12px color-mix(in srgb, var(--brand-blue) 30%, transparent), inset 0 1px 0 rgba(255,255,255,0.22)"
-                    : undefined,
+                boxShadow: "none",
               }}
             >
               {entry.label}
