@@ -37,7 +37,7 @@ import { FEED_REPLY_COST, fetchWallet } from "@/lib/coins";
 import { PUBLIC_FEED_TTL_MS, apiBase, blockAuthor, claimFeedPhoto, isCreatorPost, createFeedPost, fetchPost, fetchPostsByIds, fetchQuoteRefs, fetchThread, fetchConversationPage, type ConversationCursor, reportPost, sanitizePost, toggleLike } from "@/lib/feed";
 import { clearPostRetry, emitOwnPostEvent, pendingPostId, registerPostRetry } from "@/lib/ownPosts";
 import { cacheKey, useCacheHydrate, writeCache } from "@/lib/offlineCache";
-import { flattenThread } from "@/lib/threadTree";
+import { buildFocalConversation, flattenThread, type FlattenedThreadEntry } from "@/lib/threadTree";
 import { optimisticLike, optimisticVote } from "@/lib/feedState";
 import { formatCoins, timeAgo } from "@/lib/format";
 import { vibrate } from "@/lib/haptics";
@@ -588,59 +588,173 @@ export default function WhisperDetail() {
 
   const trackVisible = useFeedImpressionTracker((item) => item?.post?.id ?? null);
   const viewabilityConfig = useRef({ viewAreaCoveragePercentThreshold: 5, minimumViewTime: 0 }).current;
-  const nestedReplies = useMemo(() => flattenThread(root?.id ?? "", replies), [root?.id, replies]);
+  const focalConversation = useMemo(
+    () => buildFocalConversation(postId, root, replies),
+    [postId, root, replies]
+  );
+  const focalPost = focalConversation.focal ?? root;
+  const ancestors = focalConversation.ancestors;
+  const nestedReplies = focalConversation.replies;
 
-  const conversationRows = useMemo(() => root ? [{ post: root, depth: 0 }, ...nestedReplies] : nestedReplies, [root, nestedReplies]);
+  const focalAuthorAnon = useAnonName(focalPost?.author_id);
+  const focalAuthor = focalPost && isCreatorPost(focalPost)
+    ? "Whisper"
+    : focalPost?.is_anonymous === false
+      ? focalPost.author_username || focalAuthorAnon
+      : focalAuthorAnon;
+
+  const replyTargetPost = useMemo(() => {
+    const all = [...(root ? [root] : []), ...replies];
+    return all.find((row) => row.id === replyParent) ?? focalPost ?? root;
+  }, [focalPost, replies, replyParent, root]);
+  const replyTargetAnon = useAnonName(replyTargetPost?.author_id);
+  const replyTargetHandle = replyTargetPost
+    ? isCreatorPost(replyTargetPost)
+      ? "@Whisper"
+      : replyTargetPost.is_anonymous === false && replyTargetPost.author_username
+        ? `@${replyTargetPost.author_username.replace(/^@/, "")}`
+        : `@${replyTargetAnon}`
+    : null;
+
+  const conversationRows = useMemo(
+    () =>
+      focalPost
+        ? [
+            {
+              post: focalPost,
+              depth: 0,
+              parentPost: ancestors.length > 0 ? ancestors[ancestors.length - 1] : null,
+              rootPost: root,
+              railTop: ancestors.length > 0,
+              railBottom: false,
+            } as FlattenedThreadEntry,
+            ...nestedReplies,
+          ]
+        : nestedReplies,
+    [ancestors, focalPost, nestedReplies, root]
+  );
 
   const header = useMemo(
     () => (
       <View>
-        {root ? (
+        {ancestors.map((ancestor, idx) => (
           <FeedCard
-            post={root}
+            key={ancestor.id}
+            post={ancestor}
             myId={userId ?? ""}
-            liked={Boolean(liked[root.id])}
-            likeCount={likeCounts[root.id] ?? 0}
-            replyCount={replyCounts[root.id] ?? 0}
-            reposted={Boolean(reposted[root.id])}
-            repostCount={repostCounts[root.id] ?? 0}
-            quotedPost={quotedPosts[root.id] ?? null}
-            onQuote={() => router.push({ pathname: "/create-whisper", params: { quotePostId: root.id, quoteBody: root.body.slice(0, 120) } })}
-            onOpenQuote={() => { const quoted = quotedPosts[root.id]; if (quoted) router.push({ pathname: "/whisper-detail", params: { postId: quoted.id } }); }}
-            imageState={imageState[root.id] ?? "locked"}
-            openImageUri={claimedPhoto[root.id] ?? null}
-            pollCounts={pollCounts[root.id]}
-            pollChoice={pollChoices[root.id] ?? null}
-            onToggleLike={() => gate("To like this whisper", () => void toggle(root))}
-            onToggleRepost={() => void toggleRepost(root)}
-            onVote={(index: number) => void vote(root, index)}
-            onOpenGallery={() => void openPhoto(root)}
-            onOpenThread={() => { setReplyParent(root.id); replyInputRef.current?.focus(); }}
-            onOpenThreadScreen={() => router.push({ pathname: "/whisper-detail", params: { postId: root.id } })}
-            onOpenAuthor={() => openAuthor(root)}
+            isRoot={idx === 0}
+            railTop={idx > 0}
+            railBottom
+            parentPost={idx > 0 ? ancestors[idx - 1] : null}
+            rootPost={root}
+            onPressParent={
+              idx > 0
+                ? () => router.push({ pathname: "/whisper-detail", params: { postId: ancestors[idx - 1].id } })
+                : undefined
+            }
+            onPressRoot={
+              root ? () => router.push({ pathname: "/whisper-detail", params: { postId: root.id } }) : undefined
+            }
+            liked={Boolean(liked[ancestor.id])}
+            likeCount={likeCounts[ancestor.id] ?? ancestor.like_count ?? 0}
+            replyCount={replyCounts[ancestor.id] ?? ancestor.reply_count ?? 0}
+            reposted={Boolean(reposted[ancestor.id])}
+            repostCount={repostCounts[ancestor.id] ?? 0}
+            quotedPost={quotedPosts[ancestor.id] ?? null}
+            onQuote={() => router.push({ pathname: "/create-whisper", params: { quotePostId: ancestor.id, quoteBody: ancestor.body.slice(0, 120) } })}
+            onOpenQuote={() => {
+              const quoted = quotedPosts[ancestor.id];
+              if (quoted) router.push({ pathname: "/whisper-detail", params: { postId: quoted.id } });
+            }}
+            imageState={imageState[ancestor.id] ?? "locked"}
+            openImageUri={claimedPhoto[ancestor.id] ?? null}
+            pollCounts={pollCounts[ancestor.id]}
+            pollChoice={pollChoices[ancestor.id] ?? null}
+            onToggleLike={() => gate("To like this whisper", () => void toggle(ancestor))}
+            onToggleRepost={() => void toggleRepost(ancestor)}
+            onVote={(index: number) => void vote(ancestor, index)}
+            onOpenGallery={() => void openPhoto(ancestor)}
+            onOpenThread={() => {
+              setReplyParent(ancestor.id);
+              replyInputRef.current?.focus();
+            }}
+            onOpenThreadScreen={() => router.push({ pathname: "/whisper-detail", params: { postId: ancestor.id } })}
+            onOpenAuthor={() => openAuthor(ancestor)}
             onOpenAnalytics={openAnalytics}
-            onShare={() => void sharePost(root)}
-            onOpenMenu={() => setMenuPost(root)}
-            saved={savesAvailable ? Boolean(savedIds[root.id]) : null}
-            onToggleSave={() => void toggleSaved(root)}
+            onShare={() => void sharePost(ancestor)}
+            onOpenMenu={() => setMenuPost(ancestor)}
+            saved={savesAvailable ? Boolean(savedIds[ancestor.id]) : null}
+            onToggleSave={() => void toggleSaved(ancestor)}
             onTip={() => setTipping(true)}
-            highlight
+          />
+        ))}
+
+        {root && focalPost ? (
+          <FeedCard
+            post={focalPost}
+            myId={userId ?? ""}
+            isRoot={ancestors.length === 0}
+            isFocal
+            railTop={ancestors.length > 0}
+            parentPost={ancestors.length > 0 ? ancestors[ancestors.length - 1] : null}
+            rootPost={root}
+            onPressParent={
+              ancestors.length > 0
+                ? () => router.push({ pathname: "/whisper-detail", params: { postId: ancestors[ancestors.length - 1].id } })
+                : undefined
+            }
+            onPressRoot={() => router.push({ pathname: "/whisper-detail", params: { postId: root.id } })}
+            liked={Boolean(liked[focalPost.id])}
+            likeCount={likeCounts[focalPost.id] ?? 0}
+            replyCount={replyCounts[focalPost.id] ?? 0}
+            reposted={Boolean(reposted[focalPost.id])}
+            repostCount={repostCounts[focalPost.id] ?? 0}
+            quotedPost={focalPost.id === root.id ? (quotedPosts[root.id] ?? null) : (quotedPosts[focalPost.id] ?? null)}
+            onQuote={() => router.push({ pathname: "/create-whisper", params: { quotePostId: focalPost.id, quoteBody: focalPost.body.slice(0, 120) } })}
+            onOpenQuote={() => {
+              const quoted = quotedPosts[focalPost.id];
+              if (quoted) router.push({ pathname: "/whisper-detail", params: { postId: quoted.id } });
+            }}
+            imageState={imageState[focalPost.id] ?? "locked"}
+            openImageUri={claimedPhoto[focalPost.id] ?? null}
+            pollCounts={pollCounts[focalPost.id]}
+            pollChoice={pollChoices[focalPost.id] ?? null}
+            onToggleLike={() => gate("To like this whisper", () => void toggle(focalPost))}
+            onToggleRepost={() => void toggleRepost(focalPost)}
+            onVote={(index: number) => void vote(focalPost, index)}
+            onOpenGallery={() => void openPhoto(focalPost)}
+            onOpenThread={() => {
+              setReplyParent(focalPost.id);
+              replyInputRef.current?.focus();
+            }}
+            onOpenThreadScreen={
+              focalPost.id !== root.id
+                ? () => router.push({ pathname: "/whisper-detail", params: { postId: root.id } })
+                : undefined
+            }
+            onOpenAuthor={() => openAuthor(focalPost)}
+            onOpenAnalytics={openAnalytics}
+            onShare={() => void sharePost(focalPost)}
+            onOpenMenu={() => setMenuPost(focalPost)}
+            saved={savesAvailable ? Boolean(savedIds[focalPost.id]) : null}
+            onToggleSave={() => void toggleSaved(focalPost)}
+            onTip={() => setTipping(true)}
           />
         ) : null}
 
         <View style={styles.threadHeading}>
-          <Ionicons name="chatbubbles-outline" size={15} color={COLORS.purple} />
+          <Ionicons name="chatbubbles-outline" size={14} color={COLORS.muted} />
           <Text style={styles.threadTitle}>
-            {replies.length === 0
+            {nestedReplies.length === 0
               ? "No replies yet"
-              : `${replies.length} ${replies.length === 1 ? "reply" : "replies"}`}
+              : `${nestedReplies.length} ${nestedReplies.length === 1 ? "reply" : "replies"}`}
           </Text>
           <Text style={styles.threadHint}>Replies are free</Text>
         </View>
       </View>
     ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [root, replies.length, liked, likeCounts, replyCounts, reposted, repostCounts, quotedPosts, imageState, claimedPhoto, pollChoices, pollCounts, savedIds, savesAvailable, userId]
+    [ancestors, focalPost, root, nestedReplies.length, liked, likeCounts, replyCounts, reposted, repostCounts, quotedPosts, imageState, claimedPhoto, pollChoices, pollCounts, savedIds, savesAvailable, userId]
   );
 
   /* The spinner is for an empty screen only. A thread hydrated from the cache
@@ -660,19 +774,19 @@ export default function WhisperDetail() {
       <View style={[styles.header, { paddingTop: insets.top + 6 }]}>
         <BackButton onPress={() => router.back()} />
         <View style={styles.headerText}>
-          <Text style={styles.headerTitle}>Whisper</Text>
+          <Text style={styles.headerTitle}>Post</Text>
           <View style={styles.headerSubRow}>
-            <Text style={styles.headerSub}>
-              {root ? `${rootAuthor} · ${timeAgo(root.created_at)}` : "This post is gone"}
+            <Text style={styles.headerSub} numberOfLines={1}>
+              {focalPost ? `${focalAuthor} · ${timeAgo(focalPost.created_at)}` : "This post is gone"}
             </Text>
-            {root && !isCreatorPost(root) && root.author_verified === true ? <VerifiedBadge size={14} userId={root.author_id} /> : null}
+            {focalPost && !isCreatorPost(focalPost) && focalPost.author_verified === true ? <VerifiedBadge size={14} userId={focalPost.author_id} /> : null}
           </View>
         </View>
         <NetworkChip />
         <IconButton
           icon="ellipsis-horizontal"
           size={40}
-          onPress={() => root && setMenuPost(root)}
+          onPress={() => (focalPost ?? root) && setMenuPost(focalPost ?? root)}
           accessibilityLabel="Post options"
         />
       </View>
@@ -704,40 +818,53 @@ export default function WhisperDetail() {
           keyboardShouldPersistTaps="handled"
           renderItem={({ item: branch }) => {
             const item = branch.post;
-            if (item.id === root?.id) return header;
-            return <View style={{ marginLeft: Math.min(branch.depth, 3) * 10, borderLeftWidth: branch.depth > 1 ? 1 : 0, borderLeftColor: COLORS.border }}>
-            <FeedCard
-              post={item}
-              myId={userId ?? ""}
-              liked={Boolean(liked[item.id])}
-              likeCount={likeCounts[item.id] ?? 0}
-              replyCount={replyCounts[item.id] ?? 0}
-              reposted={Boolean(reposted[item.id])}
-              repostCount={repostCounts[item.id] ?? 0}
-              quotedPost={quotedPosts[item.id] ?? null}
-              onQuote={() => router.push({ pathname: "/create-whisper", params: { quotePostId: item.id, quoteBody: item.body.slice(0, 120) } })}
-              onOpenQuote={() => { const quoted = quotedPosts[item.id]; if (quoted) router.push({ pathname: "/whisper-detail", params: { postId: quoted.id } }); }}
-              imageState={imageState[item.id] ?? "locked"}
-              openImageUri={claimedPhoto[item.id] ?? null}
-              pollCounts={pollCounts[item.id]}
-              pollChoice={pollChoices[item.id] ?? null}
-              onToggleLike={() => gate("To like this whisper", () => void toggle(item))}
-              onToggleRepost={() => void toggleRepost(item)}
-              onVote={(index: number) => void vote(item, index)}
-              onOpenGallery={() => void openPhoto(item)}
-              onOpenThread={() =>
-                router.push({ pathname: "/whisper-detail", params: { postId: item.id } })
-              }
-              onOpenThreadScreen={() => router.push({ pathname: "/whisper-detail", params: { postId: item.id } })}
-              onOpenAuthor={() => openAuthor(item)}
-              onOpenAnalytics={openAnalytics}
-              onShare={() => void sharePost(item)}
-              onOpenMenu={() => setMenuPost(item)}
-              saved={savesAvailable ? Boolean(savedIds[item.id]) : null}
-              onToggleSave={() => void toggleSaved(item)}
-              onTip={() => setTipping(true)}
-            />
-            </View>;
+            if (item.id === (focalPost ?? root)?.id) return header;
+            return (
+              <FeedCard
+                post={item}
+                myId={userId ?? ""}
+                railTop={branch.railTop}
+                railBottom={branch.railBottom}
+                parentPost={branch.parentPost}
+                rootPost={branch.rootPost ?? root}
+                onPressParent={
+                  branch.parentPost
+                    ? () => router.push({ pathname: "/whisper-detail", params: { postId: branch.parentPost!.id } })
+                    : undefined
+                }
+                onPressRoot={
+                  root ? () => router.push({ pathname: "/whisper-detail", params: { postId: root.id } }) : undefined
+                }
+                liked={Boolean(liked[item.id])}
+                likeCount={likeCounts[item.id] ?? 0}
+                replyCount={replyCounts[item.id] ?? 0}
+                reposted={Boolean(reposted[item.id])}
+                repostCount={repostCounts[item.id] ?? 0}
+                quotedPost={quotedPosts[item.id] ?? null}
+                onQuote={() => router.push({ pathname: "/create-whisper", params: { quotePostId: item.id, quoteBody: item.body.slice(0, 120) } })}
+                onOpenQuote={() => { const quoted = quotedPosts[item.id]; if (quoted) router.push({ pathname: "/whisper-detail", params: { postId: quoted.id } }); }}
+                imageState={imageState[item.id] ?? "locked"}
+                openImageUri={claimedPhoto[item.id] ?? null}
+                pollCounts={pollCounts[item.id]}
+                pollChoice={pollChoices[item.id] ?? null}
+                onToggleLike={() => gate("To like this whisper", () => void toggle(item))}
+                onToggleRepost={() => void toggleRepost(item)}
+                onVote={(index: number) => void vote(item, index)}
+                onOpenGallery={() => void openPhoto(item)}
+                onOpenThread={() => {
+                  setReplyParent(item.id);
+                  replyInputRef.current?.focus();
+                }}
+                onOpenThreadScreen={() => router.push({ pathname: "/whisper-detail", params: { postId: item.id } })}
+                onOpenAuthor={() => openAuthor(item)}
+                onOpenAnalytics={openAnalytics}
+                onShare={() => void sharePost(item)}
+                onOpenMenu={() => setMenuPost(item)}
+                saved={savesAvailable ? Boolean(savedIds[item.id]) : null}
+                onToggleSave={() => void toggleSaved(item)}
+                onTip={() => setTipping(true)}
+              />
+            );
           }}
           ListEmptyComponent={
             !online && !root && replies.length === 0 ? (
@@ -753,6 +880,23 @@ export default function WhisperDetail() {
         />
 
         <View style={[styles.composer, { paddingBottom: Math.max(insets.bottom, 10) }]}>
+          {replyTargetHandle ? (
+            <View style={styles.composerTargetRow}>
+              <Text style={styles.composerTargetText} numberOfLines={1}>
+                Replying to <Text style={styles.composerTargetHandle}>{replyTargetHandle}</Text>
+              </Text>
+              {focalPost && replyParent !== focalPost.id ? (
+                <Pressable
+                  onPress={() => setReplyParent(focalPost.id)}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Reset reply target"
+                >
+                  <Ionicons name="close" size={15} color={COLORS.muted} />
+                </Pressable>
+              ) : null}
+            </View>
+          ) : null}
           <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} blurMethod={BLUR_METHOD} style={styles.composerInner}>
             <View style={{ flex: 1 }}>
               <Pressable
@@ -940,15 +1084,39 @@ const makeStyles = () => StyleSheet.create({
   headerSubRow: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 1 },
   headerSub: { color: COLORS.muted, fontSize: 11.5, fontWeight: "600" },
 
-  list: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 16 },
-  threadHeading: { flexDirection: "row", alignItems: "center", gap: 7, marginVertical: 10 },
-  threadTitle: { color: COLORS.text, fontSize: 14, fontWeight: "800" },
+  list: { paddingHorizontal: 0, paddingTop: 0, paddingBottom: 20 },
+  threadHeading: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    backgroundColor: COLORS.surfaceSolid,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: COLORS.border,
+  },
+  threadTitle: { color: COLORS.text, fontSize: 13.5, fontWeight: "700" },
   threadHint: { color: COLORS.subtle, fontSize: 11.5, fontWeight: "600", marginLeft: "auto" },
 
-  emptyThread: { paddingVertical: 30, alignItems: "center" },
+  emptyThread: { paddingVertical: 30, paddingHorizontal: 16, alignItems: "center" },
   emptyThreadText: { color: COLORS.muted, fontSize: 13.5, textAlign: "center" },
 
-  composer: { paddingHorizontal: 12, paddingTop: 8 },
+  composer: {
+    paddingHorizontal: 12,
+    paddingTop: 8,
+    backgroundColor: COLORS.surfaceSolid,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: COLORS.border,
+  },
+  composerTargetRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 6,
+    paddingBottom: 6,
+  },
+  composerTargetText: { color: COLORS.muted, fontSize: 12, fontWeight: "500", flex: 1 },
+  composerTargetHandle: { color: COLORS.purple, fontWeight: "700" },
   composerInner: {
     flexDirection: "row",
     alignItems: "flex-end",

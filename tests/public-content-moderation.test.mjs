@@ -6,15 +6,17 @@ import { loadStripped } from '../whisper-native/tests/helpers/load-stripped.mjs'
 const allow={verdict:'allow',category:null,reason:null,confidence:1};
 const block={verdict:'block',category:'hate',reason:'Policy violation',confidence:1};
 const preview='data:image/jpeg;base64,AQID';
-function harness({env={OPENAI_API_KEY:'server-secret'},local=allow,status=200,payload={results:[{flagged:false,categories:{hate:false}}]},reject=false,dbError=null,strikes=1,banned=false}={}) {
+const cloudinaryMod=loadStripped(new URL('../lib/cloudinary.ts',import.meta.url),{},['isCloudinaryUrl','cloudinaryPublicId'],{process:{env:{NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME:'project'}},URL});
+function harness({env={OPENAI_API_KEY:'server-secret'},local=allow,status=200,payload={results:[{flagged:false,categories:{hate:false}}]},reject=false,dbError=null,strikes=1,banned=false,failMultiImage=true}={}) {
   const requests=[],rpcs=[],suspensions=[],images=[];
   const admin={rpc:async(name,args)=>{rpcs.push({name,args});return{error:dbError,data:name==='record_public_moderation_violation'?{strikes,banned,ban_id:banned?'ban-id':null}:null}},auth:{admin:{updateUserById:async(...args)=>{suspensions.push(args);return{error:null}}}}};
   const api=loadStripped(new URL('../lib/moderation/publicContent.ts',import.meta.url),{
     '@/lib/supabase/admin':{getSupabaseAdmin:()=>admin},'node:crypto':{createHash},
+    '@/lib/cloudinary':cloudinaryMod,
     '@/lib/cloudinary.server':{fetchCloudinaryImage:async path=>{images.push(path);return{bytes:new Uint8Array([1,2,3]).buffer,contentType:'image/jpeg'}}},
     './engine':{moderateText:async()=>local,MODERATION_BLOCK_MESSAGE:'Guidelines violation.'},
-  },['moderatePublicContent','approvePublicContent','blockedPublicContentResponse'],{process:{env},Buffer,AbortSignal,Response,
-    fetch:async(url,init)=>{requests.push({url,init});if(reject)throw Error('timeout');return{ok:status===200,status,json:async()=>payload}},console:{warn(){}}});
+  },['moderatePublicContent','approvePublicContent','blockedPublicContentResponse'],{process:{env},Buffer,AbortSignal,Response,setTimeout,
+    fetch:async(url,init)=>{requests.push({url,init});if(reject)throw Error('timeout');const parsed=JSON.parse(init.body);const imgCount=(parsed.input??[]).filter(item=>item.type==='image_url').length;if(failMultiImage&&imgCount>1)return{ok:false,status:400,json:async()=>({error:{message:'At most 1 image_url per moderation call'}})};return{ok:status===200,status,json:async()=>payload}},console:{warn(){}}});
   return {...api,requests,rpcs,suspensions,images};
 }
 test('missing configuration blocks publication without calling OpenAI or issuing a strike',async()=>{
@@ -29,10 +31,36 @@ test('moderation sends only submitted content using the fixed server endpoint an
   const {url,init}=h.requests[0];assert.equal(url,'https://api.openai.com/v1/moderations');assert.equal(init.headers.Authorization,'Bearer server-secret');assert.equal(init.redirect,'error');
   assert.deepEqual(JSON.parse(init.body),{model:'omni-moderation-latest',input:[{type:'text',text:'public post'}]});
 });
-test('actual photo bytes and the displayed preview are checked; client previews cannot replace originals',async()=>{
-  const h=harness();await h.moderatePublicContent('caption',['https://res.cloudinary.com/project/image/upload/v1/asset.jpg'],[preview]);
-  const body=JSON.parse(h.requests[0].init.body);assert.equal(h.images.length,1);assert.equal(body.input.length,3);assert.equal(body.input[1].image_url.url,preview);assert.equal(body.input[2].image_url.url,preview);
-  const bad=harness();assert.equal((await bad.moderatePublicContent('caption',['photo'],['https://arbitrary.example/image'])).verdict,'unavailable');assert.equal(bad.requests.length,0);
+test('actual photo bytes and the displayed preview are checked with at most one image_url per OpenAI request; client previews cannot replace originals',async()=>{
+  const h=harness();const verdict=await h.moderatePublicContent('caption',['https://res.cloudinary.com/project/image/upload/v1/feed/user/asset.jpg'],[preview]);
+  assert.equal(verdict.verdict,'allow');assert.equal(h.images.length,1);assert.equal(h.requests.length,2);
+  const first=JSON.parse(h.requests[0].init.body);const second=JSON.parse(h.requests[1].init.body);
+  assert.deepEqual(first.input,[{type:'text',text:'caption'},{type:'image_url',image_url:{url:preview}}]);
+  assert.deepEqual(second.input,[{type:'image_url',image_url:{url:preview}}]);
+  const bad=harness();assert.equal((await bad.moderatePublicContent('caption',['https://res.cloudinary.com/project/image/upload/v1/feed/user/asset.jpg'],['https://arbitrary.example/image'])).verdict,'unavailable');assert.equal(bad.requests.length,0);
+});
+test('multi-photo web galleries and native pinned Cloudinary blurred previews succeed without exceeding 1 image per moderation call',async()=>{
+  const webGallery=harness();
+  const threeUrls=[1,2,3].map(n=>`https://res.cloudinary.com/project/image/upload/v1/feed/user/photo_${n}.jpg`);
+  const threePreviews=[preview,preview,'data:image/png;base64,AQID'];
+  assert.equal((await webGallery.moderatePublicContent('three photos',threeUrls,threePreviews)).verdict,'allow');
+  assert.equal(webGallery.images.length,3);assert.equal(webGallery.requests.length,6);
+  for(const req of webGallery.requests){const body=JSON.parse(req.init.body);assert.ok(body.input.filter(i=>i.type==='image_url').length<=1);}
+
+  const nativeGallery=harness();
+  const nativeOrigins=[1,2,3].map(n=>`https://res.cloudinary.com/project/image/upload/v1/feed/user/native_${n}.jpg`);
+  const nativePreviews=[1,2,3].map(n=>`https://res.cloudinary.com/project/image/upload/e_blur:900,w_96,q_35,f_auto/v1/feed/user/native_${n}.jpg`);
+  assert.equal((await nativeGallery.moderatePublicContent('native photos',nativeOrigins,nativePreviews)).verdict,'allow');
+  assert.equal(nativeGallery.images.length,3);assert.equal(nativeGallery.requests.length,3);
+
+  const mismatched=harness();
+  assert.equal((await mismatched.moderatePublicContent('spoof',['https://res.cloudinary.com/project/image/upload/v1/feed/user/safe.jpg'],['https://res.cloudinary.com/project/image/upload/e_blur:900,w_96,q_35,f_auto/v1/feed/user/other.jpg'])).verdict,'unavailable');
+  assert.equal(mismatched.requests.length,0);
+
+  const goldTen=harness();
+  const tenUrls=Array.from({length:10},(_,i)=>`https://res.cloudinary.com/project/image/upload/v1/feed/user/gold_${i}.jpg`);
+  assert.equal((await goldTen.moderatePublicContent('ten photos',tenUrls,tenUrls)).verdict,'allow');
+  assert.equal((await goldTen.moderatePublicContent('eleven photos',[...tenUrls,'https://res.cloudinary.com/project/image/upload/v1/feed/user/gold_10.jpg'])).verdict,'unavailable');
 });
 test('AI flags block with bounded internal confidence; local review is retained for safe content',async()=>{
   const h=harness({payload:{results:[{flagged:true,categories:{'harassment/threatening':true},category_scores:{'harassment/threatening':0.95}}]}});

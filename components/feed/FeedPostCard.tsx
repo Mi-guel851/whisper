@@ -34,15 +34,31 @@ import type { FeedController } from "./types";
 const AVATAR_ROOT = 42;
 const AVATAR_REPLY = 34;
 
+function formatReplyHandle(name: string, official: boolean): string {
+  if (official) return `@${OFFICIAL_IDENTITY.name}`;
+  const trimmed = name.trim();
+  return trimmed.startsWith("@") ? trimmed : `@${trimmed}`;
+}
+
 type FeedPostCardProps = {
   node: FeedPostNode;
   controller: FeedController;
   depth: number;
-  /** Author of the post being answered — renders X's "Replying to" line. */
+  /** Post id & author of the post being directly answered — renders X's "Replying to" line. */
+  parentPostId?: string;
   parentAuthorId?: string;
-  /** Whether that parent is an official post, so the line says "Whisper". */
+  /** Whether that parent is an official post, so the line says "@Whisper". */
   parentOfficial?: boolean;
   parentAuthorName?: string;
+  /** Root post id & author where the thread started — shown alongside parent on nested replies. */
+  rootPostId?: string;
+  rootAuthorId?: string;
+  rootOfficial?: boolean;
+  rootAuthorName?: string;
+  /** Draws the incoming top avatar rail segment when directly connected below its parent. */
+  connectFromAbove?: boolean;
+  /** Separates independent sibling sub-threads under a post cleanly. */
+  separateAbove?: boolean;
   /** Ref callback that registers a root card for impression counting. */
   impressionRef?: (node: HTMLElement | null) => void;
   /**
@@ -59,9 +75,16 @@ function FeedPostCardBase({
   node,
   controller,
   depth,
+  parentPostId,
   parentAuthorId,
   parentOfficial = false,
   parentAuthorName,
+  rootPostId,
+  rootAuthorId,
+  rootOfficial = false,
+  rootAuthorName,
+  connectFromAbove = false,
+  separateAbove = false,
   impressionRef,
   highlightId = null,
 }: FeedPostCardProps) {
@@ -74,12 +97,29 @@ function FeedPostCardBase({
      store the creator value for anyone not on the server-side allowlist. Nothing
      the client holds can turn this on. */
   const official = isCreatorPost(node);
-  /* Two ids per card, but requests inside the same commit coalesce into one
-     query — so a whole thread costs one round trip, not one per post. */
-  const nameOf = useAnonNames([node.author_id, parentAuthorId]);
+  /* Coalesced into one batch query across the thread. */
+  const nameOf = useAnonNames([node.author_id, parentAuthorId, rootAuthorId]);
   const authorName = node.is_anonymous === false
     ? node.author_username || nameOf(node.author_id)
     : nameOf(node.author_id);
+  const effectiveRootPostId = isRoot ? node.id : rootPostId;
+  const effectiveRootAuthorId = isRoot ? node.author_id : rootAuthorId;
+  const effectiveRootOfficial = isRoot ? official : rootOfficial;
+  const effectiveRootAuthorName = isRoot ? authorName : rootAuthorName;
+  const parentHandle = parentAuthorId
+    ? formatReplyHandle(parentAuthorName ?? nameOf(parentAuthorId), parentOfficial)
+    : null;
+  const showOriginHandle = Boolean(
+    depth >= 2 &&
+      parentAuthorId &&
+      effectiveRootAuthorId &&
+      effectiveRootAuthorId !== parentAuthorId &&
+      effectiveRootPostId &&
+      effectiveRootPostId !== parentPostId
+  );
+  const originHandle = showOriginHandle && effectiveRootAuthorId
+    ? formatReplyHandle(effectiveRootAuthorName ?? nameOf(effectiveRootAuthorId), effectiveRootOfficial)
+    : null;
 
   const likeCount = controller.likeCount[node.id] ?? node.like_count ?? 0;
   const liked = controller.liked[node.id] ?? node.viewer_liked ?? false;
@@ -166,8 +206,8 @@ function FeedPostCardBase({
       data-post-id={node.id}
       data-author-id={node.author_id}
       className={`${isRoot ? "feed-post" : "feed-post feed-post-reply"}${
-        highlighted ? " is-highlighted" : ""
-      }${official ? " feed-post-official" : ""}`}
+        separateAbove ? " feed-post-reply-separated" : ""
+      }${highlighted ? " is-highlighted" : ""}${official ? " feed-post-official" : ""}`}
     >
       {/* X's context line: a post that reached the feed through your repost
           says so above the card, and the card below keeps showing the person
@@ -181,6 +221,7 @@ function FeedPostCardBase({
 
       <div className="flex gap-3" ref={impressionRef ?? automaticImpressionRef} data-impression-post-id={node.id}>
         <div className="relative flex shrink-0 flex-col items-center">
+          {connectFromAbove && <span aria-hidden className="feed-thread-rail-top" />}
           {profileHref ? (
             /* The profile icon is the only thing on the card that opens who
                wrote it. Everything else on this row — the name, the timestamp,
@@ -284,15 +325,37 @@ function FeedPostCardBase({
             <p className="feed-friends-note">friends</p>
           )}
 
-          {/* X's orientation line for a reply that's been lifted out of its
-              parent's immediate context. Only shown past the first level,
-              where the rail alone no longer says who is being answered. */}
-          {parentAuthorId && depth > 1 && (
+          {/* X-style orientation line on every reply: shows who is being
+              answered directly, and on deeper nested replies also anchors where
+              the conversation started (`and @Origin`) so context is never lost. */}
+          {parentHandle && depth >= 1 && (
             <p className="feed-replying-to mt-0.5 truncate text-[13px]">
               Replying to{" "}
-              <span className="feed-replying-to-name font-bold">
-                {parentOfficial ? OFFICIAL_IDENTITY.name : parentAuthorName ?? nameOf(parentAuthorId)}
-              </span>
+              {parentPostId ? (
+                <Link
+                  href={`/post/${encodeURIComponent(parentPostId)}`}
+                  className="feed-replying-to-name font-bold hover:underline"
+                >
+                  {parentHandle}
+                </Link>
+              ) : (
+                <span className="feed-replying-to-name font-bold">{parentHandle}</span>
+              )}
+              {originHandle && (
+                <>
+                  {" and "}
+                  {effectiveRootPostId ? (
+                    <Link
+                      href={`/post/${encodeURIComponent(effectiveRootPostId)}`}
+                      className="feed-replying-to-name font-bold hover:underline"
+                    >
+                      {originHandle}
+                    </Link>
+                  ) : (
+                    <span className="feed-replying-to-name font-bold">{originHandle}</span>
+                  )}
+                </>
+              )}
             </p>
           )}
 
@@ -413,6 +476,7 @@ function FeedPostCardBase({
               sending={Boolean(controller.replySending[node.id])}
               isAnonymous={controller.replyAnonymous?.[node.id] ?? true}
               replyCost={controller.replyCost}
+              replyingTo={formatReplyHandle(authorName, official)}
               onChange={controller.onReplyTextChange}
               onToggleIdentity={() => controller.onToggleReplyIdentity?.(node.id)}
               onSend={controller.onRequestSend}
@@ -432,23 +496,28 @@ function FeedPostCardBase({
       )}
 
       {visibleChildren.length > 0 && (
-        /* Indent once, then never again — see the note at the top of the file. */
-        <div className={depth < 2 ? "feed-thread-children" : "feed-thread-branch"}>
-          {/* X's marker between a post and its comments. The thread opens from
-              the reply icon now, so something has to say where the post ends
-              and the conversation begins — without it the first reply reads as
-              a second paragraph of the post above it. */}
+        /* Indent 4px once at depth 0 so 34px reply avatars share the exact 21px
+           vertical centerline of the 42px root avatar; deeper levels stay at 0px
+           so arbitrarily deep threads never shift right or clip horizontally. */
+        <div className={depth === 0 ? "feed-thread-children" : "feed-thread-branch"}>
           {depth === 0 && <p className="feed-replies-divider">Showing replies</p>}
 
-          {visibleChildren.map((child) => (
+          {visibleChildren.map((child, childIndex) => (
             <FeedPostCard
               key={child.id}
               node={child}
               controller={controller}
               depth={depth + 1}
+              parentPostId={node.id}
               parentAuthorId={node.author_id}
               parentOfficial={official}
               parentAuthorName={authorName}
+              rootPostId={effectiveRootPostId}
+              rootAuthorId={effectiveRootAuthorId}
+              rootOfficial={effectiveRootOfficial}
+              rootAuthorName={effectiveRootAuthorName}
+              connectFromAbove={childIndex === 0}
+              separateAbove={childIndex > 0}
               highlightId={highlightId}
             />
           ))}

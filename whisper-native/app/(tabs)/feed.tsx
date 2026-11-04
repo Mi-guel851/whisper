@@ -35,7 +35,7 @@ import { dailyQuestionFor } from "@/lib/games";
 import { vibrate } from "@/lib/haptics";
 import { useCachedResource } from "@/lib/offlineCache";
 import { shouldRevalidate } from "@/lib/freshness";
-import { useReconnect } from "@/lib/net";
+import { isOnline, useReconnect } from "@/lib/net";
 import { useAccount } from "@/lib/account";
 import { useSession } from "@/lib/session";
 import { recordObserveEvent } from "@/lib/observeBridge";
@@ -302,16 +302,21 @@ export default function Home() {
   /* Badges are local state; the spotlight is a network read. Only the latter
      is throttled, so the tab badge is still exact the moment the tab appears. */
   const spotlightReadAt = useRef(0);
+  const homeVisitedRef = useRef(false);
   useFocusEffect(
     useCallback(() => {
       refreshQuestionDay();
+      if (homeVisitedRef.current && isOnline()) {
+        void preview.refresh();
+      }
+      homeVisitedRef.current = true;
       if (!userId) return;
       void refreshBadges(userId);
       if (shouldRevalidate(spotlightReadAt.current, 30_000)) {
         spotlightReadAt.current = Date.now();
         void fetchSpotlight().then((row) => setSpotlight(row ?? null)).catch(() => undefined);
       }
-    }, [userId, refreshQuestionDay])
+    }, [userId, refreshQuestionDay, preview])
   );
 
   /* NO FETCH IN THE TAP (task 34): the focus read above already fetches the

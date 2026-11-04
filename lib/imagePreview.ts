@@ -136,7 +136,11 @@ function encodePreview(
   sourceHeight: number
 ): string | null {
   try {
-    const target = fit(sourceWidth, sourceHeight, MAX_PREVIEW_EDGE);
+    const fitted = fit(sourceWidth, sourceHeight, MAX_PREVIEW_EDGE);
+    const target = {
+      width: Math.max(16, fitted.width),
+      height: Math.max(16, fitted.height),
+    };
 
     let current = canvasOf(
       Math.max(target.width, Math.min(sourceWidth, MAX_UPLOAD_EDGE)),

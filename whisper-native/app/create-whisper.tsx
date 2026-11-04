@@ -492,7 +492,7 @@ export default function CreateWhisper() {
     const photoPreview = (path: string) =>
       path.replace("/image/upload/", "/image/upload/w_24,e_blur:800,q_20/");
 
-    const publish = async (imagePaths: string[], tempId: string | null) => {
+    const publish = async (imagePaths: string[], tempId: string | null): Promise<boolean> => {
       const previews = imagePaths.map(photoPreview);
       const result = await createFeedPost(
         {
@@ -526,7 +526,7 @@ export default function CreateWhisper() {
            these exact URLs. A refused reply has no retry row, so its uploads can
            be removed immediately. */
         if (!tempId) void Promise.all(imagePaths.map((path) => discardUpload(path, accessToken)));
-        return;
+        return false;
       }
 
       /* The server accepted it, so the draft is no longer needed. A failure
@@ -541,6 +541,7 @@ export default function CreateWhisper() {
       else emitOwnPostEvent({ kind: "created", post: confirmed });
 
       if (userId) void fetchWallet(userId).then((wallet) => setBalance(wallet?.balance ?? 0));
+      return true;
     };
 
     /** The temporary row the feed shows while the request is in flight. */
@@ -599,9 +600,11 @@ export default function CreateWhisper() {
     setSubmitting(false);
 
     if (isReply) {
-      await publish(imagePaths, null);
-      vibrate("success");
-      router.back();
+      const ok = await publish(imagePaths, null);
+      if (ok) {
+        vibrate("success");
+        router.back();
+      }
       return;
     }
 
@@ -611,7 +614,11 @@ export default function CreateWhisper() {
     emitOwnPostEvent({ kind: "optimistic", post: optimisticRow(tempId, imagePaths) });
     registerPostRetry(tempId, () => {
       const retryId = pendingPostId();
-      emitOwnPostEvent({ kind: "optimistic", post: optimisticRow(retryId, imagePaths) });
+      const retryRow = optimisticRow(retryId, imagePaths);
+      emitOwnPostEvent({ kind: "optimistic", post: retryRow });
+      registerPostRetry(retryId, () => {
+        emitOwnPostEvent({ kind: "failed", tempId: retryId, post: retryRow });
+      });
       void publish(imagePaths, retryId);
     });
     router.back();

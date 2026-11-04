@@ -1,4 +1,4 @@
-import { refreshedFeedRows } from "../../../shared/feedRefresh";
+import { readFeedVisitMemory, refreshedFeedRows } from "../../../shared/feedRefresh";
 import { CONTENT_MAX_WIDTH } from "@/lib/layout";
 import { flattenThread } from "@/lib/threadTree";
 import { appendRootWindow } from "../../../shared/feedWindow";
@@ -567,8 +567,14 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
   const threadDataById = useMemo(() => {
     const map: Record<string, ThreadReplyData[]> = {};
     for (const [id, thread] of Object.entries(threads)) {
-      map[id] = flattenThread(id, thread).slice(0, 4).map(({ post: reply, depth }) => ({
-        reply, depth,
+      const rootRow = postIndexRef.current.get(id) ?? null;
+      map[id] = flattenThread(id, thread, rootRow).slice(0, 4).map(({ post: reply, depth, parentPost, rootPost, railTop, railBottom }) => ({
+        reply,
+        depth,
+        parentPost,
+        rootPost,
+        railTop,
+        railBottom,
         liked: Boolean(liked[reply.id]),
         likeCount: likeCounts[reply.id] ?? 0,
         replyCount: replyCounts[reply.id] ?? 0,
@@ -958,12 +964,17 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
       return;
     }
 
+    if (reset) {
+      setSkeletonScreen(true);
+    }
+
     try {
       const personalized = Boolean(userId) && query.sort === "for_you" && !topic && !search.trim();
+      const candidateSize = reset && options.refresh ? FEED_PAGE_SIZE * 2 : FEED_PAGE_SIZE;
       const [page, newer] = await Promise.all([
         personalized
-          ? fetchRecommendedFeedPage(reset ? null : recommendationCursor.current, FEED_PAGE_SIZE, nextOffset)
-          : fetchFeedPage(query, reset ? 0 : nextOffset, FEED_PAGE_SIZE),
+          ? fetchRecommendedFeedPage(reset ? null : recommendationCursor.current, candidateSize, nextOffset)
+          : fetchFeedPage(query, reset ? 0 : nextOffset, candidateSize),
         options.refresh?.newer ?? Promise.resolve([] as FeedPost[]),
       ]);
       if (!current()) return;
@@ -973,7 +984,11 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
       );
       // The server snapshot owns relevance and diversity. Append exactly that
       // order; no loaded-window sorting can move a row under the reader.
-      const all = options.refresh ? refreshedFeedRows(pageRows, options.refresh.previousTop, newer) : pageRows;
+      const all = options.refresh
+        ? refreshedFeedRows(pageRows, options.refresh.previousTop, newer, { persistSession: true })
+        : reset && !topic && !search.trim()
+          ? refreshedFeedRows(pageRows, [], [], { persistSession: true, recordOnly: true })
+          : pageRows;
       if (options.refresh) pendingRefreshScroll.current = true;
       if (reset) {
         postsQueryRef.current = feedCacheKey;
@@ -1014,22 +1029,44 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
     } finally {
       if (current()) {
         setLoading(false);
+        setSkeletonScreen(false);
         if (!refreshingRef.current) setRefreshing(false);
         setLoadingMore(false);
       }
     }
   }, [applyRows, feedCacheKey, historyOwner, markSaved, offset, query, search, seed, topic, userId]);
 
-  /** Opening reconciles quietly; an explicit pull also promotes fresh roots. */
-  const openReload = useCallback(() => {
+  /** Opening or returning to the public feed reloads with the skeleton and fresh posts. */
+  const openReload = useCallback((reentering = false) => {
     if (refreshingRef.current) return Promise.resolve();
     const request = ++reloadRequest.current;
     setFeedLoadFailed(false);
-    if (postsRef.current.length === 0) setSkeletonScreen(true);
+    if (isOnline()) setSkeletonScreen(true);
+    const memory = readFeedVisitMemory();
+    const onScreenTop = postsRef.current.slice(0, 8).map((post) => post.id);
+    if (isOnline() && (reentering || memory.visitCount > 0) && !topic && !search.trim()) {
+      recommendationCursor.current = null;
+      setResetRefreshPosition(true);
+      const previousTop = onScreenTop.length > 0 ? onScreenTop : memory.lastTopIds;
+      const cursor = postsRef.current.reduce<string | null>(
+        (newest, post) => (!newest || Date.parse(post.created_at) > Date.parse(newest) ? post.created_at : newest),
+        memory.newestSeenAt
+      );
+      return load({
+        reset: true,
+        refresh: {
+          previousTop,
+          newer: cursor ? fetchNewerPosts(query, cursor).catch(() => []) : Promise.resolve([]),
+        },
+      }).finally(() => {
+        if (reloadRequest.current === request) setSkeletonScreen(false);
+        if (!pendingRefreshScroll.current) setResetRefreshPosition(false);
+      });
+    }
     return load({ reset: true }).finally(() => {
       if (reloadRequest.current === request) setSkeletonScreen(false);
     });
-  }, [load]);
+  }, [load, query, search, topic]);
   const openReloadRef = useRef(openReload);
   openReloadRef.current = openReload;
 
@@ -1126,11 +1163,11 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
     const work = scheduleUiWork(() => {
       if (!alive) return;
       refreshQuestionDay();
-      // Re-entering the feed gets a fresh recommendation session. Cached rows
-      // stay visible until the first new page is ready; offline opens keep them.
+      // Re-entering the feed gets a fresh recommendation session and skeleton reload.
       if (isOnline() || !didOpen.current || postsRef.current.length === 0) {
+        const reentering = didOpen.current;
         didOpen.current = true;
-        void openReloadRef.current();
+        void openReloadRef.current(reentering);
       }
       if (userId) {
         void fetchWallet(userId).then((wallet) => {
@@ -1142,6 +1179,23 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
     });
     return () => { alive = false; work.cancel(); };
   }, [userId, refreshQuestionDay]));
+
+  useEffect(() => {
+    let wasBackground = AppState.currentState !== "active";
+    const sub = AppState.addEventListener("change", (nextState) => {
+      if (nextState !== "active") {
+        wasBackground = true;
+        return;
+      }
+      if (wasBackground) {
+        wasBackground = false;
+        if (isScreenActive() && isOnline()) {
+          void openReloadRef.current(true);
+        }
+      }
+    });
+    return () => sub.remove();
+  }, [isScreenActive]);
 
   // Release decoded cache on blur before the composer allocates its views.
   // Disk files remain cached, and mounted image views retain their drawable.
@@ -2218,7 +2272,7 @@ const makeStyles = () => StyleSheet.create({
   dayPostLabel: { color: COLORS.purple, fontSize: 11, fontWeight: "900", textTransform: "uppercase" },
   dayPostBody: { color: COLORS.muted, fontSize: 14, fontStyle: "italic" },
   threadLoading: { paddingVertical: 20, alignItems: "center" },
-  threadReply: { marginLeft: 28, paddingLeft: 8, borderLeftWidth: 2, borderLeftColor: COLORS.border },
+  threadReply: { width: "100%" },
   replyComposer: {
     marginLeft: 24,
     marginBottom: 14,
@@ -2300,6 +2354,10 @@ const EMPTY_THREAD_DATA: ThreadReplyData[] = [];
    whose thread is open. */
 type ThreadReplyData = {
   depth?: number;
+  parentPost?: FeedPost | null;
+  rootPost?: FeedPost | null;
+  railTop?: boolean;
+  railBottom?: boolean;
   reply: FeedPost;
   liked: boolean;
   likeCount: number;
@@ -2399,6 +2457,7 @@ const FeedRow = React.memo(function FeedRow(props: FeedRowProps) {
           if (props.quotedPost) actions.openQuoted(post);
         }}
         isRoot
+        railBottom={threadData.length > 0}
         highlight={highlightId === post.id}
         imageState={props.imageState}
         openImageUri={props.openImageUri}
@@ -2421,13 +2480,19 @@ const FeedRow = React.memo(function FeedRow(props: FeedRowProps) {
           <Spinner color={COLORS.cyan} size="small" />
         </View>
       )}
-      {threadData.slice(0, 3).map((entry) => {
+      {threadData.slice(0, 3).map((entry, idx, slice) => {
         const reply = entry.reply;
         return (
-          <View key={reply.id} style={[styles.threadReply, { marginLeft: Math.min(entry.depth ?? 1, 3) * 10 }]}>
+          <View key={reply.id} style={styles.threadReply}>
             <FeedCard
               post={reply}
               myId={myId}
+              railTop={idx === 0 ? true : Boolean(entry.railTop)}
+              railBottom={idx < slice.length - 1 ? Boolean(entry.railBottom) : false}
+              parentPost={entry.parentPost ?? post}
+              rootPost={entry.rootPost ?? post}
+              onPressParent={() => actions.openThread(entry.parentPost ?? post)}
+              onPressRoot={() => actions.openThread(entry.rootPost ?? post)}
               liked={entry.liked}
               likeCount={entry.likeCount}
               replyCount={entry.replyCount}
@@ -2440,7 +2505,7 @@ const FeedRow = React.memo(function FeedRow(props: FeedRowProps) {
               pollPending={entry.pollPending}
               onToggleLike={() => actions.toggleLike(reply)}
               onToggleRepost={() => actions.toggleRepost(reply)}
-              onVote={(idx: number) => actions.vote(reply, idx)}
+              onVote={(idxVote: number) => actions.vote(reply, idxVote)}
               onOpenGallery={() => actions.openGallery(reply)}
               onOpenThread={() => actions.openThread(reply)}
               onOpenThreadScreen={() => actions.openThread(reply)}
@@ -2458,7 +2523,15 @@ const FeedRow = React.memo(function FeedRow(props: FeedRowProps) {
           </View>
         );
       })}
-      {threadData.length > 3 && <Pressable onPress={() => actions.openThread(post)} accessibilityRole="button"><Text style={{ color: COLORS.cyan, padding: 12 }}>View conversation</Text></Pressable>}
+      {threadData.length > 3 && (
+        <Pressable
+          onPress={() => actions.openThread(post)}
+          accessibilityRole="button"
+          style={{ paddingHorizontal: 16, paddingVertical: 10, backgroundColor: COLORS.surfaceSolid, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: COLORS.border }}
+        >
+          <Text style={{ color: COLORS.purple, fontSize: 13, fontWeight: "700" }}>Show more replies</Text>
+        </Pressable>
+      )}
       {replyComposerOpen && (
         <View style={styles.replyComposer}>
           <View style={{ flex: 1 }}>
