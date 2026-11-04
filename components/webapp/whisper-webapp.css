@@ -1743,7 +1743,7 @@
 .wwa-pack.is-popular {
   border: 1px solid #7c3aed;
   background: #12091f;
-  box-shadow: 0 0 24px rgba(124, 58, 237, 0.18);
+  box-shadow: none;
 }
 
 .wwa-pack-flag {

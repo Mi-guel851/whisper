@@ -145,7 +145,7 @@ export default function CallEntryRow({
                 className="inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-black transition active:scale-95"
                 style={{
                   background: "linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-to))",
-                  color: "var(--theme-accent-contrast)",
+                  color: "var(--profile-brand-ink)",
                 }}
                 aria-label={`Call back${view.kind === "video" ? " — starts a voice call" : ""}`}
               >

@@ -95,7 +95,7 @@ const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
           }`,
           background: "var(--theme-card)",
           boxShadow: focused
-            ? `0 0 0 3px color-mix(in srgb, ${ringColor} 18%, transparent), 0 0 20px color-mix(in srgb, ${ringColor} 14%, transparent)`
+            ? `0 0 0 3px color-mix(in srgb, ${ringColor} 18%, transparent)`
             : "var(--elev-1)",
           opacity: disabled ? 0.6 : 1,
         }}

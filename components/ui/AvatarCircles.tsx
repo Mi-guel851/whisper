@@ -84,7 +84,7 @@ export default function AvatarCircles({
           background:
             item.gradient ??
             "linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-purple))",
-          color: "var(--theme-accent-contrast)",
+          color: "var(--profile-brand-ink)",
         }}
       >
         {item.label.slice(0, 2)}

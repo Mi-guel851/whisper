@@ -139,7 +139,7 @@ export default function AnnouncementPrompt() {
                     <View style={styles.pollRowInner}>
                       {mine ? (
                         <LinearGradient colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={styles.selectedMark}>
-                          <Ionicons name="checkmark" size={14} color="#ffffff" />
+                          <Ionicons name="checkmark" size={14} color={COLORS.contrast} />
                         </LinearGradient>
                       ) : (
                         <View style={styles.emptyMark} />

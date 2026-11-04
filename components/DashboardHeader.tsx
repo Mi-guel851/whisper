@@ -138,7 +138,7 @@ export default function DashboardHeader({ profile }: { profile?: DashboardProfil
         <p className="eyebrow text-gray-300">{getGreeting()}</p>
         <h1 className="page-title mt-1 flex items-center gap-2 text-white">
           <span className="truncate">Hey, {visibleName || "there"}</span>
-          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-cyan-400 to-purple-600 shadow-sm">
+          <span className="dashboard-ghost-badge flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-cyan-400 to-purple-600 shadow-sm">
             <Image src="/ghost.png" alt="Whisper" width={18} height={18} />
           </span>
         </h1>

@@ -267,13 +267,11 @@ function ProfileEditForm({
           transition={tween.base}
           className="flex h-12 items-center justify-center gap-2 rounded-[14px] text-[15px] font-semibold disabled:opacity-45"
           style={{
-            color: canSave ? "var(--theme-accent-contrast)" : "var(--theme-text-secondary)",
+            color: canSave ? "var(--profile-brand-ink)" : "var(--theme-text-secondary)",
             background: canSave
               ? "linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-purple))"
               : "var(--fill-1)",
-            boxShadow: canSave
-              ? "0 4px 20px color-mix(in srgb, var(--theme-accent-purple) 30%, transparent)"
-              : "none",
+            boxShadow: canSave ? "var(--elev-1)" : "none",
             border: canSave ? "none" : "1px solid var(--hairline)",
           }}
         >

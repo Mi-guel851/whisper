@@ -128,9 +128,9 @@ export default function RootLayout({
             `showSpinner` off — the bar alone is enough, and the corner spinner
             collides with the chat header on mobile. */}
         <NextTopLoader
-          color="#a78bfa"
+          color="var(--theme-accent-purple)"
           height={2}
-          shadow="0 0 10px #a78bfa, 0 0 5px #a78bfa"
+          shadow={false}
           showSpinner={false}
           speed={260}
           easing="cubic-bezier(0.22, 1, 0.36, 1)"

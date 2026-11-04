@@ -71,7 +71,7 @@ export function Toggle({
         </Animated.View>
 
         <Animated.View style={[styles.knob, knobStyle]}>
-          <View style={styles.knobInner} />
+          <View style={[styles.knobInner, { backgroundColor: value ? COLORS.contrast : "#FFFFFF" }]} />
         </Animated.View>
       </Animated.View>
     </Pressable>

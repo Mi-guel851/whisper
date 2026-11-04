@@ -111,7 +111,7 @@ export default function MyStickersPanel({
           className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-black transition active:scale-95"
           style={{
             background: "linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-to))",
-            color: "var(--theme-accent-contrast)",
+            color: "var(--profile-brand-ink)",
           }}
         >
           <Plus size={13} /> Create sticker
@@ -428,7 +428,7 @@ function StickerMaker({
             background: image
               ? "linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-to))"
               : "var(--chat-field)",
-            color: image ? "var(--theme-accent-contrast)" : "var(--chat-icon)",
+            color: image ? "var(--profile-brand-ink)" : "var(--chat-icon)",
           }}
         >
           {saving ? <Loader2 size={16} className="animate-spin" /> : <Check size={17} />}

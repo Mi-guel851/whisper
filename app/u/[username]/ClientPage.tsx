@@ -493,10 +493,8 @@ export default function PublicProfile() {
               borderRadius: 14,
               background:
                 "var(--profile-brand-gradient)",
-              color: "#ffffff",
-              textShadow: "0 1px 10px rgba(5, 5, 20, 0.28)",
-              boxShadow:
-                "0 4px 20px color-mix(in srgb, var(--brand-blue) 34%, transparent), inset 0 1px 0 rgba(255,255,255,0.24)",
+              color: "var(--profile-brand-ink)",
+              boxShadow: "var(--elev-1)",
             }}
           >
             {friendBusy ? (
@@ -547,8 +545,7 @@ export default function PublicProfile() {
               borderRadius: 12,
               background: "var(--theme-success)",
               color: "#05050a",
-              boxShadow:
-                "0 4px 20px color-mix(in srgb, var(--theme-success) 30%, transparent)",
+              boxShadow: "var(--elev-1)",
             }}
           >
             {friendBusy ? (
@@ -697,15 +694,13 @@ export default function PublicProfile() {
                 transition={spring.snappy}
                 className="flex h-11 flex-1 items-center justify-center gap-1.5 font-bold"
                 style={{
-                  color: "#ffffff",
-                  textShadow: "0 1px 10px rgba(5, 5, 20, 0.28)",
+                  color: "var(--profile-brand-ink)",
                   borderRadius: 14,
                   fontSize: 13.5,
                   fontWeight: 700,
                   background:
                     "var(--profile-brand-gradient)",
-                  boxShadow:
-                    "0 4px 20px color-mix(in srgb, var(--brand-blue) 34%, transparent), inset 0 1px 0 rgba(255,255,255,0.24)",
+                  boxShadow: "var(--elev-1)",
                 }}
               >
                 <Send size={14} aria-hidden /> Send anonymous whisper

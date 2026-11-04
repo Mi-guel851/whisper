@@ -604,7 +604,7 @@ const makeStyles = () =>
   StyleSheet.create({
     modalRoot: { flex: 1 },
     backdrop: { ...StyleSheet.absoluteFill, backgroundColor: "rgba(0,0,0,0.65)" },
-    scrimGlow: { position: "absolute", top: -110, left: -80, width: 330, height: 330, borderRadius: 180, backgroundColor: GLASS.tint === "dark" ? "rgba(139,92,246,0.26)" : "rgba(109,63,224,0.12)" },
+    scrimGlow: { position: "absolute", top: -110, left: -80, width: 330, height: 330, borderRadius: 180, backgroundColor: "transparent" },
     modalColumn: { flex: 1, width: "100%", maxWidth: 440, alignSelf: "center", paddingHorizontal: 16 },
     closeRow: { height: 42, alignItems: "flex-end", justifyContent: "center" },
     closeButton: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: GLASS.buttonSecondary.bg, borderWidth: 1, borderColor: GLASS.buttonSecondary.border },

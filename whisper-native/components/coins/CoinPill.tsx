@@ -5,10 +5,9 @@ import { LinearGradient } from "expo-linear-gradient";
 import React, { type ComponentProps } from "react";
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle, useWindowDimensions } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
-import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
 
 import { formatCoins } from "@/lib/format";
-import { GRADIENT_COLORS, RADIUS, SPRINGS, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, GRADIENT_COLORS, RADIUS, SPRINGS, useStyles } from "@/lib/theme";
 import { WALLET_ON_GRADIENT } from "@/lib/walletTheme";
 
 /**
@@ -105,7 +104,7 @@ export function CoinPill({
             pointerEvents="none"
           />
           <View style={[styles.well, prominent && styles.wellProminent, walletHeader && styles.walletWell]}>
-            <CoinsGlyph size={prominent ? 15 : 12} color={WALLET_ON_GRADIENT} strokeWidth={2.2} />
+            <CoinsGlyph size={prominent ? 15 : 12} color={COLORS.contrast} strokeWidth={2.2} />
           </View>
           <Text style={[styles.amount, prominent && styles.amountProminent, walletHeader && styles.walletAmount, walletHeader && width <= 360 && { fontSize: 10 }]} numberOfLines={1} maxFontSizeMultiplier={1.1}>
             {label}
@@ -118,29 +117,10 @@ export function CoinPill({
 }
 
 /**
- * The light behind a pill. `pointerEvents="none"`, absolutely positioned, drawn
- * once — it is decoration, so it never takes a hit and never re-renders.
+ * Retired: all glow is off app-wide across all themes.
  */
-export function CoinGlow({ size = 96, opacity = 0.5 }: { size?: number; opacity?: number }) {
-  return (
-    <Svg
-      width={size}
-      height={size}
-      pointerEvents="none"
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      style={[StyleSheet.absoluteFill, { width: "140%", height: "220%", left: "-20%", top: "-60%", opacity }]}
-    >
-      <Defs>
-        <RadialGradient id="coin-pill-glow" cx="50%" cy="50%" rx="50%" ry="50%">
-          <Stop offset="0%" stopColor={GRADIENT_COLORS[1]} stopOpacity={0.55} />
-          <Stop offset="60%" stopColor={GRADIENT_COLORS[GRADIENT_COLORS.length - 1]} stopOpacity={0.22} />
-          <Stop offset="100%" stopColor={GRADIENT_COLORS[GRADIENT_COLORS.length - 1]} stopOpacity={0} />
-        </RadialGradient>
-      </Defs>
-      <Rect x="0" y="0" width="100%" height="100%" fill="url(#coin-pill-glow)" rx={size / 2} />
-    </Svg>
-  );
+export function CoinGlow(_props?: { size?: number; opacity?: number }) {
+  return null;
 }
 
 /** A gradient well for a lone glyph — the small rounded square the reference
@@ -165,7 +145,7 @@ export function GradientWell({
       ) : (
         <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 1 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} pointerEvents="none" />
       )}
-      <Ionicons name={name} size={glyph} color={WALLET_ON_GRADIENT} />
+      <Ionicons name={name} size={glyph} color={quiet ? COLORS.text : COLORS.contrast} />
     </View>
   );
 }
@@ -199,12 +179,12 @@ const makeStyles = () =>
       borderRadius: 11,
       alignItems: "center",
       justifyContent: "center",
-      backgroundColor: "rgba(255,255,255,0.22)",
+      backgroundColor: GLASS.paletteId === "mono" ? "rgba(15,20,25,0.12)" : "rgba(255,255,255,0.22)",
     },
     wellProminent: { width: 34, height: 34, borderRadius: 17 },
-    amount: { color: WALLET_ON_GRADIENT, fontSize: 13.5, fontWeight: "900", letterSpacing: -0.2, fontVariant: ["tabular-nums"] },
+    amount: { color: COLORS.contrast ?? WALLET_ON_GRADIENT, fontSize: 13.5, fontWeight: "900", letterSpacing: -0.2, fontVariant: ["tabular-nums"] },
     amountProminent: { fontSize: 24, letterSpacing: -0.6 },
-    unit: { color: WALLET_ON_GRADIENT, opacity: 0.78, fontSize: 9, fontWeight: "900", letterSpacing: 0.9 },
+    unit: { color: COLORS.contrast ?? WALLET_ON_GRADIENT, opacity: 0.78, fontSize: 9, fontWeight: "900", letterSpacing: 0.9 },
     unitProminent: { fontSize: 11, letterSpacing: 1.2 },
     wellShell: { alignItems: "center", justifyContent: "center", overflow: "hidden" },
   });

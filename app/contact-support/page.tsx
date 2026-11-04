@@ -37,15 +37,11 @@ export default function ContactSupportPage() {
 
   return (
     <main className="relative min-h-screen overflow-hidden theme-bg-gradient text-white px-4 py-16 pb-28">
-      <div className="absolute -top-40 -left-40 h-96 w-96 rounded-full bg-purple-600/20 blur-[150px]" />
-      <div className="absolute bottom-0 right-0 h-[500px] w-[500px] rounded-full bg-purple-600/20 blur-[180px]" />
-
       <div className="relative z-10 mx-auto max-w-xl">
         <BackButton />
 
         <div className="text-center mb-8">
           <div className="relative inline-block mb-4">
-            <div className="absolute inset-0 rounded-3xl bg-purple-500/20 blur-2xl" />
             <div className="relative flex h-16 w-16 items-center justify-center rounded-3xl premium-card border border-white/10 mx-auto">
               <LifeBuoy size={32} className="text-purple-300" />
             </div>
@@ -86,9 +82,10 @@ export default function ContactSupportPage() {
                       onClick={() => setCategory(c.key)}
                       className={`rounded-full px-4 py-2 text-xs font-bold transition ${
                         category === c.key
-                          ? "bg-purple-500 text-white"
+                          ? "bg-purple-500"
                           : "bg-white/5 text-gray-300 hover:bg-white/10"
                       }`}
+                      style={category === c.key ? { color: "var(--profile-brand-ink)" } : undefined}
                     >
                       {c.label}
                     </button>

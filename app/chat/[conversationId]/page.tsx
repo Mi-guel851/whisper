@@ -2851,7 +2851,7 @@ export default function ChatPage() {
             <button type="button" onClick={() => scrollToBottom()} className="chat-chrome pointer-events-auto absolute bottom-3 right-4 flex h-11 w-11 items-center justify-center rounded-full border shadow-lg" style={{ color: "var(--chat-icon)" }} aria-label={unseenCount ? `${unseenCount} new messages, scroll to latest` : "Scroll to latest"}>
               <ChevronDown size={20} />
               {unseenCount > 0 && (
-                <span className="absolute -top-1.5 -right-1.5 flex h-5 min-w-[20px] items-center justify-center rounded-full px-1 text-[11px] font-black" style={{ background: "linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-to))", color: "var(--theme-accent-contrast)" }}>
+                <span className="absolute -top-1.5 -right-1.5 flex h-5 min-w-[20px] items-center justify-center rounded-full px-1 text-[11px] font-black" style={{ background: "linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-to))", color: "var(--profile-brand-ink)" }}>
                   {unseenCount > 99 ? "99+" : unseenCount}
                 </span>
               )}
@@ -2899,13 +2899,13 @@ export default function ChatPage() {
           <div className="chat-chrome flex-shrink-0 border-t px-4 py-4">
             <div className="flex items-start gap-6">
               <button type="button" onClick={() => { setShowAttachSheet(false); triggerPhotoPicker(); }} className="chat-meta flex flex-col items-center gap-2 text-[11px] font-semibold">
-                <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[linear-gradient(135deg,#22d3ee,#3b82f6,#a855f7)]" style={{ color: "#ffffff" }}>
+                <span className="flex h-12 w-12 items-center justify-center rounded-full" style={{ background: "var(--brand-gradient)", color: "var(--profile-brand-ink)" }}>
                   <ImagePlus size={20} />
                 </span>
                 Gallery
               </button>
               <button type="button" onClick={() => { setShowAttachSheet(false); triggerCameraPicker(); }} className="chat-meta flex flex-col items-center gap-2 text-[11px] font-semibold">
-                <span className="flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-cyan-400 to-blue-600" style={{ color: "#ffffff" }}>
+                <span className="flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-cyan-400 to-blue-600" style={{ color: "var(--profile-brand-ink)" }}>
                   <Camera size={20} />
                 </span>
                 Camera

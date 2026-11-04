@@ -24,7 +24,6 @@ export default function NotFound() {
         style={{
           width: 64,
           height: 64,
-          filter: "drop-shadow(0 0 18px rgba(34,211,238,0.4))",
         }}
       />
 
@@ -54,12 +53,12 @@ export default function NotFound() {
 
       <Link
         href="/"
-        className="mt-6 inline-block rounded-[14px] px-6 py-3 text-sm font-bold text-white"
+        className="mt-6 inline-block rounded-[14px] px-6 py-3 text-sm font-bold"
         style={{
           background:
             "var(--brand-gradient)",
-          boxShadow:
-            "0 6px 16px rgba(0,0,0,0.32), 0 0 26px rgba(139,92,246,0.3), inset 0 1px 0 rgba(255,255,255,0.24)",
+          color: "var(--profile-brand-ink)",
+          boxShadow: "var(--elev-1)",
         }}
       >
         Go home

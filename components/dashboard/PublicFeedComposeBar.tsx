@@ -111,7 +111,7 @@ export default function PublicFeedComposeBar({
           type="submit"
           disabled={sending || body.trim().length === 0}
           aria-label="Post anonymously"
-          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[image:linear-gradient(135deg,var(--theme-accent-from),var(--theme-accent-to))] text-[var(--theme-accent-contrast)] transition hover:brightness-110 disabled:opacity-50"
+          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[image:linear-gradient(135deg,var(--theme-accent-from),var(--theme-accent-to))] text-[var(--profile-brand-ink)] transition hover:brightness-110 disabled:opacity-50"
         >
           <Send size={16} />
         </button>

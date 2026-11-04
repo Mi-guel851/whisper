@@ -258,7 +258,7 @@ export function HintUnlockCeremony({
                 animate={{ scale: 1, opacity: 1 }}
                 transition={{ type: "spring", stiffness: 220, damping: 18 }}
                 className="relative flex h-24 w-24 items-center justify-center rounded-full"
-                style={{ background: "rgba(139,92,246,0.16)", boxShadow: celebrating ? "0 0 60px rgba(139,92,246,0.55)" : "0 0 34px rgba(34,211,238,0.25)" }}
+                style={{ background: "rgba(139,92,246,0.16)" }}
               >
                 {celebrating ? <LockOpen size={38} color="#FBBF24" /> : <Lock size={34} color="#22D3EE" className={reduced ? undefined : "hc-lockpulse"} />}
               </motion.div>
@@ -300,6 +300,6 @@ const HC_KEYFRAMES = `
 .hc-spark { position:absolute; left:50%; top:50%; color:#FBBF24; font-size:14px; animation:hc-spark-k 1.6s ease-out forwards; }
 @keyframes hc-lock { 0%,100% { transform:scale(1);} 50% { transform:scale(1.06);} }
 .hc-lockpulse { animation:hc-lock 1.6s ease-in-out infinite; }
-.hc-reveal-glow { box-shadow:0 0 46px rgba(139,92,246,.4), 0 0 12px rgba(34,211,238,.25); background:color-mix(in srgb, var(--theme-text) 5%, transparent); }
+.hc-reveal-glow { background:color-mix(in srgb, var(--theme-text) 5%, transparent); }
 @media (prefers-reduced-motion: reduce) { .hc-confetti, .hc-radar, .hc-scanline, .hc-mote, .hc-tracer, .hc-spark { animation:none !important; opacity:.4; } }
 `;

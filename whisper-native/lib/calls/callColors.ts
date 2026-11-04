@@ -21,10 +21,9 @@ export const CALL_COLORS = {
   /** Icons on the green control. */
   onAccept: "#07130f",
 
-  /** The green wash behind the avatar. */
-  glow: "rgba(37,211,102,0.16)",
-  /** The cyan counter-glow, low right. */
-  glowCyan: "rgba(34,211,238,0.08)",
+  /** Retired: all glow is off app-wide. */
+  glow: "transparent",
+  glowCyan: "transparent",
   /** Expanding pulse-ring stroke. */
   ring: "rgba(37,211,102,0.45)",
   /** The avatar's standing ring. */

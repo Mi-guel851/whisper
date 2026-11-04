@@ -209,5 +209,5 @@ const makeStyles = () =>
       justifyContent: "center",
       marginTop: 4,
     },
-    promptButtonText: { color: "#FFFFFF", fontSize: 14, fontWeight: "800" },
+    promptButtonText: { color: COLORS.contrast, fontSize: 14, fontWeight: "800" },
   });

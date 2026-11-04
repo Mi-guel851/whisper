@@ -854,7 +854,7 @@ export default function Friends() {
             end={{ x: 1, y: 0.5 }}
             style={styles.heroIcon}
           >
-            <Ionicons name="people" size={21} color="#ffffff" />
+            <Ionicons name="people" size={21} color={COLORS.contrast} />
           </LinearGradient>
           <View style={styles.heroCopy}>
             <Text style={styles.heroTitle}>Friends</Text>
@@ -1097,7 +1097,7 @@ export default function Friends() {
                             end={{ x: 1, y: 0.5 }}
                             style={styles.messageCircleGradient}
                           >
-                            <Ionicons name="chatbubble" size={16} color="#ffffff" />
+                            <Ionicons name="chatbubble" size={16} color={COLORS.contrast} />
                           </LinearGradient>
                         </Pressable>
                         <Pressable
@@ -1882,7 +1882,7 @@ const makeStyles = () => {
     width: 260,
     height: 260,
     borderRadius: 130,
-    backgroundColor: "rgba(0, 220, 255, 0.15)",
+    backgroundColor: "transparent",
   },
   heroGlowRight: {
     position: "absolute",
@@ -1891,7 +1891,7 @@ const makeStyles = () => {
     width: 280,
     height: 280,
     borderRadius: 140,
-    backgroundColor: "rgba(172, 75, 255, 0.18)",
+    backgroundColor: "transparent",
   },
   heroTop: { flexDirection: "row", alignItems: "center", minHeight: 40, gap: 9 },
   heroTopSpacer: { flex: 1 },
@@ -2249,7 +2249,7 @@ const makeStyles = () => {
     gap: 12,
     overflow: "hidden",
   },
-  radarGlow: { position: "absolute", right: -50, bottom: -56, width: 140, height: 140, borderRadius: 70, backgroundColor: "rgba(34,211,238,0.12)" },
+  radarGlow: { position: "absolute", right: -50, bottom: -56, width: 140, height: 140, borderRadius: 70, backgroundColor: "transparent" },
   radarIcon: {
     width: 42,
     height: 42,

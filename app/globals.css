@@ -237,11 +237,10 @@
   --bridge-text-secondary: var(--theme-text-secondary);
   --bridge-text-muted:     var(--theme-text-muted);
 
-  /* Ambient backdrop (components/Background.tsx). Radial rather than flat so
-     each blob has a soft core instead of a uniform disc behind the blur. */
-  --theme-blob-1: radial-gradient(circle at 50% 50%, rgba(139, 92, 246, 0.5), transparent 68%);
-  --theme-blob-2: radial-gradient(circle at 50% 50%, rgba(34, 211, 238, 0.34), transparent 68%);
-  --theme-blob-3: radial-gradient(circle at 50% 50%, rgba(236, 72, 153, 0.32), transparent 70%);
+  /* Ambient backdrop (components/Background.tsx). Glow blobs retired across all themes. */
+  --theme-blob-1: none;
+  --theme-blob-2: none;
+  --theme-blob-3: none;
   --grid-line: rgba(255, 255, 255, 0.16);
 
   --background: var(--theme-bg);
@@ -333,11 +332,10 @@
   --fill-4: rgba(22, 23, 44, 0.13);
   --hairline: rgba(22, 23, 44, 0.1);
 
-  /* Lower alpha and warmer hues: at dark-theme strength these blobs turn the
-     pale canvas muddy rather than reading as light. */
-  --theme-blob-1: radial-gradient(circle at 50% 50%, rgba(124, 82, 232, 0.2), transparent 68%);
-  --theme-blob-2: radial-gradient(circle at 50% 50%, rgba(56, 160, 235, 0.16), transparent 68%);
-  --theme-blob-3: radial-gradient(circle at 50% 50%, rgba(224, 108, 176, 0.15), transparent 70%);
+  /* Ambient blobs retired across all themes. */
+  --theme-blob-1: none;
+  --theme-blob-2: none;
+  --theme-blob-3: none;
   /* Dark hairlines — a white grid over a near-white canvas is invisible. */
   --grid-line: rgba(38, 43, 90, 0.1);
 }
@@ -836,17 +834,10 @@ body::before {
   position: fixed;
   inset: 0;
   /* Behind Background.tsx, which is its own fixed `-z-10` layer carrying the
-     drifting blobs and the grid. Anything above -10 here would cover them. */
+     grid. Anything above -10 here would cover it. */
   z-index: -20;
   pointer-events: none;
-  background:
-    radial-gradient(ellipse 60rem 40rem at 8% -8%,
-      color-mix(in srgb, var(--theme-accent-purple) 16%, transparent), transparent 70%),
-    radial-gradient(ellipse 50rem 36rem at 96% 4%,
-      color-mix(in srgb, var(--theme-accent-from) 12%, transparent), transparent 70%),
-    radial-gradient(ellipse 55rem 40rem at 50% 108%,
-      color-mix(in srgb, var(--theme-accent-pink) 10%, transparent), transparent 70%),
-    linear-gradient(180deg, var(--theme-bg) 0%, var(--theme-surface) 100%);
+  background: linear-gradient(180deg, var(--theme-bg) 0%, var(--theme-surface) 100%);
 }
 
 /* Solid base only. It shows through the fixed layer's transparent regions and
@@ -887,14 +878,7 @@ main[data-surface="dark"]::before {
   inset: 0;
   z-index: -20;
   pointer-events: none;
-  background:
-    radial-gradient(ellipse 60rem 40rem at 8% -8%,
-      color-mix(in srgb, var(--theme-accent-purple) 16%, transparent), transparent 70%),
-    radial-gradient(ellipse 50rem 36rem at 96% 4%,
-      color-mix(in srgb, var(--theme-accent-from) 12%, transparent), transparent 70%),
-    radial-gradient(ellipse 55rem 40rem at 50% 108%,
-      color-mix(in srgb, var(--theme-accent-pink) 10%, transparent), transparent 70%),
-    linear-gradient(180deg, var(--theme-bg) 0%, var(--theme-surface) 100%);
+  background: linear-gradient(180deg, var(--theme-bg) 0%, var(--theme-surface) 100%);
 }
 
 /* The overscroll gutter is the one strip no in-page layer can reach: iOS and
@@ -1752,7 +1736,6 @@ main[data-surface="dark"]::before {
 @media (hover: hover) and (pointer: fine) {
   .premium-button-primary:hover:not(:disabled) {
     box-shadow: var(--elev-2),
-      0 0 16px color-mix(in srgb, var(--theme-accent-purple) 20%, transparent),
       inset 0 1px 0 rgba(255, 255, 255, 0.26);
   }
 }
@@ -1810,8 +1793,7 @@ main[data-surface="dark"]::before {
 @media (hover: hover) and (pointer: fine) {
   .premium-button-danger:hover:not(:disabled) {
     background: color-mix(in srgb, var(--theme-error) 68%, #000);
-    box-shadow: var(--elev-2),
-      0 0 14px color-mix(in srgb, var(--theme-error) 20%, transparent);
+    box-shadow: var(--elev-2);
   }
 }
 
@@ -1825,8 +1807,7 @@ main[data-surface="dark"]::before {
 @media (hover: hover) and (pointer: fine) {
   .premium-button-success:hover:not(:disabled) {
     background: color-mix(in srgb, var(--theme-success) 58%, #000);
-    box-shadow: var(--elev-2),
-      0 0 14px color-mix(in srgb, var(--theme-success) 18%, transparent);
+    box-shadow: var(--elev-2);
   }
 }
 
@@ -1919,9 +1900,7 @@ main[data-surface="dark"]::before {
 
 .premium-input:focus {
   border-color: var(--theme-accent-purple);
-  box-shadow:
-    0 0 0 3px color-mix(in srgb, var(--theme-accent-purple) 18%, transparent),
-    0 0 20px color-mix(in srgb, var(--theme-accent-purple) 16%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--theme-accent-purple) 18%, transparent);
   outline: none;
 }
 
@@ -2693,70 +2672,20 @@ html.viewport-locked body {
   border-radius: var(--radius-2xl);
   padding: 1px;
   --edge-angle: 0deg;
-  --edge-opacity: 0.85;
+  --edge-opacity: 0;
   --edge-speed: 9s;
-  /* How thick the travelling rim is. Scaled up slightly on coarse pointers
-     below, where a 1px line reads as an artifact rather than as light. */
-  --edge-width: 1.25px;
-  box-shadow: var(--elev-4);
-  animation: edgeSpin var(--edge-speed) linear infinite;
+  --edge-width: 1px;
+  box-shadow: none;
+  animation: none;
 }
 
 .edge-lit::before,
 .edge-lit::after {
-  content: "";
-  position: absolute;
-  border-radius: inherit;
-  pointer-events: none;
-}
-
-/* The rim. Sits above the inner panel so the light is never dimmed by the
-   glass it's outlining. */
-.edge-lit::before {
-  inset: 0;
-  z-index: 1;
-  padding: var(--edge-width);
-  background: conic-gradient(
-    from var(--edge-angle) at 50% 50%,
-    transparent 0deg,
-    color-mix(in srgb, var(--theme-accent-from) calc(var(--edge-opacity) * 100%), transparent) 55deg,
-    color-mix(in srgb, #ffffff calc(var(--edge-opacity) * 90%), transparent) 82deg,
-    color-mix(in srgb, var(--theme-accent-pink) calc(var(--edge-opacity) * 100%), transparent) 112deg,
-    transparent 185deg,
-    transparent 255deg,
-    color-mix(in srgb, var(--theme-accent-purple) calc(var(--edge-opacity) * 75%), transparent) 305deg,
-    transparent 360deg);
-  -webkit-mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  mask-composite: exclude;
-}
-
-/* The bloom. Unmasked and blurred, pushed behind the card so it reads as light
-   spilling off the rim rather than as a second outline. */
-.edge-lit::after {
-  inset: -2px;
-  z-index: -1;
-  background: conic-gradient(
-    from var(--edge-angle) at 50% 50%,
-    transparent 0deg,
-    color-mix(in srgb, var(--theme-accent-from) calc(var(--edge-opacity) * 100%), transparent) 55deg,
-    color-mix(in srgb, #ffffff calc(var(--edge-opacity) * 90%), transparent) 82deg,
-    color-mix(in srgb, var(--theme-accent-pink) calc(var(--edge-opacity) * 100%), transparent) 112deg,
-    transparent 185deg,
-    transparent 255deg,
-    color-mix(in srgb, var(--theme-accent-purple) calc(var(--edge-opacity) * 75%), transparent) 305deg,
-    transparent 360deg);
-  filter: blur(16px);
-  opacity: 0.45;
+  display: none;
 }
 
 @media (pointer: coarse) {
-  .edge-lit { --edge-width: 1.5px; }
+  .edge-lit { --edge-width: 1px; }
 }
 
 .edge-lit-inner {
@@ -2764,7 +2693,7 @@ html.viewport-locked body {
   height: 100%;
   border-radius: calc(var(--radius-2xl) - 1px);
   background: var(--theme-glass-strong);
-  box-shadow: var(--elev-rim);
+  box-shadow: inset 0 0 0 1px var(--theme-border);
   backdrop-filter: blur(28px) saturate(180%);
   -webkit-backdrop-filter: blur(28px) saturate(180%);
 }
@@ -3261,12 +3190,12 @@ html.viewport-locked body {
 }
 
 @keyframes whisper-glow {
-  0%, 100% { opacity: 0.06; filter: drop-shadow(0 0 24px var(--theme-accent-purple)); transform: scale(1); }
-  50%      { opacity: 0.18; filter: drop-shadow(0 0 60px var(--brand-cyan)) drop-shadow(0 0 80px var(--theme-accent-purple)); transform: scale(1.06); }
+  0%, 100% { opacity: 0.06; transform: scale(1); }
+  50%      { opacity: 0.14; transform: scale(1.04); }
 }
 
 .whisper-logo-glow {
-  animation: whisper-glow 3.5s var(--ease-soft) infinite;
+  display: none;
   pointer-events: none;
   user-select: none;
 }
@@ -3485,8 +3414,14 @@ html.viewport-locked body {
 .to-purple-600   { --tw-gradient-to:   var(--theme-accent-purple) !important; }
 
 .bg-cyan-400   { background-color: var(--theme-accent-from) !important; }
+.bg-cyan-400\/10 { background-color: color-mix(in srgb, var(--theme-accent-from) 10%, transparent) !important; }
+.bg-cyan-400\/20 { background-color: color-mix(in srgb, var(--theme-accent-from) 20%, transparent) !important; }
 .bg-purple-500,
 .bg-purple-600 { background-color: var(--theme-accent-purple) !important; }
+.bg-purple-500\/8  { background-color: color-mix(in srgb, var(--theme-accent-purple) 8%, transparent) !important; }
+.bg-purple-500\/10 { background-color: color-mix(in srgb, var(--theme-accent-purple) 10%, transparent) !important; }
+.bg-purple-500\/15 { background-color: color-mix(in srgb, var(--theme-accent-purple) 15%, transparent) !important; }
+.bg-purple-500\/20 { background-color: color-mix(in srgb, var(--theme-accent-purple) 20%, transparent) !important; }
 
 /* Always-dark islands. One declaration each, instead of a block per child. */
 .on-dark,
@@ -3700,32 +3635,15 @@ html.viewport-locked body {
      repeated here with a different angle, which is how three "identical"
      buttons ended up looking like three different products. */
   --auth-submit-bg: var(--brand-gradient);
-  --auth-submit-shadow: 0 14px 34px rgba(109, 75, 255, 0.42), inset 0 1px 1px rgba(255, 255, 255, 0.3);
-  --auth-submit-shadow-hover: 0 18px 44px rgba(139, 92, 246, 0.55),
-    0 0 26px rgba(59, 130, 246, 0.32), inset 0 1px 1px rgba(255, 255, 255, 0.34);
+  --auth-submit-shadow: none;
+  --auth-submit-shadow-hover: none;
 }
 
 /* The shell stays overflow-visible so the country picker can escape the card;
-   the aurora clips its own blobs instead. */
+   aurora glows are retired across all themes. */
 .auth-aurora {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  overflow: hidden;
-  pointer-events: none;
+  display: none;
 }
-
-.auth-aurora span {
-  position: absolute;
-  display: block;
-  border-radius: 50%;
-  filter: blur(120px);
-}
-
-.auth-aurora .aurora-1 { top: -14rem; left: -12rem; height: 34rem; width: 34rem; background: rgba(124, 58, 237, 0.5); }
-.auth-aurora .aurora-2 { bottom: -18rem; right: -10rem; height: 38rem; width: 38rem; background: rgba(168, 85, 247, 0.34); }
-.auth-aurora .aurora-3 { top: 42%; left: 50%; height: 26rem; width: 26rem; transform: translate(-50%, -50%); background: rgba(236, 72, 153, 0.16); }
-.auth-aurora .aurora-4 { top: 30%; right: 4%; height: 18rem; width: 18rem; background: rgba(99, 75, 255, 0.28); }
 
 /* ============================================================
    THE AUTH WORD DRIFT (§3) — the web half of the wall the
@@ -3840,28 +3758,18 @@ html.viewport-locked body {
     rgba(255, 255, 255, 0.06) 250deg,
     rgba(129, 140, 248, 0.75) 300deg,
     rgba(255, 255, 255, 0.06) 360deg);
-  box-shadow: 0 40px 120px rgba(0, 0, 0, 0.7), 0 0 60px rgba(124, 58, 237, 0.22);
-  animation: edgeSpin 8s linear infinite;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+  animation: none;
 }
 
 .auth-card::before {
-  content: "";
-  position: absolute;
-  inset: -1.5px;
-  z-index: -1;
-  border-radius: inherit;
-  background: inherit;
-  filter: blur(16px);
-  opacity: 0.55;
-  pointer-events: none;
+  display: none;
 }
 
 .auth-card-inner {
   position: relative;
   border-radius: calc(var(--radius-3xl) - 1px);
-  background:
-    radial-gradient(circle at 50% 0%, rgba(139, 92, 246, 0.16), transparent 60%),
-    linear-gradient(165deg, rgba(30, 22, 48, 0.92), rgba(10, 6, 18, 0.96));
+  background: linear-gradient(165deg, rgba(24, 20, 36, 0.94), rgba(10, 6, 18, 0.97));
   backdrop-filter: blur(40px) saturate(180%);
   -webkit-backdrop-filter: blur(40px) saturate(180%);
   padding: 2.25rem 2rem;
@@ -3932,8 +3840,7 @@ html.viewport-locked body {
   border-color: rgba(167, 139, 250, 0.75);
   box-shadow:
     inset 0 1px 1px rgba(255, 255, 255, 0.1),
-    0 0 0 3px rgba(139, 92, 246, 0.18),
-    0 0 22px rgba(167, 139, 250, 0.28);
+    0 0 0 3px rgba(139, 92, 246, 0.18);
 }
 
 .auth-input-icon {
@@ -4060,7 +3967,7 @@ html.viewport-locked body {
 .auth-google:hover:not(:disabled) {
   transform: translateY(-1px);
   background: #f6f4ff;
-  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.4), 0 0 22px rgba(167, 139, 250, 0.28);
+  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.4);
 }
 
 .auth-google:disabled { opacity: 0.65; }
@@ -4086,7 +3993,7 @@ html.viewport-locked body {
   border-radius: 50%;
   border: 1px solid rgba(167, 139, 250, 0.35);
   background: radial-gradient(circle at 30% 25%, rgba(167, 139, 250, 0.3), rgba(109, 75, 255, 0.12));
-  box-shadow: 0 0 26px rgba(139, 92, 246, 0.35);
+  box-shadow: none;
   color: #c9b6ff;
 }
 
@@ -4276,9 +4183,7 @@ html.is-native-app [data-download-app] {
   color: var(--theme-accent-purple);
   background: var(--theme-glass);
   border: 1px solid color-mix(in srgb, var(--theme-accent-purple) 34%, transparent);
-  box-shadow:
-    var(--elev-2),
-    inset 0 0 18px color-mix(in srgb, var(--theme-accent-purple) 14%, transparent);
+  box-shadow: var(--elev-2);
   backdrop-filter: blur(20px) saturate(160%);
   -webkit-backdrop-filter: blur(20px) saturate(160%);
 }
@@ -4410,7 +4315,7 @@ html.is-native-app [data-download-app] {
 .feed-avatar-ring {
   padding: 1.5px;
   background: linear-gradient(140deg, var(--theme-accent-from), var(--theme-accent-to));
-  box-shadow: var(--elev-1);
+  box-shadow: none;
 }
 
 .feed-avatar-img {
@@ -7479,7 +7384,6 @@ html.is-native-app [data-download-app] {
   display: grid;
   place-items: center;
   opacity: 0;
-  filter: drop-shadow(0 0 5px currentColor);
   animation-name: feedSparkPop;
   animation-timing-function: var(--ease-out-quint);
   animation-iteration-count: infinite;
@@ -8288,8 +8192,7 @@ html.is-native-app [data-download-app] {
   background: linear-gradient(140deg, var(--theme-accent-from), var(--theme-accent-to));
   box-shadow:
     var(--elev-1),
-    0 0 0 1px color-mix(in srgb, var(--theme-accent-purple) 35%, transparent),
-    0 0 14px color-mix(in srgb, var(--theme-accent-from) 35%, transparent);
+    0 0 0 1px color-mix(in srgb, var(--theme-accent-purple) 35%, transparent);
 }
 
 .feed-avatar-official-img {
@@ -8313,9 +8216,6 @@ html.is-native-app [data-download-app] {
   place-items: center;
   width: 16px;
   height: 16px;
-  filter:
-    drop-shadow(0 1px 5px rgba(245, 158, 11, 0.45))
-    drop-shadow(0 0 10px rgba(251, 191, 36, 0.18));
 }
 
 .official-seal svg {
@@ -8771,9 +8671,9 @@ html.is-native-app [data-download-app] {
 .dashboard-shell .edge-lit {
   --edge-angle: 72deg;
   animation: none;
-  box-shadow: var(--elev-2);
+  box-shadow: none;
 }
-.dashboard-shell .edge-lit::after { opacity: 0.16; filter: blur(12px); }
+.dashboard-shell .edge-lit::after { display: none; }
 .dashboard-shell .edge-lit-inner { background: var(--theme-glass-strong); }
 .dashboard-shell .animate-pulse { animation: none; }
 
@@ -8846,7 +8746,6 @@ html.is-native-app [data-download-app] {
 }
 .dashboard-side-link.is-active svg {
   color: var(--theme-accent-purple);
-  filter: drop-shadow(0 1px 4px color-mix(in srgb, var(--theme-accent-purple) 24%, transparent));
 }
 .dashboard-side-badge {
   display: grid;
@@ -9087,7 +8986,7 @@ html.is-native-app [data-download-app] {
 .dashboard-hero-share-link:hover { color: var(--theme-accent-purple); }
 .dashboard-trust-row { display: flex; flex-wrap: wrap; gap: .45rem 1rem; margin-top: 1.2rem; color: var(--theme-text-muted); font-size: .62rem; font-weight: 650; }
 .dashboard-trust-row span { display: inline-flex; align-items: center; gap: .38rem; }
-.dashboard-trust-row i { width: .34rem; height: .34rem; border-radius: 50%; background: var(--theme-success); box-shadow: 0 0 8px color-mix(in srgb, var(--theme-success) 50%, transparent); }
+.dashboard-trust-row i { width: .34rem; height: .34rem; border-radius: 50%; background: var(--theme-success); }
 
 .dashboard-phone-stage { position: relative; z-index: 2; display: grid; min-height: 15.4rem; place-items: center; perspective: 900px; }
 .dashboard-phone-orbit { position: absolute; border: 1px solid color-mix(in srgb, var(--theme-accent-purple) 28%, transparent); border-radius: 50%; transform: rotate(-18deg); }
@@ -9102,7 +9001,7 @@ html.is-native-app [data-download-app] {
   padding: .22rem;
   transform: rotate(4deg);
   background: linear-gradient(145deg, #3b3b46, #050507 20% 80%, #353543);
-  box-shadow: 0 25px 70px rgba(0,0,0,.58), 0 0 45px color-mix(in srgb, var(--theme-accent-purple) 18%, transparent), inset 0 0 0 1px rgba(255,255,255,.12);
+  box-shadow: 0 25px 70px rgba(0,0,0,.58), inset 0 0 0 1px rgba(255,255,255,.12);
 }
 .dashboard-phone::before { content:""; position:absolute; z-index:3; top:.45rem; left:50%; width:2.7rem; height:.65rem; border-radius:999px; background:#050507; transform:translateX(-50%); }
 .dashboard-phone-screen { height: 100%; overflow: hidden; border-radius: 1.35rem; padding: .62rem .5rem; color: #fff; background: radial-gradient(circle at 85% 10%, color-mix(in srgb, var(--theme-accent-purple) 22%, transparent), transparent 26%), linear-gradient(170deg, #11101d, #08080e); }
@@ -9441,9 +9340,9 @@ html.is-native-app [data-download-app] {
   --dash-canvas-a: #0a0816;
   --dash-canvas-b: #0d0a1e;
   --dash-canvas-c: #110b26;
-  --dash-glow-violet: rgba(139, 92, 246, 0.20);
-  --dash-glow-pink:   rgba(236, 72, 153, 0.15);
-  --dash-glow-blue:   rgba(34, 211, 238, 0.11);
+  --dash-glow-violet: transparent;
+  --dash-glow-pink:   transparent;
+  --dash-glow-blue:   transparent;
   --dash-ink: #ffffff;
   --dash-card: color-mix(in srgb, var(--theme-card) 94%, transparent);
   --dash-card-border: color-mix(in srgb, var(--theme-accent-purple) 18%, var(--hairline));
@@ -9464,17 +9363,17 @@ html.is-native-app [data-download-app] {
      the coins CTAs (both the real ramp) it read as a slightly wrong purple.
      One ramp, used by name, everywhere. */
   --dash-cta: var(--brand-gradient);
-  --dash-cta-shadow: 0 10px 26px -10px color-mix(in srgb, var(--theme-accent-purple) 62%, transparent);
-  --dash-orb-shadow: 0 4px 12px -6px rgba(0, 0, 0, 0.55);
+  --dash-cta-shadow: none;
+  --dash-orb-shadow: none;
 }
 
 :root[data-theme="light"] {
   --dash-canvas-a: #f5f1fe;
   --dash-canvas-b: #ede8fb;
   --dash-canvas-c: #f8eef9;
-  --dash-glow-violet: rgba(139, 92, 246, 0.20);
-  --dash-glow-pink:   rgba(244, 114, 182, 0.24);
-  --dash-glow-blue:   rgba(56, 189, 248, 0.20);
+  --dash-glow-violet: transparent;
+  --dash-glow-pink:   transparent;
+  --dash-glow-blue:   transparent;
   --dash-ink: #221c4e;
   --dash-card: rgba(255, 255, 255, 0.62);
   --dash-card-border: rgba(255, 255, 255, 0.85);
@@ -9488,8 +9387,8 @@ html.is-native-app [data-download-app] {
   --dash-chrome: var(--theme-surface-solid);
   /* Same ramp as dark; the brand does not change with the theme. */
   --dash-cta: var(--brand-gradient);
-  --dash-cta-shadow: 0 12px 26px -10px rgba(124, 58, 237, 0.5);
-  --dash-orb-shadow: 0 6px 14px -6px rgba(76, 51, 153, 0.35);
+  --dash-cta-shadow: none;
+  --dash-orb-shadow: none;
 }
 
 /* --- Canvas: one soft lavender aurora under the whole shell ------------- */
@@ -9577,7 +9476,7 @@ html.is-native-app [data-download-app] {
 }
 @media (hover: hover) and (pointer: fine) {
   .dashboard-shell .dashboard-top-profile:hover {
-    box-shadow: 0 8px 22px -6px color-mix(in srgb, var(--theme-accent-pink) 55%, transparent);
+    box-shadow: none;
   }
 }
 
@@ -9895,24 +9794,21 @@ html.is-native-app [data-download-app] {
 .feed-thread-branch { border-left:1px solid var(--theme-border); padding-left:.5rem; }
 /* Restore the light rim without turning the dashboard into a wall of motion.
    Hover and keyboard focus brighten it; touch gets a quiet static rim. */
-.dashboard-shell .edge-lit { box-shadow:var(--elev-2); transition:box-shadow 180ms ease; }
-.dashboard-shell .edge-lit::after { display:block; opacity:.12; filter:blur(10px); transition:opacity 180ms ease; }
-.dashboard-shell .edge-lit:focus-within { animation:edgeSpin var(--edge-speed) linear infinite; box-shadow:var(--elev-3); }
-.dashboard-shell .edge-lit:focus-within::after { opacity:.35; }
+.dashboard-shell .edge-lit { box-shadow:none; transition:border-color 180ms ease; }
+.dashboard-shell .edge-lit::after { display:none; }
+.dashboard-shell .edge-lit:focus-within { animation:none; box-shadow:none; }
+.dashboard-shell .edge-lit:focus-within::after { display:none; }
 @media (hover:hover) and (pointer:fine) {
-  .dashboard-shell .edge-lit:hover { animation:edgeSpin var(--edge-speed) linear infinite; box-shadow:var(--elev-3); }
-  .dashboard-shell .edge-lit:hover::after { opacity:.35; }
+  .dashboard-shell .edge-lit:hover { animation:none; box-shadow:none; }
+  .dashboard-shell .edge-lit:hover::after { display:none; }
 }
 @media (prefers-reduced-motion:reduce) {
   .dashboard-shell .edge-lit:hover, .dashboard-shell .edge-lit:focus-within { animation:none; }
   .dashboard-shell .edge-lit, .dashboard-shell .edge-lit::after { transition:none; }
 }
 
-/* Discover keeps the signature Whisper midnight/pink treatment in dark mode,
-   but becomes a calm, luminous surface in light mode instead of carrying dark
-   utility fills across the page. */
 .discover-page { background: var(--theme-bg); color: var(--theme-text); }
-.discover-ambient { opacity: .9; }
+.discover-ambient { display: none; }
 .discover-card-inner {
   background: linear-gradient(135deg,
     color-mix(in srgb, var(--theme-card) 92%, var(--theme-accent-purple) 8%),
@@ -9934,9 +9830,9 @@ html.is-native-app [data-download-app] {
 .dashboard-shell .dashboard-card:hover,
 .dashboard-shell .dashboard-details:hover {
   --edge-angle: 115deg;
-  box-shadow: var(--elev-3), 0 0 26px color-mix(in srgb, var(--theme-accent-pink) 18%, transparent);
+  box-shadow: var(--elev-3);
 }
-.dashboard-shell .edge-lit:hover::before { opacity: 1; }
+.dashboard-shell .edge-lit:hover::before { display: none; }
 .dashboard-shell { overflow: visible; }
 html { scroll-behavior: smooth; }
 body { scroll-behavior: smooth; }
@@ -9966,7 +9862,7 @@ body { scroll-behavior: smooth; }
   .dashboard-shell .stats-row-grid-compact > *:hover,
   .dashboard-shell .dashboard-person-row:hover {
     border-color: color-mix(in srgb, var(--theme-accent-pink) 48%, var(--theme-border));
-    box-shadow: var(--elev-3), 0 0 24px color-mix(in srgb, var(--theme-accent-pink) 14%, transparent);
+    box-shadow: var(--elev-3);
     transform: translateY(-1px);
   }
 }
@@ -10344,7 +10240,6 @@ body { scroll-behavior: smooth; }
   place-items: center;
   width: 17px;
   height: 17px;
-  filter: drop-shadow(0 1px 5px rgba(124, 58, 237, 0.55));
 }
 
 /* The rosette SVG fills the seal box edge to edge — the scalloped path IS the
@@ -10717,8 +10612,7 @@ body { scroll-behavior: smooth; }
   /* The cast light: a tight contact shadow plus the ambient pool a standing
      object throws, tinted with the brand so it sits in the page rather than
      being pasted onto it. */
-  filter: drop-shadow(0 18px 34px rgba(0, 0, 0, 0.55))
-          drop-shadow(0 0 46px color-mix(in srgb, var(--theme-accent-purple) 26%, transparent));
+  filter: drop-shadow(0 18px 34px rgba(0, 0, 0, 0.55));
 }
 
 .phone-plate-screen {
@@ -11128,7 +11022,6 @@ body { scroll-behavior: smooth; }
   height: 8px;
   border-radius: 50%;
   background: #4ade80;
-  box-shadow: 0 0 10px rgba(74, 222, 128, 0.8);
   animation: heroChipPulse 2s ease-in-out infinite;
 }
 
@@ -11195,16 +11088,11 @@ body { scroll-behavior: smooth; }
   height: 8px;
   border-radius: 50%;
   background: #4ade80;
-  box-shadow: 0 0 10px rgba(74, 222, 128, 0.8);
 }
 
-/* Dashboard: a soft vertical tint joins the crossfading corner glows, so the
-   shell gradients gently from a purple-lifted top into the deep base. */
+/* Dashboard: ambient wash retired across all themes so surfaces stay crisp. */
 .dashboard-shell .dashboard-ambient {
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--theme-accent-purple) 12%, transparent), transparent 30rem),
-    radial-gradient(circle at top left, color-mix(in srgb, var(--theme-accent-purple) 22%, transparent), transparent 34rem),
-    radial-gradient(circle at bottom right, color-mix(in srgb, var(--theme-accent-pink) 18%, transparent), transparent 32rem);
+  display: none;
 }
 
 /* ==========================================================================
@@ -11244,24 +11132,11 @@ body { scroll-behavior: smooth; }
    gradient behind text costs a repaint per frame on the exact surface where
    the user is reading. */
 .friends-aurora {
-  position: absolute;
-  top: -7rem;
-  left: 50%;
-  z-index: 0;
-  width: min(44rem, 160%);
-  height: 22rem;
-  transform: translateX(-50%);
-  pointer-events: none;
-  background:
-    radial-gradient(38% 44% at 24% 30%, color-mix(in srgb, var(--theme-accent-from) 26%, transparent), transparent 72%),
-    radial-gradient(44% 48% at 76% 18%, color-mix(in srgb, var(--theme-accent-purple) 30%, transparent), transparent 74%),
-    radial-gradient(36% 40% at 52% 66%, color-mix(in srgb, var(--theme-accent-pink) 18%, transparent), transparent 76%);
-  filter: blur(30px);
-  opacity: 0.75;
+  display: none;
 }
 
 :root[data-theme="light"] .friends-aurora {
-  opacity: 0.5;
+  display: none;
 }
 
 .friends-hero > *:not(.friends-aurora) {
@@ -11364,9 +11239,6 @@ body { scroll-behavior: smooth; }
   height: 0.42rem;
   flex: none;
   border-radius: var(--radius-full);
-  /* The colour is set inline per chip (purple / green / amber) and mirrored on
-     `color`, so the glow matches the dot instead of the label's text colour. */
-  box-shadow: 0 0 8px currentColor;
 }
 
 /* --- The sticky control deck ------------------------------------------- */
@@ -11531,7 +11403,6 @@ body { scroll-behavior: smooth; }
   height: 0.42rem;
   border-radius: var(--radius-full);
   background: var(--theme-success);
-  box-shadow: 0 0 10px color-mix(in srgb, var(--theme-success) 75%, transparent);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -11572,7 +11443,7 @@ body { scroll-behavior: smooth; }
     var(--theme-accent-pink),
     var(--theme-accent-from)
   );
-  box-shadow: 0 0 14px color-mix(in srgb, var(--theme-accent-purple) 32%, transparent);
+  box-shadow: none;
 }
 
 .avatar-core {
@@ -11603,9 +11474,7 @@ body { scroll-behavior: smooth; }
   background: var(--theme-success);
   /* Punched out of the surface behind it, so the dot reads as attached to the
      face at any card colour. */
-  box-shadow:
-    0 0 0 2.5px var(--theme-surface),
-    0 0 10px color-mix(in srgb, var(--theme-success) 65%, transparent);
+  box-shadow: 0 0 0 2.5px var(--theme-surface);
 }
 
 /* --- Online rail ------------------------------------------------------ */
@@ -11680,15 +11549,7 @@ body { scroll-behavior: smooth; }
 }
 
 .requests-glow {
-  position: absolute;
-  top: -60%;
-  left: -10%;
-  width: 12rem;
-  height: 12rem;
-  border-radius: var(--radius-full);
-  background: radial-gradient(circle, color-mix(in srgb, var(--theme-accent-purple) 40%, transparent), transparent 70%);
-  filter: blur(18px);
-  pointer-events: none;
+  display: none;
 }
 
 .requests-faces {
@@ -11733,7 +11594,6 @@ body { scroll-behavior: smooth; }
   flex: none;
   border-radius: var(--radius-full);
   background: var(--theme-accent-pink);
-  box-shadow: 0 0 10px color-mix(in srgb, var(--theme-accent-pink) 80%, transparent);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -11790,15 +11650,7 @@ body { scroll-behavior: smooth; }
 }
 
 .match-card-glow {
-  position: absolute;
-  right: -3rem;
-  bottom: -4rem;
-  width: 11rem;
-  height: 11rem;
-  border-radius: var(--radius-full);
-  background: radial-gradient(circle, color-mix(in srgb, var(--theme-accent-from) 34%, transparent), transparent 70%);
-  filter: blur(16px);
-  pointer-events: none;
+  display: none;
 }
 
 .match-card-icon {
@@ -12207,7 +12059,6 @@ body { scroll-behavior: smooth; }
   height: 0.34rem;
   border-radius: var(--radius-full);
   background: var(--theme-success);
-  box-shadow: 0 0 8px color-mix(in srgb, var(--theme-success) 70%, transparent);
 }
 
 /* --- Cooldown notice --------------------------------------------------- */
@@ -12521,13 +12372,7 @@ main.inbox-page.theme-bg-gradient {
 }
 
 .inbox-heading-icon::before {
-  content: "";
-  position: absolute;
-  inset: -45% 8% 36% -18%;
-  z-index: 0;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.27);
-  filter: blur(8px);
+  display: none;
 }
 
 .inbox-heading-icon svg {
@@ -12785,10 +12630,8 @@ main.inbox-page.theme-bg-gradient {
   padding: 2px;
   border: 1px solid rgba(255, 255, 255, 0.46);
   border-radius: 50%;
-  background: linear-gradient(140deg, #f7a4ff, #a7caff 52%, #59ddff);
-  box-shadow:
-    0 7px 15px -7px rgba(21, 30, 101, 0.68),
-    inset 0 1px 0 rgba(255, 255, 255, 0.72);
+  background: var(--brand-gradient);
+  box-shadow: none;
 }
 
 .inbox-friend-avatar-face {
@@ -12821,7 +12664,6 @@ main.inbox-page.theme-bg-gradient {
 
 .inbox-friend-presence.is-online {
   background: #20d79a;
-  box-shadow: 0 0 9px rgba(32, 215, 154, 0.72);
 }
 
 .inbox-friend-presence.is-offline {
@@ -12952,9 +12794,7 @@ main.inbox-page.theme-bg-gradient {
   background: linear-gradient(140deg,
     color-mix(in srgb, var(--theme-accent-pink) 66%, white),
     color-mix(in srgb, var(--theme-accent-from) 70%, white));
-  box-shadow:
-    0 5px 12px -8px color-mix(in srgb, var(--theme-accent-purple) 65%, transparent),
-    inset 0 1px 0 color-mix(in srgb, var(--theme-glass-sheen) 78%, transparent);
+  box-shadow: none;
 }
 
 .chat-row-avatar-face {
@@ -12985,7 +12825,6 @@ main.inbox-page.theme-bg-gradient {
 
 .chat-row-presence.is-online {
   background: #22d69b;
-  box-shadow: 0 0 8px rgba(34, 214, 155, 0.66);
 }
 
 .chat-row-presence.is-offline {
@@ -13130,7 +12969,6 @@ main.inbox-page.theme-bg-gradient {
   padding: 0;
   border: 2px solid var(--theme-card);
   background: var(--theme-accent-purple);
-  box-shadow: 0 0 8px color-mix(in srgb, var(--theme-accent-purple) 54%, transparent);
 }
 
 .inbox-skeleton-list {
@@ -13182,7 +13020,7 @@ main.inbox-page.theme-bg-gradient {
   background: linear-gradient(140deg,
     color-mix(in srgb, var(--theme-accent-pink) 66%, white),
     color-mix(in srgb, var(--theme-accent-from) 70%, white));
-  box-shadow: 0 5px 12px -8px color-mix(in srgb, var(--theme-accent-purple) 65%, transparent);
+  box-shadow: none;
 }
 
 .inbox-preview-avatar-face {
@@ -13212,7 +13050,6 @@ main.inbox-page.theme-bg-gradient {
   border: 2px solid var(--theme-card);
   border-radius: 50%;
   background: #22d69b;
-  box-shadow: 0 0 8px rgba(34, 214, 155, 0.66);
 }
 
 @media (min-width: 64rem) {
@@ -13489,7 +13326,7 @@ main.inbox-page.theme-bg-gradient {
 .chat-peer-button:hover, .chat-peer-button:active, .chat-peer-button[aria-busy="true"] { background: var(--fill-2); }
 .chat-profile-page {
   min-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-  background: radial-gradient(ellipse 36rem 20rem at 50% 0%, color-mix(in srgb, var(--brand-purple) 11%, transparent), transparent 78%), var(--theme-bg);
+  background: var(--theme-bg);
   color: var(--theme-text);
 }
 .chat-profile-frame { max-width: 42rem; min-height: inherit; margin-inline: auto; display: flex; flex-direction: column; }
@@ -13509,13 +13346,13 @@ main.inbox-page.theme-bg-gradient {
 .chat-profile-state { padding: 3rem 1.5rem; text-align: center; color: var(--theme-text-secondary); }
 .chat-profile-state button, .chat-profile-style-error button { margin-top: 0.5rem; color: var(--brand-blue); font-weight: 800; text-decoration: underline; }
 .chat-profile-person { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 1.3rem 0 1.25rem; }
-.chat-profile-avatar { display: grid; place-items: center; width: 5.875rem; height: 5.875rem; padding: 3px; border-radius: 50%; background: var(--brand-gradient); box-shadow: 0 8px 30px color-mix(in srgb, var(--brand-purple) 25%, transparent); }
+.chat-profile-avatar { display: grid; place-items: center; width: 5.875rem; height: 5.875rem; padding: 3px; border-radius: 50%; background: var(--brand-gradient); box-shadow: none; }
 .chat-profile-avatar img { display: block; width: 100%; height: 100%; border-radius: 50%; background: var(--theme-card); object-fit: cover; }
 .chat-profile-name { display: flex; align-items: center; justify-content: center; min-width: 0; max-width: 100%; gap: 0.4rem; margin-top: 0.75rem; }
 .chat-profile-name h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.35rem; line-height: 1.6rem; font-weight: 850; letter-spacing: -0.025em; }
 .chat-profile-presence { display: flex; align-items: center; gap: 0.4rem; margin-top: 0.3rem; font-size: 0.75rem; color: var(--theme-text-secondary); }
 .chat-profile-presence span { height: 0.45rem; width: 0.45rem; border-radius: 50%; background: var(--theme-text-muted); }
-.chat-profile-presence span.is-online { background: var(--theme-success); box-shadow: 0 0 9px var(--theme-success); }
+.chat-profile-presence span.is-online { background: var(--theme-success); }
 .chat-profile-quick { display: flex; justify-content: center; gap: 2.4rem; margin-top: 0.95rem; }
 .chat-profile-quick button { display: flex; flex-direction: column; align-items: center; gap: 0.25rem; min-width: 3.3rem; font-size: 0.69rem; font-weight: 650; color: var(--theme-text-secondary); }
 .chat-profile-quick button span { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border: 1px solid var(--theme-border-strong); border-radius: 50%; background: var(--theme-card); color: var(--brand-purple); }
@@ -13605,8 +13442,8 @@ main.inbox-page.theme-bg-gradient {
       color-mix(in srgb, var(--brand-blue) 12%, #080a18) 0%,
       color-mix(in srgb, var(--brand-purple) 18%, #100e2c) 55%,
       color-mix(in srgb, var(--brand-cyan) 9%, #0a0d1c) 100%);
-  --profile-cover-glow: color-mix(in srgb, var(--brand-blue) 42%, transparent);
-  --profile-cover-glow-secondary: color-mix(in srgb, var(--brand-cyan) 34%, transparent);
+  --profile-cover-glow: transparent;
+  --profile-cover-glow-secondary: transparent;
   --profile-cover-control-bg: rgba(11, 12, 29, 0.38);
   --profile-cover-control-border: rgba(255, 255, 255, 0.2);
   --profile-cover-control-ink: rgba(255, 255, 255, 0.94);
@@ -13632,8 +13469,8 @@ main.inbox-page.theme-bg-gradient {
       color-mix(in srgb, var(--brand-cyan) 7%, #ffffff) 0%,
       color-mix(in srgb, var(--brand-blue) 10%, #f7f5ff) 54%,
       color-mix(in srgb, var(--brand-purple) 9%, #f2f1ff) 100%);
-  --profile-cover-glow: color-mix(in srgb, var(--brand-blue) 28%, transparent);
-  --profile-cover-glow-secondary: color-mix(in srgb, var(--brand-cyan) 26%, transparent);
+  --profile-cover-glow: transparent;
+  --profile-cover-glow-secondary: transparent;
   --profile-cover-control-bg: rgba(255, 255, 255, 0.76);
   --profile-cover-control-border: rgba(76, 53, 151, 0.16);
   --profile-cover-control-ink: #39266f;
@@ -13670,33 +13507,14 @@ main.inbox-page.theme-bg-gradient {
 
 .own-profile-page .own-profile-avatar {
   --profile-avatar-accent: var(--own-profile-brand-gradient);
-  filter: drop-shadow(0 8px 16px color-mix(in srgb, var(--brand-blue) 26%, transparent));
 }
 
-/* The halo behind the avatar runs the ramp itself — cyan at the top-left,
-   blue through the middle, purple at the bottom-right — so the ring, the halo
-   and the cover's rim are one light source rather than three violets. */
 .own-profile-page .own-profile-avatar::before {
-  position: absolute;
-  z-index: -1;
-  inset: -7px;
-  border-radius: 50%;
-  background: conic-gradient(
-    from 210deg,
-    color-mix(in srgb, var(--brand-cyan) 70%, transparent),
-    color-mix(in srgb, var(--brand-blue) 64%, transparent),
-    color-mix(in srgb, var(--brand-purple) 72%, transparent)
-  );
-  content: "";
-  filter: blur(8px);
-  opacity: 0.7;
-  pointer-events: none;
+  display: none;
 }
 
 .own-profile-page .own-profile-avatar .profile-avatar-ring {
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--brand-blue) 52%, var(--theme-glass-border)),
-    0 0 20px color-mix(in srgb, var(--brand-cyan) 22%, transparent);
+  box-shadow: none;
 }
 
 .own-profile-page .own-profile-identity {
@@ -13742,17 +13560,9 @@ main.inbox-page.theme-bg-gradient {
    than a box-shadow, because a shadow on a gradient-filled pill smears on a
    light theme. */
 .coin-pill::before {
-  content: "";
-  position: absolute;
-  inset: -3px;
-  z-index: -1;
-  border-radius: inherit;
-  background: var(--brand-gradient);
-  filter: blur(11px);
-  opacity: 0.34;
-  transition: opacity var(--dur-base) var(--ease-soft);
+  display: none;
 }
-.coin-pill:hover::before { opacity: 0.52; }
+.coin-pill:hover::before { display: none; }
 .coin-pill:active { transform: scale(0.97); }
 .coin-pill:focus-visible { outline: 3px solid var(--theme-focus, var(--brand-cyan)); outline-offset: 3px; }
 .coin-pill-icon {
@@ -13894,7 +13704,7 @@ main.inbox-page.theme-bg-gradient {
   font-weight: 700;
   line-height: 1;
   text-decoration: none;
-  box-shadow: 0 4px 14px color-mix(in srgb, var(--brand-blue) 26%, transparent);
+  box-shadow: none;
   transition:
     filter var(--dur-fast) var(--ease-out-quint),
     transform var(--dur-fast) var(--ease-out-quint);
@@ -13912,7 +13722,6 @@ main.inbox-page.theme-bg-gradient {
   min-width: 78px;
   height: 82px;
   overflow: visible;
-  filter: drop-shadow(0 7px 10px color-mix(in srgb, var(--brand-blue) 22%, transparent));
 }
 
 .own-profile-page .own-profile-stats a:focus-visible,
@@ -13931,7 +13740,7 @@ main.inbox-page.theme-bg-gradient {
   width: 42px;
   height: 42px;
   border-radius: 14px;
-  box-shadow: 0 5px 14px color-mix(in srgb, var(--brand-blue) 28%, transparent);
+  box-shadow: none;
 }
 
 .own-profile-page .own-profile-verified .profile-verified-title {
@@ -14007,7 +13816,6 @@ main.inbox-page.theme-bg-gradient {
   width: 138px;
   height: 96px;
   margin: -4px 0 4px;
-  filter: drop-shadow(0 8px 16px color-mix(in srgb, var(--brand-blue) 22%, transparent));
 }
 
 @media (max-width: 359px) {
@@ -14359,9 +14167,9 @@ main.inbox-page.theme-bg-gradient {
   --dash-canvas-a: #050917;
   --dash-canvas-b: #071027;
   --dash-canvas-c: #080d21;
-  --dash-glow-violet: rgba(109, 93, 246, 0.17);
-  --dash-glow-pink: rgba(175, 82, 211, 0.10);
-  --dash-glow-blue: rgba(40, 157, 226, 0.13);
+  --dash-glow-violet: transparent;
+  --dash-glow-pink: transparent;
+  --dash-glow-blue: transparent;
   --dash-ink: #f7f9ff;
   --dash-card: rgba(12, 20, 43, 0.94);
   --dash-card-border: rgba(130, 157, 220, 0.23);
@@ -14371,18 +14179,11 @@ main.inbox-page.theme-bg-gradient {
   --dash-frost-strong: rgba(130, 157, 220, 0.13);
   --dash-frost-border: rgba(145, 167, 222, 0.15);
   --dash-home-chrome: #070c1d;
-  background:
-    radial-gradient(46rem 28rem at 92% -8%, var(--dash-glow-violet), transparent 70%),
-    radial-gradient(40rem 25rem at -12% 14%, var(--dash-glow-blue), transparent 72%),
-    radial-gradient(38rem 26rem at 60% 108%, var(--dash-glow-pink), transparent 74%),
-    linear-gradient(180deg, var(--dash-canvas-a), var(--dash-canvas-b) 48%, var(--dash-canvas-c));
+  background: linear-gradient(180deg, var(--dash-canvas-a), var(--dash-canvas-b) 48%, var(--dash-canvas-c));
 }
 
 .dashboard-shell .dashboard-ambient {
-  opacity: 0.48;
-  background:
-    radial-gradient(circle at 14% 4%, rgba(61, 111, 218, 0.14), transparent 32rem),
-    radial-gradient(circle at 88% 30%, rgba(139, 92, 246, 0.10), transparent 30rem);
+  display: none;
 }
 
 .dashboard-shell .dashboard-sidebar {
@@ -14408,9 +14209,9 @@ main.inbox-page.theme-bg-gradient {
   --dash-canvas-a: #f2f6ff;
   --dash-canvas-b: #edf2fd;
   --dash-canvas-c: #f7f3fc;
-  --dash-glow-violet: rgba(124, 92, 230, 0.14);
-  --dash-glow-pink: rgba(213, 107, 183, 0.10);
-  --dash-glow-blue: rgba(56, 156, 222, 0.15);
+  --dash-glow-violet: transparent;
+  --dash-glow-pink: transparent;
+  --dash-glow-blue: transparent;
   --dash-ink: #17203e;
   --dash-card: rgba(255, 255, 255, 0.84);
   --dash-card-border: rgba(127, 149, 199, 0.25);
@@ -14527,7 +14328,6 @@ main.inbox-page.theme-bg-gradient {
 .dashboard-shell .home-hero-title svg {
   flex: none;
   color: var(--hero-accent);
-  filter: drop-shadow(0 0 8px rgba(144, 164, 255, 0.45));
 }
 
 .dashboard-shell .home-hero-tagline {
@@ -14770,7 +14570,7 @@ main.inbox-page.theme-bg-gradient {
 
 .dashboard-shell .home-people-tile:hover {
   border-color: color-mix(in srgb, var(--theme-accent-purple) 42%, var(--dash-card-border));
-  box-shadow: var(--elev-2), 0 0 20px color-mix(in srgb, var(--theme-accent-purple) 10%, transparent);
+  box-shadow: var(--elev-2);
   transform: translateY(-1px);
 }
 
@@ -14789,8 +14589,8 @@ main.inbox-page.theme-bg-gradient {
   flex: none;
   border-radius: 999px;
   padding: 2px;
-  background: linear-gradient(145deg, #37c6e5, #6574ed 52%, #a65be3);
-  box-shadow: 0 0 0 2px rgba(103, 128, 216, 0.10), 0 0 17px rgba(105, 99, 222, 0.24);
+  background: var(--brand-gradient);
+  box-shadow: none;
 }
 
 .dashboard-shell .home-people-avatar img {
@@ -14930,8 +14730,8 @@ main.inbox-page.theme-bg-gradient {
   flex: none;
   border-radius: 50%;
   padding: 2px;
-  background: linear-gradient(145deg, rgba(62, 201, 228, 0.9), rgba(111, 99, 230, 0.95) 58%, rgba(184, 88, 213, 0.85));
-  box-shadow: 0 0 15px rgba(100, 103, 221, 0.18);
+  background: var(--brand-gradient);
+  box-shadow: none;
 }
 
 .dashboard-feed-name strong {
@@ -15144,28 +14944,28 @@ main.inbox-page.theme-bg-gradient {
 :root {
   --membership-hero-1:#9270ef;--membership-hero-2:#4f91ed;
   --membership-free-accent-1:#59687b;--membership-free-accent-2:#465365;--membership-free-border:#78889d;--membership-free-wash:rgba(117,133,155,.10);--membership-free-tint:rgba(148,168,194,.22);--membership-free-icon:#d3dfec;--membership-free-on-accent:#fff;
-  --membership-free-surface-1:#273044;--membership-free-surface-2:#1a2130;--membership-free-pedestal:#0e131d;--membership-free-ambient:rgba(6,9,18,.58);--membership-free-divider:rgba(188,206,230,.12);--membership-free-glow:rgba(182,204,232,.82);--membership-free-glow-mid:rgba(140,165,198,.34);--membership-free-glow-soft:rgba(132,158,192,.24);
+  --membership-free-surface-1:#273044;--membership-free-surface-2:#1a2130;--membership-free-pedestal:#0e131d;--membership-free-ambient:rgba(6,9,18,.58);--membership-free-divider:rgba(188,206,230,.12);--membership-free-glow:transparent;--membership-free-glow-mid:transparent;--membership-free-glow-soft:transparent;
   --membership-premium-accent-1:#4046b6;--membership-premium-accent-2:#155da9;--membership-premium-border:#4b82d2;--membership-premium-wash:rgba(35,92,197,.14);--membership-premium-tint:rgba(66,142,238,.24);--membership-premium-icon:#9ad8ff;--membership-premium-on-accent:#fff;
-  --membership-premium-surface-1:#202f5e;--membership-premium-surface-2:#141d3e;--membership-premium-pedestal:#0a1026;--membership-premium-ambient:rgba(5,10,28,.62);--membership-premium-divider:rgba(130,192,255,.13);--membership-premium-glow:rgba(104,190,255,.88);--membership-premium-glow-mid:rgba(68,142,245,.38);--membership-premium-glow-soft:rgba(56,134,242,.28);
+  --membership-premium-surface-1:#202f5e;--membership-premium-surface-2:#141d3e;--membership-premium-pedestal:#0a1026;--membership-premium-ambient:rgba(5,10,28,.62);--membership-premium-divider:rgba(130,192,255,.13);--membership-premium-glow:transparent;--membership-premium-glow-mid:transparent;--membership-premium-glow-soft:transparent;
   --membership-gold-accent-1:#f4c457;--membership-gold-accent-2:#df9f2e;--membership-gold-border:#c79535;--membership-gold-wash:rgba(192,130,28,.14);--membership-gold-tint:rgba(218,156,42,.24);--membership-gold-icon:#fbd57b;--membership-gold-on-accent:#211504;
-  --membership-gold-surface-1:#3d2c15;--membership-gold-surface-2:#261b0c;--membership-gold-pedestal:#140d04;--membership-gold-ambient:rgba(18,11,3,.62);--membership-gold-divider:rgba(248,204,106,.14);--membership-gold-glow:rgba(252,208,102,.90);--membership-gold-glow-mid:rgba(232,168,52,.40);--membership-gold-glow-soft:rgba(224,158,42,.30);
+  --membership-gold-surface-1:#3d2c15;--membership-gold-surface-2:#261b0c;--membership-gold-pedestal:#140d04;--membership-gold-ambient:rgba(18,11,3,.62);--membership-gold-divider:rgba(248,204,106,.14);--membership-gold-glow:transparent;--membership-gold-glow-mid:transparent;--membership-gold-glow-soft:transparent;
 }
 :root[data-theme="light"] {
   --membership-free-icon:#364658;--membership-premium-icon:#124b88;--membership-gold-icon:#694406;--membership-gold-border:#b38225;
   --membership-free-wash:rgba(117,133,155,.08);--membership-premium-wash:rgba(35,92,197,.08);--membership-gold-wash:rgba(192,130,28,.08);
   --membership-free-tint:rgba(89,108,134,.18);--membership-premium-tint:rgba(35,98,196,.18);--membership-gold-tint:rgba(182,120,18,.20);
-  --membership-free-surface-1:#d8e1ee;--membership-free-surface-2:#c7d3e4;--membership-free-pedestal:#a3b4cb;--membership-free-ambient:rgba(42,56,80,.24);--membership-free-divider:rgba(42,58,82,.12);--membership-free-glow:rgba(92,118,152,.84);--membership-free-glow-mid:rgba(92,118,152,.36);--membership-free-glow-soft:rgba(89,104,123,.26);
-  --membership-premium-surface-1:#cfe0fa;--membership-premium-surface-2:#bad0f6;--membership-premium-pedestal:#8baae2;--membership-premium-ambient:rgba(22,56,130,.26);--membership-premium-divider:rgba(24,72,156,.13);--membership-premium-glow:rgba(36,104,226,.88);--membership-premium-glow-mid:rgba(36,104,226,.38);--membership-premium-glow-soft:rgba(35,92,197,.28);
-  --membership-gold-surface-1:#f0ddb6;--membership-gold-surface-2:#e4c890;--membership-gold-pedestal:#c1984e;--membership-gold-ambient:rgba(108,68,8,.26);--membership-gold-divider:rgba(120,80,10,.14);--membership-gold-glow:rgba(208,138,18,.90);--membership-gold-glow-mid:rgba(208,138,18,.40);--membership-gold-glow-soft:rgba(192,130,28,.30);
+  --membership-free-surface-1:#d8e1ee;--membership-free-surface-2:#c7d3e4;--membership-free-pedestal:#a3b4cb;--membership-free-ambient:rgba(42,56,80,.24);--membership-free-divider:rgba(42,58,82,.12);--membership-free-glow:transparent;--membership-free-glow-mid:transparent;--membership-free-glow-soft:transparent;
+  --membership-premium-surface-1:#cfe0fa;--membership-premium-surface-2:#bad0f6;--membership-premium-pedestal:#8baae2;--membership-premium-ambient:rgba(22,56,130,.26);--membership-premium-divider:rgba(24,72,156,.13);--membership-premium-glow:transparent;--membership-premium-glow-mid:transparent;--membership-premium-glow-soft:transparent;
+  --membership-gold-surface-1:#f0ddb6;--membership-gold-surface-2:#e4c890;--membership-gold-pedestal:#c1984e;--membership-gold-ambient:rgba(108,68,8,.26);--membership-gold-divider:rgba(120,80,10,.14);--membership-gold-glow:transparent;--membership-gold-glow-mid:transparent;--membership-gold-glow-soft:transparent;
 }
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]):not([data-theme="mono"]):not([data-theme="light"]) {
     --membership-free-icon:#364658;--membership-premium-icon:#124b88;--membership-gold-icon:#694406;--membership-gold-border:#b38225;
     --membership-free-wash:rgba(117,133,155,.08);--membership-premium-wash:rgba(35,92,197,.08);--membership-gold-wash:rgba(192,130,28,.08);
     --membership-free-tint:rgba(89,108,134,.18);--membership-premium-tint:rgba(35,98,196,.18);--membership-gold-tint:rgba(182,120,18,.20);
-    --membership-free-surface-1:#d8e1ee;--membership-free-surface-2:#c7d3e4;--membership-free-pedestal:#a3b4cb;--membership-free-ambient:rgba(42,56,80,.24);--membership-free-divider:rgba(42,58,82,.12);--membership-free-glow:rgba(92,118,152,.84);--membership-free-glow-mid:rgba(92,118,152,.36);--membership-free-glow-soft:rgba(89,104,123,.26);
-    --membership-premium-surface-1:#cfe0fa;--membership-premium-surface-2:#bad0f6;--membership-premium-pedestal:#8baae2;--membership-premium-ambient:rgba(22,56,130,.26);--membership-premium-divider:rgba(24,72,156,.13);--membership-premium-glow:rgba(36,104,226,.88);--membership-premium-glow-mid:rgba(36,104,226,.38);--membership-premium-glow-soft:rgba(35,92,197,.28);
-    --membership-gold-surface-1:#f0ddb6;--membership-gold-surface-2:#e4c890;--membership-gold-pedestal:#c1984e;--membership-gold-ambient:rgba(108,68,8,.26);--membership-gold-divider:rgba(120,80,10,.14);--membership-gold-glow:rgba(208,138,18,.90);--membership-gold-glow-mid:rgba(208,138,18,.40);--membership-gold-glow-soft:rgba(192,130,28,.30);
+    --membership-free-surface-1:#d8e1ee;--membership-free-surface-2:#c7d3e4;--membership-free-pedestal:#a3b4cb;--membership-free-ambient:rgba(42,56,80,.24);--membership-free-divider:rgba(42,58,82,.12);--membership-free-glow:transparent;--membership-free-glow-mid:transparent;--membership-free-glow-soft:transparent;
+    --membership-premium-surface-1:#cfe0fa;--membership-premium-surface-2:#bad0f6;--membership-premium-pedestal:#8baae2;--membership-premium-ambient:rgba(22,56,130,.26);--membership-premium-divider:rgba(24,72,156,.13);--membership-premium-glow:transparent;--membership-premium-glow-mid:transparent;--membership-premium-glow-soft:transparent;
+    --membership-gold-surface-1:#f0ddb6;--membership-gold-surface-2:#e4c890;--membership-gold-pedestal:#c1984e;--membership-gold-ambient:rgba(108,68,8,.26);--membership-gold-divider:rgba(120,80,10,.14);--membership-gold-glow:transparent;--membership-gold-glow-mid:transparent;--membership-gold-glow-soft:transparent;
   }
 }
 
@@ -15302,14 +15102,20 @@ main.inbox-page.theme-bg-gradient {
 /* Primary controls & pills sitting on the white monochrome brand fill take
    X's dark contrast ink (#0f1419) instead of white-on-white. */
 :root[data-theme="mono"] .premium-button-primary,
+:root[data-theme="mono"] .theme-accent-gradient,
+:root[data-theme="mono"] .premium-gradient,
 :root[data-theme="mono"] .feed-sheet-item.is-primary,
+:root[data-theme="mono"] .avatar-circle-tick,
 :root[data-theme="mono"] .creator-btn-primary,
 :root[data-theme="mono"] .dashboard-side-badge,
 :root[data-theme="mono"] .logo-mark,
 :root[data-theme="mono"] .dashboard-phone-bubble.is-reply,
 :root[data-theme="mono"] .dashboard-upgrade-card > a,
+:root[data-theme="mono"] .dashboard-shell .dashboard-feed-tabs button.is-active,
 :root[data-theme="mono"] .phone-app-mic,
+:root[data-theme="mono"] .friends-tile,
 :root[data-theme="mono"] .requests-cta,
+:root[data-theme="mono"] .match-card-scan,
 :root[data-theme="mono"] .friend-ico[data-primary],
 :root[data-theme="mono"] .signup-gate .auth-submit.signup-gate-primary,
 :root[data-theme="mono"] .feed-guest-strip button,
@@ -15320,6 +15126,11 @@ main.inbox-page.theme-bg-gradient {
   --bridge-text: #0f1419;
   --bridge-text-secondary: rgba(15, 20, 25, 0.82);
   --bridge-text-muted: rgba(15, 20, 25, 0.68);
+}
+
+/* Switch thumbs sit on a white track when checked in Black & White mode. */
+:root[data-theme="mono"] [role="switch"][aria-checked="true"] > span {
+  background-color: #0f1419 !important;
 }
 
 :root[data-theme="mono"] .dashboard-phone-bubble.is-reply small {
@@ -15377,4 +15188,23 @@ main.inbox-page.theme-bg-gradient {
 :root[data-theme="mono"] .signup-gate-login-label {
   color: #ffffff;
   -webkit-text-fill-color: #ffffff;
+}
+
+/* Retire ambient background blur-glow orbs across all themes. */
+.blur-\[80px\],
+.blur-\[90px\],
+.blur-\[100px\],
+.blur-\[110px\],
+.blur-\[120px\],
+.blur-\[130px\],
+.blur-\[140px\],
+.blur-\[150px\],
+.blur-\[160px\],
+.blur-\[180px\] {
+  display: none !important;
+}
+
+:root[data-theme="mono"] .dashboard-ghost-badge {
+  background: #16181c !important;
+  border: 1px solid #2f3336;
 }

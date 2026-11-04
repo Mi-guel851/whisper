@@ -27,7 +27,7 @@ export default function SplashScreen() {
           width={180}
           height={180}
           priority
-          className="animate-bounce drop-shadow-[0_0_50px_rgba(34,211,238,.9)]"
+          className="animate-bounce"
         />
 
         <h1 className="display-title mt-6 text-white">

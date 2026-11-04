@@ -106,7 +106,7 @@ export default function HowItWorks() {
                   aria-hidden="true"
                   className="absolute -right-1 -top-1 grid h-6 w-6 place-items-center rounded-full text-[11px] font-black"
                   style={{
-                    color: "#ffffff",
+                    color: "var(--profile-brand-ink)",
                     background:
                       "linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-to))",
                     border: "2px solid var(--theme-bg)",

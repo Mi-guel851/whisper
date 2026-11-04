@@ -459,9 +459,8 @@ export default function WhispersAiAssistant() {
                 style={{
                   background:
                     "linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-to))",
-                  color: "var(--theme-accent-contrast)",
-                  boxShadow:
-                    "0 6px 16px -8px color-mix(in srgb, var(--theme-accent-purple) 80%, transparent)",
+                  color: "var(--profile-brand-ink)",
+                  boxShadow: "var(--elev-1)",
                 }}
               >
                 <Sparkles size={17} />
@@ -768,23 +767,10 @@ export default function WhispersAiAssistant() {
               top: fab.top,
               background:
                 "linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-to))",
-              color: "var(--theme-accent-contrast)",
-              boxShadow:
-                "0 12px 30px -10px color-mix(in srgb, var(--theme-accent-purple) 85%, transparent), var(--elev-3), inset 0 1px 0 rgba(255, 255, 255, 0.22)",
+              color: "var(--profile-brand-ink)",
+              boxShadow: "var(--elev-3), inset 0 1px 0 rgba(255, 255, 255, 0.22)",
             }}
           >
-            {/* Shown until the button has been opened once. A single soft ring,
-                not a badge — there's nothing to count. */}
-            {!seen && !reduced && (
-              <motion.span
-                aria-hidden
-                className="pointer-events-none absolute inset-0 rounded-full"
-                style={{ border: "2px solid var(--theme-accent-purple)" }}
-                animate={{ opacity: [0.55, 0, 0.55], scale: [1, 1.35, 1] }}
-                transition={{ duration: 2.4, repeat: Infinity, ease: "easeOut" }}
-              />
-            )}
-
             <motion.span
               key={open ? "close" : "open"}
               initial={reduced ? false : { opacity: 0, rotate: -70, scale: 0.7 }}

@@ -506,7 +506,7 @@ export default function FeedComposer({
                     className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition hover:opacity-90"
                     style={{
                       background: "linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-purple))",
-                      color: "var(--theme-accent-contrast)",
+                      color: "var(--profile-brand-ink)",
                     }}
                   >
                     <Sparkles size={11} aria-hidden /> Yes

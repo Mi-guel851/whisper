@@ -1026,9 +1026,9 @@ export default function CreateWhisper() {
                 end={{ x: 1, y: 0.5 }}
                 style={[styles.postBtn, narrowToolbar && styles.postBtnFull]}
               >
-                <Ionicons name="paper-plane" size={15} color="#ffffff" />
+                <Ionicons name="paper-plane" size={15} color={COLORS.contrast} />
                 <Text style={styles.postText} numberOfLines={1} maxFontSizeMultiplier={1.15}>{postLabel}</Text>
-                {!submitting ? <Ionicons name="lock-closed" size={13} color="#ffffff" /> : null}
+                {!submitting ? <Ionicons name="lock-closed" size={13} color={COLORS.contrast} /> : null}
               </LinearGradient>
             </Pressable>
           </View>
@@ -1135,7 +1135,7 @@ const makeStyles = () =>
     replaceText: { color: COLORS.textSoft, fontSize: 11, fontWeight: "600" },
     replaceYes: { borderRadius: 999, overflow: "hidden" },
     replaceYesFill: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999 },
-    replaceYesText: { color: "#ffffff", fontSize: 11, fontWeight: "700" },
+    replaceYesText: { color: COLORS.contrast, fontSize: 11, fontWeight: "700" },
     replaceKeep: {
       paddingHorizontal: 10,
       paddingVertical: 3,
@@ -1174,7 +1174,7 @@ const makeStyles = () =>
     },
     topicEmoji: { fontSize: 13, lineHeight: 16 },
     topicLabel: { color: COLORS.muted, fontSize: 12, fontWeight: "700" },
-    topicLabelOn: { color: "#ffffff" },
+    topicLabelOn: { color: COLORS.contrast },
 
     attachment: {
       marginTop: 12,
@@ -1299,7 +1299,7 @@ const makeStyles = () =>
       borderRadius: 16,
     },
     postBtnFull: { width: "100%" },
-    postText: { color: "#ffffff", fontSize: 14, fontWeight: "900", flexShrink: 1 },
+    postText: { color: COLORS.contrast, fontSize: 14, fontWeight: "900", flexShrink: 1 },
     foot: {
       marginTop: 10,
       color: COLORS.muted,

@@ -12,7 +12,7 @@ import Animated, {
   Easing,
 } from "react-native-reanimated";
 
-import { useStyles } from "@/lib/theme";
+import { COLORS, GRADIENT_COLORS, useStyles } from "@/lib/theme";
 
 /**
  * The one-time ceremony for the seventh mutual day — the native twin of the
@@ -111,7 +111,7 @@ export default function ConnectionCeremony({
                 accessibilityRole="button"
                 accessibilityLabel="Say it out loud"
               >
-                <LinearGradient colors={[...ACCENT]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.buttonGradient}>
+                <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.buttonGradient}>
                   <Text style={styles.buttonText}>Say it out loud</Text>
                 </LinearGradient>
               </Pressable>
@@ -146,7 +146,7 @@ function CeremonyDot({ index, reduced }: { index: number; reduced: boolean }) {
   return (
     <Animated.View style={[styles.dotHalo, animated]}>
       <View style={styles.dot}>
-        <LinearGradient colors={[...ACCENT]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.dotFill} />
+        <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.dotFill} />
       </View>
     </Animated.View>
   );
@@ -174,12 +174,10 @@ function CeremonyEmblem({ reduced }: { reduced: boolean }) {
 
   return (
     <Animated.View style={[styles.emblemGlow, animated]}>
-      <View style={styles.emblemHaloOuter} />
-      <View style={styles.emblemHaloMid} />
       <View style={styles.emblem}>
-        <LinearGradient colors={[...ACCENT]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill}>
+        <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill}>
           <View style={styles.emblemInner}>
-            <Ionicons name="sparkles" size={32} color="#ffffff" />
+            <Ionicons name="sparkles" size={32} color={COLORS.contrast} />
           </View>
         </LinearGradient>
       </View>
@@ -239,7 +237,7 @@ const makeStyles = () =>
       width: 16,
       height: 16,
       borderRadius: 8,
-      backgroundColor: "rgba(139, 92, 246, 0.22)",
+      backgroundColor: "transparent",
       alignItems: "center",
       justifyContent: "center",
     },
@@ -315,5 +313,5 @@ const makeStyles = () =>
     },
     buttonPressed: { opacity: 0.9 },
     buttonGradient: { paddingHorizontal: 20, paddingVertical: 11 },
-    buttonText: { color: "#ffffff", fontSize: 14, fontWeight: "900" },
+    buttonText: { color: COLORS.contrast, fontSize: 14, fontWeight: "900" },
   });
