@@ -30,6 +30,7 @@ type FeedReplyComposerProps = {
   sending: boolean;
   isAnonymous: boolean;
   replyCost: number;
+  replyingTo?: string;
   onChange: (postId: string, value: string) => void;
   onToggleIdentity: () => void;
   onSend: (postId: string) => void;
@@ -45,6 +46,7 @@ function FeedReplyComposerBase({
   sending,
   isAnonymous,
   replyCost,
+  replyingTo,
   onChange,
   onToggleIdentity,
   onSend,
@@ -55,6 +57,11 @@ function FeedReplyComposerBase({
 
   return (
     <div className="feed-reply-box mt-2.5">
+      {replyingTo && (
+        <p className="feed-replying-to mb-1.5 truncate text-[12px]">
+          Replying to <span className="feed-replying-to-name font-bold">{replyingTo}</span>
+        </p>
+      )}
       <textarea
         {...PROSE_INPUT_PROPS}
         value={value}

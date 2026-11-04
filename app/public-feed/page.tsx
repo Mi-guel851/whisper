@@ -1,6 +1,11 @@
 "use client";
 
-import { refreshedFeedRows } from "@/shared/feedRefresh";
+import {
+  nextFeedRefreshSeed,
+  readFeedVisitMemory,
+  refreshedFeedRows,
+  rememberFeedVisit,
+} from "@/shared/feedRefresh";
 
 import { appendRootWindow, retainRootContexts } from "@/shared/feedWindow";
 import { fetchRecommendedFeedPage, type RecommendationCursor } from "@/lib/feedRecommendations";
@@ -10,7 +15,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { AnimatePresence, motion } from "framer-motion";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, ArrowUp, Loader2, MessageSquareDashed, SearchX } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, Loader2, MessageSquareDashed, SearchX } from "lucide-react";
 import BottomNavigation from "@/components/BottomNavigation";
 import SignUpGate from "@/components/feed/SignUpGate";
 import ConfirmDialog from "@/components/ConfirmDialog";
@@ -676,16 +681,20 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
     async (offset: number, replace: boolean, refresh?: { previousTop: string[]; newer: Promise<FeedPost[]> }) => {
       const generation = replace ? ++feedReadGeneration.current : feedReadGeneration.current;
       const personalized = Boolean(myIdRef.current) && query.sort === "for_you" && !query.topic && !query.search.trim();
+      const pageSize = replace && refresh ? FEED_PAGE_SIZE * 2 : FEED_PAGE_SIZE;
       const response = personalized
-        ? await fetchRecommendedFeedPage(replace ? null : recommendation.current, offset, FEED_PAGE_SIZE)
-        : await withRequestDeadline(fetchFeedPage(query, offset), 13000);
+        ? await fetchRecommendedFeedPage(replace ? null : recommendation.current, offset, pageSize)
+        : await withRequestDeadline(fetchFeedPage(query, offset, pageSize), 13000);
       const newer = refresh ? await withRequestDeadline(refresh.newer, 4000).catch(() => []) : [];
       if (generation !== feedReadGeneration.current) return;
       if ("recommendation" in response) recommendation.current = response.recommendation;
       pageOffset.current = offset + response.rows.length;
 
       if (response.mode === "rpc") {
-        const rows = refresh ? refreshedFeedRows(response.rows.map(sanitize), refresh.previousTop, newer.map(sanitize)) : response.rows.map(sanitize);
+        const sanitizedRows = response.rows.map(sanitize);
+        const rows = refresh
+          ? refreshedFeedRows(sanitizedRows, refresh.previousTop, newer.map(sanitize), { persistSession: true })
+          : sanitizedRows;
         setMode("rpc");
         if (!replace && offset >= 1000) {
           const anchor = document.elementFromPoint(window.innerWidth / 2, Math.min(140, window.innerHeight - 1))?.closest<HTMLElement>("[data-post-id]");
@@ -704,8 +713,11 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
            what is already read. */
         const mixed =
           !refresh && !personalized && !query.topic && !query.search.trim()
-            ? diversifyFeedPage(rows, query.sort, myIdRef.current || "guest")
+            ? diversifyFeedPage(rows, query.sort, `${myIdRef.current || "guest"}:${nextFeedRefreshSeed()}`)
             : rows;
+        if (replace && !refresh && !query.topic && !query.search.trim()) {
+          rememberFeedVisit(mixed);
+        }
         setRootOrder((current) => {
           const ids = mixed.map((row) => row.id);
           if (replace) return ids;
@@ -724,10 +736,16 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
 
       /* The whole live window in one response. Pagination becomes a slice, so a
          "load more" on this path never touches the network again. */
-      const rows = response.rows.map(sanitize);
+      const rawFallbackRows = response.rows.map(sanitize);
+      const rows = refresh
+        ? refreshedFeedRows(rawFallbackRows, refresh.previousTop, newer.map(sanitize), { persistSession: true })
+        : rawFallbackRows;
+      if (replace && !refresh && !query.topic && !query.search.trim()) {
+        rememberFeedVisit(rows);
+      }
       setMode("fallback");
       setPosts(rows);
-      setRootOrder([]);
+      setRootOrder(refresh ? rows.map((row) => row.id) : []);
       setVisibleCount(FEED_PAGE_SIZE);
       setHasMore(false);
       threadsLoaded.current.clear();
@@ -1034,6 +1052,9 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
   }, []);
 
   // First page, and again whenever the tab, topic or search term changes.
+  // When returning to `/public-feed` after an earlier visit in this session,
+  // deal a fresh page (with unseen + newer posts promoted) rather than
+  // repeating the stale top list from before the user navigated away.
   useEffect(() => {
     if (!ready || isConversation) return;
     let cancelled = false;
@@ -1042,7 +1063,17 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
       if (cancelled) return;
       setLoading(true);
       setFeedLoadError(false);
-      void loadPage(0, true).then(() => {
+      const memory = readFeedVisitMemory();
+      const revisitRefresh =
+        memory.visitCount > 0 && !query.topic && !query.search.trim()
+          ? {
+              previousTop: memory.lastTopIds,
+              newer: memory.newestSeenAt
+                ? fetchNewerPosts(query, memory.newestSeenAt).catch(() => [])
+                : Promise.resolve([] as FeedPost[]),
+            }
+          : undefined;
+      void loadPage(0, true, revisitRefresh).then(() => {
         if (!cancelled) {
           setPendingNew([]);
         }
@@ -1054,7 +1085,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
     });
 
     return () => { cancelled = true; };
-  }, [ready, loadPage, isConversation, feedRetry]);
+  }, [ready, loadPage, isConversation, feedRetry, query]);
 
   const scrollToPost = useCallback((postId: string) => {
     window.requestAnimationFrame(() => {
@@ -2455,11 +2486,14 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
     setRefreshing(true);
     vibrate(HAPTIC.tap);
     setPendingNew([]);
+    window.scrollTo({ top: 0, behavior: "instant" });
 
     try {
-      // A fresh server recommendation session is the complete new deal.
-      const previousTop = postsRef.current.filter(post => !post.parent_post_id).slice(0, FEED_PAGE_SIZE).map(post => post.id);
-      const cursor = postsRef.current.reduce<string | null>((newest, post) => !newest || Date.parse(post.created_at) > Date.parse(newest) ? post.created_at : newest, null);
+      // A fresh server recommendation session + session-seen deal guarantees fresh posts.
+      const memory = readFeedVisitMemory();
+      const onScreenTop = postsRef.current.filter(post => !post.parent_post_id).slice(0, 8).map(post => post.id);
+      const previousTop = onScreenTop.length > 0 ? onScreenTop : memory.lastTopIds;
+      const cursor = postsRef.current.reduce<string | null>((newest, post) => !newest || Date.parse(post.created_at) > Date.parse(newest) ? post.created_at : newest, memory.newestSeenAt);
       await loadPage(0, true, { previousTop, newer: cursor ? fetchNewerPosts(query, cursor).catch(() => []) : Promise.resolve([]) });
       window.scrollTo({ top: 0, behavior: "instant" });
     } catch {
@@ -2470,15 +2504,31 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
     }
   }, [loadPage, query, showToast, isConversation]);
 
+  const composerOpenRef = useRef(composerOpen);
+  composerOpenRef.current = composerOpen;
+
   useEffect(() => {
     if (!ready || isConversation) return;
     let hidden = document.visibilityState === "hidden";
     const onVisibility = () => {
       if (document.visibilityState === "hidden") { hidden = true; return; }
-      if (hidden) { hidden = false; void refreshFeed(); }
+      if (hidden) {
+        hidden = false;
+        /* Don't reload underneath an open composer (e.g. returning from an OS photo picker). */
+        if (!composerOpenRef.current) void refreshFeed();
+      }
+    };
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted && !composerOpenRef.current) {
+        void refreshFeed();
+      }
     };
     document.addEventListener("visibilitychange", onVisibility);
-    return () => document.removeEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pageshow", onPageShow);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pageshow", onPageShow);
+    };
   }, [ready, isConversation, refreshFeed]);
 
   /** A downward gesture at the very top refreshes the feed on touchscreens and
@@ -2493,8 +2543,9 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
   }, [isConversation]);
   const movePull = useCallback((y: number) => {
     if (pullStart.current === null) return;
-    if (window.scrollY > 3) { pullStart.current = null; setPullDistance(0); return; }
-    pullDistanceRef.current = Math.min(110, Math.max(0, (y - pullStart.current) * 0.55));
+    if (window.scrollY > 3) { pullStart.current = null; pullDistanceRef.current = 0; setPullDistance(0); return; }
+    const delta = Math.max(0, y - pullStart.current);
+    pullDistanceRef.current = Math.min(110, delta <= 0 ? 0 : Math.pow(delta, 0.86) * 1.05);
     setPullDistance(pullDistanceRef.current);
   }, []);
   const cancelPull = useCallback(() => {
@@ -2513,6 +2564,23 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
     setPullDistance(0);
     if (readyToRefresh) void refreshFeed();
   }, [refreshFeed]);
+
+  useEffect(() => {
+    const handleWindowMouseMove = (event: MouseEvent) => {
+      if (pullStart.current !== null && (event.buttons & 1) === 1) {
+        movePull(event.clientY);
+      }
+    };
+    const handleWindowMouseUp = () => {
+      if (pullStart.current !== null) endPull();
+    };
+    window.addEventListener("mousemove", handleWindowMouseMove, { passive: true });
+    window.addEventListener("mouseup", handleWindowMouseUp, { passive: true });
+    return () => {
+      window.removeEventListener("mousemove", handleWindowMouseMove);
+      window.removeEventListener("mouseup", handleWindowMouseUp);
+    };
+  }, [movePull, endPull]);
 
   /* ---------------------------------------------------------------------
      The controller
@@ -2632,10 +2700,31 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
       </div>}
 
       {!isConversation && (pullDistance > 3 || refreshing) && (
-        <div className="feed-pull-indicator" role="status" aria-live="polite"
-          style={{ transform: `translateY(${pullDistance / 3}px)` }}>
-          <Loader2 size={16} className={refreshing ? "animate-spin" : ""} aria-hidden />
-          {refreshing ? "Refreshing whispers…" : pullDistance >= 65 ? "Release to refresh" : "Pull down to refresh"}
+        <div
+          className={`feed-pull-indicator ${pullDistance >= 65 ? "is-armed" : ""} ${refreshing ? "is-refreshing" : ""}`}
+          role="status"
+          aria-live="polite"
+          style={{
+            height: refreshing ? "3rem" : `${Math.max(36, Math.min(68, Math.round(pullDistance * 0.68)))}px`,
+            opacity: refreshing ? 1 : Math.min(1, pullDistance / 36),
+          }}
+        >
+          <span className="feed-pull-disc" aria-hidden>
+            {refreshing ? (
+              <Loader2 size={15} className="animate-spin" />
+            ) : (
+              <ArrowDown
+                size={15}
+                style={{
+                  transform: `rotate(${pullDistance >= 65 ? 180 : Math.round((pullDistance / 65) * 140)}deg)`,
+                  transition: "transform 140ms cubic-bezier(0.22, 1, 0.36, 1)",
+                }}
+              />
+            )}
+          </span>
+          <span>
+            {refreshing ? "Refreshing whispers…" : pullDistance >= 65 ? "Release to refresh" : "Pull down to refresh"}
+          </span>
         </div>
       )}
       <div className="feed-shell">
@@ -2676,9 +2765,9 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
         <section
           className="feed-timeline"
           aria-label={isConversation ? "Post conversation and replies" : "Public feed timeline"}
-          aria-busy={loading}
+          aria-busy={loading || refreshing}
         >
-          {loading ? (
+          {loading || refreshing ? (
             <FeedSkeleton />
           ) : feedLoadError && roots.length === 0 ? (
             <EmptyState icon={<MessageSquareDashed size={26} />} title="Couldn't load the feed"

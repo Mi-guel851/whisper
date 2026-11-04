@@ -121,13 +121,41 @@ export async function fetchCloudinaryImage(
     return null;
   }
 
-  try {
-    const response = await fetch(url, { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(15_000) });
+  const readOne = async (targetUrl: string) => {
+    const response = await fetch(targetUrl, {
+      cache: "no-store",
+      redirect: "error",
+      signal: AbortSignal.timeout(15_000),
+    });
     if (!response.ok) {
       console.error("[cloudinary] image fetch failed:", response.status);
       return null;
     }
     return await readBoundedImage(response);
+  };
+
+  try {
+    const direct = await readOne(url);
+    if (
+      direct &&
+      direct.bytes.byteLength <= 8 * 1024 * 1024 &&
+      /^image\/(jpeg|png|webp|gif)$/.test(direct.contentType)
+    ) {
+      return direct;
+    }
+    /* AVIF/HEIC/HEIF or >8MB camera originals can still be transcoded by
+       Cloudinary on the same pinned asset so moderation receives standard JPEG. */
+    if (url.includes("/image/upload/") && !url.includes("/image/upload/f_jpg,")) {
+      const normalizedUrl = url.replace(
+        "/image/upload/",
+        "/image/upload/f_jpg,q_auto:good,w_1600,c_limit/"
+      );
+      if (isCloudinaryUrl(normalizedUrl)) {
+        const converted = await readOne(normalizedUrl);
+        if (converted) return converted;
+      }
+    }
+    return direct;
   } catch (error) {
     console.error("[cloudinary] image fetch error:", error);
     return null;

@@ -55,6 +55,24 @@ function usernameFromWhisperLink(link?: string | null): string | null {
   }
 }
 
+function formatReplyHandle(target: FeedPost | null | undefined, anonFallback: string): string {
+  if (!target) return `@${anonFallback}`;
+  if (isCreatorPost(target)) return "@Whisper";
+  if (target.is_anonymous === false && target.author_username) {
+    return `@${target.author_username.replace(/^@/, "")}`;
+  }
+  return `@${anonFallback}`;
+}
+
+function formatFocalTimestamp(iso?: string | null): string {
+  if (!iso) return "";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const timePart = date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const datePart = date.toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" });
+  return `${timePart} · ${datePart}`;
+}
+
 export const FeedCard = React.memo(function FeedCard({
   post,
   myId,
@@ -89,6 +107,13 @@ export const FeedCard = React.memo(function FeedCard({
   readOnlyActions = false,
   highlight = false,
   isRoot = false,
+  isFocal = false,
+  railTop = false,
+  railBottom = false,
+  parentPost = null,
+  rootPost = null,
+  onPressParent,
+  onPressRoot,
 }: {
   post: FeedPost;
   myId: string;
@@ -129,6 +154,18 @@ export const FeedCard = React.memo(function FeedCard({
   readOnlyActions?: boolean;
   highlight?: boolean;
   isRoot?: boolean;
+  /** X-style focal post presentation on the conversation screen. */
+  isFocal?: boolean;
+  /** Continuous vertical thread connector entering the avatar from the parent row above. */
+  railTop?: boolean;
+  /** Continuous vertical thread connector leaving the avatar into the child row below. */
+  railBottom?: boolean;
+  /** Immediate parent post being answered ("Replying to @Parent"). */
+  parentPost?: FeedPost | null;
+  /** Thread-origin post ("and @Origin" when replying deeper in a thread). */
+  rootPost?: FeedPost | null;
+  onPressParent?: () => void;
+  onPressRoot?: () => void;
   threadOpen?: boolean;
   /** Kept so older callers still type-check. The web row has no Tip control. */
   onTip?: () => void;
@@ -139,6 +176,17 @@ export const FeedCard = React.memo(function FeedCard({
   const name = post.is_anonymous === false
     ? post.author_username || anonName
     : anonName;
+  const parentAnonName = useAnonName(parentPost?.author_id);
+  const rootAnonName = useAnonName(rootPost?.author_id);
+  const parentHandle = parentPost ? formatReplyHandle(parentPost, parentAnonName) : null;
+  const showOriginHandle = Boolean(
+    parentPost &&
+      rootPost &&
+      rootPost.id !== parentPost.id &&
+      rootPost.id !== post.id &&
+      rootPost.author_id !== parentPost.author_id
+  );
+  const rootHandle = showOriginHandle && rootPost ? formatReplyHandle(rootPost, rootAnonName) : null;
   const quotedAnonName = useAnonName(quotedPost?.author_id);
   const quotedName = quotedPost?.is_anonymous === false
     ? quotedPost.author_username || quotedAnonName
@@ -168,7 +216,7 @@ export const FeedCard = React.memo(function FeedCard({
     router.push({ pathname: "/u", params: { userId: post.author_id, send: "1" } });
   };
 
-  const avatar = <Avatar timeline authorId={post.author_id} size={isRoot ? 42 : 34} official={official} imageUrl={post.is_anonymous === false ? post.author_avatar_url : null} />;
+  const avatar = <Avatar timeline authorId={post.author_id} size={isRoot || isFocal ? 42 : 34} official={official} imageUrl={post.is_anonymous === false ? post.author_avatar_url : null} />;
 
   return (
     <><Animated.View
@@ -179,7 +227,14 @@ export const FeedCard = React.memo(function FeedCard({
               .easing(Easing.out(Easing.quad))
           : undefined
       }
-      style={[styles.post, !isRoot && styles.replyPost, highlight && styles.highlighted]}
+      style={[
+        styles.post,
+        !isRoot && !isFocal && styles.replyPost,
+        isFocal && styles.focalPost,
+        railTop && styles.postWithRailTop,
+        railBottom && styles.postWithRailBottom,
+        highlight && styles.highlighted,
+      ]}
     >
       {highlight ? <PostHighlight /> : null}
       {isRoot && reposted ? (
@@ -190,18 +245,32 @@ export const FeedCard = React.memo(function FeedCard({
       ) : null}
 
       <View style={styles.row}>
-        {onOpenAuthor || onOpenThreadScreen ? (
-          <Pressable
-            onPress={onOpenAuthor ?? onOpenThreadScreen}
-            style={styles.avatarPress}
-            accessibilityRole="button"
-            accessibilityLabel="Open author profile"
-          >
-            {avatar}
-          </Pressable>
-        ) : (
-          <View style={styles.avatarPress}>{avatar}</View>
-        )}
+        <View style={styles.avatarColumn}>
+          {railTop ? (
+            <View
+              pointerEvents="none"
+              style={[styles.railSegment, isRoot || isFocal ? styles.railTopRoot : styles.railTopReply]}
+            />
+          ) : null}
+          {onOpenAuthor || onOpenThreadScreen ? (
+            <Pressable
+              onPress={onOpenAuthor ?? onOpenThreadScreen}
+              style={[styles.avatarPress, !(isRoot || isFocal) && styles.avatarPressReply]}
+              accessibilityRole="button"
+              accessibilityLabel="Open author profile"
+            >
+              {avatar}
+            </Pressable>
+          ) : (
+            <View style={[styles.avatarPress, !(isRoot || isFocal) && styles.avatarPressReply]}>{avatar}</View>
+          )}
+          {railBottom ? (
+            <View
+              pointerEvents="none"
+              style={[styles.railSegment, styles.railBottom]}
+            />
+          ) : null}
+        </View>
 
         <View style={styles.main}>
           <View style={styles.nameRow}>
@@ -247,7 +316,40 @@ export const FeedCard = React.memo(function FeedCard({
             )}
           </View>
 
-          <Text style={styles.body} onPress={onOpenThreadScreen} accessibilityRole={onOpenThreadScreen ? "button" : undefined}>{post.body}</Text>
+          {!isRoot && parentHandle ? (
+            <View style={styles.replyingToRow}>
+              <Text style={styles.replyingToLabel} numberOfLines={1}>
+                Replying to{" "}
+                <Text
+                  style={styles.replyingToHandle}
+                  onPress={onPressParent}
+                  accessibilityRole={onPressParent ? "link" : undefined}
+                >
+                  {parentHandle}
+                </Text>
+                {rootHandle ? (
+                  <>
+                    {" and "}
+                    <Text
+                      style={styles.replyingToHandle}
+                      onPress={onPressRoot}
+                      accessibilityRole={onPressRoot ? "link" : undefined}
+                    >
+                      {rootHandle}
+                    </Text>
+                  </>
+                ) : null}
+              </Text>
+            </View>
+          ) : null}
+
+          <Text
+            style={[styles.body, isFocal && styles.focalBody]}
+            onPress={onOpenThreadScreen}
+            accessibilityRole={onOpenThreadScreen ? "button" : undefined}
+          >
+            {post.body}
+          </Text>
 
           {/* SEND STATE — the web row's own strip, in the same place and with
               the same words. A clock while the request is in flight, and a real
@@ -345,6 +447,10 @@ export const FeedCard = React.memo(function FeedCard({
                 Send me an anonymous Whisper
               </Text>
             </Pressable>
+          ) : null}
+
+          {isFocal ? (
+            <Text style={styles.focalTimestamp}>{formatFocalTimestamp(post.created_at)}</Text>
           ) : null}
 
           {!readOnlyActions ? (
@@ -466,7 +572,8 @@ export const TopicChip = React.memo(function TopicChip({ label, active }: { labe
 const makeStyles = () =>
   StyleSheet.create({
     post: {
-      paddingTop: 14,
+      width: "100%",
+      paddingTop: 12,
       paddingBottom: 10,
       paddingHorizontal: 16,
       borderBottomWidth: StyleSheet.hairlineWidth,
@@ -474,6 +581,9 @@ const makeStyles = () =>
       backgroundColor: COLORS.surfaceSolid,
     },
     replyPost: { paddingTop: 10, paddingBottom: 8 },
+    focalPost: { paddingTop: 14, paddingBottom: 12 },
+    postWithRailTop: { paddingTop: 8 },
+    postWithRailBottom: { borderBottomWidth: 0, paddingBottom: 6 },
     // `.feed-post.is-highlighted` rounds the row while the mark is on it.
     highlighted: { borderRadius: HIGHLIGHT_RADIUS },
     repostContext: {
@@ -485,8 +595,18 @@ const makeStyles = () =>
       marginLeft: 2,
     },
     repostContextText: { color: COLORS.muted, fontSize: 12.5, fontWeight: "800" },
-    row: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
+    row: { flexDirection: "row", alignItems: "stretch", gap: 12 },
+    avatarColumn: { width: 42, alignItems: "center" },
     avatarPress: { width: 42, height: 42, alignItems: "center", justifyContent: "center" },
+    avatarPressReply: { width: 42, height: 34 },
+    railSegment: {
+      width: 2,
+      backgroundColor: COLORS.borderStrong,
+      borderRadius: 1,
+    },
+    railTopRoot: { height: 10, marginTop: -8, marginBottom: 4 },
+    railTopReply: { height: 10, marginTop: -8, marginBottom: 4 },
+    railBottom: { flex: 1, minHeight: 12, marginTop: 4, marginBottom: -6 },
     main: { flex: 1, minWidth: 0 },
     nameRow: { flexDirection: "row", alignItems: "center", gap: 5, minHeight: 22 },
     name: { color: COLORS.text, fontSize: 15, fontWeight: "700", flexShrink: 1 },
@@ -494,6 +614,9 @@ const makeStyles = () =>
     dot: { color: COLORS.muted, fontSize: 13, fontWeight: "700", flexShrink: 0 },
     time: { color: COLORS.muted, fontSize: 13, fontWeight: "500", flexShrink: 0 },
     topic: { color: COLORS.muted, fontSize: 12, fontWeight: "700", flexShrink: 1 },
+    replyingToRow: { marginTop: 1, marginBottom: 2 },
+    replyingToLabel: { color: COLORS.muted, fontSize: 13, lineHeight: 17, fontWeight: "500" },
+    replyingToHandle: { color: COLORS.purple, fontWeight: "700" },
     menuBtn: {
       marginLeft: "auto",
       width: 28,
@@ -504,11 +627,21 @@ const makeStyles = () =>
     },
     menuSpacer: { marginLeft: "auto", width: 28, height: 28, flexShrink: 0 },
     sendState: { flexDirection: "row", alignItems: "center", gap: 7, marginTop: 8 },
-  sendPulse: { width: 7, height: 7, borderRadius: 4, backgroundColor: COLORS.purple, opacity: 0.7 },
-  sendSending: { color: COLORS.muted, fontSize: 11.5, fontWeight: "600" },
-  sendFailed: { color: COLORS.danger, fontSize: 11.5, fontWeight: "700" },
-  sendRetry: { color: COLORS.danger, fontSize: 11.5, fontWeight: "700", textDecorationLine: "underline" },
-  body: { color: COLORS.text, fontSize: 16, lineHeight: 23, marginTop: 2 },
+    sendPulse: { width: 7, height: 7, borderRadius: 4, backgroundColor: COLORS.purple, opacity: 0.7 },
+    sendSending: { color: COLORS.muted, fontSize: 11.5, fontWeight: "600" },
+    sendFailed: { color: COLORS.danger, fontSize: 11.5, fontWeight: "700" },
+    sendRetry: { color: COLORS.danger, fontSize: 11.5, fontWeight: "700", textDecorationLine: "underline" },
+    body: { color: COLORS.text, fontSize: 15.5, lineHeight: 22, marginTop: 2 },
+    focalBody: { fontSize: 17, lineHeight: 24, marginTop: 4 },
+    focalTimestamp: {
+      color: COLORS.muted,
+      fontSize: 12.5,
+      fontWeight: "500",
+      marginTop: 10,
+      paddingTop: 8,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: COLORS.border,
+    },
     cta: { color: COLORS.purple, fontSize: 13, fontWeight: "800", marginTop: 10 },
     quoteCard: {
       marginTop: 10,
