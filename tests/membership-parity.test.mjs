@@ -72,6 +72,88 @@ test("verified badge application is gated behind eligibility requirements on web
   assert.match(read("whisper-native/components/coins/CoinPremiumCard.tsx"), /disabled=\{!canInteract\}/);
 });
 
+test("the three plan cards keep three clearly different, theme-designed inks", () => {
+  /* THE 2026-11-04 PREMIUM PASS. The cards are the same shape in both themes and
+     both clients; what changed is the ink. These assertions exist because the
+     palette is the redesign: a tier that drifts back to "one colour washed
+     three ways", or a light mode that is just the dark values inverted, would
+     still render — and would still pass every structural check below. */
+  const css = read("app/globals.css");
+  const webCss = read("app/premium/coins.css");
+  const nativeTheme = read("whisper-native/lib/theme.ts");
+
+  const darkRoot = css.slice(css.indexOf("/* Membership tier tokens"), css.indexOf(':root[data-theme="light"] {', css.indexOf("/* Membership tier tokens")));
+  const lightRoot = css.slice(css.indexOf(':root[data-theme="light"] {', css.indexOf("/* Membership tier tokens")));
+
+  const token = (block, name) => {
+    const m = block.match(new RegExp(`--${name}:\\s*([^;]+);`));
+    assert.ok(m, `--${name} is declared`);
+    return m[1].trim();
+  };
+
+  /* Every tier owns the full contract in BOTH themes: a slab, a pedestal, a
+     rim, a detail ink, a muted ink and its own action gradient. */
+  for (const block of [darkRoot, lightRoot]) {
+    for (const tier of ["free", "premium", "gold"]) {
+      for (const part of ["surface-1", "surface-2", "pedestal", "ambient", "divider", "icon", "ink", "muted", "cta-1", "cta-2", "cta-ink", "glow", "glow-mid", "glow-soft"]) {
+        token(block, `membership-${tier}-${part}`);
+      }
+    }
+  }
+
+  /* The three families are distinct hues, not three weights of one: the Free
+     slab is neutral (R≈G≈B), Premium's blue channel dominates red, Gold's red
+     dominates blue. A regression to a shared violet would break one of these. */
+  const rgb = (hex) => {
+    const h = hex.replace("#", "");
+    return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+  };
+  for (const [label, block] of [["dark", darkRoot], ["light", lightRoot]]) {
+    /* The pale light slabs cannot carry the hue test on their own (they are
+       96-100% light by design), so the hue is taken where it is loudest in each
+       theme: the action gradient in light, the slab in dark. */
+    const slab = label === "dark" ? "surface-1" : "cta-1";
+    const free = rgb(token(block, `membership-free-${slab}`));
+    const premium = rgb(token(block, `membership-premium-${slab}`));
+    const gold = rgb(token(block, `membership-gold-${slab}`));
+    assert.ok(Math.max(...free) - Math.min(...free) <= 30, `${label}: Free must stay a neutral slate (${free})`);
+    assert.ok(premium[2] > premium[0] + 30, `${label}: Premium must stay blue-dominant (${premium})`);
+    assert.ok(gold[0] > gold[2] + 18, `${label}: Gold must stay warm/bronze (${gold})`);
+  }
+
+  /* Designed in both themes: the light slabs are pale, the dark ones deep, so a
+     silent inversion (light values in the dark block, or vice versa) fails. */
+  const lum = (hex) => {
+    const [r, g, b] = rgb(hex);
+    return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+  };
+  for (const tier of ["free", "premium", "gold"]) {
+    assert.ok(lum(token(darkRoot, `membership-${tier}-surface-1`)) < 0.35, `${tier}: dark slab is deep`);
+    assert.ok(lum(token(lightRoot, `membership-${tier}-surface-1`)) > 0.85, `${tier}: light slab is pale`);
+  }
+
+  /* The card actually consumes the per-tier ink — a token nobody reads is not a
+     redesign, it is dead CSS. */
+  for (const rule of [".coins-plan-title-wrap h3", ".coins-plan-feature-value", ".coins-plan-price strong"]) {
+    const m = webCss.match(new RegExp(`${rule.replace(".", "\\.").replace(/ /g, "\\s*")}\\s*\\{[^}]*color:\\s*var\\(--tier-ink\\)`));
+    assert.ok(m, `${rule} takes its colour from --tier-ink`);
+  }
+  assert.match(webCss, /\.coins-plan-feature-label\s*\{[^}]*color:\s*var\(--tier-muted\)/);
+  assert.match(webCss, /\.coins-plan-cta\s*\{[^}]*linear-gradient\(135deg,\s*var\(--tier-cta-1\)[\s\S]*?var\(--tier-cta-2\)/);
+  assert.match(webCss, /\.coins-plan-cta\s*\{[^}]*color:\s*var\(--tier-cta-ink\)/);
+
+  /* Native mirrors the same numbers, value for value. */
+  for (const tier of ["free", "premium", "gold"]) {
+    for (const key of ["surface1", "surface2", "pedestal", "icon", "border"]) {
+      const web = token(darkRoot, `membership-${tier}-${key.replace(/([0-9])/, "-$1")}`).replace("#", "").toUpperCase();
+      assert.ok(
+        nativeTheme.toUpperCase().includes(`"#${web}"`),
+        `whisper-native/lib/theme.ts must carry the web's ${tier} ${key} (${web})`
+      );
+    }
+  }
+});
+
 test("subscription purchase cards are thick, opaque, strokeless, uplifted and carry tier-matched edge glow", () => {
   const webCss = read("app/premium/coins.css");
   const globalsCss = read("app/globals.css");
