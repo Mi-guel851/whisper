@@ -14970,33 +14970,95 @@ main.inbox-page.theme-bg-gradient {
    Each tier owns an opaque sculptural slab (`surface-1 -> surface-2`), a 3D
    extruded pedestal base (`pedestal`), an ambient cushion (`ambient`), and a
    slim optical edge-glowing light (`glow` / `glow-mid` / `glow-soft`) that
-   rhymes with that tier's colour when selected. */
+   rhymes with that tier's colour when selected.
+
+   THE 2026-11-04 PREMIUM PASS — three tiers, three clearly different inks:
+     FREE     refined slate / charcoal / cool silver. Neutral and quiet.
+     PREMIUM  royal blue slab, cobalt rim, a cool cyan highlight.
+     GOLD     deep espresso-bronze slab, champagne-gold rim, warm amber sheen.
+   The slab is the card's body, the pedestal its 3D base, the glow its selected
+   rim. Light mode is DESIGNED, not inverted: pale polished surfaces with deep,
+   saturated detail ink; dark mode is richer and deeper with brighter detail.
+
+   Read the two ink pairs together, because they are the contract:
+     `--membership-<tier>-ink`    primary copy on the slab
+     `--membership-<tier>-muted`  feature labels, captions, footnote
+   Both clear WCAG AA on BOTH ends of the slab gradient in both themes (light
+   ≥ 5.8:1, dark ≥ 6.2:1 on the muted pair; the primary pair is ≥ 11:1). They
+   are per-tier rather than one shared pair because a navy slab wants a cool
+   near-white and an ivory slab wants a warm near-black — a single global pair
+   is what made the old cards read as one colour washed three ways.
+
+   `-cta-1`/`-cta-2`/`-cta-ink` are the action button's own gradient. It is
+   deliberately DARKER than the slab in light mode (a pale button on a pale card
+   is not a button) and deeper-but-brighter in dark mode, where the rim does the
+   bevel work. Every CTA pair below is ≥ 4.9:1 for its ink at the lightest end. */
 :root {
   --membership-hero-1:#9270ef;--membership-hero-2:#4f91ed;
-  --membership-free-accent-1:#59687b;--membership-free-accent-2:#465365;--membership-free-border:#78889d;--membership-free-wash:rgba(117,133,155,.10);--membership-free-tint:rgba(148,168,194,.22);--membership-free-icon:#d3dfec;--membership-free-on-accent:#fff;
-  --membership-free-surface-1:#273044;--membership-free-surface-2:#1a2130;--membership-free-pedestal:#0e131d;--membership-free-ambient:rgba(6,9,18,.58);--membership-free-divider:rgba(188,206,230,.12);--membership-free-glow:transparent;--membership-free-glow-mid:transparent;--membership-free-glow-soft:transparent;
-  --membership-premium-accent-1:#4046b6;--membership-premium-accent-2:#155da9;--membership-premium-border:#4b82d2;--membership-premium-wash:rgba(35,92,197,.14);--membership-premium-tint:rgba(66,142,238,.24);--membership-premium-icon:#9ad8ff;--membership-premium-on-accent:#fff;
-  --membership-premium-surface-1:#202f5e;--membership-premium-surface-2:#141d3e;--membership-premium-pedestal:#0a1026;--membership-premium-ambient:rgba(5,10,28,.62);--membership-premium-divider:rgba(130,192,255,.13);--membership-premium-glow:transparent;--membership-premium-glow-mid:transparent;--membership-premium-glow-soft:transparent;
-  --membership-gold-accent-1:#f4c457;--membership-gold-accent-2:#df9f2e;--membership-gold-border:#c79535;--membership-gold-wash:rgba(192,130,28,.14);--membership-gold-tint:rgba(218,156,42,.24);--membership-gold-icon:#fbd57b;--membership-gold-on-accent:#211504;
-  --membership-gold-surface-1:#3d2c15;--membership-gold-surface-2:#261b0c;--membership-gold-pedestal:#140d04;--membership-gold-ambient:rgba(18,11,3,.62);--membership-gold-divider:rgba(248,204,106,.14);--membership-gold-glow:transparent;--membership-gold-glow-mid:transparent;--membership-gold-glow-soft:transparent;
+  /* FREE — dark: deep graphite slab, silver edge, pale slate detail ink. */
+  --membership-free-accent-1:#7c8899;--membership-free-accent-2:#a4b1c2;--membership-free-border:#5f6d80;--membership-free-wash:rgba(148,164,186,.10);--membership-free-tint:rgba(168,183,203,.16);--membership-free-icon:#dce4ee;--membership-free-on-accent:#0f141b;
+  --membership-free-surface-1:#2a3340;--membership-free-surface-2:#1b212a;--membership-free-pedestal:#0d1117;--membership-free-ambient:rgba(5,8,13,.58);--membership-free-divider:rgba(196,210,228,.13);--membership-free-glow:rgba(212,224,238,.42);--membership-free-glow-mid:rgba(176,192,212,.17);--membership-free-glow-soft:rgba(176,192,212,.10);
+  --membership-free-ink:#f3f6fa;--membership-free-muted:#aab6c6;--membership-free-cta-1:#7c8899;--membership-free-cta-2:#9fadbf;--membership-free-cta-ink:#0f141b;
+  /* PREMIUM — dark: deep navy slab, cobalt rim, cyan highlight. */
+  --membership-premium-accent-1:#3d63e6;--membership-premium-accent-2:#2a9fe4;--membership-premium-border:#3f6bc8;--membership-premium-wash:rgba(61,99,230,.15);--membership-premium-tint:rgba(74,126,240,.20);--membership-premium-icon:#97dcff;--membership-premium-on-accent:#ffffff;
+  --membership-premium-surface-1:#16274f;--membership-premium-surface-2:#0d1730;--membership-premium-pedestal:#060b1b;--membership-premium-ambient:rgba(3,8,24,.62);--membership-premium-divider:rgba(132,190,255,.15);--membership-premium-glow:rgba(96,182,255,.55);--membership-premium-glow-mid:rgba(72,128,246,.22);--membership-premium-glow-soft:rgba(72,128,246,.13);
+  --membership-premium-ink:#f2f7ff;--membership-premium-muted:#a9c0e2;--membership-premium-cta-1:#3a5fdc;--membership-premium-cta-2:#2a6cc9;--membership-premium-cta-ink:#ffffff;
+  /* GOLD — dark: deep espresso/bronze slab, champagne rim, amber sheen. */
+  --membership-gold-accent-1:#e3bd74;--membership-gold-accent-2:#c9932f;--membership-gold-border:#a37c37;--membership-gold-wash:rgba(201,147,47,.15);--membership-gold-tint:rgba(212,168,92,.19);--membership-gold-icon:#f6d894;--membership-gold-on-accent:#241704;
+  --membership-gold-surface-1:#3b2a17;--membership-gold-surface-2:#241a0f;--membership-gold-pedestal:#130d06;--membership-gold-ambient:rgba(16,10,3,.62);--membership-gold-divider:rgba(244,208,138,.16);--membership-gold-glow:rgba(246,205,124,.55);--membership-gold-glow-mid:rgba(214,162,70,.22);--membership-gold-glow-soft:rgba(214,162,70,.13);
+  --membership-gold-ink:#fdf6e7;--membership-gold-muted:#d2b98d;--membership-gold-cta-1:#e3bd74;--membership-gold-cta-2:#c9932f;--membership-gold-cta-ink:#241704;
 }
 :root[data-theme="light"] {
-  --membership-free-icon:#364658;--membership-premium-icon:#124b88;--membership-gold-icon:#694406;--membership-gold-border:#b38225;
-  --membership-free-wash:rgba(117,133,155,.08);--membership-premium-wash:rgba(35,92,197,.08);--membership-gold-wash:rgba(192,130,28,.08);
-  --membership-free-tint:rgba(89,108,134,.18);--membership-premium-tint:rgba(35,98,196,.18);--membership-gold-tint:rgba(182,120,18,.20);
-  --membership-free-surface-1:#d8e1ee;--membership-free-surface-2:#c7d3e4;--membership-free-pedestal:#a3b4cb;--membership-free-ambient:rgba(42,56,80,.24);--membership-free-divider:rgba(42,58,82,.12);--membership-free-glow:transparent;--membership-free-glow-mid:transparent;--membership-free-glow-soft:transparent;
-  --membership-premium-surface-1:#cfe0fa;--membership-premium-surface-2:#bad0f6;--membership-premium-pedestal:#8baae2;--membership-premium-ambient:rgba(22,56,130,.26);--membership-premium-divider:rgba(24,72,156,.13);--membership-premium-glow:transparent;--membership-premium-glow-mid:transparent;--membership-premium-glow-soft:transparent;
-  --membership-gold-surface-1:#f0ddb6;--membership-gold-surface-2:#e4c890;--membership-gold-pedestal:#c1984e;--membership-gold-ambient:rgba(108,68,8,.26);--membership-gold-divider:rgba(120,80,10,.14);--membership-gold-glow:transparent;--membership-gold-glow-mid:transparent;--membership-gold-glow-soft:transparent;
+  /* FREE — light: frost-silver slab, clean slate detail ink. */
+  --membership-free-icon:#313e4e;--membership-premium-icon:#144a91;--membership-gold-icon:#64400c;--membership-gold-border:#b4882f;--membership-free-border:#9aa8ba;
+  --membership-free-accent-1:#4c5865;--membership-free-accent-2:#66727f;--membership-free-on-accent:#ffffff;
+  --membership-free-wash:rgba(122,138,158,.09);--membership-premium-wash:rgba(36,84,196,.09);--membership-gold-wash:rgba(165,116,28,.09);
+  --membership-free-tint:rgba(80,99,124,.13);--membership-premium-tint:rgba(37,92,196,.13);--membership-gold-tint:rgba(158,110,24,.14);
+  --membership-free-surface-1:#fcfdff;--membership-free-surface-2:#e9eef5;--membership-free-pedestal:#bac6d5;--membership-free-ambient:rgba(38,51,70,.16);--membership-free-divider:rgba(38,53,76,.10);--membership-free-glow:rgba(49,62,78,.34);--membership-free-glow-mid:rgba(90,108,132,.14);--membership-free-glow-soft:rgba(90,108,132,.09);
+  --membership-free-ink:#1b232d;--membership-free-muted:#4d5866;--membership-free-cta-1:#4c5865;--membership-free-cta-2:#66727f;--membership-free-cta-ink:#ffffff;
+  /* PREMIUM — light: blue-tinted porcelain slab, royal blue detail ink. */
+  --membership-premium-accent-1:#1a49b8;--membership-premium-accent-2:#1466c2;--membership-premium-border:#7ba2de;--membership-premium-on-accent:#ffffff;
+  --membership-premium-tint:rgba(30,79,196,.11);--membership-premium-wash:rgba(30,79,196,.08);
+  --membership-premium-surface-1:#f6faff;--membership-premium-surface-2:#dde9fb;--membership-premium-pedestal:#aec7ec;--membership-premium-ambient:rgba(18,50,120,.17);--membership-premium-divider:rgba(20,66,150,.11);--membership-premium-glow:rgba(26,73,184,.40);--membership-premium-glow-mid:rgba(20,102,194,.16);--membership-premium-glow-soft:rgba(20,102,194,.10);
+  --membership-premium-ink:#0f2748;--membership-premium-muted:#41597c;--membership-premium-cta-1:#1a49b8;--membership-premium-cta-2:#1466c2;--membership-premium-cta-ink:#ffffff;
+  /* GOLD — light: warm ivory slab, champagne rim, bronze detail ink. */
+  --membership-gold-accent-1:#c99a44;--membership-gold-accent-2:#b4842f;--membership-gold-on-accent:#241704;
+  --membership-gold-tint:rgba(167,118,30,.12);--membership-gold-wash:rgba(167,118,30,.08);
+  --membership-gold-surface-1:#fffcf4;--membership-gold-surface-2:#f4e6c8;--membership-gold-pedestal:#dcc083;--membership-gold-ambient:rgba(104,71,18,.17);--membership-gold-divider:rgba(104,71,18,.12);--membership-gold-glow:rgba(150,104,28,.40);--membership-gold-glow-mid:rgba(178,132,48,.16);--membership-gold-glow-soft:rgba(178,132,48,.10);
+  --membership-gold-ink:#2b1d07;--membership-gold-muted:#6b5122;--membership-gold-cta-1:#e0bb70;--membership-gold-cta-2:#c99a44;--membership-gold-cta-ink:#2b1d07;
 }
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]):not([data-theme="mono"]):not([data-theme="light"]) {
-    --membership-free-icon:#364658;--membership-premium-icon:#124b88;--membership-gold-icon:#694406;--membership-gold-border:#b38225;
-    --membership-free-wash:rgba(117,133,155,.08);--membership-premium-wash:rgba(35,92,197,.08);--membership-gold-wash:rgba(192,130,28,.08);
-    --membership-free-tint:rgba(89,108,134,.18);--membership-premium-tint:rgba(35,98,196,.18);--membership-gold-tint:rgba(182,120,18,.20);
-    --membership-free-surface-1:#d8e1ee;--membership-free-surface-2:#c7d3e4;--membership-free-pedestal:#a3b4cb;--membership-free-ambient:rgba(42,56,80,.24);--membership-free-divider:rgba(42,58,82,.12);--membership-free-glow:transparent;--membership-free-glow-mid:transparent;--membership-free-glow-soft:transparent;
-    --membership-premium-surface-1:#cfe0fa;--membership-premium-surface-2:#bad0f6;--membership-premium-pedestal:#8baae2;--membership-premium-ambient:rgba(22,56,130,.26);--membership-premium-divider:rgba(24,72,156,.13);--membership-premium-glow:transparent;--membership-premium-glow-mid:transparent;--membership-premium-glow-soft:transparent;
-    --membership-gold-surface-1:#f0ddb6;--membership-gold-surface-2:#e4c890;--membership-gold-pedestal:#c1984e;--membership-gold-ambient:rgba(108,68,8,.26);--membership-gold-divider:rgba(120,80,10,.14);--membership-gold-glow:transparent;--membership-gold-glow-mid:transparent;--membership-gold-glow-soft:transparent;
+    --membership-free-icon:#313e4e;--membership-premium-icon:#144a91;--membership-gold-icon:#64400c;--membership-gold-border:#b4882f;--membership-free-border:#9aa8ba;
+    --membership-free-accent-1:#4c5865;--membership-free-accent-2:#66727f;--membership-free-on-accent:#ffffff;
+    --membership-free-wash:rgba(122,138,158,.09);--membership-premium-wash:rgba(36,84,196,.09);--membership-gold-wash:rgba(165,116,28,.09);
+    --membership-free-tint:rgba(80,99,124,.13);--membership-premium-tint:rgba(37,92,196,.13);--membership-gold-tint:rgba(158,110,24,.14);
+    --membership-free-surface-1:#fcfdff;--membership-free-surface-2:#e9eef5;--membership-free-pedestal:#bac6d5;--membership-free-ambient:rgba(38,51,70,.16);--membership-free-divider:rgba(38,53,76,.10);--membership-free-glow:rgba(49,62,78,.34);--membership-free-glow-mid:rgba(90,108,132,.14);--membership-free-glow-soft:rgba(90,108,132,.09);
+    --membership-free-ink:#1b232d;--membership-free-muted:#4d5866;--membership-free-cta-1:#4c5865;--membership-free-cta-2:#66727f;--membership-free-cta-ink:#ffffff;
+    --membership-premium-accent-1:#1a49b8;--membership-premium-accent-2:#1466c2;--membership-premium-border:#7ba2de;--membership-premium-on-accent:#ffffff;
+    --membership-premium-tint:rgba(30,79,196,.11);--membership-premium-wash:rgba(30,79,196,.08);
+    --membership-premium-surface-1:#f6faff;--membership-premium-surface-2:#dde9fb;--membership-premium-pedestal:#aec7ec;--membership-premium-ambient:rgba(18,50,120,.17);--membership-premium-divider:rgba(20,66,150,.11);--membership-premium-glow:rgba(26,73,184,.40);--membership-premium-glow-mid:rgba(20,102,194,.16);--membership-premium-glow-soft:rgba(20,102,194,.10);
+    --membership-premium-ink:#0f2748;--membership-premium-muted:#41597c;--membership-premium-cta-1:#1a49b8;--membership-premium-cta-2:#1466c2;--membership-premium-cta-ink:#ffffff;
+    --membership-gold-accent-1:#c99a44;--membership-gold-accent-2:#b4842f;--membership-gold-on-accent:#241704;
+    --membership-gold-tint:rgba(167,118,30,.12);--membership-gold-wash:rgba(167,118,30,.08);
+    --membership-gold-surface-1:#fffcf4;--membership-gold-surface-2:#f4e6c8;--membership-gold-pedestal:#dcc083;--membership-gold-ambient:rgba(104,71,18,.17);--membership-gold-divider:rgba(104,71,18,.12);--membership-gold-glow:rgba(150,104,28,.40);--membership-gold-glow-mid:rgba(178,132,48,.16);--membership-gold-glow-soft:rgba(178,132,48,.10);
+    --membership-gold-ink:#2b1d07;--membership-gold-muted:#6b5122;--membership-gold-cta-1:#e0bb70;--membership-gold-cta-2:#c99a44;--membership-gold-cta-ink:#2b1d07;
   }
+}
+/* The monochrome ("Lights Out") theme keeps its neutral policy: every tier
+   collapses to the same steel slab and the same off-white detail ink, so the
+   wallet cannot smuggle colour into a theme that is defined by having none.
+   `tests/mono-theme-parity` pins the retired glow at `transparent`. */
+:root[data-theme="mono"] {
+  --membership-free-accent-1:#8b949e;--membership-free-accent-2:#c9d1d9;--membership-free-border:#3e4144;--membership-free-wash:rgba(231,233,234,.06);--membership-free-tint:rgba(231,233,234,.08);--membership-free-icon:#e7e9ea;--membership-free-on-accent:#0f1419;
+  --membership-free-surface-1:#1e2126;--membership-free-surface-2:#14161a;--membership-free-pedestal:#08090b;--membership-free-ambient:rgba(0,0,0,.6);--membership-free-divider:rgba(231,233,234,.10);--membership-free-glow:transparent;--membership-free-glow-mid:transparent;--membership-free-glow-soft:transparent;
+  --membership-free-ink:#e7e9ea;--membership-free-muted:#a1a6ad;--membership-free-cta-1:#c9d1d9;--membership-free-cta-2:#8b949e;--membership-free-cta-ink:#0f1419;
+  --membership-premium-accent-1:#b6bdc4;--membership-premium-accent-2:#e7e9ea;--membership-premium-border:#3e4144;--membership-premium-wash:rgba(231,233,234,.06);--membership-premium-tint:rgba(231,233,234,.08);--membership-premium-icon:#eff3f4;--membership-premium-on-accent:#0f1419;
+  --membership-premium-surface-1:#1e2126;--membership-premium-surface-2:#14161a;--membership-premium-pedestal:#08090b;--membership-premium-ambient:rgba(0,0,0,.6);--membership-premium-divider:rgba(231,233,234,.10);--membership-premium-glow:transparent;--membership-premium-glow-mid:transparent;--membership-premium-glow-soft:transparent;
+  --membership-premium-ink:#e7e9ea;--membership-premium-muted:#a1a6ad;--membership-premium-cta-1:#ffffff;--membership-premium-cta-2:#d6d9db;--membership-premium-cta-ink:#0f1419;
+  --membership-gold-accent-1:#d6d9db;--membership-gold-accent-2:#eff3f4;--membership-gold-border:#3e4144;--membership-gold-wash:rgba(231,233,234,.06);--membership-gold-tint:rgba(231,233,234,.08);--membership-gold-icon:#eff3f4;--membership-gold-on-accent:#0f1419;
+  --membership-gold-surface-1:#1e2126;--membership-gold-surface-2:#14161a;--membership-gold-pedestal:#08090b;--membership-gold-ambient:rgba(0,0,0,.6);--membership-gold-divider:rgba(231,233,234,.10);--membership-gold-glow:transparent;--membership-gold-glow-mid:transparent;--membership-gold-glow-soft:transparent;
+  --membership-gold-ink:#e7e9ea;--membership-gold-muted:#a1a6ad;--membership-gold-cta-1:#eff3f4;--membership-gold-cta-2:#d6d9db;--membership-gold-cta-ink:#0f1419;
 }
 
 /* ==========================================================================

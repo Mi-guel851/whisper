@@ -258,6 +258,11 @@ export default function CoinMembershipPlans({
                 ) : null}
               </div>
 
+              {/* The plate under the head: the plan's own price (or "Free") at
+                  display size, with the same {periodDays}-day window the section
+                  heading and the purchase sheet state — read from the live
+                  policy, never typed here. No extra label is added around it:
+                  the figure is the point of the row. */}
               <div className="coins-plan-price">
                 <strong>{plan.price === 0 ? "Free" : plan.price.toLocaleString()}</strong>
                 {plan.price !== 0 ? <span>coins / {periodDays} days</span> : null}
