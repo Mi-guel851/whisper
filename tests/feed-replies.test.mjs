@@ -95,12 +95,14 @@ assert.match(outgoingHtml, /aria-label="Friend request pending"/);
 assert.match(outgoingHtml, /is-pending/, 'pending keeps its own colour');
 
 const friendsHtml = renderFriend('friends');
-assert.match(friendsHtml, /class="feed-friends-note">friends<\/p>/, 'friendship is written, not marked');
-assert.doesNotMatch(friendsHtml, /feed-friend-btn/, 'and carries no control at all');
-assert.doesNotMatch(friendsHtml, /aria-label="You are friends"/, 'the tick button is gone');
+assert.match(friendsHtml, /class="feed-head-trailing">[\s\S]*?class="feed-friends-badge"[^>]*>friends<\/span>[\s\S]*?aria-label="More options"/, 'the curved friends badge sits in the top-right header slot');
+assert.doesNotMatch(friendsHtml, /feed-friends-note/, 'friend status no longer adds a second line below the name');
+assert.doesNotMatch(friendsHtml, /feed-friend-btn/, 'friends carries no add/request control');
+assert.match(friendsHtml, /aria-label="You are friends"/, 'the relationship badge is accessible');
 
 const css = fs.readFileSync(path.join(root, 'app/globals.css'), 'utf8');
 assert.match(css, /\.feed-friend-btn \{[^}]*--theme-accent-pink/, 'the plate is pink');
-assert.match(css, /\.feed-friends-note \{/, 'the word has its own minimal style');
+assert.match(css, /\.feed-friends-badge \{[^}]*border-radius: var\(--radius-full\)/, 'the relationship label is a rounded pill');
+assert.match(css, /\.feed-head-trailing \{[^}]*margin-left: auto/, 'the badge and menu occupy the far-right header slot');
 
-console.log('PASS friend affordance: head-with-plus to add, the word "friends" once friends');
+console.log('PASS friend affordance: add control for non-friends, rounded top-right badge for friends');

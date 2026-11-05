@@ -96,6 +96,7 @@ export const FeedCard = React.memo(function FeedCard({
   onShare,
   onRetryPost,
   saved = null,
+  isFriend = false,
   onToggleSave,
   onVote,
   pollCounts,
@@ -138,6 +139,8 @@ export const FeedCard = React.memo(function FeedCard({
   /** Shown only on the author's own in-flight or refused row. */
   onRetryPost?: () => void;
   saved?: boolean | null;
+  /** Server-derived relationship for public-feed author metadata. */
+  isFriend?: boolean;
   onToggleSave?: () => void;
   onVote?: (index: number) => void;
   pollCounts?: number[];
@@ -301,19 +304,26 @@ export const FeedCard = React.memo(function FeedCard({
                 </Text>
               </Pressable>
             ) : null}
-            {!readOnlyActions && onOpenMenu ? (
-              <Pressable
-                onPress={onOpenMenu}
-                style={styles.menuBtn}
-                hitSlop={8}
-                accessibilityRole="button"
-                accessibilityLabel="Post options"
-              >
-                <Ionicons name="ellipsis-horizontal" size={18} color={COLORS.muted} />
-              </Pressable>
-            ) : (
-              <View style={styles.menuSpacer} />
-            )}
+            <View style={styles.nameRowTrailing}>
+              {isFriend && !isMine && !official ? (
+                <View style={styles.friendBadge} accessibilityLabel="You are friends">
+                  <Text style={styles.friendBadgeText}>friends</Text>
+                </View>
+              ) : null}
+              {!readOnlyActions && onOpenMenu ? (
+                <Pressable
+                  onPress={onOpenMenu}
+                  style={styles.menuBtn}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Post options"
+                >
+                  <Ionicons name="ellipsis-horizontal" size={18} color={COLORS.muted} />
+                </Pressable>
+              ) : (
+                <View style={styles.menuSpacer} />
+              )}
+            </View>
           </View>
 
           {!isRoot && parentHandle ? (
@@ -609,6 +619,9 @@ const makeStyles = () =>
     railBottom: { flex: 1, minHeight: 12, marginTop: 4, marginBottom: -6 },
     main: { flex: 1, minWidth: 0 },
     nameRow: { flexDirection: "row", alignItems: "center", gap: 5, minHeight: 22 },
+    nameRowTrailing: { flexDirection: "row", alignItems: "center", gap: 6, marginLeft: "auto", flexShrink: 0 },
+    friendBadge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999, borderWidth: StyleSheet.hairlineWidth, borderColor: COLORS.purple, backgroundColor: COLORS.surface },
+    friendBadgeText: { color: COLORS.purple, fontSize: 11, fontWeight: "700", lineHeight: 15 },
     name: { color: COLORS.text, fontSize: 15, fontWeight: "700", flexShrink: 1 },
     featured: { color: COLORS.purple, fontSize: 11, fontWeight: "800", flexShrink: 0 },
     dot: { color: COLORS.muted, fontSize: 13, fontWeight: "700", flexShrink: 0 },
@@ -618,14 +631,13 @@ const makeStyles = () =>
     replyingToLabel: { color: COLORS.muted, fontSize: 13, lineHeight: 17, fontWeight: "500" },
     replyingToHandle: { color: COLORS.purple, fontWeight: "700" },
     menuBtn: {
-      marginLeft: "auto",
       width: 28,
       height: 28,
       alignItems: "center",
       justifyContent: "center",
       flexShrink: 0,
     },
-    menuSpacer: { marginLeft: "auto", width: 28, height: 28, flexShrink: 0 },
+    menuSpacer: { width: 28, height: 28, flexShrink: 0 },
     sendState: { flexDirection: "row", alignItems: "center", gap: 7, marginTop: 8 },
     sendPulse: { width: 7, height: 7, borderRadius: 4, backgroundColor: COLORS.purple, opacity: 0.7 },
     sendSending: { color: COLORS.muted, fontSize: 11.5, fontWeight: "600" },

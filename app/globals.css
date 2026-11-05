@@ -6108,18 +6108,36 @@ html.is-native-app [data-download-app] {
   .feed-action-row { max-width: none; }
 }
 
-/*
-   The overflow control, in X's slot: the far end of the header line, not the
-   end of the action row. There it had to compete with engagement counts for
-   space; here it owns the corner the thumb already visits for "what can I do
-   with this post".
-*/
+/* The friendship tag and overflow menu share the far-right slot in the post
+   header. This keeps relationship context visible without adding a second line
+   beneath the author or pushing the post text down. */
+.feed-head-trailing {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+.feed-friends-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.16rem 0.5rem;
+  border: 1px solid color-mix(in srgb, var(--theme-accent-pink) 45%, var(--hairline));
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--theme-accent-pink) 8%, transparent);
+  color: color-mix(in srgb, var(--theme-accent-pink) 82%, var(--theme-text));
+  font-size: 0.65rem;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
 .feed-head-more {
   display: grid;
   place-items: center;
   height: 1.75rem;
   width: 1.75rem;
-  margin-left: auto;
   border: 0;
   border-radius: var(--radius-full);
   background: none;
@@ -10574,20 +10592,6 @@ body { scroll-behavior: smooth; }
   border-color: color-mix(in srgb, var(--theme-accent-pink) 62%, transparent);
   background: color-mix(in srgb, var(--theme-accent-pink) 20%, transparent);
   color: var(--theme-accent-pink);
-}
-
-/* Already friends: the word, not a mark.
-   A tick in this slot meant three different things depending on who read it —
-   sent, seen, verified. Small lowercase type under the name says the one
-   thing it is, and says it once. */
-.feed-friends-note {
-  margin: 0.1rem 0 0;
-  padding-left: 0.0625rem;
-  color: color-mix(in srgb, var(--theme-accent-pink) 82%, var(--theme-text-muted));
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  line-height: 1.2;
 }
 
 /* ===========================================================================
