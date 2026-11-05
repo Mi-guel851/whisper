@@ -263,7 +263,7 @@ test("the incoming-call ringtone can never be replaced by a chosen sound", () =>
   /* And the copy says which one is which. */
   assert.match(SOUNDS_CORE, /label: "Missed calls"/);
   assert.match(SOUNDS_CORE, /A ringing call always uses your phone's ringtone/);
-  assert.match(SOUNDS_SCREEN, /Incoming calls always ring with your phone's ringtone/);
+  assert.match(SOUNDS_SCREEN, /Whisper uses the ringtone you chose in Android settings/);
   assert.match(SOUNDS_SCREEN, /they never\s+replace it/);
 });
 
@@ -287,7 +287,7 @@ test("Android 14 full-screen intent is asked for, not assumed", () => {
   /* The screen warns instead of promising: without the permission Android
      shows the heads-up call notification, which is what the copy says. */
   assert.match(SOUNDS_SCREEN, /Full-screen calls are off/);
-  assert.match(SOUNDS_SCREEN, /Android will show the incoming call as a notification with Answer and Decline/);
+  assert.match(SOUNDS_SCREEN, /Android will show a compact call banner with Answer and Decline/);
   assert.ok(
     APP_JSON.expo.android.permissions.includes("android.permission.USE_FULL_SCREEN_INTENT"),
     "the manifest still asks for the permission"
@@ -337,7 +337,7 @@ test("the in-app ring is a real call screen: identity, type, Answer and Decline"
   assert.match(sheet, /accessibilityLabel="Decline call"/);
   assert.match(sheet, /styles\.incomingActions/);
   /* Answering/disconnecting is one band change, not a second overlay. */
-  assert.match(sheet, /incoming: "Incoming call"/);
+  assert.match(sheet, /incoming: "An anonymous friend is calling…"/);
 });
 
 test("a call notification tap opens the call, not the home screen", () => {
@@ -422,8 +422,8 @@ test("both plugins patch a real copy of the installed package, once", async () =
   // even when the incoming plugin happens to run before its companion.
   const delegate = path.join(first.notificationsRoot, "android/src/main/java/expo/modules/notifications/service/delegates/FirebaseMessagingDelegate.kt");
   const currentBuilder = readFileSync(builder, "utf8");
-  assert.ok(currentBuilder.includes(notifications.CONTENT_INTENT_PATCHED));
-  writeFileSync(builder, currentBuilder.replace(notifications.CONTENT_INTENT_PATCHED, notifications.CONTENT_INTENT_PATCHED_V2));
+  assert.ok(currentBuilder.includes(notifications.FULL_SCREEN_CALL_MARKER));
+  assert.match(currentBuilder, /builder\.setFullScreenIntent\(defaultResponseIntent, true\)/);
   writeFileSync(delegate, readFileSync(delegate, "utf8").replace(
     /    \/\/ WHISPER_DROP_STALE_CALL_PUSH[\s\S]*?(?=    DebugLogging\.logRemoteMessage)/,
     ""

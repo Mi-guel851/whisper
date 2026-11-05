@@ -79,7 +79,7 @@ export default function VerificationCenter({
     const result = await applyMemberVerification(badge, request.current.key);
     setBusy(false);
     if (result.success) {
-      showToast("Application submitted. An administrator will review it.");
+      showToast("Application submitted. The Whisper Team will review it.");
       request.current = { badge, key: newRequestKey() };
       await refresh();
     } else {
@@ -203,7 +203,7 @@ export default function VerificationCenter({
         <details className="verification-history">
           <summary>Details</summary>
           <p className="membership-fine">
-            Membership opens the door. Genuine activity and administrator approval earn the badge. Only genuine messages, meaningful posts and accepted friendships count once per UTC day. Opening or refreshing the app never counts.
+            Membership opens the door. Genuine activity and Whisper Team approval earn the badge. Only genuine messages, meaningful posts and accepted friendships count once per UTC day. Opening or refreshing the app never counts.
           </p>
           <p className="membership-fine">
             An unconfirmed report does not disqualify you. Blue and White require separate approvals. Badges pause when membership eligibility ends; your content and conversations stay.
@@ -237,7 +237,7 @@ export default function VerificationCenter({
             <ShieldCheck size={15} /> Earned trust, human reviewed
           </span>
           <h2>Verification that means something</h2>
-          <p>Membership opens the door. Genuine activity and an administrator’s approval earn the badge.</p>
+          <p>Membership opens the door. Genuine activity and Whisper Team approval earn the badge.</p>
         </div>
         {active && <VerifiedBadge type={active} size="md" />}
       </div>

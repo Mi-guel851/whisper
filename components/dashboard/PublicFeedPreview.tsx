@@ -21,6 +21,7 @@ import { recordImpressions } from "@/lib/feedApi";
 import { ordinaryPhotoUrl } from "@/lib/feedPhotoMode";
 import { HAPTIC, vibrate } from "@/lib/haptics";
 import { supabase } from "@/lib/supabase/client";
+import { DEFAULT_SEEN_STORE } from "@/shared/feedImpressions";
 import type { DashboardFeedController } from "./useDashboardFeed";
 
 /* Home is a preview, not a second full feed. The controller may hold a live
@@ -51,32 +52,38 @@ export default function PublicFeedPreview({ feed }: { feed: DashboardFeedControl
   const viewState = useRef<Map<HTMLElement, { viewed: boolean }>>(new Map());
   const pending = useRef<string[]>([]);
   const flushTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const myIdRef = useRef<string | null>(feed.myId);
+  myIdRef.current = feed.myId;
 
   const flushImpressions = useCallback(async () => {
-    const batch = [...new Set(pending.current)];
+    const scope = myIdRef.current || "guest";
+    const batch = [...new Set(pending.current)].filter((id) => !DEFAULT_SEEN_STORE.has(scope, id));
     pending.current = [];
     if (!batch.length) return;
     await recordImpressions(batch);
+    for (const id of batch) DEFAULT_SEEN_STORE.add(scope, id);
   }, []);
 
   useEffect(() => {
     if (typeof IntersectionObserver === "undefined") return;
     const instance = new IntersectionObserver(
       (entries) => {
+        const myId = myIdRef.current;
+        const scope = myId || "guest";
         for (const entry of entries) {
           const node = entry.target as HTMLElement;
           const state = viewState.current.get(node) ?? { viewed: false };
           const enoughOnScreen = entry.intersectionRect.height >= 40;
           if (entry.isIntersecting && enoughOnScreen && !state.viewed) {
             const postId = node.dataset.postId;
-            if (postId) {
+            const authorId = node.dataset.authorId;
+            if (postId && !(myId && authorId && authorId === myId) && !DEFAULT_SEEN_STORE.has(scope, postId)) {
               state.viewed = true;
               pending.current.push(postId);
               if (flushTimer.current) clearTimeout(flushTimer.current);
               flushTimer.current = setTimeout(() => void flushImpressions(), 900);
             }
           }
-          if (entry.intersectionRatio <= 0.2) state.viewed = false;
           viewState.current.set(node, state);
         }
       },
@@ -248,6 +255,7 @@ export default function PublicFeedPreview({ feed }: { feed: DashboardFeedControl
                 key={post.id}
                 ref={cardRef}
                 data-post-id={post.id}
+                data-author-id={post.author_id ?? undefined}
                 className="dashboard-feed-card home-feed-card"
               >
                 <header className="dashboard-feed-author">

@@ -105,6 +105,9 @@ const CREATOR_ROUTE: Route = "/creator";
  */
 export const DRAWER_MAX_WIDTH = 352;
 export const DRAWER_EDGE_GAP = 12;
+/** Match the web drawer's release thresholds; native clamps at the panel edge. */
+export const DRAWER_DISMISS_DISTANCE = 80;
+export const DRAWER_DISMISS_VELOCITY = 420;
 
 /**
  * The creator badge sits `vertical-align: middle` in the name's line, which
@@ -408,7 +411,7 @@ export function FeedDrawer({
       drawerScrim.value = Math.max(0, Math.min(1, 1 + drawerSlide.value / Math.max(1, panelWidth)));
     })
     .onEnd(event => {
-      const dismiss = drawerSlide.value < -panelWidth * 0.3 || event.velocityX < -600;
+      const dismiss = drawerSlide.value < -DRAWER_DISMISS_DISTANCE || event.velocityX < -DRAWER_DISMISS_VELOCITY;
       animateDrawer(!dismiss, panelWidth, reducedMotion, event.velocityX);
       if (dismiss) runOnJS(requestClose)();
     })

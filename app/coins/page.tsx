@@ -17,7 +17,7 @@ import type { BadgeType, MembershipTier } from "@/shared/membership";
 import CoinPill from "@/components/wallet/CoinPill";
 import VerificationModal from "@/components/verification/VerificationModal";
 import { isAdminEmail } from "@/lib/admin/emails";
-import { CountryInfo, formatLocalAmount, getCountryInfo, localPriceForCoins } from "@/lib/currency";
+import { CountryInfo, getCountryInfo, localPriceForCoins } from "@/lib/currency";
 import {
   CoinTransaction,
   HISTORY_FILTERS,
@@ -513,13 +513,7 @@ export default function CoinsPage() {
   const coinAmountValid = isPurchasableCoinAmount(coinAmount);
   const buyRegion: "ngn" | "usd_via_ngn" = country.ngnRegion ? "ngn" : "usd_via_ngn";
   const ngnPerUsd = rates?.NGN ?? 1550;
-  const chargeKobo = coinAmountValid ? chargeKoboForCoins(coinAmount, buyRegion, ngnPerUsd) : null;
   const localTotal = coinAmountValid ? localPriceForCoins(coinAmount, country, rates) : null;
-  /* The settlement currency is always NGN on this merchant account, so the
-     naira charge is shown explicitly — for a buyer whose local currency is
-     not NGN that is the "supported settlement currency" line, not a
-     pretend-local checkout. */
-  const chargeNairaText = chargeKobo === null ? null : formatLocalAmount(chargeKobo / 100, "₦");
   const amountHint = coinAmountInput.trim() === ""
     ? `Minimum ${MIN_COIN_PURCHASE.toLocaleString()} coins.`
     : coinAmount === null
@@ -936,32 +930,36 @@ export default function CoinsPage() {
             applied to it, shown live in the local currency, with the NGN
             settlement amount stated plainly underneath. */}
         <section id="coin-packages" className="coins-buy" aria-label="Buy coins">
-          <div className="coins-section-heading"><h2>Get Whisper Coins</h2><span>Via Paystack</span></div>
-          <p className="coins-section-hint">{"Choose how many coins you'd like to add."}</p>
+          <div className="coins-section-head">
+            <div className="coins-section-heading"><h2>Get Whisper Coins</h2></div>
+            <p className="coins-section-hint">{"Choose how many coins you'd like to add."}</p>
+          </div>
           <div className="coins-amount-card">
-            <label className="coins-amount-label" htmlFor="coin-amount-input">Enter Coin Amount</label>
-            <div className="coins-amount-field">
-              <input
-                id="coin-amount-input"
-                className="premium-input coins-amount-input"
-                /* `inputMode="numeric"` rather than `type="number"`: coins are
-                   whole numbers, and a number input would let the spinner and
-                   locale commas disagree with parseCoinAmountInput. */
-                inputMode="numeric"
-                autoComplete="off"
-                placeholder={MIN_COIN_PURCHASE.toLocaleString()}
-                value={coinAmountInput}
-                onChange={(event) => setCoinAmountInput(event.target.value)}
-                aria-invalid={coinAmountInput.trim() !== "" && !coinAmountValid}
-                aria-describedby="coin-amount-hint coin-amount-total"
-              />
-              <span className="coins-amount-unit">{COIN_UNIT}</span>
+            <div className="coins-amount-input-group">
+              <label className="coins-amount-label" htmlFor="coin-amount-input">Enter Coin Amount</label>
+              <div className="coins-amount-field">
+                <input
+                  id="coin-amount-input"
+                  className="premium-input coins-amount-input"
+                  /* `inputMode="numeric"` rather than `type="number"`: coins are
+                     whole numbers, and a number input would let the spinner and
+                     locale commas disagree with parseCoinAmountInput. */
+                  inputMode="numeric"
+                  autoComplete="off"
+                  placeholder={MIN_COIN_PURCHASE.toLocaleString()}
+                  value={coinAmountInput}
+                  onChange={(event) => setCoinAmountInput(event.target.value)}
+                  aria-invalid={coinAmountInput.trim() !== "" && !coinAmountValid}
+                  aria-describedby="coin-amount-hint coin-amount-total"
+                />
+                <span className="coins-amount-unit">{COIN_UNIT}</span>
+              </div>
+              <p className="coins-amount-hint" id="coin-amount-hint" aria-live="polite">
+                {amountHint ?? (country.ngnRegion
+                  ? `Rate: 100 ${COIN_UNIT.toLowerCase()} = ₦${NGN_PER_100_COINS.toLocaleString()}`
+                  : `Rate: 100 ${COIN_UNIT.toLowerCase()} = $${USD_PER_100_COINS}`)}
+              </p>
             </div>
-            <p className="coins-amount-hint" id="coin-amount-hint" aria-live="polite">
-              {amountHint ?? (country.ngnRegion
-                ? `Rate: 100 ${COIN_UNIT.toLowerCase()} = ₦${NGN_PER_100_COINS.toLocaleString()}`
-                : `Rate: 100 ${COIN_UNIT.toLowerCase()} = $${USD_PER_100_COINS}`)}
-            </p>
             <div className="coins-amount-total" id="coin-amount-total">
               <span>Total to pay</span>
               <strong>
@@ -970,17 +968,6 @@ export default function CoinsPage() {
                   : localTotal ?? "—"}
               </strong>
             </div>
-            {/* The settlement line is always explicit: this merchant account
-                charges NGN only, so a buyer whose local currency is something
-                else sees the real charge currency before paying, not a
-                pretend-local checkout. */}
-            <p className="coins-amount-settlement">
-              {chargeNairaText === null
-                ? "Enter an amount to see the total."
-                : country.currency === "NGN"
-                  ? `Charged as ${chargeNairaText} NGN via Paystack.`
-                  : `Shown in ${country.currency}; charged as ${chargeNairaText} NGN via Paystack — your card network converts automatically.`}
-            </p>
             <button
               type="button"
               className="coins-gradient coins-buy-button"
@@ -991,7 +978,6 @@ export default function CoinsPage() {
               {busy !== null ? "Processing…" : "Continue to Payment"}
             </button>
           </div>
-          <p className="coins-charge-note">Charged securely via Paystack — your card network converts automatically.</p>
         </section>
 
         {/* YOUR MEMBERSHIP — cycle usage allowances, verification progress and

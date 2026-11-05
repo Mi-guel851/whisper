@@ -219,7 +219,12 @@ function FeedPostCardBase({
         </p>
       )}
 
-      <div className="flex gap-3" ref={impressionRef ?? automaticImpressionRef} data-impression-post-id={node.id}>
+      <div
+        className="flex gap-3"
+        ref={impressionRef ?? automaticImpressionRef}
+        data-impression-post-id={node.id}
+        data-impression-author-id={node.author_id ?? undefined}
+      >
         <div className="relative flex shrink-0 flex-col items-center">
           {connectFromAbove && <span aria-hidden className="feed-thread-rail-top" />}
           {profileHref ? (

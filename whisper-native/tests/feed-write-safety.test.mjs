@@ -67,7 +67,7 @@ test("the feed pages once at a time and only claims the end when there is more",
   assert.match(screen, /const loadingMoreRef = useRef\(false\);/);
   assert.match(
     screen,
-    /if \(loadingMoreRef\.current \|\| !hasMore \|\| loading \|\| posts\.length === 0\) return;/,
+    /if \(refreshingRef\.current \|\| pendingRefreshScroll\.current \|\| loadingMoreRef\.current \|\| !hasMore \|\| loading \|\| posts\.length === 0\) return;/,
     "the gesture is latched against a second fire in the same frame"
   );
   assert.match(screen, /void load\(\{ reset: false \}\)\.finally\(\(\) => \{/, "the latch is released even when the page fails");

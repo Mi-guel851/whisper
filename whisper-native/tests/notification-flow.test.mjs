@@ -54,7 +54,7 @@ test("queued messages are kept for their account and never sent by another", () 
   const outbox = read("../lib/outbox.ts");
   assert.match(outbox, /if \(outboxAccount === null \|\| entry\.senderId !== outboxAccount\) continue;/);
   const gate = at(outbox, "entry.senderId !== outboxAccount", "account gate");
-  const send = at(outbox, "const result = await send(entry);", "send");
+  const send = at(outbox, "result = await send(entry);", "send");
   assert.ok(gate < send, "the account check happens before anything is sent");
   assert.match(read("../lib/deviceSession.ts"), /Queued messages are not deleted/);
 });

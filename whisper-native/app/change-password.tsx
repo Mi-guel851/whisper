@@ -7,6 +7,7 @@ import { SparkTextInput } from '@/components/ui/SparkTextInput';
 import { PasswordStrength } from '@/components/auth/PasswordStrength';
 import { useSession } from '@/lib/session';
 import { changeSignedInPassword } from '@/lib/passwordChange';
+import { safeErrorMessage } from '@/lib/errors';
 import { isOnline } from '@/lib/net';
 import { COLORS, useStyles } from '@/lib/theme';
 import { useToast } from '@/lib/toast';
@@ -21,7 +22,7 @@ export default function ChangePassword() {
   if(next!==confirm){setError('Passwords do not match.');return;}
   locked.current=true;setBusy(true);setError('');
   try {await changeSignedInPassword(userId,current,next);setCurrent('');setNext('');setConfirm('');showToast('Password updated. You are still signed in.',{variant:'success'});router.back();}
-  catch(err){setError(err instanceof Error?err.message:'Could not update your password. Try again.');}
+  catch(err){setError(safeErrorMessage(err,'Could not update your password. Try again.'));}
   finally{locked.current=false;setBusy(false);}
  }
  if(!loading&&!userId)return <Redirect href='/(auth)/login'/>;

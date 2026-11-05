@@ -111,7 +111,7 @@ export default function PasswordChangeGate() {
         <h1 className="mt-4 text-xl font-black text-white">Change your password</h1>
 
         <p className="mt-2 text-sm leading-relaxed text-gray-400">
-          A Whisper admin reset your password. Set a new one to keep using your
+          The Whisper Team reset your password. Set a new one to keep using your
           account.
         </p>
 

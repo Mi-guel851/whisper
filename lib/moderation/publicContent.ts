@@ -195,9 +195,9 @@ export async function blockedPublicContentResponse(check: ModerationVerdict, inp
         const result = await admin.auth.admin.updateUserById(input.authorId, { ban_duration: "876000h" });
         if (!result.error) await admin.rpc("admin_mark_sessions_revoked", { p_ban_id: data.ban_id });
       } catch { console.warn("[public-moderation] account restricted; auth suspension could not be confirmed"); }
-      return Response.json({ error: "Your account has been restricted after three public publishing violations. Contact an admin for review.", banned: true, strikes: 3 }, { status: 403 });
+      return Response.json({ error: "Your account has been restricted after three public publishing violations. Contact the Whisper Team for review.", banned: true, strikes: 3 }, { status: 403 });
     }
-    if (data.banned) return Response.json({ error: "Your account has been restricted. Contact an admin for review.", banned: true, strikes: data.strikes }, { status: 403 });
+    if (data.banned) return Response.json({ error: "Your account has been restricted. Contact the Whisper Team for review.", banned: true, strikes: data.strikes }, { status: 403 });
     return Response.json({ error: `${MODERATION_BLOCK_MESSAGE} Warning ${data.strikes} of 3; three violations restrict your account.`, strikes: data.strikes, remaining: Math.max(0, 3 - data.strikes) }, { status: 400 });
   } catch {
     return Response.json({ error: MODERATION_UNAVAILABLE_MESSAGE }, { status: 503 });

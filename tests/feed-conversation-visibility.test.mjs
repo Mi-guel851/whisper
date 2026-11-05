@@ -37,9 +37,13 @@ assert.ok(guestBadgeSql.includes('and not f.hidden') && guestBadgeSql.includes('
 
 assert.ok(web.includes('photo_view_once: row.image_preview ? row.is_view_once !== false') && native.includes('photo_view_once: row.image_preview ? row.is_view_once !== false'), "direct reads retain photo mode without media paths");
 assert.ok(read("app/public-feed/page.tsx").includes("unique.map((row) => [row.id, true])"), "shared conversations expand every nested branch");
-assert.ok(read("whisper-native/app/whisper-detail.tsx").includes('quotedPost={quotedPosts[root.id] ?? null}'), "native details show quoted posts");
+assert.ok(/quotedPost=\{focalPost\.id === root\.id \? \(quotedPosts\[root\.id\] \?\? null\) :/.test(read("whisper-native/app/whisper-detail.tsx")), "native details show quoted posts for the focal post and root");
 const quoteRoute = read("app/api/coins/feed-post/route.ts");
 assert.ok(quoteRoute.includes('blocked.error || reported.error') && quoteRoute.includes('That whisper isn\'t available to quote.'), "quotes fail closed for blocked or reported targets before charging");
 const viewsRoute = read("app/api/feed/view/route.ts");
-assert.ok(viewsRoute.includes('.eq("hidden", false)') && viewsRoute.includes('!blockedAuthors.has(row.author_id) && !reportedPosts.has(row.id)'), "hidden/restricted posts cannot accrue views by direct request");
+const viewRecorder = read("supabase/migrations/202611040003_unique_feed_impressions.sql");
+assert.ok(viewsRoute.includes('admin.rpc("record_feed_view_events"') &&
+  viewRecorder.includes('and not coalesce(p.hidden, false)') && viewRecorder.includes('p.expires_at > now()') &&
+  viewRecorder.includes('from public.blocked_users b') && viewRecorder.includes('from public.public_feed_reports r'),
+  "the trusted view recorder rejects hidden, expired, blocked and reported posts");
 console.log("web/native conversation visibility, quote authorization and impression guards: ok");

@@ -266,10 +266,10 @@ export default function Modal({
             )}
 
             {(title || description) && (
-              <header className="px-6 pt-6 pb-2">
+              <header className="px-6 pt-5 pb-2">
                 {title && (
                   <h2
-                    className="pr-8 text-[1.25rem] font-bold"
+                    className="pr-8 text-[1.25rem] leading-tight font-bold"
                     style={{
                       color: "var(--theme-text)",
                       letterSpacing: "var(--tracking-xl)",
@@ -280,7 +280,7 @@ export default function Modal({
                 )}
                 {description && (
                   <p
-                    className="mt-1.5 text-[0.875rem]"
+                    className="mt-0.5 text-[0.875rem] leading-snug"
                     style={{ color: "var(--theme-text-secondary)" }}
                   >
                     {description}

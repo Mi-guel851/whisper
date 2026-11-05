@@ -59,7 +59,7 @@ test("the foreground service is re-asserted when the app comes back", () => {
   );
   assert.match(provider, /return \(\) => subscription\.remove\(\);/);
   /* The retry must carry the live call's own state, not a stale snapshot. */
-  assert.match(provider, /\[call\.conversationId, call\.muted, call\.startedAt, call\.status, name\]/);
+  assert.match(provider, /\[call\.conversationId, call\.muted, call\.startedAt, call\.status, call\.remoteRinging, name\]/);
 });
 
 test("the ongoing-call notification is not deferred by Android 12+", async () => {

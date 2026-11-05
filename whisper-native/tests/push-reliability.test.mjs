@@ -120,7 +120,9 @@ function harness() {
     "./outbox": { setOutboxAccount: () => {}, kickOutbox: () => {} },
     "./feedOfflineStore": { removeFeedHistory() {} },
     "./push": { clearBadge: async () => {} },
+    "./typing": { typingManager: { setTyping: async () => {}, setRecording: async () => {}, clearOwner: () => {}, subscribe: () => () => {} } },
     "./pushToken": pushToken,
+    "./messageReceipts": { clearMessageReceipts: async () => {} },
     "./supabase": { supabase },
   });
   return { state, pushToken, push, device };

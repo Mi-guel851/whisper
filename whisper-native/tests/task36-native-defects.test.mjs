@@ -51,7 +51,7 @@ test("the drawer panel paints one opaque surface — no blur to arrive late", ()
   /* The rim and the corner survive: the X-style soft edge is identity. */
   assert.match(drawer, /<InsetRim color=\{t\.rim\} radius=\{DRAWER_CORNER\} \/>/);
   /* The layer still ignores touches while the drawer is down. */
-  assert.match(drawer, /pointerEvents=\{engaged \? "auto" : "none"\} style=\{styles\.layer\}/);
+  assert.match(drawer, /pointerEvents=\{engaged \? "auto" : "none"\} style=\{\[styles\.layer, !engaged && \{ display: "none" \}\]\}/);
 });
 
 test("the root layout keeps the content target for the surfaces that DO frost", () => {

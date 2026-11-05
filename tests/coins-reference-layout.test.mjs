@@ -35,7 +35,7 @@ test('the fintech wallet hierarchy matches on web and native', () => {
     'Transfer',
     '<CoinMembershipPlans',
     'Verified badge',
-    'Via Paystack',
+    'Get Whisper Coins',
     '<CoinMembershipStatus',
     '<TransactionHistory',
   ];
@@ -50,7 +50,7 @@ test('the fintech wallet hierarchy matches on web and native', () => {
     'Transfer',
     '<CoinMembershipPlans',
     '<CoinPremiumCard',
-    'Via Paystack',
+    'Get Whisper Coins',
     '<CoinMembershipStatus',
     '<CoinFilterTabs',
   ];

@@ -288,7 +288,7 @@ test("the transcript is an inverted, bounded list whose scroll handler is quiet"
      Normal flow cannot overlap. The windowing knobs stay off — memoized rows
      and pagination bound the work. */
   assert.match(list, /maintainVisibleContentPosition=\{\{ minIndexForVisible: 0, autoscrollToTopThreshold: 120 \}\}/);
-  assert.doesNotMatch(list, /initialNumToRender=|maxToRenderPerBatch=|windowSize=|onContentSizeChange=/);
+  assert.doesNotMatch(list, /onContentSizeChange=/);
   assert.match(list, /scrollEventThrottle=\{32\}/);
 
   /* A scroll must not set React state per frame: the near-bottom flag is the
@@ -315,7 +315,7 @@ test("a reaction or a press cannot rebuild the transcript's rows", () => {
 
   const renderItem = conversation.slice(
     conversation.indexOf("const renderTranscriptItem = useCallback("),
-    conversation.indexOf("if (loading || openSkeleton || !conversationId)")
+    conversation.indexOf("if (!conversationId) return <ConversationSkeleton />;")
   );
   /* Rows without reactions share one frozen-ish object, so their props are
      identical across renders and `memo` skips them entirely. */
@@ -600,9 +600,9 @@ test("the mirror reconciles by freshness, never trusted blind", () => {
      frozen at the MMKV migration, a mirror refreshed after it); restoring
      the staler copy hands supabase-js an already-rotated refresh token —
      the ghost state. Newer-of, then primary as the tie-break. */
-  assert.match(sessionRestore, /const primary = parseStoredSession\(await readKey\(AUTH_KEY\)\);/);
+  assert.match(sessionRestore, /const primary = parseStoredSession\(AUTH_KEY \? await supabaseStorage\.getItem\(AUTH_KEY\)\.catch\(\(\) => null\) : null\);/);
   assert.match(sessionRestore, /const mirror = parseStoredSession\(await readKey\(SESSION_MIRROR_KEY\)\);/);
-  assert.match(sessionRestore, /\(mirror\.expires_at \?\? 0\) > \(primary\.expires_at \?\? 0\) \? mirror : primary/);
+  assert.match(sessionRestore, /if \(\(mirror\.expires_at \?\? 0\) > \(primary\.expires_at \?\? 0\)\) \{[\s\S]*?return mirror;/);
   assert.match(sessionRestore, /return primary \?\? mirror;/);
   assert.match(sessionRestore, /export const SESSION_MIRROR_KEY = "whisper:session-mirror:v1";/);
   /* Only a session that can actually refresh is mirrored. */

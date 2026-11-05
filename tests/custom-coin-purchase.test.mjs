@@ -361,15 +361,17 @@ section("5. the source contract: both stores sell the amount field, no bundles")
   const creditSrc = await readFile(new URL("../app/api/paystack/credit.ts", import.meta.url), "utf8");
   const nativePaystack = await readFile(new URL("../whisper-native/lib/paystack.ts", import.meta.url), "utf8");
 
-  for (const [name, src] of [["web", webPage], ["native", nativeScreen]]) {
+  for (const [name, src, paySrc] of [["web", webPage, webPage], ["native", nativeScreen, nativePaystack]]) {
     ok(`${name} store renders the Enter Coin Amount flow`,
       src.includes("Enter Coin Amount") && src.includes("Total to pay") && src.includes("Continue to Payment"));
     ok(`${name} store reads the central constants, not a package table`,
       !/COIN_PACKAGES/.test(src) && src.includes("MIN_COIN_PURCHASE") && src.includes("parseCoinAmountInput"));
     ok(`${name} store derives the charge and the local price from the libs`,
-      src.includes("chargeKoboForCoins") && src.includes("localPriceForCoins"));
-    ok(`${name} store states the NGN settlement currency before payment`,
-      /charged as \$\{chargeNairaText\} NGN/.test(src));
+      paySrc.includes("chargeKoboForCoins") && src.includes("localPriceForCoins"));
+    ok(`${name} store omits verbose Paystack charging clutter`,
+      !src.includes("Via Paystack")
+      && !src.includes("Charged securely via Paystack")
+      && !/charged as \$\{chargeNairaText\} NGN/.test(src));
     /* No hardcoded pack size in view code (comments stripped). */
     const code = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/[^\n]*/g, "$1");
     assert.doesNotMatch(code, /coins:\s*\d/, `${name} must not hardcode a coin quantity`);

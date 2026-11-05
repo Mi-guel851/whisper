@@ -215,7 +215,7 @@ test("the card wears the marker, and a pinned reply keeps its attribution", () =
 
   /* The profile gives a pinned reply back its "Reply to @" line, from the same
      `replyParents` map the Replies tab uses. */
-  assert.match(profile, /header: row\.post\.parent_post_id \? \(parentName \? `Reply to @\$\{parentName\}` : "Reply"\) : row\.header \?\? null/);
+  assert.match(profile, /header: row\.post\.parent_post_id \? \(parentName \? `Reply to \$\{parentName\}` : "Reply"\) : row\.header \?\? null/);
   /* And the attribution lookup runs for the pinned row too. */
   assert.match(profile, /\.\.\.replyPosts, \.\.\.pinnedForAttribution/);
 });

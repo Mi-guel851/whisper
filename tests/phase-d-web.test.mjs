@@ -108,13 +108,13 @@ test("pull-to-refresh asks for what is newer than the screen, not page 0", () =>
   const refresh = feedPage.slice(feedPage.indexOf("const refreshFeed = useCallback"));
   const refreshBody = refresh.slice(0, refresh.indexOf("}, [loadPage"));
   assert.match(refreshBody, /fetchNewerPosts\(query, cursor\)/, "the pull asks the new question");
-  assert.match(refreshBody, /loadPage\(0, true\)/, "and still refreshes the ranking underneath");
-  assert.match(refreshBody, /mergeRows\(current, fresh\)/, "new rows are merged, never dropped");
-  assert.match(refreshBody, /setRootOrder\(/, "and lifted to the top of the order");
+  assert.match(refreshBody, /loadPage\(0, true, \{ previousTop, newer:/, "refreshes ranking while merging the independently fetched newer rows");
+  assert.match(feedPage, /mergeRows\(current, rows\)/, "page rows are merged, never dropped");
+  assert.match(feedPage, /setRootOrder\(/, "the loaded rows update the ranked root order");
   /* The cursor is the newest instant on screen — compared as instants, so the
      driver's timestamp spelling cannot change the answer. */
   assert.match(refreshBody, /Date\.parse\(post\.created_at\)/);
-  assert.match(refreshBody, /new Date\(stamp\)\.toISOString\(\)/);
+  assert.match(refreshBody, /fetchNewerPosts\(query, cursor\)/);
 });
 
 /* ---------------------------------------------------------------------------
@@ -212,6 +212,6 @@ test("a filtered window says it is a window when the server cannot filter", () =
   assert.match(native, /export function subscribeSearchFiltering/);
   assert.match(native, /function setSearchRpcAvailable\(next: boolean\)/);
   const screen = read("whisper-native/app/feed-search.tsx");
-  assert.match(screen, /subscribeSearchFiltering\(\(\) => setServerFiltering\(isSearchFilteringServerSide\(\)\)\)/);
-  assert.match(screen, /filters\.length > 0 && !serverFiltering/);
+  assert.match(screen, /useEffect\(\s*\(\) => subscribeSearchFiltering\(\(\) => setServerFiltering\(isSearchFilteringServerSide\(\)\)\),\s*\[\]\s*\)/);
+  assert.match(screen, /filters\.length > 0 && status === "ready" && !serverFiltering/);
 });

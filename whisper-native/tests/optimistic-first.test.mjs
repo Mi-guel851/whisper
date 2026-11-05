@@ -113,7 +113,7 @@ test("a reply appears in the thread on the tap", () => {
   const reply = handler(detail, "const optimistic: FeedPost = {", 2600);
   flipsFirst(reply, "setReplies((current) => [...current, optimistic]);", "await createFeedPost(", "reply");
   assert.match(reply, /send_state: "failed"/, "a refused reply is marked failed, not dropped");
-  assert.match(reply, /const retryRow: FeedPost = \{ \.\.\.optimistic, id: retryId, send_state: "sending" \}/);
+  assert.match(reply, /const retry = \(\) => \{[\s\S]*?send_state: "sending"/);
 });
 
 test("unsaving removes the row from the saved list on the tap", () => {

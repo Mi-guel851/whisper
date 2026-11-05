@@ -19,7 +19,7 @@ test("a conversation opens latest-first at offset zero without a post-open scrol
   assert.match(conversation, /entries\.sort\(\(a, b\) => a\.at - b\.at\);/);
   assert.match(conversation, /if \(unreadAnchor && row\.kind === "message" && row\.id === unreadAnchor\.id\) \{\s*output\.push\(\{ kind: "unread", id: "unread-divider", count: unreadAnchor\.count \}\);\s*\}\s*output\.push\(row\);/);
   assert.match(conversation, /const newestFirstRows = useMemo\(\(\) => \[\.\.\.rows\]\.reverse\(\), \[rows\]\);/);
-  assert.match(conversation, /<FlatList[\s\S]*?data=\{newestFirstRows\}\s+inverted/);
+  assert.match(conversation, /<FlatList[\s\S]*?data=\{newestFirstRows\}[\s\S]*?inverted/);
   assert.match(conversation, /const scrollToLatest = useCallback\(\(animated: boolean\) => \{\s*listRef\.current\?\.scrollToOffset\(\{ offset: 0, animated \}\);/);
   assert.doesNotMatch(conversation, /initialTargetRef|initialScrollDoneRef|applyInitialTarget/);
   /* A scroll-to-index recovery is permitted only for a deliberate search or
@@ -34,7 +34,7 @@ test("a conversation opens latest-first at offset zero without a post-open scrol
   /* The chronological top stays at the visual top in the inverted transcript,
      and typing remains beside the newest message. */
   assert.match(conversation, /ListHeaderComponent=\{\s*otherTyping \|\| otherRecording \?/);
-  assert.match(conversation, /ListFooterComponent=\{[\s\S]*?\{loadingOlder \?/);
+  assert.match(conversation, /ListFooterComponent=\{[\s\S]*?loadingOlder \?/);
   assert.match(conversation, /\{locked \? \([\s\S]*?<LockedBanner/);
 });
 
@@ -73,8 +73,8 @@ test("the composer is opaque chrome sitting on the bottom edge", () => {
 
 test("reactions attach to the bubble with a wallpaper rim and reserved space", () => {
   assert.match(conversation, /reactionSummary.total > 0 && styles.bubbleWithReactions/);
-  assert.match(conversation, /bubbleWithReactions: \{ marginBottom: 16, minWidth: 64 \}/);
-  assert.match(conversation, /reactionRow: \{\s*position: "absolute",\s*bottom: -12,/);
+  assert.match(conversation, /bubbleWithReactions: \{ marginBottom: 14, minWidth: 48 \}/);
+  assert.match(conversation, /reactionRow: \{\s*position: "absolute",\s*bottom: -14,/);
   assert.match(conversation, /borderColor: CHAT.canvas/);
   assert.match(conversation, /reactionRowTheirs: \{ left: 8 \}/);
   assert.match(conversation, /reactionRowMine: \{ right: 8 \}/);
@@ -121,7 +121,7 @@ test("the navigation dock wears the theme instead of a permanent dark slab", () 
      supported iOS, targeted Expo Blur on Android, and a theme tint elsewhere.
      The single active-scene target preserves the scrolling frost without
      adding blur surfaces to list rows. */
-  assert.match(dock, /const barBackground = GLASS\.tabBar\.bg/);
+  assert.match(dock, /const barBackground = activeScreenTarget \? GLASS\.tabBar\.bg : COLORS\.surfaceSolid/);
   assert.match(dock, /const tint = GLASS\.tint;/);
   assert.doesNotMatch(dock, /barBackground = "#0a0814"/);
   assert.match(dock, /backgroundColor: barBackground/);

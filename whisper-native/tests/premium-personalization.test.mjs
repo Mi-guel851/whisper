@@ -230,7 +230,7 @@ test("the conversation applies a style through the server, at the price it showe
      shown. WH201 is the server refusing a mismatch. */
   assert.match(read("../lib/bubbleStyle.ts"), /p_expected_price: BUBBLE_STYLE_COST/);
   assert.match(read("../lib/coins.ts"), /BUBBLE_STYLE_COST = 5/);
-  assert.match(convo, /applyBubbleStyle\(style\)/);
+  assert.match(convo, /applyBubbleStyle\(style, userId\)/);
   /* A coin spend is confirmed before it happens. */
   assert.match(convo, /Buy · \$\{BUBBLE_STYLE_COST\} coins/);
   /* The palette shows the market's truth: owned restores, unowned prices. */

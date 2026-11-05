@@ -198,10 +198,10 @@ const makeStyles = () =>
     card: { padding: 16, borderRadius: 16 },
     top: { flexDirection: "row", gap: 12 },
     badge: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", overflow: "hidden", flexShrink: 0 },
-    copy: { flex: 1, minWidth: 0, gap: 3 },
-    /* `.coins-premium-title { font-size: 15px; line-height: 20px; font-weight: 700 }` */
-    title: { color: walletInk(), fontSize: 15, lineHeight: 20, fontWeight: "700" },
-    sub: { color: walletMuted(), fontSize: 11.5, lineHeight: 17 },
+    copy: { flex: 1, minWidth: 0, gap: 2 },
+    /* `.coins-premium-title { font-size: 15px; line-height: 19px; font-weight: 700 }` */
+    title: { color: walletInk(), fontSize: 15, lineHeight: 19, fontWeight: "700" },
+    sub: { color: walletMuted(), fontSize: 11.5, lineHeight: 16 },
     expiry: { flexDirection: "row", alignItems: "center", gap: 8, alignSelf: "flex-start", marginTop: 8, paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999, borderWidth: 1, borderColor: accentLine(), backgroundColor: accentWash(true) },
     expiryText: { color: sectionAccent(), fontSize: 11, fontWeight: "700", fontVariant: ["tabular-nums"] },
     benefits: { gap: 8, marginTop: 14 },

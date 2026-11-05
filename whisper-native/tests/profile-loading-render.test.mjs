@@ -43,6 +43,7 @@ function harness({ cached = null, loadProfile, loadPosts }) {
     "@/lib/blur": { BLUR_METHOD: "none" },
     "expo-linear-gradient": { LinearGradient: "LinearGradient" }, "@react-native-async-storage/async-storage": { __esModule: true, default: { getItem: asyncNoop, setItem: asyncNoop } },
     "react-native": native, "react-native-safe-area-context": { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
+    "@shopify/flash-list": { FlashList: FlatList },
     "@/screens/profile/AccountOptionsSheet": { AccountOptionsSheet: sheet("AccountOptionsSheet") },
     "@/screens/profile/VerificationSheet": { VerificationSheet: sheet("VerificationSheet") },
     "@/components/BrandIcon": { BrandIonicons: "Icon" },
@@ -50,6 +51,7 @@ function harness({ cached = null, loadProfile, loadPosts }) {
     "@/components/Screen": { Screen: Component("Screen"), EmptyState: Component("EmptyState"), LoadingScreen: Component("LoadingScreen"), SkeletonRow: Component("SkeletonRow") },
     "@/components/skeleton/presets": { PublicProfileSkeleton: Component("PublicProfileSkeleton"), PublicFeedSkeleton: Component("PublicFeedSkeleton") },
     "@/lib/verified": { useVerified: () => false },
+    "@/lib/useFeedImpressions": { useFeedImpressionTracker: () => () => {} },
     "@/lib/coins": { fetchWallet: asyncNoop },
     "@/lib/verification": { fetchMyVerificationStatus: asyncNoop, formatVerifiedUntil: () => "" },
     "@/lib/account": { accountSnapshotFor: (id) => ({ profile: cached?.id === id ? cached : null }), patchAccountProfile: noop, setAccountBalance: noop, setAccountVerification: noop },
@@ -61,7 +63,7 @@ function harness({ cached = null, loadProfile, loadPosts }) {
     "@/lib/profilePins": { loadProfilePins: async () => ({ postIds: [], available: true }) },
     "@/lib/pinCore": { MAX_PROFILE_PINS: 3, PIN_DETAIL: "", PIN_MARKER: "", applyPins: (rows) => ({ rows, pinnedKeys: new Set() }) },
     "@/lib/haptics": { vibrate: noop },
-    "@/lib/identity": { anonNameFor: () => "Anonymous", useAnonName: () => "Anonymous", ensureAnonNames: asyncNoop, subscribeAnonNames: () => noop, anonNamesVersion: () => 0 },
+    "@/lib/identity": { anonNameFor: (id) => id ? `user-${id}` : "Anonymous", useAnonName: (id) => id ? `user-${id}` : "Anonymous", ensureAnonNames: asyncNoop, subscribeAnonNames: () => noop, anonNamesVersion: () => 0 },
     "@/lib/profileMetrics": { fetchProfileMetrics: async () => ({ whispers: null, friends: null, reactions: null, views: null }), fetchProfileLikeSnapshots: async () => ({}) },
     "@/lib/net": { useReconnect: noop }, "@/lib/uploads": { saveAvatarUrl: asyncNoop, uploadAvatar: asyncNoop },
     "@/lib/profile": { BIO_LIMIT: 140, USERNAME_MAX: 24, fetchProfile: loadProfile, validateUsername: () => null, whisperLink: () => "link", whisperLinkLabel: () => "link" },
@@ -136,8 +138,8 @@ test("a late previous-account profile cannot overwrite the new account", async (
     assert.equal(view.root.findAllByType("ProfileTabBar").length, 0);
     await Renderer.act(async () => { b.resolve(profile("b")); await tick(); });
     assert.equal(view.root.findAllByType("ProfileTabBar").length, 1);
-    const texts = view.root.findAllByType("Text").map((node) => node.props.children).flat();
-    assert.ok(texts.includes("user-b"));
-    assert.ok(!texts.includes("user-a"));
+    const avatarOwners = view.root.findAllByType("Avatar").map((node) => node.props.authorId);
+    assert.ok(avatarOwners.includes("b"), "the refreshed profile belongs to the current account");
+    assert.ok(!avatarOwners.includes("a"), "no avatar from the previous account remains visible");
   } finally { if (view) await Renderer.act(async () => view.unmount()); }
 });

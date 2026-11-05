@@ -74,7 +74,7 @@ assert.doesNotMatch(webFeed, /states\.mine\.has\(id\) \|\| localReposted\(id\)/)
 assert.match(feedApi, /\.insert\(\{ post_id: postId, user_id: myId \}\)\s*\n\s*\.select\("post_id"\)/);
 assert.match(feedApi, /if \(!currentlyReposted && stored === 0\) \{/);
 assert.match(nativeFeed, /\.insert\(\{ post_id: postId, user_id: myId \}\)\.select\("post_id"\)/);
-assert.match(nativeFeed, /if \(!currentlyReposted && stored === 0\) throw new Error\("That repost didn't save\. Try again\."\);/);
+assert.match(nativeFeed, /if \(stored === 0\) \{[\s\S]*?const check = await supabase\.from\("public_feed_reposts"\)[\s\S]*?Boolean\(check\.data\) !== desired[\s\S]*?That repost didn't save\. Try again\./);
 
 /* 4. Native hydration: same server-truth rule as web. */
 assert.match(nativeEngagement, /const serverTruth = areRepostsAvailable\(\) === true && Boolean\(viewerId\);/);

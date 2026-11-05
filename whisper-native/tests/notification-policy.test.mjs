@@ -180,7 +180,7 @@ test("the builder routes message notifications through the policy and keeps ever
   assert.match(patched, /builder\.setStyle\(NotificationCompat\.BigTextStyle\(\)\.bigText\(content\.text\)\)/,
     "the BigText fallback must remain for every other category");
   assert.match(patched, /notification\.notificationRequest\.identifier,\s*content\.categoryId,\s*content\.title,\s*content\.text,\s*builder/);
-  assert.match(patched, /if \(notificationContent\.containsImage\(\) && !expo\.modules\.notifications\.whisper\.WhisperNotificationPolicy\.hidesSender\(context, content\.categoryId\)\)/);
+  assert.match(patched, /val whisperAvatar = if \(\(content\.categoryId == "whisper-message" \|\| content\.categoryId == "whisper-call"\) &&[\s\S]*?WhisperNotificationPolicy\.hidesSender\(context, content\.categoryId\)/);
   assert.equal(plugin.patchBuilderPolicySource(patched), patched, "the builder patch must be idempotent");
   /* The full-screen call patch and the sender-face patch must still be present. */
   assert.match(patched, /WHISPER_FULL_SCREEN_CALL_NOTIFICATION/);

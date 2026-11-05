@@ -30,6 +30,8 @@ const cache = load('lib/offlineCache.ts', {
   kvKeys: prefix => [...disk.keys()].filter(k => !prefix || k.startsWith(prefix)),
   guardJsonSafety: () => undefined,
   isOnline: () => true,
+  createSingleFlight: () => (_key, loader) => loader(),
+  createReplyCountLedger: () => ({ seed: () => ({}), event: () => null }),
 }, 'globalThis.api = { readCache, writeCache, dropCache, dropAllCaches, cached, sizes: () => ({ memory: memory.size }) };').api;
 await cache.readCache('first-miss');
 assert.equal(cache.sizes().memory, 0);
@@ -56,7 +58,8 @@ const engagement = load('lib/useFeedEngagement.ts', {
   useState(initial) { const index = states.length; states.push(typeof initial === 'function' ? initial() : initial); return [states[index], value => { states[index] = typeof value === 'function' ? value(states[index]) : value; }]; },
   useScreenActive: () => () => true, useRef: value => ({ current: value }), useCallback: fn => fn, useEffect: fn => effects.push(fn),
   useSession: () => ({ session: {} }), useToast: () => ({ showToast() {} }),
-  createPendingActions: () => ({}), onIntentRollback: () => () => {}, onFeedLikeReconciled: () => () => {},
+  createPendingActions: () => ({}), createReplyCountLedger: () => ({ seed: () => ({}), event: () => null }),
+  subscribeOwnPosts: () => () => {}, onIntentRollback: () => () => {}, onFeedLikeReconciled: () => () => {},
   FEED_LIKE_KIND: 'like', subscriptionTopic: s => s,
   subscribeIntents: () => () => {}, getIntents: () => [], pendingFeedLikes: () => [], hasPendingIntent: () => false,
   supabase: { channel: () => channel, removeChannel() {} },
@@ -107,7 +110,7 @@ const voiceContext = vm.createContext({
   useStyles: () => ({}), makeStyles() {},
   setAudioModeAsync: () => new Promise(resolve => { releaseAudioMode = resolve; }),
   createAudioPlayer: () => { createdPlayers++; return { addListener: () => ({ remove() {} }), remove() { removedPlayers++; } }; },
-  waitForAudioPlayerLoad: async () => {},
+  waitForAudioPlayerLoad: async () => {}, releaseAudioPlayer: () => {},
 });
 vm.runInContext(voiceSource + '\nglobalThis.start = VoiceNotePlayer;', voiceContext);
 const voiceApi = voiceContext.start({ uri: 'test://voice', durationMs: 1000, peaks: null });

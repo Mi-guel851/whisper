@@ -42,20 +42,19 @@ test("friends means the same thing here as everywhere else", () => {
   assert.match(screen, /import \{ fetchRelatedUserIds \} from "@\/lib\/friends";/);
   assert.match(screen, /void fetchRelatedUserIds\(userId\)/);
   assert.match(friends, /supabase\s*\n?\s*\.from\("friends"\)\.select\("friend_id"\)\.eq\("user_id", userId\)/);
-  /* A failed read leaves the column empty and honest, never a ranked feed
-     wearing a Friends heading. */
-  assert.match(screen, /\.catch\(\(\) => \{\s*\n\s*if \(alive\) setFriendIds\(new Set\(\)\);/);
+  /* An offline or failed refresh does not erase the last-known relationship set. */
+  assert.match(screen, /\.catch\(\(\) => \{\s*\n\s*\/\/ A failed read must not erase the last known Friends filter offline\./);
   assert.match(screen, /if \(!userId\) \{\s*\n\s*setFriendIds\(new Set\(\)\);/);
 });
 
 test("the filter narrows the ranked rows instead of asking for a second listing", () => {
   assert.match(
     screen,
-    /const visiblePosts = useMemo\(\(\) => \{[\s\S]*?if \(postsQueryKey !== feedCacheKey\) return \[\];[\s\S]*?friendsOnly \? posts\.filter\(\(post\) => friendIds\.has\(post\.author_id\)\) : posts/
+    /const visiblePosts = useMemo\(\(\) => \{[\s\S]*?if \(postsQueryKey !== feedCacheKey\) return \[\];[\s\S]*?posts\.filter\(post => !post\.parent_post_id && \(!friendsOnly \|\| friendIds\.has\(post\.author_id\)\)\)/
   );
   /* The list renders the narrowed, algorithmically-ranked rows (skeleton on
      every open/refresh), and the empty-state layout follows. */
-  assert.match(screen, /const rankedPosts = useMemo\(\(\) => rankFeed\(visiblePosts, feedSeed\), \[visiblePosts, feedSeed\]\);/);
+  assert.match(screen, /const rankedPosts = visiblePosts;/);
   assert.match(screen, /data=\{!skeletonScreen \? rankedPosts : \[\]\}/);
   assert.match(screen, /!visiblePosts\.length && styles\.emptyListContent/);
   assert.ok(!/data=\{posts\}/.test(screen), "the raw ranked rows must no longer be the list's data");

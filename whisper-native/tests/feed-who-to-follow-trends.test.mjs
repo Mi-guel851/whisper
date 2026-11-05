@@ -267,8 +267,8 @@ test("Explore ranks the live window into a trends rail", () => {
   /* Roots only: a reply is not its own trend. */
   assert.match(discover, /const roots = page\.rows\.filter\(\(row\) => !row\.parent_post_id\);/);
   assert.match(discover, /setTrends\(rankTopics\(roots, FEED_TOPICS, TREND_ROWS\)\);/);
-  /* A failed read leaves no rail rather than a stale one. */
-  assert.match(discover, /setTrends\(\[\]\);\s*\n\s*setTrendSample\(0\);/);
+  /* Transient failures keep the last readable rail instead of flashing it away. */
+  assert.match(discover, /Keep the last readable trends during a transient offline failure/);
 });
 
 test("a trend is a link to that topic's page, not a re-typed search", () => {

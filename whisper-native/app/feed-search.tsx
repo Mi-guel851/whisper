@@ -26,7 +26,7 @@ import { Shimmer } from "@/components/ui/Shimmer";
 import { SearchResultsSkeleton } from "@/components/skeleton/presets";
 import { ROUTES } from "@/constants/routes";
 import { scheduleIdleTask } from "@/lib/idleTask";
-import { FEED_TOPICS } from "@/lib/feed";
+import { FEED_TOPICS, isSearchFilteringServerSide, subscribeSearchFiltering } from "@/lib/feed";
 import { SEARCH_MAX_CHARS, normalizeSearchQuery, parseRecentSearches, pushRecentSearch, removeRecentSearch } from "@/lib/feedSearchCore";
 import { activeFilterChips, toggleFilterToken } from "@/lib/feedSearchFilters";
 import { useFeedEngagement } from "@/lib/useFeedEngagement";
@@ -255,7 +255,11 @@ export default function FeedSearchScreen() {
      search answers: warning on mount about a server that has not been asked
      yet would be wrong most of the time. When it turns false, the row says so
      rather than letting a filtered window pass for a full answer. */
-  const [serverFiltering, setServerFiltering] = useState(true);
+  const [serverFiltering, setServerFiltering] = useState(isSearchFilteringServerSide);
+  useEffect(
+    () => subscribeSearchFiltering(() => setServerFiltering(isSearchFilteringServerSide())),
+    []
+  );
 
   /* Only the necessary filters get chips. The date/likes tokens
      (`since:2026-10-01`, `min_likes:50`) still parse from the query field
@@ -509,7 +513,7 @@ export default function FeedSearchScreen() {
             {parsed.invalid.join(", ")} isn’t a filter we can read — use a date like 2026-10-01 or a whole number of likes.
           </Text>
         ) : null}
-        {status === "ready" && !serverFiltering ? (
+        {filters.length > 0 && status === "ready" && !serverFiltering ? (
           <Text style={styles.filterWindow}>
             Basic matching is available. Advanced matching is temporarily unavailable.
           </Text>

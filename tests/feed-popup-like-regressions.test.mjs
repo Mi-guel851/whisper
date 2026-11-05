@@ -170,8 +170,8 @@ const announcement = read('components/AnnouncementPrompt.tsx');
 const nativeAnnouncement = read('whisper-native/components/AnnouncementPrompt.tsx');
 assert.match(announcement, /object-contain/);
 assert.doesNotMatch(announcement, /object-cover/);
-assert.match(nativeAnnouncement, /resizeMode="contain"/);
-assert.doesNotMatch(nativeAnnouncement, /resizeMode="cover"/);
+assert.match(nativeAnnouncement, /contentFit="contain"/);
+assert.doesNotMatch(nativeAnnouncement, /contentFit="cover"/);
 for (const popup of [announcement, nativeAnnouncement]) {
   assert.match(popup, /Your vote/);
   assert.match(popup, /GRADIENT_COLORS|linear-gradient\(135deg,#22d3ee,#3b82f6,#a855f7\)/);

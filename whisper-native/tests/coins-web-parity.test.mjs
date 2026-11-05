@@ -98,7 +98,6 @@ test("the store speaks the web page's copy, word for word", async () => {
     "This cycle",
     "Verification",
     "Nothing you’ve built gets left behind",
-    "Via Paystack",
     // Buy section (2026-11-02: one custom amount field instead of a bundle grid).
     "Get Whisper Coins",
     "Choose how many coins you'd like to add.",
@@ -106,9 +105,6 @@ test("the store speaks the web page's copy, word for word", async () => {
     "Total to pay",
     "Continue to Payment",
     "Processing…",
-    /* The rate line is a template on both clients — assert the expression, not
-       an interpolated string that only exists at runtime. */
-    "Charged securely via Paystack — your card network converts automatically.",
     // More sheet.
     "Copy my address",
     "Refresh balance",

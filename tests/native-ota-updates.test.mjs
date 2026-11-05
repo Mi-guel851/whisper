@@ -87,7 +87,7 @@ assert.ok(app.android.versionCode >= 5, "versionCode was bumped for the build th
    fails without react-native-web (a dependency this project deliberately
    does not ship). Android-only keeps the publish to the bundles installed
    phones actually run. */
-assert.equal(pkg.scripts.ota, "eas update --channel production --platform android");
+assert.equal(pkg.scripts.ota, "eas update --channel production --platform android --upload-source-maps");
 /* No deep react-native-web imports anywhere: on web Metro aliases
    "react-native" to react-native-web, so source files must import platform
    APIs from "react-native" and let the alias do its job — a hardcoded

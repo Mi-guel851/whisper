@@ -154,7 +154,7 @@ test("the avatar patch lands in the large-icon slot, and only once", () => {
       "notifications/model/RemoteNotificationContent.kt"
   );
   const patched = plugin.patchSource(source);
-  assert.match(patched, /remoteMessage\.data\["image"\]\?\.let \{ Uri\.parse\(it\) \}/);
+  assert.match(patched, /WhisperNotificationReliability\.avatarUri\(remoteMessage\.data\)/);
   assert.match(
     patched,
     /containsImage\(\): Boolean \{\s*return remoteMessage\.notification\?\.imageUrl != null \|\| remoteMessage\.data\["image"\] != null/

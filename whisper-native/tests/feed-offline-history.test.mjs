@@ -85,6 +85,7 @@ test("a failed relationship read stays unknown instead of clearing the offline F
   const error = { code: "NETWORK", message: "Network request failed" };
   const api = loadStripped(new URL("../lib/friends.ts", import.meta.url), {
     "./feed": { apiBase: () => "" }, "./errors": { safeErrorMessage: () => "Unavailable" },
+    "./offlineCache": { cacheKey: (...parts) => parts.join(":"), peekCacheSync: () => null },
     "./supabase": { authRequest() {}, supabase: { from: table => ({ select: () => {
       const result = Promise.resolve(table === "friends" ? { data: null, error } : { data: [], error: null });
       return { eq: () => result, or: () => result };

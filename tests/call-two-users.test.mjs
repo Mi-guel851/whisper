@@ -343,7 +343,9 @@ try {
       /* A decline. */
       const declinedId = await dial(harness);
       await harness.cmd("callee", "decline");
-      await harness.waitFor("the caller to see the decline", () => harness.status("caller") === "idle");
+      await harness.waitFor("the caller to see the decline", () =>
+        harness.status("caller") === "idle" && harness.users.get("caller").notices.includes("Call declined.")
+      );
       ok("the caller was told it was declined", harness.users.get("caller").notices.includes("Call declined."));
       ok("the row says declined, not missed", harness.row(declinedId).status === "declined");
       ok("a decline is not a missed call", harness.row(declinedId).missed === false);

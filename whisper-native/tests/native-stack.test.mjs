@@ -58,9 +58,9 @@ test("the hot paths read and write MMKV, not AsyncStorage", () => {
   assert.match(supabase, /storage: supabaseStorage/);
   assert.match(cache, /from "\.\/storage"/);
   assert.match(cache, /const raw = kvGet\(storageKey\(key\)\)/);
-  assert.match(cache, /kvSet\(\s*storageKey\(key\),/);
-  assert.match(outbox, /kvSet\(STORAGE_KEY, JSON\.stringify\(entries\)\)/);
-  assert.match(outbox, /const raw = kvGet\(STORAGE_KEY\)/);
+  assert.match(cache, /kvSetAsync\(storageKey\(key\),/);
+  assert.match(outbox, /kvSetAsync\(STORAGE_KEY, snapshot\)/);
+  assert.match(outbox, /const raw = await kvGetAsync\(STORAGE_KEY\)/);
   assert.doesNotMatch(cache, /await AsyncStorage\.(getItem|setItem|removeItem)/);
   assert.match(cache, /legacyKeys = await AsyncStorage\.getAllKeys\(\)/);
   assert.doesNotMatch(outbox, /AsyncStorage/);

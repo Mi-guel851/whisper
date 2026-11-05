@@ -90,10 +90,11 @@ test("EVERY .dashboard-topbar rule stays opaque, not just the first one", () => 
 
   /* The token itself is a solid surface in both palettes. */
   const chromeTokens = css.match(/--dash-chrome:[^;]+;/g) ?? [];
-  assert.equal(chromeTokens.length, 2, "one dark, one light");
-  for (const token of chromeTokens) {
-    assert.match(token, /--dash-chrome: var\(--theme-surface-solid\);/);
-  }
+  assert.equal(chromeTokens.length, 3, "dark, light, and monochrome palettes");
+  assert.equal(chromeTokens.filter((token) => /--dash-chrome: var\(--theme-surface-solid\);/.test(token)).length, 2,
+    "dark and light palettes use the shared solid surface token");
+  assert.ok(chromeTokens.includes("--dash-chrome: #000000;"),
+    "the monochrome palette keeps its explicit opaque black chrome");
   /* `--theme-surface-solid` is opaque in both palettes — pinned so a future
      tint cannot turn the always-scrolled-under surface see-through. */
   assert.match(css, /--theme-surface-solid:\s*#17171e;/);

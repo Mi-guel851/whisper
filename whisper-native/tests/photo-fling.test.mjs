@@ -52,7 +52,7 @@ test('native image recycling rejects late A → B → A callbacks without remoun
   const source=read('components/TimelineImage.tsx');const start=source.indexOf('export const TimelineImage');const end=source.indexOf('  return <Image',start);const h=hooks();let events=0;
   const api=loadStrippedSource(source.slice(start,end)+'return { handleError, handleLoad };\n});',{},['TimelineImage'],{React:h.React,useMemo:h.useMemo,useRef:h.useRef});
   const render=uri=>{h.begin();return api.TimelineImage({uri,onError:()=>events++,onLoad:()=>events++})};const first=render('a');render('b');const latest=render('a');first.handleError({});first.handleLoad({});assert.equal(events,0);latest.handleLoad({});assert.equal(events,1);
-  assert.match(source,/recyclingKey=\{uri\}/);assert.match(source,/cachePolicy=\{props.cachePolicy \?\? "memory-disk"\}/);assert.match(source,/autoplay=\{false\} transition=\{0\}/);assert.doesNotMatch(source,/key=|useState|SkeletonBox|onDisplay/);
+  assert.match(source,/recyclingKey=\{uri\}/);assert.match(source,/cachePolicy=\{props.cachePolicy \?\? "disk"\}/);assert.match(source,/autoplay=\{false\} transition=\{0\}/);assert.doesNotMatch(source,/key=|useState|SkeletonBox|onDisplay/);
 });
 function scrollHarness(){const holds=new Set(),timers=new Set();const api=loadStripped(new URL('../lib/feedScrollWork.ts',import.meta.url),{'./uiWork':{pauseUiWork:key=>holds.add(key),resumeUiWork:key=>holds.delete(key)}},['createFeedScrollWork'],{setTimeout:fn=>{timers.add(fn);return fn},clearTimeout:fn=>timers.delete(fn)});return{work:api.createFeedScrollWork('feed'),holds,timers,flush(){for(const fn of [...timers]){timers.delete(fn);fn()}}}}
 test('drag-to-momentum keeps nonurgent work paused until the fling ends, without a per-frame callback',()=>{
@@ -60,7 +60,7 @@ test('drag-to-momentum keeps nonurgent work paused until the fling ends, without
 });
 test('short drag, blur and background release scroll holds and pending timers',()=>{
   const h=scrollHarness();h.work.onScrollBeginDrag();h.work.onScrollEndDrag();h.flush();assert.equal(h.holds.size,0);h.work.onMomentumScrollBegin();h.work.release();assert.equal(h.holds.size,0);assert.equal(h.timers.size,0);
-  const source=read('screens/feed/PublicFeedScreen.tsx');assert.match(source,/state !== "active"\) scrollWork.release/);assert.match(source,/maxItemsInRecyclePool=\{12\}/);assert.match(source,/drawDistance=\{500\}/);assert.doesNotMatch(source,/5 \* 60 \* 1000/);assert.match(source,/pendingViewUpdates.current.set\(id, Math.max/);
+  const source=read('screens/feed/PublicFeedScreen.tsx');assert.match(source,/state !== "active"\) scrollWork.release/);assert.match(source,/maxItemsInRecyclePool=\{12\}/);assert.match(source,/drawDistance=\{500\}/);assert.doesNotMatch(source,/5 \* 60 \* 1000/);assert.match(source,/if \(pending !== undefined && row\.view_count <= pending\) return;[\s\S]*?pendingViewUpdates\.current\.set\(row\.id, row\.view_count\)/);
   assert.match(source,/if \(drawerVisible\) scrollWork.release\(\)/);assert.match(source,/const showDrawer = useCallback\(\(\) => \{\s*scrollWork.release\(\)/);
 });
 test('timeline uses thumbnails, full-screen originals mount only when opened, and protected bytes remain memory-only',()=>{

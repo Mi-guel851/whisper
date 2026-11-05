@@ -90,7 +90,8 @@ test('the native screen uses immutable intents and retires with its call or dead
 
 test('the ringtone repair uses a fresh native channel and preserves user-selected sound/importance', () => {
   const source = incoming.WHISPER_INCOMING_CALL_KOTLIN;
-  assert.match(source, /old.importance == NotificationManager.IMPORTANCE_NONE \|\| old.hasUserSetSound\(\) \|\| old.hasUserSetImportance\(\)/);
+  assert.match(source, /old.importance == NotificationManager.IMPORTANCE_NONE \|\| old.hasUserSetSound\(\)/);
+  assert.match(source, /val badImportance = !old.hasUserSetImportance\(\)/);
   assert.match(source, /val id = "whisper_incoming_calls_v3"/);
   assert.match(source, /channel.setSound\(Settings.System.DEFAULT_RINGTONE_URI/);
   assert.match(source, /setUsage\(AudioAttributes.USAGE_NOTIFICATION_RINGTONE\)/);

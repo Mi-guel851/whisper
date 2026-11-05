@@ -81,3 +81,14 @@ Kotlin/Gradle build, audio playback or frame-time measurement. This workspace la
 project dependencies/Android SDK/database credentials; Docker socket access was
 also unavailable for an isolated PostgreSQL run. Those checks remain necessary
 before treating device behavior or query scalability as verified.
+
+## Continuous Personalization Upgrade (`202611040002`)
+
+[202611040002_for_you_recommendation_engine.sql](../../supabase/migrations/202611040002_for_you_recommendation_engine.sql)
+upgrades `feed_recommendation_page` and `record_feed_interest` in place (`strategy = 'hybrid_v2'`)
+with GIN-indexed public content tags (`extract_feed_post_features`), 7-day exponentially
+time-decayed interest and opted-in creator profiles (`feed_user_interest_profiles`,
+`feed_user_author_profiles`), `event_id`-deduplicated `dwell_ms` feedback, `public.follows`
+retrieval gated strictly on `not is_anonymous`, and real embedded PostgreSQL 18 benchmarks.
+See [docs/RECOMMENDATION-ENGINE.md](../../docs/RECOMMENDATION-ENGINE.md) for full architecture,
+formulas, `Transformers.js` Web/Native feasibility findings, privacy invariants, and benchmarks.

@@ -206,14 +206,17 @@ export function Sheet({
                 >
                   <Ionicons name="arrow-back" size={17} color={COLORS.text} />
                 </Pressable>
-                <Text style={styles.pageTitle} numberOfLines={1}>
-                  {title}
-                </Text>
-                <View style={styles.pageHeaderSpacer} />
+                <View style={styles.pageHeaderText}>
+                  <Text style={styles.pageTitle} numberOfLines={1}>
+                    {title}
+                  </Text>
+                  {subtitle ? (
+                    <Text style={styles.pageSubtitle} numberOfLines={2}>
+                      {subtitle}
+                    </Text>
+                  ) : null}
+                </View>
               </View>
-              {subtitle ? (
-                <Text style={[styles.subtitleText, { paddingTop: 6, paddingHorizontal: 4 }]}>{subtitle}</Text>
-              ) : null}
             </Animated.View>
             <ScrollView
               style={styles.pageBody}
@@ -384,10 +387,11 @@ const makeStyles = () =>
   StyleSheet.create({
     root: { flex: 1, justifyContent: "center", alignItems: "center", paddingHorizontal: 18 },
     pageRoot: { position: "absolute", top: 0, left: 0, right: 0, bottom: -80, paddingHorizontal: 18 },
-    pageHeader: { paddingTop: 10, paddingBottom: 12 },
-    pageHeaderRow: { flexDirection: "row", alignItems: "center", gap: 12 },
-    pageHeaderSpacer: { width: 34 },
-    pageTitle: { flex: 1, color: COLORS.text, fontSize: 22, fontWeight: "900", letterSpacing: -0.6 },
+    pageHeader: { paddingTop: 10, paddingBottom: 10 },
+    pageHeaderRow: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
+    pageHeaderText: { flex: 1, minWidth: 0, gap: 2 },
+    pageTitle: { color: COLORS.text, fontSize: 21, lineHeight: 25, fontWeight: "900", letterSpacing: -0.6 },
+    pageSubtitle: { color: COLORS.muted, fontSize: 12.5, lineHeight: 16, fontWeight: "500" },
     pageBody: { flex: 1 },
     pageBodyContent: { paddingBottom: 24 },
     dialogShift: { flex: 0, width: "100%", alignItems: "stretch" },

@@ -243,22 +243,45 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
   const insets = useSafeAreaInsets();
   const { userId, session } = useSession();
   const recommendationCursor = useRef<RecommendationCursor | null>(null);
-  const feedback = useRef(new Map<string,string>());
-  const interestTracker = useMemo(() => createFeedInterestTracker(events => {
-    for (const event of events) if(feedback.current.get(event.post_id)!=="open")feedback.current.set(event.post_id,event.kind);
-    while (feedback.current.size > 200) feedback.current.delete(feedback.current.keys().next().value!);
-  }), [userId]);
+  const feedback = useRef(new Map<string, { kind: string; dwell_ms?: number }>());
+  const interestTracker = useMemo(
+    () =>
+      createFeedInterestTracker((events) => {
+        for (const event of events) {
+          const prev = feedback.current.get(event.post_id);
+          if (prev?.kind !== "open") {
+            feedback.current.set(event.post_id, {
+              kind: event.kind,
+              dwell_ms: Math.max(prev?.dwell_ms ?? 0, event.dwell_ms ?? 0) || undefined,
+            });
+          }
+        }
+        while (feedback.current.size > 200) feedback.current.delete(feedback.current.keys().next().value!);
+      }),
+    [userId]
+  );
   useFocusEffect(useCallback(() => () => interestTracker.reset(), [interestTracker]));
   useEffect(() => {
-    const app = AppState.addEventListener("change",state => { if (state !== "active") interestTracker.reset(); });
+    const app = AppState.addEventListener("change", (state) => {
+      if (state !== "active") interestTracker.reset();
+    });
     const timer = setInterval(() => {
       if (!isScreenActive() || !userId || !isOnline() || isUiWorkPaused() || !feedback.current.size) return;
-      const events = [...feedback.current].slice(0,40).map(([post_id,kind]) => ({post_id,kind}));
-      events.forEach(event => feedback.current.delete(event.post_id));
-      void recordFeedInterest(userId,events).catch(() => {});
-    },4000);
-    return () => { app.remove(); clearInterval(timer); feedback.current.clear(); interestTracker.reset(); };
-  },[userId,interestTracker,isScreenActive]);
+      const events = [...feedback.current].slice(0, 40).map(([post_id, entry]) => ({
+        post_id,
+        kind: entry.kind,
+        ...(entry.dwell_ms ? { dwell_ms: entry.dwell_ms } : {}),
+      }));
+      events.forEach((event) => feedback.current.delete(event.post_id));
+      void recordFeedInterest(userId, events).catch(() => {});
+    }, 4000);
+    return () => {
+      app.remove();
+      clearInterval(timer);
+      feedback.current.clear();
+      interestTracker.reset();
+    };
+  }, [userId, interestTracker, isScreenActive]);
   // The ranked page contains viewer-specific likes and block/report filtering;
   // never seed it from a cache written by a different account or a guest.
   const publicFeedCacheKey = cacheKey("public-feed:v4", userId ?? "guest", "for_you", "all");
@@ -984,17 +1007,18 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
       );
       // The server snapshot owns relevance and diversity. Append exactly that
       // order; no loaded-window sorting can move a row under the reader.
-      const all = options.refresh
-        ? refreshedFeedRows(pageRows, options.refresh.previousTop, newer, { persistSession: true })
+      const all = pageRows;
+      const finalRows = options.refresh
+        ? refreshedFeedRows(all, options.refresh.previousTop, newer, { persistSession: true })
         : reset && !topic && !search.trim()
-          ? refreshedFeedRows(pageRows, [], [], { persistSession: true, recordOnly: true })
-          : pageRows;
+          ? refreshedFeedRows(all, [], [], { persistSession: true, recordOnly: true })
+          : all;
       if (options.refresh) pendingRefreshScroll.current = true;
       if (reset) {
         postsQueryRef.current = feedCacheKey;
         setPostsQueryKey(feedCacheKey);
       }
-      applyRows(all, reset);
+      applyRows(finalRows, reset);
       reportReachable();
       setHistoryAt(Date.now());
       setFeedLoadFailed(false);
@@ -1004,7 +1028,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
       setOffset(nextOffset + FEED_PAGE_SIZE);
       // Keep paging through history; applyRows evicts older offscreen client rows.
       setHasMore(page.mode === "rpc" ? page.hasMore : nextOffset + FEED_PAGE_SIZE < page.rows.length);
-      void markSaved(all);
+      void markSaved(finalRows);
       recordObserveEvent("whisper.feed", "loaded", observeStartedAt);
     } catch (error) {
       if (!current()) return;
@@ -1309,14 +1333,20 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
   }, []);
 
   const openQuote = useCallback((post: FeedPost) => {
+    if (userId && post.author_id !== userId) {
+      feedback.current.set(post.id, { kind: "open" });
+    }
     router.push({ pathname: "/whisper-detail", params: { postId: post.id } });
-  }, []);
+  }, [userId]);
 
   const openThread = useCallback(async (post: FeedPost) => {
     if (replyTo === post.id) {
       setReplyTo(null);
       setReplyDraft("");
       return;
+    }
+    if (userId && post.author_id !== userId) {
+      feedback.current.set(post.id, { kind: "open" });
     }
     /* The reply field opens in the same tap as the action, not after the thread
        request. This mirrors X: the surface is ready for typing while replies
@@ -1675,7 +1705,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
     vote: (post, index) => { void rowLatest.current.vote(post, index); },
     openGallery: (post) => { void rowLatest.current.openPhoto(post); },
     openThread: (post) => {
-      feedback.current.set(post.id,"open");
+      feedback.current.set(post.id, { kind: "open" });
       router.push({ pathname: "/whisper-detail", params: { postId: post.id } });
     },
     openMenu: (post) => rowLatest.current.setMenuPost(post),
