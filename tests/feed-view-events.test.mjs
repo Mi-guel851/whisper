@@ -20,11 +20,11 @@ function harness({online=true,send}={}) {
     }now=end;await settle();
   }};
 }
-test('500ms visible exposure, no offscreen prefetch, no stationary repeat, re-entry counts anew',async()=>{
+test('500ms visible exposure, no offscreen prefetch, no stationary repeat, and feed re-entry never multi-counts',async()=>{
   const h=harness();h.queue.observe([post(50),'pending-local']);await h.advance(499);assert.equal(h.calls.length,0);
   await h.advance(1);assert.equal(h.calls.length,1);assert.equal(h.calls[0].length,1);
-  await h.advance(30000);assert.equal(h.calls.length,1);h.queue.observe([]);h.queue.observe([post(50)]);
-  await h.advance(500);assert.equal(h.calls.length,2);assert.notEqual(h.calls[0][0].eventId,h.calls[1][0].eventId);h.queue.dispose();
+  await h.advance(60000);assert.equal(h.calls.length,1);h.queue.observe([]);h.queue.observe([post(50)]);
+  await h.advance(500);assert.equal(h.calls.length,1,'re-entering the feed must not re-record the same post');h.queue.dispose();
 });
 test('fast scrolling and time in background do not create views',async()=>{
   const h=harness();h.queue.observe([post(1)]);await h.advance(300);h.queue.observe([]);await h.advance(1000);assert.equal(h.calls.length,0);

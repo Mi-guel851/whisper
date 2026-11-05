@@ -343,18 +343,18 @@ ok(
 );
 const drag = webDrawer.match(/dragElastic=\{\{ left: ([\d.]+), right: 0 \}\}[\s\S]*?info\.offset\.x < -(\d+) \|\| info\.velocity\.x < -(\d+)/);
 ok(
-  "the same drag: elastic, distance and velocity",
+  "native drag matches the web dismissal distance and velocity and clamps at the panel edge",
   drag &&
-    new RegExp(`DRAG_ELASTIC = ${drag[1]};`).test(nativeDrawer) &&
-    new RegExp(`DISMISS_DISTANCE = ${drag[2]};`).test(nativeDrawer) &&
-    new RegExp(`DISMISS_VELOCITY = ${drag[3]};`).test(nativeDrawer),
+    new RegExp(`DRAWER_DISMISS_DISTANCE = ${drag[2]};`).test(nativeDrawer) &&
+    new RegExp(`DRAWER_DISMISS_VELOCITY = ${drag[3]};`).test(nativeDrawer) &&
+    /Math\.max\(-panelWidth, Math\.min\(0, dragStart\.value \+ event\.translationX\)\)/.test(nativeDrawer),
 );
 ok("reduced motion uses a short tween on both; native drag is disabled",
   /reducedMotion \? \{ duration: 0\.14 \} : spring\.gentle/.test(webDrawer) &&
   /export const DRAWER_REDUCED_MS = 140;/.test(nativeDrawerMotionCore) &&
   /duration: reducedMotion \? DRAWER_REDUCED_MS : open \? DRAWER_ENTER_MS : DRAWER_EXIT_MS,/.test(nativeDrawerMotionCore) &&
   /setDrawerReducedMotion\(reducedMotion\)/.test(nativeDrawer) &&
-  /Gesture\.Pan\(\)\s*\.enabled\(!reducedMotion\)/.test(nativeDrawer));
+  /Gesture\.Pan\(\)\s*\.enabled\(visible && !reducedMotion\)/.test(nativeDrawer));
 
 /* ------------------------------------------------------------------------ */
 console.log("the copy, and nothing extra");
@@ -387,7 +387,8 @@ ok(
     /openFeedDrawer\(\{ userId, question: dailyQuestion, spotlight, onOpenPost: focusPost \}\)/.test(nativeFeed) &&
     /onOpenPost\?: \(post: FeedPost\) => void;/.test(nativeDrawer) &&
     /onOpenPostRef\.current = onOpenPost;/.test(nativeDrawer) &&
-    /requestClose\(\);\s*showPost\(post\);/.test(nativeDrawer) && /showPost\(row\);/.test(nativeDrawer) &&
+    /closeThen\(\(\) => showPost\(post\)\)/.test(nativeDrawer) && /showPost\(row\);/.test(nativeDrawer) &&
+    /if \(!latest\.visible && latest\.openCount === cycle\) task\(\)/.test(nativeDrawer) &&
     /applyRows\(\[post\], false, true\)/.test(nativeFeed) && /scrollToIndex\(\{ index, viewPosition: 0\.5, animated: true \}\)/.test(nativeFeed),
 );
 const highlightRule = cssBlock(".feed-post.is-highlighted");

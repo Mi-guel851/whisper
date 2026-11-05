@@ -66,15 +66,17 @@ test("the lists carry the tuning their renderer actually honours", () => {
   assert.doesNotMatch(chat, /<FlashList|@shopify\/flash-list/);
   assert.match(chat, /maintainVisibleContentPosition=\{\{ minIndexForVisible: 0, autoscrollToTopThreshold: 120 \}\}/);
   assert.match(chat, /data=\{newestFirstRows\}[\s\S]*?inverted/);
-  assert.doesNotMatch(chat, /initialNumToRender|maxToRenderPerBatch|windowSize=\{9\}/);
+  assert.match(chat, /initialNumToRender=\{12\}/);
+  assert.match(chat, /maxToRenderPerBatch=\{8\}/);
+  assert.match(chat, /windowSize=\{7\}/);
   const feed = read("../screens/feed/PublicFeedScreen.tsx");
   assert.match(feed, /<FlashList/);
   assert.match(feed, /getItemType=\{\(item\) => \(item\.has_image \? "media" : "text"\)\}/);
-  assert.doesNotMatch(feed, /stickyHeaderIndices=|ListHeaderComponent=|onScrollToIndexFailed=/);
+  assert.doesNotMatch(feed, /stickyHeaderIndices=|onScrollToIndexFailed=/);
   /* The sticky blur header is a fixed sibling above the list now (FlashList
      has no sticky indices) — same pixels, outside the recycle path. */
   assert.match(feed, /<View style=\{styles\.stickyHeader\}>\{header\}<\/View>\s*<FlashList/);
   /* The first screen of photos is warmed into expo-image's cache when a page
      lands, so cards paint without a mid-scroll decode. */
-  assert.match(feed, /ExpoImage\.prefetch\(warm\)/);
+  assert.match(feed, /ExpoImage\.prefetch\(warm, \{ cachePolicy: "disk" \}\)/);
 });

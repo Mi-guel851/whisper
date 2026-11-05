@@ -8,7 +8,11 @@ import {
 } from "@/shared/feedRefresh";
 
 import { appendRootWindow, retainRootContexts } from "@/shared/feedWindow";
-import { fetchRecommendedFeedPage, type RecommendationCursor } from "@/lib/feedRecommendations";
+import {
+  fetchRecommendedFeedPage,
+  queueFeedInterestEvents,
+  type RecommendationCursor,
+} from "@/lib/feedRecommendations";
 import { withRequestDeadline } from "@/lib/requestDeadline";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -1138,6 +1142,9 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
       setThreadUnavailable(descendants === null);
       setPosts(unique);
       setRootOrder([root.id]);
+      if (myIdRef.current && root.author_id !== myIdRef.current) {
+        queueFeedInterestEvents(myIdRef.current, [{ post_id: root.id, kind: "open" }]);
+      }
       setHasMore(false);
       setMode("rpc");
       seedLikes(unique);
@@ -2436,10 +2443,17 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
     [showToast]
   );
 
-  /* Device-local, quiet and immediate — the server never learns. */
+  /* Optimistic local hide + server negative-interest signal when signed in. */
   const hidePost = useCallback(
     (post: FeedPost) => {
       hidePostLocal(post.id);
+      if (myIdRef.current && post.author_id !== myIdRef.current) {
+        queueFeedInterestEvents(
+          myIdRef.current,
+          [{ post_id: post.id, kind: "not_interested" }],
+          true
+        );
+      }
       showToast("Got it — you'll see fewer posts like this.");
     },
     [showToast]
@@ -2631,7 +2645,12 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
       friendStates,
       onFriendAction,
       onHashtag: filterHashtag,
-      onOpenPost: (postId) => router.push(`/post/${encodeURIComponent(postId)}`),
+      onOpenPost: (postId) => {
+        if (myIdRef.current) {
+          queueFeedInterestEvents(myIdRef.current, [{ post_id: postId, kind: "open" }]);
+        }
+        router.push(`/post/${encodeURIComponent(postId)}`);
+      },
       conversationMode: isConversation,
     }),
     [

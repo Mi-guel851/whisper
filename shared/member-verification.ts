@@ -53,7 +53,7 @@ export function verificationRequirements(e: VerificationEligibility) {
     { label: "No confirmed guideline or hate-speech violations", met: e.no_confirmed_violations },
     { label: "Account-integrity review", met: e.integrity_passed },
     ...(e.badge_type === "white" ? [{ label: "Enhanced Gold integrity review", met: e.enhanced_integrity_passed }] : []),
-    { label: "Administrator approval", met: false },
+    { label: "Whisper Team approval", met: false },
   ];
 }
 export function publicBadge(type: BadgeType | "legacy_blue" | null | undefined): BadgeType | null {

@@ -645,7 +645,7 @@ export function CoinMembershipPlans({
 const makeStyles = () =>
   StyleSheet.create({
     section: { marginTop: 24 },
-    sectionTitleRow: { flexDirection: "row", alignItems: "baseline", gap: 8, marginBottom: 12 },
+    sectionTitleRow: { flexDirection: "row", alignItems: "baseline", gap: 8, marginBottom: 2 },
     sectionTitle: {
       color: walletMuted(),
       fontSize: 12,
@@ -655,7 +655,7 @@ const makeStyles = () =>
       textTransform: "uppercase",
     },
     periodNote: { marginLeft: "auto", color: walletMuted(), fontSize: 11, fontWeight: "600" },
-    sectionHint: { color: walletMuted(), fontSize: 11.5, lineHeight: 16, marginTop: -6, marginBottom: 12 },
+    sectionHint: { color: walletMuted(), fontSize: 11.5, lineHeight: 15, marginBottom: 10 },
 
     alertRow: {
       flexDirection: "row",

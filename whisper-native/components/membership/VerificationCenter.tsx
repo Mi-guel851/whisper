@@ -66,7 +66,7 @@ export function VerificationCenter({
     const result = await applyMemberVerification(badge, request.current.key);
     setBusy(false);
     if (result.success) {
-      showToast("Application submitted for administrator review.");
+      showToast("Application submitted for Whisper Team review.");
       request.current = { badge, key: newRequestKey() };
       await refresh();
     } else {
@@ -205,7 +205,7 @@ export function VerificationCenter({
         </Pressable>
         <AnimatedDisclosure open={details}>
           <Text style={styles.fine}>
-            Membership opens the door. Genuine activity and administrator approval earn the badge. Genuine messages, meaningful posts and accepted friendships count once per UTC day. App opens and refreshes never count.
+            Membership opens the door. Genuine activity and Whisper Team approval earn the badge. Genuine messages, meaningful posts and accepted friendships count once per UTC day. App opens and refreshes never count.
           </Text>
           <Text style={styles.fine}>
             Unconfirmed reports do not disqualify you. Blue and White need separate approvals. Badges pause when eligibility ends; your content and chats stay.
@@ -241,12 +241,12 @@ export function VerificationCenter({
         <View style={styles.flex}>
           <Text style={styles.eyebrow}>EARNED TRUST, HUMAN REVIEWED</Text>
           <Text style={styles.title}>Verification that means something</Text>
+          <Text style={styles.subtitle}>
+            Membership opens the door. Genuine activity and Whisper Team approval earn the badge.
+          </Text>
         </View>
         {active && <VerifiedBadge type={active} size={28} />}
       </View>
-      <Text style={styles.body}>
-        Membership opens the door. Genuine activity and administrator approval earn the badge.
-      </Text>
       <View style={styles.segment} accessibilityRole="tablist">
         {(["blue", "white"] as const).map((type) => (
           <Pressable
@@ -345,11 +345,12 @@ const makeStyles = () =>
     gateActions: { gap: 8 },
     card: { marginBottom: 18 },
     flex: { flex: 1 },
-    heading: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 10 },
+    heading: { flexDirection: "row", alignItems: "flex-start", gap: 12, marginBottom: 4 },
     eyebrow: { color: COLORS.cyan, fontSize: 12, fontWeight: "800", letterSpacing: 1.1 },
-    title: { color: COLORS.text, fontSize: 23, fontWeight: "800", letterSpacing: -0.6, marginTop: 7 },
-    body: { color: COLORS.textSoft, fontSize: 12, lineHeight: 19 },
-    fine: { color: COLORS.muted, fontSize: 12, lineHeight: 16, marginVertical: 10 },
+    title: { color: COLORS.text, fontSize: 22, lineHeight: 26, fontWeight: "800", letterSpacing: -0.6, marginTop: 3 },
+    subtitle: { color: COLORS.textSoft, fontSize: 12.5, lineHeight: 17, marginTop: 3 },
+    body: { color: COLORS.textSoft, fontSize: 12, lineHeight: 18 },
+    fine: { color: COLORS.muted, fontSize: 12, lineHeight: 16, marginVertical: 8 },
     segment: {
       flexDirection: "row",
       gap: 5,

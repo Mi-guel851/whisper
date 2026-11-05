@@ -70,27 +70,24 @@ test("wired: every async surface renders its skeleton, not a blank frame", async
 
 test("skeleton on EVERY open and EVERY pull-refresh (signed-off contract)", async () => {
   const feed = await read("screens/feed/PublicFeedScreen.tsx");
-  assert.match(feed, /const \[skeletonScreen, setSkeletonScreen\] = useState\(true\)/);
-  assert.match(feed, /const openReload = useCallback\(\(\) => \{[\s\S]{0,160}setSkeletonScreen\(true\);/);
+  assert.match(feed, /const \[skeletonScreen, setSkeletonScreen\] = useState\(!seeded\?\.length\)/);
+  assert.match(feed, /const openReload = useCallback\(\(reentering = false\) => \{[\s\S]{0,200}if \(isOnline\(\)\) setSkeletonScreen\(true\);/);
   /* task 28 reversal: the skeletoned reload is for the FIRST open (empty
      timeline), explicit sort/topic changes and the pull — never for a focus
      return, which used to reshuffle the list under the reader's thumb. */
   assert.match(feed, /if \(postsRef\.current\.length === 0\) \{\n      void openReload(?:Ref\.current)?\(\);/);
   assert.doesNotMatch(feed, /refreshQuestionDay\(\);\n    void openReload\(\);/);
-  assert.match(feed, /setSkeletonScreen\(true\);\n    try \{/, "pull-refresh skeletons first");
-  assert.match(feed, /setFeedSeed\(newFeedSeed\(\)\);/, "refresh re-deals the ranking");
+  const pullRefresh = feed.slice(feed.indexOf("const refreshFeed = useCallback("), feed.indexOf("/* Silent reconcile when the connection comes back"));
+  assert.match(pullRefresh, /setRefreshing\(true\); setResetRefreshPosition\(true\);/);
+  assert.doesNotMatch(pullRefresh, /setSkeletonScreen\(true\)/, "refresh keeps cached rows visible instead of replacing them with a skeleton");
+  assert.match(feed, /recommendationCursor\.current = null/);
   assert.match(feed, /data=\{!skeletonScreen \? rankedPosts : \[\]\}/);
-  assert.match(feed, /const rankedPosts = useMemo\(\(\) => rankFeed\(visiblePosts, feedSeed\)/);
-
-  const rank = await read("lib/feedRank.ts");
-  for (const fn of ["hashSeed", "rand01", "newFeedSeed", "recencyScore", "rankScore", "rankFeed"]) {
-    assert.match(rank, new RegExp(`export function ${fn}\\b`), `${fn} exported`);
-  }
-  assert.match(rank, /0\.55 \* rand01\(hashSeed\(post\.id\) \^ seed\) \+ 0\.45 \* recencyScore/);
+  assert.match(feed, /const rankedPosts = visiblePosts/);
+  assert.match(feed, /fetchRecommendedFeedPage/);
 
   const conv = await read("app/conversation.tsx");
   assert.match(conv, /const \[openSkeleton, setOpenSkeleton\] = useState\(true\)/);
-  assert.match(conv, /if \(loading \|\| openSkeleton \|\| !conversationId\) return <ConversationSkeleton \/>;/);
+  assert.match(conv, /loading \|\| openSkeleton \?/);
   assert.match(conv, /setOpenSkeleton\(true\);[\s\S]*?\}, \[conversationId\]\);/, "every open of every chat");
   assert.match(conv, /Offline: the cached transcript IS the data/);
 
@@ -108,9 +105,9 @@ test("skeleton on EVERY open and EVERY pull-refresh (signed-off contract)", asyn
   const resets = drawer.match(/setGathering\(\(was\) => \(was \? false : was\)\);/g) ?? [];
   assert.ok(resets.length >= 2, `gathering must be reset on both paths, found ${resets.length}`);
   assert.match(drawer, /const snapshot = accountSnapshotFor\(userId\);/);
+  assert.match(drawer, /if \(hasAnswer\) \{/);
   assert.match(drawer, /void hydrateAccount\(userId, \{ force: stale \}\)/);
-  assert.match(drawer, /setTimeout\(resolve, 650\)/);
-  assert.match(drawer, /setTimeout\(resolve, 4000\)/);
+  assert.doesNotMatch(drawer, /setTimeout\(resolve/);
 });
 
 test("legacy rows delegate to the shared pulse (no per-element loops)", async () => {

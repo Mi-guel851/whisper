@@ -32,7 +32,8 @@ test("both chat headers open ordinary, full-screen routes (no profile sheets)", 
   assert.match(nativeStack, /name="conversation" options=\{\{[^\n]*freezeOnBlur: true/);
   assert.match(webRoute, /<ChatProfilePage \/>/);
   assert.match(nativeRoute, /<ChatProfilePage \/>/);
-  assert.match(nativeStack, /<Stack.Screen name="chat-profile" options=\{\{ animation: "slide_from_right"/);
+  assert.match(nativeStack, /screenOptions=\{\{[\s\S]*?\.\.\.PUSH_TRANSITION/,
+    "ordinary routes including chat-profile inherit the shared push transition");
   assert.doesNotMatch(nativeStack.match(/<Stack.Screen name="chat-profile"[^\n]+/)?.[0] ?? "", /presentation: "modal"/);
   assert.doesNotMatch(web, /<Modal\b|<Sheet\b|chat-profile-sheet/);
   assert.doesNotMatch(native, /<Modal\b|<Sheet\b|horizontal/);
@@ -80,8 +81,9 @@ test("chat profile taps paint a safe preview before optional queries, not privat
       : profileSource.indexOf("const [profile, friends, blocks, pins] = await Promise.all(");
     assert.ok(memberAt >= 0 && secondaryAt > memberAt, "verified membership should paint before slow secondary data");
   }
-  assert.match(web, /useChatIdentities\(\[conversationId\], me\)/);
-  assert.match(native, /useChatIdentities\(\[conversationId\], isFocused && peerId \? userId : null\)/);
+  assert.match(web, /const nameOf = useAnonNames\(\[displayPeerId\]\)/);
+  assert.match(native, /const anonymousName = useAnonName\(displayPeerId\)/);
+  assert.match(native, /const previewPeerId = isFocused && userId \? peekChatProfilePreview/);
   assert.match(native, /if \(!isFocused \|\| sessionLoading\) return;/, "preloaded route must not redirect or fetch before focus");
 });
 

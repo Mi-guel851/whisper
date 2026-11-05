@@ -65,7 +65,7 @@ test('drawer per-frame drag work stays on UI and content never skeletons over a 
 });
 test('feed maintenance waits for navigation and the metadata cap also covers live prepends',()=>{
   const source=read('screens/feed/PublicFeedScreen.tsx');assert.match(source,/appendRootWindow\(postsRef.current, rows, \{ reset, prepend, limit: MAX_FEED_POSTS \}\)/);assert.match(source,/work = scheduleUiWork\(\(\) => \{ if \(historyAt/);
-  assert.match(source,/blurPurge.current = scheduleUiWork/);assert.match(source,/if \(!isScreenActive\(\)\) void ExpoImage.clearMemoryCache/);
+  assert.match(source,/useFocusEffect\(useCallback\(\(\) => \(\) => \{/);assert.match(source,/void ExpoImage.clearMemoryCache\(\)\.catch\(\(\) => \{\}\)/);
   assert.match(source,/postIndexRef.current.get\(row.id\)/);assert.match(source,/entering=\{false\}/);
   assert.match(read("app/public-feed.tsx"), /options=\{PUBLIC_FEED_TRANSITION\}/);
   assert.match(read("lib/transitions.ts"), /PUBLIC_FEED_TRANSITION = \{ \.\.\.PUSH_TRANSITION, fullScreenGestureEnabled: false/);

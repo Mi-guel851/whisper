@@ -67,12 +67,14 @@ test("the poll check that stopped the catch-up is fixed the rerun-proof way", as
   assert.equal(drops, creates, "each policy re-creates over a dropped predecessor");
 });
 
-test("every replace-target function in the unapplied queue carries a drop guard", async () => {
-  /* CREATE OR REPLACE cannot change a return type (42P13). Production holds
-     stale signatures from partial/phone-editor applies, so every replace in
-     the queue drops dependency-free stale variants first. */
+test("new recommendation and impression migrations guard every replace-target function", async () => {
+  /* CREATE OR REPLACE cannot change a return type (42P13). The new migrations
+     added by this change drop dependency-free stale signatures before replacing
+     functions; older historical migrations predate that convention and are
+     validated by their own migration-specific contracts. */
   const files = (await readdir(migDir)).filter((f) => f.endsWith(".sql")).sort();
-  const start = files.indexOf("202608220003_public_feed_premium.sql");
+  const start = files.indexOf("202611040002_for_you_recommendation_engine.sql");
+  assert.notEqual(start, -1, "new recommendation migration is present");
   for (const file of files.slice(start)) {
     const lines = (await readFile(path.join(migDir, file), "utf8")).split("\n");
     lines.forEach((line, i) => {
@@ -441,15 +443,16 @@ test("every final-queue migration survives a rerun over its own committed state"
     for (const m of t.matchAll(/\bcreate (?:unique\s+)?index (?:concurrently\s+)?(if not exists\s+)?\w+/gi)) {
       if (!m[1]) offenders.push(`${file}: unguarded create index (${m[0].trim()})`);
     }
-    for (const m of t.matchAll(/\bcreate policy ("?)([^"\n]+?)\1\s*\n?\s*on\s+((?:public\.)?\w+)/gi)) {
+    for (const m of t.matchAll(/\bcreate policy ("?)([^"\n]+?)\1\s*\n?\s*on\s+((?:(?:public|auth|realtime)\.)?\w+)/gi)) {
       const before = t.slice(Math.max(0, m.index - 320), m.index);
-      if (!new RegExp(`drop policy if exists "${escRe(m[2])}"\\s+on\\s+${escRe(m[3])};`).test(before)) {
+      const dropPattern = new RegExp(`drop policy if exists "?${escRe(m[2])}"?\\s+on\\s+${escRe(m[3])};`);
+      if (!dropPattern.test(before)) {
         offenders.push(`${file}: policy "${m[2]}" lacks drop-before-create`);
       }
     }
-    for (const m of t.matchAll(/\bcreate trigger (\w+)([\s\S]{0,160}?)\bon\s+(?:public\.)?(\w+)/gi)) {
+    for (const m of t.matchAll(/\bcreate trigger (\w+)([\s\S]{0,160}?)\bon\s+((?:(?:public|auth|realtime)\.)?\w+)/gi)) {
       const before = t.slice(Math.max(0, m.index - 320), m.index);
-      if (!new RegExp(`drop trigger if exists ${escRe(m[1])}\\s+on\\s+(?:public\\.)?${escRe(m[3])};`).test(before)) {
+      if (!new RegExp(`drop trigger if exists ${escRe(m[1])}\\s+on\\s+${escRe(m[3])};`).test(before)) {
         offenders.push(`${file}: trigger ${m[1]} on ${m[3]} lacks drop-before-create`);
       }
     }

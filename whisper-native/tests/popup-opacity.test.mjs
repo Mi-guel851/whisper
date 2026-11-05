@@ -32,6 +32,7 @@ const POPUPS = {
   "../components/TermsModal.tsx": "the terms sheet",
   "../components/feed/HomeWindow.tsx": "the home window prompt",
   "../components/feed/PhotoWhisper.tsx": "the full-screen photo viewer (its non-modal thumbnail may use glass)",
+  "../components/feed/PhotoContextMenu.tsx": "the full-screen photo context menu",
   "../components/SendWhisperCard.tsx": "the send-whisper card",
   "../components/chat/MessageActionMenu.tsx": "the message action menu",
   "../components/chat/PhotoSendPreview.tsx": "the photo send preview",
@@ -57,7 +58,7 @@ const FULL_SCREEN_OVERLAYS = [
 ];
 
 const TRANSLUCENT = /GLASS_LEVELS\.strong\.background|GLASS\.card\.bg|GLASS\.sheet\.bg|rgba\(28,28,38,0\.94\)|rgba\(255,255,255,0\.92\)|rgba\(16,16,24,0\.86\)/;
-const OPAQUE = /COLORS\.surfaceSolid|"#1a1025"|"#ffffff"|"#000000"|"#000"/;
+const OPAQUE = /COLORS\.surfaceSolid|COLORS\.surface\b|"#1a1025"|"#ffffff"|"#000000"|"#000"/;
 
 /* PhotoWhisper also renders a glass thumbnail outside the Modal. Audit the
    actual full-screen Modal surface rather than treating that card as its shell. */

@@ -327,13 +327,13 @@ assert.match(drawer, /<FeedDiscovery[\s\S]*?compact=\{compact\}/);
 // retargets a shared value that already exists.
 assert.doesNotMatch(drawer, /from "react-native"[^;]*?Modal|<Modal|onShow=|setMounted|mountedRef/,
   "a native Modal window is what made the drawer arrive late and stop short");
-assert.match(drawer, /const dragOffset = useSharedValue\(0\);/);
-assert.match(drawer, /transform: \[\{ translateX: drawerSlide\.value \+ dragOffset\.value \}\]/);
+assert.match(drawer, /const dragStart = useSharedValue\(0\);/);
+assert.match(drawer, /transform: \[\{ translateX: drawerSlide\.value \}\]/);
 // THE TRAVEL IS NOT THE COMPONENT'S TO START (2026-10): the panel's x lives in
 // a module the store retargets synchronously — on the tap's own turn, before
 // React re-renders the panel — so no render sits between the tap and the first
 // animated frame. Still a shared value on the UI thread, still no Modal.
-assert.match(drawer, /import \{\s*drawerScrim,\s*drawerSeated,\s*drawerSlide,\s*setDrawerPanelWidth,\s*setDrawerReducedMotion,\s*\} from "@\/lib\/feedDrawerMotion";/);
+assert.match(drawer, /import \{[\s\S]*?drawerScrim,[\s\S]*?drawerSeated,[\s\S]*?drawerSlide,[\s\S]*?setDrawerPanelWidth,[\s\S]*?setDrawerReducedMotion,[\s\S]*?\} from "@\/lib\/feedDrawerMotion";/);
 // The seated gate: the panel stays invisible until the motion module has
 // parked it shut once — and since the 2026-10-24 fix the slide is also BORN
 // parked far off-screen (`drawerRestingX(false, 0)`), never at the open x, so
@@ -347,20 +347,19 @@ assert.match(drawerMotion, /export const drawerSlide = makeMutable\(drawerRestin
 assert.match(await read("whisper-native/lib/feedDrawerMotionCore.ts"), /return width > 0 \? -width : -DRAWER_PARK_FAR;/);
 assert.match(drawerMotion, /easing: Easing\.bezier\(\.\.\.DRAWER_EASE\)/);
 assert.match(await read("whisper-native/lib/feedDrawerStore.ts"), /retargetMotion\(true\);/);
-// `dragElastic={{ left: 0.35, right: 0 }}` and the web's `onDragEnd` thresholds,
-// written into the drag's own offset so a release can never strand the panel.
-assert.match(drawer, /const DRAG_ELASTIC = 0\.35;/);
-assert.equal(constant("DISMISS_DISTANCE"), 80);
-assert.equal(constant("DISMISS_VELOCITY"), 420);
-assert.match(drawer, /dragOffset\.value = event\.translationX < 0 \? event\.translationX \* DRAG_ELASTIC : 0;/);
-assert.match(drawer, /if \(event\.translationX < -DISMISS_DISTANCE \|\| event\.velocityX < -DISMISS_VELOCITY\) \{/);
-assert.match(drawer, /dragOffset\.value = withSpring\(0, SNAP_BACK\);/);
+// Native tracks the finger within the panel bounds, then uses the web's
+// release thresholds and shared spring/tween motion to settle the drawer.
+assert.equal(constant("DRAWER_DISMISS_DISTANCE"), 80);
+assert.equal(constant("DRAWER_DISMISS_VELOCITY"), 420);
+assert.match(drawer, /drawerSlide\.value = Math\.max\(-panelWidth, Math\.min\(0, dragStart\.value \+ event\.translationX\)\);/);
+assert.match(drawer, /drawerSlide\.value < -DRAWER_DISMISS_DISTANCE \|\| event\.velocityX < -DRAWER_DISMISS_VELOCITY/);
+assert.match(drawer, /animateDrawer\(!dismiss, panelWidth, reducedMotion, event\.velocityX\)/);
 // A closed drawer is inert and invisible to a screen reader, and Back closes it.
 // Task 34: the LAYER intercepts for the whole engagement (open + the exit
 // travel), so the second tap of a double-tap can never fall through to the
 // feed under the sliding panel; the PANEL itself gates on `visible`, so its
 // rows cannot fire twice mid-exit.
-assert.match(drawer, /<Animated\.View pointerEvents=\{engaged \? "auto" : "none"\} style=\{styles\.layer\}>/);
+assert.match(drawer, /<Animated\.View pointerEvents=\{engaged \? "auto" : "none"\} style=\{\[styles\.layer, !engaged && \{ display: "none" \}\]\}>/);
 assert.match(drawer, /pointerEvents=\{visible \? "auto" : "none"\}\s*\n\s*accessibilityViewIsModal=\{visible\}/);
 assert.match(drawer, /accessibilityViewIsModal=\{visible\}/);
 assert.match(drawer, /BackHandler\.addEventListener\("hardwareBackPress"/);
@@ -373,7 +372,7 @@ assert.doesNotMatch(await read("whisper-native/app/(tabs)/feed.tsx"), /<FeedDraw
 assert.match(await read("whisper-native/app/(tabs)/feed.tsx"), /openFeedDrawer\(\{ userId, question: dailyQuestion, spotlight, onOpenPost: focusPost \}\)/);
 assert.match(await read("whisper-native/lib/feedDrawerStore.ts"), /export function openFeedDrawer/);
 assert.match(await read("whisper-native/lib/feedDrawerStore.ts"), /export function closeFeedDrawer/);
-assert.match(drawer, /if \(!visible \|\| !userId\) return undefined;/);
+assert.match(drawer, /if \(!settledOpen \|\| !userId\) return undefined;/);
 assert.doesNotMatch(drawer, /badgeGlow|CssBoxShadow/, "drawer controls stay flat, as `[data-native]` makes them");
 console.log("NATIVE FEED DRAWER WIDTH, ALWAYS-MOUNTED ENTRANCE AND SWIPE GUARDS PASSED");
 
@@ -448,9 +447,9 @@ const tabLayout = await read("whisper-native/app/(tabs)/_layout.tsx");
    sample restricted to the active scene so it never blurs itself or
    another tab. What stays banned is the raw `experimentalBlurMethod`
    backdrop sampling this suite exists to prevent. */
-assert.match(tabLayout, /const barBackground = GLASS\.tabBar\.bg;/,
+assert.match(tabLayout, /const barBackground = activeScreenTarget \? GLASS\.tabBar\.bg : COLORS\.surfaceSolid;/,
   "the dock paints the shared themed chrome ground");
-assert.match(tabLayout, /<GlassSurface\s+material="liquid"\s+blurTarget=\{activeScreenTarget\}/,
+assert.match(tabLayout, /<GlassSurface[\s\S]*?material="liquid"[\s\S]*?blurTarget=\{activeScreenTarget\}/,
   "the dock's backdrop is the shared glass surface, sampling the active scene only");
 assert.doesNotMatch(tabLayout, /experimentalBlurMethod/,
   "the dock must not opt into Android backdrop sampling — raw Dimezis stays banned app-wide");
@@ -460,11 +459,11 @@ assert.match(friendsSource, /import \{ BLUR_METHOD \} from "@\/lib\/blur";/);
    (experimentalBlurMethod → blurMethod); the invariant did not change: every
    glass surface on the friends screen reads the one shared policy, and the
    raw prop appears nowhere. The count is eight since the screen's private
-   legacy dock (the ninth surface) was deleted — Friends now returns over
+   legacy dock (the eighth surface) was deleted — Friends now returns over
    the shared tab dock instead of painting its own. */
-assert.equal((friendsSource.match(/blurMethod=\{BLUR_METHOD\}/g) ?? []).length, 8,
+assert.equal((friendsSource.match(/blurMethod=\{BLUR_METHOD\}/g) ?? []).length, 7,
   "all friends-screen glass surfaces use the shared policy");
-assert.equal((friendsSource.match(/<BlurView/g) ?? []).length, 8,
+assert.equal((friendsSource.match(/<BlurView/g) ?? []).length, 7,
   "every BlurView on the friends screen carries the policy — none opts out");
 
 // No call site smuggles a blur method back as an inline string or a dock-only

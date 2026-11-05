@@ -88,11 +88,12 @@ test("broadcasts choose their delivery explicitly (httpSend, never the implicit 
   const helper = read("lib/realtimeBroadcast.ts");
   assert.match(helper, /channel\.state === "joined"/);
   assert.match(helper, /channel\.httpSend\(event, payload\)/);
-  for (const file of ["lib/calls/signaling.ts", "lib/typing.ts"]) {
-    const text = read(file);
-    assert.match(text, /sendBroadcast\(/, `${file} must send through the explicit helper`);
-    assert.ok(!/\.send\(\{\s*type: "broadcast"/.test(text), `${file} must not call channel.send for broadcasts`);
-  }
+  const signaling = read("lib/calls/signaling.ts");
+  assert.match(signaling, /sendBroadcast\(/, "call signaling uses the explicit helper");
+  assert.ok(!/\.send\(\{\s*type: "broadcast"/.test(signaling));
+  const typing = read("lib/typing.ts");
+  assert.match(typing, /supabase\.rpc\("set_whisper_typing"/);
+  assert.ok(!/\.send\(\{\s*type: "broadcast"/.test(typing), "typing uses its RPC path, not implicit channel.send");
 });
 
 test("InteractionManager is gone; idle work uses scheduleIdleTask", () => {
@@ -105,7 +106,7 @@ test("InteractionManager is gone; idle work uses scheduleIdleTask", () => {
     );
   }
   assert.ok(!read("app/conversation.tsx").includes("InteractionManager"));
-  assert.match(read("app/conversation.tsx"), /scheduleIdleTask\(/);
+  assert.match(read("app/conversation.tsx"), /scheduleUiWork\(/);
   assert.match(read("lib/idleTask.ts"), /requestIdleCallback/);
 });
 

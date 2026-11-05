@@ -28,7 +28,7 @@ test("native profile shows an owner-scoped public header immediately while RLS c
   const page = read("components/chat/ChatProfilePage.tsx");
   /* Deferred to idle time (scheduleIdleTask since InteractionManager's
      deprecation), so the prefetch never competes with the chat's first paint. */
-  assert.match(chat, /scheduleIdleTask\(/);
+  assert.match(chat, /scheduleUiWork\(/);
   assert.match(chat, /router\.prefetch\(\{ pathname: "\/chat-profile", params: \{ conversationId \} \}\)/);
   assert.match(chat, /otherParticipant\(conversation, userId\)\)/);
   assert.match(page, /if \(!isFocused \|\| sessionLoading\) return;/);

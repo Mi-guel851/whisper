@@ -74,8 +74,7 @@ test("notifications rows are memoized behind stable actions and a Map lookup", (
   assert.match(notifications, /const WhisperRow = React\.memo\(function WhisperRow/);
   assert.match(notifications, /const AlertRow = React\.memo\(function AlertRow/);
   assert.match(notifications, /const rowActions = useMemo<NotificationRowActions>/);
-  // Entrance fires once per id — no index-staggered spring replay.
-  assert.match(notifications, /const enteredIds = useRef\(new Set<string>\(\)\);/);
-  assert.doesNotMatch(notifications, /FadeInDown\.delay\(Math\.min\(index, 8\)/);
+  // Rows have no index-driven entrance replay; switching tabs preserves their memoized cells.
+  assert.doesNotMatch(notifications, /enteredIds|FadeInDown\.delay\(Math\.min\(index, 8\)/);
   assert.match(notifications, /windowSize=\{9\}/);
 });

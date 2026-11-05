@@ -49,6 +49,7 @@ import { useVerified } from "@/lib/verified";
 import { isOnline, subscribeNetwork } from "@/lib/net";
 import { useToast } from "@/lib/toast";
 import { useFeedEngagement } from "@/lib/useFeedEngagement";
+import { recordFeedInterest } from "@/lib/feedRecommendations";
 import { hydrateMissingFeedLikes, readPostLikeSnapshot } from "@/lib/feedLikes";
 import { COLORS, GLASS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
 import { supabase } from "@/lib/supabase";
@@ -257,6 +258,9 @@ export default function WhisperDetail() {
     const [hydratedRoot, ...hydratedReplies] = all;
     if (!canUpdate()) return;
     setRoot(hydratedRoot);
+    if (userId && hydratedRoot.author_id !== userId) {
+      void recordFeedInterest(userId, [{ post_id: hydratedRoot.id, kind: "open" }]).catch(() => {});
+    }
     if (!canUpdate()) return;
     setReplies(hydratedReplies);
     void writeCache(cacheKey("thread", postId), { root: hydratedRoot, replies: hydratedReplies });

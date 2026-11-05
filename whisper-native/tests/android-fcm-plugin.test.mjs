@@ -82,7 +82,7 @@ test("old avatar patch upgrades in place to bounded loading and default-icon fal
 
   const builder = plugin.patchBuilderImageFallbackSource(source(plugin.BUILDER_FILE));
   assert.equal(plugin.patchBuilderImageFallbackSource(builder), builder);
-  assert.match(builder, /if \(bitmap != null\) builder\.setLargeIcon\(bitmap\) else builder\.setLargeIcon\(largeIcon\)/);
+  assert.match(builder, /if \(bitmap != null\) builder\.setLargeIcon\(if \(content.categoryId == "whisper-message" && Build.VERSION.SDK_INT < 30\) expo.modules.notifications.whisper.WhisperNotificationPolicy.badgedAvatar\(context, bitmap\) else bitmap\) else builder\.setLargeIcon\(largeIcon\)/);
   assert.throws(() => plugin.patchBuilderImageFallbackSource("// WHISPER_BOUNDED_AVATAR_FALLBACK\nmodified"), /existing avatar fallback patch changed/);
   const helper = plugin.WHISPER_RELIABILITY_KOTLIN;
   assert.match(helper, /0, 2, 30L, TimeUnit\.SECONDS, SynchronousQueue<Runnable>/);

@@ -147,7 +147,7 @@ test("native search and feed use the new reader, with the old one as fallback", 
   assert.match(feedScreen, /const refreshFeed = useCallback/);
   const refresh = feedScreen.slice(feedScreen.indexOf("const refreshFeed = useCallback"));
   assert.match(refresh.slice(0, 1600), /fetchNewerPosts\(query, cursor\)/);
-  assert.match(refresh.slice(0, 1600), /applyRows\(fresh, false, true\)/);
+  assert.match(refresh.slice(0, 1600), /await load\(\{ reset: true, refresh:/);
   assert.match(feedScreen, /onRefresh=\{\(\) => void refreshFeed\(\)\}/);
 
   /* The filter chips write the same grammar the web does. */
@@ -199,8 +199,9 @@ test("both completion paths write the local answer", () => {
 
 test("the country picker is its own surface, not a 198-row scroller in a modal", () => {
   assert.match(countryPicker, /<Modal[\s\S]*animationType="fade"/);
-  assert.match(countryPicker, /<FlatList/);
-  assert.match(countryPicker, /getItemLayout=/);
+  assert.match(countryPicker, /<FlashList/);
+  assert.match(countryPicker, /drawDistance=\{600\}/);
+  assert.match(countryPicker, /keyExtractor=\{\(item\) => item\.code\}/);
   assert.match(countryPicker, /const cardHeight = Math\.round\(/);
   /* A floor, so a zero window measurement cannot yield a zero-height card. */
   assert.match(countryPicker, /Math\.max\(windowHeight - insets\.top - insets\.bottom - 48, 320\)/);
@@ -249,9 +250,9 @@ test("the reply field has a box on both surfaces", () => {
  * ------------------------------------------------------------------------ */
 
 test("the coin page carries the web's controls in the web's order", () => {
-  /* Order: rail → address → membership plans → verified badge → buy → note →
+  /* Order: rail → address → membership plans → verified badge → buy →
      your membership → ledger. */
-  const order = ["CoinActionRail", "Wallet Address", "CoinMembershipPlans", "CoinPremiumCard", "Enter Coin Amount", "chargeNote", "CoinMembershipStatus", "historySection"];
+  const order = ["CoinActionRail", "Wallet Address", "CoinMembershipPlans", "CoinPremiumCard", "Enter Coin Amount", "CoinMembershipStatus", "historySection"];
   let previous = -1;
   for (const marker of order) {
     const next = coins.indexOf(marker, previous + 1);
@@ -271,15 +272,15 @@ test("the coin page carries the web's controls in the web's order", () => {
   assert.match(coins, /accessibilityLabel="Refresh wallet history"/);
   assert.match(coins, /<CoinFilterTabs active=\{historyFilter\} onChange=\{setHistoryFilter\} \/>/);
 
-  /* The charge note is the web's sentence, not a second explanation of the
-     same charge. */
-  const sentinel = "Charged securely via Paystack — your card network converts automatically.";
-  assert.ok(coins.includes(sentinel));
-  assert.ok(read("../../app/coins/page.tsx").includes(sentinel), "both clients say the same thing");
+  /* Neither client renders verbose Paystack charging explanations on /coins. */
+  for (const retired of ["Via Paystack", "Charged securely via Paystack"]) {
+    assert.ok(!coins.includes(retired), `native store omits "${retired}"`);
+    assert.ok(!read("../../app/coins/page.tsx").includes(retired), `web store omits "${retired}"`);
+  }
 });
 
 test("the bubble-style shelf follows the web's purchase rules", () => {
-  assert.match(bubbleShelf, /applyBubbleStyle\(style\.key\)/);
+  assert.match(bubbleShelf, /applyBubbleStyle\(style\.key, userId\)/);
   assert.match(bubbleShelf, /fetchBubbleStyleState\(userId\)/);
   assert.match(bubbleShelf, /result\.status === "applied"/);
   assert.match(bubbleShelf, /if \(current === style\.key\) return;/, "the active style is never re-charged");

@@ -16,36 +16,16 @@ const popupAnim = read("../lib/popupAnim.ts");
 /* and pushes at 200ms. Popup sheets are already at their floor.       */
 /* ------------------------------------------------------------------ */
 
-test("root switches fade in 100ms so handoffs feel instant", () => {
-  for (const name of ["index", "(auth)", "(tabs)", "complete-profile", "call", "banned"]) {
-    const re = new RegExp(
-      `<Stack\\.Screen name="${name.replace(/[()]/g, "\\$&")}"[^>]*animation: "fade", animationDuration: 100`
-    );
-    assert.match(layout, re, `${name} should fade in 100ms`);
-  }
-  assert.doesNotMatch(layout, /animation: "fade", animationDuration: (?!100)\d+/);
-});
-
-test("bottom-sheet modals slide in 160ms — quick but still readable as motion", () => {
-  for (const name of ["create-whisper", "settings", "coins", "whisper"]) {
-    const re = new RegExp(
-      `<Stack\\.Screen name="${name}"[^>]*animation: "slide_from_bottom", animationDuration: 160`
-    );
-    assert.match(layout, re, `${name} should slide up in 160ms`);
-  }
-  assert.doesNotMatch(layout, /animation: "slide_from_bottom", animationDuration: (?!160)\d+/);
-});
-
-test("pushed screens keep the 200ms slide and no stray durations creep in", () => {
-  assert.match(layout, /animation: "slide_from_right",\s*animationDuration: 200,/);
-  assert.match(
-    layout,
-    /<Stack\.Screen name="conversation" options=\{\{ animation: "slide_from_right", animationDuration: 200, freezeOnBlur: true \}\} \/>/
-  );
-  /* The only durations allowed app-wide are the three tuned steps. */
-  const durations = [...layout.matchAll(/animationDuration: (\d+)/g)].map((m) => Number(m[1]));
-  assert.ok(durations.length > 0);
-  for (const d of durations) assert.ok([100, 160, 200].includes(d), `unexpected animationDuration: ${d}`);
+test("navigation uses the centralized native transition timings", () => {
+  const transitions = read("../lib/transitions.ts");
+  assert.match(transitions, /PUSH_TRANSITION = \{[\s\S]*?animation: "slide_from_right",\s*animationDuration: 220/);
+  assert.match(transitions, /MODAL_TRANSITION = \{[\s\S]*?animation: "slide_from_bottom",\s*animationDuration: 180/);
+  assert.match(transitions, /FADE_TRANSITION = \{[\s\S]*?animation: "fade",\s*animationDuration: 120/);
+  assert.match(layout, /PROTECTED_TRANSITION/);
+  assert.match(layout, /MODAL_TRANSITION/);
+  assert.match(layout, /PUSH_TRANSITION/);
+  assert.match(layout, /FADE_TRANSITION/);
+  assert.doesNotMatch(layout, /animationDuration:\s*(?!120|180|220)\d+/);
 });
 
 test("popup sheets stay at their 110/90ms floor", () => {

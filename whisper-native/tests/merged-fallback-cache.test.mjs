@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { loadStripped } from './helpers/load-stripped.mjs';
+import { createSingleFlight } from '../lib/singleFlight.ts';
 const url=n=>new URL(`../lib/${n}.ts`,import.meta.url);
 // The schema marker is read from the source so a cache-version bump (which
 // deliberately wipes old snapshots) does not silently break this harness.
@@ -14,7 +15,7 @@ function harness(){
   const disk=new Map([['whisper-cache-schema',schemaVersion]]);let hold=null,finish;
   const asyncStorage={getItem:async key=>{const value=disk.get(key)??null;if(key===hold)return new Promise(resolve=>finish=()=>resolve(value));return value},setItem:async(k,v)=>disk.set(k,v),removeItem:async k=>disk.delete(k),getAllKeys:async()=>[...disk.keys()]};
   const storage=loadStripped(url('storage'),{'@react-native-async-storage/async-storage':asyncStorage},['kvGet','kvGetAsync','kvSet','kvSetAsync','kvDelete','kvDeleteAsync','kvKeys','kvKeysAsync'],{require(){throw Error('no native bridge')}});
-  const cache=loadStripped(url('offlineCache'),{'./storage':storage,'react':{},'./cacheIds':{guardJsonSafety:()=>undefined},'./net':{},'./errors':{}},['readCache','writeCache','dropCache','peekCacheSync','memory','inflight']);
+  const cache=loadStripped(url('offlineCache'),{'./storage':storage,'react':{},'./cacheIds':{guardJsonSafety:()=>undefined},'./net':{},'./errors':{},'./singleFlight':{createSingleFlight},'./uiWork':{scheduleUiWork:work=>{work();return{cancel(){}}}}},['readCache','writeCache','dropCache','peekCacheSync','memory','inflight']);
   return {disk,storage,cache,hold:key=>hold=key,finish:()=>finish()};
 }
 const tick=async()=>{for(let i=0;i<15;i++)await Promise.resolve()};

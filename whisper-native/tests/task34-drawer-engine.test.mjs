@@ -86,7 +86,7 @@ test("the layer intercepts for the whole engagement, the panel only while open",
   /* Open flip: engaged is set DURING render, so the first frame of the open
      already intercepts — no second commit on the tap's frame. */
   assert.match(drawer, /const engaged = visible \|\| motionPhase !== "closed";/);
-  assert.match(drawer, /pointerEvents=\{engaged \? "auto" : "none"\} style=\{styles\.layer\}/);
+  assert.match(drawer, /pointerEvents=\{engaged \? "auto" : "none"\} style=\{\[styles\.layer, !engaged && \{ display: "none" \}\]\}/);
   /* Exit: the layer keeps swallowing taps until the travel has finished. */
   assert.doesNotMatch(drawer, /DRAWER_EXIT_MS \+ 80/);
   assert.match(drawer, /subscribeDrawerMotion, drawerMotionPhase/);

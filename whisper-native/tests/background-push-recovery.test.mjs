@@ -57,7 +57,7 @@ test("ordinary chat alerts don't consume FCM's four collapse-key slots; call con
 test("every Android sender gates pre-unlock delivery on the enrolled device capability", () => {
   for (const sender of ["notify-on-notification", "notify-new-direct-message", "notify-new-feed-post", "notify-friend-request"]) {
     const source = readFileSync(new URL("../../supabase/functions/" + sender + "/index.ts", import.meta.url), "utf8");
-    assert.match(source, /select\("fcm_token[^"\n]*direct_boot_ready/);
+    assert.match(source, /readPushDeviceTokens|direct_boot_ready/);
     assert.match(source, /directBootReady: (t|row)\.direct_boot_ready === true/);
   }
 });

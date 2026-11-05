@@ -8,6 +8,7 @@ import { FeedActionRow } from "./FeedRepostMenu";
 import { COLORS,useStyles } from "@/lib/theme";
 import { performFeedPhotoAction } from "@/lib/feedPhotoActions";
 import { useToast } from "@/lib/toast";
+import { safeErrorMessage } from "@/lib/errors";
 
 export function PhotoContextMenu({visible,postId,index,uri,previewUri,onClose}:{visible:boolean;postId:string;index:number;uri:string;previewUri?:string;onClose:()=>void}) {
   const styles=useStyles(makeStyles);
@@ -17,7 +18,7 @@ export function PhotoContextMenu({visible,postId,index,uri,previewUri,onClose}:{
   const run=async(kind:"copy"|"save"|"share")=>{
     if(busyRef.current)return;busyRef.current=true;setBusy(true);const id=postId;
     try{await performFeedPhotoAction(kind,id,index);if(owner.current===id){if(kind!=="share")showToast(kind==="copy"?"Photo copied.":"Photo saved.",{variant:"subtle"});onClose();}}
-    catch(error){if(owner.current===id)showToast(error instanceof Error?error.message:"Couldn't open this photo.",{variant:"error"});}
+    catch(error){if(owner.current===id)showToast(safeErrorMessage(error,"Couldn't open this photo."),{variant:"error"});}
     finally{busyRef.current=false;setBusy(false);}
   };
   if(!visible)return null;

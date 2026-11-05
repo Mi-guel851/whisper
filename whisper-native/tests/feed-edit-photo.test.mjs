@@ -223,8 +223,10 @@ test("a reply is published optimistically into its thread, never onto the timeli
   /* A refusal keeps the words, marked, with a Retry registered. */
   assert.match(reply, /send_state: "failed"/);
   assert.match(send, /registerPostRetry\(tempId, \(\) => \{/);
-  /* And the reply is never broadcast as an optimistic post row. */
-  assert.doesNotMatch(send, /kind: "optimistic"/);
+  /* The post bus can carry reply state, but its timeline subscriber must
+     reject every row with a parent so replies stay in their thread. */
+  assert.match(send, /emitOwnPostEvent\(\{ kind: "optimistic", post: row \}\)/);
+  assert.match(feed, /if \(event\.post\.parent_post_id\) return;/);
   assert.match(reply, /kind: "confirmed", tempId, post: confirmed/);
 });
 

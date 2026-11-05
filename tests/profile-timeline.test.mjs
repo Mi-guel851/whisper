@@ -48,9 +48,10 @@ describe("1 — the two-column gallery is gone from the reading tabs", () => {
 
   it("native renders one column everywhere except the media grid", () => {
     assert.match(nativeScreen, /numColumns=\{activeTab === "media" \? 3 : 1\}/);
-    assert.match(nativeScreen, /columnWrapperStyle=\{activeTab === "media" \? styles\.gridRow : undefined\}/);
+    assert.match(nativeScreen, /getItemType=\{\(item\) => activeTab === "media" \? "media" : "post"\}/);
+    assert.match(read("../whisper-native/components/profile/ProfileTabBar.tsx"), /style=\{styles\.mediaCell\}/);
     assert.doesNotMatch(nativeRow, /export function ProfileGridCard/, "the gallery card is deleted");
-    assert.match(nativeRow, /export function ProfilePostRow/);
+    assert.match(nativeRow, /export const ProfilePostRow = React\.memo\(function ProfilePostRow/);
   });
 
   it("media keeps a dense grid on both platforms (media is scanned, not read)", () => {

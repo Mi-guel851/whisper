@@ -28,8 +28,8 @@ import { VerificationSheet } from "@/screens/profile/VerificationSheet";
 import { Screen } from "@/components/Screen";
 import { TransferCoinsSheet } from "@/components/TransferCoinsSheet";
 import { scheduleIdleTask } from "@/lib/idleTask";
-import { COIN_UNIT, HISTORY_FILTERS, MIN_COIN_PURCHASE, NGN_PER_100_COINS, USD_PER_100_COINS, chargeKoboForCoins, ensureWallet, fetchTransactions, fetchWallet, isPurchasableCoinAmount, parseCoinAmountInput, type HistoryFilter, type WalletReceipt } from "@/lib/coins";
-import { formatLocalAmount, localPriceForCoins } from "@/lib/currency";
+import { COIN_UNIT, HISTORY_FILTERS, MIN_COIN_PURCHASE, NGN_PER_100_COINS, USD_PER_100_COINS, ensureWallet, fetchTransactions, fetchWallet, isPurchasableCoinAmount, parseCoinAmountInput, type HistoryFilter, type WalletReceipt } from "@/lib/coins";
+import { localPriceForCoins } from "@/lib/currency";
 import { cacheKey, peekCacheSync, writeCache } from "@/lib/offlineCache";
 import { failedTransferReceipt, toSheetReceipt, useWalletReceipts } from "@/lib/coinLedger";
 import { formatCoins } from "@/lib/format";
@@ -198,11 +198,7 @@ export default function CoinsScreen() {
      price at the central rate. */
   const coinAmount = parseCoinAmountInput(coinAmountInput);
   const coinAmountValid = isPurchasableCoinAmount(coinAmount);
-  const buyRegion = pricing.country.ngnRegion ? ("ngn" as const) : ("usd_via_ngn" as const);
-  const ngnPerUsd = pricing.rates?.NGN ?? 1550;
-  const chargeKobo = coinAmountValid ? chargeKoboForCoins(coinAmount, buyRegion, ngnPerUsd) : null;
   const localTotal = coinAmountValid ? localPriceForCoins(coinAmount, pricing.country, pricing.rates) : null;
-  const chargeNairaText = chargeKobo === null ? null : formatLocalAmount(chargeKobo / 100, "₦");
   const amountHint = coinAmountInput.trim() === ""
     ? `Minimum ${MIN_COIN_PURCHASE.toLocaleString()} coins.`
     : coinAmount === null
@@ -524,31 +520,32 @@ export default function CoinsScreen() {
             #coin-packages card, section for section. The quantity is the
             buyer's choice; the total is the central rate applied to it. */}
         <View style={styles.buySection} accessibilityLabel="Buy Coins" onLayout={(event) => { buyY.current = event.nativeEvent.layout.y; }}>
-          <View style={styles.sectionTitleRow}>
+          <View style={styles.sectionHead}>
             <Text style={styles.sectionTitle}>Get Whisper Coins</Text>
-            <Text style={styles.provider}>Via Paystack</Text>
+            <Text style={styles.buyHint}>Choose how many coins you'd like to add.</Text>
           </View>
-          <Text style={styles.buyHint}>Choose how many coins you'd like to add.</Text>
           <View style={styles.amountCard}>
-            <Text style={styles.amountLabel}>Enter Coin Amount</Text>
-            <View style={styles.amountField}>
-              <TextInput
-                ref={amountInputRef}
-                style={styles.amountInput}
-                keyboardType="number-pad"
-                inputMode="numeric"
-                autoComplete="off"
-                placeholder={MIN_COIN_PURCHASE.toLocaleString()}
-                placeholderTextColor={walletMuted()}
-                value={coinAmountInput}
-                onChangeText={setCoinAmountInput}
-                maxLength={10}
-                accessibilityLabel="Enter Coin Amount"
-                accessibilityHint={`Whole number, ${MIN_COIN_PURCHASE.toLocaleString()} or more`}
-              />
-              <Text style={styles.amountUnit}>{COIN_UNIT}</Text>
+            <View style={styles.amountInputGroup}>
+              <Text style={styles.amountLabel}>Enter Coin Amount</Text>
+              <View style={styles.amountField}>
+                <TextInput
+                  ref={amountInputRef}
+                  style={styles.amountInput}
+                  keyboardType="number-pad"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  placeholder={MIN_COIN_PURCHASE.toLocaleString()}
+                  placeholderTextColor={walletMuted()}
+                  value={coinAmountInput}
+                  onChangeText={setCoinAmountInput}
+                  maxLength={10}
+                  accessibilityLabel="Enter Coin Amount"
+                  accessibilityHint={`Whole number, ${MIN_COIN_PURCHASE.toLocaleString()} or more`}
+                />
+                <Text style={styles.amountUnit}>{COIN_UNIT}</Text>
+              </View>
+              <Text style={styles.amountHint} accessibilityLiveRegion="polite">{amountHint}</Text>
             </View>
-            <Text style={styles.amountHint} accessibilityLiveRegion="polite">{amountHint}</Text>
             <View style={styles.amountTotal}>
               <Text style={styles.amountTotalLabel}>Total to pay</Text>
               {localTotal === null && !pricing.ready ? (
@@ -557,16 +554,6 @@ export default function CoinsScreen() {
                 <Text style={styles.amountTotalValue}>{localTotal ?? "—"}</Text>
               )}
             </View>
-            {/* The settlement line is always explicit: this merchant account
-                charges NGN only, so a buyer whose local currency is something
-                else sees the real charge currency before paying. */}
-            <Text style={styles.amountSettlement}>
-              {chargeNairaText === null
-                ? "Enter an amount to see the total."
-                : pricing.country.currency === "NGN"
-                  ? `Charged as ${chargeNairaText} NGN via Paystack.`
-                  : `Shown in ${pricing.country.currency}; charged as ${chargeNairaText} NGN via Paystack — your card network converts automatically.`}
-            </Text>
             <Pressable
               onPress={() => { if (coinAmountValid) void buy(coinAmount); }}
               disabled={!coinAmountValid || !pricing.ready || buying}
@@ -578,11 +565,6 @@ export default function CoinsScreen() {
               <Text style={styles.buyText}>{buying ? "Processing…" : "Continue to Payment"}</Text>
             </Pressable>
           </View>
-          {/* The web's sentence, word for word. A wallet page that explains the
-              same charge in two different ways is two products. */}
-          <Text style={styles.chargeNote}>
-            Charged securely via Paystack — your card network converts automatically.
-          </Text>
         </View>
 
         {/* --- YOUR MEMBERSHIP --------------------------------------------- */}
@@ -830,9 +812,9 @@ const makeStyles = () =>
     disabled: { opacity: 0.5 },
 
     /* --- SECTIONS --- */
-    sectionTitleRow: { flexDirection: "row", alignItems: "baseline", gap: 8, marginBottom: 12 },
+    sectionHead: { gap: 2, marginBottom: 10 },
+    sectionTitleRow: { flexDirection: "row", alignItems: "baseline", gap: 8, marginBottom: 10 },
     sectionTitle: { color: walletMuted(), fontSize: 12, lineHeight: 16, fontWeight: "700", letterSpacing: .9, textTransform: "uppercase" },
-    provider: { marginLeft: "auto", color: walletMuted(), fontSize: 11 },
 
     /* --- GET WHISPER COINS ---
        One amount card instead of a bundle grid (2026-11-02), the web's
@@ -840,10 +822,11 @@ const makeStyles = () =>
        there is no grid to keep square, and nothing in the card changes height
        as the buyer types. */
     buySection: { marginTop: 24 },
-    buyHint: { color: walletMuted(), fontSize: 11.5, lineHeight: 16, marginTop: -6, marginBottom: 12 },
+    buyHint: { color: walletMuted(), fontSize: 11.5, lineHeight: 15 },
     /* `.coins-amount-card { padding: 16px; border-radius: var(--wallet-radius-card);
        background: var(--wallet-card); border: 1px solid var(--wallet-card-line) }` */
     amountCard: { padding: 16, borderRadius: 16, backgroundColor: walletCard(), borderWidth: 1, borderColor: cardLine(), gap: 10 },
+    amountInputGroup: { gap: 4 },
     /* `.coins-amount-label { font-size: 11px; uppercase; letter-spacing: .8px }` */
     amountLabel: { color: walletMuted(), fontSize: 11, lineHeight: 15, fontWeight: "700", letterSpacing: .8, textTransform: "uppercase" },
     /* `.coins-amount-field { position: relative }` with the unit absolutely
@@ -872,15 +855,12 @@ const makeStyles = () =>
     amountTotal: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 12, backgroundColor: heroFill(), borderWidth: 1, borderColor: heroLine() },
     amountTotalLabel: { color: walletMuted(), fontSize: 11, fontWeight: "600" },
     amountTotalValue: { color: walletInk(), fontSize: 17, lineHeight: 22, fontWeight: "800", fontVariant: ["tabular-nums"] },
-    /* `.coins-amount-settlement` — the explicit NGN charge line. */
-    amountSettlement: { color: walletMuted(), fontSize: 11, lineHeight: 16 },
     buyDisabled: { opacity: 0.6 }, // web: disabled:opacity-60
     /* `.coins-buy-button { min-height: 40px; height: 40px; border-radius: 12px }`;
        the web's `0 5px 14px` glow is not reproduced — native controls are flat
        by policy, see `native-flat-controls`. */
     buyButton: { borderRadius: 12, overflow: "hidden", alignItems: "center", justifyContent: "center", minHeight: 40 },
     buyText: { color: heroInk(), fontSize: 13, fontWeight: "700" },
-    chargeNote: { color: walletMuted(), fontSize: 11, lineHeight: 16, textAlign: "center", marginTop: 14 },
 
     /* --- WALLET HISTORY --- */
     historySection: { marginTop: 24 },

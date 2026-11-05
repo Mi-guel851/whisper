@@ -16,6 +16,12 @@ alter table public.public_feed_post_guest_views enable row level security;
 grant select, insert on public.public_feed_post_views to service_role;
 grant select, insert on public.public_feed_post_guest_views to service_role;
 
+do $$ declare r record; begin
+  for r in select p.oid::regprocedure as sig from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'sync_public_feed_view_count'
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  loop execute format('drop function %s', r.sig); end loop;
+end $$;
 create or replace function public.sync_public_feed_view_count()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
@@ -25,6 +31,12 @@ begin
   end if;
   update public.public_feed_posts set view_count = greatest(0, coalesce(view_count, 0) - 1) where id = old.post_id;
   return old;
+end $$;
+do $$ declare r record; begin
+  for r in select p.oid::regprocedure as sig from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'sync_public_feed_guest_view_count'
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  loop execute format('drop function %s', r.sig); end loop;
 end $$;
 create or replace function public.sync_public_feed_guest_view_count()
 returns trigger language plpgsql security definer set search_path = public as $$
@@ -43,6 +55,12 @@ drop trigger if exists public_feed_guest_view_count_trigger on public.public_fee
 create trigger public_feed_guest_view_count_trigger after insert or delete on public.public_feed_post_guest_views
 for each row execute function public.sync_public_feed_guest_view_count();
 
+do $$ declare r record; begin
+  for r in select p.oid::regprocedure as sig from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'record_public_feed_impressions'
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  loop execute format('drop function %s', r.sig); end loop;
+end $$;
 create or replace function public.record_public_feed_impressions(post_ids uuid[])
 returns table(post_id uuid, view_count integer)
 language plpgsql security definer set search_path = public as $$
@@ -82,6 +100,12 @@ do $$ declare ext_schema text; begin
   execute format('create index if not exists profiles_anon_name_search_idx on public.profiles using gin (lower(anon_name) %I.gin_trgm_ops)', ext_schema);
 end $$;
 
+do $$ declare r record; begin
+  for r in select p.oid::regprocedure as sig from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'search_anonymous_people'
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  loop execute format('drop function %s', r.sig); end loop;
+end $$;
 create or replace function public.search_anonymous_people(p_query text, p_offset integer default 0, p_limit integer default 50)
 returns table(id uuid, anon_name text)
 language sql stable security definer set search_path = public as $$

@@ -244,7 +244,7 @@ test("no user-facing sink receives raw error text", () => {
         const call = callAt(source, match.index + sink.length - 1);
         if (!call) continue;
         if (!RAW_ERROR.test(call)) continue;
-        if (call.includes("safeErrorMessage(") || call.includes("reportError(")) continue;
+        if (call.includes("safeErrorMessage(") || call.includes("friendlyVerificationError(") || call.includes("reportError(")) continue;
         offenders.push(`${file}:${source.slice(0, match.index).split("\n").length} ${sink}`);
       }
     }

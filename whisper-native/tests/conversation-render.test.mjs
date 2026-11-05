@@ -70,7 +70,7 @@ test("picker mounts on first tap, keeps its state through close, and the photo e
     assert.equal(rendered.root.findByType("MediaPicker").props.query, "smile");
 
     await Renderer.act(async () => {
-      rendered.root.findByProps({ accessibilityLabel: "Send a photo, 10 coins" }).props.onPress();
+      rendered.root.findByProps({ accessibilityLabel: "Send a photo — included with Premium and Gold, 10 coins on Free" }).props.onPress();
       await flush();
     });
     assert.equal(h.calls.editorMounts, 1);
@@ -79,7 +79,7 @@ test("picker mounts on first tap, keeps its state through close, and the photo e
     assert.equal(h.calls.editorUnmounts, 1);
     assert.equal(rendered.root.findAllByType("PhotoSendPreview").length, 0);
     await Renderer.act(async () => {
-      rendered.root.findByProps({ accessibilityLabel: "Send a photo, 10 coins" }).props.onPress();
+      rendered.root.findByProps({ accessibilityLabel: "Send a photo — included with Premium and Gold, 10 coins on Free" }).props.onPress();
       await flush();
     });
     assert.equal(h.calls.editorMounts, 2, "a new photo receives a fresh editor session");
@@ -201,7 +201,7 @@ test("malformed blob rows are skipped while valid offline messages remain render
   }
 });
 
-test("offline loads leave a usable retry rather than an endless skeleton", async (t) => {
+test("offline loads do not wait on a stalled cache or strand the screen on a skeleton", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const disk = deferred(), network = deferred();
   const h = createHarness(pure, { online: false, loadCache: () => disk.promise, fetchMessages: () => network.promise });
@@ -209,10 +209,9 @@ test("offline loads leave a usable retry rather than an endless skeleton", async
   let rendered;
   try {
     rendered = await mount(h);
-    assert.equal(rendered.root.findAllByType("ConversationSkeleton").length, 1);
-    await Renderer.act(async () => { t.mock.timers.tick(700); await flush(); });
     assert.equal(rendered.root.findAllByType("ConversationSkeleton").length, 0);
-    assert.equal(rendered.root.findAllByProps({ accessibilityLabel: "Retry loading message history" }).length, 1);
+    assert.equal(rendered.root.findAllByProps({ accessibilityLabel: "Loading messages" }).length, 0);
+    assert.ok(rendered.root.findAllByProps({ title: "You're offline" }).length >= 1);
   } finally {
     if (rendered) await Renderer.act(async () => rendered.unmount());
     console.error = originalError;
@@ -244,7 +243,7 @@ test("an apparently online but stalled first load is bounded, and late success r
   try {
     rendered = await mount(h);
     await Renderer.act(async () => { t.mock.timers.tick(3999); await flush(); });
-    assert.equal(rendered.root.findAllByType("ConversationSkeleton").length, 1);
+    assert.equal(rendered.root.findAllByProps({ accessibilityLabel: "Loading messages" }).length, 1);
     await Renderer.act(async () => { t.mock.timers.tick(1); await flush(); });
     assert.equal(rendered.root.findAllByProps({ accessibilityLabel: "Retry loading message history" }).length, 1);
     await Renderer.act(async () => { network.resolve([message("late server data")]); await flush(); });
@@ -471,7 +470,7 @@ test("a realtime delete before hydration cannot resurrect cached history, even f
   try {
     rendered = await mount(h);
     await Renderer.act(async () => {
-      h.emit("direct_messages", "DELETE", { id: deleted.id });
+      h.emit("direct_messages", "DELETE", { id: deleted.id, conversation_id: "chat-a" });
       disk.resolve([kept, deleted]);
       await flush();
     });
@@ -538,7 +537,7 @@ test("when the server beats SQLite, a realtime deletion cannot resurrect from it
   let rendered;
   try {
     rendered = await mount(h);
-    await Renderer.act(async () => { h.emit("direct_messages", "DELETE", { id: deleted.id }); });
+    await Renderer.act(async () => { h.emit("direct_messages", "DELETE", { id: deleted.id, conversation_id: "chat-a" }); });
     await Renderer.act(async () => { network.resolve([kept, deleted]); await flush(); });
     assert.equal(hasText(rendered, "server kept"), true);
     assert.equal(hasText(rendered, "stale deleted"), false);
@@ -603,7 +602,7 @@ test("an empty cache keeps journaling realtime changes until the server answers"
     rendered = await mount(h); // empty SQLite and blob have both settled
     await Renderer.act(async () => {
       h.emit("direct_messages", "UPDATE", { ...old, content: "live new-chat update" });
-      h.emit("direct_messages", "DELETE", { id: gone.id });
+      h.emit("direct_messages", "DELETE", { id: gone.id, conversation_id: "chat-a" });
     });
     await Renderer.act(async () => { network.resolve([old, gone]); await flush(); });
     assert.equal(hasText(rendered, "live new-chat update"), true);

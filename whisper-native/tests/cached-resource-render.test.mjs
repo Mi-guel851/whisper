@@ -26,12 +26,16 @@ function harness() {
   const network = { online: true };
   const module = loadTsx(fileURLToPath(new URL("../lib/offlineCache.ts", import.meta.url)), {
     "./storage": {
-      kvGet: (key) => kv.get(key), kvSet: (key, value) => kv.set(key, value),
-      kvDelete: (key) => kv.delete(key), kvKeys: (prefix = "") => [...kv.keys()].filter((key) => key.startsWith(prefix)),
+      kvGet: (key) => kv.get(key), kvGetAsync: async (key) => kv.get(key),
+      kvSet: (key, value) => kv.set(key, value), kvSetAsync: async (key, value) => kv.set(key, value),
+      kvDelete: (key) => kv.delete(key), kvDeleteAsync: async (key) => kv.delete(key),
+      kvKeys: (prefix = "") => [...kv.keys()].filter((key) => key.startsWith(prefix)),
+      kvKeysAsync: async (prefix = "") => [...kv.keys()].filter((key) => key.startsWith(prefix)),
     },
     "./cacheIds": { guardJsonSafety: () => (_key, value) => value },
     "./net": { isOnline: () => network.online, isTransportError: () => true, reportReachable: () => {}, reportUnreachable: () => {} },
     "./errors": { reportError: (_context, error) => error },
+    "./uiWork": { scheduleUiWork: (work) => { work(); return { cancel() {} }; } },
   });
   let latest;
   const renders = [];

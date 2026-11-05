@@ -41,8 +41,9 @@ test("Activity and the navigation chrome share the live frosted-glass policy", (
   assert.match(blur, /export const BLUR_METHOD: BlurMethod = "dimezisBlurView"/);
   assert.match(blur, /export const BLUR_REDUCTION = 4/);
   assert.match(blur, /export const BLUR_REDUCTION_LIST = 8/);
-  assert.match(activity, /import \{ BLUR_METHOD, BLUR_REDUCTION_LIST \} from "@\/lib\/blur"/);
-  assert.equal((activity.match(/blurReductionFactor=\{BLUR_REDUCTION_LIST\}/g) ?? []).length, 4);
+  assert.match(activity, /scheduleUiWork/);
+  assert.match(activity, /writeCacheDeferred/);
+  assert.doesNotMatch(activity, /BlurView|blurReductionFactor/);
   assert.match(friends, /import \{ BLUR_METHOD \} from "@\/lib\/blur"/);
   assert.match(friends, /blurMethod=\{BLUR_METHOD\}/);
   const tabs = read("../app/(tabs)/_layout.tsx");

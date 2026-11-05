@@ -133,7 +133,7 @@ export default function CreateWhisper() {
     let active=true;setPhotoImportPending(true);setImage(null);
     void downloadPublicFeedPhoto(id,Number(params.photoIndex??0)).then(photo=>{
       if(active){setImage(photo);setViewOncePhoto(false);}
-    }).catch(error=>{if(active)showToast(error instanceof Error?error.message:"Couldn't prepare this photo.",{variant:"error"});})
+    }).catch(error=>{if(active)showToast(safeErrorMessage(error,"Couldn't prepare this photo."),{variant:"error"});})
       .finally(()=>{if(active)setPhotoImportPending(false);});
     return()=>{active=false;};
   },[params.photoPostId,params.photoIndex,userId]);

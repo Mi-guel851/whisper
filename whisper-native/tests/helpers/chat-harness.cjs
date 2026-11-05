@@ -15,6 +15,7 @@ module.exports = function createChatHarness(pure, options = {}) {
   const params = { conversationId: "chat-a", otherId: "peer", ...options.params };
   const calls = { cache: [], network: [], saves: [], removes: [], reconciles: [], blobWrites: [], pickerMounts: 0, pickerUnmounts: 0, editorMounts: 0, editorUnmounts: 0 };
   const channels = [];
+  const inboxListeners = new Set();
   const reconnectCallbacks = new Set();
   const mockComponent = (name) => function MockComponent(props) {
     return React.createElement(name, props, props.children);
@@ -93,6 +94,9 @@ module.exports = function createChatHarness(pure, options = {}) {
         }
       }
     }
+    if (table === "direct_messages") {
+      for (const callback of inboxListeners) callback({ eventType, new: row, old: row });
+    }
   };
   const openConversation = options.fetchConversation ?? (async (id) => ({ id, user_a: "me", user_b: "peer" }));
   const fetchMessages = options.fetchMessages ?? (async () => []);
@@ -124,18 +128,22 @@ module.exports = function createChatHarness(pure, options = {}) {
     "@/components/chat/MessageActionMenu": { BUBBLE_STYLES: [], BUBBLE_STYLE_KEY: "bubble-style", MessageActionMenu: passthrough },
     "@/components/Sheet": { Sheet: passthrough, SheetRow: passthrough, ConfirmSheet: passthrough },
     "@/lib/activeConversation": { enterConversation: () => noop },
+    "@/lib/inboxLive": { subscribeInboxLive: (_owner, callback) => { inboxListeners.add(callback); return () => inboxListeners.delete(callback); } },
     "@/lib/chatDraft": { loadChatDraft: async () => "", saveChatDraft: asyncNoop },
     "@/lib/push": { dismissDeviceNotification: asyncNoop },
-    "@/lib/idleTask": { scheduleIdleTask: () => ({ cancel: noop }) },
+    "@/lib/idleTask": { scheduleIdleTask: (task) => { task(); return { cancel: noop }; } },
+    "@/lib/uiWork": { scheduleUiWork: (task) => { task(); return { cancel: noop }; }, isUiWorkPaused: () => false },
     "@/lib/blur": { BLUR_METHOD: "none", BLUR_REDUCTION: 1, BLUR_REDUCTION_LIST: 1 },
     "@/lib/chatProfileIntent": { rememberChatProfilePreview: noop, takeChatProfileIntent: () => null },
     "@/lib/verified": { useVerified: () => false },
     "@/lib/messageMenuFocus": { isMenuFocused: () => false, setMenuFocusedMessageId: noop, subscribeMenuFocus: () => noop },
     "@/lib/outbox": { enqueue: noop, kickOutbox: noop, outboxFor: (id) => outbox.filter((entry) => entry.conversationId === id), registerOutboxSender: () => noop, retryOutboxEntry: asyncNoop, useOutbox: () => outbox },
     "@/lib/net": { isOnline: () => options.online !== false, isTransportError: () => false, reportReachable: noop, reportUnreachable: noop,
-      useReconnect: (callback) => React.useEffect(() => { reconnectCallbacks.add(callback); return () => { reconnectCallbacks.delete(callback); }; }, [callback]) },
+      subscribeNetwork: () => noop, useReconnect: (callback) => React.useEffect(() => { reconnectCallbacks.add(callback); return () => { reconnectCallbacks.delete(callback); }; }, [callback]) },
     "@/lib/offlineCache": { cacheKey: (...keys) => keys.join(":"), peekCacheSync: () => null,
-      readCache: options.readBlob ?? (async () => null), writeCache: async (key, data) => { calls.blobWrites.push({ key, data }); } },
+      readCache: options.readBlob ?? (async () => null),
+      writeCache: async (key, data) => { calls.blobWrites.push({ key, data }); },
+      writeCacheDeferred: (key, data) => { calls.blobWrites.push({ key, data }); return Promise.resolve(); } },
     "@/lib/messageStore": { loadTranscript: (id) => { calls.cache.push(id); return loadCache(id); },
       saveTranscript: async (id, rows) => { calls.saves.push({ id, rows }); },
       removeTranscriptMessages: async (id, rows) => { calls.removes.push({ id, rows }); },
@@ -151,7 +159,7 @@ module.exports = function createChatHarness(pure, options = {}) {
     "@/lib/calls/callGate": { useCallGate: () => ({ gate: null, justUnlocked: false, dismissCeremony: noop }) },
     "@/lib/dms": { fetchConversation: (id) => { calls.conversationCount = (calls.conversationCount ?? 0) + 1; return openConversation(id); }, fetchMessages: (id, limit, before) => { calls.network.push({ id, before }); return fetchMessages(id, limit, before); },
       fetchHiddenMessageIds: async () => new Set(), fetchPinnedMessageIds: async () => new Set(),
-      otherParticipant: () => "peer", chatGate: async () => ({ unlocked: true, isFriend: true, canSendFree: true }),
+      otherParticipant: () => "peer", areFriends: async () => true, chatGate: async () => ({ unlocked: true, isFriend: true, canSendFree: true }),
       markDelivered: asyncNoop, markRead: asyncNoop, stampConversationRead: asyncNoop, sweepExpiredPins: asyncNoop, PIN_DURATIONS: [] },
     "@/lib/emoji/index": { pushRecentEmoji: asyncNoop },
     "@/lib/chatMedia": { BUNDLED_STICKER_SIZE: 1, pushRecentSticker: asyncNoop, stickerSource: () => null },

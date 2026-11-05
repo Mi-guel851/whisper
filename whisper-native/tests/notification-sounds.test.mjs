@@ -127,10 +127,10 @@ test("an unknown sound value routes to the default channel, never to a guessed o
   assert.equal(data.channelId, "messages_chime_v3");
 });
 
-test("routes without a sound category keep their legacy channel", () => {
-  assert.equal(soundChannelFor("whisper", "ring_burst"), null);
+test("whisper notifications use the message sound category", () => {
+  assert.equal(soundChannelFor("whisper", "ring_burst"), "messages_ring_burst_v3");
   const data = androidPushData({ route: "whisper", title: "t", body: "b", sound: "ring_burst" });
-  assert.equal(data.channelId, "whispers_chime_v3");
+  assert.equal(data.channelId, "messages_ring_burst_v3");
 });
 
 test("the sound is not leaked into the payload as a free-form field", () => {
@@ -298,11 +298,11 @@ test("the direct-message and friend-request senders read and apply the device's 
   /* custom_sound_version (202610180004) rides along: a "custom" choice only
      routes to the device's imported-file channel when the sender knows the
      version. */
-  assert.match(dm, /select\("fcm_token, platform, notification_sounds, custom_sound_version"\)/);
+  assert.match(dm, /readPushDeviceTokens\(supabase, receiverId\)/);
   assert.match(dm, /soundForRoute\("message", parseSoundPrefs\(t\.notification_sounds\)\)/);
   assert.match(dm, /customSoundVersion: t\.custom_sound_version/);
   const fr = read("../../supabase/functions/notify-friend-request/index.ts");
-  assert.match(fr, /select\("fcm_token, platform, notification_sounds, custom_sound_version"\)/);
+  assert.match(fr, /select\("fcm_token, platform, notification_sounds, custom_sound_version,direct_boot_ready"\)/);
   assert.match(fr, /soundForRoute\("friend_request", parseSoundPrefs\(t\.notification_sounds\)\)/);
   assert.match(fr, /customSoundVersion: t\.custom_sound_version/);
 });

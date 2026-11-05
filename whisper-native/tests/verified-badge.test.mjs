@@ -14,7 +14,7 @@ test("the shared native verified mark is a premium rosette, never a check-in-cir
   assert.match(badge, /badgeType === "white" \? "#cbd5e1" : "#2563eb"/);
   assert.match(badge, /Blue badge verified on Whisper/);
   assert.match(badge, /White badge verified on Whisper/);
-  assert.match(badge, /if \(userId && !resolvedType && !type\) return null;/);
+  assert.match(badge, /if \(userId && !resolvedType && !type && !official\) return null;/);
   assert.doesNotMatch(badge, /<Circle\b|checkmark-circle|Ionicons/);
 });
 

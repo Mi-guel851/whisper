@@ -40,7 +40,7 @@ test("the dock keeps its active-scene target and uses one central theme-aware gl
   const tabs = read("../app/(tabs)/_layout.tsx");
   assert.match(tabs, /<GlassSurface[\s\S]*?material="liquid"[\s\S]*?blurTarget=\{activeScreenTarget\}/);
   assert.match(tabs, /intensity=\{GLASS\.tabBar\.intensity\}/);
-  assert.match(tabs, /const barBackground = GLASS\.tabBar\.bg/);
+  assert.match(tabs, /const barBackground = activeScreenTarget \? GLASS\.tabBar\.bg : COLORS\.surfaceSolid/);
   assert.match(tabs, /paddingBottom: insets\.bottom/);
 });
 
