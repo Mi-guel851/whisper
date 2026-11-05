@@ -47,26 +47,54 @@ const listeners = new Set<() => void>();
 let pending = new Set<string>();
 /** The batch currently running, shared by every caller that joined it. */
 let inFlight: Promise<void> | null = null;
+let expiryTimer: ReturnType<typeof setInterval> | null = null;
 
 function notify() {
   for (const listener of listeners) listener();
 }
 
+function expireBadgeRecords() {
+  let changed = false;
+  const now = Date.now();
+  for (const [id, record] of badgeRecords) {
+    if (new Date(record.expiresAt).getTime() <= now) {
+      badgeRecords.delete(id);
+      cache.set(id, false, now);
+      changed = true;
+    }
+  }
+  if (changed) notify();
+}
 export function subscribeVerified(listener: () => void): () => void {
   listeners.add(listener);
+  // A mounted screen must drop a paid badge at its server expiry, not keep a
+  // stale positive until the next navigation. One shared clock, not per badge.
+  if (!expiryTimer) expiryTimer = setInterval(expireBadgeRecords, 1_000);
   return () => {
     listeners.delete(listener);
+    if (!listeners.size && expiryTimer) { clearInterval(expiryTimer); expiryTimer = null; }
   };
+}
+/** Membership changed/expired: re-ask the live authority for this account. */
+export function invalidateVerifiedUser(userId: string): void {
+  cache.forget(userId);
+  badgeRecords.delete(userId);
+  pending.add(userId);
+  notify();
+  void ensureVerified([userId]);
 }
 
 /** `true` / `false` / `null` (never asked). Synchronous, render-safe. */
 export function verifiedFor(userId: string | null | undefined): boolean | null {
+  if (!userId) return null;
+  if (isVerified(userId)) return true;
+  if (badgeRecords.has(userId)) return false;
   return cache.readStale(userId);
 }
 
 /** What a badge renders from: only a confirmed `true` shows one. */
 export function isVerified(userId: string | null | undefined): boolean {
-  return cache.readStale(userId) === true;
+  return cache.readStale(userId) === true && (!badgeRecords.has(userId!) || verifiedBadgeType(userId) !== null);
 }
 
 /** Records the signed-in account's own reconciled answer (see lib/account.ts). */

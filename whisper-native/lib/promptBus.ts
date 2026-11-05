@@ -2,6 +2,7 @@ type Listener = () => void;
 const listeners = new Set<Listener>();
 let termsOpen = false;
 let introPending = false;
+let announcementOpen = false;
 
 export function isTermsPromptOpen(): boolean {
   return termsOpen;
@@ -25,4 +26,13 @@ export function setIntroPromptPending(pending: boolean): void {
 export function subscribePromptState(listener: Listener): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
+}
+
+
+/** Optional membership reminders yield to the existing announcement dialog. */
+export function isAnnouncementPromptOpen(): boolean { return announcementOpen; }
+export function setAnnouncementPromptOpen(open: boolean): void {
+  if (announcementOpen === open) return;
+  announcementOpen = open;
+  for (const listener of [...listeners]) listener();
 }

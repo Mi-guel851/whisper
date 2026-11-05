@@ -14,7 +14,10 @@ test("the shared native verified mark is a premium rosette, never a check-in-cir
   assert.match(badge, /badgeType === "white" \? "#cbd5e1" : "#2563eb"/);
   assert.match(badge, /Blue badge verified on Whisper/);
   assert.match(badge, /White badge verified on Whisper/);
-  assert.match(badge, /if \(userId && !resolvedType && !type && !official\) return null;/);
+  // A stale cached `type` must not keep a lapsed badge visible: only the live
+  // resolved record (or the separate official mark) may render for a user id.
+  assert.match(badge, /if \(userId && !resolvedType && !official\) return null;/);
+  assert.match(badge, /const badgeType = resolvedType \?\? type/);
   assert.doesNotMatch(badge, /<Circle\b|checkmark-circle|Ionicons/);
 });
 

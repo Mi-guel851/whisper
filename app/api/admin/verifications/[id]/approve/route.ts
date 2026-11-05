@@ -3,7 +3,7 @@ import { handleAdminError, requireAdmin } from "@/lib/admin/auth";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Human approval only. The RPC re-checks membership/activity/integrity under a
+/** Human approval only. The RPC re-checks Blue membership/conduct (or White activity/integrity) under a
  * row lock; legacy paid applications need an explicit legacy acknowledgement. */
 export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   try {
@@ -22,6 +22,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       p_legacy_ack: body.legacy_ack === true,
     });
     if (error) {
+      if (error.code === "42501") return Response.json({ error: "You cannot review your own application." }, { status: 403 });
       console.error("[admin/verifications/approve] RPC failed:", error.message);
       return Response.json({ error: "The approval could not be completed." }, { status: 500 });
     }
@@ -31,7 +32,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       if (result.error === "not_pending") return Response.json({ error: `This application has already been reviewed${result.current_status ? ` (${result.current_status})` : ""}.` }, { status: 409 });
       if (result.error === "integrity_review_required") return Response.json({ error: "Record the required integrity review before approving." }, { status: 400 });
       if (result.error === "legacy_acknowledgement_required") return Response.json({ error: "Confirm the legacy paid-badge acknowledgement before approving." }, { status: 400 });
-      if (result.error === "not_eligible") return Response.json({ error: "The applicant no longer meets the membership, activity or integrity requirements.", eligibility: result.eligibility }, { status: 409 });
+      if (result.error === "not_eligible") return Response.json({ error: "The applicant no longer meets the requirements for this badge. Refresh the queue to see the current server checks.", eligibility: result.eligibility }, { status: 409 });
       return Response.json({ error: "The approval could not be completed." }, { status: 400 });
     }
     return Response.json({ success: true, expires_at: result.expires_at, badge_type: result.badge_type });

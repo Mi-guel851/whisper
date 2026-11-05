@@ -341,22 +341,18 @@ describe("activity and verification", () => {
     assert.equal(days, 1);
     await assert.rejects(() => asUser(db, user, () => db.query("insert into public.membership_activity_days(user_id,activity_day,first_source,first_source_id) values($1,current_date,'public_post',gen_random_uuid())", [user])), /row-level security|permission denied/);
   });
-  it("requires membership, activity and separate admin approval; payment never grants a badge", async () => {
+  it("Blue needs only paid membership and clean recent conduct, then separate admin approval", async () => {
     const user = await newUser();
     await buy(user, "premium");
     assert.equal((await state(user)).tier, "premium");
     let verification = await rpc(db, user, "my_member_verification");
     assert.equal(verification.badge, null);
-    let apply = await rpc(db, user, "apply_member_verification", ["blue", key()]);
-    assert.equal(apply.error, "not_eligible");
-    await seedActivity(user, 7);
-    apply = await rpc(db, user, "apply_member_verification", ["blue", key()]);
+    // No activity days or integrity review: neither is a Blue prerequisite.
+    const apply = await rpc(db, user, "apply_member_verification", ["blue", key()]);
     assert.equal(apply.success, true);
     const appId = apply.application_id;
     assert.equal((await rpc(db, user, "my_member_verification")).badge, null);
-    const denied = await rpc(db, ids.admin, "admin_review_verification", [appId, ids.admin, true, null, false, false, false], "service_role");
-    assert.equal(denied.error, "integrity_review_required");
-    const approved = await rpc(db, ids.admin, "admin_review_verification", [appId, ids.admin, true, null, true, false, false], "service_role");
+    const approved = await rpc(db, ids.admin, "admin_review_verification", [appId, ids.admin, true, null, false, false, false], "service_role");
     assert.equal(approved.success, true);
     verification = await rpc(db, user, "my_member_verification");
     assert.equal(verification.badge, "blue");
@@ -365,7 +361,7 @@ describe("activity and verification", () => {
     await rpc(db, ids.admin, "expire_memberships", [], "service_role");
     verification = await rpc(db, user, "my_member_verification");
     assert.equal(verification.badge, null);
-    assert.ok(verification.badges.some(b => b.status === "suspended"));
+    assert.ok(verification.badges.some(b => b.badge_type === "blue" && b.status === "expired"));
   });
   it("requires Gold and 30 days for White, with its own enhanced review", async () => {
     const user = await newUser();

@@ -28,3 +28,20 @@
 .membership-top .membership-brand,.membership-footer a,.verification-compact .membership-text-link{min-height:44px;display:inline-flex;align-items:center}
 /* The legacy mobile rule made benefit rows into a two-column grid. */
 .membership-page .membership-plan .membership-benefits{display:flex;flex-direction:column;gap:0}
+
+/* Blue Premium: two explicit checks, theme-aware in both light and dark. */
+.blue-eligibility{display:grid;gap:12px;margin:20px 0}
+.blue-eligibility-row{display:flex;align-items:flex-start;gap:12px;padding:16px;border:1px solid var(--theme-border);border-radius:14px;background:var(--theme-card)}
+.blue-eligibility-icon{display:grid;place-items:center;flex-shrink:0;width:28px;height:28px;border-radius:50%}
+.blue-eligibility-row.is-met .blue-eligibility-icon{color:var(--theme-success,#16a34a);background:color-mix(in srgb,var(--theme-success,#16a34a) 12%,transparent)}
+.blue-eligibility-row.is-unmet .blue-eligibility-icon{color:var(--theme-error,#dc2626);background:color-mix(in srgb,var(--theme-error,#dc2626) 10%,transparent)}
+.blue-eligibility-row strong{display:block;font-size:14px;line-height:1.5;color:var(--theme-text)}
+.blue-eligibility-row p{font-size:12px;line-height:1.6;color:var(--theme-text-secondary);margin:5px 0 0}
+.verification-status-line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:18px}
+.verification-status-pill{display:inline-flex;padding:6px 11px;border-radius:999px;background:var(--theme-card);border:1px solid var(--theme-border);font-size:12px;font-weight:750;color:var(--theme-text-secondary)}
+.verification-status-pill.is-active{color:var(--theme-success,#16a34a);border-color:color-mix(in srgb,var(--theme-success,#16a34a) 30%,transparent)}
+.verification-status-pill.is-pending{color:var(--theme-warning,#b45309);border-color:color-mix(in srgb,var(--theme-warning,#b45309) 30%,transparent)}
+.verification-center .membership-primary:disabled{cursor:not-allowed;opacity:.48;transform:none}
+.verification-status-line button{background:none;border:0;cursor:pointer}
+.verification-compact .blue-eligibility-row{padding:12px}
+@media(max-width:480px){.blue-eligibility-row{padding:14px}.verification-status-line{align-items:flex-start}}

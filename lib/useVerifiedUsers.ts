@@ -43,6 +43,7 @@ const pending = new Set<string>();
 
 let flushScheduled = false;
 let version = 0;
+let expiryTimer: ReturnType<typeof setInterval> | null = null;
 const listeners = new Set<() => void>();
 
 /** A cached answer is trusted for five minutes — see the note above. */
@@ -56,11 +57,36 @@ function notify() {
   for (const listener of listeners) listener();
 }
 
+function expireCachedBadges() {
+  let changed = false;
+  const now = Date.now();
+  for (const [id, entry] of states) {
+    if (entry.badge && new Date(entry.badge.expiresAt).getTime() <= now) {
+      states.delete(id);
+      changed = true;
+    }
+  }
+  if (changed) notify();
+}
+
 function subscribe(listener: () => void) {
   listeners.add(listener);
+  // Rendered badges must disappear at their server expiry, even on a screen
+  // that never remounts. One clock per tab, not one timer per badge.
+  if (!expiryTimer) expiryTimer = setInterval(expireCachedBadges, 1_000);
   return () => {
     listeners.delete(listener);
+    if (!listeners.size && expiryTimer) { clearInterval(expiryTimer); expiryTimer = null; }
   };
+}
+
+/** Membership changed/expired: re-ask, never trust the previous paid period. */
+export function invalidateVerifiedUser(userId: string) {
+  states.delete(userId);
+  resolvedEmpty.delete(userId);
+  pending.add(userId);
+  notify();
+  scheduleFlush();
 }
 
 function getVersion() {
@@ -125,7 +151,7 @@ function request(ids: readonly (string | null | undefined)[]) {
 export function isVerifiedCached(userId?: string | null): boolean {
   if (!userId) return false;
   const entry = states.get(userId);
-  return Boolean(entry && entry.verified && Date.now() - entry.at < TTL_MS);
+  return Boolean(entry?.verified && isFresh(entry));
 }
 
 /**
