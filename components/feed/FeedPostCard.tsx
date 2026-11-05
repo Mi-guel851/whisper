@@ -296,9 +296,8 @@ function FeedPostCardBase({
             )}
 
             {/* Friend state, server-determined per loaded page. Hidden on
-                official posts and on the viewer's own posts — and hidden in
-                the "friends" state, where the header carries no control at
-                all and the word under the name does the talking. */}
+                official posts and on the viewer's own posts. Existing friends
+                get a compact label in the far-right header slot below. */}
             {!official && !isMine && controller.onFriendAction && friendState !== "friends" && (
               <FriendButton
                 state={friendState}
@@ -311,24 +310,21 @@ function FeedPostCardBase({
                 thumb already goes for "what can I do with this post". It ends
                 the header line instead of the action row, which is what lets
                 that row be four evenly spaced counts. */}
-            <button
-              type="button"
-              onClick={() => controller.onOpenMenu(node)}
-              aria-label="More options"
-              aria-haspopup="dialog"
-              className="feed-head-more shrink-0"
-            >
-              <MoreHorizontal size={17} strokeWidth={2.4} />
-            </button>
+            <span className="feed-head-trailing">
+              {!official && !isMine && friendState === "friends" && (
+                <span className="feed-friends-badge" aria-label="You are friends">friends</span>
+              )}
+              <button
+                type="button"
+                onClick={() => controller.onOpenMenu(node)}
+                aria-label="More options"
+                aria-haspopup="dialog"
+                className="feed-head-more shrink-0"
+              >
+                <MoreHorizontal size={17} strokeWidth={2.4} />
+              </button>
+            </span>
           </div>
-
-          {/* Friendship, spelled out. Rendered under the name it belongs to
-              and nowhere else: a second badge in the header would compete
-              with the verification mark, and this is a fact about the
-              relationship, not about the person. */}
-          {!official && !isMine && friendState === "friends" && (
-            <p className="feed-friends-note">friends</p>
-          )}
 
           {/* X-style orientation line on every reply: shows who is being
               answered directly, and on deeper nested replies also anchors where

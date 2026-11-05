@@ -47,6 +47,16 @@ test("friends means the same thing here as everywhere else", () => {
   assert.match(screen, /if \(!userId\) \{\s*\n\s*setFriendIds\(new Set\(\)\);/);
 });
 
+test("friendship is a compact right-aligned badge beside the author metadata", () => {
+  assert.match(screen, /friendIds=\{friendIds\}/, "the public feed passes its server-backed friend set to each row");
+  assert.match(screen, /isFriend=\{props\.friendIds\.has\(post\.author_id\)\}/, "root-post relationship comes from that set");
+  assert.match(card, /isFriend && !isMine && !official/);
+  assert.match(card, /styles\.nameRowTrailing/);
+  assert.match(card, /friendBadgeText\}>friends/);
+  assert.match(card, /nameRowTrailing: \{[^}]*marginLeft: "auto"/);
+  assert.doesNotMatch(card, /friends.*under the name/i, "the badge must not create a second author line");
+});
+
 test("the filter narrows the ranked rows instead of asking for a second listing", () => {
   assert.match(
     screen,

@@ -1787,6 +1787,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
               styles={styles}
               actions={rowActions}
               myId={userId ?? ""}
+              friendIds={friendIds}
               entering={false}
               showModule={okToShowModule && index === MODULE_SLOT_INDEX}
               highlightId={highlight}
@@ -2427,6 +2428,7 @@ type FeedRowProps = {
   styles: ReturnType<typeof makeStyles>;
   actions: FeedRowActions;
   myId: string;
+  friendIds: Set<string>;
   entering: boolean;
   showModule: boolean;
   highlightId: string | null;
@@ -2471,6 +2473,7 @@ const FeedRow = React.memo(function FeedRow(props: FeedRowProps) {
       <FeedCard
         post={post}
         myId={myId}
+        isFriend={props.friendIds.has(post.author_id)}
         liked={props.liked}
         likeCount={props.likeCount}
         replyCount={props.replyCount}
@@ -2517,6 +2520,7 @@ const FeedRow = React.memo(function FeedRow(props: FeedRowProps) {
             <FeedCard
               post={reply}
               myId={myId}
+              isFriend={props.friendIds.has(reply.author_id)}
               railTop={idx === 0 ? true : Boolean(entry.railTop)}
               railBottom={idx < slice.length - 1 ? Boolean(entry.railBottom) : false}
               parentPost={entry.parentPost ?? post}
