@@ -12,7 +12,7 @@ import { usePopupFade } from "@/lib/popupAnim";
 import { useAnnouncements, type Announcement } from "@/lib/announcements";
 import { vibrate } from "@/lib/haptics";
 import { COLORS, FILLS, GLASS, GLASS_LEVELS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, useStyles, type ThemeColors } from "@/lib/theme";
-import { isIntroPromptPending, subscribePromptState } from "@/lib/promptBus";
+import { isIntroPromptPending, setAnnouncementPromptOpen, subscribePromptState } from "@/lib/promptBus";
 import { safeErrorMessage } from "@/lib/errors";
 
 /**
@@ -56,6 +56,10 @@ export default function AnnouncementPrompt() {
      can be offered after an allowed return, but never stack it over the ban
      explanation or its support actions. */
   const fadeVisible = !!queued && !introPending && pathname !== "/banned";
+  useEffect(() => {
+    setAnnouncementPromptOpen(fadeVisible);
+    return () => setAnnouncementPromptOpen(false);
+  }, [fadeVisible]);
   const { mounted, backdropStyle, popStyle } = usePopupFade(fadeVisible);
   /* The 90ms fade-out renders after the queue has already moved on — hold
      the last announcement so the closing frame never goes blank. */

@@ -11,6 +11,7 @@ import useSafeReducedMotion from "@/lib/useSafeReducedMotion";
 import { spring, tween } from "@/lib/motion";
 import { assistantHiddenOn } from "@/lib/ai/pageContext";
 import { whenIntroSettled } from "@/lib/introPrompts";
+import { setAnnouncementPresent } from "@/lib/announcementPresence";
 
 /**
  * The announcement popup.
@@ -54,6 +55,12 @@ export default function AnnouncementPrompt() {
     () => whenIntroSettled(() => queueMicrotask(() => setIntroDone(true))),
     []
   );
+
+  const announcementVisible = Boolean(current) && introDone && !assistantHiddenOn(pathname);
+  useEffect(() => {
+    setAnnouncementPresent(announcementVisible);
+    return () => setAnnouncementPresent(false);
+  }, [announcementVisible]);
 
   /* The assistant's route list, reused rather than duplicated: the set of pages
      where an uninvited dialog is unwelcome is the same set. */

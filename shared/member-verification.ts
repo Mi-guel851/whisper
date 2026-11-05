@@ -1,7 +1,17 @@
 import type { BadgeType, MembershipTier } from "./membership";
 
-export type VerificationEligibility = {
-  badge_type: BadgeType;
+export type BlueVerificationEligibility = {
+  badge_type: "blue";
+  active_membership: boolean;
+  no_recent_violations: boolean;
+  conduct_window_start: string;
+  conduct_checked_at: string;
+  lookback_days: 7;
+  eligible: boolean;
+};
+/** The existing White/Gold contract is deliberately unchanged. */
+export type WhiteVerificationEligibility = {
+  badge_type: "white";
   active_membership: boolean;
   activity_days: number;
   required_activity_days: number;
@@ -11,6 +21,7 @@ export type VerificationEligibility = {
   enhanced_integrity_passed: boolean;
   eligible: boolean;
 };
+export type VerificationEligibility = BlueVerificationEligibility | WhiteVerificationEligibility;
 export type MemberVerificationApplication = {
   id: string;
   user_id: string;
@@ -35,17 +46,24 @@ export type MemberVerificationState = {
   success: boolean;
   badge: BadgeType | "legacy_blue" | null;
   tier: MembershipTier;
-  blue: VerificationEligibility;
-  white: VerificationEligibility;
+  blue: BlueVerificationEligibility;
+  white: WhiteVerificationEligibility;
   badges: MemberBadge[];
   applications: MemberVerificationApplication[];
   activity: { day: string; source: string; qualified: boolean }[];
   server_time: string;
 };
 export function verificationProgress(eligibility: VerificationEligibility) {
+  if (eligibility.badge_type === "blue") {
+    return (Number(eligibility.active_membership) + Number(eligibility.no_recent_violations)) * 50;
+  }
   return Math.min(100, Math.round((eligibility.activity_days / Math.max(1, eligibility.required_activity_days)) * 100));
 }
 export function verificationRequirements(e: VerificationEligibility) {
+  if (e.badge_type === "blue") return [
+    { label: e.active_membership ? "Active Premium" : "No Active Premium", met: e.active_membership },
+    { label: e.no_recent_violations ? "No violations in the last 7 days" : "Recent violation detected", met: e.no_recent_violations },
+  ];
   return [
     { label: e.badge_type === "white" ? "Active Whisper Gold" : "Active Premium or Gold", met: e.active_membership },
     { label: `${e.required_activity_days} genuine activity days`, met: e.activity_days >= e.required_activity_days },
@@ -76,12 +94,13 @@ export function canApplyForVerification(
   if (badge === "blue" && state.badge === "white") return false;
   const eligibility = state[badge];
   if (!eligibility) return false;
+  if (eligibility.badge_type === "blue") {
+    return eligibility.eligible && eligibility.active_membership && eligibility.no_recent_violations;
+  }
   return Boolean(
-    eligibility.eligible &&
-      eligibility.active_membership &&
+    eligibility.eligible && eligibility.active_membership &&
       eligibility.activity_days >= eligibility.required_activity_days &&
-      eligibility.no_previous_bans &&
-      eligibility.no_confirmed_violations
+      eligibility.no_previous_bans && eligibility.no_confirmed_violations
   );
 }
 
@@ -94,7 +113,7 @@ export function canApplyForAnyVerification(
 export function friendlyVerificationError(code: string | undefined): string {
   switch (code) {
     case "not_eligible":
-      return "Verification requirements are not met yet. No coins were charged.";
+      return "An active Premium or Gold membership and no violations in the last 7 days are required. No coins were charged.";
     case "already_pending":
       return "You already have a verification application under review.";
     case "already_verified":
@@ -104,4 +123,16 @@ export function friendlyVerificationError(code: string | undefined): string {
     default:
       return code || "We couldn’t submit your application right now.";
   }
+}
+
+
+/** Honest status labels: an old approval is not an active badge after a lapse. */
+export function verificationStatusLabel(state: MemberVerificationState, badge: BadgeType): string {
+  if (state.applications.some(a => a.status === "pending" && a.badge_type === badge)) return "Pending Approval";
+  const record = state.badges.find(b => b.badge_type === badge);
+  if (state.badge === badge && record?.status === "active") return "Active Verification";
+  if (record?.status === "suspended" && record.suspension_reason === "membership_expired") return "Inactive · Membership ended";
+  if (record && record.status !== "active") return "Inactive / Expired";
+  if (state.applications.some(a => a.status === "rejected" && a.badge_type === badge)) return "Rejected";
+  return "Not requested";
 }

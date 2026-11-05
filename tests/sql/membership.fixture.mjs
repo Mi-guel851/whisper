@@ -6,6 +6,7 @@ export const MEMBERSHIP_MIGRATIONS = [
   "202611020003_membership_verification.sql",
   "202611020004_membership_admin.sql",
   "202611030001_hint_cost_and_verification_guard.sql",
+  "202611050001_blue_premium_verification.sql",
 ];
 export const migrationSql = () => MEMBERSHIP_MIGRATIONS.map(name => readFileSync(new URL(`../../supabase/migrations/${name}`, import.meta.url), "utf8")).join("\n");
 export const ids = {
@@ -67,6 +68,12 @@ create table public.friends(user_id uuid,friend_id uuid,primary key(user_id,frie
 create table public.friend_requests(id uuid primary key default gen_random_uuid(),sender_id uuid references auth.users(id),receiver_id uuid references auth.users(id),status text default 'pending');
 create table public.user_bans(id uuid primary key default gen_random_uuid(),user_id uuid references auth.users(id),active boolean default true,duration text default 'permanent',expires_at timestamptz,created_at timestamptz default now());
 create table public.public_moderation_strikes(user_id uuid primary key,strikes integer default 0);
+create table public.moderation_events(id uuid primary key default gen_random_uuid(),content_id uuid,content_type text not null,
+ user_id uuid references auth.users(id),action text not null,category text,confidence real,reason text,created_at timestamptz not null default now());
+create table public.public_moderation_attempts(user_id uuid not null references auth.users(id),attempt_hash text not null,
+ created_at timestamptz not null default now(),primary key(user_id,attempt_hash));
+alter table public.moderation_events enable row level security;
+alter table public.public_moderation_attempts enable row level security;
 create table public.public_feed_posts(id uuid primary key default gen_random_uuid(),author_id uuid references auth.users(id),body text not null,
  image_path text,image_preview text,hidden boolean default false,featured boolean default false,parent_post_id uuid,created_at timestamptz default now(),expires_at timestamptz default now()+interval '7 days');
 create table public.public_feed_post_photos(post_id uuid references public.public_feed_posts(id) on delete cascade,image_index smallint not null check(image_index between 1 and 3),
@@ -78,6 +85,7 @@ create table public.conversation_chat_days(conversation_id uuid references publi
 create table public.conversation_call_unlocks(conversation_id uuid primary key references public.conversations(id),unlocked_at timestamptz default now());
 create function public.conversation_active_mutual_run(c uuid) returns integer language sql stable as $$ select 0 $$;
 create table public.notifications(id uuid primary key default gen_random_uuid(),user_id uuid references auth.users(id),type text,title text,body text,source_id uuid,metadata jsonb default '{}',is_read boolean default false,created_at timestamptz default now());
+create unique index notifications_user_type_source_uniq on public.notifications(user_id,type,source_id) where source_id is not null;
 create table public.admin_audit_logs(id bigint generated always as identity primary key,admin_user_id uuid,action text,target_user_id uuid,metadata jsonb default '{}',created_at timestamptz default now());
 create table public.verification_applications(id uuid primary key default gen_random_uuid(),user_id uuid references auth.users(id),status text default 'pending',amount_paid integer not null,
  auto_renew boolean default false,submitted_at timestamptz default now(),reviewed_at timestamptz,reviewed_by uuid,rejection_reason text,activated_at timestamptz,expires_at timestamptz,created_at timestamptz default now(),updated_at timestamptz default now());

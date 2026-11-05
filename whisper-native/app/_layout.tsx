@@ -43,6 +43,7 @@ import CallSessionProvider from "@/components/calls/CallSessionProvider";
 import BackgroundPresencePrompt from "@/components/BackgroundPresencePrompt";
 import { BanGate } from "@/components/BanGate";
 import AnnouncementPrompt from "@/components/AnnouncementPrompt";
+import PremiumExpirationReminder from "@/components/membership/PremiumExpirationReminder";
 import TermsGate from "@/components/TermsGate";
 import SocialFollowPrompt from "@/components/SocialFollowPrompt";
 import TypingSparks from "@/components/TypingSparks";
@@ -388,6 +389,7 @@ export default function RootLayout() {
                               <CrashWatch />
                               <BanGate />
                               <AnnouncementPrompt />
+                              <PremiumExpirationReminder />
                               <CallSessionProvider />
                               <BackgroundPresencePrompt />
                             </PaystackProvider>
@@ -401,6 +403,7 @@ export default function RootLayout() {
                               <CrashWatch />
                               <BanGate />
                               <AnnouncementPrompt />
+                              <PremiumExpirationReminder />
                               <CallSessionProvider />
                             </>
                           )}

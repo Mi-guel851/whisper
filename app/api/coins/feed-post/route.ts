@@ -359,17 +359,14 @@ export async function POST(req: NextRequest) {
        Length limits — 280 standard, 600 verified (root posts). Replies stay
        280. Verification is answered by the database, never the body.
        ------------------------------------------------------------------ */
-    const { data: authorProfile } = await supabaseAdmin
-      .from("profiles")
-      .select("username, avatar_url, is_verified, verification_expires_at")
-      .eq("id", user.id)
-      .maybeSingle();
-
-    const authorVerified = Boolean(
-      authorProfile?.is_verified &&
-        authorProfile.verification_expires_at &&
-        new Date(authorProfile.verification_expires_at).getTime() > Date.now()
-    );
+    // The cached profile boolean is not authoritative: a paid period can end
+    // before the maintenance sweep. This existing RPC also checks the Blue
+    // approval's uninterrupted subscription chain. Fail closed on RPC errors.
+    const [{ data: authorProfile }, { data: liveVerified, error: verifiedError }] = await Promise.all([
+      supabaseAdmin.from("profiles").select("username, avatar_url").eq("id", user.id).maybeSingle(),
+      supabaseAdmin.rpc("user_is_verified", { target: user.id }),
+    ]);
+    const authorVerified = !verifiedError && liveVerified === true;
 
     /* Membership, not verification, now decides gallery size. The database
        trigger is the authority; this pre-check only gives a kind error before

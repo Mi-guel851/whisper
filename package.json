@@ -17,7 +17,7 @@
     "test:stability": "node tests/native-stability.test.mjs && node tests/payments.test.mjs && node tests/sql/stability-security.check.mjs",
     "test:feed-regressions": "node tests/feed-regressions.test.mjs && node tests/sql/impression-deduplication.check.mjs",
     "test:coins": "node tests/payments.test.mjs && node tests/custom-coin-purchase.test.mjs && node tests/coins-reference-layout.test.mjs",
-    "test:membership": "node --test tests/membership-postgres.test.mjs",
+    "test:membership": "node --test tests/membership-postgres.test.mjs tests/blue-premium-postgres.test.mjs && node --experimental-strip-types --test tests/blue-premium.test.mjs && node --test tests/membership-parity.test.mjs",
     "test:membership:parity": "node --test tests/membership-parity.test.mjs"
   },
   "dependencies": {

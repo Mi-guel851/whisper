@@ -17,6 +17,7 @@ import OfflineHandler from "@/components/OfflineHandler";
 import WhispersAiAssistant from "@/components/ai/WhispersAiAssistant";
 import SocialFollowPrompt from "@/components/SocialFollowPrompt";
 import AnnouncementPrompt from "@/components/AnnouncementPrompt";
+import PremiumExpirationReminder from "@/components/membership/PremiumExpirationReminder";
 import BanGate from "@/components/BanGate";
 import PasswordChangeGate from "@/components/PasswordChangeGate";
 import AdminDebugGate from "@/components/AdminDebugGate";
@@ -175,6 +176,7 @@ export default function RootLayout({
                     route — and it renders nothing until an announcement is
                     actually live for this account. */}
                 <AnnouncementPrompt />
+                <PremiumExpirationReminder />
                 {/* The voice call itself, not just its ring. Mounted here
                     because a call is not a route: it is found from every path
                     that can start one (live signaling, a `call` notification

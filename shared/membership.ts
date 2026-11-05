@@ -19,6 +19,8 @@ export type MembershipSubscription = {
   expires_at: string;
   price_coins: number;
   purchase_kind: "new" | "renewal" | "upgrade";
+  /** Compatibility with a connected billing provider; this checkout is manual-only. */
+  auto_renew?: boolean;
   status: "scheduled" | "active" | "expired" | "replaced";
 };
 export type MembershipUsage = {
@@ -98,4 +100,44 @@ export function newRequestKey(): string {
   const crypto = globalThis.crypto;
   if (crypto?.randomUUID) return crypto.randomUUID();
   return `membership-${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+}
+
+
+export const PREMIUM_REMINDER_WINDOW_MS = 2 * 24 * 60 * 60 * 1000;
+export type PremiumExpiryReminder = {
+  subscriptionId: string;
+  tier: "premium" | "gold";
+  expiresAt: string;
+  renewalPrice: number;
+  balance: number;
+  autoRenew: boolean;
+  shortfall: number;
+};
+/** Presentation only. Prices, balances and dates come from my_membership().
+ * Already-funded contiguous renewal coverage never needs a warning. The current
+ * repository has manual renewals only; auto_renew defaults to false rather than
+ * inventing a billing flag or changing the existing purchase/deduction logic.
+ * `now` defaults to the RPC's server clock, not a user-editable device clock.
+ */
+export function premiumExpiryReminder(
+  state: MembershipState | null | undefined,
+  now: number = Date.parse(state?.server_time ?? ""),
+): PremiumExpiryReminder | null {
+  const subscription = state?.subscription;
+  if (!state?.success || !subscription || subscription.status !== "active") return null;
+  const expires = Date.parse(subscription.expires_at);
+  const start = Date.parse(subscription.starts_at);
+  if (![now, expires, start].every(Number.isFinite) || expires <= now || expires - now > PREMIUM_REMINDER_WINDOW_MS) return null;
+  const next = state.next_subscription;
+  const covered = next && Date.parse(next.starts_at) <= expires && Date.parse(next.expires_at) > expires;
+  const price = next?.price_coins ?? state.policy.plans[subscription.tier].price;
+  const balance = state.balance;
+  if (![price, balance].every(Number.isFinite) || price < 0 || balance < 0) return null;
+  const autoRenew = subscription.auto_renew === true;
+  if (covered || (autoRenew && balance >= price)) return null;
+  return { subscriptionId: subscription.id, tier: subscription.tier, expiresAt: subscription.expires_at,
+    renewalPrice: price, balance, autoRenew, shortfall: Math.max(0, price - balance) };
+}
+export function premiumReminderDismissalKey(userId: string, subscriptionId: string): string {
+  return `whisper:premium-expiry-dismissed:${userId}:${subscriptionId}`;
 }
