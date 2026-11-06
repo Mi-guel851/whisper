@@ -4823,7 +4823,8 @@ function LockedBanner({
   onUnlock: () => void;
 }) {
   const styles = useStyles(makeStyles);
-  const affordable = balance === null || balance >= cost;
+  // A low coin balance does not rule out an included plan unlock.
+  // Let the existing server unlock RPC choose allowance, then coins.
 
   return (
     <View style={styles.locked}>
@@ -4837,33 +4838,31 @@ function LockedBanner({
       </LinearGradient>
 
       <Text style={styles.lockedTitle}>
-        {freeUsedUp ? "This cycle’s private chat unlocks are used" : "This conversation is locked"}
+        {freeUsedUp ? "Your 10 free texts are used" : "Unlock this conversation"}
       </Text>
       <Text style={styles.lockedBody}>
-        {freeUsedUp
-          ? "Unlock this chat once and it stays open forever — unlimited messages, photos and voice notes."
-          : "You're not friends with this person yet. Unlock the thread once and it stays open — replies cost nothing after that."}
+        Use an included chat unlock, or pay {cost} coins once to keep sending text messages.
       </Text>
 
       <Pressable
         onPress={onUnlock}
-        disabled={busy || !affordable}
-        accessibilityLabel={`Unlock for ${cost} coins`}
+        disabled={busy}
+        accessibilityLabel="Unlock this chat"
       >
         <LinearGradient
           colors={GRADIENT_COLORS}
           start={{ x: 0, y: 0.5 }}
           end={{ x: 1, y: 0.5 }}
-          style={[styles.unlockButton, (!affordable || busy) && styles.disabled]}
+          style={[styles.unlockButton, busy && styles.disabled]}
         >
           <Ionicons name="logo-bitcoin" size={16} color={COLORS.contrast} />
           <Text style={styles.unlockText}>
-            {busy ? "Unlocking…" : affordable ? `Unlock · ${cost} coins` : `Need ${cost} coins`}
+            {busy ? "Unlocking…" : "Unlock chat"}
           </Text>
         </LinearGradient>
       </Pressable>
 
-      {!affordable && <Text style={styles.lockedHint}>Top up in the Coin Store to open this thread.</Text>}
+      {balance !== null && <Text style={styles.lockedHint}>Coin balance: {balance}. Included unlocks are checked first.</Text>}
     </View>
   );
 }

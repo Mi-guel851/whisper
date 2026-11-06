@@ -2739,14 +2739,14 @@ export default function ChatPage() {
                 </div>
                 <h2 className="text-[20px] font-black text-white">Continue chatting?</h2>
                 <p className="mx-auto mt-2 max-w-sm text-[13px] leading-[1.4] text-white/70">
-                  You&apos;ve sent {sentCount} messages in this chat. Unlock for {UNLOCK_CHAT_COST} Whisper Coins to keep the conversation going. Photos and voice notes included.
+                  You&apos;ve used your {FREE_MESSAGE_COUNT} free texts. Use an included chat unlock, or pay {UNLOCK_CHAT_COST} Whisper Coins once to continue.
                 </p>
                 <button
                   onClick={unlockChat}
                   disabled={unlocking}
                   className="mt-5 inline-flex items-center gap-2 rounded-full px-6 py-3 text-[14px] font-black shadow-lg transition active:scale-[0.98] disabled:opacity-60 bg-[#FFD700] text-black hover:bg-[#FFC700]"
                 >
-                  <Coins size={18} /> {unlocking ? "Unlocking..." : `Unlock for ${UNLOCK_CHAT_COST} Coins`}
+                  <Coins size={18} /> {unlocking ? "Unlocking..." : "Unlock chat"}
                 </button>
                 <p className="mt-3 text-[11px] text-white/40">Permanent unlock · text, voice notes and stickers stay free</p>
               </div>
@@ -2990,7 +2990,7 @@ export default function ChatPage() {
                     disabled={unlocking}
                     className="flex shrink-0 items-center gap-1 rounded-full bg-[#FFD700] px-4 py-1.5 text-xs font-black text-black shadow transition active:scale-95 disabled:opacity-60"
                   >
-                    <Coins size={13} /> {unlocking ? "Unlocking…" : `Unlock · ${UNLOCK_CHAT_COST}`}
+                    <Coins size={13} /> {unlocking ? "Unlocking…" : "Unlock chat"}
                   </button>
                 </div>
               )}
