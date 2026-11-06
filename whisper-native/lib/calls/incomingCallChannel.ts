@@ -35,6 +35,7 @@ import {
   ringingChannelInput,
   ringingNotificationIdentifier,
   remainingRingMs,
+  isPresentedRingingNotification,
 } from "./incomingCallChannelCore";
 
 export {
@@ -128,7 +129,7 @@ export function ensureIncomingCallNotification(options: {
     if (!await ensureIncomingCallChannel()) return false;
     const shown = await Notifications.getPresentedNotificationsAsync();
     if (!options.isCurrent()) return false;
-    if (shown.some(row => row.request.identifier === identifier)) return true;
+    if (shown.some(row => isPresentedRingingNotification(row, identifier))) return true;
     // Persist the original deadline before scheduling: native timeout remains
     // correct if JS sleeps immediately after a delayed realtime arrival.
     const bridge = NativeModules.WhisperCallService as {
@@ -142,6 +143,10 @@ export function ensureIncomingCallNotification(options: {
       content: {
         title: options.callerName,
         body: "Incoming voice call",
+        // Permit Expo to alert. Android 8+ obtains the actual sound from the
+        // incoming-call channel, whose URI is the phone ringtone.
+        sound: "default",
+        vibrate: [0, 1000, 1000],
         categoryIdentifier: "whisper-call",
         data: { type: "call", route: "call", callId: options.callId,
           conversationId: options.conversationId, callerName: options.callerName },

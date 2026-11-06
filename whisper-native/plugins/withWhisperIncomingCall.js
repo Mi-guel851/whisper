@@ -166,10 +166,27 @@ object WhisperIncomingCall {
    * is an ordinary notification with the user's chosen call sound, because
    * nothing is ringing. Only this shape may take the ringing channel.
    */
-  fun isRingingCall(data: Map<String, String>): Boolean {
-    if (data["type"] != CALL_TYPE) return false
+  fun isRingingCall(data: Map<String, String>, requestedChannel: String? = null): Boolean {
+    val kinds = listOfNotNull(data["type"], data["notification_type"], data["route"])
+    val categories = listOfNotNull(data["categoryId"], data["categoryIdentifier"])
+    if (kinds.any { it in setOf("missed_call", "call_cancel", "message_read") } ||
+        categories.contains("whisper-missed-call")) return false
     val action = data["action"]
-    return action == null || action.isEmpty() || action == "ring"
+    if (!action.isNullOrEmpty() && action != "ring") return false
+    val channel = data["channelId"] ?: requestedChannel
+    return kinds.any { it in setOf(CALL_TYPE, "incoming_call", "incoming-call") } ||
+      categories.contains(CALL_CATEGORY_ID) || channel == CHANNEL_ID ||
+      channel == "whisper_incoming_calls_v3"
+  }
+
+  /** A generic alert with the same ID is not an already-ringing call. */
+  fun hasPresentedRing(context: Context, identifier: String): Boolean {
+    val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return false
+    return try {
+      val channel = resolveChannel(context)
+      manager.activeNotifications.any { it.tag == identifier && it.notification.category == Notification.CATEGORY_CALL &&
+        (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || it.notification.channelId == channel) }
+    } catch (_: Exception) { false }
   }
 
   private fun ringtoneAttributes(): AudioAttributes =
@@ -273,13 +290,14 @@ const TRIGGER_PATCHED = `    // ${TRIGGER_MARKER} — a RINGING call is delivere
     // channel, whose sound is the phone's own default ringtone. The device's
     // chosen "Calls" notification sound (an ordinary alert sound, user-editable
     // and often silent) must never decide how a ringing phone sounds.
-    if (expo.modules.notifications.whisper.WhisperIncomingCall.isRingingCall(remoteMessage.data)) {
+    if (expo.modules.notifications.whisper.WhisperIncomingCall.isRingingCall(remoteMessage.data, remoteMessage.notification?.channelId)) {
       return expo.modules.notifications.whisper.WhisperIncomingCall.CHANNEL_ID
     }
     val channelId = remoteMessage.notification?.channelId ?: remoteMessage.data["channelId"]`;
 
 /** Pure: the trigger with the ringing-call branch, idempotently. */
 function patchTriggerSource(source) {
+  source = source.replaceAll("isRingingCall(remoteMessage.data)", "isRingingCall(remoteMessage.data, remoteMessage.notification?.channelId)");
   if (source.includes(TRIGGER_MARKER)) return source;
   if (!source.includes(TRIGGER_ANCHOR)) {
     throw new Error(

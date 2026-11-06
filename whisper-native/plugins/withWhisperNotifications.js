@@ -439,10 +439,15 @@ const POLICY_BUILDER_MARKER = "WHISPER_NOTIFICATION_POLICY_BUILDER";
 const POLICY_SIGNED_IN_MARKER = "WHISPER_NOTIFICATION_POLICY_SIGNED_IN";
 
 const CATEGORY_ANCHOR = "  override val categoryId = notificationData.categoryId";
-const CATEGORY_PATCHED = `  // ${POLICY_CATEGORY_MARKER} — a friend-request push carries no categoryId, so its
+const CATEGORY_PATCHED_V1 = `  // ${POLICY_CATEGORY_MARKER} — a friend-request push carries no categoryId, so its
   // Accept / Decline buttons are attached from the push's type. Every other
   // category id comes from the payload exactly as before.
   override val categoryId = notificationData.categoryId ?: expo.modules.notifications.whisper.WhisperNotificationPolicy.fallbackCategoryId(remoteMessage.data)`;
+
+const CATEGORY_PATCHED = CATEGORY_PATCHED_V1.replace(
+  'notificationData.categoryId ?: expo.modules.notifications.whisper.WhisperNotificationPolicy.fallbackCategoryId(remoteMessage.data)',
+  'if (expo.modules.notifications.whisper.WhisperIncomingCall.isRingingCall(remoteMessage.data, remoteMessage.notification?.channelId)) "whisper-call" else if (listOf(remoteMessage.data["type"], remoteMessage.data["notification_type"], remoteMessage.data["route"]).contains("missed_call")) "whisper-missed-call" else notificationData.categoryId ?: expo.modules.notifications.whisper.WhisperNotificationPolicy.fallbackCategoryId(remoteMessage.data)'
+);
 
 const BUILDER_ANCHOR = "    builder.setStyle(NotificationCompat.BigTextStyle().bigText(content.text))";
 const BUILDER_PATCHED_V1 = `    // ${POLICY_BUILDER_MARKER} — message notifications take the Whisper policy: the
@@ -588,7 +593,7 @@ object WhisperNotificationReliability {
     }
     Log.i(TAG, "post_requested id=" + messageId + " app_enabled=" + appEnabled +
       " channel_enabled=" + channelEnabled)
-    if (WhisperIncomingCall.isRingingCall(callData) && appEnabled == "true" &&
+    if (WhisperIncomingCall.isRingingCall(callData, if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) displayed.channelId else null) && appEnabled == "true" &&
         channelEnabled != "false" && channelEnabled != "unknown") {
       val callId = callData["callId"] ?: callData["call_id"]
       if (!callId.isNullOrBlank()) try {
@@ -1233,6 +1238,7 @@ function patchDeliveryDiagnosticsSource(source) {
  * conversation read on another device.
  */
 function patchFirebaseMessagingDelegateSource(source) {
+  source = source.replaceAll("isRingingCall(remoteMessage.data)", "isRingingCall(remoteMessage.data, remoteMessage.notification?.channelId)");
   let out = source;
   if (!out.includes(DISMISS_MARKER)) {
     /* Upgrade the older cancel-only control block without inserting twice. */
@@ -1253,7 +1259,7 @@ function patchFirebaseMessagingDelegateSource(source) {
     out = out.replace(anchor, `    // ${STALE_CALL_PUSH_MARKER} — a late invitation must not start a new ring.
     // A missing sentTime cannot prove staleness; the native notification still
     // receives a bounded window. Cancellation/dismissal packets ran above.
-    if (expo.modules.notifications.whisper.WhisperIncomingCall.isRingingCall(remoteMessage.data)) {
+    if (expo.modules.notifications.whisper.WhisperIncomingCall.isRingingCall(remoteMessage.data, remoteMessage.notification?.channelId)) {
       val sentAtMs = remoteMessage.sentTime
       if (sentAtMs > 0L && System.currentTimeMillis() - sentAtMs >= expo.modules.notifications.whisper.WhisperIncomingCall.RING_WINDOW_MS) return
     }
@@ -1375,6 +1381,21 @@ function patchExpoNotificationBuilderSource(source) {
 ${anchor}`);
   }
 
+  const callSoundMarker = "WHISPER_CALL_CHANNEL_MAY_ALERT";
+  if (!out.includes(callSoundMarker)) {
+    const anchor = "    val built = builder.build()";
+    if (!out.includes(anchor)) throw new Error("withWhisperNotifications: call alert build anchor changed");
+    out = replaceOnce(out, anchor, `    // ${callSoundMarker}: local/legacy content must not silence a call
+    // before Android applies its ringtone channel. Channel mute/DND still apply.
+    if (notificationContent.categoryId == "whisper-call") builder.setSilent(false)
+${anchor}`);
+  }
+  // An earlier generic alert may already own the call ID. Suppressing alerts
+  // on its first corrected update would leave the user with only that ding.
+  out = out.replace(
+    "      builder.setOnlyAlertOnce(true)",
+    "      builder.setOnlyAlertOnce(expo.modules.notifications.whisper.WhisperIncomingCall.hasPresentedRing(context, notification.notificationRequest.identifier))"
+  );
   return out;
 }
 
@@ -1418,6 +1439,8 @@ function replaceOnce(source, anchor, patched) {
 
 /** Friend-request category fallback in the content model. */
 function patchRemoteContentPolicySource(source) {
+  source = source.replaceAll("isRingingCall(remoteMessage.data)", "isRingingCall(remoteMessage.data, remoteMessage.notification?.channelId)");
+  if (source.includes(CATEGORY_PATCHED_V1)) return replaceOnce(source, CATEGORY_PATCHED_V1, CATEGORY_PATCHED);
   if (source.includes(POLICY_CATEGORY_MARKER)) return source;
   if (!source.includes(CATEGORY_ANCHOR)) {
     throw new Error(
@@ -1533,17 +1556,31 @@ function resolveChannelManagerFile(projectRoot) {
 
 /** Applies three small, audited patches on disk. Returns true when it wrote anything. */
 function patchMessageIdentifierSource(source) {
+  source = source.replaceAll("isRingingCall(remoteMessage.data)", "isRingingCall(remoteMessage.data, remoteMessage.notification?.channelId)");
   const marker = "WHISPER_ONE_CONVERSATION_NOTIFICATION";
-  if (source.includes(marker)) return source;
   const anchor = '    return remoteMessage.data["tag"] ?: remoteMessage.messageId ?: UUID.randomUUID().toString()';
-  const replacement = `    // WHISPER_ONE_CONVERSATION_NOTIFICATION
+  if (!source.includes(marker)) {
+    const replacement = `    // WHISPER_ONE_CONVERSATION_NOTIFICATION
     if (remoteMessage.data["type"] == "message") {
       val conversation = remoteMessage.data["conversation_id"] ?: remoteMessage.data["conversationId"]
       if (conversation != null && Regex("^[a-fA-F0-9-]{36}$").matches(conversation)) return conversation
     }
 ` + anchor;
-  if (!source.includes(anchor)) throw new Error("withWhisperNotifications: notification identifier anchor changed");
-  return replaceOnce(source, anchor, replacement);
+    if (!source.includes(anchor)) throw new Error("withWhisperNotifications: notification identifier anchor changed");
+    source = replaceOnce(source, anchor, replacement);
+  }
+  if (!source.includes("WHISPER_CANONICAL_CALL_IDENTIFIER")) {
+    const method = "  protected fun getNotificationIdentifier(remoteMessage: RemoteMessage): String {";
+    if (!source.includes(method)) throw new Error("withWhisperNotifications: call identifier method changed");
+    source = replaceOnce(source, method, method + `
+    // WHISPER_CANONICAL_CALL_IDENTIFIER: a live call must not inherit a
+    // legacy message/conversation tag; dismissal and local fallback use its ID.
+    if (expo.modules.notifications.whisper.WhisperIncomingCall.isRingingCall(remoteMessage.data, remoteMessage.notification?.channelId)) {
+      val callId = remoteMessage.data["callId"] ?: remoteMessage.data["call_id"]
+      if (!callId.isNullOrBlank()) return callId
+    }`);
+  }
+  return source;
 }
 
 function applyPatch(projectRoot, fs = require("fs")) {
