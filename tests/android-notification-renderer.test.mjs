@@ -66,3 +66,13 @@ test('FCM metadata images pass through the same SVG-to-bitmap resolver as data-o
  assert.match(plugin.WHISPER_RELIABILITY_KOTLIN,/suppliedUri\?\.toString\(\)/);
  assert.match(plugin.WHISPER_RELIABILITY_KOTLIN,/removeSuffix\("\/svg"\) \+ "\/png"/);
 });
+
+
+test('legacy direct-message categories retain canonical conversation identity for avatar shortcuts',()=>{
+ const delegate=read('whisper-native/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/service/delegates/FirebaseMessagingDelegate.kt');
+ const method=delegate.slice(delegate.indexOf('protected fun getNotificationIdentifier'));
+ assert.match(method,/setOf\("message", "direct_message", "dm"\)/);
+ assert.match(method,/contains\("whisper-message"\)/);
+ assert.ok(method.indexOf('WHISPER_CANONICAL_CALL_IDENTIFIER')<method.indexOf('WHISPER_ONE_CONVERSATION_NOTIFICATION'));
+ assert.match(plugin.WHISPER_CONVERSATIONS_KOTLIN,/removePrefix\("dm-"\)/);
+});

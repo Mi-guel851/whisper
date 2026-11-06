@@ -946,7 +946,7 @@ object WhisperConversations {
 
   /** The conversation a notification identifier names, or null when it names none. */
   fun conversationIdOf(identifier: String?): String? {
-    val value = identifier?.trim() ?: return null
+    val value = identifier?.trim()?.removePrefix("dm-") ?: return null
     return if (CONVERSATION_ID.matches(value)) value.lowercase() else null
   }
 
@@ -1607,6 +1607,11 @@ function patchMessageIdentifierSource(source) {
       if (!callId.isNullOrBlank()) return callId
     }`);
   }
+  // Legacy DM aliases still need the canonical conversation shortcut ID.
+  source = source.replace(
+    '    if (remoteMessage.data["type"] == "message") {',
+    '    if (listOf(remoteMessage.data["type"], remoteMessage.data["notification_type"]).any { it in setOf("message", "direct_message", "dm") } || listOf(remoteMessage.data["categoryId"], remoteMessage.data["categoryIdentifier"]).contains("whisper-message")) {'
+  );
   return source;
 }
 
