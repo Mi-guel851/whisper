@@ -9,10 +9,8 @@ export const UNLOCK_CHAT_COST = 40;
     and leave media_url null). The database enforces the number in the
     direct_messages insert policy (202609170001 + 202610180001). */
 export const FREE_MESSAGE_LIMIT = 500;
-/** Legacy per-conversation cap, retired by the membership new-chat allowance.
-    Never use this as an authorization gate: the server enforces the plan's
-    monthly unlocks and permanent chat receipts. */
-export const FREE_MESSAGE_COUNT = Number.MAX_SAFE_INTEGER;
+/** Ten text sends per sender in a locked chat; the server owns the durable counter. */
+export const FREE_MESSAGE_COUNT = 10;
 export const SEND_IMAGE_COST = 10;
 /**
  * Voice notes are free on every membership tier. The legacy RPC charged 20

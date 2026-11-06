@@ -5,7 +5,7 @@ import { escapeLikePattern, filterFallbackRows, normalizeSearchQuery } from "./f
 import { filterRowsLocally, hasActiveFilters, parseSearchQuery, searchRpcArgs } from "./feedSearchFilters";
 import { orderFeedRows } from "./feedRanking";
 import { renderableFeedRows } from "./feedRows";
-import { supabase } from "./supabase";
+import { authRequest, supabase } from "./supabase";
 import { writeFeedLike } from "./feedLikes";
 import { visiblePostsForViewer } from "./feedVisibilityCore";
 import { ensureVerified, isVerified } from "./verified";
@@ -575,6 +575,8 @@ export async function fetchPost(postId: string): Promise<FeedPost | null> {
 
 /** The signed-in user's own posts, newest first — the profile's "Your whispers". */
 export async function fetchMyPosts(authorId: string, limit = 60): Promise<FeedPost[]> {
+  const { data: { session } } = await authRequest("profile history owner", () => supabase.auth.getSession());
+  if (!session || session.user.id !== authorId) return [];
   const profile = await supabase.rpc("profile_feed_page", { p_author: authorId, p_limit: limit, p_offset: 0 });
   if (!profile.error) return withAuthorIdentity(renderableFeedRows(profile.data), true);
   if (!isMissingSchema(profile.error)) throw profile.error;

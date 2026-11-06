@@ -1201,11 +1201,7 @@ export default function ConversationScreen() {
           return null;
         }),
         fetchWallet(userId),
-        supabase
-          .from("direct_messages")
-          .select("id", { count: "exact", head: true })
-          .eq("conversation_id", conversationId)
-          .eq("sender_id", userId),
+        supabase.rpc("chat_text_trial_remaining", { p_conversation_id: conversationId }),
         supabase
           .from("blocked_users")
           .select("user_id")
@@ -1288,7 +1284,7 @@ export default function ConversationScreen() {
          run. Locking on `null` is how a dropped connection locked a thread the
          user had already paid for; the database is the enforcer, so an unsure
          client stays open and lets the insert decide. */
-      const sent = sentCountResult.count ?? 0;
+      const sent = !sentCountResult.error && typeof sentCountResult.data === "number" ? FREE_MESSAGE_COUNT - sentCountResult.data : 0;
       setSentCount(sent);
       const gate = await chatGate({ conversationId, userId, otherId, sentCount: sent, freeMessageCount: FREE_MESSAGE_COUNT });
       if (!stillCurrent()) return;
@@ -1855,10 +1851,10 @@ export default function ConversationScreen() {
           draftRef.current = body;
           setDraft(body);
         }
-        if (/monthly_chat_limit|WH200/i.test(result.error) && !unlockedRef.current) {
+        if (/free_text_limit|monthly_chat_limit|WH200/i.test(result.error) && !unlockedRef.current) {
           setSentCount(FREE_MESSAGE_COUNT);
           setLocked(true);
-          showToast("This cycle's private chat unlocks are used. Unlock this chat permanently for 40 coins, or upgrade membership.", { variant: "warning" });
+          showToast("You've used your 10 free texts in this chat. Unlock it to continue.", { variant: "warning" });
           return;
         }
         showToast(safeErrorMessage(result.error), { variant: "error" });
@@ -1988,10 +1984,10 @@ export default function ConversationScreen() {
           if (transportFailure) reportUnreachable(result.error);
           else reportReachable();
           setMessages((current) => current.filter((message) => message.id !== optimisticId));
-          if (/monthly_chat_limit|WH200/i.test(result.error) && !unlockedRef.current) {
+          if (/free_text_limit|monthly_chat_limit|WH200/i.test(result.error) && !unlockedRef.current) {
             setSentCount(FREE_MESSAGE_COUNT);
             setLocked(true);
-            showToast("This cycle's private chat unlocks are used. Unlock permanently for 40 coins, or upgrade membership.", { variant: "warning" });
+            showToast("Your 10 free texts are used. Unlock this chat to continue.", { variant: "warning" });
             return;
           }
           showToast(safeErrorMessage(result.error), { variant: "error" });
@@ -2010,11 +2006,10 @@ export default function ConversationScreen() {
               : [...withoutOptimistic, sent].sort((a, b) => a.created_at.localeCompare(b.created_at));
           });
         }
-        setSentCount((n) => {
-          const next = n + 1;
-          if (!unlockedRef.current && next >= FREE_MESSAGE_COUNT) setLocked(true);
-          return next;
-        });
+        // A confirmed media send passed the server's existing unlock path;
+        // it is not one of the ten text-trial sends.
+        unlockedRef.current = true;
+        setLocked(false);
       })();
     },
     [blockState.either, conversationId, locked, replyingTo, showToast, userId]
@@ -3231,7 +3226,7 @@ export default function ConversationScreen() {
                   cost={UNLOCK_CHAT_COST}
                   balance={balance}
                   busy={unlocking}
-                  freeUsedUp={isFriend && sentCount >= FREE_MESSAGE_COUNT}
+                  freeUsedUp={sentCount >= FREE_MESSAGE_COUNT}
                   onUnlock={() => void unlock()}
                 />
               ) : !hasMoreHistory && !historyError ? (

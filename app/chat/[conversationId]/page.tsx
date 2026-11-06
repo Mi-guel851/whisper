@@ -909,7 +909,7 @@ export default function ChatPage() {
   useEffect(() => {
     if (!myId) return;
     let active = true;
-    const localCount = messages.filter((m) => m.sender_id === myId).length;
+    const localCount = messages.filter((m) => m.sender_id === myId && !/^(sending-|pending-|local-)/.test(m.id) && !m.image_path && !m.audio_path && !m.media_kind && !m.media_url).length;
     // A scheduled callback avoids cascading effect renders, and only raises
     // the count — the exact DB count must not be overwritten by a paged subset.
     void Promise.resolve().then(() => {
@@ -1332,15 +1332,9 @@ export default function ChatPage() {
         });
       }
 
-      // NEW: count sent messages per conversation for 100-message gate
-      // Per spec: count where sender_id = user.id AND conversation_id = X
-      void supabase
-        .from("direct_messages")
-        .select("id", { count: "exact", head: true })
-        .eq("conversation_id", conversationId)
-        .eq("sender_id", session.user.id)
-        .then(({ count }) => {
-          if (!cancelled) setSentCount(count ?? 0);
+      void supabase.rpc("chat_text_trial_remaining", { p_conversation_id: conversationId })
+        .then(({ data, error }) => {
+          if (!cancelled && !error && typeof data === "number") setSentCount(FREE_MESSAGE_COUNT - data);
         });
 
       /* Newest-first + limit was the fetch shape; the thread renders old→new,
@@ -1772,7 +1766,7 @@ export default function ChatPage() {
     }
     if (shouldShowUnlockGate) {
       showToast(isFriendConversation
-        ? "This cycle’s chat unlocks are used. Unlock permanently for 40 coins, or upgrade membership."
+        ? "Your 10 free texts are used. Unlock this chat to continue."
         : `Unlock this chat once for ${UNLOCK_CHAT_COST} Whisper Coins first.`);
       return;
     }
@@ -1816,7 +1810,7 @@ export default function ChatPage() {
       }
       if (shouldShowUnlockGate) {
         showToast(isFriendConversation
-          ? "This cycle’s chat unlocks are used. Unlock permanently for 40 coins, or upgrade membership."
+          ? "Your 10 free texts are used. Unlock this chat to continue."
           : `Unlock this chat once for ${UNLOCK_CHAT_COST} Whisper Coins first.`);
         return;
       }
@@ -1997,9 +1991,9 @@ export default function ChatPage() {
          behind (another device, a race), snap it to the cap so the paywall
          appears now instead of a bare "failed" row. */
       const text = (error.message ?? "").toLowerCase();
-      if (!chatUnlocked && (text.includes("monthly_chat_limit") || text.includes("wh200"))) {
+      if (!chatUnlocked && (text.includes("free_text_limit") || text.includes("monthly_chat_limit") || text.includes("wh200"))) {
         setSentCount((n) => Math.max(n, FREE_MESSAGE_COUNT));
-        showToast(`This cycle's private chat unlocks are used. Unlock this chat permanently for ${UNLOCK_CHAT_COST} coins, or upgrade membership.`);
+        showToast(`You've used your ${FREE_MESSAGE_COUNT} free texts. Unlock this chat to continue.`);
       } else if (isOnline()) {
         /* A refusal that is not RLS (a ban guard, a missing column, a duplicate
            client id, a dead connection that still reports online) used to leave
@@ -2048,7 +2042,7 @@ export default function ChatPage() {
   async function sendPendingPhoto() {
     if (!pendingPhoto || !myId) return;
     if (shouldShowUnlockGate) {
-      showToast(isFriendConversation ? "This cycle’s chat unlocks are used. Unlock permanently for 40 coins, or upgrade membership." : `Unlock this chat once for ${UNLOCK_CHAT_COST} Whisper Coins first.`);
+      showToast(isFriendConversation ? "Your 10 free texts are used. Unlock this chat to continue." : `Unlock this chat once for ${UNLOCK_CHAT_COST} Whisper Coins first.`);
       return;
     }
 
@@ -2255,7 +2249,7 @@ export default function ChatPage() {
   function triggerPhotoPicker() {
     if (acceptLocked) { showToast("Accept the friend request to reply."); return; }
     if (shouldShowUnlockGate) {
-      showToast(isFriendConversation ? "This cycle’s chat unlocks are used. Unlock permanently for 40 coins, or upgrade membership." : `Unlock this chat once for ${UNLOCK_CHAT_COST} Whisper Coins first.`);
+      showToast(isFriendConversation ? "Your 10 free texts are used. Unlock this chat to continue." : `Unlock this chat once for ${UNLOCK_CHAT_COST} Whisper Coins first.`);
       return;
     }
     fileInputRef.current?.click();
@@ -2264,7 +2258,7 @@ export default function ChatPage() {
   function triggerCameraPicker() {
     if (acceptLocked) { showToast("Accept the friend request to reply."); return; }
     if (shouldShowUnlockGate) {
-      showToast(isFriendConversation ? "This cycle’s chat unlocks are used. Unlock permanently for 40 coins, or upgrade membership." : `Unlock this chat once for ${UNLOCK_CHAT_COST} Whisper Coins first.`);
+      showToast(isFriendConversation ? "Your 10 free texts are used. Unlock this chat to continue." : `Unlock this chat once for ${UNLOCK_CHAT_COST} Whisper Coins first.`);
       return;
     }
     cameraInputRef.current?.click();
@@ -3030,7 +3024,7 @@ export default function ChatPage() {
                      keyboard to make room for, and WhatsApp Web keeps its
                      panel open while you type. */
                   onFocus={() => { if (!isDesktop) closePicker(); }}
-                  placeholder={blockedEither ? "This conversation is blocked" : pendingPhoto ? "Add a caption (optional)..." : acceptLocked ? "Accept the request to reply" : composerLocked ? "Unlock to continue · monthly chat allowance used" : "Message"}
+                  placeholder={blockedEither ? "This conversation is blocked" : pendingPhoto ? "Add a caption (optional)..." : acceptLocked ? "Accept the request to reply" : composerLocked ? "Unlock to continue · 10 free texts used" : "Message"}
                   disabled={loading || acceptLocked || blockedEither}
                   rows={1}
                   className="max-h-32 w-full min-w-0 resize-none overflow-y-auto bg-transparent px-1 py-2.5 leading-6 outline-none placeholder:text-[var(--chat-meta)] disabled:cursor-not-allowed disabled:opacity-60"
@@ -3056,7 +3050,7 @@ export default function ChatPage() {
                 canRecord={!loading && !composerLocked && !acceptLocked && !blockedEither}
                 cost={SEND_VOICE_COST}
                 busy={uploadingPhoto}
-                onBlocked={() => showToast(blockedEither ? "This conversation is blocked." : gateError ? "Couldn't verify this chat — tap Try again." : acceptLocked ? "Accept the friend request to reply." : loading ? "One moment — still opening this chat." : isFriendConversation ? "This cycle’s chat unlocks are used. Unlock permanently for 40 coins, or upgrade membership." : `Unlock this chat once for ${UNLOCK_CHAT_COST} Whisper Coins first.`)}
+                onBlocked={() => showToast(blockedEither ? "This conversation is blocked." : gateError ? "Couldn't verify this chat — tap Try again." : acceptLocked ? "Accept the friend request to reply." : loading ? "One moment — still opening this chat." : isFriendConversation ? "Your 10 free texts are used. Unlock this chat to continue." : `Unlock this chat once for ${UNLOCK_CHAT_COST} Whisper Coins first.`)}
                 onSend={handleVoiceNote}
                 onError={showToast}
                 onRecordingChange={setRecordingVoice}

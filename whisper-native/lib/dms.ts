@@ -878,20 +878,13 @@ export async function chatGate(input: {
   sentCount: number;
   freeMessageCount: number;
 }): Promise<{ unlocked: boolean | null; isFriend: boolean | null; canSendFree: boolean | null }> {
-  const [unlocked, isFriend, pendingMine, membership] = await Promise.all([
+  const [unlocked, isFriend] = await Promise.all([
     isChatUnlocked(input.conversationId, input.userId),
     areFriends(input.userId, input.otherId),
-    hasPendingRequestTo(input.userId, input.otherId),
-    supabase.rpc("my_membership").then(({ data, error }) => error ? null : data as { usage?: { chat_unlocks: number; chat_limit: number } } | null),
   ]);
-
-  /* The old 100-message lifetime cap is superseded by the monthly NEW-chat
-     allowance. A permanent unlock always wins; otherwise an unused allowance
-     lets the first message open the chat atomically on the server. Unknown
-     membership stays optimistic (null) and the database remains the enforcer. */
-  const remaining = membership?.usage ? Math.max(0, membership.usage.chat_limit - membership.usage.chat_unlocks) : null;
-  const canSendFree = unlocked === true ? true : remaining === null ? null : remaining > 0;
-  void pendingMine;
+  // The screen already read the server's trial counter. Do not repeat that
+  // request for this courtesy gate; the insert trigger remains authoritative.
+  const canSendFree = unlocked === true || input.sentCount < input.freeMessageCount;
 
   return { unlocked, isFriend, canSendFree };
 }

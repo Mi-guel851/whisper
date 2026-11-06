@@ -105,7 +105,14 @@ type ProfileContentProps = {
   isOwn: boolean;
 };
 
-export default function ProfileContent({ profileId, myId, isOwn }: ProfileContentProps) {
+export default function ProfileContent(props: ProfileContentProps) {
+  if (!props.myId || props.myId !== props.profileId) {
+    return <p className="py-8 text-center text-sm text-[var(--theme-text-muted)]">Profile posts are visible only to their author.</p>;
+  }
+  return <OwnerProfileContent {...props} />;
+}
+
+function OwnerProfileContent({ profileId, myId, isOwn }: ProfileContentProps) {
   const { showToast } = useToast();
   const router = useRouter();
   const [tab, setTab] = useState<TabKey>("whispers");
