@@ -139,11 +139,13 @@ test("realtime-only rings post once using the FCM call tag and original deadline
   assert.equal(scheduled.length, 1);
   assert.equal(scheduled[0][1].identifier, "call-1");
   assert.equal(scheduled[0][1].trigger.channelId, timing.RINGING_CHANNEL_ID);
+  assert.equal(scheduled[0][1].content.sound, "default");
+  assert.deepEqual(Array.from(scheduled[0][1].content.vibrate), [0,1000,1000]);
   assert.equal(events.find(([kind]) => kind === "deadline")[2], ring.startedAt + 30000);
 });
 
 test("an existing FCM notification is reused without a second ringtone", async () => {
-  const { api, events, ring } = notifications({ shown: [{ request: { identifier: "call-1" } }] });
+  const { api, events, ring } = notifications({ shown: [{ request: { identifier: "call-1", content: { categoryIdentifier: "whisper-call" }, trigger: { channelId: timing.RINGING_CHANNEL_ID } } }] });
   assert.equal(await api.ensureIncomingCallNotification(ring), true);
   assert.equal(events.length, 0);
 });
