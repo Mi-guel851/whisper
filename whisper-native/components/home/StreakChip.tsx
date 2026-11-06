@@ -461,12 +461,12 @@ const makeStyles = () =>
     doneText: { color: COLORS.textSoft, fontSize: 12.5, fontWeight: "700" },
     footnote: { marginTop: 8, textAlign: "center", color: COLORS.subtle, fontSize: 10.5, lineHeight: 15 },
 
-    reward: { alignItems: "center", paddingHorizontal: 8, paddingTop: 8, paddingBottom: 4 },
+    reward: { borderRadius: 24, overflow: "hidden", alignItems: "center", paddingHorizontal: 8, paddingTop: 8, paddingBottom: 4 },
     rewardWash: {
       position: "absolute",
-      top: -24,
-      left: -24,
-      right: -24,
+      top: 0,
+      left: 0,
+      right: 0,
       height: 140,
       overflow: "hidden",
     },

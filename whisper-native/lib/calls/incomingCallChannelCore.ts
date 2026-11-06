@@ -62,6 +62,9 @@ export type CallPushData = {
   type?: string;
   action?: string;
   channelId?: string;
+  notification_type?: string;
+  categoryId?: string;
+  categoryIdentifier?: string;
 };
 
 /**
@@ -76,12 +79,15 @@ export type CallPushData = {
  * ordinary notification with the user's chosen call sound. It must not be
  * routed to the ringing channel, because nothing is ringing.
  */
-export function isRingingCallPush(data: CallPushData | null | undefined): boolean {
+export function isRingingCallPush(data: CallPushData | null | undefined, requestedChannel?: string): boolean {
   if (!data) return false;
-  const type = typeof data.type === "string" ? data.type : data.route;
-  if (type !== RINGING_CALL_ROUTE) return false;
-  const action = data.action;
-  return action === undefined || action === null || action === "" || action === "ring";
+  const kinds = [data.type, data.notification_type, data.route];
+  const categories = [data.categoryId, data.categoryIdentifier];
+  if (kinds.some(kind => kind === "missed_call" || kind === "call_cancel" || kind === "message_read") || categories.includes("whisper-missed-call")) return false;
+  if (data.action && data.action !== "ring") return false;
+  const channel = data.channelId ?? requestedChannel;
+  return kinds.some(kind => kind === "call" || kind === "incoming_call" || kind === "incoming-call") ||
+    categories.includes(RINGING_CALL_CATEGORY_ID) || channel === RINGING_CHANNEL_ID || channel === "whisper_incoming_calls_v3";
 }
 
 /**
@@ -147,4 +153,13 @@ export function isTerminalCallStatus(status: string | null | undefined): boolean
     status === "failed" ||
     status === "busy"
   );
+}
+
+/** A legacy/general alert sharing the ID must be replaced on the call channel. */
+export function isPresentedRingingNotification(row: {
+  request: { identifier: string; content?: {categoryIdentifier?: string | null}; trigger?: unknown };
+}, identifier: string): boolean {
+  if (row.request.identifier !== identifier || row.request.content?.categoryIdentifier !== RINGING_CALL_CATEGORY_ID) return false;
+  const trigger = row.request.trigger as {channelId?: unknown} | null | undefined;
+  return trigger?.channelId === RINGING_CHANNEL_ID || trigger?.channelId === "whisper_incoming_calls_v3";
 }

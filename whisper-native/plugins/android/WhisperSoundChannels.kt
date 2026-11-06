@@ -72,7 +72,7 @@ object WhisperSoundChannels {
    * This runs before Expo can fall back to its system-sound channel. */
   fun forPush(context: Context, data: Map<String, String>, requestedId: String?): String {
     val type = data["type"] ?: data["notification_type"]
-    if (WhisperIncomingCall.isRingingCall(data)) return WhisperIncomingCall.resolveChannel(context)
+    if (WhisperIncomingCall.isRingingCall(data, requestedId)) return WhisperIncomingCall.resolveChannel(context)
     val fallback = when (type) {
       "message", "direct_message", "dm" -> "messages_chime_v3"
       "missed_call" -> "calls_chime_v3"

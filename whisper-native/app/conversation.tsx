@@ -1201,11 +1201,7 @@ export default function ConversationScreen() {
           return null;
         }),
         fetchWallet(userId),
-        supabase
-          .from("direct_messages")
-          .select("id", { count: "exact", head: true })
-          .eq("conversation_id", conversationId)
-          .eq("sender_id", userId),
+        supabase.rpc("chat_text_trial_remaining", { p_conversation_id: conversationId }),
         supabase
           .from("blocked_users")
           .select("user_id")
@@ -1288,7 +1284,7 @@ export default function ConversationScreen() {
          run. Locking on `null` is how a dropped connection locked a thread the
          user had already paid for; the database is the enforcer, so an unsure
          client stays open and lets the insert decide. */
-      const sent = sentCountResult.count ?? 0;
+      const sent = !sentCountResult.error && typeof sentCountResult.data === "number" ? FREE_MESSAGE_COUNT - sentCountResult.data : 0;
       setSentCount(sent);
       const gate = await chatGate({ conversationId, userId, otherId, sentCount: sent, freeMessageCount: FREE_MESSAGE_COUNT });
       if (!stillCurrent()) return;
@@ -1867,10 +1863,10 @@ export default function ConversationScreen() {
           draftRef.current = body;
           setDraft(body);
         }
-        if (/monthly_chat_limit|WH200/i.test(result.error) && !unlockedRef.current) {
+        if (/free_text_limit|monthly_chat_limit|WH200/i.test(result.error) && !unlockedRef.current) {
           setSentCount(FREE_MESSAGE_COUNT);
           setLocked(true);
-          showToast("This cycle's private chat unlocks are used. Unlock this chat permanently for 40 coins, or upgrade membership.", { variant: "warning" });
+          showToast("You've used your 10 free texts in this chat. Unlock it to continue.", { variant: "warning" });
           return;
         }
         showToast(safeErrorMessage(result.error), { variant: "error" });
@@ -2000,10 +1996,10 @@ export default function ConversationScreen() {
           if (transportFailure) reportUnreachable(result.error);
           else reportReachable();
           setMessages((current) => current.filter((message) => message.id !== optimisticId));
-          if (/monthly_chat_limit|WH200/i.test(result.error) && !unlockedRef.current) {
+          if (/free_text_limit|monthly_chat_limit|WH200/i.test(result.error) && !unlockedRef.current) {
             setSentCount(FREE_MESSAGE_COUNT);
             setLocked(true);
-            showToast("This cycle's private chat unlocks are used. Unlock permanently for 40 coins, or upgrade membership.", { variant: "warning" });
+            showToast("Your 10 free texts are used. Unlock this chat to continue.", { variant: "warning" });
             return;
           }
           showToast(safeErrorMessage(result.error), { variant: "error" });
@@ -2022,11 +2018,10 @@ export default function ConversationScreen() {
               : [...withoutOptimistic, sent].sort((a, b) => a.created_at.localeCompare(b.created_at));
           });
         }
-        setSentCount((n) => {
-          const next = n + 1;
-          if (!unlockedRef.current && next >= FREE_MESSAGE_COUNT) setLocked(true);
-          return next;
-        });
+        // A confirmed media send passed the server's existing unlock path;
+        // it is not one of the ten text-trial sends.
+        unlockedRef.current = true;
+        setLocked(false);
       })();
     },
     [blockState.either, conversationId, locked, replyingTo, showToast, userId]
@@ -3243,7 +3238,7 @@ export default function ConversationScreen() {
                   cost={UNLOCK_CHAT_COST}
                   balance={balance}
                   busy={unlocking}
-                  freeUsedUp={isFriend && sentCount >= FREE_MESSAGE_COUNT}
+                  freeUsedUp={sentCount >= FREE_MESSAGE_COUNT}
                   onUnlock={() => void unlock()}
                 />
               ) : !hasMoreHistory && !historyError ? (
@@ -4840,7 +4835,8 @@ function LockedBanner({
   onUnlock: () => void;
 }) {
   const styles = useStyles(makeStyles);
-  const affordable = balance === null || balance >= cost;
+  // A low coin balance does not rule out an included plan unlock.
+  // Let the existing server unlock RPC choose allowance, then coins.
 
   return (
     <View style={styles.locked}>
@@ -4854,33 +4850,31 @@ function LockedBanner({
       </LinearGradient>
 
       <Text style={styles.lockedTitle}>
-        {freeUsedUp ? "This cycle’s private chat unlocks are used" : "This conversation is locked"}
+        {freeUsedUp ? "Your 10 free texts are used" : "Unlock this conversation"}
       </Text>
       <Text style={styles.lockedBody}>
-        {freeUsedUp
-          ? "Unlock this chat once and it stays open forever — unlimited messages, photos and voice notes."
-          : "You're not friends with this person yet. Unlock the thread once and it stays open — replies cost nothing after that."}
+        Use an included chat unlock, or pay {cost} coins once to keep sending text messages.
       </Text>
 
       <Pressable
         onPress={onUnlock}
-        disabled={busy || !affordable}
-        accessibilityLabel={`Unlock for ${cost} coins`}
+        disabled={busy}
+        accessibilityLabel="Unlock this chat"
       >
         <LinearGradient
           colors={GRADIENT_COLORS}
           start={{ x: 0, y: 0.5 }}
           end={{ x: 1, y: 0.5 }}
-          style={[styles.unlockButton, (!affordable || busy) && styles.disabled]}
+          style={[styles.unlockButton, busy && styles.disabled]}
         >
           <Ionicons name="logo-bitcoin" size={16} color={COLORS.contrast} />
           <Text style={styles.unlockText}>
-            {busy ? "Unlocking…" : affordable ? `Unlock · ${cost} coins` : `Need ${cost} coins`}
+            {busy ? "Unlocking…" : "Unlock chat"}
           </Text>
         </LinearGradient>
       </Pressable>
 
-      {!affordable && <Text style={styles.lockedHint}>Top up in the Coin Store to open this thread.</Text>}
+      {balance !== null && <Text style={styles.lockedHint}>Coin balance: {balance}. Included unlocks are checked first.</Text>}
     </View>
   );
 }

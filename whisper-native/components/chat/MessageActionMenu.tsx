@@ -1,6 +1,6 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
-import { BlurView } from "expo-blur";
-import { BLUR_METHOD, BLUR_REDUCTION, contextScrim } from "@/lib/blur";
+import { BlurView } from "@/lib/safeBlur";
+import { BLUR_METHOD, BLUR_REDUCTION } from "@/lib/blur";
 import type { BlurTargetRef } from "@/lib/blurTargetContext";
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { BackHandler, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ViewStyle } from "react-native";
@@ -64,7 +64,7 @@ const OPEN_TRAVEL_PX = 4;
  * iOS context-menu read is a soft defocus, not a privacy wall — the pill and
  * card carry their own opaque surfaces, and the scrim below carries the dim.
  */
-const CONTEXT_BLUR_INTENSITY = 48;
+const CONTEXT_BLUR_INTENSITY = 14;
 
 /**
  * The chat's long-press context menu — the native take on the web chat's
@@ -380,6 +380,7 @@ export function MessageActionMenu({
           Everything underneath is inert until the menu closes. */}
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, backdropStyle]}>
         <BlurView
+          allowLiveBlur
           intensity={CONTEXT_BLUR_INTENSITY}
           /* The frost must show the CONVERSATION, so it samples the screen's
              own BlurTargetView. On Android the tint doubles as a veil whose
@@ -452,7 +453,7 @@ const makeStyles = () =>
     /* The dim wash UNDER the menu: subtler than the old modal scrim because
        the real backdrop blur now carries the defocus (iOS context-menu read).
        Chrome-tier reduction: one full-window frost while the menu is up. */
-    scrimTint: { backgroundColor: contextScrim(GLASS.tint === "dark") },
+    scrimTint: { backgroundColor: GLASS.tint === "dark" ? "rgba(2,2,10,0.16)" : "rgba(22,23,44,0.06)" },
     /* Above the chat, the header and the composer — it covers the screen.
        zIndex only: the flat-control policy bans painted shadows, and RN
        honours zIndex for sibling order on both platforms. */

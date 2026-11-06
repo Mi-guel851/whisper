@@ -17,8 +17,8 @@ import type { CoinTransaction, Wallet } from "./types";
 
 export const HINT_UNLOCK_COST = 40;
 export const UNLOCK_CHAT_COST = 40;
-/** Legacy cap, retired by the server-enforced monthly new-chat allowance. */
-export const FREE_MESSAGE_COUNT = Number.MAX_SAFE_INTEGER;
+/** Ten text sends per sender in a locked chat; the server owns the durable counter. */
+export const FREE_MESSAGE_COUNT = 10;
 export const SEND_IMAGE_COST = 10;
 /** Voice notes are free on every membership tier; mirrors the server RPC. */
 export const SEND_VOICE_COST = 0;

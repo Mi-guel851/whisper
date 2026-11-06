@@ -620,7 +620,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     const stillCurrent = () => profileScopeRef.current === profileScope && profileLoadRequest.current === request;
     // Posts and the profile header settle independently. A slow profile query
     // must not keep an already-returned timeline behind a spinner (or vice versa).
-    const startPosts = (id: string) => fetchMyPosts(id, 40).then((rawMine) => {
+    const startPosts = (id: string) => (viewerId === id ? fetchMyPosts(id, 40) : Promise.resolve([])).then((rawMine) => {
       if (!stillCurrent()) return;
       const mine = renderableFeedRows(rawMine);
       setPosts(mine);
@@ -824,6 +824,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
      fetch is skipped whenever the row is already here, so the common case costs
      nothing. */
   useEffect(() => {
+    if (!viewerId || resolvedId !== viewerId) { setPinnedExtras([]); return; }
     const missing = pins.postIds.filter((id) => !posts.some((post) => post.id === id));
     if (missing.length === 0) {
       setPinnedExtras([]);
@@ -837,7 +838,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     return () => {
       cancelled = true;
     };
-  }, [pins.postIds, posts]);
+  }, [pins.postIds, posts, viewerId, resolvedId]);
 
   /* A pinned *reply* still reads as a reply: the attribution line above its body
      has to know who it answered, exactly like the ones in the Replies tab.
@@ -1408,6 +1409,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   );
 
   const tabRows: TabRow[] = useMemo(() => {
+    if (!viewerId || resolvedId !== viewerId) return [];
     if (activeTab === "media") {
       return mediaPosts.map((post) => ({ key: post.id, post, uri: post.image_preview ?? null }));
     }
@@ -1447,7 +1449,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
         headerIcon: row.post.parent_post_id ? "return-up-back-outline" : row.headerIcon,
       };
     });
-  }, [activeTab, mediaPosts, pinnedExtras, pins.postIds, replyPosts, replyParents, savedRows, topPosts,mode,fallbackName]);
+  }, [activeTab, mediaPosts, pinnedExtras, pins.postIds, replyPosts, replyParents, savedRows, topPosts,mode,fallbackName,viewerId,resolvedId]);
 
   // Batch anonymous-name resolution and exact like state for every visible row,
   // including saved posts and older/pinned items.
@@ -1653,22 +1655,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           </Text>
           {verifiedBadge ? (
             <>
-              {/* The web profile's mark: an 18px disc filled with the brand
-                  ramp and a white check, not a second colour story. The gold
-                  official seal stays gold — that identity is not a brand
-                  accent. */}
-              {officialIdentity ? (
-                <VerifiedBadge official />
-              ) : (
-                <LinearGradient
-                  colors={GRADIENT_COLORS}
-                  start={GRADIENT_START}
-                  end={GRADIENT_END}
-                  style={styles.verifiedMark}
-                >
-                  <Ionicons name="checkmark" size={11} color={COLORS.brandInk} />
-                </LinearGradient>
-              )}
+              <VerifiedBadge size={18} official={officialIdentity} userId={resolvedId} />
               <Text style={styles.verifiedLabel}>Verified</Text>
             </>
           ) : null}
@@ -2168,7 +2155,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
               />
             )
           }
-          ListEmptyComponent={activeTab !== "saved" && postsPending ? (
+          ListEmptyComponent={resolvedId !== viewerId ? (<EmptyState icon="lock-closed-outline" title="Private post history" body="Profile posts are visible only to their author." />) : activeTab !== "saved" && postsPending ? (
             <View style={styles.skeletonWrap}><PublicFeedSkeleton count={2} /></View>
           ) : activeTab !== "saved" && postsUnavailable ? (
             <EmptyState

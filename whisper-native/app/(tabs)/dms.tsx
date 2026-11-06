@@ -232,7 +232,7 @@ export default function Dms() {
       if (inboxKey) void writeCache<InboxCache>(inboxKey, partialSnapshot);
 
       const ids = conversations.map((row) => row.id);
-      const [previewMap, unreadMap, blocked, unlockResult, friendshipResult, pendingResult] = await Promise.all([
+      const [previewMap, unreadMap, blocked, unlockResult, friendshipResult, pendingResult, trialResult] = await Promise.all([
         fetchPreviews(ids),
         fetchUnreadCounts(ids, userId),
         fetchBlockedIds(userId),
@@ -243,6 +243,7 @@ export default function Dms() {
            which is how every conversation on this screen began — without this
            read, the newest rows were the ones wearing a paywall. */
         supabase.from("friend_requests").select("receiver_id").eq("sender_id", userId).eq("status", "pending"),
+        supabase.rpc("chat_text_trial_states", { p_conversation_ids: ids }),
       ]);
       if (request !== loadRequestRef.current || inboxOwner.current !== userId) return;
 
@@ -254,7 +255,6 @@ export default function Dms() {
          turning a transient server error into a new client-side paywall. */
       const unlockError = unlockResult.error;
       const friendshipError = friendshipResult.error;
-      const pendingError = pendingResult.error;
       const unlockedIds = new Set((unlockResult.data ?? []).map((row) => (row as any).conversation_id));
       const roster = friendshipError
         ? inboxSnapshotRef.current.friendIds
@@ -265,8 +265,8 @@ export default function Dms() {
       /* A failed check is neither a paywall nor an unlock: fall back to the last
          decision this screen made, which was itself computed from real data. */
       const gated =
-        unlockError || friendshipError || pendingError
-          ? new Set(inboxSnapshotRef.current.locked)
+        unlockError || trialResult.error
+          ? new Set<string>()
           : computeInboxGate({
               rows: conversations.map((conversation) => ({
                 id: conversation.id,
@@ -279,6 +279,7 @@ export default function Dms() {
               /* Both halves: my blocks, and the ones against me, which is what
                  `fetchBlockedIds` returns. A block is not something coins fix. */
               blockedIds: blocked,
+              textTrialRemaining: Object.fromEntries((trialResult.data ?? []).map((row: {conversation_id: string; remaining: number}) => [row.conversation_id, row.remaining])),
             });
       /* THE DEVICE'S OWN ANSWER, SUBTRACTED FROM WHATEVER IS LEFT.
          `unlockChat` writes a per-conversation `true` the instant the coins are
