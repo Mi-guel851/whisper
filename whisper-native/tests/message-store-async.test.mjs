@@ -248,3 +248,21 @@ test("range cleanup never drops an older microsecond timestamp at the millisecon
   assert.deepEqual(ids, ["id-a", "id-b", "id-z"]);
   fixture.raw.close();
 });
+
+
+test("offline older pages use stable cursors and remain isolated by conversation", async () => {
+  const fixture = database();
+  const store = createMessageStore(async () => fixture.db);
+  try {
+    const at = "2026-01-01T00:00:10.000Z";
+    const rows = [message(1), message(2), message(3, "chat-a", { created_at: at }), message(4, "chat-a", { created_at: at })];
+    await store.saveTranscript("chat-a", rows);
+    await store.saveTranscript("chat-b", [message(2, "chat-b")]);
+    const first = await store.loadTranscriptBefore("chat-a", rows[3], 2);
+    assert.deepEqual(first, [rows[1], rows[2]]);
+    assert.deepEqual(await store.loadTranscriptBefore("chat-a", first[0], 2), [rows[0]]);
+    await store.removeTranscriptMessages("chat-a", [rows[1].id]);
+    assert.deepEqual(await store.loadTranscriptBefore("chat-a", rows[3], 3), [rows[0], rows[2]]);
+    assert.deepEqual(await store.loadTranscriptBefore("chat-a", { id: "bad", created_at: "bad" }), []);
+  } finally { fixture.raw.close(); }
+});

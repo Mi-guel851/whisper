@@ -84,7 +84,7 @@ import {
 } from "@/lib/outbox";
 import { isOnline, isTransportError, reportReachable, reportUnreachable, subscribeNetwork, useReconnect } from "@/lib/net";
 import { cacheKey, peekCacheSync, readCache, writeCacheDeferred } from "@/lib/offlineCache";
-import { loadTranscript, reconcileCachedRange, removeTranscriptMessages, saveTranscript } from "@/lib/messageStore";
+import { loadTranscriptBefore, loadTranscript, reconcileCachedRange, removeTranscriptMessages, saveTranscript } from "@/lib/messageStore";
 import { hydrateCachedTranscript } from "@/lib/messageStoreCore";
 import { compareMessageCursor, diffTranscriptCache, fetchRecentThroughAnchor, mergeCachedWithLive, reconcileOlderMessages, reconcileRecentMessages, type MessageCursor, type StartupMessageChange } from "@/lib/messageHistoryCore";
 import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
@@ -1367,25 +1367,37 @@ export default function ConversationScreen() {
      a failed page must not poison the thread. */
   const loadOlder = useCallback(async () => {
     if (!conversationId || loadingOlderRef.current || !hasMoreHistory || historyError === "latest") return;
-    if (!isOnline()) return;
     const before = oldestLoadedRef.current;
     if (!before) return;
     loadingOlderRef.current = true;
     setLoadingOlder(true);
     const snapshot = new Map(messagesRef.current.map((message) => [message.id, message]));
     try {
-      const older = await fetchMessages(conversationId, MESSAGE_PAGE_SIZE, before);
+      let fromCache = !isOnline();
+      let older: DirectMessage[];
+      if (fromCache) older = await loadTranscriptBefore(conversationId, before, MESSAGE_PAGE_SIZE);
+      else {
+        try { older = await fetchMessages(conversationId, MESSAGE_PAGE_SIZE, before); }
+        catch (error) {
+          older = await loadTranscriptBefore(conversationId, before, MESSAGE_PAGE_SIZE);
+          if (!older.length) throw error;
+          fromCache = true;
+        }
+      }
+      if (fromCache && !older.length) throw new Error("Connect to load messages that aren't saved on this phone.");
       if (activeConversationRef.current !== conversationId) return;
       if (older.length) oldestLoadedRef.current = older[0];
       setHistoryError((current) => current === "older" ? null : current);
-      setMessages((current) => reconcileOlderMessages(current, older, snapshot, before, MESSAGE_PAGE_SIZE));
+      setMessages((current) => fromCache
+        ? mergeCachedWithLive(older, current, new Map())
+        : reconcileOlderMessages(current, older, snapshot, before, MESSAGE_PAGE_SIZE));
       // Persist only the reconciled state in the messages effect above. An
       // immediate write of this raw page can resurrect a concurrently deleted
       // row, and used to write the same page twice.
-      loadReactionsFor(older.map((message) => message.id));
+      if (!fromCache) loadReactionsFor(older.map((message) => message.id));
       const unread = older.filter((message) => message.sender_id !== userId && !message.read_at).map((message) => message.id);
-      if (unread.length) void markRead(unread);
-      if (older.length < MESSAGE_PAGE_SIZE) setHasMoreHistory(false);
+      if (!fromCache && unread.length) void markRead(unread);
+      if (!fromCache && older.length < MESSAGE_PAGE_SIZE) setHasMoreHistory(false);
     } catch (error) {
       console.warn("[dms] older history sync failed:", error);
       if (activeConversationRef.current === conversationId) setHistoryError((current) => current === "latest" ? current : "older");

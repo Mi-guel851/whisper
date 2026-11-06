@@ -32,7 +32,7 @@ export function PhotoViewer({
           <View style={styles.close} />
         </View>
         {protection.ready ? (
-          <LoadingImage uri={uri} style={styles.image} contentFit="contain" cachePolicy="memory" />
+          <LoadingImage uri={uri} style={styles.image} contentFit="contain" cachePolicy="none" />
         ) : (
           <Text style={styles.hint}>{protection.error ? "Unable to protect this photo on this device." : "Securing photo…"}</Text>
         )}
@@ -60,3 +60,4 @@ const styles = StyleSheet.create({
   image: { width: "100%", height: "78%" },
   caption: { color: "#FFFFFF", textAlign: "center", fontSize: 15, paddingHorizontal: 24, marginTop: 12 },
 });
+

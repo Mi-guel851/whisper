@@ -184,6 +184,27 @@ export function createMessageStore(openDatabase: () => Promise<TranscriptDatabas
     });
   }
 
+  /** Local keyset pagination; cached absence never proves server deletion. */
+  function loadTranscriptBefore(conversationId: string, before: { created_at: string; id: string }, limit = 60): Promise<DirectMessage[]> {
+    const timestamp = Date.parse(before.created_at);
+    if (!conversationId || !before.id || !Number.isFinite(timestamp)) return Promise.resolve([]);
+    const count = Number.isFinite(limit) ? Math.max(1, Math.min(120, Math.floor(limit))) : 60;
+    return enqueue("older", [] as DirectMessage[], async handle => {
+      const rows = await handle.getAllAsync<{ id: string; body: string }>(
+        "SELECT id, body FROM messages WHERE conversation_id = ? AND (sent_at < ? OR (sent_at = ? AND id < ?)) ORDER BY sent_at DESC, id DESC LIMIT ?",
+        [conversationId, timestamp, timestamp, before.id, count],
+      );
+      const parsed: unknown[] = [];
+      for (const row of rows) {
+        try {
+          const value: unknown = JSON.parse(row.body);
+          if (isCachedTranscriptMessage(value, conversationId) && value.id === row.id) parsed.push(value);
+        } catch { /* Skip corrupt cache rows. */ }
+      }
+      return normalizeCachedTranscript(parsed, conversationId);
+    });
+  }
+
   function removeTranscriptMessages(conversationId: string, ids: readonly string[]): Promise<void> {
     const keys = ids.filter((id) => typeof id === "string" && id.length > 0);
     if (!conversationId || !keys.length) return Promise.resolve();
@@ -256,5 +277,6 @@ export function createMessageStore(openDatabase: () => Promise<TranscriptDatabas
     });
   }
 
-  return { saveTranscript, loadTranscript, removeTranscriptMessages, reconcileCachedRange, clearTranscript };
+  return { saveTranscript, loadTranscript, loadTranscriptBefore, removeTranscriptMessages, reconcileCachedRange, clearTranscript };
 }
+

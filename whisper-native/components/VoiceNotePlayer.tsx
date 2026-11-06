@@ -173,7 +173,7 @@ export function VoiceNotePlayer({
     });
 
     if (!current()) return null;
-    const player = createAudioPlayer({ uri: target }, { updateInterval: 100 });
+    const player = createAudioPlayer({ uri: target }, { updateInterval: 100, downloadFirst: false });
     playerRef.current = player;
     playerUriRef.current = target;
     playerSubscriptionRef.current = player.addListener("playbackStatusUpdate", onPlaybackStatus);
