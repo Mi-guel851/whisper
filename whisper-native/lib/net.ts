@@ -1,48 +1,16 @@
-import { AppState, type AppStateStatus } from "react-native";
+import { AppState, NativeEventEmitter, NativeModules, type AppStateStatus } from "react-native";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 
-/**
- * THE NETWORK STATE LAYER — ONLINE / OFFLINE / RECONNECTING / SYNCING.
- *
- * WHY THIS IS HAND-ROLLED
- *
- * The textbook answer is `@react-native-community/netinfo`. It is not in
- * `package.json`, it is a native module, and adding it means every existing
- * development build on every tester's phone has to be rebuilt before the app
- * will launch — a hard failure for a project that ships APKs out-of-band. So
- * the state is derived from two signals the app already has, which turn out to
- * be better than a radio-state callback anyway:
- *
- *   1. REQUEST OUTCOMES. Every Supabase call goes through `reportReachable()` /
- *      `reportUnreachable()` (see `cached*` in `lib/offlineCache.ts` and the
- *      `withReachability` wrapper here). A `TypeError: Network request failed`
- *      is a *transport* failure and means offline; a Postgrest error with a
- *      message is an application-level failure and means the server answered,
- *      so the user is online even when the request failed. That distinction is
- *      one NetInfo cannot make and it is the one that matters: "the server
- *      refused" must never be treated as "the server is missing".
- *
- *   2. A PROBE. While offline — and only while offline — a lightweight GET
- *      against the Supabase auth health endpoint runs on a backoff
- *      (2s → 5s → 10s → 20s → 30s cap). When it succeeds the app transitions
- *      through RECONNECTING into SYNCING and every subscriber's `onReconnect`
- *      runs. Nothing polls while online; the last request outcome is the
- *      signal.
- *
- * WHAT THIS PREVENTS, CONCRETELY
- *
- * `lib/profile.ts#isProfileComplete` returned `false` when its query failed. On
- * a plane, that turned a signed-in, fully-onboarded account into a redirect to
- * /complete-profile — "server unavailable" read as "profile incomplete". The
- * network layer is what lets that call distinguish the two.
- */
+/** One shared network state. Android system callbacks restore connectivity
+ * immediately; bounded probes cover older binaries and uncertain networks.
+ * Transport errors cannot override newer validated-network/server evidence. */
 
 export type NetworkState = "online" | "offline" | "reconnecting" | "syncing";
 
 const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL || "";
 const PROBE_URL = SUPABASE_URL ? `${SUPABASE_URL.replace(/\/$/, "")}/auth/v1/health` : "";
 const PROBE_TIMEOUT_MS = 6000;
-const BACKOFF_MS = [2_000, 5_000, 10_000, 20_000, 30_000] as const;
+const BACKOFF_MS = [1_000, 2_000, 3_000, 5_000] as const;
 
 type Listener = () => void;
 
@@ -52,6 +20,9 @@ let reachableEpoch = 0;
 let probeTimer: ReturnType<typeof setTimeout> | null = null;
 let probeAttempt = 0;
 let probing = false;
+let activeProbe: AbortController | null = null;
+let nativeConnected: boolean | null = null;
+let nativeInternetValidated: boolean | null = null;
 let started = false;
 
 const listeners = new Set<Listener>();
@@ -60,7 +31,9 @@ const reconnectListeners = new Set<() => void>();
 function setState(next: NetworkState) {
   if (state === next) return;
   state = next;
-  for (const listener of [...listeners]) listener();
+  for (const listener of [...listeners]) {
+    try { listener(); } catch { console.warn("[net] state listener failed"); }
+  }
 }
 
 export function getNetworkState(): NetworkState {
@@ -134,7 +107,7 @@ function runForegroundListeners() {
 /** True when an error came from the transport rather than from the server. */
 export function isTransportError(error: unknown): boolean {
   if (!error) return false;
-  if (error instanceof TypeError) return true;
+  // A programming TypeError is not evidence that the radio went offline.
   // PostgREST often wraps a rejected fetch in a plain { message, details }
   // object. String(object) is only "[object Object]", so those network
   // failures used to be mistaken for server answers and trigger long fallback
@@ -145,7 +118,8 @@ export function isTransportError(error: unknown): boolean {
       ? (error as { message: string }).message
       : String(error);
   return (
-    /network request failed/i.test(message) ||
+    /network (?:request )?(?:failed|failure|error)/i.test(message) ||
+    /fetch failed/i.test(message) ||
     /failed to fetch/i.test(message) ||
     /timeout/i.test(message) ||
     /timed out/i.test(message) ||
@@ -164,9 +138,15 @@ export function isTransportError(error: unknown): boolean {
  * is also a server answer.
  */
 export function reportReachable() {
+  if (nativeConnected === false) return;
+  restoreConnection(true);
+}
+
+function restoreConnection(serverAnswered: boolean) {
   reachableEpoch += 1;
-  lastReachableAt = Date.now();
+  if (serverAnswered) lastReachableAt = Date.now();
   probeAttempt = 0;
+  activeProbe?.abort();
   if (probeTimer) {
     clearTimeout(probeTimer);
     probeTimer = null;
@@ -187,7 +167,11 @@ export function reportReachable() {
   if (state !== "syncing") setState("online");
 }
 
-export function reportUnreachable(error?: unknown) {
+export function reportUnreachable(error?: unknown, evidenceAtStart?: number) {
+  if (evidenceAtStart !== undefined && evidenceAtStart !== reachableEpoch) return;
+  // An Android-validated Internet connection is stronger evidence than a
+  // single failed backend request. Screens still receive that request error.
+  if (nativeInternetValidated === true) return;
   if (error !== undefined && !isTransportError(error)) {
     // The server answered (with a refusal). We are online.
     reportReachable();
@@ -230,6 +214,7 @@ async function probe() {
   probing = true;
   const evidenceAtStart = reachableEpoch;
   const controller = new AbortController();
+  activeProbe = controller;
   const timer = setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS);
   try {
     const response = await fetch(PROBE_URL, { method: "GET", signal: controller.signal });
@@ -242,6 +227,7 @@ async function probe() {
     if (reachableEpoch === evidenceAtStart && state !== "offline") setState("offline");
   } finally {
     clearTimeout(timer);
+    if (activeProbe === controller) activeProbe = null;
     probing = false;
     // Scheduling while probing=true silently discarded every subsequent probe.
     if (state === "offline") scheduleProbe();
@@ -264,6 +250,7 @@ export function checkConnectionNow() {
  * wrapped here, so the `withReachability` helper below covers those call sites.
  */
 export async function reachableFetch(input: RequestInfo, init?: RequestInit, timeoutMs = 20_000) {
+  const evidenceAtStart = reachableEpoch;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -272,7 +259,7 @@ export async function reachableFetch(input: RequestInfo, init?: RequestInit, tim
     reportReachable();
     return response;
   } catch (error) {
-    reportUnreachable(error);
+    reportUnreachable(error, evidenceAtStart);
     throw error;
   } finally {
     clearTimeout(timer);
@@ -290,17 +277,18 @@ export async function reachableFetch(input: RequestInfo, init?: RequestInit, tim
 export async function withReachability<T extends { error?: { message?: string } | null }>(
   run: () => PromiseLike<T>
 ): Promise<T> {
+  const evidenceAtStart = reachableEpoch;
   try {
     const result = await run();
     if (result && "error" in result) {
-      if (result.error) reportUnreachable(result.error);
+      if (result.error) reportUnreachable(result.error, evidenceAtStart);
       else reportReachable();
     } else {
       reportReachable();
     }
     return result;
   } catch (error) {
-    reportUnreachable(error);
+    reportUnreachable(error, evidenceAtStart);
     throw error;
   }
 }
@@ -308,6 +296,29 @@ export async function withReachability<T extends { error?: { message?: string } 
 /** True when the last successful contact with the server was within `ms`. */
 export function recentlyReachable(ms = 30_000): boolean {
   return Date.now() - lastReachableAt < ms;
+}
+
+type NativeConnectivity = {
+  start(): void; stop(): void; refresh(): void;
+  addListener(eventName: string): void; removeListeners(count: number): void;
+};
+function observeNativeConnectivity(): () => void {
+  const native = NativeModules?.WhisperConnectivity as NativeConnectivity | undefined;
+  if (!native || typeof NativeEventEmitter !== "function") return () => {};
+  const subscription = new NativeEventEmitter(native).addListener("WhisperConnectivityChanged", (event: {connected?: boolean; validated?: boolean}) => {
+    if (typeof event?.connected !== "boolean") return;
+    nativeConnected = event.connected;
+    nativeInternetValidated = event.validated === true;
+    if (!nativeConnected) reportUnreachable(new TypeError("Network request failed"));
+    else if (nativeInternetValidated) restoreConnection(false);
+    else checkConnectionNow();
+  });
+  try { native.start(); } catch { /* Keep the bounded probe fallback. */ }
+  return () => {
+    subscription.remove();
+    try { native.stop(); } catch { }
+    nativeConnected = null; nativeInternetValidated = null;
+  };
 }
 
 let appStateSubscription: ReturnType<typeof AppState.addEventListener> | null = null;
@@ -321,6 +332,7 @@ let appStateSubscription: ReturnType<typeof AppState.addEventListener> | null = 
 export function startNetworkMonitor(): () => void {
   if (started) return () => {};
   started = true;
+  const stopNative = observeNativeConnectivity();
 
   const handleAppState = (next: AppStateStatus) => {
     if (next !== "active") {
@@ -331,6 +343,7 @@ export function startNetworkMonitor(): () => void {
     /* Foreground work first — it is registered work the app already owes, and
        it must not depend on this layer's own diagnosis of the radio. A queued
        message drains on resume even when we still believe we are online. */
+    try { (NativeModules?.WhisperConnectivity as NativeConnectivity | undefined)?.refresh(); } catch { }
     runForegroundListeners();
     if (state === "offline") {
       probeAttempt = 0;
@@ -346,6 +359,8 @@ export function startNetworkMonitor(): () => void {
 
   return () => {
     started = false;
+    stopNative();
+    activeProbe?.abort();
     appStateSubscription?.remove();
     appStateSubscription = null;
     if (probeTimer) {

@@ -174,9 +174,15 @@ const IMAGE_PATCHED_V2 = `  override suspend fun getImage(context: Context): Bit
 
 // Accept legacy aliases and reconstruct the same anonymous avatar when an
 // older deployed sender did not include an image field.
-const IMAGE_PATCHED = IMAGE_PATCHED_V2.replace(
+const IMAGE_PATCHED_V3 = IMAGE_PATCHED_V2.replace(
   'remoteMessage.data["image"]?.let { Uri.parse(it) }',
   'expo.modules.notifications.whisper.WhisperNotificationReliability.avatarUri(remoteMessage.data)'
+);
+
+// FCM's notification.imageUrl can be an older SVG URL as well as data.image.
+const IMAGE_PATCHED = IMAGE_PATCHED_V3.replace(
+  'val uri = remoteMessage.notification?.imageUrl\n      ?: expo.modules.notifications.whisper.WhisperNotificationReliability.avatarUri(remoteMessage.data)',
+  'val uri = expo.modules.notifications.whisper.WhisperNotificationReliability.avatarUri(remoteMessage.data, remoteMessage.notification?.imageUrl)'
 );
 
 const CONTAINS_ANCHOR = `  override fun containsImage(): Boolean {
@@ -614,8 +620,8 @@ object WhisperNotificationReliability {
 
   /** Android bitmap decoders cannot render the SVG endpoint. DiceBear exposes
    * the identical seeded artwork as PNG; other hosts are left unchanged. */
-  fun avatarUri(data: Map<String, String>): Uri? {
-    val supplied = sequenceOf("image", "senderAvatar", "sender_avatar", "callerAvatar", "caller_avatar")
+  fun avatarUri(data: Map<String, String>, suppliedUri: Uri? = null): Uri? {
+    val supplied = suppliedUri?.toString() ?: sequenceOf("image", "senderAvatar", "sender_avatar", "callerAvatar", "caller_avatar")
       .mapNotNull { data[it]?.takeIf { value -> value.isNotBlank() } }.firstOrNull()
     if (supplied != null) {
       val uri = Uri.parse(supplied)
@@ -802,6 +808,7 @@ object WhisperNotificationPolicy {
     val burst = history.lastOrNull()?.let { now - it.timestamp < BURST_WINDOW_MS } ?: false
 
     val style = NotificationCompat.MessagingStyle(Person.Builder().setName(YOU_NAME).build())
+      .setConversationTitle(senderName).setGroupConversation(false)
     if (snapshot.length() > 0) {
       for (index in maxOf(0, snapshot.length() - HISTORY_LIMIT) until snapshot.length()) {
         val item = snapshot.optJSONObject(index) ?: continue
@@ -810,7 +817,7 @@ object WhisperNotificationPolicy {
     } else {
       for (prior in history.takeLast(if (duplicate) HISTORY_LIMIT else HISTORY_LIMIT - 1)) {
         val kept: CharSequence = if (fullPreview) (prior.text ?: PLACEHOLDER_TEXT) else PLACEHOLDER_TEXT
-        style.addMessage(NotificationCompat.MessagingStyle.Message(kept, prior.timestamp, prior.person))
+        style.addMessage(NotificationCompat.MessagingStyle.Message(kept, prior.timestamp, if (prior.person == null) null else sender))
       }
       if (!duplicate) style.addMessage(NotificationCompat.MessagingStyle.Message(incoming, now, sender))
     }
@@ -819,7 +826,7 @@ object WhisperNotificationPolicy {
     // Set the portrait even when legacy data omitted the image field, so the
     // large-icon gate cannot leave a launcher logo in the conversation row.
     val portrait = avatar ?: fallbackAvatar(data)
-    builder.setLargeIcon(if (Build.VERSION.SDK_INT < 30) badgedAvatar(context, portrait) else portrait)
+    builder.setLargeIcon(badgedAvatar(context, portrait))
     builder.setContentTitle(senderName)
     builder.setContentText(if (unreadCount > 1) incoming + "  +" + (unreadCount - 1) else incoming)
     builder.setCategory(NotificationCompat.CATEGORY_MESSAGE)
@@ -829,7 +836,7 @@ object WhisperNotificationPolicy {
     if (burst) builder.setOnlyAlertOnce(true)
     /* Android 11+: name the conversation so the shade groups it under
        Conversations, and offer it as a bubble when the user asked for that. */
-    WhisperConversations.attach(context, identifier, senderName, policy.bubbles, builder, avatar)
+    WhisperConversations.attach(context, identifier, senderName, policy.bubbles, builder, portrait, sender)
     return true
   }
 
@@ -959,13 +966,15 @@ object WhisperConversations {
     senderName: String,
     bubblesEnabled: Boolean,
     builder: NotificationCompat.Builder,
-    avatar: android.graphics.Bitmap? = null
+    avatar: android.graphics.Bitmap? = null,
+    sender: Person? = null
   ) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
     val conversationId = conversationIdOf(identifier) ?: return
-    val shortcutId = publish(context, conversationId, senderName, avatar) ?: return
+    val shortcutId = publish(context, conversationId, senderName, avatar, sender) ?: return
 
     builder.setShortcutId(shortcutId)
+    builder.setLocusId(androidx.core.content.LocusIdCompat(shortcutId))
 
     if (!bubblesEnabled) return
     try {
@@ -984,7 +993,7 @@ object WhisperConversations {
    * below is swallowed: a conversation that cannot be published is still a
    * notification that has to be posted.
    */
-  private fun publish(context: Context, conversationId: String, senderName: String, avatar: android.graphics.Bitmap?): String? {
+  private fun publish(context: Context, conversationId: String, senderName: String, avatar: android.graphics.Bitmap?, sender: Person?): String? {
     return try {
       val launch = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return null
       launch.action = Intent.ACTION_VIEW
@@ -995,7 +1004,7 @@ object WhisperConversations {
          expo-notifications package and cannot import the app's R class. */
       val named = context.resources.getIdentifier("notification_icon", "drawable", context.packageName)
       val icon = if (avatar != null) IconCompat.createWithBitmap(avatar) else IconCompat.createWithResource(context, if (named != 0) named else context.applicationInfo.icon)
-      val person = Person.Builder()
+      val person = sender ?: Person.Builder()
         .setName(senderName)
         .setKey(conversationId)
         .setIcon(icon)
@@ -1159,6 +1168,7 @@ const RECEIVED_DIAGNOSTICS_MARKER = "WHISPER_SAFE_FCM_DIAGNOSTICS";
 
 /** The Kotlin file with the fallback in place. Pure, so it can be tested. */
 function patchSource(source) {
+  if (source.includes(IMAGE_PATCHED_V3)) return source.replace(IMAGE_PATCHED_V3, IMAGE_PATCHED);
   if (source.includes(IMAGE_PATCHED_V1)) return source.replace(IMAGE_PATCHED_V1, IMAGE_PATCHED);
   if (source.includes(IMAGE_PATCHED_V2)) return source.replace(IMAGE_PATCHED_V2, IMAGE_PATCHED);
   if (source.includes(MARKER)) {
@@ -1388,6 +1398,23 @@ ${anchor}`);
     out = replaceOnce(out, anchor, `    // ${callSoundMarker}: local/legacy content must not silence a call
     // before Android applies its ringtone channel. Channel mute/DND still apply.
     if (notificationContent.categoryId == "whisper-call") builder.setSilent(false)
+${anchor}`);
+  }
+  const portraitMarker = "WHISPER_FINAL_MESSAGE_PORTRAIT";
+  if (!out.includes(portraitMarker)) {
+    const anchor = "    val built = builder.build()";
+    if (!out.includes(anchor)) throw new Error("withWhisperNotifications: final portrait anchor changed");
+    out = replaceOnce(out, anchor, `    // ${portraitMarker}: the final message icon is the sender portrait,
+    // never Expo's launcher fallback. A small Whisper badge is composed for
+    // OEMs that do not render conversation shortcut badging themselves.
+    if (content.categoryId == "whisper-message") {
+      if (expo.modules.notifications.whisper.WhisperNotificationPolicy.hidesSender(context, content.categoryId)) {
+        builder.setLargeIcon(null as android.graphics.Bitmap?)
+      } else {
+        val portrait = whisperAvatar ?: expo.modules.notifications.whisper.WhisperNotificationPolicy.fallbackAvatar(whisperData)
+        builder.setLargeIcon(expo.modules.notifications.whisper.WhisperNotificationPolicy.badgedAvatar(context, portrait))
+      }
+    }
 ${anchor}`);
   }
   // An earlier generic alert may already own the call ID. Suppressing alerts

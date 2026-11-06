@@ -378,7 +378,6 @@ export default function Home() {
           </Pressable>
         </View>
         <View style={styles.headerActions}>
-          {screenWidth >= 390 ? <NetworkChip /> : null}
           <Pressable accessibilityRole="button" accessibilityLabel="Search whispers" onPress={() => router.push(ROUTES.FEED_SEARCH)} style={({ pressed }) => [styles.headerIconButton, pressed && PRESSED_ICON]}>
             <Ionicons name="search-outline" size={17} color={COLORS.textSoft} />
           </Pressable>
@@ -487,6 +486,7 @@ export default function Home() {
   return (
     <Screen padded={false} edges={["left", "right"]}>
       {chrome}
+      <NetworkChip dashboard style={{ alignSelf: "flex-end", marginHorizontal: 16, marginVertical: 6 }} />
       {/* One scroll owner: the hero and sections scroll away with the cards; the
           compact, opaque app header remains above the list. */}
       <FlashList

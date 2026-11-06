@@ -1743,12 +1743,9 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
            show, and useReconnect reconciles silently underneath. */
         data={!skeletonScreen ? rankedPosts : []}
         keyExtractor={(item) => item.id}
-        ListHeaderComponent={!online || pendingLikes > 0 ? (
+        ListHeaderComponent={pendingLikes > 0 ? (
           <View accessibilityLiveRegion="polite" style={[styles.body, { paddingHorizontal: 16, paddingVertical: 10, gap: 4 }]}>
             <NetworkChip />
-            {!online ? <Text style={{ color: COLORS.muted, fontSize: 12 }}>
-              Offline · Showing saved posts{historyAt ? ` · Updated ${new Date(historyAt).toLocaleString()}` : ""}
-            </Text> : null}
             {pendingLikes > 0 ? <Text style={{ color: COLORS.cyan, fontSize: 12 }}>
               {pendingLikes} {pendingLikes === 1 ? "like waiting" : "likes waiting"} to sync
             </Text> : null}

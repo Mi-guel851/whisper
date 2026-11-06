@@ -32,7 +32,7 @@ test('native ingress normalizes mixed pushes before Firebase can auto-display th
 test('MessagingStyle Person and conversation shortcut receive the sender avatar, while hidden previews do not',()=>{
  const policy=plugin.WHISPER_POLICY_KOTLIN,conversations=plugin.WHISPER_CONVERSATIONS_KOTLIN;
  assert.match(policy,/setIcon\(androidx.core.graphics.drawable.IconCompat.createWithBitmap\(avatar \?: fallbackAvatar\(data\)\)\)/);
- assert.match(policy,/WhisperConversations.attach\(context, identifier, senderName, policy.bubbles, builder, avatar\)/);
+ assert.match(policy,/WhisperConversations.attach\(context, identifier, senderName, policy.bubbles, builder, portrait, sender\)/);
  assert.match(conversations,/if \(avatar != null\) IconCompat.createWithBitmap\(avatar\)/);
  assert.match(policy,/if \(previewMode == PREVIEW_HIDDEN\)/);
  assert.match(policy,/WhisperConversations.attach\(context, identifier, HIDDEN_TITLE, policy.bubbles, builder\)/);
@@ -48,4 +48,21 @@ test('actual SDK-generated builders use native routing before fallback, call sty
  assert.match(builder,/Notification.FLAG_INSISTENT/);assert.match(builder,/"whisper.renderer"/);
  assert.match(read('whisper-native/plugins/withWhisperIncomingCall.js'),/USAGE_NOTIFICATION_RINGTONE/);
  assert.equal(plugin.applyPatch(new URL('../whisper-native',import.meta.url).pathname),false,'repeated prebuild is idempotent');
+});
+
+test('the final sender portrait overrides Expo launcher fallbacks and Hidden clears it',()=>{
+ const root='whisper-native/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/';
+ const builder=read(root+'notifications/presentation/builders/ExpoNotificationBuilder.kt');
+ const final=builder.indexOf('WHISPER_FINAL_MESSAGE_PORTRAIT');
+ assert.ok(final>builder.lastIndexOf('builder.setLargeIcon(largeIcon)'));
+ assert.ok(final<builder.indexOf('    val built = builder.build()'));
+ const block=builder.slice(final,builder.indexOf('    val built = builder.build()'));
+ assert.match(block,/builder.setLargeIcon\(null as android.graphics.Bitmap\?\)/);
+ assert.match(block,/badgedAvatar\(context, portrait\)/);
+});
+test('FCM metadata images pass through the same SVG-to-bitmap resolver as data-only avatars',()=>{
+ const content=read('whisper-native/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/notifications/model/RemoteNotificationContent.kt');
+ assert.match(content,/avatarUri\(remoteMessage.data, remoteMessage.notification\?\.imageUrl\)/);
+ assert.match(plugin.WHISPER_RELIABILITY_KOTLIN,/suppliedUri\?\.toString\(\)/);
+ assert.match(plugin.WHISPER_RELIABILITY_KOTLIN,/removeSuffix\("\/svg"\) \+ "\/png"/);
 });
