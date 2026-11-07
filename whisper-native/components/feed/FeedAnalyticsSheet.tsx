@@ -5,7 +5,7 @@ import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { Sheet } from "@/components/Sheet";
-import { formatFullCount } from "@/lib/format";
+import { formatCount, formatFullCount } from "@/lib/format";
 import { COLORS, FILLS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 import type { FeedPost } from "@/lib/types";
 
@@ -66,7 +66,7 @@ export function FeedAnalyticsSheet({
                   <Ionicons name={row.icon} size={14} color={COLORS.purple} />
                 </View>
                 <Text style={styles.metricLabel}>{row.label}</Text>
-                <Text style={styles.metricValue}>{formatFullCount(row.value)}</Text>
+                <Text style={styles.metricValue} accessibilityLabel={`${row.label}: ${formatFullCount(row.value)}`}>{formatCount(row.value)}</Text>
               </View>
             ))}
           </View>
