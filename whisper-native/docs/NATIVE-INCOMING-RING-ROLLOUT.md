@@ -12,7 +12,9 @@ The service stops audio, vibration, audio focus and its foreground notification
 on answer, decline, dismissal, sign-out or expiry. It never starts a microphone
 and never restarts itself after process death. The original deadline is capped
 at 30 seconds and duplicates do not extend it. Persistent, bounded cancellation
-tombstones prevent a queued/delayed copy from restarting an ended call.
+tombstones prevent a queued/delayed copy from restarting an ended call. The JS
+cold-start sweep checks that same native record, while explicit notification
+actions can still bootstrap their server-verified call action.
 
 The final builder forces the incoming-call channel after Expo fallbacks.
 Explicit channel blocking/silence, app notification blocking, ring volume,

@@ -393,6 +393,12 @@ class WhisperCallModule(private val context: ReactApplicationContext) :
   override fun onHostDestroy() { WhisperCallAudio.detachActivity() }
 
   @ReactMethod
+  fun isIncomingCallStopped(identifier: String, promise: Promise) {
+    promise.resolve(context.getSharedPreferences("whisper-call-stopped", Context.MODE_PRIVATE)
+      .getLong(identifier, 0L) > System.currentTimeMillis())
+  }
+
+  @ReactMethod
   fun prepareIncomingCall(identifier: String, deadlineAt: Double, promise: Promise) {
     val now = System.currentTimeMillis()
     val deadline = deadlineAt.toLong().coerceAtMost(now + 30000L)

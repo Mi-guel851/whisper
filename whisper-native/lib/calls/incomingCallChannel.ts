@@ -107,6 +107,19 @@ export async function dismissIncomingCallNotification(
   }
 }
 
+/** Native terminal actions must also suppress the JS cold-start unread sweep.
+ * An explicit Answer/Decline intent may still bootstrap the verified call to
+ * complete the user's action; ordinary recovery must not resurrect it. */
+export async function wasIncomingCallStopped(callId: string | null | undefined): Promise<boolean> {
+  const identifier = ringingNotificationIdentifier(callId);
+  if (!identifier || Platform.OS !== "android") return false;
+  const bridge = NativeModules.WhisperCallService as {
+    isIncomingCallStopped?: (id: string) => Promise<boolean>;
+  } | undefined;
+  if (!bridge?.isIncomingCallStopped) return false;
+  try { return await bridge.isIncomingCallStopped(identifier); } catch { return false; }
+}
+
 const pendingPresentations = new Map<string, Promise<boolean>>();
 
 /** Realtime-only arrivals need the same native ringtone notification as FCM.

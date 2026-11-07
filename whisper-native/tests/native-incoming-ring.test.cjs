@@ -7,6 +7,37 @@ const incoming = require('../plugins/withWhisperIncomingCall');
 const sdk = path.dirname(require.resolve('expo-notifications/package.json'));
 const read = relative => fs.readFileSync(path.join(sdk, relative), 'utf8');
 
+function stoppedReader(platform, bridge) {
+  const { stripTypeScriptTypes } = require('node:module');
+  const { runInNewContext } = require('node:vm');
+  const source = fs.readFileSync(path.join(__dirname, '../lib/calls/incomingCallChannel.ts'), 'utf8');
+  const begin = source.indexOf('export async function wasIncomingCallStopped');
+  const end = source.indexOf('\nconst pendingPresentations', begin);
+  const code = stripTypeScriptTypes(source.slice(begin, end).replace('export ', ''));
+  return runInNewContext(code + '\nwasIncomingCallStopped', {
+    Platform: { OS: platform }, NativeModules: { WhisperCallService: bridge },
+    ringingNotificationIdentifier: id => id || null,
+  });
+}
+
+test('cold-start recovery checks the native terminal record for the exact call', async () => {
+  const seen = [];
+  const readStopped = stoppedReader('android', { isIncomingCallStopped: async id => { seen.push(id); return id === 'ended'; } });
+  assert.equal(await readStopped('ended'), true);
+  assert.equal(await readStopped('fresh'), false);
+  assert.deepEqual(seen, ['ended', 'fresh']);
+});
+
+test('missing native support and non-Android clients retain normal call recovery', async () => {
+  assert.equal(await stoppedReader('android', undefined)('fresh'), false);
+  assert.equal(await stoppedReader('ios', { isIncomingCallStopped: () => { throw Error('must not call'); } })('fresh'), false);
+  assert.equal(await stoppedReader('android', { isIncomingCallStopped: () => { throw Error('must not call'); } })(null), false);
+});
+
+test('a native lookup failure does not bypass the existing server-verified call recovery', async () => {
+  assert.equal(await stoppedReader('android', { isIncomingCallStopped: async () => { throw Error('bridge unavailable'); } })('fresh'), false);
+});
+
 test('remote and local Expo presentation both hand incoming calls to the native service', () => {
   const patched = notifications.patchPresentationSource(read(notifications.PRESENTATION_FILE));
   assert.equal((patched.match(/WhisperIncomingCallService.present\(/g) || []).length, 2);
