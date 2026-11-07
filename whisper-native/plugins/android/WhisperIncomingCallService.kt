@@ -64,6 +64,8 @@ class WhisperIncomingCallService : Service() {
           !notification.extras.containsKey(WhisperIncomingCallActivity.DEADLINE_EXTRA)) return false
       if (stopped(context, id) || !WhisperNotificationPolicy.isSignedIn(context) ||
           notification.extras.getLong(WhisperIncomingCallActivity.DEADLINE_EXTRA) <= System.currentTimeMillis()) return true
+      val manager = NotificationManagerCompat.from(context)
+      if (!manager.areNotificationsEnabled() || manager.getNotificationChannel(notification.channelId)?.importance == NotificationManager.IMPORTANCE_NONE) return true
       notification.extras.putString(ID_EXTRA, id)
       return try {
         val intent = Intent(context, WhisperIncomingCallService::class.java).setAction(START)
@@ -134,7 +136,7 @@ class WhisperIncomingCallService : Service() {
     } catch (_: Exception) {
       Log.w("WhisperCall", "native_foreground_denied")
       if (!stopped(this, id) && remaining > 0L && WhisperNotificationPolicy.isSignedIn(this)) {
-        NotificationManagerCompat.from(this).notify(id, 0, supplied)
+        runCatching { NotificationManagerCompat.from(this).notify(id, 0, supplied) }
       }
       stopSelf(); return START_NOT_STICKY
     }

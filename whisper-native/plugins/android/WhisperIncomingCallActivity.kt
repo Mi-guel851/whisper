@@ -106,7 +106,7 @@ class WhisperIncomingCallActivity : Activity() {
 
   override fun onStart() {
     super.onStart()
-    if (deadlineAt > 0L) handler.postDelayed(checkRing, 250L)
+    if (deadlineAt > 0L) handler.post(checkRing)
   }
   override fun onStop() { handler.removeCallbacks(checkRing); super.onStop() }
   override fun onDestroy() {
