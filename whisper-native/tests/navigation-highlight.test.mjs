@@ -65,10 +65,14 @@ test("the dock derives the highlight from the route, not from state.index", () =
   assert.match(dock, /const focused = activeTab === item\.name;/);
   /* The old, ambiguous test is gone. */
   assert.doesNotMatch(dock, /focused\s*=\s*state\.index/);
-  /* The dock delegates rapid-tap coalescing to the shared decision helper. */
-  assert.match(dock, /lastPressRef/);
-  assert.match(dock, /shouldNavigateTabPress\(activeTab, item\.name as TabName, lastPressRef\.current, now\)/);
-  assert.match(dock, /if \(!event\.defaultPrevented\) \{\s*lastPressRef\.current/);
+  /* A stable dispatcher lets unchanged items skip rerenders, while the shared
+     helper still coalesces repeated taps and preserves rapid A → B → A. */
+  assert.match(dock, /const TabButton = React\.memo\(/);
+  assert.match(dock, /const onPressTab = React\.useCallback\(/);
+  assert.match(dock, /onPressTab=\{onPressTab\}/);
+  assert.match(dock, /shouldNavigateTabPress\(activeTabRef\.current, item\.name as TabName, lastPressRef\.current, now\)/);
+  assert.match(dock, /const event = navigationRef\.current\.emit/);
+  assert.match(dock, /if \(event\.defaultPrevented\) return;/);
 });
 
 test("a screen that throws cannot become a blank page", () => {

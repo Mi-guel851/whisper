@@ -915,7 +915,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
-import androidx.core.app.BubbleMetadata
 import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
 import androidx.core.content.pm.ShortcutInfoCompat
@@ -978,7 +977,7 @@ object WhisperConversations {
 
     if (!bubblesEnabled) return
     try {
-      builder.setBubbleMetadata(BubbleMetadata.Builder(shortcutId).build())
+      builder.setBubbleMetadata(NotificationCompat.BubbleMetadata.Builder(shortcutId).build())
     } catch (error: Exception) {
       /* The bubble metadata is optional; the conversation notification stands. */
     }

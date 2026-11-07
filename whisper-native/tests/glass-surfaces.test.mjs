@@ -36,11 +36,12 @@ test("medium cards and rows use expo-blur frost on Android, tint on iOS; strong 
   assert.doesNotMatch(row, /material="liquid"|<BlurView/);
 });
 
-test("the dock keeps its active-scene target and uses one central theme-aware glass layer", () => {
+test("the dock keeps iOS glass and uses an opaque theme surface on Android", () => {
   const tabs = read("../app/(tabs)/_layout.tsx");
-  assert.match(tabs, /<GlassSurface[\s\S]*?material="liquid"[\s\S]*?blurTarget=\{activeScreenTarget\}/);
+  assert.match(tabs, /Platform\.OS === "ios" \? \([\s\S]*?<GlassSurface[\s\S]*?material="liquid"[\s\S]*?blurTarget=\{activeScreenTarget\}[\s\S]*?\) : null/);
+  assert.match(tabs, /if \(Platform\.OS === "android"\) return content;/);
+  assert.match(tabs, /const barBackground = Platform\.OS === "android"[\s\S]*?COLORS\.surfaceSolid/);
   assert.match(tabs, /intensity=\{GLASS\.tabBar\.intensity\}/);
-  assert.match(tabs, /const barBackground = activeScreenTarget \? GLASS\.tabBar\.bg : COLORS\.surfaceSolid/);
   assert.match(tabs, /paddingBottom: insets\.bottom/);
 });
 

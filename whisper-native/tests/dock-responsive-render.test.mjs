@@ -8,6 +8,7 @@ const React = require("react");
 const Renderer = require("react-test-renderer");
 const loadTsx = require("./helpers/load-tsx.cjs");
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+globalThis.requestAnimationFrame ??= (callback) => { callback(0); return 0; };
 
 function harness() {
   const routes = navigation.TAB_NAMES.map((name) => ({ name, key: `key-${name}` }));
@@ -25,7 +26,7 @@ function harness() {
     "expo-router/js-tabs": { Tabs },
     "expo-linear-gradient": { LinearGradient: "LinearGradient" },
     "@react-native-masked-view/masked-view": { __esModule: true, default: "MaskedView" },
-    "react-native": { View: "View", Text: "Text", Pressable: "Pressable", StyleSheet: { create: (value) => value, absoluteFill: {} } },
+    "react-native": { Platform: { OS: "android" }, View: "View", Text: "Text", Pressable: "Pressable", StyleSheet: { create: (value) => value, absoluteFill: {} } },
     "react-native-safe-area-context": { useSafeAreaInsets: () => ({ bottom: 0 }) },
     "@/lib/safeBlur": { BlurTargetView: "BlurTarget" },
     "@/components/glass/GlassSurface": { GlassSurface: "GlassSurface" },
