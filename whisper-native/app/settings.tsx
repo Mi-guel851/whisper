@@ -52,7 +52,7 @@ import {
   type NotificationPrefs,
 } from "@/lib/profile";
 import { useSession } from "@/lib/session";
-import { returnToTab } from "@/lib/navigationActions";
+import { ROUTES } from "@/constants/routes";
 import { useToast } from "@/lib/toast";
 import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 import { subscriptionTopic } from "@/lib/realtime";
@@ -509,11 +509,7 @@ export default function Settings() {
           <SheetRow
             icon="newspaper-outline"
             label="Public Feed"
-            /* Dismiss the Settings modal back to the dock rather than pushing a
-               second copy of the tab navigator on top of it. Two `(tabs)`
-               entries in the stack is one of the ways the app ended up with a
-               stale highlight and two mounted screens. */
-            onPress={() => returnToTab("feed")}
+            onPress={() => router.push(ROUTES.PUBLIC_FEED)}
           />
           <SheetRow
             icon="shield-checkmark-outline"
