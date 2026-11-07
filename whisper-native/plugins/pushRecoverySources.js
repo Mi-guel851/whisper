@@ -37,7 +37,10 @@ object WhisperPushRecovery {
   private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
   /** Invoked by the notification module after Android accepts a call post. */
-  @JvmStatic fun acknowledgeCallPosted(context: Context, callId: String) {
+  @JvmStatic fun acknowledgeCallPosted(context: Context, callId: String) = callOperation(context, callId, false)
+  @JvmStatic fun declineIncomingCall(context: Context, callId: String) = callOperation(context, callId, true)
+
+  private fun callOperation(context: Context, callId: String, decline: Boolean) {
     if (!unlocked(context) || !runCatching { UUID.fromString(callId) }.isSuccess) return
     val prefs = prefs(context)
     val id: String; val secret: String; val endpoint: String; val key: String
@@ -49,7 +52,7 @@ object WhisperPushRecovery {
       key = prefs.getString("key", null) ?: return
     }
     try {
-      val connection = URL(endpoint + "/rest/v1/rpc/acknowledge_installation_call_ringing").openConnection() as HttpURLConnection
+      val connection = URL(endpoint + "/rest/v1/rpc/" + if (decline) "decline_installation_call" else "acknowledge_installation_call_ringing").openConnection() as HttpURLConnection
       try {
         connection.connectTimeout = 2000; connection.readTimeout = 2000
         connection.requestMethod = "POST"; connection.doOutput = true
@@ -59,7 +62,7 @@ object WhisperPushRecovery {
         val body = JSONObject().put("p_installation_id", id).put("p_secret", secret).put("p_call_id", callId)
         synchronized(this) { if (prefs.getString("state", "") != "ready" || prefs.getString("secret", null) != secret) return }
         connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-        if (connection.responseCode in 200..299 && connection.inputStream.bufferedReader().use { it.readText().trim() } == "true") event(context, "callReceiptAt")
+        if (connection.responseCode in 200..299 && connection.inputStream.bufferedReader().use { it.readText().trim() } == "true") event(context, if (decline) "callDeclinedAt" else "callReceiptAt")
       } finally { connection.disconnect() }
     } catch (_: Exception) { /* A receipt failure must not stop the ring. */ }
   }
@@ -377,3 +380,4 @@ class WhisperPushPackage : ReactPackage {
 `,
   };
 };
+

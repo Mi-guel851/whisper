@@ -1140,10 +1140,29 @@ const PRESENTATION_PATCHED_V2 = PRESENTATION_PATCHED_V1.replace(
 
 // Local/scheduled notifications are not the direct-FCM path under audit;
 // preserve Expo's original asynchronous behavior for them.
-const PRESENTATION_PATCHED = PRESENTATION_PATCHED_V2.replace(
+const PRESENTATION_PATCHED_LEGACY = PRESENTATION_PATCHED_V2.replace(
   "    try {\n      kotlinx.coroutines.runBlocking(Dispatchers.IO) {",
   `    // WHISPER_REMOTE_BROADCAST_ONLY — leave local notifications unchanged.\n    if (notification.notificationRequest.trigger !is expo.modules.notifications.notifications.model.triggers.FirebaseNotificationTrigger) {\n${PRESENTATION_ANCHOR.split("\n").map((line) => `  ${line}`).join("\n")}\n      return\n    }\n    try {\n      kotlinx.coroutines.runBlocking(Dispatchers.IO) {`
 );
+
+// Both remote and locally synthesized calls use the same native ring owner.
+const PRESENTATION_NOTIFY = `        NotificationManagerCompat.from(context).notify(
+          notification.notificationRequest.identifier,
+          getNotifyId(notification.notificationRequest),
+          androidNotification
+        )`;
+const PRESENTATION_PATCHED = PRESENTATION_PATCHED_LEGACY.replaceAll(PRESENTATION_NOTIFY,
+  `        // WHISPER_NATIVE_RING_PRESENTATION
+        if (!expo.modules.notifications.whisper.WhisperIncomingCallService.present(context, notification.notificationRequest.identifier, androidNotification)) {
+${PRESENTATION_NOTIFY.split("\n").map(line => "  " + line).join("\n")}
+          if (notification.notificationRequest.content.categoryId == "whisper-call") {
+            expo.modules.notifications.whisper.WhisperNotificationReliability.postRequested(context, notification, androidNotification)
+          }
+        }`).replace(
+  "        expo.modules.notifications.whisper.WhisperNotificationReliability.postRequested(context, notification, androidNotification)",
+  `        if (notification.notificationRequest.content.categoryId != "whisper-call") {
+          expo.modules.notifications.whisper.WhisperNotificationReliability.postRequested(context, notification, androidNotification)
+        }`);
 
 const FOREGROUND_MARKER = "WHISPER_FOREGROUND_DATA_MESSAGE";
 const FOREGROUND_ANCHOR = `    if (content is RemoteNotificationContent && content.isDataOnly) {
@@ -1161,7 +1180,9 @@ const FOREGROUND_PATCHED = `    if (content is RemoteNotificationContent && cont
       val visibleMessage = trigger?.remoteMessage?.data?.get("type") == "message" &&
         content.categoryId == "whisper-message" &&
         !(content.title.isNullOrBlank() && content.text.isNullOrBlank())
-      if (!visibleMessage) return
+      val visibleCall = content.categoryId == "whisper-call" && trigger != null &&
+        expo.modules.notifications.whisper.WhisperIncomingCall.isRingingCall(trigger.remoteMessage.data, trigger.remoteMessage.notification?.channelId)
+      if (!visibleMessage && !visibleCall) return
     }`;
 
 const RECEIVED_DIAGNOSTICS_MARKER = "WHISPER_SAFE_FCM_DIAGNOSTICS";
@@ -1194,6 +1215,23 @@ function patchSource(source) {
 }
 
 function patchPresentationSource(source) {
+  source = source.replace('if (behavior?.shouldPresentAlert == false) {',
+    'if (behavior?.shouldPresentAlert == false && notification.notificationRequest.content.categoryId != "whisper-call") {');
+  if (!source.includes("WHISPER_NATIVE_RING_DISMISS")) {
+    const anchor = "    identifiers.forEach { identifier ->";
+    if (!source.includes(anchor)) throw new Error("withWhisperNotifications: native ring dismissal anchor changed");
+    source = source.replace(anchor, anchor + `
+      // WHISPER_NATIVE_RING_DISMISS: cancellation precedes queued/delayed invitations.
+      expo.modules.notifications.whisper.WhisperIncomingCallService.stop(context, identifier)`);
+    const all = "  override fun dismissAllNotifications() = NotificationManagerCompat.from(context).cancelAll()";
+    if (!source.includes(all)) throw new Error("withWhisperNotifications: dismiss-all anchor changed");
+    source = source.replace(all, `  override fun dismissAllNotifications() {
+    expo.modules.notifications.whisper.WhisperIncomingCallService.stopAll(context)
+    NotificationManagerCompat.from(context).cancelAll()
+  }`);
+  }
+  if (source.includes(PRESENTATION_PATCHED_LEGACY)) source = source.replace(PRESENTATION_PATCHED_LEGACY, PRESENTATION_PATCHED);
+
   // Upgrade already-prebuilt node_modules before comparing complete markers.
   source = source.replace(
     "WhisperNotificationReliability.postFailed(notification, error)",
@@ -1212,6 +1250,9 @@ function patchPresentationSource(source) {
 }
 
 function patchForegroundHandlerSource(source) {
+  source = source.replace('      if (!visibleMessage) return', `      val visibleCall = content.categoryId == "whisper-call" && trigger != null &&
+        expo.modules.notifications.whisper.WhisperIncomingCall.isRingingCall(trigger.remoteMessage.data, trigger.remoteMessage.notification?.channelId)
+      if (!visibleMessage && !visibleCall) return`);
   if (source.includes(FOREGROUND_MARKER)) {
     if (!source.includes(FOREGROUND_PATCHED)) throw new Error("withWhisperNotifications: existing foreground patch changed");
     return source;
@@ -1373,7 +1414,7 @@ function patchExpoNotificationBuilderSource(source) {
       val answer = createNotificationResponseIntent(context, notification,
         NotificationAction("whisper-call-accept", "Answer", true))
       val decline = createNotificationResponseIntent(context, notification,
-        NotificationAction("whisper-call-decline", "Decline", true))
+        NotificationAction("whisper-call-decline", "Decline", false))
       val caller = androidx.core.app.Person.Builder()
         .setName(notificationContent.title?.toString()?.takeIf { it.isNotBlank() } ?: "Whisper call")
         .setImportant(true)
@@ -1391,6 +1432,7 @@ function patchExpoNotificationBuilderSource(source) {
 ${anchor}`);
   }
 
+  out = out.replace('NotificationAction("whisper-call-decline", "Decline", true)', 'NotificationAction("whisper-call-decline", "Decline", false)');
   const callSoundMarker = "WHISPER_CALL_CHANNEL_MAY_ALERT";
   if (!out.includes(callSoundMarker)) {
     const anchor = "    val built = builder.build()";
@@ -1398,6 +1440,16 @@ ${anchor}`);
     out = replaceOnce(out, anchor, `    // ${callSoundMarker}: local/legacy content must not silence a call
     // before Android applies its ringtone channel. Channel mute/DND still apply.
     if (notificationContent.categoryId == "whisper-call") builder.setSilent(false)
+${anchor}`);
+  }
+  const channelMarker = "WHISPER_FINAL_CALL_CHANNEL";
+  if (!out.includes(channelMarker)) {
+    const anchor = "    val built = builder.build()";
+    if (!out.includes(anchor)) throw new Error("withWhisperNotifications: final call channel anchor changed");
+    out = replaceOnce(out, anchor, `    // ${channelMarker}: enforce after every Expo/default-channel fallback.
+    if (notificationContent.categoryId == "whisper-call" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      builder.setChannelId(expo.modules.notifications.whisper.WhisperIncomingCall.resolveChannel(context))
+    }
 ${anchor}`);
   }
   const portraitMarker = "WHISPER_FINAL_MESSAGE_PORTRAIT";

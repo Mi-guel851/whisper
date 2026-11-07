@@ -3,4 +3,4 @@
  * read this value so a native bump cannot leave a stale marker behind.
  * Keep the app module independent of Kotlin classes owned by
  * expo-notifications. */
-module.exports = "whisper-android-notifications-10";
+module.exports = "whisper-android-notifications-11";

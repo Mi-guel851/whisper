@@ -111,7 +111,7 @@ const pendingPresentations = new Map<string, Promise<boolean>>();
 
 /** Realtime-only arrivals need the same native ringtone notification as FCM.
  * Reuse the call-id tag, so concurrent delivery replaces one notification.
- * Never create a second Ringtone/MediaPlayer competing with that owner. */
+ * The native foreground service owns audio for both FCM and local arrivals. */
 export function ensureIncomingCallNotification(options: {
   callId: string | null;
   conversationId: string;
@@ -171,4 +171,5 @@ export function ensureIncomingCallNotification(options: {
   pendingPresentations.set(identifier, task);
   return task;
 }
+
 
