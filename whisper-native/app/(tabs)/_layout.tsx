@@ -4,7 +4,7 @@ import { Tabs, type BottomTabBarProps } from "expo-router/js-tabs";
 import { LinearGradient } from "expo-linear-gradient";
 import MaskedView from "@react-native-masked-view/masked-view";
 import React, { useEffect } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BlurTargetView } from "@/lib/safeBlur";
 import type { BlurTargetRef } from "@/lib/blurTargetContext";
@@ -43,9 +43,10 @@ type TabBlurTargetRegistry = {
 const TabBlurTargetRegistryContext = React.createContext<TabBlurTargetRegistry | null>(null);
 
 /**
- * Each scene owns an explicit target for the dock. Its glass cards use the
- * separate ambient target from RootLayout, so the scene snapshot cannot form a
- * recursive blur graph.
+ * iOS scenes own an explicit target for the dock's glass fallback. Android
+ * uses an opaque theme surface while we check tab-switch responsiveness; its
+ * live full-scene blur target was doing extra native snapshot work. Glass
+ * cards use the separate ambient target from RootLayout.
  */
 function RegisteredTabScreen({
   routeKey,
@@ -58,14 +59,26 @@ function RegisteredTabScreen({
 }) {
   const target = React.useRef<View | null>(null);
 
-  React.useEffect(() => registerTarget(routeKey, target), [registerTarget, routeKey]);
+  React.useEffect(() => {
+    // Android's live Dimezis blur was taking a fresh native snapshot for every
+    // active tab. The dock is currently being tested with an opaque theme
+    // surface, so the tab-scene target is unused and extra navigation work.
+    if (Platform.OS !== "android") return registerTarget(routeKey, target);
+    return undefined;
+  }, [registerTarget, routeKey]);
 
+  const content = (
+    /* A tab that throws must not leave the dock pointing at an empty scene.
+       The boundary keeps the crash inside this tab and offers a retry. */
+    <RouteErrorBoundary label={`tab:${routeKey}`}>{children}</RouteErrorBoundary>
+  );
+
+  // On Android the dock is temporarily opaque while responsiveness is tested;
+  // avoid mounting the unused per-scene native BlurTargetView. iOS keeps glass.
+  if (Platform.OS === "android") return content;
   return (
     <BlurTargetView ref={target} style={styles.screenTarget} collapsable={false}>
-      {/* A tab that throws must not leave the dock pointing at an empty
-          scene. The boundary keeps the crash inside this tab and offers a
-          retry; see components/RouteErrorBoundary.tsx. */}
-      <RouteErrorBoundary label={`tab:${routeKey}`}>{children}</RouteErrorBoundary>
+      {content}
     </BlurTargetView>
   );
 }
@@ -244,13 +257,41 @@ function GlassTabBar({ state, navigation }: BottomTabBarProps) {
      a navigation is already in flight. The value is only used to coalesce the
      same destination tapped twice inside one transition. */
   const lastPressRef = React.useRef<{ tab: TabName | null; at: number }>({ tab: null, at: 0 });
-  /* ONE shared chrome surface: native Liquid Glass on supported iOS, the
-   * existing targeted Dimezis blur on Android, and a tinted View elsewhere.
-   * The material, opacity and blur budget come from the shared theme/policy;
-   * list rows do not inherit this live backdrop effect. */
+  const activeTabRef = React.useRef(activeTab);
+  const routesRef = React.useRef(state.routes);
+  const navigationRef = React.useRef(navigation);
+  activeTabRef.current = activeTab;
+  routesRef.current = state.routes;
+  navigationRef.current = navigation;
+
+  /* One stable dispatcher lets unchanged dock buttons stay memoized while the
+     navigator changes route. Only the old and new selected buttons repaint. */
+  const onPressTab = React.useCallback((item: (typeof ITEMS)[number]) => {
+    if (item.rootDestination) {
+      if (isAppRoute(item.rootDestination)) router.push(item.rootDestination as never);
+      return;
+    }
+    const route = routesRef.current.find((candidate) => candidate.name === item.name);
+    if (!route) return;
+
+    const now = Date.now();
+    if (!shouldNavigateTabPress(activeTabRef.current, item.name as TabName, lastPressRef.current, now)) return;
+
+    const event = navigationRef.current.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
+    if (event.defaultPrevented) return;
+    lastPressRef.current = { tab: item.name as TabName, at: now };
+    pauseUiWork("tab-press", 250);
+    navigationRef.current.navigate(route.name);
+    requestAnimationFrame(() => { vibrate("tap"); });
+  }, []);
+
+  /* ONE shared chrome surface: native Liquid Glass on supported iOS; an
+   * opaque theme surface on Android while we compare tab-switch performance. */
   const tint = GLASS.tint;
   const idleColor = tint === "dark" ? "rgba(255,255,255,0.5)" : "rgba(22,23,44,0.45)";
-  const barBackground = activeScreenTarget ? GLASS.tabBar.bg : COLORS.surfaceSolid;
+  const barBackground = Platform.OS === "android"
+    ? COLORS.surfaceSolid
+    : activeScreenTarget ? GLASS.tabBar.bg : COLORS.surfaceSolid;
 
 
   const countFor = (name: string) => {
@@ -262,18 +303,20 @@ function GlassTabBar({ state, navigation }: BottomTabBarProps) {
   return (
     <View style={[styles.wrap, { bottom: 0, height: 64 + insets.bottom }]} pointerEvents="box-none">
       <View style={[styles.bar, { paddingBottom: insets.bottom, backgroundColor: barBackground }]}>
-        {/* A single live backdrop for the dock; its sample is restricted to
-            the active scene so it never blurs itself or another tab. */}
-        <GlassSurface
-          allowLiveBlur
-          material="liquid"
-          blurTarget={activeScreenTarget}
-          intensity={GLASS.tabBar.intensity}
-          blurReductionFactor={BLUR_REDUCTION}
-          tint={tint}
-          style={StyleSheet.absoluteFill}
-          pointerEvents="none"
-        />
+        {/* iOS gets one live glass layer sampled from its active scene.
+            Android stays opaque during the performance comparison. */}
+        {Platform.OS === "ios" ? (
+          <GlassSurface
+            allowLiveBlur
+            material="liquid"
+            blurTarget={activeScreenTarget}
+            intensity={GLASS.tabBar.intensity}
+            blurReductionFactor={BLUR_REDUCTION}
+            tint={tint}
+            style={StyleSheet.absoluteFill}
+            pointerEvents="none"
+          />
+        ) : null}
 
         {ITEMS.map((item) => {
           const index = state.routes.findIndex((route) => route.name === item.name);
@@ -292,29 +335,7 @@ function GlassTabBar({ state, navigation }: BottomTabBarProps) {
               focused={focused}
               badge={countFor(item.name)}
               idleColor={idleColor}
-              onPress={() => {
-                if (item.rootDestination) {
-                  if (isAppRoute(item.rootDestination)) router.push(item.rootDestination as never);
-                  return;
-                }
-                if (!route) return;
-
-                /* A → B → A can happen before the navigator commits B. The
-                   last A is not a no-op just because A is still highlighted;
-                   dispatch it so the most recent tap wins. Only a repeated
-                   pending destination is coalesced. */
-                const now = Date.now();
-                if (!shouldNavigateTabPress(activeTab, item.name as TabName, lastPressRef.current, now)) return;
-
-                const event = navigation.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
-                if (!event.defaultPrevented) {
-                  lastPressRef.current = { tab: item.name as TabName, at: now };
-                  // Hold nonurgent work before the destination begins mounting.
-                  pauseUiWork("tab-press", 250);
-                  navigation.navigate(route.name);
-                  requestAnimationFrame(() => { vibrate("tap"); });
-                }
-              }}
+              onPressTab={onPressTab}
             />
           );
         })}
@@ -323,18 +344,18 @@ function GlassTabBar({ state, navigation }: BottomTabBarProps) {
   );
 }
 
-function TabButton({
+const TabButton = React.memo(function TabButton({
   item,
   focused,
   badge,
   idleColor,
-  onPress,
+  onPressTab,
 }: {
   item: typeof ITEMS[number];
   focused: boolean;
   badge: number;
   idleColor: string;
-  onPress: () => void;
+  onPressTab: (item: typeof ITEMS[number]) => void;
 }) {
   const styles = useStyles(makeStyles);
   /* THE HIGHLIGHT IS RENDERED, NEVER ANIMATED.
@@ -355,7 +376,7 @@ function TabButton({
    * the only motion. */
   return (
     <Pressable
-      onPress={onPress}
+      onPress={() => onPressTab(item)}
       style={({ pressed }) => [styles.tab, pressed && styles.tabPressed]}
       accessibilityRole="tab"
       accessibilityLabel={item.label}
@@ -412,7 +433,7 @@ function TabButton({
       </View>
     </Pressable>
   );
-}
+});
 
 const makeStyles = () =>
   StyleSheet.create({
@@ -432,9 +453,7 @@ const makeStyles = () =>
          invisible, which is half of why a themed bar used to read as flat. */
       borderTopWidth: StyleSheet.hairlineWidth,
       borderTopColor: PALETTE_ID === "mono" ? "#2F3336" : GLASS.tint === "dark" ? "rgba(255,255,255,0.08)" : "rgba(22,23,44,0.08)",
-      /* The tint film + native blur live inside this clipped frame;
-         Android's stack property is left at its default — declaring it
-         explicitly only ever tripped the opaque-control audit. */
+      /* Keep this chrome layer flat so it composites cheaply while scrolling. */
       overflow: "hidden",
     },
     tab: { flex: 1, height: "100%", alignItems: "center", justifyContent: "center" },

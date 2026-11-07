@@ -117,16 +117,14 @@ test("every shared card is headed by the invitation, in bold", () => {
 /* ------------------------------------------------------------------ */
 
 test("the navigation dock wears the theme instead of a permanent dark slab", () => {
-  /* The dock uses one centrally tuned surface: native Liquid Glass on
-     supported iOS, targeted Expo Blur on Android, and a theme tint elsewhere.
-     The single active-scene target preserves the scrolling frost without
-     adding blur surfaces to list rows. */
-  assert.match(dock, /const barBackground = activeScreenTarget \? GLASS\.tabBar\.bg : COLORS\.surfaceSolid/);
+  /* The dock keeps native Liquid Glass on iOS; Android is using an opaque
+     theme surface for the current responsiveness comparison. */
+  assert.match(dock, /const barBackground = Platform\.OS === "android"[\s\S]*?COLORS\.surfaceSolid/);
   assert.match(dock, /const tint = GLASS\.tint;/);
   assert.doesNotMatch(dock, /barBackground = "#0a0814"/);
   assert.match(dock, /backgroundColor: barBackground/);
   assert.doesNotMatch(dock, /experimentalBlurMethod/);
-  assert.match(dock, /<GlassSurface[\s\S]*?material="liquid"[\s\S]*?blurTarget=\{activeScreenTarget\}/);
+  assert.match(dock, /Platform\.OS === "ios" \? \([\s\S]*?<GlassSurface[\s\S]*?material="liquid"[\s\S]*?blurTarget=\{activeScreenTarget\}[\s\S]*?\) : null/);
   assert.match(dock, /intensity=\{GLASS\.tabBar\.intensity\}/);
   assert.match(dock, /borderTopWidth: StyleSheet\.hairlineWidth/);
   assert.match(dock, /rgba\(255,255,255,0\.08\)/);
