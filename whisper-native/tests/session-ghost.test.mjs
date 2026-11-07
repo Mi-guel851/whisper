@@ -53,10 +53,11 @@ test("a proven-dead session is forgotten everywhere, not parked on screen", asyn
   // Server verdict (invalid/rotated refresh token) → clean sign-out + forget.
   assert.match(session, /const declareSessionDead = async \(verdict: unknown\)/);
   assert.match(session, /signOut\(\{ scope: "local" \}\)[\s\S]{0,200}?await forgetStoredSession\(\)/);
-  // An online SIGNED_OUT event clears every local copy too.
-  assert.match(session, /if \(event === "SIGNED_OUT"\) \{[\s\S]{0,700}?void forgetStoredSession\(\);/);
-  // Offline still never signs anybody out.
-  assert.match(session, /if \(event === "SIGNED_OUT" && !isOnline\(\)\) return;/);
+  // An ambiguous SDK sign-out is verified using the device mirror first.
+  assert.match(session, /if \(event === "SIGNED_OUT" && !explicitSignOut\.current\)/);
+  assert.match(session, /withAuthTimeout\("verify saved session"/);
+  // Only a confirmed server rejection can erase the mirror.
+  assert.match(session, /else if \(isDefinitiveAuthFailure\(result\.error\)\)/);
 });
 
 test("transport failures keep the stored session; only server verdicts end it", async () => {
@@ -64,8 +65,8 @@ test("transport failures keep the stored session; only server verdicts end it", 
   assert.match(session, /function isRetryableAuthFailure\(error: unknown\): boolean/);
   assert.match(session, /AuthRetryableFetchError/);
   assert.match(session, /if \(isRetryableAuthFailure\(error\)\) \{[\s\S]{0,200}?keeping the stored session/);
-  // A settled non-retryable error is the death verdict.
-  assert.match(session, /if \(error\) \{\s*await declareSessionDead\(error\);/);
+  // Only explicitly recognized server rejection codes are death verdicts.
+  assert.match(session, /if \(isDefinitiveAuthFailure\(error\)\) \{\s*await declareSessionDead\(error\);/);
 });
 
 test("an empty hot store gets one revival attempt before the session is judged", async () => {
@@ -74,7 +75,7 @@ test("an empty hot store gets one revival attempt before the session is judged",
   // Revival success adopts + mirrors; a hard rejection declares dead; a
   // retryable failure keeps the stored session for the offline case.
   assert.match(session, /if \(revived\.data\.session\?\.user\?\.id\) \{[\s\S]{0,200}?mirrorStoredSession\(revived\.data\.session\)/);
-  assert.match(session, /if \(revived\.error && !isRetryableAuthFailure\(revived\.error\)\) \{[\s\S]{0,80}?declareSessionDead/);
+  assert.match(session, /if \(isDefinitiveAuthFailure\(revived\.error\)\) \{[\s\S]{0,80}?declareSessionDead/);
 });
 
 test("a refresh that outlives the launch budget is still applied when it lands", async () => {
@@ -89,7 +90,7 @@ test("resuming from background makes the token current before screens query", as
   // The AppState-active activity effect now ends in a getSession sync.
   const activity = session.slice(session.indexOf("const updateActivity"));
   assert.match(activity, /if \(!isOnline\(\)\) return;[\s\S]{0,300}?withAuthTimeout\("getSession"/);
-  assert.match(activity, /if \(fresh\?\.user\?\.id && !disposed\) \{\s*setSession\(fresh\);\s*void mirrorStoredSession\(fresh\);/);
+  assert.match(activity, /if \(fresh\?\.user\?\.id && !disposed && !explicitSignOut\.current\) \{\s*setSession\(fresh\);\s*void mirrorStoredSession\(fresh\);/);
   // refreshSession adopts live sessions and never nulls state on an empty answer.
   assert.match(session, /const fresh = data\.session \?\? null;\s*if \(fresh\?\.user\?\.id\) \{\s*setSession\(fresh\);\s*void mirrorStoredSession\(fresh\);/);
 });
@@ -106,4 +107,5 @@ test("stored-session parsing still rejects anything unusable (behaviour)", () =>
   assert.equal(parseStoredSession("{half-written"), null);
   assert.equal(normalizeStoredSession({ access_token: "a", refresh_token: "r" }), null); // no user id
 });
+
 
