@@ -1,4 +1,5 @@
 import { useFeedImpressionTracker } from "@/lib/useFeedImpressions";
+import { scheduleUiWork } from "@/lib/uiWork";
 import { subscriptionTopic } from "@/lib/realtime";
 import { FlashList } from "@shopify/flash-list";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
@@ -792,21 +793,30 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     useCallback(() => {
       profileFocused.current = true;
       if (!shouldRevalidate(focusLoadedAt.current, 15_000)) return () => { profileFocused.current = false; };
-      focusLoadedAt.current = Date.now();
-      void load();
-      /* The header's wallet chip refreshes with the profile: entering the
-         screen and returning from /coins both land here. fetchWallet is the
-         offline-cached loader, so a dead network still answers from cache. */
-      if (mode === "own" && viewerId) {
-        fetchWallet(viewerId)
-          .then((wallet) => {
-            if (profileScopeRef.current !== profileScope) return;
-            setWallet(wallet);
-            if (wallet) setAccountBalance(viewerId, wallet.balance);
-          })
-          .catch(() => {});
-      }
-      return () => { profileFocused.current = false; };
+      const scheduledAt = Date.now();
+      focusLoadedAt.current = scheduledAt;
+      let started = false;
+      const task = scheduleUiWork(() => {
+        started = true;
+        void load();
+        /* The header's wallet chip refreshes with the profile: entering the
+           screen and returning from /coins both land here. fetchWallet is the
+           offline-cached loader, so a dead network still answers from cache. */
+        if (mode === "own" && viewerId) {
+          fetchWallet(viewerId)
+            .then((wallet) => {
+              if (profileScopeRef.current !== profileScope) return;
+              setWallet(wallet);
+              if (wallet) setAccountBalance(viewerId, wallet.balance);
+            })
+            .catch(() => {});
+        }
+      });
+      return () => {
+        profileFocused.current = false;
+        task.cancel();
+        if (!started && focusLoadedAt.current === scheduledAt) focusLoadedAt.current = 0;
+      };
     }, [load, mode, viewerId, profileScope])
   );
 

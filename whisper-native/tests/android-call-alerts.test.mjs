@@ -29,9 +29,9 @@ test('incoming calls get native CallStyle actions with the existing authenticate
   const patched = notifications.patchExpoNotificationBuilderSource(builder);
   assert.match(patched, /NotificationCompat.CallStyle.forIncomingCall\(caller, decline, answer\)/);
   assert.match(patched, /NotificationAction\("whisper-call-accept", "Answer", true\)/);
-  assert.match(patched, /NotificationAction\("whisper-call-decline", "Decline", true\)/);
+  assert.match(patched, /NotificationAction\("whisper-call-decline", "Decline", false\)/);
   assert.ok(patched.indexOf('builder.clearActions()') < patched.indexOf('CallStyle.forIncomingCall'));
-  assert.match(patched, /builder.setOnlyAlertOnce\(true\)/);
+  assert.match(patched, /builder\.setOnlyAlertOnce\(expo\.modules\.notifications\.whisper\.WhisperIncomingCall\.hasPresentedRing/);
   assert.equal(notifications.patchExpoNotificationBuilderSource(patched), patched);
 });
 
@@ -82,10 +82,18 @@ test('the native screen uses immutable intents and retires with its call or dead
   const source = read('plugins/android/WhisperIncomingCallActivity.kt');
   assert.match(source, /PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE/);
   assert.match(source, /minOf\(intent.getLongExtra\(DEADLINE_EXTRA, 0L\), now \+ 30000L\)/);
-  assert.match(source, /it.tag == callId && it.notification.category == android.app.Notification.CATEGORY_CALL/);
+  assert.match(source, /\(it.tag == callId \|\| it.notification.extras.getString\(WhisperIncomingCallService.ID_EXTRA\) == callId\) && it.notification.category == android.app.Notification.CATEGORY_CALL/);
   assert.match(source, /if \(!present \|\| System.currentTimeMillis\(\) >= deadlineAt\) finish\(\)/);
   assert.match(source, /handler.removeCallbacksAndMessages\(null\)/);
   assert.doesNotMatch(source, /requestDismissKeyguard|MediaPlayer|RingtoneManager|RECORD_AUDIO|getUserMedia/);
+});
+
+test('the native call service promotes an alerting CallStyle instead of silencing the heads-up', () => {
+  const service = read('plugins/android/WhisperIncomingCallService.kt');
+  assert.match(service, /NotificationCompat\.Builder\(this, supplied\)[\s\S]*?setForegroundServiceBehavior\(NotificationCompat\.FOREGROUND_SERVICE_IMMEDIATE\)/);
+  assert.match(service, /startForeground\(SERVICE_ID, incoming, ServiceInfo\.FOREGROUND_SERVICE_TYPE_PHONE_CALL\)/);
+  assert.doesNotMatch(service, /setSilent\(true\)|MediaPlayer|VibrationEffect/);
+  assert.match(incoming.WHISPER_INCOMING_CALL_KOTLIN, /NotificationManager\.IMPORTANCE_HIGH/);
 });
 
 test('the ringtone repair uses a fresh native channel and preserves user-selected sound/importance', () => {

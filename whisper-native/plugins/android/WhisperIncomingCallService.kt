@@ -6,24 +6,17 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.media.AudioFocusRequest
-import android.media.AudioAttributes
-import android.media.AudioManager
-import android.media.MediaPlayer
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.provider.Settings
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 
-/** One bounded native ring. No React runtime, microphone, socket or sticky restart. */
+/** Keeps the alerting CallStyle notification alive. No React runtime, microphone, socket or sticky restart. */
 @androidx.annotation.Keep
 class WhisperIncomingCallService : Service() {
   companion object {
@@ -84,12 +77,6 @@ class WhisperIncomingCallService : Service() {
   private val handler = Handler(Looper.getMainLooper())
   private var callId = ""
   private var expiresElapsed = 0L
-  private var focus: AudioFocusRequest? = null
-  private var player: MediaPlayer? = null
-  private var vibrator: Vibrator? = null
-  private var audioAttempted = false
-  private var vibrating = false
-  private var channelId = ""
   private var finishing = false
   private val tick = object : Runnable {
     override fun run() {
@@ -101,7 +88,6 @@ class WhisperIncomingCallService : Service() {
           !WhisperNotificationPolicy.isSignedIn(this@WhisperIncomingCallService) || !present) {
         finishRing(); return
       }
-      runCatching { updateAudio() }.onFailure { releaseSound(); vibrator?.cancel() }
       handler.postDelayed(this, 250L)
     }
   }
@@ -114,26 +100,25 @@ class WhisperIncomingCallService : Service() {
     val supplied = intent?.getParcelableExtra<Notification>(NOTIFICATION_EXTRA)
     if (id.isBlank() || supplied == null) { finishRing(); return START_NOT_STICKY }
     if (callId.isNotBlank() && !finishing) {
-      // Duplicate delivery never extends the original deadline or restarts audio.
-      // One incoming call at a time: another invite must not replace this owner.
+      // Duplicate delivery never extends the original deadline or replaces
+      // the one alert this service owns.
       return START_NOT_STICKY
     }
     finishing = false
-    audioAttempted = false
     callId = id
-    channelId = supplied.channelId
     val remaining = (supplied.extras.getLong(WhisperIncomingCallActivity.DEADLINE_EXTRA) - System.currentTimeMillis())
       .coerceIn(0L, WhisperIncomingCall.RING_WINDOW_MS)
     if (remaining <= 0L || stopped(this, id) || !WhisperNotificationPolicy.isSignedIn(this)) {
       finishRing(); return START_NOT_STICKY
     }
-    val quiet = NotificationCompat.Builder(this, supplied).setSilent(true).build().apply {
-      this.flags = this.flags and Notification.FLAG_INSISTENT.inv()
-    }
+    val incoming = NotificationCompat.Builder(this, supplied)
+      .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+      .build()
     try {
-      // Promote first, before audio or networking; no while-in-use microphone permission.
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) startForeground(SERVICE_ID, quiet, ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL)
-      else startForeground(SERVICE_ID, quiet)
+      // Promote the real CallStyle alert immediately. A silent foreground copy
+      // only appears in the shade and suppresses Android's heads-up call banner.
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) startForeground(SERVICE_ID, incoming, ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL)
+      else startForeground(SERVICE_ID, incoming)
     } catch (_: Exception) {
       Log.w("WhisperCall", "native_foreground_denied")
       if (!stopped(this, id) && remaining > 0L && WhisperNotificationPolicy.isSignedIn(this)) {
@@ -148,7 +133,6 @@ class WhisperIncomingCallService : Service() {
     expiresElapsed = SystemClock.elapsedRealtime() + remaining
     // Retire an older generic/legacy row for this same call, without cancelling this service.
     NotificationManagerCompat.from(this).cancel(id, 0)
-    runCatching { updateAudio() }.onFailure { releaseSound(); vibrator?.cancel() }
     handler.postDelayed(tick, 250L)
     // This scoped receipt reports actual native presentation, not merely a queued push.
     Thread({ runCatching {
@@ -159,74 +143,11 @@ class WhisperIncomingCallService : Service() {
     return START_NOT_STICKY
   }
 
-  @Suppress("DEPRECATION")
-  private fun updateAudio() {
-    val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-    val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-    val channel = manager.getNotificationChannel(channelId)
-    // Preserve channel/app blocking and explicit channel silence. Never request DND bypass.
-    val allowed = NotificationManagerCompat.from(this).areNotificationsEnabled() &&
-      channel != null && channel.importance != NotificationManager.IMPORTANCE_NONE &&
-      (manager.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_ALL || channel.canBypassDnd()) &&
-      audio.ringerMode != AudioManager.RINGER_MODE_SILENT &&
-      audio.mode != AudioManager.MODE_IN_CALL && audio.mode != AudioManager.MODE_IN_COMMUNICATION
-    val sound = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && channel?.hasUserSetSound() == true) channel.sound else Settings.System.DEFAULT_RINGTONE_URI
-    if (!allowed || audio.ringerMode != AudioManager.RINGER_MODE_NORMAL || sound == null || audio.getStreamVolume(AudioManager.STREAM_RING) == 0) {
-      if (player != null) { releaseSound(); audioAttempted = false }
-    } else if (!audioAttempted) {
-      audioAttempted = true
-      run audioStart@{
-      val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
-        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
-      val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
-        .setAudioAttributes(attributes).setAcceptsDelayedFocusGain(false)
-        .setOnAudioFocusChangeListener { change ->
-          if (change < 0) releaseSound()
-        }.build()
-      if (audio.requestAudioFocus(request) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return@audioStart
-      focus = request
-      val next = MediaPlayer()
-      player = next
-      try {
-        next.setAudioAttributes(attributes)
-        next.setDataSource(this, sound)
-        next.isLooping = true
-        next.setOnPreparedListener { ready ->
-          if (player === ready && !finishing) runCatching { ready.start() }.onFailure {
-            releaseSound(); Log.w("WhisperCall", "ringtone_start_denied")
-          }
-        }
-        next.setOnErrorListener { failed, _, _ -> if (player === failed) releaseSound(); true }
-        next.prepareAsync()
-      } catch (_: Exception) { releaseSound(); Log.w("WhisperCall", "ringtone_unavailable") }
-      }
-    }
-    val shouldVibrate = allowed && channel?.shouldVibrate() == true
-    if (shouldVibrate && !vibrating) {
-      vibrator = getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-      val pattern = longArrayOf(0, 1000, 1000)
-      runCatching { vibrator?.vibrate(VibrationEffect.createWaveform(pattern, 0)) }
-      vibrating = true
-    } else if (!shouldVibrate && vibrating) {
-      vibrator?.cancel(); vibrating = false
-    }
-  }
-
-  private fun releaseSound() {
-    player?.release(); player = null
-    focus?.let { request ->
-      (getSystemService(Context.AUDIO_SERVICE) as AudioManager).abandonAudioFocusRequest(request)
-    }
-    focus = null
-  }
-
   private fun finishRing() {
     if (finishing) return
     finishing = true
     if (callId.isNotBlank()) stop(this, callId)
     handler.removeCallbacksAndMessages(null)
-    releaseSound()
-    vibrator?.cancel(); vibrating = false
     stopForeground(STOP_FOREGROUND_REMOVE)
     stopSelf()
   }
@@ -234,8 +155,6 @@ class WhisperIncomingCallService : Service() {
   override fun onDestroy() {
     if (running === this) running = null
     handler.removeCallbacksAndMessages(null)
-    releaseSound()
-    vibrator?.cancel()
     super.onDestroy()
   }
 }

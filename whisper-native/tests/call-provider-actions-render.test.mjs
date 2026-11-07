@@ -70,7 +70,7 @@ function harness({ userId = "me", pending = null, rows = [] } = {}) {
     "@/lib/calls/callForeground": { stopCallForeground: noop, syncCallForeground: noop, subscribeCallNotificationActions: () => noop },
     "@/lib/calls/callStatusCopy": { callStatusCopy: () => "" },
     "@/lib/calls/callSurfacePolicy": { callSurfaceFor: () => ({ kind: "none" }), shouldMinimizeOnRouteChange: () => false },
-    "@/lib/calls/incomingCallChannel": { ensureIncomingCallChannel: async () => true, ensureIncomingCallNotification: async () => true },
+    "@/lib/calls/incomingCallChannel": { wasIncomingCallStopped: async () => false, ensureIncomingCallChannel: async () => true, ensureIncomingCallNotification: async () => true },
     "@/lib/calls/incomingCallChannelCore": timing,
     "./InCallSheet": { __esModule: true, default: component("Sheet") },
     "./InCallPill": { __esModule: true, default: component("Pill") },
@@ -79,6 +79,17 @@ function harness({ userId = "me", pending = null, rows = [] } = {}) {
   return { state, Provider, publish };
 }
 const push = { conversationId: "chat", callerId: "peer", callId: "call-1", callerName: null, callerAvatar: null };
+
+test("notification Answer uses an already-verified live ring without another network lookup", async (t) => {
+  const h = harness(); let view;
+  try {
+    await Renderer.act(async () => { view = Renderer.create(React.createElement(h.Provider)); await flush(); });
+    await Renderer.act(async () => { h.publish({ status: "incoming", conversationId: "chat", callId: "call-1", peerId: "peer" }); });
+    await Renderer.act(async () => { h.state.live(push, "accept"); await flush(); });
+    assert.equal(h.state.attempts.length, 0, "the live ring already passed call_logs verification");
+    assert.equal(h.state.accepts, 1, "Answer is applied immediately to that verified ring");
+  } finally { if (view) await Renderer.act(async () => view.unmount()); }
+});
 
 test("notification Answer waits for slow verification rather than firing after 60ms", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_700_000_000_000 });

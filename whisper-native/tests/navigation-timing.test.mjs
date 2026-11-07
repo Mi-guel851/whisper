@@ -6,6 +6,10 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 
 const layout = read("../app/_layout.tsx");
 const popupAnim = read("../lib/popupAnim.ts");
+const tabsLayout = read("../app/(tabs)/_layout.tsx");
+const feedTab = read("../app/(tabs)/feed.tsx");
+const dmsTab = read("../app/(tabs)/dms.tsx");
+const profileTab = read("../screens/profile/ProfileScreen.tsx");
 
 /* ------------------------------------------------------------------ */
 /* Global transition timing                                            */
@@ -26,6 +30,14 @@ test("navigation uses the centralized native transition timings", () => {
   assert.match(layout, /PUSH_TRANSITION/);
   assert.match(layout, /FADE_TRANSITION/);
   assert.doesNotMatch(layout, /animationDuration:\s*(?!120|180|220)\d+/);
+});
+
+test("noncritical tab focus refreshes wait behind the tab-press idle-work hold", () => {
+  assert.match(tabsLayout, /pauseUiWork\("tab-press", 250\)/);
+  assert.match(feedTab, /const task = scheduleUiWork\(\(\) => \{[\s\S]*?preview\.refresh\(\)[\s\S]*?fetchSpotlight\(\)/);
+  assert.match(feedTab, /const task = scheduleUiWork\(\(\) => \{[\s\S]*?fetchUnreadCount\(userId\)/);
+  assert.match(dmsTab, /const task = scheduleUiWork\(\(\) => \{[\s\S]*?refreshBadges\(userId\)[\s\S]*?void load\(\)/);
+  assert.match(profileTab, /const task = scheduleUiWork\(\(\) => \{[\s\S]*?void load\(\)/);
 });
 
 test("popup sheets stay at their 110/90ms floor", () => {
