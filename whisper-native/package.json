@@ -104,7 +104,12 @@
       "exclude": [
         "expo-observe",
         "expo-app-metrics"
-      ]
+      ],
+      "android": {
+        "buildFromSource": [
+          "expo-notifications"
+        ]
+      }
     }
   }
 }
