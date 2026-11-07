@@ -81,9 +81,9 @@ test("no screen pushes a tab destination any more", () => {
 test("the dock itself is unchanged, and still derives its highlight from the route", () => {
   const layout = read("../app/(tabs)/_layout.tsx");
   assert.match(layout, /const activeTab: TabName \| null = activeTabFor\(/);
-  assert.match(layout, /const focused = activeTab === item\.name;/);
-  assert.match(layout, /navigation\.navigate\(route\.name\)/);
+  assert.match(layout, /const focused = \(optimisticTarget \?\? activeTab\) === item\.name;/);
+  assert.match(layout, /navigationRef\.current\.navigate\(route\.name\)/);
   /* Active presses are coalesced unless they reverse a pending transition. */
-  assert.match(layout, /shouldNavigateTabPress\(activeTab, item\.name as TabName, lastPressRef\.current, now\)/);
-  assert.match(layout, /if \(!event\.defaultPrevented\)/);
+  assert.match(layout, /shouldNavigateTabPress\(activeTabRef\.current, item\.name as TabName, lastPressRef\.current, now\)/);
+  assert.match(layout, /if \(event\.defaultPrevented\) return;/);
 });

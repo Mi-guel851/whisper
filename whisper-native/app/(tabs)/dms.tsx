@@ -1,4 +1,5 @@
 import { useScreenActive } from "@/lib/useScreenActive";
+import { scheduleUiWork } from "@/lib/uiWork";
 import { subscribeInboxLive } from "@/lib/inboxLive";
 import { applyInboxEvent, reconcileInboxRows, reconcileInboxRefresh } from "@/lib/inboxLiveCore";
 import { activeConversationId } from "@/lib/activeConversation";
@@ -170,6 +171,7 @@ export default function Dms() {
   const unreadRevisions = useRef(new Map<string, number>());
   const inboxOwner = useRef(userId); inboxOwner.current = userId;
   const unreadRefreshTimersRef = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  const imageCacheClearRef = useRef<ReturnType<typeof scheduleUiWork> | null>(null);
   const {
     pinned,
     forcedUnread,
@@ -421,6 +423,8 @@ export default function Dms() {
   );
 
   useFocusEffect(useCallback(() => {
+    imageCacheClearRef.current?.cancel();
+    imageCacheClearRef.current = null;
     if (!userId) {
       setOnlineIds(new Set());
       return;
@@ -428,8 +432,17 @@ export default function Dms() {
     const unsubscribe = presenceManager.subscribe((users) => {
       setOnlineIds(new Set(users.map((user) => user.id)));
     });
-    void presenceManager.connect(userId);
-    return unsubscribe;
+    const connectTask = scheduleUiWork(() => { void presenceManager.connect(userId); });
+    return () => {
+      connectTask.cancel();
+      unsubscribe();
+      /* Releasing the avatar cache is also non-urgent native work. Queue it
+         behind a tab transition, and cancel if the inbox is reopened first. */
+      imageCacheClearRef.current = scheduleUiWork(() => {
+        imageCacheClearRef.current = null;
+        void Image.clearMemoryCache();
+      });
+    };
   }, [userId]));
 
   /* Focus is not a refresh signal on its own — a user moving between the
@@ -438,20 +451,17 @@ export default function Dms() {
   const inboxLoadedAt = useRef(0);
   useFocusEffect(
     useCallback(() => {
-      if (userId) {
+      if (!userId) return;
+      const task = scheduleUiWork(() => {
+        if (!isScreenActive()) return;
         void refreshBadges(userId);
         if (shouldRevalidate(inboxLoadedAt.current, 10_000)) {
           inboxLoadedAt.current = Date.now();
           void load();
         }
-      }
-      /* The inbox is a wall of avatars, and expo-image keeps every decoded
-         one resident. Leaving the tab hands the bitmaps back; the disk cache
-         stays, so the next open paints from local files with no refetch. */
-      return () => {
-        void Image.clearMemoryCache();
-      };
-    }, [load, userId])
+      });
+      return () => task.cancel();
+    }, [isScreenActive, load, userId])
   );
 
   const filtered = search.trim()

@@ -1,6 +1,7 @@
 import { CONTENT_MAX_WIDTH } from "@/lib/layout";
 import { useFeedImpressions } from "@/lib/useFeedImpressions";
 import { useScreenActive } from "@/lib/useScreenActive";
+import { scheduleUiWork } from "@/lib/uiWork";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { router, useFocusEffect } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -306,16 +307,21 @@ export default function Home() {
   useFocusEffect(
     useCallback(() => {
       refreshQuestionDay();
-      if (homeVisitedRef.current && isOnline()) {
-        void preview.refresh();
-      }
+      const refreshPreview = homeVisitedRef.current;
       homeVisitedRef.current = true;
       if (!userId) return;
-      void refreshBadges(userId);
-      if (shouldRevalidate(spotlightReadAt.current, 30_000)) {
-        spotlightReadAt.current = Date.now();
-        void fetchSpotlight().then((row) => setSpotlight(row ?? null)).catch(() => undefined);
-      }
+      /* Focused network refreshes used to run in the same JS turn as a tab
+         press, bypassing the tab-press idle-work hold. Let the destination paint
+         first; scheduled work is automatically held for the first 250 ms. */
+      const task = scheduleUiWork(() => {
+        if (refreshPreview && isOnline()) void preview.refresh();
+        void refreshBadges(userId);
+        if (shouldRevalidate(spotlightReadAt.current, 30_000)) {
+          spotlightReadAt.current = Date.now();
+          void fetchSpotlight().then((row) => setSpotlight(row ?? null)).catch(() => undefined);
+        }
+      });
+      return () => task.cancel();
     }, [userId, refreshQuestionDay, preview])
   );
 
@@ -350,11 +356,14 @@ export default function Home() {
         return;
       }
       let cancelled = false;
-      fetchUnreadCount(userId).then((count) => {
-        if (!cancelled) setUnread(count);
-      }).catch(() => undefined);
+      const task = scheduleUiWork(() => {
+        void fetchUnreadCount(userId).then((count) => {
+          if (!cancelled) setUnread(count);
+        }).catch(() => undefined);
+      });
       return () => {
         cancelled = true;
+        task.cancel();
       };
     }, [userId])
   );

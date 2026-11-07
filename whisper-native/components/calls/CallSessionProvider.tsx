@@ -281,9 +281,20 @@ export default function CallSessionProvider() {
   );
 
   const showRingWithIntent = useCallback(async (ring: Ring, intent: RingIntent | null) => {
-    // The database verification can take longer than a frame. Apply the
-    // user's action only after it completes, and only to that same call.
-    if (!(await showRing(ring, null, Boolean(intent))) || !intent) return;
+    // A live ring was already checked against call_logs and has its signaling
+    // subscription. Do not put a notification Answer behind a second network
+    // lookup: on Android the caller is retransmitting its offer while this
+    // action is being handled, and the extra round trip can push acceptance
+    // past the caller's ring deadline on a slow/resuming device. A cold-start
+    // action still goes through showRing's server verification before it can be
+    // accepted.
+    const before = callSession.getSnapshot();
+    const sameLiveRing = before.status === "incoming" &&
+      before.conversationId === ring.conversationId &&
+      (!ring.callId || !before.callId || before.callId === ring.callId);
+    if (!sameLiveRing && !(await showRing(ring, null, Boolean(intent)))) return;
+    if (!intent) return;
+
     const current = callSession.getSnapshot();
     if (
       current.status !== "incoming" || current.conversationId !== ring.conversationId ||

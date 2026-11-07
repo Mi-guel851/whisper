@@ -253,6 +253,13 @@ function GlassTabBar({ state, navigation }: BottomTabBarProps) {
     pathname,
     navigatorTab: state.routes[state.index]?.name,
   });
+  /* The route remains authoritative, but a tap should not wait for the URL to
+     commit before the dock acknowledges a tab-to-tab switch. This optimistic
+     value paints only the selected tab chrome and is valid only while the route
+     remains on its source tab; route changes naturally make it stale. */
+  const [optimisticTab, setOptimisticTab] = React.useState<{ from: TabName; to: TabName } | null>(null);
+  const optimisticTarget = optimisticTab?.from === activeTab ? optimisticTab.to : null;
+
   /* A ref, not state: rapid taps must not each wait for a render to learn that
      a navigation is already in flight. The value is only used to coalesce the
      same destination tapped twice inside one transition. */
@@ -280,6 +287,9 @@ function GlassTabBar({ state, navigation }: BottomTabBarProps) {
     const event = navigationRef.current.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
     if (event.defaultPrevented) return;
     lastPressRef.current = { tab: item.name as TabName, at: now };
+    if (activeTabRef.current !== null) {
+      setOptimisticTab({ from: activeTabRef.current, to: item.name as TabName });
+    }
     pauseUiWork("tab-press", 250);
     navigationRef.current.navigate(route.name);
     requestAnimationFrame(() => { vibrate("tap"); });
@@ -327,7 +337,7 @@ function GlassTabBar({ state, navigation }: BottomTabBarProps) {
           /* Not `state.index === index`: see `activeTab` above. A missing
              mapping means no item is highlighted, which is the honest state
              while a non-tab route owns the screen. */
-          const focused = activeTab === item.name;
+          const focused = (optimisticTarget ?? activeTab) === item.name;
           return (
             <TabButton
               key={item.name}
@@ -386,17 +396,23 @@ const TabButton = React.memo(function TabButton({
         <View style={styles.iconSlot}>
           <View style={{ opacity: focused ? 1 : 0.9 }}>
             {focused ? (
-              <MaskedView
-                style={styles.iconMask}
-                maskElement={<Ionicons name={item.iconOn} size={22} color="black" />}
-              >
-                <LinearGradient
-                  colors={GRADIENT_COLORS}
-                  start={{ x: 0, y: 0.5 }}
-                  end={{ x: 1, y: 0.5 }}
-                  style={StyleSheet.absoluteFill}
-                />
-              </MaskedView>
+              Platform.OS === "android" ? (
+                /* Avoid mounting an offscreen MaskedView layer on every Android
+                   tab change. The selected underline retains the brand gradient. */
+                <Ionicons name={item.iconOn} size={22} color={COLORS.purple} />
+              ) : (
+                <MaskedView
+                  style={styles.iconMask}
+                  maskElement={<Ionicons name={item.iconOn} size={22} color="black" />}
+                >
+                  <LinearGradient
+                    colors={GRADIENT_COLORS}
+                    start={{ x: 0, y: 0.5 }}
+                    end={{ x: 1, y: 0.5 }}
+                    style={StyleSheet.absoluteFill}
+                  />
+                </MaskedView>
+              )
             ) : item.ghostWhenIdle ? (
               <View style={styles.iconMask}>
                 <GhostMark size={22} />

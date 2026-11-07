@@ -62,7 +62,11 @@ test("the dock derives the highlight from the route, not from state.index", () =
   assert.match(dock, /import \{[^}]*activeTabFor[^}]*\} from "@\/lib\/navigation"/);
   assert.match(dock, /const pathname = usePathname\(\);/);
   assert.match(dock, /const activeTab: TabName \| null = activeTabFor\(\{/);
-  assert.match(dock, /const focused = activeTab === item\.name;/);
+  assert.match(dock, /const \[optimisticTab, setOptimisticTab\] = React\.useState<\{ from: TabName; to: TabName \} \| null>\(null\);/);
+  assert.match(dock, /const optimisticTarget = optimisticTab\?\.from === activeTab \? optimisticTab\.to : null;/);
+  assert.match(dock, /setOptimisticTab\(\{ from: activeTabRef\.current, to: item\.name as TabName \}\);/);
+  assert.match(dock, /const focused = \(optimisticTarget \?\? activeTab\) === item\.name;/);
+  assert.match(dock, /Platform\.OS === "android" \?[\s\S]*?color=\{COLORS\.purple\}/);
   /* The old, ambiguous test is gone. */
   assert.doesNotMatch(dock, /focused\s*=\s*state\.index/);
   /* A stable dispatcher lets unchanged items skip rerenders, while the shared
@@ -108,9 +112,9 @@ test("the drawer navigates into the existing tab group instead of pushing a seco
   assert.match(drawer, /const tabDestination = typeof route === "string" && route\.startsWith\("\/\(tabs\)\/"\);/);
   assert.match(drawer, /if \(tabDestination\) router\.navigate\(route\);/);
   const settings = readFileSync(new URL("../app/settings.tsx", import.meta.url), "utf8");
-  /* Settings returns to the dock through the shared helper now — the same
-     POP_TO the literal call performed, in one place instead of nine. */
-  assert.match(settings, /returnToTab\("feed"\)/);
+  /* Settings is pushed over the existing tab group; Back reveals that dock
+     rather than constructing another tab navigator. */
+  assert.match(settings, /router\.back\(\)/);
   /* And nothing in the app pushes a tab destination any more. */
   for (const file of [
     "../app/analytics.tsx",

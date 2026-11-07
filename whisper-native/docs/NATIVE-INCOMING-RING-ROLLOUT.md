@@ -2,19 +2,20 @@
 
 Incoming ringing now has a short-lived native `phoneCall` foreground service,
 independent of React/JavaScript startup. Both FCM and realtime-generated local
-notifications use it. It retains the native CallStyle, full-screen intent and
-existing answer action. The service notification is quiet; one MediaPlayer
-loops the system ringtone with ringtone audio attributes and transient audio
-focus, and one vibrator repeats the call pattern. Ordinary message sounds
+notifications use it. The service promotes the actual high-importance CallStyle
+notification (not a silent foreground copy), immediately, retaining its
+full-screen intent and Answer/Decline actions. The incoming-call channel owns
+the system-ringtone sound and vibration; this avoids the service hiding the
+heads-up alert or playing a second ringtone over it. Ordinary message sounds
 and sender-avatar rendering remain separate.
 
-The service stops audio, vibration, audio focus and its foreground notification
-on answer, decline, dismissal, sign-out or expiry. It never starts a microphone
-and never restarts itself after process death. The original deadline is capped
-at 30 seconds and duplicates do not extend it. Persistent, bounded cancellation
-tombstones prevent a queued/delayed copy from restarting an ended call. The JS
-cold-start sweep checks that same native record, while explicit notification
-actions can still bootstrap their server-verified call action.
+The service removes its foreground notification on answer, decline, dismissal,
+sign-out or expiry. It never starts a microphone and never restarts itself after
+process death. The original deadline is capped at 30 seconds and duplicates do
+not extend it. Persistent, bounded cancellation tombstones prevent a
+queued/delayed copy from restarting an ended call. The JS cold-start sweep checks
+that same native record, while explicit notification actions can still bootstrap
+their server-verified call action.
 
 The final builder forces the incoming-call channel after Expo fallbacks.
 Explicit channel blocking/silence, app notification blocking, ring volume,
