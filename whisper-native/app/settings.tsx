@@ -7,7 +7,6 @@ import { router, useFocusEffect } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Linking,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -19,7 +18,6 @@ import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "
 
 import { CoinBadge } from "@/components/CoinBadge";
 import { Screen } from "@/components/Screen";
-import { PushDeliveryStatus } from "@/components/PushDeliveryStatus";
 import { Sheet, SheetRow } from "@/components/Sheet";
 import { Toggle } from "@/components/Toggle";
 import { maskAddress, fetchWallet } from "@/lib/coins";
@@ -27,8 +25,7 @@ import { patchAccountProfile, useAccount } from "@/lib/account";
 import { SkeletonBox, SkeletonRegion } from "@/components/skeleton/primitives";
 import { hapticsEnabled, setHapticsEnabled, vibrate } from "@/lib/haptics";
 import { appVersion, detachNotifications } from "@/lib/push";
-import { openBatteryOptimizationSettings, openNotificationSettings } from "@/lib/backgroundPresence";
-import { RINGING_CHANNEL_ID } from "@/lib/calls/incomingCallChannelCore";
+import { openNotificationSettings } from "@/lib/backgroundPresence";
 import { scheduleIdleTask } from "@/lib/idleTask";
 import { supabase } from "@/lib/supabase";
 import { getPublicLinkIdentityReveal, setPublicLinkIdentityReveal } from "@/lib/chatNames";
@@ -424,35 +421,7 @@ export default function Settings() {
           />
         </Section>
 
-        {Platform.OS === "android" ? (
-          <Section title="Background & call alerts">
-            <PushDeliveryStatus onResync={refreshPush} />
-            <SheetRow
-              icon="call-outline"
-              label="Review call alert permissions"
-              onPress={() => {
-                /* Opens the incoming-call channel itself: its sound, vibration
-                   and "overrides Do Not Disturb" switches are the ones that
-                   decide whether a locked phone can ring. */
-                void openNotificationSettings(RINGING_CHANNEL_ID).then((opened) => {
-                  if (!opened) {
-                    showToast("Couldn't open Android settings. Open Whisper's App info and review Notifications.", { variant: "error" });
-                  }
-                });
-              }}
-            />
-            <SheetRow
-              icon="battery-charging-outline"
-              label="Review app battery settings"
-              detail="Some phone makers delay alerts unless Whisper is unrestricted."
-              onPress={() => {
-                /* App details first, then the exemption list — the same order
-                   as the one-time background prompt. */
-                void openBatteryOptimizationSettings();
-              }}
-            />
-          </Section>
-        ) : null}
+
 
         <Section title="Discoverability">
           <SettingRow
