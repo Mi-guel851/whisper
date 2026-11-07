@@ -20,8 +20,8 @@ export function BackButton({ onPress, accessibilityLabel = "Go back", size = 24,
   return (
     <Pressable
       onPress={() => {
-        vibrate("tap");
         onPress();
+        requestAnimationFrame(() => { vibrate("tap"); });
       }}
       hitSlop={12}
       accessibilityRole="button"
@@ -42,3 +42,4 @@ const styles = StyleSheet.create({
     backgroundColor: "transparent",
   },
 });
+
