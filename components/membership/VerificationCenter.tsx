@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { BadgeCheck, Check, Clock3, RefreshCw, ShieldCheck } from "lucide-react";
+import { Check, Clock3, RefreshCw, ShieldCheck } from "lucide-react";
 import { applyMemberVerification, fetchMemberVerification, watchMembership } from "@/lib/membership";
 import { supabase } from "@/lib/supabase/client";
 import { newRequestKey, type BadgeType } from "@/shared/membership";
@@ -154,7 +154,7 @@ export default function VerificationCenter({ onMembershipNeeded, compact = false
   const segment = <div className="membership-segment" role="tablist" aria-label="Verification badge">
     {(["blue", "white"] as const).map(type => <button key={type} type="button" role="tab" aria-selected={badge === type}
       onClick={() => { setBadge(type); setError(null); }}>
-      <BadgeCheck size={16} />{type === "blue" ? "Blue · Premium" : "White · Gold"}
+      <VerifiedBadge type={type} size="compact" title={`${type === "white" ? "White" : "Blue"} verification badge preview`} />{type === "blue" ? "Blue · Premium" : "White · Gold"}
     </button>)}
   </div>;
 
@@ -169,7 +169,7 @@ export default function VerificationCenter({ onMembershipNeeded, compact = false
         <h2>{isBlue ? "Blue Premium Verification" : "Verification that means something"}</h2>
         <p>{explanation}</p>
       </div>
-      {active && <VerifiedBadge type={active} size="md" />}
+      <VerifiedBadge type={badge} size="compact" title={`${isBlue ? "Blue" : "White"} verification badge preview — separate approval required`} />
     </div>
     {segment}
     <div className="verification-status-line"><span className={`verification-status-pill ${alreadyVerified ? "is-active" : pending ? "is-pending" : ""}`}>{status}</span>
