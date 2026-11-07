@@ -293,7 +293,6 @@ function GlassTabBar({ state, navigation }: BottomTabBarProps) {
               badge={countFor(item.name)}
               idleColor={idleColor}
               onPress={() => {
-                vibrate("tap");
                 if (item.rootDestination) {
                   if (isAppRoute(item.rootDestination)) router.push(item.rootDestination as never);
                   return;
@@ -313,6 +312,7 @@ function GlassTabBar({ state, navigation }: BottomTabBarProps) {
                   // Hold nonurgent work before the destination begins mounting.
                   pauseUiWork("tab-press", 250);
                   navigation.navigate(route.name);
+                  requestAnimationFrame(() => { vibrate("tap"); });
                 }
               }}
             />
@@ -482,4 +482,5 @@ const makeStyles = () =>
     },
     badgeText: { color: COLORS.contrast, fontSize: 8, fontWeight: "900" },
   });
+
 

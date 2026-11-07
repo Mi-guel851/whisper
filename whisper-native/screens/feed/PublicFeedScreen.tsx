@@ -13,7 +13,7 @@ import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { Image as ExpoImage } from "expo-image";
 import { router, useFocusEffect } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
-import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
   AppState,
@@ -65,10 +65,8 @@ import {
 import { cacheKey, dropCachePrefix, peekCacheSync, readCache, writeCache } from "@/lib/offlineCache";
 import { scheduleIdleTask } from "@/lib/idleTask";
 import { OFFLINE_FEED_LIMIT, sameFeedHistoryRows, OFFLINE_FEED_MAX_AGE_MS, offlineFeedRows, readFeedHistoryPage, removeFeedHistory, writeFeedHistory } from "@/lib/feedOfflineStore";
-import { getIntents, subscribeIntents } from "@/lib/intentQueue";
 import { isOnline, isTransportError, reportReachable, reportUnreachable, subscribeNetwork, useReconnect } from "@/lib/net";
 import { HomeWindow } from "@/components/feed/HomeWindow";
-import { NetworkChip } from "@/components/NetworkChip";
 import { FeedPostMenuSheet } from "@/components/feed/FeedPostMenuSheet";
 import { loadProfilePin, pinPost, unpinPost, type ProfilePin } from "@/lib/profilePins";
 import { canPinPost, nextPinAfterDelete, pinMenuLabel, pinRefusal, pinRefusalMessage } from "@/lib/pinCore";
@@ -290,9 +288,6 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
     cacheKey("feed:v2", historyOwner, "sort=for_you", "topic=all", "search="), historyOwner
   ));
   const [historyAt, setHistoryAt] = useState<number | null>(() => initialHistory?.at ?? peekCacheSync<FeedPost[]>(publicFeedCacheKey)?.at ?? null);
-  const pendingLikes = useSyncExternalStore(subscribeIntents,
-    () => getIntents().filter(intent => intent.ownerId === userId && intent.kind === "feed.like").length,
-    () => 0);
   /* Pinning is a verified-badge privilege: the menu hides the pin row for
      everyone else, and the database refuses them either way. */
   const myVerified = useVerified(userId);
@@ -1743,14 +1738,6 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
            show, and useReconnect reconciles silently underneath. */
         data={!skeletonScreen ? rankedPosts : []}
         keyExtractor={(item) => item.id}
-        ListHeaderComponent={pendingLikes > 0 ? (
-          <View accessibilityLiveRegion="polite" style={[styles.body, { paddingHorizontal: 16, paddingVertical: 10, gap: 4 }]}>
-            <NetworkChip />
-            {pendingLikes > 0 ? <Text style={{ color: COLORS.cyan, fontSize: 12 }}>
-              {pendingLikes} {pendingLikes === 1 ? "like waiting" : "likes waiting"} to sync
-            </Text> : null}
-          </View>
-        ) : null}
         /* FlashList recycling: photo cards and text cards recycle into
            separate pools (getItemType), so a fling never pays a photo
            card's layout cost for a text row. removeClippedSubviews stays

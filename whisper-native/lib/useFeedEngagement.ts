@@ -95,8 +95,8 @@ export function useFeedEngagement(viewerId: string | null) {
       likedRef.current[value.postId] = value.liked;
       likes[value.postId] = value.liked; counts[value.postId] = value.count;
     }
-    setLiked(current => ({ ...current, ...likes }));
-    setLikeCounts(current => ({ ...current, ...counts }));
+    setLiked(current => Object.keys(likes).every(id => current[id] === likes[id]) ? current : { ...current, ...likes });
+    setLikeCounts(current => Object.keys(counts).every(id => current[id] === counts[id]) ? current : { ...current, ...counts });
   }, [viewerId]);
   useEffect(() => subscribeIntents(restorePendingLikes), [restorePendingLikes]);
 
@@ -248,14 +248,9 @@ export function useFeedEngagement(viewerId: string | null) {
       vibrate("select");
 
       recordIntent(FEED_LIKE_KIND, post.id, optimistic.liked, viewerId);
-      showToast(
-        isOnline()
-          ? optimistic.liked ? "Liked" : "Like removed"
-          : "Saved offline. It will sync when you're back online.",
-        { variant: "subtle" },
-      );
+
     },
-    [likeCounts, showToast, viewerId]
+    [likeCounts, viewerId]
   );
 
   /* A refused like restores the server's state for that post. Registered once
@@ -580,4 +575,5 @@ export function useFeedEngagement(viewerId: string | null) {
     toggleSaved,
   };
 }
+
 

@@ -289,7 +289,7 @@ export default function Home() {
     await preview.refresh();
     const row = await fetchSpotlight();
     setSpotlight(row ?? null);
-  }, [preview]);
+  }, [preview.refresh]);
 
   /* The feed is week-long and changes constantly, so a reminder to re-read it
      belongs on the network transition rather than on a poll. */

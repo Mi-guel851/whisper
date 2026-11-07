@@ -1,3 +1,4 @@
+import { withReadDeadline } from "./readDeadline";
 import { createSingleFlight } from "./singleFlight";
 const sharedReads = createSingleFlight();
 import { kvDeleteAsync, kvGet, kvGetAsync, kvKeysAsync, kvSetAsync } from "./storage";
@@ -336,7 +337,8 @@ export async function cached<T>(options: {
   }
 
   try {
-    const fresh = await (options.deduplicate ? sharedReads(key, loader) : loader());
+    const boundedLoad = () => withReadDeadline(loader);
+    const fresh = await (options.deduplicate ? sharedReads(key, boundedLoad) : boundedLoad());
     reportReachable();
     if (!shouldWrite || shouldWrite(fresh)) void writeCache(key, fresh);
     return { data: fresh, stale: false, error: null, at: Date.now() };
@@ -424,7 +426,7 @@ export function useCachedResource<T>(options: {
   error: unknown;
   /** The untouched failure, for classification only. Never render this. */
   rawError: unknown;
-  refresh: () => void;
+  refresh: () => Promise<void>;
   /** Writes straight into the cache and the screen — for optimistic updates. */
   setLocal: (next: T) => void;
 } {
@@ -473,6 +475,7 @@ export function useCachedResource<T>(options: {
       // Capture the loader for this key. It must not pick up a later account's
       // closure after the asynchronous cache read has completed.
       const loader = loadRef.current;
+      if (mode === "hydrate") setRefreshing(false);
       if (mode === "refresh") {
         setRefreshing(true);
         if (dataRef.current === null) {
@@ -538,9 +541,7 @@ export function useCachedResource<T>(options: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, enabled, ...deps]);
 
-  const refresh = useCallback(() => {
-    void run("refresh");
-  }, [run]);
+  const refresh = useCallback(() => run("refresh"), [run]);
 
   const setLocal = useCallback(
     (next: T) => {
@@ -577,4 +578,5 @@ export function useCachedResource<T>(options: {
 export function cacheKey(...parts: (string | number | null | undefined)[]): string {
   return parts.filter((part) => part !== null && part !== undefined && part !== "").join(":");
 }
+
 

@@ -41,6 +41,19 @@ let owner: string | null = null;
 let seq = 0;
 let flushing = false;
 let flushAgain = false;
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
+let retryDelay = 2000;
+function scheduleRetry() {
+  if (retryTimer) clearTimeout(retryTimer);
+  retryTimer = null;
+  if (!queue.some(intent => intent.ownerId === owner)) { retryDelay = 2000; return; }
+  if (!started || !owner || !isOnline()) return;
+  retryTimer = setTimeout(() => {
+    retryTimer = null;
+    void flushIntents();
+  }, retryDelay);
+  retryDelay = Math.min(retryDelay * 2, 30000);
+}
 
 /* Tiny sync wrapper so the core's store is synchronous. Persisting happens behind it. */
 const store = {
@@ -53,7 +66,9 @@ const store = {
 };
 
 function emit() {
-  for (const listener of [...listeners]) listener();
+  for (const listener of [...listeners]) {
+    try { listener(); } catch { console.warn("[intents] listener failed"); }
+  }
 }
 
 async function persist() {
@@ -151,11 +166,10 @@ export async function flushIntents(): Promise<void> {
     return;
   }
   if (!owner || !isOnline()) return;
-  await loadIntents();
-  if (queue.length === 0) return;
-
   flushing = true;
   try {
+    await loadIntents();
+    if (!owner || !isOnline() || queue.length === 0) return;
     do {
       flushAgain = false;
       const result = await drainIntents(
@@ -184,6 +198,7 @@ export async function flushIntents(): Promise<void> {
     } while (flushAgain && isOnline());
   } finally {
     flushing = false;
+    scheduleRetry();
   }
 }
 
@@ -197,7 +212,10 @@ export function startIntentQueue(): () => void {
   const offForeground = onForeground(() => void flushIntents());
   return () => {
     started = false;
+    if (retryTimer) clearTimeout(retryTimer);
+    retryTimer = null;
     offReconnect();
     offForeground();
   };
 }
+
