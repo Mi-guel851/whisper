@@ -24,6 +24,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 
 /** One bounded native ring. No React runtime, microphone, socket or sticky restart. */
+@androidx.annotation.Keep
 class WhisperIncomingCallService : Service() {
   companion object {
     const val ID_EXTRA = "whisper.call.native.id"
