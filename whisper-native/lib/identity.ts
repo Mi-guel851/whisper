@@ -2,6 +2,7 @@
  * intentionally generic; local UUID hashes collide and are not identities. */
 import { useEffect, useState } from "react";
 import { supabase } from "./supabase";
+import { withReadDeadline } from "./readDeadline";
 
 export function anonymousDisplayName(_userId?: string | null): string {
   return "Anonymous user";
@@ -46,6 +47,7 @@ export function generatedAvatarUrl(userId: string): string {
   const url = `https://api.dicebear.com/9.x/${style}/png?size=160&seed=${encodeURIComponent(userId)}`;
 
   avatarCache.set(userId, url);
+  if (avatarCache.size > 1024) avatarCache.delete(avatarCache.keys().next().value!);
   return url;
 }
 
@@ -60,6 +62,13 @@ const listeners = new Set<() => void>();
 
 let version = 0;
 let inFlight: Promise<void> | null = null;
+const pendingNames = new Set<string>();
+const requestingNames = new Set<string>();
+const CACHE_LIMIT = 4096;
+function trimNameCaches() {
+  while (storedNames.size > CACHE_LIMIT) storedNames.delete(storedNames.keys().next().value!);
+  while (resolvedEmpty.size > CACHE_LIMIT) resolvedEmpty.delete(resolvedEmpty.keys().next().value!);
+}
 
 /** Supabase sends `in` filters in the query string; chunk well below any limit. */
 const CHUNK = 80;
@@ -99,58 +108,39 @@ export function anonNameFor(userId?: string | null): string {
  * screen with forty posts asks for forty ids and makes one round trip.
  */
 export async function ensureAnonNames(userIds: (string | null | undefined)[]): Promise<void> {
-  const wanted = [
-    ...new Set(
-      userIds.filter(
-        (id): id is string => Boolean(id) && !storedNames.has(id as string) && !resolvedEmpty.has(id as string)
-      )
-    ),
-  ];
-
-  if (wanted.length === 0) {
-    if (inFlight) await inFlight;
-    return;
+  for (const id of userIds) {
+    if (id && !storedNames.has(id) && !resolvedEmpty.has(id) && !requestingNames.has(id)) pendingNames.add(id);
   }
-
-  inFlight = (async () => {
-    let changed = false;
-
-    for (let index = 0; index < wanted.length; index += CHUNK) {
-      const ids = wanted.slice(index, index + CHUNK);
-      const { data, error } = await supabase.from("profiles").select("id, anon_name").in("id", ids);
-
-      if (error) {
-        // A transport failure is not proof that no anonymous name exists.
-        // Leave the ids retryable after reconnect rather than freezing the
-        // generic placeholder for the rest of this process.
-        continue;
-      }
-
-      for (const row of data ?? []) {
-        const stored = (row as { id: string; anon_name: string | null }).anon_name;
-        if (stored) {
-          storedNames.set(row.id, stored);
-          changed = true;
-        } else {
-          resolvedEmpty.add(row.id);
+  if (!pendingNames.size && !inFlight) return;
+  if (!inFlight) {
+    // Start in a microtask so the cards mounted in this render share one batch.
+    const run = Promise.resolve().then(async () => {
+      while (pendingNames.size) {
+        const ids = [...pendingNames].slice(0, CHUNK);
+        for (const id of ids) { pendingNames.delete(id); requestingNames.add(id); }
+        const { data, error } = await withReadDeadline(() => Promise.resolve(supabase.from("profiles").select("id, anon_name").in("id", ids)));
+        for (const id of ids) requestingNames.delete(id);
+        if (error) continue; // Failed reads stay retryable on a later invocation.
+        let changed = false;
+        for (const row of data ?? []) {
+          if (row.anon_name) {
+            changed = storedNames.get(row.id) !== row.anon_name || changed;
+            storedNames.set(row.id, row.anon_name);
+            resolvedEmpty.delete(row.id);
+          }
         }
+        for (const id of ids) if (!storedNames.has(id)) resolvedEmpty.add(id);
+        trimNameCaches();
+        if (changed) notify();
       }
-
-      for (const id of ids) {
-        if (!storedNames.has(id)) resolvedEmpty.add(id);
-      }
-    }
-
-    if (changed) notify();
-  })().catch(() => {
-    // A rejected transport (not just a PostgREST { error }) leaves missing
-    // names retryable. Callers deliberately fire-and-forget this decoration;
-    // it must not surface as an app-wide unhandled-rejection incident.
-  }).finally(() => {
-    inFlight = null;
-  });
-
+    });
+    const settled = run.catch(() => { pendingNames.clear(); requestingNames.clear(); }).finally(() => {
+      if (inFlight === settled) inFlight = null;
+    });
+    inFlight = settled;
+  }
   await inFlight;
+  if (pendingNames.size) await ensureAnonNames([]);
 }
 
 /** Drops a cached name so the next read re-derives it. Used after a profile edit. */
@@ -196,7 +186,10 @@ export function useAnonNames(userIds: (string | null | undefined)[]): string[] {
     const current = key ? key.split("|") : [];
     setNames(current.map((id) => anonNameFor(id)));
 
-    const unsubscribe = subscribeAnonNames(() => setNames(current.map((id) => anonNameFor(id))));
+    const unsubscribe = subscribeAnonNames(() => setNames(previous => {
+      const next = current.map(id => anonNameFor(id));
+      return next.length === previous.length && next.every((name, index) => name === previous[index]) ? previous : next;
+    }));
     void ensureAnonNames(current);
 
     return unsubscribe;
@@ -205,3 +198,4 @@ export function useAnonNames(userIds: (string | null | undefined)[]): string[] {
 
   return names;
 }
+

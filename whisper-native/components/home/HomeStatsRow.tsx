@@ -6,6 +6,8 @@ import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { FrostPanel } from "@/components/glass/FrostPanel";
 import { supabase } from "@/lib/supabase";
 import { COLORS, useStyles } from "@/lib/theme";
+import { scheduleUiWork } from "@/lib/uiWork";
+import { formatCount } from "@/lib/format";
 import { subscriptionTopic } from "@/lib/realtime";
 
 /**
@@ -40,10 +42,11 @@ type Stats = {
   receivedWeek: number[];
   visits: number;
   visitsWeek: number[];
-  sent: number;
+  sent: number | null;
+  sentWeek: number[];
 };
 
-const EMPTY: Stats = { received: 0, receivedWeek: [0, 0, 0, 0, 0, 0, 0], visits: 0, visitsWeek: [0, 0, 0, 0, 0, 0, 0], sent: 0 };
+const EMPTY: Stats = { received: 0, receivedWeek: [0, 0, 0, 0, 0, 0, 0], visits: 0, visitsWeek: [0, 0, 0, 0, 0, 0, 0], sent: null, sentWeek: [0, 0, 0, 0, 0, 0, 0] };
 
 const DAY_MS = 86_400_000;
 
@@ -65,14 +68,17 @@ async function readStats(userId: string): Promise<Partial<Stats>> {
   weekAgo.setDate(weekAgo.getDate() - 6);
   const since = weekAgo.toISOString();
 
-  const [received, receivedRows, visits, visitsRows] = await Promise.all([
+  const [received, receivedRows, visits, visitsRows, sent] = await Promise.all([
     supabase.from("messages").select("id", { count: "exact", head: true }).eq("recipient_id", userId),
     supabase.from("messages").select("created_at").eq("recipient_id", userId).gte("created_at", since),
     supabase.from("profile_views").select("id", { count: "exact", head: true }).eq("profile_id", userId),
     supabase.from("profile_views").select("created_at").eq("profile_id", userId).gte("created_at", since),
+    supabase.rpc("my_whisper_send_totals"),
   ]);
 
   return {
+    sent: sent.error ? undefined : Number(sent.data?.total ?? 0),
+    sentWeek: sent.error ? undefined : sent.data?.week ?? [0, 0, 0, 0, 0, 0, 0],
     received: received.error ? undefined : received.count ?? 0,
     receivedWeek: received.error ? undefined : weekBuckets((receivedRows.data ?? []) as { created_at: string }[]),
     visits: visits.error ? undefined : visits.count ?? 0,
@@ -132,7 +138,9 @@ function WeekBars({ values }: { values: number[] }) {
 export function HomeStatsRow({ userId }: { userId: string | null }) {
   const styles = useStyles(makeStyles);
   const [stats, setStats] = useState<Stats>(EMPTY);
-  const loadingRef = useRef(false);
+  const loadingRef = useRef<string | null>(null);
+  const focused = useRef(false);
+  const owner = useRef(userId); owner.current = userId;
 
   const merge = useCallback((patch: Partial<Stats>) => {
     setStats((current) => ({
@@ -141,16 +149,18 @@ export function HomeStatsRow({ userId }: { userId: string | null }) {
       visits: patch.visits ?? current.visits,
       visitsWeek: patch.visitsWeek ?? current.visitsWeek,
       sent: patch.sent ?? current.sent,
+      sentWeek: patch.sentWeek ?? current.sentWeek,
     }));
   }, []);
 
   const load = useCallback(async () => {
-    if (!userId || loadingRef.current) return;
-    loadingRef.current = true;
+    if (!userId || !focused.current || loadingRef.current === userId) return;
+    loadingRef.current = userId;
     try {
-      merge(await readStats(userId));
+      const result = await readStats(userId);
+      if (owner.current === userId && focused.current) merge(result);
     } finally {
-      loadingRef.current = false;
+      if (loadingRef.current === userId) loadingRef.current = null;
     }
   }, [userId, merge]);
 
@@ -159,14 +169,14 @@ export function HomeStatsRow({ userId }: { userId: string | null }) {
       setStats(EMPTY);
       return;
     }
-    void load();
+    setStats(EMPTY);
 
     /* One channel, two tables: a new whisper or a new link visit both mean the
        row is stale. Coalesce bursts (a share going round a group chat) with a
        short trailing timer so ten inserts cost one reload, not ten. */
     let reload: ReturnType<typeof setTimeout> | null = null;
     const schedule = () => {
-      if (reload) return;
+      if (reload || !focused.current) return;
       reload = setTimeout(() => {
         reload = null;
         void load();
@@ -184,6 +194,7 @@ export function HomeStatsRow({ userId }: { userId: string | null }) {
         { event: "INSERT", schema: "public", table: "profile_views", filter: `profile_id=eq.${userId}` },
         schedule
       )
+      .on("postgres_changes", { event: "*", schema: "public", table: "whisper_send_daily", filter: `user_id=eq.${userId}` }, schedule)
       .subscribe();
 
     return () => {
@@ -196,26 +207,17 @@ export function HomeStatsRow({ userId }: { userId: string | null }) {
      everything that happened while Home was unmounted. */
   useFocusEffect(
     useCallback(() => {
-      void load();
+      focused.current = true;
+      const task = scheduleUiWork(() => { void load(); });
+      return () => { focused.current = false; task.cancel(); };
     }, [load])
   );
 
-  /**
-   * WHISPERS SENT — TODO(server aggregate).
-   *
-   * The brief asks for `count(messages where sender_id = me)`. This deployment
-   * deliberately cannot answer that: `whisper_discard_client_sender_context`
-   * (202610210009_trusted_whisper_hints.sql) nulls every sender column on
-   * INSERT and the same migration revokes SELECT on them, because a whisper's
-   * sender being unknowable is the product. Until a security-definer RPC
-   * exists that counts a sender's own sends from a source the server trusts
-   * (the send route's own ledger), the tile renders 0 with a flat week rather
-   * than a number the database cannot stand behind.
-   */
+  // Signed-in successful sends tracked privately from migration deployment.
   const tiles = [
     { key: "received", value: stats.received, week: stats.receivedWeek, label: "Messages received" },
     { key: "visits", value: stats.visits, week: stats.visitsWeek, label: "Link visits" },
-    { key: "sent", value: stats.sent, week: [0, 0, 0, 0, 0, 0, 0], label: "Whispers sent" },
+    { key: "sent", value: stats.sent, week: stats.sentWeek, label: "Whispers sent" },
   ] as const;
 
   return (
@@ -224,7 +226,7 @@ export function HomeStatsRow({ userId }: { userId: string | null }) {
         <FrostPanel key={tile.key} variant="subtle" style={[styles.tile, { borderColor: COLORS.border }]}>
           <View style={styles.valueRow}>
             <Text allowFontScaling={false} style={styles.value} numberOfLines={1}>
-              {tile.value}
+              {tile.value === null ? "—" : formatCount(tile.value)}
             </Text>
             <Delta value={dayDelta([...tile.week])} />
           </View>
@@ -232,6 +234,7 @@ export function HomeStatsRow({ userId }: { userId: string | null }) {
           <Text style={styles.label} numberOfLines={1}>
             {tile.label}
           </Text>
+          {tile.key === "sent" ? <Text style={styles.label}>Since tracking began</Text> : null}
         </FrostPanel>
       ))}
     </View>
@@ -266,3 +269,4 @@ const makeStyles = () =>
     bar: { flex: 1, minWidth: 0, borderRadius: 2, backgroundColor: COLORS.violet },
     label: { marginTop: 8, fontSize: 11, fontWeight: "600", lineHeight: 14, color: COLORS.muted },
   });
+

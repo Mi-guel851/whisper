@@ -1,3 +1,4 @@
+import { formatCount, formatFullCount } from "@/lib/format";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { router } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -388,9 +389,9 @@ export default function AnalyticsScreen() {
         ) : (
           <>
             <View style={styles.statRow}>
-              <MetricTile index={0} icon="chatbox-ellipses-outline" label="WHISPERS" value={stats.totalMessages} delta={`+${stats.messagesThisWeek} this week`} />
-              <MetricTile index={1} icon="eye-outline" label="LINK VIEWS" value={stats.totalViews} delta={`+${stats.viewsToday} today`} />
-              <MetricTile index={2} icon="stats-chart-outline" label="POST VIEWS" value={stats.postViews} delta={`+${stats.livePosts} post${stats.livePosts === 1 ? "" : "s"} live now`} />
+              <MetricTile index={0} icon="chatbox-ellipses-outline" label="WHISPERS" value={stats.totalMessages} delta={`+${formatCount(stats.messagesThisWeek)} this week`} />
+              <MetricTile index={1} icon="eye-outline" label="LINK VIEWS" value={stats.totalViews} delta={`+${formatCount(stats.viewsToday)} today`} />
+              <MetricTile index={2} icon="stats-chart-outline" label="POST VIEWS" value={stats.postViews} delta={`+${formatCount(stats.livePosts)} post${stats.livePosts === 1 ? "" : "s"} live now`} />
             </View>
 
             <GlassCard style={styles.chartCard} radius={RADIUS.xxl}>
@@ -449,7 +450,7 @@ function MetricTile({ index, icon, label, value, delta }: { index: number; icon:
     <Animated.View entering={FadeInDown.delay(index * 35).duration(220)} style={styles.metricTile}>
       <GlassCard level="subtle" padding={12} edgeLight>
         <View style={styles.metricHead}><Ionicons name={icon} size={15} color={COLORS.muted} /><Text style={styles.metricEyebrow}>{label}</Text></View>
-        <Text style={styles.metricValue}>{value}</Text>
+        <Text style={styles.metricValue} accessibilityLabel={`${label}: ${formatFullCount(value)}`}>{formatCount(value)}</Text>
         <Text style={styles.metricDelta}>{delta}</Text>
       </GlassCard>
     </Animated.View>

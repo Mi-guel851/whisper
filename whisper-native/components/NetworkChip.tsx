@@ -5,21 +5,9 @@ import { GlassPill } from "@/components/glass/GlassSurface";
 import { useNetworkState } from "@/lib/net";
 import { COLORS, RADIUS, useStyles } from "@/lib/theme";
 
-/**
- * THE NETWORK CHIP — one vocabulary for ONLINE / OFFLINE / RECONNECTING /
- * SYNCING, worn by every screen that reads from the cache.
- *
- * It renders nothing while the radio is healthy: a connection indicator on a
- * connected app is noise. When the state is anything else the user gets one
- * small pill that says which of the three situations they are in, in the same
- * words in every screen — so "Offline" on the inbox means the same thing as
- * "Offline" on the home screen, and "Syncing" explains why a message is wearing
- * a clock.
- *
- * Placement is up to the host screen (header, list head, above the composer);
- * the chip only owns its own look and its own accessibility label.
- */
-function NetworkChipImpl({
+/** One dashboard status indicator. Other legacy placements are inert and
+ * never subscribe to the network store. Healthy connectivity renders no chip. */
+function DashboardNetworkChip({
   /** Adds the queue count to the label — used above the composer. */
   pendingCount = 0,
   style,
@@ -73,4 +61,8 @@ const makeStyles = () =>
 
 /* MEMOIZED: this component renders on many screens, so a parent state
    tick must not repaint it when its props are unchanged. */
-export const NetworkChip = React.memo(NetworkChipImpl);
+export const NetworkChip = React.memo(function NetworkChip({ dashboard = false, ...props }: {
+  dashboard?: boolean; pendingCount?: number; style?: StyleProp<ViewStyle>;
+}) {
+  return dashboard ? <DashboardNetworkChip {...props} /> : null;
+});

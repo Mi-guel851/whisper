@@ -341,6 +341,10 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import com.facebook.react.bridge.Arguments
 import android.provider.Settings
 import com.facebook.react.bridge.LifecycleEventListener
 import com.facebook.react.bridge.Promise
@@ -387,6 +391,12 @@ class WhisperCallModule(private val context: ReactApplicationContext) :
   override fun onHostResume() { WhisperCallAudio.resume(context.currentActivity) }
   override fun onHostPause() {}
   override fun onHostDestroy() { WhisperCallAudio.detachActivity() }
+
+  @ReactMethod
+  fun isIncomingCallStopped(identifier: String, promise: Promise) {
+    promise.resolve(context.getSharedPreferences("whisper-call-stopped", Context.MODE_PRIVATE)
+      .getLong(identifier, 0L) > System.currentTimeMillis())
+  }
 
   @ReactMethod
   fun prepareIncomingCall(identifier: String, deadlineAt: Double, promise: Promise) {
@@ -500,6 +510,55 @@ class WhisperCallModule(private val context: ReactApplicationContext) :
 
 private fun ReadableMap.stringOr(key: String, fallback: String): String =
   if (hasKey(key) && !isNull(key)) getString(key) ?: fallback else fallback
+
+/** System connectivity observation shared by the app, independent of calls.
+ * No polling, foreground service or account credentials are needed. */
+class WhisperConnectivityModule(private val context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
+  private val manager = context.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+  private var callback: ConnectivityManager.NetworkCallback? = null
+  private var last = ""
+  override fun getName() = "WhisperConnectivity"
+
+  private fun publish(force: Boolean = false) {
+    try {
+      val network = manager?.activeNetwork
+      val caps = network?.let { manager?.getNetworkCapabilities(it) }
+      val connected = network != null && caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+      val validated = connected && caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+      val signature = network.toString() + ":" + connected + ":" + validated
+      if (!force && signature == last) return
+      last = signature
+      if (!context.hasActiveReactInstance()) return
+      val event = Arguments.createMap().apply {
+        putBoolean("connected", connected); putBoolean("validated", validated)
+      }
+      context.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
+        .emit("WhisperConnectivityChanged", event)
+    } catch (_: Exception) { /* JS keeps its bounded reachability fallback. */ }
+  }
+
+  @ReactMethod fun start() {
+    if (callback == null && manager != null) {
+      val listener = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) { publish() }
+        override fun onLost(network: Network) { publish() }
+        override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) { publish() }
+      }
+      try { manager.registerDefaultNetworkCallback(listener); callback = listener }
+      catch (_: Exception) { callback = null }
+    }
+    publish(true)
+  }
+  @ReactMethod fun refresh() { publish(true) }
+  @ReactMethod fun stop() {
+    callback?.let { try { manager?.unregisterNetworkCallback(it) } catch (_: Exception) { } }
+    callback = null; last = ""
+  }
+  @ReactMethod fun addListener(eventName: String) { }
+  @ReactMethod fun removeListeners(count: Double) { }
+  override fun invalidate() { stop(); super.invalidate() }
+}
+
 `;
 
   const pkg = `package ${packageName}.calls
@@ -515,7 +574,7 @@ import com.facebook.react.uimanager.ViewManager
  */
 class WhisperCallPackage : ReactPackage {
   override fun createNativeModules(reactContext: ReactApplicationContext): List<NativeModule> =
-    listOf(WhisperCallModule(reactContext))
+    listOf(WhisperCallModule(reactContext), WhisperConnectivityModule(reactContext))
 
   override fun createViewManagers(reactContext: ReactApplicationContext): List<ViewManager<*, *>> =
     emptyList()

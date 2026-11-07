@@ -807,6 +807,16 @@ const dexFiles = entries.filter(entry => /^classes(?:\d+)?\.dex$/.test(entry.nam
 if (!dexFiles.some(entry => extract(fd, entry).includes(Buffer.from(rendererMarker)))) {
   fail("The APK does not contain the current native notification renderer. Clean prebuild and rebuild; OTA cannot add it.");
 }
+// A renderer marker alone does not prove the new native ring owner shipped.
+const incomingService = "expo.modules.notifications.whisper.WhisperIncomingCallService";
+const serviceDescriptor = Buffer.from("L" + incomingService.replaceAll(".", "/") + ";");
+if (!dexFiles.some(entry => extract(fd, entry).includes(serviceDescriptor))) {
+  fail("Native incoming-call ringing service is missing from DEX. Clean prebuild and rebuild the APK.");
+} else notes.push("Native incoming-call ringing service is packaged");
+const manifestBytes = manifestEntry ? extract(fd, manifestEntry) : Buffer.alloc(0);
+if (!["utf8", "utf16le"].some(encoding => manifestBytes.includes(Buffer.from(incomingService, encoding)))) {
+  fail("Incoming-call ringing service declaration is missing from AndroidManifest.xml.");
+} else notes.push("Incoming-call service declaration is packaged");
 try {
   for (const { name, file, problem } of inspectNotificationSounds(entries, entry => extract(fd, entry))) {
     if (file) notes.push(`Bundled notification sound @raw/${name}: ${file}`);
@@ -827,4 +837,5 @@ if (problems.length) {
   process.exit(1);
 }
 console.log(`\n✔ This APK should install and launch on Android 8+ phones.${warnings.length ? " (warnings above)" : ""}\n`);
+
 

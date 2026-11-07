@@ -18,7 +18,7 @@ import android.widget.TextView
 
 /** Narrow lock-screen surface: no chat, session, microphone or account data.
  * Only our immutable call PendingIntent can launch this unexported activity.
- * The ringtone and timeout belong to Android's call notification, not a player. */
+ * The bounded native service owns the ringtone and timeout. */
 class WhisperIncomingCallActivity : Activity() {
   companion object {
     const val DEADLINE_EXTRA = "whisper.call.deadline"
@@ -49,7 +49,7 @@ class WhisperIncomingCallActivity : Activity() {
       if (isFinishing) return
       val present = runCatching {
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        manager.activeNotifications.any { it.tag == callId && it.notification.category == android.app.Notification.CATEGORY_CALL }
+        manager.activeNotifications.any { (it.tag == callId || it.notification.extras.getString(WhisperIncomingCallService.ID_EXTRA) == callId) && it.notification.category == android.app.Notification.CATEGORY_CALL }
       }.getOrDefault(false)
       if (!present || System.currentTimeMillis() >= deadlineAt) finish()
       else handler.postDelayed(this, 500L)
@@ -96,6 +96,7 @@ class WhisperIncomingCallActivity : Activity() {
   private fun respond(key: String) {
     if (acted || System.currentTimeMillis() >= deadlineAt) { finish(); return }
     acted = true
+    WhisperIncomingCallService.stop(this, callId)
     // Expo's response retains the call ID and queues the authorized action for
     // JS. Its native response handler silences the row before loading the app.
     val response = intent.getParcelableExtra<PendingIntent>(key)
@@ -105,7 +106,7 @@ class WhisperIncomingCallActivity : Activity() {
 
   override fun onStart() {
     super.onStart()
-    if (deadlineAt > 0L) handler.postDelayed(checkRing, 250L)
+    if (deadlineAt > 0L) handler.post(checkRing)
   }
   override fun onStop() { handler.removeCallbacks(checkRing); super.onStop() }
   override fun onDestroy() {

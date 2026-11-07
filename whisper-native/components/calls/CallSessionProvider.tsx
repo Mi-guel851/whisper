@@ -21,7 +21,7 @@ import {
 } from "@/lib/calls/callForeground";
 import { callStatusCopy } from "@/lib/calls/callStatusCopy";
 import { callSurfaceFor, shouldMinimizeOnRouteChange } from "@/lib/calls/callSurfacePolicy";
-import { ensureIncomingCallChannel, ensureIncomingCallNotification } from "@/lib/calls/incomingCallChannel";
+import { ensureIncomingCallChannel, ensureIncomingCallNotification, wasIncomingCallStopped } from "@/lib/calls/incomingCallChannel";
 import { remainingRingMs, RING_WINDOW_MS } from "@/lib/calls/incomingCallChannelCore";
 import type { RingIntent } from "@/lib/calls/pendingRing";
 import {
@@ -198,8 +198,8 @@ export default function CallSessionProvider() {
   /* Rings, from all paths                                             */
   /* ---------------------------------------------------------------- */
   const showRing = useCallback(
-    async (ring: Ring, rowId: string | null): Promise<boolean> => {
-      if (!isFresh(ring)) return false;
+    async (ring: Ring, rowId: string | null, explicitAction = false): Promise<boolean> => {
+      if (!isFresh(ring) || (!explicitAction && await wasIncomingCallStopped(ring.callId))) return false;
       const version = ringInvalidationRef.current;
       const before = callSession.getSnapshot();
       const tracked = ringRowCallRef.current;
@@ -283,7 +283,7 @@ export default function CallSessionProvider() {
   const showRingWithIntent = useCallback(async (ring: Ring, intent: RingIntent | null) => {
     // The database verification can take longer than a frame. Apply the
     // user's action only after it completes, and only to that same call.
-    if (!(await showRing(ring, null)) || !intent) return;
+    if (!(await showRing(ring, null, Boolean(intent))) || !intent) return;
     const current = callSession.getSnapshot();
     if (
       current.status !== "incoming" || current.conversationId !== ring.conversationId ||
@@ -810,4 +810,5 @@ const styles = StyleSheet.create({
     elevation: 90, // mirrors zIndex
   },
 });
+
 

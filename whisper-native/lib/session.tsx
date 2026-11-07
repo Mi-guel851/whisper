@@ -1,3 +1,4 @@
+import { isDefinitiveAuthFailure } from "./authFailureCore";
 import type { Session, User } from "@supabase/supabase-js";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { AppState } from "react-native";
@@ -68,9 +69,9 @@ const SESSION_RESTORE_BUDGET_MS = 3_500;
  * Whether an auth failure is the NETWORK'S fault rather than the server's
  * verdict. A retryable failure (dead radio, DNS, our own request budget) must
  * never end a session — an offline device cannot know a session was revoked.
- * Anything else — an `AuthApiError` for an invalid or already-rotated refresh
- * token — is the server saying this session is over, and keeping it on screen
- * is what produced the ghost state: cached name and photo, every query 401,
+ * Only an explicit server token/session rejection ends the saved session;
+ * unknown failures remain inconclusive. A confirmed revocation must still
+ * be honored to avoid a ghost state: cached name and photo, every query 401,
  * "sign in" behind every action.
  */
 function isRetryableAuthFailure(error: unknown): boolean {
@@ -100,30 +101,47 @@ const SessionContext = createContext<SessionContextValue | null>(null);
 export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
+  const explicitSignOut = useRef(false);
+  const authGeneration = useRef(0);
 
   useEffect(() => {
     let cancelled = false;
     let initializing = true;
+    let verifyingSignOut = false;
     const subscription = subscribeToAuthChanges((event, next) => {
       if (cancelled || initializing) return;
 
-      /* AN OFFLINE DEVICE CANNOT KNOW A SESSION WAS REVOKED. supabase-js gives
-         up on a refresh it cannot complete and reports the session gone; taken
-         at face value, that is a signed-in user thrown back to the login screen
-         for the crime of opening the app in a tunnel. While offline the event is
-         ignored and the stored session stands — connectivity returning is what
-         decides it, and a real revocation is then honoured within one refresh. */
-      if (event === "SIGNED_OUT" && !isOnline()) return;
-
-      if (event === "SIGNED_OUT") {
-        /* ONLINE, this event is a verdict, not a hiccup: supabase-js only
-           signs out by itself when the server rejected the refresh token (or
-           the entry it held is gone). Every local copy must go with it —
-           leaving the AsyncStorage legacy entry or the mirror behind is what
-           let a dead session resurrect on the next cold start and repaint the
-           ghost state (cached face and name, zero everywhere else). */
-        void forgetStoredSession();
+      // SDK events carry no rejection reason; online state alone is not proof.
+      if (event === "SIGNED_OUT" && !explicitSignOut.current) {
+        if (verifyingSignOut) return;
+        verifyingSignOut = true;
+        const generation = authGeneration.current;
+        // Leave Supabase's callback/lock before calling another auth method.
+        setTimeout(() => {
+          void (async () => {
+            try {
+              const stored = await readStoredSession();
+              if (cancelled || explicitSignOut.current || generation !== authGeneration.current || !stored) return;
+              const result = await withAuthTimeout("verify saved session", () => supabase.auth.setSession({
+                access_token: stored.access_token, refresh_token: stored.refresh_token,
+              }));
+              if (cancelled || explicitSignOut.current || generation !== authGeneration.current) return;
+              if (result.data.session?.user?.id) {
+                setSession(result.data.session);
+                await mirrorStoredSession(result.data.session);
+              } else if (isDefinitiveAuthFailure(result.error)) {
+                await forgetStoredSession();
+                if (!cancelled && generation === authGeneration.current) setSession(null);
+              }
+            } catch {
+              // Inconclusive storage/network failures preserve sign-in.
+            } finally { verifyingSignOut = false; }
+          })();
+        }, 0);
+        return;
       }
+      if (event === "SIGNED_OUT") void forgetStoredSession();
+      if (event === "SIGNED_IN") { explicitSignOut.current = false; authGeneration.current += 1; }
 
       if (event === "TOKEN_REFRESHED") {
         setSession(next ?? null);
@@ -184,7 +202,11 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         | { kind: "result"; result: Awaited<ReturnType<typeof supabase.auth.getSession>> }
         | { kind: "failure"; error: unknown };
 
+      const restoreGeneration = authGeneration.current;
       const declareSessionDead = async (verdict: unknown): Promise<void> => {
+        if (cancelled || authGeneration.current !== restoreGeneration) return;
+        explicitSignOut.current = true;
+        authGeneration.current += 1;
         console.warn("[session] server rejected the stored session — signing out cleanly", verdict);
         await withAuthTimeout("signOut", () => supabase.auth.signOut({ scope: "local" })).catch(() => null);
         await forgetStoredSession();
@@ -195,7 +217,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       };
 
       const settle = async (answer: AuthAnswer): Promise<void> => {
-        if (cancelled) return;
+        if (cancelled || authGeneration.current !== restoreGeneration) return;
         if (answer.kind === "failure") {
           // Our own budget or the radio: not evidence about the session.
           console.warn("[session] session refresh failed; keeping the stored session", answer.error);
@@ -212,7 +234,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
           console.warn("[session] auth unreachable; keeping the stored session", error);
           return;
         }
-        if (error) {
+        if (isDefinitiveAuthFailure(error)) {
           await declareSessionDead(error);
           return;
         }
@@ -233,13 +255,13 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
               if (!cancelled) setSession(revived.data.session);
               return;
             }
-            if (revived.error && !isRetryableAuthFailure(revived.error)) {
+            if (isDefinitiveAuthFailure(revived.error)) {
               await declareSessionDead(revived.error);
               return;
             }
             console.warn("[session] stored session revival inconclusive; keeping it for now", revived.error);
           } catch (revivalError) {
-            if (!isRetryableAuthFailure(revivalError)) {
+            if (isDefinitiveAuthFailure(revivalError)) {
               await declareSessionDead(revivalError);
               return;
             }
@@ -305,8 +327,23 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
            is actually near expiry, so on a warm resume this is a local read. */
         if (!isOnline()) return;
         const { data } = await withAuthTimeout("getSession", () => supabase.auth.getSession());
-        const fresh = data.session ?? null;
-        if (fresh?.user?.id && !disposed) {
+        let fresh = data.session ?? null;
+        if (!fresh && !disposed && !explicitSignOut.current) {
+          const stored = await readStoredSession();
+          if (stored && !disposed && !explicitSignOut.current) {
+            const recovered = await withAuthTimeout("recover reconnect session", () => supabase.auth.setSession({
+              access_token: stored.access_token, refresh_token: stored.refresh_token,
+            }));
+            fresh = recovered.data.session ?? null;
+            if (!disposed && isDefinitiveAuthFailure(recovered.error)) {
+              explicitSignOut.current = true;
+              authGeneration.current += 1;
+              await forgetStoredSession();
+              if (!disposed) setSession(null);
+            }
+          }
+        }
+        if (fresh?.user?.id && !disposed && !explicitSignOut.current) {
           setSession(fresh);
           void mirrorStoredSession(fresh);
         }
@@ -380,6 +417,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   }, [userId]);
 
   const signOut = useCallback(async () => {
+    explicitSignOut.current = true;
+    authGeneration.current += 1;
     /* The device lets go of the account before the session is cleared: the
        token revocation below needs the session, and nothing may be shown for
        this account once it has started to leave. */
@@ -477,4 +516,5 @@ export function useAccessToken(): string {
   const { session } = useSession();
   return session?.access_token ?? "";
 }
+
 

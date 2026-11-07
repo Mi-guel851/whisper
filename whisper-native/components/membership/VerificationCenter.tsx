@@ -124,7 +124,7 @@ export function VerificationCenter({ onMembershipNeeded, compact = false }: {
   const segment = <View style={styles.segment} accessibilityRole="tablist">
     {(["blue", "white"] as const).map(type => <Pressable key={type} accessibilityRole="tab" accessibilityState={{ selected: badge === type }}
       onPress={() => { setBadge(type); setError(null); }} style={[styles.segmentButton, badge === type && styles.segmentActive]}>
-      <Ionicons name="checkmark-circle-outline" size={16} color={badge === type ? COLORS.text : COLORS.muted} />
+      <VerifiedBadge type={type} size={16} label={`${type === "white" ? "White" : "Blue"} verification badge preview`} />
       <Text style={[styles.segmentText, badge === type && styles.segmentTextActive]}>{type === "blue" ? "Blue · Premium" : "White · Gold"}</Text>
     </Pressable>)}
   </View>;
@@ -146,7 +146,7 @@ export function VerificationCenter({ onMembershipNeeded, compact = false }: {
       <Text style={styles.eyebrow}>EARNED TRUST, HUMAN REVIEWED</Text>
       <Text style={styles.title}>{isBlue ? "Blue Premium Verification" : "Verification that means something"}</Text>
       <Text style={styles.subtitle}>{isBlue ? blueCopy : "Membership opens the door. Genuine activity and Whisper Team approval earn the badge."}</Text>
-    </View>{active && <VerifiedBadge type={active} size={28} />}</View>
+    </View><VerifiedBadge type={badge} size={28} label={`${isBlue ? "Blue" : "White"} verification badge preview — separate approval required`} /></View>
     {segment}
     <View style={styles.statusLine}><Text style={styles.statusPill}>{status}</Text>
       <Pressable accessibilityRole="button" onPress={() => void refresh()} style={styles.refresh}><Ionicons name="refresh" size={14} color={COLORS.muted} /><Text style={styles.fine}>Refresh checks</Text></Pressable>

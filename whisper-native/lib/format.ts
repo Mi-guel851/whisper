@@ -1,3 +1,4 @@
+import { formatCount as compactEngagementCount } from "./formatCount";
 /**
  * Number and date formatting, matching the web app's `lib/formatCount.ts` and
  * the inbox's `chatListTime`.
@@ -9,12 +10,7 @@
 
 /** Compact form for engagement counts: 999, 1.2K, 15K, 2.4M. */
 export function formatCount(value: number | null | undefined): string {
-  const count = Number(value) || 0;
-  if (count < 1000) return String(count);
-  if (count < 10_000) return `${(count / 1000).toFixed(1).replace(/\.0$/, "")}K`;
-  if (count < 1_000_000) return `${Math.round(count / 1000)}K`;
-  if (count < 10_000_000) return `${(count / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
-  return `${Math.round(count / 1_000_000)}M`;
+  return compactEngagementCount(value ?? 0);
 }
 
 /** Same as `formatCount`; the separate name documents intent at call sites. */
