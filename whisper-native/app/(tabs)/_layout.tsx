@@ -1,10 +1,11 @@
-import { pauseUiWork } from "@/lib/uiWork";
+import { createTabWorkGate } from "@/lib/tabWorkGate";
+import { TabPressTarget } from "@/components/navigation/TabPressTarget";
 import { router, usePathname } from "expo-router";
 import { Tabs, type BottomTabBarProps } from "expo-router/js-tabs";
 import { LinearGradient } from "expo-linear-gradient";
 import MaskedView from "@react-native-masked-view/masked-view";
 import React, { useEffect } from "react";
-import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { Platform, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BlurTargetView } from "@/lib/safeBlur";
 import type { BlurTargetRef } from "@/lib/blurTargetContext";
@@ -263,6 +264,11 @@ function GlassTabBar({ state, navigation }: BottomTabBarProps) {
   /* A ref, not state: rapid taps must not each wait for a render to learn that
      a navigation is already in flight. The value is only used to coalesce the
      same destination tapped twice inside one transition. */
+  const workGate = React.useRef<ReturnType<typeof createTabWorkGate> | null>(null);
+  if (workGate.current === null) workGate.current = createTabWorkGate();
+  React.useEffect(() => () => { workGate.current?.dispose(); }, []);
+  React.useEffect(() => { workGate.current?.committed(); });
+
   const lastPressRef = React.useRef<{ tab: TabName | null; at: number }>({ tab: null, at: 0 });
   const activeTabRef = React.useRef(activeTab);
   const routesRef = React.useRef(state.routes);
@@ -290,8 +296,14 @@ function GlassTabBar({ state, navigation }: BottomTabBarProps) {
     if (activeTabRef.current !== null) {
       setOptimisticTab({ from: activeTabRef.current, to: item.name as TabName });
     }
-    pauseUiWork("tab-press", 250);
-    navigationRef.current.navigate(route.name);
+    workGate.current?.begin();
+    try {
+      navigationRef.current.navigate(route.name);
+    } catch (error) {
+      workGate.current?.dispose();
+      setOptimisticTab(null);
+      throw error;
+    }
     requestAnimationFrame(() => { vibrate("tap"); });
   }, []);
 
@@ -385,14 +397,14 @@ const TabButton = React.memo(function TabButton({
    * the same way — the selected state is instant, the press feedback is
    * the only motion. */
   return (
-    <Pressable
+    <TabPressTarget
       onPress={() => onPressTab(item)}
-      style={({ pressed }) => [styles.tab, pressed && styles.tabPressed]}
-      accessibilityRole="tab"
-      accessibilityLabel={item.label}
-      accessibilityState={{ selected: focused, disabled: false }}
-    >
-      <View style={styles.tabInner}>
+      style={styles.tab}
+      pressedStyle={styles.tabPressed}
+      rippleColor={COLORS.cyanSoft}
+      label={item.label}
+      selected={focused}
+    >      <View style={styles.tabInner}>
         <View style={styles.iconSlot}>
           <View style={{ opacity: focused ? 1 : 0.9 }}>
             {focused ? (
@@ -447,7 +459,7 @@ const TabButton = React.memo(function TabButton({
           </View>
         )}
       </View>
-    </Pressable>
+    </TabPressTarget>
   );
 });
 
@@ -517,5 +529,6 @@ const makeStyles = () =>
     },
     badgeText: { color: COLORS.contrast, fontSize: 8, fontWeight: "900" },
   });
+
 
 
