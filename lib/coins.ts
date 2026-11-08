@@ -104,7 +104,7 @@ export const COIN_UNIT = "Coins";
 /** Smallest whole-coin purchase. New checkouts below this are refused
     server-side (app/api/paystack/credit.ts); already-settled legacy payments
     keep redeeming at their original amounts. */
-export const MIN_COIN_PURCHASE = 1000;
+export const MIN_COIN_PURCHASE = 100;
 /** HARD CAP per single payment — a technical ceiling, NOT a product maximum.
     The product rule is minimum-only (any whole number >= MIN_COIN_PURCHASE);
     this bound exists because credit_verified_payment's integer-column guard
