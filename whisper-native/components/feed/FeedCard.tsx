@@ -216,7 +216,7 @@ export const FeedCard = React.memo(function FeedCard({
 
   const openSend = () => {
     if (!sendUsername) return;
-    router.push({ pathname: "/u", params: { userId: post.author_id, send: "1" } });
+    router.push({ pathname: "/u", params: { userId: post.author_id, chat: "1" } });
   };
 
   const avatar = <Avatar timeline authorId={post.author_id} size={isRoot || isFocal ? 42 : 34} official={official} imageUrl={post.is_anonymous === false ? post.author_avatar_url : null} />;
@@ -452,9 +452,9 @@ export const FeedCard = React.memo(function FeedCard({
           ) : null}
 
           {sendUsername ? (
-            <Pressable onPress={openSend} accessibilityRole="link" accessibilityLabel="Send me an anonymous Whisper">
+            <Pressable onPress={openSend} accessibilityRole="link" accessibilityLabel="Message me">
               <Text style={styles.cta} numberOfLines={1}>
-                Send me an anonymous Whisper
+                Message me
               </Text>
             </Pressable>
           ) : null}
@@ -688,4 +688,5 @@ const makeStyles = () =>
     topicChipLarge: { paddingHorizontal: 12, height: 32, borderRadius: RADIUS.pill, overflow: "hidden", alignItems: "center", justifyContent: "center" },
     topicChipText: { color: COLORS.muted, fontSize: 12, fontWeight: "700" },
   });
+
 

@@ -1,167 +1,31 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
-import { Dices, ImagePlus, ShieldOff, X } from "lucide-react";
+import { Dices, ImagePlus, X } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
-import { generatedAvatarUrl } from "@/lib/generatedAvatar";
 import { useToast } from "@/components/ToastProvider";
-import Modal from "@/components/Modal";
 import ExplodingInput from "@/components/ui/ExplodingInput";
 import ShimmerButton from "@/components/ui/ShimmerButton";
 import PaperPlaneFlight from "@/components/PaperPlaneFlight";
-import VerifiedBadge from "@/components/verification/VerifiedBadge";
 import { spring } from "@/lib/motion";
 import useSafeReducedMotion from "@/lib/useSafeReducedMotion";
 import { PROSE_INPUT_PROPS } from "@/lib/textEntry";
-import {
-  CLOUDINARY_FOLDERS,
-  CloudinaryUploadError,
-  uploadToCloudinary,
-} from "@/lib/cloudinary";
 import { ANON_MESSAGE_SUGGESTIONS } from "@/lib/anonMessageSuggestions";
 
-/* --------------------------------------------------------------------------
- * The anonymous send flow, preserved — on the template the app has always
- * used for it: one floating liquid-glass container holding the whole write.
- *
- * THE TEMPLATE (the screenshot this surface is cut to match)
- *
- *   ┌ glass card ─────────────────────────────────────────────┐
- *   │ (avatar)  Display name                                  │
- *   │           @handle                                       │
- *   │ bio line                                                │
- *   │ Send an anonymous message                               │
- *   │ ┌ textarea ──────────────────────────────────────────┐  │
- *   │ └────────────────────────────────────────────────────┘  │
- *   │ ┄┄ Attach an image (optional) ┄┄                        │
- *   │ [===========  Send Message  ===========]                │
- *   └─────────────────────────────────────────────────────────┘
- *
- * Identity first — avatar with the violet ring, name, handle, then the bio —
- * because "who am I writing to" is a thing you look at, not a line of modal
- * chrome. The label under the bio is the whole instruction. Then the write
- * box, the dashed attach row and the gradient pill, in that order, exactly as
- * the form has always run. Rotating placeholder, dice, paper-plane flight and
- * the success state all survive; only the container they sit in is the point.
- *
- * It floats CENTRED over the profile — a card on every viewport, not a bottom
- * sheet — so the word wall and the drifting ghost stay visible around it,
- * which is what makes the material read as glass instead of a dimmed panel.
- *
- * THE MATERIAL
- *
- * `LIQUID_GLASS_PANEL` below is the recipe: three-quarters-opaque violet film,
- * the widest blur in the app, a specular sheen across the top-left and a bloom
- * behind the top edge. Inline rather than a class because the global
- * `[role="dialog"]` rule paints every dialog with `--theme-surface-solid` and
- * only an inline style outranks it (same constraint as `.call-surface` in
- * globals.css). Modal applies it after its own variant material.
- *
- * State lives in the inner form, which mounts only while the sheet is open
- * (keyed by recipient): closing the sheet unmounts it, so a draft left in a
- * closed sheet can never reappear against a different recipient.
- * ------------------------------------------------------------------------ */
-
-export const LIQUID_GLASS_PANEL: CSSProperties = {
-  borderRadius: 28,
-  background: [
-    /* Specular sheen. */
-    "linear-gradient(150deg, color-mix(in srgb, var(--theme-glass-sheen) 90%, transparent) 0%, transparent 42%)",
-    /* The film itself: dense, brand-tinted, theme-aware. */
-    "linear-gradient(165deg, color-mix(in srgb, color-mix(in srgb, var(--brand-blue) 18%, var(--theme-elevated)) 76%, transparent) 0%, color-mix(in srgb, var(--theme-bg) 84%, transparent) 100%)",
-  ].join(", "),
-  border: "1px solid color-mix(in srgb, var(--theme-text) 14%, transparent)",
-  boxShadow:
-    "var(--elev-5), inset 0 1px 0 color-mix(in srgb, var(--theme-glass-sheen) 70%, transparent)",
-  backdropFilter: "blur(36px) saturate(190%)",
-  WebkitBackdropFilter: "blur(36px) saturate(190%)",
-};
-
-export type SendWhisperReceiver = {
-  id: string;
-  username: string;
-  displayName: string | null;
-  avatarUrl: string | null;
-  bio?: string | null;
-  verified: boolean;
-  /** Internal profile view: keep the recipient anonymous inside the app. */
-  anonymousIdentity?: boolean;
-};
-
-type SendWhisperSheetProps = {
-  open: boolean;
-  onClose: () => void;
-  receiver: SendWhisperReceiver | null;
-  /** A block stands between the visitor and this recipient (either the
-      visitor's own block or, on the hub's rows, the pair's). The popup then
-      wears the block panel instead of the write box — same glass, same
-      radius — because a paused relationship must not offer a compose field. */
-  blocked?: boolean;
-  onUnblock?: () => void;
-  unblockBusy?: boolean;
-};
-
-export default function SendWhisperSheet({
-  open,
-  onClose,
-  receiver,
-  blocked = false,
-  onUnblock,
-  unblockBusy = false,
-}: SendWhisperSheetProps) {
-  return (
-    <>
-      <Modal
-        open={open && Boolean(receiver)}
-        onClose={onClose}
-        /* Centred floating card on every viewport — the popup shape in the
-           template. No modal title: the identity block inside the glass IS
-           the header, and a second one above it would say the name twice. */
-        variant="center"
-        size="lg"
-        panelStyle={LIQUID_GLASS_PANEL}
-        showClose
-        className="mx-4 sm:mx-0"
-      >
-        {receiver &&
-          (blocked && onUnblock ? (
-            <SendWhisperBlockedPanel
-              receiver={receiver}
-              onUnblock={onUnblock}
-              busy={unblockBusy}
-            />
-          ) : (
-            <SendWhisperForm key={receiver.id} receiver={receiver} />
-          ))}
-      </Modal>
-
-      <style>{`
-        @keyframes dice-wiggle {
-          0% { transform: rotate(0deg) scale(1); }
-          25% { transform: rotate(-15deg) scale(1.15); }
-          50% { transform: rotate(15deg) scale(1.15); }
-          75% { transform: rotate(-8deg) scale(1.08); }
-          100% { transform: rotate(0deg) scale(1); }
-        }
-      `}</style>
-    </>
-  );
-}
-
-function SendWhisperForm({ receiver }: { receiver: SendWhisperReceiver }) {
+export default function PublicWhisperForm({ username, hasAvatar }: { username: string; hasAvatar: boolean }) {
   const { showToast } = useToast();
   const reduced = useSafeReducedMotion();
-  const receiverId = receiver.id;
-  const displayName = receiver.displayName ?? null;
-  const avatarUrl = receiver.anonymousIdentity ? generatedAvatarUrl(receiver.id) : receiver.avatarUrl ?? null;
-  const bio = receiver.anonymousIdentity ? null : receiver.bio?.trim() || null;
+  const displayName = `@${username}`;
+  const avatarUrl = hasAvatar ? `/api/anonymous/${encodeURIComponent(username)}/avatar` : null;
 
   const [message, setMessage] = useState("");
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
+
+  useEffect(() => () => { if (imagePreview) URL.revokeObjectURL(imagePreview); }, [imagePreview]);
 
   // NGL-style rotating placeholder + dice
   const [anonPlaceholderIndex, setAnonPlaceholderIndex] = useState(0);
@@ -243,7 +107,6 @@ function SendWhisperForm({ receiver }: { receiver: SendWhisperReceiver }) {
   }
 
   async function sendMessage() {
-    if (!receiverId) return;
 
     if (!message.trim() && !imageFile) {
       showToast("Write a message or attach an image.");
@@ -252,42 +115,23 @@ function SendWhisperForm({ receiver }: { receiver: SendWhisperReceiver }) {
 
     setLoading(true);
 
-    let imageUrl: string | null = null;
-
-    if (imageFile) {
-      /* Folder is the *recipient's* id, matching the old
-         `message-images/<recipientId>/...` object key. The sender may not be
-         logged in at all, so the person who can delete this photo later is
-         the recipient — see app/api/cloudinary/destroy/route.ts. */
-      try {
-        const uploaded = await uploadToCloudinary(
-          imageFile,
-          `${CLOUDINARY_FOLDERS.messageImages}/${receiverId}`
-        );
-        imageUrl = uploaded.url;
-      } catch (error) {
-        setLoading(false);
-        showToast(
-          error instanceof CloudinaryUploadError
-            ? `Image upload failed: ${error.message}`
-            : "Image upload failed."
-        );
-        return;
-      }
-    }
+    const body = new FormData();
+    body.set("recipientUsername", username);
+    body.set("message", message);
+    if (imageFile) body.set("image", imageFile);
 
     // The POST request itself is observed at the trusted edge. Client-provided
     // location or device data is never accepted as an authoritative hint.
-    const { data: { session } } = await supabase.auth.getSession();
     let response: Response;
     try {
+      const { data: { session } } = await supabase.auth.getSession();
       response = await fetch("/api/whispers/send", {
         method: "POST",
         headers: {
-          "Content-Type": "application/json",
           ...(session ? { Authorization: `Bearer ${session.access_token}` } : {}),
         },
-        body: JSON.stringify({ recipientId: receiverId, message, imageUrl }),
+        body,
+        signal: AbortSignal.timeout(45_000),
       });
     } catch {
       setLoading(false);
@@ -315,7 +159,7 @@ function SendWhisperForm({ receiver }: { receiver: SendWhisperReceiver }) {
     setSent(true);
   }
 
-  const name = displayName?.trim() || `@${receiver.username}`;
+  const name = displayName;
 
   return (
     <div className="px-5 pb-5 pt-5 sm:px-7 sm:pb-7 sm:pt-6">
@@ -340,7 +184,7 @@ function SendWhisperForm({ receiver }: { receiver: SendWhisperReceiver }) {
                 "var(--profile-brand-gradient)",
             }}
           >
-            {(displayName?.trim()[0] || receiver.username[0] || "W").toUpperCase()}
+            {(username[0] || "W").toUpperCase()}
           </span>
         )}
         <div className="min-w-0">
@@ -349,19 +193,12 @@ function SendWhisperForm({ receiver }: { receiver: SendWhisperReceiver }) {
             style={{ color: "var(--theme-text)", fontSize: 21, letterSpacing: "-0.01em" }}
           >
             <span className="truncate">{name}</span>
-            {receiver.verified && <VerifiedBadge size="compact" userId={receiver.id} />}
           </p>
           <p className="truncate" style={{ color: "var(--profile-brand-blue-ink)", fontSize: 13.5 }}>
-            {receiver.anonymousIdentity ? "Anonymous identity" : `@${receiver.username}`}
+            Anonymous message link
           </p>
         </div>
       </div>
-
-      {bio && (
-        <p className="mt-3.5" style={{ color: "var(--theme-text)", fontSize: 14.5 }}>
-          {bio}
-        </p>
-      )}
 
       {sent ? (
         <div className="mt-5 space-y-5">
@@ -400,7 +237,7 @@ function SendWhisperForm({ receiver }: { receiver: SendWhisperReceiver }) {
             <ShimmerButton className="flex-1">
               <motion.button
                 type="button"
-                onClick={() => window.open("https://whisper-anonymous.vercel.app/signup")}
+                onClick={() => window.location.assign("/signup")}
                 whileTap={reduced ? undefined : { scale: 0.97 }}
                 transition={spring.snappy}
                 className="w-full rounded-full p-3.5 font-bold transition hover:opacity-90"
@@ -561,65 +398,6 @@ function SendWhisperForm({ receiver }: { receiver: SendWhisperReceiver }) {
       {/* Outside the sent/unsent branch on purpose: the button it launches
           from is unmounted by the time the plane is in the air. */}
       <PaperPlaneFlight flightId={flightId} origin={flightOrigin} />
-    </div>
-  );
-}
-
-/* --------------------------------------------------------------------------
- * The Blocked state of the same popup.
- *
- * A block pauses everything between two people, so the write box must not be
- * the thing a blocked pair sees. This panel sits in the identical glass
- * container — same material, same radius — and says plainly what is off and
- * how to turn it back on. The profile page routes its primary button here
- * instead of to the form while the block stands.
- * ------------------------------------------------------------------------ */
-export function SendWhisperBlockedPanel({
-  receiver,
-  onUnblock,
-  busy,
-}: {
-  receiver: SendWhisperReceiver;
-  onUnblock: () => void;
-  busy?: boolean;
-}) {
-  const reduced = useSafeReducedMotion();
-  const name = receiver.displayName?.trim() || `@${receiver.username}`;
-  return (
-    <div className="px-6 pb-6 pt-6 text-center sm:px-8">
-      <span
-        className="mx-auto grid h-14 w-14 place-items-center rounded-full"
-        style={{
-          background: "color-mix(in srgb, var(--theme-error) 12%, transparent)",
-          border: "1px solid color-mix(in srgb, var(--theme-error) 26%, transparent)",
-          color: "var(--theme-error)",
-        }}
-        aria-hidden
-      >
-        <ShieldOff size={22} />
-      </span>
-      <h2 className="mt-4 text-lg font-bold" style={{ color: "var(--theme-text)" }}>
-        {name} is blocked
-      </h2>
-      <p className="mx-auto mt-2 max-w-xs text-sm" style={{ color: "var(--theme-text-secondary)" }}>
-        Anonymous messages and calls are off between you while the block stands. Your friendship
-        is paused, not ended — unblocking brings it straight back.
-      </p>
-      <motion.button
-        type="button"
-        onClick={onUnblock}
-        disabled={busy}
-        whileTap={reduced ? undefined : { scale: 0.97 }}
-        transition={spring.snappy}
-        className="mt-5 w-full rounded-full p-3.5 font-semibold transition disabled:opacity-60"
-        style={{
-          background: "var(--fill-1)",
-          border: "1px solid var(--hairline)",
-          color: "var(--theme-text)",
-        }}
-      >
-        {busy ? "Unblocking..." : `Unblock ${name}`}
-      </motion.button>
     </div>
   );
 }

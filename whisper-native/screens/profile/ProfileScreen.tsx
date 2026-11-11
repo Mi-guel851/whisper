@@ -14,7 +14,6 @@ import { BlurView } from "expo-blur";
 import { BLUR_METHOD } from "@/lib/blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   Alert,
   AppState,
@@ -67,8 +66,7 @@ import {
 } from "@/lib/feed";
 import { submitUserReport, USER_REPORT_REASONS, type UserReportReason } from "@/lib/reports";
 import { blockUser, fetchBlockedIds, unblockUser } from "@/lib/blocks";
-import { SendWhisperSheet } from "@/components/SendWhisperCard";
-import { BeforeYouWhisperModal } from "@/components/ui/BeforeYouWhisperModal";
+import { startChatWithFriend, openPendingThread } from "@/lib/friends";
 import { fetchProfileByUsername, fetchRelatedUserIds, sendFriendRequest } from "@/lib/friends";
 import {
   loadProfilePins,
@@ -103,8 +101,6 @@ import {
   validateUsername,
   whisperLink,
   whisperLinkLabel,
-  fetchPublicLinkIdentity,
-  type PublicLinkIdentity,
 } from "@/lib/profile";
 import { ROUTES } from "@/constants/routes";
 import { useSession } from "@/lib/session";
@@ -201,13 +197,11 @@ export type ProfileScreenProps = {
   userId?: string;
   /** Other-user mode: resolve by @username instead (the /u `username` param). */
   username?: string;
-  /** Opens the anonymous-whisper sheet, matching `/u/<name>?send=1`. */
-  openSend?: boolean;
-  /** True only for the public shared-link route `/u/<username>`. */
-  publicLinkIdentity?: boolean;
+  /** Opens the normal direct-message thread after the profile resolves. */
+  openChat?: boolean;
 };
 
-export default function ProfileScreen({ userId: subjectIdProp, username: usernameParam, openSend = false, publicLinkIdentity = false, verificationRequest }: ProfileScreenProps) {
+export default function ProfileScreen({ userId: subjectIdProp, username: usernameParam, openChat = false, verificationRequest }: ProfileScreenProps) {
   const styles = useStyles(makeProfileStyles);
   const trackVisible = useFeedImpressionTracker((item) => item?.post?.id ?? null);
   const viewabilityConfig = useRef({ viewAreaCoveragePercentThreshold: 5, minimumViewTime: 0 }).current;
@@ -223,16 +217,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   const loadedScopeRef = useRef(profileScope);
   const profileLoadRequest = useRef(0);
   const profileFocused = useRef(false);
-  // Never reveal public-link identity while auth is still hydrating. A signed-in
-  // viewer can open the link before the persisted session reaches this screen.
-  const showPublicIdentity = mode === "user" && publicLinkIdentity && !sessionLoading && !viewerId;
-  const anonymousOther = mode === "user"; // public links cannot reveal private display_name
-  /* The gated public-link identity. The DATABASE decides whether the gate
-     opens: a signed-in visitor inside the app keeps the anonymous handle,
-     an outside guest is answered with the real name only when the owner
-     opted in. A failed read stays null — never a fallback to some other
-     route to a name. */
-  const [publicIdentity, setPublicIdentity] = useState<PublicLinkIdentity | null>(null);
+  const anonymousOther = mode === "user";
 
   const [subjectId, setSubjectId] = useState("");
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -320,8 +305,8 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   /* The glass send pop-up and the block state that gates it. A block pauses
      the pair (202609190003): while mine stands, the CTA wears "Blocked" and
      the pop-up opens on its blocked face, with the unblock one tap inside. */
-  const [sendSheet, setSendSheet] = useState(false);
-  const [showBeforeWhisper, setShowBeforeWhisper] = useState(false);
+  const [chatBusy, setChatBusy] = useState(false);
+  const chatInFlight = useRef<string | null>(null);
   const [blockedByMe, setBlockedByMe] = useState(false);
   const [blockBusy, setBlockBusy] = useState(false);
 
@@ -330,10 +315,8 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   const deleteSheetMounted = useOpenedOnce(Boolean(deleteTarget));
   const editSheetMounted = useOpenedOnce(editing);
   const optionsSheetMounted = useOpenedOnce(optionsSheet);
-  const guidanceMounted = useOpenedOnce(showBeforeWhisper);
   const reportSheetMounted = useOpenedOnce(reportSheet);
   const postMenuMounted = useOpenedOnce(Boolean(menuPost));
-  const sendSheetMounted = useOpenedOnce(sendSheet);
 
   const resolvedId = mode === "own" ? viewerId ?? "" : subjectIdProp || subjectId;
   const isSelfView = Boolean(viewerId) && viewerId === resolvedId;
@@ -356,7 +339,6 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     statsRequest.current++;
     setStats(EMPTY_STATS);
     pendingLikes.current.clear();
-    sendIntentOpened.current = false;
     setPins({ postIds: [], available: true });
     setPinnedExtras([]);
     setLikedMap({});
@@ -369,43 +351,11 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     setActiveTab("whispers");
     setFriendState(null);
     setBlockedByMe(false);
+    setChatBusy(false);
     setWallet(null);
     setLoadFailed(false);
     setLoading(true);
   }, [profileScope]);
-  const sendIntentOpened = useRef(false);
-
-  const requestWhisper = useCallback(async () => {
-    let hasSeenGuidance = false;
-    try {
-      hasSeenGuidance = (await AsyncStorage.getItem("whisper_before_shown")) === "true";
-    } catch (cause) {
-      console.warn("[profile] couldn't read before-whisper preference:", cause);
-    }
-    if (hasSeenGuidance) setSendSheet(true);
-    else setShowBeforeWhisper(true);
-  }, []);
-
-  const dismissBeforeWhisper = useCallback(async () => {
-    try {
-      await AsyncStorage.setItem("whisper_before_shown", "true");
-    } catch (cause) {
-      console.warn("[profile] couldn't save before-whisper preference:", cause);
-    }
-    setShowBeforeWhisper(false);
-    setSendSheet(true);
-  }, []);
-
-  /* `/u/<name>?send=1` — show the safety note on first use, then open the
-     existing Cloudinary/Supabase whisper composer without bypassing its flow. */
-  useEffect(() => {
-    if (!openSend || sendIntentOpened.current || mode !== "user" || !profile || !resolvedId
-      || loadedScopeRef.current !== profileScope || profile.id !== resolvedId) return;
-    sendIntentOpened.current = true;
-    if (isSelfView) return;
-    void requestWhisper();
-  }, [openSend, mode, profile, profileScope, resolvedId, isSelfView, requestWhisper]);
-
   /* ------------------------------------------------------------------ */
   /* Data                                                               */
   /* ------------------------------------------------------------------ */
@@ -707,15 +657,6 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
       setLoadFailed(false);
       setProfile(row);
       setLoading(false);
-      /* The gate. This RPC is the only route to a real display name on a
-         public link, and the server decides whether it opens. */
-      if (usernameParam) {
-        const identity = await fetchPublicLinkIdentity(usernameParam);
-        if (!stillCurrent()) return;
-        setPublicIdentity(identity);
-      } else {
-        setPublicIdentity(null);
-      }
       void ensureAnonNames([id]);
       void loadPin(id);
       if (viewerId && viewerId !== id) {
@@ -1268,13 +1209,27 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
 
   /* Other-user actions — the old /u screen's sheet, same queries. */
 
-  const sendAnonymous = () => {
-    vibrate("tap");
-    /* The write is a pop-up now — the centred glass card the web sheet wears,
-       not a route push: the profile stays under the glass, which is what
-       makes the material read as glass. */
-    void requestWhisper();
-  };
+  const chatIntentOpened = useRef<string | null>(null);
+  const messageUser = useCallback(async () => {
+    if (!viewerId) { router.push(ROUTES.LOGIN); return; }
+    if (!resolvedId || isSelfView || chatInFlight.current === profileScopeRef.current) return;
+    if (blockedByMe) { setOptionsSheet(true); return; }
+    const scope = profileScopeRef.current;
+    chatInFlight.current = scope; setChatBusy(true);
+    try {
+      let result = await startChatWithFriend(viewerId, resolvedId);
+      if (!result.ok) result = await openPendingThread(resolvedId);
+      if (scope !== profileScopeRef.current) return;
+      if (result.ok && result.conversationId) router.push({ pathname: "/chat/[conversationId]", params: { conversationId: result.conversationId } });
+      else showToast(result.error || "Add this person as a friend to start a chat.", { variant: "error" });
+    } catch { if (scope === profileScopeRef.current) showToast("Couldn't open this chat.", { variant: "error" }); }
+    finally { if (chatInFlight.current === scope) chatInFlight.current = null; if (scope === profileScopeRef.current) setChatBusy(false); }
+  }, [viewerId, resolvedId, isSelfView, blockedByMe, showToast]);
+  useEffect(() => {
+    if (!openChat || loading || !profile || profile.id !== resolvedId || loadedScopeRef.current !== profileScope || chatIntentOpened.current === profileScope) return;
+    chatIntentOpened.current = profileScope;
+    void messageUser();
+  }, [openChat, loading, profile, resolvedId, profileScope, messageUser]);
 
   const applyBlockToggle = useCallback(
     (wasBlocked: boolean) => {
@@ -1409,8 +1364,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   /* The gate decides. An outside guest may see the owner's real name when
      the server released it; a signed-in visitor inside the app keeps the
      anonymous handle, so clicking a link can never de-anonymise a handle. */
-  const revealedName = showPublicIdentity ? publicIdentity?.display_name?.trim() ?? null : null;
-  const name = mode === "own" ? (profile?.display_name?.trim() || profile?.username || fallbackName) : revealedName ?? fallbackName;
+  const name = mode === "own" ? (profile?.display_name?.trim() || profile?.username || fallbackName) : fallbackName;
   const bioLong = (profile?.bio ?? "").length > 90;
 
   const tabList = useMemo(
@@ -1630,7 +1584,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
               style={styles.avatarRing}
             >
               <View style={styles.avatarInner}>
-                <Avatar authorId={resolvedId || undefined} size={76} imageUrl={mode === "own" || showPublicIdentity ? (publicIdentity?.avatar_url ?? profile?.avatar_url) : undefined} ring={false} />
+                <Avatar authorId={resolvedId || undefined} size={76} imageUrl={mode === "own" ? profile?.avatar_url : undefined} ring={false} />
               </View>
             </LinearGradient>
             {mode === "own" ? (
@@ -1662,9 +1616,9 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           ) : null}
         </View>
 
-        {(mode === "own" || revealedName) ? <Text style={styles.handle}>@{profile?.username ?? "profile"}</Text> : <Text style={styles.handle}>Anonymous profile</Text>}
+        {(mode === "own") ? <Text style={styles.handle}>@{profile?.username ?? "profile"}</Text> : <Text style={styles.handle}>Anonymous profile</Text>}
 
-        {(mode === "own" || ((!anonymousOther || revealedName) && profile?.bio)) ? (
+        {(mode === "own") ? (
           <Pressable
             disabled={!bioLong}
             onPress={() => {
@@ -1889,14 +1843,14 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
         ) : (
           <>
             {blockedByMe ? (
-              <Pressable style={styles.ctaButton} onPress={sendAnonymous} accessibilityRole="button" accessibilityLabel="Blocked">
+              <Pressable style={styles.ctaButton} onPress={() => void messageUser()} disabled={chatBusy} accessibilityRole="button" accessibilityLabel="Blocked">
                 <View style={styles.ctaBlockedFill}>
                   <Ionicons name="ban-outline" size={15} color={COLORS.danger} />
                   <Text style={styles.ctaBlockedText}>Blocked</Text>
                 </View>
               </Pressable>
             ) : (
-              <Pressable style={({ pressed }) => [styles.ctaButton, pressed && { opacity: 0.6, transform: [{ scale: 0.98 }] }]} onPress={sendAnonymous} accessibilityRole="button" accessibilityLabel="Send an anonymous whisper">
+              <Pressable style={({ pressed }) => [styles.ctaButton, pressed && { opacity: 0.6, transform: [{ scale: 0.98 }] }]} onPress={() => void messageUser()} disabled={chatBusy} accessibilityRole="button" accessibilityLabel="Open direct message">
                 <LinearGradient
                   colors={GRADIENT_COLORS}
                   start={GRADIENT_START}
@@ -1905,7 +1859,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
                 >
                   <View style={styles.ctaContent}>
                     <Ionicons name="mail-outline" size={15} color={COLORS.contrast} />
-                    <Text style={styles.ctaText}>Send anonymous whisper</Text>
+                    <Text style={styles.ctaText}>{chatBusy ? "Opening…" : "Message"}</Text>
                   </View>
                 </LinearGradient>
               </Pressable>
@@ -2295,12 +2249,12 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
             <SheetRow
               icon="share-social-outline"
               label="Share profile"
-              detail="Send them a Whisper link"
+              detail="Share this profile"
               showChevron={false}
               onPress={() => {
                 setOptionsSheet(false);
                 void Share.share({
-                  message: `Say something to @${profile?.username ?? "them"} on Whisper 👻\n${whisperLink(profile?.username)}`,
+                  message: `${fallbackName} on Whisper\n${apiBase()}/people/${resolvedId}`,
                 }).catch(() => {});
               }}
             />
@@ -2327,22 +2281,6 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
             ) : null}
           </View>
         </Sheet>
-      ) : null}
-
-      {mode === "user" && guidanceMounted ? (
-        <BeforeYouWhisperModal
-          visible={showBeforeWhisper}
-          onDismiss={() => void dismissBeforeWhisper()}
-          onViewGuidelines={() => {
-            setShowBeforeWhisper(false);
-            /* `/guidelines` is not a route in this app. Pushing it landed the
-               reader on the not-found screen — from a modal that exists to
-               explain the rules, which is the worst place to lose them. The
-               guidelines live at `app/community-guidelines.tsx` (the same
-               destination Settings links to). */
-            router.push("/community-guidelines");
-          }}
-        />
       ) : null}
 
       {mode === "user" && reportSheetMounted ? (
@@ -2476,18 +2414,6 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
         onQuote={()=>router.push({pathname:"/create-whisper",params:{quotePostId:repostMenu.post.id,quoteBody:repostMenu.post.body.slice(0,120)}})}
         onInteractions={()=>setInteractionPost({post:repostMenu.post,scope:profileScope})} /> : null}
       <FeedInteractionsSheet post={interactionPost?.scope===profileScope?interactionPost.post:null} onClose={()=>setInteractionPost(null)} />
-      {mode === "user" && sendSheetMounted && (
-        <SendWhisperSheet
-          visible={sendSheet}
-          onClose={() => setSendSheet(false)}
-          username={profile?.username ?? undefined}
-          userId={resolvedId || undefined}
-          blocked={blockedByMe}
-          onUnblock={() => applyBlockToggle(true)}
-          unblockBusy={blockBusy}
-          publicIdentity={showPublicIdentity}
-        />
-      )}
 
     </Screen>
   );
@@ -2801,3 +2727,4 @@ const makeProfileStyles = () => StyleSheet.create({
   editLinkChecking: { color: COLORS.subtle, fontSize: 11, fontWeight: "600" },
   editLinkFree: { color: COLORS.success, fontSize: 11, fontWeight: "800" },
 });
+

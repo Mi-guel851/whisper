@@ -179,71 +179,22 @@ export function stripLinks(value: string) {
  * Where a feed row points
  * ------------------------------------------------------------------------ */
 
-/**
- * The anonymous-write intent a feed post's CTA carries into a profile route.
- *
- * `whisper_link` is `/u/<username>` — the page a stranger is handed to write to
- * somebody. The CTA keeps that destination, exactly as before, and adds this
- * flag so the send box is already open when the page arrives: the line reads
- * "Send me an anonymous Whisper", so it has to land in the writing experience,
- * not on the profile the reader did not ask for.
- *
- * The avatar is what opens the profile (`authorProfilePath` below). One pick
- * target, one destination, and the write path stays the write path.
- */
+/** Legacy flag retained for old links; internal messaging now opens a DM. */
 export const SEND_INTENT_PARAM = "send";
-
-/** The row's author link without its query or hash, or null if it has none. */
-function whisperLinkPath(whisperLink: string): string | null {
-  const match = /^(\/u\/[^?#]+)/.exec(whisperLink.trim());
+function whisperLinkPath(link: string): string | null {
+  const match = /^(\/u\/[^?#]+)/.exec(link.trim());
   return match ? match[1].replace(/\/+$/, "") : null;
 }
-
-/**
- * The author's profile route for a feed row, read out of `whisper_link`.
- *
- * Whisper has no user ids in URLs — a person is reachable at `/u/<username>`,
- * and every post row already carries that string (the database trigger writes it
- * from the author's profile row, so it is the same link their share card shows).
- * Nothing else is needed to make the avatar a working link, which keeps the
- * profile fetch out of a list that renders forty of these.
- *
- * Returns null when the row carries no parseable link — an official post, the
- * bare-table fallback read, or a database without the column. Callers render the
- * avatar unlinked in that case: a dead tap is better than a wrong destination.
- */
-export function authorProfilePath(whisperLink?: string | null): string | null {
-  if (!whisperLink) return null;
-  return whisperLinkPath(whisperLink);
+export function authorProfilePath(link?: string | null, authorId?: string | null): string | null {
+  const path = link ? whisperLinkPath(link) : null;
+  return path && authorId && /^[0-9a-f-]{36}$/i.test(authorId) ? `/people/${authorId}` : null;
 }
-
-/**
- * `/u/<username>?send=1` — the CTA's href. Built here rather than by string
- * concatenation at the call site so a link that ever arrives with a trailing
- * slash or a query of its own cannot produce `/u/name/?send=1` or `?a=1?send=1`.
- */
-export function whisperSendHref(whisperLink: string): string | null {
-  const path = whisperLinkPath(whisperLink);
-  if (!path) return null;
-  return `${path}?${SEND_INTENT_PARAM}=1`;
+export function whisperSendHref(link: string, authorId?: string | null): string | null {
+  const path = authorProfilePath(link, authorId);
+  return path ? `${path}?chat=1` : null;
 }
-
-/**
- * `/u/<username>?anonymous=1` — the feed's profile-icon destination.
- *
- * The icon has to land the reader inside the anonymous frame: tapping a
- * pseudonym and being shown the real display name and bio underneath it is the
- * one thing a feed built on anonymity must not do. `/u/[username]` already
- * reads this flag (`forceAnonymous`) and hides the identity — signed-in viewers
- * always get that surface, signed-out ones only when it is asked for, and the
- * feed is where they arrive from. The send line keeps its own destination
- * (`?send=1`); this is the other pick target, and the guard in
- * `tests/feed-profile-routing.test.mjs` pins both.
- */
-export function authorProfileHref(whisperLink?: string | null): string | null {
-  const path = authorProfilePath(whisperLink);
-  if (!path) return null;
-  return `${path}?anonymous=1`;
+export function authorProfileHref(link?: string | null, authorId?: string | null): string | null {
+  return authorProfilePath(link, authorId);
 }
 
 /** Compact relative time, Twitter style: 45s, 12m, 5h, 3d. */
@@ -712,4 +663,5 @@ export function engagementRate(input: {
   if (input.views <= 0 || engagements <= 0) return 0;
   return Math.min(100, (engagements / input.views) * 100);
 }
+
 

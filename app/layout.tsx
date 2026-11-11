@@ -3,26 +3,11 @@ import Script from "next/script";
 import { siteOrigin } from "@/lib/postUrl";
 import NextTopLoader from "nextjs-toploader";
 import "./globals.css";
+import AppExperienceBoundary from "@/components/AppExperienceBoundary";
 import ToastProvider from "@/components/ToastProvider";
 import ThemeProvider from "@/components/ThemeProvider";
-import NotificationProvider from "@/components/NotificationProvider";
-import PushNotificationsProvider from "@/components/PushNotificationsProvider";
 import ClickHaptics from "@/components/ClickHaptics";
 import TypingSparks from "@/components/TypingSparks";
-import AppUrlHandler from "@/components/AppUrlHandler";
-import NativeShell from "@/components/NativeShell";
-import ServiceWorkerRegistrar from "@/components/ServiceWorkerRegistrar";
-import PageSnapshotter from "@/components/PageSnapshotter";
-import OfflineHandler from "@/components/OfflineHandler";
-import WhispersAiAssistant from "@/components/ai/WhispersAiAssistant";
-import SocialFollowPrompt from "@/components/SocialFollowPrompt";
-import AnnouncementPrompt from "@/components/AnnouncementPrompt";
-import PremiumExpirationReminder from "@/components/membership/PremiumExpirationReminder";
-import BanGate from "@/components/BanGate";
-import PasswordChangeGate from "@/components/PasswordChangeGate";
-import AdminDebugGate from "@/components/AdminDebugGate";
-import CallSessionProvider from "@/components/calls/CallSessionProvider";
-import SessionKeepAlive from "@/components/SessionKeepAlive";
 
 /* Typography intentionally uses the native UI stack declared in globals.css.
    Pulling Inter from Google during `next build` made otherwise valid production
@@ -137,13 +122,6 @@ export default function RootLayout({
           easing="cubic-bezier(0.22, 1, 0.36, 1)"
           zIndex={2000}
         />
-        <OfflineHandler />
-        <AppUrlHandler />
-        <NativeShell />
-        <ServiceWorkerRegistrar />
-        {/* Only static, public legal/help pages may be saved as offline HTML.
-            Chat/profile snapshots could replay a revealed name after Hide. */}
-        <PageSnapshotter />
         <ClickHaptics />
         {/* Both are delegated listeners on `document`, mounted once: taps get a
             haptic, keystrokes get caret sparks. Neither renders anything, and
@@ -152,64 +130,11 @@ export default function RootLayout({
         <TypingSparks />
         <ThemeProvider>
           <ToastProvider>
-            <NotificationProvider>
-              <PushNotificationsProvider>
-                {children}
-                {/* Mounted here rather than per-page for two reasons: the
-                    transcript has to survive a navigation, and it must sit
-                    outside app/template.tsx so the route fade can't take its
-                    fixed positioning with it. It renders nothing for signed-out
-                    visitors and hides itself on the marketing, auth,
-                    anonymous-send and chat routes. */}
-                <WhispersAiAssistant />
-                {/* Mounted alongside the assistant rather than on a page, because
-                    "when users open the app" is not a route — a user can land on
-                    /inbox, /premium or /dashboard, and putting this on one of them
-                    would mean the daily prompt fires only for people whose habit
-                    happens to start there. It renders nothing for signed-out
-                    visitors, nothing on the marketing, auth, anonymous-send and
-                    chat routes, and nothing at all until lib/socialLinks.ts has
-                    real URLs in it. */}
-                <SocialFollowPrompt />
-                {/* The admin-published counterpart to the prompt above. Mounted
-                    for the same reason — "when a user opens the app" is not a
-                    route — and it renders nothing until an announcement is
-                    actually live for this account. */}
-                <AnnouncementPrompt />
-                <PremiumExpirationReminder />
-                {/* The voice call itself, not just its ring. Mounted here
-                    because a call is not a route: it is found from every path
-                    that can start one (live signaling, a `call` notification
-                    row, a push tap, a cold start), the full-screen overlay is
-                    enforced on every screen with no exceptions, and the call
-                    keeps running while the user navigates — minimized into the
-                    pill that floats over whichever page they land on. Renders
-                    nothing at all until a call exists. */}
-                <CallSessionProvider />
-                <SessionKeepAlive />
-              </PushNotificationsProvider>
-            </NotificationProvider>
+            <AppExperienceBoundary>{children}</AppExperienceBoundary>
           </ToastProvider>
         </ThemeProvider>
-        {/* Sets lib/safeErrorMessage's debug flag from the session: the two
-            allowlisted admin accounts read real error text in toasts, error
-            states and the error boundary; every other visitor gets the gated
-            sentence. Renders nothing. */}
-        <AdminDebugGate />
-        {/* Outside the providers, alongside BanGate and for the same reason:
-            an account holding an admin-issued temporary password must not be
-            able to use the app behind this. It sits BELOW BanGate
-            (z-[9500] vs z-[10000]) because an account that is both banned and
-            flagged should be told about the ban — "change your password" over
-            the top of "you have been restricted" would be a lie about which
-            one matters. Renders nothing for everyone else. */}
-        <PasswordChangeGate />
-        {/* Outside the providers, last in the tree, and above everything they
-            render: a banned account must not be able to interact with the app
-            behind this, and must not see a toast claiming an action succeeded
-            over the top of it. */}
-        <BanGate />
       </body>
     </html>
   );
 }
+

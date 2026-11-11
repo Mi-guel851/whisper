@@ -14,7 +14,7 @@ const profile = (id) => ({ id, username: `user-${id}`, display_name: null, bio: 
 const post = (id, author) => ({ id, author_id: author, body: `post ${id}`, created_at: "2026-10-29T00:00:00Z", whisper_link: "", expires_at: "2026-10-30T00:00:00Z" });
 
 function harness({ cached = null, loadProfile, loadPosts }) {
-  const state = { userId: "a", sheetMounts: 0 };
+  const state = { userId: "a", sheetMounts: 0, navigations: [], chatCalls: [] };
   const noop = () => {}, asyncNoop = async () => null;
   const styles = new Proxy({}, { get: () => ({}) });
   const colors = new Proxy({}, { get: () => "#111" });
@@ -38,7 +38,7 @@ function harness({ cached = null, loadProfile, loadPosts }) {
   const supabase = { from: query, channel: () => { const c = { on: () => c, subscribe: () => c }; return c; }, removeChannel: asyncNoop };
   const sheet = (name) => function Sheet(props) { React.useEffect(() => { state.sheetMounts++; }, []); return React.createElement(name, props); };
   const mocks = {
-    "expo-router": { router: { push: noop, replace: noop, back: noop, canGoBack: () => false }, useFocusEffect: (callback) => React.useEffect(callback, [callback]) },
+    "expo-router": { router: { push: (route) => state.navigations.push(route), replace: noop, back: noop, canGoBack: () => false }, useFocusEffect: (callback) => React.useEffect(callback, [callback]) },
     "expo-clipboard": { setStringAsync: asyncNoop }, "expo-image-picker": {}, "expo-blur": { BlurView: "BlurView" },
     "@/lib/blur": { BLUR_METHOD: "none" },
     "expo-linear-gradient": { LinearGradient: "LinearGradient" }, "@react-native-async-storage/async-storage": { __esModule: true, default: { getItem: asyncNoop, setItem: asyncNoop } },
@@ -51,6 +51,7 @@ function harness({ cached = null, loadProfile, loadPosts }) {
     "@/components/Screen": { Screen: Component("Screen"), EmptyState: Component("EmptyState"), LoadingScreen: Component("LoadingScreen"), SkeletonRow: Component("SkeletonRow") },
     "@/components/skeleton/presets": { PublicProfileSkeleton: Component("PublicProfileSkeleton"), PublicFeedSkeleton: Component("PublicFeedSkeleton") },
     "@/lib/verified": { useVerified: () => false },
+    "@/lib/uiWork": { scheduleUiWork: (task) => { let active = true; queueMicrotask(() => { if (active) task(); }); return { cancel: () => { active = false; } }; } },
     "@/lib/useFeedImpressions": { useFeedImpressionTracker: () => () => {} },
     "@/lib/coins": { fetchWallet: asyncNoop },
     "@/lib/verification": { fetchMyVerificationStatus: asyncNoop, formatVerifiedUntil: () => "" },
@@ -59,7 +60,7 @@ function harness({ cached = null, loadProfile, loadPosts }) {
     "@/lib/feed": { fetchMyPosts: loadPosts, fetchPost: asyncNoop, fetchRepostStates: async () => ({ mine: new Set(), counts: {} }), fetchSavedPosts: async () => ({ mode: "ok", rows: [] }), isCreatorPost: () => false, areSavesAvailable: () => true },
     "@/lib/feedRows": feedRows,
     "@/lib/reports": { USER_REPORT_REASONS: [] }, "@/lib/blocks": { fetchBlockedIds: async () => new Set() },
-    "@/lib/friends": { fetchProfileByUsername: asyncNoop, fetchRelatedUserIds: async () => new Set() },
+    "@/lib/friends": { startChatWithFriend: async (me, peer) => { state.chatCalls.push([me, peer]); return { ok: true, conversationId: "dm-thread" }; }, openPendingThread: asyncNoop, fetchProfileByUsername: asyncNoop, fetchRelatedUserIds: async () => new Set() },
     "@/lib/profilePins": { loadProfilePins: async () => ({ postIds: [], available: true }) },
     "@/lib/pinCore": { MAX_PROFILE_PINS: 3, PIN_DETAIL: "", PIN_MARKER: "", applyPins: (rows) => ({ rows, pinnedKeys: new Set() }) },
     "@/lib/haptics": { vibrate: noop },
@@ -141,5 +142,20 @@ test("a late previous-account profile cannot overwrite the new account", async (
     const avatarOwners = view.root.findAllByType("Avatar").map((node) => node.props.authorId);
     assert.ok(avatarOwners.includes("b"), "the refreshed profile belongs to the current account");
     assert.ok(!avatarOwners.includes("a"), "no avatar from the previous account remains visible");
+  } finally { if (view) await Renderer.act(async () => view.unmount()); }
+});
+
+
+test("another user's primary profile action opens a DM without mounting an anonymous composer", async () => {
+  const h = harness({ loadProfile: async id => profile(id), loadPosts: async () => [] });
+  let view;
+  try {
+    await Renderer.act(async () => { view = Renderer.create(React.createElement(h.Profile, { userId: "b" })); await tick(); });
+    const action = view.root.findAllByType("Pressable").find(node => node.props.accessibilityLabel === "Open direct message");
+    assert.ok(action, "the primary action is Message");
+    await Renderer.act(async () => { await action.props.onPress(); });
+    assert.deepEqual(h.state.chatCalls, [["a", "b"]]);
+    assert.deepEqual(h.state.navigations.at(-1), { pathname: "/chat/[conversationId]", params: { conversationId: "dm-thread" } });
+    assert.equal(view.root.findAllByType("SendWhisperSheet").length, 0);
   } finally { if (view) await Renderer.act(async () => view.unmount()); }
 });

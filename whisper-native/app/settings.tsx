@@ -28,7 +28,6 @@ import { appVersion, detachNotifications } from "@/lib/push";
 import { openNotificationSettings } from "@/lib/backgroundPresence";
 import { scheduleIdleTask } from "@/lib/idleTask";
 import { supabase } from "@/lib/supabase";
-import { getPublicLinkIdentityReveal, setPublicLinkIdentityReveal } from "@/lib/chatNames";
 import {
   getBubblesEnabled,
   getMessagePreviewMode,
@@ -91,62 +90,6 @@ export default function Settings() {
   const [haptics, setHaptics] = useState(hapticsEnabled());
   const [previewMode, setPreviewMode] = useState<PreviewMode>(DEFAULT_PREVIEW_MODE);
   const [bubbles, setBubbles] = useState(false);
-  const [nameStatus, setNameStatus] = useState<{ owner: string; value: boolean } | null>(null);
-  const nameRequest = React.useRef(0);
-  // The owner tag hides a prior account's setting on the FIRST render of an
-  // account switch, before the effect can clear its state.
-  const nameReveal = nameStatus?.owner === userId ? nameStatus.value : null;
-  const [nameBusy, setNameBusy] = useState(false);
-  const refreshNameReveal = useCallback(async () => {
-    const request = ++nameRequest.current;
-    setNameStatus(null); // fail closed while offline / after revocation
-    if (!userId) return;
-    const value = await getPublicLinkIdentityReveal();
-    if (request === nameRequest.current) {
-      setNameStatus({ owner: userId, value });
-    }
-  }, [userId]);
-  useFocusEffect(useCallback(() => {
-    void refreshNameReveal();
-    return () => { nameRequest.current++; setNameStatus(null); };
-  }, [refreshNameReveal]));
-  /* THE MIRROR OPENS BEFORE THIS SCREEN WORKS — 2026-10-30.
-     Subscribing a realtime channel is a websocket round trip plus a JSON
-     parse on the JS thread. Fired from the mount commit, it ran DURING the
-     push transition, competing with the slide for the same thread — which is
-     what made tapping the bell feel like the app had missed the tap. The
-     subscription is deferred to the first idle slot so the screen paints and
-     settles first; the channel variable is captured out here so the cleanup
-     can still remove it whenever it was created. */
-  useEffect(() => {
-    if (!userId) return;
-    let channel: ReturnType<typeof supabase.channel> | null = null;
-    const task = scheduleIdleTask(() => {
-      channel = supabase.channel(subscriptionTopic(`name-setting-${userId}`))
-        .on("postgres_changes", { event: "*", schema: "public", table: "public_link_identity_visibility", filter: `user_id=eq.${userId}` },
-          () => { void refreshNameReveal(); })
-        .subscribe((status) => { if (status === "SUBSCRIBED") void refreshNameReveal(); });
-    });
-    return () => {
-      task.cancel();
-      if (channel) void supabase.removeChannel(channel);
-    };
-  }, [userId, refreshNameReveal]);
-  const flipNameReveal = async (value: boolean) => {
-    if (!userId || nameReveal === null || nameBusy) return;
-    const owner = userId;
-    setNameBusy(true);
-    try {
-      await setPublicLinkIdentityReveal(value);
-      // Avoid replaying a stale success after an account switch or a newer
-      // realtime invalidation. Refetch the authoritative state instead.
-      if (owner === userId) await refreshNameReveal();
-    } catch (cause) {
-      showToast(safeErrorMessage(cause, "Couldn't save that name setting."), { variant: "error" });
-      await refreshNameReveal();
-    } finally { setNameBusy(false); }
-  };
-
   /* Same reason as the channel above: these two reads resolve on a later tick
      and set state, which re-renders the whole settings list. Landing that in
      the middle of the push animation is a second full paint the transition has
@@ -435,10 +378,7 @@ export default function Settings() {
         </Section>
 
         <Section title="Public identity">
-          <SettingRow icon="globe-outline" label="Show my name on my public link"
-            detail={nameReveal === null ? "Setting unavailable until connected. Chats are always anonymous." : nameReveal ? "Off-site visitors to your link see your name and photo. People signed in to the app still see your anonymous name." : "Off. Visitors to your link see only your anonymous name and photo."}
-            value={nameReveal === true} disabled={nameReveal === null || nameBusy}
-            onChange={(value) => void flipNameReveal(value)} />
+          <Text style={{ color: COLORS.muted, padding: 16, lineHeight: 20 }}>Your shared message link shows your registered username and picture. It does not show your profile, presence, posts, friends or activity.</Text>
         </Section>
 
         <Section title="Feel">
@@ -791,4 +731,5 @@ const makeStyles = () =>
 
     footer: { color: COLORS.subtle, fontSize: 11, textAlign: "center", lineHeight: 16, paddingHorizontal: 12, marginTop: 8 },
   });
+
 

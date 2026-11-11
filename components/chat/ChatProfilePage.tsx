@@ -260,7 +260,7 @@ export default function ChatProfilePage() {
             <section className="chat-profile-section" aria-label="Conversation tools">
               <h3 className="chat-profile-eyebrow">CONVERSATION</h3>
               <div className="chat-profile-tool-list">
-                {username && <Tool icon={<UserRound size={18} />} label="View public profile" description="Open their Whisper page" onClick={() => router.push(`/u/${encodeURIComponent(username)}`)} />}
+                {peerId && <Tool icon={<UserRound size={18} />} label="View public profile" description="Open their Whisper page" onClick={() => router.push(`/people/${peerId}`)} />}
                 <Tool icon={<Search size={18} />} label="Search messages" description="Find something in this chat" onClick={() => goToThread("search")} />
                 {pinCount > 0 && <Tool icon={<Pin size={18} />} label={`Pinned messages (${pinCount})`} description="Jump to a pinned message" onClick={() => goToThread("pin")} />}
                 {friend && blockedEither === false && <Tool icon={<Phone size={18} />} label="Voice call" description="Call within this conversation" onClick={() => goToThread("call")} />}
@@ -345,3 +345,4 @@ function Tool({ icon, label, description, danger = false, disabled = false, onCl
     <ChevronRight size={16} aria-hidden="true" />
   </button>;
 }
+

@@ -22,11 +22,12 @@ export async function generateMetadata({
   const ogImage = `${baseUrl}/api/og/u/${username}`;
 
   return {
+    referrer: "no-referrer",
     title,
     description,
     robots: {
-      index: true,
-      follow: true,
+      index: false,
+      follow: false,
     },
     openGraph: {
       title,
@@ -56,3 +57,4 @@ export default function ProfileLayout({ children }: Props) {
   // own fixed artwork, the way a chosen banner photo would.
   return <>{children}</>;
 }
+

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
-for (const path of ['app/profile/page.tsx', 'app/u/[username]/ClientPage.tsx', 'components/EditProfileModal.tsx', 'components/profile/ProfileOptionsSheet.tsx', 'components/profile/SendWhisperSheet.tsx']) {
+for (const path of ['app/profile/page.tsx', 'app/u/[username]/ClientPage.tsx', 'app/people/[profileId]/ClientPage.tsx', 'components/EditProfileModal.tsx', 'components/profile/ProfileOptionsSheet.tsx', 'components/profile/SendWhisperSheet.tsx']) {
   assert.ok(!read(path).includes('className="public-profile-theme"'), `${path} must inherit appearance`);
   assert.ok(!read(path).includes('.from("follows")'), `${path} must not use follows`);
 }
@@ -16,3 +16,4 @@ assert.ok(mutuals.includes('public.find_match_candidates(0)'));
 assert.ok(read('components/AvatarUpload.tsx').includes('await discardCloudinaryUpload(oldUrl, session.access_token)'));
 assert.ok(read('app/blocklist/page.tsx').includes('await unblockUser(id)'));
 console.log('Profile / Discover source regression guards passed');
+
