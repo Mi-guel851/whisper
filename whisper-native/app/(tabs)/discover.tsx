@@ -34,8 +34,6 @@ import { Avatar } from "@/components/Avatar";
 import { DiscoverAmbient } from "@/components/discover/DiscoverAmbient";
 import { LucideIcon, type LucideName } from "@/components/icons/Lucide";
 import { Screen } from "@/components/Screen";
-import { FEED_TOPICS, fetchFeedPage } from "@/lib/feed";
-import { rankTopics, trendsCaption, type TrendingTopic } from "@/lib/feedTrends";
 import { findMatchCandidates, sendFriendRequest, fetchFriendRows, type MatchCandidate } from "@/lib/friends";
 import { vibrate } from "@/lib/haptics";
 import { useAnonNames } from "@/lib/identity";
@@ -43,28 +41,21 @@ import { presenceManager } from "@/lib/presence";
 import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
-import { COLORS, GLASS, GRADIENT_COLORS, RADIUS, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, GRADIENT_COLORS, PALETTE_ID, RADIUS, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
 import { Spinner } from "@/components/Spinner";
 import { DiscoverRailSkeleton } from "@/components/skeleton/presets";
-import { FrostPanel } from "@/components/glass/FrostPanel";
 
-/**
- * Discover — native copy of the web hub (`app/discover/page.tsx`).
- *
- * Same blocks, same hrefs, same Lucide marks, same 16px page inset. The three
- * featured tiles keep the web's geometry but use matte, opaque surfaces
- * instead of frosted or glowing button faces. Section icons sit naked beside the label.
- * "See all" is a blue-to-purple text link, not a pill. People cards carry the scalloped verification seal
- * and a real mutual count.
+/** Mobile web Discover layout, with native routes and the existing data hooks.
+ * Static gradient artwork and bounded rails keep the port out of the tap path.
  */
 
 const RAIL_COUNT = 8;
-const RAIL_GAP = 12;
+const RAIL_GAP = 14;
 const PAGE_INSET = 16;
-const TILE_WIDTH = 244;
-const TILE_HEIGHT = 118;
-const PERSON_WIDTH = 150;
-const PERSON_HEIGHT = 188;
+const TILE_WIDTH = 272;
+const TILE_HEIGHT = 198;
+const PERSON_WIDTH = 152;
+const PERSON_HEIGHT = 212;
 const ON_DARK = "#ffffff";
 
 /** Respect the phone's text-size setting; layout grows with the content. */
@@ -78,6 +69,8 @@ type HeroTile = {
   desc: string;
   icon: LucideName;
   accent: string;
+  gradient: [string, string];
+  titleTint: string;
 };
 
 type SupportCard = {
@@ -103,6 +96,7 @@ const HERO_TILES: HeroTile[] = [
     desc: "Connect, chat & meet new friends.",
     icon: "users-2",
     accent: "#8B5CF6",
+    gradient: ["#6d28d9", "#a855f7"], titleTint: "#e9d5ff",
   },
   {
     href: "/games",
@@ -110,13 +104,15 @@ const HERO_TILES: HeroTile[] = [
     desc: "Play, have fun and win rewards.",
     icon: "gamepad-2",
     accent: "#22D3EE",
+    gradient: ["#0e7490", "#22d3ee"], titleTint: "#a5f3fc",
   },
   {
     href: "/public-feed",
     title: "Public Feed",
     desc: "Whispers from across Whisper.",
     icon: "newspaper",
-    accent: "#A78BFA",
+    accent: "#ec4899",
+    gradient: ["#9d174d", "#ec4899"], titleTint: "#fbcfe8",
   },
 ];
 
@@ -166,7 +162,7 @@ function withAlpha(hex: string, alpha: number): string {
 }
 
 function openHref(href: string) {
-  vibrate("tap");
+  requestAnimationFrame(() => { vibrate("tap"); });
   const [pathname, query] = href.split("?");
   if (!query) {
     /* Friends is a shared root screen reached from several Discover cards.
@@ -187,10 +183,6 @@ function countOnline(friends: { friend_id: string }[], online: Set<string>): num
   for (const row of friends) if (online.has(row.friend_id)) count += 1;
   return count;
 }
-
-/** How many live rows the trends rail counts, and how many topics it shows. */
-const TREND_SAMPLE = 60;
-const TREND_ROWS = 5;
 
 export default function Discover() {
   /* Cards used to slide in on a spring, which overshoots its target and reads
@@ -222,18 +214,13 @@ export default function Discover() {
   const verifiedIds = useVerifiedSet(useMemo(() => people.map((person) => person.profile_id), [people]));
   const [mutuals, setMutuals] = useState<Record<string, number>>({});
   const [railLoading, setRailLoading] = useState(true);
-  /* WHAT IS HOT, COUNTED. One page of the live `trending` ranking, counted by
-     topic (`rankTopics`) — the schema has no `trending_topics` RPC, and a made-up
-     number next to a topic is worse than a real count over a named sample. */
-  const [trends, setTrends] = useState<TrendingTopic[]>([]);
-  const [trendSample, setTrendSample] = useState(0);
   const [railError, setRailError] = useState(false);
   const [requested, setRequested] = useState<Set<string>>(new Set());
   const [busyId, setBusyId] = useState<string | null>(null);
   const [onlineFriends, setOnlineFriends] = useState(0);
   const friendsRef = useRef<{ friend_id: string }[]>([]);
   const loadedOnce = useRef(false);
-  const refreshedAt = useRef({ owner: userId, trends: 0, people: 0, friends: 0 });
+  const refreshedAt = useRef({ owner: userId, people: 0, friends: 0 });
 
   const railIds = people.map((person) => person.profile_id);
   const names = useAnonNames(railIds);
@@ -242,24 +229,8 @@ export default function Discover() {
   useFocusEffect(
     useCallback(() => {
       let cancelled = false;
-      if (refreshedAt.current.owner !== userId) refreshedAt.current = { owner: userId, trends: 0, people: 0, friends: 0 };
-      const fresh = (kind: "trends" | "people" | "friends") => Date.now() - refreshedAt.current[kind] < 60_000;
-
-      /* The trends rail does not need the viewer: it is a ranking of public rows,
-         and it is what makes the topic pages reachable from Explore. */
-      async function loadTrends() {
-        if (!isOnline() || fresh("trends")) return;
-        try {
-          const page = await fetchFeedPage({ sort: "trending", topic: null, search: "" }, 0, TREND_SAMPLE);
-          if (cancelled) return;
-          const roots = page.rows.filter((row) => !row.parent_post_id);
-          refreshedAt.current.trends = Date.now();
-          setTrends(rankTopics(roots, FEED_TOPICS, TREND_ROWS));
-          setTrendSample(roots.length);
-        } catch {
-          // Keep the last readable trends during a transient offline failure.
-        }
-      }
+      if (refreshedAt.current.owner !== userId) refreshedAt.current = { owner: userId, people: 0, friends: 0 };
+      const fresh = (kind: "people" | "friends") => Date.now() - refreshedAt.current[kind] < 60_000;
 
       async function loadRail() {
         if (!userId) {
@@ -343,7 +314,6 @@ export default function Discover() {
         work?.cancel();
         work = scheduleUiWork(() => {
           if (cancelled) return;
-          void loadTrends();
           void loadRail().catch(() => { if (!cancelled) { setRailLoading(false); setRailError(true); } });
           void loadOnline();
         });
@@ -397,7 +367,7 @@ export default function Discover() {
         <View style={[styles.frame, { width: frameWidth }]}>
         <View style={styles.header}>
           <View style={styles.titleRow}>
-            <Text style={styles.title}>
+            <Text style={styles.title} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
               Discover
             </Text>
             <View style={styles.exploreGlow}>
@@ -407,10 +377,11 @@ export default function Discover() {
                 end={{ x: 1, y: 0.5 }}
                 style={styles.exploreBadge}
               >
-                <Text style={styles.exploreText}>EXPLORE</Text>
+                <LucideIcon name="sparkles" size={12} color={ON_DARK} strokeWidth={2.6} /><Text style={styles.exploreText}>EXPLORE</Text>
               </LinearGradient>
             </View>
           </View>
+          <LinearGradient colors={[ramp[0], ramp[1], "transparent"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.headerRule} />
           <Text style={styles.subtitle}>Your world, expanded.</Text>
           {onlineFriends > 0 ? (
             <View style={[styles.onlinePill, { backgroundColor: tokens.successSoft, borderColor: tokens.successLine }]}>
@@ -435,51 +406,10 @@ export default function Discover() {
           {featureTiles}
         </ScrollView>
 
-        {trends.length > 0 ? (
-          <View style={styles.section}>
-            <View style={styles.sectionHead}>
-              <View style={styles.sectionTitleRow}>
-                <LucideIcon name="flame" size={15} color={COLORS.subtle} />
-                <Text style={styles.sectionTitle}>Hot right now</Text>
-              </View>
-            </View>
-
-            {/* Each row is a place to go: the topic's own page, with its own
-                Top/Latest order — not a search that re-types the topic as a
-                query. */}
-            <View style={styles.trendList}>
-              {trends.map((trend) => (
-                <Pressable
-                  key={trend.key}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Open the ${trend.label} topic, ${trend.count} whispers`}
-                  onPress={() => {
-                    vibrate("tap");
-                    router.push({ pathname: "/topic/[topic]", params: { topic: trend.key } });
-                  }}
-                  style={({ pressed }) => [styles.trendRow, pressed && styles.pressedLink]}
-                >
-                  <Text style={styles.trendEmoji}>{trend.emoji}</Text>
-                  <View style={styles.trendText}>
-                    <Text style={styles.trendLabel}>{trend.label}</Text>
-                    <Text style={styles.trendCount}>
-                      {trend.count} {trend.count === 1 ? "whisper" : "whispers"}
-                    </Text>
-                  </View>
-                  <LucideIcon name="arrow-right" size={14} color={COLORS.muted} strokeWidth={2.4} />
-                </Pressable>
-              ))}
-            </View>
-
-            {/* Says what was counted, so the number is never read as a total. */}
-            <Text style={styles.trendCaption}>{trendsCaption(trendSample)}</Text>
-          </View>
-        ) : null}
-
         <View style={styles.section}>
           <View style={styles.sectionHead}>
             <View style={styles.sectionTitleRow}>
-              <LucideIcon name="users-2" size={15} color={COLORS.subtle} />
+              <View style={styles.sectionIcon}><LucideIcon name="users-2" size={14} color={COLORS.purple} /></View>
               <Text style={styles.sectionTitle}>People You May Know</Text>
             </View>
             <Pressable
@@ -500,7 +430,7 @@ export default function Discover() {
               nestedScrollEnabled
               removeClippedSubviews={false}
               showsHorizontalScrollIndicator={false}
-              style={styles.personRailViewport}
+              style={[styles.personRailViewport, { height: Math.ceil(PERSON_HEIGHT * Math.max(1, fontScale)) + 8 }]}
               contentContainerStyle={styles.personRail}
             >
               <DiscoverRailSkeleton />
@@ -533,7 +463,7 @@ export default function Discover() {
               showsHorizontalScrollIndicator={false}
               decelerationRate="fast"
               snapToInterval={personWidth + RAIL_GAP}
-              style={styles.personRailViewport}
+              style={[styles.personRailViewport, { height: Math.ceil(PERSON_HEIGHT * Math.max(1, fontScale)) + 8 }]}
               contentContainerStyle={styles.personRail}
             >
               {people.map((person, index) => {
@@ -561,7 +491,7 @@ export default function Discover() {
                           style={styles.personRing}
                         >
                           <View style={styles.personFaceWrap}>
-                            <Avatar authorId={person.profile_id} size={64} ring={false} />
+                            <Avatar authorId={person.profile_id} size={68} ring={false} />
                           </View>
                         </LinearGradient>
                         {person.active_recent ? <View style={styles.personOnline} /> : null}
@@ -623,7 +553,7 @@ export default function Discover() {
         {/* ── SUPPORT — web `grid grid-cols-2 gap-3`, as expo glass cards ── */}
         <View style={styles.supportSection}>
           <View style={styles.sectionLabel}>
-            <LucideIcon name="headphones" size={15} color={COLORS.subtle} />
+            <View style={styles.sectionIcon}><LucideIcon name="headphones" size={14} color={COLORS.purple} /></View>
             <Text style={styles.sectionTitle}>Support</Text>
           </View>
           <View style={styles.supportGrid}>
@@ -638,17 +568,14 @@ export default function Discover() {
                     style={({ pressed }) => [styles.supportSlot, pressed && styles.supportSlotPressed]}
                   >
                     <View style={styles.supportGlass}>
-                      <FrostPanel variant="regular" pointerEvents="none" style={StyleSheet.absoluteFill} />
                       <View style={styles.supportBody}>
-                        <View style={[styles.supportIcon, { backgroundColor: withAlpha(card.tint, 0.13) }]}>
-                          <LucideIcon name={card.icon} size={24} color={card.tint} strokeWidth={2.1} />
+                        <View style={styles.supportTop}>
+                          <View style={[styles.supportIcon, { backgroundColor: withAlpha(card.tint, 0.13), borderColor: withAlpha(card.tint, 0.22) }]}>
+                            <LucideIcon name={card.icon} size={20} color={card.tint} strokeWidth={2.1} />
+                          </View>
+                          <View style={styles.smallArrow}><LucideIcon name="chevron-right" size={14} color={COLORS.muted} strokeWidth={2.4} /></View>
                         </View>
-                        <View style={styles.supportMeta}>
-                          <Text style={styles.supportLabel} numberOfLines={1}>
-                            {card.label}
-                          </Text>
-                          <LucideIcon name="chevron-right" size={13} color={COLORS.subtle} strokeWidth={2.4} />
-                        </View>
+                        <Text style={styles.supportLabel} numberOfLines={1}>{card.label}</Text>
                       </View>
                     </View>
                   </Pressable>
@@ -661,7 +588,7 @@ export default function Discover() {
         {/* ── LEGAL — web full-width glass rows: privacy + terms ── */}
         <View style={styles.legalSection}>
           <View style={styles.sectionLabel}>
-            <LucideIcon name="lock" size={15} color={COLORS.subtle} />
+            <View style={styles.sectionIcon}><LucideIcon name="lock" size={14} color={COLORS.purple} /></View>
             <Text style={styles.sectionTitle}>Legal</Text>
           </View>
           <View style={styles.legalList}>
@@ -674,7 +601,6 @@ export default function Discover() {
                 style={({ pressed }) => [styles.legalRow, pressed && styles.legalRowPressed]}
               >
                 <View style={styles.legalGlass}>
-                  <FrostPanel variant="regular" pointerEvents="none" style={StyleSheet.absoluteFill} />
                   <View style={styles.legalInner}>
                     <View style={[styles.legalIcon, { backgroundColor: withAlpha(row.tint, 0.13) }]}>
                       <LucideIcon name={row.icon} size={20} color={row.tint} strokeWidth={2.1} />
@@ -717,80 +643,29 @@ export default function Discover() {
   );
 }
 
-function HeroTileCard({
-  tile,
-  width,
-  onlineCount,
-  delay,
-}: {
-  tile: HeroTile;
-  width: number;
-  onlineCount: number;
-  delay: number;
-}) {
+function HeroTileCard({ tile, width, onlineCount }: { tile: HeroTile; width: number; onlineCount: number; delay: number }) {
   const styles = useStyles(makeStyles);
-  const tokens = pageTokens();
-  const reduceMotion = useReducedMotion();
-  const badge = onlineCount > 0 ? `${onlineCount} online` : null;
-
-  return (
-    <Animated.View
-      entering={
-        reduceMotion
-          ? undefined
-          : FadeInDown.delay(delay).duration(240).easing(Easing.out(Easing.quad))
-      }
-      style={{ width }}
-    >
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={tile.title}
-        accessibilityHint={tile.desc}
-        onPress={() => openHref(tile.href)}
-        style={({ pressed }) => [
-          styles.featureCard,
-          { width, backgroundColor: "transparent" },
-          pressed && styles.pressedTile,
-        ]}
-      >
-        <View style={styles.featureGlass}>
-          <FrostPanel variant="regular" pointerEvents="none" style={StyleSheet.absoluteFill} />
-          <View style={styles.featureRow}>
-            <View style={styles.featureMain}>
-              <View
-                style={[
-                  styles.featureIcon,
-                  {
-                    backgroundColor: withAlpha(tile.accent, tokens.dark ? 0.28 : 0.16),
-                    borderColor: tokens.glassBorder,
-                  },
-                ]}
-              >
-                <LucideIcon name={tile.icon} size={21} color={COLORS.text} strokeWidth={2.05} />
-              </View>
-              <View style={styles.featureText}>
-                <View style={styles.featureTitleRow}>
-                  <Text style={styles.featureLabel} numberOfLines={1}>{tile.title}</Text>
-                  {badge ? (
-                    <View style={styles.featureBadge}>
-                      <PulseDot color={COLORS.success} size={6} />
-                      <Text style={styles.featureBadgeText}>{badge}</Text>
-                    </View>
-                  ) : null}
-                </View>
-                <Text style={styles.featureDesc} numberOfLines={2} ellipsizeMode="tail">{tile.desc}</Text>
-              </View>
-            </View>
-            <View style={styles.featureAction}>
-              <View style={styles.chevronCircle}>
-                <LucideIcon name="chevron-right" size={15} color={COLORS.subtle} strokeWidth={2.5} />
-              </View>
-            </View>
-          </View>
-        </View>
-      </Pressable>
-    </Animated.View>
-  );
+  const { fontScale } = useWindowDimensions();
+  const mono = PALETTE_ID === "mono";
+  const words = tile.title.split(" ");
+  const last = words.length > 1 ? words.pop() : null;
+  return <Pressable accessibilityRole="button" accessibilityLabel={tile.title} accessibilityHint={tile.desc}
+    onPress={() => openHref(tile.href)} style={({ pressed }) => [styles.featureCard, { width, minHeight: Math.ceil(TILE_HEIGHT * Math.max(1, fontScale)) }, pressed && styles.pressedTile]}>
+    <LinearGradient colors={mono ? ["#20242b", "#111418"] : tile.gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} pointerEvents="none" />
+    <LinearGradient colors={["transparent", "rgba(10,6,24,0.5)"]} style={StyleSheet.absoluteFill} pointerEvents="none" />
+    <LinearGradient colors={["transparent", "rgba(255,255,255,0.16)", "transparent"]} style={styles.heroGloss} pointerEvents="none" />
+    <View style={styles.heroTop}>
+      <View style={styles.featureIcon}><LucideIcon name={tile.icon} size={22} color={ON_DARK} strokeWidth={2.1} /></View>
+      {onlineCount > 0 ? <View style={styles.featureBadge}><PulseDot color={COLORS.success} size={6} /><Text style={styles.featureBadgeText}>{onlineCount} online</Text></View> : null}
+    </View>
+    <View style={styles.heroBottom}>
+      <View style={styles.featureText}>
+        <Text style={styles.featureLabel}>{words.join(" ")}{last ? <Text style={{ color: mono ? ON_DARK : tile.titleTint }}> {last}</Text> : null}</Text>
+        <Text style={styles.featureDesc} numberOfLines={2}>{tile.desc}</Text>
+      </View>
+      <View style={styles.chevronCircle}><LucideIcon name="arrow-right" size={17} color={ON_DARK} strokeWidth={2.5} /></View>
+    </View>
+  </Pressable>;
 }
 
 function PulseDot({ color, size }: { color: string; size: number }) {
@@ -822,22 +697,25 @@ const makeStyles = () => {
     frame: { alignSelf: "center" },
 
     header: { paddingHorizontal: PAGE_INSET, marginBottom: 28 },
-    titleRow: { flexDirection: "row", alignItems: "center", gap: 12, flexWrap: "wrap" },
+    titleRow: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 12 },
     titleRowSm: { gap: 16 },
     title: {
       color: COLORS.text,
       fontWeight: "900",
       fontStyle: "italic",
-      fontSize: 40,
+      flexShrink: 1,
+      fontSize: 42,
       lineHeight: 40,
-      letterSpacing: -1.6,
+      letterSpacing: -1.89,
       fontFamily: Platform.select({ ios: "Georgia", android: "serif", default: "Georgia" }),
     },
-    exploreGlow: { borderRadius: 999 },
+    headerRule: { height: 3, width: 64, borderRadius: 99, marginTop: 10 },
+    exploreGlow: { borderRadius: 999, marginTop: 6 },
     exploreBadge: {
       borderRadius: 999,
-      paddingHorizontal: 12,
-      paddingVertical: 4,
+      paddingHorizontal: 14,
+      paddingVertical: 8,
+      flexDirection: "row", alignItems: "center", gap: 6,
       overflow: "hidden",
     },
     exploreBadgeSm: { paddingHorizontal: 14, paddingVertical: 6 },
@@ -876,53 +754,19 @@ const makeStyles = () => {
     },
     featureGrid: { flexDirection: "row", alignItems: "stretch" },
     featureFlex: { flex: 1, minWidth: 0 },
-    featureCard: { width: TILE_WIDTH, flexShrink: 0, borderRadius: 20, overflow: "hidden" },
-    featureGlass: {
-      borderRadius: 20,
-      borderWidth: 1,
-      overflow: "hidden",
-      height: TILE_HEIGHT,
-      width: TILE_WIDTH,
-      borderColor: GLASS.card.border,
-    },
-    featureRow: { flex: 1, flexDirection: "row", alignItems: "flex-start", padding: 16 },
-    featureMain: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "flex-start", gap: 12 },
-    featureIcon: {
-      width: 44,
-      height: 44,
-      borderRadius: 13,
-      borderWidth: 1,
-      alignItems: "center",
-      justifyContent: "center",
-      overflow: "hidden",
-    },
-    featureText: { flex: 1, minWidth: 0, paddingTop: 2 },
-    featureTitleRow: { flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" },
-    featureLabel: { color: COLORS.text, fontSize: 15, fontWeight: "700", letterSpacing: -0.15 },
-    featureDesc: { flexShrink: 1, color: COLORS.muted, fontSize: 12.5, lineHeight: 17.5, fontWeight: "500", marginTop: 4 },
-    featureBadge: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 4,
-      borderRadius: 999,
-      backgroundColor: tokens.fill2,
-      paddingHorizontal: 8,
-      paddingVertical: 2,
-    },
-    featureBadgeText: { color: COLORS.muted, fontSize: 9.5, fontWeight: "700", letterSpacing: 0.2 },
-    featureAction: { alignSelf: "stretch", justifyContent: "flex-end", marginLeft: 8 },
-    chevronCircle: {
-      width: 32,
-      height: 32,
-      borderRadius: 16,
-      borderWidth: 1,
-      borderColor: tokens.hairline,
-      backgroundColor: tokens.fill2,
-      alignItems: "center",
-      justifyContent: "center",
-    },
+    featureCard: { width: TILE_WIDTH, flexShrink: 0, borderRadius: 22, overflow: "hidden", padding: 16, justifyContent: "space-between", borderWidth: 1, borderColor: "rgba(255,255,255,0.18)" },
+    heroGloss: { position: "absolute", top: "-42%", bottom: "-42%", left: "-20%", width: "52%", transform: [{ rotate: "18deg" }] },
+    heroTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: 8 },
+    heroBottom: { flexDirection: "row", alignItems: "flex-end", gap: 12, paddingTop: 24 },
+    featureText: { flex: 1, minWidth: 0 },
+    featureIcon: { width: 44, height: 44, borderRadius: 14, borderWidth: 1, borderColor: "rgba(255,255,255,0.28)", backgroundColor: "rgba(255,255,255,0.14)", alignItems: "center", justifyContent: "center" },
+    featureLabel: { color: ON_DARK, fontSize: 21, lineHeight: 23, fontWeight: "900", letterSpacing: -0.525 },
+    featureDesc: { color: "rgba(255,255,255,0.86)", fontSize: 12.5, lineHeight: 18, fontWeight: "500", marginTop: 6 },
+    featureBadge: { flexDirection: "row", alignItems: "center", gap: 6, borderRadius: 999, backgroundColor: "rgba(12,8,24,0.5)", borderWidth: 1, borderColor: "rgba(255,255,255,0.22)", paddingHorizontal: 10, paddingVertical: 4 },
+    featureBadgeText: { color: ON_DARK, fontSize: 10, fontWeight: "700" },
+    chevronCircle: { width: 36, height: 36, borderRadius: 18, backgroundColor: "rgba(255,255,255,0.14)", borderWidth: 1, borderColor: "rgba(255,255,255,0.22)", alignItems: "center", justifyContent: "center" },
 
-    section: { marginTop: 32 },
+    section: { marginTop: 36 },
     sectionHead: {
       flexDirection: "row",
       alignItems: "center",
@@ -939,45 +783,46 @@ const makeStyles = () => {
       paddingHorizontal: PAGE_INSET,
       marginBottom: 14,
     },
-    sectionTitleRow: { flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1 },
+    sectionTitleRow: { flexDirection: "row", alignItems: "center", gap: 10, flexShrink: 1 },
+    sectionIcon: { width: 27, height: 27, borderRadius: 9, borderWidth: 1, borderColor: withAlpha(COLORS.purple, 0.22), backgroundColor: withAlpha(COLORS.purple, 0.13), alignItems: "center", justifyContent: "center" },
     sectionTitle: {
-      color: COLORS.muted,
-      fontSize: 11,
-      fontWeight: "700",
-      letterSpacing: 1.54,
-      textTransform: "uppercase",
+      color: COLORS.text,
+      flexShrink: 1,
+      fontSize: 16,
+      fontWeight: "800",
+      letterSpacing: -0.35,
     },
     seeAll: { flexDirection: "row", alignItems: "center", gap: 4 },
-    seeAllText: { fontSize: 12, fontWeight: "700" },
+    seeAllText: { color: COLORS.purple, fontSize: 12, fontWeight: "700" },
 
     personRailViewport: { height: PERSON_HEIGHT + 8, flexGrow: 0, flexShrink: 0 },
     personRail: { gap: RAIL_GAP, paddingBottom: 4, paddingHorizontal: PAGE_INSET, alignItems: "stretch" },
     personCard: {
       width: PERSON_WIDTH,
-      height: PERSON_HEIGHT,
+      minHeight: PERSON_HEIGHT,
       flexShrink: 0,
-      borderRadius: 18,
+      borderRadius: 20,
       borderWidth: 1,
       borderColor: tokens.hairline,
       backgroundColor: tokens.fill1,
       alignItems: "center",
       gap: 8,
-      padding: 14,
+      padding: 16,
     },
-    personAvatarWrap: { width: 68, height: 68, position: "relative" },
+    personAvatarWrap: { width: 73, height: 73, position: "relative" },
     personRing: {
-      width: 68,
-      height: 68,
-      borderRadius: 34,
-      padding: 2,
+      width: 73,
+      height: 73,
+      borderRadius: 36.5,
+      padding: 2.5,
     },
     /* Avatar size 64 already insets the face by 4px. That gap, on the page
        colour, is the web image's 2px `--theme-bg` border. The gradient pad
        outside it is the only ring — don't add a second one. */
     personFaceWrap: {
-      width: 64,
-      height: 64,
-      borderRadius: 32,
+      width: 68,
+      height: 68,
+      borderRadius: 34,
       backgroundColor: COLORS.background,
       overflow: "hidden",
     },
@@ -1024,8 +869,8 @@ const makeStyles = () => {
       justifyContent: "center",
       gap: 6,
       width: "100%",
-      height: 32,
-      borderRadius: 10,
+      height: 36,
+      borderRadius: 12,
       overflow: "hidden",
     },
     addBtnDisabled: { opacity: 0.7 },
@@ -1074,56 +919,42 @@ const makeStyles = () => {
     skeletonMeta: { width: 56, height: 12, borderRadius: 999, backgroundColor: tokens.fill2 },
     skeletonButton: { width: "100%", height: 32, borderRadius: 10, backgroundColor: tokens.fill2, marginTop: 4 },
 
-    trendList: { gap: 6 },
-    trendRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 12,
-      paddingVertical: 10,
-      paddingHorizontal: 12,
-      borderRadius: RADIUS.lg,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: COLORS.border,
-    },
-    trendEmoji: { fontSize: 18 },
-    trendText: { flex: 1 },
-    trendLabel: { color: COLORS.text, fontSize: 14, fontWeight: "600" },
-    trendCount: { color: COLORS.muted, fontSize: 12, marginTop: 1 },
-    trendCaption: { color: COLORS.subtle, fontSize: 11, marginTop: 8, lineHeight: 15 },
-    supportSection: { marginTop: 24 },
+    supportSection: { marginTop: 36 },
     supportGrid: { gap: 12, paddingHorizontal: PAGE_INSET },
     supportRow: { flexDirection: "row", gap: 12, alignItems: "flex-start" },
     supportSlot: { flex: 1, minWidth: 0, borderRadius: 16 },
     supportSlotPressed: { opacity: 0.88, transform: [{ scale: 0.98 }] },
-    supportGlass: { width: "100%", minHeight: 124, borderRadius: 16, borderWidth: 1, borderColor: GLASS.card.border, overflow: "hidden" },
+    supportGlass: { width: "100%", minHeight: 117, borderRadius: 18, borderWidth: 1, borderColor: tokens.hairline, backgroundColor: tokens.fill1, overflow: "hidden" },
     supportBody: {
       width: "100%",
-      minHeight: 124,
+      minHeight: 117,
       padding: 16,
       alignItems: "flex-start",
       justifyContent: "space-between",
       gap: 12,
     },
     supportIcon: {
-      width: 48,
-      height: 48,
-      borderRadius: 12,
+      width: 44,
+      height: 44,
+      borderRadius: 13,
+      borderWidth: 1,
       alignItems: "center",
       justifyContent: "center",
     },
-    supportMeta: { gap: 6, alignSelf: "stretch" },
+    supportTop: { flexDirection: "row", alignSelf: "stretch", alignItems: "flex-start", justifyContent: "space-between" },
+    smallArrow: { width: 28, height: 28, borderRadius: 14, backgroundColor: tokens.fill2, borderWidth: 1, borderColor: tokens.hairline, alignItems: "center", justifyContent: "center" },
     supportLabel: {
       color: COLORS.text,
-      fontSize: 15,
-      fontWeight: "600",
-      letterSpacing: -0.15,
+      fontSize: 13,
+      fontWeight: "700",
+      letterSpacing: -0.13,
     },
 
-    legalSection: { marginTop: 24 },
-    legalList: { alignItems: "stretch", paddingHorizontal: PAGE_INSET, gap: 8 },
+    legalSection: { marginTop: 36 },
+    legalList: { alignItems: "stretch", paddingHorizontal: PAGE_INSET, gap: 10 },
     legalRow: { alignSelf: "stretch", borderRadius: 14 },
     legalRowPressed: { opacity: 0.88 },
-    legalGlass: { width: "100%", borderRadius: 14, borderWidth: 1, borderColor: GLASS.card.border, overflow: "hidden" },
+    legalGlass: { width: "100%", borderRadius: 18, borderWidth: 1, borderColor: tokens.hairline, backgroundColor: tokens.fill1, overflow: "hidden" },
     legalInner: {
       width: "100%",
       flexDirection: "row",
@@ -1140,7 +971,7 @@ const makeStyles = () => {
       justifyContent: "center",
     },
     legalText: { flex: 1, minWidth: 0, gap: 2 },
-    legalLabel: { color: COLORS.text, fontSize: 15, fontWeight: "600" },
+    legalLabel: { color: COLORS.text, fontSize: 14, fontWeight: "700" },
     legalDesc: { color: COLORS.muted, fontSize: 12, fontWeight: "400" },
 
     footer: {
@@ -1160,8 +991,7 @@ const makeStyles = () => {
     },
     footerLine: { width: 32, height: 1 },
 
-    pressedTile: { opacity: 0.92 },
+    pressedTile: { transform: [{ scale: 0.985 }] },
     pressedLink: { opacity: 0.8 },
   });
 };
-

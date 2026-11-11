@@ -158,12 +158,12 @@ export default function ProfileOptionsSheet({
 
   async function handleShare() {
     if (!profile) return;
-    const link = `${window.location.origin}/u/${profile.username}`;
+    const link = identityLabel ? `${window.location.origin}/people/${profile.id}` : `${window.location.origin}/u/${profile.username}`;
     if (navigator.share) {
       try {
         await navigator.share({
-          title: `Whisper | @${profile.username}`,
-          text: `Send @${profile.username} an anonymous message 👻`,
+          title: identityLabel ? `Whisper | ${identityLabel}` : `Whisper | @${profile.username}`,
+          text: identityLabel ? "Whisper profile" : `Send @${profile.username} an anonymous message 👻`,
           url: link,
         });
         return;
@@ -283,7 +283,7 @@ export default function ProfileOptionsSheet({
                   <SheetRow
                     icon={Share2}
                     label="Share profile"
-                    detail="Send them a Whisper link"
+                    detail="Share this profile"
                     onClick={() => {
                       void handleShare();
                     }}
@@ -438,3 +438,4 @@ function SheetRow({ icon: Icon, label, detail, danger = false, onClick }: SheetR
     </button>
   );
 }
+

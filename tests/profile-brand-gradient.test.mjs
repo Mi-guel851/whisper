@@ -47,7 +47,7 @@ function ok(label, condition) {
 
 const globals = read("app/globals.css");
 const ownPage = read("app/profile/page.tsx");
-const publicPage = read("app/u/[username]/ClientPage.tsx");
+const publicPage = read("app/people/[profileId]/ClientPage.tsx");
 const shared = read("components/profile/ProfileShared.tsx");
 const content = read("components/profile/ProfileContent.tsx");
 const sendSheet = read("components/profile/SendWhisperSheet.tsx");
@@ -283,3 +283,4 @@ if (failures > 0) {
   process.exit(1);
 }
 console.log("\nPROFILE BRAND-GRADIENT GUARDS PASSED");
+

@@ -173,12 +173,10 @@ function FeedPostCardBase({
     ? "/official"
     : isMine
       ? "/profile"
-      : authorProfileHref(node.whisper_link);
+      : authorProfileHref(node.whisper_link, node.author_id);
 
-  /* The CTA's destination — `/u/<username>`, unchanged, plus the flag that opens
-     the anonymous send box on arrival (`?send=1`). The write path stays the write
-     path; the profile is behind the icon and nowhere else. */
-  const sendHref = node.whisper_link ? whisperSendHref(node.whisper_link) : null;
+  /* Messaging stays in the in-app DM flow. */
+  const sendHref = node.whisper_link ? whisperSendHref(node.whisper_link, node.author_id) : null;
 
   /* X's reply gesture: open the thread when there is one, and bring the
      composer up with it. Idempotent on both halves, so a tap on an already-open
@@ -418,7 +416,7 @@ function FeedPostCardBase({
               "write to them"; tapping the avatar above is "look at them". */}
           {isRoot && !official && sendHref && (
             <Link href={sendHref} className="feed-cta mt-2.5 block truncate">
-              Send me an anonymous Whisper
+              Message me
             </Link>
           )}
 
@@ -636,3 +634,4 @@ function FriendButton({
 
 export const FeedPostCard = memo(FeedPostCardBase);
 export default FeedPostCard;
+

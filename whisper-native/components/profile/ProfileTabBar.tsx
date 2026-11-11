@@ -1,3 +1,4 @@
+import { LinearGradient } from "expo-linear-gradient";
 import { usePostViewCount } from "@/lib/useFeedImpressions";
 import React from "react";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
@@ -10,7 +11,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-na
 import { FrostPanel } from "@/components/glass/FrostPanel";
 import { formatCount, timeAgo } from "@/lib/format";
 import { vibrate } from "@/lib/haptics";
-import { COLORS, useStyles, SPRINGS } from "@/lib/theme";
+import { COLORS, GRADIENT_COLORS, useStyles, SPRINGS } from "@/lib/theme";
 import { useAnonName } from "@/lib/identity";
 import type { FeedPost } from "@/lib/types";
 
@@ -46,17 +47,19 @@ export const PROFILE_TABS: { key: ProfileTabKey; label: string }[] = [
 
 export function ProfileTabBar({
   active,
+  appearance = "default",
   tabs = PROFILE_TABS,
   onChange,
 }: {
   active: ProfileTabKey;
+  appearance?: "own" | "default";
   tabs?: { key: ProfileTabKey; label: string }[];
   onChange: (key: ProfileTabKey) => void;
 }) {
   const styles = useStyles(makeStyles);
 
   return (
-    <View style={styles.wrap}>
+    <View style={[styles.wrap, appearance === "own" && { borderRadius: 18 }]}>
       <FrostPanel variant="subtle" pointerEvents="none" style={StyleSheet.absoluteFill} />
       {tabs.map((tab) => {
         const isActive = tab.key === active;
@@ -67,12 +70,13 @@ export function ProfileTabBar({
               vibrate("tap");
               onChange(tab.key);
             }}
-            style={[styles.tab, isActive && styles.tabActive]}
+            style={[styles.tab, isActive && styles.tabActive, appearance === "own" && { minHeight: 38, borderRadius: 14, overflow: "hidden" }]}
             accessibilityRole="tab"
             accessibilityState={{ selected: isActive }}
             accessibilityLabel={tab.label}
           >
-            <Text style={[styles.tabText, isActive && styles.tabTextActive]} numberOfLines={1}>
+            {isActive && appearance === "own" ? <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} pointerEvents="none" /> : null}
+            <Text style={[styles.tabText, isActive && styles.tabTextActive, appearance === "own" && { fontSize: 13 }, isActive && appearance === "own" && { color: COLORS.contrast }]} numberOfLines={1}>
               {tab.label}
             </Text>
           </Pressable>
