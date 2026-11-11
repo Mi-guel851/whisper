@@ -12,7 +12,6 @@ import {
   fullPostDate,
   timeAgo,
   topicMeta,
-  whisperSendHref,
   type FeedPostNode,
 } from "@/lib/feed";
 import { isCreatorPost, OFFICIAL_IDENTITY } from "@/lib/creator";
@@ -175,8 +174,6 @@ function FeedPostCardBase({
       ? "/profile"
       : authorProfileHref(node.whisper_link, node.author_id);
 
-  /* Messaging stays in the in-app DM flow. */
-  const sendHref = node.whisper_link ? whisperSendHref(node.whisper_link, node.author_id) : null;
 
   /* X's reply gesture: open the thread when there is one, and bring the
      composer up with it. Idempotent on both halves, so a tap on an already-open
@@ -414,11 +411,7 @@ function FeedPostCardBase({
               Same link it has always pointed at — the author's `/u/<username>` —
               with the flag that opens the send box there. Tapping this line is
               "write to them"; tapping the avatar above is "look at them". */}
-          {isRoot && !official && sendHref && (
-            <Link href={sendHref} className="feed-cta mt-2.5 block truncate">
-              Message me
-            </Link>
-          )}
+
 
           {/* Send state. A clock while the request is in flight, and a real
               Retry button if it failed — the post stays on screen either way,
@@ -634,4 +627,5 @@ function FriendButton({
 
 export const FeedPostCard = memo(FeedPostCardBase);
 export default FeedPostCard;
+
 

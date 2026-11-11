@@ -178,7 +178,7 @@ export default function SignupEmail() {
           bounces={false}
         >
           <EnterFade delay={60} duration={440}>
-            <EdgeGlow intensity={0.68}>
+            <EdgeGlow animated intensity={0.68}>
               <GlassCard paddingVertical={26} paddingHorizontal={22}>
                 <AuthBrand compact style={styles.brand} />
                 <AuthBackButton label="Sign up options" onPress={goBack} style={styles.back} />
@@ -295,3 +295,4 @@ const makeStyles = () =>
     terms: { marginTop: 16 },
     swap: { marginTop: 16 },
   });
+

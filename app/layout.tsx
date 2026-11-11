@@ -3,6 +3,7 @@ import Script from "next/script";
 import { siteOrigin } from "@/lib/postUrl";
 import NextTopLoader from "nextjs-toploader";
 import "./globals.css";
+import "./requested-effects.css";
 import AppExperienceBoundary from "@/components/AppExperienceBoundary";
 import ToastProvider from "@/components/ToastProvider";
 import ThemeProvider from "@/components/ThemeProvider";
@@ -137,4 +138,5 @@ export default function RootLayout({
     </html>
   );
 }
+
 

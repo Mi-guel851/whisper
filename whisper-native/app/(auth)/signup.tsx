@@ -73,7 +73,7 @@ export default function Signup() {
         bounces={false}
       >
         <EnterFade style={styles.cardWrap}>
-          <EdgeGlow radius={24} intensity={0.68} bloom>
+          <EdgeGlow animated radius={24} intensity={0.68} bloom>
             <GlassCard radius={24} paddingHorizontal={20} paddingVertical={28} noShadow>
               <AuthBrand compact style={styles.brand} />
 
@@ -142,3 +142,4 @@ const makeStyles = () =>
     // `.auth-link`: flat lavender ink.
     switchLink: { fontSize: 14, fontWeight: "800", color: AUTH.link },
   });
+

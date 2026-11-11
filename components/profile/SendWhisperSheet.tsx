@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { Dices, ImagePlus, X } from "lucide-react";
+import { usePublicWhisperSender } from "@/lib/usePublicWhisperSender";
 import { supabase } from "@/lib/supabase/client";
 import { useToast } from "@/components/ToastProvider";
 import ExplodingInput from "@/components/ui/ExplodingInput";
@@ -16,6 +17,7 @@ import { ANON_MESSAGE_SUGGESTIONS } from "@/lib/anonMessageSuggestions";
 export default function PublicWhisperForm({ username, hasAvatar }: { username: string; hasAvatar: boolean }) {
   const { showToast } = useToast();
   const reduced = useSafeReducedMotion();
+  const senderGate = usePublicWhisperSender(username);
   const displayName = `@${username}`;
   const avatarUrl = hasAvatar ? `/api/anonymous/${encodeURIComponent(username)}/avatar` : null;
 
@@ -107,6 +109,7 @@ export default function PublicWhisperForm({ username, hasAvatar }: { username: s
   }
 
   async function sendMessage() {
+    if (loading || senderGate !== "ready") return;
 
     if (!message.trim() && !imageFile) {
       showToast("Write a message or attach an image.");
@@ -200,7 +203,9 @@ export default function PublicWhisperForm({ username, hasAvatar }: { username: s
         </div>
       </div>
 
-      {sent ? (
+      {senderGate === "self" ? (
+        <p role="status" className="mt-5 rounded-2xl p-5 text-center" style={{ color: "var(--theme-text)", background: "var(--fill-1)" }}>This is your link. You can’t send an anonymous message to yourself. Share it with someone else.</p>
+      ) : sent ? (
         <div className="mt-5 space-y-5">
           <div
             className="rounded-2xl p-6 text-center"
@@ -375,7 +380,7 @@ export default function PublicWhisperForm({ username, hasAvatar }: { username: s
             ref={sendButtonRef}
             type="button"
             onClick={sendMessage}
-            disabled={loading}
+            disabled={loading || senderGate !== "ready"}
             whileTap={reduced || loading ? undefined : { scale: 0.98 }}
             transition={spring.snappy}
             className="mt-4 w-full rounded-full p-4 font-bold transition hover:opacity-90 disabled:opacity-50"
@@ -386,12 +391,10 @@ export default function PublicWhisperForm({ username, hasAvatar }: { username: s
               boxShadow: "var(--elev-1)",
             }}
           >
-            {loading ? "Sending..." : "Send Message"}
+            {loading ? "Sending..." : senderGate === "checking" ? "Checking…" : "Send Message"}
           </motion.button>
 
-          <p className="mt-3 text-center text-xs" style={{ color: "var(--theme-text-muted)" }}>
-            Your account stays private. The recipient sees only an anonymous identity.
-          </p>
+          {senderGate === "unavailable" ? <p role="status" className="mt-3 text-center text-xs">Couldn’t check your account. Reconnect or reload before sending.</p> : null}
         </>
       )}
 
@@ -401,3 +404,4 @@ export default function PublicWhisperForm({ username, hasAvatar }: { username: s
     </div>
   );
 }
+

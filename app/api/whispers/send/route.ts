@@ -63,7 +63,7 @@ export async function POST(req: NextRequest) {
     // session before it can result in an apparently successful guest message.
     const { data: { user }, error } = await senderClient.auth.getUser(token);
     if (error || !user) return fail("Invalid session", 401);
-    if (user.id === recipient.id) return fail("Whispers are for other people", 400);
+    if (user.id === recipient.id) return fail("You can’t send an anonymous message to your own link.", 400);
   }
 
   let imageUrl: string | null = null;
@@ -104,4 +104,5 @@ export async function POST(req: NextRequest) {
   }
   return NextResponse.json({ ok: true }, { headers: noStore });
 }
+
 

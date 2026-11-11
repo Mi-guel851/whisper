@@ -119,7 +119,7 @@ export default function Login() {
           bounces={false}
         >
           <EnterFade style={styles.cardWrap}>
-            <EdgeGlow radius={24} intensity={0.68} bloom>
+            <EdgeGlow animated radius={24} intensity={0.68} bloom>
               <GlassCard
                 radius={24}
                 paddingHorizontal={20}
@@ -248,3 +248,4 @@ const makeStyles = () =>
     footerText: { color: COLORS.muted, fontSize: 14 },
     footerLink: { fontSize: 14, fontWeight: "700", color: AUTH.link },
   });
+
