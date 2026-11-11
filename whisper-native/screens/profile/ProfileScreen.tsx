@@ -1,3 +1,5 @@
+import CoinChestIllustration from "@/components/profile/CoinChestIllustration";
+import { ProfileWalletCard } from "@/components/profile/ProfileWalletCard";
 import { useFeedImpressionTracker } from "@/lib/useFeedImpressions";
 import { scheduleUiWork } from "@/lib/uiWork";
 import { subscriptionTopic } from "@/lib/realtime";
@@ -39,8 +41,6 @@ import {
   type ProfileTabKey,
 } from "@/components/profile/ProfileTabBar";
 import { Avatar } from "@/components/Avatar";
-import { GhostMark } from "@/components/Logo";
-import { CoinsGlyph } from "@/components/CoinsGlyph";
 import { Field } from "@/components/Input";
 import { IconButton, GradientButton } from "@/components/GradientButton";
 import { BackButton } from "@/components/ui/BackButton";
@@ -1410,7 +1410,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
      the server released it; a signed-in visitor inside the app keeps the
      anonymous handle, so clicking a link can never de-anonymise a handle. */
   const revealedName = showPublicIdentity ? publicIdentity?.display_name?.trim() ?? null : null;
-  const name = revealedName ?? fallbackName;
+  const name = mode === "own" ? (profile?.display_name?.trim() || profile?.username || fallbackName) : revealedName ?? fallbackName;
   const bioLong = (profile?.bio ?? "").length > 90;
 
   const tabList = useMemo(
@@ -1533,15 +1533,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   const ownEmptyState = (
     <View style={styles.profileEmptyWrap}>
       <View style={styles.profileEmptyCard}>
-        <BlurView
-          intensity={GLASS.blurIntensity}
-          tint={GLASS.tint}
-          blurMethod={BLUR_METHOD}
-          style={StyleSheet.absoluteFill}
-        />
-        <View style={styles.profileEmptyIcon}>
-          <GhostMark size={38} />
-        </View>
+        <CoinChestIllustration width={112} height={80} />
         <Text style={styles.profileEmptyTitle}>No whispers yet</Text>
         <Text style={styles.profileEmptyBody}>Whispers posted to the public feed will appear here.</Text>
       </View>
@@ -1603,7 +1595,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
       {/* --- COVER ----------------------------------------------------- */}
       {mode === "own" ? (
         <CoverBanner
-          height={140}
+          height={140 + insets.top}
           onPress={() => showToast("Cover photo coming soon", { variant: "subtle" })}
           showEdit
           insetTop={insets.top + 8}
@@ -1614,9 +1606,8 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
                 if (router.canGoBack && router.canGoBack()) router.back();
                 else router.replace("/(tabs)/feed");
               }}
-              /* The banner is always dark, so the arrow reads the theme's
-                 constant white chrome (`--brand-ink`), not a page token. */
-              color={COLORS.brandInk}
+              /* Keep the back control readable on the theme-aware cover. */
+              color={GLASS.tint === "light" ? "#39266f" : COLORS.brandInk}
             />
           }
         />
@@ -1639,7 +1630,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
               style={styles.avatarRing}
             >
               <View style={styles.avatarInner}>
-                <Avatar authorId={resolvedId || undefined} size={78} imageUrl={mode === "own" || showPublicIdentity ? (publicIdentity?.avatar_url ?? profile?.avatar_url) : undefined} ring={false} />
+                <Avatar authorId={resolvedId || undefined} size={76} imageUrl={mode === "own" || showPublicIdentity ? (publicIdentity?.avatar_url ?? profile?.avatar_url) : undefined} ring={false} />
               </View>
             </LinearGradient>
             {mode === "own" ? (
@@ -1671,47 +1662,9 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           ) : null}
         </View>
 
-        {revealedName ? <Text style={styles.handle}>@{profile?.username ?? "profile"}</Text> : <Text style={styles.handle}>Anonymous profile</Text>}
+        {(mode === "own" || revealedName) ? <Text style={styles.handle}>@{profile?.username ?? "profile"}</Text> : <Text style={styles.handle}>Anonymous profile</Text>}
 
-        {/* COINS CHIP — the dock's sixth slot, moved here when the navbar
-            became the five reference tabs. It is now the wallet pill: the brand
-            ramp under the whole row, white ink, the coin mark in a translucent
-            well, tabular numerals, and `flexWrap` so it wraps before anything
-            overlaps on a 320dp screen. Same object `app/coins.tsx` and
-            `app/coin-history.tsx` mount, so one balance design runs through the
-            app instead of three. */}
-        {mode === "own" && wallet ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Coin balance: ${wallet.balance}. Open the coin wallet`}
-            onPress={() => {
-              vibrate("tap");
-              router.push("/coins");
-            }}
-            style={({ pressed }) => [styles.walletChip, pressed && styles.walletChipPressed]}
-          >
-            <FrostPanel variant="regular" pointerEvents="none" style={StyleSheet.absoluteFill} />
-            <LinearGradient
-              colors={GRADIENT_COLORS}
-              start={{ x: 0, y: 0.5 }}
-              end={{ x: 1, y: 0.5 }}
-              style={StyleSheet.absoluteFill}
-              pointerEvents="none"
-            />
-            <View style={styles.walletChipIcon}>
-              <CoinsGlyph size={13} color={COLORS.contrast} strokeWidth={2.2} />
-            </View>
-            <Text style={styles.walletChipBalance} numberOfLines={1} maxFontSizeMultiplier={1.1}>
-              {wallet.balance.toLocaleString()}
-            </Text>
-            <Text style={styles.walletChipLabel} numberOfLines={1}>coins</Text>
-            <View style={styles.walletChipAction}>
-              <Text style={styles.walletChipActionText} numberOfLines={1}>Get coins</Text>
-            </View>
-          </Pressable>
-        ) : null}
-
-        {((!anonymousOther || revealedName) && profile?.bio) ? (
+        {(mode === "own" || ((!anonymousOther || revealedName) && profile?.bio)) ? (
           <Pressable
             disabled={!bioLong}
             onPress={() => {
@@ -1721,16 +1674,18 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
             accessibilityLabel={bioExpanded ? "Collapse bio" : "Expand bio"}
           >
             <Text style={styles.bioText} numberOfLines={bioExpanded ? undefined : 2}>
-              {profile.bio}
+              {profile?.bio || "Just here for the honest whispers"}
               {bioLong && !bioExpanded ? <Text style={styles.bioMore}> …more</Text> : null}
             </Text>
           </Pressable>
         ) : null}
+        {mode === "own" && wallet ? <ProfileWalletCard balance={wallet.balance} onPress={() => router.push("/coins")} /> : null}
+
       </View>
 
       {/* --- STATS ----------------------------------------------------- */}
       <View style={styles.statsWrap}>
-        <StatRow stats={statsItems} />
+        <StatRow stats={statsItems} appearance={mode === "own" ? "own" : "default"} />
       </View>
 
       {/* --- VERIFIED ROW (own, in all five states) ----------------------
@@ -2020,7 +1975,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
 
       {/* --- TAB BAR ---------------------------------------------------- */}
       <View style={styles.tabBarWrap}>
-        <ProfileTabBar active={activeTab} tabs={tabList} onChange={setActiveTab} />
+        <ProfileTabBar appearance={mode === "own" ? "own" : "default"} active={activeTab} tabs={tabList} onChange={setActiveTab} />
       </View>
     </View>
   );
@@ -2073,8 +2028,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
 
   return (
     <Screen padded={false} edges={mode === "own" ? ["left", "right"] : ["top", "left", "right"]}>
-      {/* The profile is a dark-branded surface per its spec — the base sits
-          under the banner, the grid and the sheets alike. */}
+      {/* Match the web profile canvas while retaining the recycled timeline. */}
       <View style={styles.base}>
         {mode === "user" ? (
           <View style={styles.topBar}>
@@ -2547,7 +2501,7 @@ const makeProfileStyles = () => StyleSheet.create({
      the text) plus `borderRadius: 999`, which is what read as a long red
      smear across the profile instead of the word "Blocked". */
   ctaBlockedFill: {
-    height: 38,
+    height: 48,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -2583,22 +2537,9 @@ const makeProfileStyles = () => StyleSheet.create({
     justifyContent: "center",
     paddingHorizontal: 24,
     paddingVertical: 28,
-    backgroundColor: GLASS.card.bg,
-    borderWidth: 1,
-    borderColor: GLASS.card.border,
+    backgroundColor: "transparent",
   },
-  profileEmptyIcon: {
-    width: 66,
-    height: 66,
-    borderRadius: 33,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: COLORS.cyanSoft,
-    borderWidth: 1,
-    borderColor: GLASS.borderStrong,
-    marginBottom: 12,
-  },
-  profileEmptyTitle: { color: COLORS.text, fontSize: 17, fontWeight: "800", textAlign: "center" },
+  profileEmptyTitle: { color: COLORS.text, fontSize: 14, fontWeight: "700", marginTop: 12, textAlign: "center" },
   profileEmptyBody: {
     color: COLORS.muted,
     fontSize: 13,
@@ -2608,21 +2549,21 @@ const makeProfileStyles = () => StyleSheet.create({
     maxWidth: 280,
   },
 
-  identity: { alignItems: "center", marginTop: -44, paddingHorizontal: 16, zIndex: 5 },
+  identity: { alignItems: "center", marginTop: -40, paddingHorizontal: 16, zIndex: 5 },
   avatarRingWrap: { position: "relative" },
   avatarRing: {
     width: 88,
     height: 88,
     borderRadius: 44,
-    padding: 2.5,
+    padding: 3,
     alignItems: "center",
     justifyContent: "center",
   },
   avatarInner: {
-    width: 83,
-    height: 83,
-    borderRadius: 41.5,
-    borderWidth: 2.5,
+    width: 82,
+    height: 82,
+    borderRadius: 41,
+    borderWidth: 3,
     borderColor: COLORS.background,
     backgroundColor: COLORS.background,
     alignItems: "center",
@@ -2642,8 +2583,8 @@ const makeProfileStyles = () => StyleSheet.create({
     justifyContent: "center",
   },
 
-  nameRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 10 },
-  name: { color: COLORS.text, fontSize: 20, fontWeight: "700", maxWidth: "72%" },
+  nameRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 15 },
+  name: { color: COLORS.text, fontSize: 22, fontWeight: "700", letterSpacing: -0.55, maxWidth: "80%" },
   verifiedMark: {
     width: 18,
     height: 18,
@@ -2652,63 +2593,13 @@ const makeProfileStyles = () => StyleSheet.create({
     justifyContent: "center",
   },
   verifiedLabel: { color: COLORS.cyan, fontSize: 12, fontWeight: "700", marginLeft: -2 },
-  handle: { color: COLORS.cyan, fontSize: 13, fontWeight: "500", marginTop: 2 },
-  walletChip: {
-    alignSelf: "stretch",
-    flexDirection: "row",
-    alignItems: "center",
-    flexWrap: "wrap",
-    rowGap: 4,
-    columnGap: 8,
-    marginTop: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    borderRadius: 999,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "rgba(255,255,255,0.22)",
-    backgroundColor: "transparent",
-    /* The gradient is a child, so the pill's rounded shell has to clip it — and
-       `overflow: hidden` is what keeps the frost layer under the ramp from
-       bleeding past the ends on a wrapped row. */
-    overflow: "hidden",
-  },
-  walletChipPressed: { opacity: 0.85 },
-  walletChipIcon: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: withAlpha(COLORS.contrast, 0.16),
-  },
-  walletChipBalance: {
-    color: COLORS.contrast,
-    fontSize: 15,
-    fontWeight: "900",
-    fontVariant: ["tabular-nums"],
-  },
-  walletChipLabel: {
-    color: COLORS.contrast,
-    opacity: 0.8,
-    fontSize: 10,
-    fontWeight: "800",
-    textTransform: "uppercase",
-    letterSpacing: 0.6,
-  },
-  walletChipAction: {
-    marginLeft: "auto",
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 999,
-    backgroundColor: withAlpha(COLORS.contrast, 0.16),
-  },
-  walletChipActionText: { color: COLORS.contrast, fontSize: 11, fontWeight: "900" },
+  handle: { color: COLORS.cyan, fontSize: 14, fontWeight: "500", marginTop: 5 },
   bioText: {
     color: COLORS.muted,
     fontSize: 13,
-    lineHeight: 18,
+    lineHeight: 21,
     textAlign: "center",
-    marginTop: 6,
+    marginTop: 8,
     paddingHorizontal: 10,
   },
   bioMore: { color: COLORS.cyan, fontWeight: "600" },
@@ -2804,7 +2695,7 @@ const makeProfileStyles = () => StyleSheet.create({
   analyticsButton: { flex: 1 },
   analyticsBorder: { borderRadius: 12, padding: 0 },
   analyticsInner: {
-    height: 38,
+    height: 48,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -2814,9 +2705,9 @@ const makeProfileStyles = () => StyleSheet.create({
   },
   analyticsText: { color: COLORS.contrast, fontSize: 12.5, fontWeight: "700" },
   squareGhost: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
+    width: 48,
+    height: 48,
+    borderRadius: 14,
     overflow: "hidden",
     backgroundColor: COLORS.card,
     borderWidth: 1,
@@ -2880,7 +2771,7 @@ const makeProfileStyles = () => StyleSheet.create({
   },
   copyPillText: { color: COLORS.textSoft, fontSize: 11, fontWeight: "700" },
 
-  tabBarWrap: { marginHorizontal: 16, marginTop: 14 },
+  tabBarWrap: { marginHorizontal: 16, marginTop: 20 },
 
   counter: { color: COLORS.subtle, fontSize: 11.5, textAlign: "right" },
 
@@ -2910,4 +2801,3 @@ const makeProfileStyles = () => StyleSheet.create({
   editLinkChecking: { color: COLORS.subtle, fontSize: 11, fontWeight: "600" },
   editLinkFree: { color: COLORS.success, fontSize: 11, fontWeight: "800" },
 });
-

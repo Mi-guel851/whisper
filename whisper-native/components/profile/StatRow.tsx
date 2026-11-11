@@ -1,5 +1,3 @@
-import { BlurView } from "expo-blur";
-import { BLUR_METHOD } from "@/lib/blur";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { formatCount } from "@/lib/format";
@@ -28,16 +26,15 @@ export type ProfileStat = {
   onPress?: () => void;
 };
 
-export function StatRow({ stats }: { stats: ProfileStat[] }) {
+export function StatRow({ stats, appearance = "default" }: { stats: ProfileStat[]; appearance?: "own" | "default" }) {
   const styles = useStyles(makeStyles);
 
   return (
-    <View style={styles.wrap}>
-      <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} blurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
+    <View style={[styles.wrap, appearance === "own" && { borderRadius: 18, paddingVertical: 14 }]}>
       {stats.map((stat, index) => {
         const column = (
           <View style={styles.column} key={stat.key}>
-            <Text style={styles.value}>{stat.value === null ? "—" : formatCount(stat.value)}</Text>
+            <Text style={[styles.value, appearance === "own" && { fontSize: 19 }]}>{stat.value === null ? "—" : formatCount(stat.value)}</Text>
             <Text style={styles.label} numberOfLines={1}>
               {stat.label}
             </Text>
@@ -106,13 +103,13 @@ const makeStyles = () =>
     },
     value: {
       color: COLORS.text,
-      fontSize: 16,
+      fontSize: 17,
       fontWeight: "700",
       fontVariant: ["tabular-nums"],
     },
     label: {
       color: COLORS.muted,
-      fontSize: 10,
+      fontSize: 11,
       fontWeight: "600",
       letterSpacing: 0.5,
       textTransform: "uppercase",
