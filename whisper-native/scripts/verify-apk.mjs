@@ -46,6 +46,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { inflateRawSync } from "node:zlib";
+import { missingMotionAbis } from "./motion-libs.mjs";
 import { inspectNotificationSounds } from "./apk-resources.mjs";
 
 const require = createRequire(import.meta.url);
@@ -539,6 +540,13 @@ if (!hasWebrtc) {
 }
 if (!libNames.some((name) => name.includes("hermes"))) {
   warn("No Hermes native library found — the JS engine may not match the bundle format.");
+}
+
+// A Skia-enabled JS bundle must ship its JNI renderer for every packaged ABI.
+if (require("../package.json").dependencies?.["@shopify/react-native-skia"]) {
+  const missing = missingMotionAbis(entries, abis);
+  if (missing.length) fail(`Skia renderer librnskia.so is missing or empty for: ${missing.join(", ")}. Clean prebuild and rebuild; OTA cannot add native libraries.`);
+  else notes.push("Skia motion renderer is packaged for every native ABI");
 }
 
 /* 3. Signature, so the file installs. */

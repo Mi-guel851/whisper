@@ -730,9 +730,8 @@ export default function CallSessionProvider() {
        * navigation — the engine is a singleton, and the pill is rendered from
        * its snapshot.
        */}
-      {showPill ? (
-        <View style={styles.pillLayer} pointerEvents="box-none">
-          <InCallPill
+      <View style={styles.pillLayer} pointerEvents={showPill ? "box-none" : "none"} collapsable={false} accessibilityElementsHidden={!showPill}>
+        {showPill ? <InCallPill
             name={name}
             avatarUrl={avatarUrl}
             status={pillStatus as "outgoing" | "connecting" | "reconnecting" | "in_call"}
@@ -742,9 +741,8 @@ export default function CallSessionProvider() {
             onExpand={expand}
             onToggleMute={toggleMute}
             onHangUp={hangUp}
-          />
-        </View>
-      ) : null}
+          /> : null}
+      </View>
 
       {/*
        * The full call surface and the incoming ring stay modal on purpose: a

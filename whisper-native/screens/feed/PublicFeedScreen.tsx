@@ -1,3 +1,6 @@
+import { supportsLiveChrome, CHROME_BLUR_METHOD, CHROME_BLUR_INTENSITY, CHROME_BLUR_REDUCTION } from "@/lib/liveChrome";
+import { BlurTargetView } from "@/lib/safeBlur";
+import { GlassSurface } from "@/components/glass/GlassSurface";
 import { safeErrorMessage } from "@/lib/errors";
 import { readFeedVisitMemory, refreshedFeedRows } from "../../../shared/feedRefresh";
 import { CONTENT_MAX_WIDTH } from "@/lib/layout";
@@ -240,6 +243,8 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
   }, [scrollWork]);
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
+  const feedBlurTarget = useRef<View>(null);
+  const [feedHeaderHeight, setFeedHeaderHeight] = useState(insets.top + 102);
   const { userId, session } = useSession();
   const recommendationCursor = useRef<RecommendationCursor | null>(null);
   const feedback = useRef(new Map<string, { kind: string; dwell_ms?: number }>());
@@ -1530,9 +1535,10 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
 
   const header = (
     <FeedHeaderBackdrop
-      intensity={80}
+      blurTarget={feedBlurTarget}
+      intensity={CHROME_BLUR_INTENSITY}
       tint={GLASS.tint}
-      blurMethod={BLUR_METHOD}
+      blurMethod={CHROME_BLUR_METHOD}
       style={[styles.header, { paddingTop: insets.top }]}
     >
       <View style={styles.headerTop}>
@@ -1724,11 +1730,9 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
           on wide screens and the reading measure still holds on tablets. */}
       <View style={styles.frameHost}>
       <View style={styles.frame}>
-      {/* The blur header was the sticky first list row; FlashList has no
-          stickyHeaderIndices, so it is a fixed sibling above the list —
-          visually identical (it never scrolled away) and it keeps a
-          full-width BlurView out of the recycling path entirely. */}
-      <View style={styles.stickyHeader}>{header}</View>
+      {/* The list target is below the absolute header and excludes the blur
+          itself. Native scrolling paints behind it without a JS scroll loop. */}
+      <FeedCaptureTarget ref={feedBlurTarget} style={{ flex: 1 }} collapsable={false}>
       <FlashList
         ref={listRef}
         maintainVisibleContentPosition={{ disabled: resetRefreshPosition }}
@@ -1763,10 +1767,12 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
         onEndReachedThreshold={2}
         viewabilityConfig={viewabilityConfig}
         onViewableItemsChanged={trackVisible}
-        contentContainerStyle={[styles.listContent, !visiblePosts.length && styles.emptyListContent]}
+        contentContainerStyle={[styles.listContent, { paddingTop: feedHeaderHeight }, !visiblePosts.length && styles.emptyListContent]}
+        scrollIndicatorInsets={{ top: feedHeaderHeight }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
+            progressViewOffset={feedHeaderHeight}
             tintColor={COLORS.purple}
             onRefresh={() => void refreshFeed()}
           />
@@ -1860,6 +1866,11 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
           });
         }}
       />
+      </FeedCaptureTarget>
+      <View style={styles.stickyHeader} onLayout={event => {
+        const height = Math.ceil(event.nativeEvent.layout.height);
+        setFeedHeaderHeight(previous => previous === height ? previous : height);
+      }}>{header}</View>
 
       <Animated.View style={[styles.fabContainer, fabStyle]} pointerEvents={drawerVisible ? "none" : "auto"}>
         <Pressable onPress={() => router.push("/create-whisper")} style={styles.fabPrimary} accessibilityLabel="Write a post">
@@ -2107,7 +2118,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
 }
 
 const makeStyles = () => StyleSheet.create({
-  stickyHeader: { backgroundColor: COLORS.background },
+  stickyHeader: { position: "absolute", top: 0, left: 0, right: 0, zIndex: 10 },
   header: {
     borderBottomWidth: 0,
     backgroundColor: GLASS.header.bg,
@@ -2362,10 +2373,12 @@ const makeStyles = () => StyleSheet.create({
  * the screen arrives through those, never as a fresh closure.
  * ------------------------------------------------------------------------- */
 
-/** Android uses an opaque header; scrolling images need no live blur capture. */
+const FeedCaptureTarget = supportsLiveChrome(Platform.OS, Platform.Version) ? BlurTargetView : View;
+
+/** The fixed header is a sibling of its list target, never inside its own capture. */
 function FeedHeaderBackdrop({ children, style, ...props }: React.ComponentProps<typeof BlurView>) {
-  if (Platform.OS === "android") return <View style={[style, { backgroundColor: COLORS.background }]}>{children}</View>;
-  return <BlurView {...props} style={style}>{children}</BlurView>;
+  if (!supportsLiveChrome(Platform.OS, Platform.Version)) return <View style={[style, { backgroundColor: COLORS.background }]}>{children}</View>;
+  return <GlassSurface {...props} allowLiveBlur material="frost" blurMethod={CHROME_BLUR_METHOD} blurReductionFactor={CHROME_BLUR_REDUCTION} style={style}>{children}</GlassSurface>;
 }
 
 const EMPTY_THREAD: FeedPost[] = [];

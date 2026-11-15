@@ -1,8 +1,8 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useEffect, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { AppState, Pressable, StyleSheet, Text, View } from "react-native";
 import { LoadingImage } from "@/components/LoadingImage";
-import Animated, { SlideInUp, SlideOutUp } from "react-native-reanimated";
+import Animated, { Easing, useReducedMotion, withTiming } from "react-native-reanimated";
 
 import { CALL_COLORS } from "@/lib/calls/callColors";
 import { callStatusCopy } from "@/lib/calls/callStatusCopy";
@@ -48,18 +48,29 @@ export default function InCallPill({
   onHangUp,
 }: InCallPillProps) {
   const styles = useStyles(makeStyles);
+  const reduced = useReducedMotion();
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
     if (startedAt === null) return;
-    const timer = setInterval(() => setNow(Date.now()), 1_000);
-    return () => clearInterval(timer);
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const update = () => {
+      if (timer) clearInterval(timer);
+      timer = undefined;
+      if (AppState.currentState === "active") {
+        setNow(Date.now());
+        timer = setInterval(() => setNow(Date.now()), 1_000);
+      }
+    };
+    update();
+    const subscription = AppState.addEventListener("change", update);
+    return () => { if (timer) clearInterval(timer); subscription.remove(); };
   }, [startedAt]);
 
   const label = callStatusCopy(status, startedAt, now, remoteRinging);
 
   return (
-    <Animated.View entering={SlideInUp.springify().damping(17)} exiting={SlideOutUp.duration(180)} style={styles.layer}>
+    <Animated.View entering={reduced ? undefined : enterCallPill} exiting={reduced ? undefined : exitCallPill} style={styles.layer}>
       <View style={styles.pill}>
         <Pressable
           accessibilityLabel={`Voice call with ${name}`}
@@ -111,6 +122,20 @@ export default function InCallPill({
     </Animated.View>
   );
 }
+
+// Short travel and a gently decelerating curve; no screen-height roll or overshoot.
+const enterCallPill = () => {
+  "worklet";
+  const config = { duration: 440, easing: Easing.bezier(.22, .61, .36, 1) };
+  return { initialValues: { opacity: 0, transform: [{ translateY: -12 }, { scale: .97 }] },
+    animations: { opacity: withTiming(1, config), transform: [{ translateY: withTiming(0, config) }, { scale: withTiming(1, config) }] } };
+};
+const exitCallPill = () => {
+  "worklet";
+  const config = { duration: 240, easing: Easing.inOut(Easing.cubic) };
+  return { initialValues: { opacity: 1, transform: [{ translateY: 0 }, { scale: 1 }] },
+    animations: { opacity: withTiming(0, config), transform: [{ translateY: withTiming(-8, config) }, { scale: withTiming(.985, config) }] } };
+};
 
 const makeStyles = () => StyleSheet.create({
   layer: {

@@ -1,3 +1,4 @@
+import { supportsLiveChrome, CHROME_BLUR_METHOD, CHROME_BLUR_INTENSITY, CHROME_BLUR_REDUCTION } from "@/lib/liveChrome";
 import { createTabWorkGate } from "@/lib/tabWorkGate";
 import { TabPressTarget } from "@/components/navigation/TabPressTarget";
 import { router, usePathname } from "expo-router";
@@ -28,9 +29,8 @@ import { COLORS, GRADIENT_COLORS, PALETTE_ID, useStyles, GLASS } from "@/lib/the
 import { TAB_TRANSITION } from "@/lib/transitions";
 
 /**
- * WHISPER NATIVE 3.0 — Solid full-bleed Tab Bar
- * Matches the reference phone dock: six destinations, an opaque safe-area-aware
- * surface, and immediate opacity feedback without a floating side margin.
+ * One safe-area-aware native backdrop behind six immediate press targets.
+ * Live RenderEffect on Android 12+, native glass on iOS, solid older Android.
  */
 
 
@@ -45,9 +45,9 @@ const TabBlurTargetRegistryContext = React.createContext<TabBlurTargetRegistry |
 
 /**
  * iOS scenes own an explicit target for the dock's glass fallback. Android
- * uses an opaque theme surface while we check tab-switch responsiveness; its
- * live full-scene blur target was doing extra native snapshot work. Glass
- * cards use the separate ambient target from RootLayout.
+ * uses one stable dock surface sampling only the selected scene. Other glass
+ * cards keep the separate ambient target from RootLayout. Targets are passive;
+ * only the visible dock requests a live capture.
  */
 function RegisteredTabScreen({
   routeKey,
@@ -61,10 +61,9 @@ function RegisteredTabScreen({
   const target = React.useRef<View | null>(null);
 
   React.useEffect(() => {
-    // Android's live Dimezis blur was taking a fresh native snapshot for every
-    // active tab. The dock is currently being tested with an opaque theme
-    // surface, so the tab-scene target is unused and extra navigation work.
-    if (Platform.OS !== "android") return registerTarget(routeKey, target);
+    // Passive scene handles only; one stable dock samples the active target.
+    // Android before API31 never mounts a RenderScript capture path.
+    if (supportsLiveChrome(Platform.OS, Platform.Version)) return registerTarget(routeKey, target);
     return undefined;
   }, [registerTarget, routeKey]);
 
@@ -74,9 +73,8 @@ function RegisteredTabScreen({
     <RouteErrorBoundary label={`tab:${routeKey}`}>{children}</RouteErrorBoundary>
   );
 
-  // On Android the dock is temporarily opaque while responsiveness is tested;
-  // avoid mounting the unused per-scene native BlurTargetView. iOS keeps glass.
-  if (Platform.OS === "android") return content;
+  // Older Android keeps a solid dock and avoids unused native targets.
+  if (!supportsLiveChrome(Platform.OS, Platform.Version)) return content;
   return (
     <BlurTargetView ref={target} style={styles.screenTarget} collapsable={false}>
       {content}
@@ -307,13 +305,11 @@ function GlassTabBar({ state, navigation }: BottomTabBarProps) {
     requestAnimationFrame(() => { vibrate("tap"); });
   }, []);
 
-  /* ONE shared chrome surface: native Liquid Glass on supported iOS; an
-   * opaque theme surface on Android while we compare tab-switch performance. */
+  /* One stable native blur, outside its active scene target. No JS scroll updates. */
   const tint = GLASS.tint;
   const idleColor = tint === "dark" ? "rgba(255,255,255,0.5)" : "rgba(22,23,44,0.45)";
-  const barBackground = Platform.OS === "android"
-    ? COLORS.surfaceSolid
-    : activeScreenTarget ? GLASS.tabBar.bg : COLORS.surfaceSolid;
+  const liveChrome = supportsLiveChrome(Platform.OS, Platform.Version) && Boolean(activeScreenTarget);
+  const barBackground = liveChrome ? GLASS.tabBar.bg : COLORS.surfaceSolid;
 
 
   const countFor = (name: string) => {
@@ -325,15 +321,15 @@ function GlassTabBar({ state, navigation }: BottomTabBarProps) {
   return (
     <View style={[styles.wrap, { bottom: 0, height: 64 + insets.bottom }]} pointerEvents="box-none">
       <View style={[styles.bar, { paddingBottom: insets.bottom, backgroundColor: barBackground }]}>
-        {/* iOS gets one live glass layer sampled from its active scene.
-            Android stays opaque during the performance comparison. */}
-        {Platform.OS === "ios" ? (
+        {/* Native iOS glass or Android 12+ GPU blur; older Android stays solid. */}
+        {liveChrome ? (
           <GlassSurface
             allowLiveBlur
             material="liquid"
             blurTarget={activeScreenTarget}
-            intensity={GLASS.tabBar.intensity}
-            blurReductionFactor={BLUR_REDUCTION}
+            blurMethod={CHROME_BLUR_METHOD}
+            intensity={CHROME_BLUR_INTENSITY}
+            blurReductionFactor={CHROME_BLUR_REDUCTION}
             tint={tint}
             style={StyleSheet.absoluteFill}
             pointerEvents="none"
