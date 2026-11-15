@@ -9,6 +9,7 @@ import { useSession } from '@/lib/session';
 import { changeSignedInPassword } from '@/lib/passwordChange';
 import { safeErrorMessage } from '@/lib/errors';
 import { isOnline } from '@/lib/net';
+import { AuthBackground, AuthBrand, AuthButton, AuthGlass, AuthHeading, EdgeGlow, GlassCard, GlowInput } from '@/components/ui';
 import { COLORS, useStyles } from '@/lib/theme';
 import { useToast } from '@/lib/toast';
 
@@ -26,17 +27,23 @@ export default function ChangePassword() {
   finally{locked.current=false;setBusy(false);}
  }
  if(!loading&&!userId)return <Redirect href='/(auth)/login'/>;
- return <Screen padded><View style={styles.header}><BackButton onPress={()=>router.back()}/><Text style={styles.title}>Change password</Text></View>
-  <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps='handled' contentContainerStyle={styles.content}>
-   <Text style={styles.copy}>Confirm your current password, then choose a new one.</Text>
-   <Text style={styles.label}>Current password</Text><SparkTextInput accessibilityLabel='Current password' value={current} onChangeText={setCurrent} secureTextEntry autoCapitalize='none' autoComplete='current-password' style={styles.input}/>
-   <Text style={styles.label}>New password</Text><SparkTextInput accessibilityLabel='New password' value={next} onChangeText={setNext} secureTextEntry autoCapitalize='none' autoComplete='new-password' style={styles.input}/>
-   <PasswordStrength password={next}/>
-   <Text style={styles.label}>Confirm new password</Text><SparkTextInput accessibilityLabel='Confirm new password' value={confirm} onChangeText={setConfirm} secureTextEntry autoCapitalize='none' autoComplete='new-password' style={styles.input}/>
-   {error?<Text accessibilityRole='alert' style={styles.error}>{error}</Text>:null}
-   <Pressable accessibilityRole='button' disabled={busy} onPress={()=>void save()} style={[styles.button,busy&&{opacity:0.6}]}><Text style={styles.buttonText}>{busy?'Updating…':'Update password'}</Text></Pressable>
-   <Pressable accessibilityRole='button' onPress={()=>router.push('/forgot-password')}><Text style={styles.link}>Forgot your password? Use your recovery phrase</Text></Pressable>
+ return <AuthGlass><Screen><AuthBackground />
+  <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+   <View style={styles.card}><EdgeGlow animated radius={24} intensity={0.68}><GlassCard radius={24} padding={24} noShadow>
+    <View style={styles.header}><BackButton onPress={()=>router.back()}/><AuthBrand compact /></View>
+    <AuthHeading title="Change password" subtitle="Keep your Whisper account secure. Confirm your current password, then choose a new one." />
+    <View style={{gap:16, marginTop:24}}>
+     <GlowInput label="Current password" icon="lock-closed-outline" value={current} onChangeText={setCurrent} secureTextEntry autoComplete="current-password" editable={!busy}/>
+     <GlowInput label="New password" icon="key-outline" value={next} onChangeText={setNext} secureTextEntry autoComplete="new-password" editable={!busy}/>
+     <PasswordStrength password={next}/>
+     <GlowInput label="Confirm new password" icon="shield-checkmark-outline" value={confirm} onChangeText={setConfirm} secureTextEntry autoComplete="new-password" editable={!busy} onSubmitEditing={()=>void save()}/>
+     {error?<Text accessibilityRole="alert" style={styles.error}>{error}</Text>:null}
+     <AuthButton label="Update password" loading={busy} disabled={busy || !current || !next || !confirm} onPress={()=>void save()}/>
+     <Pressable accessibilityRole="link" onPress={()=>router.push('/forgot-password')}><Text style={styles.link}>Forgot your password? Use your recovery phrase</Text></Pressable>
+    </View>
+   </GlassCard></EdgeGlow></View>
   </ScrollView>
- </Screen>;
+ </Screen></AuthGlass>;
+
 }
-const makeStyles=()=>StyleSheet.create({header:{flexDirection:'row',alignItems:'center',gap:12},title:{fontSize:21,fontWeight:'700',color:COLORS.text},content:{paddingVertical:24,gap:12},copy:{color:COLORS.muted,fontSize:14,lineHeight:21},label:{color:COLORS.text,fontWeight:'600',marginTop:8},input:{color:COLORS.text,backgroundColor:COLORS.surface,borderWidth:1,borderColor:COLORS.border,borderRadius:14,padding:14,fontSize:16},error:{color:COLORS.danger},button:{backgroundColor:COLORS.cyan,padding:15,borderRadius:14,alignItems:'center',marginTop:10},buttonText:{color:'#071018',fontWeight:'700'},link:{color:COLORS.cyan,paddingVertical:18,textAlign:'center'}});
+const makeStyles=()=>StyleSheet.create({header:{flexDirection:'row',alignItems:'center',gap:12,marginBottom:20},card:{width:'100%',maxWidth:448,alignSelf:'center'},content:{flexGrow:1,justifyContent:'center',padding:20,paddingVertical:32},error:{color:COLORS.danger,fontSize:13,lineHeight:19},link:{color:COLORS.purple,paddingVertical:12,textAlign:'center',fontSize:13}});

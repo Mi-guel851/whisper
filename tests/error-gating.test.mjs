@@ -1,15 +1,12 @@
+import { loadPureTs, bundlePureTs } from './helpers/load-pure-ts.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import ts from 'typescript';
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
-async function load(path) {
-  const source = ts.transpileModule(await read(path), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 } }).outputText;
-  return import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
-}
+async function load(path) { return loadPureTs(new URL('../'+path, import.meta.url)); }
 const dataUrl = (source) => `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`;
-const transpile = async (path) =>
-  ts.transpileModule(await read(path), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 } }).outputText;
+const transpile = path => bundlePureTs(new URL('../'+path, import.meta.url));
 
 const { safeErrorMessage, setDebugErrors, debugErrorsEnabled, rawErrorText, SAFE_GENERIC, SAFE_OFFLINE, SAFE_FEATURE_MISSING, SAFE_RATE_LIMITED } = await load('lib/safeErrorMessage.ts');
 
@@ -133,7 +130,9 @@ const notFound = await read('app/not-found.tsx');
 assert.doesNotMatch(notFound, /could not be found/i);
 
 const layout = await read('app/layout.tsx');
-assert.match(layout, /<AdminDebugGate\s*\/>/);
+assert.match(layout, /<AppExperienceBoundary/);
+const experienceBoundary = await read("components/AppExperienceBoundary.tsx");
+assert.match(experienceBoundary, /<AdminDebugGate\s*\/>/);
 const debugGate = await read('components/AdminDebugGate.tsx');
 assert.match(debugGate, /setDebugErrors/);
 assert.match(debugGate, /isAdminEmail/);

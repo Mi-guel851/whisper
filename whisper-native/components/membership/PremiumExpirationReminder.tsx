@@ -1,3 +1,4 @@
+import { useCallPriority } from "@/lib/useCallPriority";
 import React, { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { router, usePathname } from "expo-router";
@@ -16,6 +17,7 @@ import { PREMIUM_REMINDER_WINDOW_MS, premiumExpiryReminder, premiumReminderDismi
  * Dismissal is scoped to account + paid subscription, never to the old badge.
  * No purchase, renewal, coin deduction or badge activation happens here. */
 export default function PremiumExpirationReminder() {
+  const callBusy = useCallPriority();
   const styles = useStyles(makeStyles);
   const pathname = usePathname();
   const { userId } = useSession();
@@ -74,7 +76,7 @@ export default function PremiumExpirationReminder() {
   if (!reminder) return null;
   const planName = reminder.tier === "gold" ? "Whisper Gold" : "Whisper Premium";
   const date = new Date(reminder.expiresAt).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
-  return <Sheet visible={visible} onClose={dismiss} title="A friendly heads-up" scroll maxHeightRatio={0.88}>
+  return <Sheet visible={visible && !callBusy} onClose={dismiss} title="A friendly heads-up" scroll maxHeightRatio={0.88}>
     <View style={styles.content}>
       <View style={styles.icon}><Ionicons name={reminder.tier === "gold" ? "ribbon-outline" : "diamond-outline"} size={29} color={COLORS.info} /></View>
       <Text style={styles.title}>Your {planName} ends soon</Text>

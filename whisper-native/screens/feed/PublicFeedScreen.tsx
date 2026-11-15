@@ -1,3 +1,4 @@
+import { safeErrorMessage } from "@/lib/errors";
 import { readFeedVisitMemory, refreshedFeedRows } from "../../../shared/feedRefresh";
 import { CONTENT_MAX_WIDTH } from "@/lib/layout";
 import { flattenThread } from "@/lib/threadTree";
@@ -1351,14 +1352,20 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
     vibrate("tap");
     if (threads[post.id]) return;
     setLoadingThread((v) => ({ ...v, [post.id]: true }));
-    const rows = await fetchThread(post.id);
+    try {
+      const rows = await fetchThread(post.id);
+      const base = (rows ?? []).filter(row => row.id !== post.id).sort((a,b) => a.created_at.localeCompare(b.created_at));
+      setThreads(current => ({ ...current, [post.id]: base }));
     const replies = await hydrateMissingFeedLikes(
       (rows ?? []).filter((r) => r.id !== post.id).sort((a, b) => a.created_at.localeCompare(b.created_at)),
       userId
     );
-    setLoadingThread((v) => ({ ...v, [post.id]: false }));
+
     setThreads(v => Object.fromEntries([...Object.entries(v).filter(([id]) => id !== post.id), [post.id, replies]].slice(-12)));
     seed(replies, userId ?? "");
+    } catch (error) { showToast(safeErrorMessage(error, "Couldn't load replies. Tap the post to retry."), { variant: "error" }); }
+    finally { setLoadingThread(current => ({ ...current, [post.id]: false })); }
+
   }, [replyTo, seed, threads, userId]);
 
   /**

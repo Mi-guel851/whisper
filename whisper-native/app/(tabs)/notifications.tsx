@@ -335,7 +335,7 @@ function Notifications() {
       /* With rows on screen, a dead radio is a chip in the header — not an
          error page over content the user can still read. */
       if (current() && !hasRows.current && !isTransportError(cause)) {
-        setLoadError(cause instanceof Error ? cause.message : "Couldn't load your whispers.");
+        setLoadError(safeErrorMessage(cause, "Couldn't load your whispers. Please try again."));
       }
     } finally {
       if (current()) { setLoading(false); setRefreshing(false); }

@@ -1,3 +1,4 @@
+import { FEED_LIFETIME_TIP } from "../../shared/feedPresentation";
 import { scheduleUiWork } from "@/lib/uiWork";
 import { safeErrorMessage } from "@/lib/errors";
 import { downloadPublicFeedPhoto } from "@/lib/feedPhotoActions";
@@ -487,7 +488,7 @@ export default function CreateWhisper() {
          pre-migration server receives exactly the request it receives today. */
       isViewOnce: photoModeOffered ? (additionalImages.length > 0 ? false : viewOncePhoto) : undefined,
     };
-    const canGoOptimistic = !isReply && !image;
+    const canGoOptimistic = !isReply;
 
     const photoPreview = (path: string) =>
       path.replace("/image/upload/", "/image/upload/w_24,e_blur:800,q_20/");
@@ -546,7 +547,9 @@ export default function CreateWhisper() {
 
     /** The temporary row the feed shows while the request is in flight. */
     const optimisticRow = (id: string, imagePaths: string[]): FeedPost => {
-      const previews = imagePaths.map(photoPreview);
+      const local = imagePaths.some(path => /^(file|content):/.test(path));
+      const ordinary = imagePaths.length > 1 || (photoModeOffered && payload.isViewOnce === false);
+      const previews = local ? (ordinary ? imagePaths : []) : imagePaths.map(photoPreview);
       return {
         id,
         author_id: userId,
@@ -557,6 +560,7 @@ export default function CreateWhisper() {
         topic: payload.topic,
         has_image: imagePaths.length > 0,
         image_preview: previews[0] ?? null,
+        ...(ordinary && imagePaths[0] ? { image_url: imagePaths[0] } : {}),
         ...(previews.length > 1 ? { additional_image_previews: previews.slice(1) } : {}),
         /* Multiple photos are always public galleries. */
         photo_view_once: imagePaths.length > 1 ? false : photoModeOffered ? payload.isViewOnce === true : undefined,
@@ -571,21 +575,28 @@ export default function CreateWhisper() {
 
     if (canGoOptimistic) {
       const tempId = pendingPostId();
-      const row = optimisticRow(tempId, []);
-      vibrate("success");
+      const localPaths = image ? [image.uri, ...additionalImages.map(photo => photo.uri)] : [];
+      const row = optimisticRow(tempId, localPaths);
+      let uploaded: string[] | null = image ? null : [];
+      let busy = false;
+      const attempt = async () => {
+        if (busy) return;
+        busy = true;
+        try {
+          if (!uploaded) uploaded = await uploadPendingImages();
+          if (!uploaded) { emitOwnPostEvent({ kind: "failed", tempId, post: row }); return; }
+          await publish(uploaded, tempId);
+        } catch (error) {
+          emitOwnPostEvent({ kind: "failed", tempId, post: row });
+          showToast(safeErrorMessage(error, "Couldn't post. Tap Retry on your post."), { variant: "error" });
+        } finally { busy = false; }
+      };
+      const retry = () => { registerPostRetry(tempId, retry); emitOwnPostEvent({ kind: "optimistic", post: row }); void attempt(); };
+      registerPostRetry(tempId, retry);
       emitOwnPostEvent({ kind: "optimistic", post: row });
-      registerPostRetry(tempId, () => {
-        const retryId = pendingPostId();
-        const retryRow = optimisticRow(retryId, []);
-        emitOwnPostEvent({ kind: "optimistic", post: retryRow });
-        registerPostRetry(retryId, () => {
-          /* Second failure: hand it back by re-emitting the same retry. */
-          emitOwnPostEvent({ kind: "failed", tempId: retryId, post: retryRow });
-        });
-        void publish([], retryId);
-      });
+      vibrate("tap");
       router.back();
-      void publish([], tempId);
+      void attempt();
       return;
     }
 
@@ -608,21 +619,7 @@ export default function CreateWhisper() {
       return;
     }
 
-    /* A photo gallery is uploaded and verified, so it can go up optimistically too. */
-    const tempId = pendingPostId();
-    vibrate("success");
-    emitOwnPostEvent({ kind: "optimistic", post: optimisticRow(tempId, imagePaths) });
-    registerPostRetry(tempId, () => {
-      const retryId = pendingPostId();
-      const retryRow = optimisticRow(retryId, imagePaths);
-      emitOwnPostEvent({ kind: "optimistic", post: retryRow });
-      registerPostRetry(retryId, () => {
-        emitOwnPostEvent({ kind: "failed", tempId: retryId, post: retryRow });
-      });
-      void publish(imagePaths, retryId);
-    });
-    router.back();
-    void publish(imagePaths, tempId);
+
   };
 
   const discardImage = async () => {
@@ -1020,6 +1017,7 @@ export default function CreateWhisper() {
               <Text style={[styles.count, remaining === 0 && styles.countOver]} numberOfLines={1} maxFontSizeMultiplier={1.15}>{remaining}</Text>
             </View>
 
+            <Text style={{ color: COLORS.muted, fontSize: 12, textAlign: "center", marginBottom: 10 }}>{FEED_LIFETIME_TIP}</Text>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={postLabel}

@@ -87,6 +87,7 @@ const retries = new Map<string, () => void>();
  * `failed` again, and the feed offers Retry again.
  */
 export function registerPostRetry(tempId: string, retry: () => void): void {
+  if (!retries.has(tempId) && retries.size >= 30) retries.delete(retries.keys().next().value!);
   retries.set(tempId, retry);
 }
 

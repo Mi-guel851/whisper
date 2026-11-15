@@ -1,3 +1,4 @@
+import { safeErrorMessage } from "@/lib/errors";
 import { router } from "expo-router";
 import { ROUTES } from "@/constants/routes";
 import React, { useCallback, useState } from "react";
@@ -29,9 +30,10 @@ export default function Signup() {
   const insets = useSafeAreaInsets();
   const { showToast } = useToast();
   const [busy, setBusy] = useState(false);
+  const [agreed, setAgreed] = useState(false);
 
   const signupWithGoogle = useCallback(async () => {
-    if (busy) return;
+    if (busy || !agreed) return;
     setBusy(true);
     vibrate("tap");
     try {
@@ -53,10 +55,10 @@ export default function Signup() {
          account goes straight into the app, while an incomplete profile still
          gets the required onboarding step. */
       router.replace(await destinationAfterAuth(result.userId));
-    } finally {
+    } catch (error) { showToast(safeErrorMessage(error, "Couldn't sign in. Please try again."), { variant: "error" }); } finally {
       setBusy(false);
     }
-  }, [busy, showToast]);
+  }, [agreed, busy, showToast]);
 
   return (
     <View style={styles.root}>
@@ -89,34 +91,29 @@ export default function Signup() {
                   the point: a signup screen that refuses every account is a
                   screen that looks broken, and it was reading an env var that
                   a release build never had. */}
+              <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: agreed }} onPress={() => setAgreed(value => !value)} style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 20 }}>
+                <Text style={{ color: COLORS.purple, fontSize: 22 }}>{agreed ? "☑" : "☐"}</Text>
+                <Text style={{ flex: 1, color: COLORS.muted, fontSize: 13, lineHeight: 20 }}>I agree to Whisper's <Text style={styles.link} onPress={() => router.push(ROUTES.PRIVACY)}>Privacy Policy</Text> and <Text style={styles.link} onPress={() => router.push(ROUTES.TOS)}>Terms</Text>.</Text>
+              </Pressable>
               <AuthButton
                 variant="google"
                 label="Continue with Google"
                 loading={busy}
-                disabled={busy}
+                disabled={busy || !agreed}
                 onPress={() => void signupWithGoogle()}
                 style={styles.cta}
               />
 
-              <Text style={styles.terms}>
-                By continuing you agree to Whisper's{" "}
-                <Text style={styles.link} onPress={() => router.push(ROUTES.PRIVACY)}>
-                  Privacy Policy
-                </Text>{" "}
-                and{" "}
-                <Text style={styles.link} onPress={() => router.push(ROUTES.TOS)}>
-                  Terms
-                </Text>
-                .
-              </Text>
+              
+            <Pressable onPress={() => router.replace(ROUTES.LOGIN)} style={styles.switchRow} hitSlop={10}>
+          <Text style={styles.switchText}>Already have an account? </Text>
+          <Text style={styles.switchLink}>Login</Text>
+        </Pressable>
             </GlassCard>
           </EdgeGlow>
         </EnterFade>
 
-        <Pressable onPress={() => router.replace(ROUTES.LOGIN)} style={styles.switchRow} hitSlop={10}>
-          <Text style={styles.switchText}>Already have an account? </Text>
-          <Text style={styles.switchLink}>Login</Text>
-        </Pressable>
+        
       </ScrollView>
     </View>
   );
@@ -126,7 +123,7 @@ const makeStyles = () =>
   StyleSheet.create({
     root: { flex: 1, backgroundColor: COLORS.background },
     scroll: { flexGrow: 1, justifyContent: "center", paddingHorizontal: 20, gap: 18 },
-    cardWrap: { width: "100%", maxWidth: 440, alignSelf: "center" },
+    cardWrap: { width: "100%", maxWidth: 448, alignSelf: "center" },
     brand: { marginBottom: 18 },
     cta: { marginTop: 22 },
     terms: {

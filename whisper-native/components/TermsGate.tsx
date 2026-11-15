@@ -1,3 +1,4 @@
+import { useCallPriority } from "@/lib/useCallPriority";
 import { useEffect, useState } from "react";
 import { usePathname } from "expo-router";
 
@@ -33,6 +34,7 @@ import { setIntroPromptPending, setTermsPromptOpen } from "@/lib/promptBus";
 let shownThisSession = false;
 
 export default function TermsGate() {
+  const callBusy = useCallPriority();
   const { userId } = useSession();
   const pathname = usePathname();
   const [visible, setVisible] = useState(false);
@@ -92,7 +94,7 @@ export default function TermsGate() {
     };
   }, [pathname, userId]);
 
-  if (!visible) return null;
+  if (!visible || callBusy) return null;
   return (
     <TermsModal
       onAccept={() => {

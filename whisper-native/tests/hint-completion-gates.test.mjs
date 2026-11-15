@@ -12,8 +12,8 @@ function animationHarness(reduced=false){
   const code=ceremony.slice(start,end)+'return { backendRef, progress, burst, generation, preparationComplete, openingComplete };\n}';
   const {HintUnlockCeremony:component}=loadStrippedSource(code,{},['HintUnlockCeremony'],{
     React:{},useEffect:fn=>effects.push(fn),useMemo:fn=>fn(),useRef:value=>({current:value}),useState:value=>[value,next=>changes.push(next)],useReducedMotion:()=>reduced,useSharedValue:shared,
-    useStyles:()=>({}),makeStyles:()=>({}),AppState:app,CEREMONY_TOTAL_MS:30000,CEREMONY_REDUCED_MS:1200,
-    useAnimatedStyle:()=>({}),withTiming:(target,options,done)=>({target,options,done}),withRepeat:()=>0,withSequence:()=>0,
+    useStyles:()=>({}),makeStyles:()=>({}),AppState:app,CEREMONY_TOTAL_MS:30000,CEREMONY_HOLD_AT_MS:21000,CEREMONY_REDUCED_MS:1200,
+    useAnimatedReaction:()=>{},ceremonyMessageAt:()=>"Preparing…",useAnimatedStyle:()=>({}),withTiming:(target,options,done)=>({target,options,done}),withRepeat:()=>0,withSequence:()=>0,
     ReduceMotion:{Never:"never"},cancelAnimation:value=>value.cancel(),runOnJS:fn=>fn,Easing:{linear:0,cubic:0,out:()=>0},vibrate:()=>{},ceremonyPhaseAt:()=>({id:'prepare'}),makePieces:()=>[],setInterval:()=>1,clearInterval:()=>{},
   });
   const state=component({visible:true,backend:'preparing',onPrepared:()=>prepared++,onReveal:()=>revealed++});const cleanup=effects[0]();effects[1]();

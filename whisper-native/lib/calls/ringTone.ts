@@ -31,7 +31,7 @@ const ringback = createRingbackController({
 
 export function startRingTone(deadlineAt: number): boolean {
   // An older Android binary remains silent instead of stealing media focus.
-  if (Platform.OS === "android") return startNativeRingback(deadlineAt);
+  if (Platform.OS === "android" && startNativeRingback(deadlineAt)) return true;
   return ringback.start(deadlineAt);
 }
 /** Stop immediately on answer, cancellation, failure, or timeout. */

@@ -1,7 +1,12 @@
 "use client";
+import { setDebugErrors } from "@/lib/safeErrorMessage";
+import { displayMessage } from "@/shared/displayErrors";
+import { isAdminEmail } from "@/lib/admin/emails";
+import { supabase } from "@/lib/supabase/client";
 
 import {
   createContext,
+  useEffect,
   useCallback,
   useContext,
   useMemo,
@@ -98,8 +103,18 @@ export default function ToastProvider({ children }: { children: React.ReactNode 
     [dismissToast]
   );
 
+  const diagnosticsAllowed = useRef(false);
+  const diagnosticOwner = useRef<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    void supabase.auth.getSession().then(({ data }) => { if (active) { diagnosticsAllowed.current = isAdminEmail(data.session?.user.email, "client"); setDebugErrors(diagnosticsAllowed.current); } }).catch(() => {});
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => { diagnosticsAllowed.current = isAdminEmail(session?.user.email, "client"); setDebugErrors(diagnosticsAllowed.current); if (diagnosticOwner.current !== (session?.user.id ?? null)) { diagnosticOwner.current = session?.user.id ?? null; setToasts([]); } });
+    return () => { active = false; data.subscription.unsubscribe(); };
+  }, []);
   const showToast = useCallback(
     (message: string, options: ToastOptions = {}) => {
+      message = displayMessage(message, diagnosticsAllowed.current);
+      options = { ...options, description: options.description ? displayMessage(options.description, diagnosticsAllowed.current) : undefined };
       const variant = options.variant ?? "default";
       /* A loading toast has no natural end; the caller resolves it. A subtle one
          has a deliberately short one: it is a confirmation of something the user
@@ -123,6 +138,8 @@ export default function ToastProvider({ children }: { children: React.ReactNode 
 
   const updateToast = useCallback(
     (id: number, message: string, options: ToastOptions = {}) => {
+      message = displayMessage(message, diagnosticsAllowed.current);
+      options = { ...options, description: options.description ? displayMessage(options.description, diagnosticsAllowed.current) : undefined };
       setToasts((current) =>
         current.map((toast) =>
           toast.id === id

@@ -1,3 +1,4 @@
+import { useCallPriority } from "@/lib/useCallPriority";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { GradientButton } from "@/components/GradientButton";
 import { Sheet } from "@/components/Sheet";
@@ -68,6 +69,7 @@ function subtitleFor(streak: WhisperStreak): string {
 }
 
 export function StreakChip() {
+  const callBusy = useCallPriority();
   const styles = useStyles(makeStyles);
   const { streak, checkIn, checkingIn, reward, dismissReward } = useWhisperStreak();
   const { gate, prompt, signedIn } = useSignInGate();
@@ -121,7 +123,7 @@ export function StreakChip() {
       </Pressable>
 
       {streak ? (
-      <Sheet visible={open} onClose={close} title="Your daily streak" variant="center">
+      <Sheet visible={open && !callBusy} onClose={close} title="Your daily streak" variant="center">
         <View style={styles.card}>
           <View style={styles.cardHead}>
             <View style={[styles.flameTile, lit && styles.flameTileLit]}>
@@ -227,7 +229,7 @@ export function StreakChip() {
 
       {streak ? (
         <StreakRewardSheet
-          reward={reward}
+          reward={callBusy ? null : reward}
           cycleLength={streak.cycleLength}
           onClose={dismissReward}
         />

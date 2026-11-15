@@ -133,9 +133,11 @@ export default function NotificationsPage() {
   const [ceremony, setCeremony] = useState<{
     runId: number;
     messageId: string;
-    backend: "pending" | "success" | "error";
+    backend: "preparing" | "pending" | "success" | "error";
+    presented?: boolean;
     error?: string;
   } | null>(null);
+  const ceremonyRef = useRef(ceremony); ceremonyRef.current = ceremony;
   const unlockGuard = useRef(false);
 
   useEffect(() => {
@@ -353,6 +355,7 @@ export default function NotificationsPage() {
    * unlock button, which short-circuits on `hintUnlocked` and just re-reads.
    */
   function hintFor(messageId: string): WhisperHint | undefined {
+    if (ceremony?.messageId === messageId && !ceremony.presented) return undefined;
     return hints.find((hint) => hint.message_id === messageId);
   }
 
@@ -377,43 +380,33 @@ export default function NotificationsPage() {
 
     if (unlockGuard.current) return; // rapid taps: one transaction, one show
     unlockGuard.current = true;
-    setCeremony({ runId: Date.now(), messageId, backend: "pending" });
-    await runUnlockRpc(messageId);
+    setCeremony({ runId: Date.now(), messageId, backend: "preparing" });
   }
 
   async function runUnlockRpc(messageId: string) {
+    const run = ceremonyRef.current;
+    if (!run || run.messageId !== messageId) return;
+    const current = () => ceremonyRef.current?.runId === run.runId;
     setUnlockingHintId(messageId);
-    const { error } = await supabase.rpc("unlock_hint_with_coins", { target_message_id: messageId });
-
-    if (error) {
-      setCeremony((current) => (current ? { ...current, backend: "error", error: safeErrorMessage(error) } : current));
-    } else {
-      setHintUnlocks((prev) =>
-        prev.some((unlock) => unlock.message_id === messageId)
-          ? prev
-          : [...prev, { message_id: messageId }]
-      );
-      /* Balance changes are the definition of a low-priority notification: the
-         wallet UI already reflects the new figure, and this fires on an action the
-         user just chose to take. */
-      setCeremony((current) => (current ? { ...current, backend: "success" } : current));
-
-      /* The paid reveal itself: the columns only come back from the definer
-         RPC once the receipt exists server-side, which it does now — this is a
-         read, not another charge. */
-      const { data: hintRows } = await supabase.rpc("whisper_hints_for", {
-        p_message_ids: [messageId],
-      });
-      const rows = (hintRows as WhisperHint[] | null) || [];
-      if (rows.length > 0) {
-        setHints((prev) => [...prev.filter((h) => h.message_id !== messageId), ...rows]);
-      }
-    }
-
-    setUnlockingHintId(null);
+    try {
+      const purchase = await supabase.rpc("unlock_hint_with_coins", { target_message_id: messageId });
+      if (!current()) return;
+      if (purchase.error) throw purchase.error;
+      const { data, error } = await supabase.rpc("whisper_hints_for", { p_message_ids: [messageId] });
+      if (!current()) return;
+      if (error) throw error;
+      const rows = (data as WhisperHint[] | null) ?? [];
+      if (!rows.length) throw new Error("Your unlock is saved. Retry to load the hint without another charge.");
+      setHintUnlocks(previous => previous.some(unlock => unlock.message_id === messageId) ? previous : [...previous, { message_id: messageId }]);
+      setHints(previous => [...previous.filter(hint => hint.message_id !== messageId), ...rows]);
+      setCeremony(previous => previous?.runId === run.runId ? { ...previous, backend: "success" } : previous);
+    } catch (error) {
+      if (current()) setCeremony(previous => previous?.runId === run.runId ? { ...previous, backend: "error", error: safeErrorMessage(error, "Couldn't load the hint. Retry is safe and won't charge twice.") } : previous);
+    } finally { if (current()) setUnlockingHintId(null); }
   }
 
   function closeCeremony() {
+    ceremonyRef.current = null;
     setCeremony(null);
     unlockGuard.current = false;
   }
@@ -421,8 +414,7 @@ export default function NotificationsPage() {
   function retryCeremony() {
     const messageId = ceremony?.messageId;
     if (!messageId) return;
-    setCeremony({ runId: Date.now(), messageId, backend: "pending" });
-    void runUnlockRpc(messageId);
+    setCeremony({ runId: Date.now(), messageId, backend: "preparing" });
   }
 
   function hintContent(item: Notification, hint: WhisperHint) {
@@ -1009,6 +1001,12 @@ export default function NotificationsPage() {
               return item && hint ? hintContent(item, hint) : null;
             })()
           }
+          onPrepared={() => {
+            const id = ceremony.messageId;
+            setCeremony(current => current?.messageId === id ? { ...current, backend: "pending" } : current);
+            void runUnlockRpc(id);
+          }}
+          onReveal={() => setCeremony(current => current ? { ...current, presented: true } : current)}
           onDone={closeCeremony}
           onRetry={retryCeremony}
           onClose={closeCeremony}

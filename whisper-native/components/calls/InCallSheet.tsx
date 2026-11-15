@@ -20,7 +20,7 @@ import { CALL_COLORS } from "@/lib/calls/callColors";
 import { callStatusCopy } from "@/lib/calls/callStatusCopy";
 import type { CallStatus } from "@/lib/calls/callSession";
 import { vibrate } from "@/lib/haptics";
-import { useStyles } from "@/lib/theme";
+import { COLORS, GLASS, GRADIENT_COLORS, useStyles } from "@/lib/theme";
 
 /**
  * The single native call surface.
@@ -226,7 +226,7 @@ export default function InCallSheet({
     >
       <LinearGradient
         pointerEvents="none"
-        colors={["#05110C", "#030807", "#000000"]}
+        colors={[COLORS.background, COLORS.surface, COLORS.background]}
         locations={[0, 0.55, 1]}
         style={StyleSheet.absoluteFill}
       />
@@ -244,7 +244,7 @@ export default function InCallSheet({
             }}
             style={({ pressed }) => [styles.headerButton, pressed && { transform: [{ scale: 0.94 }] }]}
           >
-            <Ionicons name="chevron-down" size={22} color="rgba(255,255,255,0.82)" />
+            <Ionicons name="chevron-down" size={22} color={COLORS.text} />
           </Pressable>
         ) : (
           <View style={styles.headerButtonPlaceholder} />
@@ -252,11 +252,11 @@ export default function InCallSheet({
 
         <View style={styles.headerCopy}>
           <View style={styles.voiceLabel}>
-            <Ionicons name="call" size={11} color="#86EFAC" />
+            <Ionicons name="call" size={11} color={COLORS.cyan} />
             <Text style={styles.voiceLabelText}>Voice Call</Text>
           </View>
           <View style={styles.anonymousLabel}>
-            <Ionicons name="lock-closed" size={9} color="#34D399" />
+            <Ionicons name="lock-closed" size={9} color={COLORS.cyan} />
             <Text style={styles.anonymousLabelText}>Anonymous</Text>
           </View>
         </View>
@@ -280,7 +280,7 @@ export default function InCallSheet({
                 {avatarUrl ? (
                   <LoadingImage uri={avatarUrl} style={styles.avatarImage} contentFit="cover" />
                 ) : (
-                  <Ionicons name="person" size={68} color="rgba(255,255,255,0.72)" />
+                  <Ionicons name="person" size={68} color={COLORS.textSoft} />
                 )}
               </View>
             )}
@@ -343,16 +343,16 @@ export default function InCallSheet({
                 disabled={!speakerSupported}
                 onPress={onToggleSpeaker}
               >
-                <Ionicons name={speakerOn ? "volume-high" : "volume-mute"} size={22} color={speakerOn ? CALL_COLORS.onAccept : "#FFFFFF"} />
+                <Ionicons name={speakerOn ? "volume-high" : "volume-mute"} size={22} color={speakerOn ? CALL_COLORS.onAccept : COLORS.text} />
               </RoundControl>
               <RoundControl label={muted ? "Unmute" : "Mute"} active={muted} onPress={onToggleMute}>
-                <Ionicons name={muted ? "mic-off" : "mic"} size={22} color={muted ? CALL_COLORS.onAccept : "#FFFFFF"} />
+                <Ionicons name={muted ? "mic-off" : "mic"} size={22} color={muted ? CALL_COLORS.onAccept : COLORS.text} />
               </RoundControl>
               <RoundControl label="Add to call" disabled onPress={() => {}}>
-                <Ionicons name="person-add-outline" size={22} color="#FFFFFF" />
+                <Ionicons name="person-add-outline" size={22} color={COLORS.text} />
               </RoundControl>
               <RoundControl label="Message" onPress={onSendMessage}>
-                <Ionicons name="chatbubble-ellipses-outline" size={22} color="#FFFFFF" />
+                <Ionicons name="chatbubble-ellipses-outline" size={22} color={COLORS.text} />
               </RoundControl>
             </View>
 
@@ -373,7 +373,7 @@ export default function InCallSheet({
         )}
 
         <View style={styles.encryptionNote}>
-          <Ionicons name="lock-closed" size={11} color="#34D399" />
+          <Ionicons name="lock-closed" size={11} color={COLORS.cyan} />
           <Text style={styles.encryptionText}>This call is end-to-end encrypted • No one can listen in</Text>
         </View>
       </View>
@@ -450,47 +450,47 @@ const makeStyles = () =>
       borderRadius: 22,
       alignItems: "center",
       justifyContent: "center",
-      backgroundColor: "rgba(255,255,255,0.08)",
+      backgroundColor: COLORS.surface,
     },
     headerButtonPlaceholder: { width: 44, height: 44 },
     headerCopy: { alignItems: "center", gap: 3 },
     voiceLabel: { flexDirection: "row", alignItems: "center", gap: 5 },
     voiceLabelText: { color: "rgba(167,243,208,0.9)", fontSize: 10, fontWeight: "800", letterSpacing: 2.8, textTransform: "uppercase" },
     anonymousLabel: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.05)" },
-    anonymousLabelText: { color: "rgba(255,255,255,0.6)", fontSize: 10, fontWeight: "700", letterSpacing: 2.2, textTransform: "uppercase" },
+    anonymousLabelText: { color: COLORS.text, fontSize: 10, fontWeight: "700", letterSpacing: 2.2, textTransform: "uppercase" },
     center: { flex: 1, width: "100%", alignItems: "center", justifyContent: "center" },
     avatarArea: { width: 230, height: 230, alignItems: "center", justifyContent: "center" },
     pulseRing: { position: "absolute", width: 230, height: 230, borderRadius: 115, borderWidth: 2 },
     avatarFrame: { padding: 6 },
-    avatar: { width: 160, height: 160, borderRadius: 80, overflow: "hidden", alignItems: "center", justifyContent: "center", borderWidth: 3, borderColor: CALL_COLORS.avatarRing, backgroundColor: "#0A1A14" },
+    avatar: { width: 160, height: 160, borderRadius: 80, overflow: "hidden", alignItems: "center", justifyContent: "center", borderWidth: 3, borderColor: CALL_COLORS.avatarRing, backgroundColor: COLORS.surface },
     avatarSkeleton: { borderColor: CALL_COLORS.avatarRingFaint, backgroundColor: "rgba(255,255,255,0.1)" },
     avatarImage: { width: "100%", height: "100%" },
-    name: { marginTop: 28, maxWidth: 320, color: "#FFFFFF", fontSize: 30, fontWeight: "900", letterSpacing: -0.4 },
-    callerLabel: { marginTop: 5, color: "rgba(255,255,255,0.6)", fontSize: 11, fontWeight: "800", letterSpacing: 2.4, textTransform: "uppercase" },
-    status: { marginTop: 16, color: "rgba(255,255,255,0.86)", fontSize: 18, fontWeight: "800", fontVariant: ["tabular-nums"] },
-    statusConnected: { color: "#86EFAC" },
-    subLabel: { marginTop: 4, color: "rgba(255,255,255,0.6)", fontSize: 12, fontWeight: "600" },
+    name: { marginTop: 28, maxWidth: 320, color: COLORS.text, fontSize: 30, fontWeight: "900", letterSpacing: -0.4 },
+    callerLabel: { marginTop: 5, color: COLORS.text, fontSize: 11, fontWeight: "800", letterSpacing: 2.4, textTransform: "uppercase" },
+    status: { marginTop: 16, color: COLORS.text, fontSize: 18, fontWeight: "800", fontVariant: ["tabular-nums"] },
+    statusConnected: { color: COLORS.cyan },
+    subLabel: { marginTop: 4, color: COLORS.text, fontSize: 12, fontWeight: "600" },
     waveformSlot: { width: "100%", maxWidth: 360, height: 56, marginTop: 26, alignItems: "center", justifyContent: "center" },
     waveform: { height: 56, width: "100%", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 3 },
     waveBar: { width: 3, minHeight: 3, borderRadius: 3, backgroundColor: CALL_COLORS.accept },
     skeletonName: { width: 192, height: 32, borderRadius: 16, marginTop: 28, backgroundColor: "rgba(255,255,255,0.1)" },
-    skeletonMeta: { width: 140, height: 16, borderRadius: 8, marginTop: 12, backgroundColor: "rgba(255,255,255,0.08)" },
+    skeletonMeta: { width: 140, height: 16, borderRadius: 8, marginTop: 12, backgroundColor: COLORS.surface },
     actions: { width: "100%", alignItems: "center" },
     incomingActions: { width: "100%", maxWidth: 320, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 10, paddingTop: 32 },
     actionColumn: { alignItems: "center", gap: 8 },
     declineButton: { width: 64, height: 64, borderRadius: 32, alignItems: "center", justifyContent: "center", backgroundColor: CALL_COLORS.decline },
     acceptButton: { width: 64, height: 64, borderRadius: 32, alignItems: "center", justifyContent: "center", backgroundColor: CALL_COLORS.accept },
-    actionLabel: { color: "rgba(255,255,255,0.8)", fontSize: 11, fontWeight: "800" },
+    actionLabel: { color: COLORS.textSoft, fontSize: 11, fontWeight: "800" },
     controlGrid: { width: "100%", maxWidth: 360, flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: 10 },
     roundControlWrap: { alignItems: "center", gap: 6, flex: 1 },
-    roundControl: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.08)", borderWidth: 1, borderColor: "rgba(255,255,255,0.1)" },
-    roundControlActive: { backgroundColor: "rgba(37,211,102,0.95)", borderColor: "rgba(255,255,255,0.18)" },
+    roundControl: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border },
+    roundControlActive: { backgroundColor: CALL_COLORS.accept, borderColor: "rgba(255,255,255,0.18)" },
     roundControlDisabled: { opacity: 0.4 },
-    roundControlLabel: { color: "rgba(255,255,255,0.65)", fontSize: 10, fontWeight: "800", textAlign: "center" },
+    roundControlLabel: { color: COLORS.muted, fontSize: 10, fontWeight: "800", textAlign: "center" },
     endWrap: { marginTop: 28, alignItems: "center" },
     endButton: { width: 64, height: 64, borderRadius: 32, alignItems: "center", justifyContent: "center", backgroundColor: CALL_COLORS.decline },
     hangupIcon: { transform: [{ rotate: "135deg" }] },
     encryptionNote: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, marginTop: 16, paddingHorizontal: 8 },
-    encryptionText: { color: "rgba(255,255,255,0.6)", fontSize: 11, fontWeight: "600", textAlign: "center" },
+    encryptionText: { color: COLORS.text, fontSize: 11, fontWeight: "600", textAlign: "center" },
   });
 

@@ -1,4 +1,5 @@
 "use client";
+import { showFeedTimestamp } from "@/shared/feedPresentation";
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -274,12 +275,12 @@ export default function PublicFeedPreview({ feed }: { feed: DashboardFeedControl
                       </strong>
                       {official ? (
                         <OfficialBadge />
-                      ) : post.author_verified ? (
+                      ) : (
                         <VerifiedBadge size="compact" userId={post.author_id} />
-                      ) : null}
+                      )}
                     </div>
                     <span className="home-feed-meta">
-                      <time dateTime={post.created_at}>{timeAgo(post.created_at)}</time>
+                      {showFeedTimestamp(post.created_at) ? <time dateTime={post.created_at}>{timeAgo(post.created_at)}</time> : null}
                       <Globe size={12} aria-label="Public" />
                     </span>
                   </div>

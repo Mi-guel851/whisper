@@ -344,6 +344,8 @@ import android.os.Build
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.widget.EditText
+import com.facebook.react.uimanager.UIManagerHelper
 import com.facebook.react.bridge.Arguments
 import android.provider.Settings
 import com.facebook.react.bridge.LifecycleEventListener
@@ -364,6 +366,8 @@ import com.facebook.react.modules.core.DeviceEventManagerModule
  */
 class WhisperCallModule(private val context: ReactApplicationContext) :
   ReactContextBaseJavaModule(context), LifecycleEventListener {
+
+  private val clipboardExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
 
   init {
     instance = this
@@ -409,7 +413,56 @@ class WhisperCallModule(private val context: ReactApplicationContext) :
   }
 
   @ReactMethod
+  fun getClipboardImage(promise: Promise) {
+    clipboardExecutor.execute {
+      try {
+        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        val clip = clipboard.primaryClip
+        val uri = if (clip != null && clip.itemCount > 0) clip.getItemAt(0).uri else null
+        if (uri == null) { promise.resolve(null); return@execute }
+        val options = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri)?.use { stream -> android.graphics.BitmapFactory.decodeStream(stream, null, options) }
+        if (options.outWidth <= 0 || options.outHeight <= 0) { promise.resolve(null); return@execute }
+        val result = Arguments.createMap()
+        result.putString("uri", uri.toString())
+        result.putInt("width", options.outWidth)
+        result.putInt("height", options.outHeight)
+        if (context.hasActiveReactInstance()) promise.resolve(result)
+      } catch (_: Exception) {
+        if (context.hasActiveReactInstance()) promise.reject("CLIPBOARD_IMAGE", "Couldn't read that copied image. Try Attach instead.")
+      }
+    }
+  }
+
+  @ReactMethod
+  fun measureTypingCaret(tag: Int, promise: Promise) {
+    android.os.Handler(android.os.Looper.getMainLooper()).post {
+      try {
+        val view = UIManagerHelper.getUIManagerForReactTag(context, tag)?.resolveView(tag) as? EditText
+        val layout = view?.layout
+        if (view == null || layout == null || !view.hasFocus()) { promise.resolve(null); return@post }
+        val selection = view.selectionEnd.coerceIn(0, view.text.length)
+        val line = layout.getLineForOffset(selection)
+        val location = IntArray(2); view.getLocationInWindow(location)
+        val density = context.resources.displayMetrics.density
+        val localX = (view.compoundPaddingLeft + layout.getPrimaryHorizontal(selection) - view.scrollX).coerceIn(view.compoundPaddingLeft.toFloat(), (view.width - view.compoundPaddingRight).coerceAtLeast(view.compoundPaddingLeft).toFloat())
+        val localY = (view.totalPaddingTop + layout.getLineBaseline(line) - view.scrollY).toFloat()
+        if (localY < 0 || localY > view.height) { promise.resolve(null); return@post }
+        val result = Arguments.createMap()
+        result.putDouble("x", ((location[0] + localX) / density).toDouble())
+        result.putDouble("y", ((location[1] + localY) / density).toDouble())
+        result.putDouble("height", ((layout.getLineBottom(line) - layout.getLineTop(line)) / density).toDouble())
+        promise.resolve(result)
+      } catch (_: RuntimeException) { promise.resolve(null) }
+    }
+  }
+
+  @ReactMethod
   fun setCallAudioActive(active: Boolean) { WhisperCallAudio.setActive(context, context.currentActivity, active) }
+  @ReactMethod
+  fun setCallSpeaker(enabled: Boolean, promise: Promise) {
+    WhisperCallAudio.setSpeaker(context, enabled) { success -> promise.resolve(success) }
+  }
   @ReactMethod
   fun startCallRingback(remainingMs: Double) { WhisperCallAudio.startRingback(remainingMs.toInt()) }
   @ReactMethod
@@ -486,6 +539,7 @@ class WhisperCallModule(private val context: ReactApplicationContext) :
   }
 
   override fun invalidate() {
+    clipboardExecutor.shutdownNow()
     context.removeLifecycleEventListener(this)
     WhisperCallAudio.setActive(context, context.currentActivity, false)
     if (instance === this) instance = null

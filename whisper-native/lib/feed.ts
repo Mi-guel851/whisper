@@ -1,3 +1,4 @@
+import { createBoundedReadCache } from "../../shared/boundedReadCache";
 import { withAuthTimeout } from "./authTimeout";
 import { isMissingSchema } from "./errors";
 import { isTransportError } from "./net";
@@ -521,7 +522,14 @@ export async function fetchConversationPage(postId: string, cursor: Conversation
 
 /** One thread: the authoritative recursive RPC, or a bounded recursive walk
  * over live/visible public rows when that RPC hasn't been migrated yet. */
+const threadReads = createBoundedReadCache<FeedPost[]>(48, 15_000);
+export function invalidateThreadReads() { threadReads.invalidate(); }
 export async function fetchThread(postId: string): Promise<FeedPost[]> {
+  const { data } = await supabase.auth.getSession();
+  const owner = data.session?.user.id ?? "guest";
+  return threadReads.read(`${owner}:${postId}`, () => readThread(postId));
+}
+async function readThread(postId: string): Promise<FeedPost[]> {
   const { data, error } = await supabase.rpc("public_feed_thread", { p_post_id: postId });
   if (!error) return withAuthorIdentity((data || []) as FeedPost[]);
   if (!isMissingSchema(error)) console.warn("[feed] thread RPC failed:", error.message);
@@ -851,6 +859,7 @@ export async function createFeedPost(
   input: CreatePostInput,
   accessToken: string
 ): Promise<{ post: FeedPost } | { error: string; status: number }> {
+  threadReads.invalidate();
   const res = await fetch(`${apiBase()}/api/coins/feed-post`, {
     method: "POST",
     headers: {
@@ -880,6 +889,7 @@ export async function createFeedPost(
   if (!json.post) {
     return { error: "Couldn't post that.", status: res.status };
   }
+  threadReads.invalidate();
   return { post: json.post };
 }
 

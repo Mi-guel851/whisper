@@ -152,7 +152,7 @@ export default function InCallSheet({
       role={incoming ? "dialog" : undefined}
       aria-modal={incoming ? "true" : undefined}
       aria-label={incoming ? `Incoming voice call from ${name}` : `Voice call with ${name}`}
-      className="call-surface fixed inset-0 z-[70] flex flex-col overflow-hidden bg-black px-6 pb-[max(2rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] text-white"
+      className="call-surface fixed inset-0 z-[70] flex flex-col overflow-hidden bg-[var(--theme-bg)] px-6 pb-[max(2rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] text-[var(--theme-text)]"
       initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 1.02 }}
       animate={{ opacity: 1, scale: 1 }}
       exit={{ opacity: 0 }}
@@ -169,10 +169,10 @@ export default function InCallSheet({
         className="pointer-events-none absolute inset-0"
         style={{
           background:
-            "radial-gradient(1200px circle at 50% -10%, rgba(37,211,102,0.22), transparent 45%), radial-gradient(800px circle at 15% 110%, rgba(34,211,238,0.08), transparent 45%), linear-gradient(180deg, #05110c 0%, #030807 55%, #000 100%)",
+            "radial-gradient(1200px circle at 50% -10%, rgba(139,92,246,0.22), transparent 45%), radial-gradient(800px circle at 15% 110%, rgba(34,211,238,0.08), transparent 45%), linear-gradient(180deg, var(--theme-bg), var(--theme-surface-solid))",
         }}
       />
-      <div className="pointer-events-none absolute inset-0 opacity-[0.08]" style={{ background: "radial-gradient(circle at 50% 40%, rgba(37,211,102,0.6), transparent 55%)" }} />
+      <div className="pointer-events-none absolute inset-0 opacity-[0.08]" style={{ background: "radial-gradient(circle at 50% 40%, rgba(139,92,246,0.6), transparent 55%)" }} />
 
       {/* Header row */}
       <div className="relative z-10 flex items-center justify-between">
@@ -181,7 +181,7 @@ export default function InCallSheet({
             type="button"
             onClick={onMinimize}
             aria-label="Back"
-            className="flex h-11 w-11 items-center justify-center rounded-full bg-white/8 text-white/80 transition hover:bg-white/15 active:scale-95"
+            className="flex h-11 w-11 items-center justify-center rounded-full bg-white/8 text-[var(--theme-text-secondary)] transition hover:bg-white/15 active:scale-95"
           >
             <ChevronDown size={22} />
           </button>
@@ -190,12 +190,12 @@ export default function InCallSheet({
         )}
 
         <div className="flex flex-col items-center leading-tight">
-          <div className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.28em] text-emerald-300/90">
+          <div className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.28em] text-[var(--theme-accent-purple)]/90">
             <PhoneCall size={11} />
             Voice Call
           </div>
-          <div className="mt-0.5 inline-flex items-center gap-1 rounded-full bg-white/5 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.22em] text-white/60">
-            <Lock size={9} className="text-emerald-400" />
+          <div className="mt-0.5 inline-flex items-center gap-1 rounded-full bg-white/5 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.22em] text-[var(--theme-text-muted)]">
+            <Lock size={9} className="text-[var(--theme-accent-purple)]" />
             Anonymous
           </div>
         </div>
@@ -215,7 +215,7 @@ export default function InCallSheet({
                 style={{
                   width: 230,
                   height: 230,
-                  border: "2px solid rgba(37,211,102,0.4)",
+                  border: "2px solid rgba(139,92,246,0.4)",
                 }}
                 initial={{ scale: 0.9, opacity: 0.7 }}
                 animate={{ scale: 1.8, opacity: 0 }}
@@ -226,7 +226,7 @@ export default function InCallSheet({
                 style={{
                   width: 230,
                   height: 230,
-                  border: "2px solid rgba(37,211,102,0.25)",
+                  border: "2px solid rgba(139,92,246,0.25)",
                 }}
                 initial={{ scale: 0.9, opacity: 0.7 }}
                 animate={{ scale: 1.8, opacity: 0 }}
@@ -239,13 +239,13 @@ export default function InCallSheet({
             style={{
               padding: 6,
               background:
-                "radial-gradient(circle, rgba(37,211,102,0.55) 0%, rgba(37,211,102,0.15) 55%, transparent 75%)",
+                "radial-gradient(circle, rgba(139,92,246,0.55) 0%, rgba(139,92,246,0.15) 55%, transparent 75%)",
             }}
           >
             {isLoading ? (
               <div
                 className="h-40 w-40 animate-pulse rounded-full bg-white/10"
-                style={{ border: "3px solid rgba(37,211,102,0.35)" }}
+                style={{ border: "3px solid rgba(139,92,246,0.35)" }}
                 aria-hidden
               />
             ) : (
@@ -255,7 +255,7 @@ export default function InCallSheet({
                 alt=""
                 className="h-40 w-40 rounded-full object-cover"
                 style={{
-                  border: "3px solid rgba(37,211,102,0.65)",
+                  border: "3px solid rgba(139,92,246,0.65)",
                   background: "var(--fill-2, #0a1a14)",
                 }}
               />
@@ -270,22 +270,22 @@ export default function InCallSheet({
           </>
         ) : (
           <>
-            <h1 className="mt-7 max-w-xs truncate text-3xl font-black tracking-tight text-white">
+            <h1 className="mt-7 max-w-xs truncate text-3xl font-black tracking-tight text-[var(--theme-text)]">
               {name}
             </h1>
-            <p className="mt-1 text-xs font-bold uppercase tracking-[0.24em] text-white/60">
+            <p className="mt-1 text-xs font-bold uppercase tracking-[0.24em] text-[var(--theme-text-muted)]">
               Anonymous Caller
             </p>
             <p
               className={`mt-4 text-lg font-bold tabular-nums ${
-                status === "in_call" ? "text-emerald-300" : "text-white/85"
+                status === "in_call" ? "text-[var(--theme-accent-purple)]" : "text-[var(--theme-text)]"
               }`}
               role="status"
               aria-live="polite"
             >
               {label}
             </p>
-            <p className="mt-1 text-xs font-medium text-white/60">{subLabel}</p>
+            <p className="mt-1 text-xs font-medium text-[var(--theme-text-muted)]">{subLabel}</p>
           </>
         )}
 
@@ -320,7 +320,7 @@ export default function InCallSheet({
               >
                 <PhoneOff size={28} />
               </motion.button>
-              <span className="text-[11px] font-bold text-white/80">Decline</span>
+              <span className="text-[11px] font-bold text-[var(--theme-text-secondary)]">Decline</span>
             </div>
 
             <div className="flex flex-col items-center gap-2">
@@ -331,7 +331,7 @@ export default function InCallSheet({
                 animate={reduced ? undefined : { scale: [1, 1.06, 1] }}
                 transition={reduced ? { duration: 0 } : { duration: 1.4, repeat: Infinity, ease: "easeInOut" }}
                 whileTap={reduced ? undefined : { scale: 0.92 }}
-                className="flex h-16 w-16 items-center justify-center rounded-full bg-[#25D366] text-white shadow-2xl shadow-emerald-950/60 ring-4 ring-emerald-400/20 focus:outline-none focus-visible:ring-white/80"
+                className="flex h-16 w-16 items-center justify-center rounded-full bg-[var(--theme-accent-purple)] text-white shadow-2xl shadow-emerald-950/60 ring-4 ring-emerald-400/20 focus:outline-none focus-visible:ring-white/80"
                 aria-label="Accept call"
               >
                 <motion.span
@@ -341,14 +341,14 @@ export default function InCallSheet({
                   <Phone size={28} />
                 </motion.span>
               </motion.button>
-              <span className="text-[11px] font-bold text-white/80">Accept</span>
+              <span className="text-[11px] font-bold text-[var(--theme-text-secondary)]">Accept</span>
             </div>
           </div>
         ) : (
           <>
             <div className="mx-auto grid w-full max-w-sm grid-cols-4 items-end justify-items-center gap-3">
               <RoundSecondaryButton
-                label={speakerOn ? "Speaker on" : "Speaker"}
+                label={speakerOn ? "Output selected" : "Audio output"}
                 active={speakerOn}
                 disabled={!speakerSupported}
                 onClick={onToggleSpeaker}
@@ -401,8 +401,8 @@ export default function InCallSheet({
           </>
         )}
 
-        <p className="mt-4 flex items-center justify-center gap-1.5 text-center text-[11px] font-semibold text-white/60">
-          <Lock size={11} className="text-emerald-400" aria-hidden />
+        <p className="mt-4 flex items-center justify-center gap-1.5 text-center text-[11px] font-semibold text-[var(--theme-text-muted)]">
+          <Lock size={11} className="text-[var(--theme-accent-purple)]" aria-hidden />
           This call is end-to-end encrypted • No one can listen in
         </p>
       </div>
@@ -420,7 +420,7 @@ function DEBUG_PILL(ct: "host" | "srflx" | "prflx" | "relay" | null) {
   }
   if (!on) return null;
   return (
-    <div aria-hidden className="mt-3 rounded-full bg-white/5 px-2 py-0.5 text-[10px] font-mono uppercase tracking-widest text-white/60">
+    <div aria-hidden className="mt-3 rounded-full bg-white/5 px-2 py-0.5 text-[10px] font-mono uppercase tracking-widest text-[var(--theme-text-muted)]">
       ICE: {ct ?? "…"}
     </div>
   );
@@ -450,8 +450,8 @@ function RoundSecondaryButton({
         disabled={disabled}
         className="flex h-12 w-12 items-center justify-center rounded-full shadow-lg transition disabled:opacity-40"
         style={{
-          background: active ? "rgba(37,211,102,0.95)" : "rgba(255,255,255,0.08)",
-          color: active ? "#04110c" : "#fff",
+          background: active ? "var(--theme-accent-purple)" : "var(--fill-2)",
+          color: active ? "#fff" : "var(--theme-text)",
           border: "1px solid rgba(255,255,255,0.1)",
         }}
         aria-label={label}
@@ -459,7 +459,7 @@ function RoundSecondaryButton({
       >
         {children}
       </motion.button>
-      <span className="text-[10px] font-bold text-white/65">{label}</span>
+      <span className="text-[10px] font-bold text-[var(--theme-text-muted)]">{label}</span>
     </div>
   );
 }

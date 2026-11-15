@@ -1,6 +1,7 @@
 import { NativeModules, Platform } from "react-native";
 
 type CallAudioBridge = {
+  setCallSpeaker?: (speaker: boolean) => Promise<boolean>;
   setCallAudioActive?: (active: boolean) => void;
   startCallRingback?: (remainingMs: number) => void;
   stopCallRingback?: () => void;
@@ -20,4 +21,11 @@ export function startNativeRingback(deadlineAt: number): boolean {
 }
 export function stopNativeRingback(): void {
   try { bridge()?.stopCallRingback?.(); } catch {}
+}
+
+/** null means this binary predates the routing bridge; false means OS refusal. */
+export async function setCallSpeaker(speaker: boolean): Promise<boolean | null> {
+  const native = bridge();
+  if (!native?.setCallSpeaker) return null;
+  try { return await native.setCallSpeaker(speaker); } catch { return false; }
 }

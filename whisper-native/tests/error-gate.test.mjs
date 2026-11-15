@@ -20,7 +20,8 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import {
+import { loadPureTs } from "../../tests/helpers/load-pure-ts.mjs";
+const {
   SAFE_FEATURE_MISSING,
   SAFE_GENERIC,
   SAFE_OFFLINE,
@@ -33,7 +34,7 @@ import {
   reportError,
   safeErrorMessage,
   setDeveloperMode,
-} from "../lib/errors.ts";
+} = await loadPureTs(new URL("../lib/errors.ts", import.meta.url));
 
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), "utf8");
 
@@ -288,11 +289,12 @@ test("the crash card shows a sentence, and its frames only to an operator", () =
   assert.match(layout, /setDeveloperMode\(isDeveloperEmail\(email\)\);/);
 });
 
-test("the gate is a dependency-free module the whole app can import", () => {
+test("the gate imports only the shared pure diagnostic detector", () => {
   const errors = read("../lib/errors.ts");
-  /* One file, no imports: it runs in the app, in this test harness, and in any
-     future server surface without a resolution step. */
-  assert.ok(!/^import /m.test(errors), "lib/errors must not import anything");
+  /* Error formatting depends only on the shared pure detector, never React or platform state. */
+  assert.deepEqual([...errors.matchAll(/^import .*from ["']([^"']+)["']/gm)].map(match => match[1]), ["../../shared/displayErrors"]);
+  const shared = read("../../shared/displayErrors.ts");
+  assert.ok(!/^import /m.test(shared), "shared detector must stay dependency-free");
   assert.match(errors, /export const SAFE_GENERIC = /);
   assert.match(errors, /DENYLIST OF TOOLING/);
 });

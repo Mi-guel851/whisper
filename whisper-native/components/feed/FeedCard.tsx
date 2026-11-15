@@ -1,3 +1,4 @@
+import { showFeedTimestamp } from "../../../shared/feedPresentation";
 import { parsePostBody } from "../../../shared/hashtags";
 import { usePostViewCount } from "@/lib/useFeedImpressions";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
@@ -188,7 +189,7 @@ export const FeedCard = React.memo(function FeedCard({
     ? quotedPost.author_username || quotedAnonName
     : quotedAnonName;
   const official = isCreatorPost(post);
-  const verified = !official && post.author_verified === true;
+  const verified = !official;
   const isMine = post.author_id === myId;
   const surfaceEpoch=React.useRef({id:post.id,epoch:0});
   if(surfaceEpoch.current.id!==post.id)surfaceEpoch.current={id:post.id,epoch:surfaceEpoch.current.epoch+1};
@@ -272,8 +273,8 @@ export const FeedCard = React.memo(function FeedCard({
             {official ? <OfficialBadge size="sm" /> : null}
             {verified ? <VerifiedBadge size={15} userId={post.author_id} /> : null}
             {post.featured === true ? <Text style={styles.featured}>✦ Featured</Text> : null}
-            <Text style={styles.dot}>·</Text>
-            <Text style={styles.time}>{timeAgo(post.created_at)}</Text>
+            {showFeedTimestamp(post.created_at) ? <Text style={styles.dot}>·</Text> : null}
+            {showFeedTimestamp(post.created_at) ? <Text style={styles.time}>{timeAgo(post.created_at)}</Text> : null}
             {topic ? (
               /* X sends a topic tap to that topic's own page. Before this the
                  label was inert text: the only way to see more of a topic was to
@@ -404,8 +405,8 @@ export const FeedCard = React.memo(function FeedCard({
                 <Text style={styles.quoteAuthor} numberOfLines={1}>
                   {isCreatorPost(quotedPost) ? "Whisper" : quotedName}
                 </Text>
-                {!isCreatorPost(quotedPost) && quotedPost.author_verified === true ? <VerifiedBadge size={14} userId={quotedPost.author_id} /> : null}
-                <Text style={styles.quoteTime}>{timeAgo(quotedPost.created_at)}</Text>
+                {!isCreatorPost(quotedPost) ? <VerifiedBadge size={14} userId={quotedPost.author_id} /> : null}
+                {showFeedTimestamp(quotedPost.created_at) ? <Text style={styles.quoteTime}>{timeAgo(quotedPost.created_at)}</Text> : null}
               </View>
               <Text style={styles.quoteBody} numberOfLines={4}>
                 {quotedPost.body}
@@ -416,16 +417,16 @@ export const FeedCard = React.memo(function FeedCard({
           {post.has_image ? (
             <PhotoWhisper
               postId={post.id}
-              timelineUri={isOrdinaryFeedPhoto(post) ? publicFeedPhotoUrl(post.id, 0, "feed") : null}
+              timelineUri={isOrdinaryFeedPhoto(post) ? (post.send_state && post.image_url ? post.image_url : publicFeedPhotoUrl(post.id, 0, "feed")) : null}
               preview={post.image_preview ?? null}
               state={imageState}
               isAuthor={isMine}
               openUri={openImageUri}
               /* An ordinary photo's address is derived, never carried — a row
                  that says "normal" always has somewhere to point. */
-              ordinaryUri={isOrdinaryFeedPhoto(post) ? publicFeedPhotoUrl(post.id) : null}
+              ordinaryUri={isOrdinaryFeedPhoto(post) ? (post.send_state && post.image_url ? post.image_url : publicFeedPhotoUrl(post.id)) : null}
               ordinaryUris={isOrdinaryFeedPhoto(post)
-                ? [publicFeedPhotoUrl(post.id), ...(post.additional_image_previews ?? []).map((_, index) => publicFeedPhotoUrl(post.id, index + 1))]
+                ? post.send_state && post.image_url ? [post.image_url, ...(post.additional_image_previews ?? [])] : [publicFeedPhotoUrl(post.id), ...(post.additional_image_previews ?? []).map((_, index) => publicFeedPhotoUrl(post.id, index + 1))]
                 : undefined}
               onOpen={onOpenGallery}
               onDoubleTapLike={onDoubleTapLike}

@@ -18,7 +18,11 @@ export function subscribeTypingSparks(listener: Listener): () => void {
   return () => listeners.delete(listener);
 }
 
+let lastSparkAt = 0;
 export function emitTypingSpark(event: TypingSparkEvent): void {
+  const now = Date.now();
+  if (now - lastSparkAt < 60) return;
+  lastSparkAt = now;
   if (!Number.isFinite(event.x) || !Number.isFinite(event.y)) return;
   for (const listener of [...listeners]) listener(event);
 }

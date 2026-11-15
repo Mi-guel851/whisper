@@ -1,3 +1,4 @@
+import { useCallPriority } from "@/lib/useCallPriority";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { BlurView } from "expo-blur";
@@ -81,6 +82,7 @@ async function readSet(): Promise<Set<string>> {
 }
 
 export default function SocialFollowPrompt() {
+  const callBusy = useCallPriority();
   const styles = useStyles(makeStyles);
   const pathname = usePathname();
   const { userId } = useSession();
@@ -213,7 +215,7 @@ export default function SocialFollowPrompt() {
 
   const { mounted, backdropStyle, popStyle } = usePopupFade(open);
 
-  if (links.length === 0 || !mounted) return null;
+  if (links.length === 0 || !mounted || callBusy) return null;
 
   return (
     <Modal transparent visible={mounted} animationType="none" onRequestClose={close} statusBarTranslucent>

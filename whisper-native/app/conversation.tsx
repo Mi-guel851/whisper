@@ -1,3 +1,4 @@
+import { prepareEditorImage } from "@/lib/prepareEditorImage";
 import { subscribeInboxLive } from "@/lib/inboxLive";
 import { queueDelivered as markDelivered, queueRead as markRead } from "@/lib/messageReceipts";
 import { useScreenActive } from "@/lib/useScreenActive";
@@ -33,6 +34,7 @@ import {
   AppState,
   BackHandler,
   Image as NativeImage,
+  NativeModules,
   Keyboard,
   ActivityIndicator,
   Platform,
@@ -51,7 +53,7 @@ import * as FileSystem from "expo-file-system/legacy";
    runtime in SDK 57 — this path is why saving a sticker, or a photo from a sent
    anonymous message, died with a deprecation error. */
 import { Asset, requestPermissionsAsync } from "expo-media-library";
-import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
+import Animated, { cancelAnimation, useReducedMotion, Easing, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -326,6 +328,7 @@ export default function ConversationAccountRoute() {
 }
 
 function ConversationScreen() {
+  const reducedMotion = useReducedMotion();
   const isScreenActive = useScreenActive();
   const styles = useStyles(makeStyles);
   const params = useLocalSearchParams() as { conversationId?: string; otherId?: string };
@@ -633,6 +636,8 @@ function ConversationScreen() {
   /* Delete-for-me tombstones for this device, and the ids currently playing
      the dissolve-out animation before they leave the list. */
   const [hiddenIds, setHiddenIds] = useState<Set<string>>(new Set());
+  const dissolveTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  useEffect(() => () => { for (const timer of dissolveTimers.current.values()) clearTimeout(timer); dissolveTimers.current.clear(); }, []);
   const [dissolvingIds, setDissolvingIds] = useState<Set<string>>(new Set());
   /* Composer emoji panel: open state plus the keyboard swap the web's
      MediaPicker does (tapping the input closes it — see the input onFocus). */
@@ -777,16 +782,14 @@ function ConversationScreen() {
      realtime delete from the other side. Declared before the realtime
      effect — the effect's subscription references it by name. */
   const dissolveOut = useCallback((messageId: string, after: () => void) => {
-    setDissolvingIds((current) => new Set(current).add(messageId));
-    setTimeout(() => {
-      after();
-      setDissolvingIds((current) => {
-        const next = new Set(current);
-        next.delete(messageId);
-        return next;
-      });
-    }, 320);
-  }, []);
+    if (dissolveTimers.current.has(messageId)) return;
+    if (reducedMotion) { after(); return; }
+    setDissolvingIds(current => new Set(current).add(messageId));
+    dissolveTimers.current.set(messageId, setTimeout(() => {
+      dissolveTimers.current.delete(messageId); after();
+      setDissolvingIds(current => { const next = new Set(current); next.delete(messageId); return next; });
+    }, 320));
+  }, [reducedMotion]);
 
   /* WHOSE CHAT THIS IS
 
@@ -1898,7 +1901,6 @@ function ConversationScreen() {
         setFlightId((n) => n + 1);
       }
       void playSendTone();
-      showToast("Message sent", { variant: "subtle" });
     })();
   }, [blockState.either, conversationId, locked, replyingTo, showToast, userId]);
 
@@ -2092,6 +2094,31 @@ function ConversationScreen() {
     }
   }, [balance, blockState.either, openPhotoEditor, session?.access_token, showToast, userId]);
 
+  const pasteImageBusy = useRef(false);
+  const pasteImage = useCallback(async () => {
+    if (pasteImageBusy.current || blockState.either || !userId || !session?.access_token) return;
+    pasteImageBusy.current = true;
+    try {
+      const native = NativeModules.WhisperCallService as { getClipboardImage?: () => Promise<{ uri: string; width: number; height: number } | null> } | undefined;
+      if (Platform.OS === "android" && native?.getClipboardImage) {
+        const copied = await native.getClipboardImage();
+        if (!copied) { showToast("Copy an image or screenshot, then tap Paste image.", { variant: "subtle" }); return; }
+        const prepared = await prepareEditorImage(copied.uri, copied.width, copied.height, 2048);
+        openPhotoEditor({ ...prepared, mimeType: "image/jpeg", fileName: "pasted-image.jpg" });
+        return;
+      }
+      if (!await Clipboard.hasImageAsync()) { showToast("Copy an image or screenshot, then tap Paste image.", { variant: "subtle" }); return; }
+      const copied = await Clipboard.getImageAsync({ format: "png" });
+      if (!copied?.data || !FileSystem.cacheDirectory) throw new Error("The copied image could not be read.");
+      const base64 = copied.data.replace(/^data:image\/[^;]+;base64,/, "");
+      if (base64.length > 22 * 1024 * 1024) throw new Error("That copied image is too large. Use Attach to select it instead.");
+      const uri = `${FileSystem.cacheDirectory}whisper-paste-${Date.now()}.png`;
+      await FileSystem.writeAsStringAsync(uri, base64, { encoding: FileSystem.EncodingType.Base64 });
+      openPhotoEditor({ uri, mimeType: "image/png", fileName: "pasted-image.png", width: copied.size.width, height: copied.size.height });
+    } catch (error) { showToast(safeErrorMessage(error, "Couldn't paste that image."), { variant: "error" }); }
+    finally { pasteImageBusy.current = false; }
+  }, [blockState.either, openPhotoEditor, session?.access_token, showToast, userId]);
+
   const sendPhoto = useCallback(async () => {
     if (blockState.either) {
       showToast("This conversation is blocked.", { variant: "warning" });
@@ -2261,7 +2288,6 @@ function ConversationScreen() {
             : [...withoutOptimistic, result.message].sort((a, b) => a.created_at.localeCompare(b.created_at));
         });
         vibrate("success");
-        showToast("Photo sent", { variant: "subtle" });
         void fetchWallet(userId).then((wallet) => setBalance(wallet?.balance ?? 0));
       } catch (error) {
         restoreFailedSend(safeErrorMessage(error, "Couldn't send that photo."));
@@ -2375,7 +2401,6 @@ function ConversationScreen() {
           });
         }
         vibrate("success");
-        showToast("Voice note sent", { variant: "subtle" });
         void fetchWallet(userId).then((wallet) => setBalance(wallet?.balance ?? 0));
       })();
     },
@@ -3382,6 +3407,7 @@ function ConversationScreen() {
                   photoButtonRef={photoButtonRef}
                   sendButtonRef={sendButtonRef}
                   onSendPhoto={() => void sendPhoto()}
+                  onPasteImage={() => void pasteImage()}
                   onCapturePhoto={() => void capturePhoto()}
                   onSend={send}
                   onStartRecording={beginRecording}
@@ -3668,8 +3694,9 @@ function DissolveRow({ dissolving, children }: { dissolving: boolean; children: 
   const measuredHeight = useSharedValue(0);
 
   useEffect(() => {
-    if (!dissolving) return;
+    if (!dissolving) { progress.value = 0; return; }
     progress.value = withTiming(1, { duration: 300, easing: Easing.in(Easing.cubic) });
+    return () => cancelAnimation(progress);
   }, [dissolving, progress]);
 
   const frameStyle = useAnimatedStyle(() => {
@@ -3829,6 +3856,7 @@ const ComposerRow = memo(function ComposerRow({
   photoButtonRef,
   sendButtonRef,
   onSendPhoto,
+  onPasteImage,
   onCapturePhoto,
   onSend,
   onStartRecording,
@@ -3843,6 +3871,7 @@ const ComposerRow = memo(function ComposerRow({
   photoButtonRef: RefObject<View | null>;
   sendButtonRef: RefObject<View | null>;
   onSendPhoto: () => void;
+  onPasteImage: () => void;
   onCapturePhoto: () => void;
   onSend: () => void;
   onStartRecording: () => void;
@@ -3911,6 +3940,10 @@ const ComposerRow = memo(function ComposerRow({
         accessibilityHint="Long press to take a photo with the camera"
       >
         <Ionicons name="image-outline" size={21} color={COLORS.muted} />
+      </Pressable>
+
+      <Pressable onPress={onPasteImage} style={styles.composerIcon} accessibilityRole="button" accessibilityLabel="Paste image or screenshot">
+        <Ionicons name="clipboard-outline" size={19} color={COLORS.muted} />
       </Pressable>
 
       <SparkTextInput
@@ -4176,7 +4209,7 @@ function MessageBubble({
   const viewOncePhoto = Boolean(message.is_view_once) || hasPhoto;
 
   const lastingPhoto = !message.is_view_once && !isSticker ? (message.media_url ?? undefined) : undefined;
-  const showPhoto = sendingPhoto ?? lastingPhoto ?? (viewed ? undefined : claimedPhotoUri);
+  const showPhoto = message.is_view_once ? undefined : lastingPhoto ?? (viewed ? undefined : claimedPhotoUri);
   /* A quoted reply keeps the sender's side, exactly like WhatsApp: the quote
      is an ordinary child of a content-width bubble capped at `bubbleCap`. The
      old column-width stretch "fix" for the Android crop put sent quotes on the
@@ -4234,7 +4267,7 @@ function MessageBubble({
     </>
   );
   const photoVisible =
-    Boolean(showPhoto) && (!message.is_view_once || message.media_kind === "sending-view-once");
+    Boolean(showPhoto) && !message.is_view_once;
   const metaPlacement: "overlay" | "chip" | "inside" =
     photoVisible && !message.content && !hasVoice
       ? "overlay"
@@ -4524,7 +4557,7 @@ function BubbleBody({
       ) : null}
 
       {hasPhoto && (
-        photoUri && (!message.is_view_once || message.media_kind === "sending-view-once") ? (
+        photoUri && !message.is_view_once ? (
           <Pressable
             onPress={() => onOpenPhoto(photoUri)}
             style={[styles.photoBubble, { width: mediaSize(220), height: mediaSize(220) }]}
@@ -4535,7 +4568,7 @@ function BubbleBody({
           </Pressable>
         ) : (
           <Pressable
-            onPress={photoOpened ? undefined : onClaim}
+            onPress={photoOpened || message.id.startsWith("sending-") ? undefined : onClaim}
             style={[styles.oncePill, mine && styles.oncePillMine]}
             accessibilityLabel={photoOpened ? "Opened photo" : "View once photo"}
           >
@@ -4545,7 +4578,7 @@ function BubbleBody({
                 which read as two unrelated decorations. */}
             <ViewOnceMark size={19} color={accent} opened={photoOpened} />
             <Text style={[styles.onceText, { color: accent }]}>
-              {claiming ? "Opening…" : photoOpened ? "Opened" : "Photo"}
+              {message.id.startsWith("sending-") ? "Sending photo…" : claiming ? "Opening…" : photoOpened ? "Opened" : "Photo"}
             </Text>
           </Pressable>
         )
@@ -4569,7 +4602,7 @@ function BubbleBody({
               style={styles.mediaLocked}
               accessibilityLabel={viewed ? "Voice note already played" : "Play this voice note once"}
             >
-              <Ionicons name={viewed ? "eye-off-outline" : "mic-outline"} size={18} color={accent} />
+              <Ionicons name={viewed ? "checkmark" : "mic-outline"} size={18} color={accent} />
               <Text style={[styles.mediaText, { color: accent }]}>
                 {claiming
                   ? "Opening…"
@@ -5148,8 +5181,9 @@ const makeStyles = () => StyleSheet.create({
     gap: 8,
     paddingVertical: 7,
     paddingHorizontal: 10,
-    borderRadius: RADIUS.pill,
-    backgroundColor: FILLS[1],
+    borderRadius: 12,
+    backgroundColor: "transparent",
+    minWidth: 140,
     marginBottom: 6,
   },
   oncePillMine: { backgroundColor: "rgba(255,255,255,0.16)" },

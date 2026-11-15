@@ -31,7 +31,7 @@ let started = false;
 
 const BURST_ON_MS = 1_000;
 const BURST_OFF_MS = 2_000;
-const GAIN = 0.16;
+const GAIN = 0.23;
 
 function playBurst(audio: AudioContext) {
   const now = audio.currentTime;
@@ -56,6 +56,14 @@ function playBurst(audio: AudioContext) {
   }
 }
 
+/** Prime output without playing anything; call from the user's Call gesture. */
+export function primeRingAudio(): void {
+  if (typeof window === "undefined") return;
+  const AudioCtx = window.AudioContext || (window as WindowWithLegacyAudio).webkitAudioContext;
+  if (!AudioCtx) return;
+  try { if (!ctx || ctx.state === "closed") ctx = new AudioCtx(); void ctx.resume().catch(() => {}); } catch {}
+}
+
 /** Starts the ring. Idempotent — a second start before a stop is a no-op. */
 export function startRingTone(): boolean {
   if (started || typeof window === "undefined") return started;
@@ -64,7 +72,7 @@ export function startRingTone(): boolean {
   if (!AudioCtx) return false;
 
   try {
-    ctx = new AudioCtx();
+    if (!ctx || ctx.state === "closed") ctx = new AudioCtx();
   } catch {
     ctx = null;
     return false;
@@ -73,7 +81,7 @@ export function startRingTone(): boolean {
   /* First burst immediately (a ring that waits a second to start reads as
      broken), then the cadence. */
   const begin = () => {
-    if (ctx && ctx.state === "running") {
+    if (ctx && ctx.state === "running" && !burstTimer) {
       playBurst(ctx);
       burstTimer = setInterval(() => {
         if (ctx && ctx.state === "running") playBurst(ctx);

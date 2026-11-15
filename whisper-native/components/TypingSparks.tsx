@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { Animated, StyleSheet, View } from "react-native";
+import { AppState, Animated, StyleSheet, View } from "react-native";
 
 import { subscribeTypingSparks, type TypingSparkEvent } from "@/lib/typingSparks";
+import { useReducedMotion } from "react-native-reanimated";
 import { COLORS } from "@/lib/theme";
 
 const MAX_ACTIVE = 18;
@@ -17,11 +18,14 @@ type Spark = TypingSparkEvent & { id: number; dx: number; dy: number; size: numb
  * rather than a character-count leak.
  */
 export default function TypingSparks() {
+  const reduced = useReducedMotion();
   const [sparks, setSparks] = useState<Spark[]>([]);
 
   useEffect(() => {
+    if (reduced) return;
     let last = 0;
     return subscribeTypingSparks((event) => {
+      if (AppState.currentState !== "active") return;
       const now = Date.now();
       if (now - last < 45) return;
       last = now;
@@ -42,7 +46,7 @@ export default function TypingSparks() {
 
       setSparks((current) => [...current, ...batch].slice(-MAX_ACTIVE));
     });
-  }, []);
+  }, [reduced]);
 
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill} accessibilityElementsHidden>

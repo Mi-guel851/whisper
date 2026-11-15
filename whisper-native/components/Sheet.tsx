@@ -1,3 +1,4 @@
+import TypingSparks from "./TypingSparks";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { popupScrim } from "@/lib/blur";
 import React, { useCallback, useEffect, useRef } from "react";
@@ -292,6 +293,7 @@ export function Sheet({
             </View>
           </Animated.View>
         </KeyboardShift>
+        {visible ? <TypingSparks /> : null}
       </View>
     </Modal>
   );

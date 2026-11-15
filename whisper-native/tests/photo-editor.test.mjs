@@ -115,7 +115,7 @@ test("every editor control is wired to a working handler — no decoration", () 
   assert.match(editor, /applyManipulation\(\[\{ flip: FlipType\.Horizontal \}\]\)/);
   // Send is single-shot: a ref lock plus the busy flag stand in front of onSend.
   assert.match(editor, /if \(!photo \|\| sending \|\| busy \|\| preparing \|\| !editorReady \|\| !canvasReady \|\| sendLockRef\.current\) return;/);
-  assert.match(editor, /onSend\(\{ \.\.\.composed, quality \}\)/);
+  assert.match(editor, /onSend\(\{ \.\.\.composed, quality: canUseHD\(dims\?\.w, dims\?\.h\) \? quality : "standard" \}\)/);
 });
 
 test("the editor is themed, not a forced-black clone", () => {
@@ -135,5 +135,6 @@ test("conversation routes gallery AND camera into the same editor + send path", 
   assert.match(conversation, /quality: edited\?\.quality \?\? "standard"/);
   assert.match(conversation, /recipientLabel=\{name \?\? null\}/);
   assert.match(dms, /const profile = QUALITY_PROFILES\[input\.quality \?\? "standard"\];/);
-  assert.match(dms, /\{ resize: \{ width: profile\.maxWidth \} \}/);
+  assert.match(dms, /prepareImage\(input\.image, \{ maxDim: profile\.maxWidth, quality: profile\.compress \}\)/);
+  assert.match(dms, /prepared: true/);
 });

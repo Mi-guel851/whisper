@@ -1,3 +1,7 @@
+import { safeErrorMessage } from "@/lib/errors";
+import { SparkTextInput } from "@/components/ui/SparkTextInput";
+import TypingSparks from "@/components/TypingSparks";
+import { canUseHD } from "../../../shared/imageQuality";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { Image as ExpoImage } from "expo-image";
 import { FlipType, SaveFormat, manipulateAsync } from "expo-image-manipulator";
@@ -210,6 +214,7 @@ export function PhotoSendPreview({
   const [filterId, setFilterId] = useState("none");
   const [quality, setQuality] = useState<PhotoQuality>("standard");
   const [mode, setMode] = useState<EditorMode>("idle");
+  const [editingTextId, setEditingTextId] = useState<string | null>(null);
   const [texts, setTexts] = useState<TextOverlay[]>([]);
   const [stickers, setStickers] = useState<StickerOverlay[]>([]);
   const [strokes, setStrokes] = useState<Stroke[]>([]);
@@ -303,7 +308,7 @@ export function PhotoSendPreview({
     setFilterId("none");
     setQuality("standard");
     setMode("idle");
-    setTexts([]);
+    setTexts([]); setEditingTextId(null);
     setStickers([]);
     setStrokes([]);
     setCurrentStroke(null);
@@ -324,7 +329,7 @@ export function PhotoSendPreview({
         setEditorReady(true);
       } catch (error) {
         if (!active()) return;
-        setPrepareError(error instanceof Error ? error.message : "Couldn't prepare this photo. Choose another image.");
+        setPrepareError(safeErrorMessage(error, "Couldn't prepare this photo. Choose another image."));
       } finally {
         if (active()) setPreparing(false);
       }
@@ -373,7 +378,7 @@ export function PhotoSendPreview({
   }, [mode, resetCropTransform]);
 
   const clearOverlays = useCallback(() => {
-    setTexts([]);
+    setTexts([]); setEditingTextId(null);
     setStickers([]);
     setStrokes([]);
     setCurrentStroke(null);
@@ -519,7 +524,7 @@ export function PhotoSendPreview({
   );
   const extendStroke = useCallback((x: number, y: number) => {
     setCurrentStroke((current) => {
-      if (!current) return current;
+      if (!current || current.points.length >= 2400) return current;
       const last = current.points[current.points.length - 1];
       if (last && Math.hypot(x - last.x, y - last.y) < 3) return current;
       return { ...current, points: [...current.points, { x, y }] };
@@ -527,7 +532,7 @@ export function PhotoSendPreview({
   }, []);
   const endStroke = useCallback(() => {
     setCurrentStroke((current) => {
-      if (current && current.points.length > 1) setStrokes((all) => [...all, current]);
+      if (current && current.points.length > 1) setStrokes((all) => [...all, current].slice(-40));
       return null;
     });
   }, []);
@@ -560,9 +565,11 @@ export function PhotoSendPreview({
       format: "jpg",
       quality: 0.92,
       result: "tmpfile",
+      width: dims ? Math.min(dims.w, QUALITY_PROFILES[quality].maxWidth) : undefined,
+      height: dims ? Math.round(dims.h * Math.min(1, QUALITY_PROFILES[quality].maxWidth / dims.w)) : undefined,
     });
     return { uri, mimeType: "image/jpeg", fileName: `edited-${Date.now()}.jpg` };
-  }, [baseUri, dims, filterId, photo, stickers.length, strokes.length, texts.length]);
+  }, [baseUri, dims, filterId, photo, quality, stickers.length, strokes.length, texts.length]);
 
   const handleSend = useCallback(async () => {
     if (!photo || sending || busy || preparing || !editorReady || !canvasReady || sendLockRef.current) return;
@@ -571,7 +578,7 @@ export function PhotoSendPreview({
     setBusy(true);
     try {
       const composed = await composeFinal();
-      if (generation === editGenerationRef.current) onSend({ ...composed, quality });
+      if (generation === editGenerationRef.current) onSend({ ...composed, quality: canUseHD(dims?.w, dims?.h) ? quality : "standard" });
     } catch {
       if (generation === editGenerationRef.current) {
         sendLockRef.current = false;
@@ -608,9 +615,13 @@ export function PhotoSendPreview({
     (value?: string) => {
       const text = (value ?? draftText).trim();
       if (!text) return;
-      if (overlayCount >= MAX_OVERLAYS) {
+      if (!editingTextId && overlayCount >= MAX_OVERLAYS) {
         onNotify?.("That's plenty on one photo — remove one to add more.");
         return;
+      }
+      if (editingTextId && value === undefined) {
+        setTexts(all => all.map(entry => entry.id === editingTextId ? { ...entry, value: text, color: textColor } : entry));
+        setEditingTextId(null); setDraftText(""); setMode("idle"); return;
       }
       const overlay = { id: nextId("text"), value: text, color: textColor };
       setTexts((all) => [...all, overlay]);
@@ -618,7 +629,7 @@ export function PhotoSendPreview({
       setDraftText("");
       setMode("idle");
     },
-    [draftText, onNotify, overlayCount, textColor]
+    [draftText, editingTextId, onNotify, overlayCount, textColor]
   );
 
   const addStickerOverlay = useCallback(
@@ -641,11 +652,15 @@ export function PhotoSendPreview({
     [onNotify, overlayCount]
   );
 
+  useEffect(() => {
+    if (quality === "hd" && !canUseHD(dims?.w, dims?.h)) setQuality("standard");
+  }, [dims?.w, dims?.h, quality]);
+
   if (!photo) return null;
 
   const toggleMode = (next: EditorMode) => {
     Keyboard.dismiss();
-    setSelectedOverlay(null);
+    setSelectedOverlay(null); setEditingTextId(null);
     setMode((current) => (current === next ? "idle" : next));
   };
 
@@ -698,7 +713,11 @@ export function PhotoSendPreview({
             {toolbarButton(
               quality === "hd" ? "HD quality on — tap for standard" : "Standard quality — tap for HD",
               null,
-              () => setQuality((current) => (current === "hd" ? "standard" : "hd")),
+              () => {
+                if (quality === "hd") { setQuality("standard"); return; }
+                if (!canUseHD(dims?.w, dims?.h)) { onNotify?.("This image already fits standard quality. HD cannot add detail."); return; }
+                setQuality("hd");
+              },
               quality === "hd",
               "HD"
             )}
@@ -817,7 +836,7 @@ export function PhotoSendPreview({
                 key={text.id}
                 selected={selectedOverlay === text.id}
                 interactive={mode === "idle" || mode === "stickers" || mode === "text"}
-                onSelect={() => setSelectedOverlay(text.id)}
+                onSelect={() => { setSelectedOverlay(text.id); setEditingTextId(text.id); setDraftText(text.value); setTextColor(text.color); setMode("text"); }}
                 onDelete={() => {
                   setTexts((all) => all.filter((entry) => entry.id !== text.id));
                   setSelectedOverlay(null);
@@ -976,7 +995,7 @@ export function PhotoSendPreview({
         {mode === "text" ? (
           <View style={styles.panel}>
             <View style={styles.textRow}>
-              <TextInput
+              <SparkTextInput
                 value={draftText}
                 onChangeText={setDraftText}
                 placeholder="Text for the photo…"
@@ -1125,7 +1144,7 @@ export function PhotoSendPreview({
           </View>
           <View style={styles.captionBar}>
             <Ionicons name="images-outline" size={19} color={COLORS.subtle} />
-            <TextInput
+            <SparkTextInput
               value={caption}
               onChangeText={onChangeCaption}
               placeholder="Add a caption…"
@@ -1164,6 +1183,7 @@ export function PhotoSendPreview({
             </Pressable>
           </View>
         </View>
+        <TypingSparks />
       </GestureHandlerRootView>
     </Modal>
   );

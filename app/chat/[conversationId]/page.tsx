@@ -2039,82 +2039,53 @@ export default function ChatPage() {
     void deliverMessage(msg);
   });
 
+  const photoSendingBusy = useRef(false);
   async function sendPendingPhoto() {
-    if (!pendingPhoto || !myId) return;
+    if (!pendingPhoto || !myId || photoSendingBusy.current) return;
     if (shouldShowUnlockGate) {
       showToast(isFriendConversation ? "Your 10 free texts are used. Unlock this chat to continue." : `Unlock this chat once for ${UNLOCK_CHAT_COST} Whisper Coins first.`);
       return;
     }
-
-    /* Measured before the upload starts, for the same reason as the text path:
-       `setUploadingPhoto(true)` turns the send button into a spinner, and a rect
-       from a detached node is all zeros. See PaperPlaneFlight's note on `origin`. */
-    const sendBox = sendButtonRef.current?.getBoundingClientRect();
-    const launchPoint = sendBox
-      ? { x: sendBox.left + sendBox.width / 2, y: sendBox.top + sendBox.height / 2 }
-      : null;
-
-    setUploadingPhoto(true);
+    const photo = pendingPhoto, caption = input.trim(), replyId = replyingTo?.id || null;
+    if (!photoClientRef.current || photoClientRef.current.key !== photo.previewUrl) photoClientRef.current = { key: photo.previewUrl, id: crypto.randomUUID() };
+    const clientId = photoClientRef.current.id;
+    const tempId = `sending-photo-${clientId}`;
+    const placeholder: Message = {
+      id: tempId, sender_id: myId, content: caption || null, created_at: new Date().toISOString(), reply_to_id: replyId,
+      image_path: "pending", audio_path: null, audio_duration_ms: null, audio_waveform: null, audio_mime: null,
+      is_view_once: true, image_viewed_at: null, audio_viewed_at: null, delivered_at: null, read_at: null,
+      media_url: null, media_kind: null, media_width: null, media_height: null, send_state: "sending",
+    };
+    photoSendingBusy.current = true; setUploadingPhoto(true);
+    setMessages(current => [...current, placeholder]);
+    setPendingPhoto(null); setInput(""); setReplyingTo(null);
+    let uploaded: string | null = null;
     try {
       const { data: { session } } = await supabase.auth.getSession();
-      if (!session) { showToast("Please sign in again to send a photo."); return; }
-
-      /* `whisper/view-once/<sender-id>/…`. The folder is the sender's id rather
-         than the conversation id so that the rollback below — and only the
-         sender — can delete it; /api/cloudinary/destroy reads ownership out of
-         that segment. The conversation is already on the message row, so nothing
-         needed it in the path. */
-      let imageUrl: string;
-      try {
-        const uploaded = await uploadToCloudinary(
-          pendingPhoto.file,
-          `${CLOUDINARY_FOLDERS.viewOnce}/${myId}`
-        );
-        imageUrl = uploaded.url;
-      } catch (error) {
-        showToast(error instanceof CloudinaryUploadError ? error.message : "Couldn't upload that photo.");
-        return;
-      }
-
-      const caption = input.trim();
-      const replyId = replyingTo?.id || null;
-      const photoKey = pendingPhoto.previewUrl;
-      if (!photoClientRef.current || photoClientRef.current.key !== photoKey) {
-        photoClientRef.current = { key: photoKey, id: crypto.randomUUID() };
-      }
-      /* Atomic on the server: permanent chat receipt, included photo or Free
-         10-coin charge, message and ledger commit together; retries replay. */
-      const { data: photoResult, error: photoError } = await supabase.rpc("send_chat_photo", {
-        p_conversation_id: conversationId,
-        p_asset_url: imageUrl,
-        p_client_id: photoClientRef.current.id,
-        p_caption: caption || null,
-        p_reply_to: replyId,
+      if (!session) throw new Error("Please sign in again to send a photo.");
+      uploaded = (await uploadToCloudinary(photo.file, `${CLOUDINARY_FOLDERS.viewOnce}/${myId}`)).url;
+      const { data, error } = await supabase.rpc("send_chat_photo", {
+        p_conversation_id: conversationId, p_asset_url: uploaded, p_client_id: clientId, p_caption: caption || null, p_reply_to: replyId,
       });
-      if (photoError || !(photoResult as { success?: boolean } | null)?.success) {
-        await discardCloudinaryUpload(imageUrl, session.access_token);
-        showToast(photoError?.message ?? (photoResult as { error?: string } | null)?.error ?? "Couldn't send that photo.");
-        return;
+      const result = data as { success?: boolean; message?: Message; error?: string } | null;
+      if (error || !result?.success || !result.message) {
+        await discardCloudinaryUpload(uploaded, session.access_token);
+        throw new Error(error?.message ?? result?.error ?? "Couldn't send that photo.");
       }
-      photoClientRef.current = null;
-
-      /* A photo is the same event as a message, so it gets the same send-off.
-         After the insert, never before it. */
-      if (launchPoint) {
-        setFlightOrigin(launchPoint);
-        setFlightId((n) => n + 1);
-      }
-
-      /* Guarded fallback, same as the text and media paths above. */
+      const message = result.message;
+      setMessages(current => {
+        const others = current.filter(row => row.id !== tempId);
+        return others.some(row => row.id === message.id) ? others : [...others, message];
+      });
+      if (photoClientRef.current?.id === clientId) photoClientRef.current = null;
       stampConversationFallback(myId);
-
-      URL.revokeObjectURL(pendingPhoto.previewUrl);
-      setPendingPhoto(null);
-      setInput("");
-      setReplyingTo(null);
-    } finally {
-      setUploadingPhoto(false);
-    }
+      URL.revokeObjectURL(photo.previewUrl);
+    } catch (error) {
+      setMessages(current => current.filter(row => row.id !== tempId));
+      setPendingPhoto(current => current ?? photo);
+      setInput(current => current.trim() ? current : caption);
+      showToast(safeErrorMessage(error, "Couldn't send that photo. Your photo is ready to retry."));
+    } finally { photoSendingBusy.current = false; setUploadingPhoto(false); }
   }
 
   async function sendMessage(quickReply?: string) {
@@ -2264,15 +2235,25 @@ export default function ChatPage() {
     cameraInputRef.current?.click();
   }
 
-  function handlePhotoSelected(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
+  function selectChatImage(file: File) {
+    if (uploadingPhoto) return;
     if (!file.type.startsWith("image/")) { showToast("Please select an image file."); return; }
     if (file.size > 8 * 1024 * 1024) { showToast("Image too large — max 8MB."); return; }
     if (pendingPhoto) URL.revokeObjectURL(pendingPhoto.previewUrl);
     setPendingPhoto({ file, previewUrl: URL.createObjectURL(file) });
     setShowAttachSheet(false);
+  }
+
+  function handlePhotoSelected(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]; event.target.value = "";
+    if (file) selectChatImage(file);
+  }
+
+  function pasteChatImage(event: React.ClipboardEvent<HTMLTextAreaElement>) {
+    const image = Array.from(event.clipboardData.items).find(item => item.kind === "file" && item.type.startsWith("image/"))?.getAsFile();
+    if (!image) return; // Ordinary text paste keeps the browser's native behavior.
+    event.preventDefault();
+    selectChatImage(image);
   }
 
   function cancelPendingPhoto() {
@@ -2282,6 +2263,7 @@ export default function ChatPage() {
   }
 
   const handleViewPhoto = useEventCallback(async (msg: Message) => {
+    if (msg.send_state === "sending" || msg.image_path === "pending") return;
     const { data: { session } } = await supabase.auth.getSession();
     if (!session) return;
     setViewingPhotoId(msg.id);
@@ -3015,6 +2997,7 @@ export default function ChatPage() {
               <ExplodingInput className="flex min-w-0 flex-1">
                 <textarea
                   ref={textareaRef}
+                  onPaste={pasteChatImage}
                   {...PROSE_INPUT_PROPS}
                   value={input}
                   onChange={(e) => setInput(e.target.value)}

@@ -1,12 +1,12 @@
 "use client";
-import Modal from "@/components/Modal";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, Copy, Link2, QrCode, Share2, Sparkles } from "lucide-react";
+import { Check, Copy, Link2, QrCode, Share2 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 
 import StreakChip from "@/components/StreakChip";
 import { useWhisperShare } from "@/lib/useWhisperShare";
+import WhisperPresenceMark from "@/components/WhisperPresenceMark";
 import type { DashboardProfile } from "./types";
 
 /** "Good morning," / "Good afternoon," / "Good evening," — by local hour. */
@@ -68,22 +68,25 @@ export default function AnonymousLinkHero({ profile }: { profile: DashboardProfi
       {/* Scenic artwork is decoration; the actual profile photo remains in the
           existing header, sourced from the authenticated profile. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/native-home-hero.jpg" alt="" aria-hidden className="home-hero-img" />
+      <img src="/dashboard-mountains.jpg" alt="" aria-hidden className="home-hero-img" />
       <div className="home-hero-scrim" aria-hidden />
 
       <div className="home-hero-content">
         <div className="home-hero-top">
-          <span className="home-hero-greeting">{greeting}</span>
+          <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+            <span className="home-hero-greeting">{greeting}</span>
+        <h1 id="dashboard-welcome" className="home-hero-title" style={{ margin: 0 }}>
+          {name}{" "}
+          <WhisperPresenceMark />
+        </h1>
+          </div>
           <span className="home-hero-streak">
             {/* The existing daily check-in stays one tap from the first screen. */}
             <StreakChip />
           </span>
         </div>
 
-        <h1 id="dashboard-welcome" className="home-hero-title">
-          {name}{" "}
-          <Sparkles size={20} aria-hidden className="sparkle-spin" />
-        </h1>
+
         <p className="home-hero-tagline">Different minds. Same world.</p>
 
         <div className="home-hero-link-panel">
@@ -111,15 +114,6 @@ export default function AnonymousLinkHero({ profile }: { profile: DashboardProfi
           <div className="home-hero-actions">
             <button
               type="button"
-              onClick={() => void shareLink()}
-              disabled={!ready}
-              className="home-hero-share"
-            >
-              <Share2 size={16} />
-              <span>Share Link</span>
-            </button>
-            <button
-              type="button"
               onClick={() => void copyLink()}
               disabled={!ready}
               aria-label="Copy Anonymous Link"
@@ -128,16 +122,48 @@ export default function AnonymousLinkHero({ profile }: { profile: DashboardProfi
               {copied ? <Check size={16} /> : <Copy size={16} />}
               <span>{copied ? "Copied!" : "Copy Anonymous Link"}</span>
             </button>
+            <button
+              type="button"
+              onClick={() => void shareLink()}
+              disabled={!ready}
+              className="home-hero-share"
+            >
+              <Share2 size={16} />
+              <span>Share Link</span>
+            </button>
           </div>
         </div>
       </div>
 
-      <Modal open={qrOpen && Boolean(link)} onClose={() => setQrOpen(false)} variant="center" size="sm" title="Your QR code">
-        <div className="grid justify-items-center gap-3 p-6">
-          <span className="rounded-[14px] bg-white p-3.5"><QRCodeSVG value={link || ""} size={180} bgColor="#ffffff" fgColor="#120722" /></span>
-          <span className="max-w-64 break-all text-center font-mono text-xs text-[var(--theme-text-muted)]">{link}</span>
+      {qrOpen && link ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Your QR code"
+          className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-6"
+          onClick={() => setQrOpen(false)}
+        >
+          <div
+            className="grid max-w-full justify-items-center gap-3 rounded-[18px] border border-[var(--theme-border)] bg-[var(--theme-surface-solid)] p-6"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <span className="text-sm font-extrabold text-[var(--theme-text)]">Your QR code</span>
+            <span className="rounded-[14px] bg-white p-3.5">
+              <QRCodeSVG value={link} size={180} bgColor="#ffffff" fgColor="#120722" />
+            </span>
+            <span className="max-w-64 break-all text-center font-mono text-xs font-semibold text-[var(--theme-text-muted)]">
+              {link}
+            </span>
+            <button
+              type="button"
+              onClick={() => setQrOpen(false)}
+              className="min-h-11 rounded-xl border border-[var(--theme-border)] px-4 text-xs font-bold text-[var(--theme-text-secondary)] transition hover:bg-[var(--theme-card)]"
+            >
+              Close
+            </button>
+          </div>
         </div>
-      </Modal>
+      ) : null}
     </section>
   );
 }

@@ -57,7 +57,7 @@ export default function VerifiedBadge({
   const resolvedType = useVerifiedBadgeType(userId);
   const gradientId = useId();
   const badgeType = resolvedType ?? type ?? "blue";
-  if (userId && !resolvedType) return <span className={`verified-badge is-${size}${className ? ` ${className}` : ""}`} role="img" aria-label="Verified badge loading" />;
+  if (userId && !resolvedType) return null;
   const label = title ?? (badgeType === "white" ? "White badge verified by Whisper Officials" : "Blue badge verified by Whisper Officials");
 
   return (

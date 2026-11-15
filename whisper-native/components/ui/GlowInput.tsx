@@ -18,7 +18,7 @@ import { COLORS, FLAT_TEXT, GLASS, GLASS_LEVELS, useStyles } from "@/lib/theme";
 import { useAuthControlBlurMethod } from "./AuthGlass";
 import { AUTH } from "./tokens";
 import { emitInputFocus } from "@/lib/keyboardLift";
-import { emitTypingSpark } from "@/lib/typingSparks";
+import { emitSparkAtCaret } from "@/lib/typingCaret";
 import { useReducedMotion } from "./useReducedMotion";
 
 /**
@@ -123,24 +123,20 @@ export function GlowInput({
 
   const [revealed, setRevealed] = useState(false);
   const frameRef = useRef<View | null>(null);
+  const actualInputRef = useRef<TextInput | null>(null);
 
   const cornerRadius = radius ?? (compact ? 999 : AUTH.inputRadius);
   const secure = secureTextEntry && !revealed;
   const wantsReveal = revealToggle ?? (secureTextEntry && !rightAccessory);
-  const wantsCaret = caretGlow ?? (!secureTextEntry && !multiline);
+  const wantsCaret = !secureTextEntry && (caretGlow ?? true);
   const effectOn = burst && editable && !reduced;
 
   const handleChange = (next: string) => {
     onChangeText(next);
 
     /* Cubes only. The border does not travel, and the glyphs do not light up. */
-    if (effectOn && wantsCaret && next.length > value.length) {
-      frameRef.current?.measureInWindow((x, y, measuredWidth, measuredHeight) => {
-        const contentStart = 14 + (icon ? 27 : 0);
-        const travel = Math.max(0, measuredWidth - contentStart - 26);
-        const caret = contentStart + Math.min(next.length * 8.1, travel);
-        emitTypingSpark({ x: x + caret, y: y + measuredHeight * 0.46, color: isDark ? AUTH.cyan : "#6D3FE0" });
-      });
+    if (effectOn && wantsCaret && next !== value) {
+      emitSparkAtCaret(actualInputRef.current, isDark ? AUTH.cyan : "#6D3FE0");
     }
   };
 
@@ -185,7 +181,10 @@ export function GlowInput({
       ) : null}
 
       <TextInput
-        ref={inputRef}
+        ref={node => {
+          actualInputRef.current = node;
+          if (inputRef) (inputRef as React.MutableRefObject<TextInput | null>).current = node;
+        }}
         value={value}
         onChangeText={handleChange}
         onFocus={handleFocus}

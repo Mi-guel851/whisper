@@ -207,7 +207,7 @@ export default function CompleteProfilePage() {
 
     const { error: passError } = await supabase.auth.updateUser({ password });
 
-    if (passError) {
+    if (passError && passError.code !== "same_password") {
       setLoading(false);
       showToast(passError.message);
       return;
