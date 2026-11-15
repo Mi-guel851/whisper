@@ -1,3 +1,4 @@
+import { showFeedTimestamp } from "../../../shared/feedPresentation";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import React, { useEffect } from "react";
 import { Pressable, Share, StyleSheet, Text, View } from "react-native";
@@ -133,11 +134,11 @@ export function AppHomePostCard({
               <Text style={styles.user} numberOfLines={1}>
                 {name}
               </Text>
-              {official ? <OfficialBadge /> : post.author_verified ? <VerifiedBadge size={14} userId={post.author_id} /> : null}
+              {official ? <OfficialBadge /> : <VerifiedBadge size={14} userId={post.author_id} />}
             </View>
             <View style={styles.metaRow}>
               <Text style={styles.meta} numberOfLines={1}>
-                {timeAgo(post.created_at)}
+                {showFeedTimestamp(post.created_at) ? timeAgo(post.created_at) : ""}
               </Text>
               <Ionicons name="globe" size={12} color={COLORS.info} />
             </View>

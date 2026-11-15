@@ -2,7 +2,7 @@ import { forwardRef, useRef } from "react";
 import { TextInput, type TextInputProps } from "react-native";
 
 import { emitInputFocus } from "@/lib/keyboardLift";
-import { emitTypingSpark } from "@/lib/typingSparks";
+import { emitSparkAtCaret } from "@/lib/typingCaret";
 import { AUTH } from "./tokens";
 import { COLORS, FLAT_TEXT, GLASS } from "@/lib/theme";
 
@@ -44,20 +44,11 @@ export const SparkTextInput = forwardRef<TextInput, TextInputProps>(function Spa
         onFocus?.(event);
       }}
       onChangeText={(next) => {
-        const previous = previousLength.current;
         previousLength.current = next.length;
         onChangeText?.(next);
 
-        if (secureTextEntry || props.editable === false || next.length <= previous) return;
-        inputRef.current?.measureInWindow((x, y, width, height) => {
-          const contentStart = 14;
-          const caret = contentStart + Math.min(next.length * 8.1, Math.max(0, width - 34));
-          emitTypingSpark({
-            x: x + caret,
-            y: y + height * 0.46,
-            color: isDark ? AUTH.cyan : "#6D3FE0",
-          });
-        });
+        if (secureTextEntry || props.editable === false) return;
+        emitSparkAtCaret(inputRef.current, isDark ? AUTH.cyan : "#6D3FE0");
       }}
     />
   );

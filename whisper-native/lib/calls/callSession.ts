@@ -1,4 +1,4 @@
-import { setCallAudioActive } from "./callAudio";
+import { setCallAudioActive, setCallSpeaker } from "./callAudio";
 import { Platform } from "react-native";
 import InCallManager from "react-native-incall-manager";
 import {
@@ -711,8 +711,9 @@ class CallSession {
          and (b) `onProximitySensorChangedState()` will not blank the screen at
          the ear. Both are accepted trade-offs for routing we control. */
       InCallManager.start({ media: "audio", auto: false, ringback: "" });
-      InCallManager.setSpeakerphoneOn(this.state.speakerOn);
-      InCallManager.setForceSpeakerphoneOn(this.state.speakerOn);
+      InCallManager.setSpeakerphoneOn(this.requestedSpeaker ?? this.state.speakerOn);
+      InCallManager.setForceSpeakerphoneOn(this.requestedSpeaker ?? this.state.speakerOn);
+      void setCallSpeaker(this.requestedSpeaker ?? this.state.speakerOn);
       /* LAST: the proximity sensor reports against the route the two calls
          above just chose, so it must not start before them. */
       InCallManager.startProximitySensor();
@@ -1877,18 +1878,24 @@ class CallSession {
   };
 
   /** Earpiece ⇄ speaker, through the OS audio session. */
+  private requestedSpeaker: boolean | null = null;
+  private speakerSwitching = false;
   toggleSpeaker = async () => {
+    if (this.speakerSwitching || this.state.status === "idle") return;
+    this.speakerSwitching = true;
     const next = !this.state.speakerOn;
+    this.requestedSpeaker = next;
     try {
-      InCallManager.setSpeakerphoneOn(next);
-      InCallManager.setForceSpeakerphoneOn(next);
-    } catch {
-      /* Routing refused: the call continues on whatever output it had. A
-         speaker toggle must never kill a live call. */
-      return;
-    }
-    this.state.speakerOn = next;
-    this.publish();
+      const routed = await setCallSpeaker(next);
+      if (routed === false) return;
+      if (routed === null) {
+        InCallManager.setSpeakerphoneOn(next);
+        InCallManager.setForceSpeakerphoneOn(next);
+      }
+      this.state.speakerOn = next;
+      this.publish();
+    } catch { /* Keep the working route and UI state when the OS refuses. */ }
+    finally { this.requestedSpeaker = null; this.speakerSwitching = false; }
   };
 
   /** Collapse into the top pill, or expand back over the screen. */

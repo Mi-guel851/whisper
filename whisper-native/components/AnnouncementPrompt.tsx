@@ -1,3 +1,4 @@
+import { useCallPriority } from "@/lib/useCallPriority";
 import { Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { LoadingImage } from "@/components/LoadingImage";
 import { BlurView } from "expo-blur";
@@ -44,6 +45,7 @@ const KIND_META: Record<
 };
 
 export default function AnnouncementPrompt() {
+  const callBusy = useCallPriority();
   const styles = useStyles(makeStyles);
   const pathname = usePathname();
   const { current: queued, voting, dismiss, vote } = useAnnouncements();
@@ -55,7 +57,7 @@ export default function AnnouncementPrompt() {
   /* A ban route is a hard stop. Keep the queued announcement in memory so it
      can be offered after an allowed return, but never stack it over the ban
      explanation or its support actions. */
-  const fadeVisible = !!queued && !introPending && pathname !== "/banned";
+  const fadeVisible = !!queued && !introPending && !callBusy && pathname !== "/banned";
   useEffect(() => {
     setAnnouncementPromptOpen(fadeVisible);
     return () => setAnnouncementPromptOpen(false);

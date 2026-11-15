@@ -1,3 +1,4 @@
+import { useCallPriority } from "@/lib/useCallPriority";
 import { useEffect, useState } from "react";
 import { Linking, Modal, Pressable, StyleSheet, Text, View } from "react-native";
 
@@ -15,6 +16,7 @@ import { COLORS, useStyles } from "@/lib/theme";
  * A manufacturer restriction can still delay delivery; exemption is no promise.
  */
 export default function BackgroundPresencePrompt() {
+  const callBusy = useCallPriority();
   const styles = useStyles(makeStyles);
   const { userId } = useSession();
   const [visible, setVisible] = useState(false);
@@ -41,7 +43,7 @@ export default function BackgroundPresencePrompt() {
   };
 
   return (
-    <Modal transparent visible={visible} animationType="fade" onRequestClose={dismiss}>
+    <Modal transparent visible={visible && !callBusy} animationType="fade" onRequestClose={dismiss}>
       <Pressable style={styles.backdrop} accessibilityLabel="Dismiss" onPress={dismiss} />
       <View style={styles.sheet} pointerEvents="box-none">
         <View style={styles.card}>

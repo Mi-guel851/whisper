@@ -8,7 +8,7 @@ import { authRequest, supabase } from "./supabase";
 import { withAuthTimeout } from "./authTimeout";
 import { publishCommittedMessage } from "./inboxLive";
 import { acknowledgeMessages } from "./messageReceipts";
-import { CLOUDINARY_FOLDERS, discardUpload, uploadImage, type LocalImage, type UploadedAsset } from "./uploads";
+import { CLOUDINARY_FOLDERS, discardUpload, prepareImage, uploadImage, type LocalImage, type UploadedAsset } from "./uploads";
 import { QUALITY_PROFILES, type PhotoQuality } from "./photoEdit";
 import type { MessageCursor } from "./messageHistoryCore";
 import type { ConversationRow, DirectMessage, VoiceRecording } from "./types";
@@ -417,32 +417,13 @@ export async function sendPhotoMessage(input: {
      fast view-once tier (1280px, 0.65); HD keeps up to 2048px at 0.88 for
      senders who picked detail over speed. Same pipeline either way. */
   const profile = QUALITY_PROFILES[input.quality ?? "standard"];
-  let imageToUpload = input.image;
-  try {
-    // @ts-ignore optional dep
-    const Manipulator = await import("expo-image-manipulator");
-    if (Manipulator.manipulateAsync) {
-      const manipResult = await Manipulator.manipulateAsync(
-        input.image.uri,
-        [{ resize: { width: profile.maxWidth } }],
-        { compress: profile.compress, format: Manipulator.SaveFormat?.JPEG ?? "jpeg" } as any
-      );
-      if (manipResult?.uri) {
-        imageToUpload = {
-          uri: manipResult.uri,
-          mimeType: "image/jpeg",
-          fileName: `viewonce-${Date.now()}.jpg`,
-          width: (manipResult as any).width,
-          height: (manipResult as any).height,
-        };
-      }
-    }
-  } catch {
-    // compression is best-effort — fall back to original
-  }
+  let imageToUpload: LocalImage;
+  try { imageToUpload = await prepareImage(input.image, { maxDim: profile.maxWidth, quality: profile.compress }); }
+  catch (error) { return { ok: false, error: safeErrorMessage(error, "Couldn't prepare this photo safely.") }; }
+
 
   try {
-    uploaded = await uploadImage(imageToUpload, `${CLOUDINARY_FOLDERS.viewOnce}/${input.senderId}`, input.accessToken);
+    uploaded = await uploadImage(imageToUpload, `${CLOUDINARY_FOLDERS.viewOnce}/${input.senderId}`, input.accessToken, { prepared: true });
   } catch (cause) {
     return { ok: false, error: safeErrorMessage(cause, "Couldn't upload that photo.") };
   }

@@ -1,4 +1,5 @@
 "use client";
+import { createRevealClock } from "@/shared/revealClock";
 
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Lock, LockOpen, MapPin, ShieldCheck } from "lucide-react";
@@ -31,7 +32,7 @@ import {
  * tree unmounts (and the clock cancels) on close.
  */
 
-export type CeremonyBackend = "pending" | "success" | "error";
+export type CeremonyBackend = "preparing" | "pending" | "success" | "error";
 
 const CONFETTI_COLORS = ["#8B5CF6", "#22D3EE", "#EC4899", "#FBBF24", "#4ADE80", "#F472B6", "#A78BFA"];
 
@@ -59,6 +60,8 @@ export function HintUnlockCeremony({
   error,
   reveal,
   onDone,
+  onPrepared,
+  onReveal,
   onRetry,
   onClose,
 }: {
@@ -67,67 +70,46 @@ export function HintUnlockCeremony({
   /** The platform's existing hint reveal markup — rendered only after authorization + clock. */
   reveal: React.ReactNode;
   onDone: () => void;
+  onPrepared: () => void;
+  onReveal: () => void;
   onRetry: () => void;
   onClose: () => void;
 }) {
   const reduced = useReducedMotion();
   const [elapsed, setElapsed] = useState(0);
+  const [revealing, setRevealing] = useState(false);
   const [finished, setFinished] = useState(false);
-  const clock = useRef<{ raf: number; base: number; held: number } | null>(null);
-  const backendRef = useRef(backend);
-  backendRef.current = backend;
-
-  /* ONE clock. Holds at CEREMONY_HOLD_AT_MS while the backend is in flight;
-     resumes (rebased) the moment success lands; stops on error. */
+  const backendRef = useRef(backend); backendRef.current = backend;
+  const callbacks = useRef({ onPrepared, onReveal }); callbacks.current = { onPrepared, onReveal };
   useEffect(() => {
-    if (backend === "error") {
-      if (clock.current) cancelAnimationFrame(clock.current.raf);
-      clock.current = null;
-      return;
-    }
-    const start = performance.now() - (clock.current?.held ?? 0);
+    const gate = createRevealClock(reduced ? CEREMONY_REDUCED_MS : CEREMONY_TOTAL_MS, reduced ? 200 : 1800);
+    let frame: number, previous = performance.now(), lastPhase = "", lastTick = 0;
     const step = (now: number) => {
-      let ms = now - start;
-      if (ms >= CEREMONY_HOLD_AT_MS && backendRef.current === "pending") {
-        ms = CEREMONY_HOLD_AT_MS; // hold: never celebrate an unconfirmed charge
-        if (clock.current) clock.current.held = ms;
-      } else if (clock.current) {
-        clock.current.held = ms;
-      }
-      setElapsed((prev) => {
-        const phaseChanged = ceremonyPhaseAt(prev).id !== ceremonyPhaseAt(ms).id;
-        const messageChanged = ceremonyMessageAt(prev) !== ceremonyMessageAt(ms);
-        return phaseChanged || messageChanged || Math.abs(prev - ms) > 250 ? ms : prev;
-      });
-      if (ms >= CEREMONY_TOTAL_MS) {
-        setFinished(true);
-        return;
-      }
-      if (clock.current) clock.current.raf = requestAnimationFrame(step);
+      const state = gate.advance(now - previous, backendRef.current, document.visibilityState === "visible"); previous = now;
+      const phase = ceremonyPhaseAt(state.preparation).id;
+      if (phase !== lastPhase || state.preparation - lastTick >= 250 || state.justPrepared || state.justRevealed) { lastPhase = phase; lastTick = state.preparation; setElapsed(state.preparation); }
+      if (state.justPrepared) callbacks.current.onPrepared();
+      if (state.justRevealed) { setRevealing(true); setFinished(true); callbacks.current.onReveal(); }
+      if (!state.revealed) frame = requestAnimationFrame(step);
     };
-    clock.current = { raf: requestAnimationFrame(step), base: start, held: clock.current?.held ?? 0 };
-    return () => {
-      if (clock.current) cancelAnimationFrame(clock.current.raf);
-    };
-  }, [backend]);
-
-  useEffect(() => () => {
-    if (clock.current) cancelAnimationFrame(clock.current.raf);
-  }, []);
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [reduced]);
 
   const pieces = useMemo(() => makePieces(90), []);
-  const phase = ceremonyPhaseAt(elapsed).id;
+  const presentationTime = backend === "success" ? elapsed : Math.min(elapsed, CEREMONY_HOLD_AT_MS);
+  const phase = ceremonyPhaseAt(presentationTime).id;
   /* Reduced motion: a calm, short wait on the backend, then the reveal - no
      confetti, no radar, no 15-second clock. */
-  const celebrating = !reduced && backend === "success" && elapsed >= CEREMONY_CELEBRATE_AT_MS;
-  const revealing = backend === "success" && (reduced ? true : elapsed >= CEREMONY_REVEAL_AT_MS);
+  const celebrating = !reduced && backend === "success" && !revealing;
+
   const message = reduced
     ? backend === "success"
       ? "Hint successfully unlocked!"
       : "Preparing your hint..."
     : backend === "success" && elapsed >= CEREMONY_CELEBRATE_AT_MS
       ? "Hint successfully unlocked!"
-      : ceremonyMessageAt(elapsed);
+      : ceremonyMessageAt(presentationTime);
   const progress = Math.min(100, (elapsed / CEREMONY_TOTAL_MS) * 100);
 
   return (

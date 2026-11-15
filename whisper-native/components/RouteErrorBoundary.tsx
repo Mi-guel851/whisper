@@ -4,7 +4,7 @@ import Constants from "expo-constants";
 import React from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 
-import { safeErrorMessage } from "@/lib/errors";
+import { developerModeEnabled, safeErrorMessage } from "@/lib/errors";
 import { reportObserveError } from "@/lib/observeBridge";
 import { formatScreenCrashReport } from "@/lib/screenCrashReport";
 import { COLORS, RADIUS } from "@/lib/theme";
@@ -129,7 +129,7 @@ export default class RouteErrorBoundary extends React.Component<
         >
           <Text style={styles.secondaryText}>Go home</Text>
         </Pressable>
-        <Pressable
+        {developerModeEnabled() ? (<Pressable
           accessibilityRole="button"
           accessibilityLabel="Copy privacy-filtered error details"
           onPress={() => void this.copyDiagnostic()}
@@ -138,8 +138,8 @@ export default class RouteErrorBoundary extends React.Component<
           <Text style={styles.secondaryText}>
             {copyStatus === "copied" ? "Details copied" : copyStatus === "failed" ? "Couldn't copy — try again" : "Copy error details"}
           </Text>
-        </Pressable>
-        <Text style={styles.privacy}>The copied report excludes message text and account IDs.</Text>
+        </Pressable>) : null}
+        {developerModeEnabled() ? <Text style={styles.privacy}>The copied report excludes message text and account IDs.</Text> : null}
       </View>
     );
   }

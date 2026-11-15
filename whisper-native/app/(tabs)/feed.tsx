@@ -1,3 +1,5 @@
+import { useToast } from "@/lib/toast";
+import { safeErrorMessage } from "@/lib/errors";
 import { CONTENT_MAX_WIDTH } from "@/lib/layout";
 import { useFeedImpressions } from "@/lib/useFeedImpressions";
 import { useScreenActive } from "@/lib/useScreenActive";
@@ -139,6 +141,11 @@ export default function Home() {
       return page.rows.filter((row) => !row.parent_post_id).slice(0, PREVIEW_COUNT);
     },
   });
+  const previewRefreshRef = useRef(preview.refresh);
+  previewRefreshRef.current = preview.refresh;
+  const { showToast } = useToast();
+  const [pullRefreshing, setPullRefreshing] = useState(false);
+  const pullBusy = useRef(false);
   const [previewTimedOut, setPreviewTimedOut] = useState(false);
   const [previewAttempt, setPreviewAttempt] = useState(0);
   useEffect(() => {
@@ -287,16 +294,18 @@ export default function Home() {
   const discoveryDot = Boolean(spotlight) || !answeredToday;
 
   const refreshPreview = useCallback(async () => {
-    await preview.refresh();
-    const row = await fetchSpotlight();
-    setSpotlight(row ?? null);
-  }, [preview.refresh]);
+    if (pullBusy.current) return;
+    pullBusy.current = true; setPullRefreshing(true);
+    try { await previewRefreshRef.current(); const row = await fetchSpotlight(); setSpotlight(row ?? null); }
+    catch (error) { showToast(safeErrorMessage(error, "Couldn't refresh. Pull down to try again."), { variant: "error" }); }
+    finally { pullBusy.current = false; setPullRefreshing(false); }
+  }, [showToast]);
 
   /* The feed is week-long and changes constantly, so a reminder to re-read it
      belongs on the network transition rather than on a poll. */
   useReconnect(
     useCallback(() => {
-      void refreshPreview();
+      void previewRefreshRef.current();
     }, [refreshPreview])
   );
 
@@ -314,7 +323,7 @@ export default function Home() {
          press, bypassing the tab-press idle-work hold. Let the destination paint
          first; scheduled work is automatically held for the first 250 ms. */
       const task = scheduleUiWork(() => {
-        if (refreshPreview && isOnline()) void preview.refresh();
+        if (refreshPreview && isOnline()) void previewRefreshRef.current();
         void refreshBadges(userId);
         if (shouldRevalidate(spotlightReadAt.current, 30_000)) {
           spotlightReadAt.current = Date.now();
@@ -322,7 +331,7 @@ export default function Home() {
         }
       });
       return () => task.cancel();
-    }, [userId, refreshQuestionDay, preview])
+    }, [userId, refreshQuestionDay])
   );
 
   /* NO FETCH IN THE TAP (task 34): the focus read above already fetches the
@@ -509,7 +518,7 @@ export default function Home() {
         viewabilityConfig={viewabilityConfig}
         onViewableItemsChanged={impressions.onViewableItemsChanged}
         refreshControl={
-          <RefreshControl refreshing={preview.refreshing} tintColor={COLORS.purple} onRefresh={() => void refreshPreview()} />
+          <RefreshControl refreshing={pullRefreshing} tintColor={COLORS.purple} onRefresh={() => void refreshPreview()} />
         }
         renderItem={renderPost}
         ListFooterComponent={footer}

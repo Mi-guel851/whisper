@@ -1,3 +1,4 @@
+import { createBoundedReadCache } from "../shared/boundedReadCache";
 "use client";
 
 import { supabase } from "@/lib/supabase/client";
@@ -618,7 +619,14 @@ export async function fetchConversationPage(postId: string, cursor: Conversation
 /** Every visible reply under one root, including nested replies. The RPC is
  * preferred for authoritative counts and personalized results; older databases
  * still get a bounded recursive walk rather than a blank conversation. */
+const threadReads = createBoundedReadCache<FeedPost[] | null>(48, 15_000);
+export function invalidateThreadReads() { threadReads.invalidate(); }
 export async function fetchThread(postId: string): Promise<FeedPost[] | null> {
+  const { data } = await supabase.auth.getSession();
+  const owner = data.session?.user.id ?? "guest";
+  return threadReads.read(`${owner}:${postId}`, () => readThread(postId));
+}
+async function readThread(postId: string): Promise<FeedPost[] | null> {
   if (rpcAvailable !== false) {
     const { data, error } = await supabase.rpc("public_feed_thread", { p_post_id: postId });
     if (!error) return withFeedAuthorIdentity((data || []) as FeedPost[]);

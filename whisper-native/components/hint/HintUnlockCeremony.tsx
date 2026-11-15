@@ -1,3 +1,4 @@
+import { HintCeremonyGlyph } from "./HintCeremonyGlyph";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Modal, StyleSheet, Text, View, type ViewStyle } from "react-native";
 import Animated, {
@@ -6,6 +7,7 @@ import Animated, {
   ReduceMotion,
   Easing,
   useAnimatedStyle,
+  useAnimatedReaction,
   useReducedMotion,
   useSharedValue,
   withRepeat,
@@ -22,7 +24,9 @@ import { vibrate } from "@/lib/haptics";
 import {
   CEREMONY_REDUCED_MS,
   CEREMONY_TOTAL_MS,
+  CEREMONY_HOLD_AT_MS,
   ceremonyPhaseAt,
+  ceremonyMessageAt,
 } from "@/lib/hintCeremony";
 import { COLORS, GLASS, useStyles } from "@/lib/theme";
 
@@ -157,12 +161,15 @@ export function HintUnlockCeremony({
     resumeRef.current();
   }, [backend, visible]);
 
-  const phase = ceremonyPhaseAt(elapsed).id;
+  useAnimatedReaction(() => Math.floor(progress.value * CEREMONY_TOTAL_MS / 1000), (second, previous) => {
+    if (second !== previous) runOnJS(setElapsed)(second * 1000);
+  }, []);
+  const presentationTime = backend === "success" ? elapsed : Math.min(elapsed, CEREMONY_HOLD_AT_MS);
+  const phase = ceremonyPhaseAt(presentationTime).id;
   const celebrating = backend === "success" && !revealing;
   const message = backend === "pending" ? "Confirming your unlock…"
-    : backend === "success" ? "Your hint is ready"
-    : elapsed < 10000 ? "Preparing your private reveal…"
-    : elapsed < 22000 ? "Putting your hint together…" : "Almost ready…";
+    : backend === "success" ? "Hint successfully unlocked!"
+    : ceremonyMessageAt(presentationTime) || "Preparing your hint…";
   const pieces = useMemo(makePieces, []);
   const ringStyle = useAnimatedStyle(() => ({ opacity: 0.3 + 0.3 * (1 - pulse.value), transform: [{ scale: 1 + 0.025 * pulse.value }] }));
   const radarStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${radar.value}deg` }] }));
@@ -221,7 +228,7 @@ export function HintUnlockCeremony({
         <View style={styles.stage}>
           {backend === "error" ? (
             <GlassCard level="medium" radius={20} style={styles.panel}>
-              <Ionicons name="shield-checkmark-outline" size={40} color={COLORS.danger} />
+              <HintCeremonyGlyph kind="shield" size={44} color={COLORS.danger} />
               <Text style={styles.errorTitle}>The unlock didn&apos;t complete</Text>
               <Text style={styles.errorBody}>{error || "Something interrupted the secure connection."}</Text>
               <Text style={styles.errorNote}>No hint was revealed. If coins were spent, the unlock is already yours — retry loads it without a second charge.</Text>
@@ -240,7 +247,7 @@ export function HintUnlockCeremony({
           ) : (
             <>
               <View style={[styles.glyph, celebrating && styles.glyphOpen]}>
-                <Ionicons name={celebrating ? "lock-open-outline" : "lock-closed"} size={36} color={celebrating ? "#FBBF24" : "#22D3EE"} />
+                <HintCeremonyGlyph kind={celebrating ? "open" : "lock"} size={celebrating ? 38 : 34} color={celebrating ? "#FBBF24" : "#22D3EE"} />
               </View>
               <Text style={styles.message} accessibilityLiveRegion="polite">
                 {backend === "success" && celebrating ? "Your hint is ready" : message}

@@ -1,3 +1,5 @@
+import { PasswordStrength } from "@/components/auth/PasswordStrength";
+import { checkPassword } from "@/lib/passwordStrength";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -7,7 +9,7 @@ import { GhostMark } from "@/components/Logo";
 import { CountryPickerSheet } from "@/components/ui/CountryPickerSheet";
 import { Toggle } from "@/components/Toggle";
 import { Screen } from "@/components/Screen";
-import { AuthButton, AuthGlass, EdgeGlow, GlassCard, GlowInput, PickerField } from "@/components/ui";
+import { AuthBackground, AuthBrand, AuthButton, AuthGlass, EdgeGlow, GlassCard, GlowInput, PickerField } from "@/components/ui";
 import { COUNTRIES, countryNameFromCode, flagFromCode } from "@/lib/countries";
 import { grantConsent, hasCurrentConsent } from "@/lib/consent";
 import { apiBase } from "@/lib/feed";
@@ -64,6 +66,8 @@ export default function CompleteProfile() {
 
   const [username, setUsername] = useState("");
   /* No silent default — the user must pick; pricing and payments depend on it. */
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [countryCode, setCountryCode] = useState("");
   const [phone, setPhone] = useState("");
   const [consented, setConsented] = useState(false);
@@ -138,7 +142,7 @@ export default function CompleteProfile() {
 
   const step1Valid = Boolean(
     username &&
-    !usernameError &&
+    !usernameError && checkPassword(password).valid && password === confirmPassword &&
     country &&
     phone.trim().length >= 7 &&
     consented
@@ -165,6 +169,8 @@ export default function CompleteProfile() {
         return;
       }
 
+      const { error: passwordError } = await supabase.auth.updateUser({ password });
+      if (passwordError && passwordError.code !== "same_password") { showToast(safeErrorMessage(passwordError, "Couldn't set your password."), { variant: "error" }); return; }
       const { error } = await supabase
         .from("profiles")
         .update({
@@ -195,10 +201,10 @@ export default function CompleteProfile() {
       }
 
       setStep(2);
-    } finally {
+    } catch (error) { showToast(safeErrorMessage(error, "Couldn't save your details. Try again."), { variant: "error" }); } finally {
       setSavingStep1(false);
     }
-  }, [consented, country?.dialCode, countryCode, phone, savingStep1, showToast, step1Valid, userId, username]);
+  }, [password, consented, country?.dialCode, countryCode, phone, savingStep1, showToast, step1Valid, userId, username]);
 
   const saveStep2 = useCallback(async () => {
     if (!session?.access_token || !userId || !step2Valid || savingStep2) return;
@@ -235,7 +241,7 @@ export default function CompleteProfile() {
       await rememberProfileComplete(userId, true);
       showToast("You're all set", { variant: "success" });
       router.replace("/(tabs)/feed");
-    } finally {
+    } catch (error) { showToast(safeErrorMessage(error, "Couldn't finish setup. Please try again."), { variant: "error" }); } finally {
       setSavingStep2(false);
     }
   }, [phrase, savingStep2, router, session?.access_token, showToast, step2Valid, userId]);
@@ -243,6 +249,7 @@ export default function CompleteProfile() {
   if (!userId) {
     return (
       <Screen edges={["top", "left", "right"]}>
+        <AuthBackground />
         <View style={styles.signedOut}>
           <View style={styles.signedOutMark}>
             <GhostMark size={30} />
@@ -260,23 +267,11 @@ export default function CompleteProfile() {
       <Screen edges={["top", "left", "right"]}>
         <KeyboardAvoidingView style={styles.flex} behavior="padding">
           <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-            {/* The brand hierarchy, kept from the auth screens: mark → wordmark →
-                what this screen is for. */}
-            <View style={styles.header}>
-              <View style={styles.mark}>
-                <GhostMark size={26} />
-              </View>
-              <Text style={styles.wordmark}>Whisper</Text>
-              <Text style={styles.title}>
-                {step === 1 ? "Finish setting up" : "Save your recovery phrase"}
-              </Text>
-              <Text style={styles.subtitle}>
-                {step === 1
-                  ? "One username, one country — then your Whisper link works everywhere."
-                  : "This phrase is the only way to recover your account if you forget your password. Whisper can't reset it for you."}
-              </Text>
-            </View>
-
+            <EdgeGlow animated style={styles.cardEdge} intensity={0.68} radius={RADIUS.xl}>
+              <GlassCard radius={RADIUS.xl} padding={20} noShadow>
+                <AuthBrand compact />
+                <Text style={styles.title}>{step === 1 ? "One last step" : "Set a recovery phrase"}</Text>
+                <Text style={styles.subtitle}>{step === 1 ? "Choose your username and password to finish your Whisper account." : "Save this phrase somewhere safe. You will need it to recover your account."}</Text>
             <View style={styles.stepsRow}>
               {[1, 2].map((n) => (
                 <View key={n} style={[styles.stepDot, n === step && styles.stepDotOn, n < step && styles.stepDotDone]} />
@@ -284,8 +279,7 @@ export default function CompleteProfile() {
               <Text style={styles.stepLabel}>Step {step} of 2</Text>
             </View>
 
-            <EdgeGlow animated style={styles.cardEdge} intensity={0.68} radius={RADIUS.xl}>
-              <GlassCard radius={RADIUS.xl} padding={20} noShadow>
+
                 {step === 1 ? (
                   <View style={styles.cardBody}>
                     <GlowInput
@@ -300,6 +294,10 @@ export default function CompleteProfile() {
                       editable={!checking}
                       error={usernameError}
                     />
+
+                    <GlowInput label="Password" icon="lock-closed-outline" value={password} onChangeText={setPassword} placeholder="8+ characters, letters and numbers" secureTextEntry autoComplete="new-password" editable={!savingStep1} />
+                    <PasswordStrength password={password} />
+                    <GlowInput label="Confirm password" icon="shield-checkmark-outline" value={confirmPassword} onChangeText={setConfirmPassword} placeholder="Repeat your password" secureTextEntry autoComplete="new-password" editable={!savingStep1} />
 
                     <PickerField
                       label="Country"
@@ -443,7 +441,7 @@ const makeStyles = () => {
 
   return StyleSheet.create({
     flex: { flex: 1 },
-    scroll: { padding: 18, paddingBottom: 48 },
+    scroll: { flexGrow: 1, justifyContent: "center", padding: 20, paddingBottom: 48, width: "100%", maxWidth: 488, alignSelf: "center" },
 
     header: { alignItems: "center", gap: 6, marginTop: 14 },
     mark: {
@@ -457,7 +455,7 @@ const makeStyles = () => {
       borderColor: isDark ? "rgba(255,255,255,0.09)" : "rgba(22,23,44,0.08)",
     },
     wordmark: { color: COLORS.text, fontSize: 22, fontWeight: "800", letterSpacing: -0.7, marginTop: 8 },
-    title: { color: COLORS.text, fontSize: 22, fontWeight: "800", textAlign: "center", marginTop: 12, letterSpacing: -0.4 },
+    title: { color: COLORS.text, fontSize: 28, lineHeight: 34, fontWeight: "800", textAlign: "center", marginTop: 20, letterSpacing: -0.4 },
     subtitle: {
       color: COLORS.muted,
       fontSize: 13,

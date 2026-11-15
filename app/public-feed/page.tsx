@@ -79,6 +79,7 @@ import {
   fetchRandomPost,
   fetchSpotlight,
   fetchThread,
+  invalidateThreadReads,
   fetchConversationPage,
   type ConversationCursor,
   fetchSavedIds,
@@ -1381,6 +1382,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
     async (temp: FeedPost, draft: ComposerDraft) => {
       let imageUrls: string[] = [];
       let accessToken: string | null = null;
+      invalidateThreadReads();
       const draftImages = draft.images?.length ? draft.images : draft.image ? [draft.image] : [];
       const discardUploaded = async () => {
         await Promise.all(imageUrls.map((url) => discardCloudinaryUpload(url, accessToken)));
@@ -1402,6 +1404,12 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
           return;
         }
         accessToken = session.access_token;
+        if (feedPostCost(draftImages.length) > 0) {
+          const { data: wallet, error } = await supabase.from("coins").select("balance").eq("user_id", session.user.id).maybeSingle();
+          if (!error && wallet && Number(wallet.balance ?? 0) < FEED_PHOTO_POST_COST) {
+            fail(`Photos cost ${FEED_PHOTO_POST_COST} coins a post. Top up or remove the photos.`); return;
+          }
+        }
 
         if (draftImages.length) {
           /* Every asset is kept under the caller's Cloudinary folder; the API
@@ -1489,6 +1497,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
           return;
         }
 
+        invalidateThreadReads();
         const row = sanitize(json.post as FeedPost);
 
         /* Reconcile: drop the temporary row and put the real one where it was.
@@ -1687,28 +1696,6 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
       if (draftImages.length > 1 && draft.isViewOnce === true) {
         showToast("Multiple photos can only be shared on a normal public post.", { variant: "warning" });
         return false;
-      }
-
-      /* Same reasoning as the preview check above, one step earlier: a photo post
-         costs coins, and uploading bytes the server then refuses for want of a
-         balance leaves an object in Cloudinary that only the route's rollback can
-         clean. Best-effort by design — a wallet read that fails must not stop a
-         post, because `debit_whisper_coins` is the authority and it still runs.
-         Text is free (feedPostCost → 0), so this branch never runs for a plain
-         whisper and a broke account can still publish. */
-      if (feedPostCost(draftImages.length) > 0) {
-        const { data: walletRow, error: walletError } = await supabase
-          .from("coins")
-          .select("balance")
-          .eq("user_id", myId)
-          .maybeSingle();
-        if (!walletError && walletRow && Number(walletRow.balance ?? 0) < FEED_PHOTO_POST_COST) {
-          showToast(
-            `Photos cost ${FEED_PHOTO_POST_COST} coins a post. Remove them to post the text free, or top up in the Coin Store.`,
-            { variant: "warning" }
-          );
-          return false;
-        }
       }
 
       /* Refused rather than queued. Posting spends coins, so a write that lands

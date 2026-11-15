@@ -4,6 +4,8 @@ module.exports = function callAudioSources(packageName) {
 
 import android.app.Activity
 import android.content.Context
+import android.media.AudioDeviceInfo
+import android.os.Build
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.Handler
@@ -38,6 +40,7 @@ object WhisperCallAudio {
       } else {
         stopToneNow()
         if (active) {
+          if (Build.VERSION.SDK_INT >= 31) audio.clearCommunicationDevice()
           active = false
           activity?.setVolumeControlStream(previousStream)
           activity = null
@@ -64,6 +67,26 @@ object WhisperCallAudio {
   } }
   fun resume(foreground: Activity?) { runOnMain { if (active) attachActivity(foreground) } }
 
+  fun setSpeaker(context: Context, speaker: Boolean, complete: (Boolean) -> Unit) {
+    handler.post {
+      try {
+        val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        if (Build.VERSION.SDK_INT >= 31) {
+          val devices = audio.availableCommunicationDevices
+          val target = if (speaker) devices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+            else devices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO || it.type == AudioDeviceInfo.TYPE_BLE_HEADSET || it.type == AudioDeviceInfo.TYPE_WIRED_HEADSET || it.type == AudioDeviceInfo.TYPE_USB_HEADSET }
+              ?: devices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE }
+          complete(target != null && audio.setCommunicationDevice(target))
+        } else {
+          @Suppress("DEPRECATION")
+          audio.isSpeakerphoneOn = speaker
+          @Suppress("DEPRECATION")
+          complete(audio.isSpeakerphoneOn == speaker)
+        }
+      } catch (_: RuntimeException) { complete(false) }
+    }
+  }
+
   fun startRingback(remainingMs: Int) {
     runOnMain {
       if (!active || remainingMs <= 0) return@runOnMain
@@ -71,7 +94,7 @@ object WhisperCallAudio {
       stopToneNow()
       val duration = remainingMs.coerceIn(1, 30000)
       try {
-        val next = ToneGenerator(AudioManager.STREAM_VOICE_CALL, 75)
+        val next = ToneGenerator(AudioManager.STREAM_VOICE_CALL, 90)
         tone = next
         toneUntil = SystemClock.elapsedRealtime() + duration
         if (!next.startTone(ToneGenerator.TONE_SUP_RINGTONE, duration)) stopToneNow()

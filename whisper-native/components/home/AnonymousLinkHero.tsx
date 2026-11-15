@@ -1,3 +1,4 @@
+import { WhisperPresenceMark } from "@/components/WhisperPresenceMark";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { useSignInGate } from "@/components/SignInPrompt";
 import { LinearGradient } from "expo-linear-gradient";
@@ -5,14 +6,6 @@ import * as Clipboard from "expo-clipboard";
 import * as Sharing from "expo-sharing";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Image, Platform, Pressable, Share, StyleSheet, Text, View } from "react-native";
-import Animated, {
-  Easing,
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withRepeat,
-  withTiming,
-} from "react-native-reanimated";
 
 import { FrostPanel } from "@/components/glass/FrostPanel";
 import { apiBase } from "@/lib/feed";
@@ -58,29 +51,6 @@ const HERO_LIGHT_ORB = "rgba(124, 58, 237, 0.10)";
  * a full revolution every seven seconds. Reduce-motion users get the same
  * glyph standing still — the sparkle is decoration, never information.
  */
-function RotatingSparkle({ size = 18 }: { size?: number }) {
-  const progress = useSharedValue(0);
-  const reduced = useReducedMotion();
-
-  useEffect(() => {
-    if (reduced) return;
-    progress.value = withRepeat(withTiming(1, { duration: 7000, easing: Easing.linear }), -1, false);
-    return () => {
-      progress.value = 0;
-    };
-  }, [progress, reduced]);
-
-  const spin = useAnimatedStyle(() => ({
-    transform: [{ rotate: `${progress.value * 360}deg` }],
-  }));
-
-  return (
-    <Animated.View style={spin} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Ionicons name="sparkles" size={size} color={COLORS.violet} />
-    </Animated.View>
-  );
-}
-
 /** "Good morning," / "Good afternoon," / "Good evening," — by local hour. */
 export function greetingFor(date: Date): string {
   const hour = date.getHours();
@@ -200,18 +170,21 @@ export function AnonymousLinkHero({
         )}
         <View style={styles.inner}>
           <View style={styles.topRow}>
-            <Text style={styles.greeting}>{greeting}</Text>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={styles.greeting}>{greeting}</Text>
+          <View style={styles.titleRow}>
+            <Text style={styles.title} numberOfLines={1}>
+              {name}
+            </Text>
+            <WhisperPresenceMark />
+          </View>
+            </View>
             <View style={styles.topRowRight}>
               <StreakChip />
             </View>
           </View>
 
-          <View style={styles.titleRow}>
-            <Text style={styles.title} numberOfLines={1}>
-              {name}
-            </Text>
-            <RotatingSparkle />
-          </View>
+
           <Text style={styles.sub}>Different minds. Same world.</Text>
 
           <View style={styles.linkPanel}>

@@ -1,3 +1,5 @@
+import { Image as NativeImage } from "react-native";
+import { prepareEditorImage } from "./prepareEditorImage";
 import * as FileSystem from "expo-file-system/legacy";
 
 import { apiBase } from "./feed";
@@ -118,6 +120,8 @@ export type UploadOptions = {
   policy?: SignedPolicy | null;
   /** Gallery preparation: smaller, lighter files (see `prepareImage`). */
   gallery?: boolean;
+  /** The caller already ran bounded preparation with an explicit quality profile. */
+  prepared?: boolean;
 };
 
 /** The signed policy the server mints for one upload.
@@ -232,16 +236,16 @@ export async function prepareImage(
   image: LocalImage,
   profile?: { maxDim?: number; quality?: number }
 ): Promise<LocalImage> {
-  // Already under 1.8 MB and not huge — skip recompress.
-  if (image.fileSize && image.fileSize < 1_800_000 && !image.width) return image;
-  const compressed = await tryCompress(
-    image.uri,
-    image.mimeType,
-    profile?.maxDim ?? COMPRESS_MAX_DIM,
-    profile?.quality ?? COMPRESS_QUALITY
-  );
+  const maxDim = profile?.maxDim ?? COMPRESS_MAX_DIM;
+  const dimensions = image.width && image.height ? { width: image.width, height: image.height }
+    : await new Promise<{ width: number; height: number }>((resolve, reject) => NativeImage.getSize(image.uri, (width, height) => resolve({ width, height }), reject));
+  const bounded = await prepareEditorImage(image.uri, dimensions.width, dimensions.height, maxDim);
+  const compressed = await tryCompress(bounded.uri, image.mimeType, Math.min(bounded.width, maxDim), profile?.quality ?? COMPRESS_QUALITY);
   if (compressed) return compressed;
-  return image;
+  const info = await FileSystem.getInfoAsync(bounded.uri);
+  if (!info.exists || (info.size ?? 0) > 8 * 1024 * 1024) throw new UploadError("Couldn't prepare this photo safely. Try a smaller image.");
+  return { ...image, ...bounded, mimeType: bounded.uri === image.uri ? image.mimeType : "image/jpeg", fileSize: info.size };
+
 }
 
 /** Gallery preparation — the lighter profile above, as one call. */
@@ -328,7 +332,7 @@ async function uploadOnce(
   const uriCheck = await validateImageUri(image.uri, folder.includes("avatars") ? MAX_AVATAR_BYTES : MAX_UPLOAD_BYTES);
   if (!uriCheck.ok) throw new UploadError(uriCheck.error, "VALIDATION");
 
-  const prepared = opts?.preserveTransparency
+  const prepared = opts?.prepared || opts?.preserveTransparency
     ? image
     : opts?.gallery
       ? await prepareGalleryImage(image)
@@ -587,9 +591,10 @@ export async function pickImagesFromLibrary(selectionLimit = 1): Promise<MediaPi
       height: asset.height,
       fileSize: asset.fileSize,
     };
-    const validation = validateImage(local);
+    const validation = validateImage(local, { maxBytes: 30 * 1024 * 1024 });
     if (!validation.ok) throw new UploadError(validation.error, "VALIDATION");
-    results.push({ local, previewUri: asset.uri });
+    const prepared = await prepareImage(local);
+    results.push({ local: prepared, previewUri: prepared.uri });
   }
   return results;
 }

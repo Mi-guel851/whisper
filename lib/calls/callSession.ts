@@ -2,7 +2,7 @@
 
 import { callSignaling, type CallSignal } from "./signaling";
 import { getIceServers } from "./iceServers";
-import { startRingTone, stopRingTone } from "./ringTone";
+import { primeRingAudio, startRingTone, stopRingTone } from "./ringTone";
 import { requireOnline } from "@/lib/offline";
 import { vibrate, HAPTIC } from "@/lib/haptics";
 import { supabase } from "@/lib/supabase/client";
@@ -1835,6 +1835,7 @@ class CallSession {
     if (!this.myId || !conversationId || !peerId) return;
     if (this.state.status !== "idle") return;
     if (!requireOnline((message) => this.notice(message), "Calling")) return;
+    primeRingAudio();
 
     /* ------------------------------------------------------------------
        Reserve the call with the SERVER first (start_call_log, 0005).
@@ -2094,30 +2095,30 @@ class CallSession {
     vibrate(HAPTIC.tap);
   };
 
+  private outputSwitching = false;
   toggleSpeaker = async () => {
     const audio = this.remoteAudio;
+    if (!audio || !("setSinkId" in audio) || this.outputSwitching) return;
+    this.outputSwitching = true;
     this.resumeRemoteAudio();
-    if (!audio || !("setSinkId" in audio)) return;
     try {
-      const devices = await navigator.mediaDevices.enumerateDevices();
-      const outputs = devices.filter((d) => d.kind === "audiooutput" && d.deviceId);
-      if (outputs.length <= 1) return;
-      const defaultDevice =
-        outputs.find((d) => /default/i.test(d.label)) ?? outputs[0];
-      /* Speaker off: the default output. Speaker on: the first non-default
-         one (headphones plugged in become "default" and this stays sane —
-         the toggle always means "the other one"). */
-      const target = this.state.speakerOn
-        ? defaultDevice
-        : outputs.find((d) => d.deviceId !== defaultDevice.deviceId) ?? defaultDevice;
-      await audio.setSinkId(target.deviceId);
-      this.state.speakerOn = !this.state.speakerOn;
+      const media = navigator.mediaDevices as MediaDevices & { selectAudioOutput?: () => Promise<MediaDeviceInfo> };
+      let deviceId = "default";
+      if (!this.state.speakerOn) {
+        if (media.selectAudioOutput) deviceId = (await media.selectAudioOutput()).deviceId;
+        else {
+          const outputs = (await media.enumerateDevices()).filter(d => d.kind === "audiooutput" && d.deviceId && d.deviceId !== "communications" && d.deviceId !== "default");
+          const speaker = outputs.find(d => /speaker|built.?in/i.test(d.label));
+          if (!speaker) { this.state.speakerSupported = false; this.publish(); return; }
+          deviceId = speaker.deviceId;
+        }
+      }
+      await audio.setSinkId(deviceId);
+      this.state.speakerOn = deviceId !== "default";
       this.publish();
       vibrate(HAPTIC.tap);
-    } catch {
-      /* Device vanished or policy denied: the call continues on whatever
-         output it had. A speaker toggle must never kill a live call. */
-    }
+    } catch { /* Permission/device refusal does not claim that the output changed. */ }
+    finally { this.outputSwitching = false; }
   };
 
   /**

@@ -1,4 +1,5 @@
 "use client";
+import { showFeedTimestamp } from "@/shared/feedPresentation";
 
 import { memo } from "react";
 import { usePostImpressionRef, usePostViewCount } from "@/lib/useFeedImpressions";
@@ -264,7 +265,7 @@ function FeedPostCardBase({
             {/* Moderator-approved verification, computed by the feed readers.
                 Never for official posts (they carry their own mark) and never
                 from anything the client holds. */}
-            {!official && node.author_verified === true && <VerifiedBadge size="compact" userId={node.author_id} type="blue" />}
+            {!official && <VerifiedBadge size="compact" userId={node.author_id} />}
             {node.featured === true && (
               <span
                 className="feed-featured-tag shrink-0"
@@ -276,13 +277,13 @@ function FeedPostCardBase({
             <span className="feed-dot shrink-0" aria-hidden>
               ·
             </span>
-            <time
+            {showFeedTimestamp(node.created_at) ? (<time
               dateTime={node.created_at}
               title={fullPostDate(node.created_at)}
               className="feed-time shrink-0 text-[13px] font-medium"
             >
               {timeAgo(node.created_at)}
-            </time>
+            </time>) : null}
             {topic && (
               <span className="feed-topic-tag">
                 <span aria-hidden>{topic.emoji}</span>

@@ -1,3 +1,5 @@
+import { displayMessage } from "../../shared/displayErrors";
+import { developerModeEnabled } from "./errors";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import React, { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
@@ -62,6 +64,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const counter = useRef(0);
 
   const showToast = useCallback<ToastContextValue["showToast"]>((message, options) => {
+    message = displayMessage(message, developerModeEnabled());
     const variant = options?.variant ?? "info";
 
     counter.current += 1;

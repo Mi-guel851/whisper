@@ -1,4 +1,5 @@
 "use client";
+import { FEED_LIFETIME_TIP } from "@/shared/feedPresentation";
 
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import Link from "next/link";
@@ -421,6 +422,7 @@ export default function FeedComposer({
 
   const form = (
     <form onSubmit={submit}>
+      <p className="mb-3 text-xs theme-text-subtle">{FEED_LIFETIME_TIP}</p>
         {coolingDown && (
           <div
             role="status"

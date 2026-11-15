@@ -1,3 +1,4 @@
+import { isInternalDiagnostic } from "../../shared/displayErrors";
 /**
  * THE GATE BETWEEN AN ERROR AND A PERSON.
  *
@@ -200,6 +201,9 @@ export function safeErrorMessage(error: unknown, fallback: string = SAFE_GENERIC
      two cases a person can actually act on. */
   if (NETWORK_PATTERN.test(raw)) return SAFE_OFFLINE;
   if (code === "429" || /too many requests|rate limit/i.test(raw)) return SAFE_RATE_LIMITED;
+
+  if (FEATURE_MISSING_PATTERN.test(raw)) return SAFE_FEATURE_MISSING;
+  if (isInternalDiagnostic(raw)) return fallback;
 
   /* User copy — and only user copy — passes through. */
   if (isUserSafeCopy(raw)) return raw;

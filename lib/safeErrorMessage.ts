@@ -1,3 +1,4 @@
+import { isInternalDiagnostic } from "../shared/displayErrors";
 /**
  * The single gate between internal errors and anything a user can read.
  *
@@ -176,6 +177,9 @@ export function safeErrorMessage(
   /* The allowlisted admins read the real text — that is how a missing column
      or a failed trigger gets found. Everyone else falls through to the gate. */
   if (debugErrors) return message || code || fallback;
+  if (NETWORK_PATTERN.test(message)) return SAFE_OFFLINE;
+  if (FEATURE_MISSING_PATTERN.test(message) || (code && FEATURE_MISSING_PATTERN.test(code))) return SAFE_FEATURE_MISSING;
+  if (isInternalDiagnostic(message)) return fallback;
 
   for (const safe of USER_SAFE_PATTERNS) {
     if (safe.test(message)) return message;
