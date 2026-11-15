@@ -1,3 +1,4 @@
+import { parsePostBody } from "../../../shared/hashtags";
 import { usePostViewCount } from "@/lib/useFeedImpressions";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { router } from "expo-router";
@@ -164,6 +165,7 @@ export const FeedCard = React.memo(function FeedCard({
   /** Kept so older callers still type-check. The web row has no Tip control. */
   onTip?: () => void;
 }) {
+  const bodySegments = React.useMemo(() => parsePostBody(post.body), [post.body]);
   const styles = useStyles(makeStyles);
   const reducedMotion = useReducedMotion();
   const anonName = useAnonName(post.author_id);
@@ -345,7 +347,9 @@ export const FeedCard = React.memo(function FeedCard({
             onPress={onOpenThreadScreen}
             accessibilityRole={onOpenThreadScreen ? "button" : undefined}
           >
-            {post.body}
+            {bodySegments.map((segment, index) => segment.kind === "hashtag" ? (
+              <RNText key={index} accessibilityRole="link" style={{ color: GLASS.tint === "light" ? "#2563EB" : "#60A5FA" }} onPress={event => { event.stopPropagation(); router.push({ pathname: "/feed-search", params: { q: `#${segment.tag}` } }); }}>{segment.text}</RNText>
+            ) : <RNText key={index}>{segment.text}</RNText>)}
           </Text>
 
           {/* SEND STATE — the web row's own strip, in the same place and with

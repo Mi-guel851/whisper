@@ -1,17 +1,19 @@
-import * as SQLite from "expo-sqlite";
-
+import type * as SQLite from "expo-sqlite";
+import type { DirectMessage } from "./types";
 import { createMessageStore } from "./messageStoreCore";
-
-/**
- * A row-level cache, not the source of truth for messages. The outbox and the
- * server remain authoritative; unavailable/old native modules fall back to
- * the existing MMKV blob and network. SQLite's async APIs keep database open,
- * reads, transactions and writes off the JS thread. The core serializes all
- * operations so a queued save cannot overtake a newer edit or deletion.
- */
-const store = createMessageStore(() => SQLite.openDatabaseAsync("whisper.db"));
-
-export const { saveTranscript, loadTranscriptBefore, removeTranscriptMessages, reconcileCachedRange, clearTranscript } = store;
-/** Preserve the current native 300-row hydration budget. */
-export const loadTranscript = (conversationId: string, limit = 300) =>
-  store.loadTranscript(conversationId, limit);
+let sqlite: typeof SQLite | null = null;
+try { sqlite = require("expo-sqlite") as typeof SQLite; } catch {}
+const stores = new Map<string, ReturnType<typeof createMessageStore>>();
+function owned(owner: string | null) {
+  if (!owner || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(owner)) return null;
+  const key = owner.toLowerCase();
+  let store = stores.get(key);
+  if (!store) { store = createMessageStore(() => { if (!sqlite) throw new Error("Native SQLite unavailable"); return sqlite.openDatabaseAsync(`whisper-chat-${key}.db`); }); stores.set(key, store); }
+  return store;
+}
+export const saveTranscript = (owner: string | null, id: string, rows: readonly DirectMessage[]) => owned(owner)?.saveTranscript(id, rows) ?? Promise.resolve();
+export const loadTranscript = (owner: string | null, id: string, limit = 300) => owned(owner)?.loadTranscript(id, limit) ?? Promise.resolve(null);
+export const loadTranscriptBefore = (owner: string | null, ...args: Parameters<ReturnType<typeof createMessageStore>["loadTranscriptBefore"]>) => owned(owner)?.loadTranscriptBefore(...args) ?? Promise.resolve([]);
+export const removeTranscriptMessages = (owner: string | null, ...args: Parameters<ReturnType<typeof createMessageStore>["removeTranscriptMessages"]>) => owned(owner)?.removeTranscriptMessages(...args) ?? Promise.resolve();
+export const reconcileCachedRange = (owner: string | null, ...args: Parameters<ReturnType<typeof createMessageStore>["reconcileCachedRange"]>) => owned(owner)?.reconcileCachedRange(...args) ?? Promise.resolve();
+export const clearTranscript = (owner: string | null, id?: string) => owned(owner)?.clearTranscript(id) ?? Promise.resolve();

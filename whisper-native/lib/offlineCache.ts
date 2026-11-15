@@ -1,3 +1,4 @@
+import { privateSnapshotOwner, readPrivateSnapshot, writePrivateSnapshot, deletePrivateSnapshot, dropPrivateSnapshotPrefix, archiveWhispers } from "./privateSnapshotStore";
 import { withReadDeadline } from "./readDeadline";
 import { createSingleFlight } from "./singleFlight";
 const sharedReads = createSingleFlight();
@@ -133,7 +134,18 @@ export async function readCache<T>(key: string): Promise<CacheEntry<T> | null> {
   const pending: PendingRead = { cancelled: false, promise: Promise.resolve(null) };
   pending.promise = (async () => {
     try {
-      const raw = await kvGetAsync(storageKey(key));
+      const owner = privateSnapshotOwner(key);
+      let raw = owner ? await withReadDeadline(() => readPrivateSnapshot(owner, key), 3000).catch(() => null) : null;
+      if (!raw) {
+        raw = await kvGetAsync(storageKey(key));
+        if (owner && raw) {
+          try {
+            const saved = JSON.parse(raw);
+            if (key.startsWith("activity:") && Array.isArray(saved.data?.whispers)) await archiveWhispers(owner, saved.data.whispers);
+            await writePrivateSnapshot(owner, key, raw); await kvDeleteAsync(storageKey(key));
+          } catch {}
+        }
+      }
       if (pending.cancelled) return peekCache<T>(key);
       if (!raw) return null;
       const parsed = JSON.parse(raw) as Envelope<T>;
@@ -207,10 +219,18 @@ export function peekCacheSync<T>(key: string): CacheEntry<T> | null {
 export async function writeCache<T>(key: string, data: T): Promise<void> {
   if (!await ensureCacheSchema()) return;
   const at = Date.now();
+  const owner = privateSnapshotOwner(key);
+  if (owner && key.startsWith("activity:") && data && typeof data === "object" && "whispers" in data) {
+    const value = data as T & { whispers: unknown[] };
+    if (Array.isArray(value.whispers)) data = { ...value, whispers: value.whispers.slice(0, 300) };
+  }
   try {
     cancelReads(key, true);
     const raw = JSON.stringify({ v: VERSION, at, data } satisfies Envelope<T>, guardJsonSafety(key));
     remember(key, { data, at, age: 0 }, raw.length * 2);
+    if (owner) {
+      try { await writePrivateSnapshot(owner, key, raw); await kvDeleteAsync(storageKey(key)); return; } catch {}
+    }
     await kvSetAsync(storageKey(key), raw);
   } catch (error) {
     // A full disk is not a reason to fail the screen that just succeeded.
@@ -242,6 +262,8 @@ export async function dropCache(key: string): Promise<void> {
   cancelReads(key, true);
   forgetMemory(key);
   try {
+    const owner = privateSnapshotOwner(key);
+    if (owner) await deletePrivateSnapshot(owner, key).catch(() => {});
     await kvDeleteAsync(storageKey(key));
   } catch {}
 }
@@ -253,6 +275,7 @@ export async function dropCache(key: string): Promise<void> {
  * first account's inbox out of the cache.
  */
 export async function dropCachePrefix(prefix: string): Promise<void> {
+  await dropPrivateSnapshotPrefix(prefix).catch(() => {});
   cancelWrites(prefix); cancelReads(prefix);
   for (const key of [...memory.keys()]) {
     if (key.startsWith(prefix)) forgetMemory(key);
@@ -266,6 +289,7 @@ export async function dropCachePrefix(prefix: string): Promise<void> {
 
 /** Deletes every Whisper cache entry. Called on sign-out. */
 export async function dropAllCaches(): Promise<void> {
+  await dropPrivateSnapshotPrefix("").catch(() => {});
   cancelWrites(); cancelReads();
   clearMemory();
   try {

@@ -4,6 +4,7 @@ import { siteOrigin } from "@/lib/postUrl";
 import NextTopLoader from "nextjs-toploader";
 import "./globals.css";
 import "./requested-effects.css";
+import "./dashboard-native.css";
 import AppExperienceBoundary from "@/components/AppExperienceBoundary";
 import ToastProvider from "@/components/ToastProvider";
 import ThemeProvider from "@/components/ThemeProvider";

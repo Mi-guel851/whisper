@@ -280,3 +280,8 @@ export function createMessageStore(openDatabase: () => Promise<TranscriptDatabas
   return { saveTranscript, loadTranscript, loadTranscriptBefore, removeTranscriptMessages, reconcileCachedRange, clearTranscript };
 }
 
+
+/** Reject stale conversation state when the signed-in account changes. */
+export function ownsOfflineConversation(owner: string | null, row: { id: string; user_a: string; user_b: string } | null, id: string): boolean {
+  return Boolean(owner && row?.id === id && (row.user_a === owner || row.user_b === owner));
+}

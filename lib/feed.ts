@@ -573,34 +573,7 @@ export type FeedBodySegment =
   | { kind: "hashtag"; tag: string; text: string }
   | { kind: "mention"; text: string };
 
-const BODY_TOKEN = /(#[A-Za-z0-9_]+|@[A-Za-z0-9_.]+)/g;
-
-/**
- * Splits a body into renderable runs. Pure and allocation-light — one pass,
- * no nested regexes — because it runs for every visible post on every render.
- */
-export function parseFeedBody(body: string): FeedBodySegment[] {
-  const segments: FeedBodySegment[] = [];
-  let last = 0;
-  BODY_TOKEN.lastIndex = 0;
-  let match: RegExpExecArray | null;
-  while ((match = BODY_TOKEN.exec(body)) !== null) {
-    if (match.index > last) {
-      segments.push({ kind: "text", text: body.slice(last, match.index) });
-    }
-    const token = match[0];
-    if (token.startsWith("#") && token.length > 1) {
-      segments.push({ kind: "hashtag", tag: token.slice(1), text: token });
-    } else if (token.startsWith("@") && token.length > 1) {
-      segments.push({ kind: "mention", text: token });
-    } else {
-      segments.push({ kind: "text", text: token });
-    }
-    last = match.index + token.length;
-  }
-  if (last < body.length) segments.push({ kind: "text", text: body.slice(last) });
-  return segments;
-}
+export { parsePostBody as parseFeedBody } from "../shared/hashtags";
 
 /**
  * How long a poll (or any post) has left to live, X style: "45m left",

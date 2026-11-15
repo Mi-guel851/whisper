@@ -139,7 +139,12 @@ type BlockPrompt = {
   unblock: boolean;
 };
 
-export default function Dms() {
+export default function DmsAccountRoute() {
+  const { userId } = useSession();
+  return <Dms key={userId ?? "signed-out"} />;
+}
+
+function Dms() {
   const isScreenActive = useScreenActive();
   const styles = useStyles(makeStyles);
   const { userId } = useSession();

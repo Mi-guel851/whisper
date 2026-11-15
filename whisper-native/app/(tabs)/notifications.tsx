@@ -1,3 +1,5 @@
+import { readLatestWhispers, syncWhisperPage, archiveWhispers, readOlderWhispers, deleteArchivedWhispers } from "@/lib/privateSnapshotStore";
+import { fetchOlderWhispers } from "@/lib/whispers";
 import { scheduleUiWork } from "@/lib/uiWork";
 import { useScreenActive } from "@/lib/useScreenActive";
 import { ActivityPane } from "@/components/ActivityPane";
@@ -18,7 +20,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { IconButton } from "@/components/GradientButton";
 import { BackButton } from "@/components/ui/BackButton";
 import { GhostMark } from "@/components/Logo";
-import { NotificationGhost } from "@/components/NotificationGhost";
 import ShareMessageCard from "@/components/ShareMessageCard";
 import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
 import { EmptyState, ErrorState, Screen } from "@/components/Screen";
@@ -122,7 +123,12 @@ const FILTERS: { key: WhisperFilter; label: string }[] = [
    render of a screen that re-renders on every realtime whisper. */
 const rowKey = (item: { id: string }) => item.id;
 
-export default function Notifications() {
+export default function NotificationsAccountRoute() {
+  const { userId } = useSession();
+  return <Notifications key={userId ?? "signed-out"} />;
+}
+
+function Notifications() {
   const styles = useStyles(makeStyles);
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
@@ -191,6 +197,26 @@ export default function Notifications() {
   const loadedRef = React.useRef(false);
   const activityOwner = useRef(userId); activityOwner.current = userId;
   const activityRequest = useRef(0);
+  const removedWhisperIds = useRef(new Set<string>());
+  const olderBusy = useRef(false);
+  const olderEnd = useRef(false);
+  const [olderLoading, setOlderLoading] = useState(false);
+  useEffect(() => {
+    activityOwner.current = userId;
+    return () => { activityOwner.current = null; activityRequest.current += 1; };
+  }, [userId]);
+  useEffect(() => {
+    if (!userId) return;
+    let active = true;
+    void readLatestWhispers(userId).then(rows => {
+      if (!active || loadedRef.current || activityOwner.current !== userId || !rows.length) return;
+      if (!activityCacheRef.current.whispers.length) {
+        activityCacheRef.current = { ...activityCacheRef.current, whispers: rows };
+        setWhispers(rows); setLoading(false);
+      }
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [userId]);
 
   const setAlertsTracked = useCallback((rows: NotificationRow[]) => {
     alertsRef.current = rows;
@@ -262,7 +288,7 @@ export default function Notifications() {
           .from("messages")
           .select("id,message,image_url,created_at,is_read")
           .eq("recipient_id", userId)
-          .order("created_at", { ascending: false }),
+          .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(300),
         /* Optional reads: a failure here leaves the tab as it was. */
         fetchNotifications(userId).catch(() => null),
         fetchHintUnlocks(userId).catch(() => null),
@@ -270,7 +296,9 @@ export default function Notifications() {
 
       if (!current()) return;
       if (messagesResult.error) throw messagesResult.error;
-      const nextWhispers = (messagesResult.data as Whisper[] | null) ?? [];
+      const nextWhispers = ((messagesResult.data as Whisper[] | null) ?? []).filter(row => !removedWhisperIds.current.has(row.id));
+      olderEnd.current = false;
+      void syncWhisperPage(userId, nextWhispers).catch(() => {});
       setWhispers(nextWhispers);
       // Fail closed on a lost status request; the purchase RPC also refuses
       // unavailable hints so no one can pay for only the already-visible time.
@@ -347,6 +375,8 @@ export default function Notifications() {
         (payload) => {
           if (!active) return;
           const incoming = payload.new as Whisper;
+          if (removedWhisperIds.current.has(incoming.id)) return;
+          void archiveWhispers(userId, [incoming]).catch(() => {});
           const current = activityCacheRef.current.whispers;
           const next = current.some((item) => item.id === incoming.id) ? current : [incoming, ...current];
           activityCacheRef.current = { ...activityCacheRef.current, whispers: next };
@@ -718,6 +748,10 @@ export default function Notifications() {
       const result = await deleteWhispers(deleteTarget.map((item) => item.id), token);
       if (!result.ok) throw new Error(result.error ?? "Couldn't delete those whispers.");
       const ids = new Set(deleteTarget.map((item) => item.id));
+      for (const id of ids) removedWhisperIds.current.add(id);
+      if (userId) void deleteArchivedWhispers(userId, [...ids]).catch(() => {});
+      activityCacheRef.current = { ...activityCacheRef.current, whispers: activityCacheRef.current.whispers.filter(row => !ids.has(row.id)) };
+      if (activityKey) writeCacheDeferred<ActivityCache>(activityKey, activityCacheRef.current);
       setWhispers((current) => current.filter((item) => !ids.has(item.id)));
       setDeleteTarget(null);
       exitSelection();
@@ -900,10 +934,34 @@ export default function Notifications() {
 
   // Separate persistent list instances retain measurement and scroll state.
   // Changing only the segment reuses these exact React elements and row props.
+  const loadOlderWhispers = useCallback(async () => {
+    if (!userId || olderBusy.current || olderEnd.current) return;
+    const cursor = activityCacheRef.current.whispers.at(-1);
+    if (!cursor) return;
+    olderBusy.current = true; setOlderLoading(true);
+    try {
+      let rows: Whisper[];
+      if (isOnline()) {
+        try { rows = await fetchOlderWhispers(userId, cursor); await syncWhisperPage(userId, rows, cursor).catch(() => {}); }
+        catch { rows = await readOlderWhispers(userId, cursor); }
+      } else rows = await readOlderWhispers(userId, cursor);
+      if (activityOwner.current !== userId) return;
+      if (!rows.length) { olderEnd.current = true; return; }
+      const merged = [...new Map([...activityCacheRef.current.whispers, ...rows].map(row => [row.id, row])).values()]
+        .filter(row => !removedWhisperIds.current.has(row.id)).sort((a,b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id));
+      activityCacheRef.current = { ...activityCacheRef.current, whispers: merged };
+      setWhispers(merged);
+      if (activityKey) writeCacheDeferred<ActivityCache>(activityKey, activityCacheRef.current);
+    } catch {} finally { olderBusy.current = false; if (activityOwner.current === userId) setOlderLoading(false); }
+  }, [userId, activityKey]);
+
   const whispersPane = useMemo(() => (
         <SectionList
           sections={sections}
           keyExtractor={rowKey}
+          onEndReached={() => void loadOlderWhispers()}
+          onEndReachedThreshold={0.3}
+          ListFooterComponent={olderLoading ? <ActivityIndicator style={{ padding: 16 }} color={COLORS.purple} /> : null}
           windowSize={9}
           initialNumToRender={8}
           maxToRenderPerBatch={6}
@@ -950,7 +1008,7 @@ export default function Notifications() {
             )
           }
         />
-  ), [sections, styles, refreshing, refreshActivity, selectionMode, filters, sectionHeader, renderWhisperItem, loading, loadError, filteredEmpty, filter, load]);
+  ), [sections, styles, refreshing, refreshActivity, selectionMode, filters, sectionHeader, renderWhisperItem, loading, loadError, filteredEmpty, filter, load, loadOlderWhispers, olderLoading]);
   const alertsPane = useMemo(() => (
         <SectionList
           sections={alerts.length > 0 ? [{ key: "alerts" as const, title: "Alerts", count: 0, data: alerts }] : []}
@@ -961,8 +1019,8 @@ export default function Notifications() {
           updateCellsBatchingPeriod={50}
           style={styles.flex}
           stickySectionHeadersEnabled={false}
-          contentContainerStyle={[styles.list, { paddingBottom: TAB_BAR_SPACE + 54 }]}
-          ListHeaderComponent={selectionMode ? null : alertsHeader}
+          contentContainerStyle={[styles.alertList, { paddingBottom: TAB_BAR_SPACE + 54 }]}
+          ListHeaderComponent={selectionMode ? null : <View style={{ paddingHorizontal: 18 }}>{alertsHeader}</View>}
           refreshControl={<RefreshControl refreshing={refreshing} tintColor={COLORS.purple} onRefresh={refreshActivity} />}
           renderItem={({ item }) => <AlertRow row={item} actions={rowActions} />}
           ListEmptyComponent={
@@ -1378,16 +1436,15 @@ function AlertCardItem({ row, onPress }: { row: NotificationRow; onPress: () => 
       accessibilityRole="button"
       accessibilityLabel={`${row.title}${row.body ? `. ${row.body}` : ""}`}
     >
-      {/* Every alert wears the app's own mark, in the app's own colours — the
-          per-type Ionicon that used to sit here made the list read as a generic
-          icon wall. See `components/NotificationGhost.tsx`. */}
       <View style={[styles.alertIcon, { backgroundColor: `${visual.accent}22`, borderColor: `${visual.accent}44` }]}>
-        <NotificationGhost size={18} />
+        <Ionicons name={visual.icon as React.ComponentProps<typeof Ionicons>["name"]} size={27} color={visual.accent} />
       </View>
       <View style={styles.alertCopy}>
-        <Text style={[styles.alertTitle, !unread && styles.readText]} numberOfLines={1}>{row.title}</Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <Text style={[styles.alertTitle, { flex: 1 }, !unread && styles.readText]} numberOfLines={2}>{row.title}</Text>
+          <Text style={styles.alertWhen}>{formatWhenText(row.created_at)}</Text>
+        </View>
         {row.body ? <Text style={styles.alertBody} numberOfLines={2}>{row.body}</Text> : null}
-        <Text style={styles.alertWhen}>{formatWhenText(row.created_at)}</Text>
       </View>
       {unread ? <View style={styles.alertUnread} /> : null}
     </Pressable>
@@ -1535,6 +1592,7 @@ const makeStyles = () =>
     disabled: { opacity: 0.4 },
 
     flex: { flex: 1 },
+    alertList: { paddingTop: 6 },
     list: { paddingHorizontal: 16, paddingTop: 6, gap: 10 },
     loading: { gap: 10, paddingTop: 10 },
 
@@ -1650,16 +1708,16 @@ const makeStyles = () =>
       gap: 12,
       paddingHorizontal: 14,
       paddingVertical: 12,
-      borderRadius: 16,
+      borderRadius: 0,
       backgroundColor: COLORS.surface,
-      borderWidth: 1,
-      borderColor: GLASS.card.border,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: GLASS.card.border,
     },
-    alertRowUnread: { borderColor: GLASS.borderStrong },
+    alertRowUnread: { backgroundColor: GLASS.tint === "light" ? "#EFF6FF" : "#111C30" },
     alertIcon: { width: 38, height: 38, borderRadius: 13, borderWidth: 1, alignItems: "center", justifyContent: "center" },
     alertCopy: { flex: 1, minWidth: 0 },
-    alertTitle: { color: COLORS.text, fontSize: 14, fontWeight: "800", letterSpacing: -0.2 },
-    alertBody: { color: COLORS.textSoft, fontSize: 12.5, lineHeight: 17, marginTop: 2 },
+    alertTitle: { color: COLORS.text, fontSize: 14.5, fontWeight: "700", letterSpacing: -0.2 },
+    alertBody: { color: COLORS.textSoft, fontSize: 14, lineHeight: 21, marginTop: 2 },
     alertWhen: { color: COLORS.subtle, fontSize: 10.5, marginTop: 3 },
     alertUnread: { width: 8, height: 8, borderRadius: 4, backgroundColor: UNREAD_DOT },
 

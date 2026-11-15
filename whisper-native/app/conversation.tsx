@@ -85,7 +85,7 @@ import {
 import { isOnline, isTransportError, reportReachable, reportUnreachable, subscribeNetwork, useReconnect } from "@/lib/net";
 import { cacheKey, peekCacheSync, readCache, writeCacheDeferred } from "@/lib/offlineCache";
 import { loadTranscriptBefore, loadTranscript, reconcileCachedRange, removeTranscriptMessages, saveTranscript } from "@/lib/messageStore";
-import { hydrateCachedTranscript } from "@/lib/messageStoreCore";
+import { ownsOfflineConversation, hydrateCachedTranscript } from "@/lib/messageStoreCore";
 import { compareMessageCursor, diffTranscriptCache, fetchRecentThroughAnchor, mergeCachedWithLive, reconcileOlderMessages, reconcileRecentMessages, type MessageCursor, type StartupMessageChange } from "@/lib/messageHistoryCore";
 import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
 import { VoiceNotePlayer } from "@/components/VoiceNotePlayer";
@@ -316,11 +316,16 @@ function persistedMessageId(raw: string | null | undefined): string | null {
  * stamped delivered on arrival, read once the screen has them.
  */
 /** Where one conversation's transcript is cached for offline reading. */
-function transcriptCacheKey(conversationId: string | undefined) {
-  return `transcript:${conversationId ?? "unknown"}`;
+function transcriptCacheKey(owner: string | null, conversationId: string | undefined) {
+  return `transcript:${owner ?? "signed-out"}:${conversationId ?? "unknown"}`;
 }
 
-export default function ConversationScreen() {
+export default function ConversationAccountRoute() {
+  const { userId } = useSession();
+  return <ConversationScreen key={userId ?? "signed-out"} />;
+}
+
+function ConversationScreen() {
   const isScreenActive = useScreenActive();
   const styles = useStyles(makeStyles);
   const params = useLocalSearchParams() as { conversationId?: string; otherId?: string };
@@ -1026,15 +1031,15 @@ export default function ConversationScreen() {
 
   /* Keep fetched pages/edits and confirmed deletions consistent in both
      caches. Never replace an existing cache with an unhydrated empty frame. */
-  const persistedRowsRef = useRef<{ conversationId: string; rows: Map<string, DirectMessage> } | null>(null);
+  const persistedRowsRef = useRef<{ ownerId: string; conversationId: string; rows: Map<string, DirectMessage> } | null>(null);
   const persistedHydrationRef = useRef<CacheHydration | null>(null);
   const persistedHintRef = useRef<CachePersistenceHint | null>(null);
   useEffect(() => {
-    if (!conversationId) return;
+    if (!conversationId || !userId || !ownsOfflineConversation(userId, conversation, conversationId)) return;
     const durable = messages.filter((message) => message.conversation_id === conversationId &&
       !message.id.startsWith("sending-photo-") && message.media_kind !== "sending-voice"
     );
-    let previous = persistedRowsRef.current?.conversationId === conversationId ? persistedRowsRef.current.rows : new Map<string, DirectMessage>();
+    let previous = persistedRowsRef.current?.ownerId === userId && persistedRowsRef.current.conversationId === conversationId ? persistedRowsRef.current.rows : new Map<string, DirectMessage>();
     // Seed the diff only after React actually applied these cache rows. If a
     // batched realtime event won instead, there is no hydration baseline.
     const hydration = messageState.hydration;
@@ -1051,20 +1056,20 @@ export default function ConversationScreen() {
         // The server was usable before SQLite. Clean only the range it actually
         // fetched, preserving older pages and changes seen since the request.
         const keepIds = [...new Set([...durable.map((row) => row.id), ...freshHint.touched])];
-        void reconcileCachedRange(conversationId, { oldest: freshHint.oldest, reachedStart: freshHint.reachedStart, keepIds });
+        void reconcileCachedRange(userId, conversationId, { oldest: freshHint.oldest, reachedStart: freshHint.reachedStart, keepIds });
       }
     }
     const removedIds = [...new Set([...removed, ...(freshHint?.deletedIds ?? [])])];
-    if (removedIds.length) void removeTranscriptMessages(conversationId, removedIds);
-    if (changed.length) void saveTranscript(conversationId, changed);
+    if (removedIds.length) void removeTranscriptMessages(userId, conversationId, removedIds);
+    if (changed.length) void saveTranscript(userId, conversationId, changed);
     if ((changed.length || removedIds.length || freshHint) &&
         (durable.length || previous.size || (freshHint?.reachedStart && !freshHint.oldest))) {
       // Coalesce receipt/echo bursts. SQLite above still persists each durable
       // delta; the bounded recovery blob need not serialize on every render.
-      writeCacheDeferred(transcriptCacheKey(conversationId), durable.slice(-300));
+      writeCacheDeferred(transcriptCacheKey(userId, conversationId), durable.slice(-300));
     }
-    persistedRowsRef.current = { conversationId, rows: next };
-  }, [conversationId, messages, messageState.hydration, messageState.persistence]);
+    persistedRowsRef.current = { ownerId: userId, conversationId, rows: next };
+  }, [userId, conversation, conversationId, messages, messageState.hydration, messageState.persistence]);
 
   /**
    * The outbox sender for as long as this thread is open.
@@ -1144,8 +1149,8 @@ export default function ConversationScreen() {
       startupTrackingRef.current = true;
       const promise = hydrateCachedTranscript(
         conversationId,
-        () => loadTranscript(conversationId),
-        async () => (await readCache<unknown>(transcriptCacheKey(conversationId)))?.data,
+        () => loadTranscript(userId, conversationId),
+        async () => (await readCache<unknown>(transcriptCacheKey(userId, conversationId)))?.data,
       ).catch((error) => {
         console.warn("[dms] transcript cache unavailable:", error);
         return [];
@@ -1371,11 +1376,11 @@ export default function ConversationScreen() {
     try {
       let fromCache = !isOnline();
       let older: DirectMessage[];
-      if (fromCache) older = await loadTranscriptBefore(conversationId, before, MESSAGE_PAGE_SIZE);
+      if (fromCache) older = await loadTranscriptBefore(userId, conversationId, before, MESSAGE_PAGE_SIZE);
       else {
         try { older = await fetchMessages(conversationId, MESSAGE_PAGE_SIZE, before); }
         catch (error) {
-          older = await loadTranscriptBefore(conversationId, before, MESSAGE_PAGE_SIZE);
+          older = await loadTranscriptBefore(userId, conversationId, before, MESSAGE_PAGE_SIZE);
           if (!older.length) throw error;
           fromCache = true;
         }
@@ -1629,7 +1634,7 @@ export default function ConversationScreen() {
               // the cache; its render-state map intentionally only updates
               // rows already on screen.
               if (!messagesRef.current.some((message) => message.id === updated.id)) {
-                void saveTranscript(conversationId, [updated]);
+                void saveTranscript(userId, conversationId, [updated]);
               }
             }
             setMessages((current) =>
@@ -1642,7 +1647,7 @@ export default function ConversationScreen() {
           if (removed?.id) {
             refreshTouchesRef.current.delete(removed.id);
             // Also remove unseen cached history, not only currently rendered rows.
-            void removeTranscriptMessages(conversationId, [removed.id]);
+            void removeTranscriptMessages(userId, conversationId, [removed.id]);
             if (startupTrackingRef.current) {
               startupChangesRef.current.set(removed.id, { kind: "delete" });
             }
@@ -5098,11 +5103,11 @@ const makeStyles = () => StyleSheet.create({
   bubble: {
     paddingHorizontal: BUBBLE_PAD_H,
     paddingVertical: BUBBLE_PAD_V,
-    borderWidth: 1,
+    borderWidth: 0,
   },
-  bubbleMine: { borderColor: "transparent" },
+  bubbleMine: { borderWidth: 0 },
   bubbleTheirs: {
-    borderColor: CHAT.bubbleInBorder,
+    borderWidth: 0,
     backgroundColor: CHAT.bubbleIn,
   },
   bubbleText: {
@@ -5309,8 +5314,7 @@ const makeStyles = () => StyleSheet.create({
     borderBottomLeftRadius: RADIUS.sm,
     paddingHorizontal: 16,
     paddingVertical: 12,
-    borderWidth: 1,
-    borderColor: CHAT.bubbleInBorder,
+    borderWidth: 0,
     backgroundColor: CHAT.bubbleIn,
     overflow: "hidden",
   },
