@@ -31,7 +31,7 @@ test("the sections and controls are unchanged", () => {
     "Notifications",
     "Message previews",
     "Conversation notifications",
-    "Background & call alerts",
+    "Public identity",
     "Discoverability",
     "Feel",
     "Account",
@@ -107,7 +107,12 @@ test("material facts and warnings survive the cleanup", () => {
     settings,
     /Android decides how notifications look on the lock screen; only Full preview shows message text there\./
   );
-  assert.match(settings, /Some phone makers delay alerts unless Whisper is unrestricted\./);
+  /* The Android battery fact travelled with the prompt that needs it: the
+     background-presence card is where a user is asked to change it. */
+  assert.match(
+    read("../components/BackgroundPresencePrompt.tsx"),
+    /review Whisper's battery settings and allow unrestricted background use\./
+  );
   assert.match(settings, /By country only — never your location/);
   assert.match(settings, /Anonymous whispers do not attach your account\. Recipients never see who sent them\./);
   assert.doesNotMatch(settings, /Paid hints may include coarse estimates/);

@@ -18,7 +18,7 @@ function harness() {
   const props = { photo: { uri: "original", width: 4000, height: 3000, mimeType: "image/jpeg", fileName: "photo.jpg" }, caption: "", onChangeCaption: noop, onClose: noop, onSend: (value) => state.sent.push(value) };
   const colors = new Proxy({}, { get: () => "#111" });
   const styles = new Proxy({}, { get: () => ({}) });
-  const native = { View: "View", Text: "Text", TextInput: "TextInput", Pressable: "Pressable", ScrollView: "ScrollView", Modal: "Modal", ActivityIndicator: "ActivityIndicator", Image: { getSize: (_uri, ok) => ok(4000, 3000) }, Keyboard: { addListener: () => ({ remove: noop }), dismiss: noop }, StyleSheet: { create: (v) => v, absoluteFill: {} } };
+  const native = { Platform: { OS: "android", select: (choices) => choices.android ?? choices.default }, View: "View", Text: "Text", TextInput: "TextInput", Pressable: "Pressable", ScrollView: "ScrollView", Modal: "Modal", ActivityIndicator: "ActivityIndicator", Image: { getSize: (_uri, ok) => ok(4000, 3000) }, Keyboard: { addListener: () => ({ remove: noop }), dismiss: noop }, StyleSheet: { create: (v) => v, absoluteFill: {} } };
   const chain = () => { const v = {}; for (const m of ["enabled", "onStart", "onUpdate", "onBegin", "onEnd", "minDistance"]) v[m] = () => v; return v; };
   const gesture = { Pan: chain, Pinch: chain, Rotation: chain, Tap: chain, Simultaneous: chain, Exclusive: chain };
   const Image = "ExpoImage";
@@ -28,7 +28,7 @@ function harness() {
     "expo-image-manipulator": { SaveFormat: { JPEG: "jpeg" }, FlipType: { Horizontal: "horizontal" }, manipulateAsync: async () => { state.manipulations++; return { uri: `rotated-${state.manipulations}`, width: 2048, height: 1536 }; } },
     "react-native": native,
     "react-native-gesture-handler": { Gesture: gesture, GestureDetector: "GestureDetector", GestureHandlerRootView: "GestureRoot" },
-    "react-native-reanimated": { __esModule: true, default: { View: "AnimatedView" }, useSharedValue: (value) => React.useRef({ value }).current, useAnimatedStyle: (fn) => fn(), runOnJS: (fn) => fn },
+    "react-native-reanimated": { __esModule: true, default: { View: "AnimatedView" }, useSharedValue: (value) => React.useRef({ value }).current, useAnimatedStyle: (fn) => fn(), runOnJS: (fn) => fn, useReducedMotion: () => false, cancelAnimation: noop, withTiming: (value) => value, withSpring: (value) => value, withRepeat: (value) => value, Easing: { out: (value) => value, cubic: noop, linear: noop, inOut: (value) => value, bezier: () => noop }, interpolate: (value) => value, Extrapolation: { CLAMP: "clamp" } },
     "react-native-safe-area-context": { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
     "react-native-svg": { __esModule: true, default: "Svg", Defs: "Defs", FeColorMatrix: "FeColorMatrix", Filter: "Filter", Image: "SvgImage", Line: "Line", Path: "Path" },
     "react-native-view-shot": { captureRef: async () => { state.captures++; return "baked.jpg"; } },

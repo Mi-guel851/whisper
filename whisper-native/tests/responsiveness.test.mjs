@@ -588,8 +588,13 @@ test("the cold start reads the device's own session before it asks the network",
 });
 
 test("an offline device is never signed out by a failed refresh", () => {
-  assert.match(sessionScreen, /if \(event === "SIGNED_OUT" && !isOnline\(\)\) return;/);
-  assert.match(sessionScreen, /AN OFFLINE DEVICE CANNOT KNOW A SESSION WAS REVOKED/);
+  /* An SDK "SIGNED_OUT" is a claim, not proof: the provider re-sets the stored
+     session and forgets it only when the server answers with a definitive auth
+     failure. Offline and inconclusive failures keep the user signed in — which
+     is the rule the old `!isOnline()` guard was reaching for. */
+  assert.match(sessionScreen, /if \(event === "SIGNED_OUT" && !explicitSignOut\.current\) \{/);
+  assert.match(sessionScreen, /if \(isDefinitiveAuthFailure\(result\.error\)\) \{/);
+  assert.match(sessionScreen, /Inconclusive storage\/network failures preserve sign-in\./);
   /* A real sign-out still clears the device's copy of the session. */
   assert.match(sessionScreen, /const signOut = useCallback\(async \(\) => \{/);
   assert.match(sessionScreen, /await clearMirroredSession\(\);/);

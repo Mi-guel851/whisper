@@ -40,7 +40,10 @@ test("the native foreground exception admits only visible Whisper message data, 
   assert.match(block, /get\("type"\) == "message"/);
   assert.match(block, /categoryId == "whisper-message"/);
   assert.match(block, /content\.title\.isNullOrBlank\(\) && content\.text\.isNullOrBlank\(\)/);
-  assert.match(block, /if \(!visibleMessage\) return/);
+  /* A ringing call is presented too — the guard admits visible message data and
+     the ringing invitation, and nothing else. */
+  assert.match(block, /val visibleCall = content\.categoryId == "whisper-call" && trigger != null &&[\s\S]*?isRingingCall\(/);
+  assert.match(block, /if \(!visibleMessage && !visibleCall\) return/);
   assert.throws(() => plugin.patchForegroundHandlerSource("moved upstream source"), /foreground data-only guard/);
   assert.throws(() => plugin.patchForegroundHandlerSource("// WHISPER_FOREGROUND_DATA_MESSAGE\nmodified"), /existing foreground patch changed/);
 });

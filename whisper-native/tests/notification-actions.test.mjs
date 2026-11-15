@@ -154,7 +154,9 @@ test("the avatar patch lands in the large-icon slot, and only once", () => {
       "notifications/model/RemoteNotificationContent.kt"
   );
   const patched = plugin.patchSource(source);
-  assert.match(patched, /WhisperNotificationReliability\.avatarUri\(remoteMessage\.data\)/);
+  /* The avatar resolver receives Expo's own supplied image too, so a push that
+     carries an image is never replaced by the fallback portrait. */
+  assert.match(patched, /WhisperNotificationReliability\.avatarUri\(remoteMessage\.data, remoteMessage\.notification\?\.imageUrl\)/);
   assert.match(
     patched,
     /containsImage\(\): Boolean \{\s*return remoteMessage\.notification\?\.imageUrl != null \|\| remoteMessage\.data\["image"\] != null/

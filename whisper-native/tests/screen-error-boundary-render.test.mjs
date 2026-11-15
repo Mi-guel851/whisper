@@ -21,7 +21,7 @@ function harness(clipboard) {
       Pressable: "Pressable", Text: "Text", View: "View",
       StyleSheet: { create: (styles) => styles },
     },
-    "@/lib/errors": { safeErrorMessage: (_error, fallback) => fallback },
+    "@/lib/errors": { safeErrorMessage: (_error, fallback) => fallback, developerModeEnabled: () => true },
     "@/lib/observeBridge": { reportObserveError: () => {} },
     "@/lib/screenCrashReport": report,
     "@/lib/theme": { COLORS: {}, RADIUS: { lg: 12 } },

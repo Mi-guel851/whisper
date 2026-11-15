@@ -113,18 +113,22 @@ test("the hint names the chat, and never quotes a price", () => {
 
 test("the inbox reads the pending requests the free tier turns on", () => {
   assert.match(inbox, /supabase\.from\("friend_requests"\)\.select\("receiver_id"\)\.eq\("sender_id", userId\)\.eq\("status", "pending"\)/);
-  assert.match(inbox, /const \[previewMap, unreadMap, blocked, unlockResult, friendshipResult, pendingResult\] = await Promise\.all\(\[/);
+  /* The per-conversation text-trial read joined the same batch: the free tier
+     is a server-owned allowance per chat, not a client-side count. */
+  assert.match(inbox, /const \[previewMap, unreadMap, blocked, unlockResult, friendshipResult, pendingResult, trialResult\] = await Promise\.all\(\[/);
   assert.match(inbox, /pendingOutgoingIds: \(pendingResult\.data \?\? \[\]\)\.map\(\(row\) => \(row as any\)\.receiver_id as string\)/);
   assert.match(inbox, /blockedIds: blocked,/);
 });
 
 test("the gate is the pure function, and never re-derived by hand", () => {
-  assert.match(inbox, /const gated =[\s\S]{0,200}computeInboxGate\(\{/);
+  assert.match(inbox, /const gated =\s*unlockError \|\| trialResult\.error\s*\?\s*new Set<string>\(\)\s*: computeInboxGate\(\{/);
   /* The old two-fact rule — the thing that printed the price — cannot come back
      as an inline loop. */
   assert.doesNotMatch(inbox, /if \(!other \|\| unlockedIds\.has\(conversation\.id\) \|\| friendSet\.has\(other\)\) continue;/);
-  /* A failed metadata read keeps the last decision instead of inventing one. */
-  assert.match(inbox, /unlockError \|\| friendshipError \|\| pendingError\s*\?\s*new Set\(inboxSnapshotRef\.current\.locked\)/);
+  /* A failed metadata read invents no paywall at all: an unknown gate prints no
+     price (the thread still quotes the real cost when the send is refused). */
+  assert.match(inbox, /unlockError \|\| trialResult\.error/);
+  assert.doesNotMatch(inbox, /\?\s*new Set\(inboxSnapshotRef\.current\.locked\)/);
 });
 
 test("a purchase the device knows about outranks a stale or failed bulk read", () => {
@@ -170,11 +174,15 @@ test("the thread still owns the price the inbox refuses to print", () => {
   assert.match(conversation, /cost=\{UNLOCK_CHAT_COST\}/);
   const coins = read("../lib/coins.ts");
   assert.match(coins, /export const UNLOCK_CHAT_COST = 40;/);
-  /* 40 remains the paid fallback after the monthly allowance. The old
-     100-message cap is retired; the server owns the new-chat allowance. */
-  assert.match(coins, /export const FREE_MESSAGE_COUNT = Number.MAX_SAFE_INTEGER;/);
-  const dms = read("../lib/dms.ts");
-  assert.match(dms, /supabase\.rpc\("my_membership"\)/);
-  assert.match(dms, /membership\.usage\.chat_limit - membership\.usage\.chat_unlocks/);
+  /* Ten free text sends per sender in a locked chat, then 40 coins; the server
+     owns the durable counter, so these constants only mirror what it charges. */
+  assert.match(coins, /export const FREE_MESSAGE_COUNT = 10;/);
+  /* The allowance is a per-conversation server read (`chat_text_trial_*`), not a
+     membership summary recomputed on the device: the durable counter is what
+     refuses the eleventh send, and the composer quotes the same cost. */
+  assert.match(conversation, /supabase\.rpc\("chat_text_trial_remaining", \{ p_conversation_id: conversationId \}\)/);
+  assert.match(conversation, /FREE_MESSAGE_COUNT - sentCountResult\.data/);
+  const inbox = read("../app/(tabs)/dms.tsx");
+  assert.match(inbox, /supabase\.rpc\("chat_text_trial_states", \{ p_conversation_ids: ids \}\)/);
 });
 

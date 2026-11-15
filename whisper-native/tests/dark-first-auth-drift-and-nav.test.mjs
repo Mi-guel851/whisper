@@ -68,24 +68,24 @@ test("coins left the dock; the five reference tabs remain", () => {
   assert.ok(coins.length > 1000, "the coin store screen still exists");
 });
 
-test("the profile header carries the wallet chip with tabular figures", () => {
+test("the profile header carries the wallet card with tabular figures", () => {
   const profile = read("../screens/profile/ProfileScreen.tsx");
-  assert.match(profile, /walletChipBalance: \{[\s\S]*?fontVariant: \["tabular-nums"\]/);
-  assert.match(profile, /router\.push\("\/coins"\);/);
-  assert.match(profile, /\[styles\.walletChip, pressed && styles\.walletChipPressed\]/);
-  /* The chip is a live glass surface — a FrostPanel backdrop — and the brand ramp
-     is painted between the frost and the contents, so the fill sits *over* the
-     blur rather than under it (the order that the reference pill uses, and the
-     only order that works with `overflow: hidden` on the row). */
-  assert.match(profile, /<FrostPanel variant="regular" pointerEvents="none"[^>]*\/>\n\s*<LinearGradient\n\s*colors=\{GRADIENT_COLORS\}/);
-  assert.match(profile, /pointerEvents="none"\n\s*\/>\n\s*<View style=\{styles\.walletChipIcon\}>/);
+  /* The chip became its own component when the coin balance moved into the
+     profile header; the card reads as an opaque theme surface, never a blur. */
+  const card = read("../components/profile/ProfileWalletCard.tsx");
+  assert.match(card, /balance: \{[^}]*fontVariant: \["tabular-nums"\]/);
+  assert.match(card, /backgroundColor: COLORS\.surfaceSolid/);
+  assert.doesNotMatch(card, /BlurView|FrostPanel|blurReductionFactor/);
+  /* Small-screen safety: the balance row wraps and the figure clamps. */
+  assert.match(card, /balanceRow: \{[^}]*flexWrap: "wrap"/);
+  assert.match(card, /<Text style=\{styles\.balance\} maxFontSizeMultiplier=\{1\.2\} numberOfLines=\{1\}[^>]*>\{balance\.toLocaleString\(\)\}<\/Text>/);
+  /* The header owns the navigation and the single confirmed read. */
+  assert.match(profile, /<ProfileWalletCard balance=\{wallet\.balance\} onPress=\{\(\) => router\.push\("\/coins"\)\} \/>/);
   assert.match(profile, /fetchWallet\(viewerId\)[\s\S]{0,200}setWallet\(wallet\);/);
   /* The same confirmed read primes the shared account store, so the drawer's
      balance does not differ from the header's. */
   assert.match(profile, /setAccountBalance\(viewerId, wallet\.balance\)/);
-  /* Small-screen safety: the chip wraps and every label clamps. */
-  assert.match(profile, /walletChip: \{[\s\S]*?flexWrap: "wrap"/);
-  assert.match(profile, /<Text style=\{styles\.walletChipBalance\} numberOfLines=\{1\} maxFontSizeMultiplier=\{1\.1\}/);
+  assert.match(profile, /mode === "own" && wallet \? <ProfileWalletCard/, "only the owner sees the balance");
 });
 
 test("the auth word wall drifts on the UI thread and freezes for reduced motion", () => {

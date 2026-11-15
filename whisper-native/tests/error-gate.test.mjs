@@ -20,7 +20,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { loadPureTs } from "../../tests/helpers/load-pure-ts.mjs";
+import { loadPureTs } from "./helpers/load-pure-ts.mjs";
 const {
   SAFE_FEATURE_MISSING,
   SAFE_GENERIC,

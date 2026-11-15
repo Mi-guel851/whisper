@@ -90,6 +90,9 @@ test('reposts reject transport failures/malformed acknowledgements and never cla
 });
 test('quote publishing sends its original reference to the actual post endpoint and retains the confirmed FK',async()=>{
   let payload;const api=loadStrippedSource(part('lib/feed.ts','export async function createFeedPost','/**\n * Records feed impressions'),{},['createFeedPost'],{
+    /* Publishing invalidates the cached thread reads; the store itself is module
+       state this slice does not carry. */
+    threadReads:{invalidate(){}},
     apiBase:()=> 'https://whisper.test',fetch:async(url,options)=>{payload=JSON.parse(options.body);assert.equal(url,'https://whisper.test/api/coins/feed-post');return{ok:true,status:200,json:async()=>({post:{id:'quote',quote_post_id:'original',body:'comment'}})};},
   });const result=await api.createFeedPost({body:'comment',quotePostId:'original'},'token');assert.equal(payload.quotePostId,'original');assert.equal(result.post.quote_post_id,'original');
 });

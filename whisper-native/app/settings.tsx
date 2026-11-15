@@ -26,6 +26,7 @@ import { SkeletonBox, SkeletonRegion } from "@/components/skeleton/primitives";
 import { hapticsEnabled, setHapticsEnabled, vibrate } from "@/lib/haptics";
 import { appVersion, detachNotifications } from "@/lib/push";
 import { openNotificationSettings } from "@/lib/backgroundPresence";
+import { RINGING_CHANNEL_ID } from "@/lib/calls/incomingCallChannelCore";
 import { scheduleIdleTask } from "@/lib/idleTask";
 import { supabase } from "@/lib/supabase";
 import {
@@ -339,6 +340,20 @@ export default function Settings() {
               /* Carries the package extra, so this lands on Whisper's own
                  notification page rather than the list of every app. */
               void openNotificationSettings().then((opened) => {
+                if (!opened) {
+                  showToast("Couldn't open Android settings. Open Whisper's App info and review Notifications.", { variant: "error" });
+                }
+              });
+            }}
+          />
+          <SheetRow
+            icon="call-outline"
+            label="Open the call channel settings"
+            onPress={() => {
+              /* The ringing channel is the one that has to be loud when a call
+                 arrives, and it is the one users have to repair by hand when a
+                 phone maker silences it — land them on its own page. */
+              void openNotificationSettings(RINGING_CHANNEL_ID).then((opened) => {
                 if (!opened) {
                   showToast("Couldn't open Android settings. Open Whisper's App info and review Notifications.", { variant: "error" });
                 }

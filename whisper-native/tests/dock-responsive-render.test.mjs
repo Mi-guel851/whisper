@@ -9,6 +9,7 @@ const Renderer = require("react-test-renderer");
 const loadTsx = require("./helpers/load-tsx.cjs");
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 globalThis.requestAnimationFrame ??= (callback) => { callback(0); return 0; };
+globalThis.cancelAnimationFrame ??= () => {};
 
 function harness() {
   const routes = navigation.TAB_NAMES.map((name) => ({ name, key: `key-${name}` }));
@@ -39,6 +40,18 @@ function harness() {
     "@/components/RouteErrorBoundary": { __esModule: true, default: ({ children }) => children },
     "@/lib/haptics": { vibrate() {} },
     "@/components/Logo": { GhostMark: "Ghost" },
+    /* The press target is a native gesture wrapper (RectButton on Android). It
+       is a platform boundary, so the dock's own press logic is driven through a
+       plain host that keeps its accessible contract. */
+    "@/components/navigation/TabPressTarget": {
+      TabPressTarget: ({ onPress, label, selected, children }) =>
+        React.createElement("TabPressTarget", {
+          onPress,
+          accessibilityLabel: label,
+          accessibilityRole: "tab",
+          accessibilityState: { selected },
+        }, children),
+    },
     "@/lib/theme": { COLORS: colors, GRADIENT_COLORS: ["#000", "#fff"], useStyles: () => style, GLASS: { tint: "dark", tabBar: {} } },
   });
   return { Layout, calls, prevented };

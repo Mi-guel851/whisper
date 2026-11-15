@@ -112,8 +112,9 @@ test("InteractionManager is gone; idle work uses scheduleIdleTask", () => {
 
 test("no ref object is read inside a worklet (the per-row Worklets warning)", () => {
   const conversation = read("app/conversation.tsx");
-  assert.ok(!/measured\.current/.test(conversation), "DissolveRow must not read a ref in its animated style");
-  assert.match(conversation, /measuredHeight = useSharedValue\(0\)/);
+  const dissolve = read("components/chat/DissolveRow.tsx");
+  assert.ok(!/measured\.current/.test(conversation + dissolve), "DissolveRow must not read a ref in its animated style");
+  assert.match(dissolve, /height = useSharedValue\(0\)/, "the measured height is a shared value, not a ref");
   for (const { path, text } of sources()) {
     /* An animated style whose body touches `.current` serializes a ref
        object onto the UI thread; every later JS assignment to it warns. */

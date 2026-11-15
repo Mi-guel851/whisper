@@ -248,12 +248,30 @@ const googleServices = (hash, packageName = "com.whisper.app") => ({
 /* ------------------------------------------------------- the archive under --- */
 
 const BUNDLE = Buffer.concat([HERMES_MAGIC, Buffer.alloc(256, 7)]);
+
+/* The verifier reads three things out of a release build that a 16 KB
+   regression must not be able to hide behind:
+     - the notification renderer revision, which R8 keeps as a literal;
+     - the incoming-call ringing service class, which OTA cannot add;
+     - the service declaration in AndroidManifest.xml.
+   A fixture without them is rejected for the right reason, so the fixture
+   carries them exactly as a prebuilt APK does. */
+const INCOMING_CALL_SERVICE = "expo.modules.notifications.whisper.WhisperIncomingCallService";
 const DEX = Buffer.alloc(512, 1);
 DEX.write(rendererVersion, 64);
+DEX.write(`L${INCOMING_CALL_SERVICE.replaceAll(".", "/")};`, 256);
+
+/* AXML stores its strings as UTF-16; the verifier scans the manifest for the
+   service declaration in either encoding. */
+const MANIFEST = Buffer.from(
+  `<manifest><application><service android:name="${INCOMING_CALL_SERVICE}" /></application></manifest>`,
+  "utf16le",
+);
 
 function apkEntries({ alignTo, compressed = false }) {
   return [
     { name: "classes.dex", data: DEX },
+    { name: "AndroidManifest.xml", data: MANIFEST },
     { name: "resources.arsc", data: resourceTable({ paths: ["whisper_chime", "ring_burst", "send_snap"].map(name => `res/raw/${name}.wav`) }) },
     ...["whisper_chime","ring_burst","send_snap"].map(name => ({name: `res/raw/${name}.wav`,data: Buffer.from("RIFF-fixture")})),
     { name: "assets/index.android.bundle", data: BUNDLE },
@@ -261,6 +279,12 @@ function apkEntries({ alignTo, compressed = false }) {
     {
       name: "lib/arm64-v8a/libhermes.so",
       data: Buffer.alloc(4096, 2),
+      store: !compressed,
+      alignTo: compressed ? undefined : alignTo,
+    },
+    {
+      name: "lib/arm64-v8a/librnskia.so",
+      data: Buffer.alloc(4096, 4),
       store: !compressed,
       alignTo: compressed ? undefined : alignTo,
     },
@@ -298,7 +322,7 @@ function runVerifier(entries, options = {}) {
 
 test("uncompressed libraries on a 16 KB boundary pass the alignment check", () => {
   const { status, stdout } = runVerifier(apkEntries({ alignTo: 16 * 1024 }));
-  assert.match(stdout, /16 KB page alignment: 2\/2 native libraries stored uncompressed and 16 KB aligned/);
+  assert.match(stdout, /16 KB page alignment: 3\/3 native libraries stored uncompressed and 16 KB aligned/);
   assert.doesNotMatch(stdout, /not 16 KB aligned/);
   assert.equal(status, 0, "a 16 KB-aligned archive must pass the whole verifier");
 });

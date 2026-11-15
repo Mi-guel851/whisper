@@ -32,6 +32,15 @@ const cache = load('lib/offlineCache.ts', {
   isOnline: () => true,
   createSingleFlight: () => (_key, loader) => loader(),
   createReplyCountLedger: () => ({ seed: () => ({}), event: () => null }),
+  /* The per-account SQLite tier and the bounded read helper: this harness has no
+     native bridge, so the merged cache is the storage path under test. */
+  privateSnapshotOwner: () => null,
+  readPrivateSnapshot: async () => null,
+  writePrivateSnapshot: async () => {},
+  deletePrivateSnapshot: async () => {},
+  dropPrivateSnapshotPrefix: async () => {},
+  archiveWhispers: async () => {},
+  withReadDeadline: load => load(),
 }, 'globalThis.api = { readCache, writeCache, dropCache, dropAllCaches, cached, sizes: () => ({ memory: memory.size }) };').api;
 await cache.readCache('first-miss');
 assert.equal(cache.sizes().memory, 0);

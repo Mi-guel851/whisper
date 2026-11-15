@@ -141,7 +141,9 @@ test("protected photo paths retain their security gate and memory-only cache", (
   const viewer = read("../components/chat/PhotoViewer.tsx");
   const conversation = read("../app/conversation.tsx");
   assert.match(feed, /showPhoto && protection\.ready[\s\S]{0,180}cachePolicy="memory"/);
-  assert.match(viewer, /protection\.ready[\s\S]{0,180}cachePolicy="memory"/);
+  /* The full-screen view-once viewer is stricter than memory-only: `none` means
+     expo-image keeps no copy at all once the claim is spent. */
+  assert.match(viewer, /protection\.ready[\s\S]{0,180}cachePolicy="none"/);
   assert.match(conversation, /<LoadingImage uri=\{uri\} style=\{styles\.photo\} contentFit="cover" cachePolicy="memory"/);
   const component = read("../components/LoadingImage.tsx");
   assert.doesNotMatch(component, /Image\.prefetch\(/);

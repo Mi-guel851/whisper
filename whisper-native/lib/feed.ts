@@ -525,8 +525,12 @@ export async function fetchConversationPage(postId: string, cursor: Conversation
 const threadReads = createBoundedReadCache<FeedPost[]>(48, 15_000);
 export function invalidateThreadReads() { threadReads.invalidate(); }
 export async function fetchThread(postId: string): Promise<FeedPost[]> {
-  const { data } = await supabase.auth.getSession();
-  const owner = data.session?.user.id ?? "guest";
+  /* A thread read must not sit on a stalled session lookup: React Native's
+     fetch has no default timeout, and this one runs on a pull-to-refresh path.
+     A timed-out lookup degrades to the guest cache key rather than hanging. */
+  const owner = await withAuthTimeout("thread read owner", () => supabase.auth.getSession())
+    .then(({ data }) => data.session?.user.id ?? "guest")
+    .catch(() => "guest");
   return threadReads.read(`${owner}:${postId}`, () => readThread(postId));
 }
 async function readThread(postId: string): Promise<FeedPost[]> {

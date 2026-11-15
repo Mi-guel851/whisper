@@ -187,6 +187,13 @@ object WhisperIncomingCall {
     if (ringtone != null) {
       channel.setSound(ringtone, ringtoneAttributes())
     }
+    /* bypassDnd is a REQUEST, never a promise: Android applies it only when the
+       user has granted Do Not Disturb access to Whisper, which is why the app
+       never claims a silent phone will ring (the same rule the JS channel
+       config states — see lib/calls/incomingCallChannelCore.ts). */
+    if (manager.isNotificationPolicyAccessGranted) {
+      channel.setBypassDnd(true)
+    }
     manager.createNotificationChannel(channel)
   }
 

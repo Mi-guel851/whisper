@@ -33,8 +33,14 @@ test("navigation uses the centralized native transition timings", () => {
 });
 
 test("noncritical tab focus refreshes wait behind the tab-press idle-work hold", () => {
-  assert.match(tabsLayout, /pauseUiWork\("tab-press", 250\)/);
-  assert.match(feedTab, /const task = scheduleUiWork\(\(\) => \{[\s\S]*?preview\.refresh\(\)[\s\S]*?fetchSpotlight\(\)/);
+  /* The hold lives in the tab work gate now: the dock begins it on press and
+     releases it on the next committed frame, instead of pausing for a fixed
+     250ms from the layout. Same 250ms fallback, tied to a frame. */
+  assert.match(tabsLayout, /createTabWorkGate\(\)/);
+  assert.match(tabsLayout, /workGate\.current\?\.begin\(\)/);
+  assert.match(tabsLayout, /workGate\.current\?\.committed\(\)/);
+  assert.match(read("../lib/tabWorkGate.ts"), /pauseUiWork\("tab-press", 250\)/);
+  assert.match(feedTab, /const task = scheduleUiWork\(\(\) => \{[\s\S]*?previewRefreshRef\.current\(\)[\s\S]*?fetchSpotlight\(\)/);
   assert.match(feedTab, /const task = scheduleUiWork\(\(\) => \{[\s\S]*?fetchUnreadCount\(userId\)/);
   assert.match(dmsTab, /const task = scheduleUiWork\(\(\) => \{[\s\S]*?refreshBadges\(userId\)[\s\S]*?void load\(\)/);
   assert.match(profileTab, /const task = scheduleUiWork\(\(\) => \{[\s\S]*?void load\(\)/);

@@ -292,8 +292,9 @@ test("profile list identity stays anonymous for every post and ban copy matches 
   /* The header keeps the anonymous handle by default. The ONLY exception is
      the gated public link: an outside guest may see the owner's real name
      when the server released it, and a signed-in visitor never does. */
-  assert.match(profile, /const name = revealedName \?\? fallbackName;/);
-  assert.match(profile, /const revealedName = showPublicIdentity \? publicIdentity\?\.display_name\?\.trim\(\) \?\? null : null;/);
+  assert.match(profile, /const name = mode === "own" \? \(profile\?\.display_name\?\.trim\(\) \|\| profile\?\.username \|\| fallbackName\) : fallbackName;/,
+    "an outside visitor only ever sees the anonymous handle; the owner sees their own name");
+  assert.doesNotMatch(profile, /post\.author_(display_name|username|avatar_url)/);
   const identity = profile.slice(profile.indexOf("  const identityFor ="), profile.indexOf("  /* Optimistic like"));
   assert.doesNotMatch(identity, /post\.is_anonymous|author_display_name|author_avatar_url|author_username/);
   assert.match(profile, /displayName: anonNameFor\(post\.author_id\)/);

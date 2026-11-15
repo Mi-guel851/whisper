@@ -1213,39 +1213,61 @@ function patchSource(source) {
     .replace(CONTAINS_ANCHOR, CONTAINS_PATCHED);
 }
 
-function patchPresentationSource(source) {
-  source = source.replace('if (behavior?.shouldPresentAlert == false) {',
-    'if (behavior?.shouldPresentAlert == false && notification.notificationRequest.content.categoryId != "whisper-call") {');
-  if (!source.includes("WHISPER_NATIVE_RING_DISMISS")) {
-    const anchor = "    identifiers.forEach { identifier ->";
-    if (!source.includes(anchor)) throw new Error("withWhisperNotifications: native ring dismissal anchor changed");
-    source = source.replace(anchor, anchor + `
+/**
+ * The delegate file names its own package; only that file owns the dismissal
+ * entry points the ring patch anchors on. Fixtures and eval'd excerpts do not
+ * carry it, so they exercise the presentation upgrade alone.
+ */
+const PRESENTATION_PACKAGE = "package expo.modules.notifications.service.delegates";
+
+/**
+ * A dismissed row must also stop a ringing phone: cancellation has to precede
+ * any queued or delayed invitation, or the ring outlives the notification it
+ * came with. Anchored on the delegate's two dismissal entry points.
+ */
+function patchNativeRingDismissal(source) {
+  if (source.includes("WHISPER_NATIVE_RING_DISMISS")) return source;
+  const anchor = "    identifiers.forEach { identifier ->";
+  if (!source.includes(anchor)) throw new Error("withWhisperNotifications: native ring dismissal anchor changed");
+  let out = source.replace(anchor, anchor + `
       // WHISPER_NATIVE_RING_DISMISS: cancellation precedes queued/delayed invitations.
       expo.modules.notifications.whisper.WhisperIncomingCallService.stop(context, identifier)`);
-    const all = "  override fun dismissAllNotifications() = NotificationManagerCompat.from(context).cancelAll()";
-    if (!source.includes(all)) throw new Error("withWhisperNotifications: dismiss-all anchor changed");
-    source = source.replace(all, `  override fun dismissAllNotifications() {
+  const all = "  override fun dismissAllNotifications() = NotificationManagerCompat.from(context).cancelAll()";
+  if (!out.includes(all)) throw new Error("withWhisperNotifications: dismiss-all anchor changed");
+  out = out.replace(all, `  override fun dismissAllNotifications() {
     expo.modules.notifications.whisper.WhisperIncomingCallService.stopAll(context)
     NotificationManagerCompat.from(context).cancelAll()
   }`);
-  }
-  if (source.includes(PRESENTATION_PATCHED_LEGACY)) source = source.replace(PRESENTATION_PATCHED_LEGACY, PRESENTATION_PATCHED);
+  return out;
+}
 
+function patchPresentationSource(source) {
+  source = source.replace('if (behavior?.shouldPresentAlert == false) {',
+    'if (behavior?.shouldPresentAlert == false && notification.notificationRequest.content.categoryId != "whisper-call") {');
+
+  /* The presentation coroutine is checked first: a source that moved upstream
+     must report that, not whichever downstream anchor was reached first. */
+  if (source.includes(PRESENTATION_PATCHED_LEGACY)) source = source.replace(PRESENTATION_PATCHED_LEGACY, PRESENTATION_PATCHED);
   // Upgrade already-prebuilt node_modules before comparing complete markers.
   source = source.replace(
     "WhisperNotificationReliability.postFailed(notification, error)",
     "WhisperNotificationReliability.postFailed(context, notification, error)"
   );
-  if (source.includes(PRESENTATION_PATCHED_V2)) return replaceOnce(source, PRESENTATION_PATCHED_V2, PRESENTATION_PATCHED);
-  if (source.includes(PRESENTATION_PATCHED_V1)) return replaceOnce(source, PRESENTATION_PATCHED_V1, PRESENTATION_PATCHED);
-  if (source.includes(PRESENTATION_MARKER)) {
+  if (source.includes(PRESENTATION_PATCHED_V2)) {
+    source = replaceOnce(source, PRESENTATION_PATCHED_V2, PRESENTATION_PATCHED);
+  } else if (source.includes(PRESENTATION_PATCHED_V1)) {
+    source = replaceOnce(source, PRESENTATION_PATCHED_V1, PRESENTATION_PATCHED);
+  } else if (source.includes(PRESENTATION_MARKER)) {
     if (!source.includes(PRESENTATION_PATCHED)) throw new Error("withWhisperNotifications: existing presentation patch changed");
-    return source;
-  }
-  if (!source.includes(PRESENTATION_ANCHOR)) {
+  } else if (!source.includes(PRESENTATION_ANCHOR)) {
     throw new Error("withWhisperNotifications: expo-notifications changed — presentation coroutine is not where it was.");
+  } else {
+    source = source.replace(PRESENTATION_ANCHOR, PRESENTATION_PATCHED);
   }
-  return source.replace(PRESENTATION_ANCHOR, PRESENTATION_PATCHED);
+
+  /* Only the real delegate can be asked for its dismissal entry points. */
+  if (source.includes(PRESENTATION_PACKAGE)) source = patchNativeRingDismissal(source);
+  return source;
 }
 
 function patchForegroundHandlerSource(source) {

@@ -24,7 +24,12 @@ test('reconnect listeners can send immediately because the state is already usab
   const n=network();let usable=false;n.reportUnreachable();n.onReconnect(()=>{usable=n.isOnline()});n.reportReachable();assert.equal(usable,true);
 });
 test('failed probes keep rescheduling and recover without another request or navigation',async()=>{
-  const n=network();n.reportUnreachable();await n.clock.tick(2000);assert.equal(n.fetches,1);await n.clock.tick(5000);assert.equal(n.fetches,2);n.healthy();await n.clock.tick(10000);assert.equal(n.isOnline(),true);assert.equal(n.fetches,3);
+  /* The probe backoff is lib/net.ts BACKOFF_MS = [1s, 2s, 3s, 5s]: every failed
+     probe schedules the next one, so the device recovers on its own. */
+  const n=network();n.reportUnreachable();
+  await n.clock.tick(2000);assert.equal(n.fetches,1);
+  await n.clock.tick(5000);assert.equal(n.fetches,3);
+  n.healthy();await n.clock.tick(10000);assert.equal(n.isOnline(),true);assert.equal(n.fetches,4);
 });
 test('pending work can bypass the idle probe backoff',async()=>{
   const n=network();n.reportUnreachable();await n.clock.tick(2000);n.healthy();n.checkConnectionNow();await settle();assert.equal(n.fetches,2);assert.equal(n.isOnline(),true);

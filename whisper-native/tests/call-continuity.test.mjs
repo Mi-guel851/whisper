@@ -42,8 +42,11 @@ test("call status copy is shared, and starts counting only once connected", () =
 });
 
 test("the minimized pill is not inside a Modal", () => {
-  /* The pill is rendered as a box-none sibling of the navigator… */
-  assert.match(provider, /\{showPill \? \(\n\s*<View style=\{styles\.pillLayer\} pointerEvents="box-none">/);
+  /* The pill is rendered as a box-none sibling of the navigator: the layer is
+     always mounted (so it can be measured) and only the pill inside it is
+     gated, with taps passing through whenever it is hidden. */
+  assert.match(provider, /<View style=\{styles\.pillLayer\} pointerEvents=\{showPill \? "box-none" : "none"\}/);
+  assert.match(provider, /\{showPill \? <InCallPill/);
   assert.match(provider, /pillLayer: \{[\s\S]{0,200}zIndex: 90/);
   /* …and the Modal is gated on the full sheet, never on the pill. */
   assert.match(provider, /\{showSheet \? \(\n\s*<Modal/);
