@@ -4,6 +4,8 @@ import Link from "next/link";
 import { ArrowRight, UserPlus, Users } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import styles from "./HomePeopleRail.module.css";
+
 import FeedAvatar from "@/components/feed/FeedAvatar";
 import { useAnonNames } from "@/lib/anonNames";
 import { useToast } from "@/components/ToastProvider";
@@ -202,37 +204,37 @@ export default function HomePeopleRail({ userId }: { userId: string }) {
 
 
   return (
-    <section className="home-people-section" aria-labelledby="home-people-title">
-      <div className="home-people-heading">
-        <div>
-          <span className="home-people-heading-icon" aria-hidden>
+    <section className={styles.panel} aria-labelledby="home-people-title">
+      <div className={styles.heading}>
+        <div className={styles.headingLeft}>
+          <span className={styles.headingIcon} aria-hidden>
             <Users size={15} />
           </span>
           <h2 id="home-people-title">
             {friends.length > 0 ? "Active on Whisper" : "People you may know"}
           </h2>
         </div>
-        <Link href="/friends?tab=discover" className="home-people-view-all">
+        <Link href="/friends?tab=discover" className={styles.viewAll}>
           View all <ArrowRight size={13} />
         </Link>
       </div>
 
       <div
-        className="home-people-rail"
+        className={styles.rail}
         role="list"
-        aria-label="Friend suggestions"
+        aria-label={friends.length > 0 ? "Friends on Whisper" : "Friend suggestions"}
         aria-busy={loading}
       >
-        {!loading ? (
+        {!loading && (friends.length > 0 || people.length > 0) ? (
           <Link
             href="/friends?tab=discover"
-            className="home-people-circle"
+            className={styles.tile}
             aria-label="Add friends"
           >
-            <span className="home-people-add">
-              <UserPlus size={20} />
+            <span className={styles.avatar}>
+              <span className={styles.add}><UserPlus size={22} /></span>
             </span>
-            <span className="home-people-name">Add friends</span>
+            <span className={styles.name}>Add friends</span>
           </Link>
         ) : null}
         {!loading
@@ -242,24 +244,23 @@ export default function HomePeopleRail({ userId }: { userId: string }) {
                 <Link
                   key={friend.id}
                   href={friend.username ? `/u/${encodeURIComponent(friend.username)}` : "/friends"}
-                  className="home-people-circle"
+                  className={styles.tile}
                   aria-label={`${anonName(friend.id)}${online ? ", active now" : ""}`}
                 >
-                  <span className={`home-people-avatar${online ? "" : " is-offline"}`}>
-                    <FeedAvatar authorId={friend.id} size={56} />
-                    {online ? <i className="home-people-dot" aria-hidden /> : null}
+                  <span className={`${styles.avatar}${online ? "" : ` ${styles.offline}`}`}>
+                    <span className={styles.avatarInner}><FeedAvatar authorId={friend.id} size={48} /></span>
+                    {online ? <i className={styles.dot} aria-hidden /> : null}
                   </span>
-                  <span className="home-people-name">{anonName(friend.id)}</span>
+                  <span className={styles.name}>{anonName(friend.id)}</span>
                 </Link>
               );
             })
           : null}
         {loading
           ? Array.from({ length: 5 }).map((_, index) => (
-              <div className="home-people-tile home-people-skeleton" key={index} aria-hidden>
+              <div className={`${styles.tile} ${styles.skeleton}`} key={index} aria-hidden>
                 <i />
                 <span />
-                <b />
               </div>
             ))
           : people.map((person) => {
@@ -268,21 +269,21 @@ export default function HomePeopleRail({ userId }: { userId: string }) {
                 <Link
                   key={person.id}
                   href={person.username ? `/u/${encodeURIComponent(person.username)}` : "/friends"}
-                  className="home-people-circle"
+                  className={styles.tile}
                   aria-label={`${anonName(person.id)}${online ? ", active now" : ""}`}
                 >
-                  <span className={`home-people-avatar${online ? "" : " is-offline"}`}>
-                    <FeedAvatar authorId={person.id} size={56} />
-                    {online ? <i className="home-people-dot" aria-hidden /> : null}
+                  <span className={`${styles.avatar}${online ? "" : ` ${styles.offline}`}`}>
+                    <span className={styles.avatarInner}><FeedAvatar authorId={person.id} size={48} /></span>
+                    {online ? <i className={styles.dot} aria-hidden /> : null}
                   </span>
-                  <span className="home-people-name">{anonName(person.id)}</span>
+                  <span className={styles.name}>{anonName(person.id)}</span>
                 </Link>
               );
             })}
       </div>
 
       {!loading && people.length === 0 && friends.length === 0 ? (
-        <div className="home-people-empty">
+        <div className={styles.empty}>
           <p>No new suggestions right now. Check the Friends hub for more people.</p>
           <Link href="/friends?tab=discover">Open people discovery</Link>
         </div>
