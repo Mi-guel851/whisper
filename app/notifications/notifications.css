@@ -26,3 +26,11 @@
 .notifications-page .segmented-tab > span:first-of-type { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
 .notifications-page .segmented-icon { display: flex; align-items: center; justify-content: center; width: 18px; height: 18px; flex: 0 0 18px; margin: 0; }
 .notifications-page [aria-label="Recent activity"] { margin-top: 16px; }
+
+/* Continuous activity timeline; anonymous-message cards retain their layout. */
+.notification-timeline-list { margin: 0; padding: 0; list-style: none; }
+.notification-timeline-list .notification-row { border-radius: 0; border: 0; border-bottom: 1px solid var(--theme-glass-border); min-height: 80px; padding: 16px; background: var(--theme-surface-solid); box-shadow: none; }
+.notification-timeline-list .notification-row[data-unread='true'] { background: color-mix(in srgb, #3b82f6 8%, var(--theme-surface-solid)); }
+.notification-timeline-list .notification-row-title { color: var(--theme-text); font-size: 14.5px; white-space: normal; }
+.notification-timeline-list .notification-row-body { font-size: 14px; line-height: 21px; }
+.notification-timeline-list .notification-row-icon svg { width: 25px; height: 25px; }

@@ -178,7 +178,7 @@ export default function NotificationActivityList({ onUnreadChange, embedded = fa
           <h2 className="text-xs font-bold uppercase tracking-wider theme-text-subtle">Recent alerts</h2>
         </div>
       )}
-      <ul className="space-y-2">
+      <ul className="notification-timeline-list">
         {rows.map((row) => {
           const Icon = ICONS[row.type] ?? Sparkles;
           const route = safeRoute(row.metadata);
@@ -208,7 +208,7 @@ export default function NotificationActivityList({ onUnreadChange, embedded = fa
             <li
               key={row.id}
               className="notification-row"
-              style={{ background: "var(--theme-surface-solid)" }}
+              data-unread={!row.is_read}
             >
               {route ? (
                 <Link

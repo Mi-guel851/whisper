@@ -1,10 +1,8 @@
 import { FlashList } from "@shopify/flash-list";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { scheduleUiWork, type IdleTaskHandle } from "@/lib/uiWork";
 import { safeErrorMessage } from "@/lib/errors";
-import { BLUR_METHOD } from "@/lib/blur";
 import { useLocalSearchParams, router, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -38,7 +36,7 @@ import { supabase } from "@/lib/supabase";
 import { subscriptionTopic } from "@/lib/realtime";
 import { presenceManager } from "@/lib/presence";
 import { useToast } from "@/lib/toast";
-import { CARD_SHADOW, COLORS, GLASS, GLASS_LEVELS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, GLASS_LEVELS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
 import type { Profile } from "@/lib/types";
 import { Spinner } from "@/components/Spinner";
 import { FriendsSkeleton } from "@/components/skeleton/presets";
@@ -121,7 +119,7 @@ function FriendsAurora() {
       <View style={aurora.cyan} />
       <View style={aurora.purple} />
       <View style={aurora.pink} />
-      <BlurView intensity={46} tint="dark" blurMethod={BLUR_METHOD} style={aurora.veil} />
+      
     </View>
   );
 }
@@ -902,18 +900,7 @@ export default function Friends() {
             painted white slab in light mode — the same wash the screenshots
             caught — and a 0.72 near-black one in dark mode. The level's own
             alpha is the recipe; it is translucent in both themes. */}
-        <BlurView
-          intensity={GLASS_LEVELS.subtle.blurIntensity}
-          tint={GLASS.tint}
-          blurMethod={BLUR_METHOD}
-          style={[
-            StyleSheet.absoluteFill,
-            {
-              backgroundColor:
-                GLASS.tint === "dark" ? GLASS_LEVELS.subtle.backgroundDark : GLASS_LEVELS.subtle.backgroundLight,
-            },
-          ]}
-        />
+        
         <SearchField
           value={tab === "friends" ? friendQuery : searchQuery}
           onChangeText={tab === "friends" ? setFriendQuery : setSearchQuery}
@@ -1021,7 +1008,7 @@ export default function Friends() {
           ) : null}
 
           <View style={styles.friendListCard}>
-            <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} blurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
+            
             {loading ? (
               <FriendsSkeleton />
             ) : !online && friends.length === 0 ? (
@@ -1150,7 +1137,7 @@ export default function Friends() {
               />
             )
           }
-          renderItem={({ item }) => {
+          renderItem={({ item, index }) => {
             if (item.kind === "empty") {
               return (
                 <EmptyState
@@ -1173,8 +1160,14 @@ export default function Friends() {
             const busy = busyId === item.row.id;
             const personId = item.kind === "in" ? item.row.sender_id : item.row.receiver_id;
             return (
-              <View style={styles.requestRow}>
-                <Avatar authorId={personId} size={48} />
+              <View style={[styles.requestRow, {
+                borderTopLeftRadius: requestItems[index - 1]?.kind === item.kind ? 0 : 24,
+                borderTopRightRadius: requestItems[index - 1]?.kind === item.kind ? 0 : 24,
+                borderBottomLeftRadius: requestItems[index + 1]?.kind === item.kind ? 0 : 24,
+                borderBottomRightRadius: requestItems[index + 1]?.kind === item.kind ? 0 : 24,
+                borderLeftColor: item.kind === "in" ? COLORS.cyan : GLASS.card.border,
+              }]}>
+                <Avatar authorId={personId} size={54} />
                 <View style={styles.personText}>
                   <View style={styles.personNameRow}>
                     <AnonName userId={personId} style={styles.personName} />
@@ -1260,7 +1253,7 @@ export default function Friends() {
             const isPending = pendingIdSet.has(id);
             return (
               <View style={styles.card}>
-                <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} blurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
+                
                 <View style={styles.personRow}>
                   <View>
                     <Avatar authorId={id} size={44} />
@@ -1780,7 +1773,7 @@ function FindMatchSection({
 
   if (state === "idle") {
     return (
-      <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} blurMethod={BLUR_METHOD} style={styles.radarCard}>
+      <View style={styles.radarCard}>
         <View style={styles.radarIcon}>
           <Ionicons name="scan-outline" size={24} color={COLORS.cyan} />
         </View>
@@ -1796,20 +1789,20 @@ function FindMatchSection({
           onPress={onScan}
           style={styles.radarScanButton}
         />
-      </BlurView>
+      </View>
     );
   }
 
   if (state === "scanning") {
     return (
-      <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} blurMethod={BLUR_METHOD} style={[styles.radarCard, { minHeight: 185, justifyContent: "center" }]}>
+      <View style={[styles.radarCard, { minHeight: 185, justifyContent: "center" }]}>
         <NativeRadarSweep />
-      </BlurView>
+      </View>
     );
   }
 
   return (
-    <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} blurMethod={BLUR_METHOD} style={styles.resultsCard}>
+    <View style={styles.resultsCard}>
       <View style={styles.resultsHeader}>
         <View style={styles.resultsTitleRow}>
           <Text style={styles.resultsTitle}>Matches on this sweep</Text>
@@ -1863,7 +1856,7 @@ function FindMatchSection({
           <Text style={styles.scanAgainText}>Scan again</Text>
         </Pressable>
       ) : null}
-    </BlurView>
+    </View>
   );
 }
 
@@ -1930,15 +1923,15 @@ const makeStyles = () => {
   },
   heroIdentity: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 16 },
   heroIcon: {
-    width: 46,
-    height: 46,
-    borderRadius: 14,
+    width: 58,
+    height: 58,
+    borderRadius: 18,
     alignItems: "center",
     justifyContent: "center",
   },
   heroCopy: { flex: 1, gap: 2 },
-  heroTitle: { color: COLORS.text, fontSize: 30, lineHeight: 34, fontWeight: "800", letterSpacing: -0.6 },
-  heroSubtitle: { color: COLORS.muted, fontSize: 13, fontWeight: "600" },
+  heroTitle: { color: COLORS.text, fontSize: 30, lineHeight: 36, fontWeight: "800", letterSpacing: -0.6 },
+  heroSubtitle: { color: COLORS.muted, fontSize: 14, lineHeight: 20, fontWeight: "400" },
   statsRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 7, marginTop: 16 },
   statChip: {
     flexGrow: 0,
@@ -2032,11 +2025,11 @@ const makeStyles = () => {
   friendListCard: {
     overflow: "hidden",
     borderRadius: 22,
-    backgroundColor: isDark ? "rgba(18,18,24,0.92)" : GLASS.card.bg,
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: isDark ? "rgba(255,255,255,0.08)" : GLASS.card.border,
   },
-  friendRow: { minHeight: 98, flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 13, borderBottomWidth: 1, borderBottomColor: GLASS.border },
+  friendRow: { minHeight: 86, flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 13, borderBottomWidth: 1, borderBottomColor: GLASS.border },
   friendRowLast: { borderBottomWidth: 0 },
   friendRowMain: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 14 },
   friendRowText: { flex: 1, minWidth: 0, gap: 3 },
@@ -2118,7 +2111,7 @@ const makeStyles = () => {
     padding: 12,
     gap: 10,
     borderRadius: 18,
-    backgroundColor: isDark ? "rgba(18,18,24,0.92)" : GLASS.card.bg,
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: isDark ? "rgba(255,255,255,0.08)" : GLASS.border,
     overflow: "hidden",
@@ -2169,7 +2162,7 @@ const makeStyles = () => {
   personRow: { flexDirection: "row", alignItems: "center", gap: 11 },
   personText: { flex: 1, gap: 1 },
   personNameRow: { flexDirection: "row", alignItems: "center", gap: 5, minWidth: 0 },
-  personName: { color: COLORS.text, fontSize: 14.5, fontWeight: "800", flexShrink: 1 },
+  personName: { color: COLORS.text, fontSize: 16, fontWeight: "700", flexShrink: 1 },
   personSub: { color: COLORS.muted, fontSize: 12, fontWeight: "600" },
 
   actions: { flexDirection: "row", gap: 8 },
@@ -2187,7 +2180,7 @@ const makeStyles = () => {
   requestSectionHeader: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 9, marginBottom: 1, paddingHorizontal: 3 },
   requestSectionTitle: { color: COLORS.muted, fontSize: 11, fontWeight: "800", letterSpacing: 1.1, textTransform: "uppercase", marginTop: 18, marginBottom: 12 },
   requestSectionLine: { display: "none" },
-  requestRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingVertical: 18, borderRadius: 24, borderWidth: 1, borderColor: GLASS.border, backgroundColor: isDark ? "rgba(30,29,39,0.94)" : GLASS.card.bg },
+  requestRow: { minHeight: 88, flexDirection: "row", alignItems: "center", gap: 12, padding: 16, borderRadius: 24, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: GLASS.card.border },
   requestActions: { flexDirection: "row", alignItems: "center", gap: 3 },
   pendingRow: { flexDirection: "row", flexWrap: "wrap", gap: 5, marginTop: 7 },
   pendingChip: { color: COLORS.warning, fontSize: 10, fontWeight: "700", backgroundColor: "rgba(245,158,11,0.1)", borderRadius: 10, paddingHorizontal: 7, paddingVertical: 4 },
@@ -2211,7 +2204,7 @@ const makeStyles = () => {
     borderRightWidth: StyleSheet.hairlineWidth,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderColor: isDark ? "rgba(255,255,255,0.08)" : GLASS.border,
-    backgroundColor: isDark ? "rgba(18,18,24,0.92)" : GLASS.card.bg,
+    backgroundColor: COLORS.surface,
   },
   discoverPersonRowFirst: {
     borderTopWidth: StyleSheet.hairlineWidth,

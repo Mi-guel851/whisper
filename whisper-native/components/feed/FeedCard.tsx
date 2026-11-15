@@ -1,3 +1,4 @@
+import { parsePostBody } from "../../../shared/hashtags";
 import { usePostViewCount } from "@/lib/useFeedImpressions";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { router } from "expo-router";
@@ -44,16 +45,7 @@ function Text(props: TextProps) {
   return <RNText allowFontScaling={false} maxFontSizeMultiplier={1} {...props} />;
 }
 
-function usernameFromWhisperLink(link?: string | null): string | null {
-  if (!link) return null;
-  const match = link.match(/\/u\/([^/?#]+)/);
-  if (!match?.[1]) return null;
-  try {
-    return decodeURIComponent(match[1]);
-  } catch {
-    return match[1];
-  }
-}
+
 
 function formatReplyHandle(target: FeedPost | null | undefined, anonFallback: string): string {
   if (!target) return `@${anonFallback}`;
@@ -173,6 +165,7 @@ export const FeedCard = React.memo(function FeedCard({
   /** Kept so older callers still type-check. The web row has no Tip control. */
   onTip?: () => void;
 }) {
+  const bodySegments = React.useMemo(() => parsePostBody(post.body), [post.body]);
   const styles = useStyles(makeStyles);
   const reducedMotion = useReducedMotion();
   const anonName = useAnonName(post.author_id);
@@ -203,7 +196,6 @@ export const FeedCard = React.memo(function FeedCard({
   const [repostSurface,setRepostSurface] = React.useState<{owner:string;kind:"menu"|"interactions"|"closed"}|null>(null);
   const surfaceOwner = React.useRef(surfaceKey); surfaceOwner.current=surfaceKey;
   const topic = topicMeta(post.topic);
-  const sendUsername = isRoot && !official ? usernameFromWhisperLink(post.whisper_link) : null;
   const viewCount = usePostViewCount(post.id, post.view_count ?? 0);
 
   const heartScale = useSharedValue(1);
@@ -214,10 +206,7 @@ export const FeedCard = React.memo(function FeedCard({
   }, [heartScale, liked]);
   const heartStyle = useAnimatedStyle(() => ({ transform: [{ scale: heartScale.value }] }));
 
-  const openSend = () => {
-    if (!sendUsername) return;
-    router.push({ pathname: "/u", params: { userId: post.author_id, chat: "1" } });
-  };
+
 
   const avatar = <Avatar timeline authorId={post.author_id} size={isRoot || isFocal ? 42 : 34} official={official} imageUrl={post.is_anonymous === false ? post.author_avatar_url : null} />;
 
@@ -358,7 +347,9 @@ export const FeedCard = React.memo(function FeedCard({
             onPress={onOpenThreadScreen}
             accessibilityRole={onOpenThreadScreen ? "button" : undefined}
           >
-            {post.body}
+            {bodySegments.map((segment, index) => segment.kind === "hashtag" ? (
+              <RNText key={index} accessibilityRole="link" style={{ color: GLASS.tint === "light" ? "#2563EB" : "#60A5FA" }} onPress={event => { event.stopPropagation(); router.push({ pathname: "/feed-search", params: { q: `#${segment.tag}` } }); }}>{segment.text}</RNText>
+            ) : <RNText key={index}>{segment.text}</RNText>)}
           </Text>
 
           {/* SEND STATE — the web row's own strip, in the same place and with
@@ -451,13 +442,7 @@ export const FeedCard = React.memo(function FeedCard({
             />
           ) : null}
 
-          {sendUsername ? (
-            <Pressable onPress={openSend} accessibilityRole="link" accessibilityLabel="Message me">
-              <Text style={styles.cta} numberOfLines={1}>
-                Message me
-              </Text>
-            </Pressable>
-          ) : null}
+
 
           {isFocal ? (
             <Text style={styles.focalTimestamp}>{formatFocalTimestamp(post.created_at)}</Text>
@@ -620,8 +605,8 @@ const makeStyles = () =>
     main: { flex: 1, minWidth: 0 },
     nameRow: { flexDirection: "row", alignItems: "center", gap: 5, minHeight: 22 },
     nameRowTrailing: { flexDirection: "row", alignItems: "center", gap: 6, marginLeft: "auto", flexShrink: 0 },
-    friendBadge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999, borderWidth: StyleSheet.hairlineWidth, borderColor: COLORS.purple, backgroundColor: COLORS.surface },
-    friendBadgeText: { color: COLORS.purple, fontSize: 11, fontWeight: "700", lineHeight: 15 },
+    friendBadge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999, borderWidth: StyleSheet.hairlineWidth, borderColor: "rgba(59,130,246,0.42)", backgroundColor: "rgba(59,130,246,0.10)" },
+    friendBadgeText: { color: GLASS.tint === "light" ? "#2563EB" : "#60A5FA", fontSize: 11, fontWeight: "700", lineHeight: 15 },
     name: { color: COLORS.text, fontSize: 15, fontWeight: "700", flexShrink: 1 },
     featured: { color: COLORS.purple, fontSize: 11, fontWeight: "800", flexShrink: 0 },
     dot: { color: COLORS.muted, fontSize: 13, fontWeight: "700", flexShrink: 0 },
@@ -654,7 +639,6 @@ const makeStyles = () =>
       borderTopWidth: StyleSheet.hairlineWidth,
       borderTopColor: COLORS.border,
     },
-    cta: { color: COLORS.purple, fontSize: 13, fontWeight: "800", marginTop: 10 },
     quoteCard: {
       marginTop: 10,
       padding: 12,
@@ -688,5 +672,6 @@ const makeStyles = () =>
     topicChipLarge: { paddingHorizontal: 12, height: 32, borderRadius: RADIUS.pill, overflow: "hidden", alignItems: "center", justifyContent: "center" },
     topicChipText: { color: COLORS.muted, fontSize: 12, fontWeight: "700" },
   });
+
 
 

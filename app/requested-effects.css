@@ -1,0 +1,80 @@
+/* These effects are scoped to public composition and auth, never feed cards. */
+@property --whisper-rim-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@keyframes whisper-rim-travel {
+  to { --whisper-rim-angle: 360deg; }
+}
+
+.public-whisper-page {
+  position: relative;
+  isolation: isolate;
+  min-height: 100dvh;
+  overflow: hidden;
+  padding: clamp(2rem, 6vh, 4.5rem) 1rem;
+  background: var(--theme-bg);
+  color: var(--theme-text);
+}
+
+.public-whisper-page .auth-words-row { opacity: 0.21; }
+.public-whisper-page .auth-words-run {
+  color: color-mix(in srgb, var(--brand-blue) 60%, var(--theme-text));
+}
+.public-whisper-page .auth-words-fade {
+  background: radial-gradient(ellipse at center, transparent 25%, color-mix(in srgb, var(--theme-bg) 50%, transparent));
+}
+
+.public-whisper-card {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: 32rem;
+  margin: 0 auto;
+  border-radius: 28px;
+  overflow: hidden;
+  background: linear-gradient(145deg,
+    color-mix(in srgb, var(--theme-glass-sheen) 17%, transparent),
+    color-mix(in srgb, var(--theme-elevated) 68%, transparent) 44%,
+    color-mix(in srgb, var(--theme-elevated) 54%, transparent));
+  border: 1px solid var(--theme-glass-border);
+  box-shadow: 0 18px 60px rgba(0,0,0,0.16), inset 0 1px 0 color-mix(in srgb, var(--theme-glass-sheen) 70%, transparent);
+  backdrop-filter: blur(32px) saturate(180%);
+  -webkit-backdrop-filter: blur(32px) saturate(180%);
+}
+
+.auth-shell .auth-card { background: transparent; animation: none; }
+.public-whisper-card::before,
+.auth-shell .auth-card::before {
+  content: "";
+  display: block;
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.5px;
+  pointer-events: none;
+  background: conic-gradient(from var(--whisper-rim-angle),
+    transparent 0deg, transparent 70deg,
+    var(--brand-cyan) 140deg, var(--brand-blue) 190deg,
+    #a855f7 240deg, transparent 310deg, transparent 360deg);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  animation: whisper-rim-travel 9s linear infinite;
+}
+
+.feed-friends-badge {
+  --feed-friend-blue: #3b82f6;
+  border-color: color-mix(in srgb, var(--feed-friend-blue) 45%, var(--hairline));
+  background: color-mix(in srgb, var(--feed-friend-blue) 10%, transparent);
+  color: color-mix(in srgb, var(--feed-friend-blue) 82%, var(--theme-text));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .public-whisper-card::before,
+  .auth-shell .auth-card::before { animation: none; --whisper-rim-angle: 45deg; }
+}

@@ -284,7 +284,7 @@ export default function CompleteProfile() {
               <Text style={styles.stepLabel}>Step {step} of 2</Text>
             </View>
 
-            <EdgeGlow style={styles.cardEdge} intensity={0.68} radius={RADIUS.xl}>
+            <EdgeGlow animated style={styles.cardEdge} intensity={0.68} radius={RADIUS.xl}>
               <GlassCard radius={RADIUS.xl} padding={20} noShadow>
                 {step === 1 ? (
                   <View style={styles.cardBody}>
@@ -521,3 +521,4 @@ const makeStyles = () => {
     signedOutCta: { marginTop: 8, maxWidth: 320 },
   });
 };
+

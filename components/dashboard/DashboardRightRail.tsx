@@ -1,18 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, Crown } from "lucide-react";
+import { ArrowRight, Gem } from "lucide-react";
 
 export default function DashboardRightRail() {
   return (
     <aside className="dashboard-right-rail" aria-label="More from Whisper">
       <section className="dashboard-upgrade-card" aria-labelledby="dashboard-upgrade-title">
-        <span className="dashboard-upgrade-crown"><Crown size={22} /></span>
+        <span className="dashboard-upgrade-crown"><Gem size={22} /></span>
         <div>
           <h2 id="dashboard-upgrade-title">Whisper Premium</h2>
           <p>Get more coins, images, and expressive ways to connect.</p>
         </div>
-        <Link href="/coins">Explore Premium <ArrowRight size={13} /></Link>
+        <Link href="/premium">Explore Premium <ArrowRight size={13} /></Link>
       </section>
     </aside>
   );

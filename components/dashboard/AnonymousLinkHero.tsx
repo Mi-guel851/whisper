@@ -1,4 +1,5 @@
 "use client";
+import Modal from "@/components/Modal";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Copy, Link2, QrCode, Share2, Sparkles } from "lucide-react";
@@ -67,7 +68,7 @@ export default function AnonymousLinkHero({ profile }: { profile: DashboardProfi
       {/* Scenic artwork is decoration; the actual profile photo remains in the
           existing header, sourced from the authenticated profile. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/dashboard-mountains.jpg" alt="" aria-hidden className="home-hero-img" />
+      <img src="/native-home-hero.jpg" alt="" aria-hidden className="home-hero-img" />
       <div className="home-hero-scrim" aria-hidden />
 
       <div className="home-hero-content">
@@ -110,6 +111,15 @@ export default function AnonymousLinkHero({ profile }: { profile: DashboardProfi
           <div className="home-hero-actions">
             <button
               type="button"
+              onClick={() => void shareLink()}
+              disabled={!ready}
+              className="home-hero-share"
+            >
+              <Share2 size={16} />
+              <span>Share Link</span>
+            </button>
+            <button
+              type="button"
               onClick={() => void copyLink()}
               disabled={!ready}
               aria-label="Copy Anonymous Link"
@@ -118,48 +128,16 @@ export default function AnonymousLinkHero({ profile }: { profile: DashboardProfi
               {copied ? <Check size={16} /> : <Copy size={16} />}
               <span>{copied ? "Copied!" : "Copy Anonymous Link"}</span>
             </button>
-            <button
-              type="button"
-              onClick={() => void shareLink()}
-              disabled={!ready}
-              className="home-hero-share"
-            >
-              <Share2 size={16} />
-              <span>Share Link</span>
-            </button>
           </div>
         </div>
       </div>
 
-      {qrOpen && link ? (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Your QR code"
-          className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-6"
-          onClick={() => setQrOpen(false)}
-        >
-          <div
-            className="grid max-w-full justify-items-center gap-3 rounded-[18px] border border-[var(--theme-border)] bg-[var(--theme-surface-solid)] p-6"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <span className="text-sm font-extrabold text-[var(--theme-text)]">Your QR code</span>
-            <span className="rounded-[14px] bg-white p-3.5">
-              <QRCodeSVG value={link} size={180} bgColor="#ffffff" fgColor="#120722" />
-            </span>
-            <span className="max-w-64 break-all text-center font-mono text-xs font-semibold text-[var(--theme-text-muted)]">
-              {link}
-            </span>
-            <button
-              type="button"
-              onClick={() => setQrOpen(false)}
-              className="min-h-11 rounded-xl border border-[var(--theme-border)] px-4 text-xs font-bold text-[var(--theme-text-secondary)] transition hover:bg-[var(--theme-card)]"
-            >
-              Close
-            </button>
-          </div>
+      <Modal open={qrOpen && Boolean(link)} onClose={() => setQrOpen(false)} variant="center" size="sm" title="Your QR code">
+        <div className="grid justify-items-center gap-3 p-6">
+          <span className="rounded-[14px] bg-white p-3.5"><QRCodeSVG value={link || ""} size={180} bgColor="#ffffff" fgColor="#120722" /></span>
+          <span className="max-w-64 break-all text-center font-mono text-xs text-[var(--theme-text-muted)]">{link}</span>
         </div>
-      ) : null}
+      </Modal>
     </section>
   );
 }

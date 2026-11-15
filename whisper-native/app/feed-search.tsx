@@ -4,7 +4,7 @@ import { parsePremiumSearch, clearPremiumFilter } from "@/lib/premiumSearchCore"
 import { SearchHighlight } from "@/components/SearchHighlight";
 import { FlashList } from "@shopify/flash-list";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Pressable,
@@ -67,7 +67,10 @@ export default function FeedSearchScreen() {
   const impressions = useFeedImpressions();
 
   const [tab, setTab] = useState<SearchTabKey>("top");
-  const [input, setInput] = useState("");
+  const { q } = useLocalSearchParams<{ q?: string | string[] }>();
+  const initialQuery = (typeof q === "string" ? q : q?.[0] ?? "").slice(0, 250);
+  const [input, setInput] = useState(initialQuery);
+  useEffect(() => { setInput(initialQuery); }, [initialQuery]);
   const sort = tab === "latest" ? "new" as const : "trending" as const;
   const postTab = tab === "top" || tab === "latest" || tab === "media";
   const [topic, setTopic] = useState<string | null>(null);

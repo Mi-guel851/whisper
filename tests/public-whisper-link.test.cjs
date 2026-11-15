@@ -147,6 +147,7 @@ test('the standalone form renders username/photo only and sends text plus an ima
   const Form = load(file('components/profile/SendWhisperSheet.tsx'), {
     react: React, 'framer-motion': { motion: new Proxy({}, { get: (_, tag) => tag }) },
     'lucide-react': new Proxy({}, { get: () => () => null }),
+    '@/lib/usePublicWhisperSender': { usePublicWhisperSender: () => 'ready' },
     '@/lib/supabase/client': { supabase: { auth: { getSession: async () => ({ data: { session: null } }) } } },
     '@/components/ToastProvider': { useToast: () => ({ showToast() {} }) },
     '@/components/ui/ExplodingInput': { __esModule: true, default: Wrap }, '@/components/ui/ShimmerButton': { __esModule: true, default: Wrap },
@@ -168,4 +169,18 @@ test('the standalone form renders username/photo only and sends text plus an ima
     assert.equal(sentBody.get('recipientId'), null);
     assert.ok(JSON.stringify(view.toJSON()).includes('Sent!'));
   } finally { if (view) await Renderer.act(async () => view.unmount()); }
+});
+
+
+test('self-send rejection happens before text/image insertion or image upload', async t => {
+  let uploads = 0;
+  t.mock.method(globalThis, 'fetch', async () => { uploads++; throw new Error('Self-send must not upload'); });
+  for (const image of [undefined, new File(['pixels'], 'self.png', { type: 'image/png' })]) {
+    const h = api({ tokenUser: recipient.id });
+    const response = await h.POST(request({ token: 'self', image }));
+    assert.equal(response.status, 400);
+    assert.match((await response.json()).error, /own link/);
+    assert.equal(h.writes.length, 0); assert.equal(h.hints.length, 0);
+  }
+  assert.equal(uploads, 0);
 });
