@@ -1,5 +1,5 @@
-import { createBoundedReadCache } from "../shared/boundedReadCache";
 "use client";
+import { createBoundedReadCache } from "../shared/boundedReadCache";
 
 import { supabase } from "@/lib/supabase/client";
 import { isOnline } from "@/lib/offline";

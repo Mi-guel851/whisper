@@ -16,11 +16,13 @@
 - Sanitize user-visible diagnostic errors at shared toast/error helpers. Keep existing allowlisted administrator diagnostics.
 
 ## Validation
-- 35 targeted chat/media/auth/cache/caret/hint/editor tests passed.
-- 6 ring-deadline/controller tests passed (unchanged bundled-WAV asset test excluded because that asset is absent from the partial local source snapshot).
-- 10 error-helper/crash-gate tests passed. The full-repository sink scan was excluded from the partial checkout; its minimum source-count guard remains intact.
-- Changed TS/TSX/JS syntax checks passed. The overlay TypeScript check reported no changed native/shared diagnostics, but cannot validate the web app completely without its missing dependencies/sources.
-- A full native Android/iOS compilation, physical-device call checks, visual parity review and long-session memory/frame profiling have not been performed here. These remain release checks; this change does not guarantee X/WhatsApp-equivalent performance.
+- 53 regression checks passed across chat/media/auth/cache/caret/hints/editor, call deadlines/controllers, web error handling and the full native error sink scan.
+- Full web TypeScript and full native TypeScript checks passed.
+- Production web build passed, including all four SQL prebuild suites (impressions, stability/security, deduplication and call delivery receipts). No database changes are made by this PR.
+- Fixed the production-build failure caused by a feed API import appearing above its client directive; the directive is now first.
+- Changed-source syntax passed, and uploaded Git blobs were verified against local file hashes.
+- The unchanged bundled-WAV asset test was excluded because that binary asset is absent from the downloaded local source.
+- Android Kotlin/Gradle and iOS Objective-C/Xcode compilation, physical-device call checks, visual parity review and long-session memory/frame profiling have not been performed here. These remain release checks; this change does not guarantee X/WhatsApp-equivalent performance.
 
 ## Release
 Merge and deploy the web changes. Native app/runtime version is 1.3.2 because new clipboard/caret/audio native code requires a new binary. Build from the merged commit with clean generated native projects/cache (use the project's clean-prebuild workflow, then EAS --clear-cache). An OTA alone cannot install the new bridge methods. Do not reuse stale generated Android/iOS projects.

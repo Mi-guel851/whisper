@@ -130,7 +130,9 @@ const notFound = await read('app/not-found.tsx');
 assert.doesNotMatch(notFound, /could not be found/i);
 
 const layout = await read('app/layout.tsx');
-assert.match(layout, /<AdminDebugGate\s*\/>/);
+assert.match(layout, /<AppExperienceBoundary/);
+const experienceBoundary = await read("components/AppExperienceBoundary.tsx");
+assert.match(experienceBoundary, /<AdminDebugGate\s*\/>/);
 const debugGate = await read('components/AdminDebugGate.tsx');
 assert.match(debugGate, /setDebugErrors/);
 assert.match(debugGate, /isAdminEmail/);
