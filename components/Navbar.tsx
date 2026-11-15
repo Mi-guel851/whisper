@@ -65,7 +65,7 @@ export default function Navbar() {
         // the logo and the action cluster happen to be the same width; the
         // `1fr auto 1fr` grid keeps it centred against the *bar*, which is what
         // the eye actually measures against.
-        className="glass-control mx-auto flex max-w-7xl items-center justify-between gap-2 rounded-2xl px-3 sm:rounded-3xl sm:px-4 lg:grid lg:grid-cols-[1fr_auto_1fr]"
+        className="live-nav-surface glass-control mx-auto flex max-w-7xl items-center justify-between gap-2 rounded-2xl px-3 sm:rounded-3xl sm:px-4 lg:grid lg:grid-cols-[1fr_auto_1fr]"
         animate={{
           paddingTop: condensed ? 8 : 12,
           paddingBottom: condensed ? 8 : 12,

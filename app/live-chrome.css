@@ -1,0 +1,48 @@
+/* Fixed chrome only. One compositor blur per bar; no blur on cards, no JS
+   scroll updates, filter animations, forced will-change or full-page filters. */
+:root {
+  --live-chrome-film: rgba(16, 17, 23, .72);
+  --live-chrome-solid: #111114;
+}
+:root[data-theme="light"] {
+  --live-chrome-film: rgba(255, 255, 255, .76);
+  --live-chrome-solid: #ffffff;
+}
+:root[data-theme="mono"] {
+  --live-chrome-film: rgba(0, 0, 0, .78);
+  --live-chrome-solid: #000000;
+}
+:root[data-theme] .app-tabbar,
+:root[data-theme] .feed-page .feed-chrome,
+:root[data-theme] .dashboard-shell .dashboard-topbar,
+:root[data-theme] .live-nav-surface {
+  background: var(--live-chrome-solid);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root[data-theme] .app-tabbar,
+  :root[data-theme] .feed-page .feed-chrome,
+  :root[data-theme] .dashboard-shell .dashboard-topbar,
+  :root[data-theme] .live-nav-surface {
+    background: var(--live-chrome-film);
+    -webkit-backdrop-filter: blur(14px) saturate(140%);
+    backdrop-filter: blur(14px) saturate(140%);
+  }
+}
+/* The small safe-area strip must not add a second overlapping blur pass. */
+:root[data-theme] .feed-statusbar {
+  background: var(--live-chrome-solid);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  :root[data-theme] .app-tabbar,
+  :root[data-theme] .feed-page .feed-chrome,
+  :root[data-theme] .dashboard-shell .dashboard-topbar,
+  :root[data-theme] .live-nav-surface {
+    background: var(--live-chrome-solid);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}

@@ -1,3 +1,7 @@
+import { useMotionActive } from "@/lib/useMotionActive";
+import { DissolveRow } from "@/components/chat/DissolveRow";
+import { MessageArrival, ReactionMotion } from "@/components/chat/MessageMotion";
+import { DELETE_REMOVE_MS, isDustText } from "@/lib/chatMotion";
 import { prepareEditorImage } from "@/lib/prepareEditorImage";
 import { subscribeInboxLive } from "@/lib/inboxLive";
 import { queueDelivered as markDelivered, queueRead as markRead } from "@/lib/messageReceipts";
@@ -330,6 +334,8 @@ export default function ConversationAccountRoute() {
 function ConversationScreen() {
   const reducedMotion = useReducedMotion();
   const isScreenActive = useScreenActive();
+  const motionReadyAt = useRef(Date.now()).current;
+  const motionActive = useMotionActive();
   const styles = useStyles(makeStyles);
   const params = useLocalSearchParams() as { conversationId?: string; otherId?: string };
   const conversationId = normalizeRouteId(params.conversationId);
@@ -775,12 +781,8 @@ function ConversationScreen() {
     };
   }, [userId]);
 
-  /* The Telegram-kind dissolve: a deleted row shrinks and fades out over
-     ~300ms before the space collapses, rather than blinking out of the
-     list. The removal itself always runs here, after the animation, so the
-     caller is the same for "delete for me", "delete for everyone", and a
-     realtime delete from the other side. Declared before the realtime
-     effect — the effect's subscription references it by name. */
+  /* Eligible plain text gets a finite grain dissolve; protected media never
+     enters a snapshot. The timer bounds removal independently of native capture. */
   const dissolveOut = useCallback((messageId: string, after: () => void) => {
     if (dissolveTimers.current.has(messageId)) return;
     if (reducedMotion) { after(); return; }
@@ -788,7 +790,7 @@ function ConversationScreen() {
     dissolveTimers.current.set(messageId, setTimeout(() => {
       dissolveTimers.current.delete(messageId); after();
       setDissolvingIds(current => { const next = new Set(current); next.delete(messageId); return next; });
-    }, 320));
+    }, DELETE_REMOVE_MS));
   }, [reducedMotion]);
 
   /* WHOSE CHAT THIS IS
@@ -2963,6 +2965,8 @@ function ConversationScreen() {
   const renderTranscriptItem = useCallback(
     ({ item, index }: { item: Row; index: number }) => (
       <TranscriptRow
+        active={motionActive}
+        motionReadyAt={motionReadyAt}
         item={item}
         /* WhatsApp rhythm: a message that continues the same sender's run
            sits tight under its predecessor; a new sender (or a day/unread
@@ -3018,6 +3022,9 @@ function ConversationScreen() {
       claimedPhotos,
       claiming,
       dissolvingIds,
+      isScreenActive,
+      motionReadyAt,
+      motionActive,
       isFriend,
       markAudioPlayed,
       messagesById,
@@ -3674,69 +3681,6 @@ function ConversationScreen() {
  * ------------------------------------------------------------------------ */
 
 /**
- * The Telegram-kind dissolve, as a row wrapper. While idle it is invisible;
- * when `dissolving` flips, the bubble shrinks and fades over 300ms while the
- * frame's measured height collapses to zero, so the list gives the space
- * back smoothly instead of the row blinking out. The caller removes the row
- * from state when its 320ms timer lands — the conversation screen owns that
- * clock (`dissolveOut`).
- */
-function DissolveRow({ dissolving, children }: { dissolving: boolean; children: ReactNode }) {
-  const progress = useSharedValue(0);
-  /* The collapsed-frame height, captured from the idle row. A SHARED VALUE,
-     not a ref: the frame style below is a worklet, and reading a ref there
-     serializes the whole `{ current }` object onto the UI thread — after
-     which every `onLayout` assignment to `.current` trips Reanimated's
-     "[Worklets] Tried to modify key `current` of an object which has been
-     already passed to a worklet" warning, once per message row. A shared
-     value carries the same no-re-render semantics and is the type the
-     worklet is built to read. 0 means "not measured yet". */
-  const measuredHeight = useSharedValue(0);
-
-  useEffect(() => {
-    if (!dissolving) { progress.value = 0; return; }
-    progress.value = withTiming(1, { duration: 300, easing: Easing.in(Easing.cubic) });
-    return () => cancelAnimation(progress);
-  }, [dissolving, progress]);
-
-  const frameStyle = useAnimatedStyle(() => {
-    /* AT REST THE FRAME SETS NO HEIGHT. A row whose content grows after the
-       first layout (a voice duration landing, the meta swapping placement, an
-       emoji font resolving) must keep reporting its real size to the list;
-       a frame locked to its captured idle height clipped that growth and the
-       next row stacked over the invisible part — one half of the
-       2026-10-27 collision screenshot. The collapse only has meaning while
-       the dissolve animation runs. */
-    if (measuredHeight.value <= 0 || progress.value <= 0) {
-      return { opacity: 1 - progress.value };
-    }
-    return {
-      height: Math.max((1 - progress.value) * measuredHeight.value, 0),
-      opacity: 1 - progress.value,
-      overflow: "hidden" as const,
-    };
-  });
-
-  const bubbleStyle = useAnimatedStyle(() => ({
-    opacity: 1 - progress.value,
-    transform: [{ scale: 1 - progress.value * 0.2 }],
-  }));
-
-  return (
-    <Animated.View
-      style={frameStyle}
-      onLayout={(event) => {
-        if (!dissolving) measuredHeight.value = event.nativeEvent.layout.height;
-      }}
-    >
-      <Animated.View collapsable={false} style={bubbleStyle}>
-        {children}
-      </Animated.View>
-    </Animated.View>
-  );
-}
-
-/**
  * The emoji panel's container — the web MediaPicker's in-flow row. The web
  * animates max-height with a spring (stiffness 480, damping 42, mass 0.7)
  * against a panel of `min(46vh, 340px)`; here the outer frame springs
@@ -3992,6 +3936,8 @@ const ComposerRow = memo(function ComposerRow({
 });
 
 const TranscriptRow = memo(function TranscriptRow({
+  active,
+  motionReadyAt,
   item,
   position = "single",
   userId,
@@ -4015,6 +3961,8 @@ const TranscriptRow = memo(function TranscriptRow({
   onReply,
   onRetrySend,
 }: {
+  active: boolean;
+  motionReadyAt: number;
   item: Row;
   /** Where the message sits in its sender's run — gap + corner treatment. */
   position?: BubblePosition;
@@ -4088,7 +4036,9 @@ const TranscriptRow = memo(function TranscriptRow({
   const bubbleColors = mine ? bubbleStyleOf(bubbleStyleId).colors : undefined;
 
   return (
-    <DissolveRow dissolving={dissolving}>
+    <DissolveRow dissolving={dissolving} active={active} mine={mine}
+      plainText={isDustText(message)}>
+      <MessageArrival id={`${message.conversation_id}:${message.client_id ?? message.id}`} createdAt={message.created_at} readyAt={motionReadyAt} active={active}>
       <View
         collapsable={false}
         ref={(node) => {
@@ -4128,6 +4078,7 @@ const TranscriptRow = memo(function TranscriptRow({
           />
         </View>
       </View>
+      </MessageArrival>
     </DissolveRow>
   );
 });
@@ -4462,6 +4413,8 @@ function MessageBubble({
                 style={[styles.reactionRow, mine ? styles.reactionRowMine : styles.reactionRowTheirs]}
                 accessibilityLabel={`${reactionSummary.total} ${reactionSummary.total === 1 ? "reaction" : "reactions"}`}
               >
+                <ReactionMotion signature={reactionChips.map(chip => `${chip.emoji}:${chip.count}:${chip.mine}`).join("|")}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
                 {reactionSummary.visible.map((chip) => (
                   <Text
                     key={chip.emoji}
@@ -4480,6 +4433,8 @@ function MessageBubble({
                     +{reactionSummary.hiddenCount}
                   </Text>
                 ) : null}
+                </View>
+                </ReactionMotion>
               </View>
             ) : null}
             {metaPlacement === "chip" ? metaInside : null}
