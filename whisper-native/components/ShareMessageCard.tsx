@@ -1,3 +1,4 @@
+import { cardShareCaption, userShareUrl } from "../../shared/sharePayload";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { Image } from "expo-image";
 import * as FileSystem from "expo-file-system/legacy";
@@ -13,7 +14,6 @@ import {
   Modal,
   Pressable,
   ScrollView,
-  Share,
   StyleSheet,
   Text,
   View,
@@ -120,8 +120,8 @@ export default function ShareMessageCard({
   );
   const frameHeight = Math.round((frameWidth * STORY_HEIGHT) / STORY_WIDTH);
   const shareHeadline = shareText || prompt;
-  const destination = shareUrl || resolvedUrl;
-  const caption = destination ? `${shareHeadline}\n\n${destination}` : shareHeadline;
+  const destination = userShareUrl(shareUrl || resolvedUrl);
+  const caption = destination ? cardShareCaption(shareHeadline, destination) : "";
 
   useEffect(() => {
     let alive = true;
@@ -135,7 +135,7 @@ export default function ShareMessageCard({
 
     void fetchProfile(userId).then((profile) => {
       if (alive && profile?.username) setResolvedUrl(whisperLink(profile.username));
-    });
+    }).catch(() => { if (alive) setResolvedUrl(""); });
     return () => {
       alive = false;
     };
@@ -151,6 +151,7 @@ export default function ShareMessageCard({
   }, [imageUrl]);
 
   const cardFrame = useCallback(async () => {
+    if (!destination) throw new Error("Your Whisper link is not ready. Set a username on your profile and try again.");
     if (!captureTarget.current) throw new Error("The share card is not ready yet.");
     if (imageUrl) {
       await Image.prefetch(imageUrl);
@@ -165,7 +166,7 @@ export default function ShareMessageCard({
       width: STORY_WIDTH,
       height: STORY_HEIGHT,
     });
-  }, [imageUrl]);
+  }, [imageUrl, destination]);
 
   const saveToPhotos = useCallback(
     async (uri: string, successMessage: string) => {
@@ -182,6 +183,7 @@ export default function ShareMessageCard({
 
   const handleDownloadCard = async () => {
     if (busy) return;
+    if (!destination) { setStatus("Your Whisper link is not ready. Set a username on your profile and try again."); return; }
     setBusy("card");
     setStatus("");
     try {
@@ -216,6 +218,7 @@ export default function ShareMessageCard({
 
   const handlePlatformShare = async (_platform: Platform) => {
     if (busy) return;
+    if (!destination) { setStatus("Your Whisper link is not ready. Set a username on your profile and try again."); return; }
     setBusy("share");
     setStatus("");
     try {
@@ -225,9 +228,10 @@ export default function ShareMessageCard({
           dialogTitle: "Share Whisper",
           mimeType: "image/jpeg",
           UTI: "public.jpeg",
-        });
+          text: caption,
+        } as Sharing.SharingOptions & { text: string });
       } else {
-        await Share.share({ title: "Whisper", message: caption, url: uri });
+        throw new Error("Image sharing is unavailable on this device. Save the card and share it with your Whisper link.");
       }
     } catch (error) {
       /* A dismissed native share sheet is not an error to the person using it. */
@@ -326,6 +330,7 @@ export default function ShareMessageCard({
             <ScrollView contentContainerStyle={styles.modalContent} showsVerticalScrollIndicator={false}>
               <View style={[styles.previewFrame, { width: frameWidth, height: frameHeight }]}>
                 <ShareFrame
+                  destination={destination}
                   message={message}
                   imageUrl={imageUrl}
                   prompt={prompt}
@@ -377,6 +382,7 @@ export default function ShareMessageCard({
         <View pointerEvents="none" style={styles.captureHost}>
           <View ref={captureTarget} collapsable={false} style={styles.captureFrame}>
             <ShareFrame
+              destination={destination}
               message={message}
               imageUrl={imageUrl}
               prompt={prompt}
@@ -394,6 +400,7 @@ export default function ShareMessageCard({
 }
 
 function ShareFrame({
+  destination,
   message,
   imageUrl,
   prompt,
@@ -411,6 +418,7 @@ function ShareFrame({
   exportMode: boolean;
   layoutWidth: number;
   onImageLoad: () => void;
+  destination: string | null;
 }) {
   const styles = useStyles(makeStyles);
   const [imageRatio, setImageRatio] = useState<number | null>(null);
@@ -557,6 +565,7 @@ function ShareFrame({
             ) : null}
           </View>
         </View>
+        {destination ? <Text selectable style={{ color: exportMode || dark ? "#ffffff" : "#252035", fontSize: u(27), lineHeight: u(36), fontWeight: "700", textAlign: "center", marginTop: u(28), flexShrink: 0 }}>{destination}</Text> : null}
         {exportMode ? <View style={styles.exportSpacerBottom} /> : null}
       </View>
 

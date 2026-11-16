@@ -6,9 +6,21 @@
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const require = createRequire(import.meta.url);
+let sharingRoot;
+try { sharingRoot = path.dirname(require.resolve("expo-sharing/package.json")); }
+catch (error) { if (error.code !== "MODULE_NOT_FOUND") throw error; }
+if (sharingRoot) {
+  const { patchSharing } = require("../plugins/withWhisperShareCaption.js");
+  patchSharing(sharingRoot, "android");
+  patchSharing(sharingRoot, "ios");
+  console.log("Applied image-and-caption sharing support for Android and iOS.");
+}
+
 const gradleFile = path.join(
   projectRoot,
   "node_modules",

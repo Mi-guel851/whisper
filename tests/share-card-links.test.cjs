@@ -1,0 +1,70 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),vm=require('node:vm');
+const ts=require('typescript'),React=require('react'),{renderToStaticMarkup}=require('react-dom/server');
+const root=path.resolve(__dirname,'..');
+const read=p=>fs.readFileSync(path.join(root,p),'utf8');
+function compile(source,bindings={}){
+ const mod={exports:{}};const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText;
+ vm.runInNewContext(`(function(require,module,exports){${js}\n})`,{URL,Error,File,...bindings})(bindings.require ?? require,mod,mod.exports);return mod.exports;
+}
+function declaration(file,name){const source=read(file),ast=ts.createSourceFile(file,source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);let result;function visit(node){if((ts.isFunctionDeclaration(node)||ts.isVariableDeclaration(node))&&node.name?.getText(ast)===name)result=ts.isFunctionDeclaration(node)?node.getText(ast):`const ${node.getText(ast)};`;ts.forEachChild(node,visit);}visit(ast);assert.ok(result,name);return result;}
+const payload=compile(read('shared/sharePayload.ts'));
+const url='https://whisper-anonymous.vercel.app/u/mfoniso';
+test('shares require an individual link and exclude credentials, search tokens and fragments',()=>{
+ assert.equal(payload.userShareUrl(url+'?token=private#secret'),url);
+ for(const value of ['',undefined,'https://whisper-anonymous.vercel.app','javascript:alert(1)','https://user:password@example.com/u/name','https://example.com/dashboard'])assert.equal(payload.userShareUrl(value),null);
+ assert.equal(payload.cardShareCaption('Question',url),'Question\n\n'+url);
+ assert.equal(payload.cardShareCaption('Question\n\n'+url,url),'Question\n\n'+url);
+ assert.throws(()=>payload.cardShareCaption('Question',''),/link is not ready/);
+});
+test('both web preview and rasterized export include the actual user link',()=>{
+ const file='components/ShareMessageCard.tsx';const names=['withAlpha','messageSize','StoryFrame'];
+ const source=names.map(n=>declaration(file,n)).join('\n')+'\nmodule.exports=StoryFrame;';
+ const Frame=compile(source,{CANVAS_W:1080,CANVAS_H:1920,CANVAS_PAD_X:108,GHOST_SRC:'/ghost.png',WORDMARK_SRC:'/wordmark.png',WORDMARK_BOX_H:128,WORDMARK_SIDE_TRIM:.23});
+ for(const variant of ['preview','export'])for(const prompt of ['Who knows me best?','What made you smile today?']){
+  const html=renderToStaticMarkup(React.createElement(Frame,{message:'@mfoniso',width:270,prompt,accent:['#22d3ee','#a855f7'],light:true,variant,destination:url}));
+  assert.ok(html.includes(url),variant);assert.ok(html.includes(prompt));
+ }
+});
+test('native preview and captured export retain the same link',()=>{
+ const element=({children})=>React.createElement('div',null,children);
+ const Frame=compile(declaration('whisper-native/components/ShareMessageCard.tsx','ShareFrame')+'\nmodule.exports=ShareFrame;',{
+  require:name=>name.startsWith("../assets/")?0:require(name),
+  useStyles:()=>new Proxy({},{get:()=>({})}),makeStyles:()=>({}),useState:React.useState,useEffect:React.useEffect,
+  STORY_WIDTH:1080,CANVAS_PAD_X:108,View:element,Text:element,LinearGradient:element,Image:element,LoadingImage:element,StyleSheet:{absoluteFill:{}},
+ });
+ for(const exportMode of [false,true]){
+  const html=renderToStaticMarkup(React.createElement(Frame,{message:'@mfoniso',prompt:'Tell me a secret',colors:['#22d3ee','#3b82f6','#a855f7'],dark:false,exportMode,layoutWidth:280,onImageLoad(){},destination:url}));
+  assert.ok(html.includes(url));
+ }
+});
+test('native OS share receives both the captured image URI and full caption',async()=>{
+ let result;const options={busy:false,setBusy(){},setStatus(){},destination:url,caption:payload.cardShareCaption('A daily question',url),cardFrame:async()=>'file:///private/card.jpg',Sharing:{isAvailableAsync:async()=>true,shareAsync:async(...args)=>{result=args;}},aliveRef:{current:true}};
+ const share=compile(declaration('whisper-native/components/ShareMessageCard.tsx','handlePlatformShare')+'\nmodule.exports=handlePlatformShare;',options);
+ await share('whatsapp');assert.equal(result[0],'file:///private/card.jpg');assert.equal(result[1].mimeType,'image/jpeg');assert.ok(result[1].text.endsWith(url));
+});
+test('web sharing retains image plus link caption and distinguishes cancellation',async()=>{
+ let result;const options={shareDestination:url,shareCaption:payload.cardShareCaption('A game question',url),EXPORT_NAME:'card.jpg',EXPORT_MIME:'image/jpeg',navigator:{canShare:()=>true,share:async value=>{result=value;}}};
+ const make=()=>compile(declaration('components/ShareMessageCard.tsx','shareViaSheet')+'\nmodule.exports=shareViaSheet;',options);
+ assert.equal(await make()(new Blob(['image'])),'shared');assert.equal(result.files.length,1);assert.ok(result.text.endsWith(url));
+ options.navigator.share=async()=>{const error=new Error('cancelled');error.name='AbortError';throw error;};assert.equal(await make()(new Blob(['image'])),'cancelled');
+ options.shareDestination=null;assert.equal(await make()(new Blob(['image'])),'unavailable');
+});
+test('native dependency patch is idempotent on installed sources and fails closed on upstream changes',()=>{
+ const {patchSharing,patchSource,PATCHES}=require('../whisper-native/plugins/withWhisperShareCaption.js');
+ const installed=path.dirname(require.resolve('../whisper-native/node_modules/expo-sharing/package.json'));
+ const temp=fs.mkdtempSync(path.join(os.tmpdir(),'whisper-share-caption-'));
+ try{
+  for(const platform of ['android','ios']){
+   for(const [file] of PATCHES[platform]){const target=path.join(temp,file);fs.mkdirSync(path.dirname(target),{recursive:true});fs.copyFileSync(path.join(installed,file),target);}
+   patchSharing(temp,platform);
+   for(const [file,,after]of PATCHES[platform])assert.ok(fs.readFileSync(path.join(temp,file),'utf8').includes(after));
+   const first=PATCHES[platform].map(([file])=>fs.readFileSync(path.join(temp,file),'utf8'));
+   patchSharing(temp,platform);assert.deepEqual(PATCHES[platform].map(([file])=>fs.readFileSync(path.join(temp,file),'utf8')),first);
+  }
+  const android=fs.readFileSync(path.join(temp,'android/src/main/java/expo/modules/sharing/SharingModule.kt'),'utf8');
+  assert.match(android,/Intent.EXTRA_STREAM/);assert.match(android,/Intent.EXTRA_TEXT/);assert.match(android,/FLAG_GRANT_READ_URI_PERMISSION/);
+  assert.throws(()=>patchSource('upstream changed','expected anchor','replacement'),/source changed/);
+ }finally{fs.rmSync(temp,{recursive:true,force:true});}
+});
