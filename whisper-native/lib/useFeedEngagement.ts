@@ -1,3 +1,4 @@
+import { useFocusEffect } from "expo-router";
 import { createReplyCountLedger } from "./replyCountsCore";
 import { subscribeOwnPosts } from "./ownPosts";
 import { useScreenActive } from "./useScreenActive";
@@ -494,7 +495,7 @@ export function useFeedEngagement(viewerId: string | null) {
     [viewerId]
   );
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     if (!viewerId) return;
 
     const channel = supabase
@@ -549,7 +550,7 @@ export function useFeedEngagement(viewerId: string | null) {
     return () => {
       void supabase.removeChannel(channel);
     };
-  }, [viewerId, syncRepost]);
+  }, [viewerId, syncRepost]));
 
   return {
     liked,

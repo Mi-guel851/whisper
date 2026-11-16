@@ -121,10 +121,16 @@ export function VoiceNotePlayer({
       loadingRef.current = null;
       playerSubscriptionRef.current?.remove();
       playerSubscriptionRef.current = null;
+      const hadSource = Boolean(playerUriRef.current || uri);
       const player = playerRef.current;
       playerRef.current = null;
       playerUriRef.current = null;
       releaseAudioPlayer(player);
+      // A claimed one-look note cannot restart after row removal/recycling.
+      if (viewOnceRef.current && hadSource && !finishedOnceRef.current) {
+        finishedOnceRef.current = true;
+        onConsumedRef.current?.();
+      }
     };
   }, []);
 
@@ -254,6 +260,9 @@ export function VoiceNotePlayer({
   const progress = total > 0 ? Math.min(1, position / 1000 / total) : 0;
   const accent = tone === "outgoing" ? COLORS.contrast : COLORS.text;
 
+  if (viewOnce && finishedOnce) return <View style={{ flexDirection: "row", alignItems: "center", gap: 7, paddingVertical: 6 }} accessibilityLabel="Voice note played once">
+    <ViewOnceMark size={17} color={accent} opened /><Text style={{ color: accent, fontSize: 13 }}>Played</Text>
+  </View>;
   return (
     <View style={[styles.row, tone === "outgoing" && styles.rowOutgoing]}>
       <Pressable

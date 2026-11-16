@@ -14,7 +14,7 @@ const profile = (id) => ({ id, username: `user-${id}`, display_name: null, bio: 
 const post = (id, author) => ({ id, author_id: author, body: `post ${id}`, created_at: "2026-10-29T00:00:00Z", whisper_link: "", expires_at: "2026-10-30T00:00:00Z" });
 
 function harness({ cached = null, loadProfile, loadPosts }) {
-  const state = { userId: "a", sheetMounts: 0, navigations: [], chatCalls: [] };
+  const state = { userId: "a", focused: true, channels: [], likeReads: 0, sheetMounts: 0, navigations: [], chatCalls: [] };
   const noop = () => {}, asyncNoop = async () => null;
   const styles = new Proxy({}, { get: () => ({}) });
   const colors = new Proxy({}, { get: () => "#111" });
@@ -35,10 +35,13 @@ function harness({ cached = null, loadProfile, loadPosts }) {
     for (const method of ["select", "eq", "neq", "gt", "in", "or", "order", "limit", "maybeSingle"]) chain[method] = () => chain;
     return chain;
   };
-  const supabase = { from: query, channel: () => { const c = { on: () => c, subscribe: () => c }; return c; }, removeChannel: asyncNoop };
+  const supabase = { from: query, channel: () => {
+    const c = { active: false, listeners: [], on(_event, config, callback) { c.listeners.push({ config, callback }); return c; }, subscribe() { c.active = true; return c; } };
+    state.channels.push(c); return c;
+  }, removeChannel: async (channel) => { channel.active = false; } };
   const sheet = (name) => function Sheet(props) { React.useEffect(() => { state.sheetMounts++; }, []); return React.createElement(name, props); };
   const mocks = {
-    "expo-router": { router: { push: (route) => state.navigations.push(route), replace: noop, back: noop, canGoBack: () => false }, useFocusEffect: (callback) => React.useEffect(callback, [callback]) },
+    "expo-router": { router: { push: (route) => state.navigations.push(route), replace: noop, back: noop, canGoBack: () => false }, useFocusEffect: (callback) => React.useEffect(() => state.focused ? callback() : undefined, [callback, state.focused]) },
     "expo-clipboard": { setStringAsync: asyncNoop }, "expo-image-picker": {}, "expo-blur": { BlurView: "BlurView" },
     "@/lib/blur": { BLUR_METHOD: "none" },
     "expo-linear-gradient": { LinearGradient: "LinearGradient" }, "@react-native-async-storage/async-storage": { __esModule: true, default: { getItem: asyncNoop, setItem: asyncNoop } },
@@ -57,7 +60,7 @@ function harness({ cached = null, loadProfile, loadPosts }) {
     "@/lib/verification": { fetchMyVerificationStatus: asyncNoop, formatVerifiedUntil: () => "" },
     "@/lib/account": { accountSnapshotFor: (id) => ({ profile: cached?.id === id ? cached : null }), patchAccountProfile: noop, setAccountBalance: noop, setAccountVerification: noop },
     "@/lib/freshness": { shouldRevalidate: (stamp) => !stamp },
-    "@/lib/feed": { fetchMyPosts: loadPosts, fetchPost: asyncNoop, fetchRepostStates: async () => ({ mine: new Set(), counts: {} }), fetchSavedPosts: async () => ({ mode: "ok", rows: [] }), isCreatorPost: () => false, areSavesAvailable: () => true },
+    "@/lib/feed": { publicFeedPhotoUrl: (id, _index, variant) => `https://api.test/photo?post=${id}&variant=${variant}`, fetchMyPosts: loadPosts, fetchPost: asyncNoop, fetchRepostStates: async () => ({ mine: new Set(), counts: {} }), fetchSavedPosts: async () => ({ mode: "ok", rows: [] }), isCreatorPost: () => false, areSavesAvailable: () => true },
     "@/lib/feedRows": feedRows,
     "@/lib/reports": { USER_REPORT_REASONS: [] }, "@/lib/blocks": { fetchBlockedIds: async () => new Set() },
     "@/lib/friends": { startChatWithFriend: async (me, peer) => { state.chatCalls.push([me, peer]); return { ok: true, conversationId: "dm-thread" }; }, openPendingThread: asyncNoop, fetchProfileByUsername: asyncNoop, fetchRelatedUserIds: async () => new Set() },
@@ -65,7 +68,7 @@ function harness({ cached = null, loadProfile, loadPosts }) {
     "@/lib/pinCore": { MAX_PROFILE_PINS: 3, PIN_DETAIL: "", PIN_MARKER: "", applyPins: (rows) => ({ rows, pinnedKeys: new Set() }) },
     "@/lib/haptics": { vibrate: noop },
     "@/lib/identity": { anonNameFor: (id) => id ? `user-${id}` : "Anonymous", useAnonName: (id) => id ? `user-${id}` : "Anonymous", ensureAnonNames: asyncNoop, subscribeAnonNames: () => noop, anonNamesVersion: () => 0 },
-    "@/lib/profileMetrics": { fetchProfileMetrics: async () => ({ whispers: null, friends: null, reactions: null, views: null }), fetchProfileLikeSnapshots: async () => ({}) },
+    "@/lib/profileMetrics": { fetchProfileMetrics: async () => ({ whispers: null, friends: null, reactions: null, views: null }), fetchProfileLikeSnapshots: async () => { state.likeReads++; return {}; } },
     "@/lib/net": { useReconnect: noop }, "@/lib/uploads": { saveAvatarUrl: asyncNoop, uploadAvatar: asyncNoop },
     "@/lib/profile": { BIO_LIMIT: 140, USERNAME_MAX: 24, fetchProfile: loadProfile, validateUsername: () => null, whisperLink: () => "link", whisperLinkLabel: () => "link" },
     "@/constants/routes": { ROUTES: {} }, "@/lib/session": { useSession: () => ({ userId: state.userId, session: {}, loading: false }) },
@@ -157,5 +160,34 @@ test("another user's primary profile action opens a DM without mounting an anony
     assert.deepEqual(h.state.chatCalls, [["a", "b"]]);
     assert.deepEqual(h.state.navigations.at(-1), { pathname: "/chat/[conversationId]", params: { conversationId: "dm-thread" } });
     assert.equal(view.root.findAllByType("SendWhisperSheet").length, 0);
+  } finally { if (view) await Renderer.act(async () => view.unmount()); }
+});
+
+test("normal media uses bounded thumbnails; realtime work batches and releases on blur", async () => {
+  const photo = { ...post("photo", "a"), has_image: true, photo_view_once: false, image_preview: "data:image/jpeg;base64,AAAA" };
+  const h = harness({ loadProfile: async () => profile("a"), loadPosts: async () => [photo] });
+  let view;
+  try {
+    await Renderer.act(async () => { view = Renderer.create(React.createElement(h.Profile)); await tick(); });
+    await Renderer.act(async () => { view.root.findByType("ProfileTabBar").props.onChange("media"); await tick(); });
+    const media = view.root.findByType("MediaCell");
+    assert.match(media.props.uri, /variant=grid/);
+    assert.match(media.props.fallbackUri, /variant=feed/);
+    const channels = h.state.channels.filter(channel => channel.active);
+    assert.equal(channels.length, 1);
+    const likes = channels[0].listeners.find(listener => listener.config.table === "public_feed_likes");
+    assert.equal(likes.config.filter, "post_id=in.(photo)");
+    const before = h.state.likeReads;
+    await Renderer.act(async () => {
+      for (let i = 0; i < 8; i++) likes.callback({ eventType: "INSERT", new: { post_id: "photo", user_id: "other" } });
+      await new Promise(resolve => setTimeout(resolve, 250));
+    });
+    assert.equal(h.state.likeReads, before + 1, "a burst becomes one absolute-count read");
+    h.state.focused = false;
+    await Renderer.act(async () => { view.update(React.createElement(h.Profile)); await tick(); });
+    assert.equal(h.state.channels.filter(channel => channel.active).length, 0);
+    const after = h.state.likeReads;
+    await Renderer.act(async () => { likes.callback({ eventType: "INSERT", new: { post_id: "photo" } }); await tick(); });
+    assert.equal(h.state.likeReads, after, "queued callbacks cannot restart work after blur");
   } finally { if (view) await Renderer.act(async () => view.unmount()); }
 });

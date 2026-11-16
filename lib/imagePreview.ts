@@ -1,3 +1,5 @@
+import { FEED_IMAGE_ATTEMPTS, FEED_IMAGE_MAX_BYTES, FEED_IMAGE_MAX_EDGE, fitImage } from "@/shared/feedImagePolicy";
+
 /**
  * Feed photo preparation.
  *
@@ -22,7 +24,7 @@
  */
 
 /** Longest edge of the stored photo. Beyond this is invisible on a phone. */
-const MAX_UPLOAD_EDGE = 1600;
+const MAX_UPLOAD_EDGE = FEED_IMAGE_MAX_EDGE;
 
 /** Longest edge of the blurred preview. Small enough to be unreadable. */
 const MAX_PREVIEW_EDGE = 32;
@@ -95,11 +97,7 @@ async function decode(file: Blob): Promise<{
 
 /** Fits `width × height` inside a square of `maxEdge`, never scaling up. */
 function fit(width: number, height: number, maxEdge: number) {
-  const scale = Math.min(1, maxEdge / Math.max(width, height));
-  return {
-    width: Math.max(1, Math.round(width * scale)),
-    height: Math.max(1, Math.round(height * scale)),
-  };
+  return fitImage(width, height, maxEdge);
 }
 
 function canvasOf(width: number, height: number) {
@@ -135,6 +133,8 @@ function encodePreview(
   sourceWidth: number,
   sourceHeight: number
 ): string | null {
+  const buffers: HTMLCanvasElement[] = [];
+  const allocate = (width: number, height: number) => { const result = canvasOf(width, height); buffers.push(result.canvas); return result; };
   try {
     const fitted = fit(sourceWidth, sourceHeight, MAX_PREVIEW_EDGE);
     const target = {
@@ -142,7 +142,7 @@ function encodePreview(
       height: Math.max(16, fitted.height),
     };
 
-    let current = canvasOf(
+    let current = allocate(
       Math.max(target.width, Math.min(sourceWidth, MAX_UPLOAD_EDGE)),
       Math.max(target.height, Math.min(sourceHeight, MAX_UPLOAD_EDGE))
     );
@@ -155,7 +155,7 @@ function encodePreview(
       current.canvas.width > target.width * 2 &&
       current.canvas.height > target.height * 2
     ) {
-      const next = canvasOf(
+      const next = allocate(
         Math.max(1, Math.round(current.canvas.width / 2)),
         Math.max(1, Math.round(current.canvas.height / 2))
       );
@@ -165,7 +165,7 @@ function encodePreview(
       current = next;
     }
 
-    const { canvas, ctx } = canvasOf(target.width, target.height);
+    const { canvas, ctx } = allocate(target.width, target.height);
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
     /* A touch of blur before encoding, where supported. It is not the security
@@ -181,7 +181,7 @@ function encodePreview(
     /* A missing preview degrades to a plain locked plate. Worth far less than
        failing the whole upload over. */
     return null;
-  }
+  } finally { for (const canvas of buffers) { canvas.width = 0; canvas.height = 0; } }
 }
 
 /**
@@ -212,28 +212,25 @@ export async function prepareFeedImage(file: File): Promise<PreparedFeedImage> {
       };
     }
 
-    const target = fit(sourceWidth, sourceHeight, MAX_UPLOAD_EDGE);
-    const { canvas, ctx } = canvasOf(target.width, target.height);
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = "high";
-    /* Photos are flattened onto black rather than left transparent: the target
-       is JPEG, which has no alpha, and the default would composite to black
-       anyway — doing it explicitly means a transparent PNG lands on the same
-       colour as the plate behind it instead of on whatever the canvas had. */
-    ctx.fillStyle = "#000000";
-    ctx.fillRect(0, 0, target.width, target.height);
-    ctx.drawImage(decoded.draw, 0, 0, target.width, target.height);
-
-    const upload = await toBlob(canvas, "image/jpeg", 0.82);
-
-    return {
-      upload,
-      contentType: "image/jpeg",
-      extension: "jpg",
-      preview,
-      width: target.width,
-      height: target.height,
-    };
+    for (const attempt of FEED_IMAGE_ATTEMPTS) {
+      const target = fit(sourceWidth, sourceHeight, attempt.edge);
+      const { canvas, ctx } = canvasOf(target.width, target.height);
+      try {
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
+        ctx.fillStyle = "#000000";
+        ctx.fillRect(0, 0, target.width, target.height);
+        ctx.drawImage(decoded.draw, 0, 0, target.width, target.height);
+        const upload = await toBlob(canvas, "image/jpeg", attempt.quality);
+        if (upload.size > 0 && upload.size <= FEED_IMAGE_MAX_BYTES) return {
+          upload, contentType: "image/jpeg", extension: "jpg", preview,
+          width: target.width, height: target.height,
+        };
+      } finally { canvas.width = 0; canvas.height = 0; }
+      // Encoding is async; let input/paint run before another bounded attempt.
+      await new Promise<void>(resolve => setTimeout(resolve, 0));
+    }
+    throw new ImagePrepError("Couldn't reduce this photo safely. Choose a smaller image.");
   } finally {
     decoded.release();
   }

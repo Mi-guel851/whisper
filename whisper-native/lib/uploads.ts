@@ -1,4 +1,5 @@
 import { Image as NativeImage } from "react-native";
+import { FEED_IMAGE_ATTEMPTS, FEED_IMAGE_MAX_BYTES } from "../../shared/feedImagePolicy";
 import { prepareEditorImage } from "./prepareEditorImage";
 import * as FileSystem from "expo-file-system/legacy";
 
@@ -189,13 +190,8 @@ export async function validateImageUri(uri: string, maxBytes: number = MAX_UPLOA
 
 const COMPRESS_MAX_DIM = 1600;
 const COMPRESS_QUALITY = 0.82;
-/* A gallery photo is one of up to four bodies crossing the same uplink, and
-   it is displayed in the same timeline slot as a single photo. It does not
-   need 1600 px or print quality — it needs to ARRIVE. ~1280 px at 0.72 lands
-   most photos at 150-400 KB: a few seconds even on a poor connection,
-   instead of a multi-megabyte write that stalls and restarts. */
-const GALLERY_MAX_DIM = 1280;
-const GALLERY_QUALITY = 0.72;
+/* Feed photos share a stricter byte/pixel budget, whether posted alone or
+   in a gallery. Encoding is serialized and retried at lower quality/size. */
 
 async function tryCompress(
   uri: string,
@@ -241,7 +237,10 @@ export async function prepareImage(
     : await new Promise<{ width: number; height: number }>((resolve, reject) => NativeImage.getSize(image.uri, (width, height) => resolve({ width, height }), reject));
   const bounded = await prepareEditorImage(image.uri, dimensions.width, dimensions.height, maxDim);
   const compressed = await tryCompress(bounded.uri, image.mimeType, Math.min(bounded.width, maxDim), profile?.quality ?? COMPRESS_QUALITY);
-  if (compressed) return compressed;
+  if (compressed) {
+    if (bounded.uri !== image.uri && bounded.uri !== compressed.uri) void FileSystem.deleteAsync(bounded.uri, { idempotent: true }).catch(() => {});
+    return compressed;
+  }
   const info = await FileSystem.getInfoAsync(bounded.uri);
   if (!info.exists || (info.size ?? 0) > 8 * 1024 * 1024) throw new UploadError("Couldn't prepare this photo safely. Try a smaller image.");
   return { ...image, ...bounded, mimeType: bounded.uri === image.uri ? image.mimeType : "image/jpeg", fileSize: info.size };
@@ -250,7 +249,13 @@ export async function prepareImage(
 
 /** Gallery preparation — the lighter profile above, as one call. */
 export async function prepareGalleryImage(image: LocalImage): Promise<LocalImage> {
-  return prepareImage(image, { maxDim: GALLERY_MAX_DIM, quality: GALLERY_QUALITY });
+  for (const attempt of FEED_IMAGE_ATTEMPTS) {
+    const result = await prepareImage(image, { maxDim: attempt.edge, quality: attempt.quality });
+    const info = await FileSystem.getInfoAsync(result.uri);
+    if (info.exists && (info.size ?? 0) > 0 && (info.size ?? 0) <= FEED_IMAGE_MAX_BYTES && result.width! <= attempt.edge && result.height! <= attempt.edge) return { ...result, fileSize: info.size };
+    if (result.uri !== image.uri) await FileSystem.deleteAsync(result.uri, { idempotent: true }).catch(() => {});
+  }
+  throw new UploadError("Couldn't reduce this photo safely. Choose a smaller image.", "VALIDATION");
 }
 
 /* ------------------------------------------------------------------ */
@@ -464,11 +469,19 @@ export async function uploadImage(
   opts?: UploadOptions
 ): Promise<UploadedAsset> {
   const observeStartedAt = beginObserveTiming();
+  const check = validateImage(image, { maxBytes: folder.includes("avatars") ? MAX_AVATAR_BYTES : MAX_UPLOAD_BYTES });
+  if (!check.ok) throw new UploadError(check.error, "VALIDATION");
+  const uriCheck = await validateImageUri(image.uri, folder.includes("avatars") ? MAX_AVATAR_BYTES : MAX_UPLOAD_BYTES);
+  if (!uriCheck.ok) throw new UploadError(uriCheck.error, "VALIDATION");
+  const prepared = folder.includes("feed-photos") || opts?.gallery
+    ? await prepareGalleryImage(image)
+    : opts?.prepared || opts?.preserveTransparency ? image : await prepareImage(image);
+  try {
   const retries = opts?.retries ?? 2;
   let last: unknown = null;
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
-      const asset = await uploadOnce(image, folder, accessToken, opts);
+      const asset = await uploadOnce(prepared, folder, accessToken, { ...opts, prepared: true });
       recordObserveEvent("whisper.upload", "completed", observeStartedAt);
       return asset;
     } catch (err) {
@@ -486,6 +499,9 @@ export async function uploadImage(
   recordObserveEvent("whisper.upload", "failed", observeStartedAt);
   reportObserveError("upload");
   throw last instanceof Error ? last : new UploadError("Image upload failed. Please try again.");
+  } finally {
+    if (prepared.uri !== image.uri) await FileSystem.deleteAsync(prepared.uri, { idempotent: true }).catch(() => {});
+  }
 }
 
 /**

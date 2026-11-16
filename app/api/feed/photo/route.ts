@@ -64,13 +64,13 @@ async function readImageBytes(
   supabaseAdmin: SupabaseClient,
   imagePath: string,
   authorId: string,
-  timeline = false
+  timeline: boolean | "grid" = false
 ): Promise<{ bytes: ArrayBuffer; contentType: string } | null> {
   const source = feedPhotoSource(imagePath, authorId);
   if (!source) return null; // no arbitrary URLs, signed URLs or traversal
   if (source === "cloudinary") {
     // fetchCloudinaryImage refuses redirects and bounds streamed downloads.
-    const thumbnail = timeline ? feedPhotoThumbnailUrl(imagePath) : null;
+    const thumbnail = timeline ? feedPhotoThumbnailUrl(imagePath, timeline === "grid" ? "grid" : "feed") : null;
     // Old Cloudinary accounts can refuse transformations. Preserve the image
     // on that rollout failure; the native view still downsamples to its box.
     const image = (thumbnail ? await fetchCloudinaryImage(thumbnail) : null) ?? await fetchCloudinaryImage(imagePath);
@@ -98,7 +98,7 @@ export async function GET(req: NextRequest) {
     sweepExpiredFeedPostsSoon();
     drainCloudinaryDeletionQueueSoon();
     const variant = req.nextUrl.searchParams.get("variant");
-    if (variant !== null && variant !== "feed") return NextResponse.json({ error: "Invalid photo variant" }, { status: 400 });
+    if (variant !== null && variant !== "feed" && variant !== "grid") return NextResponse.json({ error: "Invalid photo variant" }, { status: 400 });
     const postId = req.nextUrl.searchParams.get("post");
     const rawIndex = req.nextUrl.searchParams.get("index");
     const photoIndex = rawIndex === null ? 0 : Number(rawIndex);
@@ -185,7 +185,7 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    const image = await readImageBytes(supabaseAdmin, imagePath, post.author_id, variant === "feed");
+    const image = await readImageBytes(supabaseAdmin, imagePath, post.author_id, variant === "grid" ? "grid" : variant === "feed");
     if (!image) {
       return NextResponse.json({ error: "Photo unavailable" }, { status: 404 });
     }

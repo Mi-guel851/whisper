@@ -1,8 +1,8 @@
+import { withOperationDeadline } from "../../shared/operationDeadline";
+import { createRemovalLedger } from "../../shared/optimisticRemoval";
 import { useOpenedActivity } from "@/lib/useOpenedActivity";
 import { useMotionActive } from "@/lib/useMotionActive";
-import { DissolveRow } from "@/components/chat/DissolveRow";
 import { MessageArrival, ReactionMotion } from "@/components/chat/MessageMotion";
-import { DELETE_REMOVE_MS, isDustText } from "@/lib/chatMotion";
 import { prepareEditorImage } from "@/lib/prepareEditorImage";
 import { subscribeInboxLive } from "@/lib/inboxLive";
 import { queueDelivered as markDelivered, queueRead as markRead } from "@/lib/messageReceipts";
@@ -59,7 +59,7 @@ import * as FileSystem from "expo-file-system/legacy";
    runtime in SDK 57 — this path is why saving a sticker, or a photo from a sent
    anonymous message, died with a deprecation error. */
 import { Asset, requestPermissionsAsync } from "expo-media-library";
-import Animated, { cancelAnimation, useReducedMotion, Easing, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
+import Animated, { cancelAnimation, Easing, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -334,7 +334,6 @@ export default function ConversationAccountRoute() {
 }
 
 function ConversationScreen() {
-  const reducedMotion = useReducedMotion();
   const isScreenActive = useScreenActive();
   const motionReadyAt = useRef(Date.now()).current;
   const motionActive = useMotionActive();
@@ -429,14 +428,15 @@ function ConversationScreen() {
   // Keep the cache baseline in the same React state as the rows. A realtime
   // update and hydration may be batched before either has rendered; recording
   // a cache snapshot outside the state updater can falsely mark a row deleted.
+  const removals = useMemo(() => createRemovalLedger<DirectMessage>(), [conversationId]);
   const [messageState, setMessageState] = useState<MessageState>({ rows: [], hydration: null, persistence: null });
   const messages = messageState.rows;
   const setMessages = useCallback((action: SetStateAction<DirectMessage[]>) => {
     setMessageState((current) => {
-      const rows = typeof action === "function" ? action(current.rows) : action;
+      const rows = removals.filter(typeof action === "function" ? action(current.rows) : action);
       return rows === current.rows ? current : { ...current, rows };
     });
-  }, []);
+  }, [removals]);
   const messagesRef = useRef(messages);
   messagesRef.current = messages;
   const cacheHydrationRef = useRef(messageState.hydration);
@@ -679,12 +679,8 @@ function ConversationScreen() {
   }, []);
   const [deleteTarget, setDeleteTarget] = useState<DirectMessage | null>(null);
   const [deleteForMeTarget, setDeleteForMeTarget] = useState<DirectMessage | null>(null);
-  /* Delete-for-me tombstones for this device, and the ids currently playing
-     the dissolve-out animation before they leave the list. */
+  /* Device-local delete-for-me tombstones; deletion removes its row immediately. */
   const [hiddenIds, setHiddenIds] = useState<Set<string>>(new Set());
-  const dissolveTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
-  useEffect(() => () => { for (const timer of dissolveTimers.current.values()) clearTimeout(timer); dissolveTimers.current.clear(); }, []);
-  const [dissolvingIds, setDissolvingIds] = useState<Set<string>>(new Set());
   /* Composer emoji panel: open state plus the keyboard swap the web's
      MediaPicker does (tapping the input closes it — see the input onFocus). */
   const [emojiOpen, setEmojiOpen] = useState(false);
@@ -820,18 +816,6 @@ function ConversationScreen() {
       alive = false;
     };
   }, [userId]);
-
-  /* Eligible plain text gets a finite grain dissolve; protected media never
-     enters a snapshot. The timer bounds removal independently of native capture. */
-  const dissolveOut = useCallback((messageId: string, after: () => void) => {
-    if (dissolveTimers.current.has(messageId)) return;
-    if (reducedMotion) { after(); return; }
-    setDissolvingIds(current => new Set(current).add(messageId));
-    dissolveTimers.current.set(messageId, setTimeout(() => {
-      dissolveTimers.current.delete(messageId); after();
-      setDissolvingIds(current => { const next = new Set(current); next.delete(messageId); return next; });
-    }, DELETE_REMOVE_MS));
-  }, [reducedMotion]);
 
   /* WHOSE CHAT THIS IS
 
@@ -1014,7 +998,7 @@ function ConversationScreen() {
 
   /* Presence: subscribe first, then run the handshake — the web chat's order,
      so a user who is already online does not miss the first roster event. */
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     if (!userId || !otherId) {
       setOtherOnline(false);
       return;
@@ -1024,7 +1008,7 @@ function ConversationScreen() {
     });
     void presenceManager.connect(userId);
     return unsubscribe;
-  }, [otherId, userId]);
+  }, [otherId, userId]));
 
   const presenceLabel = useMemo(() => {
     if (otherRecording) return "recording…";
@@ -1398,7 +1382,7 @@ function ConversationScreen() {
   }, [conversationId, otherId, userId, loadReactionsFor]);
 
   // Reconcile after a lost socket or returning from the background.
-  useReconnect(useCallback(() => { void load(); }, [load]));
+  useReconnect(useCallback(() => { if (isScreenActive()) void load(); }, [load, isScreenActive]));
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {
       if (state === "active" && isScreenActive()) void load();
@@ -1575,10 +1559,10 @@ function ConversationScreen() {
     void callSession.startCall({ conversationId, peerId: otherId });
   }, [callGate, conversationId, otherId, callAccessReady, isFriend, blockState.either]);
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     const task = scheduleUiWork(() => { void load(); });
     return () => task.cancel();
-  }, [load]);
+  }, [load]));
 
   /* Read stamps: the per-message column and the conversation's own, so a tick
      means the same thing whether it is asked of a message or of the thread. */
@@ -1615,7 +1599,7 @@ function ConversationScreen() {
   /* Realtime: new messages, and the read/delivered edits the other side
      makes. The topic is unique to this mount — see lib/realtime.ts for why a
      fixed topic here is a fatal crash on any duplicate subscribe. */
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     if (!userId || !conversationId) return;
 
     const stopMessages = subscribeInboxLive(userId, event => {
@@ -1698,13 +1682,8 @@ function ConversationScreen() {
             if (startupTrackingRef.current) {
               startupChangesRef.current.set(removed.id, { kind: "delete" });
             }
-            /* The other side's delete-for-everyone lands here — the row
-               dissolves out rather than vanishing between frames. (My own
-               deletes trigger this too; the set-filter below is idempotent,
-               so a delete already animating is undisturbed.) */
-            dissolveOut(removed.id, () =>
-              setMessages((current) => current.filter((message) => message.id !== removed.id))
-            );
+            removals.remote(removed.id);
+            setMessages(current => current.filter(message => message.id !== removed.id));
           }
     }, () => { void realtimeReloadRef.current(); });
     const channel = supabase
@@ -1757,11 +1736,11 @@ function ConversationScreen() {
       stopMessages();
       void supabase.removeChannel(channel);
     };
-  }, [conversationId, userId, dissolveOut]);
+  }, [conversationId, userId, removals]));
 
   /* Typing + Recording: verified sender events on the shared account channel.
      Shows "typing..." or "recording..." in header and in-thread bubble. */
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     if (!userId || !conversationId) return;
     if (!isOnline()) {
       setOtherTyping(false);
@@ -1785,7 +1764,7 @@ function ConversationScreen() {
       setOtherTyping(false);
       setOtherRecording(false);
     };
-  }, [conversationId, userId]);
+  }, [conversationId, userId]));
 
   /* Typing/recording announcements live in ComposerRow — they follow the store,
      not a render. */
@@ -2548,8 +2527,8 @@ function ConversationScreen() {
      so a message written offline is part of the thread — it scrolls, it carries
      a timestamp, and it sits exactly where its server row will land. */
   const visibleMessages = useMemo(
-    () => (hiddenIds.size === 0 ? transcript : transcript.filter((message) => !hiddenIds.has(message.id))),
-    [transcript, hiddenIds]
+    () => removals.filter(hiddenIds.size === 0 ? transcript : transcript.filter((message) => !hiddenIds.has(message.id))),
+    [transcript, hiddenIds, removals]
   );
 
   /* -----------------------------------------------------------------------
@@ -3046,7 +3025,6 @@ function ConversationScreen() {
         isFriend={isFriend}
         startVoiceCall={startVoiceCall}
         callBackRestriction={callBackRestriction(callGate)}
-        dissolving={item.kind === "message" ? dissolvingIds.has(item.message.id) : false}
         claimedPhotoUri={item.kind === "message" ? claimedPhotos[item.message.id] : undefined}
         claimedAudioUri={item.kind === "message" ? claimedAudio[item.message.id] : undefined}
         audioConsumed={item.kind === "message" ? playedAudio.has(item.message.id) : false}
@@ -3081,7 +3059,6 @@ function ConversationScreen() {
       claimedAudio,
       claimedPhotos,
       claiming,
-      dissolvingIds,
       isScreenActive,
       motionReadyAt,
       motionActive,
@@ -3697,23 +3674,23 @@ function ConversationScreen() {
           setDeleteTarget(null);
           if (!target || !session?.access_token || !userId) return;
 
+          if (!removals.begin(target.id, messagesRef.current)) return;
+          setMessages(current => current.filter(message => message.id !== target.id));
           const base = (process.env.EXPO_PUBLIC_API_BASE_URL || "https://whisper-anonymous.vercel.app").replace(/\/$/, "");
-          void fetch(`${base}/api/chat/delete-message`, {
+          void withOperationDeadline(signal => fetch(`${base}/api/chat/delete-message`, {
+            signal,
             method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${session.access_token}`,
-            },
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` },
             body: JSON.stringify({ messageId: target.id }),
-          })
-            .then((res) => {
-              if (!res.ok) throw new Error("delete failed");
-              dissolveOut(target.id, () =>
-                setMessages((current) => current.filter((message) => message.id !== target.id))
-              );
-              showToast("Message deleted", { variant: "subtle" });
-            })
-            .catch(() => showToast("Couldn't delete that message.", { variant: "error" }));
+          })).then(res => {
+            if (!res.ok && res.status !== 404) throw new Error("delete failed");
+            removals.confirm(target.id);
+            void removeTranscriptMessages(userId, conversationId, [target.id]);
+          }).catch(() => {
+            if (!mountedRef.current || activeConversationRef.current !== conversationId) return;
+            setMessages(removals.reject(target.id));
+            showToast("Couldn't delete that message. It has been restored.", { variant: "error" });
+          });
         }}
         onCancel={() => setDeleteTarget(null)}
       />
@@ -3731,11 +3708,12 @@ function ConversationScreen() {
           const target = deleteForMeTarget;
           setDeleteForMeTarget(null);
           if (!target || !userId) return;
-          void hideMessageForMe(userId, target.id).catch(() => {});
-          dissolveOut(target.id, () =>
-            setHiddenIds((current) => new Set(current).add(target.id))
-          );
-          showToast("Deleted for you", { variant: "subtle" });
+          setHiddenIds(current => new Set(current).add(target.id));
+          void hideMessageForMe(userId, target.id).catch(() => {
+            if (!mountedRef.current || activeConversationRef.current !== conversationId) return;
+            setHiddenIds(current => { const next = new Set(current); next.delete(target.id); return next; });
+            showToast("Couldn't save that change. The message has been restored.", { variant: "error" });
+          });
         }}
         onCancel={() => setDeleteForMeTarget(null)}
       />
@@ -3749,7 +3727,7 @@ function ConversationScreen() {
 }
 
 /* ---------------------------------------------------------------------------
- * More pieces: the dissolve wrapper, the emoji sheet, then the bubbles
+ * More pieces: the emoji sheet and the bubbles
  * ------------------------------------------------------------------------ */
 
 /**
@@ -4016,7 +3994,6 @@ const TranscriptRow = memo(function TranscriptRow({
   isFriend,
   startVoiceCall,
   callBackRestriction,
-  dissolving,
   claimedPhotoUri,
   claimedAudioUri,
   audioConsumed,
@@ -4044,7 +4021,6 @@ const TranscriptRow = memo(function TranscriptRow({
   startVoiceCall: () => void;
   /** The seven-day rule's sentence while calls are locked, or null when open. */
   callBackRestriction: string | null;
-  dissolving: boolean;
   claimedPhotoUri?: string;
   claimedAudioUri?: string;
   audioConsumed: boolean;
@@ -4110,8 +4086,7 @@ const TranscriptRow = memo(function TranscriptRow({
   const bubbleColors = mine ? bubbleStyleOf(bubbleStyleId).colors : undefined;
 
   return (
-    <DissolveRow dissolving={dissolving} active={active} mine={mine}
-      plainText={isDustText(message)}>
+    <>
       <MessageArrival id={`${message.conversation_id}:${message.client_id ?? message.id}`} createdAt={message.created_at} readyAt={motionReadyAt} active={active}>
       <View
         collapsable={false}
@@ -4154,7 +4129,7 @@ const TranscriptRow = memo(function TranscriptRow({
         </View>
       </View>
       </MessageArrival>
-    </DissolveRow>
+    </>
   );
 });
 

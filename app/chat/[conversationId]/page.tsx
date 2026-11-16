@@ -1,5 +1,7 @@
 "use client";
 
+import { withOperationDeadline } from "@/shared/operationDeadline";
+import { createRemovalLedger } from "@/shared/optimisticRemoval";
 import { useOpenedActivity } from "@/lib/useOpenedActivity";
 import ChatDoodleBackground from "@/components/ChatDoodleBackground";
 import MessageStatus from "@/components/MessageStatus";
@@ -616,7 +618,12 @@ export default function ChatPage() {
     } catch { showToast("Couldn't edit that message. Text can be edited for 15 minutes after sending.", { variant: "error" }); }
     finally { editLock.current = false; setSavingEdit(false); }
   };
-  const [messages, setMessages] = useState<Message[]>([]);
+  const removals = useMemo(() => createRemovalLedger<Message>(), [conversationId]);
+  const currentRemovalScope = useRef(removals); currentRemovalScope.current = removals;
+  const [messages, setRawRows] = useState<Message[]>([]);
+  const setMessages = useCallback((action: Message[] | ((rows: Message[]) => Message[])) => {
+    setRawRows(current => removals.filter(typeof action === "function" ? action(current) : action));
+  }, [removals]);
   const [hasOlderMessages, setHasOlderMessages] = useState(false);
   const [reactions, setReactions] = useState<Reaction[]>([]);
   const [pinnedMessageIds, setPinnedMessageIds] = useState<Set<string>>(new Set());
@@ -1481,6 +1488,7 @@ export default function ChatPage() {
         .on("postgres_changes", { event: "DELETE", schema: "public", table: "direct_messages", filter: `conversation_id=eq.${conversationId}` },
           (payload) => {
             const deleted = payload.old as { id: string };
+            removals.remote(deleted.id);
             setMessages((prev) => prev.filter((m) => m.id !== deleted.id));
           }
         )
@@ -2196,38 +2204,24 @@ export default function ChatPage() {
 
   async function deleteMessage(msg: Message) {
     setDeleteConfirm(null);
-
-    /* Server-side delete: the route purges any unopened view-once photo
-       (Cloudinary) and any unplayed voice note (storage) AND removes the row in
-       one authorized call. A client-only row delete used to leave the media
-       orphaned in Cloudinary / the voice bucket forever. */
-    const { data: { session } } = await supabase.auth.getSession();
-    const optimistic = () => setMessages((prev) => prev.filter((m) => m.id !== msg.id));
-    optimistic();
-
-    if (!session) {
-      showToast("Couldn't delete message.");
-      return;
-    }
-
+    if (!removals.begin(msg.id, messagesRef.current)) return;
+    setMessages(current => current.filter(message => message.id !== msg.id));
     try {
-      const res = await fetch("/api/chat/delete-message", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${session.access_token}`,
-        },
-        body: JSON.stringify({ messageId: msg.id }),
+      const res = await withOperationDeadline(async signal => {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session || signal.aborted) throw new Error("Not authenticated");
+        return fetch("/api/chat/delete-message", {
+          signal,
+          method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` },
+          body: JSON.stringify({ messageId: msg.id }),
+        });
       });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        showToast(data.error || "Couldn't delete message.");
-        /* The realtime delete event would have removed the row too; on failure
-           best effort is leaving local state as the server still has it, but
-           the row is already gone locally for responsiveness. */
-      }
+      if (!res.ok && res.status !== 404) throw new Error("Delete failed");
+      removals.confirm(msg.id);
     } catch {
-      showToast("Couldn't delete message.");
+      if (currentRemovalScope.current !== removals) return;
+      setMessages(removals.reject(msg.id));
+      showToast("Couldn't delete that message. It has been restored.", { variant: "error" });
     }
   }
 

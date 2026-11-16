@@ -1,3 +1,5 @@
+import { withOperationDeadline } from "../../../shared/operationDeadline";
+import { createRemovalLedger, subtreeIds } from "../../../shared/optimisticRemoval";
 import { useOpenedActivity } from "@/lib/useOpenedActivity";
 import { supportsLiveChrome, CHROME_BLUR_METHOD, CHROME_BLUR_INTENSITY, CHROME_BLUR_REDUCTION } from "@/lib/liveChrome";
 import { BlurTargetView } from "@/lib/safeBlur";
@@ -312,7 +314,11 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
     const rows = cachedSeed && cachedSeed.age <= OFFLINE_FEED_MAX_AGE_MS ? offlineFeedRows(cachedSeed.data) : [];
     return rows.length ? rows : null;
   });
-  const [posts, setPosts] = useState<FeedPost[]>(seeded ?? []);
+  const removals = useMemo(() => createRemovalLedger<FeedPost>(), [userId]);
+  const [posts, setRawRows] = useState<FeedPost[]>(seeded ?? []);
+  const setPosts = useCallback((action: FeedPost[] | ((rows: FeedPost[]) => FeedPost[])) => {
+    setRawRows(current => removals.filter(typeof action === "function" ? action(current) : action));
+  }, [removals]);
   const [firstPaint, setFirstPaint] = useState(!seeded?.length);
   const [sort, setSort] = useState<FeedSort>("for_you");
   const [topic, setTopic] = useState<string | null>(null);
@@ -1983,33 +1989,23 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
             icon: "trash-outline" as const,
             danger: true,
             onPress: () => {
+              const target = menuPost;
+              if (!removals.begin(target.id, postsRef.current, subtreeIds(postsRef.current, target.id))) return;
+              const previousPin = pin;
+              postsRef.current = removals.filter(postsRef.current);
+              setPosts(current => removals.filter(current));
+              setPin(current => ({ ...current, postId: nextPinAfterDelete(current.postId, target.id) }));
               void (async () => {
                 try {
-                  const { data, error } = await supabase.rpc("delete_own_feed_post", { p_post_id: menuPost.id });
-                  if (error) throw error;
-                  const result = data as { success?: boolean; error?: string } | null;
-                  if (result?.success !== true) {
-                    showToast(result?.error === "forbidden"
-                      ? "You can only delete your own posts."
-                      : result?.error === "unauthorized"
-                        ? "Not authenticated."
-                        : result?.error === "not_found"
-                          ? "Post not found."
-                          : "Couldn't delete that post.", { variant: "error" });
-                    return;
-                  }
-                  setPosts((current) => current.filter((post) => post.id !== menuPost.id));
-                  postsRef.current = postsRef.current.filter((post) => post.id !== menuPost.id);
-                  removeFeedHistory(historyOwner, { postId: menuPost.id });
-                  /* The database cascades the pin away with the whisper; this is
-                     the same answer for the copies already on screen. */
-                  setPin((current) => ({
-                    ...current,
-                    postId: nextPinAfterDelete(current.postId, menuPost.id),
-                  }));
-                  showToast("Post deleted.", { variant: "subtle" });
+                  const { data, error } = await withOperationDeadline(signal => supabase.rpc("delete_own_feed_post", { p_post_id: target.id }).abortSignal(signal));
+                  if (error || (data?.success !== true && data?.error !== "not_found")) throw new Error("Delete failed");
+                  removals.confirm(target.id);
+                  removeFeedHistory(historyOwner, { postId: target.id });
                 } catch {
-                  showToast("Couldn't delete that post.", { variant: "error" });
+                  postsRef.current = removals.rollback(target.id, postsRef.current);
+                  setPosts(postsRef.current);
+                  setPin(current => current.postId === null && previousPin.postId === target.id ? previousPin : current);
+                  showToast("Couldn't delete that post. It has been restored.", { variant: "error" });
                 }
               })();
             },
