@@ -44,8 +44,9 @@ test("Activity and the navigation chrome share the live frosted-glass policy", (
   assert.match(activity, /scheduleUiWork/);
   assert.match(activity, /writeCacheDeferred/);
   assert.doesNotMatch(activity, /BlurView|blurReductionFactor/);
-  assert.match(friends, /import \{ BLUR_METHOD \} from "@\/lib\/blur"/);
-  assert.match(friends, /blurMethod=\{BLUR_METHOD\}/);
+  /* Neither screen mounts a private BlurView any more; the chrome is the one
+     place that owns live blur, and it reads the shared policy constants. */
+  assert.doesNotMatch(friends, /BlurView|blurReductionFactor/);
   const tabs = read("../app/(tabs)/_layout.tsx");
-  assert.match(tabs, /<GlassSurface[\s\S]*?blurTarget=\{activeScreenTarget\}[\s\S]*?intensity=\{GLASS\.tabBar\.intensity\}/);
+  assert.match(tabs, /<GlassSurface[\s\S]*?blurTarget=\{activeScreenTarget\}[\s\S]*?blurMethod=\{CHROME_BLUR_METHOD\}[\s\S]*?intensity=\{CHROME_BLUR_INTENSITY\}/);
 });

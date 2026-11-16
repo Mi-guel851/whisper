@@ -260,23 +260,39 @@ test("hiding is remembered, and it hides the people too", () => {
   assert.match(core, /whisper:who-to-follow-dismissed:/);
 });
 
-test("Explore ranks the live window into a trends rail", () => {
-  assert.match(discover, /import \{ FEED_TOPICS, fetchFeedPage \} from "@\/lib\/feed";/);
-  assert.match(discover, /import \{ rankTopics, trendsCaption, type TrendingTopic \} from "@\/lib\/feedTrends";/);
-  assert.match(discover, /const page = await fetchFeedPage\(\{ sort: "trending", topic: null, search: "" \}, 0, TREND_SAMPLE\);/);
-  /* Roots only: a reply is not its own trend. */
-  assert.match(discover, /const roots = page\.rows\.filter\(\(row\) => !row\.parent_post_id\);/);
-  assert.match(discover, /setTrends\(rankTopics\(roots, FEED_TOPICS, TREND_ROWS\)\);/);
-  /* Transient failures keep the last readable rail instead of flashing it away. */
-  assert.match(discover, /Keep the last readable trends during a transient offline failure/);
+/* DISCOVER WAS REBUILT. The trends rail — a "hot now" list counted from a
+   sampled live window — is gone from the Explore tab: Discover is now a
+   curated page of hero tiles and people. The topic entry point moved to the
+   search screen's Topics tab, where the catalogue is the fixed set of eight
+   and nothing is ranked by a number the client cannot source. */
+test("Discover no longer invents a counted trends rail", () => {
+  assert.doesNotMatch(discover, /rankTopics|trendsCaption|TREND_SAMPLE/);
+  assert.doesNotMatch(discover, /fetchFeedPage\(\{ sort: "trending"/);
+  /* No screen renders the old counted rail: `lib/feedTrends.ts` has no caller. */
+  for (const source of [discover, feed, module]) assert.doesNotMatch(source, /rankTopics\(|trendsCaption\(/);
 });
 
-test("a trend is a link to that topic's page, not a re-typed search", () => {
-  assert.match(discover, /router\.push\(\{ pathname: "\/topic\/\[topic\]", params: \{ topic: trend\.key \} \}\)/);
-  assert.match(discover, /accessibilityLabel=\{`Open the \$\{trend\.label\} topic, \$\{trend\.count\} whispers`\}/);
-  /* The number shown is the counted one, and the caption names the sample. */
-  assert.match(discover, /\{trend\.count\} \{trend\.count === 1 \? "whisper" : "whispers"\}/);
-  assert.match(discover, /<Text style=\{styles\.trendCaption\}>\{trendsCaption\(trendSample\)\}<\/Text>/);
-  /* Empty rail, no heading. */
-  assert.match(discover, /\{trends\.length > 0 \? \(/);
+test("the topics entry point lists the fixed catalogue and links each one", () => {
+  const search = read("../app/feed-search.tsx");
+  assert.match(search, /import \{ FEED_TOPICS, isSearchFilteringServerSide, subscribeSearchFiltering \} from "@\/lib\/feed";/);
+  assert.match(search, /import \{ SEARCH_TABS, matchTopics, type SearchTabKey \} from "@\/lib\/searchCore";/);
+  /* The tab matches the fixed catalogue rather than a ranked sample. */
+  assert.match(search, /const topicResults = useMemo\(\(\) => matchTopics\(query, FEED_TOPICS, TOPIC_RESULT_LIMIT\), \[query\]\);/);
+  assert.match(search, /data=\{active \? topicResults : FEED_TOPICS\.slice\(0, TOPIC_RESULT_LIMIT\)\}/);
+  /* Every topic is a link, and the label says so. */
+  assert.match(search, /accessibilityLabel=\{`Open the \$\{item\.label\} topic`\}/);
+  assert.match(search, /router\.push\(\{ pathname: "\/topic\/\[topic\]", params: \{ topic: item\.key \} \}\)/);
+  /* The destination reads the slug it was given. */
+  const topic = read("../app/topic/[topic].tsx");
+  assert.match(topic, /const params = useLocalSearchParams<\{ topic\?: string \}>\(\);/);
+});
+
+test("a topic chip is a link to that topic's page, not a re-typed search", () => {
+  /* Post topic chips and the search Topics tab both navigate to the route. */
+  const card = read("../components/feed/FeedCard.tsx");
+  assert.match(card, /router\.push\(\{ pathname: "\/topic\/\[topic\]", params: \{ topic: post\.topic \} \}\)/);
+  const search = read("../app/feed-search.tsx");
+  assert.match(search, /router\.push\(\{ pathname: "\/topic\/\[topic\]", params: \{ topic: item\.key \} \}\)/);
+  /* Neither path re-types a query string: the route gets the slug itself. */
+  assert.doesNotMatch(search, /\/search\?q=\$\{item\.label\}/);
 });

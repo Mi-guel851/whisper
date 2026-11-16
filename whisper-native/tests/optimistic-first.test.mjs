@@ -103,9 +103,11 @@ test("liking, saving, voting and reposting all land before the network", () => {
 
 test("composing a whisper posts it on the tap, with a sending state and a retry", () => {
   const publish = handler(createWhisper, "if (canGoOptimistic) {", 1400);
-  flipsFirst(publish, 'emitOwnPostEvent({ kind: "optimistic", post: row });', "void publish([], tempId);", "post");
-  flipsFirst(publish, "router.back();", "void publish([], tempId);", "post/navigate");
-  assert.match(publish, /registerPostRetry\(tempId,/, "a failed post can be retried without retyping");
+  /* The row goes out on the tap, the screen moves on, and only then does
+     `attempt()` upload and publish — the network is never in front of the UI. */
+  flipsFirst(publish, 'emitOwnPostEvent({ kind: "optimistic", post: row });', "router.back();", "post/navigate");
+  assert.match(publish, /vibrate\("tap"\);\s*router\.back\(\);\s*void attempt\(\);/, "the tap moves the screen on, then uploads and publishes");
+  assert.match(publish, /registerPostRetry\(tempId, retry\);/, "a failed post can be retried without retyping");
   assert.match(createWhisper, /send_state: "sending",/, "the row says it is still sending");
 });
 

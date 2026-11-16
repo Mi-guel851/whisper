@@ -61,8 +61,12 @@ test("public feed seeds cached rows and keeps them readable offline", () => {
   assert.match(feed, /writeFeedHistory\(feedCacheKey, historyOwner, historyRows, historyAt\)/);
   assert.match(feed, /<ScopedFeed key=\{userId \?\? "guest"\}/);
   assert.match(feed, /data=\{!skeletonScreen \? rankedPosts : \[\]\}/);
-  assert.match(feed, /Offline · Showing saved posts/);
-  assert.match(feed, /No saved posts for this view/);
+  /* The offline notice is a one-line toast, and the old bespoke "no saved
+     posts" panel now uses the app-wide offline empty state — cached rows
+     above it still win. */
+  assert.match(feed, /showToast\("You're offline\. Showing saved posts\.", \{ variant: "subtle" \}\)/);
+  assert.match(feed, /<EmptyState icon="cloud-offline-outline" title="You're offline" body="Connect to the internet to load this content\." \/>/);
+  assert.match(feed, /You've reached the end of your saved posts\. Connect for more\./);
   assert.match(feed, /useEffect\(\(\) => subscribeNetwork\(\(\) => setOnline\(isOnline\(\)\)\), \[\]\);/);
 });
 

@@ -63,6 +63,13 @@ module.exports = function createChatHarness(pure, options = {}) {
     useAnimatedStyle: (fn) => fn(),
     withSpring: (value) => value,
     withTiming: (value) => value,
+    /* The screen's own motion helpers. Tests exercise lifecycle and cache
+       behaviour, not animation curves, so these resolve to their resting state:
+       reduced motion off, and cancels that cannot strand a shared value. */
+    cancelAnimation: noop,
+    useReducedMotion: () => false,
+    interpolate: (value) => value,
+    Extrapolation: { CLAMP: "clamp", EXTEND: "extend", IDENTITY: "identity" },
   };
   const query = (table) => {
     const chain = {
@@ -75,6 +82,10 @@ module.exports = function createChatHarness(pure, options = {}) {
   };
   const supabase = {
     from: query,
+    /* The load path asks Postgres for the free-tier trial balance alongside the
+       transcript (`chat_text_trial_remaining`). Answer it like an empty server
+       response so the screen reads "no trial data" instead of throwing. */
+    rpc: async () => ({ data: null, count: 0, error: null }),
     channel: () => {
       const channel = {
         active: true, handlers: [],
@@ -120,6 +131,12 @@ module.exports = function createChatHarness(pure, options = {}) {
     "expo-image-picker": mediaPicker,
     "expo-file-system/legacy": {},
     "expo-media-library": { Asset: { create: asyncNoop }, requestPermissionsAsync: async () => ({ granted: true }) },
+    /* The image manipulator is another native boundary: its package entry is
+       `src/ImageManipulator.ts`, which imports `expo-modules-core` and needs the
+       native module registry to exist. `lib/prepareEditorImage` imports it at
+       module scope, so leaving it real stops the whole screen from loading. */
+    "expo-image-manipulator": { manipulateAsync: async (uri) => ({ uri, width: 1, height: 1 }),
+      SaveFormat: { JPEG: "jpeg", PNG: "png", WEBP: "webp" }, FlipType: { Vertical: "vertical", Horizontal: "horizontal" } },
     "@react-native-async-storage/async-storage": { getItem: async () => null, setItem: asyncNoop, removeItem: asyncNoop },
     "@/components/BrandIcon": { BrandIonicons: "Icon" },
     "@/components/chat/MediaPicker": { __esModule: true, default: Picker },
@@ -144,10 +161,13 @@ module.exports = function createChatHarness(pure, options = {}) {
       readCache: options.readBlob ?? (async () => null),
       writeCache: async (key, data) => { calls.blobWrites.push({ key, data }); },
       writeCacheDeferred: (key, data) => { calls.blobWrites.push({ key, data }); return Promise.resolve(); } },
-    "@/lib/messageStore": { loadTranscript: (id) => { calls.cache.push(id); return loadCache(id); },
-      saveTranscript: async (id, rows) => { calls.saves.push({ id, rows }); },
-      removeTranscriptMessages: async (id, rows) => { calls.removes.push({ id, rows }); },
-      reconcileCachedRange: async (id, range) => { calls.reconciles.push({ id, range }); } },
+    /* Every transcript-store call is scoped to the account first and the
+       conversation second (lib/messageStore.ts). */
+    "@/lib/messageStore": { loadTranscript: (_owner, id) => { calls.cache.push(id); return loadCache(id); },
+      loadTranscriptBefore: async (_owner, id) => null,
+      saveTranscript: async (_owner, id, rows) => { calls.saves.push({ id, rows }); },
+      removeTranscriptMessages: async (_owner, id, rows) => { calls.removes.push({ id, rows }); },
+      reconcileCachedRange: async (_owner, id, range) => { calls.reconciles.push({ id, range }); } },
     "@/lib/messageStoreCore": pure.store,
     "@/lib/messageHistoryCore": pure.history,
     "@/lib/bubbleShape": pure.bubble,

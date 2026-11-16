@@ -189,7 +189,9 @@ test("an ordinary photo is rendered plainly; a view-once photo keeps its lock", 
   /* The address is derived from the post id, never carried on the row: a client
      that waited for a returned path would draw a normal photo as a locked plate
      the moment the row is reconciled. */
-  assert.match(card, /ordinaryUri=\{isOrdinaryFeedPhoto\(post\) \? publicFeedPhotoUrl\(post\.id\) : null\}/);
+  /* A row still in its own send inherits the local file it is uploading and
+     only falls back to the derived public address once it is settled. */
+  assert.match(card, /ordinaryUri=\{isOrdinaryFeedPhoto\(post\) \? \(post\.send_state && post\.image_url \? post\.image_url : publicFeedPhotoUrl\(post\.id\)\) : null\}/);
   assert.match(source("lib/feed.ts"), /export function publicFeedPhotoUrl\(postId: string, photoIndex = 0, variant\?: "feed"\): string \{/);
 
   const whisper = source("components/feed/PhotoWhisper.tsx");

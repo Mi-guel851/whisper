@@ -49,7 +49,7 @@ test('the installed SDK upgrades to canonical call category/ID and alerts on a c
  assert.match(builder,/setOnlyAlertOnce\(expo.modules.notifications.whisper.WhisperIncomingCall.hasPresentedRing/);
  assert.match(builder,/Notification.FLAG_INSISTENT/);
  assert.ok(delegate.indexOf('WHISPER_CANONICAL_CALL_IDENTIFIER')<delegate.indexOf('WHISPER_ONE_CONVERSATION_NOTIFICATION'));
- assert.match(plugin.WHISPER_POLICY_KOTLIN,/whisper-android-notifications-9/);
+ assert.match(plugin.WHISPER_POLICY_KOTLIN,new RegExp(require('../plugins/notificationRendererVersion.js')),"the policy carries the shipped renderer revision");
 });
 
 test('the recovery scheduler replaces the generic alert with an audible request on the call channel',async()=>{

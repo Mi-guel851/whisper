@@ -149,8 +149,13 @@ test("/guidelines is not a route, and nothing pushes it any more", () => {
   assert.equal(resolves("/guidelines"), null);
   const hits = sources.filter((file) => readFileSync(file, "utf8").includes('"/guidelines"'));
   assert.deepEqual(hits.map((file) => relative(ROOT, file)), []);
-  const profile = readFileSync(join(ROOT, "screens/profile/ProfileScreen.tsx"), "utf8");
-  assert.match(profile, /router\.push\("\/community-guidelines"\)/);
+  /* The guidelines now live at /legal?slug=guidelines; app/community-guidelines
+     stays as a redirect for old links. Nothing hand-writes the old path. */
+  const settings = readFileSync(join(ROOT, "app/settings.tsx"), "utf8");
+  assert.match(settings, /router\.push\(\{ pathname: "\/legal", params: \{ slug: "guidelines" \} \}\)/);
+  const redirect = readFileSync(join(ROOT, "app/community-guidelines.tsx"), "utf8");
+  assert.match(redirect, /<Redirect href=\{\{ pathname: "\/legal", params: \{ slug: "guidelines" \} \}\} \/>/,
+    "the legacy path only redirects");
 });
 
 test("a cold /call has an exit instead of a blank window", () => {

@@ -33,6 +33,7 @@ import { test } from "node:test";
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const home = read("../app/(tabs)/feed.tsx");
 const hero = read("../components/home/AnonymousLinkHero.tsx");
+const presence = read("../components/WhisperPresenceMark.tsx");
 const qr = read("../components/home/QRCodeSheet.tsx");
 const stats = read("../components/home/HomeStatsRow.tsx");
 const compose = read("../components/home/PublicFeedComposeBar.tsx");
@@ -203,11 +204,17 @@ test("the redesign's shapes survive the port", () => {
   assert.match(hero, /minHeight: 28,\s+minWidth: 28/);
   assert.match(hero, /primary: \{\s+flex: 1,\s+minHeight: 34/);
   assert.match(hero, /Menlo/);
-  assert.match(hero, /name="sparkles"/);
+  /* The rotating ⚡ successor is now the shared presence mark beside the name:
+     the same brand glyph, breathing instead of spinning, and still decoration
+     only — reduce-motion users get it standing still. */
+  assert.match(hero, /<WhisperPresenceMark \/>/);
+  assert.match(hero, /import \{ WhisperPresenceMark \} from "@\/components\/WhisperPresenceMark";/);
+  assert.match(presence, /withRepeat\(withSequence\(withTiming\(1, \{ duration: 2500/);
+  assert.match(presence, /useReducedMotion/);
+  /* Focus- and visibility-aware: it stops when the app is in the background. */
+  assert.match(presence, /AppState\.addEventListener\("change", state =>/);
+  assert.match(presence, /<GhostMark size=\{24\} \/>/);
   assert.match(hero, /COLORS\.violet/);
-  assert.match(hero, /withRepeat\(withTiming\(1, \{ duration: 7000/);
-  assert.match(hero, /useReducedMotion/);
-  assert.match(hero, /<RotatingSparkle \/>/);
   assert.match(hero, /hero-backdrop\.jpg/);
   assert.match(people, /<FrostPanel variant="subtle"/);
   // Stats: the app's glass tile tokens, 16px radius, tabular 20px values.

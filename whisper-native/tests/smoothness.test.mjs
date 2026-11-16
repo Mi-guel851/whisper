@@ -27,7 +27,9 @@ test("tab highlight is render-derived from the single focused flag", () => {
   // No animated indicator state may exist: two tabs lit at once (the
   // reported bug) was an animation cross-fading between indicators.
   assert.doesNotMatch(tabsLayout, /indicatorProgress|useSharedValue/);
-  assert.match(tabsLayout, /const focused = activeTab === item\.name;/);
+  /* One derived value per frame: the URL-derived `activeTab`, with the
+     optimistic override that only paints the selected chrome mid-switch. */
+  assert.match(tabsLayout, /const focused = \(optimisticTarget \?\? activeTab\) === item\.name;/);
   assert.match(tabsLayout, /\{focused \? \(\s*<View style=\{styles.indicator\}/);
 });
 

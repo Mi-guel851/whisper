@@ -3,6 +3,15 @@ const Module = require("node:module");
 const path = require("node:path");
 const ts = require("typescript");
 
+// React Native injects a global `__DEV__` for every JS bundle; plain Node does
+// not. `expo-modules-core` ships *source* as its package entry (`main:
+// src/index.ts`, `exports["."].default`), so the very first screen import
+// compiles and evaluates `if (__DEV__ && …)` at module scope and dies with
+// "ReferenceError: __DEV__ is not defined" before a test can render anything.
+// Define it the way a release bundle would, so the suite exercises production
+// behaviour instead of a dev build.
+if (typeof globalThis.__DEV__ === "undefined") globalThis.__DEV__ = false;
+
 // Execute real TSX with real React while substituting only native/platform
 // imports. This keeps screen lifecycle and hook tests runnable without a phone.
 const compiled = new Map();

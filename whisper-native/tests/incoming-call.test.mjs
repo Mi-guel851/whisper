@@ -65,7 +65,7 @@ test("a ringing call is delivered on its own channel, and nothing else is", () =
       "notifications/model/triggers/FirebaseNotificationTrigger.kt"
   );
   const patched = incoming.patchTriggerSource(trigger);
-  assert.match(patched, /WhisperIncomingCall\.isRingingCall\(remoteMessage\.data\)/);
+  assert.match(patched, /WhisperIncomingCall\.isRingingCall\(remoteMessage\.data, remoteMessage\.notification\?\.channelId\)/);
   assert.match(patched, /return expo\.modules\.notifications\.whisper\.WhisperIncomingCall\.CHANNEL_ID/);
   assert.equal(incoming.patchTriggerSource(patched), patched, "the trigger patch must be idempotent");
   /* The branch runs BEFORE the payload's channelId: the user's chosen "Calls"
@@ -81,10 +81,15 @@ test("the ringing check is strict: invitations only, never cancels or missed cal
   /* The Kotlin is the device's copy of the rule; the TS is the one tests and
      the app can reason about. Both must reject the same shapes. */
   const kotlin = incoming.WHISPER_INCOMING_CALL_KOTLIN;
-  assert.match(kotlin, /if \(data\["type"\] != CALL_TYPE\) return false/);
-  assert.match(kotlin, /return action == null \|\| action\.isEmpty\(\) \|\| action == "ring"/);
+  /* Both languages reject the same shapes: a cancellation, a missed call and a
+     read receipt are never invitations, whatever channel they happen to name. */
+  assert.match(kotlin, /if \(kinds\.any \{ it in setOf\("missed_call", "call_cancel", "message_read"\) \} \|\|/);
+  assert.match(kotlin, /categories\.contains\("whisper-missed-call"\)\) return false/);
+  assert.match(kotlin, /if \(!action\.isNullOrEmpty\(\) && action != "ring"\) return false/);
+  assert.match(kotlin, /return kinds\.any \{ it in setOf\(CALL_TYPE, "incoming_call", "incoming-call"\) \}/);
   assert.match(CORE, /export const RINGING_CALL_ROUTE = "call";/);
-  assert.match(CORE, /if \(type !== RINGING_CALL_ROUTE\) return false;/);
+  assert.match(CORE, /kinds\.some\(kind => kind === "missed_call" \|\| kind === "call_cancel" \|\| kind === "message_read"\)/);
+  assert.match(CORE, /if \(data\.action && data\.action !== "ring"\) return false;/);
   /* The server's three call-path shapes, as they exist today. */
   const payload = read("../../supabase/functions/_shared/pushPayload.ts");
   assert.match(payload, /call: "calls_chime_v3"/, "missed calls keep the ordinary calls channel");
@@ -154,14 +159,21 @@ test("the ringing notification behaves like a ringing phone", () => {
   assert.equal(notifications.patchExpoNotificationBuilderSource(patched), patched, "idempotent");
 
   /* An install patched by the previous release (full-screen intent only) is
-     upgraded in place, not patched twice. */
-  const cleanBuilder = builder
-    .replace(notifications.CONTENT_INTENT_PATCHED, notifications.CONTENT_INTENT_ANCHOR)
-    .replace(notifications.CONTENT_INTENT_PATCHED_V2, notifications.CONTENT_INTENT_ANCHOR)
-    .replace(notifications.CONTENT_INTENT_PATCHED_V1, notifications.CONTENT_INTENT_ANCHOR);
-  assert.ok(cleanBuilder.includes(notifications.CONTENT_INTENT_ANCHOR));
-  for (const old of [notifications.CONTENT_INTENT_PATCHED_V1, notifications.CONTENT_INTENT_PATCHED_V2]) {
-    const upgraded = notifications.patchExpoNotificationBuilderSource(cleanBuilder.replace(notifications.CONTENT_INTENT_ANCHOR, old));
+     upgraded in place, not patched twice. The fixture is the builder skeleton
+     the patcher anchors on, carrying each older block verbatim — the installed
+     file has moved on since (further markers land inside the same region), so
+     reconstructing an old install from it would prove nothing. */
+  const skeleton = (block) => [
+    "  override fun build(): Notification {",
+    "    val builder = createBuilder()",
+    "    applySoundsAndVibrations(content, builder)",
+    "      builder.setTimeoutAfter(remainingMs)",
+    block,
+    "    return builder.build()",
+    "  }",
+  ].join("\n");
+  for (const old of [notifications.CONTENT_INTENT_ANCHOR, notifications.CONTENT_INTENT_PATCHED_V1, notifications.CONTENT_INTENT_PATCHED_V2]) {
+    const upgraded = notifications.patchExpoNotificationBuilderSource(skeleton(old));
     assert.equal((upgraded.match(/WHISPER_INCOMING_CALL_RING_STATE/g) ?? []).length, 1);
     assert.equal((upgraded.match(/WHISPER_CALL_REMAINING_RING_WINDOW/g) ?? []).length, 1);
     assert.match(upgraded, /WHISPER_INCOMING_CALL_INSISTENT/);
@@ -177,7 +189,7 @@ test("late Android call pushes are discarded after controls and before presentat
   const patched = notifications.patchFirebaseMessagingDelegateSource(source);
   assert.ok(patched.indexOf("control == \"cancel\"") < patched.indexOf("WHISPER_DROP_STALE_CALL_PUSH"));
   assert.ok(patched.indexOf("WHISPER_DROP_STALE_CALL_PUSH") < patched.indexOf("val notification = createNotification(remoteMessage)"));
-  assert.match(patched, /WhisperIncomingCall\.isRingingCall\(remoteMessage\.data\)/);
+  assert.match(patched, /WhisperIncomingCall\.isRingingCall\(remoteMessage\.data, remoteMessage\.notification\?\.channelId\)/);
   assert.match(patched, /val sentAtMs = remoteMessage\.sentTime/);
   assert.match(patched, /sentAtMs > 0L && System\.currentTimeMillis\(\) - sentAtMs >= expo\.modules\.notifications\.whisper\.WhisperIncomingCall\.RING_WINDOW_MS/);
   assert.equal(notifications.patchFirebaseMessagingDelegateSource(patched), patched);

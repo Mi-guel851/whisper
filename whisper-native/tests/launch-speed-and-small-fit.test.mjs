@@ -75,7 +75,7 @@ test("the lists carry the tuning their renderer actually honours", () => {
   assert.doesNotMatch(feed, /stickyHeaderIndices=|onScrollToIndexFailed=/);
   /* The sticky blur header is a fixed sibling above the list now (FlashList
      has no sticky indices) — same pixels, outside the recycle path. */
-  assert.match(feed, /<View style=\{styles\.stickyHeader\}>\{header\}<\/View>\s*<FlashList/);
+  assert.match(feed, /<\/FeedCaptureTarget>\s*<View style=\{styles\.stickyHeader\}[\s\S]*?>\{header\}<\/View>/);
   /* The first screen of photos is warmed into expo-image's cache when a page
      lands, so cards paint without a mid-scroll decode. */
   assert.match(feed, /ExpoImage\.prefetch\(warm, \{ cachePolicy: "disk" \}\)/);

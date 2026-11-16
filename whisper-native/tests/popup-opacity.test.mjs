@@ -33,7 +33,6 @@ const POPUPS = {
   "../components/feed/HomeWindow.tsx": "the home window prompt",
   "../components/feed/PhotoWhisper.tsx": "the full-screen photo viewer (its non-modal thumbnail may use glass)",
   "../components/feed/PhotoContextMenu.tsx": "the full-screen photo context menu",
-  "../components/SendWhisperCard.tsx": "the send-whisper card",
   "../components/chat/MessageActionMenu.tsx": "the message action menu",
   "../components/chat/PhotoSendPreview.tsx": "the photo send preview",
   "../components/chat/PhotoViewer.tsx": "the photo viewer",

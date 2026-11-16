@@ -40,9 +40,13 @@ function discoverHarness(){
   return{focus:()=>focus(),calls,writes,tasks,offline:()=>online=false,reconnect(){online=true;reconnect?.()},flush(){for(const fn of [...tasks]){tasks.delete(fn);fn()}}};
 }
 test('Discover defers its reads, cancels on an interrupted return, and reuses a fresh rail on a second return',async()=>{
-  const h=discoverHarness();let stop=h.focus();assert.equal(h.calls.trends,0);stop();h.flush();await tick();assert.equal(h.calls.people,0);
-  stop=h.focus();h.flush();await tick();assert.equal(h.calls.trends,1);assert.equal(h.calls.people,1);assert.equal(h.calls.friends,1);stop();
-  stop=h.focus();h.flush();await tick();assert.equal(h.calls.trends,1);assert.equal(h.calls.people,1);assert.equal(h.calls.friends,1);stop();
+  /* Discover reads PEOPLE now, not a sampled feed page: the counted trends rail
+     is gone from Explore, so the only focus-time reads are the suggestion rail
+     and the friends roster. */
+  const h=discoverHarness();let stop=h.focus();assert.equal(h.calls.people,0);stop();h.flush();await tick();assert.equal(h.calls.people,0);
+  stop=h.focus();h.flush();await tick();assert.equal(h.calls.people,1);assert.equal(h.calls.friends,1);stop();
+  stop=h.focus();h.flush();await tick();assert.equal(h.calls.people,1);assert.equal(h.calls.friends,1);stop();
+  assert.equal(h.calls.trends,0,'no feed page is sampled for the rail');
 });
 test('returning offline preserves Discover content without starting requests',async()=>{
   const h=discoverHarness();h.offline();const stop=h.focus();h.flush();await tick();assert.equal(h.calls.trends+h.calls.people+h.calls.friends,0);assert.equal(h.writes.length,0);stop();

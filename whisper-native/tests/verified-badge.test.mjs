@@ -28,7 +28,6 @@ test("verified user surfaces use the same native seal", () => {
     "../components/home/HomeHero.tsx",
     "../components/friends/FriendRequestsCard.tsx",
     "../components/friends/OnlineNowRail.tsx",
-    "../components/SendWhisperCard.tsx",
     "../app/(tabs)/discover.tsx",
     "../app/(tabs)/dms.tsx",
     "../app/conversation.tsx",
@@ -106,8 +105,9 @@ test("the gold official seal is not inferred from a username", () => {
      flag; it must never go back to comparing the username. */
   const profileScreen = readFileSync(new URL("../screens/profile/ProfileScreen.tsx", import.meta.url), "utf8");
   assert.match(profileScreen, /const officialIdentity = useMemo\(\(\) => posts\.some\(isCreatorPost\), \[posts\]\);/);
-  assert.match(profileScreen, /<VerifiedBadge official \/>/);
+  assert.match(profileScreen, /<VerifiedBadge size=\{18\} official=\{officialIdentity\} userId=\{resolvedId\} \/>/);
   assert.match(profileScreen, /<VerifiedBadge size=\{22\} official=\{officialIdentity\} userId=\{resolvedId\} \/>/);
+  assert.doesNotMatch(profileScreen, /official=\{true\}/, "never a hardcoded seal");
   assert.doesNotMatch(profileScreen, /username\?\.toLowerCase\(\) === "whisper"/);
   const feed = readFileSync(new URL("../lib/feed.ts", import.meta.url), "utf8");
   assert.match(feed, /export function isCreatorPost\(post: Pick<FeedPost, "author_role">\): boolean/);

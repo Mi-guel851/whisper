@@ -102,8 +102,8 @@ test("profile post lists use anonymous names even when a post selected public id
   /* The header keeps the anonymous handle by default. The ONLY exception is
      the gated public link: an outside guest may see the owner's real name
      when the server released it, and a signed-in visitor never does. */
-  assert.match(profile, /const name = revealedName \?\? fallbackName;/);
-  assert.match(profile, /const revealedName = showPublicIdentity \? publicIdentity\?\.display_name\?\.trim\(\) \?\? null : null;/);
+  assert.match(profile, /const name = mode === "own" \? \(profile\?\.display_name\?\.trim\(\) \|\| profile\?\.username \|\| fallbackName\) : fallbackName;/,
+    "the header is the anonymous handle for everyone but the owner");
   const identity = profile.slice(profile.indexOf("  const identityFor ="), profile.indexOf("  /* Optimistic like"));
   assert.doesNotMatch(identity, /post\.is_anonymous|author_display_name|author_username/);
   assert.match(profile, /displayName: anonNameFor\(post\.author_id\)/);
@@ -154,9 +154,12 @@ test("the transcript is a FlatList in normal flow", () => {
 test("the dissolve frame sets no height at rest", () => {
   /* A frame locked to its captured idle height clipped any row that grew
      after measurement (voice durations, meta swaps) — half of the
-     collision report. The collapse height exists only mid-dissolve. */
-  assert.match(conversation, /if \(measuredHeight\.value <= 0 \|\| progress\.value <= 0\) \{\s*\n\s*return \{ opacity: 1 - progress\.value \};/);
-  assert.match(conversation, /height: Math\.max\(\(1 - progress\.value\) \* measuredHeight\.value, 0\),/);
+     collision report. The collapse height exists only mid-dissolve, and the
+     row is now its own component (components/chat/DissolveRow.tsx). */
+  const dissolve = read("../components/chat/DissolveRow.tsx");
+  assert.match(dissolve, /if \(progress\.value <= 0 \|\| height\.value <= 0\) return \{\};/);
+  assert.match(dissolve, /height: height\.value \* \(1 - collapse\), overflow: "hidden" as const/);
+  assert.match(dissolve, /const collapse = Math\.max\(0, \(progress\.value - \.72\) \/ \.28\);/);
 });
 
 test("grouped bubbles keep the web's curvature contract", () => {

@@ -34,7 +34,7 @@ test("the hot lists render the engine their content deserves", () => {
   assert.match(home, /getItemType=\{\(item\) => \(item\.has_image \? "media" : "text"\)\}/);
   // No sticky indices exist in FlashList — the blur header is a fixed sibling.
   assert.doesNotMatch(feed, /stickyHeaderIndices=\{/);
-  assert.match(feed, /<View style=\{styles\.stickyHeader\}>\{header\}<\/View>/);
+  assert.match(feed, /<View style=\{styles\.stickyHeader\}[\s\S]*?>\{header\}<\/View>/);
 });
 
 test("the storage layer is MMKV behind one small sync API, with honest fallbacks", () => {
@@ -73,22 +73,24 @@ test("the SQLite transcript store is a cache with a blob fallback, never a gate"
   const store = read("lib/messageStore.ts");
   const conversation = read("app/conversation.tsx");
   const core = read("lib/messageStoreCore.ts");
-  assert.match(store, /openDatabaseAsync\("whisper\.db"\)/);
+  /* One SQLite file per conversation, opened lazily by the cache layer. */
+  assert.match(store, /openDatabaseAsync\(`whisper-chat-\$\{key\}\.db`\)/);
   assert.doesNotMatch(store + core, /openDatabaseSync|execSync|runSync|getAllSync|withTransactionSync/);
   assert.match(core, /PRIMARY KEY \(conversation_id, id\)/);
   assert.match(core, /INSERT OR REPLACE INTO messages/);
   assert.match(core, /falling back to blob cache/);
   // Reads prefer rows; writes mirror after the durable acknowledgement; the
   // offlineCache path stays in place behind every SQLite miss.
-  assert.match(conversation, /\(\) => loadTranscript\(conversationId\)/);
+  /* Every store call is scoped to both the account and the conversation. */
+  assert.match(conversation, /\(\) => loadTranscript\(userId, conversationId\)/);
   assert.match(conversation, /hydrateCachedTranscript\(/);
-  assert.match(conversation, /saveTranscript\(conversationId, changed\)/);
+  assert.match(conversation, /saveTranscript\(userId, conversationId, changed\)/);
   assert.match(conversation, /const removedIds = \[\.\.\.new Set\(\[\.\.\.removed, \.\.\.\(freshHint\?\.deletedIds/);
-  assert.match(conversation, /removeTranscriptMessages\(conversationId, removedIds\)/);
-  assert.match(conversation, /reconcileCachedRange\(conversationId/);
+  assert.match(conversation, /removeTranscriptMessages\(userId, conversationId, removedIds\)/);
+  assert.match(conversation, /reconcileCachedRange\(userId, conversationId/);
   assert.match(core, /DELETE FROM messages WHERE conversation_id = \? AND id IN/);
   assert.doesNotMatch(conversation, /saveTranscript\(conversationId, older\)/);
-  assert.match(conversation, /readCache<unknown>\(transcriptCacheKey\(conversationId\)\)/);
+  assert.match(conversation, /readCache<unknown>\(transcriptCacheKey\(userId, conversationId\)\)/);
 });
 
 test("the native dependencies are declared for the rebuild", () => {

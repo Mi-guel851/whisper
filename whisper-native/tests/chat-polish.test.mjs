@@ -117,15 +117,18 @@ test("every shared card is headed by the invitation, in bold", () => {
 /* ------------------------------------------------------------------ */
 
 test("the navigation dock wears the theme instead of a permanent dark slab", () => {
-  /* The dock keeps native Liquid Glass on iOS; Android is using an opaque
-     theme surface for the current responsiveness comparison. */
-  assert.match(dock, /const barBackground = Platform\.OS === "android"[\s\S]*?COLORS\.surfaceSolid/);
+  /* Live native chrome (iOS Liquid Glass, Android 12+ RenderEffect) sits over
+     the brand tint; where that cannot run — an older Android, or no scene
+     target registered yet — the dock falls back to the opaque theme surface
+     rather than a permanent dark slab. */
+  assert.match(dock, /const liveChrome = supportsLiveChrome\(Platform\.OS, Platform\.Version\) && Boolean\(activeScreenTarget\);/);
+  assert.match(dock, /const barBackground = liveChrome \? GLASS\.tabBar\.bg : COLORS\.surfaceSolid;/);
   assert.match(dock, /const tint = GLASS\.tint;/);
   assert.doesNotMatch(dock, /barBackground = "#0a0814"/);
   assert.match(dock, /backgroundColor: barBackground/);
   assert.doesNotMatch(dock, /experimentalBlurMethod/);
-  assert.match(dock, /Platform\.OS === "ios" \? \([\s\S]*?<GlassSurface[\s\S]*?material="liquid"[\s\S]*?blurTarget=\{activeScreenTarget\}[\s\S]*?\) : null/);
-  assert.match(dock, /intensity=\{GLASS\.tabBar\.intensity\}/);
+  assert.match(dock, /liveChrome \? \(\s*<GlassSurface[\s\S]*?material="liquid"[\s\S]*?blurTarget=\{activeScreenTarget\}[\s\S]*?\) : null/);
+  assert.match(dock, /intensity=\{CHROME_BLUR_INTENSITY\}/);
   assert.match(dock, /borderTopWidth: StyleSheet\.hairlineWidth/);
   assert.match(dock, /rgba\(255,255,255,0\.08\)/);
   assert.match(dock, /rgba\(22,23,44,0\.08\)/);

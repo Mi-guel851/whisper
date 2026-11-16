@@ -36,12 +36,13 @@ test("medium cards and rows use expo-blur frost on Android, tint on iOS; strong 
   assert.doesNotMatch(row, /material="liquid"|<BlurView/);
 });
 
-test("the dock keeps iOS glass and uses an opaque theme surface on Android", () => {
+test("the dock keeps live native chrome and an opaque theme surface where it cannot run", () => {
   const tabs = read("../app/(tabs)/_layout.tsx");
-  assert.match(tabs, /Platform\.OS === "ios" \? \([\s\S]*?<GlassSurface[\s\S]*?material="liquid"[\s\S]*?blurTarget=\{activeScreenTarget\}[\s\S]*?\) : null/);
-  assert.match(tabs, /if \(Platform\.OS === "android"\) return content;/);
-  assert.match(tabs, /const barBackground = Platform\.OS === "android"[\s\S]*?COLORS\.surfaceSolid/);
-  assert.match(tabs, /intensity=\{GLASS\.tabBar\.intensity\}/);
+  assert.match(tabs, /const liveChrome = supportsLiveChrome\(Platform\.OS, Platform\.Version\) && Boolean\(activeScreenTarget\);/);
+  assert.match(tabs, /liveChrome \? \(\s*<GlassSurface[\s\S]*?material="liquid"[\s\S]*?blurTarget=\{activeScreenTarget\}[\s\S]*?\) : null/);
+  assert.match(tabs, /if \(!supportsLiveChrome\(Platform\.OS, Platform\.Version\)\) return content;/);
+  assert.match(tabs, /const barBackground = liveChrome \? GLASS\.tabBar\.bg : COLORS\.surfaceSolid;/);
+  assert.match(tabs, /intensity=\{CHROME_BLUR_INTENSITY\}/);
   assert.match(tabs, /paddingBottom: insets\.bottom/);
 });
 

@@ -164,7 +164,7 @@ test("the content-model patch falls back to the push's type for legacy message/c
   const patched = plugin.patchRemoteContentPolicySource(
     plugin.patchSource(installed("notifications/model/RemoteNotificationContent.kt"))
   );
-  assert.match(patched, /override val categoryId = notificationData\.categoryId \?: expo\.modules\.notifications\.whisper\.WhisperNotificationPolicy\.fallbackCategoryId\(remoteMessage\.data\)/);
+  assert.match(patched, /override val categoryId = if \(expo\.modules\.notifications\.whisper\.WhisperIncomingCall\.isRingingCall\(remoteMessage\.data, remoteMessage\.notification\?\.channelId\)\) "whisper-call" else if \([\s\S]*?"missed_call"[\s\S]*?\) "whisper-missed-call" else notificationData\.categoryId \?: expo\.modules\.notifications\.whisper\.WhisperNotificationPolicy\.fallbackCategoryId\(remoteMessage\.data\)/);
   assert.equal(plugin.patchRemoteContentPolicySource(patched), patched, "the content patch must be idempotent");
   assert.match(kotlin, /"message", "direct_message", "dm" -> MESSAGE_CATEGORY_ID/);
   assert.match(kotlin, /"call" -> "whisper-call"/);

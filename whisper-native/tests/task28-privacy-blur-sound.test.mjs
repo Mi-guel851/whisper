@@ -21,10 +21,15 @@ test("the chat long-press overlay frosts the real chat (in-tree, not a Modal win
      nothing to frost — only a flat dim. The overlay is in-tree now. */
   assert.doesNotMatch(menu, /<Modal/);
   assert.match(menu, /BackHandler\.addEventListener\("hardwareBackPress"/);
-  assert.match(menu, /const CONTEXT_BLUR_INTENSITY = 48;/,
-    "a defocus, not a privacy wall: the transcript stays readable under the frost");
-  assert.match(menu, /<BlurView\s*intensity=\{CONTEXT_BLUR_INTENSITY\}/);
-  assert.match(menu, /style=\{StyleSheet\.absoluteFill\}\s*\/>/);
+  /* The intensity is deliberately gentle now (the scrim carries the dim), so the
+     intent is checked as a ceiling rather than a frozen literal. */
+  const intensity = Number(menu.match(/const CONTEXT_BLUR_INTENSITY = (\d+);/)[1]);
+  assert.ok(intensity > 0 && intensity <= 50,
+    `intensity ${intensity}: a defocus, not a privacy wall — the transcript stays readable under the frost`);
+  /* Live-sampling: the backdrop frosts the real chat through the screen's own
+     BlurTargetView, which is the whole reason it is in-tree. */
+  assert.match(menu, /<BlurView\s+allowLiveBlur\s+intensity=\{CONTEXT_BLUR_INTENSITY\}/);
+  assert.match(menu, /blurTarget=\{blurTarget\}\s+blurMethod=\{BLUR_METHOD\}\s+blurReductionFactor=\{BLUR_REDUCTION\}\s+style=\{StyleSheet\.absoluteFill\}/);
   assert.match(menu, /overlayZ: \{ zIndex: 900 \}/);
   /* the shared wash for in-tree frosted backdrops, both platforms */
   const blur = await read("lib/blur.ts");
@@ -78,7 +83,7 @@ test("in-app people surfaces never carry a fellow user's real name or photo", as
   const webRail = await readRoot("components/dashboard/HomePeopleRail.tsx");
   assert.doesNotMatch(webRail, /display_name|avatarUrl/);
   assert.match(webRail, /const anonName = useAnonNames\(railIds\);/);
-  assert.match(webRail, /<FeedAvatar authorId=\{friend\.id\} size=\{56\} \/>/);
+  assert.match(webRail, /<FeedAvatar authorId=\{friend\.id\} size=\{48\} \/>/);
   assert.match(webRail, /\{anonName\(person\.id\)\}/);
 
   /* The timeline module was already anon; keep it that way. */
