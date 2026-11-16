@@ -14,7 +14,7 @@ test('Discover geometry fits narrow phones, large text and three-column tablet r
     assert.ok(layout.frameWidth <= width);
     assert.ok(layout.tileWidth <= layout.frameWidth - 32);
     assert.ok(layout.personWidth <= layout.frameWidth - 32);
-    assert.equal(layout.tileHeight, Math.ceil(198 * scale));
+    assert.equal(layout.tileHeight, Math.ceil(198 * layout.density * scale));
     if (layout.frameWidth >= 768) assert.ok(Math.abs(3 * layout.tileWidth + 60 - layout.frameWidth) < 0.01);
   }
 });
