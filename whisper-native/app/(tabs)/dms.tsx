@@ -37,7 +37,7 @@ import { useVerifiedSet } from "@/lib/verified";
 import { ConfirmSheet } from "@/components/Sheet";
 import { EmptyState } from "@/components/Screen";
 import { Shimmer } from "@/components/ui/Shimmer";
-import { FrostPanel } from "@/components/glass/FrostPanel";
+import { PlainPanel } from "@/components/PlainPanel";
 import { blockUser, fetchBlockedIds, unblockUser } from "@/lib/blocks";
 import { refreshBadges } from "@/lib/badges";
 import { useChatListActions } from "@/lib/chatListActions";
@@ -666,7 +666,7 @@ function Dms() {
 
               {/* 2. SEARCH BAR */}
               <View style={styles.search}>
-                <FrostPanel variant="subtle" pointerEvents="none" style={StyleSheet.absoluteFill} />
+                <PlainPanel variant="subtle" pointerEvents="none" style={StyleSheet.absoluteFill} />
                 <Ionicons name="search-outline" size={20} color={COLORS.subtle} />
                 <TextInput
                   value={search}
@@ -992,7 +992,7 @@ function FriendsStrip({
 
   return (
     <View style={styles.strip}>
-      <FrostPanel variant="regular" pointerEvents="none" style={StyleSheet.absoluteFill} />
+      <PlainPanel variant="regular" pointerEvents="none" style={StyleSheet.absoluteFill} />
       <LinearGradient
         pointerEvents="none"
         colors={STRIP_GRADIENT}
@@ -1167,7 +1167,7 @@ function ChatCardBase({
         style={({ pressed }) => [(pressed || held) && styles.pressedDim]}
       >
         <View style={styles.card}>
-          <FrostPanel variant="subtle" pointerEvents="none" style={StyleSheet.absoluteFill} />
+          <PlainPanel variant="subtle" pointerEvents="none" style={StyleSheet.absoluteFill} />
           <View style={styles.cardInner}>
             {/* LEFT: generated avatar + presence dot */}
             <View style={styles.rowAvatarWrap}>

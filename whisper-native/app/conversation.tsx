@@ -1,3 +1,4 @@
+import { useOpenedActivity } from "@/lib/useOpenedActivity";
 import { useMotionActive } from "@/lib/useMotionActive";
 import { DissolveRow } from "@/components/chat/DissolveRow";
 import { MessageArrival, ReactionMotion } from "@/components/chat/MessageMotion";
@@ -6,6 +7,7 @@ import { prepareEditorImage } from "@/lib/prepareEditorImage";
 import { subscribeInboxLive } from "@/lib/inboxLive";
 import { queueDelivered as markDelivered, queueRead as markRead } from "@/lib/messageReceipts";
 import { useScreenActive } from "@/lib/useScreenActive";
+import { canEditDM } from "../../shared/dmPolicy";
 import { SparkTextInput } from "@/components/ui/SparkTextInput";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
@@ -598,6 +600,18 @@ function ConversationScreen() {
   const [balance, setBalance] = useState<number | null>(null);
   const [claimedPhotos, setClaimedPhotos] = useState<Record<string, string>>({});
   const [claimedAudio, setClaimedAudio] = useState<Record<string, string>>({});
+  const claimedAudioRef = useRef(claimedAudio);
+  claimedAudioRef.current = claimedAudio;
+  const claimedFiles = useRef(new Set<string>());
+  const releaseClaimedFile = useCallback((uri: string | undefined) => {
+    if (!uri || !FileSystem.cacheDirectory || !uri.startsWith(`${FileSystem.cacheDirectory}viewonce-`)) return;
+    claimedFiles.current.delete(uri);
+    void FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {});
+  }, []);
+  useEffect(() => () => {
+    for (const uri of claimedFiles.current) releaseClaimedFile(uri);
+    claimedFiles.current.clear();
+  }, [releaseClaimedFile]);
   const [playedAudio, setPlayedAudio] = useState<Set<string>>(new Set());
   const [claiming, setClaiming] = useState<Record<string, true>>({});
   const [pendingPhoto, setPendingPhoto] = useState<PendingPhotoPreview | null>(null);
@@ -606,6 +620,32 @@ function ConversationScreen() {
   const photoSendLockRef = useRef(false);
   const photoClientRef = useRef<{ uri: string; id: string } | null>(null);
   const [pendingPhotoCaption, setPendingPhotoCaption] = useState("");
+  useOpenedActivity(userId, conversationId || undefined);
+  const [dmCapabilities, setDmCapabilities] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve(supabase.rpc("dm_chat_capabilities")).then(({ data, error }) => {
+      if (active) setDmCapabilities(!error && data?.voice_modes === true && data?.edit_window_seconds === 900);
+    }).catch(() => { if (active) setDmCapabilities(false); });
+    return () => { active = false; };
+  }, []);
+  const [editingMessage, setEditingMessage] = useState<DirectMessage | null>(null);
+  const [editDraft, setEditDraft] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
+  const editLock = useRef(false);
+  const saveMessageEdit = async () => {
+    if (!editingMessage || editLock.current || !editDraft.trim()) return;
+    editLock.current = true; setSavingEdit(true);
+    try {
+      const { data, error } = await supabase.rpc("edit_direct_message", { message_id: editingMessage.id, new_content: editDraft.trim() });
+      if (error) throw error;
+      const row = Array.isArray(data) ? data[0] : data;
+      if (!row?.id) throw new Error("Could not save message");
+      setMessages((current) => current.map((message) => message.id === row.id ? { ...message, ...row } : message));
+      setEditingMessage(null);
+    } catch { showToast("Couldn't edit that message. Text can be edited for 15 minutes after sending.", { variant: "error" }); }
+    finally { editLock.current = false; setSavingEdit(false); }
+  };
   const [pendingVoice, setPendingVoice] = useState<VoiceRecording | null>(null);
   const voiceSendLockRef = useRef(false);
   const [otherTyping, setOtherTyping] = useState(false);
@@ -958,13 +998,15 @@ function ConversationScreen() {
   }, []);
 
   const markAudioPlayed = useCallback((id: string) => {
+    releaseClaimedFile(claimedAudioRef.current[id]);
+    setClaimedAudio((current) => { const next = { ...current }; delete next[id]; return next; });
     setPlayedAudio((current) => {
       if (current.has(id)) return current;
       const next = new Set(current);
       next.add(id);
       return next;
     });
-  }, []);
+  }, [releaseClaimedFile]);
 
   const replyToMessage = useCallback((message: DirectMessage) => {
     setReplyingTo(message);
@@ -2328,7 +2370,7 @@ function ConversationScreen() {
         sender_id: userId,
         content: caption,
         created_at: new Date().toISOString(),
-        is_view_once: true,
+        is_view_once: recording.viewOnce !== false,
         image_path: null,
         image_viewed_at: null,
         /* This sentinel is client-only; the local file URI lives in media_url
@@ -2465,11 +2507,13 @@ function ConversationScreen() {
         return;
       }
 
+      if (!mountedRef.current || activeConversationRef.current !== conversationId) { releaseClaimedFile(result.uri); return; }
+      if (FileSystem.cacheDirectory && result.uri.startsWith(`${FileSystem.cacheDirectory}viewonce-`)) claimedFiles.current.add(result.uri);
       if (message.audio_path) {
         setClaimedAudio((current) => ({ ...current, [message.id]: result.uri }));
         setMessages((current) =>
           current.map((row) =>
-            row.id === message.id ? { ...row, audio_viewed_at: new Date().toISOString() } : row
+            row.id === message.id && message.is_view_once ? { ...row, audio_viewed_at: new Date().toISOString() } : row
           )
         );
       } else {
@@ -2485,7 +2529,7 @@ function ConversationScreen() {
 
       vibrate("select");
     },
-    [claiming, session?.access_token, showToast]
+    [claiming, session?.access_token, showToast, conversationId, releaseClaimedFile]
   );
 
   const claimPhotoFor = useCallback(
@@ -2579,9 +2623,24 @@ function ConversationScreen() {
     return () => listener.remove();
   }, [searchOpen]));
 
-  const scrollToMessage = useCallback((id: string) => {
-    const index = newestFirstRows.findIndex((row) => row.kind === "message" && row.id === id);
-    if (index < 0) return false;
+  const jumpRowsRef = useRef(newestFirstRows);
+  jumpRowsRef.current = newestFirstRows;
+  const jumpGeneration = useRef(0);
+  useEffect(() => () => { jumpGeneration.current++; }, [conversationId]);
+  const scrollToMessage = useCallback(async (id: string) => {
+    const generation = ++jumpGeneration.current;
+    const locate = () => jumpRowsRef.current.findIndex((row) => row.kind === "message" && row.id === id);
+    let index = locate();
+    // Page existing history instead of downloading an unbounded conversation.
+    for (let page = 0; index < 0 && page < 20; page++) {
+      const before = oldestLoadedRef.current?.id;
+      await loadOlder();
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      if (generation !== jumpGeneration.current) return false;
+      index = locate();
+      if (oldestLoadedRef.current?.id === before) break;
+    }
+    if (index < 0) { showToast("That message isn't loaded yet. Load earlier messages and try again.", { variant: "subtle" }); return false; }
     atBottomRef.current = false;
     setAtBottom(false);
     scrollIndexRetries.current = 0;
@@ -2602,7 +2661,7 @@ function ConversationScreen() {
     };
     attemptJump();
     return true;
-  }, [newestFirstRows]);
+  }, [loadOlder, showToast]);
 
   /* The pinned bar's data: pinned messages in transcript order, the one the
      bar is showing, and the cycle. Only live messages count — a pin on a
@@ -2996,7 +3055,7 @@ function ConversationScreen() {
         reactions={item.kind === "message" ? (reactionsByMessage.get(item.message.id) ?? EMPTY_REACTIONS) : EMPTY_REACTIONS}
         replyPreview={
           item.kind === "message" && item.message.reply_to_id
-            ? messagePreview(messagesById.get(item.message.reply_to_id) ?? item.message)
+            ? messagesById.has(item.message.reply_to_id) ? messagePreview(messagesById.get(item.message.reply_to_id)!) : "Earlier message"
             : null
         }
         bubbleStyleId={bubbleStyleId}
@@ -3009,6 +3068,7 @@ function ConversationScreen() {
         onClaim={claimPhotoFor}
         onOpenPhoto={openPhotoFor}
         onAudioConsumed={markAudioPlayed}
+        onJumpToMessage={scrollToMessage}
         onReply={replyToMessage}
         onRetrySend={retryQueuedMessage}
       />
@@ -3034,6 +3094,7 @@ function ConversationScreen() {
       playedAudio,
       reactionsByMessage,
       replyToMessage,
+      scrollToMessage,
       retryQueuedMessage,
       claimPhotoFor,
       callGate,
@@ -3383,6 +3444,8 @@ function ConversationScreen() {
             <View style={styles.composerInner}>
               {recorder.isRecording || pendingVoice ? (
                 <VoiceRecorderPanel
+                  normalEnabled={dmCapabilities}
+                  onModeChange={(viewOnce) => setPendingVoice((value) => value ? { ...value, viewOnce } : value)}
                   recorder={recorder}
                   pending={pendingVoice}
                   onSend={() => sendVoice()}
@@ -3434,12 +3497,21 @@ function ConversationScreen() {
       </View>
       </BlurTargetView>
 
+      <Sheet visible={Boolean(editingMessage)} onClose={() => { if (!editLock.current) setEditingMessage(null); }} title="Edit message" subtitle="You can edit sent text for 15 minutes." dismissable={!savingEdit}>
+        <SparkTextInput value={editDraft} onChangeText={setEditDraft} multiline maxLength={4000} editable={!savingEdit} style={{ color: COLORS.text, backgroundColor: COLORS.card, borderRadius: 16, padding: 14, minHeight: 90 }} accessibilityLabel="Edit message text" />
+        <Pressable onPress={() => void saveMessageEdit()} disabled={savingEdit || !editDraft.trim()} style={{ marginTop: 14 }}>
+          <LinearGradient colors={GRADIENT_COLORS} style={{ borderRadius: 18, padding: 14, alignItems: "center" }}><Text style={{ color: COLORS.contrast, fontWeight: "700" }}>{savingEdit ? "Saving…" : "Save changes"}</Text></LinearGradient>
+        </Pressable>
+      </Sheet>
       <MessageActionMenu
         visible={Boolean(menuMessage) && menuAnchorReady}
         blurTarget={contentBlurTarget}
         mine={menuMessage?.sender_id === userId}
         pinned={menuMessage ? pinnedIds.has(menuMessage.id) : false}
         canDelete={menuMessage?.sender_id === userId}
+        onEdit={dmCapabilities && menuMessage && canEditDM(menuMessage, userId) ? () => {
+          setEditingMessage(menuMessage); setEditDraft(menuMessage.content ?? ""); closeMessageMenu();
+        } : undefined}
         canSaveSticker={Boolean(
           menuMessage &&
           menuMessage.sender_id !== userId &&
@@ -3588,7 +3660,7 @@ function ConversationScreen() {
       <PhotoViewer
         uri={photoViewer?.uri ?? null}
         caption={photoViewer?.caption}
-        onClose={() => setPhotoViewer(null)}
+        onClose={() => { releaseClaimedFile(photoViewer?.uri); setPhotoViewer(null); }}
       />
 
       {/* The duration pick — the web chat's pin dialog, same four choices in
@@ -3952,6 +4024,7 @@ const TranscriptRow = memo(function TranscriptRow({
   pinned,
   reactions,
   replyPreview,
+  onJumpToMessage,
   bubbleStyleId,
   searchActive,
   onOpenMenu,
@@ -3980,6 +4053,7 @@ const TranscriptRow = memo(function TranscriptRow({
   /** One chip per unique emoji; `mine` marks the viewer's own reaction. */
   reactions: ReactionChip[];
   replyPreview: string | null;
+  onJumpToMessage?: (id: string) => void;
   bubbleStyleId: string;
   searchActive: boolean;
   onOpenMenu: (messageId: string, node: View | null, premeasured?: MenuAnchor | null) => void;
@@ -4060,6 +4134,7 @@ const TranscriptRow = memo(function TranscriptRow({
             pinned={pinned}
             reactions={reactions}
             replyPreview={replyPreview}
+            onJumpToMessage={onJumpToMessage}
             bubbleColors={bubbleColors}
             onClaim={() => onClaim(message)}
             onOpenPhoto={(uri) => onOpenPhoto(uri, message.content ?? "")}
@@ -4094,6 +4169,7 @@ function MessageBubble({
   pinned,
   reactions,
   replyPreview,
+  onJumpToMessage,
   bubbleColors,
   onClaim,
   onOpenPhoto,
@@ -4116,6 +4192,7 @@ function MessageBubble({
   /** One chip per unique emoji; `mine` marks the viewer's own reaction. */
   reactions: ReactionChip[];
   replyPreview?: string | null;
+  onJumpToMessage?: (id: string) => void;
   bubbleColors?: [string, string];
   onClaim: () => void;
   onOpenPhoto: (uri: string) => void;
@@ -4180,7 +4257,7 @@ function MessageBubble({
     <>
       {pinned ? <Ionicons name="pin" size={10} color={COLORS.warning} /> : null}
       <Text style={[styles.meta, onScrim && styles.metaOnScrim, !onScrim && mine && styles.metaMine]}>
-        {clockTime(message.created_at)}
+        {message.edited_at ? "Edited · " : ""}{clockTime(message.created_at)}
       </Text>
       {/* ONE TICK, TWO TICKS, OR A CLOCK.
           A queued row carries a clock — the same glyph WhatsApp uses — so
@@ -4249,8 +4326,9 @@ function MessageBubble({
       photoPersistent={Boolean(showPhoto && showPhoto === lastingPhoto && !viewed)}
       audioUri={isSendingVoice ? message.media_url ?? undefined : claimedAudioUri}
       audioConsumed={audioConsumed}
-      viewOnce={!isSendingVoice && (viewOncePhoto || hasVoice)}
+      viewOnce={!isSendingVoice && (hasVoice ? Boolean(message.is_view_once) : viewOncePhoto)}
       replyPreview={replyPreview}
+            onJumpToMessage={onJumpToMessage}
       metaOverlay={metaOverlay}
       onClaim={onClaim}
       onOpenPhoto={onOpenPhoto}
@@ -4473,6 +4551,7 @@ function BubbleBody({
   audioConsumed,
   viewOnce,
   replyPreview,
+  onJumpToMessage,
   metaOverlay,
   onClaim,
   onOpenPhoto,
@@ -4491,6 +4570,7 @@ function BubbleBody({
   audioConsumed: boolean;
   viewOnce: boolean;
   replyPreview?: string | null;
+  onJumpToMessage?: (id: string) => void;
   /** Scrim chip with time+receipts, painted over a bare photo's corner. */
   metaOverlay?: ReactNode;
   onClaim: () => void;
@@ -4506,9 +4586,9 @@ function BubbleBody({
   return (
     <>
       {replyPreview && message.reply_to_id ? (
-        <View style={[styles.replyQuote, mine && styles.replyQuoteMine]}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Jump to original message" onPress={() => message.reply_to_id && onJumpToMessage?.(message.reply_to_id)} style={[styles.replyQuote, mine && styles.replyQuoteMine]}>
           <Text style={[styles.replyQuoteText, { color: accent }]} numberOfLines={2}>{replyPreview}</Text>
-        </View>
+        </Pressable>
       ) : null}
 
       {hasPhoto && (
@@ -4555,14 +4635,14 @@ function BubbleBody({
             <Pressable
               onPress={viewed ? undefined : onClaim}
               style={styles.mediaLocked}
-              accessibilityLabel={viewed ? "Voice note already played" : "Play this voice note once"}
+              accessibilityLabel={viewed ? "Voice note already played" : viewOnce ? "Play this voice note once" : "Play voice note"}
             >
               <Ionicons name={viewed ? "checkmark" : "mic-outline"} size={18} color={accent} />
               <Text style={[styles.mediaText, { color: accent }]}>
                 {claiming
                   ? "Opening…"
                   : viewed
-                    ? "Voice note played"
+                    ? "Played"
                     : `Play · ${Math.max(1, Math.round((message.audio_duration_ms ?? 0) / 1000))}s`}
               </Text>
               {viewOnce ? <ViewOnceMark size={15} color={accent} opened={viewed} /> : null}
@@ -5138,8 +5218,8 @@ const makeStyles = () => StyleSheet.create({
     paddingHorizontal: 10,
     borderRadius: 12,
     backgroundColor: "transparent",
-    minWidth: 140,
-    marginBottom: 6,
+    minWidth: 112,
+    marginBottom: 4,
   },
   oncePillMine: { backgroundColor: "rgba(255,255,255,0.16)" },
   onceText: { fontSize: 13, fontWeight: "800" },

@@ -1,3 +1,4 @@
+import { useOpenedActivity } from "@/lib/useOpenedActivity";
 import { supportsLiveChrome, CHROME_BLUR_METHOD, CHROME_BLUR_INTENSITY, CHROME_BLUR_REDUCTION } from "@/lib/liveChrome";
 import { BlurTargetView } from "@/lib/safeBlur";
 import { GlassSurface } from "@/components/glass/GlassSurface";
@@ -246,6 +247,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
   const feedBlurTarget = useRef<View>(null);
   const [feedHeaderHeight, setFeedHeaderHeight] = useState(insets.top + 102);
   const { userId, session } = useSession();
+  useOpenedActivity(userId, undefined, true);
   const recommendationCursor = useRef<RecommendationCursor | null>(null);
   const feedback = useRef(new Map<string, { kind: string; dwell_ms?: number }>());
   const interestTracker = useMemo(

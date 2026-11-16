@@ -1881,21 +1881,32 @@ class CallSession {
   private requestedSpeaker: boolean | null = null;
   private speakerSwitching = false;
   toggleSpeaker = async () => {
-    if (this.speakerSwitching || this.state.status === "idle") return;
+    if (this.speakerSwitching || !["outgoing", "connecting", "reconnecting", "in_call"].includes(this.state.status)) return;
     this.speakerSwitching = true;
-    const next = !this.state.speakerOn;
+    const previous = this.state.speakerOn, callId = this.state.callId;
+    const next = !previous;
     this.requestedSpeaker = next;
     try {
+      // Keep InCallManager's persistent force-route state in agreement with
+      // Android's communication device; its listener otherwise forces earpiece.
+      InCallManager.setForceSpeakerphoneOn(next);
+      InCallManager.setSpeakerphoneOn(next);
       const routed = await setCallSpeaker(next);
-      if (routed === false) return;
-      if (routed === null) {
-        InCallManager.setSpeakerphoneOn(next);
-        InCallManager.setForceSpeakerphoneOn(next);
+      if (this.state.callId !== callId || !["outgoing", "connecting", "reconnecting", "in_call"].includes(this.state.status)) return;
+      if (routed === false) {
+        InCallManager.setForceSpeakerphoneOn(previous);
+        InCallManager.setSpeakerphoneOn(previous);
+        void setCallSpeaker(previous);
+        return;
       }
       this.state.speakerOn = next;
       this.publish();
-    } catch { /* Keep the working route and UI state when the OS refuses. */ }
-    finally { this.requestedSpeaker = null; this.speakerSwitching = false; }
+    } catch {
+      if (this.state.callId === callId && ["outgoing", "connecting", "reconnecting", "in_call"].includes(this.state.status)) {
+        InCallManager.setForceSpeakerphoneOn(previous);
+        InCallManager.setSpeakerphoneOn(previous);
+      }
+    } finally { this.requestedSpeaker = null; this.speakerSwitching = false; }
   };
 
   /** Collapse into the top pill, or expand back over the screen. */

@@ -268,6 +268,7 @@ function VoicePlayerBase({
      the thread doesn't jump, no affordances that would lie about being usable. */
   const inert = consumed || (isViewOnce && isMe && !unlocked);
 
+  if (consumed) return <div className="flex items-center gap-2 py-1 text-sm" aria-label="Voice note played once"><span aria-hidden>①</span>Played</div>;
   return (
     <div className="flex min-w-[210px] max-w-[268px] items-center gap-2.5 py-0.5">
       <button

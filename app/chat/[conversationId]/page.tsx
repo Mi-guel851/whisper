@@ -1,5 +1,6 @@
 "use client";
 
+import { useOpenedActivity } from "@/lib/useOpenedActivity";
 import ChatDoodleBackground from "@/components/ChatDoodleBackground";
 import MessageStatus from "@/components/MessageStatus";
 import { tempId } from "@/lib/tempId";
@@ -26,6 +27,7 @@ import { generatedAvatarUrl } from "@/lib/generatedAvatar";
 import { attachComposerLayout } from "@/lib/chatComposerLayout";
 import { useEventCallback } from "@/lib/useEventCallback";
 import useViewportFrame from "@/lib/useViewportFrame";
+import { canEditDM } from "../../../shared/dmPolicy";
 import VoiceRecorder from "@/components/chat/VoiceRecorder";
 import VoicePlayer from "@/components/chat/VoicePlayer";
 import ChatSkeleton from "@/components/chat/ChatSkeleton";
@@ -79,6 +81,7 @@ interface SecureScreenPlugin {
 const SecureScreen = registerPlugin<SecureScreenPlugin>("SecureScreen");
 
 type Message = {
+  edited_at?: string | null;
   id: string;
   sender_id: string;
   content: string | null;
@@ -201,7 +204,7 @@ const MessageBubble = memo(function MessageBubbleBase({
   toggleReaction, setReplyingTo, startPress, cancelPress, onSwipeReply,
   onViewPhoto, onPlayAudio, viewingPhotoId, onDelete, onCopy, onPin,
   isPinned, isGroupStart, isGroupEnd, isSearchHit, isActiveHit, isHighlighted,
-  onJumpToQuote, registerRef, onRetry,
+  onJumpToQuote, registerRef, onRetry, onEdit,
 }: {
   msg: Message;
   isMe: boolean;
@@ -219,6 +222,7 @@ const MessageBubble = memo(function MessageBubbleBase({
   viewingPhotoId: string | null;
   onDelete: (msg: Message) => void;
   onCopy: (msg: Message) => void;
+  onEdit?: (msg: Message) => void;
   onPin: (msg: Message) => void;
   isPinned: boolean;
   isGroupStart: boolean;
@@ -332,13 +336,13 @@ const MessageBubble = memo(function MessageBubbleBase({
                 isHighlighted ? "chat-bubble-flash rounded-2xl" : ""
               }`}
             >
-              {repliedMsg && (
+              {msg.reply_to_id && (
                 <button
                   type="button"
-                  onClick={() => onJumpToQuote(repliedMsg.id)}
+                  onClick={() => onJumpToQuote(msg.reply_to_id!)}
                   className="chat-quote mb-1 block max-w-[200px] truncate rounded-sm py-1 pl-2 pr-2 text-left text-xs"
                 >
-                  {messagePreviewText(repliedMsg)}
+                  {repliedMsg ? messagePreviewText(repliedMsg) : "Earlier message"}
                 </button>
               )}
               <MediaMessage
@@ -353,7 +357,7 @@ const MessageBubble = memo(function MessageBubbleBase({
                 </div>
               )}
               <div className="chat-day-chip mt-1 flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] leading-none">
-                {bubbleTime(msg.created_at)}
+                {msg.edited_at ? "Edited · " : ""}{bubbleTime(msg.created_at)}
                 {isMe && (
                     <MessageStatus
                       sendState={msg.send_state}
@@ -377,13 +381,13 @@ const MessageBubble = memo(function MessageBubbleBase({
                 <Pin size={10} /> Pinned
               </div>
             )}
-            {repliedMsg && (
+            {msg.reply_to_id && (
               <button
                 type="button"
-                onClick={() => onJumpToQuote(repliedMsg.id)}
+                onClick={() => onJumpToQuote(msg.reply_to_id!)}
                 className="chat-quote mb-2 block w-full line-clamp-2 rounded-xl py-1.5 pl-2.5 pr-2 text-left text-xs"
               >
-                {messagePreviewText(repliedMsg)}
+                {repliedMsg ? messagePreviewText(repliedMsg) : "Earlier message"}
               </button>
             )}
 
@@ -399,7 +403,7 @@ const MessageBubble = memo(function MessageBubbleBase({
                   <p className="chat-text px-2 pt-1 text-sm">{msg.content}</p>
                 )}
                 <div className="chat-meta flex items-center justify-end gap-1 px-2 py-1 text-[10px] leading-none">
-                  {bubbleTime(msg.created_at)}
+                  {msg.edited_at ? "Edited · " : ""}{bubbleTime(msg.created_at)}
                   {isMe && (
                     <MessageStatus
                       sendState={msg.send_state}
@@ -468,7 +472,7 @@ const MessageBubble = memo(function MessageBubbleBase({
                   </p>
                 )}
                 <div className="chat-meta mt-1 flex items-center justify-end gap-1 text-[10px] leading-none">
-                  {bubbleTime(msg.created_at)}
+                  {msg.edited_at ? "Edited · " : ""}{bubbleTime(msg.created_at)}
                   {isMe && (
                     <MessageStatus
                       sendState={msg.send_state}
@@ -482,7 +486,7 @@ const MessageBubble = memo(function MessageBubbleBase({
             ) : (
               <div className={`chat-text text-sm ${hasUnbreakableRun ? "chat-text-unbroken" : ""}`}>
                 <span className="chat-meta float-right ml-2 mt-1.5 flex items-center gap-1 text-[10px] leading-none">
-                  {bubbleTime(msg.created_at)}
+                  {msg.edited_at ? "Edited · " : ""}{bubbleTime(msg.created_at)}
                   {isMe && (
                     <MessageStatus
                       sendState={msg.send_state}
@@ -540,6 +544,7 @@ const MessageBubble = memo(function MessageBubbleBase({
                   {emoji}
                 </button>
               ))}
+              {onEdit && canEditDM(msg, isMe ? msg.sender_id : null) ? <button onClick={() => onEdit(msg)} className="chat-icon px-2 text-xs font-semibold" title="Edit message">Edit</button> : null}
               <button onClick={() => onCopy(msg)} className="chat-icon ml-1 flex h-7 w-7 items-center justify-center rounded-full" title="Copy">
                 <Copy size={14} />
               </button>
@@ -583,6 +588,34 @@ export default function ChatPage() {
   const { showToast } = useToast();
   const conversationId = params.conversationId as string;
 
+  const [dmCapabilities, setDmCapabilities] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve(supabase.rpc("dm_chat_capabilities")).then(({ data, error }) => {
+      if (active) setDmCapabilities(!error && data?.voice_modes === true && data?.edit_window_seconds === 900);
+    }).catch(() => { if (active) setDmCapabilities(false); });
+    return () => { active = false; };
+  }, []);
+  const [editingMessage, setEditingMessage] = useState<Message | null>(null);
+  const [editDraft, setEditDraft] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
+  const editLock = useRef(false);
+  const beginEdit = useEventCallback((message: Message) => {
+    setEditingMessage(message); setEditDraft(message.content ?? ""); setActionMenuFor(null);
+  });
+  const saveMessageEdit = async () => {
+    if (!editingMessage || editLock.current || !editDraft.trim()) return;
+    editLock.current = true; setSavingEdit(true);
+    try {
+      const { data, error } = await supabase.rpc("edit_direct_message", { message_id: editingMessage.id, new_content: editDraft.trim() });
+      if (error) throw error;
+      const row = Array.isArray(data) ? data[0] : data;
+      if (!row?.id) throw new Error("Could not save message");
+      setMessages((current) => current.map((message) => message.id === row.id ? { ...message, ...row } : message));
+      setEditingMessage(null);
+    } catch { showToast("Couldn't edit that message. Text can be edited for 15 minutes after sending.", { variant: "error" }); }
+    finally { editLock.current = false; setSavingEdit(false); }
+  };
   const [messages, setMessages] = useState<Message[]>([]);
   const [hasOlderMessages, setHasOlderMessages] = useState(false);
   const [reactions, setReactions] = useState<Reaction[]>([]);
@@ -605,6 +638,7 @@ export default function ChatPage() {
   const [otherUserOnline, setOtherUserOnline] = useState(false);
   const [input, setInput] = useState("");
   const [myId, setMyId] = useState("");
+  useOpenedActivity(myId, conversationId);
   /* Chat anonymity is global: the header shows the anonymous handle. The
      server no longer returns a peer's real display name, and this screen
      must not render one from any other source. */
@@ -1719,12 +1753,23 @@ export default function ChatPage() {
     return () => clearTimeout(timer);
   }, [highlightedId]);
 
-  const jumpToMessage = useCallback((id: string) => {
-    const node = messageNodes.current.get(id);
-    if (!node) return;
+  const jumpGeneration = useRef(0);
+  useEffect(() => () => { jumpGeneration.current++; }, [conversationId]);
+  const jumpToMessage = useCallback(async (id: string) => {
+    const generation = ++jumpGeneration.current;
+    let node = messageNodes.current.get(id);
+    for (let page = 0; !node && page < 20; page++) {
+      const before = messagesRef.current[0]?.id;
+      await loadOlderMessages();
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      if (generation !== jumpGeneration.current) return;
+      node = messageNodes.current.get(id);
+      if (messagesRef.current[0]?.id === before) break;
+    }
+    if (!node) { showToast("That message isn't loaded yet. Load earlier messages and try again.", { variant: "subtle" }); return; }
     node.scrollIntoView({ behavior: "smooth", block: "center" });
     setHighlightedId(id);
-  }, []);
+  }, [loadOlderMessages, showToast]);
 
   function stepSearch(direction: 1 | -1) {
     if (!searchHits.length) return;
@@ -2301,7 +2346,7 @@ export default function ChatPage() {
         mime_type: recording.mimeType,
         caption: input.trim() || null,
         reply_to: replyingTo?.id ?? null,
-        view_once: true,
+        view_once: recording.viewOnce !== false,
       });
 
       if (sendError) {
@@ -2532,6 +2577,7 @@ export default function ChatPage() {
                       viewingPhotoId={viewingPhotoId}
                       onDelete={setDeleteConfirm}
                       onCopy={copyMessage}
+                      onEdit={dmCapabilities ? beginEdit : undefined}
                       onPin={togglePin}
                       isPinned={pinnedMessageIds.has(msg.id)}
                       isGroupStart={isGroupStart}
@@ -2546,7 +2592,7 @@ export default function ChatPage() {
                   </div>
                 );
               }), [
-    visibleTimeline, myId, isFriendConversation, callGate, showToast, blockState.either, startVoiceCall, messagesById, reactionsByMessage, NO_REACTIONS, actionMenuFor, toggleReaction, startPress, cancelPress, handleViewPhoto, handlePlayAudio, viewingPhotoId, copyMessage, togglePin, pinnedMessageIds, searchHitSet, searchHits, activeHit, highlightedId, jumpToMessage, registerMessageRef, retryMessage,
+    dmCapabilities, beginEdit, visibleTimeline, myId, isFriendConversation, callGate, showToast, blockState.either, startVoiceCall, messagesById, reactionsByMessage, NO_REACTIONS, actionMenuFor, toggleReaction, startPress, cancelPress, handleViewPhoto, handlePlayAudio, viewingPhotoId, copyMessage, togglePin, pinnedMessageIds, searchHitSet, searchHits, activeHit, highlightedId, jumpToMessage, registerMessageRef, retryMessage,
   ]);
 
   /* Deliberately NOT `if (loading) return <Loading />`.
@@ -2894,6 +2940,13 @@ export default function ChatPage() {
           </div>
         )}
 
+        {editingMessage ? <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/40 p-5" role="dialog" aria-modal="true" aria-labelledby="edit-message-title">
+          <form onSubmit={(e) => { e.preventDefault(); void saveMessageEdit(); }} className="chat-chrome w-full max-w-md rounded-3xl p-5 shadow-xl">
+            <h2 id="edit-message-title" className="text-lg font-bold">Edit message</h2><p className="mb-3 text-xs opacity-70">You can edit sent text for 15 minutes.</p>
+            <textarea autoFocus value={editDraft} onChange={(e) => setEditDraft(e.target.value)} maxLength={4000} disabled={savingEdit} aria-label="Edit message text" className="chat-bubble min-h-24 w-full rounded-xl p-3 outline-none" />
+            <div className="mt-3 flex justify-end gap-3"><button type="button" disabled={savingEdit} onClick={() => setEditingMessage(null)}>Cancel</button><button type="submit" disabled={savingEdit || !editDraft.trim()} className="rounded-full bg-gradient-to-r from-cyan-400 to-violet-500 px-4 py-2 font-semibold text-white">{savingEdit ? "Saving…" : "Save changes"}</button></div>
+          </form>
+        </div> : null}
         <form onSubmit={(e) => { e.preventDefault(); sendMessage(); }} className="flex-shrink-0 p-3 pt-2 md:px-6">
           <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handlePhotoSelected} />
           <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={handlePhotoSelected} />
@@ -3031,6 +3084,7 @@ export default function ChatPage() {
               </button>
             ) : (
               <VoiceRecorder
+                normalEnabled={dmCapabilities}
                 canRecord={!loading && !composerLocked && !acceptLocked && !blockedEither}
                 cost={SEND_VOICE_COST}
                 busy={uploadingPhoto}

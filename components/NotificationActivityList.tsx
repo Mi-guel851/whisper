@@ -121,6 +121,8 @@ export default function NotificationActivityList({ onUnreadChange, embedded = fa
   }, [onUnreadChange]);
 
   useEffect(() => {
+    const refresh = () => void load();
+    window.addEventListener("whisper:activity-cleared", refresh);
     let channel: ReturnType<typeof supabase.channel> | null = null;
     void (async () => {
       const {
@@ -138,6 +140,7 @@ export default function NotificationActivityList({ onUnreadChange, embedded = fa
         .subscribe();
     })();
     return () => {
+      window.removeEventListener("whisper:activity-cleared", refresh);
       if (channel) supabase.removeChannel(channel);
     };
   }, [load]);
@@ -165,7 +168,7 @@ export default function NotificationActivityList({ onUnreadChange, embedded = fa
         </span>
         <h2 className="text-xl font-bold">No alerts yet</h2>
         <p className="mt-2 text-sm" style={{ color: "var(--theme-text-secondary)" }}>
-          Replies, friend requests, transfers and missed calls collect here, and stay after you have read them.
+          Friend requests, transfers and missed calls stay here. Chat and feed alerts clear when you open them.
         </p>
       </GlassPanel>
     );

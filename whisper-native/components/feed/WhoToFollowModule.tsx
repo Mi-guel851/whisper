@@ -218,7 +218,7 @@ export function WhoToFollowModule({ onShowMore }: { onShowMore?: () => void }) {
   return (
     <FrostPanel variant="subtle" style={styles.card}>
       <View style={styles.head}>
-        <Text style={styles.title}>Who to follow</Text>
+        <Text style={styles.title}>People you may know</Text>
         <Pressable
           onPress={hide}
           hitSlop={10}
@@ -261,7 +261,7 @@ export function WhoToFollowModule({ onShowMore }: { onShowMore?: () => void }) {
               style={({ pressed }) => [styles.cta, asked && styles.ctaAsked, pressed && styles.ctaPressed]}
             >
               <Text style={[styles.ctaText, asked && styles.ctaTextAsked]}>
-                {asked ? "Requested" : busy ? "…" : "Follow"}
+                {asked ? "Requested" : busy ? "…" : "Add friend"}
               </Text>
             </Pressable>
           </View>
@@ -275,7 +275,7 @@ export function WhoToFollowModule({ onShowMore }: { onShowMore?: () => void }) {
           else openTab("discover", { pathname });
         }}
         accessibilityRole="link"
-        accessibilityLabel="See more people to follow"
+        accessibilityLabel="See more friend suggestions"
         style={({ pressed }) => [styles.more, pressed && styles.morePressed]}
       >
         <Text style={styles.moreText}>Show more</Text>

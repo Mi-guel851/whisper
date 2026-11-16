@@ -8,7 +8,7 @@ import { CALL_COLORS } from "@/lib/calls/callColors";
 import { callStatusCopy } from "@/lib/calls/callStatusCopy";
 import type { CallStatus } from "@/lib/calls/callSession";
 import { vibrate } from "@/lib/haptics";
-import { useStyles } from "@/lib/theme";
+import { COLORS, useStyles } from "@/lib/theme";
 
 /**
  * The minimized call: a pill parked at the top of the screen — the native
@@ -82,7 +82,7 @@ export default function InCallPill({
           style={styles.pillMain}
         >
           <View style={[styles.avatarWrap, avatarUrl ? null : styles.avatarFallback]}>
-            {avatarUrl ? <LoadingImage uri={avatarUrl} style={styles.avatar} contentFit="cover" /> : <Ionicons name="person" size={20} color="rgba(255,255,255,0.8)" />}
+            {avatarUrl ? <LoadingImage uri={avatarUrl} style={styles.avatar} contentFit="cover" /> : <Ionicons name="person" size={20} color={COLORS.muted} />}
           </View>
           <View style={styles.text}>
             <Text style={styles.name} numberOfLines={1}>
@@ -90,7 +90,7 @@ export default function InCallPill({
             </Text>
             <Text style={styles.status}>{label}</Text>
           </View>
-          <Ionicons name="chevron-up" size={16} color="rgba(255,255,255,0.76)" />
+          <Ionicons name="chevron-up" size={16} color={COLORS.muted} />
         </Pressable>
 
         <View style={styles.divider} />
@@ -104,7 +104,7 @@ export default function InCallPill({
           }}
           style={({ pressed }) => [styles.pillAction, muted && styles.pillActionOn, pressed && { transform: [{ scale: 0.9 }] }]}
         >
-          <Ionicons name={muted ? "mic-off" : "mic"} size={16} color={muted ? CALL_COLORS.onAccept : "#FFFFFF"} />
+          <Ionicons name={muted ? "mic-off" : "mic"} size={16} color={muted ? CALL_COLORS.onAccept : COLORS.text} />
         </Pressable>
 
         <Pressable
@@ -153,7 +153,7 @@ const makeStyles = () => StyleSheet.create({
     borderRadius: 999,
     backgroundColor: CALL_COLORS.islandRaised,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.14)",
+    borderColor: COLORS.border,
   },
   pillMain: { flex: 1, flexDirection: "row", alignItems: "center", gap: 9, paddingHorizontal: 4 },
   avatarWrap: {
@@ -163,21 +163,21 @@ const makeStyles = () => StyleSheet.create({
     overflow: "hidden",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(255,255,255,0.08)",
+    backgroundColor: COLORS.card,
   },
   avatarFallback: {},
   avatar: { width: "100%", height: "100%" },
   text: { flex: 1, gap: 1 },
-  name: { color: "#FFFFFF", fontSize: 13, fontWeight: "800" },
-  status: { color: "rgba(255,255,255,0.78)", fontSize: 11.5, fontWeight: "700" },
-  divider: { width: StyleSheet.hairlineWidth, height: 22, backgroundColor: "rgba(255,255,255,0.16)" },
+  name: { color: COLORS.text, fontSize: 13, fontWeight: "800" },
+  status: { color: COLORS.muted, fontSize: 11.5, fontWeight: "700" },
+  divider: { width: StyleSheet.hairlineWidth, height: 22, backgroundColor: COLORS.border },
   pillAction: {
     width: 36,
     height: 36,
     borderRadius: 18,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(255,255,255,0.12)",
+    backgroundColor: COLORS.card,
   },
   pillActionOn: { backgroundColor: CALL_COLORS.accept },
   pillActionEnd: { backgroundColor: CALL_COLORS.decline },

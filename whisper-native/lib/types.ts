@@ -103,6 +103,7 @@ export type ConversationRow = {
 
 /** A direct message. `inbox_message_previews` returns the same shape. */
 export type DirectMessage = {
+  edited_at?: string | null;
   client_id?: string | null;
   id: string;
   conversation_id: string;
@@ -193,6 +194,8 @@ export type PresenceUser = { id: string; online_at?: string };
 
 /** A local recording, before it is uploaded. */
 export type VoiceRecording = {
+  /** Missing means view-once, including recordings made by older clients. */
+  viewOnce?: boolean;
   uri: string;
   /** Wall-clock length of the capture, ms. */
   durationMs: number;

@@ -57,7 +57,9 @@ export type VerifiedBadgeRecord = { type: BadgeType; expiresAt: string };
 export async function fetchVerifiedAuthorBadgeRecords(authorIds: string[], publicFeed = false): Promise<Map<string, VerifiedBadgeRecord>> {
   if (!authorIds.length) return new Map();
   const { data, error } = await supabase.rpc(publicFeed ? "public_feed_verified_author_badges" : "verified_author_badges", { ids: [...new Set(authorIds)].slice(0, 200) });
-  if (error || !Array.isArray(data)) return new Map();
+  if (error) throw error;
+  if (!Array.isArray(data)) throw new Error("Verification service returned an invalid response.");
+  if (data.some(row => !row || typeof row.user_id !== "string" || !publicBadge(row.badge_type as BadgeType) || !Number.isFinite(Date.parse(row.expires_at)))) throw new Error("Verification service returned an invalid badge record.");
   return new Map(data.map(row => [row.user_id as string, { type: publicBadge(row.badge_type as BadgeType)!, expiresAt: row.expires_at as string }]));
 }
 export async function fetchVerifiedAuthorBadges(authorIds: string[]): Promise<Map<string, BadgeType>> {

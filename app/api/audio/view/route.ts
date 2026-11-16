@@ -43,11 +43,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Message not found" }, { status: 404 });
     }
 
-    if (!message.is_view_once || !message.audio_path) {
+    if (!message.audio_path) {
       return NextResponse.json({ error: "No audio available" }, { status: 400 });
     }
 
-    if (message.audio_viewed_at) {
+    if (message.is_view_once && message.audio_viewed_at) {
       return NextResponse.json({ error: "This audio has already been played" }, { status: 410 });
     }
 
@@ -61,7 +61,7 @@ export async function POST(req: NextRequest) {
     if (!isParticipant) {
       return NextResponse.json({ error: "Not authorized" }, { status: 403 });
     }
-    if (message.sender_id === user.id) {
+    if (message.is_view_once && message.sender_id === user.id) {
       return NextResponse.json({ error: "You can't listen to your own voice note" }, { status: 403 });
     }
 
@@ -84,6 +84,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Audio unavailable" }, { status: 404 });
     }
 
+    if (message.is_view_once) {
     const claim = await supabaseAdmin
       .from("direct_messages")
       .update({ audio_viewed_at: new Date().toISOString(), audio_path: null })
@@ -98,6 +99,7 @@ export async function POST(req: NextRequest) {
 
     await supabaseAdmin.storage.from(bucket).remove([message.audio_path]);
 
+    }
     const arrayBuffer = await fileData.arrayBuffer();
     return new NextResponse(arrayBuffer, {
       status: 200,
@@ -107,6 +109,7 @@ export async function POST(req: NextRequest) {
            WebKit client, where MediaRecorder writes MP4. */
         "Content-Type": message.audio_mime || fileData.type || "audio/webm",
         "Cache-Control": "no-store",
+        "Vary": "Authorization",
       },
     });
   } catch (err) {

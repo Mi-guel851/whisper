@@ -115,6 +115,7 @@ function laneFor(peaks: number[], count: number) {
 }
 
 type VoiceRecorderProps = {
+  normalEnabled?: boolean;
   canRecord: boolean;
   cost: number;
   busy: boolean;
@@ -125,6 +126,7 @@ type VoiceRecorderProps = {
 };
 
 function VoiceRecorderBase({
+  normalEnabled = false,
   canRecord,
   cost,
   busy,
@@ -466,6 +468,8 @@ function VoiceRecorderBase({
           <VoiceNotePreview
             key="voice-preview"
             recording={pending}
+            normalEnabled={normalEnabled}
+            onModeChange={(viewOnce) => setPending((value) => value ? { ...value, viewOnce } : value)}
             sending={busy}
             cost={cost}
             onSend={() => {
