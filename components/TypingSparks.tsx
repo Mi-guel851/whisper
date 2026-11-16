@@ -74,7 +74,7 @@ const PER_BURST = 3;
 /** Minimum ms between emissions. Below a comfortable typing interval (~150ms),
     so ordinary typing gets a burst on every key and only a deliberate sprint
     across the keyboard gets thinned out. */
-const THROTTLE_MS = 45;
+const THROTTLE_MS = 100;
 
 /** Above every modal and toast in the app; below the route loader at 2000. */
 const LAYER_Z = 1300;
@@ -242,6 +242,9 @@ export default function TypingSparks() {
 
     /* ---- emission ---- */
     let last = 0;
+    let pendingField: Field | null = null;
+    let emissionFrame = 0;
+    let emissionTimer: ReturnType<typeof setTimeout> | null = null;
     const lengths = new WeakMap<Field, number>();
 
     /* The cube's lit face, as live custom properties rather than resolved colour.
@@ -341,7 +344,18 @@ export default function TypingSparks() {
       const now = performance.now();
       if (now - last < THROTTLE_MS) return;
       last = now;
-      emit(field);
+      pendingField = field;
+      if (!emissionFrame && emissionTimer === null) {
+        emissionFrame = requestAnimationFrame(() => {
+          emissionFrame = 0;
+          // Let the character/caret paint before the decorative mirror reads layout.
+          emissionTimer = setTimeout(() => {
+            emissionTimer = null;
+            const target = pendingField; pendingField = null;
+            if (target?.isConnected && document.activeElement === target && document.visibilityState === "visible") emit(target);
+          }, 0);
+        });
+      }
     }
 
     /* A field's own length is read on focus rather than assumed to be zero, so
@@ -367,6 +381,9 @@ export default function TypingSparks() {
     window.addEventListener("resize", invalidate, { passive: true });
 
     return () => {
+      if (emissionFrame) cancelAnimationFrame(emissionFrame);
+      if (emissionTimer !== null) clearTimeout(emissionTimer);
+      pendingField = null;
       document.removeEventListener("input", handleInput, { capture: true });
       document.removeEventListener("focusin", handleFocusIn, { capture: true });
       window.removeEventListener("resize", invalidate);

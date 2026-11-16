@@ -23,6 +23,7 @@ import { typingManager } from "@/lib/realtime/typing";
 import { presenceManager } from "@/lib/realtime/presence";
 import { useToast } from "@/components/ToastProvider";
 import { generatedAvatarUrl } from "@/lib/generatedAvatar";
+import { attachComposerLayout } from "@/lib/chatComposerLayout";
 import { useEventCallback } from "@/lib/useEventCallback";
 import useViewportFrame from "@/lib/useViewportFrame";
 import VoiceRecorder from "@/components/chat/VoiceRecorder";
@@ -1571,15 +1572,9 @@ export default function ChatPage() {
     if (atBottomRef.current) pinToBottom();
   });
 
-  useEffect(() => {
-    const field = textareaRef.current;
-    if (!field) return;
-    field.style.height = "auto";
-    field.style.height = `${Math.min(field.scrollHeight, 160)}px`;
-    /* A composer growing to a second line takes that line out of the list. Re-pin
-       so the newest message stays put instead of drifting up per keystroke. */
+  useEffect(() => attachComposerLayout(textareaRef.current, () => {
     if (atBottomRef.current) pinToBottom();
-  }, [input, pinToBottom]);
+  }), [pinToBottom, recordingVoice]);
 
   useEffect(() => {
     const container = messagesContainerRef.current;
@@ -2484,6 +2479,76 @@ export default function ChatPage() {
     return () => { active = false; if (timeout !== null) window.clearTimeout(timeout); };
   }, [conversationId, myId, otherUserId, loading, activePin, pinnedMessages.length, isFriendConversation, blockState.either, gateError, startVoiceCall, showToast]);
 
+  /* Draft edits must never traverse/reconcile the transcript. All handlers
+     below retain stable identities and read current state through their hooks. */
+  const timelineNodes = useMemo(() => visibleTimeline.map((msg, index) => {
+                const previous = index > 0 ? visibleTimeline[index - 1] : null;
+                const next = index < visibleTimeline.length - 1 ? visibleTimeline[index + 1] : null;
+                /* Call outcomes are system chips, not bubbles: they break the
+                   run on both sides so nobody's avatar/date grouping gets
+                   swallowed by a neighboring log row. */
+                if (msg.call_entry) {
+                  return (
+                    <CallEntryRow
+                      key={msg.id}
+                      entry={msg.call_entry}
+                      viewerId={myId}
+                      isFriend={Boolean(isFriendConversation)}
+                      gate={callGate}
+                      onLockedCallBack={showToast}
+                      onCallBack={isFriendConversation && !blockState.either ? startVoiceCall : undefined}
+                    />
+                  );
+                }
+                const startsDay = !previous || !sameDay(previous.created_at, msg.created_at);
+                const withinRun = (a: Message, b: Message) =>
+                  !a.call_entry && !b.call_entry &&
+                  a.sender_id === b.sender_id &&
+                  sameDay(a.created_at, b.created_at) &&
+                  Math.abs(new Date(b.created_at).getTime() - new Date(a.created_at).getTime()) < 5 * 60_000;
+                const isGroupStart = startsDay || !previous || !withinRun(previous, msg);
+                const isGroupEnd = !next || !withinRun(msg, next);
+                return (
+                  <div key={msg.id}>
+                    {startsDay && (
+                      <div className="sticky top-2 z-10 my-4 flex justify-center">
+                        <span className="chat-day-chip rounded-full px-3 py-1 text-[11px] font-semibold backdrop-blur-md">{dayLabel(msg.created_at)}</span>
+                      </div>
+                    )}
+                    <MessageBubble
+                      msg={msg}
+                      isMe={msg.sender_id === myId}
+                      repliedMsg={msg.reply_to_id ? messagesById.get(msg.reply_to_id) ?? null : null}
+                      msgReactions={reactionsByMessage.get(msg.id) ?? NO_REACTIONS}
+                      isActionMenuOpen={actionMenuFor === msg.id}
+                      setActionMenuFor={setActionMenuFor}
+                      toggleReaction={toggleReaction}
+                      setReplyingTo={setReplyingTo}
+                      startPress={startPress}
+                      cancelPress={cancelPress}
+                      onSwipeReply={setReplyingTo}
+                      onViewPhoto={handleViewPhoto}
+                      onPlayAudio={handlePlayAudio}
+                      viewingPhotoId={viewingPhotoId}
+                      onDelete={setDeleteConfirm}
+                      onCopy={copyMessage}
+                      onPin={togglePin}
+                      isPinned={pinnedMessageIds.has(msg.id)}
+                      isGroupStart={isGroupStart}
+                      isGroupEnd={isGroupEnd}
+                      isSearchHit={searchHitSet.has(msg.id)}
+                      isActiveHit={searchHits[activeHit] === msg.id}
+                      isHighlighted={highlightedId === msg.id}
+                      onJumpToQuote={jumpToMessage}
+                      registerRef={registerMessageRef}
+                      onRetry={retryMessage}
+                    />
+                  </div>
+                );
+              }), [
+    visibleTimeline, myId, isFriendConversation, callGate, showToast, blockState.either, startVoiceCall, messagesById, reactionsByMessage, NO_REACTIONS, actionMenuFor, toggleReaction, startPress, cancelPress, handleViewPhoto, handlePlayAudio, viewingPhotoId, copyMessage, togglePin, pinnedMessageIds, searchHitSet, searchHits, activeHit, highlightedId, jumpToMessage, registerMessageRef, retryMessage,
+  ]);
+
   /* Deliberately NOT `if (loading) return <Loading />`.
      A full-screen gate took the header, the composer and the back button away for
      the length of the first fetch, so opening a thread read as a page load rather
@@ -2739,71 +2804,7 @@ export default function ChatPage() {
             ) : visibleTimeline.length === 0 ? (
               <p className="chat-context-recede chat-meta mt-10 text-center">Say hi 👻 — they won&apos;t know who you are.</p>
             ) : (
-              visibleTimeline.map((msg, index) => {
-                const previous = index > 0 ? visibleTimeline[index - 1] : null;
-                const next = index < visibleTimeline.length - 1 ? visibleTimeline[index + 1] : null;
-                /* Call outcomes are system chips, not bubbles: they break the
-                   run on both sides so nobody's avatar/date grouping gets
-                   swallowed by a neighboring log row. */
-                if (msg.call_entry) {
-                  return (
-                    <CallEntryRow
-                      key={msg.id}
-                      entry={msg.call_entry}
-                      viewerId={myId}
-                      isFriend={Boolean(isFriendConversation)}
-                      gate={callGate}
-                      onLockedCallBack={showToast}
-                      onCallBack={isFriendConversation && !blockState.either ? startVoiceCall : undefined}
-                    />
-                  );
-                }
-                const startsDay = !previous || !sameDay(previous.created_at, msg.created_at);
-                const withinRun = (a: Message, b: Message) =>
-                  !a.call_entry && !b.call_entry &&
-                  a.sender_id === b.sender_id &&
-                  sameDay(a.created_at, b.created_at) &&
-                  Math.abs(new Date(b.created_at).getTime() - new Date(a.created_at).getTime()) < 5 * 60_000;
-                const isGroupStart = startsDay || !previous || !withinRun(previous, msg);
-                const isGroupEnd = !next || !withinRun(msg, next);
-                return (
-                  <div key={msg.id}>
-                    {startsDay && (
-                      <div className="sticky top-2 z-10 my-4 flex justify-center">
-                        <span className="chat-day-chip rounded-full px-3 py-1 text-[11px] font-semibold backdrop-blur-md">{dayLabel(msg.created_at)}</span>
-                      </div>
-                    )}
-                    <MessageBubble
-                      msg={msg}
-                      isMe={msg.sender_id === myId}
-                      repliedMsg={msg.reply_to_id ? messagesById.get(msg.reply_to_id) ?? null : null}
-                      msgReactions={reactionsByMessage.get(msg.id) ?? NO_REACTIONS}
-                      isActionMenuOpen={actionMenuFor === msg.id}
-                      setActionMenuFor={setActionMenuFor}
-                      toggleReaction={toggleReaction}
-                      setReplyingTo={setReplyingTo}
-                      startPress={startPress}
-                      cancelPress={cancelPress}
-                      onSwipeReply={setReplyingTo}
-                      onViewPhoto={handleViewPhoto}
-                      onPlayAudio={handlePlayAudio}
-                      viewingPhotoId={viewingPhotoId}
-                      onDelete={setDeleteConfirm}
-                      onCopy={copyMessage}
-                      onPin={togglePin}
-                      isPinned={pinnedMessageIds.has(msg.id)}
-                      isGroupStart={isGroupStart}
-                      isGroupEnd={isGroupEnd}
-                      isSearchHit={searchHitSet.has(msg.id)}
-                      isActiveHit={searchHits[activeHit] === msg.id}
-                      isHighlighted={highlightedId === msg.id}
-                      onJumpToQuote={jumpToMessage}
-                      registerRef={registerMessageRef}
-                      onRetry={retryMessage}
-                    />
-                  </div>
-                );
-              })
+              timelineNodes
             )}
             {otherTyping && (
               <div className="chat-context-recede mt-3 flex items-end gap-2">

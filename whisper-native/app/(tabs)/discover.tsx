@@ -1,3 +1,5 @@
+import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
+import { compactDiscoverStyles, discoverDensity, discoverGradient, DISCOVER_CONTROL_GRADIENT } from "@/lib/discoverPresentation";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { discoverLayout } from "@/lib/layout";
 import { cacheKey, peekCacheSync, writeCache } from "@/lib/offlineCache";
@@ -5,7 +7,7 @@ import { scheduleUiWork } from "@/lib/uiWork";
 import { isOnline, onReconnect } from "@/lib/net";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useContext, useId, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Platform,
   Pressable,
@@ -31,8 +33,7 @@ import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { useVerifiedSet } from "@/lib/verified";
 
 import { Avatar } from "@/components/Avatar";
-import { DiscoverAmbient } from "@/components/discover/DiscoverAmbient";
-import { LucideIcon, type LucideName } from "@/components/icons/Lucide";
+import { LucideIcon as BaseLucideIcon, type LucideName } from "@/components/icons/Lucide";
 import { Screen } from "@/components/Screen";
 import { findMatchCandidates, sendFriendRequest, fetchFriendRows, type MatchCandidate } from "@/lib/friends";
 import { vibrate } from "@/lib/haptics";
@@ -57,6 +58,11 @@ const TILE_HEIGHT = 198;
 const PERSON_WIDTH = 152;
 const PERSON_HEIGHT = 212;
 const ON_DARK = "#ffffff";
+const DiscoverDensityContext = createContext(1);
+function LucideIcon(props: React.ComponentProps<typeof BaseLucideIcon>) {
+  const density = useContext(DiscoverDensityContext);
+  return <BaseLucideIcon {...props} size={(props.size ?? 20) * density} strokeWidth={(props.strokeWidth ?? 2) * density} />;
+}
 
 /** Respect the phone's text-size setting; layout grows with the content. */
 function Text(props: TextProps) {
@@ -134,7 +140,7 @@ const LEGAL_ROWS: LegalRow[] = [
  *  The brand ramp carries a third stop; this two-stop slice is for the linear
  *  gradients that only take a pair. */
 function accentRamp(): [string, string] {
-  return [GRADIENT_COLORS[0], GRADIENT_COLORS[1]];
+  return PALETTE_ID === "mono" ? [GRADIENT_COLORS[0], GRADIENT_COLORS[1]] : [...DISCOVER_CONTROL_GRADIENT];
 }
 
 function pageTokens() {
@@ -189,9 +195,10 @@ export default function Discover() {
      as a shake on entry. A short fade-up is enough to say "this arrived" and
      keeps the reader's focus on the content. Reduced motion drops it entirely. */
   const reduceMotion = useReducedMotion();
-  const styles = useStyles(makeStyles);
   const { width: screenWidth, fontScale } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  const density = discoverDensity(screenWidth - insets.left - insets.right);
+  const styles = useStyles(useCallback(() => makeStyles(density), [density]));
   const { showToast } = useToast();
   const { userId } = useSession();
   const tokens = pageTokens();
@@ -224,7 +231,7 @@ export default function Discover() {
 
   const railIds = people.map((person) => person.profile_id);
   const names = useAnonNames(railIds);
-  const ringColors: [string, string, string] = [ramp[0], ramp[1], ramp[1]];
+  const ringColors: [string, string, string] = [GRADIENT_COLORS[0], GRADIENT_COLORS[1], GRADIENT_COLORS[1]];
 
   useFocusEffect(
     useCallback(() => {
@@ -353,15 +360,17 @@ export default function Discover() {
       key={tile.href}
       tile={tile}
       width={tileWidth}
+      density={density}
       onlineCount={tile.href.startsWith("/friends") ? onlineFriends : 0}
       delay={index * 60}
     />
   ));
 
   return (
-    <Screen edges={["top", "left", "right"]} padded={false} ambient={<DiscoverAmbient />}>
+    <DiscoverDensityContext.Provider value={density}>
+    <Screen edges={["top", "left", "right"]} padded={false}>
       <ScrollView
-        contentContainerStyle={styles.scroll}
+        contentContainerStyle={[styles.scroll, { paddingBottom: TAB_BAR_SPACE + 28 }]}
         showsVerticalScrollIndicator={false}
       >
         <View style={[styles.frame, { width: frameWidth }]}>
@@ -377,7 +386,7 @@ export default function Discover() {
                 end={{ x: 1, y: 0.5 }}
                 style={styles.exploreBadge}
               >
-                <LucideIcon name="sparkles" size={12} color={ON_DARK} strokeWidth={2.6} /><Text style={styles.exploreText}>EXPLORE</Text>
+                <LucideIcon name="sparkles" size={12} color={COLORS.contrast} strokeWidth={2.6} /><Text style={styles.exploreText}>EXPLORE</Text>
               </LinearGradient>
             </View>
           </View>
@@ -393,14 +402,18 @@ export default function Discover() {
           ) : null}
         </View>
 
+        <View style={styles.sectionLabel}>
+          <View style={styles.sectionIcon}><LucideIcon name="compass" size={14} color={COLORS.purple} /></View>
+          <Text style={styles.sectionTitle}>Featured</Text>
+        </View>
         <ScrollView
           horizontal
           nestedScrollEnabled
           removeClippedSubviews={false}
           showsHorizontalScrollIndicator={false}
           decelerationRate="fast"
-          snapToInterval={tileWidth + RAIL_GAP}
-          style={[styles.featureRailViewport, { height: tileHeight + 8 }]}
+          snapToInterval={tileWidth + RAIL_GAP * density}
+          style={[styles.featureRailViewport, { height: tileHeight + 8 * density }]}
           contentContainerStyle={styles.featureRail}
         >
           {featureTiles}
@@ -430,7 +443,7 @@ export default function Discover() {
               nestedScrollEnabled
               removeClippedSubviews={false}
               showsHorizontalScrollIndicator={false}
-              style={[styles.personRailViewport, { height: Math.ceil(PERSON_HEIGHT * Math.max(1, fontScale)) + 8 }]}
+              style={[styles.personRailViewport, { height: Math.ceil(PERSON_HEIGHT * density * Math.max(1, fontScale)) + 8 * density }]}
               contentContainerStyle={styles.personRail}
             >
               <DiscoverRailSkeleton />
@@ -462,8 +475,8 @@ export default function Discover() {
               removeClippedSubviews={false}
               showsHorizontalScrollIndicator={false}
               decelerationRate="fast"
-              snapToInterval={personWidth + RAIL_GAP}
-              style={[styles.personRailViewport, { height: Math.ceil(PERSON_HEIGHT * Math.max(1, fontScale)) + 8 }]}
+              snapToInterval={personWidth + RAIL_GAP * density}
+              style={[styles.personRailViewport, { height: Math.ceil(PERSON_HEIGHT * density * Math.max(1, fontScale)) + 8 * density }]}
               contentContainerStyle={styles.personRail}
             >
               {people.map((person, index) => {
@@ -482,7 +495,7 @@ export default function Discover() {
                             .easing(Easing.out(Easing.quad))
                     }
                   >
-                    <View style={[styles.personCard, { width: personWidth, minHeight: PERSON_HEIGHT * Math.max(1, fontScale) }]}>
+                    <View style={[styles.personCard, { width: personWidth, minHeight: PERSON_HEIGHT * density * Math.max(1, fontScale) }]}>
                       <View style={styles.personAvatarWrap}>
                         <LinearGradient
                           colors={ringColors}
@@ -520,6 +533,7 @@ export default function Discover() {
                       <Pressable
                         accessibilityRole="button"
                         accessibilityLabel={sent ? `Friend request sent to ${name}` : `Add ${name} as a friend`}
+                        hitSlop={{ top: 10, bottom: 10 }}
                         disabled={sent || busy}
                         onPress={() => void addPerson(person.profile_id)}
                         style={[
@@ -640,20 +654,29 @@ export default function Discover() {
       </ScrollView>
 
     </Screen>
+    </DiscoverDensityContext.Provider>
   );
 }
 
-function HeroTileCard({ tile, width, onlineCount }: { tile: HeroTile; width: number; onlineCount: number; delay: number }) {
-  const styles = useStyles(makeStyles);
+function HeroTileCard({ tile, width, density, onlineCount }: { tile: HeroTile; width: number; density: number; onlineCount: number; delay: number }) {
   const { fontScale } = useWindowDimensions();
+  const styles = useStyles(useCallback(() => makeStyles(density), [density]));
   const mono = PALETTE_ID === "mono";
+  const bloomId = `discover-hero-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const words = tile.title.split(" ");
   const last = words.length > 1 ? words.pop() : null;
   return <Pressable accessibilityRole="button" accessibilityLabel={tile.title} accessibilityHint={tile.desc}
-    onPress={() => openHref(tile.href)} style={({ pressed }) => [styles.featureCard, { width, minHeight: Math.ceil(TILE_HEIGHT * Math.max(1, fontScale)) }, pressed && styles.pressedTile]}>
-    <LinearGradient colors={mono ? ["#20242b", "#111418"] : tile.gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} pointerEvents="none" />
-    <LinearGradient colors={["transparent", "rgba(10,6,24,0.5)"]} style={StyleSheet.absoluteFill} pointerEvents="none" />
-    <LinearGradient colors={["transparent", "rgba(255,255,255,0.16)", "transparent"]} style={styles.heroGloss} pointerEvents="none" />
+    onPress={() => openHref(tile.href)} style={({ pressed }) => [styles.featureCard, { width, minHeight: Math.ceil(TILE_HEIGHT * density * Math.max(1, fontScale)) }, pressed && styles.pressedTile]}>
+    <LinearGradient colors={mono ? ["#20242b", "#111418"] : tile.gradient} {...discoverGradient(width, TILE_HEIGHT * density * Math.max(1, fontScale))} style={StyleSheet.absoluteFill} pointerEvents="none" />
+    <Svg width="100%" height="100%" style={StyleSheet.absoluteFill} pointerEvents="none" accessible={false}>
+      <Defs><RadialGradient id={bloomId} gradientUnits="userSpaceOnUse" cx={width - 40 * density} cy={24 * density} rx={124 * density} ry={124 * density}>
+        <Stop offset="0" stopColor="#ffffff" stopOpacity={.22} />
+        <Stop offset=".65" stopColor="#ffffff" stopOpacity={.12} />
+        <Stop offset="1" stopColor="#ffffff" stopOpacity={0} />
+      </RadialGradient></Defs>
+      <Rect width="100%" height="100%" fill={`url(#${bloomId})`} />
+    </Svg>
+    <LinearGradient colors={["rgba(10,6,24,0)", "rgba(10,6,24,0.16)", "rgba(10,6,24,0.5)"]} locations={[0,.54,1]} style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: "60%" }} pointerEvents="none" />
     <View style={styles.heroTop}>
       <View style={styles.featureIcon}><LucideIcon name={tile.icon} size={22} color={ON_DARK} strokeWidth={2.1} /></View>
       {onlineCount > 0 ? <View style={styles.featureBadge}><PulseDot color={COLORS.success} size={6} /><Text style={styles.featureBadgeText}>{onlineCount} online</Text></View> : null}
@@ -663,7 +686,7 @@ function HeroTileCard({ tile, width, onlineCount }: { tile: HeroTile; width: num
         <Text style={styles.featureLabel}>{words.join(" ")}{last ? <Text style={{ color: mono ? ON_DARK : tile.titleTint }}> {last}</Text> : null}</Text>
         <Text style={styles.featureDesc} numberOfLines={2}>{tile.desc}</Text>
       </View>
-      <View style={styles.chevronCircle}><LucideIcon name="arrow-right" size={17} color={ON_DARK} strokeWidth={2.5} /></View>
+      <View style={styles.chevronCircle}><LucideIcon name="chevron-right" size={17} color={ON_DARK} strokeWidth={2.5} /></View>
     </View>
   </Pressable>;
 }
@@ -689,10 +712,10 @@ function SpinIcon() {
 }
 
 
-const makeStyles = () => {
+const makeStyles = (density = 2 / 3) => {
   const tokens = pageTokens();
 
-  return StyleSheet.create({
+  return StyleSheet.create(compactDiscoverStyles({
     scroll: { paddingTop: 32, paddingBottom: TAB_BAR_SPACE + 28, alignItems: "center" },
     frame: { alignSelf: "center" },
 
@@ -712,6 +735,9 @@ const makeStyles = () => {
     headerRule: { height: 3, width: 64, borderRadius: 99, marginTop: 10 },
     exploreGlow: { borderRadius: 999, marginTop: 6 },
     exploreBadge: {
+      minWidth: 100,
+      minHeight: 40.5,
+      justifyContent: "center",
       borderRadius: 999,
       paddingHorizontal: 14,
       paddingVertical: 8,
@@ -764,7 +790,7 @@ const makeStyles = () => {
     featureDesc: { color: "rgba(255,255,255,0.86)", fontSize: 12.5, lineHeight: 18, fontWeight: "500", marginTop: 6 },
     featureBadge: { flexDirection: "row", alignItems: "center", gap: 6, borderRadius: 999, backgroundColor: "rgba(12,8,24,0.5)", borderWidth: 1, borderColor: "rgba(255,255,255,0.22)", paddingHorizontal: 10, paddingVertical: 4 },
     featureBadgeText: { color: ON_DARK, fontSize: 10, fontWeight: "700" },
-    chevronCircle: { width: 36, height: 36, borderRadius: 18, backgroundColor: "rgba(255,255,255,0.14)", borderWidth: 1, borderColor: "rgba(255,255,255,0.22)", alignItems: "center", justifyContent: "center" },
+    chevronCircle: { width: 36, height: 36, borderRadius: 18, backgroundColor: "rgba(255,255,255,0.2)", borderWidth: 1, borderColor: "rgba(255,255,255,0.3)", alignItems: "center", justifyContent: "center" },
 
     section: { marginTop: 36 },
     sectionHead: {
@@ -993,5 +1019,5 @@ const makeStyles = () => {
 
     pressedTile: { transform: [{ scale: 0.985 }] },
     pressedLink: { opacity: 0.8 },
-  });
+  }, density));
 };
