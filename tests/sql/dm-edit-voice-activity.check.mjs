@@ -28,8 +28,10 @@ try {
  await actor(2); await assert.rejects(db.query('select edit_direct_message($1,$2)',[id(20),'Stolen']),/Message not found/);
  await actor(1); await assert.rejects(db.query('select edit_direct_message($1,$2)',[id(20),'   ']),/1 to 4000/);
  await assert.rejects(db.query('update direct_messages set is_view_once=true where id=$1',[id(20)]),/mode cannot/);
- await db.exec('reset role'); await db.query("update direct_messages set created_at=now()-interval '16 minutes' where id=$1",[id(20)]);
- await db.exec('set role authenticated');
+ await assert.rejects(db.query('update direct_messages set created_at=now() where id=$1',[id(20)]),/timestamp cannot/);
+ await assert.rejects(db.query('update direct_messages set sender_id=$2 where id=$1',[id(20),id(2)]),/timestamp cannot/);
+ await db.exec("reset role; select set_config('test.role','service_role',false);"); await db.query("update direct_messages set created_at=now()-interval '16 minutes' where id=$1",[id(20)]);
+ await db.exec("set role authenticated; select set_config('test.role','authenticated',false);");
  await assert.rejects(db.query('select edit_direct_message($1,$2)',[id(20),'Too late']),/no longer/);
  await assert.rejects(db.query('update direct_messages set content=$2 where id=$1',[id(20),'Bypass']),/no longer/);
  // Upload-owned, conversation-scoped audio. Defaults remain once; explicit false persists.

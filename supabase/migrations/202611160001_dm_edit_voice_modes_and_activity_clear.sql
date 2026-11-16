@@ -15,6 +15,10 @@ create or replace function public.guard_direct_message_edit()
 returns trigger language plpgsql security definer set search_path='' as $$
 begin
  if coalesce(auth.role(),'')='service_role' or (auth.uid() is null and auth.role() is null) then return new; end if;
+ if new.id is distinct from old.id or new.sender_id is distinct from old.sender_id
+    or new.conversation_id is distinct from old.conversation_id or new.created_at is distinct from old.created_at then
+  raise exception 'A sent message identity and timestamp cannot be changed';
+ end if;
  if new.is_view_once is distinct from old.is_view_once then raise exception 'A sent message mode cannot be changed'; end if;
  if new.content is distinct from old.content then
   if auth.uid() is null or auth.uid()<>old.sender_id or not public.is_conversation_participant(old.conversation_id)
@@ -29,7 +33,7 @@ begin
  return new;
 end $$;
 drop trigger if exists guard_direct_message_edit on public.direct_messages;
-create trigger guard_direct_message_edit before update of content,is_view_once on public.direct_messages for each row execute function public.guard_direct_message_edit();
+create trigger guard_direct_message_edit before update of content,is_view_once,id,sender_id,conversation_id,created_at on public.direct_messages for each row execute function public.guard_direct_message_edit();
 
 create or replace function public.edit_direct_message(message_id uuid,new_content text)
 returns public.direct_messages language plpgsql security definer set search_path='' as $$
