@@ -89,3 +89,32 @@ test('native offscreen, background, reduced-motion and menu-preview rows stay st
  for(const config of [{active:false},{visible:false},{reduced:true}]){const h=nativeMotionHarness(config);h.mount();assert.equal(h.stats().sequences.length,0);assert.equal(h.stats().timers,0);h.cleanup();}
  const h=nativeMotionHarness();h.mount({disabled:true});assert.equal(h.stats().sequences.length,0);h.cleanup();
 });
+
+function nativeReactionRow({mine=true,sticker=false,bareEmoji=false}={}) {
+ const file='whisper-native/app/conversation.tsx',source=read(file),ast=ts.createSourceFile(file,source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);let initializer;
+ function find(node){if(ts.isVariableDeclaration(node)&&node.name.getText(ast)==='bubbleRow')initializer=node.initializer.getText(ast);ts.forEachChild(node,find);}find(ast);assert.ok(initializer);
+ const styles=new Proxy({},{get:(_,name)=>name}),element=(type,props)=>({type,props});
+ const globals={styles,Animated:{View:'Animated.View'},View:'View',Text:'Text',LinearGradient:'Gradient',EmojiPulse:'EmojiPulse',mine,isSticker:sticker,bareEmoji,message:{id:'m',content:sticker?'':'😂'},body:{type:'Art'},metaInside:{type:'Receipts'},metaPlacement:sticker||bareEmoji?'chip':'inside',reactionSummary:{total:1,visible:[{emoji:'😂',count:1,mine:true}],hiddenCount:0},reactionChips:[{emoji:'😂',count:1,mine:true}],presentational:false,bubbleColors:['cyan','purple'],GRADIENT_COLORS:['cyan','purple'],bubbleRadii:()=>({}),position:'single',animatedRowStyle:{}};
+ return loadInline(`module.exports=${initializer};`,{'react/jsx-runtime':{jsx:element,jsxs:element}},globals);
+}
+function loadInline(source,imports,globals){const module={exports:{}};const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText;vm.runInNewContext(`(function(require,module,exports){${code}})`,globals)(id=>imports[id],module,module.exports);return module.exports;}
+test('native sticker and single-emoji reactions precede their separate receipt lane on both sides',()=>{
+ for(const mine of [true,false])for(const kind of [{sticker:true},{bareEmoji:true}]){
+  const row=nativeReactionRow({mine,...kind}),wrap=row.props.children,children=wrap.props.children;
+  assert.equal(children[0].props.children.type,'Art');assert.match(children[1].props.accessibilityLabel,/1 reaction/);assert.equal(children[2].type,'Receipts');
+  assert.ok(children[1].props.style.includes(mine?'reactionRowMine':'reactionRowTheirs'));
+  assert.equal(children[1].props.children.type,'EmojiPulse','reaction motion is retained');
+ }
+});
+test('native ordinary bubbles retain in-bubble receipts and the reaction stays after the visual bubble',()=>{
+ const wrap=nativeReactionRow().props.children;
+ assert.equal(wrap.props.children[0].type,'Gradient');assert.equal(wrap.props.children[0].props.children[1].type,'Receipts');assert.match(wrap.props.children[1].props.accessibilityLabel,/reaction/);
+});
+test('reaction rims follow the theme and use measured flow rather than an absolute timestamp anchor',()=>{
+ const file='whisper-native/app/conversation.tsx',source=read(file),ast=ts.createSourceFile(file,source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);let style;
+ function find(node){if(ts.isPropertyAssignment(node)&&node.name.getText(ast)==='reactionRow')style=node.initializer.getText(ast);ts.forEachChild(node,find);}find(ast);assert.ok(style);
+ for(const CHAT of [{canvas:'#EDE7F6',bubbleIn:'#FFFFFF'},{canvas:'#06060E',bubbleIn:'#16161F'},{canvas:'#000000',bubbleIn:'#16181C'}]){
+  const value=loadInline(`module.exports=${style};`,{}, {CHAT});assert.equal(value.position,undefined);assert.equal(value.bottom,undefined);assert.equal(value.height,undefined);assert.equal(value.borderColor,CHAT.canvas);assert.equal(value.backgroundColor,CHAT.bubbleIn);assert.equal(value.borderWidth,2);
+ }
+ const web=read('app/chat/[conversationId]/page.tsx'),reaction=web.indexOf('aria-label="Message reactions"'),receipt=web.indexOf('{(isStickerMessage || bareEmoji) && (');assert.ok(receipt>reaction);assert.ok(web.indexOf('chat-day-chip',receipt)>receipt);assert.match(web.slice(reaction-180,reaction),/var\(--chat-canvas\)/);assert.match(web.slice(reaction-180,reaction),/var\(--chat-bubble-in\)/);
+});

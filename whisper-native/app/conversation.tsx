@@ -4464,12 +4464,8 @@ function MessageBubble({
         animatedRowStyle,
       ]}
     >
-          {/* THE REACTION SITS ON THE MESSAGE, NOT UNDER IT.
-              WhatsApp pins the emoji to the bubble it belongs to — a small pill
-              riding the bubble's bottom edge, near the corner on whichever side
-              the message came from. A separate row below the bubble leaves the
-              emoji floating between the message and its timestamp, which reads
-              as if it belonged to the next message instead. */}
+          {/* Reactions belong to the visual message. Keep the receipt chip
+              after the reaction lane so stickers never anchor to the time. */}
           <View style={[styles.bubbleWrap, reactionSummary.total > 0 && styles.bubbleWithReactions]}>
             {bareEmoji || (isSticker && !message.content) ? (
               <View style={styles.stickerBare}>{body}</View>
@@ -4508,7 +4504,7 @@ function MessageBubble({
                  reserved space keeps it clear of the following message. */
               <View
                 pointerEvents="none"
-                style={[styles.reactionRow, mine ? styles.reactionRowMine : styles.reactionRowTheirs]}
+                style={[styles.reactionRow, isSticker && !message.content && styles.reactionOnSticker, mine ? styles.reactionRowMine : styles.reactionRowTheirs]}
                 accessibilityLabel={`${reactionSummary.total} ${reactionSummary.total === 1 ? "reaction" : "reactions"}`}
               >
                 <EmojiPulse id={message.id} disabled={presentational} signature={reactionChips.map(chip => `${chip.emoji}:${chip.count}:${chip.mine}`).join("|")}>
@@ -5251,24 +5247,27 @@ const makeStyles = () => StyleSheet.create({
   photoWrap: { width: 220, height: 220, borderRadius: 16, overflow: "hidden" },
   photo: { width: 220, height: 220 },
   bubbleWrap: { position: "relative" },
-  bubbleWithReactions: { marginBottom: 14, minWidth: 48 },
+  bubbleWithReactions: { minWidth: 48 },
+  /* Flow layout reserves the real chip height, including accessibility text
+     scaling. Only the rim overlaps the bubble; receipts keep their own lane. */
   reactionRow: {
-    position: "absolute",
-    bottom: -14,
     flexDirection: "row",
     alignItems: "center",
     gap: 2,
-    minHeight: 24,
-    paddingHorizontal: 4,
-    paddingVertical: 0,
-    borderRadius: 16,
-    borderWidth: 1,
+    minHeight: 28,
+    marginTop: -3,
+    marginHorizontal: 8,
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+    borderRadius: 18,
+    borderWidth: 2,
     borderColor: CHAT.canvas,
     backgroundColor: CHAT.bubbleIn,
     maxWidth: "100%",
   },
-  reactionRowTheirs: { left: 8 },
-  reactionRowMine: { right: 8 },
+  reactionOnSticker: { marginTop: -10 },
+  reactionRowTheirs: { alignSelf: "flex-start" },
+  reactionRowMine: { alignSelf: "flex-end" },
   reactionEmoji: {
     fontSize: 16,
     lineHeight: 20,
@@ -5311,7 +5310,7 @@ const makeStyles = () => StyleSheet.create({
     alignItems: "center",
     gap: 4,
     alignSelf: "flex-start",
-    marginTop: 4,
+    marginTop: 8,
     paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: RADIUS.pill,

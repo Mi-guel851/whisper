@@ -362,17 +362,7 @@ const MessageBubble = memo(function MessageBubbleBase({
                   <p className="chat-text text-sm">{msg.content}</p>
                 </div>
               )}
-              <div className="chat-day-chip mt-1 flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] leading-none">
-                {msg.edited_at ? "Edited · " : ""}{bubbleTime(msg.created_at)}
-                {isMe && (
-                    <MessageStatus
-                      sendState={msg.send_state}
-                      deliveredAt={msg.delivered_at}
-                      readAt={msg.read_at}
-                      onRetry={() => onRetry(msg)}
-                    />
-                  )}
-              </div>
+
             </div>
           ) : (
           <div
@@ -491,7 +481,7 @@ const MessageBubble = memo(function MessageBubbleBase({
               </div>
             ) : (
               <div className={`chat-text text-sm ${hasUnbreakableRun ? "chat-text-unbroken" : ""}`}>
-                <span className="chat-meta float-right ml-2 mt-1.5 flex items-center gap-1 text-[10px] leading-none">
+                {!bareEmoji && (<span className="chat-meta float-right ml-2 mt-1.5 flex items-center gap-1 text-[10px] leading-none">
                   {msg.edited_at ? "Edited · " : ""}{bubbleTime(msg.created_at)}
                   {isMe && (
                     <MessageStatus
@@ -501,7 +491,7 @@ const MessageBubble = memo(function MessageBubbleBase({
                       onRetry={() => onRetry(msg)}
                     />
                   )}
-                </span>
+                </span>)}
                 {/* WHY THE TEXT IS INLINE HERE AND NOT IN ITS OWN `<p>`
                     ────────────────────────────────────────────────────────────
                     The timestamp is a right float, so it shortens the first line
@@ -533,12 +523,20 @@ const MessageBubble = memo(function MessageBubbleBase({
         </motion.div>
 
         {Object.keys(msgReactions).length > 0 && (
-          <div className={`-mt-1.5 flex gap-1 ${isMe ? "justify-end" : "justify-start"}`}>
+          <div className={`relative z-[1] mx-2 flex w-fit max-w-full items-center gap-1 rounded-full border-2 px-1.5 py-1 ${isStickerMessage && !msg.content ? "-mt-2.5" : "-mt-[3px]"} ${isMe ? "ml-auto" : "mr-auto"}`} style={{ borderColor: "var(--chat-canvas)", background: "var(--chat-bubble-in)", color: "var(--chat-bubble-text)" }} aria-label="Message reactions">
             {Object.entries(msgReactions).map(([emoji, count]) => (
-              <EmojiPulse key={emoji} id={msg.id} signature={`${emoji}:${count}`} className="chat-bubble rounded-full px-1.5 py-0.5 text-[11px] leading-none">
+              <EmojiPulse key={emoji} id={msg.id} signature={`${emoji}:${count}`} className="text-sm leading-5">
                 {emoji} {count > 1 ? count : ""}
               </EmojiPulse>
             ))}
+          </div>
+        )}
+        {(isStickerMessage || bareEmoji) && (
+          <div className={`mt-2 flex ${isMe ? "justify-end" : "justify-start"}`}>
+            <div className="chat-day-chip flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] leading-none">
+              {msg.edited_at ? "Edited · " : ""}{bubbleTime(msg.created_at)}
+              {isMe && <MessageStatus sendState={msg.send_state} deliveredAt={msg.delivered_at} readAt={msg.read_at} onRetry={() => onRetry(msg)} />}
+            </div>
           </div>
         )}
 

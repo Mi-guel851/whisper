@@ -6,6 +6,13 @@ as one. Two or three emoji retain their bubble and use 32px text. Text mixed wit
 emoji, stickers and image/audio captions keep their existing rendering. Reply,
 edit, selection, timestamps, receipts and reactions remain available.
 
+Reaction pills use a chat-theme canvas rim and bubble surface. Their measured
+flow layout reserves the full chip height, including accessibility text scaling.
+On bare stickers and single emoji, the reaction attaches to the visual message
+and the timestamp/read-receipt chip occupies a separate lane below it. Ordinary
+bubble reactions overlap only the bottom rim, keeping the in-bubble footer clear.
+The finite emoji/reaction pulse remains enabled on both clients.
+
 One to three emoji and reaction chips receive a brief 680ms transform pulse on
 entering view or a reaction changing. Native uses Reanimated UI-thread timing;
 web uses compositor transforms through WAAPI and one shared IntersectionObserver.
@@ -47,7 +54,7 @@ limits, cooldown/history bounds, changed-ID visibility notifications, web
 observer/background/reduced-motion cleanup, native finite timing/cleanup and
 inactive-row suppression, generated Android registration/idempotence, iOS
 integration, and executable image-paste handlers. Both TypeScript checks and all
-128 selected DM/media/call/performance regression checks pass. No Android SDK, Xcode
+131 selected DM/media/call/performance regression checks pass. No Android SDK, Xcode
 or physical-device build ran in this environment.
 
 Release acceptance: test a single emoji, family/flag/skin-tone emoji, two/three
