@@ -6,6 +6,7 @@ import html2canvas from "html2canvas-pro";
 import { X, Download, Image as ImageIcon } from "lucide-react";
 import { Capacitor } from "@capacitor/core";
 
+import { cardShareCaption, userShareUrl } from "@/shared/sharePayload";
 import useWhisperShare from "@/lib/useWhisperShare";
 import SocialIcon, {
   SOCIAL_LABELS,
@@ -169,6 +170,7 @@ function StoryFrame({
   accent,
   light,
   variant = "export",
+  destination,
 }: {
   message: string;
   imageUrl?: string | null;
@@ -190,6 +192,7 @@ function StoryFrame({
    * export has to keep the plate while the preview drops it. See the render.
    */
   variant?: "preview" | "export";
+  destination: string | null;
 }) {
   /* One factor for the whole tree, applied as plain px in inline styles — so the
      computed values html2canvas reads are already absolute, with no container
@@ -463,6 +466,7 @@ function StoryFrame({
           </div>
         </div>
 
+        {destination ? <p style={{ margin: `${u(28)} 0 0`, flexShrink: 0, textAlign: "center", color: isExport || !light ? "#ffffff" : "#252035", fontSize: u(27), lineHeight: 1.35, fontWeight: 700, overflowWrap: "anywhere" }}>{destination}</p> : null}
         {/* Grows faster than the spacer above it, which is what lifts the card
             into the upper third. */}
         {isExport && <div aria-hidden style={{ flex: "2.4 1 0", minHeight: 0 }} />}
@@ -645,11 +649,8 @@ export default function ShareMessageCard({
      in `useWhisperShare`.
      --------------------------------------------------------------------------- */
   const shareHeadline = shareText ?? prompt;
-  const shareDestination =
-    shareUrl || ownLink || (typeof window === "undefined" ? "" : window.location.origin);
-  const shareCaption = shareDestination
-    ? `${shareHeadline}\n\n${shareDestination}`
-    : shareHeadline;
+  const shareDestination = userShareUrl(shareUrl || ownLink);
+  const shareCaption = shareDestination ? cardShareCaption(shareHeadline, shareDestination) : "";
 
   /* The portal host, resolved in the initial state rather than in an effect so
      the card paints on its first commit — an effect would cost a frame of empty
@@ -797,7 +798,7 @@ export default function ShareMessageCard({
      --------------------------------------------------------------------------- */
   const exportKey = `${frameWidth}|${light ? "light" : "dark"}|${prompt}|${message}|${
     imageUrl ?? ""
-  }|${accent.join(",")}`;
+  }|${accent.join(",")}|${shareDestination ?? ""}`;
   const blobRef = useRef<Blob | null>(null);
   const blobKeyRef = useRef("");
   /* The newest key, readable from inside a render that is still in flight. */
@@ -924,6 +925,7 @@ export default function ShareMessageCard({
   }
 
   async function handleDownload() {
+    if (!shareDestination) { flashToast("Your Whisper link is not ready. Set a username and try again."); return; }
     /* Cache first, so the common case is a save with no spinner at all. */
     const blob = cachedBlob() ?? (await renderBlob());
     if (!blob) return;
@@ -944,7 +946,7 @@ export default function ShareMessageCard({
               directory: Directory.Documents,
               recursive: true,
             });
-            await Share.share({ title: "Save Whisper", text: "Anonymous Whisper", url: savedFile.uri });
+            await Share.share({ title: "Save Whisper", text: shareCaption, files: [savedFile.uri] });
             flashToast("Image generated! 📥");
           } catch (writeErr) {
             console.error("Write error:", writeErr);
@@ -1003,15 +1005,15 @@ export default function ShareMessageCard({
    * here is on the promise `share()` already returned. That is what lets the
    * pre-warmed path keep the browser's user activation.
    */
-  async function shareViaSheet(blob: Blob): Promise<boolean> {
-    if (typeof navigator === "undefined" || !navigator.share) return false;
+  async function shareViaSheet(blob: Blob): Promise<"shared" | "cancelled" | "unavailable"> {
+    if (!shareDestination || typeof navigator === "undefined" || !navigator.share) return "unavailable";
     const file = new File([blob], EXPORT_NAME, { type: EXPORT_MIME });
-    if (!navigator.canShare?.({ files: [file] })) return false;
+    if (!navigator.canShare?.({ files: [file] })) return "unavailable";
     try {
       await navigator.share({ files: [file], title: "Whisper", text: shareCaption });
-      return true;
-    } catch {
-      return false;
+      return "shared";
+    } catch (error) {
+      return error instanceof Error && error.name === "AbortError" ? "cancelled" : "unavailable";
     }
   }
 
@@ -1021,7 +1023,8 @@ export default function ShareMessageCard({
    */
   function handoffWithoutSheet(blob: Blob, platform: Platform) {
     downloadBlob(blob);
-    flashToast("Image saved — attach it when sharing! 👻");
+    flashToast("Card saved with your Whisper link — attach it when sharing! 👻");
+    void navigator.clipboard?.writeText(shareCaption).catch(() => {});
 
     if (platform === "whatsapp") {
       /* `shareCaption` already ends with the link. It used to be appended again
@@ -1033,7 +1036,7 @@ export default function ShareMessageCard({
       /* X renders `url` at the end of the tweet itself, so the text it gets is the
          headline alone — the caption would put the link in twice. */
       window.open(
-        `https://twitter.com/intent/tweet?text=${encodeURIComponent(shareHeadline)}&url=${encodeURIComponent(shareDestination)}`,
+        `https://twitter.com/intent/tweet?text=${encodeURIComponent(shareHeadline)}&url=${encodeURIComponent(shareDestination ?? "")}`,
         "_blank"
       );
       return;
@@ -1046,6 +1049,7 @@ export default function ShareMessageCard({
   }
 
   async function handlePlatformShare(platform: Platform) {
+    if (!shareDestination) { flashToast("Your Whisper link is not ready. Set a username and try again."); return; }
     /* Read before anything is awaited. On the warm path this hands the card to
        the share sheet inside the click's own task, which is both why it is
        instant and why the sheet is allowed to open at all — see the pre-warm
@@ -1053,7 +1057,7 @@ export default function ShareMessageCard({
     const warm = cachedBlob();
 
     if (warm && !Capacitor.isNativePlatform()) {
-      if (await shareViaSheet(warm)) return;
+      if (await shareViaSheet(warm) !== "unavailable") return;
       /* Sheet refused or cancelled. The image is already in hand, so there is
          nothing to re-render. */
       handoffWithoutSheet(warm, platform);
@@ -1076,7 +1080,7 @@ export default function ShareMessageCard({
           const base64Data = (reader.result as string).split(",")[1];
           const fileName = `whisper-share-${Date.now()}.jpg`;
           const savedFile = await Filesystem.writeFile({ path: fileName, data: base64Data, directory: Directory.Documents, recursive: true });
-          await Share.share({ title: "Whisper", text: shareCaption, url: savedFile.uri });
+          await Share.share({ title: "Whisper", text: shareCaption, files: [savedFile.uri] });
         };
         return;
       } catch (err) {
@@ -1084,7 +1088,7 @@ export default function ShareMessageCard({
       }
     }
 
-    if (await shareViaSheet(blob)) return;
+    if (await shareViaSheet(blob) !== "unavailable") return;
 
     handoffWithoutSheet(blob, platform);
   }
@@ -1169,6 +1173,7 @@ export default function ShareMessageCard({
                 accent={accent}
                 light={light}
                 variant="preview"
+                destination={shareDestination}
               />
             )}
           </div>
@@ -1265,6 +1270,7 @@ export default function ShareMessageCard({
             accent={accent}
             light={light}
             variant="export"
+            destination={shareDestination}
           />
         </div>
       )}

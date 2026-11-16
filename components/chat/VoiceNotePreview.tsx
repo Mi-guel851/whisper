@@ -38,6 +38,8 @@ import type { VoiceRecording } from "@/lib/useVoiceRecorder";
 
 type VoiceNotePreviewProps = {
   recording: VoiceRecording;
+  normalEnabled?: boolean;
+  onModeChange?: (viewOnce: boolean) => void;
   /** True while the upload is in flight, so the controls cannot be double-fired. */
   sending: boolean;
   cost: number;
@@ -70,6 +72,8 @@ function resample(peaks: number[], count: number): number[] {
 }
 
 function VoiceNotePreviewBase({
+  normalEnabled = false,
+  onModeChange,
   recording,
   sending,
   cost,
@@ -148,6 +152,10 @@ function VoiceNotePreviewBase({
   const played = Math.round(progress * BARS);
 
   return (
+    <div>
+      {normalEnabled ? <div className="mb-2 flex gap-2" role="radiogroup" aria-label="Voice note mode">
+        {[true, false].map((once) => <button key={String(once)} type="button" role="radio" aria-checked={(recording.viewOnce !== false) === once} disabled={sending} onClick={() => onModeChange?.(once)} className={`rounded-full border px-3 py-1 text-xs ${(recording.viewOnce !== false) === once ? "border-violet-500 text-violet-500" : "border-current opacity-70"}`}>{once ? "View once" : "Normal · replayable"}</button>)}
+      </div> : <p className="mb-1 text-xs opacity-70">View once</p>}
     <motion.div
       className="voice-preview"
       initial={{ opacity: 0, y: 8 }}
@@ -204,7 +212,7 @@ function VoiceNotePreviewBase({
           onSend();
         }}
         disabled={sending}
-        aria-label={`Send voice note (${cost} coins)`}
+        aria-label="Send voice note"
         className="voice-preview-send"
         whileTap={{ scale: 0.92 }}
         transition={spring.snappy}
@@ -212,6 +220,7 @@ function VoiceNotePreviewBase({
         <Send size={16} strokeWidth={2.4} aria-hidden />
       </motion.button>
     </motion.div>
+    </div>
   );
 }
 

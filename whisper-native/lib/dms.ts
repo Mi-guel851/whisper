@@ -260,26 +260,27 @@ export async function fetchConversation(conversationId: string): Promise<Convers
  * than its oldest, then reversed for display. `limit` is the page; the caller
  * loads more by asking for the slice before the oldest it holds.
  */
+let messageEditColumnAvailable = true;
 export async function fetchMessages(
   conversationId: string,
   limit = 60,
   before?: MessageCursor | null
 ): Promise<DirectMessage[]> {
-  let query = supabase
-    .from("direct_messages")
-    .select(MESSAGE_COLUMNS)
-    .eq("conversation_id", conversationId)
-    .order("created_at", { ascending: false })
-    .order("id", { ascending: false })
-    .limit(limit);
-
-  // Timestamps are not unique. A timestamp-only cursor drops every remaining
-  // row at a page boundary with the same created_at. UUID is the stable tie-break.
-  if (before) {
-    query = query.or(`created_at.lt."${before.created_at}",and(created_at.eq."${before.created_at}",id.lt.${before.id})`);
+  const request = (includeEdit: boolean) => {
+    let query = supabase.from("direct_messages")
+      .select(MESSAGE_COLUMNS + (includeEdit ? ",edited_at" : ""))
+      .eq("conversation_id", conversationId)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false }).limit(limit);
+    // UUID breaks ties where multiple messages share a timestamp.
+    if (before) query = query.or(`created_at.lt."${before.created_at}",and(created_at.eq."${before.created_at}",id.lt.${before.id})`);
+    return query;
+  };
+  let { data, error } = await request(messageEditColumnAvailable);
+  if (error && ["42703", "PGRST204"].includes(error.code) && error.message.includes("edited_at")) {
+    messageEditColumnAvailable = false;
+    ({ data, error } = await request(false));
   }
-
-  const { data, error } = await query;
   // An error is not an empty page. The caller keeps its cached transcript and
   // the retry affordance; otherwise a transient failure silently ends history.
   if (error) throw error;
@@ -490,7 +491,7 @@ export async function sendMediaMessage(input: {
  *     whether the caller is a participant, so a note uploaded under a different
  *     prefix is refused.
  *  2. `send_voice_note` creates the free message row and stores the waveform
- *     in one transaction, always enforcing view-once. Doing it as "upload,
+ *     in one transaction, defaulting to view-once. Doing it as "upload,
  *     then insert" from the client is what used to charge for a note that never
  *     arrived.
  *
@@ -545,11 +546,8 @@ export async function sendVoiceNote(input: {
       mime_type: input.recording.mimeType || "audio/mp4",
       caption: input.caption?.trim() ? input.caption.trim() : null,
       reply_to: input.replyToId ?? null,
-      /* Accepted and ignored at the database: every voice note is view-once.
-         A recording of the sender's real voice is the one thing in this app
-         that cannot be taken back once stored, so it is never stored past first
-         play. */
-      view_once: true,
+      // Explicit review choice; missing mode remains view-once.
+      view_once: input.recording.viewOnce !== false,
     });
 
     if (sendError) {

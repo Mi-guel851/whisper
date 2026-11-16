@@ -15304,3 +15304,8 @@ main.inbox-page.theme-bg-gradient {
   background: #16181c !important;
   border: 1px solid #2f3336;
 }
+
+/* Standalone emoji: retain selection, reply and receipts without a bubble. */
+.chat-single-emoji { background: none; border: 0; box-shadow: none; backdrop-filter: none; color: var(--theme-text); }
+.chat-single-emoji .chat-text { display: flex; flex-direction: column; }
+.chat-single-emoji .chat-meta { float: none; display: flex; order: 2; align-self: flex-end; justify-content: flex-end; color: var(--chat-meta); }

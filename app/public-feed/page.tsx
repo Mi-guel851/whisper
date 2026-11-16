@@ -1,5 +1,8 @@
 "use client";
 
+import { withOperationDeadline } from "@/shared/operationDeadline";
+import { createRemovalLedger, subtreeIds } from "@/shared/optimisticRemoval";
+import { useOpenedActivity } from "@/lib/useOpenedActivity";
 import {
   nextFeedRefreshSeed,
   readFeedVisitMemory,
@@ -204,6 +207,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
   const { isCreator } = useCreatorAccess();
 
   const [myId, setMyId] = useState("");
+  useOpenedActivity(myId, undefined, true);
   const [username, setUsername] = useState("");
   const [ready, setReady] = useState(false);
   /* Resolved means "we know whether there is a session", not "there is one".
@@ -246,7 +250,12 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
      is applied, so the box that owns the filter is always the box you can see. */
   const [searchOpen, setSearchOpen] = useState(searchPage);
 
-  const [posts, setPosts] = useState<FeedPost[]>([]);
+  const removals = useMemo(() => createRemovalLedger<FeedPost>(), [myId]);
+  const currentRemovalScope = useRef(removals); currentRemovalScope.current = removals;
+  const [posts, setRawRows] = useState<FeedPost[]>([]);
+  const setPosts = useCallback((action: FeedPost[] | ((rows: FeedPost[]) => FeedPost[])) => {
+    setRawRows(current => removals.filter(typeof action === "function" ? action(current) : action));
+  }, [removals]);
   const [rootOrder, setRootOrder] = useState<string[]>([]);
   const [mode, setMode] = useState<"rpc" | "fallback" | null>(null);
   const [hasMore, setHasMore] = useState(false);
@@ -1846,43 +1855,23 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
   const deletingPosts = useRef(new Set<string>());
 
   async function deletePost(postId: string) {
-    if (deletingPosts.current.has(postId)) return;
+    if (deletingPosts.current.has(postId) || !removals.begin(postId, postsRef.current, subtreeIds(postsRef.current, postId))) return;
     deletingPosts.current.add(postId);
+    setDeleteTarget(null);
+    postsRef.current = removals.filter(postsRef.current);
+    setPosts(current => removals.filter(current));
     try {
-      // The RPC checks auth.uid() against author_id and deletes cascading rows
-      // with definer privileges. Never fall back to an unchecked/zero-row DELETE.
-      const { data, error } = await supabase.rpc("delete_own_feed_post", { p_post_id: postId });
-      if (error) throw error;
-      const result = data as { success?: boolean; error?: string } | null;
-      if (result?.success !== true) {
-        const message = result?.error === "forbidden"
-          ? "You can only delete your own posts."
-          : result?.error === "unauthorized"
-            ? "Not authenticated."
-            : result?.error === "not_found"
-              ? "Post not found."
-              : "Couldn't delete that post.";
-        showToast(message);
-        return;
-      }
-
-      const removed = postsRef.current.find((post) => post.id === postId);
-      postsRef.current = postsRef.current.filter((post) => post.id !== postId);
-      setPosts((current) => current.filter((post) => post.id !== postId));
-      setRootOrder((current) => current.filter((id) => id !== postId));
-      if (removed?.parent_post_id) {
-        setPosts((current) => current.map((post) => post.id === removed.parent_post_id
-          ? { ...post, reply_count: Math.max(0, (post.reply_count ?? 1) - 1) }
-          : post));
-      }
-      setDeleteTarget(null);
-      // Refetch the active page so pagination offsets and cached rows stay in sync.
-      void loadPage(0, true);
-    } catch (error) {
-      showToast(safeErrorMessage(error, "Couldn't delete that post."));
-    } finally {
-      deletingPosts.current.delete(postId);
-    }
+      const { data, error } = await withOperationDeadline(signal => supabase.rpc("delete_own_feed_post", { p_post_id: postId }).abortSignal(signal));
+      if (error || (data?.success !== true && data?.error !== "not_found")) throw new Error("Delete failed");
+      removals.confirm(postId);
+      if (currentRemovalScope.current !== removals) return;
+      setRootOrder(current => current.filter(id => id !== postId));
+    } catch {
+      if (currentRemovalScope.current !== removals) return;
+      postsRef.current = removals.rollback(postId, postsRef.current);
+      setPosts(postsRef.current);
+      showToast("Couldn't delete that post. It has been restored.", { variant: "error" });
+    } finally { deletingPosts.current.delete(postId); }
   }
 
   /* ---------------------------------------------------------------------

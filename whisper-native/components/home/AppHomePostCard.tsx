@@ -6,7 +6,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, w
 
 import { Avatar } from "@/components/Avatar";
 import { SearchHighlight } from "@/components/SearchHighlight";
-import { FrostPanel } from "@/components/glass/FrostPanel";
+import { PlainPanel } from "@/components/PlainPanel";
 import { OfficialBadge } from "@/components/OfficialBadge";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { apiBase, isCreatorPost, publicFeedPhotoUrl, topicMeta } from "@/lib/feed";
@@ -114,7 +114,7 @@ export function AppHomePostCard({
   };
 
   return (
-    <FrostPanel variant="subtle" style={[styles.glassCard, highlight && styles.highlighted]}>
+    <PlainPanel variant="subtle" style={[styles.glassCard, highlight && styles.highlighted]}>
       <Pressable
         onPress={onOpen}
         accessibilityRole="button"
@@ -264,7 +264,7 @@ export function AppHomePostCard({
           </Pressable>
         </View>
       </Pressable>
-    </FrostPanel>
+    </PlainPanel>
   );
 }
 

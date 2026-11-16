@@ -39,6 +39,8 @@ export function VoiceRecorderPanel({
   onSend,
   onDiscard,
   sending = false,
+  normalEnabled = false,
+  onModeChange,
 }: {
   recorder: Recorder;
   /** A finished recording awaiting a decision. */
@@ -46,6 +48,8 @@ export function VoiceRecorderPanel({
   onSend: () => void;
   onDiscard: () => void;
   sending?: boolean;
+  normalEnabled?: boolean;
+  onModeChange?: (viewOnce: boolean) => void;
 }) {
   const styles = useStyles(makeStyles);
   if (pending) {
@@ -95,9 +99,14 @@ export function VoiceRecorderPanel({
           </View>
         </View>
 
+        {normalEnabled ? <View style={styles.hintRow}>
+          {[true, false].map((once) => <Pressable key={String(once)} disabled={sending} accessibilityRole="radio" accessibilityState={{ checked: (pending.viewOnce !== false) === once }} onPress={() => onModeChange?.(once)} style={{ padding: 8, borderRadius: 12, backgroundColor: (pending.viewOnce !== false) === once ? COLORS.border : COLORS.card }}>
+            <Text style={{ color: COLORS.text, fontWeight: "600", fontSize: 12 }}>{once ? "View once" : "Normal · replayable"}</Text>
+          </Pressable>)}
+        </View> : null}
         <View style={styles.hintRow}>
           <ViewOnceMark size={13} color={COLORS.muted} />
-          <Text style={styles.hint}>View once — playable a single time by the person who receives it.</Text>
+          <Text style={styles.hint}>{pending.viewOnce !== false ? "View once — playable a single time by the recipient." : "Normal voice note — both of you can play it again."}</Text>
         </View>
       </BlurView>
     );

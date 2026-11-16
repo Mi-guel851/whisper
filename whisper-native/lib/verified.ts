@@ -32,7 +32,6 @@ import { supabase } from "./supabase";
 import { fetchVerifiedAuthorBadgeRecords, type VerifiedBadgeRecord } from "./verification";
 import type { BadgeType } from "../../shared/membership";
 import {
-  VERIFIED_TTL_MS,
   chunkIds,
   createVerifiedCache,
   idsNeedingVerification,
@@ -73,6 +72,24 @@ export function subscribeVerified(listener: () => void): () => void {
   return () => {
     listeners.delete(listener);
     if (!listeners.size && expiryTimer) { clearInterval(expiryTimer); expiryTimer = null; }
+  };
+}
+// One refresh clock for all mounted badges/lists. Per-row intervals wake
+// frozen scenes and form a burst when many rows cross their TTL together.
+const watchedIds = new Map<string, number>();
+let refreshTimer: ReturnType<typeof setInterval> | null = null;
+function watchVerified(ids: readonly string[], listener: () => void): () => void {
+  const unique = [...new Set(ids)];
+  for (const id of unique) watchedIds.set(id, (watchedIds.get(id) ?? 0) + 1);
+  const stop = subscribeVerified(listener);
+  if (watchedIds.size && !refreshTimer) refreshTimer = setInterval(() => { void ensureVerified([...watchedIds.keys()]); }, 30_000);
+  return () => {
+    stop();
+    for (const id of unique) {
+      const count = (watchedIds.get(id) ?? 1) - 1;
+      if (count > 0) watchedIds.set(id, count); else watchedIds.delete(id);
+    }
+    if (!watchedIds.size && refreshTimer) { clearInterval(refreshTimer); refreshTimer = null; }
   };
 }
 /** Membership changed/expired: re-ask the live authority for this account. */
@@ -188,14 +205,12 @@ export function useVerified(userId: string | null | undefined): boolean {
       return;
     }
     setVerified(isVerified(userId));
-    const unsubscribe = subscribeVerified(() => setVerified(isVerified(userId)));
+    const unsubscribe = watchVerified([userId], () => setVerified(isVerified(userId)));
     void ensureVerified([userId]);
     /* Re-ask at the TTL rather than waiting for the screen to be remounted:
        the answer stays on screen, it is just no longer taken on trust. */
-    const revalidate = setInterval(() => void ensureVerified([userId]), VERIFIED_TTL_MS);
     return () => {
       unsubscribe();
-      clearInterval(revalidate);
     };
   }, [userId]);
 
@@ -216,12 +231,10 @@ export function useVerifiedSet(ids: readonly (string | null | undefined)[]): Set
   useEffect(() => {
     const wanted = key ? key.split("\u0000") : [];
     setSet(knownVerifiedIds(wanted, cache));
-    const unsubscribe = subscribeVerified(() => setSet(knownVerifiedIds(wanted, cache)));
+    const unsubscribe = watchVerified(wanted, () => setSet(knownVerifiedIds(wanted, cache)));
     void ensureVerified(wanted);
-    const revalidate = setInterval(() => void ensureVerified(wanted), VERIFIED_TTL_MS);
     return () => {
       unsubscribe();
-      clearInterval(revalidate);
     };
     /* `key` is the membership of `ids`; depending on the array itself would
        re-run this effect on every parent render. */
@@ -241,10 +254,9 @@ export function useVerifiedBadgeType(userId: string | null | undefined): BadgeTy
   useEffect(() => {
     if (!userId) { setType(null); return; }
     setType(verifiedBadgeType(userId));
-    const unsubscribe = subscribeVerified(() => setType(verifiedBadgeType(userId)));
+    const unsubscribe = watchVerified([userId], () => setType(verifiedBadgeType(userId)));
     void ensureVerified([userId]);
-    const timer = setInterval(() => { setType(verifiedBadgeType(userId)); void ensureVerified([userId]); }, 30000);
-    return () => { unsubscribe(); clearInterval(timer); };
+    return unsubscribe;
   }, [userId]);
   return type;
 }

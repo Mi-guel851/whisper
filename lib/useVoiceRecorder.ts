@@ -30,6 +30,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
  */
 
 export type VoiceRecording = {
+  /** Missing means view-once, including recordings made by older clients. */
+  viewOnce?: boolean;
   blob: Blob;
   mimeType: string;
   extension: string;

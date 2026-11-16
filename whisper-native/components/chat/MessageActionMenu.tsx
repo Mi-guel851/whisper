@@ -103,6 +103,7 @@ export function MessageActionMenu({
   onReply,
   onForward,
   onCopy,
+  onEdit,
   onPin,
   onBubbleStyle,
   onDeleteForMe,
@@ -143,6 +144,7 @@ export function MessageActionMenu({
   onReply: () => void;
   onForward: () => void;
   onCopy: () => void;
+  onEdit?: () => void;
   onPin: () => void;
   onBubbleStyle: (id: string) => void;
   /** Works for any message: hides it on this device only. */
@@ -210,6 +212,7 @@ export function MessageActionMenu({
   if (!visible) return null;
 
   const actions: Action[] = [
+    ...(onEdit ? [{ key: "edit", label: "Edit", icon: "create-outline" as const, onPress: onEdit }] : []),
     { key: "reply", label: "Reply", icon: "arrow-undo-outline", onPress: onReply },
     { key: "forward", label: "Forward", icon: "arrow-redo-outline", onPress: onForward },
     ...(canSaveSticker

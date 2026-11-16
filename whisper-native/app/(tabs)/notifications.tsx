@@ -1,3 +1,4 @@
+import { DeviceEventEmitter } from "react-native";
 import { readLatestWhispers, syncWhisperPage, archiveWhispers, readOlderWhispers, deleteArchivedWhispers } from "@/lib/privateSnapshotStore";
 import { fetchOlderWhispers } from "@/lib/whispers";
 import { scheduleUiWork } from "@/lib/uiWork";
@@ -341,6 +342,15 @@ function Notifications() {
       if (current()) { setLoading(false); setRefreshing(false); }
     }
   }, [activityKey, setAlertsTracked, setHintsTracked, setUnlocksTracked, userId]);
+
+  useEffect(() => {
+    const listener = DeviceEventEmitter.addListener("whisper:activity-cleared", (event) => {
+      if (event.userId !== userId || !userId) return;
+      const removed = new Set<string>(event.ids);
+      setAlertsAndCache(alertsRef.current.filter(row => !removed.has(row.id)));
+    });
+    return () => listener.remove();
+  }, [userId, setAlertsAndCache]);
 
   useReconnect(
     useCallback(() => {

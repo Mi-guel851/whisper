@@ -929,10 +929,10 @@ export function apiBase(): string {
  * address), and revalidates live visibility per request. It carries no author identity, which is what lets
  * the same address be shared, previewed and opened without spending anything.
  */
-export function publicFeedPhotoUrl(postId: string, photoIndex = 0, variant?: "feed"): string {
+export function publicFeedPhotoUrl(postId: string, photoIndex = 0, variant?: "feed" | "grid"): string {
   const index = Math.max(0, Math.floor(photoIndex));
   const extra = index > 0 ? `&index=${index}` : "";
-  return `${apiBase()}/api/feed/photo?post=${encodeURIComponent(postId)}${extra}${variant === "feed" ? "&variant=feed" : ""}`;
+  return `${apiBase()}/api/feed/photo?post=${encodeURIComponent(postId)}${extra}${variant ? `&variant=${variant}` : ""}`;
 }
 
 /* ---------------------------------------------------------------------------

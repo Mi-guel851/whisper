@@ -1,6 +1,9 @@
+import { withOperationDeadline } from "../../../shared/operationDeadline";
+import { createRemovalLedger, subtreeIds } from "../../../shared/optimisticRemoval";
 import CoinChestIllustration from "@/components/profile/CoinChestIllustration";
 import { ProfileWalletCard } from "@/components/profile/ProfileWalletCard";
 import { useFeedImpressionTracker } from "@/lib/useFeedImpressions";
+import { publicFeedPhotoUrl } from "@/lib/feed";
 import { scheduleUiWork } from "@/lib/uiWork";
 import { subscriptionTopic } from "@/lib/realtime";
 import { FlashList } from "@shopify/flash-list";
@@ -187,6 +190,7 @@ type TabRow = {
   header?: string | null;
   headerIcon?: keyof typeof Ionicons.glyphMap;
   uri?: string | null;
+  fallbackUri?: string;
   /** This is the whisper that opens the profile. */
   pinned?: boolean;
 };
@@ -223,7 +227,11 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   const [profile, setProfile] = useState<Profile | null>(null);
   const profileRef = useRef(profile);
   profileRef.current = profile;
-  const [posts, setPosts] = useState<FeedPost[]>([]);
+  const removals = useMemo(() => createRemovalLedger<FeedPost>(), [profileScope]);
+  const [posts, setRawRows] = useState<FeedPost[]>([]);
+  const setPosts = useCallback((action: FeedPost[] | ((rows: FeedPost[]) => FeedPost[])) => {
+    setRawRows(current => removals.filter(typeof action === "function" ? action(current) : action));
+  }, [removals]);
   const [postsPending, setPostsPending] = useState(true);
   const [postsUnavailable, setPostsUnavailable] = useState(false);
   const [stats, setStats] = useState<ProfileStats>(EMPTY_STATS);
@@ -289,7 +297,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   const pendingLikes = useRef(new Set<string>());
   const likeRevisions = useRef<Record<string, number>>({});
   const likeRequests = useRef<Record<string, number>>({});
-  const likeSyncRef = useRef<(ids: string[]) => void>(() => {});
+  const likeSyncRef = useRef<(ids: string[]) => void | Promise<void>>(() => {});
   const [repostedMap, setRepostedMap] = useState<Record<string, boolean>>({});
   const [repostCounts, setRepostCounts] = useState<Record<string, number>>({});
   const [savedMap, setSavedMap] = useState<Record<string, boolean>>({});
@@ -464,18 +472,38 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
      and the like/repost joins, applied only to posts this screen shows. */
   const postsRef = useRef<FeedPost[]>([]);
   postsRef.current = posts;
+  const livePostIds = useMemo(() => posts.map(post => post.id).sort().join(","), [posts]);
   const loadRef = useRef<() => Promise<void>>(async () => {});
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     const subjectId = profile?.id ?? resolvedId ?? subjectIdProp ?? null;
     if (!subjectId) return undefined;
     const visibleIds = () => new Set(postsRef.current.map((post) => post.id));
     let reloadTimer: ReturnType<typeof setTimeout> | null = null;
     let statsTimer: ReturnType<typeof setTimeout> | null = null;
+    let deferred: ReturnType<typeof scheduleUiWork> | null = null;
+    let active = true;
+    const deferReload = () => { deferred?.cancel(); deferred = scheduleUiWork(() => { if (active) void loadRef.current(); }); };
+    const pendingLikes = new Set<string>();
+    let likesTimer: ReturnType<typeof setTimeout> | null = null;
+    let likesWork: ReturnType<typeof scheduleUiWork> | null = null;
+    let likesBusy = false;
+    const scheduleLikes = (id?: string) => {
+      if (id) pendingLikes.add(id);
+      if (!active || likesTimer || likesBusy || !pendingLikes.size) return;
+      likesTimer = setTimeout(() => {
+        likesTimer = null;
+        likesWork = scheduleUiWork(() => {
+          if (!active || likesBusy) return;
+          const ids = [...pendingLikes]; pendingLikes.clear(); likesBusy = true;
+          void Promise.resolve(likeSyncRef.current(ids)).finally(() => { likesBusy = false; if (active) scheduleLikes(); });
+        });
+      }, 200);
+    };
     const scheduleStats = () => {
       if (statsTimer) return;
       statsTimer = setTimeout(() => {
         statsTimer = null;
-        void loadStats(subjectId, postsRef.current);
+        if (active) void loadStats(subjectId, postsRef.current);
       }, 1200);
     };
     const scheduleReload = () => {
@@ -483,7 +511,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
       /* Debounced: a burst of inserts must not stampede the profile fetch. */
       reloadTimer = setTimeout(() => {
         reloadTimer = null;
-        void loadRef.current();
+        deferReload();
       }, 400);
     };
     const channel = supabase
@@ -497,19 +525,21 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           filter: `author_id=eq.${subjectId}`,
         },
         (payload) => {
+          if (!active) return;
           if (payload.eventType === "INSERT") {
             scheduleReload();
             return;
           }
           if (payload.eventType === "DELETE") {
             const id = (payload.old as { id?: string } | null)?.id;
-            if (id) setPosts((current) => current.filter((post) => post.id !== id));
+            if (id) { removals.remote(id); setPosts((current) => current.filter((post) => post.id !== id)); }
             scheduleReload();
             return;
           }
           const row = payload.new as FeedPost | null;
           if (!row?.id) return;
-          scheduleStats();
+          const previous = postsRef.current.find(post => post.id === row.id);
+          if (previous && row.like_count != null && row.like_count !== previous.like_count) scheduleStats();
           setPosts((current) =>
             current.map((post) =>
               post.id === row.id
@@ -526,8 +556,9 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
       )
       .on(
         "postgres_changes",
-        { event: "*", schema: "public", table: "public_feed_likes" },
+        { event: "*", schema: "public", table: "public_feed_likes", filter: livePostIds ? `post_id=in.(${livePostIds})` : "post_id=eq.00000000-0000-0000-0000-000000000000" },
         (payload) => {
+          if (!active) return;
           const row = (payload.eventType === "DELETE" ? payload.old : payload.new) as
             | { post_id?: string; user_id?: string }
             | null;
@@ -535,14 +566,14 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           if (!postId || !visibleIds().has(postId)) return;
           // Read absolute counts: post updates and like events may both arrive,
           // and incrementing for each delivery double-counts or loses deletes.
-          likeSyncRef.current([postId]);
-          scheduleReload();
+          scheduleLikes(postId);
         },
       )
       .on(
         "postgres_changes",
-        { event: "*", schema: "public", table: "public_feed_reposts" },
+        { event: "*", schema: "public", table: "public_feed_reposts", filter: livePostIds ? `post_id=in.(${livePostIds})` : "post_id=eq.00000000-0000-0000-0000-000000000000" },
         (payload) => {
+          if (!active) return;
           const row = (payload.eventType === "DELETE" ? payload.old : payload.new) as
             | { post_id?: string; user_id?: string }
             | null;
@@ -560,11 +591,15 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
       )
       .subscribe();
     return () => {
+      active = false;
+      deferred?.cancel();
+      likesWork?.cancel();
+      if (likesTimer) clearTimeout(likesTimer);
       if (reloadTimer) clearTimeout(reloadTimer);
       if (statsTimer) clearTimeout(statsTimer);
       void supabase.removeChannel(channel);
     };
-  }, [profile?.id, resolvedId, subjectIdProp, viewerId, loadStats]);
+  }, [profile?.id, resolvedId, subjectIdProp, viewerId, loadStats, livePostIds, removals]));
 
   const load = useCallback(async () => {
     const request = ++profileLoadRequest.current;
@@ -680,7 +715,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     }
   }, [mode, viewerId, sessionLoading, subjectIdProp, usernameParam, profileScope, loadVerification, loadPin, loadStats, loadSaved, loadFriendState, loadBlockedState]);
   loadRef.current = load;
-  useReconnect(useCallback(() => { void load(); }, [load]));
+  useReconnect(useCallback(() => { if (profileFocused.current) void load(); }, [load]));
   // A response body or native cache read can stall even after the transport's
   // header timeout. Offer an inline retry, but accept a late successful result.
   useEffect(() => {
@@ -733,7 +768,10 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   useFocusEffect(
     useCallback(() => {
       profileFocused.current = true;
-      if (!shouldRevalidate(focusLoadedAt.current, 15_000)) return () => { profileFocused.current = false; };
+      if (!shouldRevalidate(focusLoadedAt.current, 15_000)) {
+        const likes = scheduleUiWork(() => { if (postsRef.current.length) void likeSyncRef.current(postsRef.current.map(post => post.id)); });
+        return () => { profileFocused.current = false; likes.cancel(); };
+      }
       const scheduledAt = Date.now();
       focusLoadedAt.current = scheduledAt;
       let started = false;
@@ -1168,40 +1206,25 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   };
 
   const removePost = async () => {
-    if (!deleteTarget) return;
+    const target = deleteTarget;
+    if (!target) return;
+    const scope = profileScope;
+    if (!removals.begin(target.id, postsRef.current, subtreeIds(postsRef.current, target.id))) return;
+    setDeleteTarget(null);
+    setPosts(current => removals.filter(current));
     setDeleting(true);
-
     try {
-      const { data, error } = await supabase.rpc("delete_own_feed_post", { p_post_id: deleteTarget.id });
-      if (error) throw error;
-      const result = data as { success?: boolean; error?: string } | null;
-      if (result?.success !== true) {
-        showToast(result?.error === "forbidden" ? "You can only delete your own posts."
-          : result?.error === "unauthorized" ? "Not authenticated."
-          : result?.error === "not_found" ? "Post not found."
-          : "Couldn't delete that post.", { variant: "error" });
-        return;
-      }
+      const { data, error } = await withOperationDeadline(signal => supabase.rpc("delete_own_feed_post", { p_post_id: target.id }).abortSignal(signal));
+      if (error || (data?.success !== true && data?.error !== "not_found")) throw new Error("Delete failed");
+      removals.confirm(target.id);
+      if (profileScopeRef.current !== scope) return;
+      setPins(current => ({ ...current, postIds: current.postIds.filter(id => id !== target.id) }));
+      void loadStats(target.author_id, postsRef.current);
     } catch {
-      showToast("Couldn't delete that post.", { variant: "error" });
-      return;
-    } finally {
-      setDeleting(false);
-      setDeleteTarget(null);
-    }
-
-    setPosts((current) => current.filter((post) => post.id !== deleteTarget.id));
-    /* The database cascades the pin away with the whisper; this is the same
-       answer for the copy already on screen. */
-    setPins((current) => ({
-      ...current,
-      postIds: current.postIds.filter((id) => id !== deleteTarget.id),
-    }));
-    setStats((current) => ({
-      ...current,
-      whispers: current.whispers === null ? null : Math.max(0, current.whispers - 1),
-    }));
-    showToast("Whisper deleted", { variant: "subtle" });
+      if (profileScopeRef.current !== scope) return;
+      setPosts(removals.reject(target.id));
+      showToast("Couldn't delete that post. It has been restored.", { variant: "error" });
+    } finally { if (profileScopeRef.current === scope) setDeleting(false); }
   };
 
   const openThread = (postId: string) =>
@@ -1375,7 +1398,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   const tabRows: TabRow[] = useMemo(() => {
     if (!viewerId || resolvedId !== viewerId) return [];
     if (activeTab === "media") {
-      return mediaPosts.map((post) => ({ key: post.id, post, uri: post.image_preview ?? null }));
+      return mediaPosts.map((post) => ({ key: post.id, post, uri: post.photo_view_once === false ? publicFeedPhotoUrl(post.id, 0, "grid") : post.image_preview ?? null, fallbackUri: post.photo_view_once === false ? publicFeedPhotoUrl(post.id, 0, "feed") : undefined }));
     }
     if (activeTab === "replies") {
       return replyPosts.map((post) => ({
@@ -1425,8 +1448,8 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     const scope = profileScopeRef.current;
     const revisions = Object.fromEntries(ids.map((id) => [id, likeRevisions.current[id] ?? 0]));
     const requests = Object.fromEntries(ids.map((id) => [id, likeRequests.current[id] = (likeRequests.current[id] ?? 0) + 1]));
-    void fetchProfileLikeSnapshots(ids, viewerId).then((snapshots) => {
-      if (scope !== profileScopeRef.current) return;
+    return fetchProfileLikeSnapshots(ids, viewerId).then((snapshots) => {
+      if (scope !== profileScopeRef.current || !profileFocused.current) return;
       const usable = Object.entries(snapshots).filter(([id]) => !pendingLikes.current.has(id) && (likeRevisions.current[id] ?? 0) === revisions[id] && likeRequests.current[id] === requests[id]);
       setLikeCountMap((current) => {
         const next = { ...current };
@@ -2031,7 +2054,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           }
           renderItem={({ item }) =>
             activeTab === "media" ? (
-              <MediaCell uri={item.uri ?? null} onPress={() => openThread(item.post.id)} />
+              <MediaCell uri={item.uri ?? null} fallbackUri={item.fallbackUri} onPress={() => openThread(item.post.id)} />
             ) : (
               <ProfilePostRow
                 postId={item.post.id}

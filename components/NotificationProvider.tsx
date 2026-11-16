@@ -160,6 +160,7 @@ export default function NotificationProvider({ children }: { children: React.Rea
       void refreshUnread();
     }
     document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("whisper:activity-cleared", onVisible);
 
     /* Sign-in and sign-out both have to move the count, or a badge from the
        previous account survives the switch. */
@@ -182,6 +183,7 @@ export default function NotificationProvider({ children }: { children: React.Rea
       active = false;
       stopWatchingNetwork();
       document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("whisper:activity-cleared", onVisible);
       listener.subscription.unsubscribe();
       if (channel) supabase.removeChannel(channel);
     };

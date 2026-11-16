@@ -318,10 +318,12 @@ export const ProfilePostRow = React.memo(function ProfilePostRow({
 
 /** The media tab's three-column cell. Opens the thread, where the photo's
     view-once claim and unlock flow already live. */
-export const MediaCell = React.memo(function MediaCell({ uri, onPress }: { uri: string | null; onPress: () => void }) {
+export const MediaCell = React.memo(function MediaCell({ uri, fallbackUri, onPress }: { uri: string | null; fallbackUri?: string; onPress: () => void }) {
   const styles = useStyles(makeStyles);
   const scale = useSharedValue(1);
   const animatedStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  const [failedUri, setFailedUri] = React.useState<string | null>(null);
+  const source = failedUri === uri && fallbackUri ? fallbackUri : uri;
 
   return (
     <Pressable
@@ -337,7 +339,7 @@ export const MediaCell = React.memo(function MediaCell({ uri, onPress }: { uri: 
     >
       <Animated.View style={[{ flex: 1 }, animatedStyle]}>
         {uri ? (
-          <LoadingImage uri={uri} style={styles.mediaImage} contentFit="cover" transition={140} />
+          <LoadingImage uri={source!} recyclingKey={source ?? undefined} onError={() => { if (fallbackUri && source !== fallbackUri) setFailedUri(uri); }} style={styles.mediaImage} cachePolicy="memory-disk" contentFit="cover" placeholderMs={0} transition={0} />
         ) : (
           <View style={styles.mediaFallback}>
             <Ionicons name="image-outline" size={18} color={COLORS.subtle} />

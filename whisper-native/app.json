@@ -2,7 +2,7 @@
   "expo": {
     "name": "Whisper",
     "slug": "whisper",
-    "version": "1.3.3",
+    "version": "1.3.5",
     "runtimeVersion": {
       "policy": "appVersion"
     },
@@ -74,7 +74,7 @@
         "android.permission.CALL_PHONE"
       ],
       "softwareKeyboardLayoutMode": "resize",
-      "versionCode": 17,
+      "versionCode": 19,
       "allowBackup": false
     },
     "plugins": [
@@ -164,7 +164,9 @@
       "expo-image",
       "expo-sharing",
       "./plugins/withWhisperPhotoPrep",
-      "./plugins/withWhisperTypingCaret"
+      "./plugins/withWhisperTypingCaret",
+      "./plugins/withWhisperShareCaption",
+      "./plugins/withWhisperComposerPaste"
     ],
     "extra": {
       "eas": {

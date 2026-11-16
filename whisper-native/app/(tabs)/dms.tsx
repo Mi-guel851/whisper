@@ -9,7 +9,6 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { ViewOnceMark } from "@/components/ViewOnceMark";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
-import { Image } from "expo-image";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   AppState,
@@ -37,7 +36,7 @@ import { useVerifiedSet } from "@/lib/verified";
 import { ConfirmSheet } from "@/components/Sheet";
 import { EmptyState } from "@/components/Screen";
 import { Shimmer } from "@/components/ui/Shimmer";
-import { FrostPanel } from "@/components/glass/FrostPanel";
+import { PlainPanel } from "@/components/PlainPanel";
 import { blockUser, fetchBlockedIds, unblockUser } from "@/lib/blocks";
 import { refreshBadges } from "@/lib/badges";
 import { useChatListActions } from "@/lib/chatListActions";
@@ -176,7 +175,6 @@ function Dms() {
   const unreadRevisions = useRef(new Map<string, number>());
   const inboxOwner = useRef(userId); inboxOwner.current = userId;
   const unreadRefreshTimersRef = useRef(new Map<string, ReturnType<typeof setTimeout>>());
-  const imageCacheClearRef = useRef<ReturnType<typeof scheduleUiWork> | null>(null);
   const {
     pinned,
     forcedUnread,
@@ -372,6 +370,7 @@ function Dms() {
       if (disposed || inboxOwner.current !== userId || event.eventType === "typing") return;
       const message = event.new as DirectMessage;
       const cid = message.conversation_id ?? event.old.conversation_id;
+      if (!isScreenActive()) inboxLoadedAt.current = 0;
       const result = applyInboxEvent(inboxSnapshotRef.current, event, userId, AppState.currentState === "active" ? activeConversationId() : null);
       if (cid && (result.changed || (event.eventType === "UPDATE" && message.read_at))) {
         unreadRevisions.current.set(cid, (unreadRevisions.current.get(cid) ?? 0) + 1);
@@ -382,18 +381,22 @@ function Dms() {
       }
       if (result.changed) {
         inboxSnapshotRef.current = result.snapshot;
-        setRows(result.snapshot.rows); setPreviews(result.snapshot.previews); setUnread(result.snapshot.unread);
+        if (isScreenActive()) {
+          setRows(result.snapshot.rows); setPreviews(result.snapshot.previews); setUnread(result.snapshot.unread);
+        } else inboxLoadedAt.current = 0;
         if (inboxKey) writeCacheDeferred(inboxKey, result.snapshot);
       }
       if (event.eventType === "INSERT" && message.sender_id !== userId && message.id) queueDelivered([message.id]);
-      if (event.eventType === "UPDATE" && message.read_at && message.sender_id !== userId && cid) {
+      if (event.eventType === "UPDATE" && message.read_at && message.sender_id !== userId && cid && isScreenActive()) {
         const timers = unreadRefreshTimersRef.current;
         const old = timers.get(cid); if (old) clearTimeout(old);
         timers.set(cid, setTimeout(() => {
           timers.delete(cid);
+          if (!isScreenActive()) { inboxLoadedAt.current = 0; return; }
           const version = unreadRevisions.current.get(cid);
           void fetchUnreadCounts([cid], userId).then(counts => {
             if (disposed || inboxOwner.current !== userId || unreadRevisions.current.get(cid) !== version) return;
+            if (!isScreenActive()) { inboxLoadedAt.current = 0; return; }
             const current = inboxSnapshotRef.current;
             const next = { ...current, unread: { ...current.unread, [cid]: counts[cid] ?? 0 } };
             inboxSnapshotRef.current = next; setUnread(next.unread);
@@ -428,8 +431,6 @@ function Dms() {
   );
 
   useFocusEffect(useCallback(() => {
-    imageCacheClearRef.current?.cancel();
-    imageCacheClearRef.current = null;
     if (!userId) {
       setOnlineIds(new Set());
       return;
@@ -441,12 +442,8 @@ function Dms() {
     return () => {
       connectTask.cancel();
       unsubscribe();
-      /* Releasing the avatar cache is also non-urgent native work. Queue it
-         behind a tab transition, and cancel if the inbox is reopened first. */
-      imageCacheClearRef.current = scheduleUiWork(() => {
-        imageCacheClearRef.current = null;
-        void Image.clearMemoryCache();
-      });
+      // Let expo-image's native LRU manage memory. Clearing the global cache
+      // here forces every other page to decode its visible images again.
     };
   }, [userId]));
 
@@ -459,6 +456,8 @@ function Dms() {
       if (!userId) return;
       const task = scheduleUiWork(() => {
         if (!isScreenActive()) return;
+        const snapshot = inboxSnapshotRef.current;
+        setRows(snapshot.rows); setPreviews(snapshot.previews); setUnread(snapshot.unread);
         void refreshBadges(userId);
         if (shouldRevalidate(inboxLoadedAt.current, 10_000)) {
           inboxLoadedAt.current = Date.now();
@@ -666,7 +665,7 @@ function Dms() {
 
               {/* 2. SEARCH BAR */}
               <View style={styles.search}>
-                <FrostPanel variant="subtle" pointerEvents="none" style={StyleSheet.absoluteFill} />
+                <PlainPanel variant="subtle" pointerEvents="none" style={StyleSheet.absoluteFill} />
                 <Ionicons name="search-outline" size={20} color={COLORS.subtle} />
                 <TextInput
                   value={search}
@@ -992,7 +991,7 @@ function FriendsStrip({
 
   return (
     <View style={styles.strip}>
-      <FrostPanel variant="regular" pointerEvents="none" style={StyleSheet.absoluteFill} />
+      <PlainPanel variant="regular" pointerEvents="none" style={StyleSheet.absoluteFill} />
       <LinearGradient
         pointerEvents="none"
         colors={STRIP_GRADIENT}
@@ -1167,7 +1166,7 @@ function ChatCardBase({
         style={({ pressed }) => [(pressed || held) && styles.pressedDim]}
       >
         <View style={styles.card}>
-          <FrostPanel variant="subtle" pointerEvents="none" style={StyleSheet.absoluteFill} />
+          <PlainPanel variant="subtle" pointerEvents="none" style={StyleSheet.absoluteFill} />
           <View style={styles.cardInner}>
             {/* LEFT: generated avatar + presence dot */}
             <View style={styles.rowAvatarWrap}>
