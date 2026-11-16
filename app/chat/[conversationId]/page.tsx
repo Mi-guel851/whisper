@@ -2,6 +2,8 @@
 
 import { withOperationDeadline } from "@/shared/operationDeadline";
 import { createRemovalLedger } from "@/shared/optimisticRemoval";
+import { messageEmojiCount } from "@/shared/chatEmoji";
+import EmojiPulse from "@/components/chat/EmojiPulse";
 import { useOpenedActivity } from "@/lib/useOpenedActivity";
 import ChatDoodleBackground from "@/components/ChatDoodleBackground";
 import MessageStatus from "@/components/MessageStatus";
@@ -279,6 +281,8 @@ const MessageBubble = memo(function MessageBubbleBase({
   /* `is_view_once` is still required so a plain photo attachment can never be
      mislabelled as one-time; `image_viewed_at` is accepted alongside it purely as a
      fallback for a spent row whose flag has been cleared. */
+  const emojiCount = messageEmojiCount(msg);
+  const bareEmoji = emojiCount === 1;
   const isMediaMessage =
     isAudioMessage || ((msg.is_view_once || Boolean(msg.image_viewed_at)) && isPhotoMessage);
   /* Only a message that actually contains an unbreakable run — a pasted link, an
@@ -354,7 +358,7 @@ const MessageBubble = memo(function MessageBubbleBase({
                 height={msg.media_height}
               />
               {msg.content && (
-                <div className={`chat-bubble ${isMe ? "chat-bubble-out" : ""} mt-1 ${bubbleCorners} px-3 py-1.5`}>
+                <div className={`${bareEmoji ? "chat-single-emoji" : `chat-bubble ${isMe ? "chat-bubble-out" : ""}`} mt-1 ${bubbleCorners} px-3 py-1.5`}>
                   <p className="chat-text text-sm">{msg.content}</p>
                 </div>
               )}
@@ -372,7 +376,7 @@ const MessageBubble = memo(function MessageBubbleBase({
             </div>
           ) : (
           <div
-            className={`chat-bubble ${isMe ? "chat-bubble-out" : ""} ${
+            className={`${bareEmoji ? "chat-single-emoji" : `chat-bubble ${isMe ? "chat-bubble-out" : ""}`} ${
               isHighlighted ? "chat-bubble-flash" : ""
             } ${bubbleCorners} select-none ${isGifMessage ? "overflow-hidden p-1" : "px-3 py-2"} ${
               isPinned ? "ring-1 ring-yellow-400/50" : ""
@@ -521,7 +525,7 @@ const MessageBubble = memo(function MessageBubbleBase({
 
                     The wrapping rules themselves live in `.chat-text`
                     (pre-wrap + break-word + word-break:normal) in globals.css. */}
-                {msg.content}
+                {emojiCount > 0 ? <EmojiPulse id={msg.id} className={bareEmoji ? "text-[52px] leading-[72px] px-1" : "text-[32px] leading-[44px]"}>{msg.content}</EmojiPulse> : msg.content}
               </div>
             )}
           </div>
@@ -531,9 +535,9 @@ const MessageBubble = memo(function MessageBubbleBase({
         {Object.keys(msgReactions).length > 0 && (
           <div className={`-mt-1.5 flex gap-1 ${isMe ? "justify-end" : "justify-start"}`}>
             {Object.entries(msgReactions).map(([emoji, count]) => (
-              <span key={emoji} className="chat-bubble rounded-full px-1.5 py-0.5 text-[11px] leading-none">
+              <EmojiPulse key={emoji} id={msg.id} signature={`${emoji}:${count}`} className="chat-bubble rounded-full px-1.5 py-0.5 text-[11px] leading-none">
                 {emoji} {count > 1 ? count : ""}
-              </span>
+              </EmojiPulse>
             ))}
           </div>
         )}

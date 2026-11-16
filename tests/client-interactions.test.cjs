@@ -74,9 +74,9 @@ test('web pasted screenshot follows the same validated image attachment path',()
  select({type:'image/png',size:9*1024*1024});assert.equal(pending,null);assert.equal(messages.length,1);select(file);assert.equal(pending.previewUrl,'blob:preview');
 });
 
-test('native paste writes a bounded local file and opens the protected photo editor',async()=>{
- let edited=null,written=null;const paste=handler('whisper-native/app/conversation.tsx','pasteImage',{NativeModules:{},Platform:{OS:"ios"},pasteImageBusy:{current:false},blockState:{either:false},userId:'me',session:{access_token:'token'},Clipboard:{hasImageAsync:async()=>true,getImageAsync:async()=>({data:'data:image/png;base64,YWJj',size:{width:800,height:1200}})},FileSystem:{cacheDirectory:'file:///cache/',EncodingType:{Base64:'base64'},writeAsStringAsync:async(uri,data)=>written={uri,data}},openPhotoEditor:p=>edited=p,showToast(){},safeErrorMessage:()=> 'error'});
- await paste();assert.equal(written.data,'YWJj');assert.equal(edited.width,800);assert.equal(edited.mimeType,'image/png');assert.ok(edited.uri.startsWith('file:///cache/whisper-paste-'));
+test('native Paste accepts a bounded file handoff and opens the protected photo editor',async()=>{
+ let edited=null;const paste=handler('whisper-native/app/conversation.tsx','pasteImage',{conversationId:'chat',pasteContext:{current:{conversationId:'chat',userId:'me',blocked:false}},isScreenActive:()=>true,pastedFiles:{current:new Set()},NativeModules:{},Platform:{OS:"ios"},pasteImageBusy:{current:false},blockState:{either:false},userId:'me',session:{access_token:'token'},FileSystem:{deleteAsync:async()=>{}},prepareEditorImage:async(uri,width,height)=>({uri,width,height}),openPhotoEditor:p=>edited=p,showToast(){}});
+ await paste({uri:'file:///tmp/whisper-paste-image.jpg',width:800,height:1200});assert.equal(edited.width,800);assert.equal(edited.mimeType,'image/jpeg');assert.equal(edited.uri,'file:///tmp/whisper-paste-image.jpg');
 });
 
 test('native post paints local ordinary photo and closes before upload resolves',async()=>{
@@ -147,15 +147,15 @@ test('iOS caret plugin writes and registers the module in the app build target',
  const os=require('node:os');const directory=fs.mkdtempSync(path.join(os.tmpdir(),'whisper-caret-'));const linked=[];
  try {
   const plugin=library('whisper-native/plugins/withWhisperTypingCaret.js',{require:id=>id==='@expo/config-plugins'?{withXcodeProject:(config,run)=>run(config),createRunOncePlugin:fn=>fn,IOSConfig:{XcodeUtils:{addBuildSourceFileToGroup:file=>linked.push(file)}}}:require(id)});
-  plugin({modRequest:{projectName:'Whisper',platformProjectRoot:directory},modResults:{}});
+  plugin({modRequest:{projectName:'Whisper',platformProjectRoot:directory},modResults:{hasFile:()=>false,addFramework(){}}});
   assert.ok(fs.existsSync(path.join(directory,'Whisper/WhisperTypingCaret.m')));assert.equal(linked.length,1);assert.equal(linked[0].filepath,'WhisperTypingCaret.m');assert.equal(linked[0].groupName,'Whisper');
  }finally{fs.rmSync(directory,{recursive:true,force:true})}
 });
 
-test('Android pastes prepare from the content URI without copying full image bytes through JS',async()=>{
- let editor=null,prepared=null;
- const paste=handler('whisper-native/app/conversation.tsx','pasteImage',{NativeModules:{WhisperCallService:{getClipboardImage:async()=>({uri:'content://clipboard/image',width:10000,height:8000})}},Platform:{OS:'android'},pasteImageBusy:{current:false},blockState:{either:false},userId:'me',session:{access_token:'token'},prepareEditorImage:async(...args)=>{prepared=args;return{uri:'file:///cache/small.jpg',width:2048,height:1638}},openPhotoEditor:p=>editor=p,Clipboard:{getImageAsync(){throw Error('must not copy bytes')}},showToast(){},safeErrorMessage:()=> 'error'});
- await paste();assert.equal(prepared[0],'content://clipboard/image');assert.equal(prepared[3],2048);assert.equal(editor.width,2048);assert.equal(editor.uri,'file:///cache/small.jpg');
+test('Android Paste decodes the bounded native file without copying image bytes through JS',async()=>{
+ let editor=null,prepared=null,deleted=null;
+ const paste=handler('whisper-native/app/conversation.tsx','pasteImage',{conversationId:'chat',pasteContext:{current:{conversationId:'chat',userId:'me',blocked:false}},isScreenActive:()=>true,pastedFiles:{current:new Set()},NativeModules:{WhisperPhotoPrep:{prepare:async(...args)=>{prepared=args;return{uri:'file:///cache/small.jpg',width:2048,height:1638}}}},Platform:{OS:'android'},pasteImageBusy:{current:false},blockState:{either:false},userId:'me',session:{access_token:'token'},FileSystem:{deleteAsync:async uri=>deleted=uri},openPhotoEditor:p=>editor=p,showToast(){}});
+ await paste({uri:'file:///cache/whisper-paste-image.img'});assert.equal(prepared[0],'file:///cache/whisper-paste-image.img');assert.equal(prepared[1],2048);assert.equal(editor.width,2048);assert.equal(editor.uri,'file:///cache/small.jpg');assert.equal(deleted,'file:///cache/whisper-paste-image.img');
 });
 
 test('profile completion can retry after the password was already saved',async()=>{
@@ -173,4 +173,11 @@ test('hint copy cannot announce success during preparation or pending confirmati
  }
  const lib=library('lib/hintCeremony.ts');
  for(const elapsed of [22000,26000,30000,60000]) assert.doesNotMatch(lib.ceremonyMessageAt(Math.min(elapsed,lib.CEREMONY_HOLD_AT_MS)),/successfully unlocked/i);
+});
+
+test('native paste completing after navigation discards both local files without opening an editor',async()=>{
+ const work=deferred(),deleted=[],scope={current:{conversationId:'chat',userId:'me',blocked:false}};let edited=false;
+ const paste=handler('whisper-native/app/conversation.tsx','pasteImage',{conversationId:'chat',pasteContext:scope,isScreenActive:()=>true,pastedFiles:{current:new Set()},NativeModules:{WhisperPhotoPrep:{prepare:()=>work.promise}},Platform:{OS:'android'},pasteImageBusy:{current:false},blockState:{either:false},userId:'me',session:{access_token:'token'},FileSystem:{deleteAsync:async uri=>deleted.push(uri)},openPhotoEditor(){edited=true;},showToast(){}});
+ const pending=paste({uri:'file:///cache/whisper-paste-old.img'});scope.current={conversationId:'different',userId:'me',blocked:false};work.resolve({uri:'file:///cache/prepared.jpg',width:2048,height:1024});await pending;
+ assert.equal(edited,false);assert.deepEqual(deleted,['file:///cache/prepared.jpg','file:///cache/whisper-paste-old.img']);
 });

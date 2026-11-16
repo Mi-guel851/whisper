@@ -1,8 +1,10 @@
+import { messageEmojiCount, createMessageVisibility } from "../../shared/chatEmoji";
+import { ChatEmojiContext, EmojiPulse } from "@/components/chat/EmojiPulse";
 import { withOperationDeadline } from "../../shared/operationDeadline";
 import { createRemovalLedger } from "../../shared/optimisticRemoval";
 import { useOpenedActivity } from "@/lib/useOpenedActivity";
 import { useMotionActive } from "@/lib/useMotionActive";
-import { MessageArrival, ReactionMotion } from "@/components/chat/MessageMotion";
+import { MessageArrival } from "@/components/chat/MessageMotion";
 import { prepareEditorImage } from "@/lib/prepareEditorImage";
 import { subscribeInboxLive } from "@/lib/inboxLive";
 import { queueDelivered as markDelivered, queueRead as markRead } from "@/lib/messageReceipts";
@@ -41,6 +43,8 @@ import {
   BackHandler,
   Image as NativeImage,
   NativeModules,
+  NativeEventEmitter,
+  DeviceEventEmitter,
   Keyboard,
   ActivityIndicator,
   Platform,
@@ -340,6 +344,15 @@ function ConversationScreen() {
   const styles = useStyles(makeStyles);
   const params = useLocalSearchParams() as { conversationId?: string; otherId?: string };
   const conversationId = normalizeRouteId(params.conversationId);
+  const emojiVisibility = useMemo(() => createMessageVisibility(), [conversationId]);
+  const emojiContext = useMemo(() => ({ visibility: emojiVisibility, active: motionActive }), [emojiVisibility, motionActive]);
+  const visibilityRef = useRef(emojiVisibility); visibilityRef.current = emojiVisibility;
+  const onEmojiViewable = useRef(({ viewableItems }: { viewableItems: Array<{ item: Row }> }) => {
+    visibilityRef.current.update(viewableItems.filter(entry => entry.item.kind === "message").map(entry => entry.item.id));
+  }).current;
+  const emojiViewability = useRef({ itemVisiblePercentThreshold: 60, minimumViewTime: 180 }).current;
+  useFocusEffect(useCallback(() => () => emojiVisibility.update([]), [emojiVisibility]));
+
   const otherIdParam = normalizeRouteId(params.otherId);
 
   const insets = useSafeAreaInsets();
@@ -1387,7 +1400,7 @@ function ConversationScreen() {
     const subscription = AppState.addEventListener("change", (state) => {
       if (state === "active" && isScreenActive()) void load();
     });
-    return () => subscription.remove();
+    return () => { subscription.remove(); NativeModules.WhisperComposerPaste?.stop?.(); };
   }, [load]);
 
   /* Load the previous page of history when the reader scrolls to the top
@@ -2074,6 +2087,12 @@ function ConversationScreen() {
 
   /** Opens the full-screen editor on a picked/captured photo. The caption
       starts from whatever is already typed in the composer. */
+  const pastedFiles = useRef(new Set<string>());
+  const releasePastedFile = useCallback((uri?: string) => {
+    if (!uri || !pastedFiles.current.delete(uri)) return;
+    void FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {});
+  }, []);
+  useEffect(() => () => releasePastedFile(pendingPhotoRef.current?.uri), [releasePastedFile]);
   const openPhotoEditor = useCallback((preview: PendingPhotoPreview) => {
     setEmojiOpen(false);
     pendingPhotoRef.current = preview;
@@ -2118,29 +2137,30 @@ function ConversationScreen() {
   }, [balance, blockState.either, openPhotoEditor, session?.access_token, showToast, userId]);
 
   const pasteImageBusy = useRef(false);
-  const pasteImage = useCallback(async () => {
-    if (pasteImageBusy.current || blockState.either || !userId || !session?.access_token) return;
+  const pasteContext = useRef({ conversationId, userId, blocked: blockState.either });
+  pasteContext.current = { conversationId, userId, blocked: blockState.either };
+  const pasteImage = useCallback(async (copied: ComposerImagePaste) => {
+    const discard = () => { if (copied.uri?.startsWith("file:") && /\/whisper-paste-[^/]+$/.test(copied.uri)) void FileSystem.deleteAsync(copied.uri, { idempotent: true }).catch(() => {}); };
+    if (pasteImageBusy.current || blockState.either || !userId || !session?.access_token) { discard(); return; }
     pasteImageBusy.current = true;
+    let keepSource = false;
     try {
-      const native = NativeModules.WhisperCallService as { getClipboardImage?: () => Promise<{ uri: string; width: number; height: number } | null> } | undefined;
-      if (Platform.OS === "android" && native?.getClipboardImage) {
-        const copied = await native.getClipboardImage();
-        if (!copied) { showToast("Copy an image or screenshot, then tap Paste image.", { variant: "subtle" }); return; }
-        const prepared = await prepareEditorImage(copied.uri, copied.width, copied.height, 2048);
-        openPhotoEditor({ ...prepared, mimeType: "image/jpeg", fileName: "pasted-image.jpg" });
+      if (copied.error || !copied.uri?.startsWith("file:") || !/\/whisper-paste-[^/]+$/.test(copied.uri)) throw new Error("Couldn't paste that image.");
+      const bridge = NativeModules.WhisperPhotoPrep as { prepare?: (uri: string, side: number) => Promise<{ uri: string; width: number; height: number }> } | undefined;
+      const prepared = Platform.OS === "android" && bridge?.prepare
+        ? await bridge.prepare(copied.uri, 2048)
+        : await prepareEditorImage(copied.uri, copied.width ?? 0, copied.height ?? 0, 2048);
+      const current = pasteContext.current;
+      if (!isScreenActive() || current.conversationId !== conversationId || current.userId !== userId || current.blocked) {
+        if (prepared.uri !== copied.uri) void FileSystem.deleteAsync(prepared.uri, { idempotent: true }).catch(() => {});
         return;
       }
-      if (!await Clipboard.hasImageAsync()) { showToast("Copy an image or screenshot, then tap Paste image.", { variant: "subtle" }); return; }
-      const copied = await Clipboard.getImageAsync({ format: "png" });
-      if (!copied?.data || !FileSystem.cacheDirectory) throw new Error("The copied image could not be read.");
-      const base64 = copied.data.replace(/^data:image\/[^;]+;base64,/, "");
-      if (base64.length > 22 * 1024 * 1024) throw new Error("That copied image is too large. Use Attach to select it instead.");
-      const uri = `${FileSystem.cacheDirectory}whisper-paste-${Date.now()}.png`;
-      await FileSystem.writeAsStringAsync(uri, base64, { encoding: FileSystem.EncodingType.Base64 });
-      openPhotoEditor({ uri, mimeType: "image/png", fileName: "pasted-image.png", width: copied.size.width, height: copied.size.height });
-    } catch (error) { showToast(safeErrorMessage(error, "Couldn't paste that image."), { variant: "error" }); }
-    finally { pasteImageBusy.current = false; }
-  }, [blockState.either, openPhotoEditor, session?.access_token, showToast, userId]);
+      keepSource = prepared.uri === copied.uri;
+      pastedFiles.current.add(prepared.uri);
+      openPhotoEditor({ ...prepared, mimeType: "image/jpeg", fileName: "pasted-image.jpg" });
+    } catch { showToast("Couldn't paste that image. Try selecting it from Photos.", { variant: "error" }); }
+    finally { if (!keepSource) discard(); pasteImageBusy.current = false; }
+  }, [blockState.either, conversationId, isScreenActive, openPhotoEditor, session?.access_token, showToast, userId]);
 
   const sendPhoto = useCallback(async () => {
     if (blockState.either) {
@@ -2259,6 +2279,7 @@ function ConversationScreen() {
     });
 
     const restoreFailedSend = (error: string) => {
+      if (photo.uri !== pendingPhoto.uri) releasePastedFile(pendingPhoto.uri);
       photoSendLockRef.current = false;
       pendingFlightRef.current = null;
       setMessages((current) => current.filter((message) => message.id !== optimisticId));
@@ -2302,6 +2323,8 @@ function ConversationScreen() {
         }
 
         reportReachable();
+        releasePastedFile(pendingPhoto.uri);
+        releasePastedFile(photo.uri);
         photoSendLockRef.current = false;
         photoClientRef.current = null;
         setMessages((current) => {
@@ -2316,7 +2339,7 @@ function ConversationScreen() {
         restoreFailedSend(safeErrorMessage(error, "Couldn't send that photo."));
       }
     })();
-  }, [blockState.either, conversationId, draftStore, pendingPhoto, pendingPhotoCaption, replyingTo, session?.access_token, showToast, userId]);
+  }, [blockState.either, conversationId, draftStore, pendingPhoto, pendingPhotoCaption, releasePastedFile, replyingTo, session?.access_token, showToast, userId]);
 
   const sendVoice = useCallback(
     (options?: { silent?: boolean }) => {
@@ -3083,6 +3106,7 @@ function ConversationScreen() {
   if (!conversationId) return <ConversationSkeleton />;
 
   return (
+    <ChatEmojiContext.Provider value={emojiContext}>
     <View
       style={styles.root}
       onLayout={(event) => {
@@ -3226,6 +3250,8 @@ function ConversationScreen() {
         <FlatList
           ref={listRef}
           data={newestFirstRows}
+          onViewableItemsChanged={onEmojiViewable}
+          viewabilityConfig={emojiViewability}
           initialNumToRender={12}
           maxToRenderPerBatch={8}
           windowSize={7}
@@ -3454,7 +3480,7 @@ function ConversationScreen() {
                   photoButtonRef={photoButtonRef}
                   sendButtonRef={sendButtonRef}
                   onSendPhoto={() => void sendPhoto()}
-                  onPasteImage={() => void pasteImage()}
+                  onPasteImage={pasteImage}
                   onCapturePhoto={() => void capturePhoto()}
                   onSend={send}
                   onStartRecording={beginRecording}
@@ -3625,6 +3651,7 @@ function ConversationScreen() {
           recipientLabel={name ?? null}
           onChangeCaption={setPendingPhotoCaption}
           onClose={() => {
+            releasePastedFile(pendingPhotoRef.current?.uri);
             pendingPhotoRef.current = null;
             setPendingPhoto(null);
             setPendingPhotoCaption("");
@@ -3723,6 +3750,7 @@ function ConversationScreen() {
           way, for the same reason). */}
       <PaperPlaneFlight flightId={flightId} origin={flightOrigin} />
     </View>
+    </ChatEmojiContext.Provider>
   );
 }
 
@@ -3840,6 +3868,7 @@ function createDraftStore(mirror?: (value: string) => void): DraftStore {
  * and nothing else in the screen. Everything it needs is a stable prop or a
  * module import, so React's memo comparison holds between renders.
  */
+type ComposerImagePaste = { target?: string; uri?: string; width?: number; height?: number; error?: boolean };
 const ComposerRow = memo(function ComposerRow({
   store,
   conversationId,
@@ -3865,7 +3894,7 @@ const ComposerRow = memo(function ComposerRow({
   photoButtonRef: RefObject<View | null>;
   sendButtonRef: RefObject<View | null>;
   onSendPhoto: () => void;
-  onPasteImage: () => void;
+  onPasteImage: (image: ComposerImagePaste) => void;
   onCapturePhoto: () => void;
   onSend: () => void;
   onStartRecording: () => void;
@@ -3873,6 +3902,20 @@ const ComposerRow = memo(function ComposerRow({
 }) {
   const styles = useStyles(makeStyles);
   const draft = useSyncExternalStore(store.subscribe, store.get, store.get);
+  const inputRef = useRef<TextInput>(null);
+  const pasteHandler = useRef(onPasteImage); pasteHandler.current = onPasteImage;
+  useFocusEffect(useCallback(() => {
+    const emitter = Platform.OS === "ios" && NativeModules.WhisperTypingCaret
+      ? new NativeEventEmitter(NativeModules.WhisperTypingCaret) : DeviceEventEmitter;
+    NativeModules.WhisperComposerPaste?.start?.();
+    const subscription = emitter.addListener("WhisperComposerImagePaste", (image: ComposerImagePaste) => {
+      if (image.target !== "whisper-dm-composer") return;
+      if (inputRef.current?.isFocused()) pasteHandler.current(image);
+      else if (image.uri?.startsWith("file:") && /\/whisper-paste-[^/]+$/.test(image.uri)) void FileSystem.deleteAsync(image.uri, { idempotent: true }).catch(() => {});
+    });
+    return () => subscription.remove();
+  }, []));
+
 
   /* Announce typing. The web's cadence, kept: a burst sends "typing" once and
      falls silent 1.4s after the last keystroke; an empty composer retracts
@@ -3936,11 +3979,9 @@ const ComposerRow = memo(function ComposerRow({
         <Ionicons name="image-outline" size={21} color={COLORS.muted} />
       </Pressable>
 
-      <Pressable onPress={onPasteImage} style={styles.composerIcon} accessibilityRole="button" accessibilityLabel="Paste image or screenshot">
-        <Ionicons name="clipboard-outline" size={19} color={COLORS.muted} />
-      </Pressable>
-
       <SparkTextInput
+        ref={inputRef}
+        nativeID="whisper-dm-composer"
         value={draft}
         onChangeText={(value) => store.set(value)}
         /* Tapping the input hands the space back to the OS keyboard — the same
@@ -4198,6 +4239,8 @@ function MessageBubble({
   const bubbleCap = Math.round(windowWidth * BUBBLE_MAX_WIDTH_FRACTION);
   /* Small-DPI phones (narrow dp widths) get proportionally smaller media so a
      photo or sticker never clutters the column; every other phone is 1. */
+  const emojiCount = messageEmojiCount(message);
+  const bareEmoji = emojiCount === 1;
   const hasVoice = Boolean(message.audio_path) || Boolean(message.audio_viewed_at);
   const isSendingVoice = message.media_kind === "sending-voice";
   const sendingPhoto = message.media_kind === "sending-view-once" ? message.media_url ?? undefined : undefined;
@@ -4274,7 +4317,7 @@ function MessageBubble({
   const metaPlacement: "overlay" | "chip" | "inside" =
     photoVisible && !message.content && !hasVoice
       ? "overlay"
-      : isSticker && !message.content
+      : bareEmoji || (isSticker && !message.content)
         ? "chip"
         : "inside";
   const metaInside =
@@ -4303,6 +4346,8 @@ function MessageBubble({
       audioConsumed={audioConsumed}
       viewOnce={!isSendingVoice && (hasVoice ? Boolean(message.is_view_once) : viewOncePhoto)}
       replyPreview={replyPreview}
+      emojiCount={emojiCount}
+      animateEmoji={!presentational}
             onJumpToMessage={onJumpToMessage}
       metaOverlay={metaOverlay}
       onClaim={onClaim}
@@ -4426,7 +4471,7 @@ function MessageBubble({
               emoji floating between the message and its timestamp, which reads
               as if it belonged to the next message instead. */}
           <View style={[styles.bubbleWrap, reactionSummary.total > 0 && styles.bubbleWithReactions]}>
-            {isSticker && !message.content ? (
+            {bareEmoji || (isSticker && !message.content) ? (
               <View style={styles.stickerBare}>{body}</View>
             ) : mine ? (
               <LinearGradient
@@ -4466,7 +4511,7 @@ function MessageBubble({
                 style={[styles.reactionRow, mine ? styles.reactionRowMine : styles.reactionRowTheirs]}
                 accessibilityLabel={`${reactionSummary.total} ${reactionSummary.total === 1 ? "reaction" : "reactions"}`}
               >
-                <ReactionMotion signature={reactionChips.map(chip => `${chip.emoji}:${chip.count}:${chip.mine}`).join("|")}>
+                <EmojiPulse id={message.id} disabled={presentational} signature={reactionChips.map(chip => `${chip.emoji}:${chip.count}:${chip.mine}`).join("|")}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
                 {reactionSummary.visible.map((chip) => (
                   <Text
@@ -4487,7 +4532,7 @@ function MessageBubble({
                   </Text>
                 ) : null}
                 </View>
-                </ReactionMotion>
+                </EmojiPulse>
               </View>
             ) : null}
             {metaPlacement === "chip" ? metaInside : null}
@@ -4514,6 +4559,8 @@ function MessageBubble({
 
 function BubbleBody({
   message,
+  emojiCount = 0,
+  animateEmoji = true,
   mine,
   hasPhoto,
   hasVoice,
@@ -4533,6 +4580,8 @@ function BubbleBody({
   onAudioConsumed,
 }: {
   message: DirectMessage;
+  emojiCount?: number;
+  animateEmoji?: boolean;
   mine: boolean;
   hasPhoto: boolean;
   hasVoice: boolean;
@@ -4555,13 +4604,13 @@ function BubbleBody({
   const styles = useStyles(makeStyles);
   const mediaScale = useMediaScale();
   const mediaSize = (base: number) => Math.round(base * mediaScale);
-  const accent = mine ? COLORS.contrast : COLORS.text;
+  const accent = mine && emojiCount !== 1 ? COLORS.contrast : COLORS.text;
   const photoOpened = Boolean(message.image_viewed_at);
 
   return (
     <>
       {replyPreview && message.reply_to_id ? (
-        <Pressable accessibilityRole="button" accessibilityLabel="Jump to original message" onPress={() => message.reply_to_id && onJumpToMessage?.(message.reply_to_id)} style={[styles.replyQuote, mine && styles.replyQuoteMine]}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Jump to original message" onPress={() => message.reply_to_id && onJumpToMessage?.(message.reply_to_id)} style={[styles.replyQuote, mine && emojiCount !== 1 && styles.replyQuoteMine]}>
           <Text style={[styles.replyQuoteText, { color: accent }]} numberOfLines={2}>{replyPreview}</Text>
         </Pressable>
       ) : null}
@@ -4649,7 +4698,7 @@ function BubbleBody({
         })()
       ) : null}
 
-      {message.content ? <Text style={[styles.bubbleText, { color: accent }]}>{message.content}</Text> : null}
+      {message.content ? emojiCount > 0 ? <EmojiPulse id={message.id} disabled={!animateEmoji}><Text style={{ fontSize: emojiCount === 1 ? 52 : 32, lineHeight: emojiCount === 1 ? 72 : 44, paddingHorizontal: 5, color: accent }}>{message.content}</Text></EmojiPulse> : <Text style={[styles.bubbleText, { color: accent }]}>{message.content}</Text> : null}
     </>
   );
 }
