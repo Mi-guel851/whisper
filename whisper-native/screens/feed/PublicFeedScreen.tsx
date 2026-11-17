@@ -682,7 +682,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
      post — and the phone never subscribed to it, so the figure only ever changed
      on a manual refresh. Only the counter is applied: the UPDATE payload does
      not carry the ranked fields the feed needs. */
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     if (!userId) return;
 
     const channel = supabase
@@ -726,14 +726,14 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
     }, 2000);
 
     return () => {
-      void supabase.removeChannel(channel);
+      void Promise.resolve(supabase.removeChannel(channel)).catch(() => {});
       if (viewFlushTimer.current) {
         clearInterval(viewFlushTimer.current);
         viewFlushTimer.current = null;
       }
       pendingViewUpdates.current.clear();
     };
-  }, [userId]);
+  }, [userId, isScreenActive]));
 
   const applyRows = useCallback((rows: FeedPost[], reset: boolean, prepend = false) => {
     const { added: fresh, rows: next } = appendRootWindow(postsRef.current, rows, { reset, prepend, limit: MAX_FEED_POSTS });

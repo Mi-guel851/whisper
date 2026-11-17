@@ -1,3 +1,4 @@
+import { ChatMediaScopeContext } from "./chat/MediaScope";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { ViewOnceMark } from "@/components/ViewOnceMark";
 import {
@@ -6,7 +7,7 @@ import {
   type AudioPlayer,
   type AudioStatus,
 } from "expo-audio";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { Waveform } from "./Waveform";
@@ -55,6 +56,7 @@ export function VoiceNotePlayer({
   foreground?: string;
 }) {
   const styles = useStyles(makeStyles);
+  const mediaScope = useContext(ChatMediaScopeContext);
   const playerRef = useRef<AudioPlayer | null>(null);
   const playerUriRef = useRef<string | null>(null);
   const playerSubscriptionRef = useRef<{ remove: () => void } | null>(null);
@@ -73,14 +75,40 @@ export function VoiceNotePlayer({
   const viewOnceRef = useRef(viewOnce);
   const onConsumedRef = useRef(onConsumed);
 
+  const sourceUriRef = useRef(uri); sourceUriRef.current = uri;
+  const removeSubscription = useCallback(() => {
+    const subscription = playerSubscriptionRef.current;
+    playerSubscriptionRef.current = null;
+    try { subscription?.remove(); } catch { /* The native player may already be gone. */ }
+  }, []);
+  const stopPlayback = useCallback(() => {
+    generationRef.current++;
+    loadingRef.current = null;
+    setupRef.current = null;
+    removeSubscription();
+    const hadSource = Boolean(playerUriRef.current || sourceUriRef.current);
+    const player = playerRef.current;
+    playerRef.current = null;
+    playerUriRef.current = null;
+    releaseAudioPlayer(player);
+    setStatus("idle");
+    setPosition(0);
+    if (viewOnceRef.current && hadSource && !finishedOnceRef.current) {
+      finishedOnceRef.current = true;
+      setFinishedOnce(true);
+      onConsumedRef.current?.();
+    }
+  }, [removeSubscription]);
+  useEffect(() => mediaScope?.subscribe(stopPlayback), [mediaScope, stopPlayback]);
+
   viewOnceRef.current = viewOnce;
   onConsumedRef.current = onConsumed;
 
   useEffect(() => {
     generationRef.current++;
-    playerSubscriptionRef.current?.remove(); playerSubscriptionRef.current = null;
+    removeSubscription();
     releaseAudioPlayer(playerRef.current); playerRef.current = null;
-    playerUriRef.current = null; loadingRef.current = null;
+    playerUriRef.current = null; loadingRef.current = null; setupRef.current = null;
     setSource(uri);
   }, [uri]);
   useEffect(() => {
@@ -91,15 +119,14 @@ export function VoiceNotePlayer({
   }, [consumed]);
 
   const onPlaybackStatus = useCallback((update: AudioStatus) => {
-    if (!mountedRef.current || !update.isLoaded) return;
+    if (!mountedRef.current || !update.isLoaded || (mediaScope && !mediaScope.isActive())) return;
     if (update.playing || update.didJustFinish) setPosition(Math.max(0, Math.round(update.currentTime * 1000)));
 
     if (update.didJustFinish && !finishHandledRef.current) {
       finishHandledRef.current = true;
       // Completed notes must not keep native players and status listeners
       // alive for the rest of a long chat. Replay creates a fresh player.
-      playerSubscriptionRef.current?.remove();
-      playerSubscriptionRef.current = null;
+      removeSubscription();
       const completed = playerRef.current;
       playerRef.current = null;
       playerUriRef.current = null;
@@ -112,7 +139,7 @@ export function VoiceNotePlayer({
         onConsumedRef.current?.();
       }
     }
-  }, []);
+  }, [mediaScope, removeSubscription]);
 
   /* One player per mounted bubble; release its native resources on unmount. */
   useEffect(() => {
@@ -121,8 +148,7 @@ export function VoiceNotePlayer({
       mountedRef.current = false;
       generationRef.current++;
       loadingRef.current = null;
-      playerSubscriptionRef.current?.remove();
-      playerSubscriptionRef.current = null;
+      removeSubscription();
       const hadSource = Boolean(playerUriRef.current || uri);
       const player = playerRef.current;
       playerRef.current = null;
@@ -138,7 +164,8 @@ export function VoiceNotePlayer({
 
   const loadPlayer = useCallback(async (): Promise<AudioPlayer | null> => {
     const generation = generationRef.current;
-    const current = () => mountedRef.current && generationRef.current === generation;
+    const current = () => mountedRef.current && generationRef.current === generation && (!mediaScope || mediaScope.isActive());
+    if (!current()) return null;
     let target = source;
 
     /* A view-once note is claimed exactly once, when the user first plays it. */
@@ -166,8 +193,7 @@ export function VoiceNotePlayer({
     if (loadingRef.current) return loadingRef.current;
 
     /* A changed source gets a fresh player; the previous one must not survive. */
-    playerSubscriptionRef.current?.remove();
-    playerSubscriptionRef.current = null;
+    removeSubscription();
     releaseAudioPlayer(playerRef.current);
     playerRef.current = null;
     playerUriRef.current = null;
@@ -190,7 +216,7 @@ export function VoiceNotePlayer({
       .then(() => {
         if (!current() || playerRef.current !== player) {
           if (playerRef.current === player) {
-            playerSubscriptionRef.current?.remove(); playerSubscriptionRef.current = null;
+            removeSubscription();
             playerRef.current = null; releaseAudioPlayer(player);
           }
           return null;
@@ -200,8 +226,7 @@ export function VoiceNotePlayer({
       })
       .catch((cause) => {
         if (playerRef.current === player) {
-          playerSubscriptionRef.current?.remove();
-          playerSubscriptionRef.current = null;
+          removeSubscription();
           playerRef.current = null;
           playerUriRef.current = null;
           releaseAudioPlayer(player);
@@ -213,7 +238,7 @@ export function VoiceNotePlayer({
       });
     loadingRef.current = pending;
     return pending;
-  }, [onClaim, onPlaybackStatus, source]);
+  }, [onClaim, onPlaybackStatus, source, mediaScope, removeSubscription]);
 
   const ensureLoaded = useCallback((): Promise<AudioPlayer | null> => {
     if (setupRef.current) return setupRef.current;
@@ -224,6 +249,8 @@ export function VoiceNotePlayer({
   }, [loadPlayer]);
 
   const toggle = useCallback(async () => {
+    const generation = generationRef.current;
+    if (mediaScope && !mediaScope.isActive()) return;
     if (viewOnce && finishedOnce) return;
 
     if (status === "playing") {
@@ -236,7 +263,7 @@ export function VoiceNotePlayer({
     setStatus("loading");
     try {
       const player = await ensureLoaded();
-      if (!player || !mountedRef.current) return;
+      if (!player || !mountedRef.current || generation !== generationRef.current) return;
 
       if (player.currentStatus.didJustFinish || (player.duration > 0 && player.currentTime >= player.duration)) {
         await player.seekTo(0);
@@ -245,11 +272,11 @@ export function VoiceNotePlayer({
       player.play();
       setStatus("playing");
     } catch {
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || generation !== generationRef.current || (mediaScope && !mediaScope.isActive())) return;
       setStatus("error");
       setError("Couldn't play that voice note.");
     }
-  }, [ensureLoaded, finishedOnce, status, viewOnce]);
+  }, [ensureLoaded, finishedOnce, status, viewOnce, mediaScope]);
 
   /* Autoplay is used by the chat's "just received" case. */
   useEffect(() => {

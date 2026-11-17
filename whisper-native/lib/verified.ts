@@ -33,12 +33,15 @@ import { fetchVerifiedAuthorBadgeRecords, type VerifiedBadgeRecord } from "./ver
 import type { BadgeType } from "../../shared/membership";
 import {
   chunkIds,
+  trimVerifiedEntries,
+  VERIFIED_CACHE_LIMIT,
   createVerifiedCache,
   idsNeedingVerification,
   knownVerifiedIds,
 } from "./verifiedCore";
 
-const cache = createVerifiedCache();
+const watchedIds = new Map<string, number>();
+const cache = createVerifiedCache(undefined, VERIFIED_CACHE_LIMIT, id => watchedIds.has(id));
 const badgeRecords = new Map<string, VerifiedBadgeRecord>();
 const listeners = new Set<() => void>();
 
@@ -55,7 +58,9 @@ function notify() {
 function expireBadgeRecords() {
   let changed = false;
   const now = Date.now();
-  for (const [id, record] of badgeRecords) {
+  for (const id of watchedIds.keys()) {
+    const record = badgeRecords.get(id);
+    if (!record) continue;
     if (new Date(record.expiresAt).getTime() <= now) {
       badgeRecords.delete(id);
       cache.set(id, false, now);
@@ -76,7 +81,6 @@ export function subscribeVerified(listener: () => void): () => void {
 }
 // One refresh clock for all mounted badges/lists. Per-row intervals wake
 // frozen scenes and form a burst when many rows cross their TTL together.
-const watchedIds = new Map<string, number>();
 let refreshTimer: ReturnType<typeof setInterval> | null = null;
 function watchVerified(ids: readonly string[], listener: () => void): () => void {
   const unique = [...new Set(ids)];
@@ -89,6 +93,8 @@ function watchVerified(ids: readonly string[], listener: () => void): () => void
       const count = (watchedIds.get(id) ?? 1) - 1;
       if (count > 0) watchedIds.set(id, count); else watchedIds.delete(id);
     }
+    trimVerifiedEntries(badgeRecords, VERIFIED_CACHE_LIMIT, id => watchedIds.has(id), id => cache.forget(id));
+    cache.trim();
     if (!watchedIds.size && refreshTimer) { clearInterval(refreshTimer); refreshTimer = null; }
   };
 }
@@ -153,6 +159,7 @@ async function runBatch(): Promise<void> {
     }
     for (const id of chunk) if (!records.has(id) && badgeRecords.delete(id)) badgeChanged = true;
     const cacheChanged = cache.apply(chunk, verified);
+    trimVerifiedEntries(badgeRecords, VERIFIED_CACHE_LIMIT, id => watchedIds.has(id), id => cache.forget(id));
     if (cacheChanged || badgeChanged) notify();
   }
 }

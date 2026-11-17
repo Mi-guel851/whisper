@@ -1,3 +1,4 @@
+import { useEditorThumbnail } from "@/lib/useEditorThumbnail";
 import { safeErrorMessage } from "@/lib/errors";
 import { SparkTextInput } from "@/components/ui/SparkTextInput";
 import TypingSparks from "@/components/TypingSparks";
@@ -278,6 +279,8 @@ export function PhotoSendPreview({
   const cropTy = useSharedValue(0);
   const cropStartTx = useSharedValue(0);
   const cropStartTy = useSharedValue(0);
+
+  const filterThumbnail = useEditorThumbnail(baseUri, dims?.w, dims?.h, mode === "filters");
 
   /* A new photo (fresh pick, or the restored copy after a failed send)
      resets the whole edit stack — and gets its pixels budgeted.
@@ -642,7 +645,7 @@ export function PhotoSendPreview({
          require(), anything else to its https source (see `stickerSource`). */
       const source = stickerSource(sticker.url);
       if (source && typeof source === "object" && "uri" in source && source.uri) {
-        void ExpoImage.prefetch(source.uri);
+        void ExpoImage.prefetch(source.uri).catch(() => {});
       }
       const overlay = { id: nextId("sticker"), url: sticker.url };
       setStickers((all) => [...all, overlay]);
@@ -1082,8 +1085,8 @@ export function PhotoSendPreview({
                     style={styles.filterChoice}
                   >
                     <View style={[styles.filterThumbWrap, active && styles.filterThumbActive]}>
-                      {dims ? (
-                        <Svg width={54} height={54} viewBox={`0 0 ${dims.w} ${dims.h}`} preserveAspectRatio="xMidYMid slice">
+                      {filterThumbnail ? (
+                        <Svg width={54} height={54} viewBox={`0 0 ${filterThumbnail.width} ${filterThumbnail.height}`} preserveAspectRatio="xMidYMid slice">
                           {filter.id !== "none" ? (
                             <Defs>
                               <Filter id={`thumb-${filter.id}`} x="0%" y="0%" width="100%" height="100%">
@@ -1092,15 +1095,15 @@ export function PhotoSendPreview({
                             </Defs>
                           ) : null}
                           <SvgImage
-                            href={baseUri ?? photo.uri}
-                            width={dims.w}
-                            height={dims.h}
+                            href={filterThumbnail.uri}
+                            width={filterThumbnail.width}
+                            height={filterThumbnail.height}
                             preserveAspectRatio="xMidYMid slice"
                             filter={filter.id !== "none" ? `url(#thumb-${filter.id})` : undefined}
                           />
                         </Svg>
                       ) : (
-                        <ExpoImage source={{ uri: baseUri ?? photo.uri }} style={styles.filterThumbFallback} contentFit="cover" cachePolicy="memory" />
+                        <View style={styles.filterThumbFallback} />
                       )}
                     </View>
                     <Text style={[styles.filterName, active && styles.filterNameActive]}>{filter.name}</Text>

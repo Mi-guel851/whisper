@@ -1,3 +1,5 @@
+import { createMediaScope } from "@/lib/mediaScope";
+import { ChatMediaScopeContext } from "@/components/chat/MediaScope";
 import { readableBubble } from "@/lib/bubbleContrast";
 import { messageEmojiCount, createMessageVisibility } from "../../shared/chatEmoji";
 import { ChatEmojiContext, EmojiPulse } from "@/components/chat/EmojiPulse";
@@ -345,6 +347,12 @@ function ConversationScreen() {
   const styles = useStyles(makeStyles);
   const params = useLocalSearchParams() as { conversationId?: string; otherId?: string };
   const conversationId = normalizeRouteId(params.conversationId);
+  const mediaScope = useMemo(() => createMediaScope(AppState.currentState === "active"), [conversationId]);
+  useFocusEffect(useCallback(() => {
+    mediaScope.setActive(AppState.currentState === "active");
+    const sub = AppState.addEventListener("change", state => mediaScope.setActive(state === "active"));
+    return () => { sub.remove(); mediaScope.setActive(false); };
+  }, [mediaScope]));
   const emojiVisibility = useMemo(() => createMessageVisibility(), [conversationId]);
   const emojiContext = useMemo(() => ({ visibility: emojiVisibility, active: motionActive }), [emojiVisibility, motionActive]);
   const visibilityRef = useRef(emojiVisibility); visibilityRef.current = emojiVisibility;
@@ -775,7 +783,7 @@ function ConversationScreen() {
   const prevLatestContentIdRef = useRef<string | null>(null);
   const unreadComputedRef = useRef(false);
   const [unreadAnchor, setUnreadAnchor] = useState<{ id: string; count: number } | null>(null);
-  const recorder = useVoiceRecorder();
+  const recorder = useVoiceRecorder(mediaScope);
 
   /* Stopping is asynchronous (and the five-minute safety cap can stop it
      without a button tap), so the recorder exposes the finished file through a
@@ -1401,7 +1409,7 @@ function ConversationScreen() {
     const subscription = AppState.addEventListener("change", (state) => {
       if (state === "active" && isScreenActive()) void load();
     });
-    return () => { subscription.remove(); NativeModules.WhisperComposerPaste?.stop?.(); };
+    return () => subscription.remove();
   }, [load]);
 
   /* Load the previous page of history when the reader scrolls to the top
@@ -2510,7 +2518,7 @@ function ConversationScreen() {
         return;
       }
 
-      if (!mountedRef.current || activeConversationRef.current !== conversationId) { releaseClaimedFile(result.uri); return; }
+      if (!mountedRef.current || activeConversationRef.current !== conversationId || !isScreenActive()) { releaseClaimedFile(result.uri); return; }
       if (FileSystem.cacheDirectory && result.uri.startsWith(`${FileSystem.cacheDirectory}viewonce-`)) claimedFiles.current.add(result.uri);
       if (message.audio_path) {
         setClaimedAudio((current) => ({ ...current, [message.id]: result.uri }));
@@ -2532,7 +2540,7 @@ function ConversationScreen() {
 
       vibrate("select");
     },
-    [claiming, session?.access_token, showToast, conversationId, releaseClaimedFile]
+    [claiming, session?.access_token, showToast, conversationId, releaseClaimedFile, isScreenActive]
   );
 
   const claimPhotoFor = useCallback(
@@ -3107,6 +3115,7 @@ function ConversationScreen() {
   if (!conversationId) return <ConversationSkeleton />;
 
   return (
+    <ChatMediaScopeContext.Provider value={mediaScope}>
     <ChatEmojiContext.Provider value={emojiContext}>
     <View
       style={styles.root}
@@ -3752,6 +3761,7 @@ function ConversationScreen() {
       <PaperPlaneFlight flightId={flightId} origin={flightOrigin} />
     </View>
     </ChatEmojiContext.Provider>
+    </ChatMediaScopeContext.Provider>
   );
 }
 
@@ -3914,7 +3924,7 @@ const ComposerRow = memo(function ComposerRow({
       if (inputRef.current?.isFocused()) pasteHandler.current(image);
       else if (image.uri?.startsWith("file:") && /\/whisper-paste-[^/]+$/.test(image.uri)) void FileSystem.deleteAsync(image.uri, { idempotent: true }).catch(() => {});
     });
-    return () => subscription.remove();
+    return () => { subscription.remove(); NativeModules.WhisperComposerPaste?.stop?.(); };
   }, []));
 
 

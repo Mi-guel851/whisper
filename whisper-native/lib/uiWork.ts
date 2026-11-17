@@ -4,7 +4,7 @@ export type { IdleTaskHandle } from "./idleTask";
 // Only nonurgent screen work uses this queue. Calls, message delivery, auth and
 // push presentation never wait for a navigation animation.
 const holds = new Map<string, ReturnType<typeof setTimeout> | null>();
-const jobs = new Map<number, () => void>();
+const jobs = new Map<number, () => unknown>();
 let nextId = 0;
 let idle: IdleTaskHandle | null = null;
 function pump() {
@@ -15,7 +15,15 @@ function pump() {
     const entry = jobs.entries().next().value;
     if (!entry) return;
     jobs.delete(entry[0]);
-    try { entry[1](); } finally { pump(); }
+    // Nonurgent work must not turn a failed prefetch/thenable into a fatal
+    // callback. Delivery/auth/call operations never use this queue.
+    try {
+      const result = entry[1]();
+      if (result && typeof (result as PromiseLike<unknown>).then === "function") {
+        void Promise.resolve(result).catch(() => console.warn("[ui-work] Deferred task failed."));
+      }
+    } catch { console.warn("[ui-work] Deferred task failed."); }
+    finally { pump(); }
   });
 }
 export function pauseUiWork(owner: string, watchdogMs = 2000) {
@@ -29,7 +37,7 @@ export function resumeUiWork(owner: string) {
   holds.delete(owner); pump();
 }
 export const isUiWorkPaused = () => holds.size > 0;
-export function scheduleUiWork(task: () => void): IdleTaskHandle {
+export function scheduleUiWork(task: () => unknown): IdleTaskHandle {
   const id = ++nextId; jobs.set(id, task); pump();
   return { cancel() { jobs.delete(id); if (!jobs.size) { idle?.cancel(); idle = null; } } };
 }

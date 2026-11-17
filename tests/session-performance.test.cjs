@@ -92,6 +92,7 @@ test('unmounting a claimed native voice note spends it without creating a player
  const colors=new Proxy({},{get:()=> '#111'});let players=0;
  const {VoiceNotePlayer}=compile(read('whisper-native/components/VoiceNotePlayer.tsx'),{}, {
   react:React,'react/jsx-runtime':nativeRequire('react/jsx-runtime'),
+  './chat/MediaScope':{ChatMediaScopeContext:React.createContext(null)},
   '@/components/BrandIcon':{BrandIonicons:'Icon'},'@/components/ViewOnceMark':{ViewOnceMark:'Once'},
   'expo-audio':{createAudioPlayer(){players++;throw Error('must be lazy');},setAudioModeAsync:async()=>{}},
   'react-native':{Pressable:'Pressable',StyleSheet:{create:v=>v},Text:'Text',View:'View'},

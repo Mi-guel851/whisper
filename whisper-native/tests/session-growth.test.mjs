@@ -65,7 +65,7 @@ let queries = 0;
 const channel = { on(kind, filter, callback) { handlers.push({ filter, callback }); return this; }, subscribe() { return this; } };
 const engagement = load('lib/useFeedEngagement.ts', {
   useState(initial) { const index = states.length; states.push(typeof initial === 'function' ? initial() : initial); return [states[index], value => { states[index] = typeof value === 'function' ? value(states[index]) : value; }]; },
-  useScreenActive: () => () => true, useRef: value => ({ current: value }), useCallback: fn => fn, useEffect: fn => effects.push(fn),
+  useScreenActive: () => () => true, useRef: value => ({ current: value }), useCallback: fn => fn, useEffect: fn => effects.push(fn), useFocusEffect: fn => effects.push(fn),
   useSession: () => ({ session: {} }), useToast: () => ({ showToast() {} }),
   createPendingActions: () => ({}), createReplyCountLedger: () => ({ seed: () => ({}), event: () => null }),
   subscribeOwnPosts: () => () => {}, onIntentRollback: () => () => {}, onFeedLikeReconciled: () => () => {},
@@ -116,6 +116,7 @@ const voiceEffects = [];
 const voiceContext = vm.createContext({
   useRef: current => ({ current }), useCallback: fn => fn,
   useState: initial => [initial, () => {}], useEffect: fn => voiceEffects.push(fn),
+  useContext: () => null, ChatMediaScopeContext: {},
   useStyles: () => ({}), makeStyles() {},
   setAudioModeAsync: () => new Promise(resolve => { releaseAudioMode = resolve; }),
   createAudioPlayer: () => { createdPlayers++; return { addListener: () => ({ remove() {} }), remove() { removedPlayers++; } }; },
