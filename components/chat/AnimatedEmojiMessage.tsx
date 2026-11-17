@@ -1,0 +1,349 @@
+"use client";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  analyzeAnimatedEmoji,
+  animatedEmojiController,
+  particleTrajectory,
+  resolveAnimatedEmojiPlayback,
+  type EmojiEffectSpec,
+  type EmojiKeyframe,
+} from "@/shared/animatedEmoji";
+import { isAnimatedEmojisEnabled } from "@/lib/animatedEmojiPreference";
+import EmojiPulse from "./EmojiPulse";
+
+/* ------------------------------------------------------------------------ */
+/* Shared viewport + scroll-velocity infrastructure (one observer, one        */
+/* scroll listener, for every mounted animated emoji row).                    */
+/* ------------------------------------------------------------------------ */
+
+const watches = new Map<Element, (visible: boolean, ratio: number) => void>();
+let observer: IntersectionObserver | null = null;
+
+function watch(element: Element, callback: (visible: boolean, ratio: number) => void) {
+  if (typeof IntersectionObserver === "undefined") return () => {};
+  if (!observer) {
+    observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          watches.get(entry.target)?.(entry.isIntersecting, entry.intersectionRatio);
+        }
+      },
+      { threshold: [0, 0.5, 1] },
+    );
+  }
+  watches.set(element, callback);
+  observer.observe(element);
+  return () => {
+    watches.delete(element);
+    observer?.unobserve(element);
+    if (!watches.size) {
+      observer?.disconnect();
+      observer = null;
+    }
+  };
+}
+
+let scrollListeners = 0;
+let lastScrollY = 0;
+let lastScrollAt = 0;
+let settleTimer: ReturnType<typeof setTimeout> | null = null;
+
+function trackScrollVelocity(): () => void {
+  if (typeof window === "undefined") return () => {};
+  scrollListeners++;
+  if (scrollListeners === 1) {
+    lastScrollY = window.scrollY;
+    lastScrollAt = performance.now();
+    window.addEventListener("scroll", onScroll, { passive: true });
+  }
+  return () => {
+    scrollListeners--;
+    if (scrollListeners === 0) {
+      window.removeEventListener("scroll", onScroll);
+      if (settleTimer) {
+        clearTimeout(settleTimer);
+        settleTimer = null;
+      }
+    }
+  };
+}
+
+/** Fast scrolling suppresses new plays; settling releases whatever queued up. */
+function onScroll() {
+  const now = performance.now();
+  const dy = Math.abs(window.scrollY - lastScrollY);
+  const dt = Math.max(1, now - lastScrollAt);
+  animatedEmojiController.setScrollVelocity(dy / dt);
+  lastScrollY = window.scrollY;
+  lastScrollAt = now;
+  if (settleTimer) clearTimeout(settleTimer);
+  settleTimer = setTimeout(() => {
+    settleTimer = null;
+    animatedEmojiController.notifySettled();
+  }, 140);
+}
+
+/* ------------------------------------------------------------------------ */
+/* Original Whisper-authored SVG particle shapes (no external assets, no      */
+/* Lottie/Rive). Elements are created only while an animation is active.      */
+/* ------------------------------------------------------------------------ */
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+function particleShape(kind: EmojiEffectSpec["kind"], size: number, color: string): SVGGElement {
+  const el = document.createElementNS(SVG_NS, "g");
+  const s = size;
+  const add = (tag: string, attrs: Record<string, string | number>) => {
+    const node = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
+    el.appendChild(node);
+  };
+  switch (kind) {
+    case "tear":
+    case "sweat":
+      add("path", { d: `M0 ${-s} C ${s * 0.7} ${-s * 0.2} ${s * 0.7} ${s * 0.6} 0 ${s} C ${-s * 0.7} ${s * 0.6} ${-s * 0.7} ${-s * 0.2} 0 ${-s} Z`, fill: color });
+      break;
+    case "drop":
+      add("path", { d: `M0 ${-s} C ${s * 0.6} ${-s * 0.1} ${s * 0.6} ${s * 0.5} 0 ${s} C ${-s * 0.6} ${s * 0.5} ${-s * 0.6} ${-s * 0.1} 0 ${-s} Z`, fill: color });
+      break;
+    case "heart":
+      add("path", { d: `M0 ${s * 0.8} C ${-s * 1.4} ${-s * 0.1} ${-s * 0.6} ${-s * 1.1} 0 ${-s * 0.4} C ${s * 0.6} ${-s * 1.1} ${s * 1.4} ${-s * 0.1} 0 ${s * 0.8} Z`, fill: color });
+      break;
+    case "spark":
+    case "star":
+      add("path", { d: `M0 ${-s} L ${s * 0.25} ${-s * 0.25} L ${s} 0 L ${s * 0.25} ${s * 0.25} L 0 ${s} L ${-s * 0.25} ${s * 0.25} L ${-s} 0 L ${-s * 0.25} ${-s * 0.25} Z`, fill: color });
+      break;
+    case "confetti":
+      add("rect", { x: -s / 2, y: -s / 4, width: s, height: s / 2, rx: 1, fill: color });
+      break;
+    case "ring":
+    case "halo":
+      add("circle", { cx: 0, cy: 0, r: s, fill: "none", stroke: color, "stroke-width": 2 });
+      break;
+    case "steam":
+    case "wisp":
+      add("ellipse", { cx: 0, cy: 0, rx: s * 0.6, ry: s, fill: color, opacity: 0.75 });
+      break;
+    case "z":
+      /* Same stroked "Z" as the native layer: geometry, not a measured font. */
+      add("path", { d: `M${-s * 0.6} ${-s * 0.7} L ${s * 0.6} ${-s * 0.7} L ${-s * 0.6} ${s * 0.7} L ${s * 0.6} ${s * 0.7}`, fill: "none", stroke: color, "stroke-width": s * 0.3, "stroke-linecap": "round", "stroke-linejoin": "round" });
+      break;
+    case "clap":
+    case "wave":
+    case "line":
+      add("line", { x1: -s, y1: 0, x2: s, y2: 0, stroke: color, "stroke-width": 2, "stroke-linecap": "round" });
+      break;
+    case "bubble":
+      add("circle", { cx: 0, cy: 0, r: s * 0.7, fill: "none", stroke: color, "stroke-width": 1.5 });
+      break;
+    case "crown":
+      add("path", { d: `M${-s} ${s * 0.6} L${-s} ${-s * 0.4} L${-s * 0.4} ${s * 0.1} L0 ${-s * 0.7} L${s * 0.4} ${s * 0.1} L${s} ${-s * 0.4} L${s} ${s * 0.6} Z`, fill: color });
+      break;
+    case "ember":
+      add("circle", { cx: 0, cy: 0, r: s * 0.55, fill: color });
+      break;
+    case "glow":
+      add("circle", { cx: 0, cy: 0, r: s, fill: color, opacity: 0.35 });
+      break;
+    default:
+      add("circle", { cx: 0, cy: 0, r: s * 0.5, fill: color });
+  }
+  return el;
+}
+
+function particleFrames(spec: EmojiEffectSpec, index: number, count: number) {
+  const { midX, midY, endX, endY, spinDeg } = particleTrajectory(spec, index, count);
+  /* transform + opacity only: the browser keeps these on the compositor. */
+  return [
+    { transform: "translate(0px, 0px) rotate(0deg) scale(0.4)", opacity: "0" },
+    { transform: `translate(${midX}px, ${midY}px) rotate(${spinDeg * 0.5}deg) scale(1)`, opacity: "1", offset: 0.25 },
+    { transform: `translate(${endX}px, ${endY}px) rotate(${spinDeg}deg) scale(0.7)`, opacity: "0", offset: 1 },
+  ];
+}
+
+function glyphFrames(keyframes: EmojiKeyframe[]) {
+  return keyframes.map((frame) => ({
+    transform: `translate(${frame.x}px, ${frame.y}px) rotate(${frame.rotate}deg) scale(${frame.scaleX}, ${frame.scaleY})`,
+    offset: frame.offset,
+  }));
+}
+
+/* ------------------------------------------------------------------------ */
+/* Component                                                                  */
+/* ------------------------------------------------------------------------ */
+
+/** The OS request, live: a change while the chat is open re-resolves every
+ * animated row instead of leaving it on the curve it mounted with. */
+function usePrefersReducedMotion() {
+  const [reduced, setReduced] = useState(
+    () => typeof window !== "undefined" && typeof window.matchMedia === "function"
+      && window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+  );
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const query = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const onChange = () => setReduced(query.matches);
+    query.addEventListener?.("change", onChange);
+    return () => query.removeEventListener?.("change", onChange);
+  }, []);
+  return reduced;
+}
+
+export default function AnimatedEmojiMessage({
+  text,
+  messageKey,
+  className = "",
+}: {
+  text: string;
+  /** Stable identity for the controller: the server id when the row has one,
+   * otherwise the client id it was created with. In-memory only — never
+   * persisted, never sent, never part of the message. */
+  messageKey: string;
+  className?: string;
+}) {
+  const stageRef = useRef<HTMLSpanElement>(null);
+  const glyphRefs = useRef<Array<HTMLSpanElement | null>>([]);
+  const layerRef = useRef<SVGSVGElement | null>(null);
+  const analysis = useMemo(() => analyzeAnimatedEmoji(text), [text]);
+  const reducedMotion = usePrefersReducedMotion();
+  const spec = analysis.spec;
+  const playback = useMemo(
+    () => (spec ? resolveAnimatedEmojiPlayback(spec, reducedMotion) : null),
+    [spec, reducedMotion],
+  );
+  /* The preference removes work rather than hiding it: off, no controller
+   * registration, no observer, no scroll listener, no SVG node is created. */
+  const playable = isAnimatedEmojisEnabled() && analysis.kind !== "static" && playback?.plays === true;
+
+  useEffect(() => {
+    if (!playable || !spec || !playback) return;
+    const stage = stageRef.current;
+    if (!stage) return;
+    let animations: Animation[] = [];
+    let disposed = false;
+    let finished = false;
+
+    /* `clear` unmounts the work; `stop` also hands the slot back. They must be
+     * two functions: `play` clears the previous burst before starting, and if
+     * that path freed the slot it had just been given, every playback would
+     * release itself the instant it began. */
+    const clear = () => {
+      for (const a of animations) a.cancel();
+      animations = [];
+      /* The particle layer exists only for the length of a burst. Unmounted,
+         it costs nothing in a thread that may hold a hundred of these rows. */
+      layerRef.current?.replaceChildren();
+    };
+    const stop = () => {
+      clear();
+      if (!finished) animatedEmojiController.finish(messageKey);
+      finished = false;
+    };
+
+    const play = () => {
+      clear();
+      if (disposed) return;
+      const layer = layerRef.current;
+      const glyphs = glyphRefs.current;
+      if (playback.keyframes.length > 0) {
+        glyphs.forEach((glyph, i) => {
+          if (!glyph || typeof glyph.animate !== "function") return;
+          animations.push(
+            glyph.animate(glyphFrames(playback.keyframes), {
+              duration: playback.durationMs,
+              delay: analysis.staggerMs[i] ?? 0,
+              easing: "cubic-bezier(0.34, 1.4, 0.64, 1)",
+              iterations: 1,
+            }),
+          );
+        });
+      }
+      for (const effect of playback.effects) {
+        for (let i = 0; i < effect.count; i++) {
+          const node = particleShape(effect.kind, effect.size, effect.color);
+          layer?.appendChild(node);
+          if (typeof node.animate !== "function") continue;
+          animations.push(
+            node.animate(particleFrames(effect, i, effect.count), {
+              duration: effect.durationMs,
+              delay: effect.delayMs + i * 40,
+              easing: "cubic-bezier(0.22, 0.61, 0.36, 1)",
+              iterations: 1,
+              fill: "forwards",
+            }),
+          );
+        }
+      }
+      /* One completion handler per burst, not one per particle: the controller
+         slot is freed when the whole effect settles. */
+      const done = () => {
+        if (finished) return;
+        finished = true;
+        layerRef.current?.replaceChildren();
+        animations = [];
+        animatedEmojiController.finish(messageKey);
+      };
+      void Promise.all(animations.map((a) => a.finished.catch(done))).then(done, done);
+    };
+
+    const onVisible = (visible: boolean, ratio: number) => {
+      if (!visible || document.visibilityState !== "visible") {
+        animatedEmojiController.setVisible(messageKey, false);
+        stop();
+        return;
+      }
+      if (animatedEmojiController.setVisible(messageKey, true, ratio)) play();
+    };
+
+    const disposeWatch = watch(stage, onVisible);
+    const disposeScroll = trackScrollVelocity();
+    const onHidden = () => {
+      if (document.visibilityState === "hidden") {
+        animatedEmojiController.stopAll();
+        stop();
+      }
+    };
+    document.addEventListener("visibilitychange", onHidden);
+
+    return () => {
+      disposed = true;
+      disposeWatch();
+      disposeScroll();
+      document.removeEventListener("visibilitychange", onHidden);
+      stop();
+      animatedEmojiController.release(messageKey);
+    };
+  }, [analysis, messageKey, playback, playable, spec]);
+
+  if (!playable || !spec) {
+    /* Preference Off, reduced motion on a `static` spec, or a payload this
+     * engine does not animate: the row is exactly what it was before the engine
+     * existed — the shared pulse around the untouched payload, so selection,
+     * search and screen readers still see precisely what was sent. */
+    return <EmojiPulse id={messageKey} className={className}>{text}</EmojiPulse>;
+  }
+
+  const sizeClass = analysis.kind === "repeated" ? "animated-emoji-glyph-s" : "animated-emoji-glyph";
+  return (
+    <span
+      ref={stageRef}
+      className={`animated-emoji-stage relative inline-block ${className}`}
+      data-animated-emoji={spec.id}
+    >
+      <span className="relative z-[1] inline-flex items-center">
+        {analysis.emojis.map((emoji, i) => (
+          <span
+            key={i}
+            ref={(node) => {
+              glyphRefs.current[i] = node;
+            }}
+            className={`inline-block ${sizeClass}`}
+          >
+            {emoji}
+          </span>
+        ))}
+      </span>
+      <svg ref={layerRef} className="animated-emoji-layer" viewBox="-70 -70 140 140" aria-hidden="true" focusable="false" />
+    </span>
+  );
+}

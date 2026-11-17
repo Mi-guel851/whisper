@@ -65,6 +65,7 @@ import { splashDestinationReady, splashProgressLimit } from "@/lib/splashLayout"
 import { WelcomeArtworkReady } from "@/lib/WelcomeArtworkReady";
 import { startNetworkMonitor } from "@/lib/net";
 import { loadHapticsPreference } from "@/lib/haptics";
+import { loadAnimatedEmojiPreference } from "@/lib/animatedEmojiPreference";
 import { loadIntents, startIntentQueue } from "@/lib/intentQueue";
 import "@/lib/feedIntents";
 import { startCacheSweep } from "@/lib/cacheSweep";
@@ -629,6 +630,11 @@ function RootShell() {
     /* The Haptics switch is a device preference; hydrate it before a screen can
        render the switch in its default (on) state. */
     void loadHapticsPreference();
+    /* Same reason as haptics: the Animated Emojis switch is read by every emoji
+       row in a chat, and a screen that mounts before this settles would show a
+       still glyph to someone whose preference says animate (or start a burst
+       for someone whose says otherwise). One hydration, before any route. */
+    void loadAnimatedEmojiPreference();
     const stopIntentQueue = startIntentQueue();
     return () => {
       stopNetworkMonitor();
