@@ -24,6 +24,8 @@ import { maskAddress, fetchWallet } from "@/lib/coins";
 import { patchAccountProfile, useAccount } from "@/lib/account";
 import { SkeletonBox, SkeletonRegion } from "@/components/skeleton/primitives";
 import { hapticsEnabled, setHapticsEnabled, vibrate } from "@/lib/haptics";
+import { animatedEmojisEnabled, loadAnimatedEmojiPreference, setAnimatedEmojisEnabled } from "@/lib/animatedEmojiPreference";
+import { animatedEmojiController } from "../../shared/animatedEmoji";
 import { appVersion, detachNotifications } from "@/lib/push";
 import { openNotificationSettings } from "@/lib/backgroundPresence";
 import { RINGING_CHANNEL_ID } from "@/lib/calls/incomingCallChannelCore";
@@ -89,6 +91,11 @@ export default function Settings() {
   const balance = account.balance;
   const [address, setAddress] = useState<string | null>(null);
   const [haptics, setHaptics] = useState(hapticsEnabled());
+  /* Read from the same hydrated cache the chat rows use, so the switch and the
+     bubbles can never disagree mid-session. The value is already known at
+     module load for the common case; the idle task below only fills it in when
+     the app cold-started straight into Settings. */
+  const [animatedEmojis, setAnimatedEmojis] = useState(animatedEmojisEnabled());
   const [previewMode, setPreviewMode] = useState<PreviewMode>(DEFAULT_PREVIEW_MODE);
   const [bubbles, setBubbles] = useState(false);
   /* Same reason as the channel above: these two reads resolve on a later tick
@@ -105,6 +112,9 @@ export default function Settings() {
       });
       void getBubblesEnabled().then((enabled) => {
         if (!cancelled) setBubbles(enabled);
+      });
+      void loadAnimatedEmojiPreference().then(() => {
+        if (!cancelled) setAnimatedEmojis(animatedEmojisEnabled());
       });
     });
     return () => {
@@ -404,6 +414,27 @@ export default function Settings() {
             onChange={(value) => {
               setHaptics(value);
               setHapticsEnabled(value);
+              if (value) vibrate("select");
+            }}
+          />
+        </Section>
+
+        {/* Chats get their own section because this switch is not about feel —
+            it removes work. Off, a single-emoji message never initializes the
+            animation controller, never observes the viewport and never mounts
+            an SVG particle layer; it is the still glyph it has always been. */}
+        <Section title="Chats">
+          <SettingRow
+            icon="sparkles-outline"
+            label="Animated Emojis"
+            value={animatedEmojis}
+            onChange={(value) => {
+              /* State flips first and the write is detached: the switch must
+                 feel instant, and a slow AsyncStorage commit has no business
+                 sitting between a tap and its answer. */
+              setAnimatedEmojis(value);
+              setAnimatedEmojisEnabled(value);
+              animatedEmojiController.setEnabled(value);
               if (value) vibrate("select");
             }}
           />

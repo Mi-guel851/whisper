@@ -15309,3 +15309,34 @@ main.inbox-page.theme-bg-gradient {
 .chat-single-emoji { background: none; border: 0; box-shadow: none; backdrop-filter: none; color: var(--theme-text); }
 .chat-single-emoji .chat-text { display: flex; flex-direction: column; }
 .chat-single-emoji .chat-meta { float: none; display: flex; order: 2; align-self: flex-end; justify-content: flex-end; color: var(--chat-meta); }
+
+/* Animated standalone emoji (chats). Compositor-only transforms; the SVG
+ * effect layer exists solely while a playback runs, and is fully hidden when
+ * the preference is off (the renderer never mounts it). */
+.animated-emoji-stage { position: relative; display: inline-block; overflow: visible; isolation: isolate; }
+.animated-emoji-glyph,
+.animated-emoji-glyph-s {
+  display: inline-block;
+  transform-origin: 50% 60%;
+  will-change: transform;
+}
+.animated-emoji-glyph { font-size: 52px; line-height: 72px; }
+.animated-emoji-glyph-s { font-size: 34px; line-height: 48px; }
+.animated-emoji-glyph-s + .animated-emoji-glyph-s { margin-left: 4px; }
+.animated-emoji-layer {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 140px;
+  height: 140px;
+  margin: -70px 0 0 -70px;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 0;
+}
+.chat-single-emoji .animated-emoji-stage { background: none; border: 0; box-shadow: none; }
+@media (prefers-reduced-motion: reduce) {
+  .animated-emoji-glyph,
+  .animated-emoji-glyph-s { will-change: auto; }
+  .animated-emoji-layer { display: none; }
+}

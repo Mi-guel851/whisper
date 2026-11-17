@@ -4,6 +4,8 @@ import { withOperationDeadline } from "@/shared/operationDeadline";
 import { createRemovalLedger } from "@/shared/optimisticRemoval";
 import { messageEmojiCount } from "@/shared/chatEmoji";
 import EmojiPulse from "@/components/chat/EmojiPulse";
+import AnimatedEmojiMessage from "@/components/chat/AnimatedEmojiMessage";
+import { animationKeyFor, rememberAnimationKey } from "@/lib/animatedEmojiKeys";
 import { useOpenedActivity } from "@/lib/useOpenedActivity";
 import ChatDoodleBackground from "@/components/ChatDoodleBackground";
 import MessageStatus from "@/components/MessageStatus";
@@ -515,7 +517,21 @@ const MessageBubble = memo(function MessageBubbleBase({
 
                     The wrapping rules themselves live in `.chat-text`
                     (pre-wrap + break-word + word-break:normal) in globals.css. */}
-                {emojiCount > 0 ? <EmojiPulse id={msg.id} className={bareEmoji ? "text-[52px] leading-[72px] px-1" : "text-[32px] leading-[44px]"}>{msg.content}</EmojiPulse> : msg.content}
+                {emojiCount > 0 ? bareEmoji ? (
+                  /* A message that is only one emoji is that emoji. The
+                     animated renderer owns the decision: it takes the row over
+                     when the payload matches a spec and the preference is on,
+                     and hands it back to the ordinary pulse otherwise. The
+                     payload passed in is `msg.content`, untouched — the engine
+                     reads it, it never rewrites it. */
+                  <AnimatedEmojiMessage
+                    text={msg.content ?? ""}
+                    messageKey={animationKeyFor(msg.id)}
+                    className="text-[52px] leading-[72px] px-1"
+                  />
+                ) : (
+                  <EmojiPulse id={msg.id} className="text-[32px] leading-[44px]">{msg.content}</EmojiPulse>
+                ) : msg.content}
               </div>
             )}
           </div>
@@ -1464,6 +1480,10 @@ export default function ChatPage() {
               if (pendingIndex >= 0) {
                 const next = [...prev];
                 next[pendingIndex] = incoming;
+                /* The row keeps its client-side animation identity across the
+                   swap, so a burst that is mid-flight does not restart just
+                   because the id changed underneath it. */
+                rememberAnimationKey(incoming.id, prev[pendingIndex]!.id);
                 return next;
               }
 
@@ -2060,6 +2080,7 @@ export default function ChatPage() {
          reconciliation note there), in which case the temporary id is gone and
          the real one is present. Both branches converge on the same list. */
       const withoutPending = prev.filter((m) => m.id !== pending.id);
+      rememberAnimationKey(real.id, pending.id);
       if (withoutPending.some((m) => m.id === real.id)) return withoutPending;
       return [...withoutPending, real];
     });

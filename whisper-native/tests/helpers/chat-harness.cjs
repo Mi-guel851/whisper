@@ -34,6 +34,15 @@ module.exports = function createChatHarness(pure, options = {}) {
     return React.createElement("PhotoSendPreview", props);
   }
   function Skeleton() { return React.createElement("ConversationSkeleton"); }
+  /* The emoji rows read viewport visibility out of the screen's context, and the
+     store behind it is real shared code (shared/chatEmoji.ts), not a fixture: a
+     harness with its own copy would drift from the thing it is testing. The TSX
+     loader already registered a `.ts` compiler, so requiring the source directly
+     is the cheapest way to keep them identical. */
+  const createMessageVisibility = require(path.resolve(__dirname, "../../../shared/chatEmoji.ts")).createMessageVisibility;
+  const emojiVisibility = createMessageVisibility();
+  const ChatEmojiContext = React.createContext({ visibility: emojiVisibility, active: true });
+  function mockEmojiPulse({ children }) { return React.createElement("EmojiPulse", null, children); }
   const FlatList = React.forwardRef(function FlatList(props, ref) {
     React.useImperativeHandle(ref, () => ({ scrollToOffset: noop, scrollToIndex: noop }));
     const header = typeof props.ListHeaderComponent === "function" ? React.createElement(props.ListHeaderComponent) : props.ListHeaderComponent;
@@ -45,6 +54,16 @@ module.exports = function createChatHarness(pure, options = {}) {
   const gesture = () => new Proxy({}, { get: () => (..._args) => gesture() });
   const native = {
     Platform: { OS: "android", Version: 15 },
+    /* The bridge module is a boundary, not a behaviour under test: the screen
+       only reaches for `NativeModules.Whisper*` to start and stop an iOS paste
+       observer, so an empty module is exactly "a device without that module". */
+    NativeModules: {},
+    NativeEventEmitter: class NativeEventEmitter {
+      addListener() { return { remove: noop }; }
+      removeAllListeners() {}
+      removeSubscription() {}
+    },
+    DeviceEventEmitter: { addListener: () => ({ remove: noop }), removeAllListeners: noop, emit: noop },
     View: "View", Text: "Text", TextInput: "TextInput", Pressable: "Pressable", ActivityIndicator: "ActivityIndicator", FlatList,
     Image: { resolveAssetSource: () => null },
     Alert: { alert: noop }, Share: { share: asyncNoop },
@@ -140,6 +159,27 @@ module.exports = function createChatHarness(pure, options = {}) {
     "@react-native-async-storage/async-storage": { getItem: async () => null, setItem: asyncNoop, removeItem: asyncNoop },
     "@/components/BrandIcon": { BrandIonicons: "Icon" },
     "@/components/chat/MediaPicker": { __esModule: true, default: Picker },
+    /* EMOJI MOTION IS A CONTEXT, NOT A COMPONENT. The conversation screen wraps
+       its transcript in `ChatEmojiContext.Provider` — the real Context exported
+       by components/chat/EmojiPulse — and every emoji row reads the viewport
+       visibility and the screen's motion flag out of it. The generic
+       "@/components/" fallback cannot stand in for that: a stubbed component is
+       a function, it has no `.Provider`, and the screen would throw on the
+       element that carries the flags before a single assertion ran. So the
+       harness registers a real Context with a working visibility store, and the
+       animated row as a leaf that still renders the message payload (which is
+       what a render test is actually looking for). */
+    "@/components/chat/EmojiPulse": { ChatEmojiContext, EmojiPulse: mockEmojiPulse },
+    "@/components/chat/AnimatedEmojiMessage": {
+      __esModule: true,
+      default: ({ text }) => React.createElement("Text", null, text),
+    },
+    "@/lib/animatedEmojiPreference": {
+      animatedEmojisEnabled: () => true,
+      animatedEmojiReducedMotion: () => false,
+      loadAnimatedEmojiPreference: async () => {},
+      setAnimatedEmojisEnabled: noop,
+    },
     "@/components/chat/PhotoSendPreview": { PhotoSendPreview: Editor },
     "@/components/skeleton/presets": { ConversationSkeleton: Skeleton },
     "@/components/chat/MessageActionMenu": { BUBBLE_STYLES: [], BUBBLE_STYLE_KEY: "bubble-style", MessageActionMenu: passthrough },

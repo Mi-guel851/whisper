@@ -5,6 +5,7 @@ import GlassPanel from "@/components/GlassPanel";
 import BackButton from "@/components/BackButton";
 import LogoutButton from "@/components/LogoutButton";
 import HapticsSettingRow from "@/components/HapticsSettingRow";
+import AnimatedEmojisSettingRow from "@/components/AnimatedEmojisSettingRow";
 import FindAMatchSettingRow from "@/components/FindAMatchSettingRow";
 import PublicLinkIdentitySettingRow from "@/components/PublicLinkIdentitySettingRow";
 import NotificationSettingsCard from "@/components/NotificationSettingsCard";
@@ -103,6 +104,10 @@ export default function SettingsPage() {
               is the only way to tell "Whisper didn't fire" from "Android is set
               not to buzz" — two failures that feel identical. */}
           <HapticsSettingRow />
+          {/* A preference, not a flourish: with it off the chat never creates
+              the observer, the controller or the SVG layer for a single-emoji
+              message, so "off" is less work rather than hidden work. */}
+          <AnimatedEmojisSettingRow />
           {/* Discoverability is a preference too: on by default, one tap off,
               and the sub-label states the privacy boundary (country only,
               never a location) so opting in is an informed act. */}
