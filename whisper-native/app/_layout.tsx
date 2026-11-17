@@ -25,7 +25,7 @@ import {
   PROTECTED_TRANSITION,
 } from "@/lib/transitions";
 import { ThemeProvider, useTheme } from "@/lib/ThemeProvider";
-import { Stack, router, usePathname, useSegments } from "expo-router";
+import { Stack, router, useGlobalSearchParams, usePathname, useSegments } from "expo-router";
 import { PaystackProvider } from "react-native-paystack-webview";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
@@ -56,6 +56,7 @@ import { COLORS, GLASS, useStyles } from "@/lib/theme";
 import { GlobalWhispersAiProvider, GlobalWhispersAiScreen } from "@/components/GlobalWhispersAi";
 import { KeyboardShift } from "@/components/KeyboardShift";
 import { BootSplash, SPLASH_BACKGROUND } from "@/components/BootSplash";
+import { ChatLaunchSurface, isDirectChatRoute } from "@/components/ChatLaunchSurface";
 import { Background } from "@/components/Background";
 import { BlurTargetView } from "@/lib/safeBlur";
 import { BlurTargetContext, type BlurTargetRef } from "@/lib/blurTargetContext";
@@ -93,9 +94,8 @@ import { bootReportPromise } from "@/lib/globalErrorHandler";
 
 // Keep the OS splash up until the JS launch surface has painted its first
 // frame — this is what stops a white or black flash between the two. The JS
-// side hides it from `components/BootSplash.tsx`, once it is actually on
-// screen; nothing else may hide it, because hiding it early is precisely the
-// flash this call exists to prevent.
+// side hides it after BootSplash or the direct-chat loading surface paints.
+// Neither path hides it before a replacement surface exists.
 try {
   void SplashScreen.preventAutoHideAsync();
 } catch {}
@@ -328,7 +328,7 @@ export default function RootLayout() {
     configureGoogleSignIn();
   }, []);
 
-  // The OS image stays up until BootSplash has actually painted its wordmark.
+  // The OS image stays up until the chosen launch surface has painted.
   // Hiding it on a fixed timeout used to expose a blank frame on slower phones.
   const paystackActive = paystackKey.length > 12;
 
@@ -585,6 +585,8 @@ function RootShell() {
   const { ready: themeReady, resolvedTheme } = useTheme();
   const segments = useSegments();
   const routeKey = segments.join("/");
+  const launchParams = useGlobalSearchParams<{ conversationId?: string | string[] }>();
+  const directChatLaunch = isDirectChatRoute(segments, launchParams.conversationId);
   const splashPhase = useSplashPhase();
   const rootBackground = resolvedTheme === "light" ? styles.rootLight : styles.root;
   /* WHO MAY SEE CRASH DETAIL. Read once per session change, from the email the
@@ -905,13 +907,14 @@ function RootShell() {
 
           IT IS AN OVERLAY, NOT A SIBLING. `LaunchOverlay` occupies an
           absolutely-filled layer above the navigator (including the tab bar) and
-          owns the fade-out. BootSplash holds it for at least five seconds and
-          waits for a real route, with the nine-second startup ceiling as a
-          failsafe if initialization never settles. */}
+          owns the fade-out. Normal launches retain the branded choreography;
+          direct DM links/bubbles reveal the ready chat without its five-second
+          floor. Both paths retain the nine-second startup ceiling. */}
         {splashPhase !== "done" && (
           <LaunchOverlay
             hiding={splashPhase === "hiding"}
             readyToReveal={destinationReady}
+            directChat={directChatLaunch}
             progressLimit={progressLimit}
             onComplete={completeSplash}
           />
@@ -929,7 +932,7 @@ function RootShell() {
  * underneath it — and "none" while it fades, so a tap in that last 240ms reaches
  * the app the user is about to see.
  */
-function LaunchOverlay({ hiding, readyToReveal, progressLimit, onComplete }: { hiding: boolean; readyToReveal: boolean; progressLimit: number; onComplete: () => void }) {
+function LaunchOverlay({ hiding, readyToReveal, directChat, progressLimit, onComplete }: { hiding: boolean; readyToReveal: boolean; directChat: boolean; progressLimit: number; onComplete: () => void }) {
   const fade = useSharedValue(1);
   useEffect(() => {
     if (!hiding) return;
@@ -943,7 +946,8 @@ function LaunchOverlay({ hiding, readyToReveal, progressLimit, onComplete }: { h
       pointerEvents={hiding ? "none" : "auto"}
       accessibilityViewIsModal
     >
-      <BootSplash onComplete={onComplete} readyToReveal={readyToReveal} progressLimit={progressLimit} />
+      {directChat ? <ChatLaunchSurface ready={readyToReveal} onComplete={onComplete} /> :
+        <BootSplash onComplete={onComplete} readyToReveal={readyToReveal} progressLimit={progressLimit} />}
     </Animated.View>
   );
 }
