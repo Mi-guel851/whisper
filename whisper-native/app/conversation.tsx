@@ -3,6 +3,7 @@ import { ChatMediaScopeContext } from "@/components/chat/MediaScope";
 import { readableBubble } from "@/lib/bubbleContrast";
 import { messageEmojiCount, createMessageVisibility } from "../../shared/chatEmoji";
 import { ChatEmojiContext, EmojiPulse } from "@/components/chat/EmojiPulse";
+import AnimatedEmojiMessage from "@/components/chat/AnimatedEmojiMessage";
 import { withOperationDeadline } from "../../shared/operationDeadline";
 import { createRemovalLedger } from "../../shared/optimisticRemoval";
 import { useOpenedActivity } from "@/lib/useOpenedActivity";
@@ -4723,7 +4724,20 @@ function BubbleBody({
         })()
       ) : null}
 
-      {message.content ? emojiCount > 0 ? <EmojiPulse id={message.id} disabled={!animateEmoji}><Text style={{ fontSize: emojiCount === 1 ? 52 : 32, lineHeight: emojiCount === 1 ? 72 : 44, paddingHorizontal: 5, color: accent }}>{message.content}</Text></EmojiPulse> : <Text style={[styles.bubbleText, { color: accent }]}>{message.content}{inlineMeta ? <Text style={styles.inlineReceipt}>{" \u00a0"}{inlineMeta}</Text> : null}</Text> : null}
+      {message.content ? emojiCount > 0 ? (
+        /* Keyed by the id this row has had all along — the client id while a
+           send is still being reconciled — so the realtime echo landing
+           mid-burst swaps the row's database id without restarting,
+           duplicating, or cancelling the animation. */
+        <AnimatedEmojiMessage
+          messageKey={message.client_id ?? message.id}
+          text={message.content}
+          glyphSize={emojiCount === 1 ? 52 : 32}
+          glyphLineHeight={emojiCount === 1 ? 72 : 44}
+          color={accent}
+          animate={animateEmoji}
+        />
+      ) : <Text style={[styles.bubbleText, { color: accent }]}>{message.content}{inlineMeta ? <Text style={styles.inlineReceipt}>{" \u00a0"}{inlineMeta}</Text> : null}</Text> : null}
     </>
   );
 }
