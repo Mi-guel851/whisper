@@ -1,4 +1,6 @@
-import { StyleSheet, View } from "react-native";
+import { useMemo } from "react";
+import Svg, { Path } from "react-native-svg";
+import { StyleSheet } from "react-native";
 
 import { COLORS, GLASS, useStyles } from "@/lib/theme";
 
@@ -30,29 +32,26 @@ export function Waveform({
   inactiveColor?: string;
 }) {
   const styles = useStyles(makeStyles);
-  const samples = normalize(peaks, bars);
-  const playedUpTo = Math.floor(progress * samples.length);
+  const count = Math.max(1, Math.min(80, Math.floor(Number.isFinite(bars) ? bars : 34)));
+  const samples = useMemo(() => normalize(peaks, count), [peaks, count]);
+  const playedUpTo = Math.floor(Math.max(0, Math.min(1, Number.isFinite(progress) ? progress : 0)) * count);
+  const paths = useMemo(() => {
+    let active = "", inactive = "";
+    samples.forEach((sample, index) => {
+      const amplitude = Number.isFinite(sample) ? Math.max(0, Math.min(100, sample)) : 0;
+      const barHeight = Math.max(3, amplitude / 100 * height);
+      const x = index * 4.5 + 1.25;
+      const segment = `M${x},${(height - barHeight) / 2 + 1.25}V${(height + barHeight) / 2 - 1.25}`;
+      if (index <= playedUpTo) active += segment; else inactive += segment;
+    });
+    return { active, inactive };
+  }, [samples, height, playedUpTo]);
+  // Two native paths instead of one React/native view per waveform bar.
+  return <Svg width={count * 4.5 - 2} height={height} viewBox={`0 0 ${count * 4.5 - 2} ${height}`} style={styles.canvas} accessible={false}>
+    <Path d={paths.inactive} stroke={inactiveColor} strokeWidth={2.5} strokeLinecap="round" />
+    <Path d={paths.active} stroke={color} strokeWidth={2.5} strokeLinecap="round" />
+  </Svg>;
 
-  return (
-    <View style={[styles.row, { height }]}>
-      {samples.map((sample, index) => {
-        const active = index <= playedUpTo;
-        const barHeight = Math.max(3, (sample / 100) * height);
-
-        return (
-          <View
-            key={index}
-            style={{
-              width: 2.5,
-              height: barHeight,
-              borderRadius: 2,
-              backgroundColor: active ? color : inactiveColor,
-            }}
-          />
-        );
-      })}
-    </View>
-  );
 }
 
 /**
@@ -82,6 +81,4 @@ function normalize(peaks: number[], bars: number): number[] {
   return output;
 }
 
-const makeStyles = () => StyleSheet.create({
-  row: { flexDirection: "row", alignItems: "center", gap: 2 },
-});
+const makeStyles = () => StyleSheet.create({ canvas: { flexShrink: 1 } });

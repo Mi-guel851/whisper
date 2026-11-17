@@ -375,8 +375,8 @@ export default function Discover() {
       >
         <View style={[styles.frame, { width: frameWidth }]}>
         <View style={styles.header}>
-          <View style={styles.titleRow}>
-            <Text style={styles.title} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+          <View style={[styles.titleRow, (fontScale > 1.2 || frameWidth < 380) && { flexDirection: "column", gap: 8 }]}>
+            <Text style={styles.title}>
               Discover
             </Text>
             <View style={styles.exploreGlow}>
@@ -712,7 +712,7 @@ function SpinIcon() {
 }
 
 
-const makeStyles = (density = 2 / 3) => {
+const makeStyles = (density = 1) => {
   const tokens = pageTokens();
 
   return StyleSheet.create(compactDiscoverStyles({
@@ -728,7 +728,7 @@ const makeStyles = (density = 2 / 3) => {
       fontStyle: "italic",
       flexShrink: 1,
       fontSize: 42,
-      lineHeight: 40,
+      lineHeight: 48,
       letterSpacing: -1.89,
       fontFamily: Platform.select({ ios: "Georgia", android: "serif", default: "Georgia" }),
     },
@@ -895,7 +895,8 @@ const makeStyles = (density = 2 / 3) => {
       justifyContent: "center",
       gap: 6,
       width: "100%",
-      height: 36,
+      minHeight: 36,
+      paddingVertical: 6,
       borderRadius: 12,
       overflow: "hidden",
     },

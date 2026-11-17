@@ -1,3 +1,4 @@
+import { readableBubble } from "@/lib/bubbleContrast";
 import { messageEmojiCount, createMessageVisibility } from "../../shared/chatEmoji";
 import { ChatEmojiContext, EmojiPulse } from "@/components/chat/EmojiPulse";
 import { withOperationDeadline } from "../../shared/operationDeadline";
@@ -100,7 +101,7 @@ import { loadTranscriptBefore, loadTranscript, reconcileCachedRange, removeTrans
 import { ownsOfflineConversation, hydrateCachedTranscript } from "@/lib/messageStoreCore";
 import { compareMessageCursor, diffTranscriptCache, fetchRecentThroughAnchor, mergeCachedWithLive, reconcileOlderMessages, reconcileRecentMessages, type MessageCursor, type StartupMessageChange } from "@/lib/messageHistoryCore";
 import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
-import { VoiceNotePlayer } from "@/components/VoiceNotePlayer";
+import { VoiceNotePlayer, VoiceNotePreview } from "@/components/VoiceNotePlayer";
 import { VoiceRecorderPanel } from "@/components/VoiceRecorderPanel";
 import { refreshBadges } from "@/lib/badges";
 import { BUBBLE_STYLE_COST, FREE_MESSAGE_COUNT, SEND_IMAGE_COST, SEND_VOICE_COST, UNLOCK_CHAT_COST, fetchWallet } from "@/lib/coins";
@@ -4241,6 +4242,7 @@ function MessageBubble({
      photo or sticker never clutters the column; every other phone is 1. */
   const emojiCount = messageEmojiCount(message);
   const bareEmoji = emojiCount === 1;
+  const bubblePaint = useMemo(() => readableBubble(bubbleColors ?? [GRADIENT_COLORS[0], GRADIENT_COLORS[1]], CHAT.canvas), [bubbleColors, styles]);
   const hasVoice = Boolean(message.audio_path) || Boolean(message.audio_viewed_at);
   const isSendingVoice = message.media_kind === "sending-voice";
   const sendingPhoto = message.media_kind === "sending-view-once" ? message.media_url ?? undefined : undefined;
@@ -4274,8 +4276,8 @@ function MessageBubble({
   const metaContent = (onScrim: boolean) => (
     <>
       {pinned ? <Ionicons name="pin" size={10} color={COLORS.warning} /> : null}
-      <Text style={[styles.meta, onScrim && styles.metaOnScrim, !onScrim && mine && styles.metaMine]}>
-        {message.edited_at ? "Edited · " : ""}{clockTime(message.created_at)}
+      <Text style={[styles.meta, { color: onScrim ? "#FFFFFF" : mine ? bubblePaint.ink : COLORS.muted }]}>
+        {message.edited_at ? "Edited\u00a0·\u00a0" : ""}{clockTime(message.created_at).replace(/\s/g, "\u00a0")}
       </Text>
       {/* ONE TICK, TWO TICKS, OR A CLOCK.
           A queued row carries a clock — the same glyph WhatsApp uses — so
@@ -4287,7 +4289,7 @@ function MessageBubble({
         <Ionicons
           name={message.read_at ? "checkmark-done" : message.delivered_at ? "checkmark-done" : "checkmark"}
           size={13}
-          color={message.read_at ? COLORS.cyan : onScrim ? "rgba(255,255,255,0.92)" : "rgba(255,255,255,0.82)"}
+          color={message.read_at ? (bubblePaint.ink === "#FFFFFF" || onScrim ? "#B9F7FF" : "#004C60") : onScrim ? "#FFFFFF" : bubblePaint.ink}
         />
       ) : null}
       {sendFailed ? (
@@ -4307,7 +4309,7 @@ function MessageBubble({
         </>
       ) : pending ? (
         <>
-          <Ionicons name="time-outline" size={11} accessibilityLabel="Waiting to send" color={onScrim ? "rgba(255,255,255,0.92)" : "rgba(255,255,255,0.82)"} />
+          <Ionicons name="time-outline" size={11} accessibilityLabel="Waiting to send" color={onScrim ? "#FFFFFF" : bubblePaint.ink} />
         </>
       ) : null}
     </>
@@ -4320,8 +4322,12 @@ function MessageBubble({
       : bareEmoji || (isSticker && !message.content)
         ? "chip"
         : "inside";
+  // Inline native Text lets the receipt flow onto the last line naturally,
+  // without onTextLayout measurements, JS sizing loops or a forced footer row.
+  const inlineTextMeta = Boolean(message.content) && emojiCount === 0 && !isSticker && !sendFailed;
+  const compactMedia = !hasQuote && !message.content && ((hasPhoto && !photoVisible) || hasVoice);
   const metaInside =
-    metaPlacement === "inside" ? (
+    metaPlacement === "inside" && !inlineTextMeta ? (
       <View style={styles.metaInline}>{metaContent(false)}</View>
     ) : metaPlacement === "chip" ? (
       <View style={[styles.metaChip, mine && styles.metaChipMine]}>{metaContent(true)}</View>
@@ -4348,6 +4354,8 @@ function MessageBubble({
       replyPreview={replyPreview}
       emojiCount={emojiCount}
       animateEmoji={!presentational}
+      foreground={mine ? bubblePaint.ink : COLORS.text}
+      inlineMeta={inlineTextMeta ? metaContent(false) : undefined}
             onJumpToMessage={onJumpToMessage}
       metaOverlay={metaOverlay}
       onClaim={onClaim}
@@ -4355,6 +4363,10 @@ function MessageBubble({
       onAudioConsumed={onAudioConsumed}
     />
   );
+
+  const bubbleContents = compactMedia ? (
+    <View style={styles.compactMediaLine}><View style={{ flexShrink: 1 }}>{body}</View>{metaInside}</View>
+  ) : <>{body}{metaInside}</>;
 
   const reactionChips = reactions;
   /* At most three pills on the bubble; the rest becomes a "+N" person count.
@@ -4471,13 +4483,12 @@ function MessageBubble({
               <View style={styles.stickerBare}>{body}</View>
             ) : mine ? (
               <LinearGradient
-                colors={bubbleColors ?? ([GRADIENT_COLORS[0], GRADIENT_COLORS[1]] as [string, string])}
+                colors={bubblePaint.colors}
                 start={{ x: 0, y: 0.5 }}
                 end={{ x: 1, y: 0.5 }}
                 style={[styles.bubble, bubbleRadii(position, true)]}
               >
-                {body}
-                {metaInside}
+                {bubbleContents}
               </LinearGradient>
             ) : (
               /* THE RECEIVED BUBBLE IS AN OPAQUE VIEW, NOT A BLURVIEW.
@@ -4493,8 +4504,7 @@ function MessageBubble({
               <View
                 style={[styles.bubble, styles.bubbleTheirs, bubbleRadii(position, false)]}
               >
-                {body}
-                {metaInside}
+                {bubbleContents}
               </View>
             )}
 
@@ -4557,6 +4567,8 @@ function BubbleBody({
   message,
   emojiCount = 0,
   animateEmoji = true,
+  foreground,
+  inlineMeta,
   mine,
   hasPhoto,
   hasVoice,
@@ -4578,6 +4590,8 @@ function BubbleBody({
   message: DirectMessage;
   emojiCount?: number;
   animateEmoji?: boolean;
+  foreground?: string;
+  inlineMeta?: ReactNode;
   mine: boolean;
   hasPhoto: boolean;
   hasVoice: boolean;
@@ -4600,13 +4614,13 @@ function BubbleBody({
   const styles = useStyles(makeStyles);
   const mediaScale = useMediaScale();
   const mediaSize = (base: number) => Math.round(base * mediaScale);
-  const accent = mine && emojiCount !== 1 ? COLORS.contrast : COLORS.text;
+  const accent = emojiCount === 1 ? COLORS.text : foreground ?? (mine ? "#FFFFFF" : COLORS.text);
   const photoOpened = Boolean(message.image_viewed_at);
 
   return (
     <>
       {replyPreview && message.reply_to_id ? (
-        <Pressable accessibilityRole="button" accessibilityLabel="Jump to original message" onPress={() => message.reply_to_id && onJumpToMessage?.(message.reply_to_id)} style={[styles.replyQuote, mine && emojiCount !== 1 && styles.replyQuoteMine]}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Jump to original message" onPress={() => message.reply_to_id && onJumpToMessage?.(message.reply_to_id)} style={[styles.replyQuote, mine && emojiCount !== 1 && [styles.replyQuoteMine, { borderLeftColor: accent, backgroundColor: accent === "#FFFFFF" ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.08)" }]]}>
           <Text style={[styles.replyQuoteText, { color: accent }]} numberOfLines={2}>{replyPreview}</Text>
         </Pressable>
       ) : null}
@@ -4650,7 +4664,12 @@ function BubbleBody({
               consumed={audioConsumed}
               onConsumed={onAudioConsumed}
               tone={mine ? "outgoing" : "incoming"}
+              foreground={accent}
             />
+          ) : !viewOnce ? (
+            <Pressable onPress={onClaim} disabled={claiming} accessibilityRole="button" accessibilityLabel="Open voice note player">
+              <VoiceNotePreview durationMs={message.audio_duration_ms} peaks={message.audio_waveform} foreground={accent} loading={claiming} />
+            </Pressable>
           ) : (
             <Pressable
               onPress={viewed ? undefined : onClaim}
@@ -4694,7 +4713,7 @@ function BubbleBody({
         })()
       ) : null}
 
-      {message.content ? emojiCount > 0 ? <EmojiPulse id={message.id} disabled={!animateEmoji}><Text style={{ fontSize: emojiCount === 1 ? 52 : 32, lineHeight: emojiCount === 1 ? 72 : 44, paddingHorizontal: 5, color: accent }}>{message.content}</Text></EmojiPulse> : <Text style={[styles.bubbleText, { color: accent }]}>{message.content}</Text> : null}
+      {message.content ? emojiCount > 0 ? <EmojiPulse id={message.id} disabled={!animateEmoji}><Text style={{ fontSize: emojiCount === 1 ? 52 : 32, lineHeight: emojiCount === 1 ? 72 : 44, paddingHorizontal: 5, color: accent }}>{message.content}</Text></EmojiPulse> : <Text style={[styles.bubbleText, { color: accent }]}>{message.content}{inlineMeta ? <Text style={styles.inlineReceipt}>{" \u00a0"}{inlineMeta}</Text> : null}</Text> : null}
     </>
   );
 }
@@ -5118,14 +5137,13 @@ const makeStyles = () => StyleSheet.create({
   },
   jumpBadgeText: { color: COLORS.contrast, fontSize: 11, fontWeight: "800" },
   unreadDivider: {
-    alignSelf: "stretch",
+    alignSelf: "center",
     alignItems: "center",
     marginVertical: 10,
-    paddingVertical: 5,
+    paddingVertical: 6,
+    paddingHorizontal: 14,
+    borderRadius: 999,
     backgroundColor: CHAT.field,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderColor: CHAT.chromeBorder,
   },
   unreadDividerText: { color: COLORS.purple, fontSize: 12, fontWeight: "800" },
 
@@ -5200,13 +5218,15 @@ const makeStyles = () => StyleSheet.create({
   },
   bubbleText: {
     fontSize: 15,
-    lineHeight: 23,
+    lineHeight: 20,
     /* Keep Android's system emoji fallback even when a parent provides a
        custom text style. The small extra line height prevents tall color emoji
        glyphs from being clipped in message bubbles. */
     fontFamily: Platform.OS === "android" ? "sans-serif" : undefined,
-    includeFontPadding: true,
+    includeFontPadding: false,
   },
+  inlineReceipt: { fontSize: 10, lineHeight: 20 },
+  compactMediaLine: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
 
   /* WhatsApp-style quoted reply: fully inside the parent bubble, its own
      rounded panel, a slim accent strip on the sender's edge, and a hard
@@ -5217,8 +5237,8 @@ const makeStyles = () => StyleSheet.create({
     backgroundColor: FILLS[1],
     borderRadius: QUOTE_RADIUS,
     paddingHorizontal: 9,
-    paddingVertical: 7,
-    marginBottom: 8,
+    paddingVertical: 5,
+    marginBottom: 5,
     maxWidth: "100%",
     alignSelf: "stretch",
   },
@@ -5227,21 +5247,18 @@ const makeStyles = () => StyleSheet.create({
 
   media: { borderRadius: RADIUS.md, overflow: "hidden", marginBottom: 8 },
   mediaTint: { backgroundColor: "rgba(0,0,0,0.14)" },
-  mediaLocked: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 10 },
+  mediaLocked: { flexDirection: "row", alignItems: "center", gap: 7, minHeight: 24 },
   mediaText: { fontSize: 13, fontWeight: "700" },
   oncePill: {
     alignSelf: "flex-start",
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    paddingVertical: 7,
-    paddingHorizontal: 10,
+    minHeight: 24,
     borderRadius: 12,
     backgroundColor: "transparent",
-    minWidth: 112,
-    marginBottom: 4,
   },
-  oncePillMine: { backgroundColor: "rgba(255,255,255,0.16)" },
+  oncePillMine: {},
   onceText: { fontSize: 13, fontWeight: "800" },
   photoBubble: { borderRadius: 16, overflow: "hidden", marginBottom: 6 },
   photoWrap: { width: 220, height: 220, borderRadius: 16, overflow: "hidden" },
@@ -5294,13 +5311,13 @@ const makeStyles = () => StyleSheet.create({
   /* One height for the locked pill AND the loaded player, so a voice row
      never resizes after mount (a resize in an inverted list is exactly
      the jump readers feel as "squeezed"). */
-  voiceWrap: { marginBottom: 4, minHeight: 46, justifyContent: "center" },
+  voiceWrap: { justifyContent: "center" },
   sticker: { width: 132, height: 132, marginBottom: 2 },
   stickerBare: { paddingVertical: 2 },
 
   /* Inside the bubble, hugging its bottom-right corner — the WhatsApp
      placement: the time belongs to the message, not to the wallpaper. */
-  metaInline: { flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-end", marginTop: 2 },
+  metaInline: { flexDirection: "row", alignItems: "center", gap: 3, alignSelf: "flex-end", marginTop: 0 },
   metaMine: { color: "rgba(255,255,255,0.82)" },
   metaOnScrim: { color: "rgba(255,255,255,0.92)" },
   /* Bare stickers and bare photos: a scrim chip keeps the time readable

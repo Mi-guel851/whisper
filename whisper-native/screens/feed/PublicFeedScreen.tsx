@@ -1,3 +1,4 @@
+import { nextHeaderOffset } from "@/lib/feedHeaderMotion";
 import { withOperationDeadline } from "../../../shared/operationDeadline";
 import { createRemovalLedger, subtreeIds } from "../../../shared/optimisticRemoval";
 import { useOpenedActivity } from "@/lib/useOpenedActivity";
@@ -24,6 +25,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   Alert,
   AppState,
+  AccessibilityInfo,
   Platform,
   Pressable,
   RefreshControl,
@@ -44,6 +46,7 @@ import Animated, {
   FadeIn,
   FadeOut,
   useAnimatedStyle,
+  useAnimatedScrollHandler,
   useSharedValue,
   withRepeat,
   withSpring,
@@ -120,6 +123,7 @@ import { dailyQuestionFor } from "@/lib/games";
 import { likeOnDoubleTap } from "@/lib/doubleTapCore";
 import { fetchProfile, whisperLink } from "@/lib/profile";
 import type { FeedPost } from "@/lib/types";
+const AnimatedFeedList = Animated.createAnimatedComponent(FlashList<FeedPost>);
 import { vibrate } from "@/lib/haptics";
 import { useSession } from "@/lib/session";
 import { beginObserveTiming, recordObserveEvent } from "@/lib/observeBridge";
@@ -485,7 +489,35 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
   }, [posts, userId]);
   const discoveryDot = Boolean(spotlight) || !answeredToday;
 
+  const [screenReader, setScreenReader] = useState(false);
+  useEffect(() => {
+    let current = true;
+    void AccessibilityInfo.isScreenReaderEnabled().then(enabled => { if (current) setScreenReader(enabled); }).catch(() => {});
+    const sub = AccessibilityInfo.addEventListener("screenReaderChanged", setScreenReader);
+    return () => { current = false; sub.remove(); };
+  }, []);
   const reducedMotion = useReducedMotion();
+  const headerHidden = useSharedValue(0);
+  const headerPreviousY = useSharedValue(0);
+  const headerExtent = useSharedValue(feedHeaderHeight);
+  const headerLocked = useSharedValue(false);
+  useEffect(() => {
+    headerExtent.value = feedHeaderHeight;
+    headerHidden.value = Math.min(headerHidden.value, feedHeaderHeight);
+    headerLocked.value = screenReader || reducedMotion || drawerVisible || searchOpen || refreshing;
+    if (headerLocked.value) headerHidden.value = 0;
+  }, [feedHeaderHeight, screenReader, reducedMotion, drawerVisible, searchOpen, refreshing, headerExtent, headerLocked, headerHidden]);
+  useFocusEffect(useCallback(() => {
+    headerHidden.value = 0;
+    return () => { headerHidden.value = 0; };
+  }, [headerHidden]));
+  const onFeedScroll = useAnimatedScrollHandler({ onScroll: event => {
+    const next = nextHeaderOffset(headerPreviousY.value, event.contentOffset.y, headerHidden.value, headerExtent.value, event.contentSize.height - event.layoutMeasurement.height, headerLocked.value);
+    headerPreviousY.value = next.y;
+    headerHidden.value = next.hidden;
+  } });
+  const collapsingHeaderStyle = useAnimatedStyle(() => ({ transform: [{ translateY: -headerHidden.value }] }));
+
   // The web's `FeedFab hidden={drawerOpen}`: the compose button steps out of
   // the way (fade, 0.85 scale, `spring.snappy`) while the drawer is up, rather
   // than sitting dimmed under the scrim.
@@ -1741,7 +1773,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
       {/* The list target is below the absolute header and excludes the blur
           itself. Native scrolling paints behind it without a JS scroll loop. */}
       <FeedCaptureTarget ref={feedBlurTarget} style={{ flex: 1 }} collapsable={false}>
-      <FlashList
+      <AnimatedFeedList
         ref={listRef}
         maintainVisibleContentPosition={{ disabled: resetRefreshPosition }}
         onCommitLayoutEffect={() => {
@@ -1768,6 +1800,8 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
            decode/layout work. FlashList v2 measures row sizes itself. */
         drawDistance={500}
         maxItemsInRecyclePool={12}
+        onScroll={onFeedScroll}
+        scrollEventThrottle={16}
         onScrollBeginDrag={scrollWork.onScrollBeginDrag}
         onScrollEndDrag={scrollWork.onScrollEndDrag}
         onMomentumScrollBegin={scrollWork.onMomentumScrollBegin}
@@ -1875,10 +1909,11 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
         }}
       />
       </FeedCaptureTarget>
-      <View style={styles.stickyHeader} onLayout={event => {
+      <Animated.View style={[styles.stickyHeader, collapsingHeaderStyle]} onLayout={event => {
         const height = Math.ceil(event.nativeEvent.layout.height);
         setFeedHeaderHeight(previous => previous === height ? previous : height);
-      }}>{header}</View>
+      }}>{header}</Animated.View>
+      <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, height: insets.top, zIndex: 11, backgroundColor: COLORS.background }} />
 
       <Animated.View style={[styles.fabContainer, fabStyle]} pointerEvents={drawerVisible ? "none" : "auto"}>
         <Pressable onPress={() => router.push("/create-whisper")} style={styles.fabPrimary} accessibilityLabel="Write a post">

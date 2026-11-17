@@ -94,7 +94,7 @@ function nativeReactionRow({mine=true,sticker=false,bareEmoji=false}={}) {
  const file='whisper-native/app/conversation.tsx',source=read(file),ast=ts.createSourceFile(file,source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);let initializer;
  function find(node){if(ts.isVariableDeclaration(node)&&node.name.getText(ast)==='bubbleRow')initializer=node.initializer.getText(ast);ts.forEachChild(node,find);}find(ast);assert.ok(initializer);
  const styles=new Proxy({},{get:(_,name)=>name}),element=(type,props)=>({type,props});
- const globals={styles,Animated:{View:'Animated.View'},View:'View',Text:'Text',LinearGradient:'Gradient',EmojiPulse:'EmojiPulse',mine,isSticker:sticker,bareEmoji,message:{id:'m',content:sticker?'':'😂'},body:{type:'Art'},metaInside:{type:'Receipts'},metaPlacement:sticker||bareEmoji?'chip':'inside',reactionSummary:{total:1,visible:[{emoji:'😂',count:1,mine:true}],hiddenCount:0},reactionChips:[{emoji:'😂',count:1,mine:true}],presentational:false,bubbleColors:['cyan','purple'],GRADIENT_COLORS:['cyan','purple'],bubbleRadii:()=>({}),position:'single',animatedRowStyle:{}};
+ const globals={styles,Animated:{View:'Animated.View'},View:'View',Text:'Text',LinearGradient:'Gradient',EmojiPulse:'EmojiPulse',mine,isSticker:sticker,bareEmoji,message:{id:'m',content:sticker?'':'😂'},body:{type:'Art'},metaInside:{type:'Receipts'},metaPlacement:sticker||bareEmoji?'chip':'inside',reactionSummary:{total:1,visible:[{emoji:'😂',count:1,mine:true}],hiddenCount:0},reactionChips:[{emoji:'😂',count:1,mine:true}],presentational:false,bubblePaint:{colors:['cyan','purple']},bubbleContents:{type:'Contents',props:{children:[{type:'Art'},{type:'Receipts'}]}},bubbleColors:['cyan','purple'],GRADIENT_COLORS:['cyan','purple'],bubbleRadii:()=>({}),position:'single',animatedRowStyle:{}};
  return loadInline(`module.exports=${initializer};`,{'react/jsx-runtime':{jsx:element,jsxs:element}},globals);
 }
 function loadInline(source,imports,globals){const module={exports:{}};const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText;vm.runInNewContext(`(function(require,module,exports){${code}})`,globals)(id=>imports[id],module,module.exports);return module.exports;}
@@ -108,7 +108,7 @@ test('native sticker and single-emoji reactions precede their separate receipt l
 });
 test('native ordinary bubbles retain in-bubble receipts and the reaction stays after the visual bubble',()=>{
  const wrap=nativeReactionRow().props.children;
- assert.equal(wrap.props.children[0].type,'Gradient');assert.equal(wrap.props.children[0].props.children[1].type,'Receipts');assert.match(wrap.props.children[1].props.accessibilityLabel,/reaction/);
+ assert.equal(wrap.props.children[0].type,'Gradient');assert.equal(wrap.props.children[0].props.children.props.children[1].type,'Receipts');assert.match(wrap.props.children[1].props.accessibilityLabel,/reaction/);
 });
 test('reaction rims follow the theme and use measured flow rather than an absolute timestamp anchor',()=>{
  const file='whisper-native/app/conversation.tsx',source=read(file),ast=ts.createSourceFile(file,source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);let style;

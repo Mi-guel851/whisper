@@ -36,6 +36,7 @@ export function VoiceNotePlayer({
   consumed = false,
   onConsumed,
   tone = "incoming",
+  foreground,
 }: {
   /** Null while the note is still being claimed. */
   uri: string | null;
@@ -51,6 +52,7 @@ export function VoiceNotePlayer({
   onConsumed?: () => void;
   /** `incoming` is a glass bubble; `outgoing` is the gradient one. */
   tone?: "incoming" | "outgoing";
+  foreground?: string;
 }) {
   const styles = useStyles(makeStyles);
   const playerRef = useRef<AudioPlayer | null>(null);
@@ -258,13 +260,13 @@ export function VoiceNotePlayer({
 
   const total = (durationMs ?? 0) / 1000;
   const progress = total > 0 ? Math.min(1, position / 1000 / total) : 0;
-  const accent = tone === "outgoing" ? COLORS.contrast : COLORS.text;
+  const accent = foreground ?? (tone === "outgoing" ? "#FFFFFF" : COLORS.text);
 
-  if (viewOnce && finishedOnce) return <View style={{ flexDirection: "row", alignItems: "center", gap: 7, paddingVertical: 6 }} accessibilityLabel="Voice note played once">
+  if (viewOnce && finishedOnce) return <View style={{ flexDirection: "row", alignItems: "center", gap: 7, paddingVertical: 0 }} accessibilityLabel="Voice note played once">
     <ViewOnceMark size={17} color={accent} opened /><Text style={{ color: accent, fontSize: 13 }}>Played</Text>
   </View>;
   return (
-    <View style={[styles.row, tone === "outgoing" && styles.rowOutgoing]}>
+    <View style={[styles.row, viewOnce && styles.rowOnce, tone === "outgoing" && styles.rowOutgoing]}>
       <Pressable
         onPress={toggle}
         disabled={status === "loading" || (viewOnce && finishedOnce)}
@@ -289,16 +291,16 @@ export function VoiceNotePlayer({
         )}
       </Pressable>
 
-      <View style={styles.body}>
-        <Waveform
+      <View style={[styles.body, viewOnce && { flex: 0 }]}>
+        {!viewOnce && <Waveform
           peaks={peaks ?? []}
           progress={progress}
           bars={30}
-          height={24}
-          color={tone === "outgoing" ? COLORS.contrast : COLORS.cyan}
-          inactiveColor={tone === "outgoing" ? (GLASS.tint === "dark" ? "rgba(10,8,20,0.35)" : "rgba(255,255,255,0.42)") : COLORS.subtle}
-        />
-        <Text style={[styles.time, tone === "outgoing" && { color: "rgba(10,8,20,0.75)" }]}>
+          height={20}
+          color={tone === "outgoing" ? accent : COLORS.cyan}
+          inactiveColor={tone === "outgoing" ? (accent === "#FFFFFF" ? "rgba(255,255,255,0.45)" : "rgba(0,0,0,0.45)") : COLORS.subtle}
+        />}
+        <Text style={[styles.time, tone === "outgoing" && { color: accent }]}>
           {status === "playing" || status === "paused"
             ? formatDuration(position)
             : formatDuration(durationMs ?? 0)}
@@ -319,20 +321,34 @@ export function VoiceNotePlayer({
   );
 }
 
+/** Static waveform until the user's tap requests the existing signed URL.
+ * Scrolling a normal voice note never allocates or preloads an audio player. */
+export function VoiceNotePreview({ durationMs, peaks, foreground, loading }: { durationMs: number | null; peaks: number[] | null; foreground: string; loading: boolean }) {
+  const styles = useStyles(makeStyles);
+  return <View style={styles.row}>
+    <View style={styles.button}>{loading ? <Spinner size="small" color={foreground} /> : <Ionicons name="play" size={16} color={foreground} />}</View>
+    <View style={styles.body}>
+      <Waveform peaks={peaks ?? []} progress={0} bars={30} height={20} color={foreground} inactiveColor={foreground === "#FFFFFF" ? "rgba(255,255,255,0.45)" : "rgba(0,0,0,0.45)"} />
+      <Text style={[styles.time, { color: foreground }]}>{formatDuration(durationMs ?? 0)}</Text>
+    </View>
+  </View>;
+}
+
 const makeStyles = () => StyleSheet.create({
-  row: { flexDirection: "row", alignItems: "center", gap: 10, minWidth: 190 },
+  row: { flexDirection: "row", alignItems: "center", gap: 8, width: 208, maxWidth: "100%", minWidth: 160 },
+  rowOnce: { width: undefined, minWidth: 112 },
   rowOutgoing: {},
   button: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: GLASS.buttonSecondary.bg,
   },
   buttonOutgoing: { backgroundColor: "rgba(10,8,20,0.16)" },
   buttonConsumed: { opacity: 0.68 },
-  body: { flex: 1, gap: 4 },
+  body: { flex: 1, minWidth: 0, gap: 2 },
   time: { color: COLORS.muted, fontSize: 11, fontWeight: "700" },
   error: { color: COLORS.danger, fontSize: 11, maxWidth: 120 },
 });
