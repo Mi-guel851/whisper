@@ -1,4 +1,5 @@
 import { useScreenActive } from "@/lib/useScreenActive";
+import { attachInboxReactions, createInboxReactionRefresh, fetchInboxReactions, inboxActivityAt, inboxPreviewText, latestInboxReaction } from "../../../shared/inboxPreview";
 import { scheduleUiWork } from "@/lib/uiWork";
 import { subscribeInboxLive } from "@/lib/inboxLive";
 import { applyInboxEvent, reconcileInboxRows, reconcileInboxRefresh } from "@/lib/inboxLiveCore";
@@ -171,6 +172,7 @@ function Dms() {
   const [blockPrompt, setBlockPrompt] = useState<BlockPrompt | null>(null);
   const [blocking, setBlocking] = useState(false);
   const inboxSnapshotRef = useRef<InboxCache>({ rows: [], previews: {}, unread: {}, locked: [], friendIds: [] });
+  const refreshReactionPreviewsRef = useRef<(() => void) | null>(null);
   const loadRequestRef = useRef(0);
   const unreadRevisions = useRef(new Map<string, number>());
   const inboxOwner = useRef(userId); inboxOwner.current = userId;
@@ -312,6 +314,7 @@ function Dms() {
         unread: unreadMap, locked: [...gated], friendIds: roster }, live, changed);
       inboxSnapshotRef.current = snapshot;
       setRows(snapshot.rows); setPreviews(snapshot.previews); setUnread(snapshot.unread);
+      refreshReactionPreviewsRef.current?.();
       if (inboxKey) void writeCache<InboxCache>(inboxKey, snapshot);
     } catch (error) {
       /* A transport failure is not an error state for this screen: cached rows
@@ -468,6 +471,32 @@ function Dms() {
     }, [isScreenActive, load, userId])
   );
 
+  /* Reactions do not write a DM. One focused subscription and one batched read
+     keep them live without refreshing friendships, counts or the whole inbox. */
+  useFocusEffect(useCallback(() => {
+    if (!userId) return;
+    const refresh = createInboxReactionRefresh(
+      () => fetchInboxReactions(supabase, inboxSnapshotRef.current.rows.map(row => row.id)),
+      reactions => {
+        if (inboxOwner.current !== userId || !isScreenActive()) return;
+        const current = inboxSnapshotRef.current;
+        const next = { ...current, previews: attachInboxReactions(current.previews, reactions) };
+        inboxSnapshotRef.current = next; setPreviews(next.previews);
+        if (inboxKey) writeCacheDeferred(inboxKey, next);
+      },
+    );
+    const channel = supabase.channel(subscriptionTopic(`inbox-reactions-${userId}`))
+      .on("postgres_changes", { event: "*", schema: "public", table: "message_reactions" }, () => {
+        if (isScreenActive()) refresh.refresh();
+      }).subscribe(status => { if (status === "SUBSCRIBED") refresh.refresh(); });
+    refreshReactionPreviewsRef.current = refresh.refresh;
+    refresh.refresh();
+    return () => {
+      if (refreshReactionPreviewsRef.current === refresh.refresh) refreshReactionPreviewsRef.current = null;
+      refresh.dispose(); void supabase.removeChannel(channel);
+    };
+  }, [inboxKey, isScreenActive, userId]));
+
   const filtered = search.trim()
     ? rows.filter((row) => {
         const other = userId ? otherParticipant(row, userId) : null;
@@ -483,8 +512,10 @@ function Dms() {
   /* Pinned chats stay above the rest of the inbox, while preserving the
      server's latest-message order inside each group. */
   const visibleRows = useMemo(
-    () => [...filtered].sort((a, b) => Number(pinned.has(b.id)) - Number(pinned.has(a.id))),
-    [filtered, pinned]
+    () => [...filtered].sort((a, b) => Number(pinned.has(b.id)) - Number(pinned.has(a.id)) ||
+      (Date.parse(inboxActivityAt(previews[b.id], b.latest_message_at ?? b.last_message_at) ?? "") || 0) -
+      (Date.parse(inboxActivityAt(previews[a.id], a.latest_message_at ?? a.last_message_at) ?? "") || 0)),
+    [filtered, pinned, previews]
   );
 
   /* The strip's order is the web's: whoever is online first, everyone else in
@@ -1133,15 +1164,10 @@ function ChatCardBase({
   /* Chat anonymity is global: the row shows the anonymous handle only. A
      peer's real display name is never rendered in the inbox. */
   const name = anonymousName;
-  const body = typingNow ? (typing.recording ? "recording voice message…" : "typing…") : preview?.content?.trim()
-    ? preview.content
-    : preview?.audio_path
-      ? "Voice note"
-      : preview?.image_path
-        ? "Photo"
-        : "No messages yet";
-  const mine = preview?.sender_id === myId;
-  const when = conversation.last_message_at ?? conversation.latest_message_at ?? null;
+  const body = typingNow ? (typing.recording ? "recording voice message…" : "typing…") : inboxPreviewText(preview, myId, name);
+  const reaction = latestInboxReaction(preview);
+  const mine = !reaction && preview?.sender_id === myId;
+  const when = inboxActivityAt(preview, conversation.latest_message_at ?? conversation.last_message_at ?? null);
   const unread = unreadCount > 0 || forcedUnread;
 
   return (
@@ -1207,7 +1233,7 @@ function ChatCardBase({
                   {/* A view-once latest message carries the same circled 1
                       here as it does in the thread — the list is where the
                       mode is first promised. */}
-                  {!typingNow && !locked && preview?.is_view_once && (preview.audio_path || preview.image_path) ? (
+                  {!typingNow && !locked && !reaction && preview?.is_view_once && (preview.audio_path || preview.image_path || preview.audio_viewed_at || preview.image_viewed_at) ? (
                     <ViewOnceMark size={13} color={unread ? COLORS.text : COLORS.muted} />
                   ) : null}
                   <Text
