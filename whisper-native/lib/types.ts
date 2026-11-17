@@ -103,6 +103,8 @@ export type ConversationRow = {
 
 /** A direct message. `inbox_message_previews` returns the same shape. */
 export type DirectMessage = {
+  /** Inbox activity only; never persisted as a synthetic message. */
+  inbox_reaction?: import("../../shared/inboxPreview").InboxReaction;
   edited_at?: string | null;
   client_id?: string | null;
   id: string;

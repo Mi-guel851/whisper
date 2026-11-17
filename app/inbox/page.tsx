@@ -19,7 +19,7 @@ import { useToast } from "@/components/ToastProvider";
 import EmptyState from "@/components/ui/EmptyState";
 import { useAnonNames } from "@/lib/anonNames";
 import { useVerifiedUsers } from "@/lib/useVerifiedUsers";
-import { messagePreviewText } from "@/lib/messagePreview";
+import { attachInboxReactions, createInboxReactionRefresh, fetchInboxReactions, inboxActivityAt, inboxPreviewText, latestInboxReaction, type InboxReaction } from "@/shared/inboxPreview";
 import { useChatListState } from "@/lib/chatListActions";
 import { presenceManager } from "@/lib/realtime/presence";
 import { typingManager } from "@/lib/realtime/typing";
@@ -43,6 +43,7 @@ type ConversationRow = {
 };
 
 type MessagePreview = {
+  inbox_reaction?: InboxReaction;
   conversation_id: string;
   content: string | null;
   sender_id: string;
@@ -201,6 +202,10 @@ export default function InboxPage() {
     const typingUnsubscribers = new Map<string, () => void>();
     const typingTimers = new Map<string, ReturnType<typeof setTimeout>>();
     let cancelled = false;
+    const reactionRefresh = createInboxReactionRefresh(
+      () => fetchInboxReactions(supabase, conversationsRef.current.map(row => row.id)),
+      reactions => { if (!cancelled) setPreviews(current => attachInboxReactions(current, reactions)); },
+    );
 
     async function init() {
       const session = await getCachedSession();
@@ -327,6 +332,9 @@ export default function InboxPage() {
         );
         setPreviews(latest);
         setUnreadCounts(counts);
+        // Preview rows paint first. Optional reaction reads never hold up DMs,
+        // and this refresh supersedes an event read racing initial hydration.
+        reactionRefresh.refresh();
       }
 
       /* Missed calls, one row per conversation. The server writes them as
@@ -490,6 +498,7 @@ export default function InboxPage() {
 
       channel = supabase
         .channel(uniqueChannelName(`inbox-${userId}`))
+        .on("postgres_changes", { event: "*", schema: "public", table: "message_reactions" }, reactionRefresh.refresh)
         .on(
           "postgres_changes",
           {
@@ -510,7 +519,7 @@ export default function InboxPage() {
           },
           scheduleRefresh
         )
-        .subscribe();
+        .subscribe(status => { if (status === "SUBSCRIBED") reactionRefresh.refresh(); });
 
       /* Missed calls arrive as notification rows, not conversation writes, so
          the channel above never fires for them. This one folds each new
@@ -556,6 +565,7 @@ export default function InboxPage() {
 
     return () => {
       cancelled = true;
+      reactionRefresh.dispose();
       subscription.unsubscribe();
       unsubscribePresence?.();
       if (refreshTimer) clearTimeout(refreshTimer);
@@ -624,8 +634,8 @@ export default function InboxPage() {
      `last_message_at` drifted before the server trigger was installed. */
   const visibleConversations = useMemo(() => {
     const newestFirst = (left: ConversationRow, right: ConversationRow) => {
-      const leftTime = Date.parse(activityAt(left, previews) ?? "");
-      const rightTime = Date.parse(activityAt(right, previews) ?? "");
+      const leftTime = Date.parse(inboxActivityAt(previews[left.id], activityAt(left, previews)) ?? "");
+      const rightTime = Date.parse(inboxActivityAt(previews[right.id], activityAt(right, previews)) ?? "");
       const safeLeft = Number.isFinite(leftTime) ? leftTime : Number.MIN_SAFE_INTEGER;
       const safeRight = Number.isFinite(rightTime) ? rightTime : Number.MIN_SAFE_INTEGER;
       return safeRight - safeLeft || left.id.localeCompare(right.id);
@@ -638,11 +648,7 @@ export default function InboxPage() {
 
   function previewText(c: ConversationRow) {
     const preview = previews[c.id];
-    if (!preview) return "Tap to open the conversation";
-    /* `mediaOnly` deliberately: a view-once photo's caption is the *sender's*
-       text about a photo the recipient hasn't opened yet, so quoting it in the
-       list would leak the framing before the reveal. The media kind is safe. */
-    return messagePreviewText(preview, { mediaOnly: preview.is_view_once, fallback: "Message" });
+    return inboxPreviewText(preview, myId, labelFor(c));
   }
 
   const filtered = useMemo(() => {
@@ -1045,7 +1051,7 @@ export default function InboxPage() {
                  row: the red entry, its own timestamp, no ticks — the message
                  preview returns the moment a newer message lands. */
               const missed = missedCalls[c.id];
-              const latestMessageAt = activityAt(c, previews);
+              const latestMessageAt = inboxActivityAt(preview, activityAt(c, previews));
               const missedIsLatest = Boolean(
                 missed &&
                   (!latestMessageAt || new Date(missed.created_at) > new Date(latestMessageAt))
@@ -1071,7 +1077,7 @@ export default function InboxPage() {
                   unreadCount={unreadCount}
                   active={active}
                   typing={typing}
-                  showTicks={!typing && sentByMe && !!preview && !preview.is_view_once}
+                  showTicks={!typing && !missedIsLatest && !latestInboxReaction(preview) && sentByMe && !!preview && !preview.is_view_once}
                   deliveredAt={preview?.delivered_at ?? null}
                   readAt={preview?.read_at ?? null}
                   pinned={pinned.has(c.id)}
