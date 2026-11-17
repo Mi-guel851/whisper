@@ -4,11 +4,11 @@ function compile(source,bindings={}){const module={exports:{}};const js=ts.trans
 const read=file=>fs.readFileSync(path.join(root,file),'utf8');
 const presentation=compile(read('whisper-native/lib/discoverPresentation.ts')).exports;
 const layout=compile(read('whisper-native/lib/layout.ts'),{require:()=>presentation}).exports;
-test('compact phone cards fit the reference rhythm and larger fonts gain room',()=>{
+test('Discover uses standard native dp sizing and larger fonts gain room',()=>{
  const phone=layout.discoverLayout(414),large=layout.discoverLayout(414,1.8),tablet=layout.discoverLayout(900);
- assert.ok(phone.tileWidth<200);assert.ok(phone.tileWidth*2+14*phone.density<414);assert.ok(phone.personWidth<110);assert.ok(large.personWidth>phone.personWidth);assert.ok(large.tileHeight>phone.tileHeight);assert.equal(tablet.density,1);assert.equal(tablet.tileWidth,280);
- const styled=presentation.compactDiscoverStyles({card:{padding:16,fontSize:42,flex:1,opacity:.8,borderWidth:1,width:'100%'}},2/3).card;
- assert.equal(styled.fontSize,28);assert.equal(styled.flex,1);assert.equal(styled.opacity,.8);assert.equal(styled.borderWidth,1);assert.equal(styled.width,'100%');
+ assert.equal(phone.density,1);assert.equal(phone.tileWidth,272);assert.equal(phone.personWidth,152);assert.ok(large.personWidth>phone.personWidth);assert.ok(large.tileHeight>phone.tileHeight);assert.equal(tablet.density,1);assert.equal(tablet.tileWidth,280);
+ const styled=presentation.compactDiscoverStyles({card:{padding:16,fontSize:42,flex:1,opacity:.8,borderWidth:1,width:'100%'}},phone.density).card;
+ assert.equal(styled.fontSize,42);assert.equal(styled.flex,1);assert.equal(styled.opacity,.8);assert.equal(styled.borderWidth,1);assert.equal(styled.width,'100%');
 });
 test('native featured gradients keep the web CSS angle at different card ratios',()=>{
  for(const [w,h] of [[181,132],[272,198],[300,300]]){const {start,end}=presentation.discoverGradient(w,h);const dx=(end.x-start.x)*w,dy=(end.y-start.y)*h;const angle=Math.atan2(dx,-dy)*180/Math.PI;assert.ok(Math.abs(angle-145)<1e-9);assert.ok(Math.abs(start.x+end.x-1)<1e-9);assert.ok(Math.abs(start.y+end.y-1)<1e-9);}

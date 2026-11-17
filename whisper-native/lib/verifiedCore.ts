@@ -46,9 +46,21 @@ export type VerifiedCache = ReturnType<typeof createVerifiedCache>;
  * know", which every caller must render as *no badge* rather than as
  * "unverified" — an unknown person is not a liar, they are simply unknown.
  */
-export function createVerifiedCache(ttlMs: number = VERIFIED_TTL_MS) {
+export const VERIFIED_CACHE_LIMIT = 4096;
+/** Keep active UI records pinned; evict only history, in bounded passes. */
+export function trimVerifiedEntries<T>(entries: Map<string, T>, limit: number, retained: (id: string) => boolean = () => false, evict?: (id: string) => void) {
+  let remaining = entries.size;
+  while (entries.size > limit && remaining-- > 0) {
+    const [id, value] = entries.entries().next().value!;
+    entries.delete(id);
+    if (retained(id)) entries.set(id, value);
+    else evict?.(id);
+  }
+}
+export function createVerifiedCache(ttlMs: number = VERIFIED_TTL_MS, limit = VERIFIED_CACHE_LIMIT, retained: (id: string) => boolean = () => false) {
   const entries = new Map<string, Entry>();
 
+  const trim = () => trimVerifiedEntries(entries, Math.max(1, limit), retained);
   const isFresh = (entry: Entry, now: number) => now - entry.at < ttlMs;
 
   return {
@@ -96,6 +108,7 @@ export function createVerifiedCache(ttlMs: number = VERIFIED_TTL_MS) {
         if (!previous || previous.verified !== next || !isFresh(previous, now)) changed = true;
         entries.set(id, { verified: next, at: now });
       }
+      trim();
       return changed;
     },
 
@@ -103,6 +116,7 @@ export function createVerifiedCache(ttlMs: number = VERIFIED_TTL_MS) {
     set(id: string, verified: boolean, now: number = Date.now()): boolean {
       const previous = entries.get(id);
       entries.set(id, { verified, at: now });
+      trim();
       return !previous || previous.verified !== verified;
     },
 
@@ -112,6 +126,7 @@ export function createVerifiedCache(ttlMs: number = VERIFIED_TTL_MS) {
       else entries.delete(id);
     },
 
+    trim,
     size(): number {
       return entries.size;
     },

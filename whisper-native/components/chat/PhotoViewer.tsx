@@ -1,7 +1,7 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { LoadingImage } from "@/components/LoadingImage";
-import React from "react";
-import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import React, { useEffect, useRef } from "react";
+import { AppState, Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { COLORS } from "@/lib/theme";
@@ -19,6 +19,15 @@ export function PhotoViewer({
 }) {
   const insets = useSafeAreaInsets();
   const protection = useProtectedImage(Boolean(uri));
+  const close = useRef(onClose); close.current = onClose;
+  useEffect(() => {
+    if (!uri) return;
+    let closed = false;
+    const closeOnce = () => { if (!closed) { closed = true; close.current(); } };
+    const stop = AppState.addEventListener("change", state => { if (state !== "active") closeOnce(); });
+    if (AppState.currentState !== "active") closeOnce();
+    return () => stop.remove();
+  }, [uri]);
   if (!uri) return null;
 
   return (

@@ -5,7 +5,6 @@ import * as store from "../lib/messageStoreCore.ts";
 import * as history from "../lib/messageHistoryCore.ts";
 import * as bubble from "../lib/bubbleShape.ts";
 import * as reactions from "../lib/reactions.ts";
-import { DELETE_REMOVE_MS } from "../lib/chatMotion.ts";
 
 const require = createRequire(import.meta.url);
 const React = require("react");
@@ -25,7 +24,7 @@ const message = (content, id = "m1", conversation = "chat-a") => ({
   audio_duration_ms: null, audio_waveform: null, audio_mime: null, media_url: null, media_kind: null,
   media_width: null, media_height: null, delivered_at: null, read_at: null, reply_to_id: null,
 });
-const hasText = (rendered, text) => rendered.root.findAllByType("Text").some((node) => node.props.children === text);
+const hasText = (rendered, text) => rendered.root.findAllByType("Text").some((node) => [].concat(node.props.children).includes(text));
 
 async function mount(harness) {
   let rendered;
@@ -277,13 +276,7 @@ test("a paged response racing a realtime deletion persists only reconciled histo
     assert.equal(hasText(rendered, rows[119].content), true);
     await Renderer.act(async () => { rendered.root.findByType("FlatList").props.onEndReached(); await flush(); });
     assert.equal(h.calls.network.length, 2);
-    await Renderer.act(async () => {
-      h.emit("direct_messages", "DELETE", deleted);
-      /* Tick the dissolve window itself: the dust animation, not an arbitrary
-         320ms, is what finally removes the row. */
-      t.mock.timers.tick(DELETE_REMOVE_MS);
-      await flush();
-    });
+    await Renderer.act(async () => { h.emit("direct_messages", "DELETE", deleted); t.mock.timers.tick(320); await flush(); });
     assert.equal(hasText(rendered, deleted.content), false);
     assert.ok(h.calls.removes.some(({ rows: removed }) => removed.includes(deleted.id)));
     const writesBeforeOlder = h.calls.saves.length;
@@ -591,7 +584,6 @@ test("a successful empty server result replaces a stale empty-chat blob even whe
   let rendered;
   try {
     rendered = await mount(h);
-    /* The transcript blob is cached per account: `transcript:<owner>:<chat>`. */
     assert.equal(h.calls.blobWrites.some(({ key, data }) => key === "transcript:me:chat-a" && Array.isArray(data) && data.length === 0), true);
     assert.equal(h.calls.reconciles.some(({ range }) => range.reachedStart && range.oldest === null), true);
   } finally {

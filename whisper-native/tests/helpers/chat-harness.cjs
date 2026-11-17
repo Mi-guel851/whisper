@@ -170,6 +170,7 @@ module.exports = function createChatHarness(pure, options = {}) {
        animated row as a leaf that still renders the message payload (which is
        what a render test is actually looking for). */
     "@/components/chat/EmojiPulse": { ChatEmojiContext, EmojiPulse: mockEmojiPulse },
+    "@/components/chat/MediaScope": { ChatMediaScopeContext: React.createContext(null) },
     "@/components/chat/AnimatedEmojiMessage": {
       __esModule: true,
       default: ({ text }) => React.createElement("Text", null, text),

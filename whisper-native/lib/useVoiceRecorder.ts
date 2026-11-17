@@ -1,3 +1,4 @@
+import type { MediaScope } from "./mediaScope";
 import {
   AudioQuality,
   IOSOutputFormat,
@@ -102,7 +103,7 @@ const PLAYBACK_AUDIO_MODE = {
   interruptionMode: "duckOthers" as const,
 };
 
-export function useVoiceRecorder(): Recorder {
+export function useVoiceRecorder(scope?: MediaScope): Recorder {
   const recorder = useAudioRecorder(RECORDING_OPTIONS);
   const [status, setStatus] = useState<RecorderStatus>("idle");
   const [elapsedMs, setElapsedMs] = useState(0);
@@ -110,6 +111,8 @@ export function useVoiceRecorder(): Recorder {
 
   const recordingActiveRef = useRef(false);
   const lifecycleRef = useRef(0);
+  const sampleTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const stopTaskRef = useRef<Promise<VoiceRecording | null> | null>(null);
   const pendingStartRef = useRef<Promise<void> | null>(null);
   const peaksRef = useRef<number[]>([]);
   const durationRef = useRef(0);
@@ -125,7 +128,7 @@ export function useVoiceRecorder(): Recorder {
       lifecycleRef.current++;
       const wasActive = recordingActiveRef.current;
       recordingActiveRef.current = false;
-      if (wasActive) {
+      if (wasActive && !stopTaskRef.current) {
         void Promise.resolve().then(() => recorder.stop()).catch((cause) => {
           console.warn("[recorder] Unmount cleanup failed.", cause);
         }).finally(() => {
@@ -167,14 +170,15 @@ export function useVoiceRecorder(): Recorder {
   }, [metering, recorder]);
 
   useEffect(() => {
-    if (status !== "recording") return;
+    if (status !== "recording" || (scope && !scope.isActive())) return;
     syncRecorderStatus();
     const interval = setInterval(syncRecorderStatus, SAMPLE_INTERVAL_MS);
-    return () => clearInterval(interval);
-  }, [status, syncRecorderStatus]);
+    sampleTimerRef.current = interval;
+    return () => { clearInterval(interval); if (sampleTimerRef.current === interval) sampleTimerRef.current = null; };
+  }, [status, syncRecorderStatus, scope]);
 
   const beginRecording = useCallback(async () => {
-    if (recordingActiveRef.current) return;
+    if (recordingActiveRef.current || (scope && !scope.isActive())) return;
     const lifecycle = lifecycleRef.current;
     const isCurrent = () => lifecycle === lifecycleRef.current;
 
@@ -227,7 +231,7 @@ export function useVoiceRecorder(): Recorder {
       setStatus("idle");
       await setAudioModeAsync(PLAYBACK_AUDIO_MODE).catch(() => {});
     }
-  }, [metering, recorder]);
+  }, [metering, recorder, scope]);
 
   const start = useCallback((): Promise<void> => {
     if (pendingStartRef.current) return pendingStartRef.current;
@@ -235,14 +239,15 @@ export function useVoiceRecorder(): Recorder {
     pendingStartRef.current = pending;
     void pending.finally(() => {
       if (pendingStartRef.current === pending) pendingStartRef.current = null;
-    });
+    }).catch(() => {});
     return pending;
   }, [beginRecording]);
 
-  const stop = useCallback(async (): Promise<VoiceRecording | null> => {
+  const finishRecording = useCallback(async (): Promise<VoiceRecording | null> => {
     // A short press can be released before permission/audio setup completes.
     // Wait for startup instead of leaving the microphone recording in the background.
     if (pendingStartRef.current) await pendingStartRef.current;
+    if (stopTaskRef.current) await stopTaskRef.current;
     if (!recordingActiveRef.current) return null;
 
     setStatus("finishing");
@@ -282,6 +287,21 @@ export function useVoiceRecorder(): Recorder {
       return null;
     }
   }, [recorder, syncRecorderStatus]);
+
+  const stop = useCallback((): Promise<VoiceRecording | null> => {
+    if (sampleTimerRef.current) { clearInterval(sampleTimerRef.current); sampleTimerRef.current = null; }
+    if (stopTaskRef.current) return stopTaskRef.current;
+    const task = finishRecording();
+    stopTaskRef.current = task;
+    void task.finally(() => { if (stopTaskRef.current === task) stopTaskRef.current = null; }).catch(() => {});
+    return task;
+  }, [finishRecording]);
+  useEffect(() => scope?.subscribe(() => {
+    // Invalidate permission/preparation awaits as well as a live microphone.
+    lifecycleRef.current++;
+    if (sampleTimerRef.current) { clearInterval(sampleTimerRef.current); sampleTimerRef.current = null; }
+    if (recordingActiveRef.current) void stop();
+  }), [scope, stop]);
 
   const cancel = useCallback(async () => {
     if (pendingStartRef.current) await pendingStartRef.current;

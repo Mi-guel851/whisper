@@ -10,9 +10,8 @@
  * the sender side only, and the two vertical rhythms a transcript needs —
  * air between speakers, tightness inside one speaker's run.
  *
- * Pure: no React, no storage, no theme imports. The web client mirrors these
- * numbers in its chat CSS (pinned by tests), so one design reads the same on
- * both platforms.
+ * Pure: no React, no storage, no theme imports. Grouping and radii match the
+ * web; native padding is tuned for its inline Text receipt flow.
  */
 
 /** Where a message sits inside its sender's run, in chronological order. */
@@ -27,8 +26,8 @@ export const GROUP_GAP = 3;
 /** Vertical gap where the speaker changes (or a day/unread break sits). */
 export const GROUP_BREAK_GAP = 10;
 /** Interior padding of a text bubble. */
-export const BUBBLE_PAD_H = 12;
-export const BUBBLE_PAD_V = 8;
+export const BUBBLE_PAD_H = 10;
+export const BUBBLE_PAD_V = 6;
 /** Media (photos) clip radius inside the bubble. */
 export const MEDIA_RADIUS = 16;
 /** Quoted-reply panel radius inside the bubble. */
