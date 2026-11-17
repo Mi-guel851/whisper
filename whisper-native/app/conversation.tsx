@@ -4496,7 +4496,7 @@ function MessageBubble({
                 colors={bubblePaint.colors}
                 start={{ x: 0, y: 0.5 }}
                 end={{ x: 1, y: 0.5 }}
-                style={[styles.bubble, bubbleRadii(position, true)]}
+                style={[styles.bubble, bubbleRadii(position, true), bubblePaint.rim && { borderWidth: 1, borderColor: bubblePaint.rim }]}
               >
                 {bubbleContents}
               </LinearGradient>

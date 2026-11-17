@@ -1,3 +1,4 @@
+export type BubblePaint = { colors: [string, string]; ink: string; rim?: string };
 type RGB = [number, number, number];
 function rgb(value: string, backdrop: RGB): RGB {
   const hex = value.match(/^#([\da-f]{6}|[\da-f]{3})$/i);
@@ -20,24 +21,37 @@ function worst(stops: [RGB, RGB], ink: RGB) {
 const hex = (c: RGB) => "#" + c.map(v => Math.round(v).toString(16).padStart(2, "0")).join("");
 /** Foreground follows the painted gradient, never the app's button contrast.
  * Mixed bright/dark ramps receive the smallest darkening needed for AA text. */
-function computeBubble(colors: [string, string], canvas: string) {
+function computeBubble(colors: [string, string], canvas: string): BubblePaint {
   const backdrop = rgb(canvas, [0, 0, 0]);
+  const translucent = colors.some(color => {
+    const alpha = color.match(/,\s*([\d.]+)\s*\)$/);
+    return /^rgba\(/i.test(color) && alpha !== null && Number(alpha[1]) < 1;
+  });
+  let rim: string | undefined;
+  if (translucent) {
+    // Glass needs an actual material surface in light mode, rather than white
+    // alpha composited onto an almost-white wallpaper. Keep it opaque and
+    // inexpensive; a soft ramp/rim provides depth without per-bubble blur.
+    const light = luminance(backdrop) > .45;
+    colors = light ? ["#DEDCE8", "#CEC9DF"] : ["#363544", "#252431"];
+    rim = light ? "#B6A9CC" : "#5F5A72";
+  }
   let stops = colors.map(c => rgb(c, backdrop)) as [RGB, RGB];
   const painted = colors.some(c => c.startsWith("rgba")) ? stops.map(hex) as [string, string] : colors;
   const white: RGB = [255, 255, 255], black: RGB = [0, 0, 0];
-  if (worst(stops, white) >= 4.5) return { colors: painted, ink: "#FFFFFF" };
-  if (worst(stops, black) >= 4.5) return { colors: painted, ink: "#000000" };
+  if (worst(stops, white) >= 4.5) return { colors: painted, ink: "#FFFFFF", rim };
+  if (worst(stops, black) >= 4.5) return { colors: painted, ink: "#000000", rim };
   const original = stops;
   for (let amount = .02; amount <= 1; amount += .02) {
     stops = original.map(c => c.map(v => Math.round(v * (1 - amount))) as RGB) as [RGB, RGB];
     if (worst(stops, white) >= 4.5) break;
   }
-  return { colors: stops.map(hex) as [string, string], ink: "#FFFFFF" };
+  return { colors: stops.map(hex) as [string, string], ink: "#FFFFFF", rim };
 }
 
 // A long thread paints the same few catalogue ramps. Bound shared work across
 // recycled rows rather than resampling the gradient for every mounted bubble.
-const paints = new Map<string, { colors: [string, string]; ink: string }>();
+const paints = new Map<string, BubblePaint>();
 export function readableBubble(colors: [string, string], canvas: string) {
   const key = `${canvas}|${colors[0]}|${colors[1]}`;
   const existing = paints.get(key);

@@ -1,3 +1,4 @@
+import { readableBubble } from "@/lib/bubbleContrast";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { BlurView } from "@/lib/safeBlur";
 import { BLUR_METHOD, BLUR_REDUCTION } from "@/lib/blur";
@@ -8,7 +9,7 @@ import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, wi
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { vibrate } from "@/lib/haptics";
-import { COLORS, FILLS, GLASS, RADIUS, useStyles } from "@/lib/theme";
+import { CHAT, COLORS, FILLS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 import { calculateMessageMenuLayout, PILL_HEIGHT, type MenuAnchor } from "@/lib/messageMenuLayout";
 import { BUBBLE_STYLE_COST } from "@/lib/coins";
 import { BUBBLE_STYLES as MARKET_BUBBLE_STYLES, type BubbleStyleKey } from "@/lib/bubbleStyle";
@@ -320,6 +321,7 @@ export function MessageActionMenu({
                  the one-time price. A null owned-set (still loading) shows no
                  badge rather than a wrong one. */
               const owned = ownedStyles ? ownedStyles.has(entry.key) || entry.free : null;
+              const surface = readableBubble(entry.colors, CHAT.canvas);
               return (
                 <Pressable
                   key={entry.key}
@@ -334,7 +336,7 @@ export function MessageActionMenu({
                       : `${entry.label}, ${BUBBLE_STYLE_COST} coins`
                   }
                 >
-                  <View style={[styles.swatch, { backgroundColor: entry.colors[0] }]} />
+                  <View style={[styles.swatch, { backgroundColor: surface.colors[0], borderWidth: surface.rim ? 1 : 0, borderColor: surface.rim }]} />
                   <Text style={styles.swatchLabel} numberOfLines={1}>{entry.label}</Text>
                   {owned === false ? (
                     <Text style={styles.swatchPrice}>{BUBBLE_STYLE_COST}</Text>
