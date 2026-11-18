@@ -61,81 +61,16 @@ test("old messages never fire: nothing replays on hydrate", () => {
   }
 });
 
-test("the artwork layer is bounded, and it is an image — not a player", () => {
+test("message artwork uses the same local Lottie catalogue and no glyph-wobble fallback", () => {
   for (const [name, source] of [["web", webMessage], ["native", nativeMessage]]) {
-    assert.match(source, /NOTO_EMOJI_PLAY_MS/, `${name} bounds the artwork window`);
-    /* Web takes the WebP, native the GIF — same clip, the container each
-       pipeline is guaranteed to animate (see `notoEmojiGifUrl`). */
-    assert.match(source, /notoEmoji(?:Url|GifUrl)\(glyph, 512\)/, `${name} resolves each glyph's Noto file`);
-    /* No frame loop: the decode is the platform's job. */
-    assert.doesNotMatch(source, /requestAnimationFrame\(/, `${name} must not step frames by hand`);
-    assert.doesNotMatch(source, /setInterval\(/, `${name} must not run an interval`);
+    assert.match(source, /emojiArtwork\(emoji\)/, `${name} matches exact supported artwork`);
+    assert.match(source, /chatEmojiSequences\(text\)/, `${name} accepts only emoji-only messages`);
+    assert.doesNotMatch(source, /requestAnimationFrame\(|setInterval\(|<EmojiPulse/, `${name} has no JS frame loop or shake fallback`);
   }
-  assert.match(webMessage, /className="animated-emoji-artwork"/);
-  assert.match(nativeMessage, /cachePolicy="disk"/, "native artwork is disk-cached");
-  assert.match(nativeMessage, /contentFit="contain"/);
-});
-
-test("the artwork owns the animation; the bespoke engine is the fallback", () => {
-  for (const [name, source] of [["web", webMessage], ["native", nativeMessage]]) {
-    /* The gate is "is this message emoji and nothing else" — NOT the bespoke
-       controller's budget/cooldown/spec, which is why 🙂 and 🫠 used to shake
-       (or not move at all) instead of performing. */
-    assert.match(source, /emojiOnlyRuns\(text\)/, `${name} decides from the payload, not the spec table`);
-    assert.match(source, /const artworkWanted =/, `${name} names the gate`);
-    /* The preference and the payload — nothing else. */
-    const gate = source.slice(source.indexOf("const artworkWanted ="), source.indexOf("const artworkUrls"));
-    assert.match(gate, /nimatedEmojisEnabled\(\)/, `${name} honours the preference`);
-    assert.match(gate, /runs\.length > 0/, `${name} needs an emoji-only payload`);
-    assert.doesNotMatch(gate, /playable|playback|\bspec\b/, `${name} does not ask the bespoke engine for permission`);
-    /* Painted artwork hides the character and stands the engine down: no wobble
-       behind a clip, and no worklets for a glyph nobody can see. */
-    assert.match(source, /const \[painted, setPainted\]/, `${name} tracks what has painted`);
-    assert.match(source, /artworkPainted/, `${name} reacts to it`);
-    /* A 404 must leave the row as it was, not blank it. */
-    assert.match(source, /dropArtwork|onError=\{\(\) => setArtworkVisible/, `${name} survives a missing file`);
-  }
-  /* Web: the character owns the box, the artwork is absolutely inside it, so
-     nothing reflows when the clip loads or unmounts. */
-  assert.match(webMessage, /className="animated-emoji-artwork"/);
-  assert.match(webMessage, /transition-opacity/);
-});
-
-test("one visibility observer, many subscribers — the regression that hid the clip", () => {
-  /* The shared observer used to hold ONE callback per element. The artwork and
-     the bespoke engine both watch the same stage, so the second `watch()`
-     replaced the first: the row never became "seen", the clip never mounted,
-     and the only thing left on screen was the wobble. Silent, and it is exactly
-     what "still not working" looked like. */
-  assert.match(webMessage, /const watches = new Map<Element, Set<\(visible: boolean, ratio: number\) => void>>\(\);/);
-  assert.match(webMessage, /if \(!subscribers\) \{\s*subscribers = new Set\(\);/);
-  assert.match(webMessage, /for \(const subscriber of subscribers\) subscriber\(/);
-  /* And the artwork must still play when there is no observer at all. */
-  assert.match(webMessage, /typeof IntersectionObserver === "undefined"\) \{\s*setSeen\(true\);/);
-});
-
-test("the clip plays for its whole window — the glyph cannot come back over it", () => {
-  /* The second half of the same outage: the window used to also require
-     `painted.size < glyphs.length`, so the moment the last image loaded the
-     characters un-hid *on top of a clip that had just started*. With a warm disk
-     cache that is one frame. */
-  for (const [name, source] of [["web", webMessage], ["native", nativeMessage]]) {
-    const line = source.split("\n").find((row) => row.includes("const playingArtwork ="));
-    assert.ok(line, `${name} declares the window`);
-    assert.doesNotMatch(line, /painted\.size/, `${name} does not close the window on the paint count`);
-    assert.match(source, /painted\.has\(/, `${name} still hides only the glyphs that painted`);
-  }
-});
-
-test("native asks for the GIF: animated WebP is not guaranteed by a native pipeline", () => {
-  /* Missing WebP animation support does not error — it shows frame one forever,
-     which reads as "no animation at all". GIF is animated by Fresco, Glide and
-     SDWebImage with no extra dependency. */
-  assert.match(read("shared/notoEmoji.ts"), /export function notoEmojiGifUrl\(/);
-  assert.match(nativeMessage, /notoEmojiGifUrl\(glyph, 512\)/);
-  assert.match(read("whisper-native/components/chat/AnimatedEmoji.tsx"), /notoEmojiGifUrl\(emoji, 256\)/);
-  /* Web keeps the smaller WebP: every browser we target animates it. */
-  assert.match(webMessage, /notoEmojiUrl\(glyph, 512\)/);
+  assert.match(nativeMessage, /source=\{nativeEmojiSource\(artwork.id\)\}/);
+  assert.match(nativeMessage, /loop=\{false\}/);
+  assert.match(read("lib/emojiPlayback.ts"), /fetch\(`\/emoji-lottie\/\$\{id\}\.json`/);
+  assert.match(read("shared/lottiePlayback.ts"), /maxActive = 2/);
 });
 
 test("the reaction strips are Noto artwork on both platforms", () => {
@@ -145,16 +80,12 @@ test("the reaction strips are Noto artwork on both platforms", () => {
   assert.doesNotMatch(webChat, /toggleReaction\(msg\.id, emoji\)\} className="text-lg/);
 });
 
-test("reaction badges are artwork at badge scale, once — never a looping row", () => {
+test("reaction badges use bounded Lottie artwork and retain counts outside the player", () => {
   for (const [name, source] of [["web", webChat], ["native", nativeChat]]) {
-    const site = source.search(/<AnimatedEmoji emoji=\{(?:emoji|chip\.emoji)\} size=\{18\}/);
-    assert.ok(site > 0, `${name} badges draw the artwork at 18`);
-    const after = source.slice(site, site + 160);
-    assert.match(after, /autoPlay/, `${name} badge plays its one pass on arrival`);
-    assert.doesNotMatch(after, /\bloop\b/, `${name} badge must not loop`);
-    assert.match(after, /enableTapToReplay=\{false\}/, `${name} badge is not a control`);
+    assert.match(source, /messageKey=\{`reaction:/, `${name} keeps a distinct playback identity for a reaction update`);
   }
-  /* The counts survive the artwork: a grouped reaction still says how many. */
+  assert.match(webChat, /<AnimatedEmojiMessage text=\{emoji\}[^\n]*size=\{16\}/);
+  assert.match(nativeChat, /<AnimatedEmojiMessage text=\{chip.emoji\}[^\n]*glyphSize=\{16\}/);
   assert.match(webChat, /tabular-nums/);
   assert.match(nativeChat, /styles\.reactionCount/);
 });

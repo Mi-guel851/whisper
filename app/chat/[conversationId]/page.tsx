@@ -533,7 +533,7 @@ const MessageBubble = memo(function MessageBubbleBase({
             {Object.entries(msgReactions).map(([emoji, count]) => (
               <span key={emoji} className="inline-flex items-center gap-0.5 text-sm leading-5" aria-label={`${emoji} ${count}`}>
                 <AnimatedEmojiMessage text={emoji} messageKey={`reaction:${animationKeyFor(msg.id)}:${emoji}:${count}`} size={16} />
-                {count > 1 ? count : ""}
+                {count > 1 ? <span className="text-[11px] font-semibold leading-none tabular-nums">{count}</span> : null}
               </span>
             ))}
           </div>
