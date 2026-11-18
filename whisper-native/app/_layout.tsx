@@ -81,6 +81,7 @@ import { StagedObserveRoot } from "@/components/StagedObserveRoot";
 import { reportObserveError } from "@/lib/observeBridge";
 import { closeFeedDrawer, useFeedDrawer } from "@/lib/feedDrawerStore";
 import { configureGoogleSignIn } from "@/lib/googleAuth";
+import UpdateReadyPrompt from "@/components/UpdateReadyPrompt";
 import { startSupabaseAutoRefresh } from "@/lib/supabase";
 import * as Clipboard from "expo-clipboard";
 import { dismissIncident, formatIncident, useIncident, type Incident } from "@/lib/crashGuard";
@@ -415,6 +416,11 @@ export default function RootLayout() {
                               itself. OverlayLayer's z-order keeps it above
                               every screen and the dock. */}
                           <FeedDrawerOverlay />
+                          {/* Mounted LAST so it can be seen over every screen:
+                              a downloaded-and-waiting OTA bundle says so
+                              instead of silently arriving on some later cold
+                              start (see components/UpdateReadyPrompt.tsx). */}
+                          <UpdateReadyPrompt />
                         </GlobalWhispersAiProvider>
                       </KeyboardShift>
                     </ToastProvider>

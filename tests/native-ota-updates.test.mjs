@@ -108,4 +108,37 @@ assert.match(docs, /npm run check:ota/);
 assert.match(docs, /runtime version must match/i);
 assert.match(docs, /Two launches/i);
 
+/* 7. THE DOWNLOAD ANNOUNCES ITSELF.
+      "Download now, run on the next launch" is the right behaviour and, until
+      2026-11-18, an invisible one: a published fix could sit unapplied on a
+      phone while the person who published it concluded the fix had failed.
+      These pins keep the two halves of the answer in place — the card that
+      offers the restart, and the About row that names the bundle in use. */
+const prompt = read("whisper-native/components/UpdateReadyPrompt.tsx");
+const layout = read("whisper-native/app/_layout.tsx");
+const settings = read("whisper-native/app/settings.tsx");
+
+assert.match(layout, /<UpdateReadyPrompt \/>/, "the prompt is mounted in the root layout");
+assert.match(prompt, /Updates\.checkForUpdateAsync\(\)/, "it asks the server for an update");
+assert.match(prompt, /Updates\.fetchUpdateAsync\(\)/, "it downloads the bundle it found");
+assert.match(prompt, /Updates\.reloadAsync\(\)/, "Restart is the same application a cold start does");
+assert.match(prompt, /UPDATE_PROMPT_DELAY_MS/, "it waits for the first screen instead of covering it");
+assert.match(prompt, /pointerEvents="box-none"/, "it never blocks the app underneath");
+assert.match(prompt, /bounds\.isNew|fetched\.isNew/, "it only asks to restart into bytes that are actually new");
+/* The card is a notice, like every other native notice: capped, not a bar. */
+assert.match(prompt, /maxWidth: MAX_WIDTH/);
+assert.match(settings, /bundleLabel\(\{/, "About names the running bundle");
+assert.match(settings, /Updates\.updateId/);
+
+/* The label itself: `embedded` until an OTA bundle is in play, then its short
+   id — the one string that distinguishes "the fix is live" from "the fix is on
+   the CDN". */
+const { bundleLabel, shortUpdateId } = await import("../whisper-native/lib/updateInfo.ts");
+assert.equal(shortUpdateId("3F9A21C8-1111-2222-3333-444455556666"), "3f9a21c");
+assert.equal(shortUpdateId(null), null);
+assert.equal(bundleLabel({ updateId: "3f9a21c8-1111-2222-3333-444455556666" }), "ota 3f9a21c");
+assert.equal(bundleLabel({ isEmbedded: true }), "embedded");
+assert.equal(bundleLabel({ enabled: false }), "embedded");
+assert.equal(bundleLabel({}), "embedded", "an unknown bundle is the one that shipped in the binary");
+
 console.log("native-ota-updates: ok");

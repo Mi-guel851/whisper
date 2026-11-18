@@ -656,6 +656,60 @@ export const FLAT_TEXT: TextStyle = {
   textShadowOffset: { width: 0, height: 0 },
 };
 
+/* ------------------------------------------------------------------ */
+/* CARD MATERIAL — the website's `.premium-card`, in native parts      */
+/* ------------------------------------------------------------------ */
+
+/**
+ * WHY THIS EXISTS (2026-11-18): "the cards still show a grey shadow line,
+ * they don't look like web".
+ *
+ * They were painted as `backgroundColor + 1px border` and nothing else. On the
+ * app's pure-black canvas that is a grey wireframe: measured off a device
+ * screenshot, a `rgba(255,255,255,0.13)` hairline lands on rgb(33,33,35) — a
+ * hard, uniformly lit outline with a flat plate inside it.
+ *
+ * The site has the same 0.14 hairline and does not read that way, because its
+ * cards are a *material*, not an outline (`app/globals.css`, `.premium-card`):
+ *
+ *   background: linear-gradient(155deg, rgba(255,255,255,.12), rgba(255,255,255,.04)),
+ *               rgba(15,15,21,.72)
+ *   box-shadow: …, inset 0 1px 0 rgba(255,255,255,.07)     ← the rim light
+ *
+ * The gradient is a top-lit sheet and the inset is light catching its leading
+ * edge; between them, the hairline becomes the edge of a lit object instead of
+ * a drawn rectangle. Native cannot spend a layered `box-shadow` here
+ * (`popupShadow` is the only shadow the app allows, and it is banned on cards),
+ * so the rim is drawn as one 1pt line and the lift is the gradient.
+ *
+ * Use it as: plate + border on the container, `<CardSheen>` inside it.
+ */
+export function cardMaterial(): {
+  /** The opaque-ish film under the gradient (`--theme-glass`'s second layer). */
+  plate: string;
+  /** The 155° top-lit gradient stops, light-to-dark. */
+  fill: [string, string];
+  /** The hairline edge — the web's `--theme-glass-border`. */
+  border: string;
+  /** The inset rim at the top edge (`--elev-rim`). */
+  rim: string;
+} {
+  if (GLASS.tint === "dark") {
+    return {
+      plate: "rgba(15,15,21,0.72)",
+      fill: ["rgba(255,255,255,0.12)", "rgba(255,255,255,0.04)"],
+      border: "rgba(255,255,255,0.14)",
+      rim: "rgba(255,255,255,0.07)",
+    };
+  }
+  return {
+    plate: "rgba(255,255,255,0.72)",
+    fill: ["rgba(255,255,255,0.92)", "rgba(255,255,255,0.7)"],
+    border: "rgba(22,23,44,0.11)",
+    rim: "rgba(255,255,255,0.9)",
+  };
+}
+
 /** The only native shadow: a quiet, neutral lift on the OUTER popup shell.
  * Never apply this to a text node, icon, button, or glowing/gradient rim. */
 export function popupShadow(): ViewStyle {

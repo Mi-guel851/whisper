@@ -540,11 +540,18 @@ npm run ota:rollback                         # back to the previous bundle
   `expo-channel-name` request header — `app.json` for a local `npm run apk`,
   `eas.json → build.<profile>.channel` for an EAS build. Both are `production`,
   and `npm run check:ota` fails if they ever disagree.
-* **Two launches.** `fallbackToCacheTimeout` is `0`, so the app never blocks on
-  the network at startup: the first launch after publishing *downloads* the
-  bundle, the next one *runs* it. Force-quit and reopen to see a change
-  immediately. Raise it to a few thousand milliseconds if you would rather the
-  first launch wait for the update.
+* **Two launches — and the app now says so.** `fallbackToCacheTimeout` is `0`,
+  so the app never blocks on the network at startup: the first launch after
+  publishing *downloads* the bundle, the next one *runs* it. That silence used
+  to cost a whole debugging session ("I published the fix and nothing
+  changed"). Now `components/UpdateReadyPrompt.tsx` checks for an update a few
+  seconds after the app settles, downloads it, and shows one small card —
+  *Update ready · Restart* — whose button is `Updates.reloadAsync()`, the same
+  application a cold start would do. **Settings → About → Bundle** names the
+  bundle in use (`embedded`, or `ota <short id>`), which is the fastest way to
+  answer "did my update land?" from the phone itself. Raising
+  `fallbackToCacheTimeout` to a few thousand milliseconds would instead make
+  the first launch wait for the update — deliberately not what this ships.
 * **JS only.** A new native module, a permission, a config plugin change, an
   icon, or anything in `app.json` that prebuild consumes needs a real build
   (`npm run apk`, or `eas build`) — and usually a `version` bump.

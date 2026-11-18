@@ -253,7 +253,7 @@ export default function NotificationSounds() {
       } else if (outcome.status === "permission-denied") {
         showToast("Notifications are off for Whisper. Turn them on in Android settings.", { variant: "error" });
       } else if (outcome.status === "channel-unavailable") {
-        showToast("The selected message sound isn't ready. Check its setup, then resync notifications and try again.", { variant: "error" });
+        showToast("The selected message sound isn't ready. Pick another sound, or restore the defaults, and try again.", { variant: "error" });
       } else {
         showToast("The test notification couldn't be scheduled.", { variant: "error" });
       }
@@ -536,7 +536,11 @@ export default function NotificationSounds() {
           <Text style={styles.rowSub} accessibilityLiveRegion="polite">
             {syncStatus === "syncing" ? "Saving sound choices…" :
               syncStatus === "synced" ? "Sound choices saved to this phone's push record." :
-              syncStatus === "not-registered" ? "This phone is not registered for notifications yet. Resync in Settings." :
+              /* `Resync in Settings` was a dead end: the Settings row it named
+                 was removed (2026-11-18), so the sentence sent people looking
+                 for a control that is not there. Registration is retried by
+                 the button directly below this line. */
+              syncStatus === "not-registered" ? "This phone is not registered for notifications yet. Save your choices below to register it." :
               syncStatus === "failed" ? "Sound choices are not fully synced. Check your connection and try again." :
               "Sound changes sync automatically. You can also retry below."}
           </Text>

@@ -333,4 +333,37 @@ ok(
   /stroke="currentColor"/.test(app) && /strokeWidth=\{1\.8\}/.test(app)
 );
 
+console.log("\nDISCOVER LEADS WITH THE PUBLIC FEED, ON BOTH PLATFORMS");
+
+/* THE ORDER IS THE DESIGN (2026-11-18). Discover is the tab that decides what a
+   new account opens first, and the feed is what Whisper is — so `Public Feed`
+   leads the Featured rail, then `Friends`, then `Whisper Games`, on the site
+   and in the app. Both lists are static, so the pin is the literal order of the
+   three titles; a reorder is a product decision and should have to edit this
+   test to happen. */
+const [webDiscover, nativeDiscover] = await Promise.all([
+  read("app/discover/page.tsx"),
+  read("whisper-native/app/(tabs)/discover.tsx"),
+]);
+
+function tileOrder(source) {
+  const start = source.indexOf("HERO_TILES");
+  const block = source.slice(start, source.indexOf("];", start));
+  return [...block.matchAll(/title:\s*"([^"]+)"/g)].map((match) => match[1]);
+}
+
+const expected = ["Public Feed", "Friends", "Whisper Games"];
+assert.deepEqual(tileOrder(webDiscover), expected, "web Featured rail order");
+assert.deepEqual(tileOrder(nativeDiscover), expected, "native Featured rail order");
+console.log("  ok   Public Feed leads the Featured rail on both platforms");
+
+/* One source for the rail's copy: the native tiles say what the web tiles say,
+   so a phone cannot describe a screen the site describes differently. */
+const webCopy = [...webDiscover.matchAll(/desc:\s*"([^"]+)"/g)].map((m) => m[1]);
+const nativeCopy = [...nativeDiscover.matchAll(/desc:\s*"([^"]+)"/g)].map((m) => m[1]);
+for (const line of webCopy) {
+  assert.ok(nativeCopy.includes(line), `native Featured copy includes "${line}"`);
+}
+console.log("  ok   every Featured description matches the site");
+
 console.log("\nWEBAPP TABS GUARDS PASSED");
