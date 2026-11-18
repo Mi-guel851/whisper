@@ -106,15 +106,20 @@ function loadPreference({ stored = null, reduceMotion = false } = {}) {
   return { module: module.exports, writes, storage };
 }
 
-test("the native preference defaults to on, off under reduce motion, and honours a stored choice", async () => {
+test("the native preference defaults to on even under reduce motion, and honours a stored choice", async () => {
   const fresh = loadPreference();
   await fresh.module.loadAnimatedEmojiPreference();
   assert.equal(fresh.module.animatedEmojisEnabled(), true);
 
   const reduced = loadPreference({ reduceMotion: true });
   await reduced.module.loadAnimatedEmojiPreference();
-  assert.equal(reduced.module.animatedEmojiReducedMotion(), true);
-  assert.equal(reduced.module.animatedEmojisEnabled(), false, "an untouched preference follows the OS request");
+  assert.equal(reduced.module.animatedEmojiReducedMotion(), true, "the OS request is still known to the engine");
+  /* ON by default even here: an emoji performing once for three seconds is not
+     the motion that setting is about, and defaulting it off made the feature
+     look broken on every phone with "remove animations" turned on. The shapes
+     that would be motion — the bespoke burst, the particle layer — stay gentle
+     or still, and the Settings switch turns the clip off entirely. */
+  assert.equal(reduced.module.animatedEmojisEnabled(), true, "an emoji performing once is not what that setting is about");
 
   const stored = loadPreference({ stored: ["whisper:animated-emojis-enabled", "true"], reduceMotion: true });
   await stored.module.loadAnimatedEmojiPreference();

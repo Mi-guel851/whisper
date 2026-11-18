@@ -52,15 +52,20 @@ function fakeWindow({ reduced = false, initial = {} } = {}) {
 
 /* ------------------------------- the switch -------------------------------- */
 
-test("the preference defaults to on, and to off when the OS asks for reduced motion", () => {
+test("the preference defaults to on, reduced motion or not", () => {
   const on = fakeWindow();
   assert.equal(loadModule("lib/animatedEmojiPreference.ts", { window: on.window }).isAnimatedEmojisEnabled(), true);
 
+  /* It used to default to off under a reduced-motion request, which meant the
+     common case — a phone with "remove animations" on, often not by choice —
+     never saw a single animated emoji and reasonably called the feature broken.
+     The animation now honours reduced motion in its own shape (one pass, three
+     seconds, no loop, no travel) and the Settings switch turns it off. */
   const reduced = fakeWindow({ reduced: true });
   assert.equal(
     loadModule("lib/animatedEmojiPreference.ts", { window: reduced.window }).isAnimatedEmojisEnabled(),
-    false,
-    "someone who asked for less motion must not get any by default",
+    true,
+    "an emoji performing once is not the motion that setting is about",
   );
 });
 

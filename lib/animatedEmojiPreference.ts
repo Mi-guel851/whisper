@@ -36,7 +36,16 @@ export function isAnimatedEmojisEnabled(): boolean {
     const stored = window.localStorage.getItem(KEY);
     if (stored === "off") cache = false;
     else if (stored === "on") cache = true;
-    else cache = !osReducedMotion();
+    /* ON by default, even under a reduced-motion request.
+     *
+     * It used to default to off there, and that was the wrong trade: the thing
+     * being switched off is a 52px emoji performing its designed expression
+     * once for three seconds — no parallax, no travel, no scroll effect — and
+     * the switch sits in Settings for anyone who disagrees. Defaulting it off
+     * meant the common case (a phone with "remove animations" on, which many
+     * people never set deliberately) saw a still glyph or, worse, the old pulse
+     * wiggle, and reasonably concluded the feature was broken. */
+    else cache = true;
   } catch {
     cache = !osReducedMotion();
   }

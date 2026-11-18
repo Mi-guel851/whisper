@@ -21,8 +21,8 @@ import {
   type EmojiKeyframe,
 } from "../../../shared/animatedEmoji";
 import { animatedEmojiReducedMotion, animatedEmojisEnabled } from "@/lib/animatedEmojiPreference";
-import { ChatEmojiContext, EmojiPulse } from "./EmojiPulse";
-import { NOTO_EMOJI_PLAY_MS, emojiOnlyRuns, notoEmojiUrl } from "../../../shared/notoEmoji";
+import { ChatEmojiContext } from "./EmojiPulse";
+import { NOTO_EMOJI_PLAY_MS, emojiOnlyRuns, notoEmojiGifUrl } from "../../../shared/notoEmoji";
 
 /**
  * An animated emoji: the same glyph the thread already shows, driven by
@@ -224,11 +224,16 @@ export default function AnimatedEmojiMessage({
    * see when the artwork has painted.
    */
   const runs = useMemo(() => emojiOnlyRuns(text), [text]);
+  /* THE SWITCH IS THE ONLY GATE.
+     `animatedEmojisEnabled()` already resolves "the OS asked for less motion"
+     into its default, so re-checking the media query here was a second veto: a
+     person who turned Animated Emojis ON still got no clip, only the engine's
+     softened pulse. On, it plays. */
   const artworkWanted =
-    animate && animatedEmojisEnabled() && !reduced && runs.length > 0 &&
-    runs.some((glyph) => notoEmojiUrl(glyph, 512));
+    animate && animatedEmojisEnabled() && runs.length > 0 &&
+    runs.some((glyph) => notoEmojiGifUrl(glyph, 512));
   const artworkUrls = useMemo(
-    () => (artworkWanted ? runs.map((glyph) => notoEmojiUrl(glyph, 512)) : []),
+    () => (artworkWanted ? runs.map((glyph) => notoEmojiGifUrl(glyph, 512)) : []),
     [artworkWanted, runs],
   );
   const [artworkPlaying, setArtworkPlaying] = useState(false);
@@ -334,27 +339,33 @@ export default function AnimatedEmojiMessage({
   }, [playable]);
 
   if ((!playable || !playback || !playback.plays) && !artworkWanted) {
-    /* Preference Off, reduced motion, an unsupported payload, or the
-     * presentational row: this is the thread's existing pulse around the
-     * existing Text — the row exactly as it was before the engine existed. */
+    /* OFF MEANS STILL. This used to wrap the row in `EmojiPulse`, whose pop is a
+       scale-and-rotate wiggle — so "animations off", or an emoji the engine
+       declines, produced a shake and nothing else. That is the report this work
+       started from: a still emoji is the honest off state. */
     return (
-      <EmojiPulse id={messageKey} disabled={!animate}>
-        <Text style={[styles.text, { fontSize: glyphSize, lineHeight: glyphLineHeight, paddingHorizontal: 5, color }]}>
+      <View style={styles.stage} pointerEvents="box-none">
+        <Text
+          style={[styles.text, { fontSize: glyphSize, lineHeight: glyphLineHeight, paddingHorizontal: 5, color }]}
+        >
           {text}
         </Text>
-      </EmojiPulse>
+      </View>
     );
   }
 
   const effects = canAnimateSvgProps && playback ? playback.effects : [];
   const glyphs = runs.length > 0 ? runs : analysis.emojis;
   const keyframes = playback?.keyframes ?? [];
-  const playingArtwork = artworkPlaying && artworkWanted && painted.size < glyphs.length;
+  /* The window, not the paint count: requiring `painted.size < glyphs.length`
+     un-hid every character the moment the last frame loaded, so the clip played
+     underneath a glyph that covered it. */
+  const playingArtwork = artworkPlaying && artworkWanted;
   return (
     <View style={styles.stage} pointerEvents="box-none">
       <View style={styles.glyphRow} pointerEvents="none">
         {glyphs.map((emoji, index) => {
-          const source = artworkPlaying && !missing.has(emoji) ? artworkUrls[index] ?? null : null;
+          const source = playingArtwork && !missing.has(emoji) ? artworkUrls[index] ?? null : null;
           return (
             <View key={`${emoji}-${index}`} style={{ width: glyphSize, height: glyphLineHeight }}>
               {/* The character owns the box; the artwork is absolute inside it,

@@ -10,14 +10,23 @@ import {
 } from "@/shared/animatedEmoji";
 import { isAnimatedEmojisEnabled } from "@/lib/animatedEmojiPreference";
 import { NOTO_EMOJI_PLAY_MS, emojiOnlyRuns, notoEmojiUrl } from "@/shared/notoEmoji";
-import EmojiPulse from "./EmojiPulse";
 
 /* ------------------------------------------------------------------------ */
 /* Shared viewport + scroll-velocity infrastructure (one observer, one        */
 /* scroll listener, for every mounted animated emoji row).                    */
 /* ------------------------------------------------------------------------ */
 
-const watches = new Map<Element, (visible: boolean, ratio: number) => void>();
+/**
+ * One observer, and a SET of subscribers per element.
+ *
+ * It used to be a single callback per element, which was invisible while only
+ * the bespoke engine watched a row. The moment a second feature (the Noto
+ * artwork) also needed to know when the row came into view, the second `watch()`
+ * silently replaced the first callback: `seen` never flipped, the clip never
+ * mounted, and the row performed the bespoke wobble forever. The regression was
+ * perfectly silent — no error, no missing element, just the wrong animation.
+ */
+const watches = new Map<Element, Set<(visible: boolean, ratio: number) => void>>();
 let observer: IntersectionObserver | null = null;
 
 function watch(element: Element, callback: (visible: boolean, ratio: number) => void) {
@@ -26,15 +35,25 @@ function watch(element: Element, callback: (visible: boolean, ratio: number) => 
     observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
-          watches.get(entry.target)?.(entry.isIntersecting, entry.intersectionRatio);
+          const subscribers = watches.get(entry.target);
+          if (!subscribers) continue;
+          for (const subscriber of subscribers) subscriber(entry.isIntersecting, entry.intersectionRatio);
         }
       },
       { threshold: [0, 0.5, 1] },
     );
   }
-  watches.set(element, callback);
+  let subscribers = watches.get(element);
+  if (!subscribers) {
+    subscribers = new Set();
+    watches.set(element, subscribers);
+  }
+  subscribers.add(callback);
   observer.observe(element);
   return () => {
+    const current = watches.get(element);
+    current?.delete(callback);
+    if (current && current.size > 0) return;
     watches.delete(element);
     observer?.unobserve(element);
     if (!watches.size) {
@@ -233,8 +252,13 @@ export default function AnimatedEmojiMessage({
    * the artwork has loaded.
    */
   const runs = useMemo(() => emojiOnlyRuns(text), [text]);
+  /* THE PREFERENCE IS THE ONLY GATE.
+     It already resolves "the OS asked for less motion" into its default, so
+     asking the media query again here was a second veto: a person who turned
+     Animated Emojis ON — the switch that exists for exactly this — still got no
+     clip, only the engine's softened pulse. One source of truth: on, it plays. */
   const artworkWanted =
-    isAnimatedEmojisEnabled() && !reducedMotion && runs.length > 0 && runs.some((glyph) => notoEmojiUrl(glyph, 512));
+    isAnimatedEmojisEnabled() && runs.length > 0 && runs.some((glyph) => notoEmojiUrl(glyph, 512));
   const artworkUrls = useMemo(
     () => (artworkWanted ? runs.map((glyph) => notoEmojiUrl(glyph, 512)) : []),
     [artworkWanted, runs],
@@ -250,8 +274,14 @@ export default function AnimatedEmojiMessage({
   const artworkPainted = painted.size > 0;
 
   useEffect(() => {
+    if (!artworkWanted) return;
     const stage = stageRef.current;
-    if (!artworkWanted || !stage) return;
+    /* No IntersectionObserver at all (an ancient WebView): show the emoji
+       rather than silently withholding every animation. */
+    if (!stage || typeof IntersectionObserver === "undefined") {
+      setSeen(true);
+      return;
+    }
     /* First intersection opens the window; the shared observer means a thread
        of forty emoji rows still costs one observer. */
     return watch(stage, (isVisible) => {
@@ -396,11 +426,20 @@ export default function AnimatedEmojiMessage({
   }, [analysis, artworkPainted, messageKey, playback, playable, spec]);
 
   if ((!playable || !spec) && !artworkWanted) {
-    /* Preference Off, reduced motion, an ordinary message, or a payload this
-     * engine does not animate: the row is exactly what it was before the engine
-     * existed — the shared pulse around the untouched payload, so selection,
-     * search and screen readers still see precisely what was sent. */
-    return <EmojiPulse id={messageKey} className={className}>{text}</EmojiPulse>;
+    /* OFF MEANS STILL. This used to hand the row to `EmojiPulse`, which is
+       itself a small scale-and-rotate wiggle — so "animations off" produced a
+       shake and nothing else, which is the exact complaint this whole thread
+       started from. A still emoji is the honest off state: the payload exactly
+       as it was sent, no motion at all, and nothing to misread as a broken
+       animation. */
+    return (
+      <span
+        className={`animated-emoji-stage relative inline-block ${className}`}
+        data-animated-emoji="still"
+      >
+        <span className="inline-flex items-center">{text}</span>
+      </span>
+    );
   }
 
   /* An emoji row is either the artwork or the bespoke engine, never a glyph
@@ -408,7 +447,12 @@ export default function AnimatedEmojiMessage({
   const sizeClass =
     analysis.kind === "repeated" || runs.length > 1 ? "animated-emoji-glyph-s" : "animated-emoji-glyph";
   const glyphs = runs.length > 0 ? runs : analysis.emojis;
-  const playingArtwork = artworkPlaying && artworkWanted && painted.size < glyphs.length;
+  /* The window, not the paint count. An earlier version also required
+     `painted.size < glyphs.length`, which flipped false the instant the last
+     image loaded — un-hiding the characters on top of a clip that had just
+     started. On a warm disk cache that is one frame, so the artwork was
+     effectively never visible. */
+  const playingArtwork = artworkPlaying && artworkWanted;
 
   return (
     <span
@@ -418,7 +462,7 @@ export default function AnimatedEmojiMessage({
     >
       <span className="relative z-[1] inline-flex items-center">
         {glyphs.map((emoji, i) => {
-          const source = artworkPlaying && !missing.has(emoji) ? artworkUrls[i] ?? null : null;
+          const source = playingArtwork && !missing.has(emoji) ? artworkUrls[i] ?? null : null;
           return (
             <span
               key={`${emoji}-${i}`}
