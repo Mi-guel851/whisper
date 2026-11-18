@@ -74,6 +74,23 @@ export function bubbleStyleOf(key: string | null | undefined): BubbleStyle {
   return BUBBLE_STYLES.find((style) => style.key === key) ?? BUBBLE_STYLES[0];
 }
 
+/** The web uses flat, theme-aware surfaces, not a dark gradient in light mode.
+ * Keep the price/catalogue untouched; cache the 18 presentation variants so a
+ * recycled row receives the same tuple rather than a new prop on each render. */
+const themedStyles = new Map<string, BubbleStyle>();
+export function bubbleStyleForTheme(key: string | null | undefined, theme: string): BubbleStyle {
+  const base = bubbleStyleOf(key), token = `${base.key}:${theme === "light" ? "light" : theme === "mono" ? "mono" : "dark"}`;
+  const cached = themedStyles.get(token); if (cached) return cached;
+  const light = theme === "light";
+  const palette: Record<Exclude<BubbleStyleKey, "glass">, [string, string]> = {
+    aurora: ["#2A2142", "#E5DDFB"], midnight: ["#16233F", "#DBE7FB"],
+    violet: ["#311C5E", "#E6D9FF"], ember: ["#3D2413", "#FBE8D3"], mint: ["#0F332C", "#D8F3E8"],
+  };
+  const fill = base.key === "glass" ? null : theme === "mono" && base.key === "aurora" ? "#272C30" : palette[base.key][light ? 1 : 0];
+  const style: BubbleStyle = { ...base, colors: fill ? [fill, fill] : base.colors };
+  themedStyles.set(token, style); return style;
+}
+
 /** Maps a stored choice from the pre-market local palette onto the market's.
  * The old looks were free local toggles the server never knew; under the
  * purchase they are the market's styles, and anything that was never bought

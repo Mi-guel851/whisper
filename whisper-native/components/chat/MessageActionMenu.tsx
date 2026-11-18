@@ -1,4 +1,5 @@
 import { readableBubble } from "@/lib/bubbleContrast";
+import { bubbleStyleForTheme } from "@/lib/bubbleStyleCore";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { BlurView } from "@/lib/safeBlur";
 import { BLUR_METHOD, BLUR_REDUCTION } from "@/lib/blur";
@@ -321,7 +322,7 @@ export function MessageActionMenu({
                  the one-time price. A null owned-set (still loading) shows no
                  badge rather than a wrong one. */
               const owned = ownedStyles ? ownedStyles.has(entry.key) || entry.free : null;
-              const surface = readableBubble(entry.colors, CHAT.canvas);
+              const surface = readableBubble(bubbleStyleForTheme(entry.key, GLASS.paletteId).colors, CHAT.canvas);
               return (
                 <Pressable
                   key={entry.key}

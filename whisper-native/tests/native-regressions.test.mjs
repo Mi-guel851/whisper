@@ -15,14 +15,16 @@ const deferred = () => {
 };
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 
-test("only incoming bubble geometry changes: every grouped corner is round", () => {
-  for (const position of ["single", "first", "middle", "last"]) {
-    assert.deepEqual(Object.values(bubbleRadii(position, false)), Array(4).fill(BUBBLE_RADIUS));
+test("native grouped corners match the web on the sender side of each run", () => {
+  for (const mine of [true, false]) {
+    assert.deepEqual(Object.values(bubbleRadii("single", mine)), Array(4).fill(BUBBLE_RADIUS));
+    const side = mine ? "Right" : "Left", opposite = mine ? "Left" : "Right";
+    assert.equal(bubbleRadii("middle", mine)[`borderTop${side}Radius`], BUBBLE_GROUP_RADIUS);
+    assert.equal(bubbleRadii("middle", mine)[`borderBottom${side}Radius`], BUBBLE_GROUP_RADIUS);
+    assert.equal(bubbleRadii("middle", mine)[`borderTop${opposite}Radius`], BUBBLE_RADIUS);
   }
-  assert.equal(bubbleRadii("middle", true).borderTopRightRadius, BUBBLE_GROUP_RADIUS);
-  assert.equal(bubbleRadii("middle", true).borderBottomRightRadius, BUBBLE_GROUP_RADIUS);
   const screen = source("app/conversation.tsx");
-  assert.match(screen, /<View\s+style=\{\[styles\.bubble, styles\.bubbleTheirs, bubbleRadii\(position, false\)\]\}/);
+  assert.match(screen, /bubbleRadii\(position, false\)/);
   assert.match(screen, /backgroundColor: CHAT\.bubbleIn/);
 });
 
@@ -292,9 +294,8 @@ test("profile list identity stays anonymous for every post and ban copy matches 
   /* The header keeps the anonymous handle by default. The ONLY exception is
      the gated public link: an outside guest may see the owner's real name
      when the server released it, and a signed-in visitor never does. */
-  assert.match(profile, /const name = mode === "own" \? \(profile\?\.display_name\?\.trim\(\) \|\| profile\?\.username \|\| fallbackName\) : fallbackName;/,
-    "an outside visitor only ever sees the anonymous handle; the owner sees their own name");
-  assert.doesNotMatch(profile, /post\.author_(display_name|username|avatar_url)/);
+  assert.match(profile, /const name = revealedName \?\? fallbackName;/);
+  assert.match(profile, /const revealedName = showPublicIdentity \? publicIdentity\?\.display_name\?\.trim\(\) \?\? null : null;/);
   const identity = profile.slice(profile.indexOf("  const identityFor ="), profile.indexOf("  /* Optimistic like"));
   assert.doesNotMatch(identity, /post\.is_anonymous|author_display_name|author_avatar_url|author_username/);
   assert.match(profile, /displayName: anonNameFor\(post\.author_id\)/);

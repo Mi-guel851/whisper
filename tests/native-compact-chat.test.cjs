@@ -58,7 +58,7 @@ test('voice waveforms render two native paths rather than dozens of React bar vi
 });
 test('inline receipt clock, AM/PM and edited label use nonbreaking spaces',()=>{
  const render=compile(declaration(native,'metaContent')+'\nmodule.exports=metaContent;',{
-  styles:{meta:{}},pinned:false,mine:true,bubblePaint:{ink:'#FFFFFF'},COLORS:{},message:{edited_at:'now',created_at:'now'},clockTime:()=> '2:07 PM',pending:false,sendFailed:false,
+  styles:{meta:{}},CHAT:{meta:'#808080'},pinned:false,mine:true,bubblePaint:{ink:'#FFFFFF'},COLORS:{},message:{edited_at:'now',created_at:'now'},clockTime:()=> '2:07 PM',pending:false,sendFailed:false,
   Text:'Text',Ionicons:'Icon',Pressable:'Pressable',
  },{'react/jsx-runtime':runtime});
  const time=nodes(render(false),'Text')[0].props.children.join('');assert.equal(time,'Edited\u00a0·\u00a02:07\u00a0PM');assert.ok(!time.includes(' '));
@@ -77,7 +77,7 @@ test('Glass in light mode paints a visible opaque material with dark AA ink',()=
  assert.equal(paint.ink,'#000000');assert.ok(paint.rim);assert.ok(paint.colors.every(c=>/^#[0-9a-f]{6}$/i.test(c)));assert.notDeepEqual(Array.from(paint.colors),['#f5f1fa','#f0ebf7']);
  for(const stop of paint.colors){assert.ok(contrast.contrastRatio(rgb(stop),rgb(canvas))>1.1,'surface must separate from the white-theme wallpaper');assert.ok(contrast.contrastRatio(rgb(stop),rgb(paint.ink))>=4.5);}
  assert.match(read(native),/bubblePaint.rim && \{ borderWidth: 1, borderColor: bubblePaint.rim \}/);
- const picker=read('whisper-native/components/chat/MessageActionMenu.tsx');assert.match(picker,/readableBubble\(entry.colors, CHAT.canvas\)/);assert.match(picker,/backgroundColor: surface.colors\[0\]/);
+ const picker=read('whisper-native/components/chat/MessageActionMenu.tsx');assert.match(picker,/readableBubble\(bubbleStyleForTheme\(entry.key, GLASS.paletteId\).colors, CHAT.canvas\)/);assert.match(picker,/backgroundColor: surface.colors\[0\]/);
 });
 test('Glass switches ink with the theme, while opaque coloured styles do not acquire a rim',()=>{
  const glass=catalogue.BUBBLE_STYLES.find(s=>s.key==='glass');for(const canvas of ['#06060E','#000000']){const paint=contrast.readableBubble(glass.colors,canvas);assert.equal(paint.ink,'#FFFFFF');assert.ok(paint.rim);for(const stop of paint.colors)assert.ok(contrast.contrastRatio(rgb(stop),rgb(paint.ink))>=4.5);}
