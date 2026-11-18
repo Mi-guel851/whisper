@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
@@ -49,6 +49,22 @@ export default function FeedPhotoViewer({
 }: FeedPhotoViewerProps) {
   const open = Boolean(src);
 
+  /* The full-size original can take a moment even after the timeline's square
+     has arrived. So the square the user just tapped is drawn, blurred, behind
+     the full image until it decodes — opening a photo then reads as the same
+     picture getting sharper rather than as a black screen. Every feed photo is
+     served by `/api/feed/photo`, so the rendition can be derived from the URL
+     the caller already built. */
+  const placeholder = useMemo(() => {
+    if (!src || !src.startsWith("/api/feed/photo?")) return null;
+    if (src.includes("variant=")) return null;
+    return `${src}&variant=feed`;
+  }, [src]);
+  const [fullLoaded, setFullLoaded] = useState(false);
+  useEffect(() => {
+    setFullLoaded(false);
+  }, [src]);
+
   useEffect(() => {
     if (!open) return;
 
@@ -91,12 +107,28 @@ export default function FeedPhotoViewer({
           aria-label="Photo"
           onClick={onClose}
         >
+          {placeholder && !fullLoaded ? (
+            /* eslint-disable-next-line @next/next/no-img-element */
+            <img
+              src={placeholder}
+              alt=""
+              aria-hidden
+              decoding="async"
+              className="feed-photo-full feed-photo-full-placeholder"
+              onClick={(event) => event.stopPropagation()}
+            />
+          ) : null}
+
           <motion.img
             src={src ?? undefined}
             alt={viewOnce ? "Photo from a whisper" : "Photo"}
             className="feed-photo-full"
+            onLoad={() => setFullLoaded(true)}
             initial={{ scale: 0.9, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
+            /* Held at zero until the bytes are decoded: the blurred square from
+               the timeline carries the frame until then, so there is never an
+               empty panel between the tap and the photo. */
+            animate={{ scale: 1, opacity: fullLoaded ? 1 : 0 }}
             exit={{ scale: 0.94, opacity: 0, transition: tween.fast }}
             transition={spring.smooth}
             /* Flick down to dismiss, the gesture a fullscreen image already

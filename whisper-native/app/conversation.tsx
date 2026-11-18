@@ -81,6 +81,8 @@ import { BUBBLE_STYLES, MessageActionMenu, type MenuAnchor } from "@/components/
 import { useBubblePreference } from "@/lib/useBubblePreference";
 import { isMenuFocused, setMenuFocusedMessageId, subscribeMenuFocus } from "@/lib/messageMenuFocus";
 import { BackButton } from "@/components/ui/BackButton";
+import ScreenEffectOverlay, { playScreenEffectForMessage } from "@/components/chat/ScreenEffectOverlay";
+import AnimatedEmoji from "@/components/chat/AnimatedEmoji";
 import ConnectionCeremony from "@/components/ConnectionCeremony";
 import MediaPicker from "@/components/chat/MediaPicker";
 import { PhotoSendPreview, type EditedPhoto, type PendingPhotoPreview } from "@/components/chat/PhotoSendPreview";
@@ -1622,6 +1624,11 @@ function ConversationScreen() {
           if (!mountedRef.current || activeConversationRef.current !== conversationId) return;
           if (payload.eventType === "INSERT") {
             const incoming = payload.new as DirectMessage;
+            /* The other side's arrival — the RCS case. Never for my own echo:
+               that already fired on the send tap. */
+            if (incoming?.id && incoming.sender_id !== userId) {
+              playScreenEffectForMessage(incoming.content, { isNew: true });
+            }
             if (incoming?.id) {
               refreshTouchesRef.current.add(incoming.id);
               if (startupTrackingRef.current) {
@@ -1816,6 +1823,10 @@ function ConversationScreen() {
       showToast("This conversation is blocked.", { variant: "warning" });
       return;
     }
+
+    /* The only "new" message the composer can produce. `isNew` is what stops a
+       re-opened transcript from replaying last night's "congrats". */
+    playScreenEffectForMessage(body, { isNew: true });
 
     const observeStartedAt = beginObserveTiming();
     /* The paper plane's launch point, measured before the input clears. */
@@ -3658,6 +3669,13 @@ function ConversationScreen() {
         />
       ) : null}
 
+      {/* ONE overlay for the whole screen, mounted once. `pointerEvents="none"`
+          and rendering nothing between effects, so an idle chat carries no layer
+          above the list. Triggers arrive through `playScreenEffectForMessage`, a
+          module function — a realtime message fires an effect without
+          re-rendering a single bubble. */}
+      <ScreenEffectOverlay />
+
       <PhotoViewer
         uri={photoViewer?.uri ?? null}
         caption={photoViewer?.caption}
@@ -4528,14 +4546,19 @@ function MessageBubble({
                 <EmojiPulse id={message.id} disabled={presentational} signature={reactionChips.map(chip => `${chip.emoji}:${chip.count}:${chip.mine}`).join("|")}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
                 {reactionSummary.visible.map((chip) => (
-                  <Text
+                  <View
                     key={chip.emoji}
-                    style={styles.reactionEmoji}
+                    style={styles.reactionChip}
+                    accessible
                     accessibilityLabel={`${chip.emoji} ${chip.count}${chip.mine ? ", including yours" : ""}`}
                   >
-                    {chip.emoji}
+                    {/* Artwork, not a character — the same Noto file the message
+                        used. One autoplay pass (`EmojiPulse` owns the pop); a
+                        looping row of badges would be noise, and `expo-image`
+                        serves it from disk on the decode thread. */}
+                    <AnimatedEmoji emoji={chip.emoji} size={18} autoPlay enableTapToReplay={false} />
                     {chip.count > 1 ? <Text style={styles.reactionCount}>{chip.count}</Text> : null}
-                  </Text>
+                  </View>
                 ))}
                 {reactionSummary.hiddenCount > 0 ? (
                   <Text
@@ -5307,6 +5330,8 @@ const makeStyles = () => StyleSheet.create({
   reactionOnSticker: { marginTop: -10 },
   reactionRowTheirs: { alignSelf: "flex-start" },
   reactionRowMine: { alignSelf: "flex-end" },
+  /* The badge chip: artwork plus its count, on one baseline. */
+  reactionChip: { flexDirection: "row", alignItems: "center", gap: 2 },
   reactionEmoji: {
     fontSize: 16,
     lineHeight: 20,

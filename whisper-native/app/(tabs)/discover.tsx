@@ -42,7 +42,8 @@ import { presenceManager } from "@/lib/presence";
 import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
-import { COLORS, GLASS, GRADIENT_COLORS, PALETTE_ID, RADIUS, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, GRADIENT_COLORS, PALETTE_ID, RADIUS, TAB_BAR_SPACE, cardMaterial, useStyles } from "@/lib/theme";
+import { CardSheen } from "@/components/ui/CardSheen";
 import { Spinner } from "@/components/Spinner";
 import { DiscoverRailSkeleton } from "@/components/skeleton/presets";
 
@@ -497,6 +498,7 @@ export default function Discover() {
                     }
                   >
                     <View style={[styles.personCard, { width: personWidth, minHeight: PERSON_HEIGHT * density * Math.max(1, fontScale) }]}>
+                      <CardSheen radius={20} />
                       <View style={styles.personAvatarWrap}>
                         <LinearGradient
                           colors={ringColors}
@@ -583,6 +585,7 @@ export default function Discover() {
                     style={({ pressed }) => [styles.supportSlot, pressed && styles.supportSlotPressed]}
                   >
                     <View style={styles.supportGlass}>
+                      <CardSheen radius={18} />
                       <View style={styles.supportBody}>
                         <View style={styles.supportTop}>
                           <View style={[styles.supportIcon, { backgroundColor: withAlpha(card.tint, 0.13), borderColor: withAlpha(card.tint, 0.22) }]}>
@@ -616,6 +619,7 @@ export default function Discover() {
                 style={({ pressed }) => [styles.legalRow, pressed && styles.legalRowPressed]}
               >
                 <View style={styles.legalGlass}>
+                  <CardSheen radius={18} />
                   <View style={styles.legalInner}>
                     <View style={[styles.legalIcon, { backgroundColor: withAlpha(row.tint, 0.13) }]}>
                       <LucideIcon name={row.icon} size={20} color={row.tint} strokeWidth={2.1} />
@@ -835,8 +839,13 @@ const makeStyles = (density = 1) => {
       flexShrink: 0,
       borderRadius: 20,
       borderWidth: 1,
-      borderColor: tokens.hairline,
-      backgroundColor: tokens.fill1,
+      /* The web's `.premium-card` material, not a flat plate with a hairline —
+         on the pure-black canvas an outline alone reads as a grey wireframe
+         (see `cardMaterial` in `@/lib/theme`). `<CardSheen>` inside draws the
+         lit gradient and the rim. */
+      borderColor: cardMaterial().border,
+      backgroundColor: cardMaterial().plate,
+      overflow: "hidden",
       alignItems: "center",
       gap: 8,
       padding: 16,
@@ -957,7 +966,7 @@ const makeStyles = (density = 1) => {
     supportRow: { flexDirection: "row", gap: 12, alignItems: "flex-start" },
     supportSlot: { flex: 1, minWidth: 0, borderRadius: 16 },
     supportSlotPressed: { opacity: 0.88, transform: [{ scale: 0.98 }] },
-    supportGlass: { width: "100%", minHeight: 117, borderRadius: 18, borderWidth: 1, borderColor: tokens.hairline, backgroundColor: tokens.fill1, overflow: "hidden" },
+    supportGlass: { width: "100%", minHeight: 117, borderRadius: 18, borderWidth: 1, borderColor: cardMaterial().border, backgroundColor: cardMaterial().plate, overflow: "hidden" },
     supportBody: {
       width: "100%",
       minHeight: 117,
@@ -987,7 +996,7 @@ const makeStyles = (density = 1) => {
     legalList: { alignItems: "stretch", paddingHorizontal: PAGE_INSET, gap: 10 },
     legalRow: { alignSelf: "stretch", borderRadius: 14 },
     legalRowPressed: { opacity: 0.88 },
-    legalGlass: { width: "100%", borderRadius: 18, borderWidth: 1, borderColor: tokens.hairline, backgroundColor: tokens.fill1, overflow: "hidden" },
+    legalGlass: { width: "100%", borderRadius: 18, borderWidth: 1, borderColor: cardMaterial().border, backgroundColor: cardMaterial().plate, overflow: "hidden" },
     legalInner: {
       width: "100%",
       flexDirection: "row",

@@ -10,6 +10,7 @@ import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, wi
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { vibrate } from "@/lib/haptics";
+import AnimatedEmoji from "@/components/chat/AnimatedEmoji";
 import { CHAT, COLORS, FILLS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 import { calculateMessageMenuLayout, PILL_HEIGHT, type MenuAnchor } from "@/lib/messageMenuLayout";
 import { BUBBLE_STYLE_COST } from "@/lib/coins";
@@ -295,7 +296,11 @@ export function MessageActionMenu({
               accessibilityRole="button"
               accessibilityLabel={`React ${emoji}`}
             >
-              <Text style={styles.emoji}>{emoji}</Text>
+              {/* RCS-style: the strip's glyphs are Noto's own artwork, looping
+                  while the bar is open. It is a control, not a message, so the
+                  loop is the point — and `expo-image` keeps it on the decoding
+                  thread and in the disk cache (`components/chat/AnimatedEmoji`). */}
+              <AnimatedEmoji emoji={emoji} size={30} autoPlay loop enableTapToReplay={false} />
             </Pressable>
           );
         })}

@@ -1,0 +1,108 @@
+/**
+ * The RCS emoji layer — wiring on BOTH platforms.
+ *
+ * The maths in `shared/notoEmoji.ts` and `shared/screenEffects.ts` is pinned by
+ * `tests/screen-effects.test.mjs`. This file pins the part that is easy to lose
+ * silently in a refactor: that the shared pieces are actually *used*, in the
+ * right places, once each.
+ *
+ * What could regress without a failing test:
+ *  - the overlay being mounted per message instead of once per screen, which
+ *    turns a five-burst thread into five full-screen layers;
+ *  - a trigger firing for old messages on open, or for my own socket echo;
+ *  - the reaction strip falling back to plain `<Text>` glyphs;
+ *  - the artwork layer losing its bounded window and holding decoders forever.
+ */
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+
+const root = path.resolve(import.meta.dirname, "..");
+const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
+const count = (haystack, needle) => haystack.split(needle).length - 1;
+
+const webChat = read("app/chat/[conversationId]/page.tsx");
+const nativeChat = read("whisper-native/app/conversation.tsx");
+const webMessage = read("components/chat/AnimatedEmojiMessage.tsx");
+const nativeMessage = read("whisper-native/components/chat/AnimatedEmojiMessage.tsx");
+const webStrip = read("components/chat/ScreenEffectOverlay.tsx");
+const nativeStrip = read("whisper-native/components/chat/ScreenEffectOverlay.tsx");
+const nativeMenu = read("whisper-native/components/chat/MessageActionMenu.tsx");
+
+test("the overlay is mounted exactly once per screen, on both platforms", () => {
+  assert.equal(count(webChat, "<ScreenEffectOverlay />"), 1, "web mounts the overlay once");
+  assert.equal(count(nativeChat, "<ScreenEffectOverlay />"), 1, "native mounts the overlay once");
+});
+
+test("a sent message is the only 'new' message the composer can fire", () => {
+  assert.match(webChat, /playScreenEffectForMessage\(content, \{ isNew: true \}\);/);
+  assert.match(nativeChat, /playScreenEffectForMessage\(body, \{ isNew: true \}\);/);
+});
+
+test("an incoming message fires for the other side only — never my own echo", () => {
+  for (const [name, source, guard] of [
+    ["web", webChat, /if \(incoming\.sender_id !== session\?\.user\?\.id\) \{/],
+    ["native", nativeChat, /if \(incoming\?\.id && incoming\.sender_id !== userId\) \{/],
+  ]) {
+    assert.match(source, guard, `${name} guards the realtime trigger by sender`);
+    const guardIndex = source.search(guard);
+    const after = source.slice(guardIndex, guardIndex + 400);
+    assert.match(after, /playScreenEffectForMessage\(incoming\.content, \{ isNew: true \}\)/, `${name} fires inside the guard`);
+  }
+});
+
+test("old messages never fire: nothing replays on hydrate", () => {
+  /* The only two call sites are the send path and the realtime INSERT branch.
+     A third one — a `useEffect` over the transcript, say — would celebrate a
+     re-opened conversation. */
+  for (const [name, source] of [["web", webChat], ["native", nativeChat]]) {
+    assert.equal(count(source, "playScreenEffectForMessage("), 2, `${name} has exactly two trigger sites`);
+  }
+});
+
+test("the artwork layer is bounded, and it is an image — not a player", () => {
+  for (const [name, source] of [["web", webMessage], ["native", nativeMessage]]) {
+    assert.match(source, /NOTO_EMOJI_PLAY_MS/, `${name} bounds the artwork window`);
+    assert.match(source, /notoEmojiUrl\(spec\.emoji, 512\)/, `${name} resolves the Noto file`);
+    /* No frame loop: the decode is the platform's job. */
+    assert.doesNotMatch(source, /requestAnimationFrame\(/, `${name} must not step frames by hand`);
+    assert.doesNotMatch(source, /setInterval\(/, `${name} must not run an interval`);
+  }
+  assert.match(webMessage, /className="animated-emoji-artwork"/);
+  assert.match(nativeMessage, /cachePolicy="disk"/, "native artwork is disk-cached");
+  assert.match(nativeMessage, /contentFit="contain"/);
+});
+
+test("the reaction strips are Noto artwork on both platforms", () => {
+  assert.match(nativeMenu, /<AnimatedEmoji emoji=\{emoji\} size=\{30\} autoPlay loop enableTapToReplay=\{false\} \/>/);
+  assert.match(webChat, /<AnimatedEmoji emoji=\{emoji\} size=\{30\} autoPlay loop enableTapToReplay=\{false\} \/>/);
+  /* The picker must not fall back to a character when the artwork exists. */
+  assert.doesNotMatch(webChat, /toggleReaction\(msg\.id, emoji\)\} className="text-lg/);
+});
+
+test("reaction badges are artwork at badge scale, once — never a looping row", () => {
+  for (const [name, source] of [["web", webChat], ["native", nativeChat]]) {
+    const site = source.search(/<AnimatedEmoji emoji=\{(?:emoji|chip\.emoji)\} size=\{18\}/);
+    assert.ok(site > 0, `${name} badges draw the artwork at 18`);
+    const after = source.slice(site, site + 160);
+    assert.match(after, /autoPlay/, `${name} badge plays its one pass on arrival`);
+    assert.doesNotMatch(after, /\bloop\b/, `${name} badge must not loop`);
+    assert.match(after, /enableTapToReplay=\{false\}/, `${name} badge is not a control`);
+  }
+  /* The counts survive the artwork: a grouped reaction still says how many. */
+  assert.match(webChat, /tabular-nums/);
+  assert.match(nativeChat, /styles\.reactionCount/);
+});
+
+test("both overlays are inert, pooled and above the thread", () => {
+  for (const [name, source] of [["web", webStrip], ["native", nativeStrip]]) {
+    /* Web declares it as the Tailwind class, native as the prop. Both mean the
+       same thing: the layer can never eat a tap. */
+    assert.match(source, /pointerEvents|pointer-events-none/, `${name} ignores touches`);
+    assert.match(source, /999/, `${name} sits above every surface`);
+    assert.match(source, /screenEffectParticles/, `${name} uses the shared recipe`);
+    assert.match(source, /SCREEN_EFFECT_DURATION_MS/, `${name} uses the shared duration`);
+  }
+  assert.match(webStrip, /resetScreenEffectCooldown/, "web exposes a cooldown reset for tests");
+});

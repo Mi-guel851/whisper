@@ -29,9 +29,16 @@ export default function Home() {
     });
   }, [router]);
 
+  /* The gate is the landing's own colour, not the viewer's theme.
+     This `<main>` used to be a bare element, so `theme-bg-gradient` resolved the
+     GLOBAL tokens — the light ones on a light device — and the homepage flashed
+     a full white/cream screen for the length of the session check before
+     snapping to the dark hero. That flash is the "hero sometimes paints white"
+     report: it is this frame, not the hero. Same scope as the real page, so the
+     loader is already sitting on the night canvas it hands over to. */
   if (checking) {
     return (
-      <main>
+      <main data-surface="dark" className="landing-dark-theme">
         <BrandedLoader />
       </main>
     );

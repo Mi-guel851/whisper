@@ -17,6 +17,15 @@ export const VERIFIED_ONLY_DMS_COPY = {
   label: "Only verified accounts can message me",
   detail: "Unverified people can’t start a chat or whisper you. Existing conversations stay open.",
   lockedDetail: "Verified accounts can turn this on. Get a badge from the verification centre.",
+  /**
+   * The affordance a *locked* row shows instead of a switch.
+   *
+   * The row used to render nothing at all for an unverified account, which is
+   * why a person who had read about the setting could not find it in either
+   * settings screen (report, 2026-11-18). The switch is still a privilege, but
+   * the row is now a map to the privilege: this label is the way there.
+   */
+  verifyCta: "Get verified",
   /** What a refused sender is told. Mirrors the database's own sentence. */
   refusal: "This person only accepts messages from verified accounts.",
 } as const;

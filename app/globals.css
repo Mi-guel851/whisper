@@ -6311,6 +6311,34 @@ html.is-native-app [data-download-app] {
   aspect-ratio: 1 / 1;
   object-fit: cover;
   object-position: center;
+  /* The rendition arrives into a box that is already the right shape, so the
+     only thing left to do is let it appear rather than snap in. */
+  opacity: 0;
+  transition: opacity 220ms ease-out;
+}
+.feed-photo-image.is-loaded { opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .feed-photo-image { transition: none; opacity: 1; }
+}
+/* What the square shows while the small rendition is in flight: the sheet's own
+   fill, swept by one soft highlight. No spinner — a spinner in a photo slot
+   reads as an error; a sweep reads as loading. */
+.feed-photo-skeleton {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(100deg, transparent 20%, color-mix(in srgb, var(--theme-text) 7%, transparent) 42%, transparent 64%)
+      0 0 / 220% 100% no-repeat,
+    var(--fill-2);
+  animation: feed-photo-sweep 1.3s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes feed-photo-sweep {
+  from { background-position: 130% 0, 0 0; }
+  to { background-position: -30% 0, 0 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .feed-photo-skeleton { animation: none; }
 }
 .feed-photo-page {
   position: absolute;
@@ -6654,11 +6682,30 @@ html.is-native-app [data-download-app] {
   max-height: 82vh;
   border-radius: var(--radius-lg);
   box-shadow: var(--elev-5);
+  /* The full image is placed over the blurred square the timeline already
+     decoded; the crossfade is framer-motion's, keyed on the decode. */
   /* The drag-to-dismiss gesture needs the pointer, so the browser's own
      vertical panning must not claim it first. */
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
+}
+
+/* The instant backdrop: the same photo at the feed rendition's size, blurred
+   and undraggable, sitting under the framer-motion image. */
+.feed-photo-full-placeholder {
+  position: absolute;
+  inset: auto;
+  width: min(92vw, 900px);
+  height: min(82vh, 900px);
+  max-width: 92vw;
+  max-height: 82vh;
+  object-fit: cover;
+  filter: blur(18px) saturate(120%);
+  opacity: 0.5;
+  transform: scale(1.02);
+  pointer-events: none;
+  box-shadow: none;
 }
 
 .feed-photo-viewer-page {
@@ -8569,6 +8616,14 @@ html.is-native-app [data-download-app] {
    section label is the only thing standing between a visitor and the fold.
    It reads the token, so it is still the global ramp's colour — not a second
    palette. */
+/* The paint behind the gradient, stated outright.
+   `theme-bg-gradient` draws a background-*image*; until that layer composites —
+   and on any element that loses the class — the page fell back to the document's
+   own background, which is the light one on a light device. A dark colour under
+   the gradient makes the first paint dark on every theme, which is what "the
+   hero sometimes flashes white" was. */
+.landing-dark-theme { background-color: #08080f; }
+
 .landing-dark-theme .eyebrow { color: var(--theme-accent-from); }
 
 .public-profile-theme { min-height: 100dvh; background: var(--theme-bg); }
@@ -15333,6 +15388,27 @@ main.inbox-page.theme-bg-gradient {
   overflow: visible;
   pointer-events: none;
   z-index: 0;
+}
+/* THE ARTWORK LAYER — Noto's animated WebP, drawn over the glyph for one bounded
+   window (`shared/notoEmoji.ts`). It is an image, not a player: the browser
+   decodes and composites it on its own threads, and it is unmounted when the
+   window ends, so a long transcript never accumulates decoders. `object-fit`
+   keeps the square artwork inside the stage the glyph already established, so
+   nothing here can move the layout. */
+.animated-emoji-artwork {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+  z-index: 1;
+  -webkit-user-drag: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  /* Reduced motion: the still glyph is the whole story. */
+  .animated-emoji-artwork { display: none; }
 }
 .chat-single-emoji .animated-emoji-stage { background: none; border: 0; box-shadow: none; }
 @media (prefers-reduced-motion: reduce) {

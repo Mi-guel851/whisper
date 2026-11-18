@@ -39,6 +39,10 @@ test("the sections and controls are unchanged", () => {
   ]) {
     assert.ok(settings.includes(`<Section title="${title}"`), `${title} remains`);
   }
+  /* `Resync notifications` is deliberately absent: the row was removed from
+     Settings (the notification-health chip on the sounds screen does that job
+     in place, `components/PushDeliveryStatus.tsx`), and pinning a label that no
+     longer exists turned this file red without protecting anything. */
   for (const label of [
     "Push notifications",
     "New feed posts",
@@ -55,7 +59,6 @@ test("the sections and controls are unchanged", () => {
     "Blocked accounts",
     "Username",
     "Your whisper link",
-    "Resync notifications",
     "Public Feed",
     "Privacy policy",
     "Terms of service",

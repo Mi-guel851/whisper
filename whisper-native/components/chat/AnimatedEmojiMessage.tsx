@@ -1,5 +1,6 @@
-import { useContext, useEffect, useMemo, useRef } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { AppState, StyleSheet, Text, View } from "react-native";
+import { Image } from "expo-image";
 import Animated, {
   cancelAnimation,
   interpolate,
@@ -21,6 +22,7 @@ import {
 } from "../../../shared/animatedEmoji";
 import { animatedEmojiReducedMotion, animatedEmojisEnabled } from "@/lib/animatedEmojiPreference";
 import { ChatEmojiContext, EmojiPulse } from "./EmojiPulse";
+import { NOTO_EMOJI_PLAY_MS, notoEmojiUrl } from "../../../shared/notoEmoji";
 
 /**
  * An animated emoji: the same glyph the thread already shows, driven by
@@ -206,6 +208,26 @@ export default function AnimatedEmojiMessage({
   const spec = analysis.spec;
   const playable = animate && animatedEmojisEnabled() && analysis.kind !== "static" && spec !== null;
   const playback = useMemo(() => (spec ? resolveAnimatedEmojiPlayback(spec, reduced) : null), [spec, reduced]);
+
+  /* THE ARTWORK LAYER (2026-11-18, "the emoji animations look lame").
+     The Reanimated glyph below is an impression of an emoji moving; this is the
+     emoji itself — Noto's animated WebP, decoded by `expo-image` off the JS
+     thread and cached on disk by the platform. It is drawn OVER the glyph for one
+     bounded window and then unmounted, so the bespoke playback keeps its pinned
+     contract (whisper-native/tests/animated-emoji-native.test.mjs) and a long
+     transcript can never hold more than a couple of decoders. A failed fetch
+     simply means the layer never appears — the glyph underneath is untouched. */
+  const artworkUrl = useMemo(
+    () => (spec && analysis.kind === "single" ? notoEmojiUrl(spec.emoji, 512) : null),
+    [analysis.kind, spec],
+  );
+  const [artworkVisible, setArtworkVisible] = useState(false);
+  useEffect(() => {
+    if (!playable || reduced || !active || !artworkUrl) return;
+    setArtworkVisible(true);
+    const timer = setTimeout(() => setArtworkVisible(false), NOTO_EMOJI_PLAY_MS);
+    return () => clearTimeout(timer);
+  }, [active, artworkUrl, playable, reduced]);
   const progress = useSharedValue(0);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -299,6 +321,18 @@ export default function AnimatedEmojiMessage({
           />
         ))}
       </View>
+      {artworkVisible && artworkUrl ? (
+        <Image
+          source={{ uri: artworkUrl }}
+          style={styles.artwork}
+          contentFit="contain"
+          cachePolicy="disk"
+          transition={90}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          onError={() => setArtworkVisible(false)}
+        />
+      ) : null}
       {effects.length > 0 ? (
         <View style={styles.layer} pointerEvents="none">
           <Svg width={LAYER} height={LAYER} viewBox={`${-HALF} ${-HALF} ${LAYER} ${LAYER}`}>
@@ -322,6 +356,9 @@ export default function AnimatedEmojiMessage({
 
 const styles = StyleSheet.create({
   stage: { alignSelf: "flex-start", overflow: "visible", position: "relative" },
+  /* Over the glyph, inside the stage it already sized — the layer cannot add a
+     single pixel of layout. */
+  artwork: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 2 },
   glyphRow: { flexDirection: "row", alignItems: "center", overflow: "visible", paddingVertical: 2 },
   glyph: { overflow: "visible" },
   text: { overflow: "visible" },

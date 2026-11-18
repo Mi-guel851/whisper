@@ -24,7 +24,21 @@ function harness(clipboard) {
     "@/lib/errors": { safeErrorMessage: (_error, fallback) => fallback, developerModeEnabled: () => true },
     "@/lib/observeBridge": { reportObserveError: () => {} },
     "@/lib/screenCrashReport": report,
-    "@/lib/theme": { COLORS: {}, RADIUS: { lg: 12 } },
+    /* The recovery screen is the web's error screen (2026-11-18): it draws the
+       ghost mark over a brand wash with a gradient primary. These are the same
+       doubles RN provides in the app, reduced to what the render touches. */
+    "expo-linear-gradient": { LinearGradient: "LinearGradient" },
+    "@/components/NotificationGhost": { NotificationGhost: "NotificationGhost" },
+    "@/components/BrandIcon": { BrandIonicons: "Ionicons" },
+    "@/lib/theme": {
+      COLORS: {},
+      RADIUS: { lg: 12, xl: 20 },
+      GLASS: { background: "rgba(18,18,26,0.66)", border: "rgba(255,255,255,0.12)" },
+      GRADIENT_COLORS: ["#22D3EE", "#8B5CF6"],
+      GRADIENT_START: { x: 0, y: 0.5 },
+      GRADIENT_END: { x: 1, y: 0.5 },
+      popupShadow: () => ({}),
+    },
   }).default;
   return { Boundary, replacements };
 }

@@ -225,6 +225,37 @@ export function useVerified(userId: string | null | undefined): boolean {
 }
 
 /**
+ * The badge state for one user, WITH "we don't know yet" preserved.
+ *
+ * `useVerified` collapses the three answers (verified / not / unknown) into
+ * `false`, which is right for a badge — an unknown person simply gets no badge.
+ * It is wrong for a *preference*: the settings screen now shows the
+ * verified-only-messages row to everyone, enabled for a verified account and
+ * locked for everyone else, and painting the locked state on someone whose
+ * badge answer has not arrived yet would flash "you are not verified" at a
+ * verified account for a round trip. `null` lets that screen wait one frame
+ * instead of lying for one frame.
+ */
+export function useVerifiedState(userId: string | null | undefined): boolean | null {
+  const [state, setState] = useState<boolean | null>(() => verifiedFor(userId));
+
+  useEffect(() => {
+    if (!userId) {
+      setState(null);
+      return;
+    }
+    setState(verifiedFor(userId));
+    const unsubscribe = watchVerified([userId], () => setState(verifiedFor(userId)));
+    void ensureVerified([userId]);
+    return () => {
+      unsubscribe();
+    };
+  }, [userId]);
+
+  return state;
+}
+
+/**
  * The verified subset of a list, for screens that render many people.
  *
  * Returns a stable Set (only replaced when the store actually changes), so a

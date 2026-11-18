@@ -69,7 +69,6 @@ for (const file of [
 for (const file of [
   "whisper-native/components/Sheet.tsx",
   "whisper-native/app/(tabs)/dms.tsx",
-  "whisper-native/lib/toast.tsx",
 ]) {
   const source = await read(file);
   assert.match(source, /pointerEvents="none" style=\{\[styles\.\w+Depth, popupShadow\(\)\]\}/,
@@ -275,9 +274,10 @@ assert.match(feed, /<LinearGradient colors=\{GRADIENT_COLORS\} style=\{styles\.f
 assert.doesNotMatch(feed, /fabBlur/);
 assert.match(dms, /<View style=\{styles\.card\}>/);
 assert.doesNotMatch(dms, /<BlurView/);
-assert.match(toast, /<View style=\{styles\.pill\}>/);
+/* The toast is the web's notification card (2026-11-18): one opaque card with a
+   popup shadow, not a flat pill and not a blur. */
+assert.match(toast, /<View style=\{\[styles\.card, popupShadow\(\)\]\}>/);
 assert.doesNotMatch(toast, /<BlurView|pillSheen/);
-assert.match(toast, /popupShadow\(\)/);
 // The reaction row and the menu shell are glass surfaces, not buttons; the
 // opaque controls *inside* them are the ones that must not be translucent.
 assert.match(reactions, /<BlurView[^>]*style=\{\s*(?:\[\s*)?styles\.emojiPill/);

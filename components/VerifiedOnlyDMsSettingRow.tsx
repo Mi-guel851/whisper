@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { ShieldCheck } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight, ShieldCheck } from "lucide-react";
 
 import { supabase } from "@/lib/supabase/client";
 import { useToast } from "@/components/ToastProvider";
@@ -85,9 +86,16 @@ export default function VerifiedOnlyDMsSettingRow() {
     );
   }
 
-  /* Hidden until the badge answer lands, and hidden for an unverified account:
-     the preference does not exist for people who cannot use it. */
-  if (!loaded || !canEnableVerifiedOnlyDms(verified)) return null;
+  /* Hidden only until the badge answer lands. Once it lands the row is shown
+     either way: as a switch for a verified account, and as a door for everyone
+     else. Hiding it for unverified accounts is what made the setting
+     unfindable — a person who had read about it could not confirm it existed,
+     let alone what unlocked it (report, 2026-11-18). The privilege is
+     unchanged: the switch still needs a live badge, and the database refuses
+     the column for an account without one. */
+  if (!loaded) return null;
+
+  const locked = !canEnableVerifiedOnlyDms(verified);
 
   return (
     <div className="py-3.5 px-1">
@@ -101,28 +109,43 @@ export default function VerifiedOnlyDMsSettingRow() {
               {VERIFIED_ONLY_DMS_COPY.label}
             </span>
             <span className="block text-[11px] theme-text-subtle">
-              {VERIFIED_ONLY_DMS_COPY.detail}
+              {locked ? VERIFIED_ONLY_DMS_COPY.lockedDetail : VERIFIED_ONLY_DMS_COPY.detail}
             </span>
           </span>
         </span>
 
-        <button
-          type="button"
-          role="switch"
-          aria-checked={enabled}
-          aria-label={VERIFIED_ONLY_DMS_COPY.label}
-          onClick={() => void toggle()}
-          disabled={saving}
-          className={`no-press relative mt-1 box-border h-6 w-11 shrink-0 rounded-full border-0 p-0 transition-colors disabled:opacity-50 ${
-            enabled ? "bg-purple-500" : "bg-white/15"
-          }`}
-        >
-          <motion.span
-            className="absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow"
-            animate={{ x: enabled ? 20 : 0 }}
-            transition={reduced ? { duration: 0 } : spring.snappy}
-          />
-        </button>
+        {locked ? (
+          <Link
+            href="/verification"
+            aria-label={`${VERIFIED_ONLY_DMS_COPY.verifyCta} to turn on "${VERIFIED_ONLY_DMS_COPY.label}"`}
+            className="no-press mt-0.5 inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-[11px] font-bold text-purple-200 transition-opacity hover:opacity-80"
+            style={{
+              background: "color-mix(in srgb, var(--theme-accent-purple) 16%, transparent)",
+              border: "1px solid color-mix(in srgb, var(--theme-accent-purple) 30%, transparent)",
+            }}
+          >
+            {VERIFIED_ONLY_DMS_COPY.verifyCta}
+            <ArrowRight size={12} strokeWidth={2.6} aria-hidden />
+          </Link>
+        ) : (
+          <button
+            type="button"
+            role="switch"
+            aria-checked={enabled}
+            aria-label={VERIFIED_ONLY_DMS_COPY.label}
+            onClick={() => void toggle()}
+            disabled={saving}
+            className={`no-press relative mt-1 box-border h-6 w-11 shrink-0 rounded-full border-0 p-0 transition-colors disabled:opacity-50 ${
+              enabled ? "bg-purple-500" : "bg-white/15"
+            }`}
+          >
+            <motion.span
+              className="absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow"
+              animate={{ x: enabled ? 20 : 0 }}
+              transition={reduced ? { duration: 0 } : spring.snappy}
+            />
+          </button>
+        )}
       </div>
     </div>
   );

@@ -5,6 +5,8 @@ import { createRemovalLedger } from "@/shared/optimisticRemoval";
 import { messageEmojiCount } from "@/shared/chatEmoji";
 import EmojiPulse from "@/components/chat/EmojiPulse";
 import AnimatedEmojiMessage from "@/components/chat/AnimatedEmojiMessage";
+import AnimatedEmoji from "@/components/chat/AnimatedEmoji";
+import ScreenEffectOverlay, { playScreenEffectForMessage } from "@/components/chat/ScreenEffectOverlay";
 import { animationKeyFor, rememberAnimationKey } from "@/lib/animatedEmojiKeys";
 import { useOpenedActivity } from "@/lib/useOpenedActivity";
 import ChatDoodleBackground from "@/components/ChatDoodleBackground";
@@ -542,8 +544,15 @@ const MessageBubble = memo(function MessageBubbleBase({
         {Object.keys(msgReactions).length > 0 && (
           <div className={`relative z-[1] mx-2 flex w-fit max-w-full items-center gap-1 rounded-full border-2 px-1.5 py-1 ${isStickerMessage && !msg.content ? "-mt-2.5" : "-mt-[3px]"} ${isMe ? "ml-auto" : "mr-auto"}`} style={{ borderColor: "var(--chat-canvas)", background: "var(--chat-bubble-in)", color: "var(--chat-bubble-text)" }} aria-label="Message reactions">
             {Object.entries(msgReactions).map(([emoji, count]) => (
-              <EmojiPulse key={emoji} id={msg.id} signature={`${emoji}:${count}`} className="text-sm leading-5">
-                {emoji} {count > 1 ? count : ""}
+              <EmojiPulse key={emoji} id={msg.id} signature={`${emoji}:${count}`} className="leading-none">
+                {/* The badge itself is artwork now, not a character: the same
+                    Noto file the message used, at badge scale. `EmojiPulse`
+                    keeps its pop; the artwork is one autoplay pass, never a
+                    loop, because a row of looping badges would be noise. */}
+                <span className="flex items-center gap-1">
+                  <AnimatedEmoji emoji={emoji} size={18} autoPlay enableTapToReplay={false} />
+                  {count > 1 ? <span className="text-[11px] font-semibold leading-none tabular-nums">{count}</span> : null}
+                </span>
               </EmojiPulse>
             ))}
           </div>
@@ -561,8 +570,15 @@ const MessageBubble = memo(function MessageBubbleBase({
           <div className={`absolute z-20 -top-16 ${isMe ? "right-0" : "left-0"}`}>
             <div className="chat-chrome flex items-center gap-1 rounded-full border px-2 py-2 shadow-xl">
               {EMOJIS.map((emoji) => (
-                <button key={emoji} onClick={() => toggleReaction(msg.id, emoji)} className="text-lg transition hover:scale-125">
-                  {emoji}
+                <button
+                  key={emoji}
+                  onClick={() => toggleReaction(msg.id, emoji)}
+                  className="grid place-items-center transition hover:scale-110"
+                  aria-label={`React with ${emoji}`}
+                >
+                  {/* The picker loops on purpose: it is a control, not a
+                      message, and the artwork is what makes the bar feel alive. */}
+                  <AnimatedEmoji emoji={emoji} size={30} autoPlay loop enableTapToReplay={false} />
                 </button>
               ))}
               {onEdit && canEditDM(msg, isMe ? msg.sender_id : null) ? <button onClick={() => onEdit(msg)} className="chat-icon px-2 text-xs font-semibold" title="Edit message">Edit</button> : null}
@@ -1441,6 +1457,12 @@ export default function ChatPage() {
         .on("postgres_changes", { event: "INSERT", schema: "public", table: "direct_messages", filter: `conversation_id=eq.${conversationId}` },
           (payload) => {
             const incoming = payload.new as Message;
+            /* The other side's arrival — the RCS case. Only a sender who is not
+               me: my own messages already fired on the send tap, and the socket
+               echoes them back. */
+            if (incoming.sender_id !== session?.user?.id) {
+              playScreenEffectForMessage(incoming.content, { isNew: true });
+            }
             setMessages((prev) => {
               if (prev.some((m) => m.id === incoming.id)) return prev;
 
@@ -2169,6 +2191,11 @@ export default function ChatPage() {
     if (!hasMessage || !myId) return;
 
     const content = messageText.trim();
+
+    /* A message the person just sent is the one and only "new" message the
+       composer can produce: `isNew` is what keeps a re-opened transcript from
+       celebrating last week's "congrats" all over again. */
+    playScreenEffectForMessage(content, { isNew: true });
 
     /* Measured here, before the input clears. Emptying it swaps the send button
        out for the voice recorder in the same React batch, and a rect read from a
@@ -3168,6 +3195,13 @@ export default function ChatPage() {
         peerName={shownOtherLabel || null}
         onDismiss={dismissUnlockCeremony}
       />
+
+      {/* ONE overlay for the whole page, mounted here and nowhere else. It is
+          `pointer-events-none` and renders nothing between effects, so an idle
+          chat carries no layer above the list. Triggers reach it through
+          `playScreenEffectForMessage` — a module function, so a message arriving
+          over realtime fires an effect without re-rendering a single bubble. */}
+      <ScreenEffectOverlay />
 
       {/* The call surfaces are NOT rendered here. They live in
           CallSessionProvider, above every route, so answering a call and then

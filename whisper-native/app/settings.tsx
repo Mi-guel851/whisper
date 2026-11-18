@@ -27,6 +27,8 @@ import { hapticsEnabled, setHapticsEnabled, vibrate } from "@/lib/haptics";
 import { animatedEmojisEnabled, loadAnimatedEmojiPreference, setAnimatedEmojisEnabled } from "@/lib/animatedEmojiPreference";
 import { animatedEmojiController } from "../../shared/animatedEmoji";
 import { appVersion, detachNotifications } from "@/lib/push";
+import * as Updates from "expo-updates";
+import { bundleLabel } from "@/lib/updateInfo";
 import { openNotificationSettings } from "@/lib/backgroundPresence";
 import { RINGING_CHANNEL_ID } from "@/lib/calls/incomingCallChannelCore";
 import { scheduleIdleTask } from "@/lib/idleTask";
@@ -56,9 +58,10 @@ import {
 import { useSession } from "@/lib/session";
 import { ROUTES } from "@/constants/routes";
 import { useToast } from "@/lib/toast";
-import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, RADIUS, cardMaterial, useStyles } from "@/lib/theme";
+import { CardSheen } from "@/components/ui/CardSheen";
 import { subscriptionTopic } from "@/lib/realtime";
-import { useVerified } from "@/lib/verified";
+import { useVerifiedState } from "@/lib/verified";
 import { VERIFIED_ONLY_DMS_COPY, canEnableVerifiedOnlyDms } from "../../shared/verifiedDms";
 
 /**
@@ -126,8 +129,10 @@ export default function Settings() {
   }, []);
   const [savingKey, setSavingKey] = useState<keyof NotificationPrefs | null>(null);
   /* Verified-only messages. The badge comes from the shared store (one answer
-     per id, cached), and the switch is only offered while it is live. */
-  const verified = useVerified(userId);
+     per id, cached). `null` — nobody has asked yet — is kept distinct from
+     `false` so the row cannot flash "not verified" at a verified account. */
+  const verifiedState = useVerifiedState(userId);
+  const verified = verifiedState === true;
   const [verifiedOnlyDms, setVerifiedOnlyDms] = useState(false);
   const [savingVerifiedOnly, setSavingVerifiedOnly] = useState(false);
 
@@ -475,7 +480,16 @@ export default function Settings() {
           {/* A badge feature, so it only appears once the account has one. The
               server ignores the flag while the badge is not live, which is why
               this row is not a promise the database won't keep. */}
-          {canEnableVerifiedOnlyDms(verified) ? (
+          {/* ALWAYS FINDABLE (2026-11-18). This row used to render nothing at
+              all for an unverified account, which is why a person who had read
+              about the setting could not find it here. The privilege is
+              unchanged — the switch still needs a live badge, and the database
+              enforces the same rule — but the row is now the way to the
+              privilege: a plain navigation row that says why it is locked and
+              opens the verification centre. `null` (answer not in yet) renders
+              nothing, so no account is told it is unverified before the badge
+              store has actually spoken. */}
+          {verified ? (
             <SettingRow
               icon="shield-checkmark-outline"
               label={VERIFIED_ONLY_DMS_COPY.label}
@@ -483,6 +497,14 @@ export default function Settings() {
               value={verifiedOnlyDms}
               disabled={savingVerifiedOnly}
               onChange={(value) => void flipVerifiedOnly(value)}
+            />
+          ) : verifiedState === false ? (
+            <LockedSettingRow
+              icon="shield-checkmark-outline"
+              label={VERIFIED_ONLY_DMS_COPY.label}
+              detail={VERIFIED_ONLY_DMS_COPY.lockedDetail}
+              cta={VERIFIED_ONLY_DMS_COPY.verifyCta}
+              onPress={() => router.push("/verification")}
             />
           ) : null}
         </Section>
@@ -569,6 +591,22 @@ export default function Settings() {
           <View style={styles.aboutRow}>
             <Text style={styles.aboutLabel}>Version</Text>
             <Text style={styles.aboutValue}>{appVersion()}</Text>
+          </View>
+          {/* WHICH BUNDLE IS RUNNING (2026-11-18). Updates apply on the next
+              cold start, so "I published a fix and nothing changed" was
+              unanswerable from inside the app. This line answers it: an
+              over-the-air bundle names its id, the shipped one says
+              `embedded`. `components/UpdateReadyPrompt.tsx` is the other half
+              — it offers the restart instead of waiting for one. */}
+          <View style={styles.aboutRow}>
+            <Text style={styles.aboutLabel}>Bundle</Text>
+            <Text style={styles.aboutValue} numberOfLines={1}>
+              {bundleLabel({
+                updateId: Updates.updateId,
+                isEmbedded: Updates.isEmbeddedLaunch,
+                enabled: Updates.isEnabled,
+              })}
+            </Text>
           </View>
           <View style={styles.aboutRow}>
             <Text style={styles.aboutLabel}>Signed in as</Text>
@@ -663,9 +701,58 @@ function Section({
       </View>
 
       <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} blurMethod={BLUR_METHOD} style={styles.sectionCard}>
+        <CardSheen radius={RADIUS.xl} />
         <View style={styles.sectionInner}>{children}</View>
       </BlurView>
     </View>
+  );
+}
+
+/**
+ * A PREFERENCE YOU CANNOT USE YET, STILL ON THE PAGE.
+ *
+ * `SettingRow`'s switch asserts a state the account owns. This row asserts the
+ * opposite — "you need a badge first" — so it is not a switch at all: it is a
+ * door. Same icon, same label and the same place in the list as the real row
+ * (a locked row that moved would be a second thing to find), with the reason
+ * spelled out and one button that goes where the reason points.
+ */
+function LockedSettingRow({
+  icon,
+  label,
+  detail,
+  cta,
+  onPress,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  detail: string;
+  cta: string;
+  onPress: () => void;
+}) {
+  const styles = useStyles(makeStyles);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${label}. ${detail} ${cta}`}
+      onPress={onPress}
+      android_ripple={{ color: GLASS.buttonSecondary.border }}
+      style={({ pressed }) => [styles.settingRow, styles.lockedRow, pressed && styles.lockedRowPressed]}
+    >
+      <View style={styles.settingIcon}>
+        <Ionicons name={icon} size={17} color={COLORS.muted} />
+      </View>
+
+      <View style={styles.settingText}>
+        <Text style={styles.settingLabel}>{label}</Text>
+        <Text style={styles.settingDetail}>{detail}</Text>
+      </View>
+
+      <View style={styles.lockedCta}>
+        <Text style={styles.lockedCtaText}>{cta}</Text>
+        <Ionicons name="chevron-forward" size={12} color={COLORS.purple} />
+      </View>
+    </Pressable>
   );
 }
 
@@ -743,8 +830,10 @@ const makeStyles = () =>
     sectionCard: {
       borderRadius: RADIUS.xl,
       borderWidth: 1,
-      borderColor: GLASS.border,
-      backgroundColor: GLASS.card.bg,
+      /* `.premium-card`'s material, so a settings group is the same lit sheet
+         the website draws rather than a grey-stroked plate (`cardMaterial`). */
+      borderColor: cardMaterial().border,
+      backgroundColor: cardMaterial().plate,
       overflow: "hidden",
     },
     sectionInner: { paddingHorizontal: 14, paddingVertical: 4 },
@@ -802,6 +891,13 @@ const makeStyles = () =>
     settingLabel: { color: COLORS.text, fontSize: 14.5, fontWeight: "700" },
     settingDetail: { color: COLORS.muted, fontSize: 11.5, marginTop: 2, lineHeight: 16 },
 
+    /* A locked row is not dimmed: dimming is how this app says "disabled", and
+       the row is the opposite — it is the one thing on the page that still
+       works. The tint and the CTA carry "not yet" instead. */
+    lockedRow: { alignItems: "center" },
+    lockedRowPressed: { opacity: 0.85 },
+    lockedCta: { flexDirection: "row", alignItems: "center", gap: 2, flexShrink: 0 },
+    lockedCtaText: { color: COLORS.purple, fontSize: 12, fontWeight: "800" },
     aboutRow: {
       flexDirection: "row",
       alignItems: "center",

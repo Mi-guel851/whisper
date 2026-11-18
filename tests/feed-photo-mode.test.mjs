@@ -192,7 +192,10 @@ const row = (extra) => ({
 const render = (node) => renderToStaticMarkup(React.createElement(FeedPostCard, { node, depth: 0, controller }));
 
 const ordinary = render(row({ photo_view_once: false }));
-assert.match(ordinary, /src="\/api\/feed\/photo\?post=p1"/, "a normal photo is drawn from its public address");
+/* The PUBLIC address, through the bounded `feed` rendition (2026-11-18): the
+   timeline asks for a ~960×640 WebP rather than the original, and the full-size
+   bytes are only requested when the viewer opens. */
+assert.match(ordinary, /src="\/api\/feed\/photo\?post=p1&amp;variant=feed"/, "a normal photo is drawn from its public address, at feed size");
 assert.doesNotMatch(ordinary, /View-once photo/, "and is not labelled a whisper");
 
 const whisper = render(row({ photo_view_once: true }));
