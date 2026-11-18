@@ -81,6 +81,20 @@ test("the reaction strips are Noto artwork on both platforms", () => {
   assert.doesNotMatch(webChat, /toggleReaction\(msg\.id, emoji\)\} className="text-lg/);
 });
 
+test("reaction badges are artwork at badge scale, once — never a looping row", () => {
+  for (const [name, source] of [["web", webChat], ["native", nativeChat]]) {
+    const site = source.search(/<AnimatedEmoji emoji=\{(?:emoji|chip\.emoji)\} size=\{18\}/);
+    assert.ok(site > 0, `${name} badges draw the artwork at 18`);
+    const after = source.slice(site, site + 160);
+    assert.match(after, /autoPlay/, `${name} badge plays its one pass on arrival`);
+    assert.doesNotMatch(after, /\bloop\b/, `${name} badge must not loop`);
+    assert.match(after, /enableTapToReplay=\{false\}/, `${name} badge is not a control`);
+  }
+  /* The counts survive the artwork: a grouped reaction still says how many. */
+  assert.match(webChat, /tabular-nums/);
+  assert.match(nativeChat, /styles\.reactionCount/);
+});
+
 test("both overlays are inert, pooled and above the thread", () => {
   for (const [name, source] of [["web", webStrip], ["native", nativeStrip]]) {
     /* Web declares it as the Tailwind class, native as the prop. Both mean the

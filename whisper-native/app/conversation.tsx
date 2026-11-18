@@ -82,6 +82,7 @@ import { useBubblePreference } from "@/lib/useBubblePreference";
 import { isMenuFocused, setMenuFocusedMessageId, subscribeMenuFocus } from "@/lib/messageMenuFocus";
 import { BackButton } from "@/components/ui/BackButton";
 import ScreenEffectOverlay, { playScreenEffectForMessage } from "@/components/chat/ScreenEffectOverlay";
+import AnimatedEmoji from "@/components/chat/AnimatedEmoji";
 import ConnectionCeremony from "@/components/ConnectionCeremony";
 import MediaPicker from "@/components/chat/MediaPicker";
 import { PhotoSendPreview, type EditedPhoto, type PendingPhotoPreview } from "@/components/chat/PhotoSendPreview";
@@ -4545,14 +4546,19 @@ function MessageBubble({
                 <EmojiPulse id={message.id} disabled={presentational} signature={reactionChips.map(chip => `${chip.emoji}:${chip.count}:${chip.mine}`).join("|")}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
                 {reactionSummary.visible.map((chip) => (
-                  <Text
+                  <View
                     key={chip.emoji}
-                    style={styles.reactionEmoji}
+                    style={styles.reactionChip}
+                    accessible
                     accessibilityLabel={`${chip.emoji} ${chip.count}${chip.mine ? ", including yours" : ""}`}
                   >
-                    {chip.emoji}
+                    {/* Artwork, not a character — the same Noto file the message
+                        used. One autoplay pass (`EmojiPulse` owns the pop); a
+                        looping row of badges would be noise, and `expo-image`
+                        serves it from disk on the decode thread. */}
+                    <AnimatedEmoji emoji={chip.emoji} size={18} autoPlay enableTapToReplay={false} />
                     {chip.count > 1 ? <Text style={styles.reactionCount}>{chip.count}</Text> : null}
-                  </Text>
+                  </View>
                 ))}
                 {reactionSummary.hiddenCount > 0 ? (
                   <Text
@@ -5324,6 +5330,8 @@ const makeStyles = () => StyleSheet.create({
   reactionOnSticker: { marginTop: -10 },
   reactionRowTheirs: { alignSelf: "flex-start" },
   reactionRowMine: { alignSelf: "flex-end" },
+  /* The badge chip: artwork plus its count, on one baseline. */
+  reactionChip: { flexDirection: "row", alignItems: "center", gap: 2 },
   reactionEmoji: {
     fontSize: 16,
     lineHeight: 20,

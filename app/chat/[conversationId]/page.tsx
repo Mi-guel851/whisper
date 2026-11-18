@@ -544,8 +544,15 @@ const MessageBubble = memo(function MessageBubbleBase({
         {Object.keys(msgReactions).length > 0 && (
           <div className={`relative z-[1] mx-2 flex w-fit max-w-full items-center gap-1 rounded-full border-2 px-1.5 py-1 ${isStickerMessage && !msg.content ? "-mt-2.5" : "-mt-[3px]"} ${isMe ? "ml-auto" : "mr-auto"}`} style={{ borderColor: "var(--chat-canvas)", background: "var(--chat-bubble-in)", color: "var(--chat-bubble-text)" }} aria-label="Message reactions">
             {Object.entries(msgReactions).map(([emoji, count]) => (
-              <EmojiPulse key={emoji} id={msg.id} signature={`${emoji}:${count}`} className="text-sm leading-5">
-                {emoji} {count > 1 ? count : ""}
+              <EmojiPulse key={emoji} id={msg.id} signature={`${emoji}:${count}`} className="leading-none">
+                {/* The badge itself is artwork now, not a character: the same
+                    Noto file the message used, at badge scale. `EmojiPulse`
+                    keeps its pop; the artwork is one autoplay pass, never a
+                    loop, because a row of looping badges would be noise. */}
+                <span className="flex items-center gap-1">
+                  <AnimatedEmoji emoji={emoji} size={18} autoPlay enableTapToReplay={false} />
+                  {count > 1 ? <span className="text-[11px] font-semibold leading-none tabular-nums">{count}</span> : null}
+                </span>
               </EmojiPulse>
             ))}
           </div>
