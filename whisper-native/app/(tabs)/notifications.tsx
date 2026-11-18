@@ -108,6 +108,9 @@ type ActivityTab = "whispers" | "alerts";
 type WhisperFilter = "all" | "unread" | "today" | "week";
 type Viewer = Whisper | null;
 
+/** Web `app/notifications/page.tsx`: the heading's second line, word for word. */
+const ACTIVITY_SELECT_HINT = "Press and hold a whisper to select several, then delete them together.";
+
 const TABS: { key: ActivityTab; label: string; icon: "ghost" | "bell" }[] = [
   { key: "whispers", label: "Whispers", icon: "ghost" },
   { key: "alerts", label: "Alerts", icon: "bell" },
@@ -800,31 +803,58 @@ function Notifications() {
       </Pressable>
     </View>
   ) : (
+    /* THE WEB'S ACTIVITY HEADER, ON A PHONE (2026-11-18).
+       `app/notifications/page.tsx` puts the back chip on its own line and then a
+       heading row that is a pink ghost medallion beside a LEFT-aligned
+       title/subtitle block. Native had the title floating in the middle of the
+       row — centred above the tabs, with a subtitle that never changed and said
+       something the web page does not say. Same parts, same order, same left
+       edge as the segmented control underneath it:
+         row 1: back · (network, overflow)
+         row 2: medallion · Activity / the selection hint */
     <View style={[styles.heading, { paddingTop: insets.top + 10 }]}>
-      {/* Minimal back arrow — no card, blends on all themes */}
-      <BackButton
-        onPress={() => {
-          if (router.canGoBack && router.canGoBack()) router.back();
-          else router.replace("/(tabs)/feed");
-        }}
-      />
-      <View style={styles.headingCenter}>
-        <Text style={styles.title}>Activity</Text>
-        <Text style={styles.subtitle}>Press &amp; hold to select multiple</Text>
-      </View>
-      <View style={styles.headingControls}>
-        <NetworkChip />
-        <Pressable
+      <View style={styles.headingBar}>
+        {/* Minimal back arrow — no card, blends on all themes */}
+        <BackButton
           onPress={() => {
-            vibrate("tap");
-            setMenuOpen(true);
+            if (router.canGoBack && router.canGoBack()) router.back();
+            else router.replace("/(tabs)/feed");
           }}
-          style={styles.overflowButton}
-          accessibilityRole="button"
-          accessibilityLabel="More options"
+        />
+        <View style={styles.headingControls}>
+          <NetworkChip />
+          <Pressable
+            onPress={() => {
+              vibrate("tap");
+              setMenuOpen(true);
+            }}
+            style={styles.overflowButton}
+            accessibilityRole="button"
+            accessibilityLabel="More options"
+          >
+            <Ionicons name="ellipsis-horizontal" size={18} color={COLORS.text} />
+          </Pressable>
+        </View>
+      </View>
+
+      <View style={styles.headingLead}>
+        <View
+          style={[
+            styles.headingMedallion,
+            { backgroundColor: withAlpha(COLORS.pink, 0.13), borderColor: withAlpha(COLORS.pink, 0.24) },
+          ]}
         >
-          <Ionicons name="ellipsis-horizontal" size={18} color={COLORS.text} />
-        </Pressable>
+          <GhostMark size={20} tintColor={COLORS.pink} />
+        </View>
+        <View style={styles.headingText}>
+          <Text style={styles.title}>Activity</Text>
+          {/* The hint belongs to the half it describes, and to a half that has
+              something in it — the same condition, and the same sentence, the
+              web page uses. */}
+          {tab === "whispers" && whispers.length > 0 ? (
+            <Text style={styles.subtitle}>{ACTIVITY_SELECT_HINT}</Text>
+          ) : null}
+        </View>
       </View>
     </View>
   );
@@ -1525,11 +1555,23 @@ const makeStyles = () =>
        the right — the web Activity page's alignment. The title used to be
        centred inside the row while its subtitle sat slightly narrower, which
        read as crooked rather than as a deliberate stack. */
-    heading: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingBottom: 12, gap: 8 },
-    headingCenter: { flex: 1, alignItems: "flex-start", gap: 1 },
+    heading: { paddingHorizontal: 16, paddingBottom: 12, gap: 10 },
+    headingBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 38 },
     headingControls: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 8, minWidth: 40 },
-    title: { color: COLORS.text, fontSize: 22, fontWeight: "800", letterSpacing: -0.4, textAlign: "left", alignSelf: "stretch" },
-    subtitle: { color: COLORS.subtle, fontSize: 11.5, textAlign: "left", alignSelf: "stretch" },
+    /* The web's `grid h-11 w-11 rounded-2xl` medallion, tinted with the whisper
+       pink and carrying the ghost — the screen's identity, not decoration. */
+    headingLead: { flexDirection: "row", alignItems: "center", gap: 12 },
+    headingMedallion: {
+      width: 44,
+      height: 44,
+      borderRadius: 16,
+      borderWidth: 1,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    headingText: { flex: 1, minWidth: 0, gap: 2 },
+    title: { color: COLORS.text, fontSize: 22, fontWeight: "800", letterSpacing: -0.4 },
+    subtitle: { color: COLORS.subtle, fontSize: 11.5, lineHeight: 15 },
     overflowButton: {
       width: 38,
       height: 38,
