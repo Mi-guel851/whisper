@@ -1,4 +1,4 @@
-import { messagePreviewText, type PreviewableMessage } from "../lib/messagePreview";
+import { messagePreviewText, type PreviewableMessage } from "./messagePreview";
 
 export type InboxReaction = {
   conversation_id: string;
