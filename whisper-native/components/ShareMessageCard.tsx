@@ -7,6 +7,8 @@ import * as FileSystem from "expo-file-system/legacy";
    shared message fail with a deprecation error. */
 import { Asset, requestPermissionsAsync } from "expo-media-library";
 import * as Sharing from "expo-sharing";
+import * as Clipboard from "expo-clipboard";
+import { ProfileShareStory } from "@/components/ProfileShareStory";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -19,7 +21,7 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
-import { captureRef } from "react-native-view-shot";
+import { captureRef, releaseCapture } from "react-native-view-shot";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
@@ -40,7 +42,7 @@ import { Spinner } from "@/components/Spinner";
  * prompt. The two parts of the web card remain the same here: an accent-tinted
  * prompt band and a theme-aware message/photo half. The share/export frame is
  * also rendered off-screen so the native Save share card action captures the
- * same 9:16 story composition rather than a screenshot of the modal chrome.
+ * same 9:16 story composition rather than a screenshot of the editor controls.
  */
 
 /* THE CARD'S HEADER.
@@ -81,6 +83,8 @@ export type ShareMessageCardProps = {
   shareUrl?: string;
   /** Overrides the share caption headline, matching the web card's shareText prop. */
   shareText?: string;
+  template?: "message" | "profile";
+  profileImageUrl?: string | null;
 };
 
 export default function ShareMessageCard({
@@ -91,6 +95,8 @@ export default function ShareMessageCard({
   accent = DEFAULT_ACCENT,
   shareUrl,
   shareText,
+  template = "message",
+  profileImageUrl,
 }: ShareMessageCardProps) {
   const styles = useStyles(makeStyles);
   const { width, height } = useWindowDimensions();
@@ -99,6 +105,11 @@ export default function ShareMessageCard({
   const { showToast } = useToast();
   const captureTarget = useRef<View>(null);
   const [resolvedUrl, setResolvedUrl] = useState(shareUrl ?? "");
+  const [ownAvatar, setOwnAvatar] = useState<string | null>(null);
+  const [profileResolved, setProfileResolved] = useState(Boolean(profileImageUrl) || !userId);
+  const [profileReady, setProfileReady] = useState(false);
+  const avatarUrl = profileImageUrl || ownAvatar;
+  useEffect(() => { setProfileReady(!avatarUrl); }, [avatarUrl]);
   const [busy, setBusy] = useState<"card" | "photo" | "share" | null>(null);
   const [status, setStatus] = useState("");
   const [mountedImage, setMountedImage] = useState(!imageUrl);
@@ -113,7 +124,7 @@ export default function ShareMessageCard({
      The web card solves this with a flex-sized preview; this height cap is the
      native equivalent, while the width cap preserves the comfortable desktop and
      tablet size. */
-  const fixedControlsHeight = imageUrl ? 232 : 170;
+  const fixedControlsHeight = imageUrl ? 272 : 210;
   const { frameWidth, iconSize } = shareLayout(
     width,
     height - insets.top - insets.bottom - 42 - fixedControlsHeight
@@ -127,19 +138,20 @@ export default function ShareMessageCard({
     let alive = true;
     if (shareUrl) {
       setResolvedUrl(shareUrl);
-      return () => {
-        alive = false;
-      };
     }
     if (!userId) return undefined;
+    setProfileResolved(Boolean(profileImageUrl));
 
     void fetchProfile(userId).then((profile) => {
-      if (alive && profile?.username) setResolvedUrl(whisperLink(profile.username));
-    }).catch(() => { if (alive) setResolvedUrl(""); });
+      if (!alive) return;
+      setOwnAvatar(profile?.avatar_url ?? null);
+      setProfileResolved(true);
+      if (!shareUrl && profile?.username) setResolvedUrl(whisperLink(profile.username));
+    }).catch(() => { if (alive) { setProfileResolved(true); if (!shareUrl) setResolvedUrl(""); } });
     return () => {
       alive = false;
     };
-  }, [shareUrl, userId]);
+  }, [shareUrl, userId, profileImageUrl]);
 
   useEffect(() => {
     if (!imageUrl) {
@@ -147,11 +159,14 @@ export default function ShareMessageCard({
       return;
     }
     setMountedImage(false);
-    void Image.prefetch(imageUrl).catch(() => false).finally(() => setMountedImage(true));
+    let alive = true;
+    void Image.prefetch(imageUrl).catch(() => false).finally(() => { if (alive) setMountedImage(true); });
+    return () => { alive = false; };
   }, [imageUrl]);
 
   const cardFrame = useCallback(async () => {
     if (!destination) throw new Error("Your Whisper link is not ready. Set a username on your profile and try again.");
+    if (template === "profile" && (!profileResolved || !profileReady)) throw new Error("Your profile photo is still preparing. Try again in a moment.");
     if (!captureTarget.current) throw new Error("The share card is not ready yet.");
     if (imageUrl) {
       await Image.prefetch(imageUrl);
@@ -166,7 +181,7 @@ export default function ShareMessageCard({
       width: STORY_WIDTH,
       height: STORY_HEIGHT,
     });
-  }, [imageUrl, destination]);
+  }, [imageUrl, destination, template, profileReady, profileResolved]);
 
   const saveToPhotos = useCallback(
     async (uri: string, successMessage: string) => {
@@ -186,14 +201,16 @@ export default function ShareMessageCard({
     if (!destination) { setStatus("Your Whisper link is not ready. Set a username on your profile and try again."); return; }
     setBusy("card");
     setStatus("");
+    let uri: string | null = null;
     try {
-      const uri = await cardFrame();
+      uri = await cardFrame();
       await saveToPhotos(uri, "Share card saved to your photos.");
     } catch (error) {
       const message = error instanceof Error ? error.message : "Couldn't save the share card.";
       setStatus(message);
       showToast(message, { variant: "error" });
     } finally {
+      if (uri) releaseCapture(uri);
       if (aliveRef.current) setBusy(null);
     }
   };
@@ -216,20 +233,22 @@ export default function ShareMessageCard({
     }
   };
 
-  const handlePlatformShare = async (_platform: Platform) => {
+  const handlePlatformShare = async (platform: Platform) => {
     if (busy) return;
     if (!destination) { setStatus("Your Whisper link is not ready. Set a username on your profile and try again."); return; }
     setBusy("share");
     setStatus("");
+    let uri: string | null = null;
     try {
-      const uri = await cardFrame();
+      uri = await cardFrame();
       if (await Sharing.isAvailableAsync()) {
         await Sharing.shareAsync(uri, {
-          dialogTitle: "Share Whisper",
+          dialogTitle: `Share to ${SOCIAL_LABELS[platform]}`,
           mimeType: "image/jpeg",
           UTI: "public.jpeg",
           text: caption,
-        } as Sharing.SharingOptions & { text: string });
+          targetApp: platform,
+        } as Sharing.SharingOptions & { text: string; targetApp: Platform });
       } else {
         throw new Error("Image sharing is unavailable on this device. Save the card and share it with your Whisper link.");
       }
@@ -239,6 +258,7 @@ export default function ShareMessageCard({
         setStatus("Couldn't open the share sheet. Try saving the card instead.");
       }
     } finally {
+      if (uri) releaseCapture(uri);
       if (aliveRef.current) setBusy(null);
     }
   };
@@ -268,14 +288,19 @@ export default function ShareMessageCard({
      guarantees the parent is always told to close exactly once.
      */
   const aliveRef = useRef(true);
+  const closeAnnounced = useRef(false);
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     aliveRef.current = true;
     return () => {
       aliveRef.current = false;
+      if (closeTimer.current) clearTimeout(closeTimer.current);
     };
   }, []);
   const announceClose = useCallback(() => {
-    if (!aliveRef.current) return;
+    if (!aliveRef.current || closeAnnounced.current) return;
+    closeAnnounced.current = true;
+    if (closeTimer.current) clearTimeout(closeTimer.current);
     onCloseRef.current();
   }, []);
 
@@ -292,7 +317,7 @@ export default function ShareMessageCard({
     });
     /* The guarantee. Slightly later than the fade would have been, so a healthy
        close is still animation-driven. */
-    setTimeout(() => runOnJS(announceClose)(), POPUP_CLOSE_MS + 160);
+    closeTimer.current = setTimeout(announceClose, POPUP_CLOSE_MS + 160);
   }, [announceClose, progress]);
 
   /* The card owns the screen while it is up; the hardware back button must
@@ -304,18 +329,14 @@ export default function ShareMessageCard({
     });
     return () => subscription.remove();
   }, [requestClose]);
-  const backdropStyle = useAnimatedStyle(() => ({ opacity: progress.value }));
   const popStyle = useAnimatedStyle(() => ({
     opacity: progress.value,
-    transform: [{ scale: 0.96 + progress.value * 0.04 }],
+    transform: [{ translateY: (1 - progress.value) * 16 }],
   }));
 
   return (
-    <Modal transparent visible animationType="none" onRequestClose={requestClose} statusBarTranslucent>
+    <Modal visible presentationStyle="fullScreen" animationType="none" onRequestClose={requestClose} statusBarTranslucent>
       <View style={[styles.modalRoot, { paddingTop: Math.max(insets.top, 12), paddingBottom: Math.max(insets.bottom, 12) }]}>
-        <Animated.View style={[styles.backdrop, backdropStyle]}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={requestClose} accessibilityRole="button" accessibilityLabel="Close share message card" />
-        </Animated.View>
         <Animated.View style={[styles.modalColumn, popStyle]}>
           <View style={styles.closeRow}>
             <Pressable onPress={requestClose} hitSlop={12} style={styles.closeButton} accessibilityRole="button" accessibilityLabel="Close share message card">
@@ -324,8 +345,8 @@ export default function ShareMessageCard({
           </View>
 
           <View style={[styles.glassShell, {
-            backgroundColor: dark ? "#1a1025" : "#ffffff",
-            borderColor: dark ? "#3b2a4d" : "#e5e7eb",
+            backgroundColor: "#08080c",
+            borderColor: "transparent",
           }]}>
             <ScrollView contentContainerStyle={styles.modalContent} showsVerticalScrollIndicator={false}>
               <View style={[styles.previewFrame, { width: frameWidth, height: frameHeight }]}>
@@ -336,7 +357,9 @@ export default function ShareMessageCard({
                   prompt={prompt}
                   colors={colors}
                   dark={dark}
-                  exportMode={false}
+                  exportMode
+                  template={template}
+                  avatarUrl={avatarUrl}
                   layoutWidth={frameWidth}
                   onImageLoad={() => setMountedImage(true)}
                 />
@@ -347,7 +370,7 @@ export default function ShareMessageCard({
                   <Pressable
                     key={platform.id}
                     onPress={() => void handlePlatformShare(platform.id)}
-                    disabled={Boolean(busy) || !mountedImage}
+                    disabled={Boolean(busy) || !mountedImage || (template === "profile" && (!profileReady || !profileResolved))}
                     style={({ pressed }) => [styles.platformButton, pressed && styles.platformPressed, Boolean(busy) && styles.disabled]}
                     accessibilityRole="button"
                     accessibilityLabel={`Share to ${platform.label}`}
@@ -358,7 +381,7 @@ export default function ShareMessageCard({
                 ))}
               </View>
 
-              <Pressable onPress={() => void handleDownloadCard()} disabled={Boolean(busy) || !mountedImage} style={[styles.downloadButton, Boolean(busy) && styles.disabled]} accessibilityRole="button">
+              <Pressable onPress={() => void handleDownloadCard()} disabled={Boolean(busy) || !mountedImage || (template === "profile" && (!profileReady || !profileResolved))} style={[styles.downloadButton, Boolean(busy) && styles.disabled]} accessibilityRole="button">
                 {busy === "card" ? <Spinner color={COLORS.text} /> : <Ionicons name="download-outline" size={18} color={COLORS.text} />}
                 <Text style={styles.downloadText}>{busy === "card" ? "Generating..." : "Save share card"}</Text>
               </Pressable>
@@ -371,12 +394,18 @@ export default function ShareMessageCard({
               ) : null}
 
               {status ? <Text style={styles.status} accessibilityLiveRegion="polite">{status}</Text> : null}
+              <Pressable accessibilityRole="button" onPress={() => {
+                if (!destination) return;
+                void Clipboard.setStringAsync(destination).then(() => setStatus("Link copied. Add it to your story as a link sticker.")).catch(() => setStatus("Couldn't copy the link. Try again."));
+              }} style={{ padding: 10 }}>
+                <Text style={{ color: "#B8ADF3", fontSize: 12 }}>Copy link for a story sticker</Text>
+              </Pressable>
             </ScrollView>
           </View>
         </Animated.View>
 
-        {/* This is the story file the web card downloads: glossy black canvas,
-            accent ambient wash, the prompt/message card, and the Whisper mark. It
+        {/* This is the complete story file: profile invitation or prompt/message
+            composition. Its URL travels in the caption, never in these pixels. It
             stays mounted outside the modal viewport so captureRef receives the
             same 1080 by 1920 composition every time. */}
         <View pointerEvents="none" style={styles.captureHost}>
@@ -389,8 +418,10 @@ export default function ShareMessageCard({
               colors={colors}
               dark={dark}
               exportMode
+              template={template}
+              avatarUrl={avatarUrl}
               layoutWidth={STORY_PREVIEW_WIDTH}
-              onImageLoad={() => setMountedImage(true)}
+              onImageLoad={() => { setMountedImage(true); if (template === "profile") setProfileReady(true); }}
             />
           </View>
         </View>
@@ -401,6 +432,8 @@ export default function ShareMessageCard({
 
 function ShareFrame({
   destination,
+  template = "message",
+  avatarUrl,
   message,
   imageUrl,
   prompt,
@@ -419,6 +452,8 @@ function ShareFrame({
   layoutWidth: number;
   onImageLoad: () => void;
   destination: string | null;
+  template?: "message" | "profile";
+  avatarUrl?: string | null;
 }) {
   const styles = useStyles(makeStyles);
   const [imageRatio, setImageRatio] = useState<number | null>(null);
@@ -435,6 +470,8 @@ function ShareFrame({
   useEffect(() => {
     setImageRatio(null);
   }, [imageUrl]);
+
+  if (template === "profile") return <ProfileShareStory width={layoutWidth} avatarUrl={avatarUrl} onReady={onImageLoad} />;
 
   return (
     <View style={[styles.storyFrame, exportMode ? styles.storyExport : styles.storyPreview]}>
@@ -565,7 +602,6 @@ function ShareFrame({
             ) : null}
           </View>
         </View>
-        {destination ? <Text selectable style={{ color: exportMode || dark ? "#ffffff" : "#252035", fontSize: u(27), lineHeight: u(36), fontWeight: "700", textAlign: "center", marginTop: u(28), flexShrink: 0 }}>{destination}</Text> : null}
         {exportMode ? <View style={styles.exportSpacerBottom} /> : null}
       </View>
 
@@ -595,13 +631,14 @@ function ShareFrame({
             style={[
               styles.watermarkSub,
               {
-                fontSize: u(21),
-                letterSpacing: u(21 * 0.42),
+                fontSize: u(30),
+                letterSpacing: u(.6),
+                textTransform: "none",
                 marginTop: 0,
               },
             ]}
           >
-            anonymous q&a
+            whisper
           </Text>
         </View>
       ) : null}
@@ -611,30 +648,30 @@ function ShareFrame({
 
 const makeStyles = () =>
   StyleSheet.create({
-    modalRoot: { flex: 1 },
+    modalRoot: { flex: 1, backgroundColor: "#08080c" },
     backdrop: { ...StyleSheet.absoluteFill, backgroundColor: "rgba(0,0,0,0.65)" },
     scrimGlow: { position: "absolute", top: -110, left: -80, width: 330, height: 330, borderRadius: 180, backgroundColor: "transparent" },
-    modalColumn: { flex: 1, width: "100%", maxWidth: 440, alignSelf: "center", paddingHorizontal: 16 },
+    modalColumn: { flex: 1, width: "100%", maxWidth: 560, alignSelf: "center", paddingHorizontal: 12 },
     closeRow: { height: 42, alignItems: "flex-end", justifyContent: "center" },
     closeButton: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: GLASS.buttonSecondary.bg, borderWidth: 1, borderColor: GLASS.buttonSecondary.border },
     glassShell: {
       flex: 1,
       minHeight: 0,
-      borderRadius: 34,
+      borderRadius: 0,
       overflow: "hidden",
-      borderWidth: 1,
+      borderWidth: 0,
       borderColor: GLASS.border,
       backgroundColor: GLASS.tint === "dark" ? "#1a1025" : "#ffffff",
     },
     modalContent: { alignItems: "center", padding: 12, paddingBottom: 16 },
     previewFrame: { overflow: "hidden", borderRadius: 25 },
-    platformRow: { alignSelf: "stretch", width: "100%", flexDirection: "row", alignItems: "flex-start", justifyContent: "center", gap: 0, marginTop: 15, paddingVertical: 16, backgroundColor: GLASS.tint === "dark" ? "#0a0814" : "#ffffff", borderBottomLeftRadius: 20, borderBottomRightRadius: 20 },
+    platformRow: { alignSelf: "stretch", width: "100%", flexDirection: "row", alignItems: "flex-start", justifyContent: "center", gap: 0, marginTop: 15, paddingVertical: 16, backgroundColor: "#08080c", borderBottomLeftRadius: 20, borderBottomRightRadius: 20 },
     platformButton: { flex: 1, minWidth: 0, alignItems: "center", justifyContent: "center", gap: 6, minHeight: 62 },
     platformPressed: { opacity: 0.85 },
     /* Web chip labels sit on the dark share chrome; mirror that on dark glass,
        and keep the same weight on light glass where pure white would vanish. */
     platformLabel: {
-      color: GLASS.tint === "dark" ? "rgba(255,255,255,0.62)" : "rgba(22,23,44,0.55)",
+      color: "rgba(255,255,255,0.72)",
       fontSize: 10,
       fontWeight: "700",
       textAlign: "center",
@@ -645,7 +682,7 @@ const makeStyles = () =>
     downloadText: { color: GLASS.tint === "dark" ? "#ffffff" : COLORS.text, fontSize: 14, fontWeight: "900" },
     photoButton: { width: "100%", minHeight: 52, marginTop: 10, borderRadius: RADIUS.lg, backgroundColor: COLORS.cyanSoft, borderWidth: 1, borderColor: GLASS.buttonSecondary.border, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
     photoText: { color: COLORS.cyan, fontSize: 14, fontWeight: "900" },
-    status: { color: COLORS.muted, fontSize: 11.5, textAlign: "center", lineHeight: 16, marginTop: 10 },
+    status: { color: "#C2B9D4", fontSize: 11.5, textAlign: "center", lineHeight: 16, marginTop: 10 },
     disabled: { opacity: 0.55 },
     captureHost: { position: "absolute", left: -10000, top: 0, width: STORY_PREVIEW_WIDTH, height: Math.round((STORY_PREVIEW_WIDTH * STORY_HEIGHT) / STORY_WIDTH) },
     captureFrame: { width: STORY_PREVIEW_WIDTH, height: Math.round((STORY_PREVIEW_WIDTH * STORY_HEIGHT) / STORY_WIDTH) },
