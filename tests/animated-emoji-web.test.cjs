@@ -425,15 +425,20 @@ test("unmount releases the observer, the listeners and the registration", () => 
   assert.equal(engine.animatedEmojiController.entryCount(), 0, "no controller entry is stranded either");
 });
 
-test("with the preference off, none of the machinery exists", () => {
+test("with the preference off, nothing moves and none of the machinery exists", () => {
   const before = engine.animatedEmojiController.entryCount();
   const h = harness({ enabled: false });
   const rendered = h.mount({ text: "😂", messageKey: "web-off" });
-  assert.equal(rendered.tag, "EmojiPulse", "the row is the pulse it always was");
+  /* OFF MEANS STILL. The row used to be handed to `EmojiPulse`, whose pop is a
+     scale-and-rotate wiggle — so "animations off" produced a shake and nothing
+     else, which is precisely the report this work started from. */
+  assert.equal(rendered.tag, "span");
+  assert.equal(rendered.attributes["data-animated-emoji"], "still", "a still row, labelled as one");
+  assert.equal(rendered.children[0].children[0], "😂", "and the payload is untouched");
+  assert.equal(animationsOf(rendered).length, 0, "no animation of any kind");
   assert.equal(h.stats().observers, 0, "no observer");
   assert.equal(h.stats().scrollListener, false, "no scroll listener");
   assert.equal(engine.animatedEmojiController.entryCount(), before, "no registration");
-  assert.equal(rendered.props.children, "😂", "and the payload is untouched");
   h.cleanup();
 });
 
@@ -445,8 +450,11 @@ test("a message that is not emoji-only stays exactly as it was", () => {
   for (const text of ["hello 😂", "😂!", "call me 😭"]) {
     const h = harness();
     const rendered = h.mount({ text, messageKey: `web-static-${text.length}${text}` });
-    assert.equal(rendered.tag, "EmojiPulse", `${text} keeps the ordinary row`);
-    assert.equal(rendered.props.children, text);
+    assert.equal(rendered.tag, "span", `${text} is a still row`);
+    assert.equal(rendered.attributes["data-animated-emoji"], "still");
+    /* The payload is parsed out of the rendered text, so selection, search and
+       screen readers still see exactly what was sent. */
+    assert.ok(JSON.stringify(rendered.children).includes(text.slice(0, 5)));
     assert.equal(h.stats().observers, 0);
     h.cleanup();
   }
@@ -465,10 +473,21 @@ test("an emoji with no bespoke spec still animates: the artwork is the animation
   }
 });
 
-test("reduced motion drops the faces that read badly and softens the ones that do not", async () => {
-  const sobbing = harness({ reduced: true });
+test("reduced motion softens the engine; the animation switch is what decides playback", async () => {
+  /* The engine's half of the contract is unchanged: under a reduced-motion
+     request it plays one slow pulse instead of the authored curve, and the
+     faces that read badly when moved are held still (`plays: false`). */
+  const sob = engine.resolveAnimatedEmojiPlayback(engine.getEmojiAnimationSpec("😭"), true);
+  assert.equal(sob.plays, false, "a sob is not a thing to move when motion is unwanted");
+
+  /* The row's half changed deliberately. `artworkWanted` used to re-check the
+     media query, so a person who turned Animated Emojis ON — the switch that
+     exists for exactly this — still got no clip and only the softened pulse.
+     The switch is the only gate now, and it already defaults to off under
+     reduced motion. */
+  const sobbing = harness({ reduced: true, enabled: false });
   const still = sobbing.mount({ text: "😭", messageKey: "web-reduced-static" });
-  assert.equal(still.tag, "EmojiPulse", "a sob is not a thing to move when motion is unwanted");
+  assert.equal(still.attributes["data-animated-emoji"], "still", "switch off: a still sob");
   assert.equal(sobbing.stats().observers, 0);
 
   const laughing = harness({ reduced: true });

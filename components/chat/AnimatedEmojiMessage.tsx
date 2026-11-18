@@ -10,7 +10,6 @@ import {
 } from "@/shared/animatedEmoji";
 import { isAnimatedEmojisEnabled } from "@/lib/animatedEmojiPreference";
 import { NOTO_EMOJI_PLAY_MS, emojiOnlyRuns, notoEmojiUrl } from "@/shared/notoEmoji";
-import EmojiPulse from "./EmojiPulse";
 
 /* ------------------------------------------------------------------------ */
 /* Shared viewport + scroll-velocity infrastructure (one observer, one        */
@@ -253,8 +252,13 @@ export default function AnimatedEmojiMessage({
    * the artwork has loaded.
    */
   const runs = useMemo(() => emojiOnlyRuns(text), [text]);
+  /* THE PREFERENCE IS THE ONLY GATE.
+     It already resolves "the OS asked for less motion" into its default, so
+     asking the media query again here was a second veto: a person who turned
+     Animated Emojis ON — the switch that exists for exactly this — still got no
+     clip, only the engine's softened pulse. One source of truth: on, it plays. */
   const artworkWanted =
-    isAnimatedEmojisEnabled() && !reducedMotion && runs.length > 0 && runs.some((glyph) => notoEmojiUrl(glyph, 512));
+    isAnimatedEmojisEnabled() && runs.length > 0 && runs.some((glyph) => notoEmojiUrl(glyph, 512));
   const artworkUrls = useMemo(
     () => (artworkWanted ? runs.map((glyph) => notoEmojiUrl(glyph, 512)) : []),
     [artworkWanted, runs],
@@ -422,11 +426,20 @@ export default function AnimatedEmojiMessage({
   }, [analysis, artworkPainted, messageKey, playback, playable, spec]);
 
   if ((!playable || !spec) && !artworkWanted) {
-    /* Preference Off, reduced motion, an ordinary message, or a payload this
-     * engine does not animate: the row is exactly what it was before the engine
-     * existed — the shared pulse around the untouched payload, so selection,
-     * search and screen readers still see precisely what was sent. */
-    return <EmojiPulse id={messageKey} className={className}>{text}</EmojiPulse>;
+    /* OFF MEANS STILL. This used to hand the row to `EmojiPulse`, which is
+       itself a small scale-and-rotate wiggle — so "animations off" produced a
+       shake and nothing else, which is the exact complaint this whole thread
+       started from. A still emoji is the honest off state: the payload exactly
+       as it was sent, no motion at all, and nothing to misread as a broken
+       animation. */
+    return (
+      <span
+        className={`animated-emoji-stage relative inline-block ${className}`}
+        data-animated-emoji="still"
+      >
+        <span className="inline-flex items-center">{text}</span>
+      </span>
+    );
   }
 
   /* An emoji row is either the artwork or the bespoke engine, never a glyph

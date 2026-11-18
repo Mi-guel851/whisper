@@ -3,8 +3,10 @@
  *
  * Same contract as the web preference: persisted in AsyncStorage, hydrated
  * once at startup (`loadAnimatedEmojiPreference` from the root layout), and
- * defaulting to On unless the OS requests reduced motion. A value flipped in
- * this process is never overwritten by a slow hydration read.
+ * defaulting to On — including under a reduced-motion request, because what is
+ * switched off there is a 52px emoji performing once for three seconds, and the
+ * Settings switch is one tap away for anyone who wants it still. A value flipped
+ * in this process is never overwritten by a slow hydration read.
  */
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -26,7 +28,8 @@ export async function loadAnimatedEmojiPreference(): Promise<void> {
     if (chosenThisProcess) return;
     if (stored === "false") enabled = false;
     else if (stored === "true") enabled = true;
-    else enabled = !reduce;
+    /* ON by default even when the OS asks for less motion — see the header. */
+    else enabled = true;
   } catch {
     /* Keep the default; the next launch tries again. */
   }
