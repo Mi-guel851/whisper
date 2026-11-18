@@ -9,7 +9,7 @@ import {
   type EmojiKeyframe,
 } from "@/shared/animatedEmoji";
 import { isAnimatedEmojisEnabled } from "@/lib/animatedEmojiPreference";
-import { NOTO_EMOJI_PLAY_MS, notoEmojiUrl } from "@/shared/notoEmoji";
+import { NOTO_EMOJI_PLAY_MS, emojiOnlyRuns, notoEmojiUrl } from "@/shared/notoEmoji";
 import EmojiPulse from "./EmojiPulse";
 
 /* ------------------------------------------------------------------------ */
@@ -216,29 +216,87 @@ export default function AnimatedEmojiMessage({
    * registration, no observer, no scroll listener, no SVG node is created. */
   const playable = isAnimatedEmojisEnabled() && analysis.kind !== "static" && playback?.plays === true;
 
-  /* THE ARTWORK LAYER (2026-11-18, "the emoji animations look lame").
-     The bespoke keyframes below are an impression of an emoji moving; this is
-     the emoji itself — Noto's own animated WebP, decoded by the browser off the
-     JS thread and composited like any image. It is drawn ON TOP of the glyph for
-     one bounded window (`NOTO_EMOJI_PLAY_MS`) and then unmounts, leaving the
-     still glyph: the bespoke motion still runs underneath, so the pinned
-     contract in tests/animated-emoji-web.test.cjs is untouched, and a
-     transcript of fifty emoji can never hold fifty decoders. A 404 simply means
-     the layer never appears. */
-  const artworkUrl = useMemo(
-    () => (spec && analysis.kind === "single" ? notoEmojiUrl(spec.emoji, 512) : null),
-    [analysis.kind, spec],
+  /* THE ARTWORK LAYER — AND WHY IT NOW OWNS THE ANIMATION.
+   *
+   * The first attempt drew Noto's animated WebP *on top of* the bespoke glyph
+   * and let the bespoke engine keep running underneath. Two things were wrong
+   * with that, and both were visible: the artwork was only mounted when the
+   * bespoke controller said `plays` (its budget is three concurrent rows with a
+   * 12-second cooldown, and it has no spec at all for most emoji), and when it
+   * did mount, a ±1.5px / ±2° wobble was playing *behind* a 2.6-second clip.
+   * What the user saw, in their words: "they just shake subtly".
+   *
+   * So the artwork decides. Any emoji-only message renders Noto's own clip —
+   * 😭 cries, 😂 laughs, 🥹 wells up — because Google drew those, not us. The
+   * bespoke engine is kept as the offline fallback and remains fully pinned by
+   * tests/animated-emoji-*.test.*; it just stops being the thing on screen when
+   * the artwork has loaded.
+   */
+  const runs = useMemo(() => emojiOnlyRuns(text), [text]);
+  const artworkWanted =
+    isAnimatedEmojisEnabled() && !reducedMotion && runs.length > 0 && runs.some((glyph) => notoEmojiUrl(glyph, 512));
+  const artworkUrls = useMemo(
+    () => (artworkWanted ? runs.map((glyph) => notoEmojiUrl(glyph, 512)) : []),
+    [artworkWanted, runs],
   );
-  const [artworkVisible, setArtworkVisible] = useState(false);
-  useEffect(() => {
-    if (!playable || !artworkUrl) return;
-    setArtworkVisible(true);
-    const timer = setTimeout(() => setArtworkVisible(false), NOTO_EMOJI_PLAY_MS);
-    return () => clearTimeout(timer);
-  }, [artworkUrl, playable]);
+  const [artworkPlaying, setArtworkPlaying] = useState(false);
+  /** The row has been on screen at least once — a clip that plays to an empty
+      viewport is spent before anyone sees it (a transcript opens mid-history). */
+  const [seen, setSeen] = useState(false);
+  /** Glyph indexes whose image has actually painted — the ones to hide. */
+  const [painted, setPainted] = useState<ReadonlySet<number>>(() => new Set<number>());
+  /** Glyphs whose file 404'd: those keep their character and stay still. */
+  const [missing, setMissing] = useState<ReadonlySet<string>>(() => new Set<string>());
+  const artworkPainted = painted.size > 0;
 
   useEffect(() => {
-    if (!playable || !spec || !playback) return;
+    const stage = stageRef.current;
+    if (!artworkWanted || !stage) return;
+    /* First intersection opens the window; the shared observer means a thread
+       of forty emoji rows still costs one observer. */
+    return watch(stage, (isVisible) => {
+      if (isVisible) setSeen(true);
+    });
+  }, [artworkWanted]);
+
+  useEffect(() => {
+    if (!artworkWanted || !seen || missing.size === runs.length) return;
+    setArtworkPlaying(true);
+    /* One bounded window, then the row rests on the still glyph — the same
+       ending Google's clips have. The timer releases the decoder; it is not a
+       frame loop and nothing re-renders per frame. */
+    const timer = setTimeout(() => setArtworkPlaying(false), NOTO_EMOJI_PLAY_MS);
+    return () => clearTimeout(timer);
+  }, [artworkUrls, artworkWanted, missing.size, runs.length, seen]);
+
+  /* A recycled row (FlatList on native, keyed lists on web) must not carry the
+     previous message's painted set into this one. */
+  useEffect(() => {
+    setPainted(new Set());
+  }, [text]);
+
+  const revealArtwork = (index: number) => {
+    setPainted((current) => {
+      if (current.has(index)) return current;
+      const next = new Set(current);
+      next.add(index);
+      return next;
+    });
+  };
+  const dropArtwork = (glyph: string) => {
+    setMissing((current) => {
+      if (current.has(glyph)) return current;
+      const next = new Set(current);
+      next.add(glyph);
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    /* Artwork painted: the glyph is invisible, so stepping keyframes behind it
+       is pure heat. The harness never paints an image, so this engine keeps its
+       pinned behaviour in tests and its real job when the network is down. */
+    if (!playable || !spec || !playback || artworkPainted) return;
     const stage = stageRef.current;
     if (!stage) return;
     let animations: Animation[] = [];
@@ -335,48 +393,66 @@ export default function AnimatedEmojiMessage({
       stop();
       animatedEmojiController.release(messageKey);
     };
-  }, [analysis, messageKey, playback, playable, spec]);
+  }, [analysis, artworkPainted, messageKey, playback, playable, spec]);
 
-  if (!playable || !spec) {
-    /* Preference Off, reduced motion on a `static` spec, or a payload this
+  if ((!playable || !spec) && !artworkWanted) {
+    /* Preference Off, reduced motion, an ordinary message, or a payload this
      * engine does not animate: the row is exactly what it was before the engine
      * existed — the shared pulse around the untouched payload, so selection,
      * search and screen readers still see precisely what was sent. */
     return <EmojiPulse id={messageKey} className={className}>{text}</EmojiPulse>;
   }
 
-  const sizeClass = analysis.kind === "repeated" ? "animated-emoji-glyph-s" : "animated-emoji-glyph";
+  /* An emoji row is either the artwork or the bespoke engine, never a glyph
+     sized for one and painted for the other. */
+  const sizeClass =
+    analysis.kind === "repeated" || runs.length > 1 ? "animated-emoji-glyph-s" : "animated-emoji-glyph";
+  const glyphs = runs.length > 0 ? runs : analysis.emojis;
+  const playingArtwork = artworkPlaying && artworkWanted && painted.size < glyphs.length;
+
   return (
     <span
       ref={stageRef}
       className={`animated-emoji-stage relative inline-block ${className}`}
-      data-animated-emoji={spec.id}
+      data-animated-emoji={spec?.id ?? "noto"}
     >
       <span className="relative z-[1] inline-flex items-center">
-        {analysis.emojis.map((emoji, i) => (
-          <span
-            key={i}
-            ref={(node) => {
-              glyphRefs.current[i] = node;
-            }}
-            className={`inline-block ${sizeClass}`}
-          >
-            {emoji}
-          </span>
-        ))}
+        {glyphs.map((emoji, i) => {
+          const source = artworkPlaying && !missing.has(emoji) ? artworkUrls[i] ?? null : null;
+          return (
+            <span
+              key={`${emoji}-${i}`}
+              ref={(node) => {
+                glyphRefs.current[i] = node;
+              }}
+              className={`relative inline-block ${sizeClass}`}
+            >
+              {/* The character owns the box, always: the artwork is absolutely
+                  positioned inside it, so loading, playing or failing moves
+                  nothing. */}
+              <span
+                className="inline-block transition-opacity duration-150"
+                style={{ opacity: painted.has(i) && playingArtwork ? 0 : 1 }}
+              >
+                {emoji}
+              </span>
+              {source ? (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src={source}
+                  alt=""
+                  aria-hidden="true"
+                  draggable={false}
+                  decoding="async"
+                  className="animated-emoji-artwork"
+                  onLoad={() => revealArtwork(i)}
+                  onError={() => dropArtwork(emoji)}
+                />
+              ) : null}
+            </span>
+          );
+        })}
       </span>
-      {artworkVisible && artworkUrl ? (
-        /* eslint-disable-next-line @next/next/no-img-element */
-        <img
-          src={artworkUrl}
-          alt=""
-          aria-hidden="true"
-          draggable={false}
-          decoding="async"
-          className="animated-emoji-artwork"
-          onError={() => setArtworkVisible(false)}
-        />
-      ) : null}
       <svg ref={layerRef} className="animated-emoji-layer" viewBox="-70 -70 140 140" aria-hidden="true" focusable="false" />
     </span>
   );

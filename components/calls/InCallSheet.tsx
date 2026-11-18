@@ -29,6 +29,13 @@ type InCallSheetProps = {
   name: string;
   avatarUrl: string;
   status: SheetStatus;
+  /**
+   * The callee's device confirmed its ring is on a screen
+   * (`call_logs.ringing_received_at`). Until then an outgoing call is
+   * "Calling…", never "Ringing…" — the sheet must not claim a phone is making
+   * a sound we have no evidence of.
+   */
+  remoteRinging?: boolean;
   startedAt: number | null;
   muted: boolean;
   speakerSupported: boolean;
@@ -51,11 +58,25 @@ type InCallSheetProps = {
 
 const STATUS_LABEL: Record<SheetStatus, string> = {
   incoming: "Incoming call",
-  outgoing: "Ringing…",
+  /* Replaced by `outgoingLabel()` below; kept for the type's completeness. */
+  outgoing: "Calling…",
   connecting: "Connecting…",
   reconnecting: "Reconnecting…",
   in_call: "Connected",
 };
+
+/**
+ * The two halves of an outgoing ring, and the only place they are named.
+ *
+ * "Calling…" = we placed a call. "Ringing…" = their phone acknowledged it. The
+ * gap between them is the truth about delivery (a killed app, a sleeping
+ * socket, call alerts off), and showing it costs nothing but honesty: the
+ * caller can see that nothing is ringing yet instead of staring at a lie for
+ * thirty seconds and blaming the app when the call goes unanswered.
+ */
+export function outgoingLabel(remoteRinging: boolean): string {
+  return remoteRinging ? "Ringing…" : "Calling…";
+}
 
 const SUB_LABEL: Record<SheetStatus, string> = {
   incoming: "An anonymous friend is calling…",
@@ -82,6 +103,7 @@ export default function InCallSheet({
   name,
   avatarUrl,
   status,
+  remoteRinging = false,
   startedAt,
   muted,
   speakerSupported,
@@ -141,8 +163,9 @@ export default function InCallSheet({
     if (status === "in_call" && startedAt !== null) {
       return formatCallDuration(now - startedAt);
     }
+    if (status === "outgoing") return outgoingLabel(remoteRinging);
     return STATUS_LABEL[status];
-  }, [status, startedAt, now]);
+  }, [status, startedAt, now, remoteRinging]);
 
   const subLabel = SUB_LABEL[status];
   const canMinimize = !incoming && typeof onMinimize === "function";

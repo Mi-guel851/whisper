@@ -22,7 +22,7 @@ import {
 } from "../../../shared/animatedEmoji";
 import { animatedEmojiReducedMotion, animatedEmojisEnabled } from "@/lib/animatedEmojiPreference";
 import { ChatEmojiContext, EmojiPulse } from "./EmojiPulse";
-import { NOTO_EMOJI_PLAY_MS, notoEmojiUrl } from "../../../shared/notoEmoji";
+import { NOTO_EMOJI_PLAY_MS, emojiOnlyRuns, notoEmojiUrl } from "../../../shared/notoEmoji";
 
 /**
  * An animated emoji: the same glyph the thread already shows, driven by
@@ -209,30 +209,71 @@ export default function AnimatedEmojiMessage({
   const playable = animate && animatedEmojisEnabled() && analysis.kind !== "static" && spec !== null;
   const playback = useMemo(() => (spec ? resolveAnimatedEmojiPlayback(spec, reduced) : null), [spec, reduced]);
 
-  /* THE ARTWORK LAYER (2026-11-18, "the emoji animations look lame").
-     The Reanimated glyph below is an impression of an emoji moving; this is the
-     emoji itself — Noto's animated WebP, decoded by `expo-image` off the JS
-     thread and cached on disk by the platform. It is drawn OVER the glyph for one
-     bounded window and then unmounted, so the bespoke playback keeps its pinned
-     contract (whisper-native/tests/animated-emoji-native.test.mjs) and a long
-     transcript can never hold more than a couple of decoders. A failed fetch
-     simply means the layer never appears — the glyph underneath is untouched. */
-  const artworkUrl = useMemo(
-    () => (spec && analysis.kind === "single" ? notoEmojiUrl(spec.emoji, 512) : null),
-    [analysis.kind, spec],
+  /* THE ARTWORK LAYER — AND WHY IT NOW OWNS THE ANIMATION.
+   *
+   * It used to be drawn over the glyph, gated by the bespoke controller's
+   * `plays` (three concurrent rows, a 12-second cooldown, and no spec at all for
+   * most emoji). So on a phone the row usually showed only the bespoke keyframes
+   * — ±1.5pt of travel and ±2° of rotation — which the user correctly called
+   * "just shaking subtly".
+   *
+   * Now the artwork decides: any emoji-only message renders Noto's own clip
+   * (😭 cries, 😂 laughs, 🥹 wells up), decoded by `expo-image` off the JS
+   * thread straight from the disk cache. The Reanimated engine stays as the
+   * offline fallback and keeps its pinned tests; it just stops being what you
+   * see when the artwork has painted.
+   */
+  const runs = useMemo(() => emojiOnlyRuns(text), [text]);
+  const artworkWanted =
+    animate && animatedEmojisEnabled() && !reduced && runs.length > 0 &&
+    runs.some((glyph) => notoEmojiUrl(glyph, 512));
+  const artworkUrls = useMemo(
+    () => (artworkWanted ? runs.map((glyph) => notoEmojiUrl(glyph, 512)) : []),
+    [artworkWanted, runs],
   );
-  const [artworkVisible, setArtworkVisible] = useState(false);
-  useEffect(() => {
-    if (!playable || reduced || !active || !artworkUrl) return;
-    setArtworkVisible(true);
-    const timer = setTimeout(() => setArtworkVisible(false), NOTO_EMOJI_PLAY_MS);
-    return () => clearTimeout(timer);
-  }, [active, artworkUrl, playable, reduced]);
-  const progress = useSharedValue(0);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [artworkPlaying, setArtworkPlaying] = useState(false);
+  /** Glyph indexes whose image has painted — those replace their character. */
+  const [painted, setPainted] = useState<ReadonlySet<number>>(() => new Set<number>());
+  /** Glyphs whose file 404'd: those keep their character and stay still. */
+  const [missing, setMissing] = useState<ReadonlySet<string>>(() => new Set<string>());
+  const artworkPainted = painted.size > 0;
 
   useEffect(() => {
-    if (!playable || !playback || !playback.plays || !active) return;
+    setPainted(new Set());
+    setMissing(new Set());
+  }, [text]);
+
+  useEffect(() => {
+    if (!artworkWanted || !active || missing.size === runs.length) return;
+    setArtworkPlaying(true);
+    /* One bounded window, then the row rests — the same ending Google's clips
+       have. A timer that releases the decoder, not a frame loop. */
+    const timer = setTimeout(() => setArtworkPlaying(false), NOTO_EMOJI_PLAY_MS);
+    return () => clearTimeout(timer);
+  }, [active, artworkUrls, artworkWanted, missing.size, runs.length]);
+
+  const revealArtwork = (index: number) => {
+    setPainted((current) => {
+      if (current.has(index)) return current;
+      const next = new Set(current);
+      next.add(index);
+      return next;
+    });
+  };
+  const dropArtwork = (glyph: string) => {
+    setMissing((current) => {
+      if (current.has(glyph)) return current;
+      const next = new Set(current);
+      next.add(glyph);
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    /* Artwork painted: the glyph is hidden, so driving worklets behind it is
+       pure heat. The harnesses never paint an image, so the engine keeps its
+       pinned behaviour in tests and its real job when the network is down. */
+    if (!playable || !playback || !playback.plays || !active || artworkPainted) return;
     let attempts = 0;
     let cancelled = false;
     /* One bounded retry: a burst that was refused because three other emojis
@@ -281,7 +322,7 @@ export default function AnimatedEmojiMessage({
       progress.value = 0;
       animatedEmojiController.release(messageKey);
     };
-  }, [active, messageKey, playback, playable, progress, visibility]);
+  }, [active, artworkPainted, messageKey, playback, playable, progress, visibility]);
 
   /* Backgrounded mid-burst: nothing keeps animating off-screen. */
   useEffect(() => {
@@ -292,7 +333,7 @@ export default function AnimatedEmojiMessage({
     return () => sub.remove();
   }, [playable]);
 
-  if (!playable || !playback || !playback.plays) {
+  if ((!playable || !playback || !playback.plays) && !artworkWanted) {
     /* Preference Off, reduced motion, an unsupported payload, or the
      * presentational row: this is the thread's existing pulse around the
      * existing Text — the row exactly as it was before the engine existed. */
@@ -305,34 +346,46 @@ export default function AnimatedEmojiMessage({
     );
   }
 
-  const effects = canAnimateSvgProps ? playback.effects : [];
+  const effects = canAnimateSvgProps && playback ? playback.effects : [];
+  const glyphs = runs.length > 0 ? runs : analysis.emojis;
+  const keyframes = playback?.keyframes ?? [];
+  const playingArtwork = artworkPlaying && artworkWanted && painted.size < glyphs.length;
   return (
     <View style={styles.stage} pointerEvents="box-none">
       <View style={styles.glyphRow} pointerEvents="none">
-        {analysis.emojis.map((emoji, index) => (
-          <Glyph
-            key={index}
-            emoji={emoji}
-            progress={progress}
-            keyframes={playback.keyframes}
-            size={glyphSize}
-            lineHeight={glyphLineHeight}
-            color={color}
-          />
-        ))}
+        {glyphs.map((emoji, index) => {
+          const source = artworkPlaying && !missing.has(emoji) ? artworkUrls[index] ?? null : null;
+          return (
+            <View key={`${emoji}-${index}`} style={{ width: glyphSize, height: glyphLineHeight }}>
+              {/* The character owns the box; the artwork is absolute inside it,
+                  so painting, playing or failing moves nothing. */}
+              {painted.has(index) && playingArtwork ? null : (
+                <Glyph
+                  emoji={emoji}
+                  progress={progress}
+                  keyframes={keyframes}
+                  size={glyphSize}
+                  lineHeight={glyphLineHeight}
+                  color={color}
+                />
+              )}
+              {source ? (
+                <Image
+                  source={{ uri: source }}
+                  style={styles.artwork}
+                  contentFit="contain"
+                  cachePolicy="disk"
+                  transition={80}
+                  accessibilityElementsHidden
+                  importantForAccessibility="no-hide-descendants"
+                  onLoad={() => revealArtwork(index)}
+                  onError={() => dropArtwork(emoji)}
+                />
+              ) : null}
+            </View>
+          );
+        })}
       </View>
-      {artworkVisible && artworkUrl ? (
-        <Image
-          source={{ uri: artworkUrl }}
-          style={styles.artwork}
-          contentFit="contain"
-          cachePolicy="disk"
-          transition={90}
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-          onError={() => setArtworkVisible(false)}
-        />
-      ) : null}
       {effects.length > 0 ? (
         <View style={styles.layer} pointerEvents="none">
           <Svg width={LAYER} height={LAYER} viewBox={`${-HALF} ${-HALF} ${LAYER} ${LAYER}`}>
@@ -358,7 +411,9 @@ const styles = StyleSheet.create({
   stage: { alignSelf: "flex-start", overflow: "visible", position: "relative" },
   /* Over the glyph, inside the stage it already sized — the layer cannot add a
      single pixel of layout. */
-  artwork: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 2 },
+  /* Overscan: Noto's 512 canvas carries ~7% padding, so a 1:1 draw reads
+     smaller than the character it replaced. */
+  artwork: { position: "absolute", top: "-7%", left: "-7%", right: "-7%", bottom: "-7%", zIndex: 2 },
   glyphRow: { flexDirection: "row", alignItems: "center", overflow: "visible", paddingVertical: 2 },
   glyph: { overflow: "visible" },
   text: { overflow: "visible" },

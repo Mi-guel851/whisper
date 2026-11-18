@@ -437,13 +437,30 @@ test("with the preference off, none of the machinery exists", () => {
   h.cleanup();
 });
 
-test("a message the engine declines stays exactly as it was", () => {
-  for (const text of ["hello 😂", "🙂", "😂!"]) {
+test("a message that is not emoji-only stays exactly as it was", () => {
+  /* A caption with an emoji in it is a caption. (A lone 🙂 used to be in this
+     list because the bespoke engine had no kinematics for it; the Noto layer
+     animates every emoji it knows, so 🙂 is now a row that plays — see the next
+     test — and only text-with-emoji and punctuation stay still.) */
+  for (const text of ["hello 😂", "😂!", "call me 😭"]) {
     const h = harness();
     const rendered = h.mount({ text, messageKey: `web-static-${text.length}${text}` });
     assert.equal(rendered.tag, "EmojiPulse", `${text} keeps the ordinary row`);
     assert.equal(rendered.props.children, text);
     assert.equal(h.stats().observers, 0);
+    h.cleanup();
+  }
+});
+
+test("an emoji with no bespoke spec still animates: the artwork is the animation", () => {
+  /* The whole point of the Noto layer: 🙂, 🫠 and 🥹 animate because Google
+     drew them, not because we authored kinematics. This row renders a stage
+     rather than falling straight through to the pulse. */
+  for (const text of ["🙂", "🫠"]) {
+    const h = harness();
+    const rendered = h.mount({ text, messageKey: `web-noto-${text}` });
+    assert.equal(rendered.tag, "span", `${text} is an animated stage`);
+    assert.match(String(rendered.className), /animated-emoji-stage/);
     h.cleanup();
   }
 });

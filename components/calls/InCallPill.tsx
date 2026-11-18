@@ -5,6 +5,7 @@ import { motion } from "framer-motion";
 import { ChevronUp, Mic, MicOff, PhoneOff } from "lucide-react";
 
 import { formatCallDuration } from "@/lib/calls/callFormat";
+import { outgoingLabel } from "./InCallSheet";
 import type { CallStatus } from "@/lib/calls/callSession";
 import { spring } from "@/lib/motion";
 import useSafeReducedMotion from "@/lib/useSafeReducedMotion";
@@ -13,6 +14,8 @@ type InCallPillProps = {
   name: string;
   avatarUrl: string;
   status: Exclude<CallStatus, "idle" | "incoming">;
+  /** True only once the callee's device confirmed it is actually ringing. */
+  remoteRinging?: boolean;
   startedAt: number | null;
   muted: boolean;
   onExpand: () => void;
@@ -24,6 +27,7 @@ export default function InCallPill({
   name,
   avatarUrl,
   status,
+  remoteRinging = false,
   startedAt,
   muted,
   onExpand,
@@ -45,7 +49,7 @@ export default function InCallPill({
         ? formatCallDuration(now - startedAt)
         : "0:00"
       : status === "outgoing"
-        ? "Ringing…"
+        ? outgoingLabel(remoteRinging)
         : status === "reconnecting"
           ? "Reconnecting…"
           : "Connecting…";

@@ -64,7 +64,7 @@ test("old messages never fire: nothing replays on hydrate", () => {
 test("the artwork layer is bounded, and it is an image — not a player", () => {
   for (const [name, source] of [["web", webMessage], ["native", nativeMessage]]) {
     assert.match(source, /NOTO_EMOJI_PLAY_MS/, `${name} bounds the artwork window`);
-    assert.match(source, /notoEmojiUrl\(spec\.emoji, 512\)/, `${name} resolves the Noto file`);
+    assert.match(source, /notoEmojiUrl\(glyph, 512\)/, `${name} resolves each glyph's Noto file`);
     /* No frame loop: the decode is the platform's job. */
     assert.doesNotMatch(source, /requestAnimationFrame\(/, `${name} must not step frames by hand`);
     assert.doesNotMatch(source, /setInterval\(/, `${name} must not run an interval`);
@@ -72,6 +72,31 @@ test("the artwork layer is bounded, and it is an image — not a player", () => 
   assert.match(webMessage, /className="animated-emoji-artwork"/);
   assert.match(nativeMessage, /cachePolicy="disk"/, "native artwork is disk-cached");
   assert.match(nativeMessage, /contentFit="contain"/);
+});
+
+test("the artwork owns the animation; the bespoke engine is the fallback", () => {
+  for (const [name, source] of [["web", webMessage], ["native", nativeMessage]]) {
+    /* The gate is "is this message emoji and nothing else" — NOT the bespoke
+       controller's budget/cooldown/spec, which is why 🙂 and 🫠 used to shake
+       (or not move at all) instead of performing. */
+    assert.match(source, /emojiOnlyRuns\(text\)/, `${name} decides from the payload, not the spec table`);
+    assert.match(source, /const artworkWanted =/, `${name} names the gate`);
+    /* The preference and the payload — nothing else. */
+    const gate = source.slice(source.indexOf("const artworkWanted ="), source.indexOf("const artworkUrls"));
+    assert.match(gate, /nimatedEmojisEnabled\(\)/, `${name} honours the preference`);
+    assert.match(gate, /runs\.length > 0/, `${name} needs an emoji-only payload`);
+    assert.doesNotMatch(gate, /playable|playback|\bspec\b/, `${name} does not ask the bespoke engine for permission`);
+    /* Painted artwork hides the character and stands the engine down: no wobble
+       behind a clip, and no worklets for a glyph nobody can see. */
+    assert.match(source, /const \[painted, setPainted\]/, `${name} tracks what has painted`);
+    assert.match(source, /artworkPainted/, `${name} reacts to it`);
+    /* A 404 must leave the row as it was, not blank it. */
+    assert.match(source, /dropArtwork|onError=\{\(\) => setArtworkVisible/, `${name} survives a missing file`);
+  }
+  /* Web: the character owns the box, the artwork is absolutely inside it, so
+     nothing reflows when the clip loads or unmounts. */
+  assert.match(webMessage, /className="animated-emoji-artwork"/);
+  assert.match(webMessage, /transition-opacity/);
 });
 
 test("the reaction strips are Noto artwork on both platforms", () => {

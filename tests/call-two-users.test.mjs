@@ -377,7 +377,11 @@ try {
 
   await scenario(
     "8. a callee who never picks up leaves the ring to the server",
-    { nat: "open", dilate: { min: 40_000, max: 70_000, factor: 100 } },
+    /* The dial window and the server's sweep, compressed for the test clock.
+       The floor moved from 40s to 28s with the ring window itself: web now gives
+       up at 30 seconds like native does, so a 40s floor would leave the real
+       30-second timer undilated and this scenario would simply wait it out. */
+    { nat: "open", dilate: { min: 28_000, max: 70_000, factor: 100 } },
     async (harness) => {
       await openThread(harness);
       const callId = await dial(harness);
