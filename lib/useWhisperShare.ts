@@ -33,6 +33,7 @@ export function useWhisperShare(initialUsername?: string) {
   const { showToast } = useToast();
   const [link, setLink] = useState("");
   const [username, setUsername] = useState(initialUsername ?? "");
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -56,7 +57,7 @@ export function useWhisperShare(initialUsername?: string) {
 
       const { data } = await supabase
         .from("profiles")
-        .select("username")
+        .select("username, avatar_url")
         .eq("id", session.user.id)
         .maybeSingle();
 
@@ -66,6 +67,7 @@ export function useWhisperShare(initialUsername?: string) {
          right on the Vercel deployment, on a preview URL, and inside the
          Capacitor WebView, which loads the live origin. */
       if (data?.username) {
+        setAvatarUrl(data.avatar_url ?? null);
         setLink(`${window.location.origin}/u/${data.username}`);
         /* Kept alongside the link because the share card prints the handle, not
            the URL — a full link set at story-card size wraps across three lines
@@ -75,7 +77,7 @@ export function useWhisperShare(initialUsername?: string) {
       setLoading(false);
     }
 
-    void load();
+    void load().catch(() => { if (!cancelled) setLoading(false); });
     return () => {
       cancelled = true;
     };
@@ -163,8 +165,8 @@ export function useWhisperShare(initialUsername?: string) {
   }, [link, copyText, showToast]);
 
   return useMemo(
-    () => ({ link, username, loading, ready: Boolean(link), sharePrompt, copyPrompt, copyLink, composeMessage }),
-    [link, username, loading, sharePrompt, copyPrompt, copyLink, composeMessage]
+    () => ({ link, username, avatarUrl, loading, ready: Boolean(link), sharePrompt, copyPrompt, copyLink, composeMessage }),
+    [link, username, avatarUrl, loading, sharePrompt, copyPrompt, copyLink, composeMessage]
   );
 }
 

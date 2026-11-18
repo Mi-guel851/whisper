@@ -3,9 +3,9 @@ import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { useSignInGate } from "@/components/SignInPrompt";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Clipboard from "expo-clipboard";
-import * as Sharing from "expo-sharing";
+import ShareMessageCard from "@/components/ShareMessageCard";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Image, Platform, Pressable, Share, StyleSheet, Text, View } from "react-native";
+import { Image, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { FrostPanel } from "@/components/glass/FrostPanel";
 import { apiBase } from "@/lib/feed";
@@ -72,6 +72,7 @@ export function AnonymousLinkHero({
   const [greeting, setGreeting] = useState(() => greetingFor(new Date()));
   const [copied, setCopied] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   /* A Home tab left open across midnight should not greet the morning with
@@ -108,20 +109,7 @@ export function AnonymousLinkHero({
   const shareLink = useCallback(async () => {
     if (!link) return;
     vibrate("tap");
-    try {
-      /* Expo Sharing owns the sheet when the platform provides it; the RN
-         Share API is the fallback for shells without the module. */
-      if (await Sharing.isAvailableAsync()) {
-        await Sharing.shareAsync(link, {
-          mimeType: "text/plain",
-          dialogTitle: "Share your Whisper link",
-        });
-        return;
-      }
-      await Share.share({ message: `Send me an anonymous whisper 👻 ${link}`, url: link });
-    } catch {
-      /* A dismissed sheet is not an error worth a toast. */
-    }
+    setShareOpen(true);
   }, [link]);
 
   return (
@@ -247,6 +235,7 @@ export function AnonymousLinkHero({
 
         <QRCodeSheet visible={qrOpen} onClose={() => setQrOpen(false)} link={link} displayPath={displayPath} />
         {prompt}
+        {shareOpen && link ? <ShareMessageCard message="" template="profile" shareUrl={link} onClose={() => setShareOpen(false)} /> : null}
       </FrostPanel>
     </View>
   );

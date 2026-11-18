@@ -18,16 +18,16 @@ test('shares require an individual link and exclude credentials, search tokens a
  assert.equal(payload.cardShareCaption('Question\n\n'+url,url),'Question\n\n'+url);
  assert.throws(()=>payload.cardShareCaption('Question',''),/link is not ready/);
 });
-test('both web preview and rasterized export include the actual user link',()=>{
+test('web preview and rasterized export keep the user link outside the artwork',()=>{
  const file='components/ShareMessageCard.tsx';const names=['withAlpha','messageSize','StoryFrame'];
  const source=names.map(n=>declaration(file,n)).join('\n')+'\nmodule.exports=StoryFrame;';
  const Frame=compile(source,{CANVAS_W:1080,CANVAS_H:1920,CANVAS_PAD_X:108,GHOST_SRC:'/ghost.png',WORDMARK_SRC:'/wordmark.png',WORDMARK_BOX_H:128,WORDMARK_SIDE_TRIM:.23});
  for(const variant of ['preview','export'])for(const prompt of ['Who knows me best?','What made you smile today?']){
   const html=renderToStaticMarkup(React.createElement(Frame,{message:'@mfoniso',width:270,prompt,accent:['#22d3ee','#a855f7'],light:true,variant,destination:url}));
-  assert.ok(html.includes(url),variant);assert.ok(html.includes(prompt));
+  assert.ok(!html.includes(url),variant);assert.ok(html.includes(prompt));
  }
 });
-test('native preview and captured export retain the same link',()=>{
+test('native preview and captured export leave the link to the share caption',()=>{
  const element=({children})=>React.createElement('div',null,children);
  const Frame=compile(declaration('whisper-native/components/ShareMessageCard.tsx','ShareFrame')+'\nmodule.exports=ShareFrame;',{
   require:name=>name.startsWith("../assets/")?0:require(name),
@@ -36,13 +36,13 @@ test('native preview and captured export retain the same link',()=>{
  });
  for(const exportMode of [false,true]){
   const html=renderToStaticMarkup(React.createElement(Frame,{message:'@mfoniso',prompt:'Tell me a secret',colors:['#22d3ee','#3b82f6','#a855f7'],dark:false,exportMode,layoutWidth:280,onImageLoad(){},destination:url}));
-  assert.ok(html.includes(url));
+  assert.ok(!html.includes(url));
  }
 });
 test('native OS share receives both the captured image URI and full caption',async()=>{
- let result;const options={busy:false,setBusy(){},setStatus(){},destination:url,caption:payload.cardShareCaption('A daily question',url),cardFrame:async()=>'file:///private/card.jpg',Sharing:{isAvailableAsync:async()=>true,shareAsync:async(...args)=>{result=args;}},aliveRef:{current:true}};
+ let result;const options={releaseCapture(){},SOCIAL_LABELS:{whatsapp:"WhatsApp"},busy:false,setBusy(){},setStatus(){},destination:url,caption:payload.cardShareCaption('A daily question',url),cardFrame:async()=>'file:///private/card.jpg',Sharing:{isAvailableAsync:async()=>true,shareAsync:async(...args)=>{result=args;}},aliveRef:{current:true}};
  const share=compile(declaration('whisper-native/components/ShareMessageCard.tsx','handlePlatformShare')+'\nmodule.exports=handlePlatformShare;',options);
- await share('whatsapp');assert.equal(result[0],'file:///private/card.jpg');assert.equal(result[1].mimeType,'image/jpeg');assert.ok(result[1].text.endsWith(url));
+ await share('whatsapp');assert.equal(result[0],'file:///private/card.jpg');assert.equal(result[1].mimeType,'image/jpeg');assert.ok(result[1].text.endsWith(url));assert.equal(result[1].targetApp,'whatsapp');
 });
 test('web sharing retains image plus link caption and distinguishes cancellation',async()=>{
  let result;const options={shareDestination:url,shareCaption:payload.cardShareCaption('A game question',url),EXPORT_NAME:'card.jpg',EXPORT_MIME:'image/jpeg',navigator:{canShare:()=>true,share:async value=>{result=value;}}};
@@ -65,6 +65,28 @@ test('native dependency patch is idempotent on installed sources and fails close
   }
   const android=fs.readFileSync(path.join(temp,'android/src/main/java/expo/modules/sharing/SharingModule.kt'),'utf8');
   assert.match(android,/Intent.EXTRA_STREAM/);assert.match(android,/Intent.EXTRA_TEXT/);assert.match(android,/FLAG_GRANT_READ_URI_PERMISSION/);
+  assert.match(android,/shareIntent\.setPackage\(targetPackage\)/);
+  assert.match(android,/if \(targetPackage != null\) shareIntent else Intent\.createChooser/);
+  for(const app of ['com.instagram.android','com.snapchat.android','com.whatsapp','com.whatsapp.w4b','com.twitter.android','com.zhiliaoapp.musically','com.ss.android.ugc.trill']) assert.ok(android.includes(app));
   assert.throws(()=>patchSource('upstream changed','expected anchor','replacement'),/source changed/);
  }finally{fs.rmSync(temp,{recursive:true,force:true});}
+});
+test('the profile invitation has the selected portrait, three arrows and Whisper footer without the URL',()=>{
+ const Story=compile(read('components/ProfileShareStory.tsx')).default;
+ const markup=renderToStaticMarkup(React.createElement(Story,{width:270,portrait:'data:image/jpeg;base64,cG9ydHJhaXQ=',background:'data:image/jpeg;base64,YmFja2dyb3VuZA=='}));
+ assert.ok(markup.includes('Your selected profile photo'));assert.ok(markup.includes('send me'));assert.ok(markup.includes('anonymous'));assert.ok(markup.includes('messages!'));assert.ok(markup.includes('whisper'));
+ assert.equal((markup.match(/<svg /g)||[]).length,3);assert.ok(!markup.includes(url));assert.ok(!markup.includes('q&amp;a'));
+});
+test('the profile story retains the DOM capture ref, so the new template can actually export',()=>{
+ const Frame=compile(declaration('components/ShareMessageCard.tsx','StoryFrame')+'\nmodule.exports=StoryFrame;', {ProfileShareStory:()=>null});
+ const ref={current:null};const tree=Frame({width:270,frameRef:ref,template:'profile'});
+ assert.equal(tree.props.ref,ref);assert.equal(tree.props.style.height,480);
+});
+test('Android can resolve only the named social apps without requesting broad app visibility',()=>{
+ const {addShareQueries,TARGET_PACKAGES}=require('../whisper-native/plugins/withWhisperShareCaption.js');
+ const existing={$:{'android:name':'com.instagram.android'}}, manifest={queries:[{intent:[{action:[{$:{'android:name':'android.intent.action.VIEW'}}]}]},{package:[existing]}]};
+ addShareQueries(manifest);addShareQueries(manifest);
+ const names=manifest.queries.flatMap(q=>q.package??[]).map(p=>p.$['android:name']);
+ assert.equal(names.length,TARGET_PACKAGES.length);assert.deepEqual(new Set(names),new Set(TARGET_PACKAGES));assert.equal(manifest.queries[0].intent.length,1);
+ assert.equal(addShareQueries({queries:[]}).queries[0].package.length,TARGET_PACKAGES.length);
 });

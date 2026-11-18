@@ -4,7 +4,8 @@ import { LinearGradient } from "expo-linear-gradient";
 import { FrostPanel } from "@/components/glass/FrostPanel";
 import * as Clipboard from "expo-clipboard";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Pressable, Share, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import ShareMessageCard from "@/components/ShareMessageCard";
 
 import { apiBase } from "@/lib/feed";
 import { vibrate } from "@/lib/haptics";
@@ -35,6 +36,7 @@ export function WhisperLinkCard({ username: usernameProp }: { username?: string 
   const { showToast } = useToast();
   const [username, setUsername] = useState<string | null>(usernameProp ?? null);
   const [copied, setCopied] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => () => { if (copiedTimer.current) clearTimeout(copiedTimer.current); }, []);
@@ -76,12 +78,7 @@ export function WhisperLinkCard({ username: usernameProp }: { username?: string 
   const shareLink = useCallback(async () => {
     if (!link) return;
     vibrate("tap");
-    try {
-      const result = await Share.share({ message: `Send me an anonymous whisper 👻 ${link}`, url: link });
-      if (result.action === Share.sharedAction) showToast("Shared", { variant: "subtle" });
-    } catch {
-      /* The share sheet was dismissed — nothing to report. */
-    }
+    setShareOpen(true);
   }, [link, showToast]);
 
   return (
@@ -133,6 +130,7 @@ export function WhisperLinkCard({ username: usernameProp }: { username?: string 
         </View>
       </View>
       {prompt}
+      {shareOpen && link ? <ShareMessageCard message="" template="profile" shareUrl={link} onClose={() => setShareOpen(false)} /> : null}
     </FrostPanel>
   );
 }

@@ -7,6 +7,7 @@ import { QRCodeSVG } from "qrcode.react";
 import StreakChip from "@/components/StreakChip";
 import { useWhisperShare } from "@/lib/useWhisperShare";
 import WhisperPresenceMark from "@/components/WhisperPresenceMark";
+import ShareMessageCard from "@/components/ShareMessageCard";
 import type { DashboardProfile } from "./types";
 
 /** "Good morning," / "Good afternoon," / "Good evening," — by local hour. */
@@ -27,6 +28,7 @@ export default function AnonymousLinkHero({ profile }: { profile: DashboardProfi
   const [greeting, setGreeting] = useState(() => greetingFor(new Date()));
   const [copied, setCopied] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const {
     link,
@@ -60,8 +62,9 @@ export default function AnonymousLinkHero({ profile }: { profile: DashboardProfi
   }, [copyWhisperLink]);
 
   const shareLink = useCallback(async () => {
-    await sharePrompt("Send me an anonymous whisper 👻");
-  }, [sharePrompt]);
+    if (ready) setShareOpen(true);
+    else await sharePrompt("Send me an anonymous whisper 👻");
+  }, [ready, sharePrompt]);
 
   return (
     <section id="whisper-link" aria-labelledby="dashboard-welcome" className="home-hero">
@@ -164,6 +167,7 @@ export default function AnonymousLinkHero({ profile }: { profile: DashboardProfi
           </div>
         </div>
       ) : null}
+      {shareOpen && <ShareMessageCard message="" template="profile" profileImageUrl={profile.avatar_url} shareUrl={link} onClose={() => setShareOpen(false)} />}
     </section>
   );
 }

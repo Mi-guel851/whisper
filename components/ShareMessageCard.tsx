@@ -8,6 +8,9 @@ import { Capacitor } from "@capacitor/core";
 
 import { cardShareCaption, userShareUrl } from "@/shared/sharePayload";
 import useWhisperShare from "@/lib/useWhisperShare";
+import ProfileShareStory from "@/components/ProfileShareStory";
+import { useSharePortrait } from "@/lib/useSharePortrait";
+import { copyText as copyShareLink } from "@/lib/clipboard";
 import SocialIcon, {
   SOCIAL_LABELS,
   SOCIAL_SURFACES,
@@ -171,6 +174,9 @@ function StoryFrame({
   light,
   variant = "export",
   destination,
+  template = "message",
+  portrait,
+  background,
 }: {
   message: string;
   imageUrl?: string | null;
@@ -193,7 +199,11 @@ function StoryFrame({
    */
   variant?: "preview" | "export";
   destination: string | null;
+  template?: "message" | "profile";
+  portrait?: string | null;
+  background?: string | null;
 }) {
+  if (template === "profile") return <div ref={frameRef} style={{ width, height: width * 16 / 9, flexShrink: 0 }}><ProfileShareStory width={width} portrait={portrait} background={background} /></div>;
   /* One factor for the whole tree, applied as plain px in inline styles — so the
      computed values html2canvas reads are already absolute, with no container
      query or relative unit that could resolve differently inside its clone. */
@@ -466,7 +476,6 @@ function StoryFrame({
           </div>
         </div>
 
-        {destination ? <p style={{ margin: `${u(28)} 0 0`, flexShrink: 0, textAlign: "center", color: isExport || !light ? "#ffffff" : "#252035", fontSize: u(27), lineHeight: 1.35, fontWeight: 700, overflowWrap: "anywhere" }}>{destination}</p> : null}
         {/* Grows faster than the spacer above it, which is what lifts the card
             into the upper third. */}
         {isExport && <div aria-hidden style={{ flex: "2.4 1 0", minHeight: 0 }} />}
@@ -539,19 +548,19 @@ function StoryFrame({
         <p
           style={{
             margin: 0,
-            fontSize: u(21),
-            fontWeight: 700,
-            textTransform: "uppercase",
-            letterSpacing: "0.42em",
+            fontSize: u(30),
+            fontWeight: 800,
+            textTransform: "none",
+            letterSpacing: "0.02em",
             lineHeight: 1,
             color: "rgba(255,255,255,0.52)",
             /* Tracking adds a trailing gap after the last letter, which drags a
                centred line visibly left. Indenting by the same amount puts the
                optical centre back where the geometric one is. */
-            textIndent: "0.42em",
+            textIndent: 0,
           }}
         >
-          anonymous q&amp;a
+          whisper
         </p>
       </div>
       )}
@@ -606,6 +615,8 @@ export default function ShareMessageCard({
   accent = DEFAULT_ACCENT,
   shareUrl,
   shareText,
+  template = "message",
+  profileImageUrl,
 }: {
   message: string;
   imageUrl?: string | null;
@@ -618,6 +629,8 @@ export default function ShareMessageCard({
   shareUrl?: string;
   /** Overrides the header text in the caption. Defaults to the prompt. */
   shareText?: string;
+  template?: "message" | "profile";
+  profileImageUrl?: string | null;
 }) {
   const cardRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -631,7 +644,9 @@ export default function ShareMessageCard({
      share the viewer's own link without either page having to know that is what
      a share is for. Callers that already have the link pass it as `shareUrl` and
      that still wins. */
-  const { link: ownLink } = useWhisperShare();
+  const { link: ownLink, avatarUrl: ownAvatar, loading: ownProfileLoading } = useWhisperShare();
+  const sharePortrait = useSharePortrait(template === "profile" ? profileImageUrl || ownAvatar : null);
+  const profileReady = template !== "profile" || (Boolean(profileImageUrl) || !ownProfileLoading) && sharePortrait.ready;
 
   /* ---------------------------------------------------------------------------
      What the caption says.
@@ -798,7 +813,7 @@ export default function ShareMessageCard({
      --------------------------------------------------------------------------- */
   const exportKey = `${frameWidth}|${light ? "light" : "dark"}|${prompt}|${message}|${
     imageUrl ?? ""
-  }|${accent.join(",")}|${shareDestination ?? ""}`;
+  }|${accent.join(",")}|${template}|${profileReady}|${sharePortrait.background ?? ""}|${sharePortrait.portrait ?? ""}`;
   const blobRef = useRef<Blob | null>(null);
   const blobKeyRef = useRef("");
   /* The newest key, readable from inside a render that is still in flight. */
@@ -856,7 +871,7 @@ export default function ShareMessageCard({
     /* Set before anything else in here, so an in-flight render from the previous
        key can already see that it has been superseded. */
     latestKeyRef.current = exportKey;
-    if (!frameWidth) return;
+    if (!frameWidth || !profileReady) return;
 
     /* Invalidate on the way in. If nothing changed but the theme flipped, the old
        blob is still a valid image — of a card that is no longer on screen. */
@@ -876,7 +891,7 @@ export default function ShareMessageCard({
       cancelAnimationFrame(outer);
       cancelAnimationFrame(inner);
     };
-  }, [exportKey, frameWidth, startRender]);
+  }, [exportKey, frameWidth, startRender, profileReady]);
 
   /**
    * The pre-warmed blob, or null.
@@ -1023,8 +1038,7 @@ export default function ShareMessageCard({
    */
   function handoffWithoutSheet(blob: Blob, platform: Platform) {
     downloadBlob(blob);
-    flashToast("Card saved with your Whisper link — attach it when sharing! 👻");
-    void navigator.clipboard?.writeText(shareCaption).catch(() => {});
+    void copyShareLink(shareCaption).then(copied => flashToast(copied ? "Card saved. Attach it in the app; your link is copied for the caption or link sticker." : "Card saved. Use Copy link for a story sticker if the app drops the caption."));
 
     if (platform === "whatsapp") {
       /* `shareCaption` already ends with the link. It used to be appended again
@@ -1043,12 +1057,11 @@ export default function ShareMessageCard({
     }
 
     const deepLinks: Record<string, string> = { instagram: "instagram://story-camera", snapchat: "snapchat://", tiktok: "tiktok://" };
-    setTimeout(() => {
-      window.location.href = deepLinks[platform];
-    }, 500);
+    window.location.href = deepLinks[platform];
   }
 
   async function handlePlatformShare(platform: Platform) {
+    if (!profileReady) { flashToast("Your profile photo is still preparing."); return; }
     if (!shareDestination) { flashToast("Your Whisper link is not ready. Set a username and try again."); return; }
     /* Read before anything is awaited. On the warm path this hands the card to
        the share sheet inside the click's own task, which is both why it is
@@ -1119,14 +1132,15 @@ export default function ShareMessageCard({
      --------------------------------------------------------------------------- */
   return createPortal(
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Share your Whisper story"
       className="fixed inset-0 z-[999] flex flex-col px-4"
       style={{
         /* Still a dimming scrim — a modal needs one to pull focus — but tinted
            into the palette instead of flat black, so the card reads as glass
            floating over the app rather than a cutout in a black sheet. */
-        background: "radial-gradient(120% 90% at 50% 0%, rgba(24,20,64,0.82) 0%, rgba(6,8,24,0.9) 100%)",
-        backdropFilter: "blur(24px)",
-        WebkitBackdropFilter: "blur(24px)",
+        background: "#08080c",
         paddingTop: "max(1rem, env(safe-area-inset-top))",
         paddingBottom: "max(1rem, env(safe-area-inset-bottom))",
         /* Over-constrains `inset-0` on purpose, so height wins and `bottom`
@@ -1138,13 +1152,11 @@ export default function ShareMessageCard({
         height: "100dvh",
       }}
     >
-      <div className="pointer-events-none absolute top-0 left-0 h-96 w-96 rounded-full bg-purple-600/25 blur-[120px]" />
-      <div className="pointer-events-none absolute bottom-0 right-0 h-96 w-96 rounded-full bg-cyan-500/20 blur-[120px]" />
 
       {/* A flex column rather than a centred block. The story frame is 9:16 and
           has to share a phone screen with the platform row and the save buttons,
           so it takes the leftover height instead of a guessed one. */}
-      <div className="relative mx-auto flex h-full w-full max-w-sm flex-col">
+      <div className="relative mx-auto flex h-full w-full max-w-lg flex-col">
         <div className="mb-3 flex shrink-0 justify-end">
           <button onClick={onClose} aria-label="Close" className="flex h-9 w-9 items-center justify-center rounded-full transition" style={{ background: "rgba(255,255,255,0.12)", border: "1px solid rgba(255,255,255,0.2)", backdropFilter: "blur(12px)", color: "white" }}>
             <X size={18} />
@@ -1154,13 +1166,9 @@ export default function ShareMessageCard({
         {/* The glass container the frame sits in. Outside the capture tree, so
             this one is free to use a real backdrop blur. */}
         <div
-          className="relative flex min-h-0 flex-1 flex-col rounded-[2.25rem] p-3"
+          className="relative flex min-h-0 flex-1 flex-col"
           style={{
-            background: "linear-gradient(145deg, rgba(255,255,255,0.13) 0%, rgba(255,255,255,0.05) 60%, rgba(168,85,247,0.08) 100%)",
-            backdropFilter: "blur(40px) saturate(200%)",
-            WebkitBackdropFilter: "blur(40px) saturate(200%)",
-            border: "1px solid rgba(255,255,255,0.18)",
-            boxShadow: "0 25px 50px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.2), inset 0 -1px 0 rgba(255,255,255,0.05)",
+            background: "#08080c",
           }}
         >
           <div ref={boxRef} className="flex min-h-0 flex-1 items-center justify-center overflow-hidden">
@@ -1172,7 +1180,10 @@ export default function ShareMessageCard({
                 prompt={prompt}
                 accent={accent}
                 light={light}
-                variant="preview"
+                variant="export"
+                template={template}
+                portrait={sharePortrait?.portrait}
+                background={sharePortrait?.background}
                 destination={shareDestination}
               />
             )}
@@ -1192,7 +1203,7 @@ export default function ShareMessageCard({
               <button
                 key={platform}
                 onClick={() => handlePlatformShare(platform)}
-                disabled={generating}
+                disabled={generating || !profileReady}
                 aria-label={`Share to ${SOCIAL_LABELS[platform]}`}
                 className="group flex w-[3.75rem] flex-col items-center gap-1.5 disabled:opacity-50"
               >
@@ -1219,13 +1230,19 @@ export default function ShareMessageCard({
         </div>
 
         <div className="mt-3 shrink-0">
-          <button onClick={handleDownload} disabled={generating} className="flex w-full items-center justify-center gap-2 rounded-2xl p-4 font-black transition hover:opacity-90 disabled:opacity-50" style={{ background: "rgba(255,255,255,0.10)", border: "1px solid rgba(255,255,255,0.15)", color: "#ffffff" }}>
+          <button onClick={handleDownload} disabled={generating || !profileReady} className="flex w-full items-center justify-center gap-2 rounded-2xl p-4 font-black transition hover:opacity-90 disabled:opacity-50" style={{ background: "rgba(255,255,255,0.10)", border: "1px solid rgba(255,255,255,0.15)", color: "#ffffff" }}>
             <Download size={18} /> {generating ? "Generating..." : "Save share card"}
           </button>
 
           {imageUrl && <button onClick={handleSaveAttachment} disabled={generating} className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-2xl p-4 font-black transition hover:opacity-90 disabled:opacity-50" style={{ background: "rgba(34,211,238,0.08)", border: "1px solid rgba(34,211,238,0.25)", color: "#22d3ee" }}><ImageIcon size={18} /> {generating ? "Processing..." : "Save original photo"}</button>}
 
           {toast && <div className="mt-2.5 flex w-full items-center justify-center rounded-full px-4 py-2 text-xs font-semibold" style={{ background: "rgba(255,255,255,0.10)", backdropFilter: "blur(12px)", border: "1px solid rgba(255,255,255,0.15)", color: "#ffffff" }}>{toast}</div>}
+          {!profileReady && <p className="mt-2 text-center text-xs text-white/70" role="status">Preparing your photo…</p>}
+          <p className="mt-2 text-center text-xs text-white/60">Choose the app in your share picker. Stories may need your link added as a sticker.</p>
+          <button className="mt-2 w-full text-center text-xs text-violet-300" onClick={() => {
+            if (!shareDestination) return;
+            void copyShareLink(shareDestination).then(copied => flashToast(copied ? "Link copied. Add it to your story as a link sticker." : "Couldn't copy the link. Try again."));
+          }}>Copy link for a story sticker</button>
         </div>
       </div>
 
@@ -1233,11 +1250,10 @@ export default function ShareMessageCard({
           The frame that actually gets rasterized.
 
           Off-screen rather than restyled, because the preview above and the saved
-          file now want different things from the same card: the preview drops the
-          black plate and the watermark, the export keeps both. One element cannot
-          be both, and toggling it at capture time would flash the plate on screen
-          for the length of a 1080x1920 rasterization — and again on every silent
-          pre-warm.
+          file need independent capture refs. Both show the same complete story;
+          neither includes a URL, which travels in the share caption instead.
+          Keeping a separate capture target avoids moving the visible editor
+          during a 1080x1920 rasterization or silent pre-warm.
 
           `left: -10000px`, not `display: none` / `visibility: hidden` / zero
           opacity: html2canvas clones the live node and inherits whatever hid it,
@@ -1271,6 +1287,9 @@ export default function ShareMessageCard({
             light={light}
             variant="export"
             destination={shareDestination}
+            template={template}
+            portrait={sharePortrait?.portrait}
+            background={sharePortrait?.background}
           />
         </div>
       )}
