@@ -17,7 +17,17 @@ import EmojiPulse from "./EmojiPulse";
 /* scroll listener, for every mounted animated emoji row).                    */
 /* ------------------------------------------------------------------------ */
 
-const watches = new Map<Element, (visible: boolean, ratio: number) => void>();
+/**
+ * One observer, and a SET of subscribers per element.
+ *
+ * It used to be a single callback per element, which was invisible while only
+ * the bespoke engine watched a row. The moment a second feature (the Noto
+ * artwork) also needed to know when the row came into view, the second `watch()`
+ * silently replaced the first callback: `seen` never flipped, the clip never
+ * mounted, and the row performed the bespoke wobble forever. The regression was
+ * perfectly silent — no error, no missing element, just the wrong animation.
+ */
+const watches = new Map<Element, Set<(visible: boolean, ratio: number) => void>>();
 let observer: IntersectionObserver | null = null;
 
 function watch(element: Element, callback: (visible: boolean, ratio: number) => void) {
@@ -26,15 +36,25 @@ function watch(element: Element, callback: (visible: boolean, ratio: number) => 
     observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
-          watches.get(entry.target)?.(entry.isIntersecting, entry.intersectionRatio);
+          const subscribers = watches.get(entry.target);
+          if (!subscribers) continue;
+          for (const subscriber of subscribers) subscriber(entry.isIntersecting, entry.intersectionRatio);
         }
       },
       { threshold: [0, 0.5, 1] },
     );
   }
-  watches.set(element, callback);
+  let subscribers = watches.get(element);
+  if (!subscribers) {
+    subscribers = new Set();
+    watches.set(element, subscribers);
+  }
+  subscribers.add(callback);
   observer.observe(element);
   return () => {
+    const current = watches.get(element);
+    current?.delete(callback);
+    if (current && current.size > 0) return;
     watches.delete(element);
     observer?.unobserve(element);
     if (!watches.size) {
@@ -250,8 +270,14 @@ export default function AnimatedEmojiMessage({
   const artworkPainted = painted.size > 0;
 
   useEffect(() => {
+    if (!artworkWanted) return;
     const stage = stageRef.current;
-    if (!artworkWanted || !stage) return;
+    /* No IntersectionObserver at all (an ancient WebView): show the emoji
+       rather than silently withholding every animation. */
+    if (!stage || typeof IntersectionObserver === "undefined") {
+      setSeen(true);
+      return;
+    }
     /* First intersection opens the window; the shared observer means a thread
        of forty emoji rows still costs one observer. */
     return watch(stage, (isVisible) => {
@@ -408,7 +434,12 @@ export default function AnimatedEmojiMessage({
   const sizeClass =
     analysis.kind === "repeated" || runs.length > 1 ? "animated-emoji-glyph-s" : "animated-emoji-glyph";
   const glyphs = runs.length > 0 ? runs : analysis.emojis;
-  const playingArtwork = artworkPlaying && artworkWanted && painted.size < glyphs.length;
+  /* The window, not the paint count. An earlier version also required
+     `painted.size < glyphs.length`, which flipped false the instant the last
+     image loaded — un-hiding the characters on top of a clip that had just
+     started. On a warm disk cache that is one frame, so the artwork was
+     effectively never visible. */
+  const playingArtwork = artworkPlaying && artworkWanted;
 
   return (
     <span
@@ -418,7 +449,7 @@ export default function AnimatedEmojiMessage({
     >
       <span className="relative z-[1] inline-flex items-center">
         {glyphs.map((emoji, i) => {
-          const source = artworkPlaying && !missing.has(emoji) ? artworkUrls[i] ?? null : null;
+          const source = playingArtwork && !missing.has(emoji) ? artworkUrls[i] ?? null : null;
           return (
             <span
               key={`${emoji}-${i}`}

@@ -94,6 +94,26 @@ export function notoEmojiUrl(emoji: string, size: NotoEmojiSize = 512): string |
 }
 
 /**
+ * The same clip as an animated GIF — and WHY NATIVE ASKS FOR THIS ONE.
+ *
+ * Animated WebP decoding is not part of every native image pipeline: on
+ * Android it needs the extra `webpdecoder` Glide component, and on iOS the
+ * WebP *coder* is a separate SDWebImage pod. When it is missing you do not get
+ * an error — you get the first frame, forever, which reads exactly like "the
+ * animation is not working".
+ *
+ * Animated GIF has been in Fresco, Glide and SDWebImage since forever, with no
+ * extra dependency on any of them, so the native renderer asks for the GIF and
+ * the web renderer keeps the smaller WebP (every browser we target animates it).
+ * Google publishes all three formats for this reason; the gallery page at
+ * googlefonts.github.io/noto-emoji-animation offers the same choice.
+ */
+export function notoEmojiGifUrl(emoji: string, size: NotoEmojiSize = 512): string | null {
+  const hex = emojiToNotoHex(emoji);
+  return hex ? `${NOTO_EMOJI_BASE}/${hex}/${size}.gif` : null;
+}
+
+/**
  * The same emoji as Lottie, for a caller that already has a player.
  *
  * Nothing in this app uses it today (see the header), and that is deliberate —

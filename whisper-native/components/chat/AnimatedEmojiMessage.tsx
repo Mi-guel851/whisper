@@ -22,7 +22,7 @@ import {
 } from "../../../shared/animatedEmoji";
 import { animatedEmojiReducedMotion, animatedEmojisEnabled } from "@/lib/animatedEmojiPreference";
 import { ChatEmojiContext, EmojiPulse } from "./EmojiPulse";
-import { NOTO_EMOJI_PLAY_MS, emojiOnlyRuns, notoEmojiUrl } from "../../../shared/notoEmoji";
+import { NOTO_EMOJI_PLAY_MS, emojiOnlyRuns, notoEmojiGifUrl } from "../../../shared/notoEmoji";
 
 /**
  * An animated emoji: the same glyph the thread already shows, driven by
@@ -226,9 +226,9 @@ export default function AnimatedEmojiMessage({
   const runs = useMemo(() => emojiOnlyRuns(text), [text]);
   const artworkWanted =
     animate && animatedEmojisEnabled() && !reduced && runs.length > 0 &&
-    runs.some((glyph) => notoEmojiUrl(glyph, 512));
+    runs.some((glyph) => notoEmojiGifUrl(glyph, 512));
   const artworkUrls = useMemo(
-    () => (artworkWanted ? runs.map((glyph) => notoEmojiUrl(glyph, 512)) : []),
+    () => (artworkWanted ? runs.map((glyph) => notoEmojiGifUrl(glyph, 512)) : []),
     [artworkWanted, runs],
   );
   const [artworkPlaying, setArtworkPlaying] = useState(false);
@@ -349,12 +349,15 @@ export default function AnimatedEmojiMessage({
   const effects = canAnimateSvgProps && playback ? playback.effects : [];
   const glyphs = runs.length > 0 ? runs : analysis.emojis;
   const keyframes = playback?.keyframes ?? [];
-  const playingArtwork = artworkPlaying && artworkWanted && painted.size < glyphs.length;
+  /* The window, not the paint count: requiring `painted.size < glyphs.length`
+     un-hid every character the moment the last frame loaded, so the clip played
+     underneath a glyph that covered it. */
+  const playingArtwork = artworkPlaying && artworkWanted;
   return (
     <View style={styles.stage} pointerEvents="box-none">
       <View style={styles.glyphRow} pointerEvents="none">
         {glyphs.map((emoji, index) => {
-          const source = artworkPlaying && !missing.has(emoji) ? artworkUrls[index] ?? null : null;
+          const source = playingArtwork && !missing.has(emoji) ? artworkUrls[index] ?? null : null;
           return (
             <View key={`${emoji}-${index}`} style={{ width: glyphSize, height: glyphLineHeight }}>
               {/* The character owns the box; the artwork is absolute inside it,

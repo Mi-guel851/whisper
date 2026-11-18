@@ -64,7 +64,9 @@ test("old messages never fire: nothing replays on hydrate", () => {
 test("the artwork layer is bounded, and it is an image — not a player", () => {
   for (const [name, source] of [["web", webMessage], ["native", nativeMessage]]) {
     assert.match(source, /NOTO_EMOJI_PLAY_MS/, `${name} bounds the artwork window`);
-    assert.match(source, /notoEmojiUrl\(glyph, 512\)/, `${name} resolves each glyph's Noto file`);
+    /* Web takes the WebP, native the GIF — same clip, the container each
+       pipeline is guaranteed to animate (see `notoEmojiGifUrl`). */
+    assert.match(source, /notoEmoji(?:Url|GifUrl)\(glyph, 512\)/, `${name} resolves each glyph's Noto file`);
     /* No frame loop: the decode is the platform's job. */
     assert.doesNotMatch(source, /requestAnimationFrame\(/, `${name} must not step frames by hand`);
     assert.doesNotMatch(source, /setInterval\(/, `${name} must not run an interval`);
@@ -97,6 +99,43 @@ test("the artwork owns the animation; the bespoke engine is the fallback", () =>
      nothing reflows when the clip loads or unmounts. */
   assert.match(webMessage, /className="animated-emoji-artwork"/);
   assert.match(webMessage, /transition-opacity/);
+});
+
+test("one visibility observer, many subscribers — the regression that hid the clip", () => {
+  /* The shared observer used to hold ONE callback per element. The artwork and
+     the bespoke engine both watch the same stage, so the second `watch()`
+     replaced the first: the row never became "seen", the clip never mounted,
+     and the only thing left on screen was the wobble. Silent, and it is exactly
+     what "still not working" looked like. */
+  assert.match(webMessage, /const watches = new Map<Element, Set<\(visible: boolean, ratio: number\) => void>>\(\);/);
+  assert.match(webMessage, /if \(!subscribers\) \{\s*subscribers = new Set\(\);/);
+  assert.match(webMessage, /for \(const subscriber of subscribers\) subscriber\(/);
+  /* And the artwork must still play when there is no observer at all. */
+  assert.match(webMessage, /typeof IntersectionObserver === "undefined"\) \{\s*setSeen\(true\);/);
+});
+
+test("the clip plays for its whole window — the glyph cannot come back over it", () => {
+  /* The second half of the same outage: the window used to also require
+     `painted.size < glyphs.length`, so the moment the last image loaded the
+     characters un-hid *on top of a clip that had just started*. With a warm disk
+     cache that is one frame. */
+  for (const [name, source] of [["web", webMessage], ["native", nativeMessage]]) {
+    const line = source.split("\n").find((row) => row.includes("const playingArtwork ="));
+    assert.ok(line, `${name} declares the window`);
+    assert.doesNotMatch(line, /painted\.size/, `${name} does not close the window on the paint count`);
+    assert.match(source, /painted\.has\(/, `${name} still hides only the glyphs that painted`);
+  }
+});
+
+test("native asks for the GIF: animated WebP is not guaranteed by a native pipeline", () => {
+  /* Missing WebP animation support does not error — it shows frame one forever,
+     which reads as "no animation at all". GIF is animated by Fresco, Glide and
+     SDWebImage with no extra dependency. */
+  assert.match(read("shared/notoEmoji.ts"), /export function notoEmojiGifUrl\(/);
+  assert.match(nativeMessage, /notoEmojiGifUrl\(glyph, 512\)/);
+  assert.match(read("whisper-native/components/chat/AnimatedEmoji.tsx"), /notoEmojiGifUrl\(emoji, 256\)/);
+  /* Web keeps the smaller WebP: every browser we target animates it. */
+  assert.match(webMessage, /notoEmojiUrl\(glyph, 512\)/);
 });
 
 test("the reaction strips are Noto artwork on both platforms", () => {

@@ -3,7 +3,7 @@ import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { hapticsEnabled, vibrate } from "@/lib/haptics";
-import { NOTO_EMOJI_PLAY_MS, emojiToNotoHex, notoEmojiUrl } from "../../../shared/notoEmoji";
+import { NOTO_EMOJI_PLAY_MS, emojiToNotoHex, notoEmojiGifUrl } from "../../../shared/notoEmoji";
 import { isAnimatedEmojisEnabled } from "@/lib/animatedEmojiPreference";
 
 /**
@@ -64,7 +64,7 @@ function AnimatedEmojiImpl({
   style,
 }: Props) {
   const hex = useMemo(() => emojiToNotoHex(emoji), [emoji]);
-  const url = useMemo(() => notoEmojiUrl(emoji, 256), [emoji]);
+  const url = useMemo(() => notoEmojiGifUrl(emoji, 256), [emoji]);
   const [failed, setFailed] = useState(() => (hex ? failedHexes.has(hex) : true));
   const [playing, setPlaying] = useState(false);
   const [loaded, setLoaded] = useState(false);
