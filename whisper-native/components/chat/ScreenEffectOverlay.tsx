@@ -179,6 +179,6 @@ export default function ScreenEffectOverlay() {
 const styles = StyleSheet.create({
   /* Above the chat list, below every sheet and popup. Transparent to touches:
      an effect must never eat a tap. */
-  layer: { ...StyleSheet.absoluteFillObject, zIndex: 999, overflow: "hidden" },
+  layer: { ...StyleSheet.absoluteFill, zIndex: 999, overflow: "hidden" },
   particle: { position: "absolute", left: 0, top: 0, alignItems: "center", justifyContent: "center" },
 });

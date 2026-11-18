@@ -109,6 +109,7 @@ export default function SettingsPage() {
               the observer, the controller or the SVG layer for a single-emoji
               message, so "off" is less work rather than hidden work. */}
           <AnimatedEmojisSettingRow />
+          <LinkRow href="/credits" label="Artwork credits" icon={Newspaper} />
           {/* Discoverability is a preference too: on by default, one tap off,
               and the sub-label states the privacy boundary (country only,
               never a location) so opting in is an informed act. */}

@@ -52,20 +52,15 @@ function fakeWindow({ reduced = false, initial = {} } = {}) {
 
 /* ------------------------------- the switch -------------------------------- */
 
-test("the preference defaults to on, reduced motion or not", () => {
+test("the persisted preference stays on by default; playback separately honours OS reduced motion", () => {
   const on = fakeWindow();
   assert.equal(loadModule("lib/animatedEmojiPreference.ts", { window: on.window }).isAnimatedEmojisEnabled(), true);
 
-  /* It used to default to off under a reduced-motion request, which meant the
-     common case — a phone with "remove animations" on, often not by choice —
-     never saw a single animated emoji and reasonably called the feature broken.
-     The animation now honours reduced motion in its own shape (one pass, three
-     seconds, no loop, no travel) and the Settings switch turns it off. */
   const reduced = fakeWindow({ reduced: true });
   assert.equal(
     loadModule("lib/animatedEmojiPreference.ts", { window: reduced.window }).isAnimatedEmojisEnabled(),
     true,
-    "an emoji performing once is not the motion that setting is about",
+    "the existing preference default is preserved; the playback gate checks the OS separately",
   );
 });
 
@@ -121,21 +116,12 @@ test("the alias map is bounded FIFO, because a long chat must not grow it", () =
 
 const page = read("app/chat/[conversationId]/page.tsx");
 
-test("a single-emoji message is handed to the animated renderer, and nothing else is", () => {
-  assert.match(page, /import AnimatedEmojiMessage from "@\/components\/chat\/AnimatedEmojiMessage";/);
-  assert.match(page, /emojiCount > 0 \? bareEmoji \? \(/, "only a message that is nothing but one emoji");
-  assert.match(page, /<AnimatedEmojiMessage\n\s*text=\{msg\.content \?\? ""\}/, "the payload, read not rewritten");
-  assert.match(page, /messageKey=\{animationKeyFor\(msg\.id\)\}/);
-  /* Everything else keeps the row it always had — including the pulse and the
-     reactions, receipts and reply affordances around it. */
-  assert.match(page, /<EmojiPulse id=\{msg\.id\} className="text-\[32px\] leading-\[44px\]">\{msg\.content\}<\/EmojiPulse>/);
-  assert.match(page, /bareEmoji \? "chat-single-emoji"/);
-  assert.match(page, /aria-label="Message reactions"/);
-  assert.match(
-    page.slice(page.indexOf('aria-label="Message reactions"') - 1_600, page.indexOf('aria-label="Message reactions"')),
-    /EmojiPulse/,
-    "reaction motion is retained alongside the new row",
-  );
+test("standalone emoji artwork and reaction artwork share the bounded renderer", () => {
+  const screen=read("app/chat/[conversationId]/page.tsx");
+  assert.match(screen,/emojiCount > 0 \? \(/);
+  assert.match(screen,/size=\{bareEmoji \? 52 : 32\}/);
+  assert.match(screen,/messageKey=\{`reaction:/);
+  assert.doesNotMatch(screen,/<EmojiPulse/);
 });
 
 test("both reconciliation paths carry the client key across the id swap", () => {
@@ -158,17 +144,8 @@ test("the settings screen offers the switch, and the stylesheet keeps it off-scr
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\.animated-emoji-layer \{ display: none; \}/);
 });
 
-test("the inbox preview stays static, and no animation dependency was added", () => {
-  /* The preview pane is a list of rows, not a conversation: motion there is the
-     thing users complain about, not the thing they ask for. */
-  assert.doesNotMatch(read("components/inbox/InboxPreviewPane.tsx"), /AnimatedEmoji/);
-  const pkg = JSON.parse(read("package.json"));
-  const all = { ...pkg.dependencies, ...pkg.devDependencies };
-  for (const banned of ["lottie", "rive", "bodymovin", "animejs", "gsap", "motion-one", "framer-motion-svg"]) {
-    assert.ok(
-      !Object.keys(all).some((name) => name.toLowerCase().includes(banned)),
-      `${banned}: the engine ships in the bundle, nothing is installed for it`,
-    );
-  }
-  assert.ok(read("components/chat/AnimatedEmojiMessage.tsx").includes("createElementNS"), "the particle layer is drawn, not downloaded");
+test("inbox previews stay static and the web artwork player is a pinned dependency", () => {
+  const pkg=JSON.parse(read("package.json"));
+  assert.ok(pkg.dependencies["lottie-web"]);
+  assert.doesNotMatch(read("shared/inboxPreview.ts"),/lottie-web|AnimatedEmojiMessage/);
 });

@@ -1,3 +1,5 @@
+import LinkifiedText from "@/components/LinkifiedText";
+import WebsitePreview from "@/components/WebsitePreview";
 import { showFeedTimestamp } from "../../../shared/feedPresentation";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import React, { useEffect } from "react";
@@ -152,7 +154,8 @@ export function AppHomePostCard({
           ) : null}
         </View>
 
-        <Text style={styles.body}>{searchTerms?.length ? <SearchHighlight text={post.body} terms={searchTerms} /> : post.body}</Text>
+        <Text style={styles.body}><LinkifiedText text={post.body} terms={searchTerms} /></Text>
+        <WebsitePreview text={post.body} />
 
         {post.has_image ? (
           onOpenPhoto || isOrdinaryFeedPhoto(post) ? (

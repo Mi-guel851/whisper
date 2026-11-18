@@ -25,7 +25,7 @@ export function CardSheen({ radius }: { radius: number }) {
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         pointerEvents="none"
-        style={[StyleSheet.absoluteFillObject, { borderRadius: radius }]}
+        style={[StyleSheet.absoluteFill, { borderRadius: radius }]}
       />
       {/* `inset 0 1px 0` in CSS, as one 1pt line inset by the border width. */}
       <View

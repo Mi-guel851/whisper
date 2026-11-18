@@ -203,7 +203,7 @@ const styles = StyleSheet.create({
   },
   /* A single warm wash behind the card — the web screen's brand presence,
      without a second opaque surface competing with it. */
-  glow: { ...StyleSheet.absoluteFillObject, opacity: 0.9 },
+  glow: { ...StyleSheet.absoluteFill, opacity: 0.9 },
   card: {
     width: "100%",
     /* The web's `max-width: 420px` column, as a card: a broken page on a tablet

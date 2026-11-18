@@ -29,7 +29,8 @@ const vm = require("node:vm");
 test("the transcript routes a single-emoji message through the renderer, keyed by the client id", () => {
   const screen = read(nativeRoot, "app", "conversation.tsx");
   assert.match(screen, /import AnimatedEmojiMessage from "@\/components\/chat\/AnimatedEmojiMessage";/);
-  const call = screen.slice(screen.indexOf("<AnimatedEmojiMessage"), screen.indexOf("<AnimatedEmojiMessage") + 1_200);
+  const start = screen.indexOf("<AnimatedEmojiMessage\n");
+  const call = screen.slice(start, start + 1_200);
   assert.ok(call.includes("/>"), "the row is rendered by the engine");
   assert.match(call, /messageKey=\{message\.client_id \?\? message\.id\}/, "a reconciled send keeps its animation identity");
   assert.match(call, /text=\{message\.content\}/, "the payload, read not rewritten");
@@ -42,7 +43,8 @@ test("the transcript routes a single-emoji message through the renderer, keyed b
   assert.match(screen, /onViewableItemsChanged=\{onEmojiViewable\}/, "the same visibility report drives both");
   assert.match(screen, /viewabilityConfig=\{emojiViewability\}/);
   assert.match(screen, /const emojiViewability = useRef\(\{ itemVisiblePercentThreshold: 60, minimumViewTime: 180 \}\)\.current/);
-  assert.match(screen, /<EmojiPulse id=\{message\.id\} disabled=\{presentational\}/, "reaction motion is retained alongside it");
+  assert.match(screen, /messageKey=\{`reaction:/, "reaction chips use real artwork");
+  assert.match(call, /visibilityKey=\{message\.id\}/, "visibility follows the actual row ID after reconciliation");
 });
 
 test("the menu preview row is still a still frame", () => {
@@ -106,20 +108,15 @@ function loadPreference({ stored = null, reduceMotion = false } = {}) {
   return { module: module.exports, writes, storage };
 }
 
-test("the native preference defaults to on even under reduce motion, and honours a stored choice", async () => {
+test("the native preference preserves its default and stored choice independently of playback gating", async () => {
   const fresh = loadPreference();
   await fresh.module.loadAnimatedEmojiPreference();
   assert.equal(fresh.module.animatedEmojisEnabled(), true);
 
   const reduced = loadPreference({ reduceMotion: true });
   await reduced.module.loadAnimatedEmojiPreference();
-  assert.equal(reduced.module.animatedEmojiReducedMotion(), true, "the OS request is still known to the engine");
-  /* ON by default even here: an emoji performing once for three seconds is not
-     the motion that setting is about, and defaulting it off made the feature
-     look broken on every phone with "remove animations" turned on. The shapes
-     that would be motion — the bespoke burst, the particle layer — stay gentle
-     or still, and the Settings switch turns the clip off entirely. */
-  assert.equal(reduced.module.animatedEmojisEnabled(), true, "an emoji performing once is not what that setting is about");
+  assert.equal(reduced.module.animatedEmojiReducedMotion(), true);
+  assert.equal(reduced.module.animatedEmojisEnabled(), true, "the existing preference default remains on");
 
   const stored = loadPreference({ stored: ["whisper:animated-emojis-enabled", "true"], reduceMotion: true });
   await stored.module.loadAnimatedEmojiPreference();
@@ -147,22 +144,10 @@ test("the harness registers the real emoji context, not a component stub", () =>
   assert.match(harness, /require\(path\.resolve\(__dirname, "\.\.\/\.\.\/\.\.\/shared\/chatEmoji\.ts"\)\)\.createMessageVisibility/);
 });
 
-test("no animation library was added to the app, and no migration is needed", () => {
-  const pkg = JSON.parse(read(nativeRoot, "package.json"));
-  const deps = Object.keys(pkg.dependencies);
-  for (const banned of ["lottie", "rive", "bodymovin", "react-native-animatable", "moti"]) {
-    assert.ok(!deps.some((name) => name.toLowerCase().includes(banned)), `${banned} is not a dependency`);
-  }
-  /* `react-native-svg` is what the particle layer draws with, and it was already
-     in the app; the engine itself is one shared TypeScript file. */
-  assert.ok(deps.includes("react-native-svg"), "react-native-svg was already present");
-  assert.ok(deps.includes("react-native-reanimated"));
-  const sharedSource = read(repoRoot, "shared", "animatedEmoji.ts");
-  assert.match(sharedSource, /^\/\*\*[\s\S]*?\*\//, "the engine is documented at its own head");
-  assert.ok(!/^import /m.test(sharedSource), "and imports nothing: one file, both platforms, nothing to install");
-
-  const renderer = read(nativeRoot, "components", "chat", "AnimatedEmojiMessage.tsx");
-  assert.match(renderer, /from "react-native-reanimated"/, "every frame is a worklet");
-  assert.match(renderer, /useAnimatedProps|useAnimatedStyle/);
-  assert.ok(!renderer.includes("useState"), "no React state in the animation path: nothing here can re-render the transcript");
+test("the native player is pinned and uses a separate runtime for the rebuild", () => {
+  const pkg=JSON.parse(read(nativeRoot,"package.json"));
+  const config=JSON.parse(read(nativeRoot,"app.json")).expo;
+  assert.equal(pkg.dependencies["lottie-react-native"],"7.3.8");
+  assert.equal(config.version,"1.3.6");
+  assert.equal(config.runtimeVersion.policy,"appVersion");
 });

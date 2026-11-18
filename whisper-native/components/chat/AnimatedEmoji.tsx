@@ -141,7 +141,7 @@ function AnimatedEmojiImpl({
       >
         {emoji}
       </Text>
-      {showArtwork ? (
+      {showArtwork && url ? (
         <Image
           key={token}
           source={{ uri: url }}

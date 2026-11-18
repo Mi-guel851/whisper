@@ -16,6 +16,10 @@
 const KEY = "whisper-animated-emojis";
 
 let cache: boolean | null = null;
+const listeners = new Set<() => void>();
+export function subscribeAnimatedEmojiPreference(listener: () => void) {
+  listeners.add(listener); return () => { listeners.delete(listener); };
+}
 
 function osReducedMotion(): boolean {
   try {
@@ -54,6 +58,7 @@ export function isAnimatedEmojisEnabled(): boolean {
 
 export function setAnimatedEmojisEnabled(enabled: boolean): void {
   cache = enabled;
+  for (const listener of listeners) listener();
   try {
     window.localStorage.setItem(KEY, enabled ? "on" : "off");
   } catch {

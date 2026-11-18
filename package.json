@@ -18,7 +18,9 @@
     "test:feed-regressions": "node tests/feed-regressions.test.mjs && node tests/sql/impression-deduplication.check.mjs",
     "test:coins": "node tests/payments.test.mjs && node tests/custom-coin-purchase.test.mjs && node tests/coins-reference-layout.test.mjs",
     "test:membership": "node --test tests/membership-postgres.test.mjs tests/blue-premium-postgres.test.mjs && node --experimental-strip-types --test tests/blue-premium.test.mjs && node --test tests/membership-parity.test.mjs",
-    "test:membership:parity": "node --test tests/membership-parity.test.mjs"
+    "test:membership:parity": "node --test tests/membership-parity.test.mjs",
+    "test:emoji": "node --experimental-strip-types tests/lottie-emoji.test.mjs && node tests/animated-emoji-web.test.cjs && node --experimental-strip-types whisper-native/tests/animated-emoji-native.test.mjs && node --experimental-strip-types tests/animated-emoji-wiring.test.mjs && node --experimental-strip-types whisper-native/tests/animated-emoji-wiring.test.mjs && node tests/chat-emoji-paste.test.cjs && node tests/noto-emoji-wiring.test.mjs && node tests/screen-effects.test.mjs",
+    "test:links": "node tests/chat-links-preview.test.cjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.4.1",
@@ -47,7 +49,8 @@
     "react-dom": "19.2.4",
     "react-hot-toast": "^2.6.0",
     "recharts": "^3.9.1",
-    "web-push": "^3.6.7"
+    "web-push": "^3.6.7",
+    "lottie-web": "^5.13.0"
   },
   "devDependencies": {
     "@capacitor/assets": "^3.0.5",

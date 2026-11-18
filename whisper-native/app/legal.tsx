@@ -45,7 +45,7 @@ export default function Legal() {
           <Text style={styles.eyebrow}>{page.eyebrow}</Text>
           <Text style={styles.title}>{page.title}</Text>
           <Text style={styles.subtitle}>
-            {page.slug === "privacy"
+            {page.slug === "credits" ? "Animation artwork and licence attribution" : page.slug === "privacy"
               ? "Last updated: October 21, 2026"
               : "The same document that lives on the web — nothing here is the app's own edit."}
           </Text>

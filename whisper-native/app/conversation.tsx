@@ -1,9 +1,11 @@
+import LinkifiedText from "@/components/LinkifiedText";
+import WebsitePreview from "@/components/WebsitePreview";
 import { createMediaScope } from "@/lib/mediaScope";
 import { ChatMediaScopeContext } from "@/components/chat/MediaScope";
 import { readableBubble } from "@/lib/bubbleContrast";
 import { bubbleStyleForTheme } from "@/lib/bubbleStyleCore";
 import { messageEmojiCount, createMessageVisibility } from "../../shared/chatEmoji";
-import { ChatEmojiContext, EmojiPulse } from "@/components/chat/EmojiPulse";
+import { ChatEmojiContext } from "@/components/chat/EmojiPulse";
 import AnimatedEmojiMessage from "@/components/chat/AnimatedEmojiMessage";
 import { withOperationDeadline } from "../../shared/operationDeadline";
 import { createRemovalLedger } from "../../shared/optimisticRemoval";
@@ -82,7 +84,6 @@ import { useBubblePreference } from "@/lib/useBubblePreference";
 import { isMenuFocused, setMenuFocusedMessageId, subscribeMenuFocus } from "@/lib/messageMenuFocus";
 import { BackButton } from "@/components/ui/BackButton";
 import ScreenEffectOverlay, { playScreenEffectForMessage } from "@/components/chat/ScreenEffectOverlay";
-import AnimatedEmoji from "@/components/chat/AnimatedEmoji";
 import ConnectionCeremony from "@/components/ConnectionCeremony";
 import MediaPicker from "@/components/chat/MediaPicker";
 import { PhotoSendPreview, type EditedPhoto, type PendingPhotoPreview } from "@/components/chat/PhotoSendPreview";
@@ -4543,20 +4544,10 @@ function MessageBubble({
                 style={[styles.reactionRow, isSticker && !message.content && styles.reactionOnSticker, mine ? styles.reactionRowMine : styles.reactionRowTheirs]}
                 accessibilityLabel={`${reactionSummary.total} ${reactionSummary.total === 1 ? "reaction" : "reactions"}`}
               >
-                <EmojiPulse id={message.id} disabled={presentational} signature={reactionChips.map(chip => `${chip.emoji}:${chip.count}:${chip.mine}`).join("|")}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
                 {reactionSummary.visible.map((chip) => (
-                  <View
-                    key={chip.emoji}
-                    style={styles.reactionChip}
-                    accessible
-                    accessibilityLabel={`${chip.emoji} ${chip.count}${chip.mine ? ", including yours" : ""}`}
-                  >
-                    {/* Artwork, not a character — the same Noto file the message
-                        used. One autoplay pass (`EmojiPulse` owns the pop); a
-                        looping row of badges would be noise, and `expo-image`
-                        serves it from disk on the decode thread. */}
-                    <AnimatedEmoji emoji={chip.emoji} size={18} autoPlay enableTapToReplay={false} />
+                  <View key={chip.emoji} style={styles.reactionChip} accessible accessibilityLabel={`${chip.emoji} ${chip.count}${chip.mine ? ", including yours" : ""}`}>
+                    <AnimatedEmojiMessage text={chip.emoji} messageKey={`reaction:${message.client_id ?? message.id}:${chip.emoji}:${chip.count}`} visibilityKey={message.id} glyphSize={16} glyphLineHeight={20} animate={!presentational} />
                     {chip.count > 1 ? <Text style={styles.reactionCount}>{chip.count}</Text> : null}
                   </View>
                 ))}
@@ -4569,7 +4560,6 @@ function MessageBubble({
                   </Text>
                 ) : null}
                 </View>
-                </EmojiPulse>
               </View>
             ) : null}
             {metaPlacement === "chip" ? metaInside : null}
@@ -4751,13 +4741,14 @@ function BubbleBody({
            duplicating, or cancelling the animation. */
         <AnimatedEmojiMessage
           messageKey={message.client_id ?? message.id}
+          visibilityKey={message.id}
           text={message.content}
           glyphSize={emojiCount === 1 ? 52 : 32}
           glyphLineHeight={emojiCount === 1 ? 72 : 44}
           color={accent}
           animate={animateEmoji}
         />
-      ) : <Text style={[styles.bubbleText, { color: accent }]}>{message.content}{inlineMeta ? <Text style={styles.inlineReceipt}>{"\u2002"}{inlineMeta}</Text> : null}</Text> : null}
+      ) : <><Text style={[styles.bubbleText, { color: accent }]}><LinkifiedText text={message.content} color={accent} />{inlineMeta ? <Text style={styles.inlineReceipt}>{"\u2002"}{inlineMeta}</Text> : null}</Text>{!message.is_view_once ? <WebsitePreview text={message.content} color={accent} /> : null}</> : null}
     </>
   );
 }

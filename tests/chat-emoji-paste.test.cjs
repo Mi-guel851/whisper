@@ -57,7 +57,7 @@ test('native receive-content integration is generated, registered idempotently a
  assert.match(sources.module,/16 \* 1024 \* 1024/);assert.match(sources.module,/newSingleThreadExecutor/);assert.match(sources.module,/releasePermission/);assert.match(sources.module,/parts.second/);assert.match(sources.module,/whisper-dm-composer/);
  assert.doesNotMatch(sources.module,/getPrimaryClip|primaryClip|Base64|scheduleAtFixedRate/);
  assert.match(sources.module,/removeOnGlobalFocusChangeListener/);assert.match(sources.module,/worker.shutdown/);
- const config=JSON.parse(read('whisper-native/app.json')).expo;assert.ok(config.plugins.includes('./plugins/withWhisperComposerPaste'));assert.equal(config.version,'1.3.5');assert.equal(config.runtimeVersion.policy,'appVersion');
+ const config=JSON.parse(read('whisper-native/app.json')).expo;assert.ok(config.plugins.includes('./plugins/withWhisperComposerPaste'));assert.equal(config.version,'1.3.6');assert.equal(config.runtimeVersion.policy,'appVersion');
 });
 test('iOS hooks only opted-in native Paste and decodes bounded thumbnails away from main',()=>{
  const {createRequire}=require('node:module'),nativeRequire=createRequire(path.join(root,'whisper-native/package.json'));
@@ -94,7 +94,7 @@ function nativeReactionRow({mine=true,sticker=false,bareEmoji=false}={}) {
  const file='whisper-native/app/conversation.tsx',source=read(file),ast=ts.createSourceFile(file,source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);let initializer;
  function find(node){if(ts.isVariableDeclaration(node)&&node.name.getText(ast)==='bubbleRow')initializer=node.initializer.getText(ast);ts.forEachChild(node,find);}find(ast);assert.ok(initializer);
  const styles=new Proxy({},{get:(_,name)=>name}),element=(type,props)=>({type,props});
- const globals={styles,Animated:{View:'Animated.View'},View:'View',Text:'Text',LinearGradient:'Gradient',EmojiPulse:'EmojiPulse',AnimatedEmoji:'AnimatedEmoji',mine,isSticker:sticker,bareEmoji,message:{id:'m',content:sticker?'':'😂'},body:{type:'Art'},metaInside:{type:'Receipts'},metaPlacement:sticker||bareEmoji?'chip':'inside',reactionSummary:{total:1,visible:[{emoji:'😂',count:1,mine:true}],hiddenCount:0},reactionChips:[{emoji:'😂',count:1,mine:true}],presentational:false,bubblePaint:{colors:['cyan','purple']},bubbleContents:{type:'Contents',props:{children:[{type:'Art'},{type:'Receipts'}]}},bubbleColors:['cyan','purple'],GRADIENT_COLORS:['cyan','purple'],bubbleRadii:()=>({}),position:'single',animatedRowStyle:{}};
+ const globals={styles,Animated:{View:'Animated.View'},View:'View',Text:'Text',LinearGradient:'Gradient',EmojiPulse:'EmojiPulse',AnimatedEmojiMessage:'AnimatedEmojiMessage',mine,isSticker:sticker,bareEmoji,message:{id:'m',content:sticker?'':'😂'},body:{type:'Art'},metaInside:{type:'Receipts'},metaPlacement:sticker||bareEmoji?'chip':'inside',reactionSummary:{total:1,visible:[{emoji:'😂',count:1,mine:true}],hiddenCount:0},reactionChips:[{emoji:'😂',count:1,mine:true}],presentational:false,bubblePaint:{colors:['cyan','purple']},bubbleContents:{type:'Contents',props:{children:[{type:'Art'},{type:'Receipts'}]}},bubbleColors:['cyan','purple'],GRADIENT_COLORS:['cyan','purple'],bubbleRadii:()=>({}),position:'single',animatedRowStyle:{}};
  return loadInline(`module.exports=${initializer};`,{'react/jsx-runtime':{jsx:element,jsxs:element}},globals);
 }
 function loadInline(source,imports,globals){const module={exports:{}};const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText;vm.runInNewContext(`(function(require,module,exports){${code}})`,globals)(id=>imports[id],module,module.exports);return module.exports;}
@@ -103,7 +103,7 @@ test('native sticker and single-emoji reactions precede their separate receipt l
   const row=nativeReactionRow({mine,...kind}),wrap=row.props.children,children=wrap.props.children;
   assert.equal(children[0].props.children.type,'Art');assert.match(children[1].props.accessibilityLabel,/1 reaction/);assert.equal(children[2].type,'Receipts');
   assert.ok(children[1].props.style.includes(mine?'reactionRowMine':'reactionRowTheirs'));
-  assert.equal(children[1].props.children.type,'EmojiPulse','reaction motion is retained');
+  assert.equal(children[1].props.children.type,'View','reaction layout is a plain row with bounded artwork chips');
  }
 });
 test('native ordinary bubbles retain in-bubble receipts and the reaction stays after the visual bubble',()=>{

@@ -236,7 +236,7 @@ function ToastCard({
   return (
     <Animated.View style={[enter, { width, maxWidth: MAX_CARD_WIDTH }]}>
       <Pressable
-        accessibilityRole={toast.variant === "error" ? "alert" : "status"}
+        accessibilityRole={toast.variant === "error" ? "alert" : "text"}
         accessibilityLabel={toast.message}
         accessibilityHint={toast.description}
         onPress={close}
