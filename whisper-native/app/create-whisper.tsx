@@ -18,7 +18,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  useWindowDimensions,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -106,8 +105,6 @@ export default function CreateWhisper() {
      own full-width row under the tools instead of elbowing the Anonymous chip
      and the character count for the same line. A 320dp phone with the system
      font at 1.3x was where the labels used to collide. */
-  const { width: windowWidth } = useWindowDimensions();
-  const narrowToolbar = windowWidth < 360;
   const { userId, session } = useSession();
   const { showToast } = useToast();
 
@@ -739,6 +736,11 @@ export default function CreateWhisper() {
             </View>
           ) : null}
 
+          {/* Where the web puts it: above the writing, as one quiet line. It used
+              to live inside the toolbar row, where it took a flex cell and
+              pushed the tools and the Post button onto separate lines. */}
+          <Text style={styles.lifetimeTip}>{FEED_LIFETIME_TIP}</Text>
+
           <View style={styles.composeRow}>
             <Avatar authorId={userId ?? ""} size={40} />
             <SparkTextInput
@@ -956,7 +958,11 @@ export default function CreateWhisper() {
             </View>
           ) : null}
 
-          <View style={[styles.toolbar, narrowToolbar && styles.toolbarNarrow]}>
+          <View style={styles.toolbar}>
+            {/* The web's tool row: [photo][poll][featured][identity] on the left,
+                the counter and the Post button on the right. Vertically stacked
+                circular buttons were the old native shape and they are what made
+                this screen read as a different product from the web composer. */}
             <View style={styles.tools}>
               <Pressable
                 accessibilityRole="button"
@@ -1016,30 +1022,31 @@ export default function CreateWhisper() {
                 <Ionicons name={isAnonymous ? "eye-off-outline" : "person-circle-outline"} size={14} color={isAnonymous ? COLORS.cyan : COLORS.purple} />
                 <Text style={styles.identityToggleText} numberOfLines={1} maxFontSizeMultiplier={1.25}>{isAnonymous ? "Anonymous" : "@Username"}</Text>
               </Pressable>
+            </View>
+
+            <View style={styles.toolsRight}>
               {remaining !== null ? (
                 <Text style={[styles.count, remaining === 0 && styles.countOver]} numberOfLines={1} maxFontSizeMultiplier={1.15}>{remaining}</Text>
               ) : null}
-            </View>
-
-            <Text style={{ color: COLORS.muted, fontSize: 12, textAlign: "center", marginBottom: 10 }}>{FEED_LIFETIME_TIP}</Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={postLabel}
-              disabled={postDisabled}
-              onPress={() => void submit()}
-              style={[styles.postHit, narrowToolbar && styles.postHitFull, postDisabled && styles.disabled]}
-            >
-              <LinearGradient
-                colors={GRADIENT_COLORS}
-                start={{ x: 0, y: 0.5 }}
-                end={{ x: 1, y: 0.5 }}
-                style={[styles.postBtn, narrowToolbar && styles.postBtnFull]}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={postLabel}
+                disabled={postDisabled}
+                onPress={() => void submit()}
+                style={[styles.postHit, postDisabled && styles.disabled]}
               >
-                <Ionicons name="paper-plane" size={15} color={COLORS.contrast} />
-                <Text style={styles.postText} numberOfLines={1} maxFontSizeMultiplier={1.15}>{postLabel}</Text>
-                {!submitting ? <Ionicons name="lock-closed" size={13} color={COLORS.contrast} /> : null}
-              </LinearGradient>
-            </Pressable>
+                <LinearGradient
+                  colors={GRADIENT_COLORS}
+                  start={{ x: 0, y: 0.5 }}
+                  end={{ x: 1, y: 0.5 }}
+                  style={styles.postBtn}
+                >
+                  <Ionicons name="paper-plane" size={15} color={COLORS.contrast} />
+                  <Text style={styles.postText} numberOfLines={1} maxFontSizeMultiplier={1.15}>{postLabel}</Text>
+                  {!submitting ? <Ionicons name="lock-closed" size={13} color={COLORS.contrast} /> : null}
+                </LinearGradient>
+              </Pressable>
+            </View>
           </View>
 
           <Text style={styles.foot}>
@@ -1239,6 +1246,14 @@ const makeStyles = () =>
     },
     pollAddText: { color: COLORS.purple, fontSize: 12, fontWeight: "800" },
 
+    /* THE WEB'S TOOLBAR, ONE ROW (2026-11-18).
+       Tools on the leading edge, counter + Post on the trailing edge, a hairline
+       above them. Two things keep it on one line instead of wrapping into the
+       stack the old layout produced:
+         - the lifetime tip is no longer a child of this row (it sits above the
+           writing, as it does on the web), and
+         - the tool group does not wrap; it shrinks, and the identity pill is the
+           one child allowed to give up width before anything overlaps. */
     toolbar: {
       marginTop: 16,
       paddingTop: 12,
@@ -1247,15 +1262,10 @@ const makeStyles = () =>
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
-      gap: 12,
-      /* Wrap before anything overlaps: at tight widths the tools group takes
-         the whole first row and the Post button falls to the next — the
-         count/Anonymous/button trio never renders on top of each other. */
-      flexWrap: "wrap",
-      rowGap: 10,
+      gap: 8,
     },
-    toolbarNarrow: { rowGap: 10 },
-    tools: { flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1, flexGrow: 1, flexWrap: "wrap", rowGap: 6, minWidth: 0 },
+    tools: { flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1, minWidth: 0 },
+    toolsRight: { flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 0 },
     tool: {
       width: 34,
       height: 34,
@@ -1297,7 +1307,6 @@ const makeStyles = () =>
     },
     countOver: { color: COLORS.danger },
     postHit: { flexGrow: 0, flexShrink: 0, borderRadius: 16, overflow: "hidden" },
-    postHitFull: { flexBasis: "100%" },
     postBtn: {
       flexDirection: "row",
       alignItems: "center",
@@ -1307,8 +1316,13 @@ const makeStyles = () =>
       paddingHorizontal: 16,
       borderRadius: 16,
     },
-    postBtnFull: { width: "100%" },
     postText: { color: COLORS.contrast, fontSize: 14, fontWeight: "900", flexShrink: 1 },
+    lifetimeTip: {
+      marginBottom: 10,
+      color: COLORS.muted,
+      fontSize: 12,
+      lineHeight: 16,
+    },
     foot: {
       marginTop: 10,
       color: COLORS.muted,

@@ -66,10 +66,31 @@ export const FEED_PHOTO_MODE_FORCED_OFF = process.env.NEXT_PUBLIC_FEED_PHOTO_MOD
  * the picture can appear in an `<img>`, a link preview, or someone else's
  * WhatsApp, none of which could carry a session or spend a look.
  */
-export function ordinaryPhotoUrl(postId: string, photoIndex = 0): string {
+export function ordinaryPhotoUrl(
+  postId: string,
+  photoIndex = 0,
+  /**
+   * Which rendition the caller is asking for.
+   *
+   * `"feed"` is the bounded 960×640 WebP the timeline draws while scrolling;
+   * `"grid"` is the 320×320 square used by compact grids. Omit it for the
+   * full-size original, which is what the fullscreen viewer and link previews
+   * need. The server caps each rendition and falls back to the original when a
+   * Cloudinary account refuses transformations, so a variant can never 404 a
+   * photo that exists.
+   *
+   * Why it matters: the timeline used to ask for the original. A 4 MB phone
+   * photo proxied through this route — which deliberately sends `no-store` —
+   * had to arrive in full before a single square pixel of the feed appeared,
+   * which is the "images take forever while scrolling" report. The rendition is
+   * roughly an eighth of the bytes and arrives into the same square.
+   */
+  variant?: "feed" | "grid",
+): string {
   const index = Math.max(0, Math.floor(photoIndex));
   const extra = index > 0 ? `&index=${index}` : "";
-  return `/api/feed/photo?post=${encodeURIComponent(postId)}${extra}`;
+  const rendition = variant ? `&variant=${variant}` : "";
+  return `/api/feed/photo?post=${encodeURIComponent(postId)}${extra}${rendition}`;
 }
 
 /** The same rule the server applies when it decides what to serve. */

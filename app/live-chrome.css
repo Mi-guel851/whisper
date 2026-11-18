@@ -30,6 +30,24 @@
     backdrop-filter: blur(14px) saturate(140%);
   }
 }
+/* CHROME FOLLOWS ITS SURFACE, NOT THE VIEWER'S THEME.
+   `--live-chrome-film` is declared under `:root[data-theme]`, so the marketing
+   nav inherited the *viewer's* palette. On a light device — or for the one paint
+   before the theme script runs — a fixed nav over the always-dark landing hero
+   resolved to white glass, which is the "the homepage sometimes paints white"
+   report: a light bar floating on a dark page. These scopes are always-dark by
+   definition (`.landing-dark-theme`, `[data-surface="dark"]`,
+   `.public-profile-theme`), so their chrome takes the dark film outright. The
+   selector out-specifies the `:root[data-theme]` rules below, which is why it
+   lives here rather than in globals. */
+:root .landing-dark-theme .live-nav-surface,
+:root [data-surface="dark"] .live-nav-surface,
+:root .public-profile-theme .live-nav-surface,
+:root .landing-dark-theme .app-tabbar {
+  --live-chrome-film: rgba(16, 17, 23, .72);
+  --live-chrome-solid: #111114;
+}
+
 /* The small safe-area strip must not add a second overlapping blur pass. */
 :root[data-theme] .feed-statusbar {
   background: var(--live-chrome-solid);

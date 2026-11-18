@@ -105,7 +105,7 @@ export async function GET(req: NextRequest) {
     if (!postId || !POST_ID.test(postId)) {
       return NextResponse.json({ error: "Invalid post" }, { status: 400 });
     }
-    if (!Number.isInteger(photoIndex) || photoIndex < 0 || photoIndex > 3) {
+    if (!Number.isInteger(photoIndex) || photoIndex < 0 || photoIndex > 9) {
       return NextResponse.json({ error: "Invalid photo index" }, { status: 400 });
     }
     // Public images have no session to rate-limit by. Bound proxy downloads

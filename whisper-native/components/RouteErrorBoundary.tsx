@@ -1,13 +1,16 @@
 import { router } from "expo-router";
 import * as Clipboard from "expo-clipboard";
 import Constants from "expo-constants";
+import { LinearGradient } from "expo-linear-gradient";
 import React from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 
+import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
+import { NotificationGhost } from "@/components/NotificationGhost";
 import { developerModeEnabled, safeErrorMessage } from "@/lib/errors";
 import { reportObserveError } from "@/lib/observeBridge";
 import { formatScreenCrashReport } from "@/lib/screenCrashReport";
-import { COLORS, RADIUS } from "@/lib/theme";
+import { COLORS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, popupShadow } from "@/lib/theme";
 
 /**
  * A PER-SCREEN RECOVERY BOUNDARY.
@@ -107,39 +110,83 @@ export default class RouteErrorBoundary extends React.Component<
     const { error, copyStatus } = this.state;
     if (!error) return this.props.children;
 
+    /* THE WEB'S ERROR SCREEN, ON THE PHONE (2026-11-18).
+       `components/ErrorScreen.tsx` is what a broken page looks like on the web:
+       the ghost mark, "Something went wrong", one reassuring sentence that names
+       whose fault it is, then a gradient primary and a quiet secondary — all
+       inside a centred column never wider than a phone. Native showed the same
+       failure as bare white text on a full-bleed canvas with a flat cyan button,
+       which read as a debug screen rather than as Whisper handling something.
+       This is that screen: same mark, same words, same order, same restraint.
+       The raw message stays a developer-mode detail; a person is told what
+       happened to *their* data, not what threw. */
     return (
-      <View style={styles.root} accessibilityViewIsModal>
-        <Text style={styles.title}>This screen couldn&apos;t open</Text>
-        <Text style={styles.message}>
-          {safeErrorMessage(error, "Something went wrong while opening this screen.")}
-        </Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Try opening this screen again"
-          onPress={this.retry}
-          style={({ pressed }) => [styles.primary, pressed && styles.pressed]}
-        >
-          <Text style={styles.primaryText}>Try again</Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Go to the home feed"
-          onPress={this.goHome}
-          style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}
-        >
-          <Text style={styles.secondaryText}>Go home</Text>
-        </Pressable>
-        {developerModeEnabled() ? (<Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Copy privacy-filtered error details"
-          onPress={() => void this.copyDiagnostic()}
-          style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}
-        >
-          <Text style={styles.secondaryText}>
-            {copyStatus === "copied" ? "Details copied" : copyStatus === "failed" ? "Couldn't copy — try again" : "Copy error details"}
+      <View style={styles.root}>
+        <LinearGradient
+          colors={["rgba(34,211,238,0.14)", "rgba(168,85,247,0.10)", "transparent"]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 0.6, y: 1 }}
+          pointerEvents="none"
+          style={styles.glow}
+        />
+
+        <View style={[styles.card, popupShadow()]} accessibilityViewIsModal>
+          <View style={styles.mark}>
+            <NotificationGhost size={64} />
+          </View>
+
+          <Text style={styles.title}>Something went wrong</Text>
+          <Text style={styles.message}>
+            This is on us, not on you — your messages are safe. Please try again in a moment.
           </Text>
-        </Pressable>) : null}
-        {developerModeEnabled() ? <Text style={styles.privacy}>The copied report excludes message text and account IDs.</Text> : null}
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Try opening this screen again"
+            onPress={this.retry}
+            style={({ pressed }) => [styles.primaryHit, pressed && styles.pressed]}
+          >
+            <LinearGradient
+              colors={GRADIENT_COLORS}
+              start={GRADIENT_START}
+              end={GRADIENT_END}
+              style={styles.primary}
+            >
+              <Ionicons name="refresh" size={16} color={COLORS.contrast} />
+              <Text style={styles.primaryText}>Try again</Text>
+            </LinearGradient>
+          </Pressable>
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Go to the home feed"
+            onPress={this.goHome}
+            style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}
+          >
+            <Text style={styles.secondaryText}>Go home</Text>
+          </Pressable>
+
+          {developerModeEnabled() ? (
+            <>
+              {safeErrorMessage(error, "") ? (
+                <Text style={styles.detail} numberOfLines={4}>
+                  {safeErrorMessage(error, "")}
+                </Text>
+              ) : null}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Copy privacy-filtered error details"
+                onPress={() => void this.copyDiagnostic()}
+                style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}
+              >
+                <Text style={styles.secondaryText}>
+                  {copyStatus === "copied" ? "Details copied" : copyStatus === "failed" ? "Couldn't copy — try again" : "Copy error details"}
+                </Text>
+              </Pressable>
+              <Text style={styles.privacy}>The copied report excludes message text and account IDs.</Text>
+            </>
+          ) : null}
+        </View>
       </View>
     );
   }
@@ -150,26 +197,60 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 32,
-    paddingVertical: 40,
+    paddingHorizontal: 20,
+    paddingVertical: 32,
     backgroundColor: COLORS.background,
-    gap: 12,
   },
-  title: { color: COLORS.text, fontSize: 18, fontWeight: "800", textAlign: "center" },
-  message: { color: COLORS.muted, fontSize: 13.5, lineHeight: 20, textAlign: "center" },
+  /* A single warm wash behind the card — the web screen's brand presence,
+     without a second opaque surface competing with it. */
+  glow: { ...StyleSheet.absoluteFillObject, opacity: 0.9 },
+  card: {
+    width: "100%",
+    /* The web's `max-width: 420px` column, as a card: a broken page on a tablet
+       should not stretch a sentence across 900 points. */
+    maxWidth: 420,
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 24,
+    paddingVertical: 28,
+    borderRadius: RADIUS.xl,
+    /* Palette values are read inside `makeStyles`-less static styles here; the
+       glass tokens resolve at module load, which is why the shadow is applied in
+       render (`popupShadow()`) rather than baked in. */
+    backgroundColor: GLASS.background,
+    borderWidth: 1,
+    borderColor: GLASS.border,
+  },
+  mark: { marginBottom: 10 },
+  title: { color: COLORS.text, fontSize: 19, fontWeight: "900", letterSpacing: -0.3, textAlign: "center" },
+  message: {
+    marginTop: 6,
+    color: COLORS.muted,
+    fontSize: 13.5,
+    lineHeight: 20,
+    textAlign: "center",
+  },
+  primaryHit: { marginTop: 18, width: "100%", borderRadius: RADIUS.lg, overflow: "hidden" },
   primary: {
-    marginTop: 8,
     minHeight: 46,
-    minWidth: 168,
-    paddingHorizontal: 22,
-    borderRadius: RADIUS.lg,
-    backgroundColor: COLORS.cyan,
+    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
+    gap: 8,
+    paddingHorizontal: 22,
+    borderRadius: RADIUS.lg,
   },
   primaryText: { color: COLORS.contrast, fontSize: 14.5, fontWeight: "900" },
   secondary: { minHeight: 42, paddingHorizontal: 18, alignItems: "center", justifyContent: "center" },
   secondaryText: { color: COLORS.textSoft, fontSize: 13.5, fontWeight: "700" },
+  detail: {
+    marginTop: 6,
+    width: "100%",
+    color: COLORS.muted,
+    fontSize: 11,
+    lineHeight: 15,
+    textAlign: "left",
+  },
   privacy: { color: COLORS.muted, fontSize: 11, lineHeight: 16, textAlign: "center" },
   pressed: { opacity: 0.8 },
 });

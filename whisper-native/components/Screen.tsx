@@ -184,8 +184,14 @@ const makeStyles = () =>
     loadingLabel: { color: COLORS.muted, fontSize: 14, fontWeight: "600" },
     inlineLoader: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 18 },
     inlineLabel: { color: COLORS.muted, fontSize: 13, fontWeight: "500" },
-    emptyWrap: { paddingTop: 36, alignItems: "center" },
-    emptyCard: { width: "100%" },
+    /* CAPPED, NOT FULL-BLEED (2026-11-18).
+       An empty/error state is a message, not a page: at full width on a phone
+       it read as a wide banner with three cramped lines inside it, and on a
+       tablet it stretched a sentence across 900 points. 420pt is the web
+       error/empty column, so a failure looks the same size wherever it is
+       read. */
+    emptyWrap: { paddingTop: 36, paddingHorizontal: 20, alignItems: "center" },
+    emptyCard: { width: "100%", maxWidth: 420, alignSelf: "center" },
     emptyInner: { alignItems: "center", gap: 12, paddingVertical: 26, paddingHorizontal: 18 },
     emptyIcon: { width: 60, height: 60, borderRadius: 30, alignItems: "center", justifyContent: "center" },
     emptyTitle: { color: COLORS.text, fontSize: 17, fontWeight: "800", textAlign: "center" },

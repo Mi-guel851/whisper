@@ -1,14 +1,27 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, ImageOff } from "lucide-react";
 
 import { ordinaryPhotoUrl } from "@/lib/feedPhotoMode";
 
 /**
- * An ordinary photo (or gallery) in the timeline. Tapping the image opens the
- * full-screen viewer without spending a view-once receipt; a multi-photo post
- * exposes a compact pager so every attached image is reachable on mobile too.
+ * An ordinary photo (or gallery) in the timeline.
+ *
+ * WHAT THE TIMELINE ASKS FOR, AND WHY IT IS SMALL
+ *
+ * The square in the feed is ~600px wide at most. It used to request the
+ * original file — a 4 MB phone photo, proxied through `/api/feed/photo` with
+ * `no-store` — so a scroll stalled on bytes nobody would ever see at full size,
+ * and the box sat empty (or black) until the last of them arrived. It now asks
+ * for the server's bounded `feed` rendition (960×640 WebP) and the full-size
+ * original is requested only when the viewer opens — which is the one place a
+ * photo is actually looked at at scale. Same rule the native app already
+ * followed (`PhotoWhisper` appends `&variant=feed` for the timeline).
+ *
+ * The box also paints its own skeleton immediately, then fades the picture in
+ * over it. That is what makes a slow connection feel like a photograph
+ * arriving rather than a hole in the post.
  */
 export default function FeedOrdinaryPhoto({
   postId,
@@ -24,9 +37,23 @@ export default function FeedOrdinaryPhoto({
   localUrls?: string[];
   onOpen: (photoIndex: number) => void;
 }) {
-  const count = Math.max(1, Math.min(4, photoCount));
+  /* Ten photos is the Premium/Gold ceiling (`feedPhotoLimitFor`); the server
+     refuses an index past 9, so the pager cannot offer a page that 404s. */
+  const count = Math.max(1, Math.min(10, photoCount));
   const [index, setIndex] = useState(0);
-  const src = localUrls?.[index] ?? ordinaryPhotoUrl(postId, index);
+  const [loaded, setLoaded] = useState(false);
+  const currentSrc = useRef<string | null>(null);
+
+  const src = localUrls?.[index] ?? ordinaryPhotoUrl(postId, index, "feed");
+
+  /* A new page is a new picture: the fade starts over so page two does not
+     appear already-opaque over page one's pixels. */
+   useEffect(() => {
+    if (currentSrc.current === src) return;
+    currentSrc.current = src;
+    setLoaded(false);
+  }, [src]);
+
   const move = (direction: -1 | 1) => {
     setIndex((current) => (current + count + direction) % count);
   };
@@ -37,16 +64,19 @@ export default function FeedOrdinaryPhoto({
         type="button"
         onClick={() => onOpen(index)}
         disabled={Boolean(localUrls?.length)}
-        className="feed-photo-open"
+        className={`feed-photo-open${loaded ? " is-loaded" : ""}`}
         aria-label={localUrls?.length ? "Photo uploading" : count > 1 ? `Open photo ${index + 1} of ${count}` : "Open photo"}
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={src}
           alt={alt}
+          /* Off-screen squares are not fetched at all; the browser starts the
+             small rendition just before the post scrolls into view. */
           loading="lazy"
           decoding="async"
-          className="feed-photo-image"
+          onLoad={() => setLoaded(true)}
+          className={`feed-photo-image${loaded ? " is-loaded" : ""}`}
           onError={(event) => {
             /* An expired or unavailable photo should have a useful label, not a broken frame. */
             event.currentTarget.replaceWith(
@@ -57,6 +87,7 @@ export default function FeedOrdinaryPhoto({
             );
           }}
         />
+        {!loaded ? <span aria-hidden className="feed-photo-skeleton" /> : null}
       </button>
       {count > 1 ? (
         <>
