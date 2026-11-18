@@ -108,7 +108,7 @@ import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
 import { VoiceNotePlayer, VoiceNotePreview } from "@/components/VoiceNotePlayer";
 import { VoiceRecorderPanel } from "@/components/VoiceRecorderPanel";
 import { refreshBadges } from "@/lib/badges";
-import { BUBBLE_STYLE_COST, FREE_MESSAGE_COUNT, SEND_IMAGE_COST, SEND_VOICE_COST, UNLOCK_CHAT_COST, fetchWallet } from "@/lib/coins";
+import { BUBBLE_STYLE_COST, SEND_IMAGE_COST, SEND_VOICE_COST, UNLOCK_CHAT_COST, fetchWallet } from "@/lib/coins";
 import {
   applyBubbleStyle,
   bubbleStyleFailureMessage,
@@ -596,8 +596,11 @@ function ConversationScreen() {
     };
   }, [conversationId, draftStore, userId]);
 
+  /* Set only after the SERVER refused a send with `daily_chat_limit`. The
+     ten-free-text trial is gone: a new chat opens on its first message when the
+     day's allowance has room, so the composer must stay open and let the server
+     answer. This flag is the post-refusal state, not a prediction. */
   const [locked, setLocked] = useState(false);
-  const [sentCount, setSentCount] = useState(0);
   /* A ref mirror of "this conversation has been bought".
      The send callbacks need the current value without re-creating themselves on
      every change, and getting it from stale state is precisely how the old code
@@ -1247,7 +1250,7 @@ function ConversationScreen() {
     }
 
     try {
-      const [row, transcript, wallet, sentCountResult, blocks] = await Promise.all([
+      const [row, transcript, wallet, blocks] = await Promise.all([
         fetchConversation(conversationId).then(row => {
           if (stillCurrent()) setConversation(row);
           return row;
@@ -1261,7 +1264,6 @@ function ConversationScreen() {
           return null;
         }),
         fetchWallet(userId),
-        supabase.rpc("chat_text_trial_remaining", { p_conversation_id: conversationId }),
         supabase
           .from("blocked_users")
           .select("user_id")
@@ -1324,40 +1326,23 @@ function ConversationScreen() {
           if (unread.length > 0) setUnreadAnchor({ id: unread[0].id, count: unread.length });
         }
       }
-      /* THE GATE, MATCHED TO THE DATABASE'S OWN RULE.
-         (202609170001 `can_send_free_message` + 202609190005 free tier.)
+      /* THE GATE, MATCHED TO THE DATABASE'S OWN RULE (2026-11-18).
 
-         A message is allowed when EITHER:
-           • the conversation has been unlocked with coins — permanent, unlimited,
-             media and voice included; OR
-           • the sender is on the free tier: a friendship in either direction, or a
-             still-pending request they sent, AND fewer than FREE_MESSAGE_COUNT
-             messages sent.
+         A conversation opens on its first message: `membership_enforce_chat_access`
+         grants the unlock from the day's new-chat allowance before admitting the
+         row, and answers `daily_chat_limit` when the day is spent. So there is no
+         client-side pre-lock — the thread is open unless the server has already
+         said otherwise in this session.
 
-         The old code read `!unlocked && (!friends || sent >= 100)`, which locked
-         every non-friend thread from the first message — twenty free messages
-         fewer than the product allows — and, worse, `areFriends` only ever looked
-         at one direction of the `friends` row, so two friends could still be shown
-         a paywall.
-
-         UNKNOWN IS NOT LOCKED. `chatGate` answers `null` when a check could not
-         run. Locking on `null` is how a dropped connection locked a thread the
-         user had already paid for; the database is the enforcer, so an unsure
-         client stays open and lets the insert decide. */
-      const sent = !sentCountResult.error && typeof sentCountResult.data === "number" ? FREE_MESSAGE_COUNT - sentCountResult.data : 0;
-      setSentCount(sent);
-      const gate = await chatGate({ conversationId, userId, otherId, sentCount: sent, freeMessageCount: FREE_MESSAGE_COUNT });
+         `unlocked` and `isFriend` still come from the server because the header,
+         the calls button and the unlock card all read them. `canSendFree` is no
+         longer consulted: locking in advance is what the retired free-text trial
+         did, and it refused people a message the database would have accepted. */
+      const gate = await chatGate({ conversationId, userId, otherId });
       if (!stillCurrent()) return;
       unlockedRef.current = gate.unlocked === true;
       setIsFriend(gate.isFriend === true);
       setCallAccessReady(gate.isFriend !== null && !blocks.error);
-      setLocked(
-        gate.unlocked === true
-          ? false
-          : gate.canSendFree === null
-            ? false
-            : !gate.canSendFree
-      );
       const blockRows = (blocks.data ?? []) as { user_id: string }[];
       setBlockState({
         byMe: blockRows.some((r) => r.user_id === userId),
@@ -1574,8 +1559,8 @@ function ConversationScreen() {
        answer, because an unreachable truth must not mute a working feature. */
     if (callGate && !callGate.eligible) {
       Alert.alert(
-        "Calls with Premium/Gold",
-        callBackRestriction(callGate) ?? "Calls are included with Premium and Gold, or unlock after 7 mutual chat days.",
+        "Calls with Premium and Gold",
+        callBackRestriction(callGate) ?? "Voice calls are included with Premium and Gold.",
         [{ text: "Got it" }]
       );
       return;
@@ -1918,10 +1903,9 @@ function ConversationScreen() {
           draftRef.current = body;
           setDraft(body);
         }
-        if (/free_text_limit|monthly_chat_limit|WH200/i.test(result.error) && !unlockedRef.current) {
-          setSentCount(FREE_MESSAGE_COUNT);
+        if (/daily_chat_limit|monthly_chat_limit|free_text_limit|WH200/i.test(result.error) && !unlockedRef.current) {
           setLocked(true);
-          showToast("You've used your 10 free texts in this chat. Unlock it to continue.", { variant: "warning" });
+          showToast(`Today's new chats are used. Unlock this one for ${UNLOCK_CHAT_COST} coins, or come back tomorrow.`, { variant: "warning" });
           return;
         }
         showToast(safeErrorMessage(result.error), { variant: "error" });
@@ -1930,16 +1914,16 @@ function ConversationScreen() {
 
       recordObserveEvent("whisper.message", "acknowledged", observeStartedAt);
       reportReachable();
+      /* An admitted first message means the allowance granted this chat's
+         unlock, so the thread is writable from here on — and the card that was
+         waiting for a refusal must not be drawn over it. */
+      unlockedRef.current = true;
+      setLocked(false);
       setMessages((current) => {
         const withoutOptimistic = current.filter((message) => message.id !== optimisticId);
         return withoutOptimistic.some((message) => message.id === result.message.id)
           ? withoutOptimistic
           : [...withoutOptimistic, result.message].sort((a, b) => a.created_at.localeCompare(b.created_at));
-      });
-      setSentCount((n) => {
-        const next = n + 1;
-        if (!unlockedRef.current && next >= FREE_MESSAGE_COUNT) setLocked(true);
-        return next;
       });
       const origin = pendingFlightRef.current;
       pendingFlightRef.current = null;
@@ -2050,10 +2034,9 @@ function ConversationScreen() {
           if (transportFailure) reportUnreachable(result.error);
           else reportReachable();
           setMessages((current) => current.filter((message) => message.id !== optimisticId));
-          if (/free_text_limit|monthly_chat_limit|WH200/i.test(result.error) && !unlockedRef.current) {
-            setSentCount(FREE_MESSAGE_COUNT);
+          if (/daily_chat_limit|monthly_chat_limit|free_text_limit|WH200/i.test(result.error) && !unlockedRef.current) {
             setLocked(true);
-            showToast("Your 10 free texts are used. Unlock this chat to continue.", { variant: "warning" });
+            showToast(`Today's new chats are used. Unlock this one for ${UNLOCK_CHAT_COST} coins, or come back tomorrow.`, { variant: "warning" });
             return;
           }
           showToast(safeErrorMessage(result.error), { variant: "error" });
@@ -2072,8 +2055,7 @@ function ConversationScreen() {
               : [...withoutOptimistic, sent].sort((a, b) => a.created_at.localeCompare(b.created_at));
           });
         }
-        // A confirmed media send passed the server's existing unlock path;
-        // it is not one of the ten text-trial sends.
+        // A confirmed media send passed the server's unlock path.
         unlockedRef.current = true;
         setLocked(false);
       })();
@@ -3160,11 +3142,13 @@ function ConversationScreen() {
           </Pressable>
 
           {!callAccessReady || (isFriend && !blockState.either) ? (
-            /* The membership-or-streak gate (202610180002): while locked, the button carries
-               the lock and explains itself on tap. A null gate (RPC missing /
-               offline) shows the normal button — the server still refuses an
-               illegal call, and an unreachable truth must not mute a working
-               feature. */
+            /* Calls are a membership benefit (2026-11-18): while locked the
+               button carries the lock and explains itself on tap. The earned
+               streak no longer unlocks anything, so the copy names the upgrade
+               instead of counting days toward a door that stays shut. A null
+               gate (RPC missing / offline) shows the normal button — the server
+               still refuses an illegal call, and an unreachable truth must not
+               mute a working feature. */
             callGate && !callGate.eligible ? (
               <ChatHeaderAction
                 icon="lock-closed-outline"
@@ -3172,12 +3156,14 @@ function ConversationScreen() {
                 color={COLORS.subtle}
                 onPress={() =>
                   Alert.alert(
-                    "Calls with Premium/Gold",
-                    `Calls are included with Premium and Gold, or unlock after 7 mutual chat days. ${callGate.currentRun} of ${callGate.requiredDays} mutual days so far${callGate.mutualToday ? " — today counts for both of you." : "."}`,
+                    "Calls with Premium and Gold",
+                    callGate.membershipCalls === false
+                      ? "Voice calls are included with Premium and Gold. Your chats, messages and friendships stay exactly as they are. See Plans in the Coin Store to upgrade."
+                      : `Calls are included with Premium and Gold, or unlock after ${callGate.requiredDays} mutual chat days. ${callGate.currentRun} of ${callGate.requiredDays} so far${callGate.mutualToday ? " — today counts for both of you." : "."}`,
                     [{ text: "Got it" }]
                   )
                 }
-                accessibilityLabel="Calls need Premium/Gold or 7 mutual chat days"
+                accessibilityLabel="Calls are included with Premium and Gold"
               />
             ) : (
               <ChatHeaderAction
@@ -3351,7 +3337,6 @@ function ConversationScreen() {
                   cost={UNLOCK_CHAT_COST}
                   balance={balance}
                   busy={unlocking}
-                  freeUsedUp={sentCount >= FREE_MESSAGE_COUNT}
                   onUnlock={() => void unlock()}
                 />
               ) : !hasMoreHistory && !historyError ? (
@@ -4974,13 +4959,11 @@ function LockedBanner({
   cost,
   balance,
   busy,
-  freeUsedUp = false,
   onUnlock,
 }: {
   cost: number;
   balance: number | null;
   busy: boolean;
-  freeUsedUp?: boolean;
   onUnlock: () => void;
 }) {
   const styles = useStyles(makeStyles);
@@ -4998,11 +4981,11 @@ function LockedBanner({
         <Ionicons name="lock-closed" size={26} color={COLORS.text} />
       </LinearGradient>
 
-      <Text style={styles.lockedTitle}>
-        {freeUsedUp ? "Your 10 free texts are used" : "Unlock this conversation"}
-      </Text>
+      <Text style={styles.lockedTitle}>Today&apos;s new chats are used</Text>
       <Text style={styles.lockedBody}>
-        Use an included chat unlock, or pay {cost} coins once to keep sending text messages.
+        Free accounts open 5 new chats a day, Premium 50 and Gold 500 — the
+        allowance refills at midnight UTC. Or unlock this one for {cost} coins,
+        once and for good.
       </Text>
 
       <Pressable

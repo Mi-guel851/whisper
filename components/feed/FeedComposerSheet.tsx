@@ -50,8 +50,8 @@ type FeedComposerSheetProps = {
   prefillBody: string;
   prefillTopic: ComposerDraft["topic"];
   prefillPoll: boolean;
-  /** Verification-derived limits, passed through from the feed page. */
-  maxChars?: number;
+  /** Membership limits, passed through from the feed page (`null` = no ceiling). */
+  maxChars?: number | null;
   canFeature?: boolean;
   /** Whether the author holds a live badge — decides the gallery, pass-through. */
   verified?: boolean;

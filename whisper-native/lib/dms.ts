@@ -854,16 +854,18 @@ export async function chatGate(input: {
   conversationId: string;
   userId: string;
   otherId: string;
-  sentCount: number;
-  freeMessageCount: number;
 }): Promise<{ unlocked: boolean | null; isFriend: boolean | null; canSendFree: boolean | null }> {
   const [unlocked, isFriend] = await Promise.all([
     isChatUnlocked(input.conversationId, input.userId),
     areFriends(input.userId, input.otherId),
   ]);
-  // The screen already read the server's trial counter. Do not repeat that
-  // request for this courtesy gate; the insert trigger remains authoritative.
-  const canSendFree = unlocked === true || input.sentCount < input.freeMessageCount;
+  /* There is no free-text trial any more (2026-11-18). A locked conversation
+     opens on its FIRST message when the day's new-chat allowance has room — the
+     insert trigger grants the unlock before it admits the row — so a locked
+     thread is not a closed composer. `canSendFree` therefore mirrors the unlock
+     read: only an unknown answer stays `null`, and the caller keeps the composer
+     open either way and lets the server refuse with `daily_chat_limit`. */
+  const canSendFree = unlocked === null ? null : true;
 
   return { unlocked, isFriend, canSendFree };
 }

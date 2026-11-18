@@ -17,13 +17,11 @@ import type { CoinTransaction, Wallet } from "./types";
 
 export const HINT_UNLOCK_COST = 40;
 export const UNLOCK_CHAT_COST = 40;
-/** Ten text sends per sender in a locked chat; the server owns the durable counter. */
-export const FREE_MESSAGE_COUNT = 10;
 export const SEND_IMAGE_COST = 10;
 /** Voice notes are free on every membership tier; mirrors the server RPC. */
 export const SEND_VOICE_COST = 0;
 /** Public Feed text and photos are free; membership caps the photo count per
- *  post (Free 1, Premium 4, Gold 10). Mirrors lib/coins.ts (web) and the server
+ *  post (Free 1, Premium 10, Gold 10). Mirrors lib/coins.ts (web) and the server
  *  gallery trigger, so the label and the enforced limit cannot disagree. */
 export const FEED_POST_COST = 0;
 export const FEED_PHOTO_POST_COST = 0;

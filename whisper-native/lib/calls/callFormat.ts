@@ -306,10 +306,24 @@ export type CallBackGate = {
   currentRun: number;
   requiredDays: number;
   mutualToday?: boolean;
+  /** Absent on an older server: absent keeps the historical streak wording. */
+  membershipCalls?: boolean;
 } | null;
+
+/**
+ * The one sentence a locked call offers.
+ *
+ * Since 2026-11-18 calls are a membership benefit and the earned 7-day streak
+ * no longer admits one, so the honest sentence is the upgrade. The streak
+ * wording survives only for an answer from a server that has not been migrated
+ * yet — pretending the upgrade is the reason there would be a lie.
+ */
+export const CALLS_MEMBERSHIP_REQUIRED =
+  "Voice calls are included with Premium and Gold.";
 
 export function callBackRestriction(gate: CallBackGate): string | null {
   if (!gate || gate.eligible) return null;
+  if (gate.membershipCalls === false) return CALLS_MEMBERSHIP_REQUIRED;
   const run = Math.max(0, Math.min(gate.currentRun, gate.requiredDays));
   const today = gate.mutualToday ? " Today already counts for both of you." : "";
   return `Calls are included with Premium and Gold, or unlock after ${gate.requiredDays} mutual chat days — ${run} of ${gate.requiredDays} so far.${today}`;

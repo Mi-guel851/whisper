@@ -1521,12 +1521,15 @@ function emptyAccent(): string {
 
 const makeStyles = () =>
   StyleSheet.create({
-    /* Heading: back on the left, the title centred, controls on the right. */
+    /* Heading: back on the left, the title hard-left beside it, controls on
+       the right — the web Activity page's alignment. The title used to be
+       centred inside the row while its subtitle sat slightly narrower, which
+       read as crooked rather than as a deliberate stack. */
     heading: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingBottom: 12, gap: 8 },
-    headingCenter: { flex: 1, alignItems: "center" },
+    headingCenter: { flex: 1, alignItems: "flex-start", gap: 1 },
     headingControls: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 8, minWidth: 40 },
-    title: { color: COLORS.text, fontSize: 22, fontWeight: "800", letterSpacing: -0.4 },
-    subtitle: { color: COLORS.subtle, fontSize: 11.5, marginTop: 1 },
+    title: { color: COLORS.text, fontSize: 22, fontWeight: "800", letterSpacing: -0.4, textAlign: "left", alignSelf: "stretch" },
+    subtitle: { color: COLORS.subtle, fontSize: 11.5, textAlign: "left", alignSelf: "stretch" },
     overflowButton: {
       width: 38,
       height: 38,

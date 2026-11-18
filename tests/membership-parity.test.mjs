@@ -13,7 +13,7 @@ test("official tier policy matches the product contract", () => {
   assert.equal(policy.plans.gold.price, 2000);
   assert.deepEqual(
     [policy.plans.free.chat_unlocks, policy.plans.premium.chat_unlocks, policy.plans.gold.chat_unlocks],
-    [5, 50, 150],
+    [5, 50, 500],
   );
   assert.deepEqual(
     [policy.plans.free.hints, policy.plans.premium.hints, policy.plans.gold.hints],
@@ -21,8 +21,17 @@ test("official tier policy matches the product contract", () => {
   );
   assert.deepEqual(
     [policy.plans.free.feed_photos, policy.plans.premium.feed_photos, policy.plans.gold.feed_photos],
-    [1, 4, 10],
+    [1, 10, 10],
   );
+  /* The new-chat allowance is DAILY on every tier (2026-11-18); the copy and
+     the server must agree that it is not a monthly figure. */
+  assert.equal(policy.chat_unlock_window, "calendar_day_utc");
+  assert.deepEqual(
+    [policy.feed_text_characters.free, policy.feed_text_characters.premium, policy.feed_text_characters.gold],
+    [650, null, null],
+    "Free writes 650 characters per post; Premium and Gold have no ceiling",
+  );
+  assert.equal(policy.limits.feed_post_characters, 20000, "the column's own hard ceiling");
   assert.equal(policy.plans.free.calls, false);
   assert.equal(policy.plans.premium.calls, true);
   assert.equal(policy.plans.gold.calls, true);

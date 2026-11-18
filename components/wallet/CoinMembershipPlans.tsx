@@ -189,7 +189,7 @@ export default function CoinMembershipPlans({
           const PlanIcon = planTier === "gold" ? Crown : planTier === "premium" ? Diamond : User;
 
           const primaryRows = [
-            { label: "Chat unlocks", value: `${plan.chat_unlocks} / cycle`, Icon: MessageCircle },
+            { label: "New chats", value: `${plan.chat_unlocks} / day`, Icon: MessageCircle },
             {
               label: "Hint unlocks",
               value: plan.hints ? `${plan.hints} included` : `${policy.hint_coin_cost} coins each`,

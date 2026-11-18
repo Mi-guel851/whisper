@@ -96,8 +96,9 @@ assert.match(nativeProbe, /gallerySupport = !error/);
 assert.match(nativeProbe, /gallerySupport = false/);
 
 /* 4. Web composer: gallery size is the deployment capability AND the
-      membership allowance (Free 1, Premium 4, Gold 10). The picker never
-      offers photos the server will refuse. */
+      membership allowance (Free 1, Premium 10, Gold 10 — 2026-11-18; the
+      badge's four-photo grant is retired). The picker never offers photos the
+      server will refuse. */
 assert.match(webComposer, /maxPhotos\?: number/);
 assert.match(webComposer, /const canGallery = galleriesOffered && maxPhotos > 1;/);
 assert.match(webComposer, /multiple=\{canGallery\}/);
@@ -107,11 +108,15 @@ assert.match(webComposer, /Upgrade membership for a larger gallery\./);
 /* Verification still owns the body limit and the featured flag. */
 assert.match(webComposer, /featured: canFeature \? featured : false/);
 const feedPage = read("app/public-feed/page.tsx");
-assert.match(feedPage, /const maxFeedPhotos = Math\.max\(planFor\(membership\?\.tier \?\? "free"\)\.feed_photos, myVerified \? 4 : 1\);/);
+assert.match(feedPage, /const maxFeedPhotos = feedPhotoLimitFor\(membershipTier\);/);
+assert.match(feedPage, /const maxFeedChars = feedTextLimitFor\(membershipTier\);/);
+assert.match(feedPage, /maxChars=\{maxFeedChars\}/);
+assert.doesNotMatch(feedPage, /planFor\(/, "the membership table is read through the shared helpers");
 assert.match(feedPage, /maxPhotos=\{maxFeedPhotos\}/);
 
 /* 5. Native composer: the same membership allowance gates picker and label. */
-assert.match(nativeComposer, /const feedPhotoLimit = Math\.max\(planFor\(membership\?\.tier \?\? "free"\)\.feed_photos, verified \? 4 : 1\);/);
+assert.match(nativeComposer, /const feedPhotoLimit = feedPhotoLimitFor\(membership\?\.tier \?\? "free"\);/);
+assert.match(nativeComposer, /const maxChars = isReply \? REPLY_BODY_LIMIT : feedTextLimitFor\(membership\?\.tier \?\? "free"\);/);
 assert.match(nativeComposer, /const limit = galleriesOffered && !isReply \? feedPhotoLimit : 1/);
 assert.match(nativeComposer, /galleriesOffered && !isReply && feedPhotoLimit > 1 \? `Attach up to \$\{feedPhotoLimit\} photos` : "Attach a photo"/);
 assert.match(nativeComposer, /galleriesSupported\(\)\.then/);

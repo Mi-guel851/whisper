@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { motion } from "framer-motion";
 import { Lock, Phone, ShieldCheck } from "lucide-react";
 
@@ -38,6 +39,56 @@ export default function CallGateBanner({
 }) {
   const reduced = useSafeReducedMotion();
   if (gate.eligible) return null;
+
+  /* Since 2026-11-18 calls are a membership benefit. A Free account is not
+     "growing a streak that will open calls" — no streak can — so the strip
+     states the upgrade instead of drawing seven dots nobody can fill. The
+     streak UI below is kept for an answer from a server that has not been
+     migrated yet, which is the only case where it is still true. */
+  if (gate.membershipCalls === false) {
+    return (
+      <div
+        className="flex-shrink-0 border-b px-3 py-2.5 md:px-6"
+        style={{
+          background: "color-mix(in srgb, var(--theme-accent-purple) 7%, var(--bg-1))",
+          borderColor: "color-mix(in srgb, var(--theme-accent-purple) 22%, transparent)",
+        }}
+        data-call-gate="membership"
+      >
+        <div className="mx-auto flex max-w-3xl items-center gap-2.5">
+          <span
+            aria-hidden
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full"
+            style={{
+              background: "color-mix(in srgb, var(--theme-accent-purple) 16%, transparent)",
+              color: "var(--theme-accent-purple)",
+            }}
+          >
+            <Phone size={13} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-[13px] font-bold leading-tight" style={{ color: "var(--text-1)" }}>
+              Voice calls come with Premium and Gold
+            </p>
+            <p className="chat-meta mt-0.5 text-[11px] leading-tight">
+              Your chats, messages and friendships stay exactly as they are.
+            </p>
+          </div>
+          <Link
+            href="/coins#your-membership"
+            className="shrink-0 rounded-full px-3 py-1.5 text-[11px] font-bold"
+            style={{
+              background: "color-mix(in srgb, var(--theme-accent-purple) 16%, transparent)",
+              border: "1px solid color-mix(in srgb, var(--theme-accent-purple) 30%, transparent)",
+              color: "var(--theme-accent-purple)",
+            }}
+          >
+            See plans
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   const run = Math.min(gate.currentRun, gate.requiredDays);
   const you = peerName ? peerName : "your friend";

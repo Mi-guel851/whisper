@@ -1,0 +1,129 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { motion } from "framer-motion";
+import { ShieldCheck } from "lucide-react";
+
+import { supabase } from "@/lib/supabase/client";
+import { useToast } from "@/components/ToastProvider";
+import useSafeReducedMotion from "@/lib/useSafeReducedMotion";
+import { spring } from "@/lib/motion";
+import { VERIFIED_ONLY_DMS_COPY, canEnableVerifiedOnlyDms } from "@/shared/verifiedDms";
+
+/**
+ * "Only verified accounts can message me".
+ *
+ * A badge privilege, not a link row: the switch renders only while the signed-in
+ * account is genuinely verified (the live badge, not a cached boolean), because
+ * a gate an unverified account could set would refuse messages for a reason it
+ * could not honestly state. The server enforces the same rule — migration
+ * `202611180003_verified_only_dms.sql` refuses an unverified sender in a chat
+ * and in the whisper inbox, and ignores the flag entirely when the owner's badge
+ * has lapsed.
+ *
+ * Values follow FindAMatchSettingRow: start disabled until the row is read, flip
+ * optimistically, and roll the knob back if the write fails. A switch that
+ * claims a state the server does not hold is the exact bug this app keeps
+ * fixing.
+ */
+export default function VerifiedOnlyDMsSettingRow() {
+  const reduced = useSafeReducedMotion();
+  const { showToast } = useToast();
+
+  const [verified, setVerified] = useState(false);
+  const [enabled, setEnabled] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      const userId = session?.user?.id;
+      if (!userId || cancelled) return;
+
+      const [{ data: profile }, { data: liveVerified }] = await Promise.all([
+        supabase.from("profiles").select("verified_only_dms").eq("id", userId).maybeSingle(),
+        supabase.rpc("user_is_verified", { target: userId }),
+      ]);
+      if (cancelled) return;
+      setVerified(liveVerified === true);
+      setEnabled(Boolean(profile?.verified_only_dms));
+      setLoaded(true);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function toggle() {
+    if (!loaded || saving || !canEnableVerifiedOnlyDms(verified)) return;
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    const userId = session?.user?.id;
+    if (!userId) return;
+
+    const next = !enabled;
+    setEnabled(next);
+    setSaving(true);
+    const { error } = await supabase
+      .from("profiles")
+      .update({ verified_only_dms: next })
+      .eq("id", userId);
+    setSaving(false);
+
+    if (error) {
+      setEnabled(!next);
+      showToast("Couldn't save that setting. Please try again.");
+      return;
+    }
+    showToast(
+      next ? "Only verified accounts can message you now." : "Anyone can message you again."
+    );
+  }
+
+  /* Hidden until the badge answer lands, and hidden for an unverified account:
+     the preference does not exist for people who cannot use it. */
+  if (!loaded || !canEnableVerifiedOnlyDms(verified)) return null;
+
+  return (
+    <div className="py-3.5 px-1">
+      <div className="flex items-start justify-between gap-3">
+        <span className="flex items-start gap-3">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/5 text-purple-300">
+            <ShieldCheck size={17} />
+          </span>
+          <span className="min-w-0">
+            <span className="block text-sm font-medium text-white">
+              {VERIFIED_ONLY_DMS_COPY.label}
+            </span>
+            <span className="block text-[11px] theme-text-subtle">
+              {VERIFIED_ONLY_DMS_COPY.detail}
+            </span>
+          </span>
+        </span>
+
+        <button
+          type="button"
+          role="switch"
+          aria-checked={enabled}
+          aria-label={VERIFIED_ONLY_DMS_COPY.label}
+          onClick={() => void toggle()}
+          disabled={saving}
+          className={`no-press relative mt-1 box-border h-6 w-11 shrink-0 rounded-full border-0 p-0 transition-colors disabled:opacity-50 ${
+            enabled ? "bg-purple-500" : "bg-white/15"
+          }`}
+        >
+          <motion.span
+            className="absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow"
+            animate={{ x: enabled ? 20 : 0 }}
+            transition={reduced ? { duration: 0 } : spring.snappy}
+          />
+        </button>
+      </div>
+    </div>
+  );
+}

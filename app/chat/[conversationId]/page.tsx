@@ -20,7 +20,8 @@ import { markChatProfileEntry, peekChatProfileIntent, rememberChatProfilePreview
 import { safeErrorMessage } from "@/lib/safeErrorMessage";
 import { getCachedSession } from "@/lib/supabase/session";
 import GlassPanel from "@/components/GlassPanel";
-import { UNLOCK_CHAT_COST, SEND_IMAGE_COST, SEND_VOICE_COST, FREE_MESSAGE_COUNT } from "@/lib/coins";
+import { UNLOCK_CHAT_COST, SEND_IMAGE_COST, SEND_VOICE_COST } from "@/lib/coins";
+import { isDailyChatLimitError } from "@/shared/membership";
 import { isOnline, requireOnline } from "@/lib/offline";
 import { anonNameOf, resolveAnonName } from "@/lib/anonNames";
 import VerifiedBadge from "@/components/verification/VerifiedBadge";
@@ -694,8 +695,11 @@ export default function ChatPage() {
   const [chatUnlocked, setChatUnlocked] = useState(false);
   const [isFriendConversation, setIsFriendConversation] = useState(false);
   const [unlocking, setUnlocking] = useState(false);
-  // NEW: sent message count per conversation for 100-message unlock gate
-  const [sentCount, setSentCount] = useState(0);
+  /* Set only when the SERVER refused a send with `daily_chat_limit`. The 10
+     free texts are gone (2026-11-18): a new chat is opened by the daily
+     allowance on the first message, so the composer must stay open and let the
+     server answer. The paywall appears after that refusal, never in advance. */
+  const [dailyLimitHit, setDailyLimitHit] = useState(false);
   const [showEncryptionModal, setShowEncryptionModal] = useState(false);
   /* The gate reads (friendship, unlock, pending request) FAILED — as opposed
      to answering "locked". A failed check must never masquerade as a paywall:
@@ -744,12 +748,14 @@ export default function ChatPage() {
    * coexist in the database; this ordering only decides which one the screen
    * shows first.
    *
-   * NEW RULE: Unlock overlay/gate ONLY after user has sent 100 messages in total
-   * to a specific recipient (not 500 characters). So composerLocked is only true
-   * when sentCount >= 100 and chat not unlocked.
+   * The daily new-chat allowance is the gate (2026-11-18). There is no free
+   * text trial any more: a locked conversation opens on the first send if the
+   * day's allowance has room, and the server answers `daily_chat_limit` when it
+   * does not. So the paywall is shown only after that refusal — showing it on
+   * open would charge the eye for a limit the user may not have reached.
    */
   const acceptLocked = !loading && pendingRequest?.direction === "incoming" && !isFriendConversation;
-  const shouldShowUnlockGate = !loading && !chatUnlocked && !acceptLocked && sentCount >= FREE_MESSAGE_COUNT;
+  const shouldShowUnlockGate = !loading && !chatUnlocked && !acceptLocked && dailyLimitHit;
   const composerLocked = shouldShowUnlockGate;
   /* A block outranks every other gate: while it stands the composer is dead
      in both directions and the call button does not exist. */
@@ -809,7 +815,7 @@ export default function ChatPage() {
        (RPC missing, offline, still loading) dials and lets the server answer,
        because an unreachable truth must not mute a working feature. */
     if (callGate && !callGate.eligible) {
-      showToast(callBackRestriction(callGate) ?? "Calls are included with Premium and Gold, or unlock after 7 mutual chat days.");
+      showToast(callBackRestriction(callGate) ?? "Voice calls are included with Premium and Gold.");
       return;
     }
     void call.startCall({ conversationId, peerId: otherUserId });
@@ -818,7 +824,7 @@ export default function ChatPage() {
   /** A locked conversation's call button still explains itself — a lock that
       says nothing is just a dead button. */
   const explainCallLock = useCallback(() => {
-    showToast(callBackRestriction(callGate) ?? "Calls are included with Premium and Gold, or unlock after 7 mutual chat days.");
+    showToast(callBackRestriction(callGate) ?? "Voice calls are included with Premium and Gold.");
   }, [callGate, showToast]);
 
   /* The timeline of call outcomes. Fetch once the thread is open, then keep
@@ -965,19 +971,6 @@ export default function ChatPage() {
 
   useEffect(() => { messagesRef.current = messages; }, [messages]);
   useEffect(() => { myIdRef.current = myId; }, [myId]);
-  // Keep sentCount in sync with local messages as fallback / optimistic update.
-  useEffect(() => {
-    if (!myId) return;
-    let active = true;
-    const localCount = messages.filter((m) => m.sender_id === myId && !/^(sending-|pending-|local-)/.test(m.id) && !m.image_path && !m.audio_path && !m.media_kind && !m.media_url).length;
-    // A scheduled callback avoids cascading effect renders, and only raises
-    // the count — the exact DB count must not be overwritten by a paged subset.
-    void Promise.resolve().then(() => {
-      if (active) setSentCount((prev) => Math.max(prev, localCount));
-    });
-    return () => { active = false; };
-  }, [messages, myId]);
-
   useEffect(() => {
     if (!myId || !chatUnlocked) return;
     if (!input.trim()) {
@@ -1391,11 +1384,6 @@ export default function ChatPage() {
           direction: (pendingRequestResult.data.sender_id as string) === otherUserId ? "incoming" : "outgoing",
         });
       }
-
-      void supabase.rpc("chat_text_trial_remaining", { p_conversation_id: conversationId })
-        .then(({ data, error }) => {
-          if (!cancelled && !error && typeof data === "number") setSentCount(FREE_MESSAGE_COUNT - data);
-        });
 
       /* Newest-first + limit was the fetch shape; the thread renders old→new,
          so reverse into place and remember whether anything is left above. */
@@ -1835,9 +1823,7 @@ export default function ChatPage() {
       return;
     }
     if (shouldShowUnlockGate) {
-      showToast(isFriendConversation
-        ? "Your 10 free texts are used. Unlock this chat to continue."
-        : `Unlock this chat once for ${UNLOCK_CHAT_COST} Whisper Coins first.`);
+      showToast(`Today's new chats are used. Unlock this one for ${UNLOCK_CHAT_COST} coins, or come back tomorrow.`);
       return;
     }
     setShowAttachSheet(false);
@@ -1879,9 +1865,7 @@ export default function ChatPage() {
         return;
       }
       if (shouldShowUnlockGate) {
-        showToast(isFriendConversation
-          ? "Your 10 free texts are used. Unlock this chat to continue."
-          : `Unlock this chat once for ${UNLOCK_CHAT_COST} Whisper Coins first.`);
+        showToast(`Today's new chats are used. Unlock this one for ${UNLOCK_CHAT_COST} coins, or come back tomorrow.`);
         return;
       }
       if (!requireOnline(showToast, "Sending")) return;
@@ -2056,14 +2040,15 @@ export default function ChatPage() {
       setMessages((prev) =>
         prev.map((m) => (m.id === pending.id ? { ...m, send_state: "failed" as const } : m))
       );
-      /* The insert policy (202609190005) refuses message FREE_MESSAGE_COUNT+1
-         from a sender who hasn't unlocked the chat. If the local counter was
-         behind (another device, a race), snap it to the cap so the paywall
-         appears now instead of a bare "failed" row. */
-      const text = (error.message ?? "").toLowerCase();
-      if (!chatUnlocked && (text.includes("free_text_limit") || text.includes("monthly_chat_limit") || text.includes("wh200"))) {
-        setSentCount((n) => Math.max(n, FREE_MESSAGE_COUNT));
-        showToast(`You've used your ${FREE_MESSAGE_COUNT} free texts. Unlock this chat to continue.`);
+      /* The new-chat allowance is the only refusal this screen singles out
+         (2026-11-18): the database already granted this conversation's unlock
+         if the day had room, so `daily_chat_limit` means the day is spent.
+         Remembering it swaps the composer for the unlock panel — the row itself
+         stays on screen, marked failed, so nothing the user typed vanishes. */
+      const text = error.message ?? "";
+      if (!chatUnlocked && (isDailyChatLimitError(text) || /monthly_chat_limit|free_text_limit|wh200/i.test(text))) {
+        setDailyLimitHit(true);
+        showToast(`Today's new chats are used. Unlock this one for ${UNLOCK_CHAT_COST} coins, or come back tomorrow.`);
       } else if (isOnline()) {
         /* A refusal that is not RLS (a ban guard, a missing column, a duplicate
            client id, a dead connection that still reports online) used to leave
@@ -2074,6 +2059,10 @@ export default function ChatPage() {
     }
 
     const real = data as Message;
+    /* An admitted first message means the allowance opened this chat, so the
+       refusal card (if it was up from an earlier, different attempt) is stale. */
+    setChatUnlocked(true);
+    setDailyLimitHit(false);
 
     setMessages((prev) => {
       /* The realtime handler may already have swapped this row in (see the
@@ -2114,7 +2103,7 @@ export default function ChatPage() {
   async function sendPendingPhoto() {
     if (!pendingPhoto || !myId || photoSendingBusy.current) return;
     if (shouldShowUnlockGate) {
-      showToast(isFriendConversation ? "Your 10 free texts are used. Unlock this chat to continue." : `Unlock this chat once for ${UNLOCK_CHAT_COST} Whisper Coins first.`);
+      showToast(`Today's new chats are used. Unlock this one for ${UNLOCK_CHAT_COST} coins, or come back tomorrow.`);
       return;
     }
     const photo = pendingPhoto, caption = input.trim(), replyId = replyingTo?.id || null;
@@ -2171,14 +2160,10 @@ export default function ChatPage() {
       showToast("Accept the friend request to reply.");
       return;
     }
-    // NEW RULE: Gate based on 100 messages sent, not character count.
-    // Show unlock overlay ONLY after user has sent 100 messages total to recipient.
+    /* Only after the server said the day is spent. A locked conversation is
+       NOT refused here: sending the first message is what opens it. */
     if (shouldShowUnlockGate) {
-      showToast(
-        isFriendConversation
-          ? `You've sent ${sentCount} messages. Unlock for ${UNLOCK_CHAT_COST} coins to continue chatting.`
-          : `You've sent ${sentCount} messages. Unlock this chat for ${UNLOCK_CHAT_COST} coins to continue.`
-      );
+      showToast(`Today's new chats are used. Unlock this one for ${UNLOCK_CHAT_COST} coins, or come back tomorrow.`);
       return;
     }
     if (!hasMessage || !myId) return;
@@ -2277,7 +2262,7 @@ export default function ChatPage() {
   function triggerPhotoPicker() {
     if (acceptLocked) { showToast("Accept the friend request to reply."); return; }
     if (shouldShowUnlockGate) {
-      showToast(isFriendConversation ? "Your 10 free texts are used. Unlock this chat to continue." : `Unlock this chat once for ${UNLOCK_CHAT_COST} Whisper Coins first.`);
+      showToast(`Today's new chats are used. Unlock this one for ${UNLOCK_CHAT_COST} coins, or come back tomorrow.`);
       return;
     }
     fileInputRef.current?.click();
@@ -2286,7 +2271,7 @@ export default function ChatPage() {
   function triggerCameraPicker() {
     if (acceptLocked) { showToast("Accept the friend request to reply."); return; }
     if (shouldShowUnlockGate) {
-      showToast(isFriendConversation ? "Your 10 free texts are used. Unlock this chat to continue." : `Unlock this chat once for ${UNLOCK_CHAT_COST} Whisper Coins first.`);
+      showToast(`Today's new chats are used. Unlock this one for ${UNLOCK_CHAT_COST} coins, or come back tomorrow.`);
       return;
     }
     cameraInputRef.current?.click();
@@ -2738,7 +2723,7 @@ export default function ChatPage() {
                     type="button"
                     onClick={explainCallLock}
                     className="chat-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
-                    aria-label="Calls need Premium/Gold or 7 mutual chat days"
+                    aria-label="Calls are included with Premium and Gold"
                     data-call-gate-button="locked"
                   >
                     <Lock size={17} style={{ color: "var(--text-3)" }} />
@@ -2849,7 +2834,7 @@ export default function ChatPage() {
                 </div>
                 <h2 className="text-[20px] font-black text-white">Continue chatting?</h2>
                 <p className="mx-auto mt-2 max-w-sm text-[13px] leading-[1.4] text-white/70">
-                  You&apos;ve used your {FREE_MESSAGE_COUNT} free texts. Use an included chat unlock, or pay {UNLOCK_CHAT_COST} Whisper Coins once to continue.
+                  You&apos;ve used all your new chats for today. Free accounts open 5 a day, Premium 50 and Gold 500 — the allowance refills at midnight UTC. Or open this one now for {UNLOCK_CHAT_COST} Whisper Coins, once and for good.
                 </p>
                 <button
                   onClick={unlockChat}
@@ -3035,7 +3020,7 @@ export default function ChatPage() {
               {!loading && !gateError && !acceptLocked && composerLocked && (
                 <div className="on-dark mb-2 flex items-center gap-3 rounded-2xl border border-[#FFD700]/20 bg-[#0a0814] px-3 py-2">
                   <p className="min-w-0 flex-1 truncate text-xs font-semibold text-white/80">
-                    This cycle’s chat unlocks are used — unlock permanently or upgrade.
+                    Today’s new chats are used — unlock this one permanently or upgrade.
                   </p>
                   <button
                     type="button"
@@ -3078,7 +3063,7 @@ export default function ChatPage() {
                      keyboard to make room for, and WhatsApp Web keeps its
                      panel open while you type. */
                   onFocus={() => { if (!isDesktop) closePicker(); }}
-                  placeholder={blockedEither ? "This conversation is blocked" : pendingPhoto ? "Add a caption (optional)..." : acceptLocked ? "Accept the request to reply" : composerLocked ? "Unlock to continue · 10 free texts used" : "Message"}
+                  placeholder={blockedEither ? "This conversation is blocked" : pendingPhoto ? "Add a caption (optional)..." : acceptLocked ? "Accept the request to reply" : composerLocked ? "Unlock this chat to continue" : "Message"}
                   disabled={loading || acceptLocked || blockedEither}
                   rows={1}
                   className="max-h-32 w-full min-w-0 resize-none overflow-y-auto bg-transparent px-1 py-2.5 leading-6 outline-none placeholder:text-[var(--chat-meta)] disabled:cursor-not-allowed disabled:opacity-60"

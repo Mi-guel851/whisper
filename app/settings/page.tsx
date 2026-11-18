@@ -8,6 +8,7 @@ import HapticsSettingRow from "@/components/HapticsSettingRow";
 import AnimatedEmojisSettingRow from "@/components/AnimatedEmojisSettingRow";
 import FindAMatchSettingRow from "@/components/FindAMatchSettingRow";
 import PublicLinkIdentitySettingRow from "@/components/PublicLinkIdentitySettingRow";
+import VerifiedOnlyDMsSettingRow from "@/components/VerifiedOnlyDMsSettingRow";
 import NotificationSettingsCard from "@/components/NotificationSettingsCard";
 import {
   ChevronRight,
@@ -113,6 +114,10 @@ export default function SettingsPage() {
               never a location) so opting in is an informed act. */}
           <FindAMatchSettingRow />
           <PublicLinkIdentitySettingRow />
+          {/* A verified badge unlocks one more preference: closing the inbox to
+              unverified senders. The row renders nothing for an account
+              without a live badge, and the database enforces the same rule. */}
+          <VerifiedOnlyDMsSettingRow />
         </GlassPanel>
 
         {/* `divide-white/[0.06]` rather than `divide-white/5`: only the first of

@@ -96,7 +96,19 @@ type HeroTile = {
   badge?: { label: string; pulse?: boolean };
 };
 
+/* ORDER IS THE CONTRACT (2026-11-18): the Public Feed leads the rail on both
+   surfaces, then Friends, then Whisper Games. Native (`app/(tabs)/discover.tsx`)
+   carries the same list in the same order. */
 const HERO_TILES: HeroTile[] = [
+  {
+    href: "/public-feed",
+    title: "Public Feed",
+    desc: "Whispers from across Whisper.",
+    icon: Newspaper,
+    gradient: "linear-gradient(145deg, #9d174d 0%, #ec4899 100%)",
+    glow: "rgba(236, 72, 153, 0.4)",
+    titleTint: "#fbcfe8",
+  },
   {
     href: "/friends?tab=friends",
     title: "Friends",
@@ -114,15 +126,6 @@ const HERO_TILES: HeroTile[] = [
     gradient: "linear-gradient(145deg, #0e7490 0%, #22d3ee 100%)",
     glow: "rgba(34, 211, 238, 0.4)",
     titleTint: "#a5f3fc",
-  },
-  {
-    href: "/public-feed",
-    title: "Public Feed",
-    desc: "Whispers from across Whisper.",
-    icon: Newspaper,
-    gradient: "linear-gradient(145deg, #9d174d 0%, #ec4899 100%)",
-    glow: "rgba(236, 72, 153, 0.4)",
-    titleTint: "#fbcfe8",
   },
 ];
 

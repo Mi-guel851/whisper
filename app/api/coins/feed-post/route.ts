@@ -13,7 +13,7 @@ import { blockedPublicContentResponse, approvePublicContent, moderatePublicConte
 /**
  * Creating something on the Public Feed.
  *
- * Membership pricing: **text is free; photos are included but count-limited per post** (Free 1, Premium 4, Gold 10). A
+ * Membership pricing: **text is free; photos are included but count-limited per post** (Free 1, Premium 10, Gold 10). A
  * root post used to cost 5 and a reply nothing, which charged new accounts (0
  * coins — nothing in the schema provisions a wallet at signup) for typing at all
  * and made the feed look locked rather than priced. The shape here is the honest
@@ -24,16 +24,18 @@ import { blockedPublicContentResponse, approvePublicContent, moderatePublicConte
  * THE PIPELINE (order matters):
  *
  *   session check → sanitize → rate-limit cooldown → ban check → moderation
- *   → length (280 standard / 600 verified, server-enforced) → attachments →
+ *   → length (Free 650; Premium/Gold unlimited, server-enforced) → attachments →
  *   coin debit (photos only) → insert → refund-on-failure.
  *
  * Moderation and the cooldown run BEFORE anything is charged, so a blocked or
  * cooling-down post never touches the wallet. Moderation is server-side only:
  * the client sees one safe sentence, the detail goes to moderation_events.
  *
- * Verified privileges enforced here: the 600-character ceiling and the
- * `featured` flag — both derived from the database's own live verification
- * check, never from anything the body claims.
+ * Verified privileges enforced here: the `featured` flag, derived from the
+ * database's own live verification check, never from anything the body claims.
+ * Character ceilings are the MEMBERSHIP's: Free 650, Premium and Gold none —
+ * read from `membership_feed_text_limit`, with the legacy badge ceilings kept
+ * only as the fallback for a database without that function.
  */
 
 /** Must mirror `public_feed_posts_topic_check`. */
@@ -53,10 +55,12 @@ const MAX_POLL_OPTION_CHARS = 60;
 const MAX_PREVIEW_CHARS = 4000;
 const MAX_FEED_PHOTOS = 10;
 
-/** Character limits. Verification is verified server-side; the 280 limit for
- *  everyone else is a hard rule, not a placeholder. */
+/** Character limits. Replies stay 280 for everyone; root posts are sized by
+ *  membership (Free 650, Premium/Gold unlimited) and only fall back to the
+ *  legacy badge ceilings when the membership RPC is unavailable. */
 const STANDARD_POST_LIMIT = 280;
 const VERIFIED_POST_LIMIT = 600;
+const FREE_POST_LIMIT = 650;
 const REPLY_LIMIT = 280;
 
 /**
@@ -368,32 +372,40 @@ export async function POST(req: NextRequest) {
     ]);
     const authorVerified = !verifiedError && liveVerified === true;
 
-    /* Membership, not verification, now decides gallery size. The database
-       trigger is the authority; this pre-check only gives a kind error before
-       moderation/upload work. Legacy verified users keep at least four. */
+    /* Membership, not verification, decides gallery size (2026-11-18): Free
+       posts one photo, Premium and Gold ten. The database trigger is the
+       authority; this pre-check only gives a kind error before moderation and
+       upload work, and a missing RPC degrades to the Free answer. */
     const { data: photoLimit, error: photoLimitError } = await supabaseAdmin.rpc("membership_feed_photo_limit", { p_user: user.id });
     const allowedPhotos = photoLimitError ? 1 : Math.max(1, Math.min(MAX_FEED_PHOTOS, Number(photoLimit ?? 1)));
     if (imagePaths.length > allowedPhotos) {
       return NextResponse.json({ error: `Your plan allows ${allowedPhotos} photo${allowedPhotos === 1 ? "" : "s"} per post. Upgrade membership for a larger gallery.` }, { status: 403 });
     }
 
-    const limit = isReply ? REPLY_LIMIT : authorVerified ? VERIFIED_POST_LIMIT : STANDARD_POST_LIMIT;
-    /* MULTI-PHOTO IS A BADGE FEATURE — 2026-10-20.
-       Four photos per post is bought with verification. The shape rules are
-       enforced above (root posts only, never a view-once whisper, never four
-       in a reply); this is the entitlement, and it is checked against the live
-       badge rather than anything the client says. The composer hides the
-       gallery from an unverified author, so a request that gets here with more
-       than one photo and no badge is either an old build or a hand-made call —
-       and both get the same answer. */
-    if (text.length > limit) {
+    /* Root-post ceiling from the membership, not the badge. `null` means the
+       plan has no ceiling (Premium and Gold). A missing RPC — an older
+       database — falls back to the badge limits this route shipped with. */
+    let limit: number | null;
+    if (isReply) {
+      limit = REPLY_LIMIT;
+    } else {
+      const { data: textLimit, error: textLimitError } = await supabaseAdmin.rpc(
+        "membership_feed_text_limit",
+        { p_user: user.id },
+      );
+      if (textLimitError) {
+        limit = authorVerified ? VERIFIED_POST_LIMIT : STANDARD_POST_LIMIT;
+      } else {
+        const ceiling = textLimit === null || textLimit === undefined ? null : Number(textLimit);
+        limit = ceiling !== null && Number.isFinite(ceiling) ? ceiling : FREE_POST_LIMIT;
+      }
+    }
+    if (limit !== null && text.length > limit) {
       return NextResponse.json(
         {
           error: isReply
             ? `Keep replies under ${REPLY_LIMIT} characters.`
-            : authorVerified
-              ? `Keep posts under ${VERIFIED_POST_LIMIT} characters.`
-              : `Keep posts under ${STANDARD_POST_LIMIT} characters. Verified accounts can write up to ${VERIFIED_POST_LIMIT}.`,
+            : `Free posts hold up to ${FREE_POST_LIMIT} characters. Premium and Gold write without a limit.`,
         },
         { status: 400 }
       );

@@ -233,7 +233,7 @@ export function CoinMembershipPlans({
     (current && Boolean(state?.next_subscription));
 
   const primaryRows = [
-    { icon: "chatbubbles-outline" as const, label: "Chat unlocks", value: `${plan.chat_unlocks} / cycle` },
+    { icon: "chatbubbles-outline" as const, label: "New chats", value: `${plan.chat_unlocks} / day` },
     {
       icon: "sparkles-outline" as const,
       label: "Hint unlocks",

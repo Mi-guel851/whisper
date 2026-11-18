@@ -107,17 +107,14 @@ import {
 import { tempId } from "@/lib/tempId";
 import { FEED_PHOTO_POST_COST, FEED_POST_COST, FEED_REPLY_COST, feedPostCost } from "@/lib/coins";
 import { useMembership } from "@/lib/membership";
-import { planFor } from "@/shared/membership";
+import { feedPhotoLimitFor, feedTextLimitFor } from "@/shared/membership";
 import { requireOnline, isOnline } from "@/lib/offline";
 import { useAnonNames } from "@/lib/anonNames";
 import { tween } from "@/lib/motion";
 import useSafeReducedMotion from "@/lib/useSafeReducedMotion";
 import useHideOnScroll from "@/lib/useHideOnScroll";
 import { vibrate, HAPTIC } from "@/lib/haptics";
-import {
-  VERIFIED_BODY_LIMIT,
-  STANDARD_BODY_LIMIT,
-} from "@/components/feed/FeedComposer";
+
 import {
   fetchFriendStates,
   fetchMyVerificationStatus,
@@ -302,12 +299,16 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
      both open paths, below. */
   const [photoViewOnce, setPhotoViewOnce] = useState(true);
 
-  /* Verification-derived composer state. `myVerified` comes from the server's
-     own check (approved AND unexpired); the route re-derives the same answer,
-     so this only decides what the author SEES as their limit. */
+  /* Verification still decides the badge-only affordances (featuring a post),
+     but the composer's SIZE is the membership's: Free posts one photo and up to
+     650 characters, Premium and Gold attach ten photos and write without a
+     ceiling (2026-11-18). The route re-derives the same answer from its own
+     RPCs, so these numbers only decide what the author SEES. */
   const [myVerified, setMyVerified] = useState(false);
   const { state: membership } = useMembership();
-  const maxFeedPhotos = Math.max(planFor(membership?.tier ?? "free").feed_photos, myVerified ? 4 : 1);
+  const membershipTier = membership?.tier ?? "free";
+  const maxFeedPhotos = feedPhotoLimitFor(membershipTier);
+  const maxFeedChars = feedTextLimitFor(membershipTier);
   /* Posting cooldown: remaining seconds, seeded from the server's
      retry_after_seconds and ticked down locally for display. The authority is
      public.rate_limits — a stale display here costs nothing, the next request
@@ -2857,7 +2858,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
         prefillBody={prefillBody}
         prefillTopic={prefillTopic}
         prefillPoll={prefillPoll}
-        maxChars={myVerified ? VERIFIED_BODY_LIMIT : STANDARD_BODY_LIMIT}
+        maxChars={maxFeedChars}
         canFeature={myVerified}
         verified={myVerified}
         maxPhotos={maxFeedPhotos}
