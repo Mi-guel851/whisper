@@ -112,7 +112,7 @@ describe("membership purchases", () => {
     assert.equal(await balance(user), 7200);
     const after = await state(user);
     assert.equal(after.tier, "gold");
-    assert.equal(after.usage.chat_limit, 150);
+    assert.equal(after.usage.chat_limit, 500);
     assert.equal(after.usage.hint_limit, 90);
     assert.equal(after.usage.feed_photo_limit, 10);
     assert.ok(new Date(after.subscription.starts_at) >= new Date(before.subscription.starts_at));
@@ -175,7 +175,7 @@ describe("permanent chat access and photos", () => {
     const chats = [];
     for (let i = 0; i < 6; i++) chats.push(await newChat(user, await newUser()));
     for (let i = 0; i < 5; i++) await sendText(user, chats[i]);
-    await assert.rejects(() => sendText(user, chats[5]), /monthly_chat_limit/);
+    await assert.rejects(() => sendText(user, chats[5]), /daily_chat_limit/);
     assert.equal((await state(user)).usage.chat_unlocks, 5);
     // Existing unlocked chat accepts many later messages without another slot.
     await sendText(user, chats[0], "Second message");
@@ -286,7 +286,7 @@ describe("hints, feed and calls", () => {
   });
   it("enforces Free/Premium/Gold feed gallery limits without stacking legacy badges", async () => {
     const peer = await newUser();
-    for (const [tier, limit] of [["free", 1], ["premium", 4], ["gold", 10]]) {
+    for (const [tier, limit] of [["free", 1], ["premium", 10], ["gold", 10]]) {
       const user = await newUser();
       if (tier !== "free") await buy(user, tier);
       const post = randomUUID();
@@ -298,7 +298,7 @@ describe("hints, feed and calls", () => {
       void peer;
     }
   });
-  it("admits calls by membership or earned streak, and never disconnects on expiry at answer", async () => {
+  it("admits calls by membership only, and never disconnects on expiry at answer", async () => {
     const caller = await newUser();
     const callee = await newUser();
     const chat = await newChat(caller, callee);
@@ -313,15 +313,19 @@ describe("hints, feed and calls", () => {
     assert.equal(answered.status, "answered");
     const completed = await rpc(db, caller, "end_call_log", [callId, "completed"]);
     assert.equal(completed.status, "completed");
-    // Earned legacy streak access still works for a Free account.
+    // The 2026-11-18 contract retires earned streak access: a Free account
+    // cannot place a call even with a legacy conversation_call_unlocks row.
     const freeCaller = await newUser();
     const freeChat = await newChat(freeCaller, callee);
     await admin(() => db.query("insert into public.friends(user_id,friend_id) values($1,$2),($2,$1)", [freeCaller, callee]));
     await admin(() => db.query("insert into public.conversation_call_unlocks(conversation_id) values($1)", [freeChat]));
-    const earned = await rpc(db, freeCaller, "start_call_log", [randomUUID(), freeChat, false]);
-    assert.equal(earned.status, "ringing");
+    await assert.rejects(
+      () => rpc(db, freeCaller, "start_call_log", [randomUUID(), freeChat, false]),
+      /included with Premium and Gold/,
+    );
     const gate = await rpc(db, freeCaller, "conversation_call_eligibility", [freeChat]);
-    assert.equal(gate.eligible, true);
+    assert.equal(gate.eligible, false);
+    assert.equal(gate.membership_calls, false);
   });
 });
 

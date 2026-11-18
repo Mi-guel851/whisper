@@ -33,8 +33,12 @@ import FeedAvatar from "./FeedAvatar";
  * Topic, photo, poll — one idea per post.
  */
 
+/**
+ * Reply ceiling. Root posts are sized by membership instead: Free writes up to
+ * 650 characters, Premium and Gold have no ceiling (`null`). The server owns
+ * both numbers (`membership_feed_text_limit` and `/api/coins/feed-post`).
+ */
 export const STANDARD_BODY_LIMIT = 280;
-export const VERIFIED_BODY_LIMIT = 600;
 const MAX_POLL_OPTIONS = 4;
 const MAX_POLL_OPTION_CHARS = 60;
 
@@ -72,7 +76,8 @@ type FeedComposerProps = {
   prefillPoll?: boolean;
   variant?: "panel" | "bare";
   fieldRef?: RefObject<HTMLTextAreaElement | null>;
-  maxChars?: number;
+  /** `null` = no character ceiling (Premium and Gold). */
+  maxChars?: number | null;
   canFeature?: boolean;
   /**
    * The author's live verification. Multi-photo posts are a badge feature:
@@ -100,7 +105,7 @@ export default function FeedComposer({
   prefillPoll = false,
   variant = "panel",
   fieldRef,
-  maxChars = STANDARD_BODY_LIMIT,
+  maxChars = 650,
   canFeature = false,
   maxPhotos = 1,
   cooldownSeconds = 0,
@@ -178,7 +183,8 @@ export default function FeedComposer({
   const aiButtonRef = useRef<HTMLButtonElement>(null);
 
   const cleanBody = stripLinks(body);
-  const overLimit = cleanBody.length > maxChars;
+  const unlimited = maxChars === null;
+  const overLimit = !unlimited && cleanBody.length > maxChars;
   const coolingDown = cooldownSeconds > 0;
 
   useEffect(() => {
@@ -440,9 +446,9 @@ export default function FeedComposer({
             role="status"
             className="mb-3 rounded-xl border border-rose-400/25 bg-rose-500/10 px-3 py-2.5 text-xs font-medium text-rose-200"
           >
-            {canFeature
-              ? `Keep posts under ${maxChars} characters.`
-              : `Keep posts under ${STANDARD_BODY_LIMIT} characters — verified accounts can write up to ${VERIFIED_BODY_LIMIT}.`}
+            {unlimited
+              ? null
+              : `Keep posts under ${maxChars} characters. Premium and Gold write without a limit.`}
           </div>
         )}
         <div className="flex gap-3">
@@ -458,7 +464,7 @@ export default function FeedComposer({
               onChange={(event) => {
                 setBody(event.target.value);
               }}
-              maxLength={maxChars + 40}
+              maxLength={unlimited ? undefined : maxChars + 40}
               rows={3}
               placeholder={quote ? "Add your take..." : "Share a thought with the Whisper community..."}
               className={`min-w-0 w-full resize-none bg-transparent pt-1.5 text-sm outline-none transition-opacity duration-100 ${aiFading ? "opacity-0" : "opacity-100"}`}
@@ -734,13 +740,15 @@ export default function FeedComposer({
               {isAnonymous ? <EyeOff size={14} aria-hidden /> : <UserRound size={14} aria-hidden />}
               <span>{isAnonymous ? "Anonymous" : "@Username"}</span>
             </button>
-            <span
-              className={`feed-composer-count tabular-nums${overLimit ? " is-over" : ""}`}
-              style={overLimit ? { color: "var(--theme-error, #f87171)" } : undefined}
-              aria-live="polite"
-            >
-              {maxChars - body.length}
-            </span>
+            {unlimited ? null : (
+              <span
+                className={`feed-composer-count tabular-nums${overLimit ? " is-over" : ""}`}
+                style={overLimit ? { color: "var(--theme-error, #f87171)" } : undefined}
+                aria-live="polite"
+              >
+                {maxChars - body.length}
+              </span>
+            )}
           </div>
 
           <button

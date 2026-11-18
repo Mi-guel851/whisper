@@ -58,6 +58,8 @@ import { ROUTES } from "@/constants/routes";
 import { useToast } from "@/lib/toast";
 import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 import { subscriptionTopic } from "@/lib/realtime";
+import { useVerified } from "@/lib/verified";
+import { VERIFIED_ONLY_DMS_COPY, canEnableVerifiedOnlyDms } from "../../shared/verifiedDms";
 
 /**
  * Settings — Appearance removed (now only in AccountOptionsSheet).
@@ -123,6 +125,11 @@ export default function Settings() {
     };
   }, []);
   const [savingKey, setSavingKey] = useState<keyof NotificationPrefs | null>(null);
+  /* Verified-only messages. The badge comes from the shared store (one answer
+     per id, cached), and the switch is only offered while it is live. */
+  const verified = useVerified(userId);
+  const [verifiedOnlyDms, setVerifiedOnlyDms] = useState(false);
+  const [savingVerifiedOnly, setSavingVerifiedOnly] = useState(false);
 
   /* Only the settings-specific values are read here: the notification switches
      and the wallet address (the store carries the balance, not the address).
@@ -130,13 +137,15 @@ export default function Settings() {
   const load = useCallback(async () => {
     if (!userId) return;
 
-    const [loadedPrefs, wallet] = await Promise.all([
+    const [loadedPrefs, wallet, messageGate] = await Promise.all([
       fetchNotificationPrefs(userId),
       fetchWallet(userId).catch(() => null),
+      supabase.from("profiles").select("verified_only_dms").eq("id", userId).maybeSingle(),
     ]);
 
     setPrefs(loadedPrefs);
     if (wallet?.wallet_address !== undefined) setAddress(wallet.wallet_address);
+    if (messageGate.data) setVerifiedOnlyDms(Boolean(messageGate.data.verified_only_dms));
   }, [userId]);
 
   useEffect(() => {
@@ -162,7 +171,7 @@ export default function Settings() {
     try {
       await saveNotificationPref(userId, key, value);
       if (key === "push_notifications" && value && !(await refreshPush())) {
-        showToast("Setting saved, but notifications couldn't be fully resynced. Check permissions and try Resync.", { variant: "error" });
+        showToast("Setting saved, but this phone could not register for notifications. Check Android's notification permission for Whisper.", { variant: "error" });
       }
       if (key === "push_notifications" && !value) await detachNotifications();
     } catch (error) {
@@ -173,6 +182,31 @@ export default function Settings() {
     } finally {
       setSavingKey(null);
     }
+  };
+
+  /* VERIFIED-ONLY MESSAGES — one column on `profiles`, exactly like the
+     notification switches above, and the database guard is what actually
+     refuses an unverified sender (202611180003). */
+  const flipVerifiedOnly = async (value: boolean) => {
+    if (!userId || savingVerifiedOnly || !canEnableVerifiedOnlyDms(verified)) return;
+    setSavingVerifiedOnly(true);
+    const previous = verifiedOnlyDms;
+    setVerifiedOnlyDms(value);
+    const { error } = await supabase
+      .from("profiles")
+      .update({ verified_only_dms: value })
+      .eq("id", userId);
+    setSavingVerifiedOnly(false);
+    if (error) {
+      setVerifiedOnlyDms(previous);
+      showToast(safeErrorMessage(error, "Couldn't save that setting."), { variant: "error" });
+      return;
+    }
+    vibrate("success");
+    showToast(
+      value ? "Only verified accounts can message you now." : "Anyone can message you again.",
+      { variant: "subtle" }
+    );
   };
 
   /* USERNAME — the same edit the website's profile sheet performs
@@ -438,6 +472,19 @@ export default function Settings() {
               if (value) vibrate("select");
             }}
           />
+          {/* A badge feature, so it only appears once the account has one. The
+              server ignores the flag while the badge is not live, which is why
+              this row is not a promise the database won't keep. */}
+          {canEnableVerifiedOnlyDms(verified) ? (
+            <SettingRow
+              icon="shield-checkmark-outline"
+              label={VERIFIED_ONLY_DMS_COPY.label}
+              detail={VERIFIED_ONLY_DMS_COPY.detail}
+              value={verifiedOnlyDms}
+              disabled={savingVerifiedOnly}
+              onChange={(value) => void flipVerifiedOnly(value)}
+            />
+          ) : null}
         </Section>
 
         <Section title="Account">
@@ -482,16 +529,6 @@ export default function Settings() {
               <SkeletonBox height={46} radius={12} />
             </SkeletonRegion>
           )}
-          <SheetRow
-            icon="refresh-outline"
-            label="Resync notifications"
-            onPress={() => {
-              void refreshPush().then((registered) => showToast(
-                registered ? "Notifications resynced" : "Couldn't resync notifications. Check settings, permissions and connection.",
-                { variant: registered ? "success" : "error" }
-              ));
-            }}
-          />
           <SheetRow
             icon="newspaper-outline"
             label="Public Feed"

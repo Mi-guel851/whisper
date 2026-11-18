@@ -94,8 +94,17 @@ type LegalRow = {
   tint: string;
 };
 
-/* Web `HERO_TILES` — same hrefs, copy, and corner-glow accents. */
+/* Web `HERO_TILES` — same hrefs, copy, order and corner-glow accents.
+ * Public Feed leads, then Friends, then Whisper Games (2026-11-18). */
 const HERO_TILES: HeroTile[] = [
+  {
+    href: "/public-feed",
+    title: "Public Feed",
+    desc: "Whispers from across Whisper.",
+    icon: "newspaper",
+    accent: "#ec4899",
+    gradient: ["#9d174d", "#ec4899"], titleTint: "#fbcfe8",
+  },
   {
     href: "/friends?tab=friends",
     title: "Friends",
@@ -111,14 +120,6 @@ const HERO_TILES: HeroTile[] = [
     icon: "gamepad-2",
     accent: "#22D3EE",
     gradient: ["#0e7490", "#22d3ee"], titleTint: "#a5f3fc",
-  },
-  {
-    href: "/public-feed",
-    title: "Public Feed",
-    desc: "Whispers from across Whisper.",
-    icon: "newspaper",
-    accent: "#ec4899",
-    gradient: ["#9d174d", "#ec4899"], titleTint: "#fbcfe8",
   },
 ];
 
@@ -780,7 +781,12 @@ const makeStyles = (density = 1) => {
     },
     featureGrid: { flexDirection: "row", alignItems: "stretch" },
     featureFlex: { flex: 1, minWidth: 0 },
-    featureCard: { width: TILE_WIDTH, flexShrink: 0, borderRadius: 22, overflow: "hidden", padding: 16, justifyContent: "space-between", borderWidth: 1, borderColor: "rgba(255,255,255,0.18)" },
+    /* No card stroke. On web the three heroes are plain colour; the hairline
+       this used to carry read as a faint white outline around every tile on
+       native, so the gradient is the whole edge now. The icon well, the online
+       pill and the chevron keep their white rims — those are controls, not the
+       card. */
+    featureCard: { width: TILE_WIDTH, flexShrink: 0, borderRadius: 22, overflow: "hidden", padding: 16, justifyContent: "space-between" },
     heroGloss: { position: "absolute", top: "-42%", bottom: "-42%", left: "-20%", width: "52%", transform: [{ rotate: "18deg" }] },
     heroTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: 8 },
     heroBottom: { flexDirection: "row", alignItems: "flex-end", gap: 12, paddingTop: 24 },

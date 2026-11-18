@@ -24,11 +24,22 @@ export type MembershipSubscription = {
   status: "scheduled" | "active" | "expired" | "replaced";
 };
 export type MembershipUsage = {
+  /** New conversations opened in the current allowance window. */
   chat_unlocks: number;
   hints: number;
   chat_limit: number;
   hint_limit: number;
   feed_photo_limit: number;
+  /** `null` means "no character ceiling" (Premium and Gold). */
+  feed_text_limit?: number | null;
+  /**
+   * New-chat allowance windows are daily on every tier; hints stay monthly.
+   * Stated by the server so a client never has to guess which reset it is
+   * looking at.
+   */
+  chat_window?: "day" | "cycle";
+  /** UTC midnight that re-arms the new-chat allowance. */
+  chat_reset_at?: string;
   cycle_start: string;
   cycle_end: string;
 };
@@ -64,6 +75,42 @@ export function membershipPrice(tier: MembershipTier): number {
 export function remainingAllowance(used: number, limit: number): number {
   return Math.max(0, limit - used);
 }
+
+/**
+ * THE PUBLIC FEED'S MEMBERSHIP LIMITS — the one place web and native read them.
+ *
+ * A Free plan may post one photo and 650 characters. Premium and Gold write as
+ * long as they like (`null` = no ceiling) and attach up to ten photos. The
+ * server owns the same numbers (`membership_feed_photo_limit` /
+ * `membership_feed_text_limit` and the `/api/coins/feed-post` route), so these
+ * helpers only decide what the composer offers — a stale value here cannot
+ * widen a limit, it can only show the wrong copy for one tap.
+ */
+export function feedTextLimitFor(tier: MembershipTier): number | null {
+  const table = MEMBERSHIP_POLICY.feed_text_characters as Record<string, number | null>;
+  return table[tier] ?? null;
+}
+
+export function feedPhotoLimitFor(tier: MembershipTier): number {
+  return planFor(tier).feed_photos;
+}
+
+/** Copy for the composer's counter, per tier. */
+export function feedTextLimitCopy(tier: MembershipTier): string {
+  const limit = feedTextLimitFor(tier);
+  if (limit === null) return "Write as much as the idea needs.";
+  return `Free posts hold up to ${limit} characters. Premium and Gold write without a limit.`;
+}
+
+/**
+ * The new-chat allowance refused a request. The server names it
+ * `daily_chat_limit` (a conversation opening is permanent once granted; the
+ * window that refills is the day).
+ */
+export function isDailyChatLimitError(message: string | null | undefined): boolean {
+  return /daily_chat_limit/i.test(message ?? "");
+}
+
 export function membershipActionLabel(current: MembershipTier, target: "premium" | "gold", scheduled = false): string {
   if (current === target) return scheduled ? "Renewal scheduled" : `Renew ${planFor(target).name}`;
   if (current === "premium" && target === "gold") return "Upgrade to Gold";
@@ -83,10 +130,17 @@ export function membershipPurchaseCopy(current: MembershipTier, target: "premium
 export function friendlyMembershipError(code: string): string {
   const errors: Record<string, string> = {
     insufficient_coins: "You need a few more coins. Top up in the coin store, then try again.",
-    monthly_chat_limit: "You’ve used this cycle’s chat unlocks. Upgrade for more connections, or keep chatting in your unlocked conversations.",
+    daily_chat_limit:
+      "You’ve started all your new chats for today. Your allowance refills tomorrow — Premium opens 50 a day, Gold up to 500.",
+    monthly_chat_limit:
+      "You’ve started all your new chats for today. Your allowance refills tomorrow — Premium opens 50 a day, Gold up to 500.",
     monthly_hint_limit: "You’ve used your included hints for this cycle. They refresh when your membership renews.",
     feed_photo_limit: "Your plan supports fewer photos on this post. Remove a photo or choose a plan with more room to share.",
+    feed_text_limit:
+      "Free posts hold up to 650 characters. Premium and Gold write without a limit.",
     membership_required: "Voice and video calls are included with Premium and Gold. Your existing conversations stay right here.",
+    verified_only_messages:
+      "This person only accepts messages from verified accounts.",
     renewal_already_scheduled: "Your next manual renewal is already scheduled. You won’t be charged again.",
     downgrade_not_available: "Gold already includes every Premium benefit. You can choose Premium after Gold ends.",
     idempotency_conflict: "This request was already used for a different action. Start a new request.",

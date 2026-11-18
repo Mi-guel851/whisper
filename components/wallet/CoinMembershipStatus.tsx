@@ -53,11 +53,11 @@ export default function CoinMembershipStatus({
 
   const usageMeters = usage
     ? [
-        { label: "Chat unlocks", used: usage.chat_unlocks, limit: usage.chat_limit },
+        { label: "New chats today", used: usage.chat_unlocks, limit: usage.chat_limit },
         { label: "Hint unlocks", used: usage.hints, limit: usage.hint_limit },
       ].filter((item) => item.limit > 0)
     : [
-        { label: "Chat unlocks", used: 0, limit: policy.plans.free.chat_unlocks },
+        { label: "New chats today", used: 0, limit: policy.plans.free.chat_unlocks },
       ];
 
   return (
@@ -82,7 +82,7 @@ export default function CoinMembershipStatus({
               <p>
                 {state
                   ? `${state.permanent_unlocks} conversations permanently unlocked`
-                  : `${policy.plans.free.chat_unlocks} private chat unlocks included each cycle`}
+                  : `${policy.plans.free.chat_unlocks} new chats a day, refilling at midnight UTC`}
               </p>
             </div>
             {state?.subscription ? (

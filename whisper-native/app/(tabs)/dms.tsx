@@ -41,8 +41,7 @@ import { PlainPanel } from "@/components/PlainPanel";
 import { blockUser, fetchBlockedIds, unblockUser } from "@/lib/blocks";
 import { refreshBadges } from "@/lib/badges";
 import { useChatListActions } from "@/lib/chatListActions";
-import { fetchConversations, fetchPreviews, fetchUnreadCounts, otherParticipant, readCachedUnlock } from "@/lib/dms";
-import { computeInboxGate, lockedRowHint } from "@/lib/inboxGate";
+import { fetchConversations, fetchPreviews, fetchUnreadCounts, otherParticipant } from "@/lib/dms";
 import { cacheKey, useCacheHydrate, writeCache, writeCacheDeferred } from "@/lib/offlineCache";
 import { NetworkChip } from "@/components/NetworkChip";
 import { chatListTime } from "@/lib/format";
@@ -239,71 +238,35 @@ function Dms() {
       if (inboxKey) void writeCache<InboxCache>(inboxKey, partialSnapshot);
 
       const ids = conversations.map((row) => row.id);
-      const [previewMap, unreadMap, blocked, unlockResult, friendshipResult, pendingResult, trialResult] = await Promise.all([
+      const [previewMap, unreadMap, blocked, friendshipResult] = await Promise.all([
         fetchPreviews(ids),
         fetchUnreadCounts(ids, userId),
         fetchBlockedIds(userId),
-        supabase.from("chat_unlocks").select("conversation_id").eq("user_id", userId),
         supabase.from("friends").select("friend_id").eq("user_id", userId),
-        /* Who I have asked to be friends and who has not answered. The free tier
-           lets the sender of a still-pending request write up to 100 messages,
-           which is how every conversation on this screen began — without this
-           read, the newest rows were the ones wearing a paywall. */
-        supabase.from("friend_requests").select("receiver_id").eq("sender_id", userId).eq("status", "pending"),
-        supabase.rpc("chat_text_trial_states", { p_conversation_ids: ids }),
       ]);
       if (request !== loadRequestRef.current || inboxOwner.current !== userId) return;
 
       setBlockedIds(blocked);
 
-      /* One read of `friends` answers both questions the screen has: which faces
-         belong in the strip, and which conversations are still behind the coin
-         gate. A failed metadata read keeps the last known roster rather than
-         turning a transient server error into a new client-side paywall. */
-      const unlockError = unlockResult.error;
+      /* One read of `friends` answers what the screen still needs: which faces
+         belong in the strip. A failed metadata read keeps the last known roster
+         rather than emptying the strip over a transient error. */
       const friendshipError = friendshipResult.error;
-      const unlockedIds = new Set((unlockResult.data ?? []).map((row) => (row as any).conversation_id));
       const roster = friendshipError
         ? inboxSnapshotRef.current.friendIds
         : (friendshipResult.data ?? []).map((row) => (row as any).friend_id as string);
       const friendSet = new Set(roster);
       setFriendIds(roster);
 
-      /* A failed check is neither a paywall nor an unlock: fall back to the last
-         decision this screen made, which was itself computed from real data. */
-      const gated =
-        unlockError || trialResult.error
-          ? new Set<string>()
-          : computeInboxGate({
-              rows: conversations.map((conversation) => ({
-                id: conversation.id,
-                other: otherParticipant(conversation, userId),
-              })),
-              unlockedIds,
-              locallyUnlockedIds: [],
-              friendIds: roster,
-              pendingOutgoingIds: (pendingResult.data ?? []).map((row) => (row as any).receiver_id as string),
-              /* Both halves: my blocks, and the ones against me, which is what
-                 `fetchBlockedIds` returns. A block is not something coins fix. */
-              blockedIds: blocked,
-              textTrialRemaining: Object.fromEntries((trialResult.data ?? []).map((row: {conversation_id: string; remaining: number}) => [row.conversation_id, row.remaining])),
-            });
-      /* THE DEVICE'S OWN ANSWER, SUBTRACTED FROM WHATEVER IS LEFT.
-         `unlockChat` writes a per-conversation `true` the instant the coins are
-         spent, so a conversation bought a moment ago drops its price here even
-         when the bulk read above is stale, failed, or still in flight. Only the
-         rows that would otherwise be gated are consulted — one cache read each,
-         no network — and a purchase can only ever remove a gate, never add one.
-         This runs on the failed-read path too, on purpose: a cached "yes" is
-         authoritative precisely because `chat_unlocks` rows are never deleted. */
-      if (gated.size) {
-        const bought = await Promise.all(
-          [...gated].map(async (id) => ((await readCachedUnlock(userId, id)) ? id : null))
-        );
-        if (request !== loadRequestRef.current || inboxOwner.current !== userId) return;
-        for (const id of bought) if (id) gated.delete(id);
-      }
-      setLocked(gated);
+      /* NO ROW IS PRE-LOCKED ANY MORE (2026-11-18).
+         The inbox used to mark a conversation as paywalled when its ten free
+         texts were spent or its relationship offered no free tier. Neither
+         exists: a conversation opens on its FIRST message out of the day's
+         new-chat allowance, so a lock glyph here would quote a price that is
+         usually not owed. The price is stated where a send is actually refused —
+         in the thread, by the server's own answer. `locked` is kept (always
+         empty) so the cached-snapshot shape and the row renderer keep working. */
+      setLocked(new Set<string>());
 
       /* Keep events that arrived while the secondary reads were running: a
          realtime message newer than the fetched preview must not be rolled back
@@ -311,7 +274,7 @@ function Dms() {
       const live = inboxSnapshotRef.current;
       const changed = new Set([...unreadRevisions.current].filter(([id, revision]) => revision !== unreadAtStart.get(id)).map(([id]) => id));
       const snapshot = reconcileInboxRefresh<InboxCache>({ rows: conversations, previews: previewMap,
-        unread: unreadMap, locked: [...gated], friendIds: roster }, live, changed);
+        unread: unreadMap, locked: [], friendIds: roster }, live, changed);
       inboxSnapshotRef.current = snapshot;
       setRows(snapshot.rows); setPreviews(snapshot.previews); setUnread(snapshot.unread);
       refreshReactionPreviewsRef.current?.();
@@ -1239,7 +1202,7 @@ function ChatCardBase({
                   <Text
                     style={[styles.rowPreview, unread && styles.rowPreviewUnread, typingNow && { color: ONLINE_DOT }]}
                     numberOfLines={1}
-                    accessibilityLabel={locked ? `${body}. ${lockedRowHint(name)}` : undefined}
+                    accessibilityLabel={undefined}
                   >
                     {body}
                   </Text>

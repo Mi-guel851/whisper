@@ -7,6 +7,10 @@ export const MEMBERSHIP_MIGRATIONS = [
   "202611020004_membership_admin.sql",
   "202611030001_hint_cost_and_verification_guard.sql",
   "202611050001_blue_premium_verification.sql",
+  /* The 2026-11-18 contract: daily new-chat allowance, membership-sized feed
+     limits, calls as a membership benefit, and verified-only inboxes. */
+  "202611180002_daily_chat_allowance_feed_limits_and_calls.sql",
+  "202611180003_verified_only_dms.sql",
 ];
 export const migrationSql = () => MEMBERSHIP_MIGRATIONS.map(name => readFileSync(new URL(`../../supabase/migrations/${name}`, import.meta.url), "utf8")).join("\n");
 export const ids = {
@@ -103,6 +107,7 @@ create policy own_ledger on public.coin_transactions for select using(user_id=au
 create policy own_unlocks on public.chat_unlocks for select using(user_id=auth.uid());
 create policy own_reveals on public.anonymous_sender_reveals for select using(user_id=auth.uid());
 grant select on public.coins,public.coin_transactions,public.chat_unlocks,public.anonymous_sender_reveals to authenticated;
+grant insert on public.messages to authenticated;
 grant all on public.coins,public.coin_transactions,public.chat_unlocks,public.anonymous_sender_reveals,public.conversations,public.messages,public.anonymous_hint_metadata,public.call_logs,public.notifications,public.admin_audit_logs,public.public_feed_posts,public.public_feed_post_photos,public.user_bans,public.public_moderation_strikes to service_role;
 create function public.ensure_coin_wallet(target_user uuid) returns void language plpgsql security definer set search_path='' as $$
 begin insert into public.coins(user_id) values(target_user) on conflict do nothing; end $$;
@@ -116,7 +121,9 @@ create function public.can_send_direct_message(c uuid,u uuid) returns boolean la
  and not exists(select 1 from public.blocked_users b where (b.user_id=x.user_a and b.blocked_user_id=x.user_b) or (b.user_id=x.user_b and b.blocked_user_id=x.user_a))) $$;
 create function public.cloudinary_asset_owned_by(url text,owner uuid) returns boolean language sql immutable as $$
  select url is null or position('/'||owner::text||'/' in url)>0 $$;
-create function public.conversation_calls_unlocked(c uuid) returns boolean language sql stable as $$ select exists(select 1 from public.conversation_call_unlocks u where u.conversation_id=c) $$;
+/* Parameter name matches the deployed definition, so the 2026-11-18
+   migration can retire it with CREATE OR REPLACE (Postgres refuses a rename). */
+create function public.conversation_calls_unlocked(p_conversation_id uuid) returns boolean language sql stable as $$ select exists(select 1 from public.conversation_call_unlocks u where u.conversation_id=p_conversation_id) $$;
 create function public.post_to_edge_function(name text,payload jsonb) returns void language sql as $$ select $$;
 grant execute on function public.ensure_coin_wallet(uuid),public.user_is_banned(uuid),public.is_conversation_participant(uuid),public.can_send_direct_message(uuid,uuid),public.cloudinary_asset_owned_by(text,uuid),public.conversation_calls_unlocked(uuid),public.conversation_active_mutual_run(uuid) to authenticated,service_role;
 alter table public.conversations enable row level security;

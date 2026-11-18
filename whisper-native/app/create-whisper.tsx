@@ -4,7 +4,7 @@ import { safeErrorMessage } from "@/lib/errors";
 import { downloadPublicFeedPhoto } from "@/lib/feedPhotoActions";
 import { useVerified } from "@/lib/verified";
 import { useMembership } from "@/lib/membership";
-import { planFor } from "../../shared/membership";
+import { feedPhotoLimitFor, feedTextLimitFor } from "../../shared/membership";
 import { SparkTextInput } from "@/components/ui/SparkTextInput";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { LinearGradient } from "expo-linear-gradient";
@@ -72,8 +72,8 @@ const PHOTO_MODE_OPTIONS = [
   { key: "once", label: "View once", hint: "One look each, then gone", value: true },
 ] as const;
 
-const STANDARD_BODY_LIMIT = 280;
-const VERIFIED_BODY_LIMIT = 600;
+/** Replies are 280 for everyone; root posts are sized by membership. */
+const REPLY_BODY_LIMIT = 280;
 
 /**
  * Compose.
@@ -191,13 +191,13 @@ export default function CreateWhisper() {
   const [balance, setBalance] = useState<number | null>(null);
   const [featured, setFeatured] = useState(false);
   const [isAnonymous, setIsAnonymous] = useState(true);
-  /* The composer's limits depend on the account's verification, so it asks
-     the same shared store every other surface reads — already answered on
-     the first frame when this screen is opened from a profile that showed
-     the badge. Server-confirmed only; see lib/verified.ts. */
+  /* Verification still gates featuring a post, but the SIZE of a post is the
+     membership's (2026-11-18): Free posts one photo and up to 650 characters,
+     Premium and Gold attach ten and write without a ceiling. The server
+     re-derives both from its own RPCs. */
   const verified = useVerified(userId);
   const { state: membership } = useMembership();
-  const feedPhotoLimit = Math.max(planFor(membership?.tier ?? "free").feed_photos, verified ? 4 : 1);
+  const feedPhotoLimit = feedPhotoLimitFor(membership?.tier ?? "free");
   const [linkLabel, setLinkLabel] = useState("whisper.app/u/…");
   const [pendingAiText, setPendingAiText] = useState<string | null>(null);
   const [showReplaceConfirm, setShowReplaceConfirm] = useState(false);
@@ -262,8 +262,10 @@ export default function CreateWhisper() {
     };
   }, []);
 
-  const maxChars = verified ? VERIFIED_BODY_LIMIT : STANDARD_BODY_LIMIT;
-  const remaining = Math.max(0, maxChars - body.length);
+  /* `null` = no ceiling (Premium and Gold), which the counter and the
+     truncation both have to respect rather than pretending it is 0. */
+  const maxChars = isReply ? REPLY_BODY_LIMIT : feedTextLimitFor(membership?.tier ?? "free");
+  const remaining = maxChars === null ? null : Math.max(0, maxChars - body.length);
 
   /* What THIS draft costs: text is free, so the price appears the moment a photo
      is in the tray and disappears when it is removed. Derived from the same
@@ -661,7 +663,7 @@ export default function CreateWhisper() {
 
   const applyAiSuggestion = (text: string) => {
     vibrate("tap");
-    setBody(text.slice(0, maxChars));
+    setBody(maxChars === null ? text : text.slice(0, maxChars));
     lastAiRef.current = text;
     setPendingAiText(null);
     setShowReplaceConfirm(false);
@@ -742,7 +744,7 @@ export default function CreateWhisper() {
             <SparkTextInput
               value={body}
               onChangeText={(value) => {
-                setBody(value.slice(0, maxChars));
+                setBody(maxChars === null ? value : value.slice(0, maxChars));
                 if (showReplaceConfirm) {
                   setShowReplaceConfirm(false);
                   setPendingAiText(null);
@@ -1014,7 +1016,9 @@ export default function CreateWhisper() {
                 <Ionicons name={isAnonymous ? "eye-off-outline" : "person-circle-outline"} size={14} color={isAnonymous ? COLORS.cyan : COLORS.purple} />
                 <Text style={styles.identityToggleText} numberOfLines={1} maxFontSizeMultiplier={1.25}>{isAnonymous ? "Anonymous" : "@Username"}</Text>
               </Pressable>
-              <Text style={[styles.count, remaining === 0 && styles.countOver]} numberOfLines={1} maxFontSizeMultiplier={1.15}>{remaining}</Text>
+              {remaining !== null ? (
+                <Text style={[styles.count, remaining === 0 && styles.countOver]} numberOfLines={1} maxFontSizeMultiplier={1.15}>{remaining}</Text>
+              ) : null}
             </View>
 
             <Text style={{ color: COLORS.muted, fontSize: 12, textAlign: "center", marginBottom: 10 }}>{FEED_LIFETIME_TIP}</Text>

@@ -23,6 +23,8 @@ export const CALL_GATE_REQUIRED_DAYS = 7;
 export type CallGate = {
   /** True once the conversation has earned calls — permanently. */
   eligible: boolean;
+  /** Whether the viewer's plan includes calls (false on Free). */
+  membershipCalls: boolean;
   /** The current run of consecutive mutual days. */
   currentRun: number;
   /** The seven-day requirement, stated by the server (7). */
@@ -51,11 +53,13 @@ async function fetchGate(conversationId: string): Promise<CallGate | null> {
     required_days?: number;
     mutual_today?: boolean;
     unlocked_at?: string | null;
+    membership_calls?: boolean;
   };
   if (typeof row.eligible !== "boolean") return null;
 
   return {
     eligible: row.eligible,
+    membershipCalls: row.membership_calls === true,
     currentRun: Math.max(0, Number(row.current_run ?? 0)),
     requiredDays: Math.max(1, Number(row.required_days ?? CALL_GATE_REQUIRED_DAYS)),
     mutualToday: Boolean(row.mutual_today),

@@ -25,8 +25,16 @@ import { supabase } from "@/lib/supabase/client";
 export const CALL_GATE_REQUIRED_DAYS = 7;
 
 export type CallGate = {
-  /** True once the conversation has earned calls — permanently. */
+  /** True when this account may place a call in this conversation. */
   eligible: boolean;
+  /**
+   * Whether the viewer's own plan includes calls. `false` is the normal Free
+   * answer since 2026-11-18: calls are a Premium and Gold benefit and the
+   * earned streak no longer admits one. Kept separate from `eligible` so the
+   * copy can say WHY the lock is shut (upgrade) rather than replay a streak
+   * that no longer opens anything.
+   */
+  membershipCalls: boolean;
   /** The current run of consecutive mutual days. */
   currentRun: number;
   /** The seven-day requirement, stated by the server (7). */
@@ -55,11 +63,13 @@ async function fetchGate(conversationId: string): Promise<CallGate | null> {
     required_days?: number;
     mutual_today?: boolean;
     unlocked_at?: string | null;
+    membership_calls?: boolean;
   };
   if (typeof row.eligible !== "boolean") return null;
 
   return {
     eligible: row.eligible,
+    membershipCalls: row.membership_calls === true,
     currentRun: Math.max(0, Number(row.current_run ?? 0)),
     requiredDays: Math.max(1, Number(row.required_days ?? CALL_GATE_REQUIRED_DAYS)),
     mutualToday: Boolean(row.mutual_today),
