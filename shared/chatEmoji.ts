@@ -48,3 +48,7 @@ export function createMessageVisibility() {
     },
   };
 }
+
+export function chatEmojiSequences(value: string | null | undefined): string[] {
+  return chatEmojiCount(value) ? value!.replace(/\s/g, "").match(sequence)! : [];
+}

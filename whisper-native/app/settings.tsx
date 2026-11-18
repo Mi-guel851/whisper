@@ -588,6 +588,7 @@ export default function Settings() {
         </Section>
 
         <Section title="About">
+          <SheetRow icon="color-palette-outline" label="Artwork credits" onPress={() => router.push({ pathname: "/legal", params: { slug: "credits" } })} />
           <View style={styles.aboutRow}>
             <Text style={styles.aboutLabel}>Version</Text>
             <Text style={styles.aboutValue}>{appVersion()}</Text>

@@ -17,6 +17,11 @@ const KEY = "whisper:animated-emojis-enabled";
 let enabled = true;
 let chosenThisProcess = false;
 let reducedMotion = false;
+const listeners = new Set<() => void>();
+const notify = () => { for (const listener of listeners) listener(); };
+export function subscribeAnimatedEmojiPreference(listener: () => void) {
+  listeners.add(listener); return () => { listeners.delete(listener); };
+}
 
 export async function loadAnimatedEmojiPreference(): Promise<void> {
   try {
@@ -25,11 +30,12 @@ export async function loadAnimatedEmojiPreference(): Promise<void> {
       AccessibilityInfo.isReduceMotionEnabled().catch(() => false),
     ]);
     reducedMotion = reduce;
-    if (chosenThisProcess) return;
+    if (chosenThisProcess) { notify(); return; }
     if (stored === "false") enabled = false;
     else if (stored === "true") enabled = true;
     /* ON by default even when the OS asks for less motion — see the header. */
     else enabled = true;
+    notify();
   } catch {
     /* Keep the default; the next launch tries again. */
   }
@@ -38,6 +44,7 @@ export async function loadAnimatedEmojiPreference(): Promise<void> {
 export function setAnimatedEmojisEnabled(value: boolean): void {
   chosenThisProcess = true;
   enabled = value;
+  notify();
   void AsyncStorage.setItem(KEY, value ? "true" : "false").catch(() => {
     /* Not persisted this time; the process still honours the choice. */
   });
@@ -50,3 +57,6 @@ export function animatedEmojisEnabled(): boolean {
 export function animatedEmojiReducedMotion(): boolean {
   return reducedMotion;
 }
+
+/** Compatibility for the existing emoji picker and screen-effect renderer. */
+export const isAnimatedEmojisEnabled = animatedEmojisEnabled;

@@ -161,6 +161,10 @@ export const GUIDELINES_SECTIONS: LegalSection[] = [
 ];
 
 export const LEGAL_PAGES: LegalPage[] = [
+  { slug: "credits", title: "Artwork credits", eyebrow: "Whisper", sections: [{
+    title: "Noto Animated Emoji — Google",
+    body: "Animated emoji artwork by Google, licensed under Creative Commons Attribution 4.0 International (CC BY 4.0). https://creativecommons.org/licenses/by/4.0/ Source: https://googlefonts.github.io/noto-emoji-animation/ Supplied mirror: https://github.com/quarrel/noto-emoji-dotlottie Our curated subset has minified JSON; the animation artwork is unchanged. No endorsement is implied.",
+  }] },
   { slug: "privacy", title: "Privacy Policy", eyebrow: "Legal", sections: PRIVACY_SECTIONS },
   { slug: "terms", title: "Terms of Service", eyebrow: "Legal", sections: TERMS_SECTIONS },
   { slug: "guidelines", title: "Community Guidelines", eyebrow: "Safety", sections: GUIDELINES_SECTIONS },

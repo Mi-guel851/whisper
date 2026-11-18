@@ -181,7 +181,7 @@ const makeStyles = () =>
     /* `box-none` on both layers: the card takes its own taps and everything
        around it belongs to the app underneath. */
     layer: {
-      ...StyleSheet.absoluteFillObject,
+      ...StyleSheet.absoluteFill,
       justifyContent: "flex-end",
       alignItems: "center",
       paddingHorizontal: 16,

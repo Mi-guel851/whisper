@@ -3,7 +3,6 @@
 import { withOperationDeadline } from "@/shared/operationDeadline";
 import { createRemovalLedger } from "@/shared/optimisticRemoval";
 import { messageEmojiCount } from "@/shared/chatEmoji";
-import EmojiPulse from "@/components/chat/EmojiPulse";
 import AnimatedEmojiMessage from "@/components/chat/AnimatedEmojiMessage";
 import AnimatedEmoji from "@/components/chat/AnimatedEmoji";
 import ScreenEffectOverlay, { playScreenEffectForMessage } from "@/components/chat/ScreenEffectOverlay";
@@ -520,20 +519,8 @@ const MessageBubble = memo(function MessageBubbleBase({
 
                     The wrapping rules themselves live in `.chat-text`
                     (pre-wrap + break-word + word-break:normal) in globals.css. */}
-                {emojiCount > 0 ? bareEmoji ? (
-                  /* A message that is only one emoji is that emoji. The
-                     animated renderer owns the decision: it takes the row over
-                     when the payload matches a spec and the preference is on,
-                     and hands it back to the ordinary pulse otherwise. The
-                     payload passed in is `msg.content`, untouched — the engine
-                     reads it, it never rewrites it. */
-                  <AnimatedEmojiMessage
-                    text={msg.content ?? ""}
-                    messageKey={animationKeyFor(msg.id)}
-                    className="text-[52px] leading-[72px] px-1"
-                  />
-                ) : (
-                  <EmojiPulse id={msg.id} className="text-[32px] leading-[44px]">{msg.content}</EmojiPulse>
+                {emojiCount > 0 ? (
+                  <AnimatedEmojiMessage text={msg.content ?? ""} messageKey={animationKeyFor(msg.id)} size={bareEmoji ? 52 : 32} />
                 ) : msg.content}
               </div>
             )}
@@ -544,16 +531,10 @@ const MessageBubble = memo(function MessageBubbleBase({
         {Object.keys(msgReactions).length > 0 && (
           <div className={`relative z-[1] mx-2 flex w-fit max-w-full items-center gap-1 rounded-full border-2 px-1.5 py-1 ${isStickerMessage && !msg.content ? "-mt-2.5" : "-mt-[3px]"} ${isMe ? "ml-auto" : "mr-auto"}`} style={{ borderColor: "var(--chat-canvas)", background: "var(--chat-bubble-in)", color: "var(--chat-bubble-text)" }} aria-label="Message reactions">
             {Object.entries(msgReactions).map(([emoji, count]) => (
-              <EmojiPulse key={emoji} id={msg.id} signature={`${emoji}:${count}`} className="leading-none">
-                {/* The badge itself is artwork now, not a character: the same
-                    Noto file the message used, at badge scale. `EmojiPulse`
-                    keeps its pop; the artwork is one autoplay pass, never a
-                    loop, because a row of looping badges would be noise. */}
-                <span className="flex items-center gap-1">
-                  <AnimatedEmoji emoji={emoji} size={18} autoPlay enableTapToReplay={false} />
-                  {count > 1 ? <span className="text-[11px] font-semibold leading-none tabular-nums">{count}</span> : null}
-                </span>
-              </EmojiPulse>
+              <span key={emoji} className="inline-flex items-center gap-0.5 text-sm leading-5" aria-label={`${emoji} ${count}`}>
+                <AnimatedEmojiMessage text={emoji} messageKey={`reaction:${animationKeyFor(msg.id)}:${emoji}:${count}`} size={16} />
+                {count > 1 ? count : ""}
+              </span>
             ))}
           </div>
         )}
