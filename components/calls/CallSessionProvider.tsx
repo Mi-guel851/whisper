@@ -491,6 +491,7 @@ export default function CallSessionProvider() {
             name={name}
             avatarUrl={avatarUrl}
             status={pillStatus}
+            remoteRinging={call.remoteRinging}
             startedAt={call.startedAt}
             muted={call.muted}
             onExpand={expand}
@@ -510,6 +511,7 @@ export default function CallSessionProvider() {
           name={name}
           avatarUrl={avatarUrl}
           status={sheetStatus}
+          remoteRinging={call.remoteRinging}
           startedAt={call.startedAt}
           muted={call.muted}
           speakerSupported={call.speakerSupported}

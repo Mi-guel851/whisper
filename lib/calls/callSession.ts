@@ -97,6 +97,19 @@ export type CallSnapshot = {
   cameraOn: boolean;
   /** Collapsed into the floating top pill instead of taking the screen. */
   minimized: boolean;
+  /**
+   * THE HONEST RING, caller side.
+   *
+   * True only after the CALLEE's device has said so — the `ringing` signal and
+   * the `call_logs.ringing_received_at` receipt that the native app has always
+   * written (`202611010009_call_delivery_receipts.sql`). Until then the caller
+   * is placing a call, not ringing a phone, and the sheet says "Calling…".
+   *
+   * A queued push is not evidence that anything is ringing: the callee may have
+   * call alerts off, the app may be force-stopped, or the socket may be asleep.
+   * This flag is the difference between "we sent it" and "their phone rang".
+   */
+  remoteRinging: boolean;
   /** Prefetched peer display for instant call screen (FCM caller_name/avatar) */
   peerName: string | null;
   peerAvatar: string | null;
@@ -153,10 +166,20 @@ export type AttachedThread = {
   enabled: boolean;
 };
 
-/** No answer in 45 seconds is a missed call, the way a phone gives up. */
-const OUTGOING_TIMEOUT_MS = 45_000;
-/** Matches the server's ring window (`expire_stale_calls`). */
-const RING_WINDOW_MS = 60_000;
+/**
+ * No answer in 30 seconds is a missed call.
+ *
+ * It used to be 45s on web, and that was a lie with a clock on it: the native
+ * app stops ringing at 30s (`whisper-native/lib/calls/incomingCallChannelCore`,
+ * which matches `acknowledge_call_ringing`'s own 30-second window), so the web
+ * dialer spent its last 15 seconds ringing a phone that had already given up.
+ * One window, everywhere: 30 seconds.
+ */
+const OUTGOING_TIMEOUT_MS = 30_000;
+/** The callee's ring window — the same 30s the receipt RPC and the native app use. */
+const RING_WINDOW_MS = 30_000;
+/** How often a caller re-reads `ringing_received_at` in case the signal was lost. */
+const RING_RECEIPT_POLL_MS = 1_500;
 /** How long "disconnected" may linger before an ICE restart is attempted. */
 const ICE_DISCONNECT_GRACE_MS = 2_500;
 /** How often a ringing caller re-sends its offer to whoever subscribes late. */
@@ -203,6 +226,7 @@ const IDLE: CallSnapshot = {
   videoSupported: false,
   cameraOn: false,
   minimized: false,
+  remoteRinging: false,
   peerName: null,
   peerAvatar: null,
   ice: {
@@ -319,6 +343,14 @@ class CallSession {
   private remoteAudioRetryTimer: ReturnType<typeof setInterval> | null = null;
 
   private ringingTimeout: ReturnType<typeof setTimeout> | null = null;
+  /** Polls `call_logs.ringing_received_at` while our own call is ringing out. */
+  private receiptTimer: ReturnType<typeof setInterval> | null = null;
+  /** Set once this tab has told the caller that its ring is on screen. */
+  private ringAcknowledged = false;
+  /** `start_call_log` said it could not raise any alert for this callee. */
+  private peerAlertsOff = false;
+  /** Detach for the visibility watcher that lives as long as an incoming ring. */
+  private ringAckVisibility: (() => void) | null = null;
   private ringExpiryTimeout: ReturnType<typeof setTimeout> | null = null;
   private vibrationTimer: ReturnType<typeof setInterval> | null = null;
   private iceRestartTimer: ReturnType<typeof setTimeout> | null = null;
@@ -749,6 +781,7 @@ class CallSession {
     for (const field of [
       "ringingTimeout",
       "ringExpiryTimeout",
+      "receiptTimer",
       "iceRestartTimer",
       "offerWaitTimer",
       "connectWatchdog",
@@ -935,6 +968,14 @@ class CallSession {
    */
   private endLocalCall(releaseAttachment: boolean) {
     stopRingTone();
+    if (this.receiptTimer) {
+      clearInterval(this.receiptTimer);
+      this.receiptTimer = null;
+    }
+    this.ringAckVisibility?.();
+    this.ringAcknowledged = false;
+    this.peerAlertsOff = false;
+    this.state.remoteRinging = false;
     this.teardownMedia();
     if (releaseAttachment) this.releaseCallAttachment();
     this.resetState();
@@ -1285,11 +1326,109 @@ class CallSession {
   /* Inbound signaling                                                   */
   /* ------------------------------------------------------------------ */
 
+  /**
+   * THE CALLEE'S DEVICE SAID IT IS RINGING.
+   *
+   * Called from two places on purpose: the realtime `ringing` signal (fast, can
+   * be lost) and the `ringing_received_at` poll (slow, authoritative — it is a
+   * committed column written by `acknowledge_call_ringing`). The native app has
+   * done both since 2026-11-01; the web did neither, which is why a web dialer
+   * announced "Ringing…" at the instant it SENT an invitation and went on
+   * saying it while the other phone sat silent in a pocket.
+   *
+   * Guarded so a late receipt from an earlier attempt cannot claim this call,
+   * and so a receipt that arrives after we already answered is a no-op.
+   */
+  private receiveRingingReceipt(callId: string | null | undefined) {
+    if (!callId || callId !== this.state.callId) return;
+    if (this.state.status !== "outgoing" || this.state.remoteRinging) return;
+    this.state.remoteRinging = true;
+    if (this.receiptTimer) {
+      clearInterval(this.receiptTimer);
+      this.receiptTimer = null;
+    }
+    this.publish();
+    this.debug("startCall: the callee's phone is ringing");
+  }
+
+  /**
+   * Re-read the receipt while we are still calling.
+   *
+   * A broadcast can be missed in exactly the moment it matters most: the callee
+   * acknowledges while our channel is rejoining, or the tab was backgrounded
+   * when it arrived. The column is the durable copy, and one indexed read of a
+   * single row every 1.5 seconds for at most 30 seconds is cheaper than a call
+   * that lies about a phone ringing.
+   */
+  private watchRingingReceipt(callId: string) {
+    if (this.receiptTimer) clearInterval(this.receiptTimer);
+    const read = async () => {
+      if (this.state.status !== "outgoing" || this.state.remoteRinging || this.state.callId !== callId) return;
+      try {
+        const { data } = await supabase
+          .from("call_logs")
+          .select("call_id,status,ringing_received_at")
+          .eq("call_id", callId)
+          .maybeSingle();
+        if (this.state.callId !== callId || this.state.status !== "outgoing") return;
+        const row = data as { call_id?: string; status?: string; ringing_received_at?: string | null } | null;
+        if (row?.status === "ringing" && row.ringing_received_at) {
+          this.receiveRingingReceipt(row.call_id ?? callId);
+        }
+      } catch {
+        /* Offline: keep "Calling…" — an unconfirmed ring is not a ring. */
+      }
+    };
+    this.receiptTimer = setInterval(() => { void read(); }, RING_RECEIPT_POLL_MS);
+    void read();
+  }
+
+  /**
+   * THE CALLEE'S HALF: "this ring is on a screen, in front of a person."
+   *
+   * Only a *presented* ring counts — the native app sends this from
+   * `Modal.onShow`, not from push arrival, and this engine sends it only while
+   * the document is visible. A background tab that received a push has not
+   * rung anything a human can see, and telling the caller it did would be the
+   * exact lie this protocol exists to remove.
+   */
+  acknowledgeIncomingPresentation = () => {
+    const { status, callId } = this.state;
+    if (status !== "incoming" || !callId || this.ringAcknowledged) return;
+    if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+    this.ringAcknowledged = true;
+    this.broadcast({ event: "ringing", payload: { callId } });
+    void Promise.resolve(supabase.rpc("acknowledge_call_ringing", { p_call_id: callId })).catch(() => {});
+  };
+
+  /** Ack now if the tab is visible, or the first moment it becomes visible. */
+  private watchRingPresentation() {
+    this.ringAckVisibility?.();
+    const handler = () => {
+      if (typeof document === "undefined" || document.visibilityState === "visible") {
+        this.acknowledgeIncomingPresentation();
+      }
+    };
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", handler);
+      this.ringAckVisibility = () => {
+        document.removeEventListener("visibilitychange", handler);
+        this.ringAckVisibility = null;
+      };
+    }
+    handler();
+  }
+
   private handleSignal = (signal: CallSignal, conversationId: string, peerId: string) => {
     if (!signal || signal.user_id !== peerId) return;
     if (this.state.conversationId && this.state.conversationId !== conversationId) return;
 
     switch (signal.event) {
+      case "ringing": {
+        /* The peer's phone is ringing — not "the offer arrived". */
+        this.receiveRingingReceipt(signal.payload?.callId ?? null);
+        return;
+      }
       case "offer": {
         const sdp = signal.payload?.sdp ?? null;
         const callId = typeof signal.payload?.callId === "string" ? signal.payload.callId : null;
@@ -1630,9 +1769,15 @@ class CallSession {
     this.setStatus("incoming");
     startRingTone();
     this.startIncomingVibration();
+    this.ringAcknowledged = false;
+    /* Tell the caller — and the server — that this ring is actually on a
+       screen. Without this the caller cannot distinguish "their phone is
+       ringing" from "we posted a push into the void". */
+    this.watchRingPresentation();
 
-    /* The server expires a ring at 60s even if this tab dies; the overlay
-       should not outlive the row it came from. */
+    /* The same 30s the caller dials for, and the same 30s the receipt RPC
+       accepts (`acknowledge_call_ringing`); the server's 60s sweep is only the
+       backstop for a tab that died mid-ring. */
     const elapsed = typeof ring.createdAt === "number" ? Date.now() - ring.createdAt : 0;
     this.ringExpiryTimeout = setTimeout(() => {
       if (this.state.status !== "incoming") return;
@@ -1871,12 +2016,21 @@ class CallSession {
           return;
         }
       } else {
-        const receipt = (data ?? {}) as { status?: string; id?: string };
+        const receipt = (data ?? {}) as { status?: string; id?: string; alerted?: boolean };
         if (receipt.status === "busy") {
           serverBusy = true;
         } else {
           this.state.callId = callId;
           this.callLogId = receipt.id ?? null;
+          /* `alerted` is the server saying whether it could raise ANY alert for
+             this callee — its push settings, not our network (`start_call_log`
+             inserts the incoming-call row only for a profile with call alerts
+             on). False is the one case where "Ringing…" would be a fabrication
+             before a single packet has been sent, so say it now, quietly, and
+             keep dialing: the call still connects if their app is open. */
+          if (receipt.alerted === false) {
+            this.peerAlertsOff = true;
+          }
         }
       }
     } catch {
@@ -1900,9 +2054,28 @@ class CallSession {
        caller could not tell. The row already exists server-side (start_call_log
        ran first), so this is the honest state. */
     this.answered = false;
+    this.state.remoteRinging = false;
+    this.ringAcknowledged = false;
     this.setStatus("outgoing");
     startRingTone();
-    this.debug("startCall: ringing", callId);
+    /* One sentence, once, when the server has already told us the phone will
+       stay silent. Not a toast per retry — this is the truth about THIS call. */
+    if (this.peerAlertsOff) {
+      this.notice("Their call alerts are off, so their phone may not ring.");
+    }
+    this.watchRingingReceipt(callId);
+    /* THE DIAL CLOCK STARTS WITH THE RING — not after the microphone prompt and
+       not after the ICE-server fetch.
+       The old code armed this timer at the bottom of `startCall`, after
+       `acquireMedia()` and `getIceServers()`: a permission prompt the user took
+       ten seconds to answer, or a slow `/api/calls/turn-credentials`, silently
+       bought the call that many extra seconds, which is why web "never hung up
+       after 30 seconds" while the phone had stopped ringing long before. */
+    if (this.ringingTimeout) clearTimeout(this.ringingTimeout);
+    this.ringingTimeout = setTimeout(() => {
+      if (this.state.status === "outgoing") this.hangUp(null, "timeout");
+    }, OUTGOING_TIMEOUT_MS);
+    this.debug("startCall: calling", callId);
 
     const stream = await this.acquireMedia();
     if (!stream) {
@@ -1939,12 +2112,6 @@ class CallSession {
     this.localStream = stream;
     stream.getAudioTracks().forEach((track) => pc.addTrack(track, stream));
     this.wirePeerConnection(pc);
-
-    /* The clock runs from the first ring, not from the permission tap. */
-    if (this.ringingTimeout) clearTimeout(this.ringingTimeout);
-    this.ringingTimeout = setTimeout(() => {
-      if (this.state.status === "outgoing") this.hangUp(null, "timeout");
-    }, OUTGOING_TIMEOUT_MS);
 
     let offerSdp = "";
     try {

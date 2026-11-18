@@ -32,7 +32,23 @@ import { supabase } from "@/lib/supabase/client";
  * to a dead subscriber.
  */
 
-export type CallSignalEvent = "offer" | "answer" | "ice" | "end" | "busy" | "decline";
+export type CallSignalEvent =
+  | "offer"
+  | "answer"
+  | "ice"
+  | "end"
+  | "busy"
+  | "decline"
+  /**
+   * "My ring is on a screen, in front of a person."
+   *
+   * Already in the native dialect (`whisper-native/lib/calls/signaling.ts`) and
+   * already written by the native callee via `acknowledge_call_ringing`. The web
+   * was the only participant that never sent it and never listened for it, so a
+   * web caller had no way to know whether a phone was ringing, and a native
+   * caller calling a web callee sat on "Calling…" until the answer arrived.
+   */
+  | "ringing";
 
 export type CallSignalPayload = {
   /** SDP for offer/answer. */
