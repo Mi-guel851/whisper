@@ -81,6 +81,7 @@ import { BUBBLE_STYLES, MessageActionMenu, type MenuAnchor } from "@/components/
 import { useBubblePreference } from "@/lib/useBubblePreference";
 import { isMenuFocused, setMenuFocusedMessageId, subscribeMenuFocus } from "@/lib/messageMenuFocus";
 import { BackButton } from "@/components/ui/BackButton";
+import ScreenEffectOverlay, { playScreenEffectForMessage } from "@/components/chat/ScreenEffectOverlay";
 import ConnectionCeremony from "@/components/ConnectionCeremony";
 import MediaPicker from "@/components/chat/MediaPicker";
 import { PhotoSendPreview, type EditedPhoto, type PendingPhotoPreview } from "@/components/chat/PhotoSendPreview";
@@ -1622,6 +1623,11 @@ function ConversationScreen() {
           if (!mountedRef.current || activeConversationRef.current !== conversationId) return;
           if (payload.eventType === "INSERT") {
             const incoming = payload.new as DirectMessage;
+            /* The other side's arrival — the RCS case. Never for my own echo:
+               that already fired on the send tap. */
+            if (incoming?.id && incoming.sender_id !== userId) {
+              playScreenEffectForMessage(incoming.content, { isNew: true });
+            }
             if (incoming?.id) {
               refreshTouchesRef.current.add(incoming.id);
               if (startupTrackingRef.current) {
@@ -1816,6 +1822,10 @@ function ConversationScreen() {
       showToast("This conversation is blocked.", { variant: "warning" });
       return;
     }
+
+    /* The only "new" message the composer can produce. `isNew` is what stops a
+       re-opened transcript from replaying last night's "congrats". */
+    playScreenEffectForMessage(body, { isNew: true });
 
     const observeStartedAt = beginObserveTiming();
     /* The paper plane's launch point, measured before the input clears. */
@@ -3657,6 +3667,13 @@ function ConversationScreen() {
           onNotify={(message) => showToast(message, { variant: "subtle" })}
         />
       ) : null}
+
+      {/* ONE overlay for the whole screen, mounted once. `pointerEvents="none"`
+          and rendering nothing between effects, so an idle chat carries no layer
+          above the list. Triggers arrive through `playScreenEffectForMessage`, a
+          module function — a realtime message fires an effect without
+          re-rendering a single bubble. */}
+      <ScreenEffectOverlay />
 
       <PhotoViewer
         uri={photoViewer?.uri ?? null}

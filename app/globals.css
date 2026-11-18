@@ -15389,6 +15389,27 @@ main.inbox-page.theme-bg-gradient {
   pointer-events: none;
   z-index: 0;
 }
+/* THE ARTWORK LAYER — Noto's animated WebP, drawn over the glyph for one bounded
+   window (`shared/notoEmoji.ts`). It is an image, not a player: the browser
+   decodes and composites it on its own threads, and it is unmounted when the
+   window ends, so a long transcript never accumulates decoders. `object-fit`
+   keeps the square artwork inside the stage the glyph already established, so
+   nothing here can move the layout. */
+.animated-emoji-artwork {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+  z-index: 1;
+  -webkit-user-drag: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  /* Reduced motion: the still glyph is the whole story. */
+  .animated-emoji-artwork { display: none; }
+}
 .chat-single-emoji .animated-emoji-stage { background: none; border: 0; box-shadow: none; }
 @media (prefers-reduced-motion: reduce) {
   .animated-emoji-glyph,

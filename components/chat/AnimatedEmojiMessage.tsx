@@ -9,6 +9,7 @@ import {
   type EmojiKeyframe,
 } from "@/shared/animatedEmoji";
 import { isAnimatedEmojisEnabled } from "@/lib/animatedEmojiPreference";
+import { NOTO_EMOJI_PLAY_MS, notoEmojiUrl } from "@/shared/notoEmoji";
 import EmojiPulse from "./EmojiPulse";
 
 /* ------------------------------------------------------------------------ */
@@ -215,6 +216,27 @@ export default function AnimatedEmojiMessage({
    * registration, no observer, no scroll listener, no SVG node is created. */
   const playable = isAnimatedEmojisEnabled() && analysis.kind !== "static" && playback?.plays === true;
 
+  /* THE ARTWORK LAYER (2026-11-18, "the emoji animations look lame").
+     The bespoke keyframes below are an impression of an emoji moving; this is
+     the emoji itself — Noto's own animated WebP, decoded by the browser off the
+     JS thread and composited like any image. It is drawn ON TOP of the glyph for
+     one bounded window (`NOTO_EMOJI_PLAY_MS`) and then unmounts, leaving the
+     still glyph: the bespoke motion still runs underneath, so the pinned
+     contract in tests/animated-emoji-web.test.cjs is untouched, and a
+     transcript of fifty emoji can never hold fifty decoders. A 404 simply means
+     the layer never appears. */
+  const artworkUrl = useMemo(
+    () => (spec && analysis.kind === "single" ? notoEmojiUrl(spec.emoji, 512) : null),
+    [analysis.kind, spec],
+  );
+  const [artworkVisible, setArtworkVisible] = useState(false);
+  useEffect(() => {
+    if (!playable || !artworkUrl) return;
+    setArtworkVisible(true);
+    const timer = setTimeout(() => setArtworkVisible(false), NOTO_EMOJI_PLAY_MS);
+    return () => clearTimeout(timer);
+  }, [artworkUrl, playable]);
+
   useEffect(() => {
     if (!playable || !spec || !playback) return;
     const stage = stageRef.current;
@@ -343,6 +365,18 @@ export default function AnimatedEmojiMessage({
           </span>
         ))}
       </span>
+      {artworkVisible && artworkUrl ? (
+        /* eslint-disable-next-line @next/next/no-img-element */
+        <img
+          src={artworkUrl}
+          alt=""
+          aria-hidden="true"
+          draggable={false}
+          decoding="async"
+          className="animated-emoji-artwork"
+          onError={() => setArtworkVisible(false)}
+        />
+      ) : null}
       <svg ref={layerRef} className="animated-emoji-layer" viewBox="-70 -70 140 140" aria-hidden="true" focusable="false" />
     </span>
   );

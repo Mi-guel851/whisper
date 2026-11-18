@@ -212,6 +212,12 @@ function harness(options = {}) {
       "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: (props) => props.children },
       "@/shared/animatedEmoji": engine,
       "@/lib/animatedEmojiPreference": preference,
+      /* The artwork layer (2026-11-18): Noto's animated WebP, drawn over the
+         glyph for a bounded window. Pure address maths, loaded for real so this
+         test keeps pinning the same module the app ships. */
+      "@/shared/notoEmoji": loadModule("shared/notoEmoji.ts", {}, () => {
+        throw new Error("shared/notoEmoji.ts must not import anything");
+      }),
       "./EmojiPulse": emojiPulse,
     },
     { document, window, IntersectionObserver: Observer, performance: { now: () => Date.now() } },
