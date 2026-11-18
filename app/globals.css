@@ -15396,10 +15396,16 @@ main.inbox-page.theme-bg-gradient {
    keeps the square artwork inside the stage the glyph already established, so
    nothing here can move the layout. */
 .animated-emoji-artwork {
+  /* Overscan, because Noto's 512 canvas carries ~7% padding around the glyph:
+     drawn at 100% the artwork reads *smaller* than the character it replaced,
+     which is the exact "not premium" tell. Centred, and never larger than the
+     row can take (the stage has no overflow). */
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+  left: 50%;
+  top: 50%;
+  width: 114%;
+  height: 114%;
+  transform: translate(-50%, -50%);
   object-fit: contain;
   pointer-events: none;
   user-select: none;

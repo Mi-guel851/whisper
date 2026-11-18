@@ -54,7 +54,7 @@ export type NotoEmojiSize = 512 | 256;
  * the animation reads as an *arrival* — the emoji performs once, then settles
  * into the still glyph — and a row that scrolls back into view is still.
  */
-export const NOTO_EMOJI_PLAY_MS = 2600;
+export const NOTO_EMOJI_PLAY_MS = 3000;
 
 /**
  * THE FILENAME RULE.
@@ -161,4 +161,30 @@ export function isSingleEmojiMessage(text: string | null | undefined): boolean {
 export function singleEmojiOf(text: string | null | undefined): string | null {
   if (!isSingleEmojiMessage(text)) return null;
   return (text ?? "").trim();
+}
+
+/**
+ * Every glyph of an EMOJI-ONLY message, or an empty list.
+ *
+ * The Noto set is the animation: unlike the bespoke engine, this does not ask
+ * whether we happen to have authored kinematics for a glyph — 😭, 🫠 and 🥹 all
+ * animate because Google drew them. What it does ask is that the bubble really
+ * is emoji and nothing else, because that is the RCS rule (a caption is a
+ * caption) and because a paragraph of text with four emoji in it must never
+ * become four decoders.
+ *
+ * `MAX_EMOJI_RUNS` is deliberately small: an emoji message in a chat is one to
+ * three glyphs; past that it is decoration, and it renders as text.
+ */
+export const MAX_EMOJI_RUNS = 3;
+
+export function emojiOnlyRuns(text: string | null | undefined): string[] {
+  if (!text) return [];
+  const compact = text.replace(/\s/g, "");
+  if (!compact || compact.length > MAX_SINGLE_EMOJI_TEXT) return [];
+  if (!MAY_CONTAIN_EMOJI.test(compact)) return [];
+  const runs = compact.match(EMOJI_RUN);
+  if (!runs || runs.join("") !== compact) return [];
+  if (runs.length > MAX_EMOJI_RUNS) return [];
+  return runs;
 }
