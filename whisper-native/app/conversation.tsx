@@ -1,6 +1,7 @@
 import { createMediaScope } from "@/lib/mediaScope";
 import { ChatMediaScopeContext } from "@/components/chat/MediaScope";
 import { readableBubble } from "@/lib/bubbleContrast";
+import { bubbleStyleForTheme } from "@/lib/bubbleStyleCore";
 import { messageEmojiCount, createMessageVisibility } from "../../shared/chatEmoji";
 import { ChatEmojiContext, EmojiPulse } from "@/components/chat/EmojiPulse";
 import AnimatedEmojiMessage from "@/components/chat/AnimatedEmojiMessage";
@@ -233,9 +234,9 @@ const MENU_MEASURE_TIMEOUT_MS = 100;
 /** A fresh measurement may correct the pre-measured anchor, but only when the
  *  row really moved — jitter must not twitch the card under the finger. */
 const MENU_ANCHOR_DRIFT_PX = 8;
-/** WhatsApp's sent/received bubble cap: content width, never past ~86% of the
+/** The web's sent/received bubble cap: content width, never past 80% of the
  *  column, on BOTH sides - a quoted reply does not earn a wider bubble. */
-const BUBBLE_MAX_WIDTH_FRACTION = 0.86;
+const BUBBLE_MAX_WIDTH_FRACTION = 0.80;
 /** Reaction pills drawn on one bubble before the rest become a "+N" count. */
 const REACTION_CHIPS_VISIBLE = 3;
 
@@ -755,8 +756,8 @@ function ConversationScreen() {
   const [bubbleStyleId] = useBubblePreference(userId);
   const [ownedStyles, setOwnedStyles] = useState<Set<BubbleStyleKey> | null>(null);
   const currentBubbleColors = useMemo(
-    () => bubbleStyleOf(bubbleStyleId).colors,
-    [bubbleStyleId]
+    () => bubbleStyleForTheme(bubbleStyleId, GLASS.paletteId).colors,
+    [bubbleStyleId, GLASS.paletteId]
   );
   /* Pins: which messages in this thread are pinned, the message awaiting a
      duration pick, and where the header bar's cycle is. The bar advances only
@@ -3129,7 +3130,7 @@ function ConversationScreen() {
       }}
     >
       <BlurTargetView ref={contentBlurTarget} style={styles.blurTargetScreen} collapsable={false}>
-      <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} blurMethod={BLUR_METHOD} blurReductionFactor={BLUR_REDUCTION} style={styles.header}>
+      <View style={styles.header}>
         <View style={[styles.headerInner, { paddingTop: insets.top + 6 }]}>
           <BackButton onPress={() => router.back()} />
 
@@ -3139,7 +3140,7 @@ function ConversationScreen() {
             accessibilityRole="button"
             accessibilityLabel={`Open chat profile for ${name}${otherVerified ? ", verified" : ""}`}
           >
-            <Avatar authorId={otherId} size={36} />
+            <Avatar authorId={otherId} size={40} />
             <View style={styles.headerText}>
               <View style={styles.headerNameRow}>
                 <Text style={styles.headerName} numberOfLines={1}>
@@ -3165,7 +3166,7 @@ function ConversationScreen() {
                illegal call, and an unreachable truth must not mute a working
                feature. */
             callGate && !callGate.eligible ? (
-              <IconButton
+              <ChatHeaderAction
                 icon="lock-closed-outline"
                 size={40}
                 color={COLORS.subtle}
@@ -3179,7 +3180,7 @@ function ConversationScreen() {
                 accessibilityLabel="Calls need Premium/Gold or 7 mutual chat days"
               />
             ) : (
-              <IconButton
+              <ChatHeaderAction
                 icon="call-outline"
                 size={40}
                 disabled={!callAccessReady}
@@ -3198,14 +3199,14 @@ function ConversationScreen() {
             )
           ) : null}
 
-          <IconButton
-            icon="person-outline"
+          <ChatHeaderAction
+            icon="search-outline"
             size={40}
-            onPress={openChatProfile}
-            accessibilityLabel="Chat profile and customization"
+            onPress={() => setSearchOpen(true)}
+            accessibilityLabel="Search messages"
           />
         </View>
-      </BlurView>
+      </View>
 
       {/* The pinned bar — the web chat's bar u </View>
       </BlurView>
@@ -3574,7 +3575,7 @@ function ConversationScreen() {
                   : null
               }
               bubbleColors={
-                menuMessage.sender_id === userId ? bubbleStyleOf(bubbleStyleId).colors : undefined
+                menuMessage.sender_id === userId ? bubbleStyleForTheme(bubbleStyleId, GLASS.paletteId).colors : undefined
               }
               onClaim={() => {}}
               onOpenPhoto={() => {}}
@@ -3967,6 +3968,7 @@ const ComposerRow = memo(function ComposerRow({
 
   return (
     <View style={styles.composerRow}>
+      <View style={styles.composerField}>
       <Pressable
         onPress={onToggleEmoji}
         style={styles.composerIcon}
@@ -3978,17 +3980,6 @@ const ComposerRow = memo(function ComposerRow({
           size={21}
           color={emojiOpen ? COLORS.purple : COLORS.muted}
         />
-      </Pressable>
-
-      <Pressable
-        ref={photoButtonRef}
-        onPress={onSendPhoto}
-        onLongPress={onCapturePhoto}
-        style={styles.composerIcon}
-        accessibilityLabel="Send a photo — included with Premium and Gold, 10 coins on Free"
-        accessibilityHint="Long press to take a photo with the camera"
-      >
-        <Ionicons name="image-outline" size={21} color={COLORS.muted} />
       </Pressable>
 
       <SparkTextInput
@@ -4005,38 +3996,59 @@ const ComposerRow = memo(function ComposerRow({
         keyboardAppearance={GLASS.tint === "light" ? "light" : "dark"}
         style={styles.input}
       />
+      <Pressable
+        ref={photoButtonRef}
+        onPress={onSendPhoto}
+        onLongPress={onCapturePhoto}
+        style={styles.composerIcon}
+        accessibilityLabel="Send a photo — included with Premium and Gold, 10 coins on Free"
+        accessibilityHint="Long press to take a photo with the camera"
+      >
+        <Ionicons name="attach-outline" size={21} color={COLORS.muted} />
+      </Pressable>
+
+      <Pressable onPress={onCapturePhoto} style={styles.composerIcon} accessibilityRole="button" accessibilityLabel="Take a photo" hitSlop={4}>
+        <Ionicons name="camera-outline" size={21} color={COLORS.muted} />
+      </Pressable>
+      </View>
 
       {draft.trim().length > 0 ? (
         <Pressable ref={sendButtonRef} onPress={onSend} accessibilityLabel="Send message">
           <LinearGradient
-            colors={bubbleColors}
+            colors={GRADIENT_COLORS}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={styles.sendButton}
           >
-            <Ionicons name="arrow-up" size={19} color={COLORS.contrast} />
+            <Ionicons name="arrow-up" size={21} color={COLORS.brandInk} />
           </LinearGradient>
         </Pressable>
       ) : (
         <Pressable
           onPress={onStartRecording}
-          style={[styles.micButton, { backgroundColor: `${bubbleColors[0]}22` }]}
+          style={styles.micButton}
           accessibilityRole="button"
           accessibilityHint="Tap to start recording; use the panel to stop, review, or send the voice note."
           accessibilityLabel="Start a free voice note"
         >
           <LinearGradient
-            colors={bubbleColors}
+            colors={GRADIENT_COLORS}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
-            style={[StyleSheet.absoluteFill, { borderRadius: 20, opacity: 0.18 }]}
+            style={[StyleSheet.absoluteFill, { borderRadius: 24 }]}
           />
-          <Ionicons name="mic" size={20} color={bubbleColors[0]} />
+          <Ionicons name="mic" size={20} color={COLORS.brandInk} />
         </Pressable>
       )}
     </View>
   );
 });
+
+/** Bare header controls match the web, while the avatar/name remains the
+ * profile entry. Hit boxes are stable; no route tree is mounted by the button. */
+function ChatHeaderAction({ icon, onPress, disabled, color, accessibilityLabel, size = 40 }: { icon: keyof typeof Ionicons.glyphMap; onPress?: () => void; disabled?: boolean; color?: string; accessibilityLabel?: string; size?: number }) {
+  return <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={{ disabled: Boolean(disabled) }} hitSlop={4} style={({ pressed }) => ({ width: size, height: size, alignItems: "center", justifyContent: "center", opacity: disabled ? .45 : pressed ? .6 : 1 })}><Ionicons name={icon} size={22} color={color ?? COLORS.muted} /></Pressable>;
+}
 
 const TranscriptRow = memo(function TranscriptRow({
   active,
@@ -4136,7 +4148,7 @@ const TranscriptRow = memo(function TranscriptRow({
   const mine = message.sender_id === userId;
   /* The purchased style colours only the SENDER's own bubbles - the other
      person bought theirs, not this one. */
-  const bubbleColors = mine ? bubbleStyleOf(bubbleStyleId).colors : undefined;
+  const bubbleColors = mine ? bubbleStyleForTheme(bubbleStyleId, GLASS.paletteId).colors : undefined;
 
   return (
     <>
@@ -4248,7 +4260,7 @@ function MessageBubble({
      inside the bubble (quote included) measures against a real width, so its
      wrapped height is never missing from the laid-out bubble. */
   const { width: windowWidth } = useWindowDimensions();
-  const bubbleCap = Math.round(windowWidth * BUBBLE_MAX_WIDTH_FRACTION);
+  const bubbleCap = Math.min(560, Math.max(1, Math.round((windowWidth - 24) * BUBBLE_MAX_WIDTH_FRACTION)));
   /* Small-DPI phones (narrow dp widths) get proportionally smaller media so a
      photo or sticker never clutters the column; every other phone is 1. */
   const emojiCount = messageEmojiCount(message);
@@ -4287,7 +4299,7 @@ function MessageBubble({
   const metaContent = (onScrim: boolean) => (
     <>
       {pinned ? <Ionicons name="pin" size={10} color={COLORS.warning} /> : null}
-      <Text style={[styles.meta, { color: onScrim ? "#FFFFFF" : mine ? bubblePaint.ink : COLORS.muted }]}>
+      <Text style={[styles.meta, { color: onScrim ? "#FFFFFF" : mine && bubblePaint.ink === "#FFFFFF" ? "rgba(255,255,255,0.72)" : CHAT.meta }]}>
         {message.edited_at ? "Edited\u00a0·\u00a0" : ""}{clockTime(message.created_at).replace(/\s/g, "\u00a0")}
       </Text>
       {/* ONE TICK, TWO TICKS, OR A CLOCK.
@@ -4300,7 +4312,7 @@ function MessageBubble({
         <Ionicons
           name={message.read_at ? "checkmark-done" : message.delivered_at ? "checkmark-done" : "checkmark"}
           size={13}
-          color={message.read_at ? (bubblePaint.ink === "#FFFFFF" || onScrim ? "#B9F7FF" : "#004C60") : onScrim ? "#FFFFFF" : bubblePaint.ink}
+          color={message.read_at ? (bubblePaint.ink === "#FFFFFF" || onScrim ? "#B9F7FF" : COLORS.purple) : onScrim ? "#FFFFFF" : bubblePaint.ink}
         />
       ) : null}
       {sendFailed ? (
@@ -4631,7 +4643,7 @@ function BubbleBody({
   return (
     <>
       {replyPreview && message.reply_to_id ? (
-        <Pressable accessibilityRole="button" accessibilityLabel="Jump to original message" onPress={() => message.reply_to_id && onJumpToMessage?.(message.reply_to_id)} style={[styles.replyQuote, mine && emojiCount !== 1 && [styles.replyQuoteMine, { borderLeftColor: accent, backgroundColor: accent === "#FFFFFF" ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.08)" }]]}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Jump to original message" onPress={() => message.reply_to_id && onJumpToMessage?.(message.reply_to_id)} style={[styles.replyQuote, mine && emojiCount !== 1 && [styles.replyQuoteMine, { borderLeftColor: COLORS.purple, backgroundColor: accent === "#FFFFFF" ? "rgba(255,255,255,0.06)" : "rgba(109,63,224,0.07)" }]]}>
           <Text style={[styles.replyQuoteText, { color: accent }]} numberOfLines={2}>{replyPreview}</Text>
         </Pressable>
       ) : null}
@@ -4737,7 +4749,7 @@ function BubbleBody({
           color={accent}
           animate={animateEmoji}
         />
-      ) : <Text style={[styles.bubbleText, { color: accent }]}>{message.content}{inlineMeta ? <Text style={styles.inlineReceipt}>{" \u00a0"}{inlineMeta}</Text> : null}</Text> : null}
+      ) : <Text style={[styles.bubbleText, { color: accent }]}>{message.content}{inlineMeta ? <Text style={styles.inlineReceipt}>{"\u2002"}{inlineMeta}</Text> : null}</Text> : null}
     </>
   );
 }
@@ -4836,10 +4848,10 @@ function CallLogRow({
             </View>
           </View>
           <View style={styles.callText}>
-            <Text style={styles.callLabel} numberOfLines={1}>
+            <Text style={styles.callLabel}>
               {view.title}
             </Text>
-            <Text style={[styles.callMeta, view.tone === "danger" ? { color: toneColor } : null]} numberOfLines={1}>
+            <Text style={[styles.callMeta, view.tone === "danger" ? { color: toneColor } : null]}>
               {meta}
             </Text>
           </View>
@@ -4858,16 +4870,17 @@ function CallLogRow({
             hitSlop={6}
             style={[styles.callBackButton, callBackRestriction ? styles.callBackLocked : null]}
           >
+            {!callBackRestriction ? <LinearGradient colors={GRADIENT_COLORS} style={[StyleSheet.absoluteFill, { borderRadius: 999 }]} /> : null}
             <Ionicons
               name={callBackRestriction ? "lock-closed" : "call"}
               size={13}
-              color={callBackRestriction ? COLORS.subtle : COLORS.cyan}
+              color={callBackRestriction ? COLORS.subtle : COLORS.brandInk}
             />
-            <Text style={[styles.callBack, callBackRestriction ? { color: COLORS.subtle } : null]}>
+            <Text style={[styles.callBack, { color: callBackRestriction ? COLORS.subtle : COLORS.brandInk }]}>
               Call back
             </Text>
           </Pressable>
-        ) : null}
+        ) : <Pressable accessibilityRole="button" accessibilityLabel={open ? "Hide call details" : "Show call details"} accessibilityState={{ expanded: open }} onPress={() => setOpen(value => !value)} style={[styles.callBackButton, styles.callBackLocked]}><Text style={[styles.callBack, { color: COLORS.subtle }]}>Details</Text></Pressable>}
       </View>
 
       {open ? (
@@ -4893,7 +4906,7 @@ function CallDetailRow({ label, value }: { label: string; value: string }) {
   return (
     <View style={styles.callDetailRow}>
       <Text style={styles.callDetailLabel}>{label}</Text>
-      <Text style={styles.callDetailValue} numberOfLines={2}>
+      <Text style={styles.callDetailValue}>
         {value}
       </Text>
     </View>
@@ -5016,22 +5029,23 @@ function LockedBanner({
 }
 
 const makeStyles = () => StyleSheet.create({
-  callRow: { marginVertical: 5, maxWidth: "86%" },
+  callRow: { marginVertical: 10, maxWidth: "86%", minWidth: "68%" },
   callRowOut: { alignSelf: "flex-end" },
   callRowIn: { alignSelf: "flex-start" },
   callCard: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
+    flexWrap: "wrap",
     paddingVertical: 8,
-    paddingLeft: 9,
-    paddingRight: 10,
-    borderRadius: RADIUS.lg,
-    backgroundColor: CHAT.chrome,
+    paddingLeft: 12,
+    paddingRight: 12,
+    borderRadius: 16,
+    backgroundColor: COLORS.surfaceSolid,
     borderWidth: 1,
     borderColor: CHAT.chromeBorder,
   },
-  callMain: { flexDirection: "row", alignItems: "center", gap: 9, flexShrink: 1 },
+  callMain: { flexDirection: "row", alignItems: "center", gap: 10, flex: 1, minWidth: 120 },
   callIconWrap: {
     width: 34,
     height: 34,
@@ -5072,7 +5086,7 @@ const makeStyles = () => StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 11,
     borderRadius: RADIUS.md,
-    backgroundColor: CHAT.chrome,
+    backgroundColor: COLORS.surfaceSolid,
     borderWidth: 1,
     borderColor: CHAT.chromeBorder,
     gap: 3,
@@ -5115,13 +5129,13 @@ const makeStyles = () => StyleSheet.create({
   blurTargetScreen: { flex: 1 },
   flex: { flex: 1 },
 
-  header: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: GLASS.border, overflow: "hidden" },
+  header: { backgroundColor: CHAT.chromeSolid, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: GLASS.border, overflow: "hidden" },
   headerInner: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10, paddingBottom: 8 },
   headerWho: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10, borderRadius: 14 },
   headerWhoPressed: { backgroundColor: COLORS.violet + "20" },
   headerText: { flex: 1 },
   headerNameRow: { flexDirection: "row", alignItems: "center", gap: 5, minWidth: 0 },
-  headerName: { color: COLORS.text, fontSize: 15, fontWeight: "800", flexShrink: 1 },
+  headerName: { color: COLORS.text, fontSize: 16, fontWeight: "700", flexShrink: 1 },
   headerStatus: { color: COLORS.muted, fontSize: 11.5, fontWeight: "600", marginTop: 1 },
   /* Live means "they are here, or about to be" — the web chat paints
      typing/online in the success colour and everything else in muted ink. */
@@ -5237,19 +5251,20 @@ const makeStyles = () => StyleSheet.create({
   },
   bubbleMine: { borderWidth: 0 },
   bubbleTheirs: {
-    borderWidth: 0,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: CHAT.chromeBorder,
     backgroundColor: CHAT.bubbleIn,
   },
   bubbleText: {
-    fontSize: 15,
-    lineHeight: 20,
+    fontSize: 16,
+    lineHeight: 22,
     /* Keep Android's system emoji fallback even when a parent provides a
        custom text style. The small extra line height prevents tall color emoji
        glyphs from being clipped in message bubbles. */
     fontFamily: Platform.OS === "android" ? "sans-serif" : undefined,
     includeFontPadding: false,
   },
-  inlineReceipt: { fontSize: 10, lineHeight: 20 },
+  inlineReceipt: { fontSize: 11.5, lineHeight: 22 },
   compactMediaLine: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
 
   /* WhatsApp-style quoted reply: fully inside the parent bubble, its own
@@ -5258,16 +5273,16 @@ const makeStyles = () => StyleSheet.create({
   replyQuote: {
     borderLeftWidth: QUOTE_STRIP,
     borderLeftColor: COLORS.purple,
-    backgroundColor: FILLS[1],
+    backgroundColor: GLASS.tint === "light" ? "rgba(109,63,224,0.07)" : "rgba(255,255,255,0.06)",
     borderRadius: QUOTE_RADIUS,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    marginBottom: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    marginBottom: 8,
     maxWidth: "100%",
     alignSelf: "stretch",
   },
   replyQuoteMine: { borderLeftColor: COLORS.contrast, backgroundColor: "rgba(255,255,255,0.16)" },
-  replyQuoteText: { fontSize: 12, lineHeight: 17, fontWeight: "600", opacity: 0.9 },
+  replyQuoteText: { fontSize: 13, lineHeight: 18, fontWeight: "400", opacity: 0.9 },
 
   media: { borderRadius: RADIUS.md, overflow: "hidden", marginBottom: 8 },
   mediaTint: { backgroundColor: "rgba(0,0,0,0.14)" },
@@ -5370,7 +5385,7 @@ const makeStyles = () => StyleSheet.create({
     borderRadius: RADIUS.pill,
     backgroundColor: "rgba(0,0,0,0.45)",
   },
-  meta: { color: COLORS.subtle, fontSize: 10.5, fontWeight: "600" },
+  meta: { color: CHAT.meta, fontSize: 11.5, fontWeight: "400" },
   metaFailed: { color: COLORS.danger },
   metaRetry: { color: COLORS.cyan, fontSize: 10.5, fontWeight: "700", textDecorationLine: "underline" },
 
@@ -5379,32 +5394,31 @@ const makeStyles = () => StyleSheet.create({
   dividerText: { color: COLORS.subtle, fontSize: 11, fontWeight: "700" },
 
   composer: { paddingHorizontal: 10, paddingTop: 6 },
-  /* One opaque chrome surface: `chromeSolid` is the theme's own bar colour at
-     full opacity, so nothing behind the field shows through. */
+  /* The field owns its opaque surface; the separate commit circle sits beside
+     it, matching web. The review/recording panels keep their own surfaces. */
   composerInner: {
-    borderRadius: RADIUS.xl,
-    borderWidth: 1,
-    borderColor: CHAT.chromeBorder,
-    backgroundColor: CHAT.chromeSolid,
-    padding: 8,
-    overflow: "hidden",
+    backgroundColor: "transparent",
+    padding: 0,
   },
   composerRow: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
-  composerIcon: { padding: 8, marginBottom: 2 },
+  composerField: { flex: 1, minWidth: 0, minHeight: 50, flexDirection: "row", alignItems: "flex-end", borderRadius: 26, padding: 4, borderWidth: 1, borderColor: CHAT.chromeBorder, backgroundColor: CHAT.chromeSolid },
+  composerIcon: { width: 36, height: 40, alignItems: "center", justifyContent: "center" },
   input: {
     flex: 1,
     color: COLORS.text,
-    fontSize: 15.5,
-    maxHeight: 120,
+    fontSize: 16,
+    lineHeight: 22,
+    minWidth: 0,
+    maxHeight: 132,
     paddingHorizontal: 6,
     paddingTop: 10,
     paddingBottom: 10,
   },
-  sendButton: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", overflow: "hidden" },
+  sendButton: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", overflow: "hidden" },
   micButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: CHAT.ctrl,

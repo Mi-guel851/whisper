@@ -26,8 +26,8 @@ export const GROUP_GAP = 3;
 /** Vertical gap where the speaker changes (or a day/unread break sits). */
 export const GROUP_BREAK_GAP = 10;
 /** Interior padding of a text bubble. */
-export const BUBBLE_PAD_H = 10;
-export const BUBBLE_PAD_V = 6;
+export const BUBBLE_PAD_H = 12;
+export const BUBBLE_PAD_V = 8;
 /** Media (photos) clip radius inside the bubble. */
 export const MEDIA_RADIUS = 16;
 /** Quoted-reply panel radius inside the bubble. */
@@ -47,8 +47,7 @@ export type BubbleCorners = {
  *
  * The reduced corner is always on the SENDER's side, at the joint between two
  * bubbles of the same run: the earlier message gives its bottom sender-side
- * corner, the later one its top sender-side corner. Incoming messages always
- * keep all four corners fully curved, even when adjacent messages are grouped.
+ * corner, the later one its top sender-side corner, matching the web on both sides.
  */
 export function bubbleRadii(position: BubblePosition, mine: boolean): BubbleCorners {
   const reduceTop = position === "middle" || position === "last";
@@ -62,9 +61,10 @@ export function bubbleRadii(position: BubblePosition, mine: boolean): BubbleCorn
   if (mine) {
     if (reduceTop) corners.borderTopRightRadius = BUBBLE_GROUP_RADIUS;
     if (reduceBottom) corners.borderBottomRightRadius = BUBBLE_GROUP_RADIUS;
+  } else {
+    if (reduceTop) corners.borderTopLeftRadius = BUBBLE_GROUP_RADIUS;
+    if (reduceBottom) corners.borderBottomLeftRadius = BUBBLE_GROUP_RADIUS;
   }
-  // Incoming bubbles keep all four full radii even in a group. The smaller
-  // joints read as square slabs on Android; outgoing geometry stays unchanged.
   return corners;
 }
 
