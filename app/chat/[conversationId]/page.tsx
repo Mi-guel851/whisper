@@ -1,4 +1,6 @@
 "use client";
+import LinkifiedText from "@/components/LinkifiedText";
+import WebsitePreview from "@/components/WebsitePreview";
 
 import { withOperationDeadline } from "@/shared/operationDeadline";
 import { createRemovalLedger } from "@/shared/optimisticRemoval";
@@ -363,7 +365,7 @@ const MessageBubble = memo(function MessageBubbleBase({
               />
               {msg.content && (
                 <div className={`${bareEmoji ? "chat-single-emoji" : `chat-bubble ${isMe ? "chat-bubble-out" : ""}`} mt-1 ${bubbleCorners} px-3 py-1.5`}>
-                  <p className="chat-text text-sm">{msg.content}</p>
+                  <p className="chat-text text-sm"><LinkifiedText text={msg.content} inherit /></p>
                 </div>
               )}
 
@@ -400,7 +402,7 @@ const MessageBubble = memo(function MessageBubbleBase({
                   height={msg.media_height}
                 />
                 {msg.content && (
-                  <p className="chat-text px-2 pt-1 text-sm">{msg.content}</p>
+                  <p className="chat-text px-2 pt-1 text-sm"><LinkifiedText text={msg.content} inherit /></p>
                 )}
                 <div className="chat-meta flex items-center justify-end gap-1 px-2 py-1 text-[10px] leading-none">
                   {msg.edited_at ? "Edited · " : ""}{bubbleTime(msg.created_at)}
@@ -468,7 +470,7 @@ const MessageBubble = memo(function MessageBubbleBase({
                 ) : null}
                 {msg.content && (
                   <p className={`chat-text mt-1 text-sm ${hasUnbreakableRun ? "chat-text-unbroken" : ""}`}>
-                    {msg.content}
+                    <LinkifiedText text={msg.content} inherit />
                   </p>
                 )}
                 <div className="chat-meta mt-1 flex items-center justify-end gap-1 text-[10px] leading-none">
@@ -521,13 +523,14 @@ const MessageBubble = memo(function MessageBubbleBase({
                     (pre-wrap + break-word + word-break:normal) in globals.css. */}
                 {emojiCount > 0 ? (
                   <AnimatedEmojiMessage text={msg.content ?? ""} messageKey={animationKeyFor(msg.id)} size={bareEmoji ? 52 : 32} />
-                ) : msg.content}
+                ) : <LinkifiedText text={msg.content ?? ""} inherit />}
               </div>
             )}
           </div>
           )}
         </motion.div>
 
+        {msg.content && !msg.is_view_once ? <WebsitePreview text={msg.content} /> : null}
         {Object.keys(msgReactions).length > 0 && (
           <div className={`relative z-[1] mx-2 flex w-fit max-w-full items-center gap-1 rounded-full border-2 px-1.5 py-1 ${isStickerMessage && !msg.content ? "-mt-2.5" : "-mt-[3px]"} ${isMe ? "ml-auto" : "mr-auto"}`} style={{ borderColor: "var(--chat-canvas)", background: "var(--chat-bubble-in)", color: "var(--chat-bubble-text)" }} aria-label="Message reactions">
             {Object.entries(msgReactions).map(([emoji, count]) => (

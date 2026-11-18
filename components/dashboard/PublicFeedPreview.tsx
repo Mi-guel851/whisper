@@ -1,4 +1,7 @@
 "use client";
+import LinkifiedText from "@/components/LinkifiedText";
+import WebsitePreview from "@/components/WebsitePreview";
+import { useRouter } from "next/navigation";
 import { showFeedTimestamp } from "@/shared/feedPresentation";
 
 import Link from "next/link";
@@ -40,6 +43,7 @@ function Metric({ icon, value, label }: { icon: ReactNode; value: number; label:
 }
 
 export default function PublicFeedPreview({ feed }: { feed: DashboardFeedController }) {
+  const router = useRouter();
   const visible = feed.posts.slice(0, DASHBOARD_POST_COUNT);
   const nameOf = useAnonNames(visible.map((post) => post.author_id));
   const reducedMotion = Boolean(useReducedMotion());
@@ -292,9 +296,10 @@ export default function PublicFeedPreview({ feed }: { feed: DashboardFeedControl
                 </header>
 
                 <div className="dashboard-feed-body">
-                  <Link href={`/post/${encodeURIComponent(post.id)}`} className="block">
-                    <p>{post.body}</p>
-                  </Link>
+                  <div role="link" tabIndex={0} onClick={() => router.push(`/post/${encodeURIComponent(post.id)}`)} onKeyDown={event => { if (event.target === event.currentTarget && event.key === 'Enter') router.push(`/post/${encodeURIComponent(post.id)}`); }} className="block cursor-pointer">
+                    <p><LinkifiedText text={post.body} /></p>
+                  </div>
+                  <WebsitePreview text={post.body} />
 
                   {post.has_image ? (
                     post.photo_view_once === false ? (

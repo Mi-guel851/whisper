@@ -1,4 +1,6 @@
 "use client";
+import LinkifiedText from "@/components/LinkifiedText";
+import WebsitePreview from "@/components/WebsitePreview";
 
 import { memo, useEffect, useMemo, useState } from "react";
 import { Languages } from "lucide-react";
@@ -111,11 +113,12 @@ function FeedBodyBase({ postId, body, translateNonce, size = "root", onHashtag, 
               {segment.text}
             </span>
           ) : (
-            <span key={index}>{segment.text}</span>
+            <span key={index}><LinkifiedText text={segment.text}/></span>
           )
         )}
       </p>
 
+      <WebsitePreview text={body} />
       {worthwhile && !expanded && (
         <button
           type="button"
@@ -133,7 +136,7 @@ function FeedBodyBase({ postId, body, translateNonce, size = "root", onHashtag, 
             <span className="feed-translation-pending">Translating…</span>
           ) : translated ? (
             <>
-              <p className="feed-translation-text">{translated}</p>
+              <p className="feed-translation-text"><LinkifiedText text={translated}/></p>
               <button
                 type="button"
                 onClick={() => setExpanded(false)}

@@ -1,3 +1,5 @@
+import LinkifiedText from "@/components/LinkifiedText";
+import WebsitePreview from "@/components/WebsitePreview";
 import { createMediaScope } from "@/lib/mediaScope";
 import { ChatMediaScopeContext } from "@/components/chat/MediaScope";
 import { readableBubble } from "@/lib/bubbleContrast";
@@ -4746,7 +4748,7 @@ function BubbleBody({
           color={accent}
           animate={animateEmoji}
         />
-      ) : <Text style={[styles.bubbleText, { color: accent }]}>{message.content}{inlineMeta ? <Text style={styles.inlineReceipt}>{"\u2002"}{inlineMeta}</Text> : null}</Text> : null}
+      ) : <><Text style={[styles.bubbleText, { color: accent }]}><LinkifiedText text={message.content} color={accent} />{inlineMeta ? <Text style={styles.inlineReceipt}>{"\u2002"}{inlineMeta}</Text> : null}</Text>{!message.is_view_once ? <WebsitePreview text={message.content} color={accent} /> : null}</> : null}
     </>
   );
 }

@@ -1,3 +1,5 @@
+import LinkifiedText from "@/components/LinkifiedText";
+import WebsitePreview from "@/components/WebsitePreview";
 import { showFeedTimestamp } from "../../../shared/feedPresentation";
 import { parsePostBody } from "../../../shared/hashtags";
 import { usePostViewCount } from "@/lib/useFeedImpressions";
@@ -350,9 +352,10 @@ export const FeedCard = React.memo(function FeedCard({
           >
             {bodySegments.map((segment, index) => segment.kind === "hashtag" ? (
               <RNText key={index} accessibilityRole="link" style={{ color: GLASS.tint === "light" ? "#2563EB" : "#60A5FA" }} onPress={event => { event.stopPropagation(); router.push({ pathname: "/feed-search", params: { q: `#${segment.tag}` } }); }}>{segment.text}</RNText>
-            ) : <RNText key={index}>{segment.text}</RNText>)}
+            ) : <RNText key={index}><LinkifiedText text={segment.text}/></RNText>)}
           </Text>
 
+          <WebsitePreview text={post.body} />
           {/* SEND STATE — the web row's own strip, in the same place and with
               the same words. A clock while the request is in flight, and a real
               Retry if it was refused. The row stays on screen either way:
