@@ -353,10 +353,13 @@ function ConversationScreen() {
   const params = useLocalSearchParams() as { conversationId?: string; otherId?: string };
   const conversationId = normalizeRouteId(params.conversationId);
   const mediaScope = useMemo(() => createMediaScope(AppState.currentState === "active"), [conversationId]);
+  const recordingScreenFocused = useRef(false);
+  const isRecordingScreenFocused = useCallback(() => recordingScreenFocused.current, []);
   useFocusEffect(useCallback(() => {
+    recordingScreenFocused.current = true;
     mediaScope.setActive(AppState.currentState === "active");
     const sub = AppState.addEventListener("change", state => mediaScope.setActive(state === "active"));
-    return () => { sub.remove(); mediaScope.setActive(false); };
+    return () => { recordingScreenFocused.current = false; sub.remove(); mediaScope.setActive(false); };
   }, [mediaScope]));
   const emojiVisibility = useMemo(() => createMessageVisibility(), [conversationId]);
   const emojiContext = useMemo(() => ({ visibility: emojiVisibility, active: motionActive }), [emojiVisibility, motionActive]);
@@ -791,7 +794,8 @@ function ConversationScreen() {
   const prevLatestContentIdRef = useRef<string | null>(null);
   const unreadComputedRef = useRef(false);
   const [unreadAnchor, setUnreadAnchor] = useState<{ id: string; count: number } | null>(null);
-  const recorder = useVoiceRecorder(mediaScope);
+  const recorder = useVoiceRecorder(mediaScope, isRecordingScreenFocused);
+  const announcingRecording = recorder.isRecording && recorder.status !== "starting";
 
   /* Stopping is asynchronous (and the five-minute safety cap can stop it
      without a button tap), so the recorder exposes the finished file through a
@@ -1790,12 +1794,12 @@ function ConversationScreen() {
   useEffect(() => {
     if (!userId || !conversationId) return;
     if (!isOnline()) return;
-    if (recorder.isRecording) {
+    if (announcingRecording) {
       void typingManager.setRecording(conversationId, userId, true).catch(() => {});
     } else {
       void typingManager.setRecording(conversationId, userId, false).catch(() => {});
     }
-  }, [conversationId, userId, recorder.isRecording]);
+  }, [conversationId, userId, announcingRecording]);
 
   /* -----------------------------------------------------------------------
      Sending

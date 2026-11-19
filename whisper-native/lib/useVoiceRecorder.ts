@@ -2,13 +2,14 @@ import type { MediaScope } from "./mediaScope";
 import {
   AudioQuality,
   IOSOutputFormat,
+  getRecordingPermissionsAsync,
   requestRecordingPermissionsAsync,
   setAudioModeAsync,
   useAudioRecorder,
   type RecordingOptions,
 } from "expo-audio";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Platform } from "react-native";
+import { AppState, Platform } from "react-native";
 import { useSharedValue, withSpring, type SharedValue } from "react-native-reanimated";
 
 import type { VoiceRecording } from "./types";
@@ -31,11 +32,11 @@ import { safeErrorMessage } from "@/lib/errors";
  * saved audio.
  */
 
-export type RecorderStatus = "idle" | "recording" | "paused" | "finishing";
+export type RecorderStatus = "idle" | "starting" | "recording" | "paused" | "finishing";
 
 export type Recorder = {
   status: RecorderStatus;
-  /** Paused counts as recording for the UI's purposes: the panel stays up. */
+  /** Startup, pause and finalization keep the recording panel visible. */
   isRecording: boolean;
   isPaused: boolean;
   elapsedMs: number;
@@ -97,19 +98,38 @@ function meteringToPeak(metering: number | undefined): number {
 
 const PLAYBACK_AUDIO_MODE = {
   allowsRecording: false,
+  allowsBackgroundRecording: false,
   playsInSilentMode: true,
   shouldPlayInBackground: false,
   shouldRouteThroughEarpiece: false,
   interruptionMode: "duckOthers" as const,
 };
 
-export function useVoiceRecorder(scope?: MediaScope): Recorder {
+/** Permission activities can briefly background Android. Wait only for the
+ * explicit grant to return to the foreground, with cancellation and a deadline. */
+function permissionForeground(signal: AbortSignal): Promise<void> {
+  if (signal.aborted || AppState.currentState === "active") return Promise.resolve();
+  return new Promise(resolve => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const finish = () => { clearTimeout(timer); subscription.remove(); signal.removeEventListener("abort", finish); resolve(); };
+    const subscription = AppState.addEventListener("change", state => { if (state === "active") finish(); });
+    signal.addEventListener("abort", finish, { once: true });
+    timer = setTimeout(finish, 1000);
+    if (signal.aborted || AppState.currentState === "active") finish();
+  });
+}
+
+export function useVoiceRecorder(scope?: MediaScope, isScreenFocused?: () => boolean): Recorder {
   const recorder = useAudioRecorder(RECORDING_OPTIONS);
   const [status, setStatus] = useState<RecorderStatus>("idle");
   const [elapsedMs, setElapsedMs] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
   const recordingActiveRef = useRef(false);
+  const mountedRef = useRef(true);
+  const permissionPendingRef = useRef(false);
+  const discardRef = useRef(false);
+  const startAbortRef = useRef<AbortController | null>(null);
   const lifecycleRef = useRef(0);
   const sampleTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const stopTaskRef = useRef<Promise<VoiceRecording | null> | null>(null);
@@ -123,8 +143,11 @@ export function useVoiceRecorder(scope?: MediaScope): Recorder {
 
   /** Never leave the microphone open behind a screen the user has left. */
   useEffect(() => {
+    mountedRef.current = true;
     lifecycleRef.current++;
     return () => {
+      mountedRef.current = false;
+      startAbortRef.current?.abort();
       lifecycleRef.current++;
       const wasActive = recordingActiveRef.current;
       recordingActiveRef.current = false;
@@ -178,10 +201,19 @@ export function useVoiceRecorder(scope?: MediaScope): Recorder {
   }, [status, syncRecorderStatus, scope]);
 
   const beginRecording = useCallback(async () => {
-    if (recordingActiveRef.current || (scope && !scope.isActive())) return;
+    if (!mountedRef.current || recordingActiveRef.current || stopTaskRef.current) return;
+    if (AppState.currentState !== "active" || (scope && !scope.isActive()) || (isScreenFocused && !isScreenFocused())) {
+      setError("Return to this chat to record a voice note, then tap the microphone again.");
+      return;
+    }
     const lifecycle = lifecycleRef.current;
-    const isCurrent = () => lifecycle === lifecycleRef.current;
+    const abort = new AbortController();
+    startAbortRef.current = abort;
+    const currentIntent = () => mountedRef.current && !abort.signal.aborted && lifecycle === lifecycleRef.current && (!isScreenFocused || isScreenFocused());
+    const isCurrent = () => currentIntent() && AppState.currentState === "active" && (!scope || scope.isActive());
 
+    discardRef.current = false;
+    setStatus("starting");
     setError(null);
     completedRef.current = null;
     setCompleted(null);
@@ -192,10 +224,21 @@ export function useVoiceRecorder(scope?: MediaScope): Recorder {
     setElapsedMs(0);
 
     try {
-      const permission = await requestRecordingPermissionsAsync();
-      if (!isCurrent()) return;
+      const existing = await getRecordingPermissionsAsync();
+      if (!currentIntent()) return;
+      let permission = existing;
+      if (!existing.granted) {
+        permissionPendingRef.current = true;
+        permission = await requestRecordingPermissionsAsync();
+        if (permission.granted && currentIntent()) await permissionForeground(abort.signal);
+        permissionPendingRef.current = false;
+      }
       if (!permission.granted) {
-        setError("Microphone access was blocked. Allow it in your settings to send voice notes.");
+        if (currentIntent()) setError("Microphone access was blocked. Allow it in your settings to send voice notes.");
+        return;
+      }
+      if (!isCurrent()) {
+        if (mountedRef.current && !abort.signal.aborted) setError("Recording was interrupted. Tap the microphone to try again.");
         return;
       }
 
@@ -227,11 +270,15 @@ export function useVoiceRecorder(scope?: MediaScope): Recorder {
         return;
       }
       recordingActiveRef.current = false;
-      setError(safeErrorMessage(cause, "Couldn't start recording."));
+      setError(safeErrorMessage(cause, "Couldn't start recording. Check microphone access and try again."));
       setStatus("idle");
       await setAudioModeAsync(PLAYBACK_AUDIO_MODE).catch(() => {});
+    } finally {
+      permissionPendingRef.current = false;
+      if (startAbortRef.current === abort) startAbortRef.current = null;
+      if (mountedRef.current && !recordingActiveRef.current) setStatus("idle");
     }
-  }, [metering, recorder, scope]);
+  }, [metering, recorder, scope, isScreenFocused]);
 
   const start = useCallback((): Promise<void> => {
     if (pendingStartRef.current) return pendingStartRef.current;
@@ -244,10 +291,11 @@ export function useVoiceRecorder(scope?: MediaScope): Recorder {
   }, [beginRecording]);
 
   const finishRecording = useCallback(async (): Promise<VoiceRecording | null> => {
-    // A short press can be released before permission/audio setup completes.
-    // Wait for startup instead of leaving the microphone recording in the background.
+    // A stop may arrive while permission/audio setup is still pending.
+    // Settle startup before touching the native recorder.
     if (pendingStartRef.current) await pendingStartRef.current;
-    if (stopTaskRef.current) await stopTaskRef.current;
+    // stop() owns deduplication. Awaiting stopTaskRef here after startup would
+    // await this very promise and leave the microphone permanently busy.
     if (!recordingActiveRef.current) return null;
 
     setStatus("finishing");
@@ -264,6 +312,7 @@ export function useVoiceRecorder(scope?: MediaScope): Recorder {
       await setAudioModeAsync(PLAYBACK_AUDIO_MODE);
       setStatus("idle");
 
+      if (discardRef.current || !mountedRef.current) return null;
       if (!uri) {
         setError("That recording couldn't be saved. Please try again.");
         return null;
@@ -282,7 +331,7 @@ export function useVoiceRecorder(scope?: MediaScope): Recorder {
     } catch (cause) {
       recordingActiveRef.current = false;
       setStatus("idle");
-      setError(safeErrorMessage(cause, "Couldn't finish that recording."));
+      if (!discardRef.current && mountedRef.current) setError(safeErrorMessage(cause, "Couldn't finish that recording."));
       await setAudioModeAsync(PLAYBACK_AUDIO_MODE).catch(() => {});
       return null;
     }
@@ -297,16 +346,23 @@ export function useVoiceRecorder(scope?: MediaScope): Recorder {
     return task;
   }, [finishRecording]);
   useEffect(() => scope?.subscribe(() => {
-    // Invalidate permission/preparation awaits as well as a live microphone.
+    // A system permission activity may pause the app without leaving this
+    // chat. Never exempt a route blur or an already-running microphone.
+    if (permissionPendingRef.current && isScreenFocused?.()) return;
+    startAbortRef.current?.abort();
     lifecycleRef.current++;
     if (sampleTimerRef.current) { clearInterval(sampleTimerRef.current); sampleTimerRef.current = null; }
     if (recordingActiveRef.current) void stop();
-  }), [scope, stop]);
+  }), [scope, stop, isScreenFocused]);
 
   const cancel = useCallback(async () => {
+    discardRef.current = true;
+    startAbortRef.current?.abort();
+    lifecycleRef.current++;
     if (pendingStartRef.current) await pendingStartRef.current;
-    const wasActive = recordingActiveRef.current;
-    recordingActiveRef.current = false;
+    // Share one native stop with an in-flight stop/review operation.
+    if (stopTaskRef.current) await stopTaskRef.current;
+    else if (recordingActiveRef.current) await stop();
     completedRef.current = null;
     setCompleted(null);
     peaksRef.current = [];
@@ -314,17 +370,8 @@ export function useVoiceRecorder(scope?: MediaScope): Recorder {
     displayedSecondRef.current = 0;
     metering.value = 0.08;
     setElapsedMs(0);
-    setStatus("idle");
-
-    if (!wasActive) return;
-    try {
-      await recorder.stop();
-      await setAudioModeAsync(PLAYBACK_AUDIO_MODE);
-    } catch {
-      /* Discarding a recording that already stopped is not worth a message. */
-      await setAudioModeAsync(PLAYBACK_AUDIO_MODE).catch(() => {});
-    }
-  }, [metering, recorder]);
+    if (mountedRef.current) setStatus("idle");
+  }, [metering, stop]);
 
   const pause = useCallback(async () => {
     if (!recordingActiveRef.current) return;
@@ -366,7 +413,7 @@ export function useVoiceRecorder(scope?: MediaScope): Recorder {
 
   return {
     status,
-    isRecording: status === "recording" || status === "paused" || status === "finishing",
+    isRecording: status === "starting" || status === "recording" || status === "paused" || status === "finishing",
     isPaused: status === "paused",
     elapsedMs,
     metering,
