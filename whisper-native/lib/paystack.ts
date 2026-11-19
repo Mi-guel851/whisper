@@ -1,4 +1,8 @@
-import { useCallback, useContext, useEffect, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { AppState } from "react-native";
+import { isOnline, onReconnect } from "./net";
+import { checkoutCallbacks, paymentVerification } from "../../shared/paymentVerification";
+import { forgetCoinPayment, pendingCoinPayments, rememberCoinPayment } from "./pendingCoinPayments";
 import type { Session } from "@supabase/supabase-js";
 import { PaystackContext } from "react-native-paystack-webview";
 
@@ -45,14 +49,14 @@ const REFERENCE_PREFIX = "whisper";
 
 /** Said in one place: no key in this build, so there is nothing to charge with. */
 const PAYMENTS_UNAVAILABLE =
-  "Payments aren't configured in this build. Set EXPO_PUBLIC_PAYSTACK_PUBLIC_KEY to enable the store.";
+  "Payments aren't available right now. Please try again later.";
 
 export type PurchaseOutcome =
   | { kind: "credited"; balance: number; coins: number }
   | { kind: "pending" }
   | { kind: "cancelled" }
   | { kind: "rejected"; error: string }
-  | { kind: "network"; error: string };
+  | { kind: "network"; error?: string };
 
 /** The reference is what the server verifies against; it must be unique. */
 export function buildReference(userId: string, coins: number): string {
@@ -145,6 +149,7 @@ export async function verifyReference(
         Authorization: `Bearer ${accessToken}`,
       },
       body: JSON.stringify({ reference }),
+      signal: AbortSignal.timeout(20_000),
     });
 
     const json = (await res.json().catch(() => ({}))) as {
@@ -155,16 +160,7 @@ export async function verifyReference(
       error?: string;
     };
 
-    if (res.status === 202 || json.pending) return { kind: "pending" };
-
-    if (!res.ok || !json.success) {
-      return {
-        kind: "rejected",
-        error: json.error || "We couldn't confirm that payment.",
-      };
-    }
-
-    return { kind: "credited", balance: Number(json.balance ?? 0), coins: Number(json.coins ?? 0) };
+    return paymentVerification(res.status, json);
   } catch {
     /* A lost confirm is not a lost payment: the reference stays re-verifiable,
        and the webhook is the backstop. */
@@ -181,7 +177,7 @@ export async function verifyReference(
  * leave its spinner behind. The quantity is validated against the purchasable
  * range before the sheet opens; the server re-checks it at settlement.
  */
-export function useCoinPurchase() {
+export function useCoinPurchase(userId?: string | null) {
   /* The context, not `usePaystack()`.
    *
    * `usePaystack()` throws "usePaystack must be used within a PaystackProvider"
@@ -195,6 +191,45 @@ export function useCoinPurchase() {
   const context = useContext(PaystackContext);
   const popup = context?.popup;
   const [busyCoins, setBusyCoins] = useState<number | null>(null);
+  const inFlight = useRef(false);
+  const [recoveredPayment, setRecoveredPayment] = useState<{ userId: string; balance: number; coins: number } | null>(null);
+
+  useEffect(() => {
+    if (!userId) return;
+    let active = true;
+    let checking = false;
+    let lastCheck = 0;
+    let cursor = 0;
+    const reconcile = async () => {
+      if (!active || checking || inFlight.current || !isOnline() || AppState.currentState !== "active"
+        || Date.now() - lastCheck < 30_000) return;
+      checking = true;
+      lastCheck = Date.now();
+      try {
+        const { data: { session } } = await authRequest("getSession", () => supabase.auth.getSession());
+        if (!active || session?.user.id !== userId) return;
+        // Bound each pass below the server's verification rate limit. Remaining
+        // references stay durable for the next pass, including after restart.
+        const payments = await pendingCoinPayments(userId);
+        const pending = [...payments.slice(cursor), ...payments.slice(0, cursor)].slice(0, 3);
+        cursor = payments.length ? (cursor + pending.length) % payments.length : 0;
+        for (const item of pending) {
+          if (!active || inFlight.current) break;
+          const outcome = await verifyReference(item.reference, session.access_token);
+          if (outcome.kind === "credited" || outcome.kind === "rejected") {
+            await forgetCoinPayment(userId, item.reference);
+          }
+          if (active && outcome.kind === "credited") setRecoveredPayment({ userId, ...outcome });
+        }
+      } catch { /* Storage/session/network interruptions remain retryable. */ }
+      finally { checking = false; }
+    };
+    void reconcile();
+    const appState = AppState.addEventListener("change", state => { if (state === "active") void reconcile(); });
+    const network = onReconnect(() => void reconcile());
+    const timer = setInterval(() => void reconcile(), 60_000);
+    return () => { active = false; clearInterval(timer); appState.remove(); network(); };
+  }, [userId]);
 
   const purchase = useCallback(
     async (coins: number, pricing: { country: CountryInfo; rates: Record<string, number> | null }): Promise<PurchaseOutcome> => {
@@ -216,60 +251,67 @@ export function useCoinPurchase() {
         };
       }
 
-      let session: Session | null = null;
+      // Synchronous guard covers two presses before React can disable the UI.
+      if (inFlight.current) return { kind: "rejected", error: "A payment is already open." };
+      inFlight.current = true;
+      let checkoutOwnsLock = false;
       try {
-        const result = await authRequest("getSession", () => supabase.auth.getSession());
-        session = result.data.session;
-      } catch (error) {
-        console.warn("[paystack] could not read the signed-in session:", error);
-        return { kind: "rejected", error: "Couldn't confirm your sign-in. Please try again." };
-      }
-
-      if (!session?.user) {
-        return { kind: "rejected", error: "You need to be signed in to buy coins." };
-      }
-
-      const reference = buildReference(session.user.id, coins);
-      const charge = chargeForCoins(coins, pricing.country, pricing.rates?.NGN ?? 1550);
-      setBusyCoins(coins);
-
-      return new Promise<PurchaseOutcome>((resolve) => {
-        let settled = false;
-
-        /* One resolve per checkout. Paystack can fire `onCancel` after
-           `onSuccess` on some Android WebView dismissals, and a second resolve
-           would double-report a credited purchase as cancelled. */
-        const finish = (outcome: PurchaseOutcome) => {
-          if (settled) return;
-          settled = true;
-          setBusyCoins(null);
-          resolve(outcome);
-        };
-
+        let session: Session | null = null;
         try {
-          popup.checkout({
-            email: MASKED_EMAIL,
-            /* Naira: the SDK multiplies by 100 before it reaches Paystack. */
-            amount: charge.amountNaira,
-            reference,
-            metadata: {
-              coins,
-              region: charge.region,
-              user_id: session.user.id,
-            },
-            onSuccess: async () => {
-              finish(await verifyReference(reference, session.access_token));
-            },
-            onCancel: () => finish({ kind: "cancelled" }),
-            onError: (error: { message?: string }) =>
-              finish({ kind: "rejected", error: error?.message || "The payment couldn't be started." }),
-          });
-        } catch {
-          finish({ kind: "rejected", error: "Couldn't open the payment window." });
+          const result = await authRequest("getSession", () => supabase.auth.getSession());
+          session = result.data.session;
+        } catch (error) {
+          console.warn("[paystack] could not read the signed-in session:", error);
+          return { kind: "rejected", error: "Couldn't confirm your sign-in. Please try again." };
         }
-      });
+
+        if (!session?.user) {
+          return { kind: "rejected", error: "You need to be signed in to buy coins." };
+        }
+        if (userId && session.user.id !== userId) {
+          return { kind: "rejected", error: "Your signed-in account changed. Reopen the wallet to continue." };
+        }
+
+        const reference = buildReference(session.user.id, coins);
+        const charge = chargeForCoins(coins, pricing.country, pricing.rates?.NGN ?? 1550);
+        setBusyCoins(coins);
+
+        // Persist before opening: no paid reference depends on a callback surviving.
+        await rememberCoinPayment(session.user.id, { reference, coins });
+        checkoutOwnsLock = true;
+        return new Promise<PurchaseOutcome>((resolve) => {
+          const owner = session!.user.id;
+          const callbacks = checkoutCallbacks<PurchaseOutcome>(async () => {
+            const outcome = await verifyReference(reference, session!.access_token);
+            if (outcome.kind === "credited" || outcome.kind === "rejected") {
+              await forgetCoinPayment(owner, reference).catch(() => {});
+            }
+            return outcome;
+          }, outcome => {
+            inFlight.current = false;
+            setBusyCoins(null);
+            resolve(outcome);
+          }, { kind: "cancelled" },
+          { kind: "rejected", error: "The payment window couldn't be opened. Please try again." },
+          { kind: "network" });
+          try {
+            popup.checkout({
+              email: MASKED_EMAIL,
+              /* Naira: the SDK multiplies by 100 before it reaches Paystack. */
+              amount: charge.amountNaira,
+              reference,
+              metadata: { coins, region: charge.region, user_id: owner },
+              ...callbacks,
+            });
+          } catch { callbacks.onError(); }
+        });
+      } catch {
+        return { kind: "network", error: "Couldn't prepare your payment. Please try again." };
+      } finally {
+        if (!checkoutOwnsLock) { inFlight.current = false; setBusyCoins(null); }
+      }
     },
-    [popup]
+    [popup, userId]
   );
 
   /* Whether checkout can open at all. The public key is a build-time value, so
@@ -282,6 +324,7 @@ export function useCoinPurchase() {
   return {
     purchase,
     busyCoins,
+    recoveredPayment,
     ready,
     unavailableReason: ready ? null : PAYMENTS_UNAVAILABLE,
   };
@@ -298,7 +341,7 @@ export function describeOutcome(outcome: PurchaseOutcome, coins: number): { mess
         tone: "info",
       };
     case "cancelled":
-      return { message: "Payment cancelled. No coins were added.", tone: "info" };
+      return { message: "Payment window closed. Any completed payment will still be confirmed.", tone: "info" };
     case "network":
       return { message: "We couldn't confirm your payment yet — we'll keep checking.", tone: "error" };
     default:

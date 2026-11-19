@@ -35,8 +35,8 @@ import type { PaystackTransaction } from "@/lib/paystack/shared";
  *
  * credit_verified_payment's reference guard means an IPN replay, or an IPN
  * racing the browser's own verify, credits exactly once. The response is a
- * 200 in every processed case (including logged skips) so a rejected
- * payment is not retried into a Paystack retry storm.
+ * 200 for a settled charge or policy rejection. Transient database/settlement
+ * failures return 503 so Paystack retries instead of losing a paid credit.
  *
  * CONFIGURATION
  *

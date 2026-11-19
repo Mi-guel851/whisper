@@ -9,7 +9,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Loader2, ShieldCheck, Gift, ChevronRight, ChevronLeft, Copy, Send, Link2, BadgeCheck, Check, History, MoreHorizontal, RefreshCw, SendHorizontal, ShoppingBag, Wallet } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
-import { COIN_UNIT, MIN_COIN_PURCHASE, NGN_PER_100_COINS, USD_PER_100_COINS, chargeKoboForCoins, isPurchasableCoinAmount, parseCoinAmountInput } from "@/lib/coins";
+import { COIN_UNIT, HARD_CAP_COIN_PURCHASE, MIN_COIN_PURCHASE, NGN_PER_100_COINS, USD_PER_100_COINS, chargeKoboForCoins, isPurchasableCoinAmount, parseCoinAmountInput } from "@/lib/coins";
 import { fetchMyVerificationStatus, formatVerifiedUntil, isLiveExpiry, type VerificationStatus } from "@/lib/verification";
 import { canApplyForAnyVerification } from "@/shared/member-verification";
 import { useMembership } from "@/lib/membership";
@@ -32,6 +32,7 @@ import Modal from "@/components/Modal";
 import BottomNavigation from "@/components/BottomNavigation";
 import GlassPanel from "@/components/GlassPanel";
 import { useToast } from "@/components/ToastProvider";
+import { checkoutCallbacks, paymentVerification, type PaymentVerification } from "@/shared/paymentVerification";
 import { MASKED_EMAIL } from "@/lib/paystack/shared";
 import TransferCoinsModal from "@/components/wallet/TransferCoinsModal";
 import WalletReceiptModal from "@/components/wallet/WalletReceiptModal";
@@ -99,67 +100,55 @@ const FETCH_SIZE = 20;
  * a no-op after the first, so retrying a settled payment is free).
  * ------------------------------------------------------------------------- */
 const PENDING_PAYMENT_KEY = "whisper:pending-payment";
-/* A reference stays redeemable at the gateway far longer than this; a day is
-   plenty for a transfer to settle and for the user to come back. */
-const PENDING_PAYMENT_TTL_MS = 24 * 60 * 60 * 1000;
-
 type PendingPayment = { reference: string; coins: number; at: number };
+const pendingKey = (userId: string, reference: string) => `${PENDING_PAYMENT_KEY}:${userId}:${reference}`;
 
-function stashPendingPayment(reference: string, coins: number) {
-  try {
-    const pending: PendingPayment = { reference, coins, at: Date.now() };
-    sessionStorage.setItem(PENDING_PAYMENT_KEY, JSON.stringify(pending));
-  } catch {
-    /* Private mode: the callback path below still covers the live case. */
+function stashPendingPayment(userId: string, reference: string, coins: number) {
+  const payment = JSON.stringify({ reference, coins, at: Date.now() });
+  // Durable across tab/browser restarts. The webhook remains the backstop when
+  // browser storage is unavailable; never store tokens or payment details here.
+  try { localStorage.setItem(pendingKey(userId, reference), payment); }
+  catch { try { sessionStorage.setItem(pendingKey(userId, reference), payment); } catch {} }
+}
+function clearPendingPayment(userId: string, reference: string) {
+  for (const storage of [() => localStorage, () => sessionStorage]) {
+    try { storage().removeItem(pendingKey(userId, reference)); } catch {}
   }
 }
-
-function loadPendingPayment(): PendingPayment | null {
-  try {
-    const raw = sessionStorage.getItem(PENDING_PAYMENT_KEY);
-    if (!raw) return null;
-    const pending = JSON.parse(raw) as PendingPayment;
-    if (!pending?.reference || typeof pending.at !== "number" || !Number.isFinite(pending.coins)) return null;
-    if (Date.now() - pending.at > PENDING_PAYMENT_TTL_MS) {
-      sessionStorage.removeItem(PENDING_PAYMENT_KEY);
-      return null;
-    }
-    return pending;
-  } catch {
-    return null;
+function loadPendingPayments(userId: string): PendingPayment[] {
+  const payments = new Map<string, PendingPayment>();
+  for (const storage of [() => localStorage, () => sessionStorage]) {
+    try {
+      const store = storage();
+      // Recover the previous version's single session record for its owner.
+      const legacy = JSON.parse(store.getItem(PENDING_PAYMENT_KEY) ?? "null") as PendingPayment | null;
+      if (legacy?.reference?.startsWith(`whisper_${userId}_`)) {
+        stashPendingPayment(userId, legacy.reference, legacy.coins);
+        store.removeItem(PENDING_PAYMENT_KEY);
+      }
+      for (let index = 0; index < store.length; index++) {
+        const key = store.key(index);
+        if (!key?.startsWith(`${PENDING_PAYMENT_KEY}:${userId}:`)) continue;
+        const item = JSON.parse(store.getItem(key) ?? "null") as PendingPayment | null;
+        if (item && /^[a-zA-Z0-9_-]{1,200}$/.test(item.reference)
+          && Number.isSafeInteger(item.coins) && item.coins > 0) payments.set(item.reference, item);
+      }
+    } catch { /* The signed webhook still settles paid charges. */ }
   }
+  return [...payments.values()];
 }
 
-export type VerifyOutcome =
-  | { kind: "credited"; balance: number; coins: number }
-  /** The gateway has not confirmed it yet (bank transfer, USSD). */
-  | { kind: "pending" }
-  /** Settled, but the rules do not match — retrying will not change the verdict. */
-  | { kind: "rejected"; error: string }
-  /** The round trip itself failed; the payment may well be fine. */
-  | { kind: "network" };
-
-/** One verify round trip, shared by the Paystack callback and the
-    pending-payment reconciliation, so they cannot drift apart. */
+export type VerifyOutcome = PaymentVerification;
 async function verifyReference(accessToken: string, reference: string): Promise<VerifyOutcome> {
   try {
     const verifyRes = await fetch("/api/paystack/verify", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${accessToken}`,
-      },
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
       body: JSON.stringify({ reference }),
+      signal: AbortSignal.timeout(20_000),
     });
-    const result = await verifyRes.json();
-    if (verifyRes.ok) {
-      return { kind: "credited", balance: result.balance || 0, coins: result.coins ?? 0 };
-    }
-    if (verifyRes.status === 202 || result.pending) return { kind: "pending" };
-    return { kind: "rejected", error: result.error || "Verification failed." };
-  } catch {
-    return { kind: "network" };
-  }
+    return paymentVerification(verifyRes.status, await verifyRes.json());
+  } catch { return { kind: "network" }; }
 }
 
 export default function CoinsPage() {
@@ -532,21 +521,32 @@ export default function CoinsPage() {
     node.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
   }
 
-  async function buyCoins(coins: number, eventTimeStamp: number) {
-    if (!userId) return;
-    await payWithPaystack(coins, `whisper_${userId}_${coins}_${Math.round(eventTimeStamp)}`);
+  const currentWalletUser = useRef(userId);
+  currentWalletUser.current = userId;
+  const checkoutOpen = useRef(false);
+  async function buyCoins(coins: number, _eventTimeStamp: number) {
+    if (!userId || checkoutOpen.current) return;
+    if (!isPurchasableCoinAmount(coins) || coins > HARD_CAP_COIN_PURCHASE) {
+      showToast(`Enter between ${MIN_COIN_PURCHASE.toLocaleString()} and ${HARD_CAP_COIN_PURCHASE.toLocaleString()} whole coins per payment.`);
+      return;
+    }
+    checkoutOpen.current = true;
+    try { await payWithPaystack(coins, `whisper_${userId}_${coins}_${crypto.randomUUID()}`); }
+    catch { showToast("Couldn't open the payment window. Please try again."); setBusy(null); checkoutOpen.current = false; }
   }
 
   async function payWithPaystack(coins: number, reference: string) {
     const { data: { session } } = await supabase.auth.getSession();
 
-    if (!session?.user.email) {
+    if (!session?.user.email || session.user.id !== userId) {
       showToast("You need to be logged in with an email to purchase.");
+      checkoutOpen.current = false;
       return;
     }
 
-    if (!window.PaystackPop) {
-      showToast("Payment system still loading, try again in a second.");
+    if (!window.PaystackPop || !process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY) {
+      showToast("Payments are unavailable right now. Please try again shortly.");
+      checkoutOpen.current = false;
       return;
     }
 
@@ -565,8 +565,30 @@ export default function CoinsPage() {
        confirm (closed app, network blip, transfer still settling) is
        reconciled on the next visit instead of paid-for coins that never
        show up. */
-    stashPendingPayment(reference, coins);
+    stashPendingPayment(session.user.id, reference, coins);
 
+    const callbacks = checkoutCallbacks<VerifyOutcome | { kind: "cancelled" }>(
+      () => verifyReference(session.access_token, reference), outcome => {
+        checkoutOpen.current = false;
+        setBusy(null);
+        if (currentWalletUser.current !== session.user.id) return;
+        if (outcome.kind === "credited") {
+          clearPendingPayment(session.user.id, reference);
+          setBalance(outcome.balance);
+          showToast(`${outcome.coins} Whisper Coins added to your wallet!`);
+          setVisibleCount(HISTORY_PAGE_SIZE);
+          void refresh(session.user.id).catch(() => {});
+        } else if (outcome.kind === "rejected") {
+          clearPendingPayment(session.user.id, reference);
+          showToast(outcome.error);
+        } else if (outcome.kind === "pending") {
+          showToast("Your payment is being confirmed — coins will be added automatically.");
+        } else if (outcome.kind === "cancelled") {
+          showToast("Payment window closed. Any completed payment will still be confirmed.");
+        } else {
+          showToast("We couldn't confirm your payment yet — we'll keep checking.");
+        }
+      }, { kind: "cancelled" }, { kind: "network" }, { kind: "network" });
     const handler = window.PaystackPop.setup({
       key: process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY,
       email: MASKED_EMAIL,
@@ -574,36 +596,8 @@ export default function CoinsPage() {
       currency: "NGN",
       metadata: { coins, region: buyRegion, user_id: session.user.id },
       ref: reference,
-      callback: (response: { reference: string }) => {
-        (async () => {
-          try {
-            const outcome = await verifyReference(session.access_token, response.reference);
-            if (outcome.kind === "credited") {
-              try { sessionStorage.removeItem(PENDING_PAYMENT_KEY); } catch {}
-              setBalance(outcome.balance);
-              showToast(`${outcome.coins || coins} Whisper Coins added to your wallet!`);
-              setVisibleCount(HISTORY_PAGE_SIZE);
-              await refresh(userId);
-            } else if (outcome.kind === "pending") {
-              /* Keep the pending entry: the reconciliation re-checks on the
-                 next visit/resume, and the webhook credits it the moment
-                 the gateway confirms — coins are not lost either way. */
-              showToast("Your payment is being confirmed — coins will be added automatically.");
-            } else if (outcome.kind === "rejected") {
-              try { sessionStorage.removeItem(PENDING_PAYMENT_KEY); } catch {}
-              showToast(outcome.error);
-            } else {
-              /* Keep the pending entry; reconciliation retries it. */
-              showToast("We couldn't confirm your payment yet — we'll keep checking.");
-            }
-          } finally {
-            setBusy(null);
-          }
-        })();
-      },
-      onClose: () => {
-        setBusy(null);
-      },
+      callback: () => { void callbacks.onSuccess(); },
+      onClose: callbacks.onCancel,
     });
 
     handler.openIframe();
@@ -626,29 +620,38 @@ export default function CoinsPage() {
   useEffect(() => {
     if (!userId) return;
     let active = true;
-
+    let lastCheck = 0;
+    let cursor = 0;
     const reconcile = async () => {
-      if (reconcileInFlight.current) return;
-      const pending = loadPendingPayment();
-      if (!pending) return;
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!active || !session) return;
+      if (reconcileInFlight.current || checkoutOpen.current || document.visibilityState === "hidden"
+        || Date.now() - lastCheck < 30_000) return;
+      const payments = loadPendingPayments(userId);
+      if (!payments.length) return;
       reconcileInFlight.current = true;
+      lastCheck = Date.now();
       try {
-        const outcome = await verifyReference(session.access_token, pending.reference);
-        if (!active) return;
-        if (outcome.kind === "credited") {
-          try { sessionStorage.removeItem(PENDING_PAYMENT_KEY); } catch {}
-          setBalance(outcome.balance);
-          showToast(`${outcome.coins || pending.coins} Whisper Coins added to your wallet!`);
-          setVisibleCount(HISTORY_PAGE_SIZE);
-          await refresh(userId);
-        } else if (outcome.kind === "rejected") {
-          try { sessionStorage.removeItem(PENDING_PAYMENT_KEY); } catch {}
-          showToast(outcome.error);
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!active || session?.user.id !== userId) return;
+        const batch = [...payments.slice(cursor), ...payments.slice(0, cursor)].slice(0, 3);
+        cursor = (cursor + batch.length) % payments.length;
+        for (const pending of batch) {
+          if (!active || checkoutOpen.current) break;
+          const outcome = await verifyReference(session.access_token, pending.reference);
+          if (!active) return;
+          if (outcome.kind === "credited") {
+            clearPendingPayment(userId, pending.reference);
+            setBalance(outcome.balance);
+            showToast(`${outcome.coins || pending.coins} Whisper Coins added to your wallet!`);
+            setVisibleCount(HISTORY_PAGE_SIZE);
+            await refresh(userId);
+          } else if (outcome.kind === "rejected") {
+            clearPendingPayment(userId, pending.reference);
+            showToast(outcome.error);
+          }
+          /* pending / network: retain the reference for recovery. */
         }
-        /* pending / network: keep the entry, try again on the next visit. */
-      } finally {
+      } catch { /* A session/network interruption is retryable. */ }
+      finally {
         reconcileInFlight.current = false;
       }
     };
@@ -656,6 +659,8 @@ export default function CoinsPage() {
     void reconcile();
     const onFocus = () => void reconcile();
     window.addEventListener("focus", onFocus);
+    window.addEventListener("online", onFocus);
+    const poll = window.setInterval(onFocus, 60_000);
 
     /* The Android app resumes without a window focus: the same pass, from
        the native lifecycle. */
@@ -672,6 +677,8 @@ export default function CoinsPage() {
     return () => {
       active = false;
       window.removeEventListener("focus", onFocus);
+      window.removeEventListener("online", onFocus);
+      window.clearInterval(poll);
       removeResume?.();
     };
   }, [userId, refresh, showToast]);

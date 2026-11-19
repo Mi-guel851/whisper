@@ -11,6 +11,13 @@ import { fileURLToPath } from "node:url";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(import.meta.url);
+let paystackRoot;
+try { paystackRoot = path.dirname(require.resolve("react-native-paystack-webview/package.json")); }
+catch (error) { if (error.code !== "MODULE_NOT_FOUND") throw error; }
+if (paystackRoot) {
+  require("./patch-paystack.cjs").patchPaystack(paystackRoot);
+  console.log("Applied Paystack error and Android checkout cancellation handlers.");
+}
 let sharingRoot;
 try { sharingRoot = path.dirname(require.resolve("expo-sharing/package.json")); }
 catch (error) { if (error.code !== "MODULE_NOT_FOUND") throw error; }
