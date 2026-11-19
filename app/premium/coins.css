@@ -760,6 +760,8 @@
   letter-spacing: 0.05px;
   color: var(--tier-muted);
 }
+.coins-plan-feature-copy { display: grid; gap: 3px; }
+.coins-plan-feature-copy strong { color: var(--tier-ink); }
 .coins-plan-feature-value {
   flex-shrink: 0;
   max-width: 48%;
