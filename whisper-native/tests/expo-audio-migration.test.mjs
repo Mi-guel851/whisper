@@ -126,7 +126,11 @@ test("player-load wait rejects after its timeout and cleans up", async () => {
 test("recorder startup checks screen lifetime after each asynchronous setup stage", () => {
   const recorder = read("../lib/useVoiceRecorder.ts");
   assert.match(recorder, /const lifecycle = lifecycleRef\.current/);
-  assert.match(recorder, /requestRecordingPermissionsAsync\(\);\s*if \(!isCurrent\(\)\) return/);
+  assert.match(recorder, /getRecordingPermissionsAsync\(\);\s*if \(!currentIntent\(\)\) return/);
+  const permissionStage = recorder.slice(recorder.indexOf("const existing = await getRecordingPermissionsAsync()"),recorder.indexOf("/* Recording needs an exclusive"));
+  assert.match(permissionStage, /requestRecordingPermissionsAsync\(\)/);
+  assert.match(permissionStage, /permissionForeground\(abort.signal\)/);
+  assert.match(permissionStage, /if \(!isCurrent\(\)\)/);
   assert.match(recorder, /prepareToRecordAsync\(\);\s*if \(!isCurrent\(\)\)/);
   assert.match(recorder, /Promise\.resolve\(\)\.then\(\(\) => recorder\.stop\(\)\)/);
 });

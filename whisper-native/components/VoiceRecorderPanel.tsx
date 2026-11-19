@@ -118,7 +118,7 @@ export function VoiceRecorderPanel({
         <RecordingPulse active={recorder.status === "recording"} />
 
         <View style={styles.liveBody}>
-          <Text style={styles.timer}>{formatElapsed(recorder.elapsedMs)}</Text>
+          <Text style={styles.timer}>{recorder.status === "starting" ? "Starting microphone…" : formatElapsed(recorder.elapsedMs)}</Text>
           <LiveWaveform metering={recorder.metering} active={recorder.status === "recording"} bars={26} height={22} />
         </View>
 
@@ -142,6 +142,7 @@ export function VoiceRecorderPanel({
           ) : (
             <Pressable
               onPress={() => void recorder.pause()}
+              disabled={recorder.status === "starting" || recorder.status === "finishing"}
               style={[styles.circle, styles.secondary]}
               accessibilityLabel="Pause recording"
             >
@@ -154,6 +155,7 @@ export function VoiceRecorderPanel({
               vibrate("success");
               void recorder.stop();
             }}
+            disabled={recorder.status === "starting" || recorder.status === "finishing"}
             accessibilityLabel="Stop recording"
           >
             <LinearGradient
@@ -169,7 +171,7 @@ export function VoiceRecorderPanel({
       </View>
 
       <Text style={styles.hint}>
-        {recorder.status === "paused" ? "Paused — tap play to keep recording." : "Recording your voice note…"}
+        {recorder.status === "starting" ? "Allow microphone access if prompted." : recorder.status === "paused" ? "Paused — tap play to keep recording." : "Recording your voice note…"}
       </Text>
     </BlurView>
   );
