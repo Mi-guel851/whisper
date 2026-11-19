@@ -218,6 +218,18 @@ try {
   ok("a still-settling transfer is 'pending', not a failure", r2.status === 202 && d2.pending === true);
   ok("…and nothing was credited yet", state.credits.length === 1);
 
+  for (const status of ["ongoing", "processing", "queued"]) {
+    paystackReply = { ...pendingTx, data: { ...pendingTx.data, status } };
+    const result = await post(verifyPost, { reference: "whisper_ref_011" }, auth);
+    ok(`${status} is pending and grants no coins`, result.status === 202 && state.credits.length === 1);
+  }
+  paystackReply = { status: false, message: "gateway temporarily unavailable" };
+  const unavailable = await post(verifyPost, { reference: "whisper_ref_011" }, auth);
+  ok("gateway lookup failure stays retryable rather than discarding a paid reference", unavailable.status === 503);
+  paystackReply = { status: true, data: null };
+  const malformed = await post(verifyPost, { reference: "whisper_ref_011" }, auth);
+  ok("a malformed gateway response cannot report credit", malformed.status === 503 && state.credits.length === 1);
+
   const emailTx = { status: "success", data: { reference: "whisper_ref_012", amount: 1500000, currency: "NGN", status: "success", metadata: { coins: "1500", region: "ngn", user_id: OWNER }, customer: { email: "someone.else@gmail.com" } } };
   paystackReply = emailTx;
   const r3 = await post(verifyPost, { reference: "whisper_ref_012" }, auth);
@@ -279,13 +291,13 @@ ok("the page buys through the shared email, not its own copy",
 ok("verify answers pending honestly instead of failing it",
   verifySrc.includes('status: 202') && /pending: true/.test(verifySrc));
 ok("the page remembers a payment that left the browser",
-  /sessionStorage\.setItem\(\s*PENDING_PAYMENT_KEY/.test(pageSrc));
+  pageSrc.includes("localStorage.setItem(pendingKey(userId, reference)"));
 ok("the page re-verifies an unsettled payment on mount, focus and app resume",
   /void reconcile\(\);/.test(pageSrc)
     && pageSrc.includes('window.addEventListener("focus", onFocus)')
     && /App\.addListener\("resume"/.test(pageSrc));
 ok("a settled pending payment is cleared; a rejected one is final",
-  (pageSrc.match(/sessionStorage\.removeItem\(PENDING_PAYMENT_KEY\)/g) || []).length >= 2);
+  (pageSrc.match(/clearPendingPayment\(/g) || []).length >= 3);
 ok("re-verification is guarded against concurrent runs",
   /reconcileInFlight\.current/.test(pageSrc));
 

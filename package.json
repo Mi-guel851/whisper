@@ -16,6 +16,7 @@
     "test:feed-views": "node tests/feed-view-events.test.mjs && node tests/feed-impression-route.test.mjs && node tests/public-feed-guest-views.test.mjs && node tests/feed-analytics-recording.test.mjs && node tests/feed-views-and-duplicate-alerts.test.mjs",
     "test:stability": "node tests/native-stability.test.mjs && node tests/payments.test.mjs && node tests/sql/stability-security.check.mjs",
     "test:feed-regressions": "node tests/feed-regressions.test.mjs && node tests/sql/impression-deduplication.check.mjs",
+    "test:payments": "node tests/payment-client.test.mjs && node tests/payments.test.mjs && node tests/custom-coin-purchase.test.mjs && node whisper-native/tests/payment-checkout.test.mjs && node tests/sql/payment-settlement.check.mjs",
     "test:coins": "node tests/payments.test.mjs && node tests/custom-coin-purchase.test.mjs && node tests/coins-reference-layout.test.mjs",
     "test:membership": "node --test tests/membership-postgres.test.mjs tests/blue-premium-postgres.test.mjs && node --experimental-strip-types --test tests/blue-premium.test.mjs && node --test tests/membership-parity.test.mjs",
     "test:membership:parity": "node --test tests/membership-parity.test.mjs",

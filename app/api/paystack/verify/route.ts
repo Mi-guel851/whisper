@@ -70,7 +70,9 @@ export async function POST(req: NextRequest) {
     const paystackData = await paystackRes.json();
 
     if (!paystackRes.ok || !paystackData.status) {
-      return NextResponse.json({ error: "Verification failed" }, { status: 400 });
+      // A gateway lookup failure is not proof of a failed charge. Retain the
+      // client's pending reference and let retries/the signed webhook settle it.
+      return NextResponse.json({ error: "Payment confirmation is temporarily unavailable" }, { status: 503 });
     }
 
     const tx = paystackData.data;
@@ -79,7 +81,10 @@ export async function POST(req: NextRequest) {
        the payment pending and re-verifies on the next visit — and the
        webhook credits it the instant Paystack flips it to success, even if
        the user never comes back to this tab. */
-    if (tx.status === "pending") {
+    if (!tx || typeof tx !== "object") {
+      return NextResponse.json({ error: "Payment confirmation is temporarily unavailable" }, { status: 503 });
+    }
+    if (["pending", "ongoing", "processing", "queued"].includes(tx.status)) {
       return NextResponse.json(
         { success: false, pending: true, error: "Payment is being confirmed — coins will be added automatically." },
         { status: 202 }

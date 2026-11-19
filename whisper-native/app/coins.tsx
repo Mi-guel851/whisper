@@ -57,8 +57,10 @@ export default function CoinsScreen() {
   const scrollRef = useRef<ScrollView>(null);
   const historyY = useRef(0);
   const { userId } = useSession();
+  const currentWalletUser = useRef(userId);
+  currentWalletUser.current = userId;
   const { showToast } = useToast();
-  const { purchase, ready, unavailableReason } = useCoinPurchase();
+  const { purchase, ready, unavailableReason, recoveredPayment } = useCoinPurchase(userId);
   const pricing = useCoinPricing(userId);
 
   /* FRAME-ONE WALLET: balance and history seed from MMKV so the coins page
@@ -131,6 +133,12 @@ export default function CoinsScreen() {
     setTransactions(history);
     setHasMore(history.length === FETCH_SIZE);
   }, [userId]);
+
+  useEffect(() => {
+    if (!recoveredPayment || recoveredPayment.userId !== userId) return;
+    setWallet(current => ({ balance: recoveredPayment.balance, wallet_address: current?.wallet_address ?? null }));
+    void load().catch(() => {});
+  }, [load, recoveredPayment, userId]);
 
   useEffect(() => {
     const task = scheduleIdleTask(() => {
@@ -223,7 +231,9 @@ export default function CoinsScreen() {
       setBuying(true);
       const outcome = await purchase(coins, { country: pricing.country, rates: pricing.rates });
       setBuying(false);
+      if (currentWalletUser.current !== userId) return;
       if (outcome.kind === "credited") {
+        setWallet(current => ({ balance: outcome.balance, wallet_address: current?.wallet_address ?? null }));
         vibrate("success");
         // Announce the settled purchase.
         showToast(`${formatCoins(outcome.coins || coins)} Whisper Coins added to your wallet!`, { variant: "success" });
@@ -735,7 +745,7 @@ export default function CoinsScreen() {
         />
       </Sheet>
 
-      <ConfirmSheet visible={cancelNotice} title="Cancelled" onConfirm={() => setCancelNotice(false)} onCancel={() => setCancelNotice(false)} />
+      <ConfirmSheet visible={cancelNotice} title="Payment window closed" onConfirm={() => setCancelNotice(false)} onCancel={() => setCancelNotice(false)} />
       {/* `onRetry` can only ever surface on a failed *transfer*: the sheet
           renders it behind `!success`, and a ledger-built receipt is always
           completed because the row exists only once the balance moved. */}
