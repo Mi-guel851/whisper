@@ -1262,14 +1262,8 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
     return () => sub.remove();
   }, [isScreenActive]);
 
-  // Release decoded cache on blur before the composer allocates its views.
-  // Disk files remain cached, and mounted image views retain their drawable.
-  useFocusEffect(useCallback(() => () => {
-    void ExpoImage.clearMemoryCache().catch(() => {});
-  }, []));
-
-  // The native image loader owns its bounded decoded cache. Clearing that
-  // process-wide cache on a five-minute timer forces cold decodes mid-fling.
+  // Keep expo-image's process-wide LRU warm across navigation. Recycling already
+  // bounds this feed's views; flushing here also evicted the next screen's avatars.
 
   /* One branded action sheet for the feed and its replies. Share via still
      delegates to the OS from inside it; no view-once media is exported. */

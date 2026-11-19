@@ -277,8 +277,12 @@ test("every button lands on the destination the redesign means", () => {
   /* Copy goes through Expo Clipboard; the sheet through Expo Sharing with the
      RN Share API behind it; the QR opens its own sheet. */
   assert.match(hero, /Clipboard\.setStringAsync/);
-  assert.match(hero, /Sharing\.shareAsync/);
-  assert.match(hero, /Share\.share\(/);
+  assert.match(hero, /setShareOpen\(true\)/);
+  assert.match(hero, /<ShareMessageCard[^>]*template="profile"/);
+  const shareCard = read("../components/ShareMessageCard.tsx");
+  assert.match(shareCard, /Sharing\.shareAsync/);
+  assert.match(shareCard, /text: caption/);
+  assert.match(shareCard, /targetApp: platform/);
   assert.match(hero, /<QRCodeSheet/);
   /* The compose bar keeps its publish route for the full feed's composer. */
   assert.match(compose, /createFeedPost/);
@@ -320,7 +324,7 @@ test("the home rail leads with Add friends and lights active people from presenc
      user's friends, ordered by the shared presence channel — the same dots
      the inbox lights — never a last-seen guess. */
   assert.match(people, /import \{ presenceManager \} from "@\/lib\/presence";/);
-  assert.match(people, /presenceManager\.subscribe\(\(users\) => \{/);
+  assert.match(people, /return presenceManager\.subscribe\(update\)/);
   assert.match(people, /\.from\("friends"\)\s*\.select\("friend_id"\)/);
   /* task 28: an in-app rail never fetches a fellow user's real identity —
      anon names resolve at render time from profiles.anon_name. */

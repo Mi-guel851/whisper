@@ -1,7 +1,8 @@
-import React, { useEffect } from "react";
+import { useFocusedAnimation } from "@/lib/useFocusedAnimation";
+import React, { useCallback } from "react";
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import Svg, { Circle, Defs, LinearGradient, Stop } from "react-native-svg";
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
+import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
 
 import { GhostMark } from "@/components/Logo";
 import { COLORS, GRADIENT_COLORS } from "@/lib/theme";
@@ -36,10 +37,12 @@ function SpinnerImpl({
   const rotation = useSharedValue(0);
   const gradientId = React.useMemo(() => `spin-${Math.random().toString(36).slice(2, 8)}`, []);
 
-  useEffect(() => {
+  const start = useCallback(() => {
     rotation.value = 0;
     rotation.value = withRepeat(withTiming(360, { duration: 1000, easing: Easing.linear }), -1, false);
   }, [rotation]);
+  const stop = useCallback(() => { cancelAnimation(rotation); rotation.value = 0; }, [rotation]);
+  useFocusedAnimation(start, stop);
 
   const ringStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${rotation.value}deg` }] }));
 

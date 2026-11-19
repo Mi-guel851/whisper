@@ -8,12 +8,15 @@ const React = require("react");
 const Renderer = require("react-test-renderer");
 const loadTsx = require("./helpers/load-tsx.cjs");
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-globalThis.requestAnimationFrame ??= (callback) => { callback(0); return 0; };
-globalThis.cancelAnimationFrame ??= () => {};
+const frames = new Map(); let frameId = 0;
+globalThis.requestAnimationFrame = callback => { const id=++frameId;frames.set(id,callback);return id; };
+globalThis.cancelAnimationFrame = id => frames.delete(id);
+function frame() { const callbacks=[...frames.values()];frames.clear();for(const callback of callbacks)callback(0); }
 
 function harness() {
   const routes = navigation.TAB_NAMES.map((name) => ({ name, key: `key-${name}` }));
   const calls = [], prevented = new Set();
+  let pathname = "/feed";
   const nav = {
     emit: ({ target }) => ({ defaultPrevented: prevented.has(target) }),
     navigate: (name) => calls.push(name),
@@ -23,7 +26,7 @@ function harness() {
   const style = new Proxy({}, { get: () => ({}) });
   const colors = new Proxy({}, { get: () => "#111" });
   const { default: Layout } = loadTsx(fileURLToPath(new URL("../app/(tabs)/_layout.tsx", import.meta.url)), {
-    "expo-router": { router: { push() {} }, usePathname: () => "/feed" },
+    "expo-router": { router: { push() {} }, usePathname: () => pathname },
     "expo-router/js-tabs": { Tabs },
     "expo-linear-gradient": { LinearGradient: "LinearGradient" },
     "@react-native-masked-view/masked-view": { __esModule: true, default: "MaskedView" },
@@ -54,7 +57,7 @@ function harness() {
     },
     "@/lib/theme": { COLORS: colors, GRADIENT_COLORS: ["#000", "#fff"], useStyles: () => style, GLASS: { tint: "dark", tabBar: {} } },
   });
-  return { Layout, calls, prevented };
+  return { Layout, calls, prevented, setPath: value => {pathname=value;} };
 }
 
 const originalError = console.error;
@@ -70,9 +73,19 @@ test("the real dock honors prevented taps, coalesces repeats and dispatches a ra
     assert.deepEqual(h.calls, []);
     h.prevented.clear();
     await Renderer.act(async () => { press("Discover"); press("Discover"); press("Home"); });
-    assert.deepEqual(h.calls, ["discover", "feed"]);
-    await Renderer.act(async () => press("Home"));
-    assert.deepEqual(h.calls, ["discover", "feed"], "the repeated pending destination is redundant");
+    assert.deepEqual(h.calls, [], "no destination mounts before press feedback commits");
+    await Renderer.act(async () => frame());
+    assert.deepEqual(h.calls, [], "returning to the source cancels the intermediate mount");
+    await Renderer.act(async () => { press("Inbox"); press("Profile"); });
+    assert.equal(view.root.findByProps({accessibilityLabel:"Profile"}).props.accessibilityState.selected,true);
+    assert.deepEqual(h.calls, []);
+    await Renderer.act(async () => frame());
+    assert.deepEqual(h.calls, ["profile"], "only the latest accepted destination mounts");
+    h.setPath("/profile");
+    await Renderer.act(async () => view.update(React.createElement(h.Layout,{revision:1})));
+    h.setPath("/feed");
+    await Renderer.act(async () => view.update(React.createElement(h.Layout,{revision:2})));
+    assert.equal(view.root.findByProps({accessibilityLabel:"Home"}).props.accessibilityState.selected,true,"external navigation cannot revive stale optimistic highlighting");
   } finally { if (view) await Renderer.act(async () => view.unmount()); }
 });
 

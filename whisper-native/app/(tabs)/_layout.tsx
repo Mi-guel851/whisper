@@ -1,3 +1,4 @@
+import { createLatestFrameTask } from "@/lib/latestFrameTask";
 import { supportsLiveChrome, CHROME_BLUR_METHOD, CHROME_BLUR_INTENSITY, CHROME_BLUR_REDUCTION } from "@/lib/liveChrome";
 import { createTabWorkGate } from "@/lib/tabWorkGate";
 import { TabPressTarget } from "@/components/navigation/TabPressTarget";
@@ -264,8 +265,16 @@ function GlassTabBar({ state, navigation }: BottomTabBarProps) {
      same destination tapped twice inside one transition. */
   const workGate = React.useRef<ReturnType<typeof createTabWorkGate> | null>(null);
   if (workGate.current === null) workGate.current = createTabWorkGate();
-  React.useEffect(() => () => { workGate.current?.dispose(); }, []);
-  React.useEffect(() => { workGate.current?.committed(); });
+  const navigationTask = React.useRef<ReturnType<typeof createLatestFrameTask> | null>(null);
+  if (navigationTask.current === null) navigationTask.current = createLatestFrameTask();
+  React.useEffect(() => () => { navigationTask.current?.cancel(); workGate.current?.dispose(); }, []);
+  React.useEffect(() => {
+    // Clear successful optimistic selection: revisiting its source route must
+    // never resurrect an old highlight. Badge/target renders do not release work.
+    setOptimisticTab(null);
+    workGate.current?.committed();
+    if (activeTab === null) { navigationTask.current?.cancel(); workGate.current?.dispose(); }
+  }, [activeTab]);
 
   const lastPressRef = React.useRef<{ tab: TabName | null; at: number }>({ tab: null, at: 0 });
   const activeTabRef = React.useRef(activeTab);
@@ -295,14 +304,19 @@ function GlassTabBar({ state, navigation }: BottomTabBarProps) {
       setOptimisticTab({ from: activeTabRef.current, to: item.name as TabName });
     }
     workGate.current?.begin();
-    try {
-      navigationRef.current.navigate(route.name);
-    } catch (error) {
-      workGate.current?.dispose();
-      setOptimisticTab(null);
-      throw error;
-    }
-    requestAnimationFrame(() => { vibrate("tap"); });
+    navigationTask.current?.schedule(() => {
+      // A → B → A before the frame needs no intermediate mount at all.
+      if (activeTabRef.current === item.name || activeTabRef.current === null) {
+        setOptimisticTab(null); workGate.current?.dispose(); return;
+      }
+      workGate.current?.begin();
+      try {
+        navigationRef.current.navigate(route.name);
+      } catch (error) {
+        workGate.current?.dispose(); setOptimisticTab(null); throw error;
+      }
+      vibrate("tap");
+    });
   }, []);
 
   /* One stable native blur, outside its active scene target. No JS scroll updates. */

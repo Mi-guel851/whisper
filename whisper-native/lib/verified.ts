@@ -1,3 +1,4 @@
+import { reuseSet } from "./stableCollections";
 /**
  * VERIFICATION — the side-effect half: one shared store, one request per batch.
  *
@@ -263,13 +264,13 @@ export function useVerifiedState(userId: string | null | undefined): boolean | n
  */
 export function useVerifiedSet(ids: readonly (string | null | undefined)[]): Set<string> {
   /* The list identity changes every render; its membership usually does not. */
-  const key = ids.filter(Boolean).join("\u0000");
+  const key = [...new Set(ids.filter((id): id is string => Boolean(id)))].sort().join("\u0000");
   const [set, setSet] = useState<Set<string>>(() => knownVerifiedIds(ids, cache));
 
   useEffect(() => {
     const wanted = key ? key.split("\u0000") : [];
-    setSet(knownVerifiedIds(wanted, cache));
-    const unsubscribe = watchVerified(wanted, () => setSet(knownVerifiedIds(wanted, cache)));
+    setSet(previous => reuseSet(previous, knownVerifiedIds(wanted, cache)));
+    const unsubscribe = watchVerified(wanted, () => setSet(previous => reuseSet(previous, knownVerifiedIds(wanted, cache))));
     void ensureVerified(wanted);
     return () => {
       unsubscribe();
