@@ -1,6 +1,8 @@
-import React, { useEffect, useState } from "react";
+import { useFocusedAnimation } from "@/lib/useFocusedAnimation";
+import React, { useCallback, useState } from "react";
 import { StyleSheet, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
 import Animated, {
+  cancelAnimation,
   Easing,
   useAnimatedStyle,
   useSharedValue,
@@ -51,7 +53,7 @@ export function BalanceShimmer({
   const [width, setWidth] = useState(0);
   const progress = useSharedValue(0);
 
-  useEffect(() => {
+  const start = useCallback(() => {
     if (reduced || width <= 0) {
       progress.value = 0.34;
       return;
@@ -71,6 +73,8 @@ export function BalanceShimmer({
       )
     );
   }, [progress, reduced, width]);
+  const stop = useCallback(() => { cancelAnimation(progress); progress.value = 0.34; }, [progress]);
+  useFocusedAnimation(start, stop, width > 0);
 
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: -width + progress.value * width * 2 }],

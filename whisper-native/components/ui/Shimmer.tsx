@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from "react";
+import { useFocusedAnimation } from "@/lib/useFocusedAnimation";
+import React, { useCallback, useState } from "react";
 import {
   StyleSheet,
   View,
@@ -8,6 +9,7 @@ import {
   type ViewStyle,
 } from "react-native";
 import Animated, {
+  cancelAnimation,
   Easing,
   useAnimatedStyle,
   useSharedValue,
@@ -36,10 +38,12 @@ export function Shimmer({ style, width = "100%", height = 20, borderRadius = 8 }
   const [measured, setMeasured] = useState(0);
   const progress = useSharedValue(0);
 
-  useEffect(() => {
+  const start = useCallback(() => {
     progress.value = 0;
     progress.value = withRepeat(withTiming(1, { duration: 1200, easing: Easing.linear }), -1, false);
   }, [progress]);
+  const stop = useCallback(() => { cancelAnimation(progress); progress.value = 0; }, [progress]);
+  useFocusedAnimation(start, stop, measured > 0);
 
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: -measured + progress.value * measured * 2 }],

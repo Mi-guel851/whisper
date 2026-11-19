@@ -1,3 +1,4 @@
+import { reuseSet } from "@/lib/stableCollections";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -102,13 +103,12 @@ export function HomePeopleRail() {
   const [onlineIds, setOnlineIds] = useState<ReadonlySet<string>>(
     () => new Set(presenceManager.currentIds())
   );
-  useEffect(
-    () =>
-      presenceManager.subscribe((users) => {
-        setOnlineIds(new Set(users.map((user) => user.id)));
-      }),
-    []
-  );
+  useFocusEffect(useCallback(() => {
+    const update = (users: readonly { id: string }[]) => {
+      setOnlineIds(previous => reuseSet(previous, new Set(users.map(user => user.id))));
+    };
+    return presenceManager.subscribe(update);
+  }, []));
   useEffect(() => {
     if (!userId) return;
     let cancelled = false;

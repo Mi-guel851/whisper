@@ -1,3 +1,4 @@
+import { retainRecord, reuseRecord } from "./stableCollections";
 import { useFocusEffect } from "expo-router";
 import { createReplyCountLedger } from "./replyCountsCore";
 import { subscribeOwnPosts } from "./ownPosts";
@@ -113,7 +114,8 @@ export function useFeedEngagement(viewerId: string | null) {
     for (const id of Object.keys(likeBaselineRef.current)) {
       if (!trackedIds.current.has(id) && !hasPendingIntent(FEED_LIKE_KIND, id, viewer)) delete likeBaselineRef.current[id];
     }
-    const retain = <T,>(value: Record<string, T>) => Object.fromEntries(Object.entries(value).filter(([id]) => trackedIds.current.has(id) || hasPendingIntent(FEED_LIKE_KIND, id, viewer))) as Record<string, T>;
+    const pendingIds = new Set(getIntents().filter(intent => intent.kind === FEED_LIKE_KIND && intent.ownerId === viewer).map(intent => intent.targetId));
+    const retain = <T,>(value: Record<string, T>) => retainRecord(value, id => trackedIds.current.has(id) || pendingIds.has(id));
     setLiked(retain); setLikeCounts(retain); setReplyCounts(retain); setReposted(retain);
     setRepostCounts(retain); setImageStates(retain); setImageUris(retain);
     setPollChoices(retain); setPollCounts(retain); setSavedIds(retain);
@@ -121,23 +123,23 @@ export function useFeedEngagement(viewerId: string | null) {
     setLiked((value) => {
       const merged = { ...value };
       for (const row of rows) {
-        if (hasPendingIntent(FEED_LIKE_KIND, row.id, viewer)) continue;
+        if (pendingIds.has(row.id)) continue;
         if (typeof row.viewer_liked === "boolean") merged[row.id] = row.viewer_liked;
       }
-      return merged;
+      return reuseRecord(value, merged);
     });
     setLikeCounts((value) => {
       const merged = { ...value };
       for (const row of rows) {
-        if (hasPendingIntent(FEED_LIKE_KIND, row.id, viewer)) continue;
+        if (pendingIds.has(row.id)) continue;
         if (typeof row.like_count === "number") merged[row.id] = row.like_count;
       }
-      return merged;
+      return reuseRecord(value, merged);
     });
     setReplyCounts((value) => {
       const merged = { ...value };
       Object.assign(merged, replyLedger.current!.seed(rows));
-      return merged;
+      return reuseRecord(value, merged);
     });
     setImageStates((value) => {
       const merged = { ...value };
@@ -146,17 +148,17 @@ export function useFeedEngagement(viewerId: string | null) {
           merged[row.id] = row.author_id === viewer || row.viewer_image_viewed ? "spent" : "locked";
         }
       }
-      return merged;
+      return reuseRecord(value, merged);
     });
     setPollChoices((value) => {
       const merged = { ...value };
       for (const row of rows) if (typeof row.viewer_vote === "number") merged[row.id] = row.viewer_vote;
-      return merged;
+      return reuseRecord(value, merged);
     });
     setPollCounts((value) => {
       const merged = { ...value };
       for (const row of rows) if (row.poll_counts) merged[row.id] = row.poll_counts;
-      return merged;
+      return reuseRecord(value, merged);
     });
     restorePendingLikes();
   }, [restorePendingLikes]);

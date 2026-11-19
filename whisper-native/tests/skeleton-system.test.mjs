@@ -16,8 +16,10 @@ test("primitives: one shared pulse per screen, theme ink, reduce-motion + backgr
   assert.match(src, /SkeletonPulseProvider/);
   assert.match(src, /PulseContext/);
   assert.match(src, /withRepeat\(withSequence/);
-  assert.match(src, /useReducedMotion/);
-  assert.match(src, /AppState\.addEventListener\("change"/);
+  assert.match(src, /useFocusedAnimation/);
+  const lifecycle = await read("lib/useFocusedAnimation.ts");
+  assert.match(lifecycle, /isReduceMotionEnabled/);
+  assert.match(lifecycle, /AppState\.addEventListener/);
   assert.match(src, /cancelAnimation\(pulse\)/);
   for (const prim of ["SkeletonBox", "SkeletonText", "SkeletonAvatar", "SkeletonButton", "SkeletonImage", "SkeletonCard", "SkeletonList", "SkeletonScreen"]) {
     assert.match(src, new RegExp(`export function ${prim}\\b`), `${prim} exported`);

@@ -34,7 +34,7 @@ test("the hot lists render the engine their content deserves", () => {
   assert.match(home, /getItemType=\{\(item\) => \(item\.has_image \? "media" : "text"\)\}/);
   // No sticky indices exist in FlashList — the blur header is a fixed sibling.
   assert.doesNotMatch(feed, /stickyHeaderIndices=\{/);
-  assert.match(feed, /<View style=\{styles\.stickyHeader\}[\s\S]*?>\{header\}<\/View>/);
+  assert.match(feed, /<Animated\.View style=\{\[styles\.stickyHeader, collapsingHeaderStyle\]\}[\s\S]*?>\{header\}<\/Animated\.View>/);
 });
 
 test("the storage layer is MMKV behind one small sync API, with honest fallbacks", () => {

@@ -1,3 +1,4 @@
+import { reuseSet } from "@/lib/stableCollections";
 import { useScreenActive } from "@/lib/useScreenActive";
 import { attachInboxReactions, createInboxReactionRefresh, fetchInboxReactions, inboxActivityAt, inboxPreviewText, latestInboxReaction } from "../../../shared/inboxPreview";
 import { scheduleUiWork } from "@/lib/uiWork";
@@ -402,7 +403,7 @@ function Dms() {
       return;
     }
     const unsubscribe = presenceManager.subscribe((users) => {
-      setOnlineIds(new Set(users.map((user) => user.id)));
+      setOnlineIds(previous => reuseSet(previous, new Set(users.map((user) => user.id))));
     });
     const connectTask = scheduleUiWork(() => { void presenceManager.connect(userId); });
     return () => {

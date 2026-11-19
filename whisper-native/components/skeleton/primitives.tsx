@@ -1,5 +1,6 @@
+import { useFocusedAnimation } from "@/lib/useFocusedAnimation";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { AppState, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
@@ -40,7 +41,6 @@ function runPulse(value: SharedValue<number>) {
 
 export function SkeletonPulseProvider({ children }: { children: React.ReactNode }) {
   const pulse = useSharedValue(0);
-  const reduceMotion = useReducedMotion();
   const [consumers, setConsumers] = useState(0);
   const register = useCallback(() => {
     setConsumers((count) => count + 1);
@@ -48,30 +48,9 @@ export function SkeletonPulseProvider({ children }: { children: React.ReactNode 
   }, []);
   const shared = useMemo(() => ({ value: pulse, register }), [pulse, register]);
 
-  useEffect(() => {
-    // Most screens spend nearly all of their life with no skeleton at all.
-    // Do not keep an invisible repeating animation running under every tab.
-    if (consumers === 0) {
-      cancelAnimation(pulse);
-      return;
-    }
-    if (reduceMotion) {
-      pulse.value = 0.45; // static, calm mid-opacity - no motion at all
-      return;
-    }
-    runPulse(pulse);
-    const sub = AppState.addEventListener("change", (state) => {
-      if (state === "active") {
-        runPulse(pulse);
-      } else {
-        cancelAnimation(pulse); // backgrounded: freeze, don't burn UI-thread frames
-      }
-    });
-    return () => {
-      sub.remove();
-      cancelAnimation(pulse);
-    };
-  }, [pulse, reduceMotion, consumers > 0]);
+  const start = useCallback(() => runPulse(pulse), [pulse]);
+  const stop = useCallback(() => { cancelAnimation(pulse); pulse.value = 0.45; }, [pulse]);
+  useFocusedAnimation(start, stop, consumers > 0);
 
   return <PulseContext.Provider value={shared}>{children}</PulseContext.Provider>;
 }
@@ -80,16 +59,10 @@ export function SkeletonPulseProvider({ children }: { children: React.ReactNode 
 function usePulse(): SharedValue<number> {
   const shared = useContext(PulseContext);
   const local = useSharedValue(0);
-  const reduceMotion = useReducedMotion();
-  useEffect(() => {
-    if (shared) return shared.register();
-    if (reduceMotion) {
-      local.value = 0.45;
-      return;
-    }
-    runPulse(local);
-    return () => cancelAnimation(local);
-  }, [shared, local, reduceMotion]);
+  useEffect(() => { if (shared) return shared.register(); }, [shared]);
+  const start = useCallback(() => runPulse(local), [local]);
+  const stop = useCallback(() => { cancelAnimation(local); local.value = 0.45; }, [local]);
+  useFocusedAnimation(start, stop, !shared);
   return shared?.value ?? local;
 }
 

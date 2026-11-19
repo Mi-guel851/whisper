@@ -36,7 +36,7 @@ import { subscribeOwnPosts } from "@/lib/ownPosts";
 import { supabase } from "@/lib/supabase";
 import { dailyQuestionFor } from "@/lib/games";
 import { vibrate } from "@/lib/haptics";
-import { useCachedResource } from "@/lib/offlineCache";
+import { useCachedResource, peekCache } from "@/lib/offlineCache";
 import { shouldRevalidate } from "@/lib/freshness";
 import { isOnline, useReconnect } from "@/lib/net";
 import { useAccount } from "@/lib/account";
@@ -305,8 +305,8 @@ export default function Home() {
      belongs on the network transition rather than on a poll. */
   useReconnect(
     useCallback(() => {
-      void previewRefreshRef.current();
-    }, [refreshPreview])
+      if (isActive()) void previewRefreshRef.current();
+    }, [isActive])
   );
 
   /* Badges are local state; the spotlight is a network read. Only the latter
@@ -323,7 +323,8 @@ export default function Home() {
          press, bypassing the tab-press idle-work hold. Let the destination paint
          first; scheduled work is automatically held for the first 250 ms. */
       const task = scheduleUiWork(() => {
-        if (refreshPreview && isOnline()) void previewRefreshRef.current();
+        const cachedPreview = peekCache<FeedPost[]>(`home-preview:${userId}:${previewSort}`);
+        if (refreshPreview && isOnline() && (!cachedPreview || cachedPreview.age >= 30_000)) void previewRefreshRef.current();
         void refreshBadges(userId);
         if (shouldRevalidate(spotlightReadAt.current, 30_000)) {
           spotlightReadAt.current = Date.now();
@@ -331,7 +332,7 @@ export default function Home() {
         }
       });
       return () => task.cancel();
-    }, [userId, refreshQuestionDay])
+    }, [userId, previewSort, refreshQuestionDay])
   );
 
   /* NO FETCH IN THE TAP (task 34): the focus read above already fetches the
