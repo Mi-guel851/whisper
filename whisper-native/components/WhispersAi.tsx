@@ -388,7 +388,7 @@ const makeStyles = () => StyleSheet.create({
     borderWidth: 1,
     borderColor: GLASS.border,
     overflow: "hidden",
-    backgroundColor: PALETTE_ID === "mono" ? "#000000" : GLASS.tint === "dark" ? "#1a1025" : "#ffffff",
+    backgroundColor: PALETTE_ID === "mono" ? "#000000" : GLASS.tint === "dark" ? COLORS.surfaceSolid : "#ffffff",
   },
 
   header: {

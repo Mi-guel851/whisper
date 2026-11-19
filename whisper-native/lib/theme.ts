@@ -190,14 +190,29 @@ export interface Palette {
 
 export const DARK: Palette = {
   id: "dark",
+  /* PURE BLACK, NO COOL CAST (2026-11-19).
+     "the app doesn't fully respect dark theme when dark theme is chosen — some
+     pages still show some how coloured in purple instead of being fully black
+     … ranging from the dashboard to the public feeds to account options sheet
+     and other pages and pop-ups."
+
+     Measured off the device shots: the page canvas was fine (#000), but every
+     *surface* carried a blue-violet cast — `surface #0a0a0c`, `surfaceSolid
+     #13131A`, `elevated #17171c`, the chat canvas `#06060E`, and a hardcoded
+     `#1a1025` on the sheet. Against a pure-black page those read as purple
+     panes, and the sheet in particular looked like a tinted window.
+
+     Every dark surface is now a neutral black ladder: the canvas is #000, and
+     each step above it is a neutral grey with no hue, so "dark" reads as *deep
+     black with structure*, never as coloured glass. */
   colors: {
     background: "#000000",
     backgroundDeep: "#000000",
-    backgroundElevated: "#050508",
-    surface: "#0a0a0c",
-    surfaceSolid: "#13131A",
-    card: "#111114",
-    elevated: "#17171c",
+    backgroundElevated: "#000000",
+    surface: "#000000",
+    surfaceSolid: "#0B0B0C",
+    card: "#0E0E10",
+    elevated: "#141416",
     border: "rgba(255,255,255,0.13)",
     borderStrong: "rgba(255,255,255,0.18)",
     hairlineStrong: "rgba(255,255,255,0.12)",
@@ -236,8 +251,8 @@ export const DARK: Palette = {
     indigo500: "#6366F1",
   },
   chat: {
-    canvas: "#06060E",
-    bubbleIn: "#16161F",
+    canvas: "#000000",
+    bubbleIn: "#141416",
     bubbleInBorder: "rgba(255,255,255,0.06)",
     bubbleOut: "#221B3A",
     bubbleOutBorder: "rgba(168,85,247,0.18)",
@@ -682,24 +697,40 @@ export const FLAT_TEXT: TextStyle = {
  * (`popupShadow` is the only shadow the app allows, and it is banned on cards),
  * so the rim is drawn as one 1pt line and the lift is the gradient.
  *
- * Use it as: plate + border on the container, `<CardSheen>` inside it.
+ * DARK THEME IS FLAT AND FULLY BLACK (2026-11-19): "the lines show fadedly on
+ * the coloured cards, let them be as plain as the ones on the web… make sure
+ * black is premiumly black". The gradient sheen itself was the line: a 12% →
+ * 4% white wash over a 72%-opaque plate has a visible *edge* where it starts,
+ * and against pure black that edge reads as a drawn diagonal seam across a card
+ * (measured off the device shots: rgb(24,164,191) falling to rgb(27,178,205)
+ * across one 4px band, and a hard top-lit split down the right-hand tile). The
+ * website's cards are simply `var(--fill-1)` on `#000` — one flat, opaque fill
+ * with one hairline. So the dark material is now that: a near-black plate, no
+ * gradient, no rim light. A theme flip still repaints it (this function is read
+ * at render time).
+ *
+ * Use it as: plate + border on the container, `<CardSheen>` inside it (which
+ * draws nothing on the dark theme — see `components/ui/CardSheen.tsx`).
  */
 export function cardMaterial(): {
-  /** The opaque-ish film under the gradient (`--theme-glass`'s second layer). */
+  /** The opaque film under the gradient (`--theme-glass`'s second layer). */
   plate: string;
-  /** The 155° top-lit gradient stops, light-to-dark. */
+  /** The 155° top-lit gradient stops, light-to-dark. `[x, x]` = no sheen. */
   fill: [string, string];
   /** The hairline edge — the web's `--theme-glass-border`. */
   border: string;
-  /** The inset rim at the top edge (`--elev-rim`). */
+  /** The inset rim at the top edge (`--elev-rim`). `transparent` = no rim. */
   rim: string;
 } {
   if (GLASS.tint === "dark") {
     return {
-      plate: "rgba(15,15,21,0.72)",
-      fill: ["rgba(255,255,255,0.12)", "rgba(255,255,255,0.04)"],
-      border: "rgba(255,255,255,0.14)",
-      rim: "rgba(255,255,255,0.07)",
+      /* The web's `--fill-1` over `--theme-bg`: the card is a *plate*, opaque
+         enough to sit on black as a surface rather than a hole, and flat
+         enough that no seam can appear inside it. */
+      plate: "#0B0B0F",
+      fill: ["transparent", "transparent"],
+      border: "rgba(255,255,255,0.10)",
+      rim: "transparent",
     };
   }
   return {
@@ -789,7 +820,9 @@ export const GLASS_LEVELS = {
   subtle: {
     // Headers, navigation, small controls, inputs
     blurIntensity: 24,
-    backgroundDark: "rgba(18,18,26,0.42)",
+    /* Neutral, never blue-violet: the tint is a black film, so a glass panel
+       over the black canvas reads as depth rather than as colour. */
+    backgroundDark: "rgba(10,10,11,0.42)",
     backgroundLight: "rgba(255,255,255,0.52)",
     borderDark: "rgba(255,255,255,0.08)",
     borderLight: "rgba(22,23,44,0.07)",
@@ -798,7 +831,7 @@ export const GLASS_LEVELS = {
   medium: {
     // Cards, hero containers, feed posts, profile panels
     blurIntensity: 36,
-    backgroundDark: "rgba(18,18,26,0.64)",
+    backgroundDark: "rgba(10,10,11,0.64)",
     backgroundLight: "rgba(255,255,255,0.72)",
     borderDark: "rgba(255,255,255,0.10)",
     borderLight: "rgba(22,23,44,0.09)",
@@ -807,7 +840,8 @@ export const GLASS_LEVELS = {
   strong: {
     // Modals, bottom sheets, menus, call overlays
     blurIntensity: 52,
-    backgroundDark: "rgba(16,16,24,0.86)",
+    /* Pop-ups and sheets: a near-opaque black, not a coloured veil. */
+    backgroundDark: "rgba(8,8,9,0.9)",
     backgroundLight: "rgba(255,255,255,0.92)",
     borderDark: "rgba(255,255,255,0.14)",
     borderLight: "rgba(22,23,44,0.12)",

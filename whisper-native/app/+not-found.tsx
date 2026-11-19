@@ -1,6 +1,8 @@
 import { router } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
+import { COLORS, useStyles } from "@/lib/theme";
+
 /**
  * The catch-all route.
  *
@@ -11,6 +13,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
  * that always exist.
  */
 export default function NotFoundRoute() {
+  const styles = useStyles(makeStyles);
   return (
     <View style={styles.root}>
       <Text style={styles.code}>404</Text>
@@ -36,14 +39,17 @@ export default function NotFoundRoute() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = () => StyleSheet.create({
   root: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
     gap: 10,
     paddingHorizontal: 32,
-    backgroundColor: "#0B0917",
+    /* The theme's own canvas, not a fixed indigo (#0B0917). A dead link is
+       still a page of the app, so it reads as black in dark — the same
+       reasoning as every other screen. */
+    backgroundColor: COLORS.background,
   },
   code: { color: "#51A9EF", fontSize: 13, fontWeight: "900", letterSpacing: 3 },
   title: { color: "#FFFFFF", fontSize: 20, fontWeight: "900", textAlign: "center" },

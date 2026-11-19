@@ -747,12 +747,6 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     }, 8_000);
     return () => clearTimeout(timer);
   }, [refreshing, profileScope]);
-  useEffect(() => {
-    const sub = AppState.addEventListener("change", (state) => { if (state === "active" && profileFocused.current) void loadRef.current(); });
-    const timer = setInterval(() => { if (AppState.currentState === "active" && profileFocused.current) void loadRef.current(); }, 120_000);
-    return () => { sub.remove(); clearInterval(timer); };
-  }, []);
-
   /* Returning to a profile re-reads it only when the screen has been away long
      enough for the data to have plausibly changed. Tapping a post and pressing
      back is not a reason to refetch forty posts, the wallet and the
@@ -798,6 +792,33 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
       };
     }, [load, mode, viewerId, profileScope])
   );
+
+  /* A ONE-SHOT RESUME, NOT A 120s RE-FETCH (2026-11-19).
+     "the profile page takes time to load and clicks on it take time to
+     respond". Two costs were stacked here:
+
+       1. a hard `setInterval` every two minutes called the *full* `load()` —
+          forty posts, the wallet, verification, the pins and the metrics — and
+          `load()` starts by bumping `profileLoadRequest`, so every row that was
+          on screen re-rendered behind a busy JS thread while the reader was
+          still scrolling. A clock is not a freshness signal; a stale profile
+          already refreshes on focus (`shouldRevalidate`, 15s) and on pull-down;
+       2. the resume listener fired `load()` on *every* AppState change,
+          including the first one at mount, so opening the tab could run the
+          whole fetch twice.
+
+     Resuming now follows the same 15s freshness rule as focus, so coming back
+     from another app still reconciles anything that actually aged. */
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state !== "active" || !profileFocused.current) return;
+      if (!shouldRevalidate(focusLoadedAt.current, 15_000)) return;
+      focusLoadedAt.current = Date.now();
+      void loadRef.current();
+    });
+    return () => { sub.remove(); };
+  }, []);
+
 
   /* Replies: resolve the parent posts' authors so the attribution header can
      say who a reply went to. Parents past their week-long window are gone from
@@ -1517,6 +1538,175 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     </View>
   );
 
+  /* ------------------------------------------------------------------ */
+  /* Timeline rendering — one stable row renderer                        */
+  /* ------------------------------------------------------------------ */
+
+  /* "clicks on the profile page take time to respond" (2026-11-19).
+     Every mounted row is a `React.memo(ProfilePostRow)`, but the inline
+     `renderItem` handed each row a brand-new `onPress` / `onMenu` / `onLike` /
+     `onShare` closure on every render of this screen — so the memo never held.
+     A tap on one heart set `likedMap`, which re-rendered forty rows and created
+     forty new closures *before* the press could paint, and the tab bar and the
+     ⋯ menu felt it the same way.
+
+     Two changes, both cheap: the handlers a row needs are cached per post id
+     (identity stable for the life of the row, so `memo` skips the rows that did
+     not change), and the live callbacks are read through `rowActions.current`,
+     so a cached handler still calls today's `handleLike` with today's state
+     rather than a snapshot from the render that created it. */
+  const rowActions = useRef<{
+    openThread: (postId: string) => void;
+    like: (post: FeedPost) => void;
+    repost: (post: FeedPost) => void;
+    bookmark: (post: FeedPost) => void;
+    share: (post: FeedPost) => void;
+    menu: (post: FeedPost) => void;
+    toggleExpanded: (postId: string) => void;
+    canLike: (post: FeedPost) => boolean;
+    canRepost: (post: FeedPost) => boolean;
+  }>({
+    openThread: () => {},
+    like: () => {},
+    repost: () => {},
+    bookmark: () => {},
+    share: () => {},
+    menu: () => {},
+    toggleExpanded: () => {},
+    canLike: () => false,
+    canRepost: () => false,
+  });
+  rowActions.current = {
+    openThread,
+    like: (post) => void handleLike(post),
+    repost: (post) => setRepostMenu({ post, open: true, scope: profileScope }),
+    bookmark: (post) => void handleBookmark(post),
+    share: (post) => void shareRow(post),
+    menu: (post) => setMenuPost(post),
+    toggleExpanded: (postId) =>
+      setExpandedMap((current) => ({ ...current, [postId]: !current[postId] })),
+    canLike: (post) =>
+      Boolean(viewerId && (likedMap[post.id] !== undefined || typeof post.viewer_liked === "boolean")),
+    canRepost: () => Boolean(viewerId),
+  };
+
+  /* The identity resolver is rebuilt every render (it closes over the subject),
+     but a cached row handler must not care. Read it through a ref. */
+  const identityRef = useRef(identityFor);
+  identityRef.current = identityFor;
+
+  type RowHandlers = {
+    onPress: () => void;
+    onOpenQuote: () => void;
+    onToggleExpanded: () => void;
+    onMenu: () => void;
+    onLike?: () => void;
+    onRepost?: () => void;
+    onBookmark?: () => void;
+    onShare: () => void;
+  };
+  type RowEntry = { post: FeedPost; handlers: RowHandlers };
+  const rowEntries = useRef(new Map<string, RowEntry>());
+
+  /* A cached handler is a closure over the *entry*, never over a post snapshot:
+     `rowEntries` is refreshed with the newest row object on every render, so a
+     handler invoked later still acts on today's post. */
+  const handlersFor = useCallback((row: TabRow): RowHandlers => {
+    const id = row.post.id;
+    const cached = rowEntries.current.get(id);
+    if (cached) {
+      cached.post = row.post;
+      return cached.handlers;
+    }
+    /* Bounded: a long-lived profile can page in hundreds of rows and the cache
+       must not outlive the ones that scrolled away. */
+    if (rowEntries.current.size > 240) rowEntries.current.clear();
+    const entry: RowEntry = { post: row.post, handlers: null as unknown as RowHandlers };
+    entry.handlers = {
+      onPress: () => rowActions.current.openThread(entry.post.id),
+      onOpenQuote: () => {
+        const quoted = entry.post.quoted_post;
+        if (quoted) rowActions.current.openThread(quoted.id);
+      },
+      onToggleExpanded: () => rowActions.current.toggleExpanded(entry.post.id),
+      onMenu: () => rowActions.current.menu(entry.post),
+      onLike: () => {
+        if (rowActions.current.canLike(entry.post)) rowActions.current.like(entry.post);
+      },
+      onRepost: () => {
+        if (rowActions.current.canRepost(entry.post)) rowActions.current.repost(entry.post);
+      },
+      onBookmark: () => {
+        if (rowActions.current.canRepost(entry.post)) rowActions.current.bookmark(entry.post);
+      },
+      onShare: () => rowActions.current.share(entry.post),
+    };
+    rowEntries.current.set(id, entry);
+    return entry.handlers;
+  }, []);
+
+  /* A new subject or account means new rows: the cache is per scope. */
+  useEffect(() => {
+    rowEntries.current.clear();
+  }, [profileScope]);
+
+  const renderProfileRow = useCallback(
+    ({ item }: { item: TabRow }) => {
+      if (activeTab === "media") {
+        return (
+          <MediaCell
+            uri={item.uri ?? null}
+            fallbackUri={item.fallbackUri}
+            onPress={() => rowActions.current.openThread(item.post.id)}
+          />
+        );
+      }
+      const post = item.post;
+      const handlers = handlersFor(item);
+      const identity = identityRef.current(post);
+      return (
+        <ProfilePostRow
+          postId={post.id}
+          body={post.body}
+          quotedPost={post.quoted_post}
+          onOpenQuote={handlers.onOpenQuote}
+          created_at={post.created_at}
+          likeCount={likeCountMap[post.id] ?? post.like_count ?? null}
+          replyCount={post.reply_count ?? 0}
+          repostCount={repostCounts[post.id] ?? 0}
+          viewCount={post.view_count ?? null}
+          liked={Boolean(likedMap[post.id] ?? post.viewer_liked)}
+          reposted={Boolean(repostedMap[post.id])}
+          saved={areSavesAvailable() === false ? null : Boolean(savedMap[post.id])}
+          hasMedia={Boolean(post.has_image)}
+          header={item.header}
+          headerIcon={item.headerIcon}
+          pinned={Boolean(item.pinned)}
+          avatarUrl={identity.avatarUrl}
+          authorId={post.author_id}
+          displayName={identity.displayName}
+          username={identity.username}
+          verified={identity.verified}
+          expanded={Boolean(expandedMap[post.id])}
+          onToggleExpanded={handlers.onToggleExpanded}
+          onPress={handlers.onPress}
+          /* The ⋯ menu is for every row; what it OFFERS depends on who is
+             reading — the sheet decides, never the gesture. */
+          onMenu={handlers.onMenu}
+          onLike={
+            viewerId && (likedMap[post.id] !== undefined || typeof post.viewer_liked === "boolean")
+              ? handlers.onLike
+              : undefined
+          }
+          onRepost={viewerId ? handlers.onRepost : undefined}
+          onBookmark={viewerId ? handlers.onBookmark : undefined}
+          onShare={handlers.onShare}
+        />
+      );
+    },
+    [activeTab, handlersFor, likeCountMap, repostCounts, likedMap, repostedMap, savedMap, expandedMap, viewerId]
+  );
+
   const emptyState = loading ? (
     <PublicFeedSkeleton count={2} />
   ) : activeTab === "whispers" && mode === "own" ? (
@@ -2052,50 +2242,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
               }}
             />
           }
-          renderItem={({ item }) =>
-            activeTab === "media" ? (
-              <MediaCell uri={item.uri ?? null} fallbackUri={item.fallbackUri} onPress={() => openThread(item.post.id)} />
-            ) : (
-              <ProfilePostRow
-                postId={item.post.id}
-                body={item.post.body}
-                quotedPost={item.post.quoted_post}
-                onOpenQuote={()=>{if(item.post.quoted_post)openThread(item.post.quoted_post.id);}}
-                created_at={item.post.created_at}
-                likeCount={likeCountMap[item.post.id] ?? item.post.like_count ?? null}
-                replyCount={item.post.reply_count ?? 0}
-                repostCount={repostCounts[item.post.id] ?? 0}
-                viewCount={item.post.view_count ?? null}
-                liked={Boolean(likedMap[item.post.id] ?? item.post.viewer_liked)}
-                reposted={Boolean(repostedMap[item.post.id])}
-                saved={areSavesAvailable() === false ? null : Boolean(savedMap[item.post.id])}
-                hasMedia={Boolean(item.post.has_image)}
-                header={item.header}
-                headerIcon={item.headerIcon}
-                pinned={Boolean(item.pinned)}
-                avatarUrl={identityFor(item.post).avatarUrl}
-                authorId={item.post.author_id}
-                displayName={identityFor(item.post).displayName}
-                username={identityFor(item.post).username}
-                verified={identityFor(item.post).verified}
-                expanded={Boolean(expandedMap[item.post.id])}
-                onToggleExpanded={() =>
-                  setExpandedMap((current) => ({
-                    ...current,
-                    [item.post.id]: !current[item.post.id],
-                  }))
-                }
-                onPress={() => openThread(item.post.id)}
-                /* The ⋯ menu is for every row; what it OFFERS depends on who
-                   is reading — the sheet below decides, never the gesture. */
-                onMenu={() => setMenuPost(item.post)}
-                onLike={viewerId && (likedMap[item.post.id] !== undefined || typeof item.post.viewer_liked === "boolean") ? () => void handleLike(item.post) : undefined}
-                onRepost={viewerId ? () => setRepostMenu({post:item.post,open:true,scope:profileScope}) : undefined}
-                onBookmark={viewerId ? () => void handleBookmark(item.post) : undefined}
-                onShare={() => void shareRow(item.post)}
-              />
-            )
-          }
+          renderItem={renderProfileRow}
           ListEmptyComponent={resolvedId !== viewerId ? (<EmptyState icon="lock-closed-outline" title="Private post history" body="Profile posts are visible only to their author." />) : activeTab !== "saved" && postsPending ? (
             <View style={styles.skeletonWrap}><PublicFeedSkeleton count={2} /></View>
           ) : activeTab !== "saved" && postsUnavailable ? (

@@ -148,8 +148,14 @@ export function Sheet({
   if (!shouldMount) return null;
 
   const isDark = GLASS.tint === "dark";
-  // Cards are genuinely opaque; only the separate scrim is translucent.
-  const surfaceBackground = isDark ? "#1a1025" : "#ffffff";
+  /* THE SHEET IS THE THEME'S OWN OPAQUE SURFACE (2026-11-19).
+     It used to hardcode `#1a1025` — a blue-violet — so every dialog and every
+     full-page sheet (Account options, Verification, country picker, the edit
+     forms) was a tinted pane on a pure-black app. Dark theme is fully black
+     now: the sheet reads `COLORS.surfaceSolid`, which is a neutral near-black
+     in the dark palette and the white card in the light one. Only the scrim
+     stays translucent. */
+  const surfaceBackground = isDark ? COLORS.surfaceSolid : "#ffffff";
   const surfaceBorder = isDark ? "rgba(255,255,255,0.16)" : "rgba(22,23,44,0.14)";
   /* Pixel cap, not a percentage — Android percentage maxHeight on an
      un-sized parent is what used to squash the card and clip the last row. */
