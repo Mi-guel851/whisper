@@ -216,7 +216,11 @@ test("the redesign's shapes survive the port", () => {
   assert.match(presence, /<GhostMark size=\{24\} \/>/);
   assert.match(hero, /COLORS\.violet/);
   assert.match(hero, /hero-backdrop\.jpg/);
-  assert.match(people, /<FrostPanel variant="subtle"/);
+  /* 2026-11-19 — the active-people rail is an OPAQUE panel: "the active people
+     on whisper on dashboard container shouldn't be using frosted container —
+     it should be plain opaque like other cards". */
+  assert.match(people, /<PlainPanel style=\{styles\.panel\}>/);
+  assert.doesNotMatch(people, /FrostPanel/);
   // Stats: the app's glass tile tokens, 16px radius, tabular 20px values.
   assert.match(stats, /<FrostPanel key=\{tile\.key\} variant="subtle"/);
   assert.match(stats, /borderRadius: 16/);
@@ -227,8 +231,11 @@ test("the redesign's shapes survive the port", () => {
   assert.match(compose, /<LinearGradient/);
   // Card: the reference dashboard's thick slab — 24dp radius, 18dp padding —
   // on the same glass panel, ringed avatar, globe meta.
-  assert.match(post, /<FrostPanel variant="subtle"/);
-  assert.match(post, /glassCard: \{\s*borderRadius: 24,\s*backgroundColor: GLASS\.tint === "dark" \? "rgba\(7,9,18,0\.62\)" : "rgba\(255,255,255,0\.8\)",\s*\},/);
+  /* The preview card is opaque too (PlainPanel paints the theme plate), and no
+     blue-violet film (`rgba(7,9,18,…)`) survives anywhere on it. */
+  assert.match(post, /<PlainPanel variant="subtle"/);
+  assert.doesNotMatch(post, /rgba\(7,9,18|FrostPanel|GlassSurface/);
+  assert.match(post, /glassCard: \{\s*borderRadius: 24,\s*\},/);
   assert.match(post, /card: \{ padding: 18 \}/);
   assert.match(post, /\bring\b/);
   assert.match(post, /name="globe"/);

@@ -35,10 +35,10 @@ import type { FeedPost } from "@/lib/types";
  *   footer   like (pink when it is yours) · comments · reposts, and the share
  *            icon pushed to the right edge
  *
- * Same surface as before (FrostPanel subtle, 16px radius, one hairline) — the
- * row keeps the app's card tokens and only the anatomy moves to match the new
- * home. Tapping the card still opens the thread; every icon in the footer is
- * its own ≥44px target so the row tap never swallows a like.
+ * The surface is the shared opaque panel (PlainPanel: the theme plate and one
+ * hairline, no live blur — 2026-11-19) so a scrolling stack of previews costs
+ * no backdrop sampling. Tapping the card still opens the thread; every icon in
+ * the footer is its own ≥44px target so the row tap never swallows a like.
  */
 export function AppHomePostCard({
   post,
@@ -275,11 +275,14 @@ const makeStyles = () =>
   StyleSheet.create({
     /* The reference dashboard's thick post card: a 24dp radius slab with
        18dp breathing room, so the preview stack reads as cards, not rows. */
-    /* Heavier slab: the frost keeps its blur, but the fill goes near-opaque
-       so the card reads as a solid panel over the void, like the reference. */
+    /* A SOLID PLATE, NOT A TINTED FILM (2026-11-19). The dark face used to be
+       a 62%-opaque blue-black veil that let the page through, so the card read
+       as coloured glass on the pure-black dashboard. The fill now comes from
+       the panel itself (`PlainPanel` paints `COLORS.surfaceSolid` last), so this
+       style only carries the radius; a second `backgroundColor` here would be
+       dead code pretending to be the source of truth. */
     glassCard: {
       borderRadius: 24,
-      backgroundColor: GLASS.tint === "dark" ? "rgba(7,9,18,0.62)" : "rgba(255,255,255,0.8)",
     },
     card: { padding: 18 },
     highlighted: { borderColor: "#a855f7" },

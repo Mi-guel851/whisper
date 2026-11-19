@@ -21,8 +21,15 @@ test("the matrix lists every route file under app/", () => {
   for (const row of buildRows()) assert.ok(doc.includes(`\`${row.route}\``), row.route);
 });
 
-test("the feed card's glass wrapper and its inner press target are both present", () => {
+test("the feed card's flat wrapper and its inner press target are both present", () => {
+  /* 2026-11-19 — the home post card is an OPAQUE plate, not a frost: a live
+     blur per card in a scrolling list was one of the costs behind "the
+     dashboard feels heavy", and the user asked for the active-people / card
+     surfaces to be "plain opaque like other cards". The wrapper is the shared
+     PlainPanel (theme plate + hairline, no BlurView, no target); the press
+     target inside it is unchanged. */
   const card = read("../components/home/AppHomePostCard.tsx");
-  assert.match(card, /<FrostPanel variant="subtle"/);
+  assert.match(card, /<PlainPanel variant="subtle"/);
   assert.match(card, /<Pressable\s+onPress=\{onOpen\}/);
+  assert.doesNotMatch(card, /FrostPanel|BlurView|blurReductionFactor/);
 });

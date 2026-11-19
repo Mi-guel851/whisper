@@ -110,16 +110,27 @@ const TABS: { key: Tab; label: string; icon: keyof typeof Ionicons.glyphMap }[] 
   { key: "friends", label: "Friends", icon: "people-outline" },
 ];
 
-/** Soft header light on a near-black canvas — the web hub's aurora, not a painted slab. */
+/**
+ * The hub's backdrop — PURE BLACK ON DARK THEME (2026-11-19).
+ *
+ * This used to paint a `#050508` slab plus three wide coloured pools of light
+ * (cyan, purple, pink at 0.22–0.26 alpha) across the top of the page. On the
+ * pure-black canvas that made the friends hub the most obviously "purple" page
+ * in dark mode — the exact complaint this pass answers. Dark theme is fully
+ * black now: the ambient layer paints the theme's own background and nothing
+ * else, so the hub matches Home, Discover and the feed. The light theme keeps
+ * the aurora, where it belongs (it is a tint on a pale page, not a veil on a
+ * black one).
+ */
 function FriendsAurora() {
-  if (GLASS.tint !== "dark") return null;
+  if (GLASS.tint === "dark") {
+    return <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: COLORS.background }]} />;
+  }
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <View style={[StyleSheet.absoluteFill, { backgroundColor: "#050508" }]} />
       <View style={aurora.cyan} />
       <View style={aurora.purple} />
       <View style={aurora.pink} />
-      
     </View>
   );
 }

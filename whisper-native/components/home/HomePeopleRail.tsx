@@ -12,7 +12,7 @@ import { LinearGradient } from "expo-linear-gradient";
 
 import { Avatar } from "@/components/Avatar";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
-import { FrostPanel } from "@/components/glass/FrostPanel";
+import { PlainPanel } from "@/components/PlainPanel";
 import { SkeletonBox } from "@/components/skeleton/primitives";
 import { useSignInGate } from "@/components/SignInPrompt";
 import { ROUTES } from "@/constants/routes";
@@ -266,7 +266,15 @@ export function HomePeopleRail() {
   );
 
   return (
-    <FrostPanel variant="subtle" style={styles.panel}>
+    /* A PLAIN OPAQUE CARD, NOT A FROSTED ONE (2026-11-19).
+       "the active people on whisper on dashboard container shouldn't be using
+       frosted container — it should be plain opaque like other cards". The
+       rail is a normal card in the home column: the same opaque plate and
+       hairline as the stat tiles and the post card, so the row does not read
+       as a sheet of glass floating over the page. Nothing here samples the
+       backdrop any more, which also takes a live blur region out of the home
+       scroll. */
+    <PlainPanel style={styles.panel}>
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <View style={styles.iconChip}>
@@ -420,7 +428,7 @@ export function HomePeopleRail() {
       )}
 
       {prompt}
-    </FrostPanel>
+    </PlainPanel>
   );
 }
 

@@ -15,9 +15,24 @@ import { cardMaterial } from "@/lib/theme";
  * The radius is required rather than inherited: React Native does not inherit
  * `borderRadius`, and a square gradient inside a rounded card would paint four
  * corners outside the border.
+ *
+ * DARK THEME DRAWS NOTHING (2026-11-19). The 155° white wash had a hard leading
+ * edge, and against pure black that edge is a visible diagonal seam across the
+ * card — the "lines showing fadedly on the… cards" in the report, and the bright
+ * top edge on the people cards. The website's cards are one flat fill plus one
+ * hairline, so on dark theme `cardMaterial()` hands back `transparent` stops and
+ * a `transparent` rim, and this component returns `null`: no gradient layer, no
+ * extra view, nothing to band. The light theme keeps its gloss, where a white
+ * sheet on a pale page needs it.
  */
 export function CardSheen({ radius }: { radius: number }) {
   const material = cardMaterial();
+  /* Fully flat material (dark theme): draw no layer at all rather than a stack
+     of transparent ones — a transparent gradient still allocates a native view
+     and, on some Android GPUs, still dithers a faint band. */
+  if (material.fill[0] === "transparent" && material.fill[1] === "transparent" && material.rim === "transparent") {
+    return null;
+  }
   return (
     <>
       <LinearGradient

@@ -1,5 +1,4 @@
-import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
-import { compactDiscoverStyles, discoverDensity, discoverGradient, DISCOVER_CONTROL_GRADIENT } from "@/lib/discoverPresentation";
+import { compactDiscoverStyles, discoverDensity, DISCOVER_CONTROL_GRADIENT } from "@/lib/discoverPresentation";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { discoverLayout } from "@/lib/layout";
 import { cacheKey, peekCacheSync, writeCache } from "@/lib/offlineCache";
@@ -7,7 +6,7 @@ import { scheduleUiWork } from "@/lib/uiWork";
 import { isOnline, onReconnect } from "@/lib/net";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
-import { createContext, useContext, useId, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useContext, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Platform,
   Pressable,
@@ -667,20 +666,26 @@ function HeroTileCard({ tile, width, density, onlineCount }: { tile: HeroTile; w
   const { fontScale } = useWindowDimensions();
   const styles = useStyles(useCallback(() => makeStyles(density), [density]));
   const mono = PALETTE_ID === "mono";
-  const bloomId = `discover-hero-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const words = tile.title.split(" ");
   const last = words.length > 1 ? words.pop() : null;
   return <Pressable accessibilityRole="button" accessibilityLabel={tile.title} accessibilityHint={tile.desc}
     onPress={() => openHref(tile.href)} style={({ pressed }) => [styles.featureCard, { width, minHeight: Math.ceil(TILE_HEIGHT * density * Math.max(1, fontScale)) }, pressed && styles.pressedTile]}>
-    <LinearGradient colors={mono ? ["#20242b", "#111418"] : tile.gradient} {...discoverGradient(width, TILE_HEIGHT * density * Math.max(1, fontScale))} style={StyleSheet.absoluteFill} pointerEvents="none" />
-    <Svg width="100%" height="100%" style={StyleSheet.absoluteFill} pointerEvents="none" accessible={false}>
-      <Defs><RadialGradient id={bloomId} gradientUnits="userSpaceOnUse" cx={width - 40 * density} cy={24 * density} rx={124 * density} ry={124 * density}>
-        <Stop offset="0" stopColor="#ffffff" stopOpacity={.22} />
-        <Stop offset=".65" stopColor="#ffffff" stopOpacity={.12} />
-        <Stop offset="1" stopColor="#ffffff" stopOpacity={0} />
-      </RadialGradient></Defs>
-      <Rect width="100%" height="100%" fill={`url(#${bloomId})`} />
-    </Svg>
+    {/* ONE FLAT BRAND GRADIENT, EXACTLY THE WEB'S (2026-11-19).
+        "remove the lines showing fadedly on the coloured cards — let them be
+        as plain as the ones on the web". Two art layers were drawing those
+        lines on the device:
+          - the SVG "bloom" (a white radial gradient, 22% at its centre) whose
+            square `Rect` is 124dp wide while the card is 272dp, so its own edge
+            landed *inside* the tile as a vertical seam;
+          - the extra 145° `LinearGradient` drawn with `discoverGradient`, on top
+            of a card that already fills itself with the same colours — a second
+            pass over the same pixels with a slightly different axis, which is
+            what produced the visible corner-to-corner banding on the purple and
+            cyan tiles.
+        The web's `.dc-hero` is a single `linear-gradient(145deg, a, b)` and a
+        low vignette for legibility. That is all this is now: one gradient, one
+        vignette, no bloom, no gloss, no rim. */}
+    <LinearGradient colors={mono ? ["#20242b", "#111418"] : tile.gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} pointerEvents="none" />
     <LinearGradient colors={["rgba(10,6,24,0)", "rgba(10,6,24,0.16)", "rgba(10,6,24,0.5)"]} locations={[0,.54,1]} style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: "60%" }} pointerEvents="none" />
     <View style={styles.heroTop}>
       <View style={styles.featureIcon}><LucideIcon name={tile.icon} size={22} color={ON_DARK} strokeWidth={2.1} /></View>
@@ -791,7 +796,6 @@ const makeStyles = (density = 1) => {
        pill and the chevron keep their white rims — those are controls, not the
        card. */
     featureCard: { width: TILE_WIDTH, flexShrink: 0, borderRadius: 22, overflow: "hidden", padding: 16, justifyContent: "space-between" },
-    heroGloss: { position: "absolute", top: "-42%", bottom: "-42%", left: "-20%", width: "52%", transform: [{ rotate: "18deg" }] },
     heroTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: 8 },
     heroBottom: { flexDirection: "row", alignItems: "flex-end", gap: 12, paddingTop: 24 },
     featureText: { flex: 1, minWidth: 0 },

@@ -577,7 +577,14 @@ const makeStyles = () =>
       paddingHorizontal: 16,
       borderBottomWidth: StyleSheet.hairlineWidth,
       borderBottomColor: COLORS.border,
-      backgroundColor: COLORS.surfaceSolid,
+      /* THE FEED IS THE PAGE (2026-11-19).
+         It painted `surfaceSolid` — a blue-violet #13131A — so every row sat on
+         a coloured slab inside the pure-black column and the gaps between rows
+         read as a purple band. The web's `.feed-post` has *no* background at
+         all: the row is the page plus a hairline. Dark theme is fully black
+         now, so the row is too. (`surfaceSolid` also stays near-black in the
+         dark palette; this is belt and braces for the feed's own contrast.) */
+      backgroundColor: COLORS.background,
     },
     replyPost: { paddingTop: 10, paddingBottom: 8 },
     focalPost: { paddingTop: 14, paddingBottom: 12 },
