@@ -9,6 +9,11 @@ export type MembershipPlan = (typeof policy.plans)[MembershipTier];
 export const MEMBERSHIP_POLICY = policy;
 export const MEMBERSHIP_TIERS: MembershipTier[] = ["free", "premium", "gold"];
 export const MEMBERSHIP_HEADLINE = "Connect More. Discover More. Stay Anonymous.";
+export const MESSAGE_PRIVACY_CARD_COPY = {
+  name: "Advanced Message Privacy",
+  description: "Control who can message you. Block or stop messages from random users while still allowing verified users to send you messages.",
+  requirement: "Requires verification.",
+} as const;
 export const MEMBERSHIP_PERIOD_DAYS = policy.period_days;
 export const MANUAL_RENEWAL_COPY = "Renew manually. No automatic deductions. Unused allowances do not roll over.";
 

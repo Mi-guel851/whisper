@@ -38,6 +38,8 @@ import {
   MEMBERSHIP_HEADLINE,
   MEMBERSHIP_POLICY,
   MEMBERSHIP_TIERS,
+  MESSAGE_PRIVACY_CARD_COPY,
+  isPaidTier,
   membershipActionLabel,
   membershipPurchaseCopy,
   newRequestKey,
@@ -467,6 +469,18 @@ export function CoinMembershipPlans({
                     <Text style={styles.featureValue}>{row.value}</Text>
                   </View>
                 ))}
+                {isPaidTier(activePlan) && (
+                  <View style={[styles.featureRow, { borderTopColor: theme.divider }]}>
+                    <View style={[styles.featureIcon, { backgroundColor: theme.tint }]}>
+                      <Ionicons name="lock-closed-outline" size={16} color={theme.icon} />
+                    </View>
+                    <View style={styles.featureCopy}>
+                      <Text style={styles.featureName}>{MESSAGE_PRIVACY_CARD_COPY.name}</Text>
+                      <Text style={styles.featureDetail}>{MESSAGE_PRIVACY_CARD_COPY.description}</Text>
+                      <Text style={styles.featureDetail}>{MESSAGE_PRIVACY_CARD_COPY.requirement}</Text>
+                    </View>
+                  </View>
+                )}
               </View>
 
               <AnimatedDisclosure open={expanded}>
@@ -818,6 +832,9 @@ const makeStyles = () =>
       overflow: "hidden",
     },
     featureLabel: { flex: 1, minWidth: 0, color: walletMuted(), fontSize: 12.5, lineHeight: 17, fontWeight: "500" },
+    featureCopy: { flex: 1, minWidth: 0, gap: 3 },
+    featureName: { color: walletInk(), fontSize: 12.5, lineHeight: 17, fontWeight: "700" },
+    featureDetail: { color: walletMuted(), fontSize: 12.5, lineHeight: 17, fontWeight: "500" },
     featureValue: {
       flexShrink: 0,
       maxWidth: "46%",

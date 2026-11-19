@@ -26,6 +26,8 @@ import {
   MEMBERSHIP_HEADLINE,
   MEMBERSHIP_POLICY,
   MEMBERSHIP_TIERS,
+  MESSAGE_PRIVACY_CARD_COPY,
+  isPaidTier,
   membershipActionLabel,
   membershipPurchaseCopy,
   newRequestKey,
@@ -278,6 +280,18 @@ export default function CoinMembershipPlans({
                     <strong className="coins-plan-feature-value">{row.value}</strong>
                   </li>
                 ))}
+                {isPaidTier(planTier) && (
+                  <li className="coins-plan-feature">
+                    <span className="coins-plan-feature-icon" aria-hidden="true">
+                      <LockKeyhole size={16} />
+                    </span>
+                    <div className="coins-plan-feature-label coins-plan-feature-copy">
+                      <strong>{MESSAGE_PRIVACY_CARD_COPY.name}</strong>
+                      <span>{MESSAGE_PRIVACY_CARD_COPY.description}</span>
+                      <span>{MESSAGE_PRIVACY_CARD_COPY.requirement}</span>
+                    </div>
+                  </li>
+                )}
               </ul>
 
               <div
