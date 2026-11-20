@@ -34,6 +34,7 @@ const nativeTokens = read("whisper-native/components/ui/tokens.ts");
 const nativeBrand = read("whisper-native/components/ui/AuthBrand.tsx");
 const nativeButton = read("whisper-native/components/ui/AuthButton.tsx");
 const nativeInput = read("whisper-native/components/ui/GlowInput.tsx");
+const webInput = css;
 const nativeBackground = read("whisper-native/components/ui/AuthBackground.tsx");
 const nativeLogin = read("whisper-native/app/(auth)/login.tsx");
 const nativeSignup = read("whisper-native/app/(auth)/signup.tsx");
@@ -116,7 +117,12 @@ assert.match(completeProfile, /auth-check-icon/, "complete-profile's consent use
 
 assert.match(nativeTokens, /controlHeight: 56/, "native CTAs are 56 tall like the web pills");
 assert.match(nativeTokens, /controlRadius: 28/, "native CTAs are pills");
-assert.match(nativeTokens, /inputRadius: 28/, "native fields are pills");
+/* The fields are NOT pills any more: both clients draw the Apple-style 14px
+   rectangle, with the same 5.5% film and 12% hairline the web field paints. */
+assert.match(nativeTokens, /inputRadius: 14/, "native fields are 14px rounded rectangles, like the web");
+assert.match(nativeTokens, /inputRest: "rgba\(255,255,255,0\.055\)"/, "the field film is the web's 5.5% white");
+assert.match(nativeTokens, /inputHairline: "rgba\(255,255,255,0\.12\)"/, "one hairline defines the rectangle");
+assert.match(webInput, /\.auth-input-wrap \{[^}]*border-radius: 14px;/s, "and the web draws the same corner");
 assert.match(nativeTokens, /markSize: 44/, "the native mark is 44, not 80");
 assert.match(nativeTokens, /wordmarkSize: 20/, "the native wordmark is small");
 
@@ -125,6 +131,7 @@ assert.match(nativeBrand, /Whis/, "the native wordmark splits the reference ink"
 assert.match(nativeButton, /googleSep/, "the native Google pill carries the divider");
 assert.match(nativeButton, /GRADIENT_COLORS/, "the native CTA still rides the brand ramp");
 assert.match(nativeInput, /hideLabel/, "native fields can be placeholder-only");
+assert.doesNotMatch(nativeBackground, /WordWall/, "the native auth shell carries no word wall either");
 assert.match(nativeBackground, /auth-wave/, "the native shell paints the wave ribbons");
 assert.match(nativeBackground, /#22d3ee/, "the native waves use the brand stops");
 

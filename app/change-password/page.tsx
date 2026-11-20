@@ -28,7 +28,7 @@ import { markPasswordChanged } from "@/lib/useForcedPasswordChange";
  *
  * WHY THERE IS NO NAVIGATION ON THIS PAGE
  *
- * It renders in `AuthShell`, the same edge-lit card every auth screen uses and
+ * It renders in `AuthShell`, the same frameless column every auth screen uses and
  * the only shell in the app with no nav bar, no bottom tabs and no back link.
  * That is the brief's "user is trapped here" requirement, met by construction
  * rather than by intercepting anything: there is nothing on the page to navigate

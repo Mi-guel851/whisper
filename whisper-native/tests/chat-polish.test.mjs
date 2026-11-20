@@ -57,7 +57,16 @@ test("the composer is opaque chrome sitting on the bottom edge", () => {
      caption row sits under the input. */
   assert.match(conversation, /const composerBottomInset = keyboardOpen \? 6 : Math\.max\(insets\.bottom - 12, 8\);/);
   assert.equal((conversation.match(/paddingBottom: composerBottomInset/g) ?? []).length, 2);
-  assert.match(conversation, /composerInner: \{[\s\S]*?backgroundColor: CHAT\.chromeSolid,/);
+  /* THE FIELD OWNS THE SURFACE, NOT THE ROW: the composer row is transparent and
+     the field is a 16px rectangle over a REAL blur — the web `.chat-field`'s
+     native twin (translucent film so the thread textures through it, hairline
+     edge, inset top light). The rectangle clips the square BlurView because
+     expo-blur ignores `borderRadius` on Android. */
+  assert.match(conversation, /composerInner: \{\s*backgroundColor: "transparent",/);
+  assert.match(conversation, /composerField: \{[\s\S]*?borderRadius: 16,[\s\S]*?backgroundColor: CHAT\.chrome,/);
+  assert.match(conversation, /composerField: \{[\s\S]*?overflow: "hidden",/);
+  assert.match(conversation, /<BlurView\s+intensity=\{COMPOSER_BLUR_INTENSITY\}/);
+  assert.match(conversation, /const COMPOSER_BLUR_INTENSITY = 24;/);
   assert.match(conversation, /composer: \{ paddingHorizontal: 10, paddingTop: 6 \},/);
   assert.ok(!/composerHint|both play once/.test(conversation), "the composer owns no caption row");
   /* The token exists in both themes — an opaque chrome surface, never a
