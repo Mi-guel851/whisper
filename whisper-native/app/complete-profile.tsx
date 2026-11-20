@@ -50,8 +50,8 @@ import { rawErrorText, safeErrorMessage } from "@/lib/errors";
  * material: the rim light travelling around a liquid-glass card, the fields that
  * answer a keystroke, the gradient CTA. It is *not* on the always-dark auth
  * shell — the user is signed in now and the app's own theme applies, which is
- * why the kit's theme-aware pieces (`EdgeGlow`, `GlassCard`, `GlowInput`,
- * `AuthButton`) are used here and `AuthBackground` is not.
+ * why the kit's theme-aware pieces (`GlowInput`, `AuthButton`) are used here.
+ * `AuthBackground` still paints the edge-to-edge ground behind the form.
  */
 export default function CompleteProfile() {
   const styles = useStyles(makeStyles);
@@ -246,8 +246,7 @@ export default function CompleteProfile() {
 
   if (!userId) {
     return (
-      <Screen edges={["top", "left", "right"]}>
-        <AuthBackground />
+      <Screen edges={["top", "left", "right"]} ambient={<AuthBackground />}>
         <View style={styles.signedOut}>
           <AuthBrand compact />
           <Text style={styles.signedOutText}>Sign in to finish setting up your profile.</Text>
@@ -259,7 +258,7 @@ export default function CompleteProfile() {
 
   return (
     <AuthGlass>
-      <Screen edges={["top", "left", "right"]}>
+      <Screen edges={["top", "left", "right"]} ambient={<AuthBackground />}>
         <KeyboardAvoidingView style={styles.flex} behavior="padding">
           <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
                 <AuthBrand compact />

@@ -1,3 +1,5 @@
+import { FittedEmoji } from "@/components/ui/FittedEmoji";
+import { emojiSafeLineHeight } from "@/lib/emojiFit";
 import { useFeedImpressions } from "@/lib/useFeedImpressions";
 import { peekSearchPage, searchCacheKey, searchPeoplePage, searchPosts, type SearchCursor } from "@/lib/premiumSearch";
 import { parsePremiumSearch, clearPremiumFilter } from "@/lib/premiumSearchCore";
@@ -610,7 +612,7 @@ export default function FeedSearchScreen() {
               onPress={() => router.push({ pathname: "/topic/[topic]", params: { topic: item.key } })}
               style={styles.topicRowItem}
             >
-              <Text style={styles.topicEmoji}>{item.emoji}</Text>
+              <FittedEmoji emoji={item.emoji} size={22} maxBox={40} />
               <Text style={styles.topicLabel}>{item.label}</Text>
               <Ionicons name="chevron-forward" size={16} color={COLORS.subtle} />
             </Pressable>
@@ -685,8 +687,7 @@ function makeStyles() {
     },
     personHint: { color: COLORS.subtle, fontSize: 12, marginTop: 2 },
     topicRowItem: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12 },
-    topicEmoji: { fontSize: 18 },
-    topicLabel: { color: COLORS.text, fontSize: 15, fontWeight: "600", flex: 1 },
+    topicLabel: { color: COLORS.text, fontSize: 15, lineHeight: emojiSafeLineHeight(15), fontWeight: "600", flex: 1, minWidth: 0 },
     header: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 16, paddingBottom: 8 },
     searchField: {
       flex: 1,

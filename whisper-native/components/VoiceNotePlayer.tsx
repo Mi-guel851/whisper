@@ -362,7 +362,7 @@ export function VoiceNotePreview({ durationMs, peaks, foreground, loading }: { d
 }
 
 const makeStyles = () => StyleSheet.create({
-  row: { flexDirection: "row", alignItems: "center", gap: 8, width: 208, maxWidth: "100%", minWidth: 160 },
+  row: { flexDirection: "row", alignItems: "center", gap: 8, width: 208, maxWidth: "100%", minWidth: 0 },
   rowOnce: { width: undefined, minWidth: 112 },
   rowOutgoing: {},
   button: {

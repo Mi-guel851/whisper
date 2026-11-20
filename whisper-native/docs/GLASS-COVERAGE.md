@@ -14,7 +14,7 @@ Status:
 - `n/a`: no card-like containers (text, forms or mostly redirects)
 - `redirect`: a short route that forwards to another screen
 
-Totals: gap 10, n/a 45, covered 10, partial 9.
+Totals: gap 12, n/a 44, covered 9, partial 9.
 
 | Route | Status | Primitives | Direct BlurView | Rounded containers | Lines |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -49,7 +49,7 @@ Totals: gap 10, n/a 45, covered 10, partial 9.
 | `/coin-history` | n/a | 0 | 0 | 2 | 222 |
 | `/coins` | gap | 0 | 0 | 12 | 905 |
 | `/community-guidelines` | n/a | 0 | 0 | 0 | 6 |
-| `/complete-profile` | covered | 1 | 0 | 5 | 536 |
+| `/complete-profile` | gap | 0 | 0 | 5 | 535 |
 | `/contact-support` | n/a | 0 | 0 | 0 | 6 |
 | `/conversation` | partial | 0 | 6 | 36 | 5518 |
 | `/create-whisper` | gap | 0 | 0 | 19 | 1352 |
@@ -60,7 +60,7 @@ Totals: gap 10, n/a 45, covered 10, partial 9.
 | `/feed-search` | covered | 4 | 0 | 7 | 776 |
 | `/feedback` | partial | 0 | 3 | 3 | 184 |
 | `/forgot-password` | n/a | 0 | 0 | 0 | 263 |
-| `/friends` | gap | 0 | 0 | 47 | 2304 |
+| `/friends` | gap | 0 | 0 | 48 | 2500 |
 | `/games` | partial | 0 | 2 | 4 | 260 |
 | `/help` | partial | 0 | 3 | 4 | 168 |
 | `/help-center` | n/a | 0 | 0 | 0 | 6 |
@@ -77,7 +77,7 @@ Totals: gap 10, n/a 45, covered 10, partial 9.
 | `/profile/followers` | n/a | 0 | 0 | 0 | 6 |
 | `/profile/following` | n/a | 0 | 0 | 0 | 6 |
 | `/public-feed` | n/a | 0 | 0 | 0 | 28 |
-| `/saved` | n/a | 0 | 0 | 2 | 445 |
+| `/saved` | gap | 0 | 0 | 3 | 470 |
 | `/saved-messages` | n/a | 0 | 0 | 0 | 7 |
 | `/saved-posts` | n/a | 0 | 0 | 0 | 7 |
 | `/settings` | partial | 0 | 3 | 4 | 916 |

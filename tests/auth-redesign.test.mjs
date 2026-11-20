@@ -74,6 +74,9 @@ assert.match(shell, /auth-brand-accent/, "the wordmark carries the reference's s
 assert.doesNotMatch(shell, /AuthWordWall/, "the drifting word wall is the public page's backdrop, not an auth one");
 assert.doesNotMatch(effects, /\.auth-shell \.auth-card::before/, "no travelling conic rim on the auth screens");
 assert.doesNotMatch(shell, /auth-aurora/, "the retired aurora spans are gone from the shell");
+assert.match(shell, /auth-atmosphere/, "the shell paints the edge-to-edge glow, not a flat black field");
+assert.match(shell, /auth-wave-glint/, "a bright dash travels the wire rim");
+assert.match(css, /@keyframes auth-wire-travel/, "the wire light moves from one end to the other");
 assert.match(shell, /className="auth-waves"/, "the shell paints the reference wave ribbons");
 assert.match(shell, /#22d3ee/, "the waves use the brand ramp's own stops");
 assert.match(shell, /#a855f7/, "the waves end on the ramp's purple");
@@ -110,6 +113,12 @@ assert.match(forgot, /AuthWaveAccent/, "reset carries the reference ribbon betwe
 assert.match(forgot, /AuthBrand/, "reset carries the small brand, not a key badge");
 assert.doesNotMatch(forgot, /auth-badge/, "reset drops the badge for the reference hierarchy");
 assert.match(completeProfile, /auth-check-icon/, "complete-profile's consent uses the same card");
+assert.match(completeProfile, /<AuthShell>/, "complete profile stands on the same glowing shell as login");
+assert.match(read("app/setup/page.tsx"), /<AuthShell>/, "choose-username stands on the same shell");
+assert.match(read("app/change-password/page.tsx"), /<AuthShell>/, "change-password stands on the same shell");
+assert.match(read("components/auth/ComingSoonGate.tsx"), /<AuthShell>/, "the closed-signup gate stands on the same shell");
+assert.match(read("app/choose-platform/page.tsx"), /AuthAtmosphere/, "platform choice, including its loading state, uses the glowing ground");
+assert.doesNotMatch(read("app/choose-platform/page.tsx"), /bg-\[#050208\]/, "platform choice must not fall back to a plain black field");
 
 /* ------------------------------------------------------------------ */
 /* Native: same hierarchy, same pill geometry, same small brand        */
@@ -132,6 +141,9 @@ assert.match(nativeButton, /googleSep/, "the native Google pill carries the divi
 assert.match(nativeButton, /GRADIENT_COLORS/, "the native CTA still rides the brand ramp");
 assert.match(nativeInput, /hideLabel/, "native fields can be placeholder-only");
 assert.doesNotMatch(nativeBackground, /WordWall/, "the native auth shell carries no word wall either");
+assert.match(nativeBackground, /#3a1468/, "the native ground opens on purple, not flat black");
+assert.match(nativeBackground, /#0c4a58/, "the native ground closes on cyan");
+assert.match(nativeBackground, /strokeDashoffset/, "the native wire light travels the rim");
 assert.match(nativeBackground, /auth-wave/, "the native shell paints the wave ribbons");
 assert.match(nativeBackground, /#22d3ee/, "the native waves use the brand stops");
 
@@ -149,6 +161,9 @@ assert.match(nativeSignup, /Privacy & Terms/, "native signup's consent card name
 assert.match(nativeSignup, /googleMark/, "native signup's Google door rides the gradient CTA");
 assert.match(nativeSignup, /shield-checkmark-outline/, "native signup's consent card carries the shield");
 assert.match(nativeSignup, /consentCheckOn/, "native signup's consent check is round and fills when agreed");
+assert.match(read("whisper-native/app/complete-profile.tsx"), /ambient=\{<AuthBackground/, "native complete profile uses the same glowing ground");
+assert.match(read("whisper-native/app/change-password.tsx"), /ambient=\{<AuthBackground/, "native change-password uses the same glowing ground");
+assert.match(read("whisper-native/app/(auth)/signup-email.tsx"), /<AuthBackground/, "native email signup uses the same glowing ground");
 assert.match(nativeForgot, /Reset Password/, "native reset's title matches the web");
 assert.match(nativeForgot, /Regain access to your account using your Recovery Key\./, "native reset's subtitle matches the web");
 assert.doesNotMatch(nativeForgot, /GlassCard/, "native reset is frameless like the web");

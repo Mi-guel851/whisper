@@ -1,3 +1,4 @@
+import { emojiSafeLineHeight } from "@/lib/emojiFit";
 import LinkifiedText from "@/components/LinkifiedText";
 import WebsitePreview from "@/components/WebsitePreview";
 import { showFeedTimestamp } from "../../../shared/feedPresentation";
@@ -639,8 +640,8 @@ const makeStyles = () =>
     sendSending: { color: COLORS.muted, fontSize: 11.5, fontWeight: "600" },
     sendFailed: { color: COLORS.danger, fontSize: 11.5, fontWeight: "700" },
     sendRetry: { color: COLORS.danger, fontSize: 11.5, fontWeight: "700", textDecorationLine: "underline" },
-    body: { color: COLORS.text, fontSize: 15.5, lineHeight: 22, marginTop: 2 },
-    focalBody: { fontSize: 17, lineHeight: 24, marginTop: 4 },
+    body: { color: COLORS.text, fontSize: 15.5, lineHeight: emojiSafeLineHeight(15.5), marginTop: 2 },
+    focalBody: { fontSize: 17, lineHeight: emojiSafeLineHeight(17), marginTop: 4 },
     focalTimestamp: {
       color: COLORS.muted,
       fontSize: 12.5,
@@ -661,7 +662,7 @@ const makeStyles = () =>
     quoteHead: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 6 },
     quoteAuthor: { color: COLORS.info, fontSize: 12, fontWeight: "800", flexShrink: 1 },
     quoteTime: { color: COLORS.subtle, fontSize: 11, marginLeft: "auto" },
-    quoteBody: { color: COLORS.textSoft, fontSize: 13.5, lineHeight: 19 },
+    quoteBody: { color: COLORS.textSoft, fontSize: 13.5, lineHeight: emojiSafeLineHeight(13.5) },
     actions: {
       flexDirection: "row",
       alignItems: "center",

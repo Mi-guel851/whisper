@@ -1,7 +1,8 @@
 import { Image } from "expo-image";
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 
+import { emojiFrame, emojiMaxBox } from "@/lib/emojiFit";
 import { hapticsEnabled, vibrate } from "@/lib/haptics";
 import { NOTO_EMOJI_PLAY_MS, emojiToNotoHex, notoEmojiGifUrl } from "../../../shared/notoEmoji";
 import { isAnimatedEmojisEnabled } from "@/lib/animatedEmojiPreference";
@@ -21,10 +22,11 @@ import { isAnimatedEmojisEnabled } from "@/lib/animatedEmojiPreference";
  *
  * WHAT THE CALLER CAN RELY ON
  *
- *  - The box is `size × size` on the first frame, and the still `<Text>` glyph is
- *    always inside it. Artwork that is loading, missing (404) or refused by the
- *    preference leaves exactly the emoji that was sent, in the same box: no
- *    layout shift, ever.
+ *  - The still glyph and the artwork share one square, so swapping between them
+ *    never shifts layout. That square follows the system font scale and is
+ *    larger than the em size, so a high-DPI or large-font face is not shaved.
+ *    Artwork that is loading, missing (404) or refused by the preference leaves
+ *    exactly the emoji that was sent, in that same square.
  *  - Playback is bounded by `NOTO_EMOJI_PLAY_MS`. Noto loops forever; a recycled
  *    list holding dozens of these would decode dozens of loops. The emoji
  *    performs once and settles — the RCS arrival, at a price the phone can pay.
@@ -121,7 +123,16 @@ function AnimatedEmojiImpl({
     if (hapticsEnabled()) vibrate("tap");
   }, [clearTimer, enableTapToReplay, start]);
 
-  const box = { width: size, height: size };
+  const { fontScale, width } = useWindowDimensions();
+  const frame = emojiFrame(size, fontScale, emojiMaxBox(width));
+  const box = { width: frame.box, height: frame.box };
+  const artBox = {
+    position: "absolute" as const,
+    width: frame.fontSize,
+    height: frame.fontSize,
+    left: (frame.box - frame.fontSize) / 2,
+    top: (frame.box - frame.fontSize) / 2,
+  };
   const showArtwork = playing && !failed && Boolean(url);
 
   const content = (
@@ -135,7 +146,7 @@ function AnimatedEmojiImpl({
       <Text
         style={[
           styles.glyph,
-          { fontSize: size * 0.92, lineHeight: size, opacity: showArtwork && loaded ? 0 : 1 },
+          { width: frame.box, height: frame.box, fontSize: frame.fontSize, lineHeight: frame.lineHeight, opacity: showArtwork && loaded ? 0 : 1 },
         ]}
         allowFontScaling={false}
       >
@@ -145,7 +156,7 @@ function AnimatedEmojiImpl({
         <Image
           key={token}
           source={{ uri: url }}
-          style={[styles.art, box]}
+          style={artBox}
           contentFit="contain"
           cachePolicy="disk"
           transition={0}
@@ -176,9 +187,8 @@ function AnimatedEmojiImpl({
 }
 
 const styles = StyleSheet.create({
-  box: { alignItems: "center", justifyContent: "center" },
+  box: { alignItems: "center", justifyContent: "center", overflow: "visible" },
   glyph: { textAlign: "center", textAlignVertical: "center", includeFontPadding: false },
-  art: { position: "absolute", left: 0, top: 0 },
 });
 
 const AnimatedEmoji = memo(AnimatedEmojiImpl, (prev, next) => (

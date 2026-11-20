@@ -29,6 +29,8 @@ import {
   type EmojiCategory,
   type EmojiEntry,
 } from "@/lib/emoji/index";
+import { FittedEmoji } from "@/components/ui/FittedEmoji";
+import { emojiFrame, emojiSafeLineHeight } from "@/lib/emojiFit";
 import { CHAT, COLORS, GLASS, useStyles } from "@/lib/theme";
 
 /**
@@ -45,8 +47,11 @@ import { CHAT, COLORS, GLASS, useStyles } from "@/lib/theme";
  */
 
 const RECENT_ID = "recent";
-/** Web `.emoji-grid` tile size, and the minimum column width. */
-const TILE = 40;
+/** Design size of one picker glyph at font scale 1. The live cell grows with
+ *  the system font and is what the column count is divided by, so a larger
+ *  face means fewer columns — never a clipped one. */
+const GLYPH = 28;
+const TILE_CAP = 64;
 const RECENT_CAP = 40;
 /** Horizontal padding of the grid (styles.gridPad). */
 const GRID_PAD_X = 12;
@@ -88,7 +93,7 @@ function hexSoft(hex: string, alpha: number): string {
 
 export default function EmojiPanel({ onPick }: { onPick: (emoji: string) => void }) {
   const styles = useStyles(makeStyles);
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth, fontScale } = useWindowDimensions();
   const [categories, setCategories] = useState<EmojiCategory[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [reloadNonce, setReloadNonce] = useState(0);
@@ -123,8 +128,8 @@ export default function EmojiPanel({ onPick }: { onPick: (emoji: string) => void
     };
   }, [reloadNonce]);
 
-  /* How many 40px columns fit — the web's `auto-fill, minmax(40px, 1fr)`,
-     with the same fractional first column stretching to the row edge. */
+  /* How many cells fit — the web's `auto-fill, minmax(40px, 1fr)`, with the
+     cell grown to the font scale so a larger face still lands whole. */
   /* The grid's own width is the panel minus `gridPad`'s horizontal padding —
      measuring the outer frame and dividing that is what used to leave the
      rows short of (or past) the right edge. */
@@ -132,7 +137,8 @@ export default function EmojiPanel({ onPick }: { onPick: (emoji: string) => void
      (first paint on some Android layouts), the window width keeps the grid
      columned instead of rendering an empty panel. */
   const gridWidth = Math.max(0, (layout.width || windowWidth) - GRID_PAD_X * 2);
-  const cols = gridWidth > 0 ? Math.max(1, Math.floor(gridWidth / TILE)) : 0;
+  const tile = emojiFrame(GLYPH, fontScale, TILE_CAP).box;
+  const cols = gridWidth > 0 ? Math.max(1, Math.floor(gridWidth / tile)) : 0;
 
   const hits = useMemo(
     () => (categories && query.trim() ? searchEmojis(categories, query) : null),
@@ -256,7 +262,7 @@ export default function EmojiPanel({ onPick }: { onPick: (emoji: string) => void
           keyExtractor={rowKey}
           contentContainerStyle={styles.gridPad}
           keyboardShouldPersistTaps="always"
-          renderItem={({ item }) => <EmojiRow entries={item} cols={cols} onPick={pick} />}
+          renderItem={({ item }) => <EmojiRow entries={item} cols={cols} tile={tile} fontScale={fontScale} onPick={pick} />}
           ListEmptyComponent={
             <Text style={styles.empty}>No emoji found for “{query.trim()}”</Text>
           }
@@ -292,7 +298,7 @@ export default function EmojiPanel({ onPick }: { onPick: (emoji: string) => void
             renderSectionHeader={({ section }) => (
               <Text style={styles.sectionTitle}>{section.title}</Text>
             )}
-            renderItem={({ item }) => <EmojiRow entries={item} cols={cols} onPick={pick} />}
+            renderItem={({ item }) => <EmojiRow entries={item} cols={cols} tile={tile} fontScale={fontScale} onPick={pick} />}
           />
 
           {/* Category strip — web: the border-t row under the grid. */}
@@ -338,7 +344,7 @@ function CategoryTab({
       onPress={onPress}
       style={[stylesTab.tab, active && stylesTab.tabActive, !active && stylesTab.tabIdle]}
     >
-      <Text style={stylesTab.tabIcon}>{icon}</Text>
+      <FittedEmoji emoji={icon} size={18} maxBox={32} />
     </Pressable>
   );
 }
@@ -348,18 +354,24 @@ function CategoryTab({
 const EmojiRow = memo(function EmojiRow({
   entries,
   cols,
+  tile,
+  fontScale,
   onPick,
 }: {
   entries: EmojiEntry[];
   cols: number;
+  tile: number;
+  fontScale: number;
   onPick: (emoji: string) => void;
 }) {
   if (!Array.isArray(entries)) return null;
   /* Every tile is `flex: 1` of a full-width row, so the grid always spans the
-     panel edge to edge (the web's `repeat(auto-fill, minmax(40px, 1fr))`).
-     A short last row is padded with empty cells so its tiles keep the same
-     width as the rows above instead of stretching. */
+     panel edge to edge. A short last row is padded with empty cells so its
+     tiles keep the same width as the rows above instead of stretching. The
+     glyph Text is the whole cell: a shrink-wrapped emoji is clipped to its
+     advance width, which is the cut face on a large font or a dense screen. */
   const fillers = Math.max(0, cols - entries.length);
+  const frame = emojiFrame(GLYPH, fontScale, tile);
   return (
     <View style={stylesRow.row}>
       {entries.map(([emoji, name], index) => (
@@ -368,10 +380,13 @@ const EmojiRow = memo(function EmojiRow({
           onPress={() => onPick(emoji)}
           accessibilityRole="button"
           accessibilityLabel={name}
-          android_ripple={{ color: "rgba(127,127,127,0.18)", borderless: true, radius: TILE / 2 }}
-          style={stylesRow.tile}
+          android_ripple={{ color: "rgba(127,127,127,0.18)", borderless: true, radius: tile / 2 }}
+          style={[stylesRow.tile, { height: tile }]}
         >
-          <Text style={stylesRow.glyph} allowFontScaling={false}>
+          <Text
+            style={[stylesRow.glyph, { width: frame.box, height: frame.box, fontSize: frame.fontSize, lineHeight: frame.lineHeight }]}
+            allowFontScaling={false}
+          >
             {emoji}
           </Text>
         </Pressable>
@@ -405,25 +420,25 @@ const stylesRow = StyleSheet.create({
   tile: {
     flex: 1,
     minWidth: 0,
-    height: TILE,
     alignItems: "center",
     justifyContent: "center",
     borderRadius: 8,
   },
   glyph: {
-    fontSize: 24,
-    lineHeight: 34,
+    textAlign: "center",
+    textAlignVertical: "center",
     fontFamily: Platform.OS === "android" ? "sans-serif" : undefined,
-    includeFontPadding: true,
+    includeFontPadding: false,
   },
 });
 
 const stylesTab = StyleSheet.create({
   tab: {
-    height: 36,
+    minHeight: 36,
     minWidth: 36,
     borderRadius: 18,
     paddingHorizontal: 8,
+    paddingVertical: 4,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -434,7 +449,6 @@ const stylesTab = StyleSheet.create({
     borderColor: hexSoft(COLORS.purple, 0.3),
   },
   tabIdle: { opacity: 0.55 },
-  tabIcon: { fontSize: 16, lineHeight: 20 },
 });
 
 const stylesDot = StyleSheet.create({
@@ -475,7 +489,7 @@ const makeStyles = () =>
       borderWidth: 1,
       borderColor: CHAT.chromeBorder,
     },
-    searchInput: { flex: 1, minWidth: 0, color: CHAT.bubbleText, fontSize: 14, paddingVertical: 0 },
+    searchInput: { flex: 1, minWidth: 0, color: CHAT.bubbleText, fontSize: 14, lineHeight: emojiSafeLineHeight(14), paddingVertical: 2, includeFontPadding: false },
     searchClear: {
       width: 24,
       height: 24,

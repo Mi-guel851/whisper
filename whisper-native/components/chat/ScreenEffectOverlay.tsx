@@ -116,7 +116,12 @@ function Particle({
 
   return (
     <Animated.View style={[styles.particle, { width: size, height: size }, style]} pointerEvents="none">
-      <Text style={{ fontSize: size * 0.85, lineHeight: size }} allowFontScaling={false}>
+      {/* The burst square is the clip. A shrink-wrapped glyph is wider than its
+          advance on a high-density face and gets shaved. Keep the font inside. */}
+      <Text
+        allowFontScaling={false}
+        style={{ width: size, height: size, fontSize: size * 0.7, lineHeight: size, textAlign: "center", textAlignVertical: "center", includeFontPadding: false }}
+      >
         {particle.glyph}
       </Text>
     </Animated.View>

@@ -29,6 +29,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { emojiSafeLineHeight } from "@/lib/emojiFit";
 import { safeErrorMessage } from "@/lib/errors";
 import { FlashList } from "@shopify/flash-list";
 import { Avatar } from "@/components/Avatar";
@@ -1176,7 +1177,7 @@ function ChatCardBase({
                   {verified ? <VerifiedBadge size={16} userId={other} /> : null}
                   {pinned ? <Ionicons name="pin" size={12} color={COLORS.muted} /> : null}
                 </View>
-                {when ? <Text style={styles.rowWhen}>{chatListTime(when)}</Text> : null}
+                {when ? <Text style={styles.rowWhen} numberOfLines={1}>{chatListTime(when)}</Text> : null}
               </View>
 
               <View style={styles.rowLine}>
@@ -1424,21 +1425,22 @@ const makeStyles = () =>
     rowText: { flex: 1, minWidth: 0, gap: 5 },
     rowLine: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, minWidth: 0 },
     rowNameWrap: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 6 },
-    rowName: { color: COLORS.text, fontSize: 15, fontWeight: "600", flexShrink: 1 },
-    rowWhen: { color: COLORS.subtle, fontSize: 12, flexShrink: 0 },
+    rowName: { color: COLORS.text, fontSize: 15, lineHeight: emojiSafeLineHeight(15), fontWeight: "600", flexShrink: 1 },
+    rowWhen: { color: COLORS.subtle, fontSize: 12, lineHeight: emojiSafeLineHeight(12), flexShrink: 0 },
     rowPreviewWrap: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 6 },
-    rowPreview: { color: COLORS.muted, fontSize: 14, flexShrink: 1 },
+    rowPreview: { color: COLORS.muted, fontSize: 14, lineHeight: emojiSafeLineHeight(14), flexShrink: 1 },
     rowPreviewUnread: { color: COLORS.textSoft },
     unreadBadge: {
       minWidth: 24,
-      height: 24,
+      minHeight: 24,
       paddingHorizontal: 7,
-      borderRadius: 12,
+      paddingVertical: 2,
+      borderRadius: 999,
       backgroundColor: UNREAD_BLUE,
       alignItems: "center",
       justifyContent: "center",
     },
-    unreadText: { color: "#FFFFFF", fontSize: 12, fontWeight: "600" },
+    unreadText: { color: "#FFFFFF", fontSize: 12, lineHeight: emojiSafeLineHeight(12), fontWeight: "600" },
     unreadDot: { width: 7, height: 7, borderRadius: 3.5, backgroundColor: "#FFFFFF" },
 
     /* loading / empty */

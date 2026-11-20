@@ -1,3 +1,4 @@
+import { FittedEmoji } from "@/components/ui/FittedEmoji";
 import { useEditorThumbnail } from "@/lib/useEditorThumbnail";
 import { safeErrorMessage } from "@/lib/errors";
 import { SparkTextInput } from "@/components/ui/SparkTextInput";
@@ -966,7 +967,7 @@ export function PhotoSendPreview({
                   accessibilityLabel={`Add ${emoji} emoji`}
                   style={styles.stickerChoice}
                 >
-                  <Text style={styles.emojiChoice}>{emoji}</Text>
+                  <FittedEmoji emoji={emoji} size={32} maxBox={56} />
                 </Pressable>
               ))}
               {stickerChoices.map((sticker) => {
@@ -1288,8 +1289,8 @@ const makeStyles = () => {
     chipDisabled: { opacity: 0.45 },
     chipText: { color: COLORS.text, fontSize: 12.5, fontWeight: "800" },
     stickerChoice: {
-      width: 56,
-      height: 56,
+      minWidth: 48,
+      minHeight: 48,
       borderRadius: 14,
       backgroundColor: toolBg,
       borderWidth: 1,
@@ -1298,7 +1299,6 @@ const makeStyles = () => {
       justifyContent: "center",
     },
     stickerThumb: { width: 44, height: 44 },
-    emojiChoice: { fontSize: 30, lineHeight: 38 },
     stickerImage: { width: 92, height: 92 },
     /* Legibility without a painted shadow (the app is flat by rule): the
        text rides its own translucent scrim chip over the photo. */

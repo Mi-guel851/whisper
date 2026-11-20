@@ -1,3 +1,4 @@
+import { emojiSafeLineHeight } from "@/lib/emojiFit";
 import { DeviceEventEmitter } from "react-native";
 import { readLatestWhispers, syncWhisperPage, archiveWhispers, readOlderWhispers, deleteArchivedWhispers } from "@/lib/privateSnapshotStore";
 import { fetchOlderWhispers } from "@/lib/whispers";
@@ -1682,7 +1683,7 @@ const makeStyles = () =>
     cardLabel: { color: COLORS.text, fontSize: 15.5, fontWeight: "800", letterSpacing: -0.2, flexShrink: 1 },
     newBadge: { paddingHorizontal: 7, paddingVertical: 2.5, borderRadius: 6 },
     newBadgeText: { color: COLORS.contrast, fontSize: 9.5, fontWeight: "900", letterSpacing: 0.6, textTransform: "uppercase" },
-    cardBody: { color: COLORS.textSoft, fontSize: 13.5, lineHeight: 19, marginTop: 3 },
+    cardBody: { color: COLORS.textSoft, fontSize: 13.5, lineHeight: emojiSafeLineHeight(13.5), marginTop: 3 },
     cardDate: { color: COLORS.muted, fontSize: 11.5, marginLeft: 4 },
     readText: { color: COLORS.muted },
     readBody: { color: COLORS.subtle },
@@ -1772,13 +1773,13 @@ const makeStyles = () =>
     alertIcon: { width: 38, height: 38, borderRadius: 13, borderWidth: 1, alignItems: "center", justifyContent: "center" },
     alertCopy: { flex: 1, minWidth: 0 },
     alertTitle: { color: COLORS.text, fontSize: 14.5, fontWeight: "700", letterSpacing: -0.2 },
-    alertBody: { color: COLORS.textSoft, fontSize: 14, lineHeight: 21, marginTop: 2 },
+    alertBody: { color: COLORS.textSoft, fontSize: 14, lineHeight: emojiSafeLineHeight(14), marginTop: 2 },
     alertWhen: { color: COLORS.subtle, fontSize: 10.5, marginTop: 3 },
     alertUnread: { width: 8, height: 8, borderRadius: 4, backgroundColor: UNREAD_DOT },
 
     /* The reply sheet. */
     replyQuote: { borderRadius: 14, padding: 12, backgroundColor: GLASS.input.bg, borderWidth: 1, borderColor: GLASS.border },
-    replyQuoteText: { color: COLORS.textSoft, fontSize: 13.5, lineHeight: 19, fontStyle: "italic" },
+    replyQuoteText: { color: COLORS.textSoft, fontSize: 13.5, lineHeight: emojiSafeLineHeight(13.5), fontStyle: "italic" },
     replyNote: { color: COLORS.muted, fontSize: 12.5, lineHeight: 18, marginTop: 12 },
 
     /* Empty states. */
