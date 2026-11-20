@@ -66,7 +66,7 @@ export default function CountryPhoneInput({
         <button
           type="button"
           onClick={() => setOpen((o) => !o)}
-          className="flex w-full items-center justify-between rounded-xl border border-white/10 bg-black/30 px-3 py-2.5 text-left text-sm text-white outline-none transition hover:border-white/20"
+          className="flex w-full items-center justify-between rounded-full border border-white/10 bg-black/30 px-3 py-2.5 text-left text-sm text-white outline-none transition hover:border-white/20"
         >
           <span className="flex items-center gap-2 truncate">
             {selected ? (
@@ -120,7 +120,7 @@ export default function CountryPhoneInput({
       </div>
 
       <label className="block pt-2 text-xs text-gray-400">Phone number</label>
-      <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/30 px-3 py-2.5">
+      <div className="flex items-center gap-2 rounded-full border border-white/10 bg-black/30 px-3 py-2.5">
         <span className="shrink-0 text-sm text-gray-300">{selected ? selected.dialCode : "+…"}</span>
         <div className="h-4 w-px bg-white/10" />
         <input

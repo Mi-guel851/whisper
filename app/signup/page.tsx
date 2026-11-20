@@ -12,7 +12,7 @@ import { Capacitor } from "@capacitor/core";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Loader2 } from "lucide-react";
+import { Loader2, ChevronLeft, ShieldCheck } from "lucide-react";
 import { shouldShowPlatformChoice } from "@/lib/platformChoice";
 
 export default function SignupPage() {
@@ -191,40 +191,61 @@ export default function SignupPage() {
 
   return (
     <AuthShell>
+      <Link href="/login" className="auth-back mb-4 self-start" aria-label="Back to login">
+        <ChevronLeft size={20} aria-hidden />
+      </Link>
+
       <AuthBrand />
 
       <h1 className="auth-title">Create Account</h1>
-      <p className="auth-subtitle">Get your own Whisper link in seconds</p>
+      <p className="auth-subtitle">Get your own Whisper link in seconds.</p>
 
       <div className="mt-8 space-y-3">
         {/* `auth-check` is the form-checkbox treatment already used by the
             recovery-phrase confirmation, so the gate reads as part of the same
             form rather than a foreign widget. */}
         <label className="auth-check">
+          <span className="auth-check-icon" aria-hidden="true">
+            <ShieldCheck size={26} />
+          </span>
+          <span className="auth-check-copy">
+            <span className="auth-check-title">Privacy &amp; Terms</span>
+            <span>
+              I agree to Whisper&apos;s{" "}
+              <Link href="/privacy" className="auth-link">
+                Privacy Policy
+              </Link>{" "}
+              and{" "}
+              <Link href="/terms" className="auth-link">
+                Terms
+              </Link>
+              .
+            </span>
+          </span>
           <input
             type="checkbox"
             checked={agreed}
             onChange={(e) => setAgreed(e.target.checked)}
           />
-          <span>
-            I agree to Whisper&apos;s{" "}
-            <Link href="/privacy" className="auth-link">
-              Privacy Policy
-            </Link>{" "}
-            and{" "}
-            <Link href="/terms" className="auth-link">
-              Terms
-            </Link>
-          </span>
         </label>
 
         <button
           onClick={signupWithGoogle}
           disabled={loading || !agreed}
-          className="auth-google"
+          className="auth-submit"
         >
-          {loading ? <Loader2 size={20} className="animate-spin" /> : <GoogleMark />}
-          {loading ? "Connecting..." : "Continue with Google"}
+          {loading ? (
+            <span className="inline-flex items-center gap-2">
+              <Loader2 size={18} className="animate-spin" />
+              Connecting...
+            </span>
+          ) : (
+            <>
+              <GoogleMark />
+              <span className="auth-google-sep" aria-hidden />
+              Continue with Google
+            </>
+          )}
         </button>
       </div>
 

@@ -1,5 +1,6 @@
 import { StyleSheet, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
+import Svg, { Defs, LinearGradient as SvgGradient, Path, Stop } from "react-native-svg";
 
 import { AUTH } from "./tokens";
 import { WordWall } from "@/components/WordWall";
@@ -11,6 +12,10 @@ import { COLORS, GLASS } from "@/lib/theme";
  * The loud pulsing aurora is gone, but the web's atmospheric treatment stays:
  * a calm near-black corner gradient, the drifting Whisper word wall, and the
  * bottom vignette that keeps the copy legible on a small phone.
+ *
+ * On top of that sit the reference screens' wave ribbons: one thin gradient
+ * stroke along the top edge and one along the bottom, in the brand ramp's own
+ * stops. Strokes only — no bloom, no blur — so the retired-glow rule holds.
  *
  * `pointerEvents="none"` and hidden from accessibility: it is decoration, and
  * decoration that swallows a tap on the "Continue with Google" button is a
@@ -35,6 +40,36 @@ export function AuthBackground({ vignette = true }: { vignette?: boolean }) {
 
       <WordWall variant="auth" />
 
+      <View style={styles.waves}>
+        <Svg height={110} width="100%" viewBox="0 0 360 110" preserveAspectRatio="none" style={styles.waveTop}>
+          <Defs>
+            <SvgGradient id="auth-wave" x1="0" y1="0" x2="1" y2="0">
+              <Stop offset="0" stopColor="#22d3ee" />
+              <Stop offset="0.5" stopColor="#3b82f6" />
+              <Stop offset="1" stopColor="#a855f7" />
+            </SvgGradient>
+          </Defs>
+          <Path
+            d="M0 70 C 60 15, 120 95, 180 55 S 300 5, 360 40"
+            fill="none"
+            stroke="url(#auth-wave)"
+            strokeWidth={1.5}
+            strokeLinecap="round"
+            opacity={0.55}
+          />
+        </Svg>
+        <Svg height={110} width="100%" viewBox="0 0 360 110" preserveAspectRatio="none" style={styles.waveBottom}>
+          <Path
+            d="M0 70 C 60 15, 120 95, 180 55 S 300 5, 360 40"
+            fill="none"
+            stroke="url(#auth-wave)"
+            strokeWidth={1.5}
+            strokeLinecap="round"
+            opacity={0.55}
+          />
+        </Svg>
+      </View>
+
       {vignette ? (
         <LinearGradient
           colors={isDark ? ["rgba(5,2,8,0)", "rgba(5,2,8,0.35)", AUTH.vignette] : ["rgba(242,244,251,0)", "rgba(22,23,44,0.04)", "rgba(22,23,44,0.10)"]}
@@ -47,3 +82,52 @@ export function AuthBackground({ vignette = true }: { vignette?: boolean }) {
     </View>
   );
 }
+
+/** The reset screen's crossed ribbon. Brand stops only, no bloom. */
+export function AuthWaveAccent() {
+  return (
+    <Svg width={184} height={42} viewBox="0 0 280 52" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Defs>
+        <SvgGradient id="auth-accent-wave" x1="0" y1="0" x2="1" y2="0">
+          <Stop offset="0" stopColor="#a855f7" />
+          <Stop offset="0.55" stopColor="#3b82f6" />
+          <Stop offset="1" stopColor="#22d3ee" />
+        </SvgGradient>
+      </Defs>
+      <Path
+        d="M6 32 C 42 6, 86 46, 140 24 S 228 4, 274 22"
+        fill="none"
+        stroke="url(#auth-accent-wave)"
+        strokeWidth={2.5}
+        strokeLinecap="round"
+      />
+      <Path
+        d="M6 18 C 52 42, 98 4, 148 26 S 222 44, 274 16"
+        fill="none"
+        stroke="url(#auth-accent-wave)"
+        strokeWidth={2.5}
+        strokeLinecap="round"
+        opacity={0.55}
+      />
+    </Svg>
+  );
+}
+
+const styles = StyleSheet.create({
+  waves: {
+    ...StyleSheet.absoluteFill,
+  },
+  waveTop: {
+    position: "absolute",
+    top: -24,
+    left: 0,
+    right: 0,
+  },
+  waveBottom: {
+    position: "absolute",
+    bottom: -24,
+    left: 0,
+    right: 0,
+    transform: [{ scaleY: -1 }],
+  },
+});

@@ -10,7 +10,7 @@ import AuthShell, { AuthBrand } from "@/components/auth/AuthShell";
 import AuthField from "@/components/auth/AuthField";
 import GoogleMark from "@/components/auth/GoogleMark";
 import { SIGNUPS_CLOSED } from "@/lib/signupGate";
-import { Mail, Lock, Loader2 } from "lucide-react";
+import { Mail, Lock, Loader2, ArrowRight, KeyRound } from "lucide-react";
 import { Capacitor } from "@capacitor/core";
 
 export default function LoginPage() {
@@ -223,8 +223,7 @@ export default function LoginPage() {
     <AuthShell>
       <AuthBrand />
 
-      <h1 className="auth-title">Welcome Back</h1>
-      <p className="auth-subtitle">Login to your Whisper account</p>
+      <h1 className="auth-welcome">Welcome back to Whisper</h1>
 
       <form onSubmit={handleLogin} className="mt-7 space-y-4">
         <AuthField
@@ -262,10 +261,13 @@ export default function LoginPage() {
           {loading ? (
             <span className="inline-flex items-center gap-2">
               <Loader2 size={18} className="animate-spin" />
-              Logging In...
+              Signing in...
             </span>
           ) : (
-            "Login"
+            <>
+              Sign In
+              <ArrowRight size={18} aria-hidden />
+            </>
           )}
         </button>
       </form>
@@ -277,20 +279,31 @@ export default function LoginPage() {
       {!SIGNUPS_CLOSED && (
         <>
           <div className="auth-divider">
-            <span>or</span>
+            <span>or continue with</span>
           </div>
 
-          <button onClick={signInWithGoogle} disabled={loadingGoogle} className="auth-google">
-            {loadingGoogle ? <Loader2 size={20} className="animate-spin" /> : <GoogleMark />}
-            {loadingGoogle ? "Connecting..." : "Continue with Google"}
-          </button>
+          <div className="auth-secondary-row">
+            <button
+              onClick={signInWithGoogle}
+              disabled={loadingGoogle}
+              className="auth-google auth-google-mark"
+              aria-label="Continue with Google"
+            >
+              {loadingGoogle ? <Loader2 size={20} className="animate-spin" /> : <GoogleMark size={22} />}
+            </button>
+
+            <Link href="/forgot-password" className="auth-secondary">
+              <KeyRound size={18} aria-hidden />
+              Recovery Key
+            </Link>
+          </div>
         </>
       )}
 
       <p className="auth-footnote">
         Don&apos;t have an account?{" "}
         <Link href="/signup" className="auth-link">
-          Sign Up
+          Create one
         </Link>
       </p>
     </AuthShell>

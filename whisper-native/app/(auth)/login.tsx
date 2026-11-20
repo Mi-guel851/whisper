@@ -16,9 +16,7 @@ import {
   AuthBrand,
   AuthButton,
   AuthHeading,
-  EdgeGlow,
   EnterFade,
-  GlassCard,
   GlowInput,
 } from "@/components/ui";
 import { GoogleButton } from "@/components/GoogleButton";
@@ -119,95 +117,99 @@ export default function Login() {
           bounces={false}
         >
           <EnterFade style={styles.cardWrap}>
-            <EdgeGlow animated radius={24} intensity={0.68} bloom>
-              <GlassCard
-                radius={24}
-                paddingHorizontal={20}
-                paddingVertical={28}
-                noShadow
+            <AuthBrand compact style={styles.brand} />
+
+            <Text style={styles.welcome} accessibilityRole="header">
+              Welcome back to Whisper
+            </Text>
+
+            <View style={styles.fields}>
+              <GlowInput
+                label="Email"
+                hideLabel
+                icon="mail-outline"
+                value={email}
+                onChangeText={setEmail}
+                placeholder="you@example.com"
+                keyboardType="email-address"
+                autoComplete="email"
+                autoCapitalize="none"
+                textContentType="emailAddress"
+                returnKeyType="next"
+                editable={!busy}
+              />
+
+              <View>
+                <GlowInput
+                  label="Password"
+                  hideLabel
+                  icon="lock-closed-outline"
+                  value={password}
+                  onChangeText={setPassword}
+                  placeholder="••••••••"
+                  secureTextEntry
+                  autoComplete="password"
+                  textContentType="password"
+                  returnKeyType="done"
+                  onSubmitEditing={() => void submit()}
+                  editable={!busy}
+                />
+                <Pressable
+                  onPress={() => router.push("/forgot-password")}
+                  style={styles.forgot}
+                  hitSlop={8}
+                  accessibilityRole="link"
+                >
+                  <Text style={styles.forgotText}>Forgot password?</Text>
+                </Pressable>
+              </View>
+            </View>
+
+            <AuthButton
+              label="Sign In"
+              icon="arrow-forward"
+              loading={busy}
+              disabled={busy}
+              onPress={() => void submit()}
+              style={styles.cta}
+            />
+
+            <View style={styles.divider}>
+              <View style={styles.dividerLine} />
+              <Text style={styles.dividerText}>or continue with</Text>
+              <View style={styles.dividerLine} />
+            </View>
+
+            <View style={styles.secondaryRow}>
+              <GoogleButton
+                compact
+                label="Continue with Google"
+                loading={googleBusy}
+                disabled={busy || googleBusy}
+                onPress={() => void submitGoogle()}
+                style={styles.secondaryIcon}
+              />
+              <AuthButton
+                variant="ghost"
+                label="Recovery Key"
+                icon="key-outline"
+                disabled={busy || googleBusy}
+                onPress={() => router.push("/forgot-password")}
+                style={styles.secondary}
+              />
+            </View>
+
+            <View style={styles.footer}>
+              <Text style={styles.footerText}>Don&apos;t have an account? </Text>
+              <Pressable
+                onPress={() => router.push("/(auth)/signup")}
+                hitSlop={8}
+                accessibilityRole="link"
+                accessibilityLabel="Create one"
               >
-                <AuthBrand compact style={styles.brand} />
-
-                <AuthHeading
-                  title="Welcome Back"
-                  subtitle="Login to your Whisper account"
-                  size={AUTH.titleSizeLarge}
-                  align="center"
-                />
-
-                <View style={styles.fields}>
-                  <GlowInput
-                    label="Email"
-                    icon="mail-outline"
-                    value={email}
-                    onChangeText={setEmail}
-                    placeholder="you@example.com"
-                    keyboardType="email-address"
-                    autoComplete="email"
-                    autoCapitalize="none"
-                    textContentType="emailAddress"
-                    returnKeyType="next"
-                    editable={!busy}
-                  />
-
-                  <View>
-                    <GlowInput
-                      label="Password"
-                      icon="lock-closed-outline"
-                      value={password}
-                      onChangeText={setPassword}
-                      placeholder="••••••••"
-                      secureTextEntry
-                      autoComplete="password"
-                      textContentType="password"
-                      returnKeyType="done"
-                      onSubmitEditing={() => void submit()}
-                      editable={!busy}
-                    />
-                    <Pressable
-                      onPress={() => router.push("/forgot-password")}
-                      style={styles.forgot}
-                      hitSlop={8}
-                      accessibilityRole="link"
-                    >
-                      <Text style={styles.forgotText}>Forgot password?</Text>
-                    </Pressable>
-                  </View>
-                </View>
-
-                <AuthButton
-                  label="Login"
-                  loading={busy}
-                  disabled={busy}
-                  onPress={() => void submit()}
-                  style={styles.cta}
-                />
-
-                <View style={styles.divider}>
-                  <View style={styles.dividerLine} />
-                  <Text style={styles.dividerText}>or</Text>
-                  <View style={styles.dividerLine} />
-                </View>
-
-                <GoogleButton
-                  loading={googleBusy}
-                  disabled={busy || googleBusy}
-                  onPress={() => void submitGoogle()}
-                />
-
-                <View style={styles.footer}>
-                  <Text style={styles.footerText}>Don&apos;t have an account? </Text>
-                  <Pressable
-                    onPress={() => router.push("/(auth)/signup")}
-                    hitSlop={8}
-                    accessibilityRole="link"
-                    accessibilityLabel="Sign Up"
-                  >
-                    <Text style={styles.footerLink}>Sign Up</Text>
-                  </Pressable>
-                </View>
-              </GlassCard>
-            </EdgeGlow>
+                <Text style={styles.footerLink}>Create one</Text>
+              </Pressable>
+            </View>
           </EnterFade>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -229,15 +231,25 @@ const makeStyles = () =>
       maxWidth: 400,
       alignSelf: "center",
     },
-    brand: { marginBottom: 24 },
-    fields: { gap: 16, marginTop: 26 },
+    brand: { marginBottom: 10 },
+    welcome: {
+      textAlign: "center",
+      color: "#F4F2FF",
+      fontSize: 17,
+      fontWeight: "600",
+      letterSpacing: -0.2,
+    },
+    fields: { gap: 14, marginTop: 26 },
     forgot: { alignSelf: "flex-end", marginTop: 8, paddingVertical: 2 },
     // `.auth-link` — the web's flat lavender, not a gradient and not the theme purple.
     forgotText: { color: AUTH.link, fontSize: 13, fontWeight: "700" },
     cta: { marginTop: 24 },
     divider: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 20 },
     dividerLine: { flex: 1, height: 1, backgroundColor: COLORS.border },
-    dividerText: { color: COLORS.muted, fontSize: 12, fontWeight: "700", letterSpacing: 0.4 },
+    dividerText: { color: COLORS.muted, fontSize: 13, fontWeight: "500" },
+    secondaryRow: { flexDirection: "row", gap: 10, marginTop: 14 },
+    secondaryIcon: { width: 64, flexGrow: 0, flexShrink: 0 },
+    secondary: { flex: 1 },
     footer: {
       flexDirection: "row",
       alignItems: "center",

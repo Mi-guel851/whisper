@@ -23,6 +23,8 @@ type GoogleButtonProps = {
   onPress: () => void;
   style?: StyleProp<ViewStyle>;
   label?: string;
+  /** Icon-only tile. The label stays the accessible name. */
+  compact?: boolean;
 };
 
 export function GoogleButton({
@@ -31,15 +33,18 @@ export function GoogleButton({
   onPress,
   style,
   label = "Continue with Google",
+  compact = false,
 }: GoogleButtonProps) {
   return (
     <AuthButton
       variant="google"
       label={label}
+      compact={compact}
       loading={loading}
       disabled={disabled}
       onPress={onPress}
       style={style}
+      accessibilityLabel={label}
       accessibilityHint="Opens the Google account picker"
     />
   );

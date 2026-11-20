@@ -1,0 +1,140 @@
+/**
+ * THE AUTH REDESIGN — reference hierarchy, Whisper branding, small logo.
+ *
+ * The reference screens (Create Account / Sign In / Reset Password) set the
+ * arrangement: a top-left back chevron, a small centred brand, a large
+ * centred title, pill fields with leading icons, a full-width pill CTA on
+ * the brand ramp, an "or continue with" divider, glass secondary pills, a
+ * centred footnote, and the consent card with a round check. The logo is
+ * sized and minimal — never the large hero lockup. Colours stay Whisper's:
+ * the one brand ramp (cyan → blue → purple) on every primary control, the
+ * always-dark shell, no new palette.
+ *
+ * This suite pins that arrangement on both clients without locking the
+ * auth logic, which the older suites already cover.
+ */
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = fileURLToPath(new URL("../", import.meta.url));
+const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
+
+const css = read("app/globals.css");
+const shell = read("components/auth/AuthShell.tsx");
+const login = read("app/login/page.tsx");
+const signup = read("app/signup/page.tsx");
+const forgot = read("app/forgot-password/page.tsx");
+const changePassword = read("app/change-password/page.tsx");
+const completeProfile = read("app/complete-profile/page.tsx");
+
+const nativeTokens = read("whisper-native/components/ui/tokens.ts");
+const nativeBrand = read("whisper-native/components/ui/AuthBrand.tsx");
+const nativeButton = read("whisper-native/components/ui/AuthButton.tsx");
+const nativeInput = read("whisper-native/components/ui/GlowInput.tsx");
+const nativeBackground = read("whisper-native/components/ui/AuthBackground.tsx");
+const nativeLogin = read("whisper-native/app/(auth)/login.tsx");
+const nativeSignup = read("whisper-native/app/(auth)/signup.tsx");
+const nativeForgot = read("whisper-native/app/forgot-password.tsx");
+
+/* ------------------------------------------------------------------ */
+/* Web: frameless column, pill controls, small brand                   */
+/* ------------------------------------------------------------------ */
+
+/* No enclosing card: the form floats on the shell, as the reference draws
+   it. The conic rim and the dark inner panel are gone. */
+assert.doesNotMatch(css, /\.auth-card \{[^}]*conic-gradient/s, "the auth card must not wear the conic rim");
+assert.doesNotMatch(css, /\.auth-card-inner \{[^}]*backdrop-filter/s, "the frameless column must not blur a panel");
+assert.match(css, /\.auth-card-inner \{[^}]*display: flex;/s, "the auth column stacks its children");
+
+/* Pill fields and pill CTAs. */
+assert.match(css, /\.auth-input-wrap \{[^}]*border-radius: var\(--radius-full\);/s, "auth fields are pills");
+assert.match(css, /\.auth-input-wrap \{[^}]*min-height: 3\.5rem;/s, "auth fields are 56 tall");
+assert.match(css, /\.auth-submit \{[^}]*border-radius: var\(--radius-full\);/s, "the primary CTA is a pill");
+assert.match(css, /\.auth-submit \{[^}]*min-height: 3\.5rem;/s, "the primary CTA is 56 tall");
+assert.match(css, /--auth-submit-bg: var\(--brand-gradient\);/, "the CTA still rides the one brand ramp");
+assert.match(css, /\.auth-google \{[^}]*border-radius: var\(--radius-full\);/s, "the Google door is a pill");
+
+/* Placeholder-only fields: labels stay for assistive tech, not on screen. */
+assert.match(css, /\.auth-label \{[^}]*clip: rect\(0, 0, 0, 0\);/s, "field labels are visually hidden, not removed");
+
+/* Small, minimal brand: 42px mark, wordmark under it. */
+assert.match(css, /\.auth-brand \{[^}]*flex-direction: column;/s, "the brand stacks mark over wordmark");
+assert.match(css, /\.auth-brand-mark \{[^}]*width: 42px;/s, "the brand mark is 42px, not a hero lockup");
+assert.match(shell, /auth-brand-mark/, "AuthBrand renders the small bordered mark");
+assert.match(shell, /auth-brand-accent/, "the wordmark carries the reference's split ink");
+assert.match(shell, /className="auth-waves"/, "the shell paints the reference wave ribbons");
+assert.match(shell, /#22d3ee/, "the waves use the brand ramp's own stops");
+assert.match(shell, /#a855f7/, "the waves end on the ramp's purple");
+
+/* Consent card with a round check. */
+assert.match(css, /\.auth-check \{[^}]*border-radius: var\(--radius-xl\);/s, "consent is a card");
+assert.match(css, /\.auth-check input\[type="checkbox"\] \{[^}]*border-radius: var\(--radius-full\);/s, "the consent check is round");
+assert.match(signup, /auth-check-icon/, "signup's consent card carries the shield");
+assert.match(signup, /Privacy &amp; Terms/, "signup's consent card names Privacy & Terms");
+assert.match(signup, /ShieldCheck/, "the shield is the brand's own icon, not an emoji");
+assert.match(signup, /className="auth-submit"/, "signup's Google door is the brand-gradient pill");
+
+/* Back chevron: a small circle, top-left, on the screens that have one. */
+assert.match(css, /\.auth-back \{[^}]*border-radius: var\(--radius-full\);/s, "the back control is a circle");
+assert.match(signup, /auth-back/, "signup has the reference's back chevron");
+assert.match(forgot, /auth-back/, "reset has the reference's back chevron");
+/* The forced password change is trapped by design: no way back, ever. */
+assert.doesNotMatch(changePassword, /auth-back/, "change-password must not gain a back door");
+assert.match(changePassword, /AuthBrand/, "change-password still carries the small brand");
+
+/* Reference hierarchy on the three pictured screens. */
+assert.match(login, /auth-welcome/, "login's heading is the welcome line, not a second hero title");
+assert.match(login, /Welcome back to Whisper/, "login's line matches the reference");
+assert.doesNotMatch(login, /auth-title/, "login does not add a large title under the wordmark");
+assert.match(login, /auth-google-mark/, "login's Google door is the icon tile");
+assert.match(login, /Sign In/, "login's CTA reads Sign In");
+assert.match(login, /ArrowRight/, "login's CTA carries the reference arrow");
+assert.match(login, /or continue with/, "login's divider names the secondary doors");
+assert.match(login, /Recovery Key/, "login surfaces the recovery-key door");
+assert.match(login, /Create one/, "login's footnote matches the reference");
+assert.match(forgot, /Reset Password/, "reset's title matches the reference");
+assert.match(forgot, /Regain access to your account using your Recovery Key\./, "reset's subtitle matches the reference");
+assert.match(forgot, /AuthWaveAccent/, "reset carries the reference ribbon between copy and fields");
+assert.match(forgot, /AuthBrand/, "reset carries the small brand, not a key badge");
+assert.doesNotMatch(forgot, /auth-badge/, "reset drops the badge for the reference hierarchy");
+assert.match(completeProfile, /auth-check-icon/, "complete-profile's consent uses the same card");
+
+/* ------------------------------------------------------------------ */
+/* Native: same hierarchy, same pill geometry, same small brand        */
+/* ------------------------------------------------------------------ */
+
+assert.match(nativeTokens, /controlHeight: 56/, "native CTAs are 56 tall like the web pills");
+assert.match(nativeTokens, /controlRadius: 28/, "native CTAs are pills");
+assert.match(nativeTokens, /inputRadius: 28/, "native fields are pills");
+assert.match(nativeTokens, /markSize: 44/, "the native mark is 44, not 80");
+assert.match(nativeTokens, /wordmarkSize: 20/, "the native wordmark is small");
+
+assert.match(nativeBrand, /compactMark/, "the native brand is the small bordered square");
+assert.match(nativeBrand, /Whis/, "the native wordmark splits the reference ink");
+assert.match(nativeButton, /googleSep/, "the native Google pill carries the divider");
+assert.match(nativeButton, /GRADIENT_COLORS/, "the native CTA still rides the brand ramp");
+assert.match(nativeInput, /hideLabel/, "native fields can be placeholder-only");
+assert.match(nativeBackground, /auth-wave/, "the native shell paints the wave ribbons");
+assert.match(nativeBackground, /#22d3ee/, "the native waves use the brand stops");
+
+assert.match(nativeLogin, /Welcome back to Whisper/, "native login's line matches the web");
+assert.doesNotMatch(nativeLogin, /Welcome Back/, "native login does not keep the old hero title");
+assert.match(nativeLogin, /compact/, "native login's Google door is the icon tile");
+assert.match(nativeLogin, /Sign In/, "native login's CTA reads Sign In");
+assert.match(nativeLogin, /arrow-forward/, "native login's CTA carries the arrow");
+assert.match(nativeLogin, /or continue with/, "native login's divider matches the web");
+assert.match(nativeLogin, /Recovery Key/, "native login surfaces the recovery-key door");
+assert.match(nativeLogin, /Create one/, "native login's footnote matches the web");
+assert.doesNotMatch(nativeLogin, /GlassCard/, "native login is frameless like the web");
+assert.doesNotMatch(nativeSignup, /GlassCard/, "native signup is frameless like the web");
+assert.match(nativeSignup, /Privacy & Terms/, "native signup's consent card names Privacy & Terms");
+assert.match(nativeSignup, /googleMark/, "native signup's Google door rides the gradient CTA");
+assert.match(nativeSignup, /shield-checkmark-outline/, "native signup's consent card carries the shield");
+assert.match(nativeSignup, /consentCheckOn/, "native signup's consent check is round and fills when agreed");
+assert.match(nativeForgot, /Reset Password/, "native reset's title matches the web");
+assert.match(nativeForgot, /Regain access to your account using your Recovery Key\./, "native reset's subtitle matches the web");
+assert.doesNotMatch(nativeForgot, /GlassCard/, "native reset is frameless like the web");
+
+console.log("auth-redesign: ok");

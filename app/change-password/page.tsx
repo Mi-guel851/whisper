@@ -3,12 +3,12 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Check, KeyRound, LifeBuoy, Loader2, Lock, LogOut, X } from "lucide-react";
+import { ArrowRight, Check, LifeBuoy, Loader2, Lock, LogOut, X } from "lucide-react";
 
 import { supabase } from "@/lib/supabase/client";
 import { safeErrorMessage } from "@/lib/safeErrorMessage";
 import { useToast } from "@/components/ToastProvider";
-import AuthShell from "@/components/auth/AuthShell";
+import AuthShell, { AuthBrand } from "@/components/auth/AuthShell";
 import AuthField from "@/components/auth/AuthField";
 import {
   FORCED_PASSWORD_RULES,
@@ -146,11 +146,9 @@ export default function ChangePasswordPage() {
 
   return (
     <AuthShell>
-      <div className="auth-badge">
-        <KeyRound size={24} />
-      </div>
+      <AuthBrand />
 
-      <h1 className="auth-title mt-4">Change Your Password</h1>
+      <h1 className="auth-title">Change Your Password</h1>
       <p className="auth-subtitle">You must set a new password before continuing</p>
 
       <form onSubmit={handleSubmit} className="mt-7 space-y-4">
@@ -196,7 +194,10 @@ export default function ChangePasswordPage() {
           ) : passwordUpdated ? (
             "Try again"
           ) : (
-            "Update Password"
+            <>
+              Update Password
+              <ArrowRight size={18} aria-hidden />
+            </>
           )}
         </button>
       </form>

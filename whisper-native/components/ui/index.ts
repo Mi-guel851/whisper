@@ -10,7 +10,7 @@
  *   GlowInput       the text field that bursts when you type in it
  *   AuthBackground  the dark gradient shell with its breathing bokeh
  *   AuthBrand       ghost mark → gradient wordmark → tagline, in that order
- *   AuthButton      gradient CTA · white Google button · ghost secondary
+ *   AuthButton      gradient CTA · glass Google pill · ghost secondary
  *   AuthParts       headings, dividers, banners, swap lines, terms, back, picker
  *
  * These are deliberately separate from the app-wide design system in
@@ -27,7 +27,7 @@ export { EnterFade } from "./EnterFade";
 export { GlassCard } from "./GlassCard";
 export { GlowInput, type GlowInputProps } from "./GlowInput";
 export { SparkTextInput } from "./SparkTextInput";
-export { AuthBackground } from "./AuthBackground";
+export { AuthBackground, AuthWaveAccent } from "./AuthBackground";
 export { AuthBrand } from "./AuthBrand";
 export { AuthButton, type AuthButtonVariant } from "./AuthButton";
 export { GoogleMark } from "./GoogleMark";

@@ -4,9 +4,9 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useToast } from "@/components/ToastProvider";
-import AuthShell from "@/components/auth/AuthShell";
+import AuthShell, { AuthBrand, AuthWaveAccent } from "@/components/auth/AuthShell";
 import AuthField from "@/components/auth/AuthField";
-import { ChevronLeft, KeyRound, Lock, AtSign, Loader2, LifeBuoy } from "lucide-react";
+import { ChevronLeft, KeyRound, Lock, AtSign, Loader2, LifeBuoy, ArrowRight } from "lucide-react";
 import PasswordStrength from "@/components/auth/PasswordStrength";
 import { PASSWORD_RULE_MESSAGE, checkPassword } from "@/lib/passwordStrength";
 
@@ -55,19 +55,18 @@ export default function ForgotPasswordPage() {
 
   return (
     <AuthShell>
-      <Link href="/login" className="auth-back mb-6">
-        <ChevronLeft size={16} />
-        Back to login
+      <Link href="/login" className="auth-back mb-4 self-start" aria-label="Back to login">
+        <ChevronLeft size={20} aria-hidden />
       </Link>
 
-      <div className="auth-badge">
-        <KeyRound size={24} />
-      </div>
+      <AuthBrand />
 
-      <h1 className="auth-title mt-4">Reset password</h1>
+      <h1 className="auth-title">Reset Password</h1>
       <p className="auth-subtitle">
-        Enter your username and the recovery phrase you set when you signed up.
+        Regain access to your account using your Recovery Key.
       </p>
+
+      <AuthWaveAccent />
 
       <form onSubmit={handleSubmit} className="mt-7 space-y-4">
         <AuthField
@@ -120,7 +119,10 @@ export default function ForgotPasswordPage() {
               Resetting...
             </span>
           ) : (
-            "Reset password"
+            <>
+              Reset Password
+              <ArrowRight size={18} aria-hidden />
+            </>
           )}
         </button>
       </form>

@@ -55,6 +55,9 @@ export type GlowInputProps = Omit<
 
   /** Label above the field. */
   label?: string;
+  /** Placeholder-only field, as the auth screens draw them: the label is
+      kept for the accessibility name but not painted above the pill. */
+  hideLabel?: boolean;
   /** Leading icon, Ionicons name. */
   icon?: keyof typeof Ionicons.glyphMap;
   /** Error message under the field — turns the resting border red. */
@@ -95,6 +98,7 @@ export function GlowInput({
   onFocus,
   onBlur,
   label,
+  hideLabel = false,
   icon,
   error,
   hint,
@@ -226,7 +230,7 @@ export function GlowInput({
 
   return (
     <View style={[styles.host, style]}>
-      {label ? <Text style={styles.label}>{label}</Text> : null}
+      {label && !hideLabel ? <Text style={styles.label}>{label}</Text> : null}
 
       <View ref={frameRef} style={styles.frameWrap}>
         {/* Inside the auth flow the policy is "none" (see AuthGlass): the field
@@ -294,8 +298,8 @@ const makeStyles = () =>
       flexDirection: "row",
       alignItems: "center",
       gap: 10,
-      paddingHorizontal: 14,
-      minHeight: 50,
+      paddingHorizontal: 16,
+      minHeight: 56,
     },
     innerCompact: {
       minHeight: 42,
