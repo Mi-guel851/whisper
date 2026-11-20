@@ -83,6 +83,7 @@ import { closeFeedDrawer, useFeedDrawer } from "@/lib/feedDrawerStore";
 import { configureGoogleSignIn } from "@/lib/googleAuth";
 import UpdateReadyPrompt from "@/components/UpdateReadyPrompt";
 import { startSupabaseAutoRefresh } from "@/lib/supabase";
+import { mustChangePassword } from "@/lib/passwordFlag";
 import * as Clipboard from "expo-clipboard";
 import { dismissIncident, formatIncident, useIncident, type Incident } from "@/lib/crashGuard";
 import {
@@ -739,6 +740,21 @@ function RootShell() {
      resolve, and an account that is banned is not a signup problem. */
   const firstSegment = String(segments[0] ?? "");
   const insideApp = Boolean(userId) && firstSegment !== "" && !PRE_APP_SEGMENTS.has(firstSegment);
+
+  /* The web PasswordChangeGate: a temporary password traps the account on
+     /change-password until it is replaced. A failed read is not a trap. */
+  useEffect(() => {
+    if (!userId) return;
+    const exempt = /(^|\/)(change-password|contact-support|legal|support|terms|privacy|banned)(\/|$)/.test(routeKey) || routeKey.startsWith("(auth)");
+    if (exempt) return;
+    let alive = true;
+    void mustChangePassword(userId).then((flagged) => {
+      if (alive && flagged) router.replace("/change-password");
+    });
+    return () => {
+      alive = false;
+    };
+  }, [routeKey, userId]);
 
   useEffect(() => {
     if (!userId || !insideApp) return;

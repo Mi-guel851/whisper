@@ -1,4 +1,5 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
+import { AuthIcon, authIconForIon } from "./AuthIcons";
 import { BlurView } from "expo-blur";
 import { BLUR_METHOD, BLUR_REDUCTION_LIST } from "@/lib/blur";
 import React, { useRef, useState } from "react";
@@ -187,12 +188,16 @@ export function GlowInput({
   const fieldInner = (
     <View style={[styles.inner, compact && styles.innerCompact, multiline && styles.innerMultiline]}>
       {icon ? (
-        <Ionicons
-          name={icon}
-          size={17}
-          color={iconColor}
-          style={multiline ? styles.iconMultiline : undefined}
-        />
+        onAuth && authIconForIon(icon) ? (
+          <AuthIcon name={authIconForIon(icon)!} size={18} color={iconColor} />
+        ) : (
+          <Ionicons
+            name={icon}
+            size={17}
+            color={iconColor}
+            style={multiline ? styles.iconMultiline : undefined}
+          />
+        )
       ) : null}
 
       <TextInput
@@ -227,11 +232,19 @@ export function GlowInput({
           accessibilityRole="button"
           accessibilityLabel={revealed ? "Hide password" : "Show password"}
         >
-          <Ionicons
-            name={revealed ? "eye-off-outline" : "eye-outline"}
-            size={17}
-            color={onAuth ? AUTH.iconOnAuth : COLORS.subtle}
-          />
+          {onAuth ? (
+            <AuthIcon
+              name={revealed ? "eye-off" : "eye"}
+              size={18}
+              color={AUTH.iconOnAuth}
+            />
+          ) : (
+            <Ionicons
+              name={revealed ? "eye-off-outline" : "eye-outline"}
+              size={17}
+              color={COLORS.subtle}
+            />
+          )}
         </Pressable>
       ) : (
         rightAccessory

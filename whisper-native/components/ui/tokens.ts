@@ -101,9 +101,9 @@ export const AUTH = {
   bodySize: 15,
   /* Small and minimal: the mark is a 44px rounded square and the wordmark
      sits under it at 20 — never the large hero lockup. */
-  wordmarkSize: 20,
+  wordmarkSize: 22,
   taglineSize: 14,
-  markSize: 44,
+  markSize: 42,
 
   /* ---- text on the dark shell ---- */
   /** `.auth-link { color: #b69bff }` — flat lavender ink for every auth link. */

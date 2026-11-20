@@ -1,5 +1,5 @@
-import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import React from "react";
+import { AuthIcon } from "@/components/ui/AuthIcons";
 import { StyleSheet, Text, View } from "react-native";
 
 import { checkPassword } from "@/lib/passwordStrength";
@@ -38,7 +38,7 @@ export function PasswordStrength({ password }: { password: string }) {
       </View>
       {rows.map((row) => (
         <View key={row.text} style={styles.row}>
-          <Ionicons name={row.ok ? "checkmark" : "close"} size={12} color={row.ok ? COLORS.success : onAuth ? AUTH.footnoteOnAuth : COLORS.subtle} />
+          <AuthIcon name={row.ok ? "check" : "x"} size={12} strokeWidth={row.ok ? 3 : 2.5} color={row.ok ? COLORS.success : onAuth ? AUTH.footnoteOnAuth : COLORS.subtle} />
           <Text style={[styles.rowText, { color: row.ok ? COLORS.success : onAuth ? AUTH.footnoteOnAuth : COLORS.subtle }]}>{row.text}</Text>
         </View>
       ))}

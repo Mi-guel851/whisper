@@ -133,8 +133,8 @@ assert.match(nativeTokens, /inputRest: "rgba\(255,255,255,0\.055\)"/, "the field
 assert.match(read("whisper-native/components/ui/AuthGlass.tsx"), /light: AUTH\.inputRest/, "native auth fields stay dark even when the phone theme is light");
 assert.match(nativeTokens, /inputHairline: "rgba\(255,255,255,0\.12\)"/, "one hairline defines the rectangle");
 assert.match(webInput, /\.auth-input-wrap \{[^}]*border-radius: 14px;/s, "and the web draws the same corner");
-assert.match(nativeTokens, /markSize: 44/, "the native mark is 44, not 80");
-assert.match(nativeTokens, /wordmarkSize: 20/, "the native wordmark is small");
+assert.match(nativeTokens, /markSize: 42/, "the native mark is the web's 42px square, not a hero lockup");
+assert.match(nativeTokens, /wordmarkSize: 22/, "the native wordmark is the web's 1.375rem");
 
 assert.match(nativeBrand, /compactMark/, "the native brand is the small bordered square");
 assert.match(nativeBrand, /Whis/, "the native wordmark splits the reference ink");
@@ -146,8 +146,12 @@ assert.doesNotMatch(nativeButton, /#6B7280/, "a disabled native CTA keeps the br
 assert.match(nativeButton, /inactive && styles\.inactive/, "a disabled native CTA only drops opacity");
 assert.match(nativeInput, /hideLabel/, "native fields can be placeholder-only");
 assert.doesNotMatch(nativeBackground, /WordWall/, "the native auth shell carries no word wall either");
-assert.match(nativeBackground, /#3a1468/, "the native ground opens on purple, not flat black");
-assert.match(nativeBackground, /#0c4a58/, "the native ground closes on cyan");
+assert.match(nativeBackground, /rgba\(88, 28, 176, 0\.72\)/, "the native ground opens on the web's purple wash, not a flat band");
+assert.match(nativeBackground, /rgba\(14, 140, 168, 0\.62\)/, "the native ground closes on the web's cyan wash");
+assert.match(nativeBackground, /M0 120 C 240 20, 480 170, 720 90 S 1200 10, 1440 70/, "the rim is the web's thin wire");
+assert.match(nativeBackground, /strokeWidth=\{1\.6\}/, "the rim line is the web's hairline");
+assert.match(nativeBackground, /110 1680/, "the glint travels the full wire instead of leaving it");
+assert.match(nativeBackground, /WIRE_MIRROR/, "the bottom rim is drawn, not only the top");
 assert.doesNotMatch(nativeBackground, /borderRadius: 220/, "the auth wash is a gradient, not two clipped circles");
 assert.match(nativeBackground, /width=\{rimWidth\}/, "the top and bottom rim lights have a real screen width");
 assert.match(nativeBackground, /strokeDashoffset/, "the native wire light travels the rim");
@@ -166,7 +170,7 @@ assert.doesNotMatch(nativeLogin, /GlassCard/, "native login is frameless like th
 assert.doesNotMatch(nativeSignup, /GlassCard/, "native signup is frameless like the web");
 assert.match(nativeSignup, /Privacy & Terms/, "native signup's consent card names Privacy & Terms");
 assert.match(nativeSignup, /googleMark/, "native signup's Google door rides the gradient CTA");
-assert.match(nativeSignup, /shield-checkmark-outline/, "native signup's consent card carries the shield");
+assert.match(nativeSignup, /shield-check/, "native signup's consent card carries the web shield");
 assert.match(nativeSignup, /consentCheckOn/, "native signup's consent check is round and fills when agreed");
 assert.match(read("whisper-native/app/complete-profile.tsx"), /ambient=\{<AuthBackground/, "native complete profile uses the same glowing ground");
 assert.match(read("whisper-native/app/change-password.tsx"), /ambient=\{<AuthBackground/, "native change-password uses the same glowing ground");
@@ -177,5 +181,12 @@ assert.doesNotMatch(nativeForgot, /GlassCard/, "native reset is frameless like t
 assert.doesNotMatch(read("whisper-native/app/change-password.tsx"), /BackButton/, "native change-password has no back door, matching the web trap");
 assert.match(read("whisper-native/components/ui/AuthParts.tsx"), /width: 40/, "the native back control is the web's 40px glass circle");
 assert.match(read("whisper-native/components/Screen.tsx"), /authGround/, "a native auth Screen cannot flash the light theme behind the wash");
+assert.match(read("whisper-native/app/change-password.tsx"), /Change Your Password/, "native change-password uses the web title");
+assert.match(read("whisper-native/app/change-password.tsx"), /You must set a new password before continuing/, "native change-password uses the web subtitle");
+assert.match(read("whisper-native/app/change-password.tsx"), /Contact support/, "native change-password keeps the support escape");
+assert.match(read("whisper-native/app/change-password.tsx"), /Sign out/, "native change-password keeps the sign-out escape");
+assert.match(read("whisper-native/app/complete-profile.tsx"), /Pick a username, set a password, and tell us where you're based so payments land in the right currency\./, "native complete-profile uses the web subtitle");
+assert.match(read("whisper-native/app/complete-profile.tsx"), /Finish Setup/, "native recovery step uses the web button");
+assert.match(read("whisper-native/app/forgot-password.tsx"), /life-buoy/, "native reset's support link carries the web life-buoy");
 
 console.log("auth-redesign: ok");

@@ -1,21 +1,22 @@
 import { PasswordStrength } from "@/components/auth/PasswordStrength";
 import { checkPassword } from "@/lib/passwordStrength";
-import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Keyboard, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Keyboard, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 
+import { Spinner } from "@/components/Spinner";
 import { CountryPickerSheet } from "@/components/ui/CountryPickerSheet";
 import { Screen } from "@/components/Screen";
-import { AUTH, AuthBackground, AuthBrand, AuthButton, AuthGlass, GlowInput, PickerField } from "@/components/ui";
+import { AUTH, AuthBackground, AuthBrand, AuthButton, AuthGlass, AuthHeading, GlowInput } from "@/components/ui";
+import { AuthIcon } from "@/components/ui/AuthIcons";
 import { COUNTRIES, countryNameFromCode, flagFromCode } from "@/lib/countries";
 import { grantConsent, hasCurrentConsent } from "@/lib/consent";
 import { apiBase } from "@/lib/feed";
-import { rememberProfileComplete, validateUsername, USERNAME_MIN } from "@/lib/profile";
+import { rememberProfileComplete, validateUsername } from "@/lib/profile";
 import { supabase } from "@/lib/supabase";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
-import { COLORS, RADIUS, useStyles } from "@/lib/theme";
+import { useStyles } from "@/lib/theme";
 import { rawErrorText, safeErrorMessage } from "@/lib/errors";
 
 /**
@@ -35,9 +36,8 @@ import { rawErrorText, safeErrorMessage } from "@/lib/errors";
  *           `record_consent`. The profiles trigger refuses to complete an
  *           account without one, and that is a policy the client must not be
  *           able to talk its way around.
- *   Step 2  the recovery phrase (8+ characters, typed twice on the web's form
- *           as a show-both-fields pair; here it is one field plus an explicit
- *           "I saved it" confirmation, which is the same human check), stored
+ *   Step 2  the recovery phrase (8+ characters, one field, plus the same
+ *           "I saved it" confirmation the web form uses), stored
  *           server-side through `/api/set-recovery-phrase` so the plaintext
  *           never has to survive in the client.
  *
@@ -73,7 +73,6 @@ export default function CompleteProfile() {
   const [savingStep1, setSavingStep1] = useState(false);
 
   const [phrase, setPhrase] = useState("");
-  const [phraseConfirm, setPhraseConfirm] = useState("");
   const [savedTick, setSavedTick] = useState(false);
   const [savingStep2, setSavingStep2] = useState(false);
 
@@ -138,19 +137,35 @@ export default function CompleteProfile() {
     return validateUsername(username);
   }, [username]);
 
-  const step1Valid = Boolean(
-    username &&
-    !usernameError && checkPassword(password).valid && password === confirmPassword &&
-    country &&
-    phone.trim().length >= 7 &&
-    consented
-  );
-
   const phraseValid = phrase.trim().length >= 8;
-  const step2Valid = phraseValid && phrase === phraseConfirm && savedTick;
+  const step2Valid = phraseValid && savedTick;
 
   const saveStep1 = useCallback(async () => {
-    if (!userId || !step1Valid || savingStep1) return;
+    if (!userId || savingStep1) return;
+    if (!consented) {
+      showToast("Please accept the Privacy Policy and Terms to continue.", { variant: "warning" });
+      return;
+    }
+    if (usernameError || !username) {
+      showToast(usernameError || "Username must be 3-20 characters: letters, numbers, underscores only.", { variant: "warning" });
+      return;
+    }
+    if (!checkPassword(password).valid) {
+      showToast("Use at least 8 characters with both letters and numbers.", { variant: "warning" });
+      return;
+    }
+    if (password !== confirmPassword) {
+      showToast("Passwords don't match.", { variant: "warning" });
+      return;
+    }
+    if (!country) {
+      showToast("Please select your country.", { variant: "warning" });
+      return;
+    }
+    if (phone.trim().length < 4) {
+      showToast("Please enter a valid phone number.", { variant: "warning" });
+      return;
+    }
     setSavingStep1(true);
     try {
       /* Uniqueness, the web form's own query — the profiles trigger would also
@@ -202,7 +217,7 @@ export default function CompleteProfile() {
     } catch (error) { showToast(safeErrorMessage(error, "Couldn't save your details. Try again."), { variant: "error" }); } finally {
       setSavingStep1(false);
     }
-  }, [password, consented, country?.dialCode, countryCode, phone, savingStep1, showToast, step1Valid, userId, username]);
+  }, [confirmPassword, password, consented, country, countryCode, phone, savingStep1, showToast, userId, username, usernameError]);
 
   const saveStep2 = useCallback(async () => {
     if (!session?.access_token || !userId || !step2Valid || savingStep2) return;
@@ -247,7 +262,7 @@ export default function CompleteProfile() {
   if (!userId) {
     return (
       <AuthGlass>
-      <Screen edges={["top", "left", "right"]} ambient={<AuthBackground />}>
+      <Screen edges={["top", "left", "right"]} padded={false} ambient={<AuthBackground />}>
         <View style={styles.signedOut}>
           <AuthBrand compact />
           <Text style={styles.signedOutText}>Sign in to finish setting up your profile.</Text>
@@ -258,21 +273,33 @@ export default function CompleteProfile() {
     );
   }
 
+  if (checking) {
+    return (
+      <AuthGlass>
+        <Screen edges={["top", "left", "right"]} padded={false} ambient={<AuthBackground />}>
+          <View style={styles.signedOut}>
+            <Spinner size="small" color="rgba(255,255,255,0.7)" />
+            <Text style={styles.signedOutText}>Loading...</Text>
+          </View>
+        </Screen>
+      </AuthGlass>
+    );
+  }
+
   return (
     <AuthGlass>
-      <Screen edges={["top", "left", "right"]} ambient={<AuthBackground />}>
+      <Screen edges={["top", "left", "right"]} padded={false} ambient={<AuthBackground />}>
         <KeyboardAvoidingView style={styles.flex} behavior="padding">
           <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
                 <AuthBrand compact />
-                <Text style={styles.title}>{step === 1 ? "One last step" : "Set a recovery phrase"}</Text>
-                <Text style={styles.subtitle}>{step === 1 ? "Choose your username and password to finish your Whisper account." : "Save this phrase somewhere safe. You will need it to recover your account."}</Text>
-            <View style={styles.stepsRow}>
-              {[1, 2].map((n) => (
-                <View key={n} style={[styles.stepDot, n === step && styles.stepDotOn, n < step && styles.stepDotDone]} />
-              ))}
-              <Text style={styles.stepLabel}>Step {step} of 2</Text>
-            </View>
-
+                <AuthHeading
+                  title={step === 1 ? "One last step" : "Set a recovery phrase"}
+                  subtitle={step === 1
+                    ? "Pick a username, set a password, and tell us where you're based so payments land in the right currency."
+                    : "Whisper doesn't use email to reset passwords, so this phrase is the only way back into your account. Store it somewhere safe."}
+                  size={AUTH.titleSizeLarge}
+                  align="center"
+                />
 
                 {step === 1 ? (
                   <View style={styles.cardBody}>
@@ -282,41 +309,50 @@ export default function CompleteProfile() {
                       icon="at-outline"
                       value={username}
                       onChangeText={(value) => setUsername(value.toLowerCase().replace(/[^a-z0-9_]/g, ""))}
-                      placeholder={`at least ${USERNAME_MIN} characters`}
+                      placeholder="yourname"
                       autoCapitalize="none"
                       autoComplete="username"
                       maxLength={20}
-                      editable={!checking}
+                      editable={!savingStep1}
                       error={usernameError}
                     />
 
                     <GlowInput label="Password" hideLabel icon="lock-closed-outline" value={password} onChangeText={setPassword} placeholder="8+ characters, letters and numbers" secureTextEntry autoComplete="new-password" editable={!savingStep1} />
                     <PasswordStrength password={password} />
-                    <GlowInput label="Confirm password" hideLabel icon="shield-checkmark-outline" value={confirmPassword} onChangeText={setConfirmPassword} placeholder="Repeat your password" secureTextEntry autoComplete="new-password" editable={!savingStep1} />
+                    <GlowInput label="Confirm password" hideLabel icon="lock-closed-outline" value={confirmPassword} onChangeText={setConfirmPassword} placeholder="Repeat your password" secureTextEntry autoComplete="new-password" editable={!savingStep1} />
 
-                    <PickerField
-                      label="Country"
-                      leading={countryCode ? flagFromCode(countryCode) : "🌍"}
-                      value={country ? country.name : "Select your country"}
-                      onPress={() => {
-                        /* The username field may still have the keyboard up.
-                           Dropping it first means the picker is not competing
-                           with a window resize on its first frame. */
-                        Keyboard.dismiss();
-                        setCountrySheet(true);
-                      }}
-                    />
-
-                    <GlowInput
-                      label="Phone number"
-                      hideLabel
-                      icon="call-outline"
-                      value={phone}
-                      onChangeText={(value) => setPhone(value.replace(/[^\d\s+()-]/g, ""))}
-                      placeholder={country ? `${country.dialCode} ••• ••• ••••` : "Phone number"}
-                      keyboardType="phone-pad"
-                      autoComplete="tel"
-                    />
+                    <View style={styles.phoneCard}>
+                      <Text style={styles.phoneLabel}>Country</Text>
+                      <Pressable
+                        style={styles.phonePill}
+                        accessibilityRole="button"
+                        accessibilityLabel={country ? `Country: ${country.name}` : "Select your country"}
+                        onPress={() => {
+                          Keyboard.dismiss();
+                          setCountrySheet(true);
+                        }}
+                      >
+                        {countryCode ? <Text style={styles.phoneFlag}>{flagFromCode(countryCode)}</Text> : null}
+                        <Text style={[styles.phoneValue, !country && styles.phonePlaceholder]} numberOfLines={1}>
+                          {country ? country.name : "Select your country"}
+                        </Text>
+                        <AuthIcon name="chevron-down" size={16} color="rgba(156,163,175,0.9)" />
+                      </Pressable>
+                      <Text style={[styles.phoneLabel, styles.phoneLabelGap]}>Phone number</Text>
+                      <View style={styles.phonePill}>
+                        <Text style={styles.dial}>{country ? country.dialCode : "+…"}</Text>
+                        <View style={styles.dialRule} />
+                        <TextInput
+                          value={phone}
+                          onChangeText={(value) => setPhone(value.replace(/[^\d]/g, ""))}
+                          placeholder="801 234 5678"
+                          placeholderTextColor="rgba(156,163,175,0.8)"
+                          keyboardType="phone-pad"
+                          autoComplete="tel"
+                          style={styles.phoneInput}
+                        />
+                      </View>
+                    </View>
 
                     <Pressable
                       style={styles.consentCard}
@@ -324,11 +360,11 @@ export default function CompleteProfile() {
                       accessibilityRole="checkbox"
                       accessibilityState={{ checked: consented }}
                     >
-                      <Ionicons name="shield-checkmark-outline" size={24} color={AUTH.link} />
+                      <AuthIcon name="shield-check" size={26} color={AUTH.link} />
                       <View style={styles.consentCopy}>
                         <Text style={styles.consentTitle}>Privacy & Terms</Text>
                         <Text style={styles.consentText}>
-                          I agree to the{" "}
+                          I agree to Whisper&apos;s{" "}
                           <Text
                             style={styles.consentLink}
                             onPress={() => router.push({ pathname: "/legal", params: { slug: "privacy" } })}
@@ -340,13 +376,13 @@ export default function CompleteProfile() {
                             style={styles.consentLink}
                             onPress={() => router.push({ pathname: "/legal", params: { slug: "terms" } })}
                           >
-                            Terms of Service
+                            Terms
                           </Text>
                           .
                         </Text>
                       </View>
                       <View style={[styles.consentCheck, consented && styles.consentCheckOn]}>
-                        {consented ? <Ionicons name="checkmark" size={16} color="#FFFFFF" /> : null}
+                        {consented ? <AuthIcon name="check" size={16} color="#FFFFFF" strokeWidth={3} /> : null}
                       </View>
                     </Pressable>
 
@@ -354,62 +390,58 @@ export default function CompleteProfile() {
                       label="Continue"
                       icon="arrow-forward"
                       loading={savingStep1}
-                      disabled={!step1Valid || checking || savingStep1}
+                      disabled={savingStep1 || !consented || !countryCode || !checkPassword(password).valid}
                       onPress={() => void saveStep1()}
                       style={styles.cta}
                     />
                   </View>
                 ) : (
                   <View style={styles.cardBody}>
-                    <View style={styles.phraseNotice}>
-                      <Ionicons name="key-outline" size={18} color={COLORS.warning} />
-                      <Text style={styles.phraseNoticeText}>
-                        Write it down and keep it offline. Anyone with this phrase can recover your
-                        account — including you, when the password is gone.
-                      </Text>
-                    </View>
-
                     <GlowInput
                       label="Recovery phrase"
                       hideLabel
-                      icon="shield-checkmark-outline"
                       value={phrase}
                       onChangeText={setPhrase}
-                      placeholder="8+ characters you won't forget"
-                      secureTextEntry
+                      placeholder="e.g. purple-ghost-echoes-42"
                       autoComplete="off"
+                      editable={!savingStep2}
                     />
-                    <GlowInput
-                      label="Repeat it"
-                      hideLabel
-                      icon="shield-checkmark-outline"
-                      value={phraseConfirm}
-                      onChangeText={setPhraseConfirm}
-                      placeholder="Same phrase, again"
-                      secureTextEntry
-                      autoComplete="off"
-                      error={phraseConfirm && phrase !== phraseConfirm ? "The phrases don't match." : null}
-                    />
+
+                    <Text style={styles.note}>
+                      If you lose this phrase, no one — including us — can recover your account.
+                    </Text>
 
                     <Pressable
                       style={styles.consentCard}
-                      onPress={() => setSavedTick((v) => !v)}
+                      onPress={() => setSavedTick((value) => !value)}
                       accessibilityRole="checkbox"
                       accessibilityState={{ checked: savedTick }}
                     >
-                      <Ionicons name="key-outline" size={22} color={AUTH.link} />
-                      <Text style={[styles.consentText, styles.consentCopy]}>I&apos;ve saved my phrase somewhere safe.</Text>
+                      <AuthIcon name="shield-check" size={26} color={AUTH.link} />
+                      <Text style={[styles.consentText, styles.consentCopy]}>
+                        I&apos;ve saved this recovery phrase somewhere secure. I understand it cannot be recovered if I lose it.
+                      </Text>
                       <View style={[styles.consentCheck, savedTick && styles.consentCheckOn]}>
-                        {savedTick ? <Ionicons name="checkmark" size={16} color="#FFFFFF" /> : null}
+                        {savedTick ? <AuthIcon name="check" size={16} color="#FFFFFF" strokeWidth={3} /> : null}
                       </View>
                     </Pressable>
 
                     <AuthButton
-                      label="Save and finish"
-                      icon="checkmark"
+                      label="Finish Setup"
+                      icon="arrow-forward"
                       loading={savingStep2}
-                      disabled={!step2Valid || savingStep2}
-                      onPress={() => void saveStep2()}
+                      disabled={savingStep2}
+                      onPress={() => {
+                        if (phrase.trim().length < 8) {
+                          showToast("Recovery phrase must be at least 8 characters.", { variant: "warning" });
+                          return;
+                        }
+                        if (!savedTick) {
+                          showToast("Please confirm you've saved your recovery phrase somewhere safe.", { variant: "warning" });
+                          return;
+                        }
+                        void saveStep2();
+                      }}
                       style={styles.cta}
                     />
                   </View>
@@ -444,7 +476,7 @@ export default function CompleteProfile() {
 const makeStyles = () => {
   return StyleSheet.create({
     flex: { flex: 1 },
-    scroll: { flexGrow: 1, justifyContent: "center", padding: 20, paddingBottom: 48, width: "100%", maxWidth: 488, alignSelf: "center" },
+    scroll: { flexGrow: 1, justifyContent: "center", paddingHorizontal: 20, paddingVertical: 28, paddingBottom: 48, width: "100%", maxWidth: 448, alignSelf: "center" },
 
     header: { alignItems: "center", gap: 6, marginTop: 14 },
     mark: {
@@ -467,13 +499,45 @@ const makeStyles = () => {
       marginTop: 4,
     },
 
-    stepsRow: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "center", marginTop: 18 },
-    stepDot: { width: 26, height: 4, borderRadius: 2, backgroundColor: "rgba(255,255,255,0.12)" },
-    stepDotDone: { backgroundColor: AUTH.purple, opacity: 0.6 },
-    stepDotOn: { backgroundColor: AUTH.cyan, opacity: 1 },
-    stepLabel: { color: AUTH.footnoteOnAuth, fontSize: 11, fontWeight: "700", marginLeft: 4 },
-
-    cardBody: { gap: 16, marginTop: 22 },
+    cardBody: { gap: 16, marginTop: 28 },
+    phoneCard: {
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: "rgba(255,255,255,0.10)",
+      backgroundColor: "rgba(255,255,255,0.05)",
+      padding: 16,
+      gap: 6,
+    },
+    phoneLabel: { color: "#9ca3af", fontSize: 12, fontWeight: "500" },
+    phoneLabelGap: { marginTop: 8 },
+    phonePill: {
+      minHeight: 44,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: "rgba(255,255,255,0.10)",
+      backgroundColor: "rgba(0,0,0,0.30)",
+      paddingHorizontal: 12,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+    },
+    phoneFlag: { fontSize: 16 },
+    phoneValue: { flex: 1, color: "#ffffff", fontSize: 14, fontWeight: "600" },
+    phonePlaceholder: { color: "#6b7280", fontWeight: "500" },
+    dial: { color: "rgba(209,213,219,0.9)", fontSize: 14, fontWeight: "600" },
+    dialRule: { width: 1, height: 16, backgroundColor: "rgba(255,255,255,0.10)" },
+    phoneInput: { flex: 1, color: "#ffffff", fontSize: 14, paddingVertical: 10 },
+    note: {
+      borderRadius: 20,
+      borderWidth: 1,
+      borderColor: "rgba(167,139,250,0.22)",
+      backgroundColor: "rgba(139,92,246,0.08)",
+      paddingVertical: 14,
+      paddingHorizontal: 16,
+      color: "rgba(214,208,235,0.85)",
+      fontSize: 13,
+      lineHeight: 20,
+    },
 
     consentCard: {
       flexDirection: "row",
@@ -501,18 +565,7 @@ const makeStyles = () => {
     consentText: { color: AUTH.consentText, fontSize: 12.5, lineHeight: 18 },
     consentLink: { color: AUTH.link, fontWeight: "800" },
 
-    phraseNotice: {
-      flexDirection: "row",
-      gap: 9,
-      padding: 12,
-      borderRadius: RADIUS.md,
-      backgroundColor: "rgba(245,158,11,0.10)",
-      borderWidth: 1,
-      borderColor: "rgba(245,158,11,0.32)",
-    },
-    phraseNoticeText: { flex: 1, color: COLORS.warning, fontSize: 12, lineHeight: 17 },
-
-    cta: { marginTop: 6 },
+    cta: { marginTop: 0 },
 
     countryRowPressed: { opacity: 0.72 },
     countryRow: {
