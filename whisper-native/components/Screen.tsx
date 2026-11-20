@@ -4,7 +4,6 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView, type Edge } from "react-native-safe-area-context";
 
 import { Background } from "./Background";
-import { GlassCard } from "./GlassCard";
 import { COLORS, FILLS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, useStyles } from "@/lib/theme";
 import { LinearGradient } from "expo-linear-gradient";
 import { Spinner } from "@/components/Spinner";
@@ -77,8 +76,28 @@ export function InlineLoader({ label }: { label?: string }) {
 }
 
 /**
- * Premium Empty State — §35 Helpful, not "No data."
- * Glass card, icon gradient, title, body, optional action.
+ * THE EMPTY STATE — the web's `components/ui/EmptyState`, ported pixel for
+ * pixel (2026-11-19).
+ *
+ * "the pop-ups when there's nothing to render don't appear as clean as in the
+ * web app … instead of being stupidly wide and not premium."
+ *
+ * It was a `GlassCard`: a bordered, frosted panel stretched across the page,
+ * with a 60pt cyan→purple gradient disc, a 17pt/800 headline and a cyan pill
+ * button. The website draws none of that. Its empty state is a *medallion on
+ * the page* — no card, no box, no frost:
+ *
+ *   medallion   64pt circle, radial purple 26% → transparent over an 11%
+ *               purple fill, 1px 22% purple ring, a 1pt inset top rim, and
+ *               the icon itself in the accent (not white on a gradient)
+ *   title       16pt / 600, the theme's own ink, 16pt below the medallion
+ *   description 13pt muted, relaxed leading, capped at 34ch so it wraps like
+ *               a sentence and not like a banner
+ *   action      the brand-ramp pill, `sm` — 36pt tall, 13pt/800 label
+ *
+ * Same anatomy, same order, same caps. A screen that wants a panel around it
+ * (the Friends hub does, on the web too) wraps this component; this component
+ * never draws one itself.
  */
 export function EmptyState({
   icon,
@@ -86,37 +105,82 @@ export function EmptyState({
   body,
   actionLabel,
   onAction,
+  /**
+   * `"medallion"` (default) is the web's `components/ui/EmptyState`: the purple
+   * accent disc, 16pt/600 title, brand pill. `"tile"` is the profile's own one
+   * (`components/profile/ProfileContent.tsx`): a rounded-2xl `fill-1` tile with
+   * a muted glyph, 14pt/700 title, 12.5pt detail — the two shapes the site
+   * genuinely has, not a third invented here.
+   */
+  variant = "medallion",
+  /** Wrap it in the page's panel — the web does this on the Friends hub. */
+  panel = false,
 }: {
   icon: keyof typeof Ionicons.glyphMap;
   title: string;
   body?: string;
   actionLabel?: string;
   onAction?: () => void;
+  variant?: "medallion" | "tile";
+  panel?: boolean;
 }) {
   const styles = useStyles(makeStyles);
-  return (
-    <View style={styles.emptyWrap}>
-      <GlassCard level="medium" style={styles.emptyCard} radius={RADIUS.xl}>
-        <View style={styles.emptyInner}>
+  const content = variant === "tile" ? (
+    <>
+      <View style={styles.emptyTile}>
+        <Ionicons name={icon} size={22} color={COLORS.muted} />
+      </View>
+      <Text style={styles.emptyTileTitle}>{title}</Text>
+      {body ? <Text style={styles.emptyTileBody}>{body}</Text> : null}
+    </>
+  ) : (
+    <>
+      <View style={styles.emptyMedallion}>
+        {/* `radial-gradient(circle at 50% 32%, purple 26%, transparent 72%)`
+            over an 11% purple fill. A radial on RN-SVG would cost a whole SVG
+            surface for one 64pt disc; a vertical ramp from the same origin is
+            the same wash at this size. */}
+        <LinearGradient
+          colors={["rgba(139,92,246,0.26)", "rgba(139,92,246,0)"]}
+          locations={[0, 0.72]}
+          start={{ x: 0.5, y: 0.32 }}
+          end={{ x: 0.5, y: 1 }}
+          style={StyleSheet.absoluteFill}
+          pointerEvents="none"
+        />
+        {/* `inset 0 1px 0` — the lit leading edge of the disc. */}
+        <View pointerEvents="none" style={styles.emptyMedallionRim} />
+        <Ionicons name={icon} size={26} color={COLORS.purple} />
+      </View>
+      <Text style={styles.emptyTitle}>{title}</Text>
+      {body ? <Text style={styles.emptyBody}>{body}</Text> : null}
+      {actionLabel && onAction ? (
+        <Pressable
+          onPress={onAction}
+          style={styles.emptyAction}
+          accessibilityRole="button"
+          accessibilityLabel={actionLabel}
+        >
           <LinearGradient
-            colors={["rgba(34,211,238,0.16)", "rgba(168,85,247,0.16)"]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.emptyIcon}
-          >
-            <Ionicons name={icon} size={28} color={COLORS.text} />
-          </LinearGradient>
-          <Text style={styles.emptyTitle}>{title}</Text>
-          {body ? <Text style={styles.emptyBody}>{body}</Text> : null}
-          {actionLabel && onAction ? (
-            <Pressable onPress={onAction} style={styles.emptyAction} accessibilityRole="button">
-              <Text style={styles.emptyActionText}>{actionLabel}</Text>
-            </Pressable>
-          ) : null}
-        </View>
-      </GlassCard>
+            colors={GRADIENT_COLORS}
+            start={GRADIENT_START}
+            end={GRADIENT_END}
+            style={StyleSheet.absoluteFill}
+            pointerEvents="none"
+          />
+          <Text style={styles.emptyActionText}>{actionLabel}</Text>
+        </Pressable>
+      ) : null}
+    </>
+  );
+  const body_ = (
+    <View style={[styles.emptyWrap, variant === "tile" && styles.emptyWrapTile]} accessibilityRole="summary">
+      {content}
     </View>
   );
+  /* `GlassPanel className="rounded-2xl"` on the web's friends hub — the one
+     screen that puts the message on a surface instead of directly on the page. */
+  return panel ? <View style={styles.emptyPanel}>{body_}</View> : body_;
 }
 
 /**
@@ -132,24 +196,33 @@ export function ErrorState({
   onRetry?: () => void;
 }) {
   const styles = useStyles(makeStyles);
+  /* The same anatomy as `EmptyState` above — a medallion on the page, never a
+     bordered panel. A failure and an empty list are the same moment in the
+     product, so they are the same shape; only the glyph and its ink change. */
   return (
-    <View style={styles.emptyWrap}>
-      <GlassCard level="medium" style={styles.emptyCard} radius={RADIUS.xl}>
-        <View style={styles.emptyInner}>
-          <View style={[styles.emptyIcon, { backgroundColor: COLORS.dangerSoft }]}>
-            <Ionicons name="alert-circle-outline" size={28} color={COLORS.danger} />
+    <View style={styles.emptyWrap} accessibilityRole="alert">
+      <View style={styles.emptyMedallion}>
+        <LinearGradient
+          colors={["rgba(239,68,68,0.22)", "rgba(239,68,68,0.09)"]}
+          start={{ x: 0.5, y: 0 }}
+          end={{ x: 0.5, y: 0.72 }}
+          style={StyleSheet.absoluteFill}
+          pointerEvents="none"
+        />
+        <View pointerEvents="none" style={styles.emptyMedallionRim} />
+        <Ionicons name="alert-circle-outline" size={26} color={COLORS.danger} />
+      </View>
+      <Text style={styles.emptyTitle}>{title}</Text>
+      {body ? <Text style={styles.emptyBody}>{body}</Text> : null}
+      {onRetry ? (
+        <Pressable onPress={onRetry} style={styles.emptyAction} accessibilityRole="button" accessibilityLabel="Try again">
+          <LinearGradient colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={StyleSheet.absoluteFill} pointerEvents="none" />
+          <View style={styles.retryRow}>
+            <Ionicons name="refresh" size={14} color={COLORS.contrast} />
+            <Text style={styles.emptyActionText}>Try again</Text>
           </View>
-          <Text style={styles.emptyTitle}>{title}</Text>
-          {body ? <Text style={styles.emptyBody}>{body}</Text> : null}
-          {onRetry ? (
-            <Pressable onPress={onRetry} style={styles.retryBtn} accessibilityRole="button">
-              <LinearGradient colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={StyleSheet.absoluteFill} pointerEvents="none" />
-              <Ionicons name="refresh" size={16} color={COLORS.contrast} />
-              <Text style={styles.retryText}>Try again</Text>
-            </Pressable>
-          ) : null}
-        </View>
-      </GlassCard>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -190,25 +263,54 @@ const makeStyles = () =>
        tablet it stretched a sentence across 900 points. 420pt is the web
        error/empty column, so a failure looks the same size wherever it is
        read. */
-    emptyWrap: { paddingTop: 36, paddingHorizontal: 20, alignItems: "center" },
-    emptyCard: { width: "100%", maxWidth: 420, alignSelf: "center" },
-    emptyInner: { alignItems: "center", gap: 12, paddingVertical: 26, paddingHorizontal: 18 },
-    emptyIcon: { width: 60, height: 60, borderRadius: 30, alignItems: "center", justifyContent: "center" },
-    emptyTitle: { color: COLORS.text, fontSize: 17, fontWeight: "800", textAlign: "center" },
-    emptyBody: { color: COLORS.muted, fontSize: 13.5, textAlign: "center", lineHeight: 20, paddingHorizontal: 8 },
-    emptyAction: { marginTop: 6, paddingVertical: 8, paddingHorizontal: 16, borderRadius: 999, backgroundColor: COLORS.cyanSoft, borderWidth: 1, borderColor: COLORS.borderStrong },
-    emptyActionText: { color: COLORS.cyan, fontSize: 14, fontWeight: "800" },
-    retryBtn: {
-      marginTop: 8,
-      flexDirection: "row",
+    /* py-10 px-6, centred, no surface — the web's own box for this block. */
+    emptyWrap: { alignItems: "center", paddingVertical: 40, paddingHorizontal: 24 },
+    /* The web's profile block: `mt-6 px-6 py-10`, centred, no surface. */
+    emptyWrapTile: { alignItems: "center", marginTop: 24, paddingHorizontal: 24, paddingBottom: 40 },
+    /* `GlassPanel className="rounded-2xl"` — the theme's `--radius-2xl` (24). */
+    emptyPanel: { borderRadius: 24, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.card, overflow: "hidden" },
+    /* The profile's tile: 56pt, rounded-2xl, `fill-1`, muted glyph. */
+    emptyTile: {
+      width: 56,
+      height: 56,
+      borderRadius: 16,
       alignItems: "center",
-      gap: 6,
-      overflow: "hidden",
-      paddingHorizontal: 18,
-      paddingVertical: 10,
-      borderRadius: 999,
+      justifyContent: "center",
+      /* `background: var(--fill-1)` — the same 4% wash every other muted tile
+         on the site uses, which is what this profile block actually paints. */
+      backgroundColor: FILLS[1],
     },
-    retryText: { color: COLORS.contrast, fontSize: 14, fontWeight: "800" },
+    emptyTileTitle: { color: COLORS.text, fontSize: 14, fontWeight: "700", marginTop: 12, textAlign: "center" },
+    emptyTileBody: { color: COLORS.muted, fontSize: 12.5, lineHeight: 20, marginTop: 4, textAlign: "center", maxWidth: 280 },
+    /* 4rem, the accent disc: radial wash over an 11% fill, 22% ring. */
+    emptyMedallion: {
+      width: 64,
+      height: 64,
+      borderRadius: 32,
+      alignItems: "center",
+      justifyContent: "center",
+      overflow: "hidden",
+      borderWidth: 1,
+      borderColor: "rgba(139,92,246,0.22)",
+      backgroundColor: "rgba(139,92,246,0.11)",
+    },
+    emptyMedallionRim: { position: "absolute", top: 0, left: 0, right: 0, height: 1, backgroundColor: "rgba(255,255,255,0.4)" },
+    /* `.card-title` — 1rem / 1.55rem, weight 600, theme ink. */
+    emptyTitle: { color: COLORS.text, fontSize: 16, lineHeight: 25, fontWeight: "600", marginTop: 16, textAlign: "center" },
+    /* 13pt muted, relaxed leading, 34ch. */
+    emptyBody: { color: COLORS.muted, fontSize: 13, lineHeight: 21, marginTop: 6, textAlign: "center", maxWidth: 300 },
+    emptyAction: {
+      marginTop: 20,
+      minHeight: 36,
+      paddingHorizontal: 14,
+      paddingVertical: 8,
+      borderRadius: 999,
+      overflow: "hidden",
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    emptyActionText: { color: COLORS.contrast, fontSize: 13, fontWeight: "800" },
+    retryRow: { flexDirection: "row", alignItems: "center", gap: 6 },
     skeleton: { backgroundColor: FILLS[1], borderRadius: RADIUS.lg, marginBottom: 12, borderWidth: 1, borderColor: GLASS.border, overflow: "hidden" },
     skeletonInner: { flex: 1, opacity: 0.3 },
   });

@@ -36,7 +36,7 @@ import { supabase } from "@/lib/supabase";
 import { subscriptionTopic } from "@/lib/realtime";
 import { presenceManager } from "@/lib/presence";
 import { useToast } from "@/lib/toast";
-import { COLORS, GLASS, GLASS_LEVELS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
 import type { Profile } from "@/lib/types";
 import { Spinner } from "@/components/Spinner";
 import { FriendsSkeleton } from "@/components/skeleton/presets";
@@ -930,9 +930,18 @@ export default function Friends() {
             ) : null
           }
         />
-        <View style={styles.tabs}>
+        {/* THE SEGMENTED CONTROL, EXACTLY THE WEB'S (2026-11-19) —
+            `components/SegmentedTabs.tsx`, `bare`, inside `.friends-deck`.
+            Four 56pt gradient tiles stacked icon-over-label used to sit here:
+            they read as four unrelated buttons, they made the deck twice the
+            height of the site's, and the active one was a slab of colour the
+            page never shows. The web's control is one 16pt-radius track with
+            4pt of padding, and the brand ramp only under the *selected*
+            segment, inline with a 14pt glyph and a 12pt label. */}
+        <View style={styles.segmented} accessibilityRole="tablist">
           {TABS.map(({ key, label, icon }) => {
             const on = tab === key;
+            const badge = key === "requests" ? requestCount : 0;
             return (
               <Pressable
                 key={key}
@@ -940,20 +949,27 @@ export default function Friends() {
                   vibrate();
                   setTab(key);
                 }}
-                style={[styles.tab, on && styles.tabOn]}
+                style={styles.segment}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: on }}
+                accessibilityLabel={label}
               >
-                {on ? <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} /> : null}
-                <Ionicons name={icon} size={18} color={on ? COLORS.contrast : COLORS.subtle} />
-                <View style={styles.tabCaption}>
+                {on ? (
+                  <LinearGradient
+                    colors={GRADIENT_COLORS}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={StyleSheet.absoluteFill}
+                    pointerEvents="none"
+                  />
+                ) : null}
+                <Ionicons name={icon} size={14} color={on ? COLORS.contrast : COLORS.muted} />
                 <Text style={[styles.tabLabel, on && styles.tabLabelOn]} numberOfLines={1}>{label}</Text>
-                {key === "requests" && requestCount > 0 ? (
-                  <View style={styles.tabBadge}>
-                    <Text style={styles.tabBadgeText}>{requestCount}</Text>
+                {badge > 0 ? (
+                  <View style={[styles.tabBadge, on && styles.tabBadgeOn]}>
+                    <Text style={[styles.tabBadgeText, on && styles.tabBadgeTextOn]}>{badge}</Text>
                   </View>
                 ) : null}
-                </View>
               </Pressable>
             );
           })}
@@ -1025,22 +1041,27 @@ export default function Friends() {
             ) : !online && friends.length === 0 ? (
               <EmptyState icon="cloud-offline-outline" title="You're offline" body="Connect to the internet to load this content." />
             ) : visibleFriends.length === 0 ? (
-              <View style={styles.rosterEmpty}>
-                <View style={styles.rosterEmptyIcon}>
-                  <Ionicons name={friendQuery.trim() ? "search-outline" : "people-outline"} size={24} color={COLORS.cyan} />
-                </View>
-                <Text style={styles.rosterEmptyTitle}>{friendQuery.trim() ? "No friends found" : "No friends yet"}</Text>
-                <Text style={styles.rosterEmptyBody}>
-                  {friendQuery.trim()
-                    ? "Try another name or clear your search."
-                    : "Add someone from Discover and you can chat privately, without either of you giving up a name."}
-                </Text>
-                {friendQuery.trim() ? (
-                  <GradientButton label="Clear search" variant="glass" size="sm" onPress={() => setFriendQuery("")} />
-                ) : (
-                  <GradientButton label="Open Discover" size="sm" onPress={() => setTab("discover")} />
-                )}
-              </View>
+              /* The web renders this roster's empty case through the same
+                 `EmptyState` every other list uses — medallion, headline, one
+                 line, one action — rather than a bespoke block with its own
+                 icon treatment and button pair. */
+              friendQuery.trim() ? (
+                <EmptyState
+                  icon="search-outline"
+                  title={`No friends match “${friendQuery.trim()}”`}
+                  body="Try a shorter name, or clear the search to see everyone again."
+                  actionLabel="Clear search"
+                  onAction={() => setFriendQuery("")}
+                />
+              ) : (
+                <EmptyState
+                  icon="people-outline"
+                  title="No friends yet"
+                  body="Add someone from Discover and you can chat privately, without either of you giving up a name."
+                  actionLabel="Open Discover"
+                  onAction={() => setTab("discover")}
+                />
+              )
             ) : (
               visibleFriends.map((item, index) => {
                 const online = onlineIds.has(item.friend_id);
@@ -1122,24 +1143,26 @@ export default function Friends() {
           drawDistance={600}
           data={requestItems}
           keyExtractor={(entry) => entry.kind === "heading" || entry.kind === "empty" ? entry.id : entry.row.id}
-          contentContainerStyle={[styles.list, { paddingBottom: 28 }]}
+          contentContainerStyle={styles.requestList}
           ListEmptyComponent={
             loading ? (
               <View style={styles.discoverLoading}>
                 <Spinner color={COLORS.cyan} />
               </View>
             ) : !online ? (
-              <EmptyState icon="cloud-offline-outline" title="You're offline" body="Connect to the internet to load this content." />
+              <EmptyState panel icon="cloud-offline-outline" title="You're offline" body="Connect to the internet to load this content." />
             ) : searchQuery.trim() ? (
               <EmptyState
+                panel
                 icon="search-outline"
-                title="No requests found"
-                body="Try another name or clear your search."
+                title={`No requests match “${searchQuery.trim()}”`}
+                body="Try a shorter name, or clear the search to see everyone again."
                 actionLabel="Clear search"
                 onAction={() => setSearchQuery("")}
               />
             ) : (
               <EmptyState
+                panel
                 icon="mail-outline"
                 title="No incoming requests"
                 body="When someone asks to be friends, their request lands here with the two buttons that answer it."
@@ -1152,6 +1175,7 @@ export default function Friends() {
             if (item.kind === "empty") {
               return (
                 <EmptyState
+                  panel
                   icon={item.id === "incoming-empty" ? "person-add-outline" : "time-outline"}
                   title={item.title}
                   body={item.body}
@@ -1161,24 +1185,38 @@ export default function Friends() {
               );
             }
             if (item.kind === "heading") {
+              /* `.friend-section-head` + `.friend-section-count`: the eyebrow
+                 carries the label, the count sits beside it in the same muted
+                 register. The label used to arrive pre-joined ("Wants to be
+                 friends  0 requests") so the two read as one run-on string. */
+              const [label, count] = item.label.split(/\s{2,}/);
               return (
                 <View style={styles.requestSectionHeader}>
-                  <Text style={styles.requestSectionTitle}>{item.label}</Text>
-                  <View style={styles.requestSectionLine} />
+                  <Text style={styles.requestSectionTitle}>{label}</Text>
+                  {count ? <Text style={styles.requestSectionCount}>{count}</Text> : null}
+                  <View style={styles.sectionSpacer} />
                 </View>
               );
             }
             const busy = busyId === item.row.id;
             const personId = item.kind === "in" ? item.row.sender_id : item.row.receiver_id;
+            /* ONE SECTION = ONE PANEL, as on the web: each heading owns a
+               `.person-list` of its own, so the first row of a section carries
+               the top hairline and its corners, the last carries the bottom
+               ones, and the rows between are just hairlines. Avatar 44 (the
+               web's 2.75rem), not 54 — a 54pt face in a 76pt row left no air. */
+            const startsSection = index === 0 || requestItems[index - 1]?.kind === "heading";
+            const endsSection = !requestItems[index + 1] || requestItems[index + 1]?.kind === "heading";
             return (
-              <View style={[styles.requestRow, {
-                borderTopLeftRadius: requestItems[index - 1]?.kind === item.kind ? 0 : 24,
-                borderTopRightRadius: requestItems[index - 1]?.kind === item.kind ? 0 : 24,
-                borderBottomLeftRadius: requestItems[index + 1]?.kind === item.kind ? 0 : 24,
-                borderBottomRightRadius: requestItems[index + 1]?.kind === item.kind ? 0 : 24,
-                borderLeftColor: item.kind === "in" ? COLORS.cyan : GLASS.card.border,
-              }]}>
-                <Avatar authorId={personId} size={54} />
+              <View
+                style={[
+                  styles.requestRow,
+                  item.kind === "in" && styles.requestRowIncoming,
+                  startsSection && styles.requestRowFirst,
+                  endsSection && styles.requestRowLast,
+                ]}
+              >
+                <Avatar authorId={personId} size={44} />
                 <View style={styles.personText}>
                   <View style={styles.personNameRow}>
                     <AnonName userId={personId} style={styles.personName} />
@@ -1209,25 +1247,35 @@ export default function Friends() {
           drawDistance={600}
           data={visibleActive}
           keyExtractor={(id) => id}
-          contentContainerStyle={[styles.list, { paddingBottom: 28 }]}
+          contentContainerStyle={[styles.activePanel, { paddingBottom: 28 }]}
+          /* `.friend-section-head`: an uppercase eyebrow, the count beside it
+             in the same muted register, then ONE text action pushed to the
+             right edge. This was an 18pt/900 headline with a sub-line and a
+             cyan-tinted pill button — three weights and two colours for what
+             the web renders as a single quiet row. */
           ListHeaderComponent={
             <View style={styles.activeHeader}>
-              <View>
-                <Text style={styles.activeHeaderTitle}>Online right now</Text>
-                <Text style={styles.activeHeaderSub}>{visibleActive.length} {visibleActive.length === 1 ? "person" : "people"}</Text>
+              <View style={styles.sectionTitleRow}>
+                {/* `.friend-live-dot` — presence is the section's subject, so it
+                    gets a dot, not another word. */}
+                <View style={styles.liveDot} />
+                <Text style={styles.sectionTitle}>Online right now</Text>
               </View>
+              <Text style={styles.sectionCount}>
+                {visibleActive.length} {visibleActive.length === 1 ? "person" : "people"}
+              </Text>
+              <View style={styles.sectionSpacer} />
               <Pressable
                 onPress={() => {
                   vibrate("tap");
                   setTab("discover");
                   void runMatchScan(0);
                 }}
-                style={styles.findMatchLink}
+                style={styles.sectionAction}
                 accessibilityRole="button"
                 accessibilityLabel="Find a Match"
               >
-                <Ionicons name="scan-outline" size={15} color={COLORS.cyan} />
-                <Text style={styles.findMatchLinkText}>Find a Match</Text>
+                <Text style={styles.sectionActionText}>Find a Match</Text>
               </Pressable>
             </View>
           }
@@ -1241,13 +1289,14 @@ export default function Friends() {
             ) : searchQuery.trim() ? (
               <EmptyState
                 icon="search-outline"
-                title="No people found"
-                body="Try another name or clear your search."
+                title={`No people match “${searchQuery.trim()}”`}
+                body="Try a shorter name, or clear the search to see everyone again."
                 actionLabel="Clear search"
                 onAction={() => setSearchQuery("")}
               />
             ) : (
               <EmptyState
+                panel
                 icon="flash-outline"
                 title="No one else is online"
                 body="Active people appear here the moment they open Whisper. Check back soon — or sweep for someone new."
@@ -1259,13 +1308,36 @@ export default function Friends() {
               />
             )
           }
-          renderItem={({ item: id }) => {
+          /* ONE ROW OF THE SHARED LIST, LIKE THE WEB (2026-11-19).
+             Each live person used to be a self-contained card with a 40pt
+             "Message" / "Add Friend" gradient bar stacked under their name —
+             two cards per screen height, and a wall of saturated buttons where
+             the site shows a quiet list with ONE 38pt circular action per row
+             (`.friend-ico`, gradient only on the primary). */
+          renderItem={({ item: id, index }) => {
             const isFriend = friendIdSet.has(id);
             const isPending = pendingIdSet.has(id);
+            const last = index === visibleActive.length - 1;
             return (
-              <View style={styles.card}>
-                
-                <View style={styles.personRow}>
+              <View
+                style={[
+                  styles.personListRow,
+                  index === 0 && styles.personListRowFirst,
+                  last && styles.personListRowLast,
+                ]}
+              >
+                <Pressable
+                  style={styles.personRowMain}
+                  onPress={() => {
+                    if (isFriend) {
+                      vibrate("tap");
+                      void message(id);
+                    }
+                  }}
+                  disabled={!isFriend}
+                  accessibilityRole={isFriend ? "button" : undefined}
+                  accessibilityLabel={isFriend ? `Open your chat with ${anonNameFor(id)}` : undefined}
+                >
                   <View>
                     <Avatar authorId={id} size={44} />
                     <View style={styles.onlineDot} />
@@ -1275,10 +1347,50 @@ export default function Friends() {
                       <AnonName userId={id} style={styles.personName} />
                       {verifiedIds.has(id) ? <VerifiedBadge size={14} userId={id} /> : null}
                     </View>
-                    <Text style={styles.personSub} numberOfLines={1}>
-                      Active now
-                    </Text>
+                    <Text style={styles.personSub} numberOfLines={1}>Active now</Text>
                   </View>
+                </Pressable>
+                <View style={styles.rowActions}>
+                  {isFriend ? (
+                    <Pressable
+                      onPress={() => void message(id)}
+                      style={styles.friendIcoPrimary}
+                      disabled={busyId === id}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Message ${anonNameFor(id)}`}
+                    >
+                      <LinearGradient
+                        colors={GRADIENT_COLORS}
+                        start={{ x: 0, y: 0.5 }}
+                        end={{ x: 1, y: 0.5 }}
+                        style={StyleSheet.absoluteFill}
+                      />
+                      <Ionicons name="chatbubble" size={17} color={COLORS.contrast} />
+                    </Pressable>
+                  ) : isPending ? (
+                    /* Requested already — shown, not hidden, so the row doesn't
+                       vanish the moment you tap it (the web's own reasoning). */
+                    <View style={styles.friendChipStatic} accessibilityLabel="Request pending">
+                      <Ionicons name="time-outline" size={12} color={COLORS.warning} />
+                      <Text style={styles.friendChipStaticText}>Pending</Text>
+                    </View>
+                  ) : (
+                    <Pressable
+                      onPress={() => void addFriend(id)}
+                      style={styles.friendIcoPrimary}
+                      disabled={busyId === id}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Add ${anonNameFor(id)} as a friend`}
+                    >
+                      <LinearGradient
+                        colors={GRADIENT_COLORS}
+                        start={{ x: 0, y: 0.5 }}
+                        end={{ x: 1, y: 0.5 }}
+                        style={StyleSheet.absoluteFill}
+                      />
+                      <Ionicons name="person-add" size={16} color={COLORS.contrast} />
+                    </Pressable>
+                  )}
                   <Pressable
                     onPress={() =>
                       setMenuTarget({
@@ -1286,34 +1398,13 @@ export default function Friends() {
                         id: id,
                       })
                     }
-                    hitSlop={10}
+                    style={styles.friendIco}
+                    hitSlop={6}
+                    accessibilityRole="button"
+                    accessibilityLabel={`More options for ${anonNameFor(id)}`}
                   >
-                    <Ionicons name="ellipsis-vertical" size={20} color={COLORS.muted} />
+                    <Ionicons name="ellipsis-vertical" size={16} color={COLORS.muted} />
                   </Pressable>
-                </View>
-                <View style={styles.actions}>
-                  {isFriend ? (
-                    <GradientButton
-                      label={busyId === id ? "…" : "Message"}
-                      icon="chatbubble-ellipses-outline"
-                      size="sm"
-                      onPress={() => void message(id)}
-                      style={styles.actionBtn}
-                    />
-                  ) : isPending ? (
-                    /* Requested already — shown disabled rather than hidden, so
-                       the row doesn't vanish the moment you tap it (the web's
-                       exact reasoning on its Active tab). */
-                    <GradientButton label="Requested" variant="glass" size="sm" disabled onPress={() => {}} style={styles.actionBtn} />
-                  ) : (
-                    <GradientButton
-                      label={busyId === id ? "…" : "Add Friend"}
-                      icon="person-add-outline"
-                      size="sm"
-                      onPress={() => void addFriend(id)}
-                      style={styles.actionBtn}
-                    />
-                  )}
                 </View>
               </View>
             );
@@ -1386,13 +1477,14 @@ export default function Friends() {
             ) : searchQuery.trim() ? (
               <EmptyState
                 icon="search-outline"
-                title="No people found"
-                body="Try another name or clear your search."
+                title={`No people match “${searchQuery.trim()}”`}
+                body="Try a shorter name, or clear the search to see everyone again."
                 actionLabel="Clear search"
                 onAction={() => setSearchQuery("")}
               />
             ) : (
               <EmptyState
+                panel
                 icon="compass-outline"
                 title="No one new right now"
                 body="You have reached everyone on Whisper for now. New people show up here as they join — or bring someone yourself."
@@ -1905,9 +1997,9 @@ const makeStyles = () => {
     borderRadius: 18,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: GLASS.buttonSecondary.bg,
+    backgroundColor: COLORS.card,
     borderWidth: 1,
-    borderColor: GLASS.buttonSecondary.border,
+    borderColor: COLORS.border,
   },
   inviteButton: {
     height: 38,
@@ -1932,17 +2024,22 @@ const makeStyles = () => {
     borderWidth: 1,
     borderColor: GLASS.buttonSecondary.border,
   },
-  heroIdentity: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 16 },
+  /* `.friends-tile` — 2.9rem (46pt), radius-lg (16), the brand ramp. It was a
+     58pt rounded-18 slab, which made the header read as an app icon rather
+     than the site's small identity tile. */
+  heroIdentity: { flexDirection: "row", alignItems: "center", gap: 14, marginTop: 16 },
   heroIcon: {
-    width: 58,
-    height: 58,
-    borderRadius: 18,
+    width: 46,
+    height: 46,
+    borderRadius: 16,
     alignItems: "center",
     justifyContent: "center",
   },
   heroCopy: { flex: 1, gap: 2 },
-  heroTitle: { color: COLORS.text, fontSize: 30, lineHeight: 36, fontWeight: "800", letterSpacing: -0.6 },
-  heroSubtitle: { color: COLORS.muted, fontSize: 14, lineHeight: 20, fontWeight: "400" },
+  /* `.page-title` — text-2xl (24pt) / 2.6 tracking -0.019em, weight 800. */
+  heroTitle: { color: COLORS.text, fontSize: 24, lineHeight: 31, fontWeight: "800", letterSpacing: -0.46 },
+  /* `.friends-tagline` — text-sm (13pt) / 19 leading, muted. */
+  heroSubtitle: { color: COLORS.muted, fontSize: 13, lineHeight: 19, fontWeight: "400" },
   statsRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 7, marginTop: 16 },
   statChip: {
     flexGrow: 0,
@@ -1961,15 +2058,21 @@ const makeStyles = () => {
   statDot: { width: 7, height: 7, borderRadius: 4 },
   statValue: { color: COLORS.text, fontSize: 13.5, lineHeight: 16, fontWeight: "800" },
   statLabel: { color: COLORS.muted, fontSize: 12, fontWeight: "600" },
+  /* `.friends-deck` — search and tabs travel as one control block, separated
+     from the list by a single bottom hairline (the site never draws a line
+     above it; the hero's own spacing does that job). */
   controlDeck: {
     gap: 10,
     marginTop: 16,
     marginBottom: 6,
     paddingHorizontal: 0,
-    paddingVertical: 12,
-    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: 12,
+    paddingBottom: 14,
+    /* A neutral band, the way the sticky deck reads on the site: the search
+       field and the tabs sit on the chrome film, not directly on the page. */
+    backgroundColor: COLORS.card,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderColor: GLASS.border,
+    borderBottomColor: COLORS.border,
     overflow: "hidden",
   },
   friendSearch: { minHeight: 46, borderRadius: 999 },
@@ -1977,35 +2080,43 @@ const makeStyles = () => {
   title: { color: COLORS.text, fontSize: 22, fontWeight: "900" },
   subtitle: { color: COLORS.muted, fontSize: 13, fontWeight: "600" },
 
-  tabs: {
+  /* The Friends hub passes `bare` to the web control, so the track has NO fill
+     and NO hairline — the deck is the surface and only the selected pill is
+     painted. (`rounded-2xl p-1 gap-1` still set the geometry.) */
+  segmented: {
     flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
+    alignItems: "stretch",
     gap: 4,
+    padding: 4,
+    borderRadius: 16,
   },
-  tab: {
+  /* `flex-1 px-2 py-2 rounded-xl`. Tailwind's preflight makes the lucide svg a
+     block, so the site's icon sits ABOVE the label inside the pill, centred —
+     not inline beside it. `minHeight 52` is that stack: 14 + 6 + 16 + 2×8. */
+  segment: {
+    flex: 1,
+    minWidth: 0,
     flexDirection: "column",
     alignItems: "center",
     justifyContent: "center",
-    gap: 5,
-    flex: 1,
-    minHeight: 56,
-    paddingHorizontal: 6,
-    paddingVertical: 6,
-    borderRadius: 22,
+    gap: 6,
+    minHeight: 52,
+    paddingHorizontal: 8,
+    paddingVertical: 8,
+    borderRadius: 12,
     overflow: "hidden",
   },
-  tabOn: {
-    flex: 1.25,
-    backgroundColor: COLORS.purple,
-  },
-  tabLabel: { color: COLORS.subtle, fontSize: 12, fontWeight: "700" },
+  tabLabel: { color: COLORS.muted, fontSize: 12, fontWeight: "700", flexShrink: 1 },
   tabLabelOn: { color: COLORS.contrast },
-  tabCaption: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4 },
   sectionHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 16, marginBottom: 10, paddingHorizontal: 2 },
   sectionTitleWrap: { flexDirection: "row", alignItems: "baseline", gap: 8, flex: 1, minWidth: 0 },
-  sectionTitle: { color: COLORS.muted, fontSize: 11, fontWeight: "800", letterSpacing: 1.2, textTransform: "uppercase" },
-  sectionCount: { color: COLORS.subtle, fontSize: 11, fontWeight: "700", letterSpacing: 0.8, textTransform: "uppercase" },
+  /* `.eyebrow`: text-2xs (11pt), 0.12em tracking, 700. */
+  sectionTitle: { color: COLORS.muted, fontSize: 11, fontWeight: "700", letterSpacing: 1.32, textTransform: "uppercase" },
+  /* `.friend-section-count`: 0.68rem, 650, 0.02em. */
+  sectionCount: { color: COLORS.muted, fontSize: 10.9, fontWeight: "600", letterSpacing: 0.22, textTransform: "uppercase" },
+  sectionTitleRow: { flexDirection: "row", alignItems: "center", gap: 7 },
+  /* `.friend-live-dot` — 0.42rem success dot. */
+  liveDot: { width: 6.7, height: 6.7, borderRadius: 3.35, backgroundColor: COLORS.success },
   countPill: { minWidth: 25, height: 23, paddingHorizontal: 7, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.cyanSoft, borderWidth: 1, borderColor: GLASS.borderStrong },
   countPillText: { color: COLORS.text, fontSize: 12, fontWeight: "900" },
   manageButton: { paddingVertical: 4, paddingHorizontal: 8, borderRadius: 999 },
@@ -2033,16 +2144,19 @@ const makeStyles = () => {
   filterDotOn: { backgroundColor: COLORS.success },
   friendScroll: { flex: 1, minHeight: 0 },
   friendScrollContent: { paddingBottom: 28 },
+  /* `.person-list`: radius-2xl, one hairline between rows, rows paint none of
+     their own corners. */
   friendListCard: {
     overflow: "hidden",
-    borderRadius: 22,
-    backgroundColor: COLORS.surface,
+    borderRadius: 24,
+    backgroundColor: COLORS.surfaceSolid,
     borderWidth: 1,
-    borderColor: isDark ? "rgba(255,255,255,0.08)" : GLASS.card.border,
+    borderColor: COLORS.border,
   },
-  friendRow: { minHeight: 86, flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 13, borderBottomWidth: 1, borderBottomColor: GLASS.border },
+  /* `.friend-row` — 40pt avatar + 0.75rem vertical padding ≈ 64pt, not 86. */
+  friendRow: { minHeight: 64, flexDirection: "row", alignItems: "center", gap: 8, paddingRight: 13, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: COLORS.border },
   friendRowLast: { borderBottomWidth: 0 },
-  friendRowMain: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 14 },
+  friendRowMain: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, paddingLeft: 14, paddingRight: 4 },
   friendRowText: { flex: 1, minWidth: 0, gap: 3 },
   friendRowName: { color: COLORS.text, fontSize: 15, fontWeight: "800" },
   friendNameRow: { flexDirection: "row", alignItems: "center", gap: 5, minWidth: 0 },
@@ -2098,14 +2212,12 @@ const makeStyles = () => {
   },
   removeFriendButton: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 10, paddingVertical: 9, borderRadius: 14, borderWidth: 1, borderColor: COLORS.danger, backgroundColor: GLASS.buttonSecondary.bg },
   removeFriendText: { color: COLORS.danger, fontSize: 11.5, fontWeight: "800" },
-  rosterEmpty: { alignItems: "center", paddingHorizontal: 24, paddingVertical: 32, gap: 9 },
-  rosterEmptyIcon: { width: 49, height: 49, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.cyanSoft, borderWidth: 1, borderColor: GLASS.borderStrong },
-  rosterEmptyTitle: { color: COLORS.text, fontSize: 16, fontWeight: "900" },
-  rosterEmptyBody: { color: COLORS.muted, fontSize: 12.5, lineHeight: 18, textAlign: "center" },
   /* Paired exactly like the real dock (app/(tabs)/_layout.tsx): the active item
      takes the accent, the resting items take muted text — not an opacity wash on
      black text, which is what made both states unreadable in dark. */
   // `.app-tabbar-count` / count chips: solid accent-pink, white digits.
+  /* `.segmented-tab` badge: 16pt pill, accent on the resting track and a
+     translucent ink-on-brand when its segment is selected. */
   tabBadge: {
     minWidth: 16,
     height: 16,
@@ -2113,20 +2225,68 @@ const makeStyles = () => {
     borderRadius: 8,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: COLORS.pink,
+    backgroundColor: "rgba(139,92,246,0.26)",
   },
-  tabBadgeText: { color: COLORS.contrast, fontSize: 9.5, fontWeight: "900" },
+  tabBadgeOn: { backgroundColor: "rgba(255,255,255,0.20)" },
+  tabBadgeText: { color: COLORS.purple, fontSize: 10, fontWeight: "900" },
+  tabBadgeTextOn: { color: COLORS.contrast },
 
-  list: { gap: 8 },
-  card: {
-    padding: 12,
-    gap: 10,
-    borderRadius: 18,
-    backgroundColor: COLORS.surface,
+  /* The Active list is one surface like the others; rows supply their own
+     hairlines and the first/last supply the corners. */
+  activePanel: { gap: 0 },
+  /* `.person-list` + `.friend-row`: one continuous surface. Only the first and
+     last rows carry the panel's corners; the rest are separated by a hairline,
+     so the list reads as a list and not as a stack of cards. */
+  personListRow: {
+    minHeight: 72,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingRight: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: COLORS.border,
+    backgroundColor: COLORS.surfaceSolid,
+    borderLeftWidth: StyleSheet.hairlineWidth,
+    borderRightWidth: StyleSheet.hairlineWidth,
+    borderColor: COLORS.border,
+  },
+  personListRowFirst: { borderTopWidth: StyleSheet.hairlineWidth, borderTopLeftRadius: 24, borderTopRightRadius: 24 },
+  personListRowLast: { borderBottomWidth: 0, borderBottomLeftRadius: 24, borderBottomRightRadius: 24 },
+  personRowMain: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 12, paddingLeft: 14, paddingVertical: 12 },
+  rowActions: { flexDirection: "row", alignItems: "center", gap: 8 },
+  /* `.friend-ico` — 2.35rem circular control on `fill-1` with its hairline. */
+  friendIco: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: "center",
+    justifyContent: "center",
     borderWidth: 1,
-    borderColor: isDark ? "rgba(255,255,255,0.08)" : GLASS.border,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.card,
+  },
+  /* `.friend-ico[data-primary]` — the one saturated control on the row. */
+  friendIcoPrimary: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: "center",
+    justifyContent: "center",
     overflow: "hidden",
   },
+  /* `.friend-chip-static[data-warning]`. */
+  friendChipStatic: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    height: 26,
+    paddingHorizontal: 9,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "rgba(245,158,11,0.30)",
+    backgroundColor: "rgba(245,158,11,0.10)",
+  },
+  friendChipStaticText: { color: COLORS.warning, fontSize: 11.5, fontWeight: "700" },
 
   blockedButton: {
     width: 42,
@@ -2170,28 +2330,65 @@ const makeStyles = () => {
     borderWidth: 2.5,
     borderColor: COLORS.background,
   },
-  personRow: { flexDirection: "row", alignItems: "center", gap: 11 },
   personText: { flex: 1, gap: 1 },
   personNameRow: { flexDirection: "row", alignItems: "center", gap: 5, minWidth: 0 },
   personName: { color: COLORS.text, fontSize: 16, fontWeight: "700", flexShrink: 1 },
   personSub: { color: COLORS.muted, fontSize: 12, fontWeight: "600" },
 
-  actions: { flexDirection: "row", gap: 8 },
-  actionBtn: { flex: 1 },
 
   addRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 14 },
   addBtn: { width: 82 },
   moreBtn: { marginTop: 6 },
-  activeHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 3, paddingBottom: 4 },
-  activeHeaderTitle: { color: COLORS.text, fontSize: 18, fontWeight: "900" },
-  activeHeaderSub: { color: COLORS.muted, fontSize: 12, fontWeight: "700", marginTop: 2 },
-  findMatchLink: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 9, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: GLASS.borderStrong, backgroundColor: COLORS.cyanSoft },
-  findMatchLinkText: { color: COLORS.cyan, fontSize: 12, fontWeight: "800" },
+  /* `.friend-section-head` — `min-height 1.6rem`, `margin-bottom .7rem`,
+     `gap .5rem`, `padding-inline .15rem`. */
+  activeHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    minHeight: 26,
+    marginBottom: 11,
+    paddingHorizontal: 2,
+  },
+  sectionSpacer: { flex: 1 },
+  /* `.friend-section-action` — a text button in the accent, not a filled pill. */
+  sectionAction: { paddingHorizontal: 6, paddingVertical: 4, borderRadius: 999 },
+  sectionActionText: { color: COLORS.purple, fontSize: 12, fontWeight: "800" },
   findPeopleHeader: { paddingHorizontal: 2, marginBottom: 2 },
-  requestSectionHeader: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 9, marginBottom: 1, paddingHorizontal: 3 },
-  requestSectionTitle: { color: COLORS.muted, fontSize: 11, fontWeight: "800", letterSpacing: 1.1, textTransform: "uppercase", marginTop: 18, marginBottom: 12 },
-  requestSectionLine: { display: "none" },
-  requestRow: { minHeight: 88, flexDirection: "row", alignItems: "center", gap: 12, padding: 16, borderRadius: 24, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: GLASS.card.border },
+  /* `.friend-section` (margin-top 1.6rem) + `.friend-section-head`. */
+  requestSectionHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    minHeight: 26,
+    marginTop: 18,
+    marginBottom: 10,
+    paddingHorizontal: 2,
+  },
+  requestSectionTitle: { color: COLORS.muted, fontSize: 11, fontWeight: "700", letterSpacing: 1.32, textTransform: "uppercase" },
+  requestSectionCount: { color: COLORS.muted, fontSize: 10.9, fontWeight: "600", letterSpacing: 0.22, textTransform: "uppercase" },
+  /* `.person-list` + `.friend-row`: one surface, a hairline under each row, an
+     accent rail on an incoming ask, and no per-row corners. */
+  requestList: { paddingBottom: 28 },
+  requestRow: {
+    minHeight: 76,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+    backgroundColor: COLORS.surfaceSolid,
+    borderLeftWidth: StyleSheet.hairlineWidth,
+    borderRightWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: COLORS.border,
+  },
+  requestRowFirst: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+  },
+  requestRowLast: { borderBottomLeftRadius: 24, borderBottomRightRadius: 24 },
+  requestRowIncoming: { backgroundColor: "rgba(139,92,246,0.07)", borderLeftWidth: 2, borderLeftColor: COLORS.purple },
   requestActions: { flexDirection: "row", alignItems: "center", gap: 3 },
   pendingRow: { flexDirection: "row", flexWrap: "wrap", gap: 5, marginTop: 7 },
   pendingChip: { color: COLORS.warning, fontSize: 10, fontWeight: "700", backgroundColor: "rgba(245,158,11,0.1)", borderRadius: 10, paddingHorizontal: 7, paddingVertical: 4 },
@@ -2199,11 +2396,10 @@ const makeStyles = () => {
   discoverHeader: { gap: 14, marginBottom: 8 },
   discoverList: { paddingTop: 8 },
   discoverSectionHeader: { flexDirection: "row", alignItems: "baseline", gap: 8, paddingHorizontal: 2, marginTop: 4 },
-  discoverSectionTitle: { color: COLORS.muted, fontSize: 11, fontWeight: "800", letterSpacing: 1.2, textTransform: "uppercase" },
-  discoverSectionCount: { color: COLORS.subtle, fontSize: 11, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.8 },
+  discoverSectionTitle: { color: COLORS.muted, fontSize: 11, fontWeight: "700", letterSpacing: 1.32, textTransform: "uppercase" },
+  discoverSectionCount: { color: COLORS.muted, fontSize: 10.9, fontWeight: "600", textTransform: "uppercase", letterSpacing: 0.22 },
   discoverLoading: { padding: 30, alignItems: "center" },
   discoverFooter: { paddingBottom: 28 },
-  discoverPeopleList: { overflow: "hidden", borderRadius: RADIUS.xl, borderWidth: 1, borderColor: GLASS.border, backgroundColor: GLASS.card.bg },
   discoverPersonRow: {
     minHeight: 72,
     flexDirection: "row",
@@ -2214,17 +2410,17 @@ const makeStyles = () => {
     borderLeftWidth: StyleSheet.hairlineWidth,
     borderRightWidth: StyleSheet.hairlineWidth,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderColor: isDark ? "rgba(255,255,255,0.08)" : GLASS.border,
-    backgroundColor: COLORS.surface,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.surfaceSolid,
   },
   discoverPersonRowFirst: {
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
   },
   discoverPersonRowLast: {
-    borderBottomLeftRadius: 22,
-    borderBottomRightRadius: 22,
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
   },
   discoverRowActions: { flexDirection: "row", alignItems: "center", gap: 8 },
   discoverAddButton: { width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center", overflow: "hidden" },
