@@ -10696,9 +10696,10 @@ body { scroll-behavior: smooth; }
 /* A scalloped rosette seal — the social-platform verified silhouette, not a
    plain circle: sixteen wavy points around a violet gradient disc with a thick
    white check (the SVG in VerifiedBadge.tsx owns the shape and the fill). The
-   seal is the whole mark at `compact` (inline rows); `sm`/`md` add a
-   "Verified" label beside it for headers. `flex: none` throughout so the seal
-   never squishes inside truncating name rows. */
+   seal is the whole mark at `compact` (the name row already says who they are);
+   `sm`/`md` add a "Verified" label only when that word is the row. `flex: none`
+   throughout so the seal never squishes inside truncating name rows. */
+.profile-verified-badge .verified-seal { width: 20px; height: 20px; }
 
 .verified-badge {
   flex: none;

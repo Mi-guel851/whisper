@@ -963,7 +963,7 @@ export function IdentityBlock({
         }}
       >
         <span className="max-w-full truncate">{name}</span>
-        {verified && userId && <VerifiedBadge userId={userId} size="sm" />}
+        {verified && userId && <VerifiedBadge userId={userId} size="compact" className="profile-verified-badge" />}
       </div>
 
       {!anonymous && <p
