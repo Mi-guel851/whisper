@@ -4635,9 +4635,11 @@ html.is-native-app [data-download-app] {
   /* Was `0.25rem` while the stream panel contributed the other 0.875rem. The
      panel is gone, so the row carries the whole inset now — and because the
      border is on the row rather than on a padded container, the hairline runs
-     the full width of the column. */
+     the full width of the column. Overflow stays visible so the like fountain
+     can leave the icon instead of being clipped to one heart. */
   padding: 0.875rem var(--feed-gutter, 1rem) 0.75rem;
   border-bottom: 1px solid var(--theme-border);
+  overflow: visible;
 }
 
 /* Replies live inside their parent's row, so they carry no divider of their
@@ -4832,57 +4834,84 @@ html.is-native-app [data-download-app] {
 }
 
 /* --- Like burst ---------------------------------------------------------- */
-/* A few hearts that pop from the icon and float up on the like edge. Pure
-   decoration: absolutely positioned, pointer-events none, and the whole thing
-   is skipped under reduced motion (see FeedActionBar). Each heart drifts by
-   its own `--burst-i` so one keyframe serves all six. */
+/* A fountain of separate blue hearts. Each heart carries its own offset
+   (`--burst-x/y`, unitless px) so they cannot collapse into one glyph. The
+   icon is the origin; the hearts are allowed to paint over the post. Reduced
+   motion never mounts the burst (see FeedActionBar). */
 
-.feed-action-like .feed-action-icon {
+.feed-action,
+.feed-action-row,
+.feed-action-icon,
+.dashboard-feed-actions,
+.dashboard-feed-actions button,
+.dashboard-feed-actions .feed-action-icon {
+  overflow: visible;
+}
+
+.feed-action-like .feed-action-icon,
+.dashboard-feed-actions .feed-action-icon {
   position: relative;
+  z-index: 2;
+}
+
+.feed-action-like:has(.feed-like-burst),
+.dashboard-feed-actions button:has(.feed-like-burst) {
+  position: relative;
+  z-index: 4;
 }
 
 .feed-like-burst {
   position: absolute;
-  inset: 0;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  z-index: 6;
   display: block;
+  overflow: visible;
   pointer-events: none;
 }
 
 .feed-like-burst i {
   position: absolute;
-  left: 50%;
-  top: 50%;
+  left: 0;
+  top: 0;
   display: block;
-  font-style: normal;
-  font-size: 12px;
-  line-height: 1;
-  color: var(--theme-info);
+  width: calc(var(--burst-s) * 1px);
+  height: calc(var(--burst-s) * 1px);
+  margin-left: calc(var(--burst-s) * -0.5px);
+  margin-top: calc(var(--burst-s) * -0.5px);
+  color: var(--burst-c, var(--theme-info));
   opacity: 0;
-  animation: feed-burst-float 0.72s var(--ease-out-quint) forwards;
-  animation-delay: calc(var(--burst-i) * 28ms);
+  pointer-events: none;
+  animation: feed-burst-float 0.92s var(--ease-out-quint) forwards;
+  animation-delay: calc(var(--burst-d) * 1ms);
 }
 
-.feed-like-burst i::before {
-  content: "♥";
+.feed-like-burst svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
 }
 
 @keyframes feed-burst-float {
   0% {
     opacity: 0;
-    transform: translate(-50%, -30%) scale(0.4) rotate(0deg);
+    transform: translate(calc(var(--burst-x) * 0.08px), calc(var(--burst-y) * 0.06px)) scale(0.3) rotate(0deg);
   }
-  25% {
+  12% {
     opacity: 1;
+    transform: translate(calc(var(--burst-x) * 0.42px), calc(var(--burst-y) * 0.38px)) scale(1.12) rotate(calc(var(--burst-r) * 0.4deg));
   }
   100% {
     opacity: 0;
-    transform: translate(
-        calc(-50% + (var(--burst-i) - 3.5) * 12px),
-        calc(-18px - (var(--burst-i) % 3) * 10px)
-      )
-      scale(1.15)
-      rotate(calc((var(--burst-i) - 3.5) * 16deg));
+    transform: translate(calc(var(--burst-x) * 1px), calc(var(--burst-y) * 1px)) scale(0.8) rotate(calc(var(--burst-r) * 1deg));
   }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .feed-like-burst { display: none; }
 }
 
 /* --- Body runs: hashtags, mentions, translation --------------------------- */
@@ -15230,6 +15259,7 @@ main.inbox-page.theme-bg-gradient {
   border: 1px solid var(--dash-card-border);
   border-radius: 20px;
   padding: 16px;
+  overflow: visible;
   background: var(--dash-card);
   box-shadow: var(--dash-card-shadow), var(--dash-card-rim);
 }
@@ -15301,11 +15331,13 @@ main.inbox-page.theme-bg-gradient {
 .dashboard-feed-preview .dashboard-feed-actions button,
 .dashboard-feed-preview .dashboard-feed-actions a,
 .dashboard-feed-preview .dashboard-feed-actions .dashboard-feed-metric {
+  position: relative;
   min-width: 0;
   min-height: 36px;
   height: auto;
   gap: 6px;
   padding: 0 2px;
+  overflow: visible;
   border-radius: 0;
   background: transparent;
   box-shadow: none;
@@ -15328,10 +15360,13 @@ main.inbox-page.theme-bg-gradient {
   border-radius: 0;
 }
 .dashboard-feed-preview .dashboard-feed-actions .feed-action-icon {
+  position: relative;
   width: 18px;
   height: 18px;
+  overflow: visible;
   background: none;
   box-shadow: none;
+  z-index: 2;
 }
 
 .dashboard-feed-preview .dashboard-feed-actions .dashboard-feed-share {

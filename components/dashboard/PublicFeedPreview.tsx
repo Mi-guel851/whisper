@@ -5,9 +5,10 @@ import { useRouter } from "next/navigation";
 import { showFeedTimestamp } from "@/shared/feedPresentation";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useReducedMotion } from "framer-motion";
 import { ArrowRight, Globe, Heart, MessageCircle, Repeat2, Share2 } from "lucide-react";
+import { LikeBurstHearts } from "@/components/feed/LikeBurstHearts";
 
 import FeedAvatar from "@/components/feed/FeedAvatar";
 import FeedImageWhisper from "@/components/feed/FeedImageWhisper";
@@ -26,8 +27,6 @@ import { ordinaryPhotoUrl } from "@/lib/feedPhotoMode";
 import { HAPTIC, vibrate } from "@/lib/haptics";
 import { supabase } from "@/lib/supabase/client";
 import { DEFAULT_SEEN_STORE } from "@/shared/feedImpressions";
-
-const BURST_HEARTS = 8;
 
 function PreviewLikeButton({
   liked,
@@ -51,19 +50,13 @@ function PreviewLikeButton({
     <button
       type="button"
       onClick={onPress}
-      className={liked ? "is-liked" : ""}
+      className={`feed-action-like${liked ? " is-liked" : ""}`}
       aria-label={`${liked ? "Unlike" : "Like"} this whisper`}
       aria-pressed={liked}
     >
       <span className="feed-action-icon">
         <Heart size={17} fill={liked ? "currentColor" : "none"} />
-        {burstKey > 0 ? (
-          <span key={burstKey} className="feed-like-burst" aria-hidden>
-            {Array.from({ length: BURST_HEARTS }).map((_, index) => (
-              <i key={index} style={{ "--burst-i": index } as CSSProperties} />
-            ))}
-          </span>
-        ) : null}
+        {burstKey > 0 ? <LikeBurstHearts key={burstKey} /> : null}
       </span>
       <span>{compactCount(count)}</span>
     </button>

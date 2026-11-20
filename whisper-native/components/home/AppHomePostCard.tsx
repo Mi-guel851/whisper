@@ -2,7 +2,7 @@ import LinkifiedText from "@/components/LinkifiedText";
 import WebsitePreview from "@/components/WebsitePreview";
 import { showFeedTimestamp } from "../../../shared/feedPresentation";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
-import React, { useEffect } from "react";
+import React, { useEffect, useRef } from "react";
 import { Pressable, Share, StyleSheet, Text, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from "react-native-reanimated";
 
@@ -14,7 +14,7 @@ import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { apiBase, isCreatorPost, publicFeedPhotoUrl, topicMeta } from "@/lib/feed";
 import { isOrdinaryFeedPhoto } from "@/lib/feedCapabilities";
 import type { FeedImageState } from "@/lib/feedState";
-import { LikeBurst } from "@/components/feed/LikeBurst";
+import { LikeBurst, LikeBurstLayer, LikeBurstProvider } from "@/components/feed/LikeBurst";
 import { PhotoWhisper } from "@/components/feed/PhotoWhisper";
 import { Poll } from "@/components/feed/Poll";
 import { compactCount, timeAgo } from "@/lib/format";
@@ -100,6 +100,7 @@ export function AppHomePostCard({
   const hasPoll = Boolean(post.poll_options?.length);
   const topic = topicMeta(post.topic);
 
+  const burstHost = useRef<View>(null);
   const heartScale = useSharedValue(1);
   useEffect(() => {
     if (liked) heartScale.value = withSequence(withTiming(1.4, { duration: 100 }), withSpring(1, SPRINGS.bouncy));
@@ -118,12 +119,14 @@ export function AppHomePostCard({
 
   return (
     <PlainPanel variant="subtle" style={[styles.glassCard, highlight && styles.highlighted]}>
+      <LikeBurstProvider hostRef={burstHost}>
       <Pressable
         onPress={onOpen}
         accessibilityRole="button"
         accessibilityLabel={`Open whisper by ${name}`}
         style={({ pressed }) => [styles.card, pressed && styles.pressed]}
       >
+      <View ref={burstHost} collapsable={false}>
         <View style={styles.head}>
           <Avatar
             timeline
@@ -270,7 +273,10 @@ export function AppHomePostCard({
             <Ionicons name="share-social-outline" size={17} color={COLORS.muted} />
           </Pressable>
         </View>
+        <LikeBurstLayer />
+      </View>
       </Pressable>
+      </LikeBurstProvider>
     </PlainPanel>
   );
 }

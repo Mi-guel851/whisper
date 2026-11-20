@@ -2,6 +2,7 @@
 
 import { memo, useEffect, useRef, useState } from "react";
 import { BarChart3, Bookmark, Heart, MessageCircle, Repeat2, Share2 } from "lucide-react";
+import { LikeBurstHearts } from "@/components/feed/LikeBurstHearts";
 import { compactCount, formatCount, formatFullCount } from "@/lib/feed";
 
 /**
@@ -28,10 +29,10 @@ import { compactCount, formatCount, formatFullCount } from "@/lib/feed";
  * Counts sit in `tabular-nums` because they change under realtime updates, and
  * proportional digits make the whole row shuffle sideways when a like lands.
  *
- * The like burst: tapping like on an unliked post pops a few hearts that float
- * up and fade. It is decoration on top of the toggle, never the toggle — the
- * count moves in the same frame whether or not the burst plays, and reduced
- * motion skips it silently.
+ * The like burst: tapping like on an unliked post throws a fountain of separate
+ * blue hearts off the icon. It is decoration on top of the toggle, never the
+ * toggle — the count moves in the same frame whether or not the burst plays,
+ * and reduced motion skips it silently.
  */
 
 type FeedActionBarProps = {
@@ -56,9 +57,6 @@ type FeedActionBarProps = {
   onBookmark: () => void;
   onShare: () => void;
 };
-
-/** Hearts per burst — a small cluster, not one heart and not a curtain. */
-const BURST_HEARTS = 8;
 
 function FeedActionBarBase({
   replyCount,
@@ -132,13 +130,7 @@ function FeedActionBarBase({
       >
         <span className="feed-action-icon">
           <Heart size={16} strokeWidth={2} fill={liked ? "currentColor" : "none"} />
-          {burstKey > 0 && (
-            <span key={burstKey} className="feed-like-burst" aria-hidden>
-              {Array.from({ length: BURST_HEARTS }).map((_, index) => (
-                <i key={index} style={{ "--burst-i": index } as React.CSSProperties} />
-              ))}
-            </span>
-          )}
+          {burstKey > 0 && <LikeBurstHearts key={burstKey} />}
         </span>
         {likeCount > 0 && <span className="tabular-nums">{compactCount(likeCount)}</span>}
       </button>

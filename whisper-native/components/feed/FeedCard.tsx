@@ -20,7 +20,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from "react-native-reanimated";
-import { LikeBurst } from "@/components/feed/LikeBurst";
+import { LikeBurst, LikeBurstLayer, LikeBurstProvider } from "@/components/feed/LikeBurst";
 import OfficialBadge from "@/components/OfficialBadge";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { LinearGradient } from "expo-linear-gradient";
@@ -203,6 +203,7 @@ export const FeedCard = React.memo(function FeedCard({
   const topic = topicMeta(post.topic);
   const viewCount = usePostViewCount(post.id, post.view_count ?? 0);
 
+  const burstHost = React.useRef<View>(null);
   const heartScale = useSharedValue(1);
   React.useEffect(() => {
     if (liked) {
@@ -216,7 +217,7 @@ export const FeedCard = React.memo(function FeedCard({
   const avatar = <Avatar timeline authorId={post.author_id} size={isRoot || isFocal ? 42 : 34} official={official} imageUrl={post.is_anonymous === false ? post.author_avatar_url : null} />;
 
   return (
-    <><Animated.View
+    <><LikeBurstProvider hostRef={burstHost}><Animated.View
       entering={
         enteringIndex !== undefined && !reducedMotion
           ? FadeInDown.delay(Math.min(enteringIndex, 6) * 30)
@@ -241,7 +242,7 @@ export const FeedCard = React.memo(function FeedCard({
         </View>
       ) : null}
 
-      <View style={styles.row}>
+      <View ref={burstHost} collapsable={false} style={styles.row}>
         <View style={styles.avatarColumn}>
           {railTop ? (
             <View
@@ -521,8 +522,9 @@ export const FeedCard = React.memo(function FeedCard({
             </View>
           ) : null}
         </View>
+        <LikeBurstLayer />
       </View>
-    </Animated.View>
+    </Animated.View></LikeBurstProvider>
     {repostSurface?.owner === surfaceKey ? <>
       <FeedRepostMenu visible={repostSurface.kind==="menu"} reposted={Boolean(reposted)} onClose={()=>setRepostSurface({owner:surfaceKey,kind:"closed"})}
         onRepost={()=>{if(surfaceOwner.current===surfaceKey)onToggleRepost?.();}}
