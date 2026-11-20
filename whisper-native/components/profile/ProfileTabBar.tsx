@@ -2,7 +2,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { usePostViewCount } from "@/lib/useFeedImpressions";
 import React from "react";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
-import { LikeBurst } from "@/components/feed/LikeBurst";
+import { LikeBurst, LikeBurstLayer, LikeBurstProvider } from "@/components/feed/LikeBurst";
 import { Avatar } from "@/components/Avatar";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { LoadingImage } from "@/components/LoadingImage";
@@ -173,6 +173,7 @@ export const ProfilePostRow = React.memo(function ProfilePostRow({
 }) {
   const liveViewCount = usePostViewCount(postId ?? "", viewCount ?? 0);
   const styles = useStyles(makeStyles);
+  const burstHost = React.useRef<View>(null);
   const scale = useSharedValue(1);
   const animatedStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
   const longBody = body.length > 280 || body.split("\n").length > 8;
@@ -228,6 +229,8 @@ export const ProfilePostRow = React.memo(function ProfilePostRow({
       accessibilityRole="button"
       accessibilityLabel={[pinned ? "Pinned" : null, header, body].filter(Boolean).join(". ")}
     >
+      <LikeBurstProvider hostRef={burstHost}>
+      <View ref={burstHost} collapsable={false}>
       <Animated.View style={[styles.rowInner, animatedStyle]}>
         {pinned ? (
           <View style={styles.pinnedRow}>
@@ -314,6 +317,9 @@ export const ProfilePostRow = React.memo(function ProfilePostRow({
           {action("share-social-outline", null, false, COLORS.cyan, "Share", onShare)}
         </View>
       </Animated.View>
+      <LikeBurstLayer />
+      </View>
+      </LikeBurstProvider>
     </Pressable>
   );
 });
