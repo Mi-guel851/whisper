@@ -65,8 +65,12 @@ test("pricing constants and membership headline agree across platforms", () => {
   }
   const headline = "Connect More. Discover More. Stay Anonymous.";
   assert.ok(read("shared/membership.ts").includes(headline));
-  assert.ok(read("components/wallet/CoinMembershipPlans.tsx").includes("MEMBERSHIP_HEADLINE"));
-  assert.ok(read("whisper-native/components/coins/CoinMembershipPlans.tsx").includes("MEMBERSHIP_HEADLINE"));
+  /* The slogan stays in the shared module for older callers, but neither coin
+     page renders it. Buttons, prices and icons carry the membership. */
+  assert.ok(!read("components/wallet/CoinMembershipPlans.tsx").includes("MEMBERSHIP_HEADLINE"));
+  assert.ok(!read("whisper-native/components/coins/CoinMembershipPlans.tsx").includes("MEMBERSHIP_HEADLINE"));
+  assert.ok(!read("app/coins/page.tsx").includes(headline));
+  assert.ok(!read("whisper-native/app/coins.tsx").includes(headline));
   assert.match(read("app/premium/page.tsx"), /export \{ default \} from "\.\.\/coins\/page"/);
   assert.match(read("whisper-native/app/premium.tsx"), /export \{ default \} from "\.\/coins"/);
 });

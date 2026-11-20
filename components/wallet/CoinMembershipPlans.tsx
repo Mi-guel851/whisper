@@ -15,7 +15,6 @@ import {
   MessageSquare,
   Mic,
   Phone,
-  ShieldCheck,
   Sparkles,
   User,
   X,
@@ -23,13 +22,11 @@ import {
 import Modal from "@/components/Modal";
 import { purchaseMembership } from "@/lib/membership";
 import {
-  MEMBERSHIP_HEADLINE,
   MEMBERSHIP_POLICY,
   MEMBERSHIP_TIERS,
   MESSAGE_PRIVACY_CARD_COPY,
   isPaidTier,
   membershipActionLabel,
-  membershipPurchaseCopy,
   newRequestKey,
   type MembershipState,
   type MembershipTier,
@@ -40,15 +37,6 @@ function planActionLabel(current: MembershipTier, target: "premium" | "gold", sc
   if (current === target) return scheduled ? existing : "Renew";
   if (current === "gold" && target === "premium") return existing;
   return target === "premium" ? "Get Premium" : "Get Gold";
-}
-
-function formatPurchaseDetail(detail: string, goldPrice: number, periodDays: number) {
-  const baseGold = MEMBERSHIP_POLICY.plans.gold.price.toLocaleString();
-  const baseDays = MEMBERSHIP_POLICY.period_days;
-  return detail
-    .replace(baseGold, goldPrice.toLocaleString())
-    .replaceAll(`${baseDays}-day`, `${periodDays}-day`)
-    .replaceAll(`${baseDays} days`, `${periodDays} days`);
 }
 
 export default function CoinMembershipPlans({
@@ -116,14 +104,8 @@ export default function CoinMembershipPlans({
     <section
       id="membership-plans"
       className={`coins-membership-plans coins-tier-${activePlan}`}
-      aria-label="Membership Plans"
+      aria-label="Membership"
     >
-      <div className="coins-section-heading">
-        <h2>Membership Plans</h2>
-        <span>{periodDays} days · manual renewal</span>
-      </div>
-      <p className="coins-section-hint">{MEMBERSHIP_HEADLINE}</p>
-
       {!loading && error ? (
         <div className="coins-membership-alert" role="alert">
           <span>{error}</span>
@@ -245,13 +227,6 @@ export default function CoinMembershipPlans({
                 </span>
                 <div className="coins-plan-title-wrap">
                   <h3>{plan.name}</h3>
-                  <p>
-                    {planTier === "free"
-                      ? "A private place to start connecting."
-                      : planTier === "premium"
-                        ? "More conversations. More discovery."
-                        : "Our fullest way to connect and share."}
-                  </p>
                 </div>
                 {current ? (
                   <span className="coins-plan-pill">Current plan</span>
@@ -285,11 +260,8 @@ export default function CoinMembershipPlans({
                     <span className="coins-plan-feature-icon" aria-hidden="true">
                       <LockKeyhole size={16} />
                     </span>
-                    <div className="coins-plan-feature-label coins-plan-feature-copy">
-                      <strong>{MESSAGE_PRIVACY_CARD_COPY.name}</strong>
-                      <span>{MESSAGE_PRIVACY_CARD_COPY.description}</span>
-                      <span>{MESSAGE_PRIVACY_CARD_COPY.requirement}</span>
-                    </div>
+                    <span className="coins-plan-feature-label">{MESSAGE_PRIVACY_CARD_COPY.name}</span>
+                    <strong className="coins-plan-feature-value">Included</strong>
                   </li>
                 )}
               </ul>
@@ -346,17 +318,12 @@ export default function CoinMembershipPlans({
         })}
       </div>
 
-      <p className="coins-plan-footnote">
-        Gold replaces Premium allowances; benefits never stack. Hint unlocks reveal coarse metadata, not an identity. Every tier keeps fair-use, moderation and upload safety limits. Verification always requires a separate approval.
-      </p>
-
       <Modal
         open={Boolean(selected)}
         onClose={() => {
           if (!busy) setSelected(null);
         }}
-        title={selected ? membershipPurchaseCopy(tier, selected).title : "Confirm membership"}
-        description="One manual purchase. No automatic renewal."
+        title={selected ? `Get ${selected[0].toUpperCase()}${selected.slice(1)}` : "Confirm membership"}
         size="md"
       >
         {selected ? (
@@ -365,19 +332,8 @@ export default function CoinMembershipPlans({
               <strong>{policy.plans[selected].price.toLocaleString()}</strong>
               <span>Whisper Coins · {periodDays} days</span>
             </div>
-            <p className="coins-membership-confirm-copy">
-              {formatPurchaseDetail(
-                membershipPurchaseCopy(tier, selected).detail,
-                policy.plans.gold.price,
-                periodDays
-              )}
-            </p>
-            <div className="coins-membership-confirm-notice">
-              <ShieldCheck size={17} aria-hidden="true" />
-              <span>Your existing chats, messages and posts stay intact. Verification is not included automatically.</span>
-            </div>
             <p className="coins-membership-confirm-fine">
-              Available balance: {(state?.balance ?? balance).toLocaleString()} coins. The server confirms your balance and price before any deduction.
+              Available balance: {(state?.balance ?? balance).toLocaleString()} coins
             </p>
             {purchaseError ? (
               <p className="coins-membership-confirm-error" role="alert">

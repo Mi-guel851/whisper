@@ -7,7 +7,7 @@ import { motion } from "framer-motion";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Loader2, ShieldCheck, Gift, ChevronRight, ChevronLeft, Copy, Send, Link2, BadgeCheck, Check, History, MoreHorizontal, RefreshCw, SendHorizontal, ShoppingBag, Wallet } from "lucide-react";
+import { Loader2, ShieldCheck, Gift, ChevronRight, ChevronLeft, Copy, Send, Link2, Check, History, MoreHorizontal, RefreshCw, SendHorizontal, ShoppingBag, Wallet, Award, ScanSearch, Ban, Archive } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
 import { COIN_UNIT, HARD_CAP_COIN_PURCHASE, MIN_COIN_PURCHASE, NGN_PER_100_COINS, USD_PER_100_COINS, chargeKoboForCoins, isPurchasableCoinAmount, parseCoinAmountInput } from "@/lib/coins";
 import { fetchMyVerificationStatus, formatVerifiedUntil, isLiveExpiry, type VerificationStatus } from "@/lib/verification";
@@ -886,32 +886,45 @@ export default function CoinsPage() {
             that opens the existing review flow. */}
         <section className="coins-premium" aria-label="Verified badge">
           <div className="coins-premium-top">
-            <span className="coins-premium-badge">{verifiedNow ? <BadgeCheck /> : <ShieldCheck />}</span>
+            <span className={`coins-premium-badge${verifiedNow ? " is-live" : ""}`} aria-hidden="true">
+              <span className="coins-premium-badge-check">✓</span>
+            </span>
             <div className="coins-premium-copy">
               <p className="coins-premium-title">
                 {verifiedNow
-                  ? "Verified badge is live"
+                  ? "Verified"
                   : verification?.latest?.status === "pending"
-                    ? "Review in progress"
-                    : "Earn your verified badge"}
-              </p>
-              <p className="coins-premium-sub">
-                {verifiedNow
-                  ? "Your badge stays active while your membership and eligibility remain valid."
-                  : "Free to apply with eligible Premium or Gold. Separate human approval."}
+                    ? "In review"
+                    : "Verification"}
               </p>
               {verifiedNow && verification?.latest?.expires_at ? (
                 <p className="coins-premium-expiry">
-                  <span className="coins-inline-icon"><History size={12} /></span> Verified until {formatVerifiedUntil(verification.expires_at)}
+                  <span className="coins-inline-icon"><History size={12} /></span> Until {formatVerifiedUntil(verification.expires_at)}
                 </p>
               ) : null}
             </div>
           </div>
           <ul className="coins-premium-benefits">
-            <li><span className="coins-inline-icon"><Check size={14} /></span> Blue with Premium or Gold · White with Gold</li>
-            <li><span className="coins-inline-icon"><Check size={14} /></span> Genuine activity and a separate human review</li>
-            <li><span className="coins-inline-icon"><Check size={14} /></span> No badge purchase or automatic badge renewal</li>
-            <li><span className="coins-inline-icon"><Check size={14} /></span> Your posts and conversations stay if eligibility ends</li>
+            <li>
+              <span className="coins-premium-benefit-icon" aria-hidden="true"><Award size={16} /></span>
+              <span>Blue with Premium or Gold · White with Gold</span>
+              <span className="coins-premium-tick" aria-hidden="true">✓</span>
+            </li>
+            <li>
+              <span className="coins-premium-benefit-icon" aria-hidden="true"><ScanSearch size={16} /></span>
+              <span>Genuine activity and a separate human review</span>
+              <span className="coins-premium-tick" aria-hidden="true">✓</span>
+            </li>
+            <li>
+              <span className="coins-premium-benefit-icon" aria-hidden="true"><Ban size={16} /></span>
+              <span>No badge purchase or automatic badge renewal</span>
+              <span className="coins-premium-tick" aria-hidden="true">✓</span>
+            </li>
+            <li>
+              <span className="coins-premium-benefit-icon" aria-hidden="true"><Archive size={16} /></span>
+              <span>Your posts and conversations stay if eligibility ends</span>
+              <span className="coins-premium-tick" aria-hidden="true">✓</span>
+            </li>
           </ul>
           <button
             type="button"

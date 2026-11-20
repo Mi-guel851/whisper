@@ -291,15 +291,19 @@
 .coins-premium { position: relative; overflow: hidden; padding: 16px; border-radius: var(--wallet-radius-card); background: var(--wallet-card); border: 1px solid var(--wallet-card-line); }
 .coins-premium::before { content: ""; position: absolute; inset: -40% 45% auto -40%; height: 180%; background: radial-gradient(circle, color-mix(in srgb, var(--brand-purple) 22%, transparent), transparent 62%); pointer-events: none; }
 .coins-premium-top { position: relative; display: flex; align-items: center; gap: 12px; }
-.coins-premium-badge { display: grid; place-items: center; width: 40px; height: 40px; flex-shrink: 0; border-radius: 50%; background: var(--wallet-grad-action); color: var(--wallet-on-hero); }
-.coins-premium-badge svg { width: 20px; height: 20px; }
+.coins-premium-badge { display: grid; place-items: center; width: 40px; height: 40px; flex-shrink: 0; border-radius: 50%; background: #1d9bf0; color: #fff; }
+.coins-premium-badge.is-live { background: #1d9bf0; }
+.coins-premium-badge-check { font-size: 22px; line-height: 1; font-weight: 800; transform: translateY(-1px); }
 .coins-premium-copy { min-width: 0; flex: 1; }
 .coins-premium-title { display: flex; align-items: center; gap: 8px; font-size: 15px; line-height: 19px; font-weight: 700; color: var(--wallet-ink); }
 .coins-premium-sub { margin-top: 2px; font-size: 11.5px; line-height: 1.38; color: var(--wallet-muted); }
 .coins-premium-expiry { display: inline-flex; align-items: center; gap: 8px; margin-top: 8px; padding: 3px 9px; border-radius: var(--wallet-radius-pill); background: var(--wallet-accent-wash-soft); border: 1px solid var(--wallet-accent-line); font-size: 11px; font-weight: 700; color: var(--wallet-accent); font-variant-numeric: tabular-nums; }
-.coins-premium-benefits { position: relative; display: grid; gap: 8px; margin-top: 14px; padding: 0; list-style: none; }
-.coins-premium-benefits li { display: flex; align-items: flex-start; gap: 8px; font-size: 12px; line-height: 1.45; color: var(--wallet-muted); }
-.coins-premium-benefits svg { width: 14px; height: 14px; flex-shrink: 0; margin-top: 2px; color: var(--wallet-accent); }
+.coins-premium-benefits { position: relative; display: grid; gap: 2px; margin-top: 14px; padding: 0; list-style: none; }
+.coins-premium-benefits li { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 13px; line-height: 1.35; color: var(--wallet-ink); }
+.coins-premium-benefit-icon { display: grid; place-items: center; width: 32px; height: 32px; flex-shrink: 0; border-radius: 10px; background: color-mix(in srgb, var(--wallet-accent) 14%, transparent); color: var(--wallet-accent); }
+.coins-premium-benefit-icon svg { width: 16px; height: 16px; }
+.coins-premium-benefits li > span:nth-child(2) { flex: 1; min-width: 0; }
+.coins-premium-tick { display: grid; place-items: center; width: 18px; height: 18px; flex-shrink: 0; border-radius: 50%; background: #1d9bf0; color: #fff; font-size: 11px; line-height: 18px; font-weight: 800; text-align: center; }
 .coins-premium-cta { position: relative; display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 40px; margin-top: 16px; border: 0; border-radius: var(--wallet-radius-pill); background: var(--wallet-grad-action); color: var(--wallet-on-hero); font-size: 13px; font-weight: 700; cursor: pointer; transition: transform var(--dur-fast) var(--ease-spring), opacity var(--dur-fast) var(--ease-soft); }
 .coins-premium-cta:active:not(:disabled) { transform: scale(.975); }
 .coins-premium-cta:disabled { background: var(--wallet-hero-fill-strong); border: 1px solid var(--wallet-card-line); color: var(--wallet-muted); opacity: .72; cursor: not-allowed; }
