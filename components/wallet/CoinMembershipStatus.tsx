@@ -142,25 +142,30 @@ export default function CoinMembershipStatus({
       </div>
 
       <div id="your-usage" className="coins-usage-card">
-        <h2><span className="coins-usage-mark" aria-hidden="true" />Your Usage</h2>
-        {usageMeters.map((item) => (
-          <div key={item.label}>
-            <div className="coins-usage-row-top">
-              <strong>{item.label}</strong>
-              <span>{item.label === "New chats today" ? chatsUsed : hintsUsed} / {item.label === "New chats today" ? chatsLimit : hintsLimit}</span>
+        <div className="coins-usage-head">
+          <span className="coins-usage-mark" aria-hidden="true" />
+          <h2>Your Usage</h2>
+        </div>
+        <div className="coins-usage-list">
+          {usageMeters.map((item) => (
+            <div key={item.label} className="coins-usage-meter">
+              <div className="coins-usage-row-top">
+                <strong>{item.label}</strong>
+                <span className="coins-usage-count">{item.label === "New chats today" ? chatsUsed : hintsUsed} / {item.label === "New chats today" ? chatsLimit : hintsLimit}</span>
+              </div>
+              <div
+                className="coins-usage-bar"
+                role="progressbar"
+                aria-label={item.label}
+                aria-valuenow={Math.min(item.used, item.limit)}
+                aria-valuemin={0}
+                aria-valuemax={item.limit}
+              >
+                <span style={{ width: `${Math.min(100, (item.used / item.limit) * 100)}%` }} />
+              </div>
             </div>
-            <div
-              className="coins-usage-bar"
-              role="progressbar"
-              aria-label={item.label}
-              aria-valuenow={Math.min(item.used, item.limit)}
-              aria-valuemin={0}
-              aria-valuemax={item.limit}
-            >
-              <span style={{ width: `${Math.min(100, (item.used / item.limit) * 100)}%` }} />
-            </div>
-          </div>
-        ))}
+          ))}
+        </div>
         {hintsLimit === 0 ? (
           <div className="coins-usage-inline">
             <span>Hint unlocks</span>
@@ -168,10 +173,12 @@ export default function CoinMembershipStatus({
           </div>
         ) : null}
         <p className="coins-usage-foot">
-          <RefreshCw size={13} aria-hidden="true" />
-          {usage
-            ? `Refreshes ${dateLabel(usage.cycle_end)} · Unused allowances do not roll over`
-            : "Unused allowances do not roll over"}
+          <RefreshCw size={14} aria-hidden="true" />
+          <span>
+            {usage
+              ? `Refreshes ${dateLabel(usage.cycle_end)} · Unused allowances do not roll over`
+              : "Unused allowances do not roll over"}
+          </span>
         </p>
       </div>
 

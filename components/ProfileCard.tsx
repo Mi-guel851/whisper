@@ -94,7 +94,7 @@ export default function ProfileCard() {
 
               <h2 className="flex flex-wrap items-center gap-2 text-3xl font-bold text-white">
                 <span>{profile.display_name || "New User"}</span>
-                {verified && <VerifiedBadge size="sm" userId={profile?.id} />}
+                {verified && <VerifiedBadge size="compact" className="profile-verified-badge" userId={profile?.id} />}
               </h2>
 
               <p className="text-purple-400">

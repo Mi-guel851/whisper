@@ -77,14 +77,15 @@ test('chunked multipart reads stop at the size bound without trusting Content-Le
   const req = new Request('https://whisper.test/', { method: 'POST', body, duplex: 'half', headers: { 'content-type': 'multipart/form-data; boundary=abc' } });
   await assert.rejects(upload.readPublicWhisperForm(req)); assert.equal(cancelled, true);
 });
-test('the server page serializes only username and avatar availability', async () => {
+test('the server page serializes username, avatar availability and the public seal color', async () => {
   const Page = load(file('app/u/[username]/page.tsx'), {
     'next/navigation': { notFound() { throw new Error('404'); } },
-    '@/lib/publicWhisperRecipient': { publicWhisperRecipient: async () => recipient },
+    '@/lib/publicWhisperRecipient': { publicWhisperRecipient: async () => recipient, publicWhisperBadge: async () => 'white' },
     './ClientPage': { __esModule: true, default: () => null },
   }).default;
   const element = await Page({ params: Promise.resolve({ username: recipient.username }) });
-  assert.deepEqual(element.props, { username: recipient.username, hasAvatar: true });
+  assert.deepEqual(element.props, { username: recipient.username, hasAvatar: true, badge: 'white' });
+  assert.equal(JSON.stringify(element.props).includes(recipient.id), false);
 });
 test('the public avatar endpoint returns pixels and never redirects to an identity-bearing URL', async t => {
   t.mock.method(globalThis, 'fetch', async () => new Response('pixels', { headers: { 'content-type': 'image/png' } }));
@@ -96,6 +97,15 @@ test('the public avatar endpoint returns pixels and never redirects to an identi
   const response = await GET(new Request('https://whisper.test/'), { params: Promise.resolve({ username: recipient.username }) });
   assert.equal(response.status, 200); assert.equal(response.headers.get('location'), null);
   assert.equal(response.headers.get('content-type'), 'image/png'); assert.equal(await response.text(), 'pixels');
+});
+test('a verified shared link keeps the seal beside the name, and profiles drop the repeated word', () => {
+  const form = read('components/profile/SendWhisperSheet.tsx');
+  assert.match(form, /<span className="truncate">\{name\}<\/span>[\s\S]*\{badge \? <VerifiedBadge type=\{badge\} size="compact"/);
+  assert.doesNotMatch(form, />Verified</);
+  assert.match(read('components/profile/ProfileShared.tsx'), /VerifiedBadge userId=\{userId\} size="compact"/);
+  const native = read('whisper-native/screens/profile/ProfileScreen.tsx');
+  assert.doesNotMatch(native, /verifiedLabel|>Verified</);
+  assert.match(native, /<VerifiedBadge size=\{18\} official=\{officialIdentity\} userId=\{resolvedId\} \/>/);
 });
 test('public links unmount app activity providers even for signed-in visitors', () => {
   const component = load(file('components/AppExperienceBoundary.tsx'), {
@@ -154,12 +164,14 @@ test('the standalone form renders username/photo only and sends text plus an ima
     '@/components/PaperPlaneFlight': { __esModule: true, default: () => null },
     '@/lib/motion': { spring: {} }, '@/lib/useSafeReducedMotion': { __esModule: true, default: () => true },
     '@/lib/textEntry': { PROSE_INPUT_PROPS: {} }, '@/lib/anonMessageSuggestions': { ANON_MESSAGE_SUGGESTIONS: ['Hello'] },
+    '@/components/verification/VerifiedBadge': { __esModule: true, default: ({ type, size }) => React.createElement('span', { 'data-badge': type, 'data-size': size }) },
   }).default;
   let view;
   try {
     await Renderer.act(async () => { view = Renderer.create(React.createElement(Form, { username: recipient.username, hasAvatar: true })); });
     assert.equal(view.root.findByType('img').props.src, '/api/anonymous/real.name/avatar');
     assert.ok(!JSON.stringify(view.toJSON()).includes(recipient.id));
+    assert.equal(view.root.findAllByProps({ 'data-badge': 'blue' }).length, 0);
     await Renderer.act(async () => { view.root.findByType('textarea').props.onChange({ target: { value: 'hello' } }); });
     const image = new File(['pixels'], 'p.png', { type: 'image/png' });
     await Renderer.act(async () => { view.root.findByType('input').props.onChange({ target: { files: [image] } }); });

@@ -70,6 +70,12 @@ test('the wallet header stays the fintech balance pill, not a title or sparkle',
   assert.match(nativeStatus, /Your Usage/);
   assert.match(webStatus, /This cycle/);
   assert.match(webStatus, /Your Usage/);
+  assert.match(webStatus, /coins-usage-head[\s\S]*coins-usage-mark[\s\S]*<h2>Your Usage<\/h2>/);
+  assert.match(webStatus, /coins-usage-foot[\s\S]*<RefreshCw[\s\S]*<span>/);
+  assert.match(css, /\.coins-usage-foot \{[^}]*display:\s*flex/);
+  assert.match(css, /\.coins-usage-foot svg \{[^}]*flex:\s*0 0 14px/);
+  assert.match(nativeStatus, /usageHead[\s\S]*usageMark[\s\S]*Your Usage/);
+  assert.match(nativeStatus, /usageFoot[\s\S]*refresh-outline[\s\S]*usageFootText/);
 });
 
 test('the balance appears once, in the header pill, on both clients', () => {

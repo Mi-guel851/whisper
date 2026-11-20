@@ -21,10 +21,10 @@ import { useVerifiedBadgeType } from "@/lib/useVerifiedUsers";
  * top — so both theme modes get the same saturated seal.
  *
  * Sizes:
- * - `compact`: the seal alone. For inline rows where the name already says
- *   everything — feed posts, inbox rows, chat headers, friends lists.
- * - `sm` / `md`: seal plus a "Verified" label. For headers where the feature
- *   itself deserves naming — /profile, the /u share page.
+ * - `compact`: the seal alone. The mark is the name's only verified signal —
+ *   profile headers, the shared anonymous link, feed posts, inbox rows.
+ * - `sm` / `md`: seal plus a "Verified" label, only where the word is the
+ *   point of the row rather than a repeat of the seal.
  *
  * Every instance carries its own accessible name, so a screen reader hears
  * "Verified by Whisper Officials" no matter which size rendered it.

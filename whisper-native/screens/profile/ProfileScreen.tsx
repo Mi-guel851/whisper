@@ -1813,12 +1813,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           <Text style={styles.name} numberOfLines={1}>
             {name}
           </Text>
-          {verifiedBadge ? (
-            <>
-              <VerifiedBadge size={18} official={officialIdentity} userId={resolvedId} />
-              <Text style={styles.verifiedLabel}>Verified</Text>
-            </>
-          ) : null}
+          {verifiedBadge ? <VerifiedBadge size={18} official={officialIdentity} userId={resolvedId} /> : null}
         </View>
 
         {(mode === "own") ? <Text style={styles.handle}>@{profile?.username ?? "profile"}</Text> : <Text style={styles.handle}>Anonymous profile</Text>}
@@ -2678,7 +2673,6 @@ const makeProfileStyles = () => StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  verifiedLabel: { color: COLORS.cyan, fontSize: 12, fontWeight: "700", marginLeft: -2 },
   handle: { color: COLORS.cyan, fontSize: 14, fontWeight: "500", marginTop: 5 },
   bioText: {
     color: COLORS.muted,

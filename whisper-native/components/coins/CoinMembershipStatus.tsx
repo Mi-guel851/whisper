@@ -197,19 +197,27 @@ export function CoinMembershipStatus({
       </View>
 
       <View style={styles.usageCard}>
-        <Text style={styles.usageHeading}>Your Usage</Text>
-        {usageMeters.map((item) => (
-          <View key={item.label}>
-            <View style={styles.usageRowTop}>
-              <Text style={styles.usageLabel}>{item.label}</Text>
-              <Text style={styles.usageCount}>{item.used} / {item.limit}</Text>
+        <View style={styles.usageHead}>
+          <LinearGradient colors={WALLET_ACTION_GRADIENT} start={WALLET_DIAGONAL_START} end={WALLET_DIAGONAL_END} style={styles.usageMark} />
+          <Text style={styles.usageHeading}>Your Usage</Text>
+        </View>
+        <View style={styles.usageList}>
+          {usageMeters.map((item) => (
+            <View key={item.label} style={styles.usageMeter}>
+              <View style={styles.usageRowTop}>
+                <Text style={styles.usageLabel} numberOfLines={1}>{item.label}</Text>
+                <Text style={styles.usageCount}>{item.used} / {item.limit}</Text>
+              </View>
+              <UsageBar label={item.label} used={item.used} limit={Math.max(1, item.limit)} reduced={reducedMotion} />
             </View>
-            <UsageBar label={item.label} used={item.used} limit={Math.max(1, item.limit)} reduced={reducedMotion} />
-          </View>
-        ))}
-        <Text style={styles.usageFoot}>
-          {usage ? `Refreshes ${dateLabel(usage.cycle_end)} · Unused allowances do not roll over` : "Unused allowances do not roll over"}
-        </Text>
+          ))}
+        </View>
+        <View style={styles.usageFoot}>
+          <Ionicons name="refresh-outline" size={14} color={walletMuted()} />
+          <Text style={styles.usageFootText}>
+            {usage ? `Refreshes ${dateLabel(usage.cycle_end)} · Unused allowances do not roll over` : "Unused allowances do not roll over"}
+          </Text>
+        </View>
       </View>
 
       <View style={styles.reassuranceCard}>
@@ -269,8 +277,10 @@ const makeStyles = () =>
     shortcut: { flex: 1, minWidth: 0, minHeight: 56, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 16, borderWidth: 1, borderColor: cardLine(), backgroundColor: walletCard() },
     shortcutIcon: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: accentWash(true), flexShrink: 0 },
     shortcutText: { flex: 1, minWidth: 0, color: walletInk(), fontSize: 13, lineHeight: 16, fontWeight: "700" },
-    usageCard: { marginTop: 14, padding: 14, borderRadius: 18, borderWidth: 1, borderColor: cardLine(), backgroundColor: walletCard() },
-    usageHeading: { color: walletInk(), fontSize: 16, lineHeight: 20, fontWeight: "800", marginBottom: 12 },
+    usageCard: { marginTop: 14, padding: 16, borderRadius: 18, borderWidth: 1, borderColor: cardLine(), backgroundColor: walletCard(), gap: 14 },
+    usageHead: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 24 },
+    usageMark: { width: 18, height: 18, borderRadius: 6, flexShrink: 0 },
+    usageHeading: { flex: 1, color: walletInk(), fontSize: 16, lineHeight: 20, fontWeight: "800" },
     section: { marginTop: 24 },
     sectionTitleRow: { flexDirection: "row", alignItems: "baseline", gap: 8, marginBottom: 12 },
     sectionTitle: {
@@ -343,26 +353,30 @@ const makeStyles = () =>
     statusTabText: { color: walletMuted(), fontSize: 12, fontWeight: "700" },
     statusTabTextActive: { color: walletInk() },
 
-    usageList: { gap: 12 },
+    usageList: { gap: 14 },
+    usageMeter: { gap: 8 },
     usageRowTop: {
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
-      gap: 8,
-      marginBottom: 6,
+      gap: 12,
+      minHeight: 20,
     },
-    usageLabel: { color: walletInk(), fontSize: 12.5, lineHeight: 17, fontWeight: "600" },
+    usageLabel: { flex: 1, minWidth: 0, color: walletInk(), fontSize: 14, lineHeight: 18, fontWeight: "700" },
     usageCount: {
+      flexShrink: 0,
+      minWidth: 72,
       color: walletMuted(),
-      fontSize: 12.5,
-      lineHeight: 17,
+      fontSize: 13,
+      lineHeight: 18,
       fontWeight: "700",
       fontVariant: ["tabular-nums"],
+      textAlign: "right",
     },
     usageTrack: {
-      height: 7,
+      height: 8,
       borderRadius: 999,
-      backgroundColor: heroFill(),
+      backgroundColor: accentWash(false),
       overflow: "hidden",
     },
     usageFill: { height: "100%", borderRadius: 999, overflow: "hidden" },
@@ -370,12 +384,13 @@ const makeStyles = () =>
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
-      gap: 8,
-      paddingTop: 2,
+      gap: 12,
+      minHeight: 20,
     },
-    usageInlineLabel: { color: walletMuted(), fontSize: 12 },
-    usageInlineValue: { color: walletInk(), fontSize: 12, fontWeight: "700" },
-    usageFoot: { color: walletMuted(), fontSize: 11, lineHeight: 17, marginTop: 2 },
+    usageInlineLabel: { color: walletMuted(), fontSize: 14, lineHeight: 18 },
+    usageInlineValue: { color: walletInk(), fontSize: 13, lineHeight: 18, fontWeight: "700" },
+    usageFoot: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
+    usageFootText: { flex: 1, minWidth: 0, color: walletMuted(), fontSize: 12, lineHeight: 16 },
 
     reassuranceCard: {
       borderRadius: 16,

@@ -13,8 +13,10 @@ import { spring } from "@/lib/motion";
 import useSafeReducedMotion from "@/lib/useSafeReducedMotion";
 import { PROSE_INPUT_PROPS } from "@/lib/textEntry";
 import { ANON_MESSAGE_SUGGESTIONS } from "@/lib/anonMessageSuggestions";
+import VerifiedBadge from "@/components/verification/VerifiedBadge";
+import type { BadgeType } from "@/shared/membership";
 
-export default function PublicWhisperForm({ username, hasAvatar }: { username: string; hasAvatar: boolean }) {
+export default function PublicWhisperForm({ username, hasAvatar, badge = null }: { username: string; hasAvatar: boolean; badge?: BadgeType | null }) {
   const { showToast } = useToast();
   const reduced = useSafeReducedMotion();
   const senderGate = usePublicWhisperSender(username);
@@ -192,10 +194,11 @@ export default function PublicWhisperForm({ username, hasAvatar }: { username: s
         )}
         <div className="min-w-0">
           <p
-            className="flex items-center gap-1.5 truncate font-bold"
+            className="flex min-w-0 items-center gap-1.5 font-bold"
             style={{ color: "var(--theme-text)", fontSize: 21, letterSpacing: "-0.01em" }}
           >
             <span className="truncate">{name}</span>
+            {badge ? <VerifiedBadge type={badge} size="compact" className="public-whisper-badge" /> : null}
           </p>
           <p className="truncate" style={{ color: "var(--profile-brand-blue-ink)", fontSize: 13.5 }}>
             Anonymous message link
