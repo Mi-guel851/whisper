@@ -126,8 +126,12 @@ export function GlowInput({
      own (a field inside the app) it keeps the app-wide real-blur policy. */
   const blurMethod = useAuthControlBlurMethod(BLUR_METHOD);
   /* Inside the auth flow the field wears the web's film (5.5% white); elsewhere
-     it keeps the app's neutral glass level. */
+     it keeps the app's neutral glass level. The auth ground is always dark, the
+     way the web shell forces `data-surface="dark"`. A light-theme phone must
+     not paint light ink or a light film onto that ground. */
   const authFill = useAuthFieldFill();
+  const onAuth = authFill != null;
+  const inkDark = isDark || onAuth;
 
   const [revealed, setRevealed] = useState(false);
   const frameRef = useRef<View | null>(null);
@@ -144,7 +148,7 @@ export function GlowInput({
 
     /* Cubes only. The border does not travel, and the glyphs do not light up. */
     if (effectOn && wantsCaret && next !== value) {
-      emitSparkAtCaret(actualInputRef.current, isDark ? AUTH.cyan : "#6D3FE0");
+      emitSparkAtCaret(actualInputRef.current, inkDark ? AUTH.cyan : "#6D3FE0");
     }
   };
 
@@ -162,10 +166,10 @@ export function GlowInput({
      the rectangle read as a material rather than a smudge of colour. */
   const baseBorder = error
     ? COLORS.danger
-    : isDark
+    : inkDark
       ? AUTH.inputHairline
       : "rgba(22,23,44,0.12)";
-  const iconColor = error ? COLORS.danger : COLORS.subtle;
+  const iconColor = error ? COLORS.danger : onAuth ? AUTH.iconOnAuth : COLORS.subtle;
 
   const frameStyle = [
     styles.frame,
@@ -174,7 +178,7 @@ export function GlowInput({
       borderRadius: cornerRadius,
       borderWidth: 1,
       borderColor: baseBorder,
-      backgroundColor: authFill ? (isDark ? authFill.dark : authFill.light) : fieldFill(isDark),
+      backgroundColor: authFill ? authFill.dark : fieldFill(isDark),
     },
     !editable && styles.disabled,
   ];
@@ -201,17 +205,17 @@ export function GlowInput({
         onFocus={handleFocus}
         onBlur={handleBlur}
         placeholder={placeholder}
-        placeholderTextColor={placeholderTextColor ?? (isDark ? AUTH.placeholderOnAuth : COLORS.placeholder)}
+        placeholderTextColor={placeholderTextColor ?? (inkDark ? AUTH.placeholderOnAuth : COLORS.placeholder)}
         secureTextEntry={secure}
         multiline={multiline}
         editable={editable}
         autoCapitalize="none"
         autoCorrect={false}
-        keyboardAppearance={isDark ? "dark" : "light"}
-        selectionColor={isDark ? "rgba(255,255,255,0.28)" : "rgba(22,23,44,0.2)"}
-        cursorColor={COLORS.text}
+        keyboardAppearance={inkDark ? "dark" : "light"}
+        selectionColor={inkDark ? "rgba(255,255,255,0.28)" : "rgba(22,23,44,0.2)"}
+        cursorColor={onAuth ? AUTH.textOnAuth : COLORS.text}
         accessibilityLabel={rest.accessibilityLabel ?? label}
-        style={[styles.input, compact && styles.inputCompact, multiline && styles.inputMultiline, inputStyle, FLAT_TEXT]}
+        style={[styles.input, onAuth && styles.inputOnAuth, compact && styles.inputCompact, multiline && styles.inputMultiline, inputStyle, FLAT_TEXT]}
         {...rest}
       />
 
@@ -226,7 +230,7 @@ export function GlowInput({
           <Ionicons
             name={revealed ? "eye-off-outline" : "eye-outline"}
             size={17}
-            color={COLORS.subtle}
+            color={onAuth ? AUTH.iconOnAuth : COLORS.subtle}
           />
         </Pressable>
       ) : (
@@ -249,7 +253,7 @@ export function GlowInput({
             frame's own radius, so it follows the 14px corner. */}
         {blurMethod === "none" ? (
           <View style={frameStyle}>
-            <View pointerEvents="none" style={[styles.topHighlight, !isDark && styles.topHighlightLight]} />
+            <View pointerEvents="none" style={[styles.topHighlight, !inkDark && styles.topHighlightLight]} />
             {fieldInner}
           </View>
         ) : (
@@ -257,10 +261,10 @@ export function GlowInput({
             intensity={GLASS_LEVELS.subtle.blurIntensity}
             blurMethod={blurMethod}
             blurReductionFactor={BLUR_REDUCTION_LIST}
-            tint={GLASS.tint}
+            tint={inkDark ? "dark" : GLASS.tint}
             style={frameStyle}
           >
-            <View pointerEvents="none" style={[styles.topHighlight, !isDark && styles.topHighlightLight]} />
+            <View pointerEvents="none" style={[styles.topHighlight, !inkDark && styles.topHighlightLight]} />
             {fieldInner}
           </BlurView>
         )}
@@ -350,6 +354,7 @@ const makeStyles = () =>
       paddingVertical: 13,
       includeFontPadding: false,
     },
+    inputOnAuth: { color: AUTH.textOnAuth },
     inputCompact: {
       paddingVertical: 0,
       fontSize: 15,

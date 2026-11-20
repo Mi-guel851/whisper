@@ -21,7 +21,7 @@
  * do follow the theme, because they are also used by screens inside the app
  * (complete-profile, and every field in the app through `components/Input.tsx`).
  */
-export { AuthGlass, useAuthGlassMethod } from "./AuthGlass";
+export { AuthGlass, useAuthGlassMethod, useOnAuthSurface } from "./AuthGlass";
 export { EdgeGlow } from "./EdgeGlow";
 export { EnterFade } from "./EnterFade";
 export { GlassCard } from "./GlassCard";

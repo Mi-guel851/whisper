@@ -2,7 +2,6 @@ import React, { useRef, useState } from 'react';
 import { Redirect, router } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Screen } from '@/components/Screen';
-import { BackButton } from '@/components/ui/BackButton';
 import { PasswordStrength } from '@/components/auth/PasswordStrength';
 import { useSession } from '@/lib/session';
 import { changeSignedInPassword } from '@/lib/passwordChange';
@@ -29,7 +28,6 @@ export default function ChangePassword() {
  return <AuthGlass><Screen ambient={<AuthBackground />}>
   <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
    <View style={styles.card}>
-    <View style={styles.header}><BackButton onPress={()=>router.back()}/></View>
     <AuthBrand compact />
     <AuthHeading title="Change password" subtitle="Keep your Whisper account secure. Confirm your current password, then choose a new one." size={AUTH.titleSizeLarge} align="center" />
     <View style={{gap:16, marginTop:24}}>
@@ -46,4 +44,4 @@ export default function ChangePassword() {
  </Screen></AuthGlass>;
 
 }
-const makeStyles=()=>StyleSheet.create({header:{flexDirection:'row',alignItems:'center',gap:12,marginBottom:20},card:{width:'100%',maxWidth:448,alignSelf:'center'},content:{flexGrow:1,justifyContent:'center',padding:20,paddingVertical:32},error:{color:COLORS.danger,fontSize:13,lineHeight:19},link:{color:COLORS.purple,paddingVertical:12,textAlign:'center',fontSize:13}});
+const makeStyles=()=>StyleSheet.create({card:{width:'100%',maxWidth:448,alignSelf:'center'},content:{flexGrow:1,justifyContent:'center',padding:20,paddingVertical:32},error:{color:COLORS.danger,fontSize:13,lineHeight:19},link:{color:AUTH.link,paddingVertical:12,textAlign:'center',fontSize:13,fontWeight:'700'}});

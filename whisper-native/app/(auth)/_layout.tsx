@@ -6,7 +6,7 @@ import { BootSplash } from "@/components/BootSplash";
 import { AuthGlass } from "@/components/ui/AuthGlass";
 import { noteStage } from "@/lib/crashGuard";
 import { useSession } from "@/lib/session";
-import { COLORS, useStyles } from "@/lib/theme";
+import { useStyles } from "@/lib/theme";
 import { PUSH_TRANSITION, FADE_TRANSITION } from "@/lib/transitions";
 
 /**
@@ -65,5 +65,5 @@ export default function AuthLayout() {
 
 const makeStyles = () =>
   StyleSheet.create({
-    content: { backgroundColor: COLORS.background },
+    content: { backgroundColor: "#050208" },
   });

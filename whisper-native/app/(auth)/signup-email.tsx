@@ -283,7 +283,7 @@ export default function SignupEmail() {
 
 const makeStyles = () =>
   StyleSheet.create({
-    root: { flex: 1, backgroundColor: "transparent" },
+    root: { flex: 1, backgroundColor: "#050208" },
     flex: { flex: 1 },
     scroll: { paddingHorizontal: 18, flexGrow: 1, justifyContent: "center" },
 

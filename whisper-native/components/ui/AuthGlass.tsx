@@ -48,12 +48,19 @@ export function useAuthGlassMethod(fallback: BlurMethod): BlurMethod {
   return useContext(AuthGlassContext)?.surfaceBlurMethod ?? fallback;
 }
 
-/** The web's `.auth-input-wrap` film and its light-theme twin. Kept here so the
- *  field and the web's stylesheet cannot disagree about the number. */
+/** The web's `.auth-input-wrap` film. The auth ground is always dark
+ *  (`data-surface="dark"` on the web), so there is no light-theme twin — a
+ *  72% white slab on the purple wash is the contrasting field these screens
+ *  used to paint when the phone was in light mode. */
 export const AUTH_FIELD_FILL = {
   dark: AUTH.inputRest,
-  light: "rgba(255,255,255,0.72)",
+  light: AUTH.inputRest,
 } as const;
+
+/** True inside the signed-out / first-run auth flow. */
+export function useOnAuthSurface(): boolean {
+  return useContext(AuthGlassContext) !== null;
+}
 
 /** The auth flow's field film, or null outside it (the field keeps the app's
  *  neutral glass level there). */

@@ -12,6 +12,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
   AUTH,
+  AuthGlass,
   AuthBackButton,
   AuthBackground,
   AuthBanner,
@@ -25,7 +26,7 @@ import {
 import { apiBase } from "@/lib/feed";
 import { vibrate } from "@/lib/haptics";
 import { useToast } from "@/lib/toast";
-import { COLORS, useStyles } from "@/lib/theme";
+import { useStyles } from "@/lib/theme";
 import { PasswordStrength } from "@/components/auth/PasswordStrength";
 import { PASSWORD_RULE_MESSAGE, checkPassword } from "@/lib/passwordStrength";
 
@@ -98,6 +99,7 @@ export default function ForgotPassword() {
   };
 
   return (
+    <AuthGlass>
     <View style={styles.root}>
       <AuthBackground />
       <KeyboardAvoidingView
@@ -227,19 +229,20 @@ export default function ForgotPassword() {
                   accessibilityLabel="Contact Support if you lost your recovery phrase"
                   style={{ alignItems: "center", marginTop: 18, paddingVertical: 10, gap: 4 }}
                 >
-                  <Text style={{ color: COLORS.muted, fontSize: 13 }}>Lost your recovery phrase?</Text>
-                  <Text style={{ color: COLORS.violet, fontSize: 14, fontWeight: "700" }}>Contact Support</Text>
+                  <Text style={{ color: AUTH.footnoteOnAuth, fontSize: 13 }}>Lost your recovery phrase?</Text>
+                  <Text style={{ color: AUTH.link, fontSize: 14, fontWeight: "700" }}>Contact Support</Text>
                 </Pressable>
           </EnterFade>
         </ScrollView>
       </KeyboardAvoidingView>
     </View>
+    </AuthGlass>
   );
 }
 
 const makeStyles = () =>
   StyleSheet.create({
-    root: { flex: 1, backgroundColor: COLORS.background },
+    root: { flex: 1, backgroundColor: "#050208" },
     flex: { flex: 1 },
     scroll: {
       flexGrow: 1,

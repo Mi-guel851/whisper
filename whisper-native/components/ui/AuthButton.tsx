@@ -13,7 +13,7 @@ import {
 } from "react-native";
 
 import { vibrate } from "@/lib/haptics";
-import { COLORS, FLAT_CONTROL, FLAT_TEXT, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, useStyles } from "@/lib/theme";
+import { COLORS, FLAT_CONTROL, FLAT_TEXT, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, useStyles } from "@/lib/theme";
 import { GoogleMark } from "./GoogleMark";
 import { AUTH } from "./tokens";
 import { useReducedMotion } from "./useReducedMotion";
@@ -90,7 +90,10 @@ export function AuthButton({
   };
 
   const isGoogle = variant === "google";
-  const textColor = variant === "ghost" ? COLORS.textSoft : variant === "google" ? AUTH.googleText : COLORS.contrast;
+  /* Auth sits on an always-dark ground. Ghost ink is white, and a disabled
+     primary keeps the brand ramp at reduced opacity — the web's
+     `.auth-submit:disabled` — rather than swapping to a grey slab. */
+  const textColor = variant === "ghost" ? AUTH.textOnAuth : variant === "google" ? AUTH.googleText : COLORS.contrast;
   const spinnerColor = isGoogle ? AUTH.googleText : textColor;
 
   const fill =
@@ -120,7 +123,7 @@ export function AuthButton({
       </View>
     ) : (
       <LinearGradient
-        colors={inactive ? ["#6B7280", "#4B5563"] : GRADIENT_COLORS}
+        colors={GRADIENT_COLORS}
         start={GRADIENT_START}
         end={GRADIENT_END}
         style={[styles.fill, { height, borderRadius: radius }, contentStyle, FLAT_CONTROL]}
@@ -205,8 +208,8 @@ const makeStyles = () =>
     },
     ghost: {
       borderWidth: 1,
-      borderColor: GLASS.borderStrong,
-      backgroundColor: GLASS.buttonSecondary.bg,
+      borderColor: "rgba(255,255,255,0.14)",
+      backgroundColor: "rgba(255,255,255,0.06)",
     },
     label: {
       fontSize: AUTH.bodySize,
