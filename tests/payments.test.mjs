@@ -275,7 +275,7 @@ const sharedSrc = await readFile(new URL("../lib/paystack/shared.ts", import.met
 const webhookHandler = webhookSrc.slice(webhookSrc.indexOf("export async function POST"));
 ok("the webhook verifies the signature before it parses or settles anything",
   webhookHandler.indexOf("verifyPaystackSignature") < webhookHandler.indexOf("JSON.parse")
-    && webhookHandler.indexOf("JSON.parse") < webhookHandler.indexOf("settleVerifiedPayment"));
+    && webhookHandler.indexOf("JSON.parse") < webhookHandler.indexOf("settleGatewayPayment"));
 ok("an unconfigured webhook refuses loudly instead of opening up",
   /PAYSTACK_SECRET_KEY is not set — refusing to accept IPN/.test(webhookSrc)
     && webhookSrc.includes('status: 503'));
@@ -286,8 +286,12 @@ ok("the rule chain owns the email check, once",
 ok("the masked email has exactly one definition",
   (sharedSrc.match(/whisper\.anonymous\.app@gmail\.com/g) || []).length === 1
     && !pageSrc.includes("whisper.anonymous.app@gmail.com"));
-ok("the page buys through the shared email, not its own copy",
-  pageSrc.includes('email: MASKED_EMAIL') && pageSrc.includes('from "@/lib/paystack/shared"'));
+ok("the page buys through the server-issued masked email, not its own copy",
+  pageSrc.includes("MASKED_EMAIL")
+    && pageSrc.includes('from "@/lib/paystack/shared"')
+    && /email: chargeAmountKobo|\n\s+email,\n/.test(pageSrc));
+ok("the page opens the purchase on the server before charging",
+  pageSrc.includes('fetch("/api/paystack/initialize"') && pageSrc.includes("beginPurchase("));
 ok("verify answers pending honestly instead of failing it",
   verifySrc.includes('status: 202') && /pending: true/.test(verifySrc));
 ok("the page remembers a payment that left the browser",

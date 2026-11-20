@@ -9,7 +9,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Loader2, ShieldCheck, Gift, ChevronRight, ChevronLeft, Copy, Send, Check, History, MoreHorizontal, RefreshCw, SendHorizontal, ShoppingBag, Wallet, CreditCard, Coins, Link2 } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
-import { COIN_UNIT, HARD_CAP_COIN_PURCHASE, MIN_COIN_PURCHASE, NGN_PER_100_COINS, USD_PER_100_COINS, chargeKoboForCoins, isPurchasableCoinAmount, parseCoinAmountInput } from "@/lib/coins";
+import { COIN_UNIT, HARD_CAP_COIN_PURCHASE, MIN_COIN_PURCHASE, NGN_PER_100_COINS, USD_PER_100_COINS, isPurchasableCoinAmount, parseCoinAmountInput } from "@/lib/coins";
 import { fetchMyVerificationStatus, isLiveExpiry, type VerificationStatus } from "@/lib/verification";
 import { canApplyForAnyVerification } from "@/shared/member-verification";
 import { useMembership } from "@/lib/membership";
@@ -493,16 +493,15 @@ export default function CoinsPage() {
    *
    * Everything the buy card shows comes out of the central constants in
    * lib/coins.ts: the parsed quantity (`parseCoinAmountInput`), its validity
-   * (`isPurchasableCoinAmount`), the Paystack charge in kobo
-   * (`chargeKoboForCoins`) and the local-currency display total
-   * (`localPriceForCoins`). The server recomputes the charge from the same
-   * constants when it verifies the payment, so what the buyer sees is what
-   * the gateway is asked for is what the ledger credits.
+   * (`isPurchasableCoinAmount`) and the local-currency display total
+   * (`localPriceForCoins`). The price actually charged is the server's
+   * (`/api/paystack/initialize`), computed from the same constants and frozen
+   * on the purchase record, so the display cannot promise a number the charge
+   * (or the ledger) disagrees with.
    * ------------------------------------------------------------------ */
   const coinAmount = parseCoinAmountInput(coinAmountInput);
   const coinAmountValid = isPurchasableCoinAmount(coinAmount);
   const buyRegion: "ngn" | "usd_via_ngn" = country.ngnRegion ? "ngn" : "usd_via_ngn";
-  const ngnPerUsd = rates?.NGN ?? 1550;
   const localTotal = coinAmountValid ? localPriceForCoins(coinAmount, country, rates) : null;
   const amountHint = coinAmountInput.trim() === ""
     ? `Minimum ${MIN_COIN_PURCHASE.toLocaleString()} coins.`
@@ -525,6 +524,49 @@ export default function CoinsPage() {
   const currentWalletUser = useRef(userId);
   currentWalletUser.current = userId;
   const checkoutOpen = useRef(false);
+
+  /**
+   * Open the purchase ON THE SERVER before anything is charged.
+   *
+   * The server prices the quantity, writes the pending purchase record and
+   * returns the reference + amount the checkout must use. The browser no longer
+   * invents either: that row is what the webhook and the fallback verifier
+   * compare the gateway's numbers against, and it is the reason a payment made
+   * while this tab is closed can still be found and credited.
+   *
+   * A failure here is a refusal, not a warning: charging a card against a
+   * reference the server does not know is how money moves without a record.
+   */
+  async function beginPurchase(coins: number, accessToken: string): Promise<{
+    reference: string;
+    amountKobo: number;
+    email: string;
+  }> {
+    const res = await fetch("/api/paystack/initialize", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify({ coins, region: buyRegion }),
+      signal: AbortSignal.timeout(20_000),
+    });
+    const body = await res.json().catch(() => ({} as Record<string, unknown>));
+    const reference = (body as { reference?: unknown }).reference;
+    const amountKobo = (body as { amountKobo?: unknown }).amountKobo;
+    if (!res.ok || typeof reference !== "string" || !Number.isSafeInteger(amountKobo)) {
+      const message =
+        typeof (body as { error?: unknown }).error === "string"
+          ? (body as { error: string }).error
+          : "We couldn't start that purchase. Please try again.";
+      throw new Error(message);
+    }
+    return {
+      reference,
+      amountKobo: Number(amountKobo),
+      email: typeof (body as { email?: unknown }).email === "string"
+        ? (body as { email: string }).email
+        : MASKED_EMAIL,
+    };
+  }
+
   async function buyCoins(coins: number, _eventTimeStamp: number) {
     if (!userId || checkoutOpen.current) return;
     if (!isPurchasableCoinAmount(coins) || coins > HARD_CAP_COIN_PURCHASE) {
@@ -532,11 +574,23 @@ export default function CoinsPage() {
       return;
     }
     checkoutOpen.current = true;
-    try { await payWithPaystack(coins, `whisper_${userId}_${coins}_${crypto.randomUUID()}`); }
-    catch { showToast("Couldn't open the payment window. Please try again."); setBusy(null); checkoutOpen.current = false; }
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token || session.user.id !== userId) {
+        showToast("You need to be logged in with an email to purchase.");
+        return;
+      }
+      setBusy(`buy-${coins}`);
+      const purchase = await beginPurchase(coins, session.access_token);
+      await payWithPaystack(coins, purchase.reference, purchase.amountKobo, purchase.email);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Couldn't open the payment window. Please try again.");
+      setBusy(null);
+      checkoutOpen.current = false;
+    }
   }
 
-  async function payWithPaystack(coins: number, reference: string) {
+  async function payWithPaystack(coins: number, reference: string, chargeAmountKobo: number, email: string) {
     const { data: { session } } = await supabase.auth.getSession();
 
     if (!session?.user.email || session.user.id !== userId) {
@@ -555,10 +609,9 @@ export default function CoinsPage() {
     // separate international-payments approval from Paystack), so every
     // charge goes out in NGN — Paystack still accepts international
     // Visa/Mastercard for NGN charges, the buyer's card network converts.
-    // Foreign buyers' $ price is converted to NGN at the live rate.
-    // The kobo amount comes from the central rate (chargeKoboForCoins), and
-    // the server recomputes the same number when it verifies the charge.
-    const chargeAmountKobo = chargeKoboForCoins(coins, buyRegion, ngnPerUsd);
+    // The kobo amount is the one the server wrote on the purchase record;
+    // settlement compares it against what Paystack reports, so the quoted
+    // price and the charged price cannot drift.
 
     setBusy(`buy-${coins}`);
 
@@ -592,7 +645,7 @@ export default function CoinsPage() {
       }, { kind: "cancelled" }, { kind: "network" }, { kind: "network" });
     const handler = window.PaystackPop.setup({
       key: process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY,
-      email: MASKED_EMAIL,
+      email,
       amount: chargeAmountKobo,
       currency: "NGN",
       metadata: { coins, region: buyRegion, user_id: session.user.id },

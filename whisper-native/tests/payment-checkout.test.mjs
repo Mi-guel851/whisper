@@ -29,7 +29,12 @@ async function open(h,coins=1503){let task;await Renderer.act(async()=>{task=h.h
 process.env.EXPO_PUBLIC_PAYSTACK_PUBLIC_KEY='pk_test';
 test('native checkout persists exact quantity, passes naira once, verifies its own reference and ignores cancel during verification',async()=>{
  const h=harness(),waiting=deferred(),realFetch=globalThis.fetch;let request;
- globalThis.fetch=async(url,options)=>{request={url,options};return waiting.promise};await h.mount();
+ globalThis.fetch=async(url,options)=>{
+  // The store asks the server to open the purchase first; this case exercises
+  // the offline fallback, so that call fails fast and the legacy local
+  // reference is used — the same checkout the app has always opened.
+  if(String(url).includes('/api/paystack/initialize'))return new Response(JSON.stringify({error:'offline'}),{status:503});
+  request={url,options};return waiting.promise};await h.mount();
  try{
   const {task}=await open(h);assert.equal(h.checkout.amount,15030);assert.equal(h.checkout.metadata.coins,1503);assert.equal((await h.pending.pendingCoinPayments(OWNER)).length,1);let confirming;
   await Renderer.act(async()=>{confirming=h.checkout.onSuccess({reference:'forged-reference'});h.checkout.onCancel()});
@@ -38,16 +43,41 @@ test('native checkout persists exact quantity, passes naira once, verifies its o
   assert.deepEqual(await task,{kind:'credited',balance:1753,coins:1503});assert.equal((await h.pending.pendingCoinPayments(OWNER)).length,0);assert.equal(h.hook.busyCoins,null);
  }finally{globalThis.fetch=realFetch;await h.unmount()}
 });
+test('native checkout uses the server-created purchase reference and amount when the backend supports it',async()=>{
+ const realFetch=globalThis.fetch;let initializeRequest,verifyRequest;
+ globalThis.fetch=async(url,options)=>{
+  if(String(url).includes('/api/paystack/initialize')){
+   initializeRequest=JSON.parse(options.body);
+   return new Response(JSON.stringify({reference:'whisper_server_purchase_2000',amountKobo:2000000,coins:2000,currency:'NGN',region:'ngn',email:'whisper.anonymous.app@gmail.com'}),{status:200});
+  }
+  verifyRequest=JSON.parse(options.body);
+  return new Response(JSON.stringify({success:true,balance:2000,coins:2000}),{status:200});
+ };
+ const h=harness();await h.mount();
+ try{
+  const {task}=await open(h,2000);
+  assert.equal(initializeRequest.coins,2000,'the server is asked for the quantity, never a price');
+  assert.equal(h.checkout.reference,'whisper_server_purchase_2000','the checkout uses the server reference');
+  assert.equal(h.checkout.amount,20000,'the naira amount is the server amountKobo / 100');
+  assert.deepEqual((await h.pending.pendingCoinPayments(OWNER)).map(x=>x.reference),['whisper_server_purchase_2000']);
+  let confirming;await Renderer.act(async()=>{confirming=h.checkout.onSuccess()});
+  await Renderer.act(async()=>{await confirming});
+  assert.deepEqual(await task,{kind:'credited',balance:2000,coins:2000});
+  assert.equal(verifyRequest.reference,'whisper_server_purchase_2000');
+ }finally{globalThis.fetch=realFetch;await h.unmount()}
+});
 test('native cancellation settles once without minting, keeps a reference for a late confirmed charge',async()=>{
- const h=harness();await h.mount();try{const {task}=await open(h);await Renderer.act(async()=>h.checkout.onCancel());assert.equal((await task).kind,'cancelled');assert.equal((await h.pending.pendingCoinPayments(OWNER)).length,1);assert.equal(h.hook.busyCoins,null)}finally{await h.unmount()}
+ const realFetch=globalThis.fetch;globalThis.fetch=async()=>new Response(JSON.stringify({error:'offline'}),{status:503});
+ const h=harness();await h.mount();try{const {task}=await open(h);await Renderer.act(async()=>h.checkout.onCancel());assert.equal((await task).kind,'cancelled');assert.equal((await h.pending.pendingCoinPayments(OWNER)).length,1);assert.equal(h.hook.busyCoins,null)}finally{globalThis.fetch=realFetch;await h.unmount()}
 });
 test('two rapid presses before session lookup resolves open only one gateway checkout',async()=>{
+ const realFetch=globalThis.fetch;globalThis.fetch=async()=>new Response(JSON.stringify({error:'offline'}),{status:503});
  const sessionWait=deferred(),h=harness({sessionWait});await h.mount();let a,b;
- try{await Renderer.act(async()=>{a=h.hook.purchase(1503,{country:{ngnRegion:true},rates:null});b=h.hook.purchase(1503,{country:{ngnRegion:true},rates:null})});assert.equal((await b).kind,'rejected');await Renderer.act(async()=>sessionWait.resolve());assert.equal(h.calls.length,1);await Renderer.act(async()=>h.checkout.onCancel());assert.equal((await a).kind,'cancelled')}finally{await h.unmount()}
+ try{await Renderer.act(async()=>{a=h.hook.purchase(1503,{country:{ngnRegion:true},rates:null});b=h.hook.purchase(1503,{country:{ngnRegion:true},rates:null})});assert.equal((await b).kind,'rejected');await Renderer.act(async()=>sessionWait.resolve());assert.equal(h.calls.length,1);await Renderer.act(async()=>h.checkout.onCancel());assert.equal((await a).kind,'cancelled')}finally{globalThis.fetch=realFetch;await h.unmount()}
 });
 test('pending and temporary server failures never announce native credit and retain recovery records',async()=>{
  const realFetch=globalThis.fetch;
- try{for(const status of [202,401,429,503]){const h=harness();globalThis.fetch=async()=>new Response(JSON.stringify({pending:true}),{status});await h.mount();try{const{task}=await open(h);await Renderer.act(async()=>h.checkout.onSuccess());assert.equal((await task).kind,status===202?'pending':'network');assert.equal((await h.pending.pendingCoinPayments(OWNER)).length,1)}finally{await h.unmount()}}}finally{globalThis.fetch=realFetch}
+ try{for(const status of [202,401,429,503]){const h=harness();globalThis.fetch=async(url)=>new Response(JSON.stringify({pending:true}),{status:String(url).includes('/api/paystack/initialize')?503:status});await h.mount();try{const{task}=await open(h);await Renderer.act(async()=>h.checkout.onSuccess());assert.equal((await task).kind,status===202?'pending':'network');assert.equal((await h.pending.pendingCoinPayments(OWNER)).length,1)}finally{await h.unmount()}}}finally{globalThis.fetch=realFetch}
 });
 test('durable references recover on wallet remount using the signed-in owner only',async()=>{
  const stored=new Map(),first=harness({stored});await first.pending.rememberCoinPayment(OWNER,{reference:'paid-before-process-death',coins:1537});await first.pending.rememberCoinPayment(OTHER,{reference:'other-user-payment',coins:100});

@@ -115,7 +115,7 @@ section("1. the Enter Coin Amount parser and the purchasable range");
 /* --------------------------------------------------------------------- */
 {
   const { parseCoinAmountInput, isPurchasableCoinAmount, MIN_COIN_PURCHASE, HARD_CAP_COIN_PURCHASE } = coinsLib;
-  assert.equal(MIN_COIN_PURCHASE, 100);
+  assert.equal(MIN_COIN_PURCHASE, 1_000);
   /* The product rule is a MINIMUM ONLY — no product maximum. The hard cap is
      a technical ceiling (DB guard + provider per-transaction limit). */
   assert.equal(HARD_CAP_COIN_PURCHASE, 1000000);
@@ -135,8 +135,8 @@ section("1. the Enter Coin Amount parser and the purchasable range");
   assert.equal(parseCoinAmountInput("9".repeat(20)), null, "beyond safe-integer range is rejected");
 
   assert.ok(!isPurchasableCoinAmount(0));
-  assert.ok(!isPurchasableCoinAmount(99), "below the 100 minimum");
-  assert.ok(isPurchasableCoinAmount(100), "the minimum itself is allowed");
+  assert.ok(!isPurchasableCoinAmount(999), "below the 1,000 minimum");
+  assert.ok(isPurchasableCoinAmount(1_000), "the minimum itself is allowed");
   assert.ok(isPurchasableCoinAmount(1500));
   assert.ok(isPurchasableCoinAmount(999999999), "no product maximum — huge whole quantities are purchasable");
   assert.ok(!isPurchasableCoinAmount(1000.5), "not a whole number");
@@ -147,7 +147,7 @@ section("1. the Enter Coin Amount parser and the purchasable range");
 
   /* The native mirror is pinned identical at the source level (the web copy
      above is the one executed). */
-  assert.match(nativeCoinsSrc, /export const MIN_COIN_PURCHASE = 100;/);
+  assert.match(nativeCoinsSrc, /export const MIN_COIN_PURCHASE = 1_000;/);
   assert.match(nativeCoinsSrc, /export const HARD_CAP_COIN_PURCHASE = 1000000;/);
   assert.doesNotMatch(nativeCoinsSrc, /MAX_COIN_PURCHASE/);
   assertSameFn("parseCoinAmountInput", webCoinsSrc, nativeCoinsSrc);
@@ -242,23 +242,26 @@ section("4. settlement: custom quantities credit exactly once, fraud does not");
 reset();
 seedUser("token-owner", OWNER, 5);
 {
-  /* The exact 100-coin minimum settles through the webhook. */
-  const good = ipnSuccess({ reference: "whisper_custom_001", coins: "100", amount: 100000 });
+  /* A 1,000-coin purchase — the product minimum — at ₦10/coin: ₦10,000, which
+     Paystack records as 1,000,000 kobo. */
+  const good = ipnSuccess({ reference: "whisper_custom_001", coins: "1000", amount: 1000000 });
   const r1 = await post(webhookPost, good.body, { "x-paystack-signature": good.signature });
   const d1 = await r1.json();
-  ok("the 100-coin minimum credits the exact quantity", r1.status === 200 && d1.credited === true
-    && state.wallets.get(OWNER) === 105 && state.credits[0].coin_amount === 100);
+  ok("a 1,000-coin purchase credits the exact quantity", r1.status === 200 && d1.credited === true
+    && state.wallets.get(OWNER) === 1005 && state.credits[0].coin_amount === 1000);
 
   /* Replay: same event again — no second credit. */
   await post(webhookPost, good.body, { "x-paystack-signature": good.signature });
-  ok("a replayed webhook does not credit twice", state.wallets.get(OWNER) === 105 && state.credits.length === 1);
+  ok("a replayed webhook does not credit twice", state.wallets.get(OWNER) === 1005 && state.credits.length === 1);
 
-  /* Below the 100 minimum on a MODERN checkout (metadata names the owner). */
-  const small = ipnSuccess({ reference: "whisper_custom_002", coins: "99", amount: 99000 });
+  /* A charge ALREADY PAID below today's minimum keeps redeeming. The minimum
+     is a checkout rule; refusing money the buyer has handed over is the exact
+     failure this system exists to end. */
+  const small = ipnSuccess({ reference: "whisper_custom_002", coins: "100", amount: 100000 });
   const r2 = await post(webhookPost, small.body, { "x-paystack-signature": small.signature });
   const d2 = await r2.json();
-  ok("a below-minimum modern charge is acked but never credited", r2.status === 200 && d2.credited === false
-    && state.wallets.get(OWNER) === 105 && state.credits.length === 1);
+  ok("a charge already paid below the current minimum still credits", r2.status === 200 && d2.credited === true
+    && state.wallets.get(OWNER) === 1105 && state.credits[1].coin_amount === 100);
 
   /* Above the HARD CAP (technical ceiling, not a product maximum): one
      payment cannot settle more than HARD_CAP coins, so the charge is
@@ -266,39 +269,39 @@ seedUser("token-owner", OWNER, 5);
   const huge = ipnSuccess({ reference: "whisper_custom_003", coins: "1000001", amount: 1000001000 });
   const r3 = await post(webhookPost, huge.body, { "x-paystack-signature": huge.signature });
   const d3 = await r3.json();
-  ok("an above-hard-cap charge is never credited", d3.credited === false && state.credits.length === 1);
+  ok("an above-hard-cap charge is never credited", d3.credited === false && state.credits.length === 2);
 
   /* Large but within the hard cap — no product maximum: 500,000 coins. */
   const large = ipnSuccess({ reference: "whisper_custom_003b", coins: "500000", amount: 500000000 });
   const r3b = await post(webhookPost, large.body, { "x-paystack-signature": large.signature });
   const d3b = await r3b.json();
   ok("a large custom quantity (no product maximum) credits", d3b.credited === true
-    && state.wallets.get(OWNER) === 105 + 500000 && state.credits[1].coin_amount === 500000);
+    && state.wallets.get(OWNER) === 501105 && state.credits[2].coin_amount === 500000);
 
   /* Tampered amount for the claimed quantity. */
   const tampered = ipnSuccess({ reference: "whisper_custom_004", coins: "1500", amount: 1499999 });
   const r4 = await post(webhookPost, tampered.body, { "x-paystack-signature": tampered.signature });
   const d4 = await r4.json();
-  ok("a tampered amount is refused", d4.credited === false && state.wallets.get(OWNER) === 500105);
+  ok("a tampered amount is refused", d4.credited === false && state.wallets.get(OWNER) === 501105);
 
   /* Fractional coin claim. */
   const frac = ipnSuccess({ reference: "whisper_custom_005", coins: "1500.5", amount: 1500000 });
   const r5 = await post(webhookPost, frac.body, { "x-paystack-signature": frac.signature });
   const d5 = await r5.json();
-  ok("a fractional coin claim is refused", d5.credited === false && state.credits.length === 2);
+  ok("a fractional coin claim is refused", d5.credited === false && state.credits.length === 3);
 
   /* USD-region custom quantity inside the drift band (stub rate 1600). */
   const usd = ipnSuccess({ reference: "whisper_custom_006", coins: "2500", amount: 4000000, region: "usd_via_ngn" });
   const r6 = await post(webhookPost, usd.body, { "x-paystack-signature": usd.signature });
   const d6 = await r6.json();
   ok("a foreign custom-quantity charge inside the band credits", d6.credited === true
-    && state.wallets.get(OWNER) === 500105 + 2500 && state.credits[2].coin_amount === 2500);
+    && state.wallets.get(OWNER) === 503605 && state.credits[3].coin_amount === 2500);
 
   /* …and outside the band. */
   const usdOut = ipnSuccess({ reference: "whisper_custom_007", coins: "2500", amount: 4400000, region: "usd_via_ngn" });
   const r7 = await post(webhookPost, usdOut.body, { "x-paystack-signature": usdOut.signature });
   const d7 = await r7.json();
-  ok("a foreign charge outside the 5% band is refused", d7.credited === false && state.wallets.get(OWNER) === 502605);
+  ok("a foreign charge outside the 5% band is refused", d7.credited === false && state.wallets.get(OWNER) === 503605);
 
   /* Legacy reference-encoded purchase (no metadata user_id): a sub-minimum
      amount that was already paid keeps redeeming — purchased entitlements
@@ -311,7 +314,7 @@ seedUser("token-owner", OWNER, 5);
   });
   const r8 = await post(webhookPost, legacy.body, { "x-paystack-signature": legacy.signature });
   const d8 = await r8.json();
-  ok("a legacy sub-minimum payment still redeems", d8.credited === true && state.wallets.get(OWNER) === 502655);
+  ok("a legacy sub-minimum payment still redeems", d8.credited === true && state.wallets.get(OWNER) === 503655);
 }
 
 /* The browser verify path, same rules. */
@@ -324,20 +327,20 @@ seedUser("token-owner", OWNER, 0);
   try {
     const auth = { Authorization: "Bearer token-owner" };
 
-    paystackReply = { status: "success", data: { reference: "whisper_custom_v1", amount: 100000, currency: "NGN", status: "success", metadata: { coins: "100", region: "ngn", user_id: OWNER }, customer: { email: MASKED } } };
+    paystackReply = { status: "success", data: { reference: "whisper_custom_v1", amount: 1000000, currency: "NGN", status: "success", metadata: { coins: "1000", region: "ngn", user_id: OWNER }, customer: { email: MASKED } } };
     const r1 = await post(verifyPost, { reference: "whisper_custom_v1" }, auth);
     const d1 = await r1.json();
-    ok("verify accepts and credits the 100-coin minimum", r1.status === 200 && d1.success === true && d1.coins === 100 && state.wallets.get(OWNER) === 100);
+    ok("verify accepts and credits a 1,000-coin purchase", r1.status === 200 && d1.success === true && d1.coins === 1000 && state.wallets.get(OWNER) === 1000);
 
     /* The same payment arriving via webhook afterwards: no double credit. */
-    const ipn = ipnSuccess({ reference: "whisper_custom_v1", coins: "100", amount: 100000 });
+    const ipn = ipnSuccess({ reference: "whisper_custom_v1", coins: "1000", amount: 1000000 });
     await post(webhookPost, ipn.body, { "x-paystack-signature": ipn.signature });
-    ok("verify + webhook racing one payment credit exactly once", state.wallets.get(OWNER) === 100 && state.credits.length === 1);
+    ok("verify + webhook racing one payment credit exactly once", state.wallets.get(OWNER) === 1000 && state.credits.length === 1);
 
-    /* Below-minimum through the browser path. */
-    paystackReply = { status: "success", data: { reference: "whisper_custom_v2", amount: 99000, currency: "NGN", status: "success", metadata: { coins: "99", region: "ngn", user_id: OWNER }, customer: { email: MASKED } } };
+    /* A charge in a currency this merchant account does not settle. */
+    paystackReply = { status: "success", data: { reference: "whisper_custom_v2", amount: 99000, currency: "USD", status: "success", metadata: { coins: "99", region: "ngn", user_id: OWNER }, customer: { email: MASKED } } };
     const r2 = await post(verifyPost, { reference: "whisper_custom_v2" }, auth);
-    ok("a below-minimum charge is refused on the verify path too", r2.status === 400 && state.wallets.get(OWNER) === 100 && state.credits.length === 1);
+    ok("a non-NGN charge is refused on the verify path", r2.status === 400 && state.wallets.get(OWNER) === 1000 && state.credits.length === 1);
 
     /* Tampered amount through verify. */
     paystackReply = { status: "success", data: { reference: "whisper_custom_v3", amount: 100, currency: "NGN", status: "success", metadata: { coins: "2500", region: "ngn", user_id: OWNER }, customer: { email: MASKED } } };
@@ -366,8 +369,11 @@ section("5. the source contract: both stores sell the amount field, no bundles")
       src.includes("Enter Coin Amount") && src.includes("Total to pay") && src.includes("Continue to Payment"));
     ok(`${name} store reads the central constants, not a package table`,
       !/COIN_PACKAGES/.test(src) && src.includes("MIN_COIN_PURCHASE") && src.includes("parseCoinAmountInput"));
-    ok(`${name} store derives the charge and the local price from the libs`,
-      paySrc.includes("chargeKoboForCoins") && src.includes("localPriceForCoins"));
+    ok(`${name} store derives the local price from the lib and never prices the charge itself`,
+      src.includes("localPriceForCoins")
+        && (name === "web"
+          ? src.includes('fetch("/api/paystack/initialize"')
+          : paySrc.includes("chargeKoboForCoins")));
     ok(`${name} store omits verbose Paystack charging clutter`,
       !src.includes("Via Paystack")
       && !src.includes("Charged securely via Paystack")
@@ -381,19 +387,21 @@ section("5. the source contract: both stores sell the amount field, no bundles")
     !/COIN_PACKAGES/.test(webLib) && !/COIN_PACKAGES/.test(nativeLib) && !/COIN_PACKAGES/.test(nativePaystack)
     && !/COIN_PACKAGES/.test(sharedSrc) && !/coins-packages|coins-package\b/.test(webCss));
   ok("the minimum is defined once per client and the two agree; no product maximum exists",
-    (webLib.match(/MIN_COIN_PURCHASE = 100(?!\d)/g) || []).length === 1
-    && (nativeLib.match(/MIN_COIN_PURCHASE = 100(?!\d)/g) || []).length === 1
+    (webLib.match(/MIN_COIN_PURCHASE = 1_000/g) || []).length === 1
+    && (nativeLib.match(/MIN_COIN_PURCHASE = 1_000/g) || []).length === 1
     && !/MAX_COIN_PURCHASE/.test(webLib) && !/MAX_COIN_PURCHASE/.test(nativeLib)
     && !/MAX_COIN_PURCHASE/.test(webPage) && !/MAX_COIN_PURCHASE/.test(nativeScreen)
     && (webLib.match(/HARD_CAP_COIN_PURCHASE = 1000000/g) || []).length === 1
     && (nativeLib.match(/HARD_CAP_COIN_PURCHASE = 1000000/g) || []).length === 1);
   ok("the server validates the amount from the central rate, not a package list",
     sharedSrc.includes("basePriceForCoins") && !/COIN_PACKAGES/.test(sharedSrc));
-  ok("the settlement chain enforces minimum-only + hard cap for modern checkouts",
-    creditSrc.includes("isPurchasableCoinAmount") && creditSrc.includes('tx.metadata?.user_id === "string"')
-    && creditSrc.includes("HARD_CAP_COIN_PURCHASE") && creditSrc.includes("at least"));
-  ok("the web charge and the server check use the same function family",
-    webPage.includes("chargeKoboForCoins") && sharedSrc.includes("basePriceForCoins"));
+  ok("the minimum is enforced when a purchase is OPENED, and the hard cap when it settles",
+    (await readFile(new URL("../app/api/paystack/initialize/route.ts", import.meta.url), "utf8")).includes("createCoinPurchase")
+    && (await readFile(new URL("../lib/paystack/purchase.ts", import.meta.url), "utf8")).includes("isPurchasableCoinAmount")
+    && creditSrc.includes("HARD_CAP_COIN_PURCHASE"));
+  ok("the web store's price and the server's charge use the same function family",
+    webPage.includes("localPriceForCoins") && sharedSrc.includes("basePriceForCoins")
+    && (await readFile(new URL("../lib/paystack/purchase.ts", import.meta.url), "utf8")).includes("chargeKoboForCoins"));
   ok("web CSS owns the amount card, and the old package grid is gone",
     /\.coins-amount-card \{/.test(webCss) && /\.coins-amount-input \{/.test(webCss) && !/\.coins-package/.test(webCss));
 }

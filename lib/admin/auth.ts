@@ -54,14 +54,15 @@ export type AdminContext = {
 };
 
 export class AdminAuthError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-    /** Set when the deployment is missing configuration rather than the caller being wrong. */
-    readonly misconfigured = false
-  ) {
+  readonly status: number;
+  /** Set when the deployment is missing configuration rather than the caller being wrong. */
+  readonly misconfigured: boolean;
+
+  constructor(message: string, status: number, misconfigured = false) {
     super(message);
     this.name = "AdminAuthError";
+    this.status = status;
+    this.misconfigured = misconfigured;
   }
 }
 
@@ -244,9 +245,12 @@ export async function requireAdmin(req: NextRequest, body?: unknown): Promise<Ad
 
 /** Thrown for 429s so `requireAdmin` stays a single code path. */
 export class RateLimited extends Error {
-  constructor(readonly guard: Guard) {
+  readonly guard: Guard;
+
+  constructor(guard: Guard) {
     super("Too many requests.");
     this.name = "RateLimited";
+    this.guard = guard;
   }
 }
 

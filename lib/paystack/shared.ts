@@ -22,10 +22,16 @@ export const MASKED_EMAIL = "whisper.anonymous.app@gmail.com";
 
 /** The transaction shape both the verify API and the IPN webhook carry. */
 export type PaystackTransaction = {
+  /** Paystack's numeric transaction id. Stored on the purchase record so a
+   *  reconciliation run can match by id as well as by reference. */
+  id?: unknown;
   reference?: unknown;
   status?: unknown;
   amount?: unknown;
   currency?: unknown;
+  channel?: unknown;
+  paid_at?: unknown;
+  gateway_response?: unknown;
   metadata?: {
     coins?: unknown;
     region?: unknown;
