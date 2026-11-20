@@ -18,9 +18,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CoinReceiptSheet } from "@/components/CoinReceiptSheet";
 import { CoinMembershipPlans } from "@/components/coins/CoinMembershipPlans";
 import { CoinMembershipStatus } from "@/components/coins/CoinMembershipStatus";
-import { CoinActionRail } from "@/components/coins/CoinActionRail";
 import { CoinFilterTabs, CoinHistoryEmpty, CoinHistoryHeading, CoinHistoryRow, filterTransactions } from "@/components/coins/CoinHistoryList";
-import { CoinPremiumCard } from "@/components/coins/CoinPremiumCard";
 import { CoinPill } from "@/components/coins/CoinPill";
 import { FlyingCoins } from "@/components/coins/FlyingCoins";
 import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
@@ -99,6 +97,7 @@ export default function CoinsScreen() {
      not a second page. This matches it, and `/coin-history` stays reachable as
      a deep link for the full ledger. */
   const [moreOpen, setMoreOpen] = useState(false);
+  const [plansOpen, setPlansOpen] = useState(false);
   const [coinsFlying, setCoinsFlying] = useState(false);
   const [verificationOpen, setVerificationOpen] = useState(false);
   /* Where the buy and membership sections start, so action tiles and prompts
@@ -213,9 +212,7 @@ export default function CoinsScreen() {
       ? "Enter a whole number of coins."
       : coinAmount < MIN_COIN_PURCHASE
         ? `Minimum purchase is ${MIN_COIN_PURCHASE.toLocaleString()} coins.`
-        : pricing.country.ngnRegion
-            ? `Rate: 100 ${COIN_UNIT.toLowerCase()} = ₦${NGN_PER_100_COINS.toLocaleString()}`
-            : `Rate: 100 ${COIN_UNIT.toLowerCase()} = $${USD_PER_100_COINS}`;
+        : `Minimum ${MIN_COIN_PURCHASE.toLocaleString()} coins.`;
 
   const buy = useCallback(
     async (coins: number) => {
@@ -309,7 +306,7 @@ export default function CoinsScreen() {
   const handleExplorePlan = useCallback((badge?: BadgeType) => {
     const target: MembershipTier = badge === "white" ? "gold" : "premium";
     setChosenPlan(target);
-    scrollRef.current?.scrollTo({ y: Math.max(0, plansY.current - 12), animated: true });
+    setPlansOpen(true);
   }, []);
 
   const handleTopUpNeeded = useCallback(() => {
@@ -403,27 +400,13 @@ export default function CoinsScreen() {
             gone — the page's subject is legible from the pill without a label
             repeating it in the smallest band on the screen. The spacer keeps
             the pill pinned right now that the title's `flex: 1` is gone. */}
-        <View
-          style={styles.header}
-          accessibilityRole="header"
-          accessibilityLabel="Whisper Coins"
-        >
+        <View style={styles.header} accessibilityRole="header" accessibilityLabel="Coins & Membership">
           <Pressable onPress={goBack} style={[styles.headerButton, styles.headerBackButton]} accessibilityRole="button" accessibilityLabel="Go back"><Ionicons name="chevron-back" size={20} color={walletMuted()} /></Pressable>
-          <View style={styles.headerSpacer} />
-          {/* THE PILL IN THE HEADER — mark, grouped balance, `COINS`, on the brand
-              ramp with its glow, tapping through to the store it already belongs
-              to. Same component `app/settings.tsx` and the profile header wear. */}
-          <CoinPill
-            walletHeader
-            frost={false}
-            balance={wallet?.balance ?? null}
-            loading={wallet === null}
-            hint="Show the coin packs"
-            onPress={() => {
-              vibrate("tap");
-              scrollRef.current?.scrollTo({ y: Math.max(0, buyY.current - 12), animated: true });
-            }}
-          />
+          <Text style={styles.headerTitle}>Coins & Membership</Text>
+          <Pressable onPress={() => { vibrate("tap"); setMoreOpen(true); }} style={styles.spark} accessibilityRole="button" accessibilityLabel="More">
+            <LinearGradient colors={WALLET_ACTION_GRADIENT} start={WALLET_DIAGONAL_START} end={WALLET_DIAGONAL_END} style={StyleSheet.absoluteFill} />
+            <Ionicons name="sparkles" size={18} color={WALLET_ON_GRADIENT} />
+          </Pressable>
         </View>
 
         {/* --- HERO ---------------------------------------------------------
@@ -431,70 +414,17 @@ export default function CoinsScreen() {
             — the balance lives in the header pill, once, and the bloom that used
             to sit behind the digits went with them. `Premium Wallet` remains the
             region's accessible name, not a visible row. */}
-        <View style={styles.heroCard} accessibilityLabel="Premium Wallet">
-          {/* THE RAIL. Four actions, in the order the reference wallets put them:
-              buy, send, look at the ledger, everything else. `More` is a route,
-              not a menu — the history screen owns the filter row, the pull to
-              refresh and the full list, and a fourth tile that opened a popup of
-              two links would be a menu pretending to be a page. Defined inline
-              because the labels are the hero's reading order: the source reads
-              top-to-bottom the way the screen does. */}
-          <CoinActionRail
-            actions={[
-              {
-                id: "buy",
-                label: "Buy Coins",
-                icon: "bag-handle-outline",
-                onPress: () => {
-                  vibrate("tap");
-                  scrollRef.current?.scrollTo({ y: Math.max(0, buyY.current - 12), animated: true });
-                },
-              },
-              {
-                id: "send",
-                label: "Send Coins",
-                icon: "send-outline",
-                disabled: !address,
-                onPress: () => {
-                  vibrate("tap");
-                  setTransferOpen(true);
-                },
-              },
-              {
-                id: "history",
-                label: "History",
-                icon: "time-outline",
-                onPress: () => {
-                  vibrate("tap");
-                  scrollToHistory();
-                },
-              },
-              {
-                id: "more",
-                label: "More",
-                icon: "ellipsis-horizontal",
-                quiet: true,
-                onPress: () => {
-                  vibrate("tap");
-                  setMoreOpen(true);
-                },
-              },
-            ]}
-          />
-        </View>
+        <CoinMembershipStatus
+          part="hero"
+          state={membershipState}
+          onExplorePlan={handleExplorePlan}
+          onManage={() => {
+            vibrate("tap");
+            setPlansOpen(true);
+          }}
+        />
 
-        {/* --- WALLET ADDRESS ----------------------------------------------
-            One line, no card: link mark, truncated address, copy, send. The copy
-            control swaps its glyph instead of growing a "Copied" label, so the
-            row's height can never change on tap. */}
-        <View style={styles.addressCard} accessibilityLabel="Wallet Address">
-          <View style={styles.linkWell}><Ionicons name="link-outline" size={15} color={walletMuted()} /></View>
-          <View style={{ flex: 1, minWidth: 0 }}><Text numberOfLines={1} style={styles.addressValue}>{address?.replaceAll("-", " · ") ?? "Loading address…"}</Text></View>
-          <Pressable onPress={() => void copyAddress()} disabled={!address} style={styles.smallCopy} accessibilityRole="button" accessibilityLabel="Copy Address" accessibilityState={{ disabled: !address }}><Ionicons name={copied ? "checkmark" : "copy-outline"} size={17} color={sectionAccent()} /></Pressable>
-          <Pressable onPress={() => { vibrate("tap"); setTransferOpen(true); }} disabled={!address} style={[styles.miniTransfer, !address && styles.disabled]} accessibilityRole="button" accessibilityLabel="Transfer coins"><LinearGradient colors={WALLET_ACTION_GRADIENT} start={WALLET_DIAGONAL_START} end={WALLET_DIAGONAL_END} style={StyleSheet.absoluteFill} /><Ionicons name="send-outline" size={17} color={WALLET_ON_GRADIENT} /></Pressable>
-        </View>
-
-        {/* --- MEMBERSHIP PLANS -------------------------------------------- */}
+        {plansOpen ? (
         <CoinMembershipPlans
           state={membershipState}
           loading={membershipLoading}
@@ -508,30 +438,14 @@ export default function CoinsScreen() {
           onToast={(message) => showToast(message, { variant: "success" })}
           onLayoutY={(y) => {
             plansY.current = y;
+            scrollRef.current?.scrollTo({ y: Math.max(0, y - 12), animated: true });
           }}
         />
+        ) : null}
 
-        {/* --- PREMIUM / VERIFIED ------------------------------------------ */}
-        {/* Same card, same flow as the web store's: the CTA opens
-            `screens/profile/VerificationSheet.tsx` — the client's existing
-            pitch → pay → pending → verdict machine — and the status this card
-            reads is refreshed by that sheet's own `onStatusChange`, so the
-            wallet never invents a second opinion about the badge. */}
-        <CoinPremiumCard
-          status={verification}
-          onPress={() => {
-            vibrate("tap");
-            setVerificationOpen(true);
-          }}
-        />
-
-        {/* --- GET WHISPER COINS ---------------------------------------------
-            One amount field instead of a wall of bundles — the web's
-            #coin-packages card, section for section. The quantity is the
-            buyer's choice; the total is the central rate applied to it. */}
         <View style={styles.buySection} accessibilityLabel="Buy Coins" onLayout={(event) => { buyY.current = event.nativeEvent.layout.y; }}>
           <View style={styles.sectionHead}>
-            <Text style={styles.sectionTitle}>Get Whisper Coins</Text>
+            <Text style={styles.sectionTitle}>Add Coins</Text>
             <Text style={styles.buyHint}>Choose how many coins you'd like to add.</Text>
           </View>
           <View style={styles.amountCard}>
@@ -572,6 +486,7 @@ export default function CoinsScreen() {
               accessibilityLabel="Continue to payment"
             >
               <LinearGradient colors={WALLET_ACTION_GRADIENT} start={WALLET_DIAGONAL_START} end={WALLET_DIAGONAL_END} style={StyleSheet.absoluteFill} />
+              <Ionicons name="card-outline" size={16} color={WALLET_ON_GRADIENT} />
               <Text style={styles.buyText}>{buying ? "Processing…" : "Continue to Payment"}</Text>
             </Pressable>
           </View>
@@ -579,8 +494,14 @@ export default function CoinsScreen() {
 
         {/* --- YOUR MEMBERSHIP --------------------------------------------- */}
         <CoinMembershipStatus
+          part="details"
           state={membershipState}
           onExplorePlan={handleExplorePlan}
+          onOpenVerification={() => {
+            vibrate("tap");
+            setVerificationOpen(true);
+          }}
+          onThisCycle={() => scrollRef.current?.scrollTo({ y: Math.max(0, buyY.current + 220), animated: true })}
         />
 
         {/* --- WALLET HISTORY ---------------------------------------------- */}
@@ -709,9 +630,21 @@ export default function CoinsScreen() {
           and sending someone to a separate history screen to reach "refresh"
           was the one place the two clients disagreed about what "More" means. */}
       <Sheet visible={moreOpen} onClose={() => setMoreOpen(false)} title="Wallet" variant="center">
+        <CoinPill balance={wallet?.balance ?? null} />
+        <SheetRow
+          icon="send-outline"
+          label="Send Coins"
+          detail="Transfer"
+          onPress={() => {
+            setMoreOpen(false);
+            setTransferOpen(true);
+          }}
+          showChevron={false}
+        />
         <SheetRow
           icon="wallet-outline"
-          label="Copy my address"
+          label="Copy Address"
+          detail="Wallet Address"
           detail={address ? maskWalletAddress(address) : "Loading address…"}
           onPress={() => {
             setMoreOpen(false);
@@ -765,7 +698,7 @@ const makeStyles = () =>
   StyleSheet.create({
     canvas: { backgroundColor: GLASS.tint === "light" ? "#f1edff" : walletBg() },
     /* `.coins-header { min-height: 44px; margin-bottom: 8px }` */
-    header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 8, minHeight: 44 },
+    header: { position: "relative", flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 12, minHeight: 44 },
     /* `.coins-icon-button { width: 36px; height: 36px }`, and the first child
        (the back control) wears `hero-fill` + muted ink rather than the accent
        wash: leaving the page is not the page's accent action. */
@@ -774,6 +707,8 @@ const makeStyles = () =>
     /* The header's title text is gone (2026-10-20); this is the flexible gap
        that keeps the back button left and the pill right. */
     headerSpacer: { flex: 1, minWidth: 0 },
+    headerTitle: { position: "absolute", left: 52, right: 52, textAlign: "center", color: walletInk(), fontSize: 17, lineHeight: 22, fontWeight: "800" },
+    spark: { width: 36, height: 36, borderRadius: 18, overflow: "hidden", alignItems: "center", justifyContent: "center" },
 
     page: { paddingHorizontal: 16, paddingTop: 12, width: "100%", maxWidth: 760, alignSelf: "center" },
 

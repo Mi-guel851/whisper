@@ -97,14 +97,13 @@ test("the store speaks the web page's copy, word for word", async () => {
     "Verification",
     "Nothing you’ve built gets left behind",
     // Buy section (2026-11-02: one custom amount field instead of a bundle grid).
-    "Get Whisper Coins",
+    "Add Coins",
     "Choose how many coins you'd like to add.",
     "Enter Coin Amount",
     "Total to pay",
     "Continue to Payment",
     "Processing…",
     // More sheet.
-    "Copy my address",
     "Refresh balance",
     "Verified badge",
     "Live updates arrive on their own; this one is for when you are impatient.",
@@ -135,13 +134,7 @@ test("the store speaks the web page's copy, word for word", async () => {
     "Done",
     // Premium card. Titles are the state ("Verified" / "In review" /
     // "Verification"); the old essays are retired below.
-    "In review",
-    "Blue with Premium or Gold · White with Gold",
-    "Genuine activity and a separate human review",
-    "No badge purchase or automatic badge renewal",
-    "Your posts and conversations stay if eligibility ends",
-    "View verification",
-    "Apply for verification",
+    "Your Usage",
   ];
 
   const missing = shared.filter((copy) => !web.includes(copy) || !native.includes(copy));
@@ -172,23 +165,19 @@ test("the sections render in the web page's order", async () => {
      match. On the web the anchors are section class names and modal state;
      natively they are the component boundaries. */
   const webBeats = [
-    'aria-label="Premium Wallet"',
-    'className="coins-actions"',
-    'className="coins-address"',
+    "<h1>Coins & Membership</h1>",
+    'part="hero"',
     "<CoinMembershipPlans",
-    'className="coins-premium"',
     'id="coin-packages"',
-    "<CoinMembershipStatus",
+    'part="details"',
     'className="coins-history-toolbar"',
   ];
   const nativeBeats = [
-    'accessibilityLabel="Premium Wallet"',
-    "<CoinActionRail",
-    "styles.addressCard",
+    'accessibilityLabel="Coins & Membership"',
+    'part="hero"',
     "<CoinMembershipPlans",
-    "<CoinPremiumCard",
     "styles.buySection",
-    "<CoinMembershipStatus",
+    'part="details"',
     "styles.historyToolbar",
   ];
 
@@ -283,11 +272,12 @@ test("the measured numbers are the stylesheet's, not a native invention", async 
   assert.match(css, /\.coins-empty \{[^}]*padding: 28px 20px/);
   assert.match(nativeLedger, /empty: \{[^}]*paddingVertical: 28, paddingHorizontal: 20/);
 
-  /* The premium card is a plain card washed by one radial bloom — not a
-     gradient rim, and not a glass panel. */
+  /* The premium card is a plain card — no radial bloom, no gradient rim, not a
+     glass panel. */
   assert.match(css, /\.coins-premium \{[^}]*background: var\(--wallet-card\); border: 1px solid var\(--wallet-card-line\)/);
+  assert.doesNotMatch(css, /\.coins-premium::before/);
   assert.match(premium, /walletCard\(\)/);
-  assert.match(premium, /RadialGradient/);
+  assert.doesNotMatch(premium, /RadialGradient/);
   assert.doesNotMatch(premium, /<GlassCard/, "the premium card is not a glass panel");
 });
 

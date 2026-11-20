@@ -25,38 +25,22 @@ test('the fintech wallet hierarchy matches on web and native', () => {
   /* Same reading order on both clients, with What coins unlock replaced by
      Membership Plans and Chat bubble styles replaced by Your membership. */
   const webOrder = [
-    'Premium Wallet',
-    'Buy Coins',
-    'Send Coins',
-    'History',
-    'More',
-    'Wallet Address',
-    'Copy Address',
-    'Transfer',
-    '<CoinMembershipPlans',
-    'Verified badge',
-    'Get Whisper Coins',
+    'Coins & Membership',
     '<CoinMembershipStatus',
-    '<TransactionHistory',
+    '<CoinMembershipPlans',
+    'Add Coins',
+    'wallet-history',
   ];
   const nativeOrder = [
-    'Premium Wallet',
-    'Buy Coins',
-    'Send Coins',
-    'History',
-    'More',
-    'Wallet Address',
-    'Copy Address',
-    'Transfer',
-    '<CoinMembershipPlans',
-    '<CoinPremiumCard',
-    'Get Whisper Coins',
+    'Coins & Membership',
     '<CoinMembershipStatus',
-    '<CoinFilterTabs',
+    '<CoinMembershipPlans',
+    'Add Coins',
+    'historySection',
   ];
   for (const [source, anchor, labels] of [
     [web, '<header className="coins-header"', webOrder],
-    [native, 'accessibilityLabel="Whisper Coins"', nativeOrder],
+    [native, 'accessibilityLabel="Coins & Membership"', nativeOrder],
   ]) {
     const render = source.slice(source.indexOf(anchor));
     let previous = -1;
@@ -71,26 +55,17 @@ test('the fintech wallet hierarchy matches on web and native', () => {
   assert.match(read('app/premium/page.tsx'), /export \{ default \} from "\.\.\/coins\/page"/);
   assert.match(read('whisper-native/app/premium.tsx'), /export \{ default \} from "\.\/coins"/);
 });
-test('the wallet header carries no visible text except the balance', () => {
-  /* The report: the top of the coins page was three pieces of text in a 44px
-     band — back, a centred "Whisper Coins", the pill. The title carried no
-     information the pill does not, so it goes: back on the left, balance on
-     the right, and nothing in between. The heading survives for assistive
-     technology on both clients. */
-  assert.match(web, /<h1 className="sr-only">Whisper Coins<\/h1>/, 'web keeps a screen-reader heading, not a visible one');
-  /* No rule may style the heading back into view. */
-  assert.doesNotMatch(css, /\.coins-header h1 \{[^}]*text-align:\s*center/);
-  /* The pill owns the right edge now that the title's flexible centre is gone. */
+test('the wallet header carries the Coins & Membership title', () => {
+  assert.match(web, /<h1>Coins & Membership<\/h1>/, 'web shows the centred title');
+  assert.match(css, /\.coins-header h1 \{[^}]*text-align:\s*center/);
+  assert.match(native, /headerTitle: \{[^}]*textAlign: "center"/);
   assert.match(css, /\.coins-header-actions \{[^}]*margin-left: auto/);
 
-  const nativeHeader = native.slice(
-    native.indexOf('accessibilityLabel="Whisper Coins"'),
-    native.indexOf('{/* THE PILL IN THE HEADER')
-  );
-  assert.ok(nativeHeader.length > 0, 'the native header block is present');
-  assert.doesNotMatch(nativeHeader, /<Text/, 'the native header renders no text of its own');
-  assert.match(native, /headerSpacer: \{ flex: 1, minWidth: 0 \}/, 'a spacer keeps the pill pinned right');
-  assert.doesNotMatch(native, /headerTitle/, 'the removed title style does not linger');
+  assert.match(native, /<Text style=\{styles\.headerTitle\}>Coins & Membership<\/Text>/);
+  assert.match(nativeStatus, /This cycle/);
+  assert.match(nativeStatus, /Your Usage/);
+  assert.match(webStatus, /This cycle/);
+  assert.match(webStatus, /Your Usage/);
 });
 
 test('the balance appears once, in the header pill, on both clients', () => {

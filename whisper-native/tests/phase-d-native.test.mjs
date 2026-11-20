@@ -252,7 +252,7 @@ test("the reply field has a box on both surfaces", () => {
 test("the coin page carries the web's controls in the web's order", () => {
   /* Order: rail → address → membership plans → verified badge → buy →
      your membership → ledger. */
-  const order = ["CoinActionRail", "Wallet Address", "CoinMembershipPlans", "CoinPremiumCard", "Enter Coin Amount", "CoinMembershipStatus", "historySection"];
+  const order = ["CoinMembershipStatus", "CoinMembershipPlans", "Add Coins", "Enter Coin Amount", "historySection"];
   let previous = -1;
   for (const marker of order) {
     const next = coins.indexOf(marker, previous + 1);
@@ -262,7 +262,7 @@ test("the coin page carries the web's controls in the web's order", () => {
 
   /* `More` is the web's three-row sheet, not a jump to another screen. */
   assert.match(coins, /<Sheet visible=\{moreOpen\} onClose=\{\(\) => setMoreOpen\(false\)\} title="Wallet"/);
-  for (const row of ["Copy my address", "Refresh balance", "Verified badge"]) {
+  for (const row of ["Copy Address", "Refresh balance", "Verified badge"]) {
     assert.ok(coins.includes(row), `the More sheet carries "${row}"`);
   }
   assert.doesNotMatch(coins, /id: "more",[\s\S]{0,220}router\.push\("\/coin-history"\)/, "More no longer navigates away");

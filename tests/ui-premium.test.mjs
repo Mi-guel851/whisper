@@ -1,8 +1,8 @@
 /**
  * Render guards for the premium UI pass:
  *
- *   1. the verified mark is a filled disc with a solid check — the real
- *      verified badge, not a scalloped SVG seal;
+ *   1. the verified mark is a scalloped social-platform seal (sixteen-point
+ *      rosette with a white check), not a tick in a plain circle;
  *   2. a post the viewer reposted carries X's "You reposted" context line
  *      above the card that keeps the original author, and only then;
  *   3. a quoted post keeps its original author's identity, seal included;
@@ -70,15 +70,18 @@ function ok(name, check) {
   console.log(`  ok   ${name}`);
 }
 
-console.log("the verified mark is a filled disc with a solid check, not an SVG seal");
+console.log("the verified mark is a scalloped seal, not a tick in a circle");
 
 const badge = renderToStaticMarkup(React.createElement(VerifiedBadge, { size: "compact" }));
-ok("the mark is a disc, not an SVG seal", /verified-mark/.test(badge) && !/<svg/i.test(badge));
-ok("the check is a solid glyph", /✓/.test(badge));
+ok("the rosette path is the seal silhouette", /A2\.419 2\.419 0 0 1 15\.827 2\.761/.test(badge));
+ok("sixteen scallops close the ring", (badge.match(/A2\.419/g) || []).length === 16);
+ok("the check is a white stroke over the seal", /stroke="#fff"/.test(badge));
 ok(
-  "the disc is round and the old scalloped seal class is gone",
-  /\.verified-mark \{[^}]*border-radius:\s*50%/.test(globals) &&
-    !/\.verified-seal \{/.test(globals)
+  "the seal's CSS owns the silhouette — no disc, no border-radius, no shadow or glow",
+  /\.verified-seal \{/.test(globals) &&
+    !/\.verified-seal \{[^}]*drop-shadow/.test(globals) &&
+    !/\.verified-seal \{[^}]*box-shadow/.test(globals) &&
+    !/\.verified-seal \{[^}]*border-radius/.test(globals)
 );
 
 console.log("a reposted post carries its context line");

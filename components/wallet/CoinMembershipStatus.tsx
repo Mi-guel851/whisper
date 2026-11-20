@@ -2,23 +2,25 @@
 
 import { useState } from "react";
 import {
+  Calendar,
   ChevronDown,
+  ChevronRight,
   Crown,
   Diamond,
+  KeyRound,
   LockKeyhole,
   MessageCircle,
   RefreshCw,
   ShieldCheck,
-  Sparkles,
   User,
 } from "lucide-react";
-import VerificationCenter from "@/components/membership/VerificationCenter";
 import {
   MANUAL_RENEWAL_COPY,
   MEMBERSHIP_POLICY,
   membershipPurchaseCopy,
   type BadgeType,
   type MembershipState,
+  type MembershipTier,
 } from "@/shared/membership";
 
 function dateLabel(value?: string | null) {
@@ -31,19 +33,36 @@ function dateLabel(value?: string | null) {
     : "—";
 }
 
+function tierIcon(tier: MembershipTier) {
+  if (tier === "gold") return Crown;
+  if (tier === "premium") return Diamond;
+  return User;
+}
+
 export default function CoinMembershipStatus({
   state,
   onExplorePlan,
+  onManage,
+  onOpenVerification,
+  part = "all",
 }: {
   state: MembershipState | null;
   onExplorePlan: (badge?: BadgeType) => void;
+  onManage?: () => void;
+  onOpenVerification?: () => void;
+  part?: "all" | "hero" | "details";
 }) {
-  const [membershipView, setMembershipView] = useState<"cycle" | "verification">("cycle");
-
+  const [reassuranceOpen, setReassuranceOpen] = useState(false);
   const policy = state?.policy ?? MEMBERSHIP_POLICY;
   const tier = state?.tier ?? "free";
   const usage = state?.usage;
-  const TierIcon = tier === "gold" ? Crown : tier === "premium" ? Diamond : User;
+  const plan = policy.plans[tier];
+  const TierIcon = tierIcon(tier);
+  const active = Boolean(state?.subscription && state.subscription.status === "active");
+  const chatsUsed = usage?.chat_unlocks ?? 0;
+  const chatsLimit = usage?.chat_limit ?? plan.chat_unlocks;
+  const hintsUsed = usage?.hints ?? 0;
+  const hintsLimit = usage?.hint_limit ?? 0;
 
   const baseGold = MEMBERSHIP_POLICY.plans.gold.price.toLocaleString();
   const baseDays = MEMBERSHIP_POLICY.period_days;
@@ -51,157 +70,130 @@ export default function CoinMembershipStatus({
     .detail.replace(baseGold, policy.plans.gold.price.toLocaleString())
     .replace(`${baseDays}-day`, `${policy.period_days}-day`);
 
-  const usageMeters = usage
-    ? [
-        { label: "New chats today", used: usage.chat_unlocks, limit: usage.chat_limit },
-        { label: "Hint unlocks", used: usage.hints, limit: usage.hint_limit },
-      ].filter((item) => item.limit > 0)
-    : [
-        { label: "New chats today", used: 0, limit: policy.plans.free.chat_unlocks },
-      ];
+  const usageMeters = [
+    { label: "New chats today", used: chatsUsed, limit: Math.max(1, chatsLimit) },
+    ...(hintsLimit > 0 ? [{ label: "Hint unlocks", used: hintsUsed, limit: hintsLimit }] : []),
+  ];
 
-  return (
-    <section
-      id="your-membership"
-      className={`coins-membership-status coins-tier-${tier}`}
-      aria-label="Your membership"
-    >
-      <div className="coins-section-heading">
-        <h2>Your membership</h2>
-        <span>{policy.plans[tier].name}</span>
-      </div>
-
-      <div className="coins-membership-grid">
-        <div className="coins-status-card">
-          <div className="coins-status-head">
-            <span className="coins-status-icon" aria-hidden="true">
-              <TierIcon size={18} />
-            </span>
-            <div className="coins-status-copy">
-              <strong>{policy.plans[tier].name}</strong>
-              <p>
-                {state
-                  ? `${state.permanent_unlocks} conversations permanently unlocked`
-                  : `${policy.plans.free.chat_unlocks} new chats a day, refilling at midnight UTC`}
-              </p>
-            </div>
-            {state?.subscription ? (
-              <span className="coins-status-pill">Renews {dateLabel(state.subscription.expires_at)}</span>
-            ) : (
-              <span className="coins-status-pill">Free plan</span>
-            )}
-          </div>
-
-          {state?.next_subscription ? (
-            <p className="coins-status-scheduled">
-              Renewal scheduled for {dateLabel(state.next_subscription.starts_at)}
-            </p>
-          ) : null}
-
-          <div className="coins-status-tabs" role="group" aria-label="Membership information">
-            <button
-              type="button"
-              className="coins-status-tab"
-              aria-pressed={membershipView === "cycle"}
-              onClick={() => setMembershipView("cycle")}
-            >
-              <Sparkles size={14} aria-hidden="true" />
-              <span>This cycle</span>
-            </button>
-            <button
-              type="button"
-              className="coins-status-tab"
-              aria-pressed={membershipView === "verification"}
-              onClick={() => setMembershipView("verification")}
-            >
-              <ShieldCheck size={14} aria-hidden="true" />
-              <span>Verification</span>
-            </button>
-          </div>
-
-          {membershipView === "cycle" ? (
-            <div className="coins-usage-list">
-              {usageMeters.map((item) => (
-                <div key={item.label}>
-                  <div className="coins-usage-row-top">
-                    <strong>{item.label}</strong>
-                    <span>
-                      {item.used} / {item.limit}
-                    </span>
-                  </div>
-                  <div
-                    className="coins-usage-bar"
-                    role="progressbar"
-                    aria-label={item.label}
-                    aria-valuenow={Math.min(item.used, item.limit)}
-                    aria-valuemin={0}
-                    aria-valuemax={item.limit}
-                  >
-                    <span style={{ width: `${Math.min(100, (item.used / item.limit) * 100)}%` }} />
-                  </div>
-                </div>
-              ))}
-              {(!usage || usage.hint_limit === 0) ? (
-                <div className="coins-usage-inline">
-                  <span>Hint unlocks</span>
-                  <strong>{policy.hint_coin_cost} coins each</strong>
-                </div>
-              ) : null}
-              <p className="coins-usage-foot">
-                {usage
-                  ? `Refreshes ${dateLabel(usage.cycle_end)} · unused allowances do not roll over`
-                  : "Unused monthly allowances do not roll over."}
-              </p>
-            </div>
-          ) : (
-            <VerificationCenter compact onMembershipNeeded={onExplorePlan} />
-          )}
+  const hero = (
+    <section className={`coins-member-slab coins-tier-${tier}`} aria-label="Your membership">
+      <TierIcon className="coins-member-watermark" aria-hidden="true" />
+      <div className="coins-member-top">
+        <span className="coins-member-mark" aria-hidden="true">
+          <TierIcon size={20} />
+        </span>
+        <div className="coins-member-id">
+          <h2>{plan.name}</h2>
+          <p>{tier === "free" ? "Free plan" : "Premium membership"}</p>
         </div>
-
-        <details className="coins-reassurance">
-          <summary>
-            <span className="coins-reassurance-icon" aria-hidden="true">
-              <LockKeyhole size={16} />
-            </span>
-            <span className="coins-reassurance-title">Nothing you’ve built gets left behind</span>
-            <ChevronDown size={16} className="coins-reassurance-chevron" aria-hidden="true" />
-          </summary>
-          <div className="coins-reassurance-body">
-            <div className="coins-reassurance-item">
-              <span className="coins-reassurance-bullet" aria-hidden="true">
-                <LockKeyhole size={13} />
-              </span>
-              <p>
-                <strong>Permanent chats:</strong> Once unlocked, a chat never relocks after a message, restart, device switch or membership expiry.
-              </p>
-            </div>
-            <div className="coins-reassurance-item">
-              <span className="coins-reassurance-bullet" aria-hidden="true">
-                <MessageCircle size={13} />
-              </span>
-              <p>
-                <strong>Everything stays intact:</strong> Posts, messages, friendships, voice notes and free stickers remain yours when a membership ends.
-              </p>
-            </div>
-            <div className="coins-reassurance-item">
-              <span className="coins-reassurance-bullet" aria-hidden="true">
-                <RefreshCw size={13} />
-              </span>
-              <p>
-                <strong>No surprise charges:</strong> {MANUAL_RENEWAL_COPY} An early same-tier renewal starts after your current period.
-              </p>
-            </div>
-            <div className="coins-reassurance-item">
-              <span className="coins-reassurance-bullet" aria-hidden="true">
-                <ShieldCheck size={13} />
-              </span>
-              <p>
-                <strong>Upgrades & verification:</strong> {upgradeDetail} Verification always needs separate approval.
-              </p>
-            </div>
-          </div>
-        </details>
+        <span className="coins-member-active">{active ? "Active" : tier === "free" ? "Free" : "Active"}</span>
+      </div>
+      <div className="coins-member-stats">
+        <div>
+          <MessageCircle size={16} aria-hidden="true" />
+          <strong>{state?.permanent_unlocks ?? 0}</strong>
+          <span>Conversations<br />(Unlocked)</span>
+        </div>
+        <div>
+          <KeyRound size={16} aria-hidden="true" />
+          <strong>{hintsLimit > 0 ? `${hintsUsed} / ${hintsLimit}` : "—"}</strong>
+          <span>Hint unlocks</span>
+        </div>
+        <div>
+          <MessageCircle size={16} aria-hidden="true" />
+          <strong>{chatsUsed} / {chatsLimit}</strong>
+          <span>New chats today</span>
+        </div>
+      </div>
+      <div className="coins-member-renew">
+        <Calendar size={16} aria-hidden="true" />
+        <div>
+          <strong>
+            {state?.subscription ? `Renews ${dateLabel(state.subscription.expires_at)}` : "No renewal scheduled"}
+          </strong>
+          <span>
+            {state?.next_subscription
+              ? `Renewal scheduled for ${dateLabel(state.next_subscription.starts_at)}`
+              : state?.subscription
+                ? "Renewal scheduled for the end of this period"
+                : "Manage opens the plans"}
+          </span>
+        </div>
+        <button type="button" onClick={onManage}>Manage</button>
       </div>
     </section>
+  );
+
+  const details = (
+    <section className="coins-member-details" aria-label="Membership details">
+      <div className="coins-shortcuts">
+        <button type="button" className="coins-shortcut" onClick={() => document.getElementById("your-usage")?.scrollIntoView({ behavior: "smooth", block: "start" })}>
+          <span className="coins-shortcut-icon" aria-hidden="true"><RefreshCw size={16} /></span>
+          <span>This cycle</span>
+          <ChevronRight size={16} aria-hidden="true" />
+        </button>
+        <button type="button" className="coins-shortcut" onClick={onOpenVerification}>
+          <span className="coins-shortcut-icon" aria-hidden="true"><ShieldCheck size={16} /></span>
+          <span>Verification</span>
+          <ChevronRight size={16} aria-hidden="true" />
+        </button>
+      </div>
+
+      <div id="your-usage" className="coins-usage-card">
+        <h2><span className="coins-usage-mark" aria-hidden="true" />Your Usage</h2>
+        {usageMeters.map((item) => (
+          <div key={item.label}>
+            <div className="coins-usage-row-top">
+              <strong>{item.label}</strong>
+              <span>{item.label === "New chats today" ? chatsUsed : hintsUsed} / {item.label === "New chats today" ? chatsLimit : hintsLimit}</span>
+            </div>
+            <div
+              className="coins-usage-bar"
+              role="progressbar"
+              aria-label={item.label}
+              aria-valuenow={Math.min(item.used, item.limit)}
+              aria-valuemin={0}
+              aria-valuemax={item.limit}
+            >
+              <span style={{ width: `${Math.min(100, (item.used / item.limit) * 100)}%` }} />
+            </div>
+          </div>
+        ))}
+        {hintsLimit === 0 ? (
+          <div className="coins-usage-inline">
+            <span>Hint unlocks</span>
+            <strong>{policy.hint_coin_cost} coins each</strong>
+          </div>
+        ) : null}
+        <p className="coins-usage-foot">
+          <RefreshCw size={13} aria-hidden="true" />
+          {usage
+            ? `Refreshes ${dateLabel(usage.cycle_end)} · Unused allowances do not roll over`
+            : "Unused allowances do not roll over"}
+        </p>
+      </div>
+
+      <details className="coins-reassurance" open={reassuranceOpen} onToggle={(event) => setReassuranceOpen(event.currentTarget.open)}>
+        <summary>
+          <span className="coins-reassurance-icon" aria-hidden="true"><LockKeyhole size={16} /></span>
+          <span className="coins-reassurance-title">Nothing you’ve built gets left behind</span>
+          <ChevronDown size={16} className="coins-reassurance-chevron" aria-hidden="true" />
+        </summary>
+        <div className="coins-reassurance-body">
+          <p>Permanent chats stay unlocked. Posts, messages and friendships stay when a membership ends.</p>
+          <p>{MANUAL_RENEWAL_COPY} {upgradeDetail} Verification always needs separate approval.</p>
+          <button type="button" className="coins-reassurance-link" onClick={() => onExplorePlan()}>See plans</button>
+        </div>
+      </details>
+    </section>
+  );
+
+  if (part === "hero") return hero;
+  if (part === "details") return details;
+  return (
+    <>
+      {hero}
+      {details}
+    </>
   );
 }

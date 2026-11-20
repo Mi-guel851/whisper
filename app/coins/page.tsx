@@ -7,10 +7,10 @@ import { motion } from "framer-motion";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Loader2, ShieldCheck, Gift, ChevronRight, ChevronLeft, Copy, Send, Link2, Check, History, MoreHorizontal, RefreshCw, SendHorizontal, ShoppingBag, Wallet, Award, ScanSearch, Ban, Archive } from "lucide-react";
+import { Loader2, ShieldCheck, Gift, ChevronRight, ChevronLeft, Copy, Send, Check, RefreshCw, Wallet, Sparkles, CreditCard, Coins } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
 import { COIN_UNIT, HARD_CAP_COIN_PURCHASE, MIN_COIN_PURCHASE, NGN_PER_100_COINS, USD_PER_100_COINS, chargeKoboForCoins, isPurchasableCoinAmount, parseCoinAmountInput } from "@/lib/coins";
-import { fetchMyVerificationStatus, formatVerifiedUntil, isLiveExpiry, type VerificationStatus } from "@/lib/verification";
+import { fetchMyVerificationStatus, isLiveExpiry, type VerificationStatus } from "@/lib/verification";
 import { canApplyForAnyVerification } from "@/shared/member-verification";
 import { useMembership } from "@/lib/membership";
 import type { BadgeType, MembershipTier } from "@/shared/membership";
@@ -196,6 +196,7 @@ export default function CoinsPage() {
      never has to guess what an unknown type means. */
   const [historyFilter, setHistoryFilter] = useState<HistoryFilter>("all");
   const [moreOpen, setMoreOpen] = useState(false);
+  const [plansOpen, setPlansOpen] = useState(false);
   const [verificationOpen, setVerificationOpen] = useState(false);
   const [verification, setVerification] = useState<VerificationStatus | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -740,8 +741,13 @@ export default function CoinsPage() {
   const handleExplorePlan = useCallback((badge?: BadgeType) => {
     const target: MembershipTier = badge === "white" ? "gold" : "premium";
     setChosenPlan(target);
-    scrollToAnchor("membership-plans");
+    setPlansOpen(true);
   }, []);
+  useEffect(() => {
+    if (!plansOpen) return;
+    const frame = requestAnimationFrame(() => scrollToAnchor("membership-plans"));
+    return () => cancelAnimationFrame(frame);
+  }, [plansOpen]);
 
   const handleTopUpNeeded = useCallback(() => {
     scrollToAnchor("coin-packages");
@@ -770,23 +776,12 @@ export default function CoinsPage() {
       <Script src="https://js.paystack.co/v1/inline.js" strategy="lazyOnload" />
 
       <div className="coins-shell">
-        {/* THE HEADER CARRIES TWO THINGS: a way back, and the balance.
-            No title. "Whisper Coins" used to sit centred between them and was
-            the first thing the eye read on a page whose subject is already
-            obvious from the pill in the corner — three pieces of text in a
-            44px band, none of them load-bearing. The heading is kept for
-            screen readers (`sr-only`) so the page structure and the label
-            order the wallet test pins both survive; only the pixels go. */}
         <header className="coins-header">
           <button className="coins-icon-button" aria-label="Go back" onClick={() => router.back()}><ChevronLeft size={20} /></button>
-          <h1 className="sr-only">Whisper Coins</h1>
-          {/* The same header pill the profile page wears
-              (components/wallet/CoinPill.tsx) — mark, grouped number, unit — so
-              the store and the header can never show two different balances. */}
-          <span className="coins-header-actions">
-            <CoinPill balance={balance} />
-
-          </span>
+          <h1>Coins & Membership</h1>
+          <button type="button" className="coins-spark" aria-label="More" onClick={() => setMoreOpen(true)}>
+            <Sparkles size={18} />
+          </button>
         </header>
         {/* Desktop: hero + address form the left column of `.coins-top` and the
             admin grant card sits beside them, so the wallet stretches across a
@@ -794,46 +789,15 @@ export default function CoinsPage() {
             phones — the grid only opens at ≥48rem in coins.css. */}
         <div className={`coins-top${isAdmin ? " coins-top--with-grant" : ""}`}>
         <div className="coins-top-main">
-        {/* THE HERO IS THE RAIL. There is no headline figure any more: the
-            balance lives in the header pill and nowhere else (2026-10-20), so
-            the page opens on the four things you came here to do instead of on
-            a number repeating what the corner already says. `Premium Wallet`
-            stays the section's accessible name — it names the region, not a
-            visible row, which is the point. */}
-        <section className="coins-hero" aria-label="Premium Wallet">
-          {/* THE ACTION RAIL — four equal pills, icon in a small gradient well,
-              label below. Buy scrolls to the packs, Send opens the transfer
-              sheet, History scrolls to the ledger, More is the overflow so the
-              row never grows a fifth item nobody asked for. */}
-          <nav className="coins-actions" aria-label="Wallet actions">
-            <button type="button" className="coins-action" onClick={() => scrollToAnchor("coin-packages")}>
-              <span className="coins-action-well"><ShoppingBag size={17} /></span>
-              <span className="coins-action-label">Buy Coins</span>
-            </button>
-            <button type="button" className="coins-action" onClick={() => setTransferOpen(true)} disabled={!walletAddress}>
-              <span className="coins-action-well"><SendHorizontal size={17} /></span>
-              <span className="coins-action-label">Send Coins</span>
-            </button>
-            <button type="button" className="coins-action" onClick={() => scrollToAnchor("wallet-history")}>
-              <span className="coins-action-well"><History size={17} /></span>
-              <span className="coins-action-label">History</span>
-            </button>
-            <button type="button" className="coins-action coins-action--quiet" onClick={() => setMoreOpen(true)}>
-              <span className="coins-action-well"><MoreHorizontal size={17} /></span>
-              <span className="coins-action-label">More</span>
-            </button>
-          </nav>
-        </section>
-        {/* ONE LINE, NO CARD — the reference's "0x…3567 ⧉" row. The link mark,
-            the truncated address, then the two icon buttons that act on it.
-            Copy swaps its glyph rather than growing a "Copied" word, so the row
-            can never reflow from the confirmation. */}
-        <section className="coins-address" aria-label="Wallet Address">
-          <span className="coins-link" aria-hidden="true"><Link2 size={15} /></span>
-          <div className="coins-address-copy"><p>Wallet Address</p><strong title={walletAddress ?? undefined}>{walletAddress?.replaceAll("-", " · ") ?? "Loading address…"}</strong></div>
-          <button disabled={!walletAddress} onClick={() => void copyAddress()} aria-label="Copy Address" aria-live="polite" title={copied ? "Copied" : "Copy Address"}><span className="coins-inline-icon">{copied ? <Check size={17} /> : <Copy size={17} />}</span></button>
-          <button className="coins-gradient" disabled={!walletAddress} onClick={() => setTransferOpen(true)} aria-label="Transfer" title="Transfer"><span className="coins-inline-icon"><Send size={17} /></span></button>
-        </section>
+        <CoinMembershipStatus
+          part="hero"
+          state={membershipState}
+          onExplorePlan={handleExplorePlan}
+          onManage={() => {
+            setPlansOpen(true);
+            scrollToAnchor("membership-plans");
+          }}
+        />
         </div>
 
         {/* Admin-only shortcut to grant coins. Hidden from everyone else. */}
@@ -865,9 +829,7 @@ export default function CoinsPage() {
         )}
         </div>
 
-        {/* MEMBERSHIP PLANS — replaces the retired static unlock grid with the
-            live Free / Premium / Gold subscription switcher and manual coin
-            purchase flow. */}
+        <div className={`coins-plans-shelf${plansOpen ? " is-open" : ""}`}>
         <CoinMembershipPlans
           state={membershipState}
           loading={membershipLoading}
@@ -880,79 +842,15 @@ export default function CoinsPage() {
           onTopUpNeeded={handleTopUpNeeded}
           onToast={showToast}
         />
+        </div>
 
-        {/* PREMIUM / VERIFIED. Same card in both clients, same four parts: the
-            badge mark, the state in words, the expiry date, and one gradient pill
-            that opens the existing review flow. */}
-        <section className="coins-premium" aria-label="Verified badge">
-          <div className="coins-premium-top">
-            <span className={`coins-premium-badge${verifiedNow ? " is-live" : ""}`} aria-hidden="true">
-              <span className="coins-premium-badge-check">✓</span>
-            </span>
-            <div className="coins-premium-copy">
-              <p className="coins-premium-title">
-                {verifiedNow
-                  ? "Verified"
-                  : verification?.latest?.status === "pending"
-                    ? "In review"
-                    : "Verification"}
-              </p>
-              {verifiedNow && verification?.latest?.expires_at ? (
-                <p className="coins-premium-expiry">
-                  <span className="coins-inline-icon"><History size={12} /></span> Until {formatVerifiedUntil(verification.expires_at)}
-                </p>
-              ) : null}
+        <section id="coin-packages" className="coins-buy" aria-label="Buy Coins">
+          <div className="coins-add-head">
+            <span className="coins-add-icon" aria-hidden="true"><Coins size={18} /></span>
+            <div>
+              <h2>Add Coins</h2>
+              <p>Choose how many coins you'd like to add.</p>
             </div>
-          </div>
-          <ul className="coins-premium-benefits">
-            <li>
-              <span className="coins-premium-benefit-icon" aria-hidden="true"><Award size={16} /></span>
-              <span>Blue with Premium or Gold · White with Gold</span>
-              <span className="coins-premium-tick" aria-hidden="true">✓</span>
-            </li>
-            <li>
-              <span className="coins-premium-benefit-icon" aria-hidden="true"><ScanSearch size={16} /></span>
-              <span>Genuine activity and a separate human review</span>
-              <span className="coins-premium-tick" aria-hidden="true">✓</span>
-            </li>
-            <li>
-              <span className="coins-premium-benefit-icon" aria-hidden="true"><Ban size={16} /></span>
-              <span>No badge purchase or automatic badge renewal</span>
-              <span className="coins-premium-tick" aria-hidden="true">✓</span>
-            </li>
-            <li>
-              <span className="coins-premium-benefit-icon" aria-hidden="true"><Archive size={16} /></span>
-              <span>Your posts and conversations stay if eligibility ends</span>
-              <span className="coins-premium-tick" aria-hidden="true">✓</span>
-            </li>
-          </ul>
-          <button
-            type="button"
-            className="coins-premium-cta"
-            disabled={!canOpenVerificationCta}
-            onClick={() => {
-              if (!canOpenVerificationCta) return;
-              setVerificationOpen(true);
-            }}
-          >
-            {verifiedNow
-              ? "View verification"
-              : verificationPending
-                ? "View application"
-                : verificationEligible
-                  ? "Apply for verification"
-                  : "Requirements not met"}
-          </button>
-        </section>
-
-        {/* GET WHISPER COINS — one amount field instead of a wall of bundles.
-            The quantity is the buyer's choice; the price is the central rate
-            applied to it, shown live in the local currency, with the NGN
-            settlement amount stated plainly underneath. */}
-        <section id="coin-packages" className="coins-buy" aria-label="Buy coins">
-          <div className="coins-section-head">
-            <div className="coins-section-heading"><h2>Get Whisper Coins</h2></div>
-            <p className="coins-section-hint">{"Choose how many coins you'd like to add."}</p>
           </div>
           <div className="coins-amount-card">
             <div className="coins-amount-input-group">
@@ -975,9 +873,7 @@ export default function CoinsPage() {
                 <span className="coins-amount-unit">{COIN_UNIT}</span>
               </div>
               <p className="coins-amount-hint" id="coin-amount-hint" aria-live="polite">
-                {amountHint ?? (country.ngnRegion
-                  ? `Rate: 100 ${COIN_UNIT.toLowerCase()} = ₦${NGN_PER_100_COINS.toLocaleString()}`
-                  : `Rate: 100 ${COIN_UNIT.toLowerCase()} = $${USD_PER_100_COINS}`)}
+                {amountHint ?? `Minimum ${MIN_COIN_PURCHASE.toLocaleString()} coins.`}
               </p>
             </div>
             <div className="coins-amount-total" id="coin-amount-total">
@@ -995,6 +891,7 @@ export default function CoinsPage() {
               onClick={(event) => { if (coinAmountValid) void buyCoins(coinAmount, event.timeStamp); }}
               aria-label="Continue to payment"
             >
+              <CreditCard size={16} aria-hidden="true" />
               {busy !== null ? "Processing…" : "Continue to Payment"}
             </button>
           </div>
@@ -1004,10 +901,15 @@ export default function CoinsPage() {
             the permanent-unlock reassurance disclosure, replacing the retired
             chat-bubble shelf. */}
         <CoinMembershipStatus
+          part="details"
           state={membershipState}
           onExplorePlan={handleExplorePlan}
+          onOpenVerification={() => {
+            if (!canOpenVerificationCta) return;
+            setVerificationOpen(true);
+          }}
         />
-        <div id="wallet-history" className="coins-history">
+        <div id="wallet-history" className="coins-history" aria-label="History">
           <div className="coins-history-toolbar">
             <div className="coins-filter-tabs" role="tablist" aria-label="Transaction filters">
               {HISTORY_FILTERS.map((filter) => (
@@ -1046,9 +948,18 @@ export default function CoinsPage() {
           a purchase. Rows, not a menu — three destinations never earned a popup. */}
       <Modal open={moreOpen} onClose={() => setMoreOpen(false)} title="Wallet" variant="center" size="sm">
         <div className="coins-more">
-          <button type="button" className="coins-more-row" onClick={() => { setMoreOpen(false); void copyAddress(); }}>
+          <div className="coins-more-row" aria-label="Wallet Address">
             <span className="coins-more-icon"><Wallet size={16} /></span>
-            <span className="coins-more-copy"><strong>Copy my address</strong><small>{walletAddress ? maskWalletAddress(walletAddress) : "Loading address…"}</small></span>
+            <span className="coins-more-copy"><strong>Wallet Address</strong><small>{walletAddress ? maskWalletAddress(walletAddress) : "Loading address…"}</small></span>
+            <CoinPill balance={balance} />
+          </div>
+          <button type="button" className="coins-more-row" aria-label="Copy Address" onClick={() => { setMoreOpen(false); void copyAddress(); }}>
+            <span className="coins-more-icon">{copied ? <Check size={16} /> : <Copy size={16} />}</span>
+            <span className="coins-more-copy"><strong>Copy Address</strong><small>{walletAddress ? maskWalletAddress(walletAddress) : "Loading address…"}</small></span>
+          </button>
+          <button type="button" className="coins-more-row" aria-label="Transfer" disabled={!walletAddress} onClick={() => { setMoreOpen(false); setTransferOpen(true); }}>
+            <span className="coins-more-icon"><Send size={16} /></span>
+            <span className="coins-more-copy"><strong>Send Coins</strong><small>Transfer</small></span>
           </button>
           <button type="button" className="coins-more-row" onClick={() => { setMoreOpen(false); void handleRefresh(); }}>
             <span className="coins-more-icon"><RefreshCw size={16} /></span>
