@@ -8,6 +8,7 @@ import { PLAY_STORE_URL, PLAY_STORE_READY } from "@/lib/appConfig";
 import { getPlatformChoice, setPlatformChoice, shouldShowPlatformChoice } from "@/lib/platformChoice";
 import { Check } from "lucide-react";
 import PlayStoreIcon from "@/components/PlayStoreIcon";
+import { AuthAtmosphere } from "@/components/auth/AuthShell";
 
 export default function ChoosePlatformPage() {
   const router = useRouter();
@@ -34,9 +35,12 @@ export default function ChoosePlatformPage() {
 
   if (!ready) {
     return (
-      <div data-surface="dark" className="min-h-[100dvh] grid place-items-center bg-[#050208] text-white">
-        <div className="h-5 w-5 animate-spin rounded-full border-2 border-white/20 border-t-white/80" aria-hidden />
-      </div>
+      <main data-surface="dark" className="auth-ground min-h-[100dvh] text-white">
+        <AuthAtmosphere />
+        <div className="relative z-10 grid min-h-[100dvh] place-items-center">
+          <div className="h-5 w-5 animate-spin rounded-full border-2 border-white/20 border-t-white/80" aria-hidden />
+        </div>
+      </main>
     );
   }
 
@@ -57,22 +61,7 @@ export default function ChoosePlatformPage() {
 
   return (
     <main data-surface="dark" className="auth-ground min-h-[100dvh] text-white selection:bg-[#8b5cf6]/30">
-      {/* Same wave ribbons as the auth shell — brand stops, no bloom. */}
-      <div className="auth-waves" aria-hidden="true">
-        <svg className="auth-wave-top" viewBox="0 0 1440 180" preserveAspectRatio="none" focusable="false">
-          <defs>
-            <linearGradient id="choose-wave-gradient" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0" stopColor="#22d3ee" />
-              <stop offset="0.5" stopColor="#3b82f6" />
-              <stop offset="1" stopColor="#a855f7" />
-            </linearGradient>
-          </defs>
-          <path d="M0 120 C 240 20, 480 170, 720 90 S 1200 10, 1440 70" fill="none" stroke="url(#choose-wave-gradient)" strokeWidth="2" strokeLinecap="round" opacity="0.55" />
-        </svg>
-        <svg className="auth-wave-bottom" viewBox="0 0 1440 180" preserveAspectRatio="none" focusable="false">
-          <path d="M0 120 C 240 20, 480 170, 720 90 S 1200 10, 1440 70" fill="none" stroke="url(#choose-wave-gradient)" strokeWidth="2" strokeLinecap="round" opacity="0.55" />
-        </svg>
-      </div>
+      <AuthAtmosphere />
 
       <div className="relative z-10 mx-auto flex min-h-[100dvh] max-w-[1080px] flex-col px-4 py-6 sm:px-6 sm:py-10">
         {/* top bar */}

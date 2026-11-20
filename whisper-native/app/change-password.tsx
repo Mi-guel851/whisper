@@ -26,7 +26,7 @@ export default function ChangePassword() {
   finally{locked.current=false;setBusy(false);}
  }
  if(!loading&&!userId)return <Redirect href='/(auth)/login'/>;
- return <AuthGlass><Screen><AuthBackground />
+ return <AuthGlass><Screen ambient={<AuthBackground />}>
   <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
    <View style={styles.card}>
     <View style={styles.header}><BackButton onPress={()=>router.back()}/></View>

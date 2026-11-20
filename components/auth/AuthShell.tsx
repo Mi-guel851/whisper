@@ -9,14 +9,14 @@ type AuthShellProps = {
 };
 
 /**
- * Frameless auth shell shared by every auth screen: brand-tinted dark ground
- * and the reference wave ribbons. Styling lives in globals.css under `.auth-*`.
+ * Frameless auth shell shared by every auth screen: an edge-to-edge purple-to-
+ * cyan ground, and wire rims whose light travels from one end to the other.
+ * Styling lives in globals.css under `.auth-*`.
  *
  * NO WORD WALL AND NO CARD. The drifting vocabulary wall is the public profile
  * page's backdrop (app/u/[username]/ClientPage.tsx); on the auth screens it sat
  * behind the form and made the entry points read as a poster rather than a
- * door. The form is a bare column on the ground — no panel, no rim, no edge
- * lighting — so the fields themselves are the only surfaces on screen.
+ * door. The form is a bare column on the glowing ground.
  *
  * `data-surface="dark"` is not decoration. It re-declares the full dark token
  * set on this subtree (`globals.css` §2), so every `--theme-*` read inside the
@@ -25,11 +25,20 @@ type AuthShellProps = {
  * which is the fog that used to hang across this page after a logout from a
  * light-theme account.
  */
-export default function AuthShell({ children, width = "max-w-md" }: AuthShellProps) {
+/**
+ * The glowing ground and travelling wire rims. Fixed to the viewport, so a
+ * long form (complete profile, change password) still shows purple at the top
+ * edge and cyan at the bottom instead of scrolling into a black middle.
+ */
+export function AuthAtmosphere() {
   return (
-    <main className="auth-shell" data-surface="dark">
-      {/* The reference screens' wave ribbons: one gradient stroke along the
-          top edge, one along the bottom. Brand stops only, no bloom. */}
+    <>
+      <div className="auth-atmosphere" aria-hidden="true">
+        <span className="auth-bloom auth-bloom-top" />
+        <span className="auth-bloom auth-bloom-bottom" />
+        <span className="auth-bloom auth-bloom-side" />
+      </div>
+
       <div className="auth-waves" aria-hidden="true">
         <svg className="auth-wave-top" viewBox="0 0 1440 180" preserveAspectRatio="none" focusable="false">
           <defs>
@@ -39,26 +48,24 @@ export default function AuthShell({ children, width = "max-w-md" }: AuthShellPro
               <stop offset="1" stopColor="#a855f7" />
             </linearGradient>
           </defs>
-          <path
-            d="M0 120 C 240 20, 480 170, 720 90 S 1200 10, 1440 70"
-            fill="none"
-            stroke="url(#auth-wave-gradient)"
-            strokeWidth="2"
-            strokeLinecap="round"
-            opacity="0.55"
-          />
+          <path className="auth-wave-halo" d="M0 120 C 240 20, 480 170, 720 90 S 1200 10, 1440 70" stroke="url(#auth-wave-gradient)" strokeWidth="10" opacity="0.28" />
+          <path className="auth-wave-line" d="M0 120 C 240 20, 480 170, 720 90 S 1200 10, 1440 70" stroke="url(#auth-wave-gradient)" strokeWidth="1.6" opacity="0.72" />
+          <path className="auth-wave-glint" d="M0 120 C 240 20, 480 170, 720 90 S 1200 10, 1440 70" />
         </svg>
         <svg className="auth-wave-bottom" viewBox="0 0 1440 180" preserveAspectRatio="none" focusable="false">
-          <path
-            d="M0 120 C 240 20, 480 170, 720 90 S 1200 10, 1440 70"
-            fill="none"
-            stroke="url(#auth-wave-gradient)"
-            strokeWidth="2"
-            strokeLinecap="round"
-            opacity="0.55"
-          />
+          <path className="auth-wave-halo" d="M0 120 C 240 20, 480 170, 720 90 S 1200 10, 1440 70" stroke="url(#auth-wave-gradient)" strokeWidth="10" opacity="0.28" />
+          <path className="auth-wave-line" d="M0 120 C 240 20, 480 170, 720 90 S 1200 10, 1440 70" stroke="url(#auth-wave-gradient)" strokeWidth="1.6" opacity="0.72" />
+          <path className="auth-wave-glint" d="M0 120 C 240 20, 480 170, 720 90 S 1200 10, 1440 70" />
         </svg>
       </div>
+    </>
+  );
+}
+
+export default function AuthShell({ children, width = "max-w-md" }: AuthShellProps) {
+  return (
+    <main className="auth-shell" data-surface="dark">
+      <AuthAtmosphere />
 
       <div className={`auth-card ${width}`}>
         <div className="auth-card-inner">{children}</div>
@@ -79,19 +86,10 @@ export function AuthWaveAccent() {
             <stop offset="1" stopColor="#22d3ee" />
           </linearGradient>
         </defs>
-        <path
-          d="M6 32 C 42 6, 86 46, 140 24 S 228 4, 274 22"
-          stroke="url(#auth-accent-wave)"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-        />
-        <path
-          d="M6 18 C 52 42, 98 4, 148 26 S 222 44, 274 16"
-          stroke="url(#auth-accent-wave)"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-          opacity="0.55"
-        />
+        <path className="auth-wave-line" d="M6 32 C 42 6, 86 46, 140 24 S 228 4, 274 22" stroke="url(#auth-accent-wave)" strokeWidth="2.5" />
+        <path className="auth-wave-glint" d="M6 32 C 42 6, 86 46, 140 24 S 228 4, 274 22" />
+        <path className="auth-wave-line" d="M6 18 C 52 42, 98 4, 148 26 S 222 44, 274 16" stroke="url(#auth-accent-wave)" strokeWidth="2.5" opacity="0.55" />
+        <path className="auth-wave-glint" d="M6 18 C 52 42, 98 4, 148 26 S 222 44, 274 16" />
       </svg>
     </div>
   );

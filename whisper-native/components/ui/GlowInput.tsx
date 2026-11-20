@@ -14,6 +14,7 @@ import {
   type ViewStyle,
 } from "react-native";
 
+import { emojiSafeLineHeight } from "@/lib/emojiFit";
 import { COLORS, FLAT_TEXT, GLASS, GLASS_LEVELS, useStyles } from "@/lib/theme";
 import { useAuthControlBlurMethod, useAuthFieldFill } from "./AuthGlass";
 import { AUTH } from "./tokens";
@@ -341,8 +342,10 @@ const makeStyles = () =>
     },
     input: {
       flex: 1,
+      minWidth: 0,
       color: COLORS.text,
       fontSize: 15.5,
+      lineHeight: emojiSafeLineHeight(15.5),
       fontWeight: "500",
       paddingVertical: 13,
       includeFontPadding: false,

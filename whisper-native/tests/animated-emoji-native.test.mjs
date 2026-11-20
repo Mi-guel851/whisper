@@ -16,7 +16,7 @@ function harness(){
  const runtime={emojiPlaybackBudget:createLottiePlaybackBudget(),emojiPlaybackAllowed:()=>allowed,subscribeEmojiPlayback:fn=>{listeners.add(fn);return()=>listeners.delete(fn)}};
  const Lottie=React.forwardRef((props,ref)=>{React.useImperativeHandle(ref,()=>({play(){plays++},reset(){resets++}}));return React.createElement('Lottie',props)});
  const Component=load(path.resolve(import.meta.dirname,'../components/chat/AnimatedEmojiMessage.tsx'),{
-  'react-native':{View:'View',Text:'Text'},'lottie-react-native':Lottie,
+  'react-native':{View:'View',Text:'Text',useWindowDimensions:()=>({width:390,height:844,fontScale:1,scale:3})},'lottie-react-native':Lottie,
   '../../lib/nativeEmojiSource':{nativeEmojiSource:()=>{decoded++;return{layers:[]}}},
   '../../lib/emojiPlayback':runtime,'./EmojiPulse':{ChatEmojiContext:Context},'./MediaScope':{ChatMediaScopeContext:Media},
  }).default;

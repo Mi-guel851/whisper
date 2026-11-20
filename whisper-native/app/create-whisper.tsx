@@ -1,3 +1,5 @@
+import { FittedEmoji } from "@/components/ui/FittedEmoji";
+import { emojiSafeLineHeight } from "@/lib/emojiFit";
 import { FEED_LIFETIME_TIP } from "../../shared/feedPresentation";
 import { scheduleUiWork } from "@/lib/uiWork";
 import { safeErrorMessage } from "@/lib/errors";
@@ -823,7 +825,7 @@ export default function CreateWhisper() {
                 const on = topic === entry.key;
                 const chip = (
                   <View style={[styles.topicChip, on && styles.topicChipOn]}>
-                    <Text style={styles.topicEmoji}>{entry.emoji}</Text>
+                    <FittedEmoji emoji={entry.emoji} size={16} maxBox={32} />
                     <Text style={[styles.topicLabel, on && styles.topicLabelOn]}>{entry.label}</Text>
                   </View>
                 );
@@ -845,7 +847,7 @@ export default function CreateWhisper() {
                         end={{ x: 1, y: 0.5 }}
                         style={styles.topicChipOn}
                       >
-                        <Text style={styles.topicEmoji}>{entry.emoji}</Text>
+                        <FittedEmoji emoji={entry.emoji} size={16} maxBox={32} />
                         <Text style={[styles.topicLabel, styles.topicLabelOn]}>{entry.label}</Text>
                       </LinearGradient>
                     ) : (
@@ -1099,17 +1101,19 @@ const makeStyles = () =>
       textTransform: "uppercase",
     },
     quoteRemove: { marginLeft: "auto" },
-    quoteBody: { color: COLORS.text, fontSize: 13.5, lineHeight: 18 },
+    quoteBody: { color: COLORS.text, fontSize: 13.5, lineHeight: emojiSafeLineHeight(13.5) },
 
     composeRow: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
     input: {
       flex: 1,
+      minWidth: 0,
       minHeight: 108,
       color: COLORS.text,
       fontSize: 15,
-      lineHeight: 22,
+      lineHeight: emojiSafeLineHeight(15),
       paddingTop: 8,
       textAlignVertical: "top",
+      includeFontPadding: false,
     },
 
     aiRow: {
@@ -1173,8 +1177,9 @@ const makeStyles = () =>
       flexDirection: "row",
       alignItems: "center",
       gap: 5,
-      height: 32,
+      minHeight: 32,
       paddingHorizontal: 11,
+      paddingVertical: 4,
       borderRadius: 999,
       borderWidth: 1,
       borderColor: GLASS.border,
@@ -1184,12 +1189,12 @@ const makeStyles = () =>
       flexDirection: "row",
       alignItems: "center",
       gap: 5,
-      height: 32,
+      minHeight: 32,
       paddingHorizontal: 11,
+      paddingVertical: 4,
       borderRadius: 999,
     },
-    topicEmoji: { fontSize: 13, lineHeight: 16 },
-    topicLabel: { color: COLORS.muted, fontSize: 12, fontWeight: "700" },
+    topicLabel: { color: COLORS.muted, fontSize: 12, lineHeight: emojiSafeLineHeight(12), fontWeight: "700", flexShrink: 1 },
     topicLabelOn: { color: COLORS.contrast },
 
     attachment: {

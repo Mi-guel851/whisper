@@ -4,6 +4,7 @@ import { createMediaScope } from "@/lib/mediaScope";
 import { ChatMediaScopeContext } from "@/components/chat/MediaScope";
 import { readableBubble } from "@/lib/bubbleContrast";
 import { bubbleStyleForTheme } from "@/lib/bubbleStyleCore";
+import { emojiSafeLineHeight } from "@/lib/emojiFit";
 import { messageEmojiCount, createMessageVisibility } from "../../shared/chatEmoji";
 import { ChatEmojiContext } from "@/components/chat/EmojiPulse";
 import AnimatedEmojiMessage from "@/components/chat/AnimatedEmojiMessage";
@@ -3156,6 +3157,7 @@ function ConversationScreen() {
                   styles.headerStatus,
                   (otherOnline || otherTyping || otherRecording) && styles.headerStatusLive,
                 ]}
+                numberOfLines={1}
               >
                 {presenceLabel}
               </Text>
@@ -4565,7 +4567,7 @@ function MessageBubble({
                 style={[styles.reactionRow, isSticker && !message.content && styles.reactionOnSticker, mine ? styles.reactionRowMine : styles.reactionRowTheirs]}
                 accessibilityLabel={`${reactionSummary.total} ${reactionSummary.total === 1 ? "reaction" : "reactions"}`}
               >
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
+                <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 3, maxWidth: bubbleCap }}>
                 {reactionSummary.visible.map((chip) => (
                   <View key={chip.emoji} style={styles.reactionChip} accessible accessibilityLabel={`${chip.emoji} ${chip.count}${chip.mine ? ", including yours" : ""}`}>
                     <AnimatedEmojiMessage text={chip.emoji} messageKey={`reaction:${message.client_id ?? message.id}:${chip.emoji}:${chip.count}`} visibilityKey={message.id} glyphSize={16} glyphLineHeight={20} animate={!presentational} />
@@ -5149,12 +5151,15 @@ const makeStyles = () => StyleSheet.create({
 
   header: { backgroundColor: CHAT.chromeSolid, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: GLASS.border, overflow: "hidden" },
   headerInner: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10, paddingBottom: 8 },
-  headerWho: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10, borderRadius: 14 },
+  /* minWidth 0 is what lets the name shrink instead of pushing Call and Search
+     off a narrow or large-font screen. Without it the row's min width is the
+     name's intrinsic width, and the buttons leave the screen. */
+  headerWho: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 10, borderRadius: 14 },
   headerWhoPressed: { backgroundColor: COLORS.violet + "20" },
-  headerText: { flex: 1 },
+  headerText: { flex: 1, minWidth: 0 },
   headerNameRow: { flexDirection: "row", alignItems: "center", gap: 5, minWidth: 0 },
-  headerName: { color: COLORS.text, fontSize: 16, fontWeight: "700", flexShrink: 1 },
-  headerStatus: { color: COLORS.muted, fontSize: 11.5, fontWeight: "600", marginTop: 1 },
+  headerName: { color: COLORS.text, fontSize: 16, lineHeight: emojiSafeLineHeight(16), fontWeight: "700", flexShrink: 1, minWidth: 0 },
+  headerStatus: { color: COLORS.muted, fontSize: 11.5, lineHeight: emojiSafeLineHeight(11.5), fontWeight: "600", marginTop: 1 },
   /* Live means "they are here, or about to be" — the web chat paints
      typing/online in the success colour and everything else in muted ink. */
   headerStatusLive: { color: COLORS.success },
@@ -5162,7 +5167,7 @@ const makeStyles = () => StyleSheet.create({
   list: { paddingHorizontal: 12, paddingTop: 12, paddingBottom: 16 },
   searchFocused: { borderWidth: 1, borderColor: COLORS.violet, backgroundColor: COLORS.purple + "18", borderRadius: 14 },
   searchBar: { flexDirection: "row", alignItems: "center", minHeight: 52, paddingHorizontal: 10, gap: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: CHAT.chromeBorder, backgroundColor: CHAT.chrome },
-  searchInput: { flex: 1, minWidth: 0, color: COLORS.text, fontSize: 14, paddingVertical: 8 },
+  searchInput: { flex: 1, minWidth: 0, color: COLORS.text, fontSize: 14, lineHeight: emojiSafeLineHeight(14), paddingVertical: 8, includeFontPadding: false },
   searchCount: { color: COLORS.muted, fontSize: 11, fontWeight: "700" },
   searchIcon: { minWidth: 38, minHeight: 44, alignItems: "center", justifyContent: "center" },
   jumpButton: {
@@ -5275,14 +5280,15 @@ const makeStyles = () => StyleSheet.create({
   },
   bubbleText: {
     fontSize: 16,
-    lineHeight: 22,
+    lineHeight: emojiSafeLineHeight(16),
     /* Keep Android's system emoji fallback even when a parent provides a
-       custom text style. The small extra line height prevents tall color emoji
-       glyphs from being clipped in message bubbles. */
+       custom text style. The line box is 1.5× the font so a color emoji in a
+       sentence — including one sitting under a voice note — is not shaved on
+       a large font or a high-density face. */
     fontFamily: Platform.OS === "android" ? "sans-serif" : undefined,
     includeFontPadding: false,
   },
-  inlineReceipt: { fontSize: 11.5, lineHeight: 22 },
+  inlineReceipt: { fontSize: 11.5, lineHeight: emojiSafeLineHeight(16) },
   compactMediaLine: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
 
   /* WhatsApp-style quoted reply: fully inside the parent bubble, its own
@@ -5300,7 +5306,7 @@ const makeStyles = () => StyleSheet.create({
     alignSelf: "stretch",
   },
   replyQuoteMine: { borderLeftColor: COLORS.contrast, backgroundColor: "rgba(255,255,255,0.16)" },
-  replyQuoteText: { fontSize: 13, lineHeight: 18, fontWeight: "400", opacity: 0.9 },
+  replyQuoteText: { fontSize: 13, lineHeight: emojiSafeLineHeight(13), fontWeight: "400", opacity: 0.9 },
 
   media: { borderRadius: RADIUS.md, overflow: "hidden", marginBottom: 8 },
   mediaTint: { backgroundColor: "rgba(0,0,0,0.14)" },
@@ -5353,7 +5359,7 @@ const makeStyles = () => StyleSheet.create({
   /* Flat-controls policy: no painted shadow, even for legibility. The
      theme-aware subtle ink reads on both wallpapers; the emoji carry their
      own colour. */
-  reactionCount: { color: COLORS.subtle, fontSize: 11, fontWeight: "700" },
+  reactionCount: { color: COLORS.subtle, fontSize: 11, lineHeight: emojiSafeLineHeight(11), fontWeight: "700" },
   replyBar: {
     flexDirection: "row",
     alignItems: "center",
@@ -5420,12 +5426,15 @@ const makeStyles = () => StyleSheet.create({
     backgroundColor: "transparent",
     padding: 0,
   },
-  composerRow: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
+  /* Wraps on a narrow window (large display size) so the send control stays on
+     screen instead of being pushed off the edge. */
+  composerRow: { flexDirection: "row", alignItems: "flex-end", flexWrap: "wrap", gap: 8 },
   /* 16px, clipped, and FILM rather than solid: the BlurView behind it does the
      defocus, so the fill only has to keep the text legible (web: `.chat-field`). */
   composerField: {
     flex: 1,
-    minWidth: 0,
+    flexBasis: 160,
+    minWidth: 140,
     minHeight: 50,
     flexDirection: "row",
     alignItems: "flex-end",
@@ -5451,12 +5460,15 @@ const makeStyles = () => StyleSheet.create({
     flex: 1,
     color: COLORS.text,
     fontSize: 16,
-    lineHeight: 22,
+    lineHeight: emojiSafeLineHeight(16),
     minWidth: 0,
-    maxHeight: 132,
+    /* Grows with the font, then scrolls. A fixed height here is what cut an
+       emoji off the first line on a large system font. */
+    maxHeight: 160,
     paddingHorizontal: 6,
     paddingTop: 10,
     paddingBottom: 10,
+    includeFontPadding: false,
   },
   sendButton: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", overflow: "hidden" },
   micButton: {

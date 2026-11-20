@@ -36,8 +36,7 @@ export function Screen({
   const styles = useStyles(makeStyles);
   return (
     <View style={styles.root}>
-      <Background subtle={subtleBackground} />
-      {ambient}
+      {ambient ?? <Background subtle={subtleBackground} />}
       <SafeAreaView style={styles.flex} edges={edges}>
         {/* A screen must never start at opacity zero: if a native animation is
             delayed or lost during a tab switch, that hid the entire page while

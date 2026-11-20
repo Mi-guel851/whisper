@@ -480,11 +480,13 @@ const makeStyles = () =>
       borderColor: GLASS.tint === "dark" ? "rgba(255,255,255,0.14)" : "rgba(22,23,44,0.12)",
       backgroundColor: COLORS.surfaceSolid,
     },
-    emojiRow: { paddingHorizontal: 8, paddingVertical: 8, gap: 4, alignItems: "center" },
+    emojiRow: { paddingHorizontal: 12, paddingVertical: 8, gap: 4, alignItems: "center", flexGrow: 1 },
+    /* No fixed box. The glyph sizes itself from the font scale; a 36dp hit
+       clipped that square on a large font and on a high-density face. */
     emojiHit: {
-      width: 36,
-      height: 36,
-      borderRadius: 18,
+      minWidth: 36,
+      minHeight: 36,
+      borderRadius: 999,
       alignItems: "center",
       justifyContent: "center",
     },
