@@ -15,7 +15,7 @@ import {
 } from "react-native";
 
 import { COLORS, FLAT_TEXT, GLASS, GLASS_LEVELS, useStyles } from "@/lib/theme";
-import { useAuthControlBlurMethod } from "./AuthGlass";
+import { useAuthControlBlurMethod, useAuthFieldFill } from "./AuthGlass";
 import { AUTH } from "./tokens";
 import { emitInputFocus } from "@/lib/keyboardLift";
 import { emitSparkAtCaret } from "@/lib/typingCaret";
@@ -124,6 +124,9 @@ export function GlowInput({
   /* The flow decides whether this field may mount a native blur surface; on its
      own (a field inside the app) it keeps the app-wide real-blur policy. */
   const blurMethod = useAuthControlBlurMethod(BLUR_METHOD);
+  /* Inside the auth flow the field wears the web's film (5.5% white); elsewhere
+     it keeps the app's neutral glass level. */
+  const authFill = useAuthFieldFill();
 
   const [revealed, setRevealed] = useState(false);
   const frameRef = useRef<View | null>(null);
@@ -153,10 +156,13 @@ export function GlowInput({
     onBlur?.();
   };
 
+  /* The frame's edge is ONE hairline (web `.auth-input-wrap`: 12% white), not
+     the fill itself — that hairline plus the inset highlight below is what makes
+     the rectangle read as a material rather than a smudge of colour. */
   const baseBorder = error
     ? COLORS.danger
     : isDark
-      ? AUTH.inputRest
+      ? AUTH.inputHairline
       : "rgba(22,23,44,0.12)";
   const iconColor = error ? COLORS.danger : COLORS.subtle;
 
@@ -167,7 +173,7 @@ export function GlowInput({
       borderRadius: cornerRadius,
       borderWidth: 1,
       borderColor: baseBorder,
-      backgroundColor: fieldFill(isDark),
+      backgroundColor: authFill ? (isDark ? authFill.dark : authFill.light) : fieldFill(isDark),
     },
     !editable && styles.disabled,
   ];
@@ -237,8 +243,14 @@ export function GlowInput({
             keeps its identical translucent frame with no native blur surface,
             which is the one thing the launch has not already proven on this
             device. Everywhere else in the app this is the real BlurView. */}
+        {/* The light source: a single hairline along the top inside edge, the
+            native twin of the web frame's inset highlight. Clipped by the
+            frame's own radius, so it follows the 14px corner. */}
         {blurMethod === "none" ? (
-          <View style={frameStyle}>{fieldInner}</View>
+          <View style={frameStyle}>
+            <View pointerEvents="none" style={[styles.topHighlight, !isDark && styles.topHighlightLight]} />
+            {fieldInner}
+          </View>
         ) : (
           <BlurView
             intensity={GLASS_LEVELS.subtle.blurIntensity}
@@ -247,6 +259,7 @@ export function GlowInput({
             tint={GLASS.tint}
             style={frameStyle}
           >
+            <View pointerEvents="none" style={[styles.topHighlight, !isDark && styles.topHighlightLight]} />
             {fieldInner}
           </BlurView>
         )}
@@ -283,6 +296,18 @@ const makeStyles = () =>
     },
     frame: {
       overflow: "hidden",
+    },
+    /* The inset top edge. One point, no blur, no glow: light, not gloss. */
+    topHighlight: {
+      position: "absolute",
+      top: 0,
+      left: 0,
+      right: 0,
+      height: 1,
+      backgroundColor: AUTH.inputHighlight,
+    },
+    topHighlightLight: {
+      backgroundColor: "rgba(255,255,255,0.9)",
     },
     frameCompact: {
       borderRadius: 999,

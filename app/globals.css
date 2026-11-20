@@ -2007,7 +2007,9 @@ main[data-surface="dark"]::before {
   --chat-meta:           #767d9d;
   --chat-chrome:         rgba(255, 255, 255, 0.86);
   --chat-chrome-bd:      rgba(22, 23, 44, 0.08);
-  --chat-field:          #ffffff;
+  /* Translucent, not #ffffff: an opaque film has nothing for the composer's
+     backdrop blur to show. 0.72 over paper still clears AA for 16px body text. */
+  --chat-field:          rgba(255, 255, 255, 0.72);
   --chat-recording-bg:   #ffffff;
   --chat-ctrl:           rgba(22, 23, 44, 0.055);
   --chat-ctrl-text:      #3c4262;
@@ -2189,7 +2191,39 @@ html.viewport-locked body {
 .chat-meta      { color: var(--chat-meta); }
 .chat-icon      { color: var(--chat-icon); }
 .chat-icon:hover:not(:disabled) { background: var(--chat-icon-hover); }
-.chat-field     { background: var(--chat-field); border: 1px solid var(--chat-chrome-bd); }
+/* THE TYPING BOX IS THE SAME MATERIAL AS THE AUTH FIELDS.
+ *
+ * It used to be a painted wash: `--chat-field` is a 5% white film that looked
+ * like glass without ever refracting anything. The composer now carries a real
+ * `backdrop-filter`, so the thread behind it is genuinely defocused through the
+ * field — the iOS look, minimal strength (12px, not a frost wall) because the
+ * textarea has to stay crisp to read. The 16px radius in the markup is the
+ * rectangle's own; this rule only paints it. */
+.chat-field {
+  background: var(--chat-field);
+  border: 1px solid var(--chat-chrome-bd);
+  border-radius: 16px;
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
+  backdrop-filter: blur(12px) saturate(160%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+
+:root[data-theme="light"] .chat-field {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+/* No filter (older WebViews): the film has to carry the field on its own. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root .chat-field { background: var(--chat-chrome); }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .chat-field {
+    background: var(--chat-chrome);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
 
 /* The commit circle beside the composer pill — send when there's a draft, mic
    when there isn't. One class for both so the swap is an icon change on a
@@ -3635,10 +3669,14 @@ html.viewport-locked body {
      first (the line above), washes second, so the opaque-dark guarantee the
      fog fix relies on is untouched. */
   background-image:
-    radial-gradient(90% 55% at 88% -8%, rgba(168, 85, 247, 0.22), transparent 62%),
-    radial-gradient(85% 50% at -8% 108%, rgba(124, 58, 237, 0.18), transparent 60%),
-    radial-gradient(70% 38% at 50% 112%, rgba(59, 130, 246, 0.12), transparent 65%),
-    radial-gradient(55% 32% at 8% -6%, rgba(34, 211, 238, 0.08), transparent 60%);
+    radial-gradient(90% 55% at 88% -8%, rgba(168, 85, 247, 0.24), transparent 62%),
+    radial-gradient(85% 50% at -8% 108%, rgba(124, 58, 237, 0.2), transparent 60%),
+    radial-gradient(70% 38% at 50% 112%, rgba(59, 130, 246, 0.13), transparent 65%),
+    radial-gradient(55% 32% at 8% -6%, rgba(34, 211, 238, 0.09), transparent 60%),
+    /* A quiet vignette: the ground darkens toward the edges so the bare form
+       sits in the middle of a room rather than on a flat swatch. It is the
+       only thing behind the fields now that the word wall is gone. */
+    radial-gradient(120% 85% at 50% 42%, transparent 46%, rgba(0, 0, 0, 0.42) 100%);
   color: #f4f2ff;
   /* The shared brand ramp, not a hand-written copy of it. The stops used to be
      repeated here with a different angle, which is how three "identical"
@@ -3663,11 +3701,8 @@ html.viewport-locked body {
   color: #f4f2ff;
 }
 
-/* The shell stays overflow-visible so the country picker can escape the card;
-   aurora glows are retired across all themes. */
-.auth-aurora {
-  display: none;
-}
+/* The shell stays overflow-visible so the country picker can escape the column.
+   (The `.auth-aurora` spans were retired with the rest of the auth glow.) */
 
 /* The reference screens' glowing wave ribbons, top and bottom edge. Thin
    gradient strokes only — no bloom, no blur, no shadow (glows stay retired);
@@ -3926,24 +3961,60 @@ html.viewport-locked body {
   border: 0;
 }
 
+/* APPLE-STYLE FIELD, NOT A GLASS PILL.
+ *
+ * The complaint was exact: the old field was a capsule painted with a white
+ * gradient that imitated glass. A gradient cannot blur, so nothing behind it
+ * ever moved — it read as a plastic lozenge. This is the iOS text-entry shape
+ * instead: a 14px rounded rectangle over a REAL `backdrop-filter`. The film is
+ * thin enough (5.5% white) for the ground behind the field to colour it, the
+ * filter does the defocus, and a single inset hairline gives the top edge its
+ * light. Minimal, visible blur — no gloss, no bloom.
+ *
+ * Both prefixes are declared for the Capacitor Android WebView, and the two
+ * fallbacks below keep the field readable where `backdrop-filter` is missing
+ * or the reader asked the OS for less transparency. */
 .auth-input-wrap {
   position: relative;
   display: flex;
   align-items: center;
   min-height: 3.5rem;
-  border-radius: var(--radius-full);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.025));
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.09);
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.055);
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+  backdrop-filter: blur(14px) saturate(150%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 1px 2px rgba(0, 0, 0, 0.28);
   transition: border-color var(--dur-fast) var(--ease-soft),
+              background-color var(--dur-base) var(--ease-out-quint),
               box-shadow var(--dur-base) var(--ease-out-quint);
 }
 
 .auth-input-wrap:focus-within {
-  border-color: rgba(167, 139, 250, 0.75);
+  border-color: rgba(167, 139, 250, 0.8);
+  background: rgba(255, 255, 255, 0.075);
   box-shadow:
-    inset 0 1px 1px rgba(255, 255, 255, 0.1),
-    0 0 0 3px rgba(139, 92, 246, 0.18);
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 0 0 3px rgba(139, 92, 246, 0.2);
+}
+
+/* No backdrop filter at all: a flat film, still translucent, never a white box. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .auth-input-wrap {
+    background: rgba(23, 19, 37, 0.86);
+  }
+}
+
+/* The reader asked the system for less transparency: honour it with an opaque
+   field rather than a blur that does nothing. */
+@media (prefers-reduced-transparency: reduce) {
+  .auth-input-wrap {
+    background: rgba(20, 17, 32, 0.96);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 
 .auth-input-icon {
@@ -7561,7 +7632,8 @@ html.is-native-app [data-download-app] {
   align-items: center;
   gap: 0.5rem;
   padding-inline: 0.5rem;
-  border-radius: 26px;
+  /* Sits exactly over the composer rectangle (16px), so the swap is invisible. */
+  border-radius: 16px;
   background: var(--chat-composer-bg, var(--theme-glass-strong));
   backdrop-filter: blur(18px) saturate(170%);
   -webkit-backdrop-filter: blur(18px) saturate(170%);

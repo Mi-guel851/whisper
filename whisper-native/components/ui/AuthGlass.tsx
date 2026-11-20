@@ -1,6 +1,7 @@
 import { createContext, useContext, type ReactNode } from "react";
 
 import { AUTH_BLUR_METHOD, type BlurMethod } from "@/lib/blur";
+import { AUTH } from "./tokens";
 
 /**
  * The auth flow separates its single large panel from its nested text fields:
@@ -10,6 +11,10 @@ import { AUTH_BLUR_METHOD, type BlurMethod } from "@/lib/blur";
 type AuthGlassPolicy = {
   surfaceBlurMethod: BlurMethod;
   controlBlurMethod: BlurMethod;
+  /** The text field's film, per theme. Only the auth flow paints this one: the
+   *  rest of the app's fields keep the neutral glass level, because a 5.5% white
+   *  film that reads as air over the auth gradient reads as dirt over a feed. */
+  fieldFill: { dark: string; light: string };
 };
 
 const AuthGlassContext = createContext<AuthGlassPolicy | null>(null);
@@ -24,13 +29,15 @@ export function AuthGlass({
   children,
   blurMethod = AUTH_BLUR_METHOD,
   controlBlurMethod = "none",
+  fieldFill = AUTH_FIELD_FILL,
 }: {
   children: ReactNode;
   blurMethod?: BlurMethod;
   controlBlurMethod?: BlurMethod;
+  fieldFill?: { dark: string; light: string };
 }) {
   return (
-    <AuthGlassContext.Provider value={{ surfaceBlurMethod: blurMethod, controlBlurMethod }}>
+    <AuthGlassContext.Provider value={{ surfaceBlurMethod: blurMethod, controlBlurMethod, fieldFill }}>
       {children}
     </AuthGlassContext.Provider>
   );
@@ -39,6 +46,19 @@ export function AuthGlass({
 /** The blur method for the one panel-sized auth surface. */
 export function useAuthGlassMethod(fallback: BlurMethod): BlurMethod {
   return useContext(AuthGlassContext)?.surfaceBlurMethod ?? fallback;
+}
+
+/** The web's `.auth-input-wrap` film and its light-theme twin. Kept here so the
+ *  field and the web's stylesheet cannot disagree about the number. */
+export const AUTH_FIELD_FILL = {
+  dark: AUTH.inputRest,
+  light: "rgba(255,255,255,0.72)",
+} as const;
+
+/** The auth flow's field film, or null outside it (the field keeps the app's
+ *  neutral glass level there). */
+export function useAuthFieldFill(): { dark: string; light: string } | null {
+  return useContext(AuthGlassContext)?.fieldFill ?? null;
 }
 
 /** The separate, usually static, material policy for nested fields/buttons. */

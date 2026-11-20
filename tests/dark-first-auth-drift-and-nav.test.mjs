@@ -70,11 +70,14 @@ test("the appearance picker is a device surface, open while signed out", () => {
 
 /* ── 3. The word wall: present, GPU-only, reduced-motion aware, at parity ── */
 
-test("the auth shell drifts with pure CSS transforms", () => {
+test("the word wall's drift is compositor-only and stays off the auth screens", () => {
   const css = read("../app/globals.css");
   const wall = read("../components/auth/AuthWordWall.tsx");
   const shell = read("../components/auth/AuthShell.tsx");
-  assert.match(shell, /<AuthWordWall \/>/);
+  /* The wall is the public profile page's backdrop. On the auth screens it made
+     the sign-in form read as a poster behind moving type, so the shell no
+     longer renders it — the CSS below still drives the public page's wall. */
+  assert.doesNotMatch(shell, /AuthWordWall/);
   assert.match(css, /\.auth-words-track \{[\s\S]*will-change: transform;[\s\S]*animation-timing-function: linear;/);
   assert.match(css, /@keyframes auth-words-leftward \{\s*from \{ transform: translateX\(0\); \}\s*to   \{ transform: translateX\(-50%\); \}\s*\}/);
   assert.match(css, /@keyframes auth-words-rightward \{\s*from \{ transform: translateX\(-50%\); \}\s*to   \{ transform: translateX\(0\); \}\s*\}/);

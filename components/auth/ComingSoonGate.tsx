@@ -12,8 +12,8 @@ import useSafeReducedMotion from "@/lib/useSafeReducedMotion";
 /**
  * The screen a would-be new user sees while signups are closed.
  *
- * Built on AuthShell rather than as its own layout, so it inherits the aurora
- * backdrop and the edge-lit card every other auth screen uses — a dead end
+ * Built on AuthShell rather than as its own layout, so it inherits the wave
+ * backdrop and the frameless column every other auth screen uses — a dead end
  * that looks like a different product reads as a broken link rather than a
  * deliberate "not yet".
  *

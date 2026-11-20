@@ -55,13 +55,20 @@ export const AUTH = {
   hairline: "rgba(255,255,255,0.07)",
 
   /* ---- controls ----
-     Pill geometry, matching the web's redesigned `.auth-submit` /
-     `.auth-input-wrap` (fully rounded, 56 tall). The radius is half the
-     height so the pill stays a pill if the height ever moves. */
+     The CTA stays a pill (56 tall, radius half the height); the TEXT FIELDS are
+     the web's Apple-style rectangles: a 14px corner on a 56px field, not a
+     capsule. Both clients moved together — see globals.css `.auth-input-wrap`. */
   controlHeight: 56,
   controlRadius: 28,
-  inputRadius: 28,
-  inputRest: "rgba(255,255,255,0.1)",
+  inputRadius: 14,
+  /* The field's film: 5.5% white, the same value the web paints. Thin enough
+     that the ground colours the field, which is what makes it read as material
+     rather than paint. */
+  inputRest: "rgba(255,255,255,0.055)",
+  /** The one hairline that defines the rectangle's edge (web: 12% white). */
+  inputHairline: "rgba(255,255,255,0.12)",
+  /** The inset highlight along the top edge — the light source, not a gloss. */
+  inputHighlight: "rgba(255,255,255,0.10)",
   inputBurstViolet: "rgba(139,92,246,0.3)",
   inputBurstCyan: "rgba(34,211,238,0.8)",
   inputFocusRing: "rgba(34,211,238,0.55)",

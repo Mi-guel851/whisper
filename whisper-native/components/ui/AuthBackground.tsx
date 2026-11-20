@@ -3,15 +3,19 @@ import { LinearGradient } from "expo-linear-gradient";
 import Svg, { Defs, LinearGradient as SvgGradient, Path, Stop } from "react-native-svg";
 
 import { AUTH } from "./tokens";
-import { WordWall } from "@/components/WordWall";
 import { COLORS, GLASS } from "@/lib/theme";
 
 /**
  * AUTH BACKGROUND — the shell every auth screen stands on.
  *
- * The loud pulsing aurora is gone, but the web's atmospheric treatment stays:
- * a calm near-black corner gradient, the drifting Whisper word wall, and the
- * bottom vignette that keeps the copy legible on a small phone.
+ * The loud pulsing aurora is gone, and so is the drifting word wall: on the auth
+ * screens it made the form read as a poster behind moving type, and the same
+ * change shipped on the web shell the day the fields became the only surfaces on
+ * screen. The wall is still the *public profile* page's backdrop
+ * (`components/home/HomeHero.tsx` keeps the home variant).
+ *
+ * What stays is the atmosphere: a calm near-black corner gradient and the bottom
+ * vignette that keeps the copy legible on a small phone.
  *
  * On top of that sit the reference screens' wave ribbons: one thin gradient
  * stroke along the top edge and one along the bottom, in the brand ramp's own
@@ -37,8 +41,6 @@ export function AuthBackground({ vignette = true }: { vignette?: boolean }) {
         end={{ x: 1, y: 1 }}
         style={StyleSheet.absoluteFill}
       />
-
-      <WordWall variant="auth" />
 
       <View style={styles.waves}>
         <Svg height={110} width="100%" viewBox="0 0 360 110" preserveAspectRatio="none" style={styles.waveTop}>

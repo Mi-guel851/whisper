@@ -26,6 +26,11 @@ import { loadChatDraft, saveChatDraft } from "@/lib/chatDraft";
 import { dismissDeviceNotification } from "@/lib/push";
 import { scheduleUiWork } from "@/lib/uiWork";
 import { BLUR_METHOD, BLUR_REDUCTION, BLUR_REDUCTION_LIST } from "@/lib/blur";
+
+/** Minimal, not a frost wall: the composer sits under the reader's eyes all day
+    and the text inside it has to stay crisp. 24 is the web's 12px blur read as
+    an intensity. */
+const COMPOSER_BLUR_INTENSITY = 24;
 import { Image } from "expo-image";
 import { LoadingImage } from "@/components/LoadingImage";
 import * as Clipboard from "expo-clipboard";
@@ -3210,9 +3215,6 @@ function ConversationScreen() {
         </View>
       </View>
 
-      {/* The pinned bar — the web chat's bar u </View>
-      </BlurView>
-
       {searchOpen ? <View style={styles.searchBar}>
         <Pressable onPress={() => { setSearchOpen(false); setSearchQuery(""); setActiveSearchHit(0); Keyboard.dismiss(); }} accessibilityRole="button" accessibilityLabel="Close message search" style={styles.searchIcon}><Ionicons name="arrow-back" size={20} color={COLORS.text} /></Pressable>
         <TextInput autoFocus value={searchQuery} onChangeText={(value) => { setSearchQuery(value); setActiveSearchHit(0); }} placeholder="Search messages…" placeholderTextColor={COLORS.subtle} autoCorrect={false} accessibilityLabel="Search messages" style={styles.searchInput} />
@@ -3976,7 +3978,22 @@ const ComposerRow = memo(function ComposerRow({
 
   return (
     <View style={styles.composerRow}>
+      {/* THE TYPING BOX IS THE SAME MATERIAL AS THE AUTH FIELDS.
+          A 16px rectangle over a REAL blur of what is behind it (the thread),
+          not a painted wash — the web composer is `.chat-field` with
+          `backdrop-filter`, and this is its native twin. `expo-blur` ignores
+          `borderRadius` on Android (see the received-bubble note below), so the
+          rectangle clips a square BlurView instead of asking the blur surface
+          itself to be round. */}
       <View style={styles.composerField}>
+        <BlurView
+          intensity={COMPOSER_BLUR_INTENSITY}
+          tint={GLASS.tint}
+          blurMethod={BLUR_METHOD}
+          blurReductionFactor={BLUR_REDUCTION}
+          style={StyleSheet.absoluteFill}
+        />
+        <View pointerEvents="none" style={styles.composerFieldHighlight} />
       <Pressable
         onPress={onToggleEmoji}
         style={styles.composerIcon}
@@ -5404,7 +5421,31 @@ const makeStyles = () => StyleSheet.create({
     padding: 0,
   },
   composerRow: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
-  composerField: { flex: 1, minWidth: 0, minHeight: 50, flexDirection: "row", alignItems: "flex-end", borderRadius: 26, padding: 4, borderWidth: 1, borderColor: CHAT.chromeBorder, backgroundColor: CHAT.chromeSolid },
+  /* 16px, clipped, and FILM rather than solid: the BlurView behind it does the
+     defocus, so the fill only has to keep the text legible (web: `.chat-field`). */
+  composerField: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 50,
+    flexDirection: "row",
+    alignItems: "flex-end",
+    borderRadius: 16,
+    padding: 4,
+    borderWidth: 1,
+    borderColor: CHAT.chromeBorder,
+    backgroundColor: CHAT.chrome,
+    overflow: "hidden",
+  },
+  /* The inset top edge — one point of light, the same hairline the auth fields
+     carry. Clipped by the rectangle's own radius. */
+  composerFieldHighlight: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 1,
+    backgroundColor: "rgba(255,255,255,0.10)",
+  },
   composerIcon: { width: 36, height: 40, alignItems: "center", justifyContent: "center" },
   input: {
     flex: 1,
