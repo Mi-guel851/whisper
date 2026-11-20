@@ -148,6 +148,8 @@ assert.match(nativeInput, /hideLabel/, "native fields can be placeholder-only");
 assert.doesNotMatch(nativeBackground, /WordWall/, "the native auth shell carries no word wall either");
 assert.match(nativeBackground, /#3a1468/, "the native ground opens on purple, not flat black");
 assert.match(nativeBackground, /#0c4a58/, "the native ground closes on cyan");
+assert.doesNotMatch(nativeBackground, /borderRadius: 220/, "the auth wash is a gradient, not two clipped circles");
+assert.match(nativeBackground, /width=\{rimWidth\}/, "the top and bottom rim lights have a real screen width");
 assert.match(nativeBackground, /strokeDashoffset/, "the native wire light travels the rim");
 assert.match(nativeBackground, /auth-wave/, "the native shell paints the wave ribbons");
 assert.match(nativeBackground, /#22d3ee/, "the native waves use the brand stops");

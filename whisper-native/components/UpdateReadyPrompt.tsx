@@ -202,7 +202,9 @@ const makeStyles = () =>
       borderRadius: RADIUS.xl,
       borderWidth: 1,
       borderColor: GLASS.border,
-      backgroundColor: GLASS.background,
+      /* Opaque in both themes. `GLASS.background` is a film, and on a photo
+         that film is a window — the restart card has to cover what is behind it. */
+      backgroundColor: COLORS.surfaceSolid,
       overflow: "hidden",
     },
     /* The 3px accent rail the web toast card uses to say "this is Whisper

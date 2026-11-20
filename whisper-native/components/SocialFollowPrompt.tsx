@@ -3,14 +3,12 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { BlurView } from "expo-blur";
 import { POPUP_BLUR_METHOD, popupScrim } from "@/lib/blur";
-import { LinearGradient } from "expo-linear-gradient";
 import { usePathname } from "expo-router";
 import React, { useEffect, useMemo, useState } from "react";
 import { Linking, Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { usePopupFade } from "@/lib/popupAnim";
 
-import { GradientButton } from "@/components/GradientButton";
 import { GhostMark } from "@/components/Logo";
 import { SOCIAL_LABELS, SocialChip, type SocialPlatform } from "@/components/SocialIcon";
 import { useSession } from "@/lib/session";
@@ -20,7 +18,7 @@ import {
   setIntroPromptPending,
   subscribePromptState,
 } from "@/lib/promptBus";
-import { COLORS, GLASS, GLASS_LEVELS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 import { vibrate } from "@/lib/haptics";
 
 export type { SocialPlatform } from "@/components/SocialIcon";
@@ -225,10 +223,7 @@ export default function SocialFollowPrompt() {
           <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityRole="button" accessibilityLabel="Dismiss follow prompt" />
         </Animated.View>
         <Animated.View style={[styles.card, popStyle]}>
-          <BlurView intensity={80} tint={GLASS.tint} blurMethod={POPUP_BLUR_METHOD} style={styles.glass} />
-          <View style={styles.heroWash} />
           <View style={styles.brandTile}>
-            <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={StyleSheet.absoluteFill} />
             <GhostMark size={34} />
           </View>
           <Text style={styles.title}>Whisper is better with you</Text>
@@ -258,9 +253,14 @@ export default function SocialFollowPrompt() {
             })}
           </View>
 
-          <View style={styles.laterWrap}>
-            <GradientButton label="Maybe later" onPress={close} size="md" fullWidth />
-          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Maybe later"
+            onPress={close}
+            style={({ pressed }) => [styles.later, pressed && styles.linkItemPressed]}
+          >
+            <Text style={styles.laterText}>Maybe later</Text>
+          </Pressable>
           <View style={styles.footnote}>
             <Ionicons name="heart-outline" size={12} color={COLORS.subtle} />
             <Text style={styles.footnoteText}>One tap and we&apos;ll stop asking</Text>
@@ -297,24 +297,15 @@ const makeStyles = () => StyleSheet.create({
     paddingTop: 24,
     paddingBottom: 16,
   },
-  glass: { ...StyleSheet.absoluteFill },
-  heroWash: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 150,
-    backgroundColor: "rgba(139,92,246,0.12)",
-  },
   brandTile: {
     width: 64,
     height: 64,
     borderRadius: 22,
-    overflow: "hidden",
     alignItems: "center",
     justifyContent: "center",
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.28)",
+    borderColor: COLORS.border,
   },
   title: { color: COLORS.text, fontSize: 20, fontWeight: "900", textAlign: "center", marginTop: 16 },
   body: { color: COLORS.muted, fontSize: 13, lineHeight: 19, textAlign: "center", marginTop: 7, maxWidth: 280 },
@@ -324,7 +315,16 @@ const makeStyles = () => StyleSheet.create({
   chipOpened: { opacity: 0.55 },
   handle: { color: COLORS.muted, fontSize: 10.5, fontWeight: "700", maxWidth: 72, textAlign: "center" },
   check: { position: "absolute", right: -5, bottom: -5, width: 18, height: 18, borderRadius: 9, backgroundColor: COLORS.success, alignItems: "center", justifyContent: "center", borderWidth: 1.5, borderColor: GLASS.border },
-  laterWrap: { width: "100%", marginTop: 22 },
+  later: {
+    width: "100%",
+    marginTop: 22,
+    minHeight: 48,
+    borderRadius: 999,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: COLORS.text,
+  },
+  laterText: { color: COLORS.background, fontSize: 15, fontWeight: "800" },
   footnote: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 11 },
   footnoteText: { color: COLORS.subtle, fontSize: 11 },
 });
