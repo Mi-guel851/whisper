@@ -14,7 +14,7 @@ import { COUNTRIES } from "@/lib/countries";
 import { SIGNUPS_CLOSED } from "@/lib/signupGate";
 import { consumePendingConsent, grantConsent, hasCurrentConsent } from "@/lib/consent";
 import Link from "next/link";
-import { AtSign, Lock, ShieldCheck, Loader2 } from "lucide-react";
+import { ArrowRight, AtSign, Lock, ShieldCheck, Loader2 } from "lucide-react";
 
 /* No silent default: a profile that never chose a country resolves to "", and
    the form refuses to submit until the user picks one — pricing and payments
@@ -309,11 +309,9 @@ export default function CompleteProfilePage() {
   if (step === "recovery") {
     return (
       <AuthShell>
-        <div className="auth-badge">
-          <ShieldCheck size={24} />
-        </div>
+        <AuthBrand />
 
-        <h1 className="auth-title mt-4">Set a recovery phrase</h1>
+        <h1 className="auth-title">Set a recovery phrase</h1>
         <p className="auth-subtitle">
           Whisper doesn&apos;t use email to reset passwords, so this phrase is the only way back
           into your account. Store it somewhere safe.
@@ -333,13 +331,18 @@ export default function CompleteProfilePage() {
           </p>
 
           <label className="auth-check">
+            <span className="auth-check-icon" aria-hidden="true">
+              <ShieldCheck size={26} />
+            </span>
             <input
               type="checkbox"
               checked={confirmedSaved}
               onChange={(e) => setConfirmedSaved(e.target.checked)}
             />
-            I&apos;ve saved this recovery phrase somewhere secure. I understand it cannot be
-            recovered if I lose it.
+            <span>
+              I&apos;ve saved this recovery phrase somewhere secure. I understand it cannot be
+              recovered if I lose it.
+            </span>
           </label>
 
           <button
@@ -353,7 +356,10 @@ export default function CompleteProfilePage() {
                 Saving...
               </span>
             ) : (
-              "Finish Setup"
+              <>
+                Finish Setup
+                <ArrowRight size={18} aria-hidden />
+              </>
             )}
           </button>
         </div>
@@ -417,21 +423,28 @@ export default function CompleteProfilePage() {
             be pressed while it is unchecked. Pre-ticked state is not
             invented — it only appears when the database already has the row. */}
         <label className="auth-check">
+          <span className="auth-check-icon" aria-hidden="true">
+            <ShieldCheck size={26} />
+          </span>
+          <span className="auth-check-copy">
+            <span className="auth-check-title">Privacy &amp; Terms</span>
+            <span>
+              I agree to Whisper&apos;s{" "}
+              <Link href="/privacy" className="auth-link">
+                Privacy Policy
+              </Link>{" "}
+              and{" "}
+              <Link href="/terms" className="auth-link">
+                Terms
+              </Link>
+              .
+            </span>
+          </span>
           <input
             type="checkbox"
             checked={consentChecked}
             onChange={(e) => setConsentChecked(e.target.checked)}
           />
-          <span>
-            I agree to Whisper&apos;s{" "}
-            <Link href="/privacy" className="auth-link">
-              Privacy Policy
-            </Link>{" "}
-            and{" "}
-            <Link href="/terms" className="auth-link">
-              Terms
-            </Link>
-          </span>
         </label>
 
         <button
@@ -445,7 +458,10 @@ export default function CompleteProfilePage() {
               Saving...
             </span>
           ) : (
-            "Continue"
+            <>
+              Continue
+              <ArrowRight size={18} aria-hidden />
+            </>
           )}
         </button>
       </form>

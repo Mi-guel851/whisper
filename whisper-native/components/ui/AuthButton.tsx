@@ -24,16 +24,13 @@ import { Spinner } from "@/components/Spinner";
  *
  *   `gradient`  the primary CTA. The welcome artwork's cyan → blue → violet
  *               Start-button ramp, 52 tall, radius 14, with contrast-safe ink.
- *   `google`    "Continue with Google". White with dark ink, brand `G` on the
- *               left, 600 weight at 15 — the site's `.auth-google` exactly.
- *               White on a near-black card is deliberate: it is the most
- *               recognisable control on the screen and the one a first-run user
- *               is looking for.
+ *   `google`    "Continue with Google". A glass pill with white ink, the
+ *               brand `G` on the left, a hairline divider, 600 weight at 15 —
+ *               the site's redesigned `.auth-google` exactly.
  *   `ghost`     the secondary door ("Sign up with email"): a hairline outline at
  *               `rgba(255,255,255,0.15)`, text at 0.8.
  *
- * FIX: Google label was invisible because textColor was COLORS.contrast (white)
- * on white background. Now uses AUTH.googleText (#0b0b10) for dark text.
+ * The Google label rides AUTH.googleText (white) on the glass pill.
  */
 
 export type AuthButtonVariant = "gradient" | "google" | "ghost";
@@ -45,6 +42,10 @@ type AuthButtonProps = {
   loading?: boolean;
   disabled?: boolean;
   icon?: keyof typeof Ionicons.glyphMap;
+  /** Gradient CTA that leads with the Google mark and a hairline, as on Create Account. */
+  googleMark?: boolean;
+  /** Icon-only Google tile, as on the login secondary row. The label stays the accessible name. */
+  compact?: boolean;
   height?: number;
   radius?: number;
   style?: StyleProp<ViewStyle>;
@@ -60,6 +61,8 @@ export function AuthButton({
   loading = false,
   disabled = false,
   icon,
+  googleMark = false,
+  compact = false,
   height = AUTH.controlHeight,
   radius = AUTH.controlRadius,
   style,
@@ -92,9 +95,10 @@ export function AuthButton({
 
   const fill =
     variant === "google" ? (
-      <View style={[styles.fill, styles.google, { height, borderRadius: radius }, contentStyle, FLAT_CONTROL]}>
-        {loading ? <Spinner size="small" color={spinnerColor} /> : <GoogleMark size={20} />}
-        {!loading ? (
+      <View style={[styles.fill, styles.google, compact && styles.googleCompact, { height, borderRadius: radius }, contentStyle, FLAT_CONTROL]}>
+        {loading ? <Spinner size="small" color={spinnerColor} /> : <GoogleMark size={compact ? 22 : 20} />}
+        {!loading && !compact ? <View style={styles.googleSep} /> : null}
+        {!loading && !compact ? (
           <Text style={[styles.label, styles.googleLabel, { color: AUTH.googleText }]} numberOfLines={1}>
             {label}
           </Text>
@@ -125,6 +129,8 @@ export function AuthButton({
           <Spinner size="small" color={spinnerColor} />
         ) : (
           <>
+            {googleMark ? <GoogleMark size={20} /> : null}
+            {googleMark ? <View style={[styles.googleSep, styles.sepOnFill]} /> : null}
             {icon ? <Ionicons name={icon} size={18} color={COLORS.contrast} /> : null}
             <Text style={[styles.label, styles.primaryLabel, { color: textColor }, FLAT_TEXT]} numberOfLines={1}>
               {label}
@@ -182,7 +188,20 @@ const makeStyles = () =>
     google: {
       backgroundColor: AUTH.googleBackground,
       borderWidth: 1,
-      borderColor: "rgba(0,0,0,0.08)",
+      borderColor: "rgba(255,255,255,0.14)",
+    },
+    googleSep: {
+      width: 1,
+      height: 24,
+      backgroundColor: "rgba(255,255,255,0.25)",
+    },
+    sepOnFill: {
+      backgroundColor: "rgba(255,255,255,0.55)",
+      height: 22,
+    },
+    googleCompact: {
+      width: 64,
+      paddingHorizontal: 0,
     },
     ghost: {
       borderWidth: 1,

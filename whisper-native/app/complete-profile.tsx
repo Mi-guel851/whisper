@@ -5,11 +5,9 @@ import { useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Keyboard, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
-import { GhostMark } from "@/components/Logo";
 import { CountryPickerSheet } from "@/components/ui/CountryPickerSheet";
-import { Toggle } from "@/components/Toggle";
 import { Screen } from "@/components/Screen";
-import { AuthBackground, AuthBrand, AuthButton, AuthGlass, EdgeGlow, GlassCard, GlowInput, PickerField } from "@/components/ui";
+import { AUTH, AuthBackground, AuthBrand, AuthButton, AuthGlass, GlowInput, PickerField } from "@/components/ui";
 import { COUNTRIES, countryNameFromCode, flagFromCode } from "@/lib/countries";
 import { grantConsent, hasCurrentConsent } from "@/lib/consent";
 import { apiBase } from "@/lib/feed";
@@ -251,10 +249,7 @@ export default function CompleteProfile() {
       <Screen edges={["top", "left", "right"]}>
         <AuthBackground />
         <View style={styles.signedOut}>
-          <View style={styles.signedOutMark}>
-            <GhostMark size={30} />
-          </View>
-          <Text style={styles.signedOutWordmark}>Whisper</Text>
+          <AuthBrand compact />
           <Text style={styles.signedOutText}>Sign in to finish setting up your profile.</Text>
           <AuthButton label="Sign in" onPress={() => router.replace("/(auth)/login")} style={styles.signedOutCta} />
         </View>
@@ -267,8 +262,6 @@ export default function CompleteProfile() {
       <Screen edges={["top", "left", "right"]}>
         <KeyboardAvoidingView style={styles.flex} behavior="padding">
           <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-            <EdgeGlow animated style={styles.cardEdge} intensity={0.68} radius={RADIUS.xl}>
-              <GlassCard radius={RADIUS.xl} padding={20} noShadow>
                 <AuthBrand compact />
                 <Text style={styles.title}>{step === 1 ? "One last step" : "Set a recovery phrase"}</Text>
                 <Text style={styles.subtitle}>{step === 1 ? "Choose your username and password to finish your Whisper account." : "Save this phrase somewhere safe. You will need it to recover your account."}</Text>
@@ -284,6 +277,7 @@ export default function CompleteProfile() {
                   <View style={styles.cardBody}>
                     <GlowInput
                       label="Username"
+                      hideLabel
                       icon="at-outline"
                       value={username}
                       onChangeText={(value) => setUsername(value.toLowerCase().replace(/[^a-z0-9_]/g, ""))}
@@ -295,9 +289,9 @@ export default function CompleteProfile() {
                       error={usernameError}
                     />
 
-                    <GlowInput label="Password" icon="lock-closed-outline" value={password} onChangeText={setPassword} placeholder="8+ characters, letters and numbers" secureTextEntry autoComplete="new-password" editable={!savingStep1} />
+                    <GlowInput label="Password" hideLabel icon="lock-closed-outline" value={password} onChangeText={setPassword} placeholder="8+ characters, letters and numbers" secureTextEntry autoComplete="new-password" editable={!savingStep1} />
                     <PasswordStrength password={password} />
-                    <GlowInput label="Confirm password" icon="shield-checkmark-outline" value={confirmPassword} onChangeText={setConfirmPassword} placeholder="Repeat your password" secureTextEntry autoComplete="new-password" editable={!savingStep1} />
+                    <GlowInput label="Confirm password" hideLabel icon="shield-checkmark-outline" value={confirmPassword} onChangeText={setConfirmPassword} placeholder="Repeat your password" secureTextEntry autoComplete="new-password" editable={!savingStep1} />
 
                     <PickerField
                       label="Country"
@@ -314,6 +308,7 @@ export default function CompleteProfile() {
 
                     <GlowInput
                       label="Phone number"
+                      hideLabel
                       icon="call-outline"
                       value={phone}
                       onChangeText={(value) => setPhone(value.replace(/[^\d\s+()-]/g, ""))}
@@ -323,29 +318,35 @@ export default function CompleteProfile() {
                     />
 
                     <Pressable
-                      style={styles.consentRow}
+                      style={styles.consentCard}
                       onPress={() => setConsented((value) => !value)}
                       accessibilityRole="checkbox"
                       accessibilityState={{ checked: consented }}
                     >
-                      <Toggle value={consented} onChange={setConsented} />
-                      <Text style={styles.consentText}>
-                        I agree to the{" "}
-                        <Text
-                          style={styles.consentLink}
-                          onPress={() => router.push({ pathname: "/legal", params: { slug: "privacy" } })}
-                        >
-                          Privacy Policy
-                        </Text>{" "}
-                        and{" "}
-                        <Text
-                          style={styles.consentLink}
-                          onPress={() => router.push({ pathname: "/legal", params: { slug: "terms" } })}
-                        >
-                          Terms of Service
+                      <Ionicons name="shield-checkmark-outline" size={24} color={AUTH.link} />
+                      <View style={styles.consentCopy}>
+                        <Text style={styles.consentTitle}>Privacy & Terms</Text>
+                        <Text style={styles.consentText}>
+                          I agree to the{" "}
+                          <Text
+                            style={styles.consentLink}
+                            onPress={() => router.push({ pathname: "/legal", params: { slug: "privacy" } })}
+                          >
+                            Privacy Policy
+                          </Text>{" "}
+                          and{" "}
+                          <Text
+                            style={styles.consentLink}
+                            onPress={() => router.push({ pathname: "/legal", params: { slug: "terms" } })}
+                          >
+                            Terms of Service
+                          </Text>
+                          .
                         </Text>
-                        .
-                      </Text>
+                      </View>
+                      <View style={[styles.consentCheck, consented && styles.consentCheckOn]}>
+                        {consented ? <Ionicons name="checkmark" size={16} color="#FFFFFF" /> : null}
+                      </View>
                     </Pressable>
 
                     <AuthButton
@@ -369,6 +370,7 @@ export default function CompleteProfile() {
 
                     <GlowInput
                       label="Recovery phrase"
+                      hideLabel
                       icon="shield-checkmark-outline"
                       value={phrase}
                       onChangeText={setPhrase}
@@ -378,6 +380,7 @@ export default function CompleteProfile() {
                     />
                     <GlowInput
                       label="Repeat it"
+                      hideLabel
                       icon="shield-checkmark-outline"
                       value={phraseConfirm}
                       onChangeText={setPhraseConfirm}
@@ -388,13 +391,16 @@ export default function CompleteProfile() {
                     />
 
                     <Pressable
-                      style={styles.consentRow}
+                      style={styles.consentCard}
                       onPress={() => setSavedTick((v) => !v)}
                       accessibilityRole="checkbox"
                       accessibilityState={{ checked: savedTick }}
                     >
-                      <Toggle value={savedTick} onChange={setSavedTick} />
-                      <Text style={styles.consentText}>I&apos;ve saved my phrase somewhere safe.</Text>
+                      <Ionicons name="key-outline" size={22} color={AUTH.link} />
+                      <Text style={[styles.consentText, styles.consentCopy]}>I&apos;ve saved my phrase somewhere safe.</Text>
+                      <View style={[styles.consentCheck, savedTick && styles.consentCheckOn]}>
+                        {savedTick ? <Ionicons name="checkmark" size={16} color="#FFFFFF" /> : null}
+                      </View>
                     </Pressable>
 
                     <AuthButton
@@ -407,8 +413,6 @@ export default function CompleteProfile() {
                     />
                   </View>
                 )}
-              </GlassCard>
-            </EdgeGlow>
           </ScrollView>
         </KeyboardAvoidingView>
 
@@ -454,7 +458,6 @@ const makeStyles = () => {
       borderWidth: 1,
       borderColor: isDark ? "rgba(255,255,255,0.09)" : "rgba(22,23,44,0.08)",
     },
-    wordmark: { color: COLORS.text, fontSize: 22, fontWeight: "800", letterSpacing: -0.7, marginTop: 8 },
     title: { color: COLORS.text, fontSize: 28, lineHeight: 34, fontWeight: "800", textAlign: "center", marginTop: 20, letterSpacing: -0.4 },
     subtitle: {
       color: COLORS.muted,
@@ -471,11 +474,32 @@ const makeStyles = () => {
     stepDotOn: { backgroundColor: COLORS.cyan, opacity: 1 },
     stepLabel: { color: COLORS.subtle, fontSize: 11, fontWeight: "700", marginLeft: 4 },
 
-    cardEdge: { marginTop: 18 },
-    cardBody: { gap: 16 },
+    cardBody: { gap: 16, marginTop: 22 },
 
-    consentRow: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 2 },
-    consentText: { color: COLORS.muted, fontSize: 12.5, lineHeight: 18, flex: 1 },
+    consentCard: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      marginTop: 2,
+      padding: 14,
+      borderRadius: 20,
+      borderWidth: 1,
+      borderColor: "rgba(167,139,250,0.28)",
+      backgroundColor: "rgba(139,92,246,0.10)",
+    },
+    consentCopy: { flex: 1, gap: 2 },
+    consentTitle: { color: COLORS.text, fontSize: 15, fontWeight: "700" },
+    consentCheck: {
+      width: 28,
+      height: 28,
+      borderRadius: 14,
+      borderWidth: 2,
+      borderColor: "rgba(167,139,250,0.65)",
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    consentCheckOn: { backgroundColor: AUTH.purple, borderColor: "transparent" },
+    consentText: { color: COLORS.muted, fontSize: 12.5, lineHeight: 18 },
     consentLink: { color: COLORS.cyan, fontWeight: "800" },
 
     phraseNotice: {
@@ -504,18 +528,7 @@ const makeStyles = () => {
     countryDial: { color: COLORS.subtle, fontSize: 12.5, fontWeight: "700" },
 
     signedOut: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12, padding: 28 },
-    signedOutMark: {
-      width: 62,
-      height: 62,
-      borderRadius: 31,
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: isDark ? "rgba(255,255,255,0.05)" : "rgba(109,63,224,0.08)",
-      borderWidth: 1,
-      borderColor: isDark ? "rgba(255,255,255,0.09)" : "rgba(22,23,44,0.08)",
-    },
-    signedOutWordmark: { color: COLORS.text, fontSize: 26, fontWeight: "800", letterSpacing: -0.8 },
-    signedOutText: { color: COLORS.muted, fontSize: 14, textAlign: "center", lineHeight: 20 },
+    signedOutText: { color: COLORS.muted, fontSize: 14, textAlign: "center", lineHeight: 20, marginTop: 8 },
     signedOutCta: { marginTop: 8, maxWidth: 320 },
   });
 };

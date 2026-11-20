@@ -3630,6 +3630,15 @@ html.viewport-locked body {
   justify-content: center;
   padding: 1.5rem 1rem;
   background: #050208;
+  /* Brand-tinted depth on the always-dark canvas: cyan/blue/purple washes in
+     the corners, built only from the brand ramp's own stops. Flat colour
+     first (the line above), washes second, so the opaque-dark guarantee the
+     fog fix relies on is untouched. */
+  background-image:
+    radial-gradient(90% 55% at 88% -8%, rgba(168, 85, 247, 0.22), transparent 62%),
+    radial-gradient(85% 50% at -8% 108%, rgba(124, 58, 237, 0.18), transparent 60%),
+    radial-gradient(70% 38% at 50% 112%, rgba(59, 130, 246, 0.12), transparent 65%),
+    radial-gradient(55% 32% at 8% -6%, rgba(34, 211, 238, 0.08), transparent 60%);
   color: #f4f2ff;
   /* The shared brand ramp, not a hand-written copy of it. The stops used to be
      repeated here with a different angle, which is how three "identical"
@@ -3639,10 +3648,53 @@ html.viewport-locked body {
   --auth-submit-shadow-hover: none;
 }
 
+/* Platform choice is not a centred form, but it stands on the same ground. */
+.auth-ground {
+  position: relative;
+  isolation: isolate;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: #050208;
+  background-image:
+    radial-gradient(90% 55% at 88% -8%, rgba(168, 85, 247, 0.22), transparent 62%),
+    radial-gradient(85% 50% at -8% 108%, rgba(124, 58, 237, 0.18), transparent 60%),
+    radial-gradient(70% 38% at 50% 112%, rgba(59, 130, 246, 0.12), transparent 65%),
+    radial-gradient(55% 32% at 8% -6%, rgba(34, 211, 238, 0.08), transparent 60%);
+  color: #f4f2ff;
+}
+
 /* The shell stays overflow-visible so the country picker can escape the card;
    aurora glows are retired across all themes. */
 .auth-aurora {
   display: none;
+}
+
+/* The reference screens' glowing wave ribbons, top and bottom edge. Thin
+   gradient strokes only — no bloom, no blur, no shadow (glows stay retired);
+   the light is the stroke itself. Painted by AuthShell as inline SVG so the
+   gradient stops are the brand ramp's, not a second palette. */
+.auth-waves {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.auth-waves svg {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  height: 11rem;
+}
+
+.auth-waves .auth-wave-top {
+  top: -2.5rem;
+}
+
+.auth-waves .auth-wave-bottom {
+  bottom: -2.5rem;
+  transform: scaleY(-1);
 }
 
 /* ============================================================
@@ -3741,24 +3793,15 @@ html.viewport-locked body {
 :root[data-theme="light"] .wallet-chip-icon { color: #6d3fe0; }
 :root[data-theme="light"] .wallet-chip-cta { background: rgba(109, 63, 224, 0.10); color: #5a2ecf; }
 
+/* Frameless by design: the reference screens float their form directly on
+   the background — brand, title, pill fields, pill CTA — with no enclosing
+   card, no conic rim and no shadow. The `.auth-card` / `.auth-card-inner`
+   names stay (screens, the native-blur override and the reduced-motion rule
+   all address them); they now describe a centred column, not a box. */
 .auth-card {
   position: relative;
   z-index: 10;
   width: 100%;
-  border-radius: var(--radius-3xl);
-  padding: 1px;
-  --edge-angle: 0deg;
-  background: conic-gradient(
-    from var(--edge-angle) at 50% 50%,
-    rgba(255, 255, 255, 0.06) 0deg,
-    rgba(167, 139, 250, 0.95) 62deg,
-    rgba(255, 255, 255, 0.98) 88deg,
-    rgba(232, 121, 249, 0.9) 118deg,
-    rgba(255, 255, 255, 0.06) 190deg,
-    rgba(255, 255, 255, 0.06) 250deg,
-    rgba(129, 140, 248, 0.75) 300deg,
-    rgba(255, 255, 255, 0.06) 360deg);
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
   animation: none;
 }
 
@@ -3768,36 +3811,60 @@ html.viewport-locked body {
 
 .auth-card-inner {
   position: relative;
-  border-radius: calc(var(--radius-3xl) - 1px);
-  background: linear-gradient(165deg, rgba(24, 20, 36, 0.94), rgba(10, 6, 18, 0.97));
-  backdrop-filter: blur(40px) saturate(180%);
-  -webkit-backdrop-filter: blur(40px) saturate(180%);
-  padding: 2.25rem 2rem;
+  display: flex;
+  flex-direction: column;
+  padding: 0.5rem 0.25rem;
 }
 
 .auth-card-inner::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 12%;
-  right: 12%;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
-  pointer-events: none;
+  display: none;
 }
 
+/* Small and minimal, per the redesign brief: a 42px ghost in a gradient-
+   bordered rounded square, the wordmark under it — never the large hero
+   lockup. The wordmark splits the reference's ink: "Whis" in white, "per"
+   on the brand ramp. */
 .auth-brand {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.5rem;
-  margin-bottom: 1.5rem;
+  gap: 0.55rem;
+  margin-bottom: 1.25rem;
 }
 
-.auth-brand span {
-  font-size: var(--text-md);
-  font-weight: 650;
-  color: #efeaff;
+.auth-brand-mark {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  padding: 1.5px;
+  background: var(--brand-gradient);
+}
+
+.auth-brand-mark-inner {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 11.5px;
+  background: #0b0716;
+}
+
+.auth-brand-word {
+  font-size: 1.375rem;
+  line-height: 1.1;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+}
+
+.auth-brand-accent {
+  background: var(--brand-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
 .auth-title {
@@ -3813,22 +3880,58 @@ html.viewport-locked body {
   margin-top: 0.5rem;
   text-align: center;
   font-size: var(--text-base);
+  line-height: 1.5;
   color: rgba(214, 208, 235, 0.75);
+  max-width: 36ch;
+  margin-inline: auto;
 }
 
-.auth-label {
-  display: block;
-  margin-bottom: 0.4rem;
-  font-size: var(--text-sm);
+/* Login has no second title in the reference: the wordmark is the lockup,
+   and this line sits under it in place of a hero heading. */
+.auth-welcome {
+  margin-top: -0.4rem;
+  text-align: center;
+  font-size: 1.125rem;
   font-weight: 600;
-  color: rgba(223, 218, 241, 0.82);
+  letter-spacing: -0.01em;
+  color: rgba(244, 242, 255, 0.92);
+}
+
+/* The reset screen's crossed ribbon, between the subtitle and the fields.
+   Same brand stops as the shell waves — a stroke, not a glow. */
+.auth-wave-accent {
+  width: 11.5rem;
+  height: 2.6rem;
+  margin: 0.85rem auto 0;
+}
+
+.auth-wave-accent svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Placeholder-only fields, as the reference draws them: the label stays in
+   the DOM for assistive tech (and for the input's own association) but is
+   visually hidden — the placeholder inside the pill carries the meaning. */
+.auth-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .auth-input-wrap {
   position: relative;
   display: flex;
   align-items: center;
-  border-radius: var(--radius-lg);
+  min-height: 3.5rem;
+  border-radius: var(--radius-full);
   border: 1px solid rgba(255, 255, 255, 0.1);
   background: linear-gradient(160deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.025));
   box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.09);
@@ -3846,7 +3949,7 @@ html.viewport-locked body {
 .auth-input-icon {
   display: flex;
   flex: none;
-  padding-left: 0.95rem;
+  padding-left: 1.15rem;
   color: rgba(190, 182, 219, 0.7);
 }
 
@@ -3901,10 +4004,15 @@ html.viewport-locked body {
 
 .auth-submit {
   position: relative;
+  display: inline-flex;
   width: 100%;
+  min-height: 3.5rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
   border: 0;
-  border-radius: var(--radius-lg);
-  padding: 1rem;
+  border-radius: var(--radius-full);
+  padding: 1rem 1.5rem;
   font-size: var(--text-md);
   font-weight: 700;
   color: #ffffff;
@@ -3938,39 +4046,105 @@ html.viewport-locked body {
 }
 
 .auth-divider span {
-  font-size: var(--text-2xs);
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: rgba(178, 170, 205, 0.7);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: rgba(178, 170, 205, 0.75);
 }
 
+/* The secondary door, as the reference draws it: a glass pill with the
+   Google mark, a hairline divider and white ink — not the old white slab.
+   The mark keeps its own brand colours (rule below). */
 .auth-google {
   display: flex;
   width: 100%;
+  min-height: 3.5rem;
   align-items: center;
   justify-content: center;
   gap: 0.75rem;
-  border-radius: var(--radius-lg);
-  border: 1px solid rgba(255, 255, 255, 0.9);
-  padding: 1rem;
+  border-radius: var(--radius-full);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  padding: 0.85rem 1.25rem;
   font-size: var(--text-md);
-  font-weight: 650;
-  color: #16121f;
-  background: #ffffff;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+  font-weight: 600;
+  color: #ffffff;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.025));
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.09);
   transition: transform var(--dur-fast) var(--ease-out-quint),
-              box-shadow var(--dur-base) var(--ease-out-quint),
+              border-color var(--dur-fast) var(--ease-soft),
               background-color var(--dur-fast) var(--ease-soft);
 }
 
 .auth-google:hover:not(:disabled) {
   transform: translateY(-1px);
-  background: #f6f4ff;
-  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.4);
+  border-color: rgba(255, 255, 255, 0.24);
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.04));
 }
 
 .auth-google:disabled { opacity: 0.65; }
+
+/* The hairline between the Google mark and its label, as on the reference
+   signup button. */
+.auth-google-sep {
+  width: 1px;
+  height: 1.5rem;
+  flex: none;
+  background: rgba(255, 255, 255, 0.25);
+}
+
+/* The secondary row under "or continue with": real doors only (Google, and
+   the recovery-phrase reset) as equal glass pills. */
+.auth-secondary-row {
+  display: flex;
+  gap: 0.75rem;
+}
+
+.auth-secondary-row .auth-google {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Login's Google door is the reference's icon tile, not a second labelled
+   pill. The name lives in aria-label. */
+.auth-secondary-row .auth-google.auth-google-mark {
+  flex: 0 0 3.75rem;
+  width: 3.75rem;
+  min-width: 3.75rem;
+  padding: 0;
+  gap: 0;
+}
+
+.auth-submit .auth-google-sep {
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.auth-secondary {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 3.5rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: var(--radius-full);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  padding: 0.85rem 1rem;
+  font-size: var(--text-md);
+  font-weight: 600;
+  color: #ffffff;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.025));
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.09);
+  transition: transform var(--dur-fast) var(--ease-out-quint),
+              border-color var(--dur-fast) var(--ease-soft);
+}
+
+.auth-secondary:hover {
+  transform: translateY(-1px);
+  border-color: rgba(255, 255, 255, 0.24);
+}
+
+.auth-secondary svg {
+  color: rgba(214, 208, 235, 0.85);
+}
 
 /* The Google mark keeps its own brand colours. */
 .auth-google svg,
@@ -3986,30 +4160,40 @@ html.viewport-locked body {
 .auth-badge {
   margin: 0 auto;
   display: flex;
-  height: 3.5rem;
-  width: 3.5rem;
+  height: 2.75rem;
+  width: 2.75rem;
   align-items: center;
   justify-content: center;
-  border-radius: 50%;
+  border-radius: 0.875rem;
   border: 1px solid rgba(167, 139, 250, 0.35);
-  background: radial-gradient(circle at 30% 25%, rgba(167, 139, 250, 0.3), rgba(109, 75, 255, 0.12));
+  background: rgba(139, 92, 246, 0.12);
   box-shadow: none;
   color: #c9b6ff;
 }
 
+/* The reference's top-left chevron: a small glass circle, nothing else.
+   Screens that need the destination named put it in `aria-label`. */
 .auth-back {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
-  font-size: var(--text-sm);
-  font-weight: 600;
-  color: rgba(190, 183, 214, 0.8);
-  transition: color var(--dur-fast) var(--ease-soft);
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  flex: none;
+  border-radius: var(--radius-full);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(230, 226, 248, 0.9);
+  transition: color var(--dur-fast) var(--ease-soft),
+              border-color var(--dur-fast) var(--ease-soft);
 }
-.auth-back:hover { color: #ffffff; }
+.auth-back:hover {
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.24);
+}
 
 .auth-note {
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-xl);
   border: 1px solid rgba(167, 139, 250, 0.22);
   background: rgba(139, 92, 246, 0.08);
   padding: 0.9rem 1rem;
@@ -4018,21 +4202,73 @@ html.viewport-locked body {
   color: rgba(214, 208, 235, 0.85);
 }
 
+/* The consent card, as the reference draws it: shield on the left, the
+   agreement in the middle, a round brand check on the right. The native
+   checkbox stays the control (same checked state, same disabled-until-
+   agreed gate); only its paint changes. */
 .auth-check {
   display: flex;
-  align-items: flex-start;
-  gap: 0.75rem;
+  align-items: center;
+  gap: 0.85rem;
+  border-radius: var(--radius-xl);
+  border: 1px solid rgba(167, 139, 250, 0.28);
+  background: linear-gradient(160deg, rgba(139, 92, 246, 0.12), rgba(255, 255, 255, 0.03));
+  padding: 1rem;
   font-size: var(--text-sm);
   line-height: 1.5;
-  color: rgba(206, 199, 230, 0.85);
+  color: rgba(206, 199, 230, 0.9);
+  cursor: pointer;
+}
+
+.auth-check-icon {
+  display: flex;
+  flex: none;
+  color: #b69bff;
+}
+
+.auth-check-copy {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.12rem;
+}
+
+.auth-check-title {
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #ffffff;
 }
 
 .auth-check input[type="checkbox"] {
-  margin-top: 0.2rem;
-  height: 1rem;
-  width: 1rem;
+  order: 3;
+  margin-left: auto;
+  height: 1.75rem;
+  width: 1.75rem;
   flex: none;
-  accent-color: var(--brand-purple);
+  appearance: none;
+  -webkit-appearance: none;
+  border-radius: var(--radius-full);
+  border: 2px solid rgba(167, 139, 250, 0.65);
+  background: transparent;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-soft),
+              border-color var(--dur-fast) var(--ease-soft);
+}
+
+.auth-check input[type="checkbox"]:checked {
+  border-color: transparent;
+  background-color: var(--brand-purple);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 1rem;
+}
+
+.auth-check input[type="checkbox"]:focus-visible {
+  outline: 2px solid rgba(167, 139, 250, 0.8);
+  outline-offset: 2px;
 }
 
 /* Nested controls (country/phone picker) keep the card's dark treatment. */
@@ -14092,7 +14328,7 @@ main.inbox-page.theme-bg-gradient {
   gap: 0.625rem;
   margin: 0;
   padding: 0.75rem 0.875rem;
-  border-radius: 1rem;
+  border-radius: var(--radius-full);
   font-size: 0.875rem;
   line-height: 1.25;
   font-weight: 800;

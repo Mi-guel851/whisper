@@ -325,6 +325,7 @@ const makeStyles = () => StyleSheet.create({
     fontSize: AUTH.subtitleSize + 0.5,
     fontWeight: "700",
     letterSpacing: -0.2,
+    color: AUTH.link,
   },
 
   termsRow: {
@@ -343,6 +344,7 @@ const makeStyles = () => StyleSheet.create({
     fontWeight: "700",
     lineHeight: 16,
     letterSpacing: 0,
+    color: AUTH.link,
   },
 
   banner: {

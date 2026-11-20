@@ -7,7 +7,7 @@ import { safeErrorMessage } from "@/lib/safeErrorMessage";
 import { useToast } from "@/components/ToastProvider";
 import AuthShell, { AuthBrand } from "@/components/auth/AuthShell";
 import AuthField from "@/components/auth/AuthField";
-import { AtSign, Loader2 } from "lucide-react";
+import { AtSign, Loader2, ArrowRight } from "lucide-react";
 
 export default function SetupPage() {
   const router = useRouter();
@@ -89,7 +89,10 @@ export default function SetupPage() {
               Saving...
             </span>
           ) : (
-            "Continue"
+            <>
+              Continue
+              <ArrowRight size={18} aria-hidden />
+            </>
           )}
         </button>
       </form>

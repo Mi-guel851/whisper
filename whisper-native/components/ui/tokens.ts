@@ -54,10 +54,13 @@ export const AUTH = {
   sheen: "rgba(139,92,246,0.16)",
   hairline: "rgba(255,255,255,0.07)",
 
-  /* ---- controls ---- */
-  controlHeight: 52,
-  controlRadius: 14,
-  inputRadius: 14,
+  /* ---- controls ----
+     Pill geometry, matching the web's redesigned `.auth-submit` /
+     `.auth-input-wrap` (fully rounded, 56 tall). The radius is half the
+     height so the pill stays a pill if the height ever moves. */
+  controlHeight: 56,
+  controlRadius: 28,
+  inputRadius: 28,
   inputRest: "rgba(255,255,255,0.1)",
   inputBurstViolet: "rgba(139,92,246,0.3)",
   inputBurstCyan: "rgba(34,211,238,0.8)",
@@ -66,8 +69,10 @@ export const AUTH = {
   inputFocusTint: "rgba(34,211,238,0.07)",
   inputGlass: "rgba(255,255,255,0.04)",
   ghostBorder: "rgba(255,255,255,0.15)",
-  googleBackground: "#ffffff",
-  googleText: "#0b0b10",
+  /* The Google door is a glass pill with white ink now (the web's
+     redesigned `.auth-google`), not the old white slab. */
+  googleBackground: "rgba(255,255,255,0.06)",
+  googleText: "#ffffff",
 
   /* ---- bokeh (the web's four aurora blobs, softened for a phone) ---- */
   bokehViolet: "rgba(139,92,246,0.15)",
@@ -84,12 +89,14 @@ export const AUTH = {
   titleSize: 22,
   /* Web `.auth-title` is 2.25rem; the compact native card has the same
      hierarchy without the browser's surrounding chrome. */
-  titleSizeLarge: 36,
+  titleSizeLarge: 30,
   subtitleSize: 15,
   bodySize: 15,
-  wordmarkSize: 32,
+  /* Small and minimal: the mark is a 44px rounded square and the wordmark
+     sits under it at 20 — never the large hero lockup. */
+  wordmarkSize: 20,
   taglineSize: 14,
-  markSize: 80,
+  markSize: 44,
 
   /* ---- text on the dark shell ---- */
   /** `.auth-link { color: #b69bff }` — flat lavender ink for every auth link. */

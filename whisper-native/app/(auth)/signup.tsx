@@ -7,14 +7,14 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
   AUTH,
+  AuthBackButton,
   AuthBackground,
   AuthBrand,
   AuthButton,
   AuthHeading,
-  EdgeGlow,
   EnterFade,
-  GlassCard,
 } from "@/components/ui";
+import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { vibrate } from "@/lib/haptics";
 import { destinationAfterAuth, signInWithGoogle } from "@/lib/googleAuth";
 import { useToast } from "@/lib/toast";
@@ -75,42 +75,54 @@ export default function Signup() {
         bounces={false}
       >
         <EnterFade style={styles.cardWrap}>
-          <EdgeGlow animated radius={24} intensity={0.68} bloom>
-            <GlassCard radius={24} paddingHorizontal={20} paddingVertical={28} noShadow>
-              <AuthBrand compact style={styles.brand} />
+          <AuthBackButton label="Back" onPress={() => router.replace(ROUTES.LOGIN)} style={styles.back} />
+          <AuthBrand compact style={styles.brand} />
 
-              <AuthHeading
-                title="Create Account"
-                subtitle="Get your own Whisper link in seconds"
-                size={AUTH.titleSizeLarge}
-                align="center"
-              />
+          <AuthHeading
+            title="Create Account"
+            subtitle="Get your own Whisper link in seconds."
+            size={AUTH.titleSizeLarge}
+            align="center"
+          />
 
-              {/* NO GATE ON THE PHONE — the web keeps its own, see
-                  `lib/googleAuth.ts`. Rendering the button unconditionally is
-                  the point: a signup screen that refuses every account is a
-                  screen that looks broken, and it was reading an env var that
-                  a release build never had. */}
-              <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: agreed }} onPress={() => setAgreed(value => !value)} style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 20 }}>
-                <Text style={{ color: COLORS.purple, fontSize: 22 }}>{agreed ? "☑" : "☐"}</Text>
-                <Text style={{ flex: 1, color: COLORS.muted, fontSize: 13, lineHeight: 20 }}>I agree to Whisper's <Text style={styles.link} onPress={() => router.push(ROUTES.PRIVACY)}>Privacy Policy</Text> and <Text style={styles.link} onPress={() => router.push(ROUTES.TOS)}>Terms</Text>.</Text>
-              </Pressable>
-              <AuthButton
-                variant="google"
-                label="Continue with Google"
-                loading={busy}
-                disabled={busy || !agreed}
-                onPress={() => void signupWithGoogle()}
-                style={styles.cta}
-              />
+          {/* NO GATE ON THE PHONE — the web keeps its own, see
+              `lib/googleAuth.ts`. Rendering the button unconditionally is
+              the point: a signup screen that refuses every account is a
+              screen that looks broken, and it was reading an env var that
+              a release build never had. */}
+          <Pressable
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: agreed }}
+            onPress={() => setAgreed(value => !value)}
+            style={styles.consent}
+          >
+            <Ionicons name="shield-checkmark-outline" size={26} color={AUTH.link} />
+            <View style={styles.consentCopy}>
+              <Text style={styles.consentTitle}>Privacy & Terms</Text>
+              <Text style={styles.consentText}>
+                I agree to Whisper's{" "}
+                <Text style={styles.link} onPress={() => router.push(ROUTES.PRIVACY)}>Privacy Policy</Text>
+                {" "}and{" "}
+                <Text style={styles.link} onPress={() => router.push(ROUTES.TOS)}>Terms</Text>.
+              </Text>
+            </View>
+            <View style={[styles.consentCheck, agreed && styles.consentCheckOn]}>
+              {agreed ? <Ionicons name="checkmark" size={16} color="#FFFFFF" /> : null}
+            </View>
+          </Pressable>
+          <AuthButton
+            label="Continue with Google"
+            googleMark
+            loading={busy}
+            disabled={busy || !agreed}
+            onPress={() => void signupWithGoogle()}
+            style={styles.cta}
+          />
 
-              
-            <Pressable onPress={() => router.replace(ROUTES.LOGIN)} style={styles.switchRow} hitSlop={10}>
-          <Text style={styles.switchText}>Already have an account? </Text>
-          <Text style={styles.switchLink}>Login</Text>
-        </Pressable>
-            </GlassCard>
-          </EdgeGlow>
+          <Pressable onPress={() => router.replace(ROUTES.LOGIN)} style={styles.switchRow} hitSlop={10}>
+            <Text style={styles.switchText}>Already have an account? </Text>
+            <Text style={styles.switchLink}>Login</Text>
+          </Pressable>
         </EnterFade>
 
         
@@ -124,8 +136,33 @@ const makeStyles = () =>
     root: { flex: 1, backgroundColor: COLORS.background },
     scroll: { flexGrow: 1, justifyContent: "center", paddingHorizontal: 20, gap: 18 },
     cardWrap: { width: "100%", maxWidth: 448, alignSelf: "center" },
-    brand: { marginBottom: 18 },
-    cta: { marginTop: 22 },
+    back: { marginBottom: 12 },
+    brand: { marginBottom: 20 },
+    cta: { marginTop: 14 },
+    consent: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      marginTop: 26,
+      padding: 16,
+      borderRadius: 20,
+      borderWidth: 1,
+      borderColor: "rgba(167,139,250,0.28)",
+      backgroundColor: "rgba(139,92,246,0.10)",
+    },
+    consentCopy: { flex: 1, gap: 2 },
+    consentTitle: { color: "#FFFFFF", fontSize: 15, fontWeight: "700" },
+    consentText: { color: COLORS.muted, fontSize: 13, lineHeight: 20 },
+    consentCheck: {
+      width: 28,
+      height: 28,
+      borderRadius: 14,
+      borderWidth: 2,
+      borderColor: "rgba(167,139,250,0.65)",
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    consentCheckOn: { backgroundColor: AUTH.purple, borderColor: "transparent" },
     terms: {
       marginTop: 16,
       color: COLORS.muted,
@@ -134,7 +171,7 @@ const makeStyles = () =>
       textAlign: "center",
     },
     link: { color: COLORS.cyan, fontWeight: "700" },
-    switchRow: { flexDirection: "row", justifyContent: "center", alignItems: "center" },
+    switchRow: { flexDirection: "row", justifyContent: "center", alignItems: "center", marginTop: 24 },
     switchText: { color: COLORS.muted, fontSize: 14 },
     // `.auth-link`: flat lavender ink.
     switchLink: { fontSize: 14, fontWeight: "800", color: AUTH.link },

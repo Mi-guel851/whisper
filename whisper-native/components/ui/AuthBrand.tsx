@@ -66,10 +66,24 @@ export function AuthBrand({
   const translateY = enter.interpolate({ inputRange: [0, 1], outputRange: [12, 0] });
 
   if (compact) {
+    /* Small and minimal, as the web's `.auth-brand` now draws it: the ghost
+       in a 44px gradient-bordered rounded square, the wordmark under it —
+       "Whis" in ink, "per" on the brand ramp. */
     return (
       <Animated.View style={[styles.compactHost, { opacity, transform: [{ translateY }] }, style]}>
-        <GhostMark size={26} />
-        <Text style={styles.compactWordmark}>Whisper</Text>
+        <LinearGradient
+          colors={["#22d3ee", "#3b82f6", "#a855f7"]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.compactMark}
+        >
+          <View style={styles.compactMarkInner}>
+            <GhostMark size={24} />
+          </View>
+        </LinearGradient>
+        <Text style={styles.compactWordmark}>
+          Whis<Text style={styles.compactWordmarkAccent}>per</Text>
+        </Text>
       </Animated.View>
     );
   }
@@ -104,17 +118,33 @@ export function AuthBrand({
 
 const makeStyles = () => StyleSheet.create({
   compactHost: {
-    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
-    marginBottom: 24,
+    marginBottom: 20,
+  },
+  compactMark: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    padding: 1.5,
+    overflow: "hidden",
+  },
+  compactMarkInner: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 12.5,
+    backgroundColor: "#0b0716",
   },
   compactWordmark: {
     color: COLORS.text,
-    fontSize: 16,
-    fontWeight: "600",
-    letterSpacing: 0.1,
+    fontSize: AUTH.wordmarkSize,
+    fontWeight: "800",
+    letterSpacing: -0.4,
+  },
+  compactWordmarkAccent: {
+    color: AUTH.purple,
   },
   host: {
     alignItems: "center",

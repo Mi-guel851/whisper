@@ -1,4 +1,3 @@
-import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { router } from "expo-router";
 import { useState } from "react";
 import {
@@ -13,14 +12,14 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
   AUTH,
+  AuthBackButton,
   AuthBackground,
   AuthBanner,
   AuthBrand,
   AuthButton,
   AuthHeading,
-  EdgeGlow,
+  AuthWaveAccent,
   EnterFade,
-  GlassCard,
   GlowInput,
 } from "@/components/ui";
 import { apiBase } from "@/lib/feed";
@@ -31,9 +30,8 @@ import { PasswordStrength } from "@/components/auth/PasswordStrength";
 import { PASSWORD_RULE_MESSAGE, checkPassword } from "@/lib/passwordStrength";
 
 /**
- * Reset password mirrors the web order exactly: compact brand lockup, back
- * link, key badge, heading, four fields, then one gradient action. There is no
- * native-only recovery footer or alternate auth content below the card.
+ * Reset password mirrors the web order exactly: back chevron, compact brand,
+ * heading, the crossed ribbon, four fields, then one gradient action.
  */
 export default function ForgotPassword() {
   const styles = useStyles(makeStyles);
@@ -119,41 +117,29 @@ export default function ForgotPassword() {
           bounces={false}
         >
           <EnterFade style={styles.cardWrap}>
-            <EdgeGlow animated radius={24} intensity={0.68} bloom>
-              <GlassCard
-                radius={24}
-                paddingHorizontal={20}
-                paddingVertical={24}
-                noShadow
-              >
-                <AuthBrand compact style={styles.brand} />
+            <AuthBackButton
+              label="Back to login"
+              onPress={() => ((router.canGoBack && router.canGoBack()) ? router.back() : router.replace("/(auth)/login"))}
+              style={styles.back}
+            />
+            <AuthBrand compact style={styles.brand} />
 
-                <Pressable
-                  onPress={() => ((router.canGoBack && router.canGoBack()) ? router.back() : router.replace("/(auth)/login"))}
-                  style={styles.back}
-                  hitSlop={8}
-                  accessibilityRole="link"
-                  accessibilityLabel="Back to login"
-                >
-                  <Ionicons name="chevron-back" size={16} color={COLORS.muted} />
-                  <Text style={styles.backText}>Back to login</Text>
-                </Pressable>
+            <AuthHeading
+              title="Reset Password"
+              subtitle="Regain access to your account using your Recovery Key."
+              size={AUTH.titleSizeLarge}
+              align="center"
+              style={styles.heading}
+            />
 
-                <View style={styles.keyBadge}>
-                  <Ionicons name="key-outline" size={24} color={COLORS.violet} />
-                </View>
-
-                <AuthHeading
-                  title="Reset password"
-                  subtitle="Enter your username and the recovery phrase you set when you signed up."
-                  size={AUTH.titleSizeLarge}
-                  align="center"
-                  style={styles.heading}
-                />
+            <View style={styles.wave}>
+              <AuthWaveAccent />
+            </View>
 
                 <View style={styles.fields}>
                   <GlowInput
                     label="Username"
+                    hideLabel
                     icon="at-outline"
                     value={username}
                     onChangeText={(value) => {
@@ -169,6 +155,7 @@ export default function ForgotPassword() {
 
                   <GlowInput
                     label="Recovery phrase"
+                    hideLabel
                     icon="key-outline"
                     value={phrase}
                     onChangeText={(value) => {
@@ -184,6 +171,7 @@ export default function ForgotPassword() {
 
                   <GlowInput
                     label="New password"
+                    hideLabel
                     icon="lock-closed-outline"
                     value={newPassword}
                     onChangeText={(value) => {
@@ -201,6 +189,7 @@ export default function ForgotPassword() {
 
                   <GlowInput
                     label="Confirm new password"
+                    hideLabel
                     icon="lock-closed-outline"
                     value={confirmPassword}
                     onChangeText={(value) => {
@@ -225,7 +214,8 @@ export default function ForgotPassword() {
                 ) : null}
 
                 <AuthButton
-                  label="Reset password"
+                  label="Reset Password"
+                  icon="arrow-forward"
                   loading={loading}
                   disabled={loading}
                   onPress={() => void handleSubmit()}
@@ -240,8 +230,6 @@ export default function ForgotPassword() {
                   <Text style={{ color: COLORS.muted, fontSize: 13 }}>Lost your recovery phrase?</Text>
                   <Text style={{ color: COLORS.violet, fontSize: 14, fontWeight: "700" }}>Contact Support</Text>
                 </Pressable>
-              </GlassCard>
-            </EdgeGlow>
           </EnterFade>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -264,28 +252,10 @@ const makeStyles = () =>
       alignSelf: "center",
     },
     brand: { marginBottom: 20 },
-    back: {
-      flexDirection: "row",
-      alignItems: "center",
-      alignSelf: "flex-start",
-      gap: 3,
-      paddingVertical: 4,
-      marginBottom: 18,
-    },
-    backText: { color: COLORS.muted, fontSize: 13, fontWeight: "600" },
-    keyBadge: {
-      width: 52,
-      height: 52,
-      borderRadius: 16,
-      alignSelf: "center",
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: "rgba(139,92,246,0.14)",
-      borderWidth: 1,
-      borderColor: "rgba(167,139,250,0.26)",
-    },
-    heading: { marginTop: 16 },
-    fields: { gap: 16, marginTop: 26 },
+    back: { marginBottom: 12 },
+    heading: { marginTop: 4 },
+    wave: { alignItems: "center", marginTop: 10 },
+    fields: { gap: 16, marginTop: 18 },
     banner: { marginTop: 16 },
     cta: { marginTop: 24 },
   });

@@ -155,7 +155,8 @@ test("signup is still gated on web and only on web", () => {
   const nativeAuthCode = nativeAuth.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
   assert.doesNotMatch(nativeAuthCode, /EXPO_PUBLIC_SIGNUPS/);
   assert.doesNotMatch(nativeSignup, /SIGNUPS_CLOSED/, "the signup screen cannot refuse an account");
-  assert.match(nativeSignup, /<AuthButton\s*\n\s*variant="google"/);
+  /* The Google door is the primary gradient pill (googleMark), not a gated-off control. */
+  assert.match(nativeSignup, /<AuthButton\s*\n\s*label="Continue with Google"\s*\n\s*googleMark/);
 });
 
 /* ---------------------------------------------------------------------------

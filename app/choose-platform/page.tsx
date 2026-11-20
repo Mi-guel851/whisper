@@ -56,15 +56,25 @@ export default function ChoosePlatformPage() {
   };
 
   return (
-    <main data-surface="dark" className="min-h-[100dvh] bg-[#050208] text-white selection:bg-[#8b5cf6]/30">
-      {/* aurora — same family as auth-shell so this feels like part of the product, not a marketing detour */}
-      <div aria-hidden className="pointer-events-none fixed inset-0 overflow-hidden">
-        <span className="absolute -top-28 -left-24 h-[30rem] w-[30rem] rounded-full bg-[rgba(124,58,237,0.45)] blur-[90px]" />
-        <span className="absolute -bottom-24 -right-16 h-[28rem] w-[28rem] rounded-full bg-[rgba(168,85,247,0.28)] blur-[90px]" />
-        <span className="absolute left-1/2 top-[46%] h-[20rem] w-[20rem] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[rgba(236,72,153,0.13)] blur-[80px]" />
+    <main data-surface="dark" className="auth-ground min-h-[100dvh] text-white selection:bg-[#8b5cf6]/30">
+      {/* Same wave ribbons as the auth shell — brand stops, no bloom. */}
+      <div className="auth-waves" aria-hidden="true">
+        <svg className="auth-wave-top" viewBox="0 0 1440 180" preserveAspectRatio="none" focusable="false">
+          <defs>
+            <linearGradient id="choose-wave-gradient" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0" stopColor="#22d3ee" />
+              <stop offset="0.5" stopColor="#3b82f6" />
+              <stop offset="1" stopColor="#a855f7" />
+            </linearGradient>
+          </defs>
+          <path d="M0 120 C 240 20, 480 170, 720 90 S 1200 10, 1440 70" fill="none" stroke="url(#choose-wave-gradient)" strokeWidth="2" strokeLinecap="round" opacity="0.55" />
+        </svg>
+        <svg className="auth-wave-bottom" viewBox="0 0 1440 180" preserveAspectRatio="none" focusable="false">
+          <path d="M0 120 C 240 20, 480 170, 720 90 S 1200 10, 1440 70" fill="none" stroke="url(#choose-wave-gradient)" strokeWidth="2" strokeLinecap="round" opacity="0.55" />
+        </svg>
       </div>
 
-      <div className="relative mx-auto flex min-h-[100dvh] max-w-[1080px] flex-col px-4 py-6 sm:px-6 sm:py-10">
+      <div className="relative z-10 mx-auto flex min-h-[100dvh] max-w-[1080px] flex-col px-4 py-6 sm:px-6 sm:py-10">
         {/* top bar */}
         <div className="flex items-center justify-between">
           <Link href="/" className="flex items-center gap-2.5 text-white">
@@ -113,7 +123,7 @@ export default function ChoosePlatformPage() {
               </ul>
               <button
                 onClick={onContinueWeb}
-                className="mt-5 inline-flex h-11 items-center justify-center gap-2 rounded-full bg-white px-6 text-sm font-extrabold text-[#0a0a0f] shadow-[0_10px_28px_rgba(0,0,0,0.35)] transition hover:bg-white/90 active:scale-[0.99]"
+                className="mt-5 inline-flex h-12 items-center justify-center gap-2 rounded-full border border-white/15 bg-white/[0.06] px-6 text-sm font-bold text-white transition hover:border-white/25 hover:bg-white/10 active:scale-[0.99]"
               >
                 Continue on site
                 <span aria-hidden>→</span>
@@ -156,7 +166,7 @@ export default function ChoosePlatformPage() {
                   if (!PLAY_STORE_READY) e.preventDefault();
                   onDownloadApp();
                 }}
-                className="mt-5 inline-flex h-11 items-center justify-center gap-2.5 rounded-full bg-white px-6 text-sm font-extrabold text-[#0a0a0f] shadow-[0_10px_28px_rgba(0,0,0,0.35)] transition hover:bg-white/90 active:scale-[0.99]"
+                className="mt-5 inline-flex h-12 items-center justify-center gap-2.5 rounded-full bg-[linear-gradient(135deg,#22d3ee,#3b82f6,#a855f7)] px-6 text-sm font-bold text-white transition hover:brightness-110 active:scale-[0.99]"
               >
                 <PlayStoreIcon />
                 Get it on Google Play

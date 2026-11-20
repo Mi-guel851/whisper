@@ -4,17 +4,15 @@ import { KeyboardAvoidingView, ScrollView, StyleSheet, View } from "react-native
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
-  AUTH,
   AuthBackground,
   AuthBackButton,
   AuthBanner,
   AuthBrand,
   AuthButton,
+  AUTH,
   AuthHeading,
   AuthSwap,
-  EdgeGlow,
   EnterFade,
-  GlassCard,
   GlowInput,
   TermsLine,
 } from "@/components/ui";
@@ -178,10 +176,8 @@ export default function SignupEmail() {
           bounces={false}
         >
           <EnterFade delay={60} duration={440}>
-            <EdgeGlow animated intensity={0.68}>
-              <GlassCard paddingVertical={26} paddingHorizontal={22}>
-                <AuthBrand compact style={styles.brand} />
-                <AuthBackButton label="Sign up options" onPress={goBack} style={styles.back} />
+            <AuthBackButton label="Sign up options" onPress={goBack} style={styles.back} />
+            <AuthBrand compact style={styles.brand} />
 
                 {!hasSupabaseConfig ? (
                   <AuthBanner tone="warning" style={styles.configBanner}>
@@ -189,11 +185,17 @@ export default function SignupEmail() {
                   </AuthBanner>
                 ) : null}
 
-                <AuthHeading title="Create your account" subtitle="Three fields, and your Whisper link is yours." />
+                <AuthHeading
+                  title="Create your account"
+                  subtitle="Three fields, and your Whisper link is yours."
+                  size={AUTH.titleSizeLarge}
+                  align="center"
+                />
 
                 <View style={styles.fields}>
                   <GlowInput
                     label="Email"
+                    hideLabel
                     icon="mail-outline"
                     value={email}
                     onChangeText={(value) => {
@@ -211,6 +213,7 @@ export default function SignupEmail() {
 
                   <GlowInput
                     label="Username"
+                    hideLabel
                     icon="at-outline"
                     value={username}
                     onChangeText={(value) => {
@@ -228,6 +231,7 @@ export default function SignupEmail() {
 
                   <GlowInput
                     label="Password"
+                    hideLabel
                     icon="lock-closed-outline"
                     value={password}
                     onChangeText={(value) => {
@@ -251,7 +255,7 @@ export default function SignupEmail() {
 
                 <AuthButton
                   label="Sign Up"
-                  icon="person-add-outline"
+                  icon="arrow-forward"
                   loading={busy}
                   disabled={busy}
                   onPress={() => void submit()}
@@ -270,8 +274,6 @@ export default function SignupEmail() {
                   onPress={() => router.push("/(auth)/login")}
                   style={styles.swap}
                 />
-              </GlassCard>
-            </EdgeGlow>
           </EnterFade>
         </ScrollView>
       </KeyboardAvoidingView>
