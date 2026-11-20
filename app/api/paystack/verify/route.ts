@@ -1,31 +1,50 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+
 import { clientIp, consumeMulti, rateLimitedResponse } from "@/lib/apiGuard";
-import { settleVerifiedPayment } from "../credit";
+import {
+  PurchaseError,
+  getCoinPurchase,
+  isValidPaymentReference,
+  markCoinPurchaseFailed,
+} from "@/lib/paystack/purchase";
+import { verifyPaystackTransaction } from "@/lib/paystack/server";
+import { settleGatewayPayment } from "../credit";
 
 /**
  * Browser-side verification: the Paystack iframe's callback asks "was that
  * payment real?" and the coins are released here.
  *
- * This is still the fast, user-visible path — but it is no longer the only
- * path. /api/paystack/webhook credits the same transaction the moment
- * Paystack confirms it, with or without this tab, and the premium page
- * re-verifies any payment it started and never saw settled (its
- * pending-payment reconciliation). The three paths all run the same rule
- * chain in app/api/paystack/credit.ts and land on the same idempotent
- * credit_verified_payment write, so a payment is credited exactly once no
- * matter which path (or how many) arrive.
+ * This is the fast, user-visible path — but it is not the only one.
+ * /api/paystack/webhook credits the same transaction the moment Paystack
+ * confirms it, with or without this tab, and both clients re-verify any payment
+ * they started and never saw settled. Every path runs the same settlement chain
+ * (../credit.ts) and lands on the same idempotent database write, so a payment
+ * is credited exactly once no matter which path — or how many — arrive.
  *
- * NOTHING SECRETS: the request carries the user's session JWT (identity +
- * rate bucket) and a reference; the body says nothing about who the caller
- * is, and the account key stays server-side.
+ * ORDER OF CHECKS, DELIBERATELY
+ *
+ *   1. Session. No anonymous verification: a reference is not a bearer token.
+ *   2. Purchase ownership, BEFORE the gateway call. If the reference belongs to
+ *      a server-created purchase for another account, the answer is 403 without
+ *      spending a Paystack API call or revealing whether the charge exists.
+ *   3. The gateway. Its verdict is the only proof the money moved.
+ *   4. Settlement, which re-checks ownership, amount and currency and credits
+ *      exactly once.
+ *
+ * NOTHING SECRET: the request carries the user's session JWT (identity + rate
+ * bucket) and a reference; the body says nothing about who the caller is, the
+ * price or the quantity. The secret key stays server-side.
  */
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
   try {
     const { reference } = await req.json();
 
-    if (typeof reference !== "string" || !/^[a-zA-Z0-9_-]{1,200}$/.test(reference)) {
+    if (!isValidPaymentReference(reference)) {
       return NextResponse.json({ error: "Missing reference" }, { status: 400 });
     }
 
@@ -33,7 +52,6 @@ export async function POST(req: NextRequest) {
     if (!authHeader?.startsWith("Bearer ")) {
       return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
     }
-    const accessToken = authHeader.replace("Bearer ", "");
 
     const supabaseAuth = createClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -42,70 +60,104 @@ export async function POST(req: NextRequest) {
     const {
       data: { user },
       error: userError,
-    } = await supabaseAuth.auth.getUser(accessToken);
+    } = await supabaseAuth.auth.getUser(authHeader.slice("Bearer ".length));
 
     if (userError || !user) {
       return NextResponse.json({ error: "Invalid session" }, { status: 401 });
     }
 
-    /* A verification check costs a Paystack API call and, on success, a credit.
-       Pace it per user so a stuck client (or an attacker probing references)
-       can't hammer Paystack or re-run verify in a loop. A legitimate double-tap
-       of the callback is well inside this; the DB-side reference guard in
-       credit_verified_payment is what actually stops a double credit. */
-    const verifyGuard = await consumeMulti("paystack-verify", [`u:${user.id}`, clientIp(req.headers)], 10, 60_000);
+    /* A verification costs a Paystack API call and, on success, a credit. Pace
+       it per user so a stuck client (or an attacker probing references) cannot
+       hammer Paystack or re-run verify in a loop. A legitimate double-tap is
+       well inside this; the database's reference guard is what actually stops
+       a double credit. */
+    const verifyGuard = await consumeMulti(
+      "paystack-verify",
+      [`u:${user.id}`, clientIp(req.headers)],
+      10,
+      60_000
+    );
     if (verifyGuard) return rateLimitedResponse(verifyGuard);
 
-    const paystackRes = await fetch(
-      `https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`,
-      {
-        headers: {
-          Authorization: `Bearer ${process.env.PAYSTACK_SECRET_KEY}`,
-        },
-        signal: AbortSignal.timeout(15_000),
-        redirect: "error",
+    /* Ownership before the gateway: a recorded purchase is bound to the account
+       that opened it. A legacy reference falls through to the metadata/reference
+       chain after Paystack answers. */
+    try {
+      const purchase = await getCoinPurchase(reference);
+      if (purchase && purchase.user_id !== user.id) {
+        return NextResponse.json(
+          { error: "Payment does not belong to this account" },
+          { status: 403 }
+        );
       }
-    );
-
-    const paystackData = await paystackRes.json();
-
-    if (!paystackRes.ok || !paystackData.status) {
-      // A gateway lookup failure is not proof of a failed charge. Retain the
-      // client's pending reference and let retries/the signed webhook settle it.
-      return NextResponse.json({ error: "Payment confirmation is temporarily unavailable" }, { status: 503 });
+    } catch (err) {
+      if (err instanceof PurchaseError) {
+        console.error("[paystack/verify] purchase lookup failed:", err.code);
+        return NextResponse.json(
+          { error: "Payment confirmation is temporarily unavailable" },
+          { status: 503 }
+        );
+      }
+      throw err;
     }
 
-    const tx = paystackData.data;
+    const outcome = await verifyPaystackTransaction(reference);
 
-    /* Still settling (bank transfer, USSD): not a failure. The page keeps
-       the payment pending and re-verifies on the next visit — and the
-       webhook credits it the instant Paystack flips it to success, even if
-       the user never comes back to this tab. */
-    if (!tx || typeof tx !== "object") {
-      return NextResponse.json({ error: "Payment confirmation is temporarily unavailable" }, { status: 503 });
-    }
-    if (["pending", "ongoing", "processing", "queued"].includes(tx.status)) {
+    if (outcome.kind === "unavailable") {
+      /* A gateway lookup failure is not proof of a failed charge. Retain the
+         client's pending reference and let retries / the signed webhook settle
+         it. */
+      console.warn("[paystack/verify] gateway unavailable:", outcome.reason);
       return NextResponse.json(
-        { success: false, pending: true, error: "Payment is being confirmed — coins will be added automatically." },
+        { error: "Payment confirmation is temporarily unavailable" },
+        { status: 503 }
+      );
+    }
+
+    if (outcome.kind === "pending") {
+      /* Still settling (bank transfer, USSD, a slow card): not a failure. The
+         page keeps the payment pending and re-verifies on the next visit — and
+         the webhook credits it the instant Paystack flips it to success, even
+         if the user never comes back to this tab. */
+      return NextResponse.json(
+        {
+          success: false,
+          pending: true,
+          error: "Payment is being confirmed — coins will be added automatically.",
+        },
         { status: 202 }
       );
     }
 
-    if (tx.status !== "success") {
+    if (outcome.kind === "failed") {
+      await markCoinPurchaseFailed(reference, "gateway verify reported no successful charge");
       return NextResponse.json({ error: "Payment not successful" }, { status: 400 });
     }
 
-    /* One rule chain, shared with the webhook: ownership, currency,
-       package, amount, email, then the idempotent credit. */
-    const result = await settleVerifiedPayment(tx, reference, user.id);
+    /* One settlement chain, shared with the webhook and admin recovery:
+       ownership, currency, recorded amount, then the idempotent credit. */
+    const result = await settleGatewayPayment(outcome.transaction, reference, user.id);
 
     if (!result.ok) {
       return NextResponse.json({ error: result.error }, { status: result.status });
     }
 
-    return NextResponse.json({ success: true, balance: result.balance, coins: result.coins });
+    return NextResponse.json({
+      success: true,
+      balance: result.balance,
+      coins: result.coins,
+      ...(result.alreadyCredited ? { replay: true } : {}),
+    });
   } catch (err) {
-    console.error("Verify route error:", err);
-    return NextResponse.json({ error: "Server error" }, { status: 500 });
+    /* The caller sees a sentence; the deployment log sees the reason. Never the
+       key, never a stack trace in the response. */
+    console.error(
+      "[paystack/verify] unhandled:",
+      err instanceof Error ? err.message : "unknown error"
+    );
+    return NextResponse.json(
+      { error: "Payment confirmation is temporarily unavailable" },
+      { status: 503 }
+    );
   }
 }

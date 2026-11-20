@@ -91,6 +91,59 @@ export function chargeForCoins(coins: number, country: CountryInfo, ngnPerUsd = 
 }
 
 /**
+ * Open the purchase on the server first — the same call the web store makes.
+ *
+ * The server prices the quantity, writes the pending purchase record and
+ * returns the reference and amount. That record is what makes a payment made in
+ * this app findable and creditable later (the webhook can settle it with no
+ * phone involved, and the reconciliation report can prove it was paid).
+ *
+ * BEST-EFFORT, WITH TODAY'S FLOW AS THE FLOOR. Any failure — an older
+ * deployment without the endpoint, an offline moment, a proxy — falls back to
+ * the locally-built reference and locally-computed amount, which the legacy
+ * settlement chain still redeems (metadata owner + reference-encoded quantity +
+ * server-recomputed price). Nothing about the old path is removed here; the new
+ * path is added in front of it. That matters because installed APKs update on
+ * their own schedule and must never be unable to buy coins because a backend
+ * deploy is ahead of them.
+ */
+async function beginServerPurchase(
+  coins: number,
+  accessToken: string,
+  region: ChargeRegion
+): Promise<{ reference: string; amountKobo: number; region: ChargeRegion } | null> {
+  try {
+    const response = await fetch(`${apiBase()}/api/paystack/initialize`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify({ coins, region }),
+      signal: AbortSignal.timeout(20_000),
+    });
+    if (!response.ok) return null;
+    const body = (await response.json().catch(() => null)) as
+      | { reference?: unknown; amountKobo?: unknown; region?: unknown }
+      | null;
+    if (
+      !body ||
+      typeof body.reference !== "string" ||
+      !/^[a-zA-Z0-9_-]{1,200}$/.test(body.reference) ||
+      typeof body.amountKobo !== "number" ||
+      !Number.isSafeInteger(body.amountKobo) ||
+      body.amountKobo <= 0
+    ) {
+      return null;
+    }
+    return {
+      reference: body.reference,
+      amountKobo: body.amountKobo,
+      region: body.region === "usd_via_ngn" ? "usd_via_ngn" : "ngn",
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Where the buyer is and what a coin quantity costs them — the web's pricing
  * state on `/premium`: the country they gave at signup
  * (`profiles.country_code`, no IP guessing, no picker) and live FX from the
@@ -272,8 +325,12 @@ export function useCoinPurchase(userId?: string | null) {
           return { kind: "rejected", error: "Your signed-in account changed. Reopen the wallet to continue." };
         }
 
-        const reference = buildReference(session.user.id, coins);
         const charge = chargeForCoins(coins, pricing.country, pricing.rates?.NGN ?? 1550);
+        /* The server's record first; the local reference is only the fallback. */
+        const started = await beginServerPurchase(coins, session.access_token, charge.region);
+        const reference = started?.reference ?? buildReference(session.user.id, coins);
+        const amountNaira = started ? started.amountKobo / 100 : charge.amountNaira;
+        const region = started?.region ?? charge.region;
         setBusyCoins(coins);
 
         // Persist before opening: no paid reference depends on a callback surviving.
@@ -298,9 +355,9 @@ export function useCoinPurchase(userId?: string | null) {
             popup.checkout({
               email: MASKED_EMAIL,
               /* Naira: the SDK multiplies by 100 before it reaches Paystack. */
-              amount: charge.amountNaira,
+              amount: amountNaira,
               reference,
-              metadata: { coins, region: charge.region, user_id: owner },
+              metadata: { coins, region, user_id: owner },
               ...callbacks,
             });
           } catch { callbacks.onError(); }
