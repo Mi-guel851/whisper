@@ -1711,32 +1711,24 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     <PublicFeedSkeleton count={2} />
   ) : activeTab === "whispers" && mode === "own" ? (
     ownEmptyState
-  ) : activeTab === "whispers" ? (
+  ) : activeTab === "saved" && savedUnavailable ? (
     <EmptyState
-      icon="sparkles-outline"
-      title="No whispers yet"
-      body={`${name} hasn't posted to the feed.`}
-      actionLabel={isSelfView ? "Write one" : undefined}
-      onAction={isSelfView ? () => router.push("/create-whisper") : undefined}
+      variant="tile"
+      icon="cloud-offline-outline"
+      title="Whispers unavailable"
+      body="These whispers may have expired, or they are not available on this server yet."
     />
-  ) : activeTab === "replies" ? (
-    <EmptyState icon="chatbubbles-outline" title="No replies yet" body="Answers to other whispers land here." />
-  ) : activeTab === "saved" ? (
-    savedUnavailable ? (
-      <EmptyState
-        icon="cloud-offline-outline"
-        title="Saves unavailable"
-        body="This server doesn't have saved posts yet."
-      />
-    ) : (
-      <EmptyState
-        icon="bookmark-outline"
-        title="Nothing saved yet"
-        body="Tap the bookmark on any whisper to keep it here."
-      />
-    )
   ) : (
-    <EmptyState icon="images-outline" title="No media yet" body="Photo whispers appear here." />
+    /* EXACTLY THE WEB'S PROFILE BLOCK (`components/profile/ProfileContent.tsx`,
+       and its local `EmptyState`). One generic three-line glyph on a `fill-1`
+       tile — the site does not give each tab its own icon — the title
+       `No <tab> yet`, and the same one-line detail for every tab. */
+    <EmptyState
+      variant="tile"
+      icon="reorder-three-outline"
+      title={activeTab === "whispers" ? "No whispers yet" : `No ${activeTab} yet`}
+      body={mode === "own" ? "Whispers posted to the public feed will appear here." : "Nothing here yet."}
+    />
   );
 
   /* ------------------------------------------------------------------ */
@@ -2624,24 +2616,22 @@ const makeProfileStyles = () => StyleSheet.create({
   list: { paddingBottom: TAB_BAR_SPACE + 40 },
   gridRow: { gap: 8, paddingHorizontal: 16, marginBottom: 10 },
   skeletonWrap: { paddingHorizontal: 16, paddingTop: 14, gap: 10 },
-  profileEmptyWrap: { width: "100%", paddingHorizontal: 16, paddingTop: 28 },
+  /* `mt-6 px-6 py-10`. */
+  profileEmptyWrap: { width: "100%", paddingHorizontal: 24, paddingTop: 24, paddingBottom: 20 },
   profileEmptyCard: {
-    minHeight: 226,
-    borderRadius: 18,
-    overflow: "hidden",
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 24,
-    paddingVertical: 28,
     backgroundColor: "transparent",
   },
   profileEmptyTitle: { color: COLORS.text, fontSize: 14, fontWeight: "700", marginTop: 12, textAlign: "center" },
+  /* `mt-1 max-w-[280px] text-[12.5px]` — the profile's own detail register,
+     one step under the site's 13pt body. */
   profileEmptyBody: {
     color: COLORS.muted,
-    fontSize: 13,
-    lineHeight: 20,
+    fontSize: 12.5,
+    lineHeight: 19,
     textAlign: "center",
-    marginTop: 7,
+    marginTop: 4,
     maxWidth: 280,
   },
 

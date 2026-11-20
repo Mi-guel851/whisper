@@ -1,3 +1,4 @@
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { FlashList } from "@shopify/flash-list";
 import { useFocusEffect, router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
@@ -268,11 +269,22 @@ export default function Saved() {
                 onPress={() => router.back()}
                 accessibilityLabel="Back"
               />
+              {/* `.saved-title-badge` — the 36pt brand tile that marks the page
+                  as a collection, then the title stack beside it. */}
+              <LinearGradient
+                colors={GRADIENT_COLORS}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.titleBadge}
+              >
+                <Ionicons name="bookmark" size={16} color={COLORS.contrast} />
+              </LinearGradient>
               <View style={styles.headerText}>
                 <Text style={styles.title}>Saved posts</Text>
+                {/* The site's own sentence (`app/saved-posts/page.tsx`). */}
                 <Text style={styles.subtitle}>
-                  Private to you. A saved whisper lives as long as the whisper does — the feed expires
-                  posts a week after they are written.
+                  Whispers you kept. They disappear when the original does — the feed only holds a
+                  week.
                 </Text>
               </View>
               {!online ? <NetworkChip /> : null}
@@ -324,16 +336,18 @@ export default function Saved() {
             />
           ) : unavailable ? (
             <EmptyState
-              icon="cloud-offline-outline"
-              title="Saved posts aren't set up here"
-              body="This database doesn't have the saved-posts migration applied yet, so nothing can be saved. Everything else in the feed works."
+              icon="bookmark-outline"
+              title="Saving isn't set up yet"
+              body="This server is missing the saved-posts migration. Apply it and the whispers you save will appear here."
+              actionLabel="Open the feed"
+              onAction={() => router.back()}
             />
           ) : (
             <EmptyState
               icon="bookmark-outline"
               title="Nothing saved yet"
-              body="Tap the bookmark on a whisper and it lands here — privately, until that whisper expires."
-              actionLabel="Back to the feed"
+              body="Open the menu on any whisper and choose Save. It stays here for as long as the whisper lives."
+              actionLabel="Open the feed"
               onAction={() => router.back()}
             />
           )
@@ -432,9 +446,20 @@ const makeStyles = () => StyleSheet.create({
   content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 40, flexGrow: 1 },
   header: { paddingTop: 4, paddingBottom: 12 },
   headerRow: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
-  headerText: { flex: 1, paddingTop: 2 },
-  title: { color: COLORS.text, fontSize: 22, fontWeight: "800", letterSpacing: -0.4 },
-  subtitle: { color: COLORS.muted, fontSize: 12.5, lineHeight: 18, marginTop: 6 },
+  headerText: { flex: 1, paddingTop: 1 },
+  /* `.saved-title-badge` */
+  titleBadge: {
+    width: 36,
+    height: 36,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 2,
+  },
+  /* `.saved-title` — text-2xl (24pt) / 800 / -0.019em. */
+  title: { color: COLORS.text, fontSize: 24, lineHeight: 31, fontWeight: "800", letterSpacing: -0.46 },
+  /* `.saved-subtitle` — 13pt / 500 / 1.4. */
+  subtitle: { color: COLORS.muted, fontSize: 13, lineHeight: 18.2, fontWeight: "500", marginTop: 4 },
   more: { marginTop: 6, marginBottom: 8, borderRadius: RADIUS.pill, overflow: "hidden" },
   moreGradient: { paddingVertical: 13, alignItems: "center", borderRadius: RADIUS.pill },
   moreLabel: { color: COLORS.text, fontSize: 14, fontWeight: "700" },
