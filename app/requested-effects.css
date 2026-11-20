@@ -82,9 +82,11 @@
   }
 }
 
-.auth-shell .auth-card { background: transparent; animation: none; }
-.public-whisper-card::before,
-.auth-shell .auth-card::before {
+/* The auth screens carry NO rim. The travelling conic edge was the "moving
+   light" around the sign-in form; with the card gone there is no rectangle for
+   it to trace, and an animated outline is exactly the ornament the auth
+   redesign removes. It stays on the public whisper card, which is a real card. */
+.public-whisper-card::before {
   content: "";
   display: block;
   position: absolute;
@@ -112,6 +114,5 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .public-whisper-card::before,
-  .auth-shell .auth-card::before { animation: none; --whisper-rim-angle: 45deg; }
+  .public-whisper-card::before { animation: none; --whisper-rim-angle: 45deg; }
 }

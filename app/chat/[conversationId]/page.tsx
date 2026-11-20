@@ -3045,7 +3045,7 @@ export default function ChatPage() {
               )}
               {/* Removed FREE_MESSAGE_LIMIT meter — gate is now 100 messages, not chars */}
               <div className="relative flex items-end gap-2">
-            <div className="chat-field flex min-w-0 flex-1 items-end gap-0.5 rounded-[26px] p-1">
+            <div className="chat-field flex min-w-0 flex-1 items-end gap-0.5 rounded-[16px] p-1">
               <button
                 type="button"
                 onClick={() => togglePicker(pickerOpen ? pickerTab : "emoji")}

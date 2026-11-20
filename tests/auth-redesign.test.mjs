@@ -27,6 +27,7 @@ const login = read("app/login/page.tsx");
 const signup = read("app/signup/page.tsx");
 const forgot = read("app/forgot-password/page.tsx");
 const changePassword = read("app/change-password/page.tsx");
+const effects = read("app/requested-effects.css");
 const completeProfile = read("app/complete-profile/page.tsx");
 
 const nativeTokens = read("whisper-native/components/ui/tokens.ts");
@@ -39,7 +40,7 @@ const nativeSignup = read("whisper-native/app/(auth)/signup.tsx");
 const nativeForgot = read("whisper-native/app/forgot-password.tsx");
 
 /* ------------------------------------------------------------------ */
-/* Web: frameless column, pill controls, small brand                   */
+/* Web: frameless column, glass fields, pill controls, small brand     */
 /* ------------------------------------------------------------------ */
 
 /* No enclosing card: the form floats on the shell, as the reference draws
@@ -48,8 +49,13 @@ assert.doesNotMatch(css, /\.auth-card \{[^}]*conic-gradient/s, "the auth card mu
 assert.doesNotMatch(css, /\.auth-card-inner \{[^}]*backdrop-filter/s, "the frameless column must not blur a panel");
 assert.match(css, /\.auth-card-inner \{[^}]*display: flex;/s, "the auth column stacks its children");
 
-/* Pill fields and pill CTAs. */
-assert.match(css, /\.auth-input-wrap \{[^}]*border-radius: var\(--radius-full\);/s, "auth fields are pills");
+/* Fields are Apple-style rectangles with a REAL backdrop blur, and the CTA
+   stays a pill. The old field was a capsule whose "glass" was a painted
+   gradient — it could not blur anything, so it read as plastic. The rectangle
+   plus `backdrop-filter` is the iOS text-entry material: minimal, but real. */
+assert.match(css, /\.auth-input-wrap \{[^}]*border-radius: 14px;/s, "auth fields are 14px rounded rectangles, not capsules");
+assert.match(css, /\.auth-input-wrap \{[^}]*backdrop-filter: blur\(14px\) saturate\(150%\);/s, "the field is glass because it blurs what is behind it, not because it is painted");
+assert.match(css, /@supports not \(\(backdrop-filter: blur\(1px\)\) or \(-webkit-backdrop-filter: blur\(1px\)\)\) \{\s*\.auth-input-wrap \{/s, "a browser without backdrop-filter gets an opaque film, never a white box");
 assert.match(css, /\.auth-input-wrap \{[^}]*min-height: 3\.5rem;/s, "auth fields are 56 tall");
 assert.match(css, /\.auth-submit \{[^}]*border-radius: var\(--radius-full\);/s, "the primary CTA is a pill");
 assert.match(css, /\.auth-submit \{[^}]*min-height: 3\.5rem;/s, "the primary CTA is 56 tall");
@@ -64,6 +70,9 @@ assert.match(css, /\.auth-brand \{[^}]*flex-direction: column;/s, "the brand sta
 assert.match(css, /\.auth-brand-mark \{[^}]*width: 42px;/s, "the brand mark is 42px, not a hero lockup");
 assert.match(shell, /auth-brand-mark/, "AuthBrand renders the small bordered mark");
 assert.match(shell, /auth-brand-accent/, "the wordmark carries the reference's split ink");
+assert.doesNotMatch(shell, /AuthWordWall/, "the drifting word wall is the public page's backdrop, not an auth one");
+assert.doesNotMatch(effects, /\.auth-shell \.auth-card::before/, "no travelling conic rim on the auth screens");
+assert.doesNotMatch(shell, /auth-aurora/, "the retired aurora spans are gone from the shell");
 assert.match(shell, /className="auth-waves"/, "the shell paints the reference wave ribbons");
 assert.match(shell, /#22d3ee/, "the waves use the brand ramp's own stops");
 assert.match(shell, /#a855f7/, "the waves end on the ramp's purple");
