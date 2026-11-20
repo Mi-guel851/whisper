@@ -110,61 +110,7 @@ const TABS: { key: Tab; label: string; icon: keyof typeof Ionicons.glyphMap }[] 
   { key: "friends", label: "Friends", icon: "people-outline" },
 ];
 
-/**
- * The hub's backdrop — PURE BLACK ON DARK THEME (2026-11-19).
- *
- * This used to paint a `#050508` slab plus three wide coloured pools of light
- * (cyan, purple, pink at 0.22–0.26 alpha) across the top of the page. On the
- * pure-black canvas that made the friends hub the most obviously "purple" page
- * in dark mode — the exact complaint this pass answers. Dark theme is fully
- * black now: the ambient layer paints the theme's own background and nothing
- * else, so the hub matches Home, Discover and the feed. The light theme keeps
- * the aurora, where it belongs (it is a tint on a pale page, not a veil on a
- * black one).
- */
-function FriendsAurora() {
-  if (GLASS.tint === "dark") {
-    return <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: COLORS.background }]} />;
-  }
-  return (
-    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <View style={aurora.cyan} />
-      <View style={aurora.purple} />
-      <View style={aurora.pink} />
-    </View>
-  );
-}
 
-const aurora = StyleSheet.create({
-  cyan: {
-    position: "absolute",
-    top: -96,
-    left: -80,
-    width: 340,
-    height: 250,
-    borderRadius: 170,
-    backgroundColor: "rgba(34,211,238,0.22)",
-  },
-  purple: {
-    position: "absolute",
-    top: -70,
-    right: -50,
-    width: 320,
-    height: 230,
-    borderRadius: 160,
-    backgroundColor: "rgba(168,85,247,0.26)",
-  },
-  pink: {
-    position: "absolute",
-    top: 36,
-    left: "28%",
-    width: 180,
-    height: 130,
-    borderRadius: 90,
-    backgroundColor: "rgba(236,72,153,0.12)",
-  },
-  veil: { position: "absolute", top: 0, left: 0, right: 0, height: 340 },
-});
 
 function friendsSince(createdAt: string): string {
   const at = new Date(createdAt);
@@ -827,7 +773,7 @@ export default function Friends() {
   };
 
   return (
-    <Screen edges={["top", "left", "right"]} ambient={<FriendsAurora />}>
+    <Screen edges={["top", "left", "right"]}>
       <View style={styles.hero}>
         <View style={styles.heroTop}>
           <BackButton
@@ -2061,18 +2007,20 @@ const makeStyles = () => {
   /* `.friends-deck` — search and tabs travel as one control block, separated
      from the list by a single bottom hairline (the site never draws a line
      above it; the hero's own spacing does that job). */
+  /* `.friends-deck` on a wide web column, brought to the phone: one curved
+     card, not a square white slab fused to the list. The page behind it is
+     the theme canvas, so light mode stays light and dark mode stays dark. */
   controlDeck: {
     gap: 10,
-    marginTop: 16,
-    marginBottom: 6,
-    paddingHorizontal: 0,
+    marginTop: 18,
+    marginBottom: 14,
+    paddingHorizontal: 12,
     paddingTop: 12,
-    paddingBottom: 14,
-    /* A neutral band, the way the sticky deck reads on the site: the search
-       field and the tabs sit on the chrome film, not directly on the page. */
-    backgroundColor: COLORS.card,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: COLORS.border,
+    paddingBottom: 12,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.surfaceSolid,
     overflow: "hidden",
   },
   friendSearch: { minHeight: 46, borderRadius: 999 },
@@ -2090,18 +2038,17 @@ const makeStyles = () => {
     padding: 4,
     borderRadius: 16,
   },
-  /* `flex-1 px-2 py-2 rounded-xl`. Tailwind's preflight makes the lucide svg a
-     block, so the site's icon sits ABOVE the label inside the pill, centred —
-     not inline beside it. `minHeight 52` is that stack: 14 + 6 + 16 + 2×8. */
+  /* Web `.segmented-tab`: icon and label sit on one line inside the pill,
+     not stacked into four tall tiles. */
   segment: {
     flex: 1,
     minWidth: 0,
-    flexDirection: "column",
+    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 6,
-    minHeight: 52,
-    paddingHorizontal: 8,
+    gap: 5,
+    minHeight: 40,
+    paddingHorizontal: 6,
     paddingVertical: 8,
     borderRadius: 12,
     overflow: "hidden",

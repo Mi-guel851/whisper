@@ -1,11 +1,10 @@
 import { useEffect } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, {
   Easing,
   cancelAnimation,
   useAnimatedProps,
-  useAnimatedStyle,
   useSharedValue,
   withRepeat,
   withTiming,
@@ -19,15 +18,16 @@ const AnimatedPath = Animated.createAnimatedComponent(Path);
 /**
  * AUTH BACKGROUND — the shell every auth screen stands on.
  *
- * Not a flat black field. The ground is an edge-to-edge wash: purple light
- * along the top, cyan along the bottom, dark enough in the middle that the
- * form still reads. The wire rims carry a short bright dash that travels from
- * one end to the other — the same stroke the web paints, not a second palette.
+ * Not a flat black field, and not two clipped circles. The ground is the web
+ * shell's edge-to-edge wash: purple light along the top, cyan along the
+ * bottom, dark enough in the middle that the form still reads. The wire rims
+ * sit on those edges and carry a short bright dash from one end to the other.
  *
  * `pointerEvents="none"` and hidden from accessibility: it is decoration, and
  * decoration that swallows a tap on the "Continue with Google" button is a bug.
  */
-const WIRE = "M0 70 C 60 15, 120 95, 180 55 S 300 5, 360 40";
+/** The web's `M0 120 C 240 20 … 1440 70`, scaled into a 360-wide rim. */
+const WIRE = "M0 86 C 60 22, 120 108, 180 64 S 300 10, 360 52";
 const TRAVEL = 1720;
 
 function TravelingWire({
@@ -63,15 +63,15 @@ function TravelingWire({
 
   return (
     <>
-      <Path d={WIRE} fill="none" stroke={`url(#${gradientId})`} strokeWidth={8} strokeLinecap="round" opacity={0.28} />
-      <Path d={WIRE} fill="none" stroke={`url(#${gradientId})`} strokeWidth={1.6} strokeLinecap="round" opacity={0.75} />
+      <Path d={WIRE} fill="none" stroke={`url(#${gradientId})`} strokeWidth={10} strokeLinecap="round" opacity={0.34} />
+      <Path d={WIRE} fill="none" stroke={`url(#${gradientId})`} strokeWidth={2.2} strokeLinecap="round" opacity={0.92} />
       <AnimatedPath
         d={WIRE}
         fill="none"
         stroke="#f4fbff"
-        strokeWidth={2.2}
+        strokeWidth={2.6}
         strokeLinecap="round"
-        strokeDasharray="70 1600"
+        strokeDasharray="90 1600"
         animatedProps={animatedProps}
         opacity={0.92}
       />
@@ -80,58 +80,55 @@ function TravelingWire({
 }
 
 export function AuthBackground({ vignette = true }: { vignette?: boolean }) {
-  const reduced = useReducedMotion();
-  const drift = useSharedValue(0);
-
-  useEffect(() => {
-    if (reduced) {
-      cancelAnimation(drift);
-      drift.value = 0;
-      return;
-    }
-    drift.value = withRepeat(withTiming(1, { duration: 16000, easing: Easing.inOut(Easing.sin) }), -1, true);
-    return () => cancelAnimation(drift);
-  }, [drift, reduced]);
-
-  const topBloom = useAnimatedStyle(() => ({
-    transform: [{ translateX: -12 + drift.value * 28 }, { translateY: drift.value * 10 }],
-  }));
-  const bottomBloom = useAnimatedStyle(() => ({
-    transform: [{ translateX: 16 - drift.value * 32 }, { translateY: -drift.value * 8 }],
-  }));
+  const { width } = useWindowDimensions();
+  const rimWidth = Math.max(width, 1);
 
   return (
     <View
       pointerEvents="none"
-      style={[StyleSheet.absoluteFill, { zIndex: 0 }]}
+      style={[StyleSheet.absoluteFill, { zIndex: 0, backgroundColor: "#050208" }]}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
+      {/* The web `.auth-shell` wash, full-bleed. A rounded overflow on this
+          light is what painted the two circles — the gradient has to run edge
+          to edge or it reads as a shape, not atmosphere. */}
       <LinearGradient
-        colors={["#3a1468", "#14081f", "#050208", "#071820", "#0c4a58"]}
-        locations={[0, 0.22, 0.48, 0.78, 1]}
+        colors={["#3a1468", "#5b21b6", "#14081f", "#050208", "#071820", "#0c4a58"]}
+        locations={[0, 0.16, 0.34, 0.52, 0.78, 1]}
         start={{ x: 0.5, y: 0 }}
         end={{ x: 0.5, y: 1 }}
         style={StyleSheet.absoluteFill}
       />
+      <LinearGradient
+        colors={["rgba(168,85,247,0.42)", "rgba(88,28,176,0.16)", "rgba(88,28,176,0)"]}
+        locations={[0, 0.46, 1]}
+        start={{ x: 0.5, y: 0 }}
+        end={{ x: 0.5, y: 1 }}
+        style={styles.washTop}
+      />
+      <LinearGradient
+        colors={["rgba(14,140,168,0)", "rgba(8,60,82,0.35)", "rgba(34,211,238,0.48)"]}
+        locations={[0, 0.5, 1]}
+        start={{ x: 0.5, y: 0 }}
+        end={{ x: 0.5, y: 1 }}
+        style={styles.washBottom}
+      />
 
-      <Animated.View style={[styles.bloomTop, topBloom]}>
+      {vignette ? (
         <LinearGradient
-          colors={["rgba(167,139,250,0.55)", "rgba(109,40,217,0.16)", "rgba(109,40,217,0)"]}
-          locations={[0, 0.46, 1]}
+          colors={["rgba(5,2,8,0.08)", "rgba(5,2,8,0)", "rgba(5,2,8,0)", "rgba(5,2,8,0.06)"]}
+          locations={[0, 0.2, 0.78, 1]}
+          start={{ x: 0.5, y: 0 }}
+          end={{ x: 0.5, y: 1 }}
           style={StyleSheet.absoluteFill}
         />
-      </Animated.View>
-      <Animated.View style={[styles.bloomBottom, bottomBloom]}>
-        <LinearGradient
-          colors={["rgba(34,211,238,0)", "rgba(59,130,246,0.16)", "rgba(34,211,238,0.42)"]}
-          locations={[0, 0.45, 1]}
-          style={StyleSheet.absoluteFill}
-        />
-      </Animated.View>
+      ) : null}
 
-      <View style={styles.waves}>
-        <Svg height={110} width="100%" viewBox="0 0 360 110" preserveAspectRatio="none" style={styles.waveTop}>
+      {/* Above the wash, so the travelling rim is the edge of the screen and
+          not a line buried under the vignette. */}
+      <View style={styles.waves} accessibilityElementsHidden>
+        <Svg width={rimWidth} height={148} viewBox="0 0 360 120" preserveAspectRatio="none" style={styles.waveTop}>
           <Defs>
             <SvgGradient id="auth-wave-top" x1="0" y1="0" x2="1" y2="0">
               <Stop offset="0" stopColor="#22d3ee" />
@@ -141,7 +138,7 @@ export function AuthBackground({ vignette = true }: { vignette?: boolean }) {
           </Defs>
           <TravelingWire gradientId="auth-wave-top" duration={6400} />
         </Svg>
-        <Svg height={110} width="100%" viewBox="0 0 360 110" preserveAspectRatio="none" style={styles.waveBottom}>
+        <Svg width={rimWidth} height={148} viewBox="0 0 360 120" preserveAspectRatio="none" style={styles.waveBottom}>
           <Defs>
             <SvgGradient id="auth-wave-bottom" x1="0" y1="0" x2="1" y2="0">
               <Stop offset="0" stopColor="#22d3ee" />
@@ -152,16 +149,6 @@ export function AuthBackground({ vignette = true }: { vignette?: boolean }) {
           <TravelingWire gradientId="auth-wave-bottom" duration={8200} reverse />
         </Svg>
       </View>
-
-      {vignette ? (
-        <LinearGradient
-          colors={["rgba(5,2,8,0.16)", "rgba(5,2,8,0)", "rgba(5,2,8,0)", "rgba(5,2,8,0.1)"]}
-          locations={[0, 0.2, 0.78, 1]}
-          start={{ x: 0.5, y: 0 }}
-          end={{ x: 0.5, y: 1 }}
-          style={StyleSheet.absoluteFill}
-        />
-      ) : null}
     </View>
   );
 }
@@ -223,36 +210,32 @@ export function AuthWaveAccent() {
 }
 
 const styles = StyleSheet.create({
-  bloomTop: {
+  washTop: {
     position: "absolute",
-    top: -80,
-    left: "6%",
-    right: "6%",
-    height: "46%",
-    borderRadius: 220,
-    overflow: "hidden",
+    top: 0,
+    left: 0,
+    right: 0,
+    height: "42%",
   },
-  bloomBottom: {
+  washBottom: {
     position: "absolute",
-    bottom: -70,
-    left: "-8%",
-    right: "-8%",
-    height: "38%",
-    borderRadius: 220,
-    overflow: "hidden",
+    bottom: 0,
+    left: 0,
+    right: 0,
+    height: "36%",
   },
   waves: {
     ...StyleSheet.absoluteFillObject,
   },
   waveTop: {
     position: "absolute",
-    top: -24,
+    top: 0,
     left: 0,
     right: 0,
   },
   waveBottom: {
     position: "absolute",
-    bottom: -24,
+    bottom: 0,
     left: 0,
     right: 0,
     transform: [{ scaleY: -1 }],

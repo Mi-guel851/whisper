@@ -127,6 +127,8 @@ assert.match(prompt, /pointerEvents="box-none"/, "it never blocks the app undern
 assert.match(prompt, /bounds\.isNew|fetched\.isNew/, "it only asks to restart into bytes that are actually new");
 /* The card is a notice, like every other native notice: capped, not a bar. */
 assert.match(prompt, /maxWidth: MAX_WIDTH/);
+assert.match(prompt, /COLORS\.surfaceSolid/, "the restart card is an opaque surface, not a glass film");
+assert.doesNotMatch(prompt, /backgroundColor: GLASS\.background/, "the restart card must not show the page through itself");
 assert.match(settings, /bundleLabel\(\{/, "About names the running bundle");
 assert.match(settings, /Updates\.updateId/);
 

@@ -57,7 +57,7 @@ const FULL_SCREEN_OVERLAYS = [
 ];
 
 const TRANSLUCENT = /GLASS_LEVELS\.strong\.background|GLASS\.card\.bg|GLASS\.sheet\.bg|rgba\(28,28,38,0\.94\)|rgba\(255,255,255,0\.92\)|rgba\(16,16,24,0\.86\)/;
-const OPAQUE = /COLORS\.surfaceSolid|COLORS\.surface\b|"#1a1025"|"#ffffff"|"#000000"|"#000"/;
+const OPAQUE = /COLORS\.surfaceSolid|COLORS\.surface\b|"#1a1025"|"#120c1c"|"#ffffff"|"#000000"|"#000"/;
 
 /* PhotoWhisper also renders a glass thumbnail outside the Modal. Audit the
    actual full-screen Modal surface rather than treating that card as its shell. */
