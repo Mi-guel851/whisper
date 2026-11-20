@@ -25,14 +25,18 @@ test('the fintech wallet hierarchy matches on web and native', () => {
   /* Same reading order on both clients, with What coins unlock replaced by
      Membership Plans and Chat bubble styles replaced by Your membership. */
   const webOrder = [
-    'Coins & Membership',
+    'Premium Wallet',
+    'Buy Coins',
+    'Wallet Address',
     '<CoinMembershipStatus',
     '<CoinMembershipPlans',
     'Add Coins',
     'wallet-history',
   ];
   const nativeOrder = [
-    'Coins & Membership',
+    'Premium Wallet',
+    'Buy Coins',
+    'Wallet Address',
     '<CoinMembershipStatus',
     '<CoinMembershipPlans',
     'Add Coins',
@@ -40,7 +44,7 @@ test('the fintech wallet hierarchy matches on web and native', () => {
   ];
   for (const [source, anchor, labels] of [
     [web, '<header className="coins-header"', webOrder],
-    [native, 'accessibilityLabel="Coins & Membership"', nativeOrder],
+    [native, 'accessibilityLabel="Whisper Coins"', nativeOrder],
   ]) {
     const render = source.slice(source.indexOf(anchor));
     let previous = -1;
@@ -55,13 +59,13 @@ test('the fintech wallet hierarchy matches on web and native', () => {
   assert.match(read('app/premium/page.tsx'), /export \{ default \} from "\.\.\/coins\/page"/);
   assert.match(read('whisper-native/app/premium.tsx'), /export \{ default \} from "\.\/coins"/);
 });
-test('the wallet header carries the Coins & Membership title', () => {
-  assert.match(web, /<h1>Coins & Membership<\/h1>/, 'web shows the centred title');
-  assert.match(css, /\.coins-header h1 \{[^}]*text-align:\s*center/);
-  assert.match(native, /headerTitle: \{[^}]*textAlign: "center"/);
+test('the wallet header stays the fintech balance pill, not a title or sparkle', () => {
+  assert.match(web, /<h1 className="sr-only">Whisper Coins<\/h1>/);
+  assert.doesNotMatch(web, /coins-spark|Coins & Membership/);
+  assert.doesNotMatch(css, /\.coins-header h1 \{[^}]*text-align:\s*center/);
   assert.match(css, /\.coins-header-actions \{[^}]*margin-left: auto/);
-
-  assert.match(native, /<Text style=\{styles\.headerTitle\}>Coins & Membership<\/Text>/);
+  assert.match(native, /accessibilityLabel="Whisper Coins"/);
+  assert.doesNotMatch(native, /headerTitle|sparkles/);
   assert.match(nativeStatus, /This cycle/);
   assert.match(nativeStatus, /Your Usage/);
   assert.match(webStatus, /This cycle/);
