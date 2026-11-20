@@ -165,7 +165,9 @@ test("the sections render in the web page's order", async () => {
      match. On the web the anchors are section class names and modal state;
      natively they are the component boundaries. */
   const webBeats = [
-    "<h1>Coins & Membership</h1>",
+    'aria-label="Premium Wallet"',
+    'className="coins-actions"',
+    'className="coins-address"',
     'part="hero"',
     "<CoinMembershipPlans",
     'id="coin-packages"',
@@ -173,7 +175,9 @@ test("the sections render in the web page's order", async () => {
     'className="coins-history-toolbar"',
   ];
   const nativeBeats = [
-    'accessibilityLabel="Coins & Membership"',
+    'accessibilityLabel="Premium Wallet"',
+    "<CoinActionRail",
+    "styles.addressCard",
     'part="hero"',
     "<CoinMembershipPlans",
     "styles.buySection",

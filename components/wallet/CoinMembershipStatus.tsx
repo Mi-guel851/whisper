@@ -44,17 +44,19 @@ export default function CoinMembershipStatus({
   onExplorePlan,
   onManage,
   onOpenVerification,
+  previewTier,
   part = "all",
 }: {
   state: MembershipState | null;
   onExplorePlan: (badge?: BadgeType) => void;
   onManage?: () => void;
   onOpenVerification?: () => void;
+  previewTier?: MembershipTier;
   part?: "all" | "hero" | "details";
 }) {
   const [reassuranceOpen, setReassuranceOpen] = useState(false);
   const policy = state?.policy ?? MEMBERSHIP_POLICY;
-  const tier = state?.tier ?? "free";
+  const tier = previewTier ?? state?.tier ?? "free";
   const usage = state?.usage;
   const plan = policy.plans[tier];
   const TierIcon = tierIcon(tier);
@@ -129,13 +131,13 @@ export default function CoinMembershipStatus({
       <div className="coins-shortcuts">
         <button type="button" className="coins-shortcut" onClick={() => document.getElementById("your-usage")?.scrollIntoView({ behavior: "smooth", block: "start" })}>
           <span className="coins-shortcut-icon" aria-hidden="true"><RefreshCw size={16} /></span>
-          <span>This cycle</span>
-          <ChevronRight size={16} aria-hidden="true" />
+          <span className="coins-shortcut-label">This cycle</span>
+          <ChevronRight className="coins-shortcut-chevron" size={16} aria-hidden="true" />
         </button>
         <button type="button" className="coins-shortcut" onClick={onOpenVerification}>
           <span className="coins-shortcut-icon" aria-hidden="true"><ShieldCheck size={16} /></span>
-          <span>Verification</span>
-          <ChevronRight size={16} aria-hidden="true" />
+          <span className="coins-shortcut-label">Verification</span>
+          <ChevronRight className="coins-shortcut-chevron" size={16} aria-hidden="true" />
         </button>
       </div>
 

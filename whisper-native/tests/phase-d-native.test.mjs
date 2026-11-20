@@ -252,7 +252,7 @@ test("the reply field has a box on both surfaces", () => {
 test("the coin page carries the web's controls in the web's order", () => {
   /* Order: rail → address → membership plans → verified badge → buy →
      your membership → ledger. */
-  const order = ["CoinMembershipStatus", "CoinMembershipPlans", "Add Coins", "Enter Coin Amount", "historySection"];
+  const order = ["CoinActionRail", "Wallet Address", "CoinMembershipStatus", "CoinMembershipPlans", "Add Coins", "Enter Coin Amount", "historySection"];
   let previous = -1;
   for (const marker of order) {
     const next = coins.indexOf(marker, previous + 1);

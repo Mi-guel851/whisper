@@ -7,7 +7,7 @@ import { motion } from "framer-motion";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Loader2, ShieldCheck, Gift, ChevronRight, ChevronLeft, Copy, Send, Check, RefreshCw, Wallet, Sparkles, CreditCard, Coins } from "lucide-react";
+import { Loader2, ShieldCheck, Gift, ChevronRight, ChevronLeft, Copy, Send, Check, History, MoreHorizontal, RefreshCw, SendHorizontal, ShoppingBag, Wallet, CreditCard, Coins, Link2 } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
 import { COIN_UNIT, HARD_CAP_COIN_PURCHASE, MIN_COIN_PURCHASE, NGN_PER_100_COINS, USD_PER_100_COINS, chargeKoboForCoins, isPurchasableCoinAmount, parseCoinAmountInput } from "@/lib/coins";
 import { fetchMyVerificationStatus, isLiveExpiry, type VerificationStatus } from "@/lib/verification";
@@ -196,7 +196,6 @@ export default function CoinsPage() {
      never has to guess what an unknown type means. */
   const [historyFilter, setHistoryFilter] = useState<HistoryFilter>("all");
   const [moreOpen, setMoreOpen] = useState(false);
-  const [plansOpen, setPlansOpen] = useState(false);
   const [verificationOpen, setVerificationOpen] = useState(false);
   const [verification, setVerification] = useState<VerificationStatus | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -208,6 +207,7 @@ export default function CoinsPage() {
   } = useMembership();
   const [chosenPlan, setChosenPlan] = useState<MembershipTier | null>(null);
   const activePlan: MembershipTier = chosenPlan ?? (membershipState?.tier === "gold" ? "gold" : "premium");
+  const previewTier: MembershipTier = chosenPlan ?? membershipState?.tier ?? "free";
   /* The "changed just now" chip. A wallet in the reference designs shows a
      percentage; Whisper Coins have no price history to derive one from (the rate
      is fixed at NGN_PER_100_COINS / USD_PER_100_COINS), so the honest version is
@@ -741,13 +741,8 @@ export default function CoinsPage() {
   const handleExplorePlan = useCallback((badge?: BadgeType) => {
     const target: MembershipTier = badge === "white" ? "gold" : "premium";
     setChosenPlan(target);
-    setPlansOpen(true);
+    scrollToAnchor("membership-plans");
   }, []);
-  useEffect(() => {
-    if (!plansOpen) return;
-    const frame = requestAnimationFrame(() => scrollToAnchor("membership-plans"));
-    return () => cancelAnimationFrame(frame);
-  }, [plansOpen]);
 
   const handleTopUpNeeded = useCallback(() => {
     scrollToAnchor("coin-packages");
@@ -778,10 +773,10 @@ export default function CoinsPage() {
       <div className="coins-shell">
         <header className="coins-header">
           <button className="coins-icon-button" aria-label="Go back" onClick={() => router.back()}><ChevronLeft size={20} /></button>
-          <h1>Coins & Membership</h1>
-          <button type="button" className="coins-spark" aria-label="More" onClick={() => setMoreOpen(true)}>
-            <Sparkles size={18} />
-          </button>
+          <h1 className="sr-only">Whisper Coins</h1>
+          <span className="coins-header-actions">
+            <CoinPill balance={balance} />
+          </span>
         </header>
         {/* Desktop: hero + address form the left column of `.coins-top` and the
             admin grant card sits beside them, so the wallet stretches across a
@@ -789,14 +784,38 @@ export default function CoinsPage() {
             phones — the grid only opens at ≥48rem in coins.css. */}
         <div className={`coins-top${isAdmin ? " coins-top--with-grant" : ""}`}>
         <div className="coins-top-main">
+        <section className="coins-hero" aria-label="Premium Wallet">
+          <nav className="coins-actions" aria-label="Wallet actions">
+            <button type="button" className="coins-action" onClick={() => scrollToAnchor("coin-packages")}>
+              <span className="coins-action-well"><ShoppingBag size={17} /></span>
+              <span className="coins-action-label">Buy Coins</span>
+            </button>
+            <button type="button" className="coins-action" onClick={() => setTransferOpen(true)} disabled={!walletAddress}>
+              <span className="coins-action-well"><SendHorizontal size={17} /></span>
+              <span className="coins-action-label">Send Coins</span>
+            </button>
+            <button type="button" className="coins-action" onClick={() => scrollToAnchor("wallet-history")}>
+              <span className="coins-action-well"><History size={17} /></span>
+              <span className="coins-action-label">History</span>
+            </button>
+            <button type="button" className="coins-action coins-action--quiet" onClick={() => setMoreOpen(true)}>
+              <span className="coins-action-well"><MoreHorizontal size={17} /></span>
+              <span className="coins-action-label">More</span>
+            </button>
+          </nav>
+        </section>
+        <section className="coins-address" aria-label="Wallet Address">
+          <span className="coins-link" aria-hidden="true"><Link2 size={15} /></span>
+          <div className="coins-address-copy"><p>Wallet Address</p><strong title={walletAddress ?? undefined}>{walletAddress?.replaceAll("-", " · ") ?? "Loading address…"}</strong></div>
+          <button disabled={!walletAddress} onClick={() => void copyAddress()} aria-label="Copy Address" aria-live="polite" title={copied ? "Copied" : "Copy Address"}><span className="coins-inline-icon">{copied ? <Check size={17} /> : <Copy size={17} />}</span></button>
+          <button className="coins-gradient" disabled={!walletAddress} onClick={() => setTransferOpen(true)} aria-label="Transfer" title="Transfer"><span className="coins-inline-icon"><Send size={17} /></span></button>
+        </section>
         <CoinMembershipStatus
           part="hero"
           state={membershipState}
+          previewTier={previewTier}
           onExplorePlan={handleExplorePlan}
-          onManage={() => {
-            setPlansOpen(true);
-            scrollToAnchor("membership-plans");
-          }}
+          onManage={() => scrollToAnchor("membership-plans")}
         />
         </div>
 
@@ -829,7 +848,6 @@ export default function CoinsPage() {
         )}
         </div>
 
-        <div className={`coins-plans-shelf${plansOpen ? " is-open" : ""}`}>
         <CoinMembershipPlans
           state={membershipState}
           loading={membershipLoading}
@@ -842,7 +860,6 @@ export default function CoinsPage() {
           onTopUpNeeded={handleTopUpNeeded}
           onToast={showToast}
         />
-        </div>
 
         <section id="coin-packages" className="coins-buy" aria-label="Buy Coins">
           <div className="coins-add-head">
@@ -903,6 +920,7 @@ export default function CoinsPage() {
         <CoinMembershipStatus
           part="details"
           state={membershipState}
+          previewTier={previewTier}
           onExplorePlan={handleExplorePlan}
           onOpenVerification={() => {
             if (!canOpenVerificationCta) return;

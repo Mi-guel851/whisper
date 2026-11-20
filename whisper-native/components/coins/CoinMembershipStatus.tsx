@@ -85,6 +85,7 @@ export function CoinMembershipStatus({
   onManage,
   onOpenVerification,
   onThisCycle,
+  previewTier,
   part = "all",
 }: {
   state: MembershipState | null;
@@ -92,6 +93,7 @@ export function CoinMembershipStatus({
   onManage?: () => void;
   onOpenVerification?: () => void;
   onThisCycle?: () => void;
+  previewTier?: "free" | "premium" | "gold";
   part?: "all" | "hero" | "details";
 }) {
   const styles = useStyles(makeStyles);
@@ -101,7 +103,7 @@ export function CoinMembershipStatus({
   const [reassuranceOpen, setReassuranceOpen] = useState(false);
 
   const policy = state?.policy ?? MEMBERSHIP_POLICY;
-  const tier = state?.tier ?? "free";
+  const tier = previewTier ?? state?.tier ?? "free";
   const usage = state?.usage;
   const theme = MEMBERSHIP_TIER_TOKENS[resolvedTheme][tier];
   const tierIcon =
@@ -125,44 +127,46 @@ export function CoinMembershipStatus({
   const chatsLimit = usage?.chat_limit ?? policy.plans[tier].chat_unlocks;
   const hintsUsed = usage?.hints ?? 0;
   const hintsLimit = usage?.hint_limit ?? 0;
-  const slabColors = tier === "gold" ? ["#6d4bff", "#b06bff"] : tier === "premium" ? ["#3554e0", "#5aa7ff"] : ["#3c4458", "#2c3344"];
+  const slabColors = [theme.surface1, theme.surface2] as [string, string];
 
   const hero = (
     <View style={styles.slab} accessibilityLabel="Your membership">
       <LinearGradient colors={slabColors as [string, string]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
       <Ionicons name={tier === "gold" ? "ribbon" : tier === "premium" ? "diamond" : "person"} size={88} color="rgba(255,255,255,0.16)" style={styles.watermark} />
       <View style={styles.slabTop}>
-        <View style={styles.slabMark}>
-          <Ionicons name={tierIcon} size={20} color={tier === "free" ? "#fff" : "#7a4b00"} />
+        <View style={[styles.slabMark, { backgroundColor: theme.tint }]}>
+          <Ionicons name={tierIcon} size={20} color={theme.icon} />
         </View>
-        <View style={styles.slabId}>
-          <Text style={styles.slabName}>{policy.plans[tier].name}</Text>
-          <Text style={styles.slabSub}>{tier === "free" ? "Free plan" : "Premium membership"}</Text>
+        <View style={styles.slabId} pointerEvents="none">
+          <Text style={[styles.slabName, { color: theme.icon }]}>{policy.plans[tier].name}</Text>
+          <Text style={[styles.slabSub, { color: theme.icon }]}>{tier === "free" ? "Free plan" : "Premium membership"}</Text>
         </View>
-        <View style={styles.activePill}><Text style={styles.activePillText}>{active ? "Active" : tier === "free" ? "Free" : "Active"}</Text></View>
+        <View style={[styles.activePill, { backgroundColor: theme.tint, borderColor: theme.border }]}>
+          <Text style={[styles.activePillText, { color: theme.icon }]}>{active && tier === (state?.tier ?? "free") ? "Active" : tier === "free" ? "Free" : "Preview"}</Text>
+        </View>
       </View>
       <View style={styles.stats}>
         <View style={styles.stat}>
-          <Ionicons name="chatbubble-outline" size={16} color="#fff" />
-          <Text style={styles.statValue}>{state?.permanent_unlocks ?? 0}</Text>
-          <Text style={styles.statLabel}>Conversations{"\n"}(Unlocked)</Text>
+          <Ionicons name="chatbubble-outline" size={16} color={theme.icon} />
+          <Text style={[styles.statValue, { color: theme.icon }]}>{state?.permanent_unlocks ?? 0}</Text>
+          <Text style={[styles.statLabel, { color: theme.icon }]}>Conversations{"\n"}(Unlocked)</Text>
         </View>
-        <View style={[styles.stat, styles.statSplit]}>
-          <Ionicons name="key-outline" size={16} color="#fff" />
-          <Text style={styles.statValue}>{hintsLimit > 0 ? `${hintsUsed} / ${hintsLimit}` : "—"}</Text>
-          <Text style={styles.statLabel}>Hint unlocks</Text>
+        <View style={[styles.stat, styles.statSplit, { borderLeftColor: theme.divider }]}>
+          <Ionicons name="key-outline" size={16} color={theme.icon} />
+          <Text style={[styles.statValue, { color: theme.icon }]}>{hintsLimit > 0 ? `${hintsUsed} / ${hintsLimit}` : "—"}</Text>
+          <Text style={[styles.statLabel, { color: theme.icon }]}>Hint unlocks</Text>
         </View>
-        <View style={[styles.stat, styles.statSplit]}>
-          <Ionicons name="chatbubble-ellipses-outline" size={16} color="#fff" />
-          <Text style={styles.statValue}>{chatsUsed} / {chatsLimit}</Text>
-          <Text style={styles.statLabel}>New chats today</Text>
+        <View style={[styles.stat, styles.statSplit, { borderLeftColor: theme.divider }]}>
+          <Ionicons name="chatbubble-ellipses-outline" size={16} color={theme.icon} />
+          <Text style={[styles.statValue, { color: theme.icon }]}>{chatsUsed} / {chatsLimit}</Text>
+          <Text style={[styles.statLabel, { color: theme.icon }]}>New chats today</Text>
         </View>
       </View>
-      <View style={styles.renew}>
-        <Ionicons name="calendar-outline" size={16} color="#fff" />
+      <View style={[styles.renew, { backgroundColor: theme.tint, borderColor: theme.border, borderWidth: 1 }]}>
+        <Ionicons name="calendar-outline" size={16} color={theme.icon} />
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={styles.renewTitle}>{state?.subscription ? `Renews ${dateLabel(state.subscription.expires_at)}` : "No renewal scheduled"}</Text>
-          <Text style={styles.renewSub}>
+          <Text style={[styles.renewTitle, { color: theme.icon }]}>{state?.subscription ? `Renews ${dateLabel(state.subscription.expires_at)}` : "No renewal scheduled"}</Text>
+          <Text style={[styles.renewSub, { color: theme.icon }]}>
             {state?.next_subscription
               ? `Renewal scheduled for ${dateLabel(state.next_subscription.starts_at)}`
               : state?.subscription
@@ -182,12 +186,12 @@ export function CoinMembershipStatus({
       <View style={styles.shortcuts}>
         <Pressable accessibilityRole="button" onPress={() => { vibrate("tap"); onThisCycle?.(); }} style={styles.shortcut}>
           <View style={styles.shortcutIcon}><Ionicons name="refresh-outline" size={16} color={sectionAccent()} /></View>
-          <Text style={styles.shortcutText}>This cycle</Text>
+          <Text style={styles.shortcutText} numberOfLines={1}>This cycle</Text>
           <Ionicons name="chevron-forward" size={16} color={walletMuted()} />
         </Pressable>
         <Pressable accessibilityRole="button" onPress={() => { vibrate("tap"); onOpenVerification?.(); }} style={styles.shortcut}>
           <View style={styles.shortcutIcon}><Ionicons name="shield-checkmark-outline" size={16} color={sectionAccent()} /></View>
-          <Text style={styles.shortcutText}>Verification</Text>
+          <Text style={styles.shortcutText} numberOfLines={1}>Verification</Text>
           <Ionicons name="chevron-forward" size={16} color={walletMuted()} />
         </Pressable>
       </View>
@@ -244,11 +248,11 @@ const makeStyles = () =>
   StyleSheet.create({
     slab: { marginTop: 4, marginBottom: 14, padding: 16, borderRadius: 22, overflow: "hidden" },
     watermark: { position: "absolute", right: 12, top: 8 },
-    slabTop: { flexDirection: "row", alignItems: "center", gap: 12 },
-    slabMark: { width: 44, height: 44, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: "#ffe08a" },
-    slabId: { flex: 1, minWidth: 0 },
-    slabName: { color: "#fff", fontSize: 18, lineHeight: 22, fontWeight: "800" },
-    slabSub: { color: "rgba(255,255,255,0.82)", fontSize: 13, lineHeight: 17, marginTop: 2 },
+    slabTop: { minHeight: 48, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+    slabMark: { width: 44, height: 44, borderRadius: 14, alignItems: "center", justifyContent: "center" },
+    slabId: { position: "absolute", left: 56, right: 56, alignItems: "center" },
+    slabName: { fontSize: 18, lineHeight: 22, fontWeight: "800", textAlign: "center" },
+    slabSub: { fontSize: 13, lineHeight: 17, marginTop: 2, textAlign: "center", opacity: 0.82 },
     activePill: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.16)", borderWidth: 1, borderColor: "rgba(255,255,255,0.22)" },
     activePillText: { color: "#fff", fontSize: 12, fontWeight: "700" },
     stats: { flexDirection: "row", marginTop: 16 },
@@ -261,10 +265,10 @@ const makeStyles = () =>
     renewSub: { color: "rgba(255,255,255,0.75)", fontSize: 11, lineHeight: 14, marginTop: 1 },
     manage: { paddingHorizontal: 14, minHeight: 34, borderRadius: 999, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.18)" },
     manageText: { color: "#fff", fontSize: 13, fontWeight: "700" },
-    shortcuts: { flexDirection: "row", gap: 10, marginTop: 14 },
-    shortcut: { flex: 1, minHeight: 52, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, borderRadius: 16, borderWidth: 1, borderColor: cardLine(), backgroundColor: walletCard() },
-    shortcutIcon: { width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: accentWash(true) },
-    shortcutText: { flex: 1, color: walletInk(), fontSize: 13, fontWeight: "700" },
+    shortcuts: { flexDirection: "row", alignItems: "stretch", gap: 10, marginTop: 14 },
+    shortcut: { flex: 1, minWidth: 0, minHeight: 56, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 16, borderWidth: 1, borderColor: cardLine(), backgroundColor: walletCard() },
+    shortcutIcon: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: accentWash(true), flexShrink: 0 },
+    shortcutText: { flex: 1, minWidth: 0, color: walletInk(), fontSize: 13, lineHeight: 16, fontWeight: "700" },
     usageCard: { marginTop: 14, padding: 14, borderRadius: 18, borderWidth: 1, borderColor: cardLine(), backgroundColor: walletCard() },
     usageHeading: { color: walletInk(), fontSize: 16, lineHeight: 20, fontWeight: "800", marginBottom: 12 },
     section: { marginTop: 24 },

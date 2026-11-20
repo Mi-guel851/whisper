@@ -18,6 +18,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CoinReceiptSheet } from "@/components/CoinReceiptSheet";
 import { CoinMembershipPlans } from "@/components/coins/CoinMembershipPlans";
 import { CoinMembershipStatus } from "@/components/coins/CoinMembershipStatus";
+import { CoinActionRail } from "@/components/coins/CoinActionRail";
 import { CoinFilterTabs, CoinHistoryEmpty, CoinHistoryHeading, CoinHistoryRow, filterTransactions } from "@/components/coins/CoinHistoryList";
 import { CoinPill } from "@/components/coins/CoinPill";
 import { FlyingCoins } from "@/components/coins/FlyingCoins";
@@ -97,7 +98,6 @@ export default function CoinsScreen() {
      not a second page. This matches it, and `/coin-history` stays reachable as
      a deep link for the full ledger. */
   const [moreOpen, setMoreOpen] = useState(false);
-  const [plansOpen, setPlansOpen] = useState(false);
   const [coinsFlying, setCoinsFlying] = useState(false);
   const [verificationOpen, setVerificationOpen] = useState(false);
   /* Where the buy and membership sections start, so action tiles and prompts
@@ -114,6 +114,7 @@ export default function CoinsScreen() {
   } = useMembership();
   const [chosenPlan, setChosenPlan] = useState<MembershipTier | null>(null);
   const activePlan: MembershipTier = chosenPlan ?? (membershipState?.tier === "gold" ? "gold" : "premium");
+  const previewTier: MembershipTier = chosenPlan ?? membershipState?.tier ?? "free";
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -400,13 +401,20 @@ export default function CoinsScreen() {
             gone — the page's subject is legible from the pill without a label
             repeating it in the smallest band on the screen. The spacer keeps
             the pill pinned right now that the title's `flex: 1` is gone. */}
-        <View style={styles.header} accessibilityRole="header" accessibilityLabel="Coins & Membership">
+        <View style={styles.header} accessibilityRole="header" accessibilityLabel="Whisper Coins">
           <Pressable onPress={goBack} style={[styles.headerButton, styles.headerBackButton]} accessibilityRole="button" accessibilityLabel="Go back"><Ionicons name="chevron-back" size={20} color={walletMuted()} /></Pressable>
-          <Text style={styles.headerTitle}>Coins & Membership</Text>
-          <Pressable onPress={() => { vibrate("tap"); setMoreOpen(true); }} style={styles.spark} accessibilityRole="button" accessibilityLabel="More">
-            <LinearGradient colors={WALLET_ACTION_GRADIENT} start={WALLET_DIAGONAL_START} end={WALLET_DIAGONAL_END} style={StyleSheet.absoluteFill} />
-            <Ionicons name="sparkles" size={18} color={WALLET_ON_GRADIENT} />
-          </Pressable>
+          <View style={styles.headerSpacer} />
+          <CoinPill
+            walletHeader
+            frost={false}
+            balance={wallet?.balance ?? null}
+            loading={wallet === null}
+            hint="Show the coin packs"
+            onPress={() => {
+              vibrate("tap");
+              scrollRef.current?.scrollTo({ y: Math.max(0, buyY.current - 12), animated: true });
+            }}
+          />
         </View>
 
         {/* --- HERO ---------------------------------------------------------
@@ -414,17 +422,32 @@ export default function CoinsScreen() {
             — the balance lives in the header pill, once, and the bloom that used
             to sit behind the digits went with them. `Premium Wallet` remains the
             region's accessible name, not a visible row. */}
+        <View style={styles.heroCard} accessibilityLabel="Premium Wallet">
+          <CoinActionRail
+            actions={[
+              { id: "buy", label: "Buy Coins", icon: "bag-handle-outline", onPress: () => { vibrate("tap"); scrollRef.current?.scrollTo({ y: Math.max(0, buyY.current - 12), animated: true }); } },
+              { id: "send", label: "Send Coins", icon: "send-outline", disabled: !address, onPress: () => { vibrate("tap"); setTransferOpen(true); } },
+              { id: "history", label: "History", icon: "time-outline", onPress: () => { vibrate("tap"); scrollToHistory(); } },
+              { id: "more", label: "More", icon: "ellipsis-horizontal", quiet: true, onPress: () => { vibrate("tap"); setMoreOpen(true); } },
+            ]}
+          />
+        </View>
+        <View style={styles.addressCard} accessibilityLabel="Wallet Address">
+          <View style={styles.linkWell}><Ionicons name="link-outline" size={15} color={walletMuted()} /></View>
+          <View style={{ flex: 1, minWidth: 0 }}><Text numberOfLines={1} style={styles.addressValue}>{address?.replaceAll("-", " · ") ?? "Loading address…"}</Text></View>
+          <Pressable onPress={() => void copyAddress()} disabled={!address} style={styles.smallCopy} accessibilityRole="button" accessibilityLabel="Copy Address" accessibilityState={{ disabled: !address }}><Ionicons name={copied ? "checkmark" : "copy-outline"} size={17} color={sectionAccent()} /></Pressable>
+          <Pressable onPress={() => { vibrate("tap"); setTransferOpen(true); }} disabled={!address} style={[styles.miniTransfer, !address && styles.disabled]} accessibilityRole="button" accessibilityLabel="Transfer"><LinearGradient colors={WALLET_ACTION_GRADIENT} start={WALLET_DIAGONAL_START} end={WALLET_DIAGONAL_END} style={StyleSheet.absoluteFill} /><Ionicons name="send-outline" size={17} color={WALLET_ON_GRADIENT} /></Pressable>
+        </View>
         <CoinMembershipStatus
           part="hero"
           state={membershipState}
+          previewTier={previewTier}
           onExplorePlan={handleExplorePlan}
           onManage={() => {
             vibrate("tap");
-            setPlansOpen(true);
+            scrollRef.current?.scrollTo({ y: Math.max(0, plansY.current - 12), animated: true });
           }}
         />
-
-        {plansOpen ? (
         <CoinMembershipPlans
           state={membershipState}
           loading={membershipLoading}
@@ -438,10 +461,8 @@ export default function CoinsScreen() {
           onToast={(message) => showToast(message, { variant: "success" })}
           onLayoutY={(y) => {
             plansY.current = y;
-            scrollRef.current?.scrollTo({ y: Math.max(0, y - 12), animated: true });
           }}
         />
-        ) : null}
 
         <View style={styles.buySection} accessibilityLabel="Buy Coins" onLayout={(event) => { buyY.current = event.nativeEvent.layout.y; }}>
           <View style={styles.sectionHead}>
@@ -496,6 +517,7 @@ export default function CoinsScreen() {
         <CoinMembershipStatus
           part="details"
           state={membershipState}
+          previewTier={previewTier}
           onExplorePlan={handleExplorePlan}
           onOpenVerification={() => {
             vibrate("tap");
@@ -698,7 +720,7 @@ const makeStyles = () =>
   StyleSheet.create({
     canvas: { backgroundColor: GLASS.tint === "light" ? "#f1edff" : walletBg() },
     /* `.coins-header { min-height: 44px; margin-bottom: 8px }` */
-    header: { position: "relative", flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 12, minHeight: 44 },
+    header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 8, minHeight: 44 },
     /* `.coins-icon-button { width: 36px; height: 36px }`, and the first child
        (the back control) wears `hero-fill` + muted ink rather than the accent
        wash: leaving the page is not the page's accent action. */
@@ -707,8 +729,6 @@ const makeStyles = () =>
     /* The header's title text is gone (2026-10-20); this is the flexible gap
        that keeps the back button left and the pill right. */
     headerSpacer: { flex: 1, minWidth: 0 },
-    headerTitle: { position: "absolute", left: 52, right: 52, textAlign: "center", color: walletInk(), fontSize: 17, lineHeight: 22, fontWeight: "800" },
-    spark: { width: 36, height: 36, borderRadius: 18, overflow: "hidden", alignItems: "center", justifyContent: "center" },
 
     page: { paddingHorizontal: 16, paddingTop: 12, width: "100%", maxWidth: 760, alignSelf: "center" },
 
