@@ -81,7 +81,7 @@ test("verified badge application is gated behind eligibility requirements on web
   assert.match(sharedVerification, /export function canApplyForAnyVerification\(/);
   assert.match(read("components/membership/VerificationCenter.tsx"), /!canApplyForVerification\(state,\s*badge\)/);
   assert.match(read("whisper-native/components/membership/VerificationCenter.tsx"), /!canApplyForVerification\(state,\s*badge\)/);
-  assert.match(read("app/coins/page.tsx"), /disabled=\{!canOpenVerificationCta\}/);
+  assert.match(read("app/coins/page.tsx"), /if \(!canOpenVerificationCta\) return;/);
   assert.match(read("whisper-native/components/coins/CoinPremiumCard.tsx"), /disabled=\{!canInteract\}/);
 });
 

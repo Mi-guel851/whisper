@@ -105,7 +105,7 @@ test("the native coin wallet mirrors the web store gradient instead of the brigh
      agreeing to remove it matters more than either one carrying it. */
   assert.match(webCoinsCss, /\.coins-hero \{[^}]*background: none;/);
   assert.doesNotMatch(coins, /WALLET_HERO_BASE_GRADIENT|<WalletHeroBackground/);
-  assert.match(coins, /<CoinActionRail\s/);
+  assert.match(coins, /accessibilityLabel="More"/);
   assert.match(wallet, /WALLET_ACTION_GRADIENT = \["#21c6df", "#a14ff4"\] as const/);
   assert.match(wallet, /WALLET_RIM_GRADIENT = \["#24c9df", "#aa59ef"\] as const/);
   assert.match(wallet, /WALLET_POPULAR_GRADIENT = \["#2ec5df", "#a353ef"\] as const/);
@@ -134,7 +134,7 @@ test("the native coin wallet mirrors the web store gradient instead of the brigh
   /* THE VISIBLE LABELS, as the screen reads today. `Current balance` and
      `Wallet History` are gone with the headline figure and the old ledger head:
      the balance is the header pill, and the ledger is a toolbar plus rows. */
-  for (const label of ["Premium Wallet", "Buy Coins", "Send Coins", "History", "More", "Wallet Address", "Copy Address", "Transfer", "<CoinMembershipPlans", "Get Whisper Coins", "<CoinMembershipStatus"]) {
+  for (const label of ["Coins & Membership", "Buy Coins", "Send Coins", "More", "Wallet Address", "Copy Address", "Transfer", "<CoinMembershipPlans", "Add Coins", "<CoinMembershipStatus"]) {
     assert.ok(coins.includes(label), `${label} is on the native store`);
   }
   /* The ledger's `Wallet History` heading came BACK with the port: the web
@@ -144,7 +144,7 @@ test("the native coin wallet mirrors the web store gradient instead of the brigh
   assert.match(await source("components/coins/CoinHistoryList.tsx"), />Wallet History</, "the ledger heading is the web's");
   assert.doesNotMatch(coins, />Current balance</, "the figure lives in the header pill, not the hero");
   {
-    const order = ["Premium Wallet", "Buy Coins", "Send Coins", "History", "More", "Wallet Address", "Copy Address", "Transfer", "<CoinMembershipPlans", "Get Whisper Coins", "<CoinMembershipStatus"];
+    const order = ["Coins & Membership", "<CoinMembershipStatus", "<CoinMembershipPlans", "Add Coins", "Send Coins"];
     let previous = -1;
     for (const label of order) {
       const next = coins.indexOf(label, previous + 1);
@@ -164,7 +164,7 @@ test("the native coin wallet mirrors the web store gradient instead of the brigh
   assert.match(coins, /<CoinFilterTabs active=\{historyFilter\} onChange=\{setHistoryFilter\} \/>/);
   assert.match(coins, /accessibilityLabel="Refresh wallet history"/);
   assert.match(coins, />Refresh</);
-  assert.match(coins, /<CoinActionRail\n/);
+  assert.match(coins, /name="sparkles"/);
   // The web stopped the decorative balance shimmer; native does too.
   assert.doesNotMatch(coins, /<BalanceShimmer/);
   assert.match(coins, /<FlyingCoins active=\{coinsFlying\} onDone=\{\(\) => setCoinsFlying\(false\)\} \/>/);
