@@ -902,7 +902,9 @@
 }
 
 .wwa-action.is-liked {
-  color: #db2777;
+  color: #0d74d4;
+  background: transparent;
+  box-shadow: none;
 }
 
 .wwa-action.is-static {
