@@ -431,23 +431,23 @@ export default function Home() {
       <HomePeopleRail />
 
       <View style={[styles.sectionGap, styles.feedHeading]}>
-        <View style={styles.feedHeadingCopy}>
+        <View style={styles.feedTitleRow}>
           <Text style={styles.feedTitle}>Public feed</Text>
-          <Text style={styles.feedSub}>Fresh thoughts from real people across Whisper.</Text>
+          <Pressable
+            accessibilityRole="link"
+            accessibilityLabel="View the full public feed"
+            hitSlop={8}
+            onPress={() => {
+              vibrate("tap");
+              openPublicFeed();
+            }}
+            style={({ pressed }) => [styles.feedViewAll, pressed && styles.pressed]}
+          >
+            <Text style={styles.feedViewAllText}>View all</Text>
+            <Ionicons name="arrow-forward" size={14} color={COLORS.info} />
+          </Pressable>
         </View>
-        <Pressable
-          accessibilityRole="link"
-          accessibilityLabel="View the full public feed"
-          hitSlop={8}
-          onPress={() => {
-            vibrate("tap");
-            openPublicFeed();
-          }}
-          style={({ pressed }) => [styles.feedViewAll, pressed && styles.pressed]}
-        >
-          <Text style={styles.feedViewAllText}>View all</Text>
-          <Ionicons name="arrow-forward" size={12} color={COLORS.subtle} />
-        </Pressable>
+        <Text style={styles.feedSub}>Fresh thoughts from real people across Whisper.</Text>
       </View>
 
       {preview.stale && !preview.refreshing ? <Text style={styles.sectionHint}>Showing a saved copy</Text> : null}
@@ -638,13 +638,8 @@ headerIconButton: {
     homeSections: { paddingHorizontal: 14, paddingTop: 16 },
     /* The brief's 10–12px rhythm between the home's section cards. */
     sectionGap: { marginTop: 12 },
-    feedHeading: {
-      flexDirection: "row",
-      alignItems: "flex-start",
-      justifyContent: "space-between",
-      gap: 10,
-    },
-    feedHeadingCopy: { flexShrink: 1, gap: 2 },
+    feedHeading: { gap: 2 },
+    feedTitleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
     feedKicker: {
       fontSize: 10.5,
       fontWeight: "800",
@@ -654,8 +649,8 @@ headerIconButton: {
     },
     feedTitle: { fontSize: 16, fontWeight: "800", color: COLORS.text },
     feedSub: { fontSize: 11.5, fontWeight: "500", lineHeight: 16, color: COLORS.subtle },
-    feedViewAll: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 2 },
-    feedViewAllText: { fontSize: 12, fontWeight: "600", color: COLORS.subtle },
+    feedViewAll: { flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 0, minHeight: 32 },
+    feedViewAllText: { fontSize: 13, fontWeight: "750", color: COLORS.info },
     inlineAction: { flexDirection: "row", alignItems: "center", gap: 4, paddingVertical: 4 },
     sectionHint: { marginTop: 6, color: COLORS.subtle, fontSize: 11.5, fontWeight: "700", textAlign: "center" },
     previewPost: { marginTop: 10, marginBottom: 2, paddingHorizontal: 14 },

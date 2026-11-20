@@ -57,8 +57,8 @@ type FeedActionBarProps = {
   onShare: () => void;
 };
 
-/** Hearts per burst — enough to feel celebratory, few enough to stay cheap. */
-const BURST_HEARTS = 6;
+/** Hearts per burst — a small cluster, not one heart and not a curtain. */
+const BURST_HEARTS = 8;
 
 function FeedActionBarBase({
   replyCount,

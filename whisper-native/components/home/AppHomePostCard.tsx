@@ -14,6 +14,7 @@ import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { apiBase, isCreatorPost, publicFeedPhotoUrl, topicMeta } from "@/lib/feed";
 import { isOrdinaryFeedPhoto } from "@/lib/feedCapabilities";
 import type { FeedImageState } from "@/lib/feedState";
+import { LikeBurst } from "@/components/feed/LikeBurst";
 import { PhotoWhisper } from "@/components/feed/PhotoWhisper";
 import { Poll } from "@/components/feed/Poll";
 import { compactCount, timeAgo } from "@/lib/format";
@@ -218,9 +219,12 @@ export function AppHomePostCard({
             hitSlop={8}
             style={styles.action}
           >
-            <Animated.View style={heartStyle}>
-              <Ionicons name={liked ? "heart" : "heart-outline"} size={16} color={liked ? COLORS.pink : COLORS.muted} />
-            </Animated.View>
+            <View style={styles.heartWrap}>
+              <LikeBurst active={liked} />
+              <Animated.View style={heartStyle}>
+                <Ionicons name={liked ? "heart" : "heart-outline"} size={16} color={liked ? COLORS.info : COLORS.muted} />
+              </Animated.View>
+            </View>
             <Text style={[styles.actionText, liked && styles.actionTextLiked]}>{compactCount(likeCount)}</Text>
           </Pressable>
 
@@ -310,7 +314,8 @@ const makeStyles = () =>
     action: { flexDirection: "row", alignItems: "center", gap: 5, paddingVertical: 3, minHeight: 28 },
     actionInert: { opacity: 0.9 },
     actionText: { fontSize: 13, fontWeight: "600", color: COLORS.muted },
-    actionTextLiked: { color: COLORS.pink },
+    heartWrap: { position: "relative", alignItems: "center", justifyContent: "center", overflow: "visible" },
+    actionTextLiked: { color: COLORS.info },
     actionTextReposted: { color: COLORS.success },
     share: { marginLeft: "auto", alignItems: "center", justifyContent: "center", width: 44, height: 28 },
   });

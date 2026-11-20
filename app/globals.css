@@ -4802,9 +4802,10 @@ html.is-native-app [data-download-app] {
   background: color-mix(in srgb, var(--theme-info) 14%, transparent);
 }
 
-.feed-action-like.is-active { color: var(--theme-accent-pink); }
+.feed-action-like.is-active { color: var(--theme-info); }
 .feed-action-like.is-active .feed-action-icon {
-  background: color-mix(in srgb, var(--theme-accent-pink) 14%, transparent);
+  background: none;
+  box-shadow: none;
 }
 
 /* The write-a-reply control that appeared once the reply icon had been taken
@@ -4853,12 +4854,12 @@ html.is-native-app [data-download-app] {
   top: 50%;
   display: block;
   font-style: normal;
-  font-size: 9px;
+  font-size: 12px;
   line-height: 1;
-  color: var(--theme-accent-pink);
+  color: var(--theme-info);
   opacity: 0;
-  animation: feed-burst-float 0.7s var(--ease-out-quint) forwards;
-  animation-delay: calc(var(--burst-i) * 35ms);
+  animation: feed-burst-float 0.72s var(--ease-out-quint) forwards;
+  animation-delay: calc(var(--burst-i) * 28ms);
 }
 
 .feed-like-burst i::before {
@@ -4876,11 +4877,11 @@ html.is-native-app [data-download-app] {
   100% {
     opacity: 0;
     transform: translate(
-        calc(-50% + (var(--burst-i) - 2.5) * 7px),
-        -30px
+        calc(-50% + (var(--burst-i) - 3.5) * 12px),
+        calc(-18px - (var(--burst-i) % 3) * 10px)
       )
-      scale(1.05)
-      rotate(calc((var(--burst-i) - 2.5) * 14deg));
+      scale(1.15)
+      rotate(calc((var(--burst-i) - 3.5) * 16deg));
   }
 }
 
@@ -7921,9 +7922,10 @@ html.is-native-app [data-download-app] {
     background: color-mix(in srgb, var(--theme-info) 14%, transparent);
   }
 
-  .feed-action-like:hover { color: var(--theme-accent-pink); }
+  .feed-action-like:hover { color: var(--theme-info); }
   .feed-action-like:hover .feed-action-icon {
-    background: color-mix(in srgb, var(--theme-accent-pink) 14%, transparent);
+    background: none;
+    box-shadow: none;
   }
 
   .feed-action-share:hover { color: var(--theme-accent-purple); }
@@ -9534,7 +9536,7 @@ html.is-native-app [data-download-app] {
 .dashboard-feed-actions { display:flex;align-items:center;gap:.35rem;padding-left:2.85rem; }
 .dashboard-feed-actions button,.dashboard-feed-actions a,.dashboard-feed-metric { display:inline-flex;min-width:3.2rem;height:1.9rem;align-items:center;justify-content:center;gap:.3rem;border-radius:.55rem;color:var(--theme-text-muted);font-size:.62rem;font-weight:700;transition:color 150ms ease,background-color 150ms ease; }
 .dashboard-feed-actions button:hover,.dashboard-feed-actions a:hover { color:var(--theme-text);background:var(--fill-2); }
-.dashboard-feed-actions button.is-liked { color:var(--theme-accent-pink);background:color-mix(in srgb,var(--theme-accent-pink) 9%,transparent); }
+.dashboard-feed-actions button.is-liked { color:var(--theme-info);background:transparent;box-shadow:none; }
 .dashboard-feed-actions .dashboard-feed-share { min-width:auto;margin-left:auto;padding:0 .55rem; }
 .dashboard-feed-empty { display:grid;min-height:13rem;place-items:center;align-content:center;gap:.42rem;border:1px dashed var(--hairline);border-radius:1rem;color:var(--theme-text-muted);text-align:center;background:var(--fill-1); }
 .dashboard-feed-empty > span { font-size:1.8rem;color:var(--theme-accent-purple); }.dashboard-feed-empty strong { color:var(--theme-text);font-size:.82rem; }.dashboard-feed-empty p { font-size:.67rem; }.dashboard-feed-empty a { margin-top:.35rem;color:var(--theme-accent-purple);font-size:.7rem;font-weight:750; }
@@ -10173,7 +10175,9 @@ html.is-native-app [data-download-app] {
 .dashboard-shell .dashboard-feed-actions button:hover,
 .dashboard-shell .dashboard-feed-actions a:hover { background: var(--dash-frost); }
 .dashboard-shell .dashboard-feed-actions button.is-liked {
-  background: color-mix(in srgb, var(--theme-accent-pink) 12%, transparent);
+  color: var(--theme-info);
+  background: transparent;
+  box-shadow: none;
 }
 .dashboard-shell .dashboard-feed-empty {
   border: 1px dashed var(--dash-frost-border);
@@ -15191,9 +15195,31 @@ main.inbox-page.theme-bg-gradient {
 }
 
 .dashboard-feed-preview .dashboard-section-heading {
-  align-items: center;
-  margin-bottom: 11px;
+  align-items: stretch;
+  margin-bottom: 12px;
   padding: 0 2px;
+}
+.dashboard-feed-heading { display: flex; flex-direction: column; gap: 2px; }
+.dashboard-feed-heading-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 28px; }
+.dashboard-feed-heading-row h2 { margin: 0; min-width: 0; }
+.dashboard-feed-heading .dashboard-view-all,
+.dashboard-shell .dashboard-feed-heading .dashboard-view-all,
+:root[data-theme="light"] .dashboard-shell .dashboard-feed-heading .dashboard-view-all {
+  flex: none;
+  align-self: center;
+  min-height: 32px;
+  height: auto;
+  margin: 0;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--theme-info);
+  font-size: 13px;
+  font-weight: 750;
+  line-height: 1;
+  white-space: nowrap;
 }
 
 .dashboard-feed-preview .dashboard-feed-list {
@@ -15275,11 +15301,37 @@ main.inbox-page.theme-bg-gradient {
 .dashboard-feed-preview .dashboard-feed-actions button,
 .dashboard-feed-preview .dashboard-feed-actions a,
 .dashboard-feed-preview .dashboard-feed-actions .dashboard-feed-metric {
-  min-width: 44px;
-  min-height: 44px;
-  height: 44px;
+  min-width: 0;
+  min-height: 36px;
+  height: auto;
   gap: 6px;
+  padding: 0 2px;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
   font-size: 12px;
+}
+.dashboard-feed-preview .dashboard-feed-actions button:hover,
+.dashboard-feed-preview .dashboard-feed-actions a:hover,
+.dashboard-shell .dashboard-feed-preview .dashboard-feed-actions button:hover,
+.dashboard-shell .dashboard-feed-preview .dashboard-feed-actions a:hover {
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+}
+.dashboard-feed-preview .dashboard-feed-actions button.is-liked,
+.dashboard-shell .dashboard-feed-preview .dashboard-feed-actions button.is-liked,
+.dashboard-feed-preview .dashboard-feed-actions button.is-liked:hover {
+  color: var(--theme-info);
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+}
+.dashboard-feed-preview .dashboard-feed-actions .feed-action-icon {
+  width: 18px;
+  height: 18px;
+  background: none;
+  box-shadow: none;
 }
 
 .dashboard-feed-preview .dashboard-feed-actions .dashboard-feed-share {

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { showFeedTimestamp } from "@/shared/feedPresentation";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useReducedMotion } from "framer-motion";
 import { ArrowRight, Globe, Heart, MessageCircle, Repeat2, Share2 } from "lucide-react";
 
@@ -26,6 +26,49 @@ import { ordinaryPhotoUrl } from "@/lib/feedPhotoMode";
 import { HAPTIC, vibrate } from "@/lib/haptics";
 import { supabase } from "@/lib/supabase/client";
 import { DEFAULT_SEEN_STORE } from "@/shared/feedImpressions";
+
+const BURST_HEARTS = 8;
+
+function PreviewLikeButton({
+  liked,
+  count,
+  reduced,
+  onPress,
+}: {
+  liked: boolean;
+  count: number;
+  reduced: boolean;
+  onPress: () => void;
+}) {
+  const wasLiked = useRef(liked);
+  const [burstKey, setBurstKey] = useState(0);
+  useEffect(() => {
+    if (liked && !wasLiked.current && !reduced) setBurstKey((key) => key + 1);
+    wasLiked.current = liked;
+  }, [liked, reduced]);
+
+  return (
+    <button
+      type="button"
+      onClick={onPress}
+      className={liked ? "is-liked" : ""}
+      aria-label={`${liked ? "Unlike" : "Like"} this whisper`}
+      aria-pressed={liked}
+    >
+      <span className="feed-action-icon">
+        <Heart size={17} fill={liked ? "currentColor" : "none"} />
+        {burstKey > 0 ? (
+          <span key={burstKey} className="feed-like-burst" aria-hidden>
+            {Array.from({ length: BURST_HEARTS }).map((_, index) => (
+              <i key={index} style={{ "--burst-i": index } as CSSProperties} />
+            ))}
+          </span>
+        ) : null}
+      </span>
+      <span>{compactCount(count)}</span>
+    </button>
+  );
+}
 import type { DashboardFeedController } from "./useDashboardFeed";
 
 /* Home is a preview, not a second full feed. The controller may hold a live
@@ -213,14 +256,14 @@ export default function PublicFeedPreview({ feed }: { feed: DashboardFeedControl
 
   return (
     <section aria-labelledby="community-title" className="dashboard-feed-section dashboard-feed-preview">
-      <div className="dashboard-section-heading">
-        <div>
+      <div className="dashboard-section-heading dashboard-feed-heading">
+        <div className="dashboard-feed-heading-row">
           <h2 id="community-title">Public feed</h2>
-          <p>Fresh thoughts from real people across Whisper.</p>
+          <Link href="/public-feed" className="dashboard-view-all">
+            View all <ArrowRight size={14} />
+          </Link>
         </div>
-        <Link href="/public-feed" className="dashboard-view-all">
-          View all <ArrowRight size={13} />
-        </Link>
+        <p>Fresh thoughts from real people across Whisper.</p>
       </div>
 
       <div className="dashboard-feed-list" aria-live="polite" aria-busy={feed.loading}>
@@ -334,16 +377,12 @@ export default function PublicFeedPreview({ feed }: { feed: DashboardFeedControl
                 </div>
 
                 <footer className="dashboard-feed-actions">
-                  <button
-                    type="button"
-                    onClick={() => feed.toggleLike(post.id)}
-                    className={feed.liked[post.id] ? "is-liked" : ""}
-                    aria-label={`${feed.liked[post.id] ? "Unlike" : "Like"} this whisper`}
-                    aria-pressed={feed.liked[post.id]}
-                  >
-                    <Heart size={17} fill={feed.liked[post.id] ? "currentColor" : "none"} />
-                    <span>{compactCount(feed.likeCount[post.id] ?? post.like_count ?? 0)}</span>
-                  </button>
+                  <PreviewLikeButton
+                    liked={Boolean(feed.liked[post.id])}
+                    count={feed.likeCount[post.id] ?? post.like_count ?? 0}
+                    reduced={Boolean(reducedMotion)}
+                    onPress={() => feed.toggleLike(post.id)}
+                  />
                   <Link
                     href={`/post/${encodeURIComponent(post.id)}`}
                     aria-label={`${replies} replies; open thread`}

@@ -2,6 +2,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { usePostViewCount } from "@/lib/useFeedImpressions";
 import React from "react";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
+import { LikeBurst } from "@/components/feed/LikeBurst";
 import { Avatar } from "@/components/Avatar";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { LoadingImage } from "@/components/LoadingImage";
@@ -198,7 +199,10 @@ export const ProfilePostRow = React.memo(function ProfilePostRow({
         accessibilityRole="button"
         accessibilityLabel={label}
       >
-        <Ionicons name={icon} size={15} color={active ? activeColor : COLORS.subtle} />
+        <View style={styles.heartWrap}>
+          {label === "Like" ? <LikeBurst active={active} /> : null}
+          <Ionicons name={icon} size={15} color={active ? activeColor : COLORS.subtle} />
+        </View>
         {count !== null ? (
           <Text style={[styles.actionCount, active && { color: activeColor }]}>
             {formatCount(count)}
@@ -300,7 +304,7 @@ export const ProfilePostRow = React.memo(function ProfilePostRow({
         <View style={styles.rowActions}>
           {action("chatbubble-outline", replyCount ?? 0, false, COLORS.cyan, "Replies", onPress)}
           {action("repeat", repostCount ?? 0, reposted, COLORS.success, "Repost", onRepost)}
-          {action(liked ? "heart" : "heart-outline", likeCount, liked, COLORS.danger, "Like", onLike)}
+          {action(liked ? "heart" : "heart-outline", likeCount, liked, COLORS.info, "Like", onLike)}
           {viewCount !== null && viewCount !== undefined
             ? action("bar-chart-outline", liveViewCount, false, COLORS.cyan, "Views")
             : null}
@@ -462,9 +466,12 @@ const makeStyles = () =>
       gap: 5,
       paddingVertical: 4,
       paddingHorizontal: 6,
-      borderRadius: 10,
+      borderRadius: 0,
+      backgroundColor: "transparent",
       minWidth: 34,
+      overflow: "visible",
     },
+    heartWrap: { position: "relative", alignItems: "center", justifyContent: "center", overflow: "visible" },
     actionCount: {
       color: COLORS.subtle,
       fontSize: 11,

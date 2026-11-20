@@ -20,6 +20,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from "react-native-reanimated";
+import { LikeBurst } from "@/components/feed/LikeBurst";
 import OfficialBadge from "@/components/OfficialBadge";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { LinearGradient } from "expo-linear-gradient";
@@ -487,10 +488,13 @@ export const FeedCard = React.memo(function FeedCard({
                   accessibilityRole="button"
                   accessibilityLabel={liked ? "Remove like" : "Like"}
                 >
-                  <Animated.View style={heartStyle}>
-                    <Ionicons name={liked ? "heart" : "heart-outline"} size={17} color={liked ? COLORS.violet : COLORS.muted} />
-                  </Animated.View>
-                  {<Text style={styles.actionLabel}>{formatCount(likeCount)}</Text>}
+                  <View style={styles.heartWrap}>
+                    <LikeBurst active={liked} />
+                    <Animated.View style={heartStyle}>
+                      <Ionicons name={liked ? "heart" : "heart-outline"} size={17} color={liked ? COLORS.info : COLORS.muted} />
+                    </Animated.View>
+                  </View>
+                  <Text style={[styles.actionLabel, liked && { color: COLORS.info }]}>{formatCount(likeCount)}</Text>
                 </Pressable>
               ) : (
                 <View style={styles.action} />
@@ -679,7 +683,9 @@ const makeStyles = () =>
       height: 36,
       minWidth: 36,
       paddingHorizontal: 4,
+      overflow: "visible",
     },
+    heartWrap: { position: "relative", alignItems: "center", justifyContent: "center", overflow: "visible" },
     actionLabel: { color: COLORS.muted, fontSize: 12, fontWeight: "700" },
     topicChipLarge: { paddingHorizontal: 12, height: 32, borderRadius: RADIUS.pill, overflow: "hidden", alignItems: "center", justifyContent: "center" },
     topicChipText: { color: COLORS.muted, fontSize: 12, fontWeight: "700" },
