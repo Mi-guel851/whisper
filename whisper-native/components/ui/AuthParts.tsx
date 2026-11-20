@@ -2,6 +2,7 @@ import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 
 import { COLORS, GLASS, GLASS_LEVELS, RADIUS, useStyles } from "@/lib/theme";
+import { useOnAuthSurface } from "./AuthGlass";
 import { AUTH } from "./tokens";
 
 /**
@@ -38,13 +39,14 @@ export function AuthHeading({
   style?: StyleProp<ViewStyle>;
 }) {
   const styles = useStyles(makeStyles);
+  const onAuth = useOnAuthSurface();
   return (
     <View style={[align === "center" && styles.centered, style]}>
-      <Text style={[styles.title, { fontSize: size, lineHeight: Math.round(size * 1.1) }, align === "center" && styles.centeredText]}>
+      <Text style={[styles.title, onAuth && styles.titleOnAuth, { fontSize: size, lineHeight: Math.round(size * 1.1) }, align === "center" && styles.centeredText]}>
         {title}
       </Text>
       {subtitle ? (
-        <Text style={[styles.subtitle, align === "center" && styles.centeredText]}>{subtitle}</Text>
+        <Text style={[styles.subtitle, onAuth && styles.subtitleOnAuth, align === "center" && styles.centeredText]}>{subtitle}</Text>
       ) : null}
     </View>
   );
@@ -57,11 +59,12 @@ export function AuthHeading({
 /** The thin rule with "or" in the middle, between the two doors. */
 export function AuthDivider({ label = "or", style }: { label?: string; style?: StyleProp<ViewStyle> }) {
   const styles = useStyles(makeStyles);
+  const onAuth = useOnAuthSurface();
   return (
     <View style={[styles.dividerRow, style]}>
-      <View style={styles.dividerLine} />
-      <Text style={styles.dividerLabel}>{label}</Text>
-      <View style={styles.dividerLine} />
+      <View style={[styles.dividerLine, onAuth && styles.dividerLineOnAuth]} />
+      <Text style={[styles.dividerLabel, onAuth && styles.dividerLabelOnAuth]}>{label}</Text>
+      <View style={[styles.dividerLine, onAuth && styles.dividerLineOnAuth]} />
     </View>
   );
 }
@@ -86,9 +89,10 @@ export function AuthSwap({
   style?: StyleProp<ViewStyle>;
 }) {
   const styles = useStyles(makeStyles);
+  const onAuth = useOnAuthSurface();
   return (
     <View style={[styles.swapRow, style]}>
-      <Text style={styles.swapText}>{text}</Text>
+      <Text style={[styles.swapText, onAuth && styles.swapTextOnAuth]}>{text}</Text>
       <Pressable onPress={onPress} hitSlop={8} accessibilityRole="link" accessibilityLabel={linkLabel}>
         <Text style={styles.swapLink}>
           {linkLabel}
@@ -126,15 +130,16 @@ export function TermsLine({
   style?: StyleProp<ViewStyle>;
 }) {
   const styles = useStyles(makeStyles);
+  const onAuth = useOnAuthSurface();
   return (
     <View style={[styles.termsRow, style]}>
-      <Text style={styles.termsText}>{lead}</Text>
+      <Text style={[styles.termsText, onAuth && styles.termsTextOnAuth]}>{lead}</Text>
       <Pressable onPress={onTerms} hitSlop={6} accessibilityRole="link" accessibilityLabel={termsLabel}>
         <Text style={styles.termsLink}>
           {termsLabel}
         </Text>
       </Pressable>
-      <Text style={styles.termsText}> and </Text>
+      <Text style={[styles.termsText, onAuth && styles.termsTextOnAuth]}> and </Text>
       <Pressable onPress={onPrivacy} hitSlop={6} accessibilityRole="link" accessibilityLabel={privacyLabel}>
         <Text style={styles.termsLink}>
           {privacyLabel}
@@ -191,7 +196,8 @@ export function AuthBanner({
 /* Back                                                                */
 /* ------------------------------------------------------------------ */
 
-/** Top-left way back, the one the site's `.auth-back` draws. */
+/** Top-left way back: the site's `.auth-back` glass circle. The destination
+ *  stays in the accessible name; the circle itself carries no caption. */
 export function AuthBackButton({
   label = "Back",
   onPress,
@@ -218,9 +224,8 @@ export function AuthBackButton({
       style={({ pressed }) => [styles.back, pressed && styles.backPressed, style]}
     >
       <View style={styles.backCircle}>
-        <Ionicons name="chevron-back" size={17} color={COLORS.text} />
+        <Ionicons name="chevron-back" size={18} color={AUTH.backIcon} />
       </View>
-      <Text style={styles.backText}>{label}</Text>
     </Pressable>
   );
 }
@@ -253,20 +258,21 @@ export function PickerField({
   style?: StyleProp<ViewStyle>;
 }) {
   const styles = useStyles(makeThemedStyles);
+  const onAuth = useOnAuthSurface();
   return (
     <View style={style}>
-      {label ? <Text style={styles.label}>{label}</Text> : null}
+      {label ? <Text style={[styles.label, onAuth && styles.labelOnAuth]}>{label}</Text> : null}
       <Pressable
         onPress={onPress}
         accessibilityRole="button"
         accessibilityLabel={label ? `${label}: ${value}` : value}
-        style={({ pressed }) => [styles.picker, pressed && styles.pickerPressed]}
+        style={({ pressed }) => [styles.picker, onAuth && styles.pickerOnAuth, pressed && styles.pickerPressed]}
       >
         {leading ? <Text style={styles.pickerLeading}>{leading}</Text> : null}
-        <Text style={[styles.pickerValue, !value && styles.pickerPlaceholder]} numberOfLines={1}>
+        <Text style={[styles.pickerValue, onAuth && styles.pickerValueOnAuth, !value && styles.pickerPlaceholder, onAuth && !value && styles.pickerPlaceholderOnAuth]} numberOfLines={1}>
           {value || placeholder || "Select"}
         </Text>
-        <Ionicons name={icon} size={16} color={COLORS.subtle} />
+        <Ionicons name={icon} size={16} color={onAuth ? AUTH.iconOnAuth : COLORS.subtle} />
       </Pressable>
     </View>
   );
@@ -286,6 +292,7 @@ const makeStyles = () => StyleSheet.create({
     letterSpacing: -0.4,
     lineHeight: 30,
   },
+  titleOnAuth: { color: AUTH.textOnAuth },
   subtitle: {
     color: COLORS.textSoft,
     opacity: 0.75,
@@ -294,6 +301,7 @@ const makeStyles = () => StyleSheet.create({
     lineHeight: 19,
     marginTop: 5,
   },
+  subtitleOnAuth: { color: AUTH.subtitleOnAuth, opacity: 1 },
 
   dividerRow: { flexDirection: "row", alignItems: "center", gap: 12 },
   dividerLine: {
@@ -301,6 +309,7 @@ const makeStyles = () => StyleSheet.create({
     height: StyleSheet.hairlineWidth,
     backgroundColor: COLORS.border,
   },
+  dividerLineOnAuth: { backgroundColor: AUTH.dividerOnAuth, height: 1 },
   dividerLabel: {
     color: COLORS.muted,
     fontSize: 12,
@@ -308,6 +317,7 @@ const makeStyles = () => StyleSheet.create({
     textTransform: "lowercase",
     letterSpacing: 0.4,
   },
+  dividerLabelOnAuth: { color: AUTH.dividerLabel, fontWeight: "500", textTransform: "none", letterSpacing: 0 },
 
   swapRow: {
     flexDirection: "row",
@@ -321,6 +331,7 @@ const makeStyles = () => StyleSheet.create({
     fontSize: AUTH.subtitleSize + 0.5,
     fontWeight: "500",
   },
+  swapTextOnAuth: { color: AUTH.footnoteOnAuth, opacity: 1 },
   swapLink: {
     fontSize: AUTH.subtitleSize + 0.5,
     fontWeight: "700",
@@ -339,6 +350,7 @@ const makeStyles = () => StyleSheet.create({
     fontSize: 11,
     lineHeight: 16,
   },
+  termsTextOnAuth: { color: AUTH.footnoteOnAuth },
   termsLink: {
     fontSize: 11,
     fontWeight: "700",
@@ -359,28 +371,19 @@ const makeStyles = () => StyleSheet.create({
   bannerText: { flex: 1, fontSize: 13, lineHeight: 18, fontWeight: "600" },
 
   back: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
     alignSelf: "flex-start",
-    paddingVertical: 4,
-    paddingRight: 10,
   },
-  backPressed: { opacity: 0.6 },
+  backPressed: { opacity: 0.7 },
+  /* `.auth-back`: 40px dark glass circle, not a white disc with a caption. */
   backCircle: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: GLASS.buttonSecondary.bg,
+    backgroundColor: "rgba(255,255,255,0.05)",
     borderWidth: 1,
-    borderColor: GLASS.border,
-  },
-  backText: {
-    color: COLORS.muted,
-    fontSize: 13,
-    fontWeight: "600",
+    borderColor: "rgba(255,255,255,0.12)",
   },
 });
 
@@ -400,6 +403,7 @@ const makeThemedStyles = () => {
       marginBottom: 7,
       marginLeft: 4,
     },
+    labelOnAuth: { color: AUTH.footnoteOnAuth },
     picker: {
       flexDirection: "row",
       alignItems: "center",
@@ -414,7 +418,14 @@ const makeThemedStyles = () => {
     },
     pickerPressed: { opacity: 0.85 },
     pickerLeading: { fontSize: 18 },
+    pickerOnAuth: {
+      minHeight: 56,
+      borderColor: AUTH.inputHairline,
+      backgroundColor: AUTH.inputRest,
+    },
     pickerValue: { flex: 1, color: COLORS.text, fontSize: 15.5, fontWeight: "600" },
+    pickerValueOnAuth: { color: AUTH.textOnAuth },
     pickerPlaceholder: { color: COLORS.placeholder, fontWeight: "500" },
+    pickerPlaceholderOnAuth: { color: AUTH.placeholderOnAuth },
   });
 };

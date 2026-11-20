@@ -5,6 +5,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { GhostMark } from "@/components/Logo";
 import { AUTH } from "./tokens";
 import { COLORS, GLASS, useStyles } from "@/lib/theme";
+import { useOnAuthSurface } from "./AuthGlass";
 import { useReducedMotion } from "./useReducedMotion";
 
 /**
@@ -44,6 +45,7 @@ export function AuthBrand({
   style,
 }: AuthBrandProps) {
   const styles = useStyles(makeStyles);
+  const onAuth = useOnAuthSurface();
   const reduced = useReducedMotion();
   const enter = useRef(new Animated.Value(animate && !reduced ? 0 : 1)).current;
 
@@ -81,7 +83,7 @@ export function AuthBrand({
             <GhostMark size={24} />
           </View>
         </LinearGradient>
-        <Text style={styles.compactWordmark}>
+        <Text style={[styles.compactWordmark, onAuth && styles.compactWordmarkOnAuth]}>
           Whis<Text style={styles.compactWordmarkAccent}>per</Text>
         </Text>
       </Animated.View>
@@ -143,8 +145,11 @@ const makeStyles = () => StyleSheet.create({
     fontWeight: "800",
     letterSpacing: -0.4,
   },
+  /* `.auth-brand-word` is white on the always-dark shell. "per" is the blue
+     stop of the clipped brand ramp, not the theme's purple. */
+  compactWordmarkOnAuth: { color: AUTH.textOnAuth },
   compactWordmarkAccent: {
-    color: AUTH.purple,
+    color: AUTH.wordmarkAccent,
   },
   host: {
     alignItems: "center",

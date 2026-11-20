@@ -14,7 +14,8 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { COUNTRIES, flagFromCode, type Country } from "@/lib/countries";
-import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
+import { RADIUS, useStyles } from "@/lib/theme";
+import { AUTH } from "./tokens";
 
 /**
  * THE COUNTRY PICKER — rebuilt, 2026-10-20.
@@ -123,7 +124,7 @@ export function CountryPickerSheet({
             {item.name}
           </Text>
           <Text style={styles.dial}>{item.dialCode}</Text>
-          {selected ? <Ionicons name="checkmark" size={16} color={COLORS.cyan} /> : null}
+          {selected ? <Ionicons name="checkmark" size={16} color={AUTH.cyan} /> : null}
         </Pressable>
       );
     },
@@ -164,17 +165,17 @@ export function CountryPickerSheet({
               accessibilityLabel="Close country picker"
               style={styles.closeBtn}
             >
-              <Ionicons name="close" size={16} color={COLORS.muted} />
+              <Ionicons name="close" size={16} color={AUTH.footnoteOnAuth} />
             </Pressable>
           </View>
 
           <View style={styles.search}>
-            <Ionicons name="search-outline" size={15} color={COLORS.subtle} />
+            <Ionicons name="search-outline" size={15} color={AUTH.iconOnAuth} />
             <TextInput
               value={search}
               onChangeText={setSearch}
               placeholder="Search a country or code"
-              placeholderTextColor={COLORS.subtle}
+              placeholderTextColor={AUTH.placeholderOnAuth}
               style={styles.searchInput}
               autoCorrect={false}
               autoCapitalize="none"
@@ -183,7 +184,7 @@ export function CountryPickerSheet({
             />
             {search.length > 0 ? (
               <Pressable onPress={() => setSearch("")} hitSlop={10} accessibilityLabel="Clear country search">
-                <Ionicons name="close-circle" size={16} color={COLORS.subtle} />
+                <Ionicons name="close-circle" size={16} color={AUTH.iconOnAuth} />
               </Pressable>
             ) : null}
           </View>
@@ -218,35 +219,34 @@ export function CountryPickerSheet({
 }
 
 const makeStyles = () => {
-  const isDark = GLASS.tint === "dark";
   return StyleSheet.create({
     root: {
       flex: 1,
       alignItems: "center",
       justifyContent: "center",
       paddingHorizontal: 16,
-      backgroundColor: isDark ? "rgba(0,0,0,0.72)" : "rgba(18,16,32,0.42)",
+      backgroundColor: "rgba(0,0,0,0.72)",
     },
     card: {
       borderRadius: RADIUS.xxl,
       borderWidth: 1,
-      borderColor: isDark ? "rgba(255,255,255,0.16)" : "rgba(22,23,44,0.14)",
-      backgroundColor: isDark ? COLORS.surfaceSolid : "#ffffff",
+      borderColor: "rgba(255,255,255,0.16)",
+      backgroundColor: "#120c1c",
       paddingHorizontal: 12,
       paddingTop: 14,
       overflow: "hidden",
     },
     header: { flexDirection: "row", alignItems: "flex-start", gap: 10, paddingHorizontal: 4, paddingBottom: 10 },
     headerText: { flex: 1, gap: 2 },
-    title: { color: COLORS.text, fontSize: 17, fontWeight: "800", letterSpacing: -0.3 },
-    subtitle: { color: COLORS.muted, fontSize: 12.5, fontWeight: "500" },
+    title: { color: AUTH.textOnAuth, fontSize: 17, fontWeight: "800", letterSpacing: -0.3 },
+    subtitle: { color: AUTH.subtitleOnAuth, fontSize: 12.5, fontWeight: "500" },
     closeBtn: {
       width: 30,
       height: 30,
       borderRadius: 15,
       borderWidth: 1,
-      borderColor: GLASS.border,
-      backgroundColor: GLASS.buttonSecondary.bg,
+      borderColor: "rgba(255,255,255,0.12)",
+      backgroundColor: "rgba(255,255,255,0.06)",
       alignItems: "center",
       justifyContent: "center",
     },
@@ -259,10 +259,10 @@ const makeStyles = () => {
       marginBottom: 6,
       borderRadius: RADIUS.lg,
       borderWidth: 1,
-      borderColor: GLASS.border,
-      backgroundColor: GLASS.buttonSecondary.bg,
+      borderColor: AUTH.inputHairline,
+      backgroundColor: AUTH.inputRest,
     },
-    searchInput: { flex: 1, color: COLORS.text, fontSize: 14, paddingVertical: 0 },
+    searchInput: { flex: 1, color: AUTH.textOnAuth, fontSize: 14, paddingVertical: 0 },
     row: {
       flexDirection: "row",
       alignItems: "center",
@@ -271,13 +271,13 @@ const makeStyles = () => {
       paddingHorizontal: 6,
       borderRadius: RADIUS.md,
     },
-    rowSelected: { backgroundColor: isDark ? "rgba(139,92,246,0.16)" : COLORS.cyanSoft },
+    rowSelected: { backgroundColor: "rgba(139,92,246,0.16)" },
     rowPressed: { opacity: 0.7 },
     flag: { fontSize: 17, width: 24, textAlign: "center" },
-    name: { flex: 1, color: COLORS.text, fontSize: 14.5, fontWeight: "600" },
-    dial: { color: COLORS.subtle, fontSize: 12.5, fontWeight: "600" },
+    name: { flex: 1, color: AUTH.textOnAuth, fontSize: 14.5, fontWeight: "600" },
+    dial: { color: AUTH.footnoteOnAuth, fontSize: 12.5, fontWeight: "600" },
     empty: { paddingVertical: 32, alignItems: "center" },
-    emptyText: { color: COLORS.muted, fontSize: 13.5, textAlign: "center" },
+    emptyText: { color: AUTH.subtitleOnAuth, fontSize: 13.5, textAlign: "center" },
   });
 };
 

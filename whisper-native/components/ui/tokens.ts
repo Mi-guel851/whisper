@@ -110,9 +110,25 @@ export const AUTH = {
   link: "#b69bff",
   linkHover: "#d6c6ff",
   textOnAuth: "#ffffff",
+  /** `.auth-subtitle` — the line under a title. */
+  subtitleOnAuth: "rgba(214, 208, 235, 0.75)",
+  /** `.auth-footnote` and the idle half of a swap line. */
+  footnoteOnAuth: "rgba(190, 183, 214, 0.75)",
+  /** Leading field icons, `.auth-input-icon`. */
+  iconOnAuth: "rgba(190, 182, 219, 0.7)",
+  /** Hairline in an "or continue with" divider. */
+  dividerOnAuth: "rgba(255, 255, 255, 0.16)",
   mutedOnAuth: "rgba(255,255,255,0.6)",
   faintOnAuth: "rgba(255,255,255,0.5)",
   placeholderOnAuth: "rgba(168,160,196,0.55)",
+  /** The visible stop of the wordmark's clipped brand ramp — "per" reads blue. */
+  wordmarkAccent: "#3b82f6",
+  /** `.auth-back` chevron. */
+  backIcon: "rgba(230, 226, 248, 0.9)",
+  /** Divider label between the two doors. */
+  dividerLabel: "rgba(178, 170, 205, 0.75)",
+  /** Consent copy, `.auth-check`. */
+  consentText: "rgba(206, 199, 230, 0.9)",
 } as const;
 
 /** The card's drop shadow — retired. No glow anywhere on native, so the one

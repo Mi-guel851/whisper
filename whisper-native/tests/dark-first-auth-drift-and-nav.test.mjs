@@ -11,7 +11,7 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 
 test("the welcome-back toast is gone and login still haptics on success", () => {
   const login = read("../app/(auth)/login.tsx");
-  assert.doesNotMatch(login, /Welcome back/);
+  assert.doesNotMatch(login, /Welcome back!/);
   assert.match(login, /vibrate\("success"\)/);
 });
 

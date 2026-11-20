@@ -18,7 +18,7 @@ import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { vibrate } from "@/lib/haptics";
 import { destinationAfterAuth, signInWithGoogle } from "@/lib/googleAuth";
 import { useToast } from "@/lib/toast";
-import { COLORS, useStyles } from "@/lib/theme";
+import { useStyles } from "@/lib/theme";
 
 /**
  * Native signup matches the web `/signup` page: Google is the only door.
@@ -133,7 +133,7 @@ export default function Signup() {
 
 const makeStyles = () =>
   StyleSheet.create({
-    root: { flex: 1, backgroundColor: COLORS.background },
+    root: { flex: 1, backgroundColor: "#050208" },
     scroll: { flexGrow: 1, justifyContent: "center", paddingHorizontal: 20, gap: 18 },
     cardWrap: { width: "100%", maxWidth: 448, alignSelf: "center" },
     back: { marginBottom: 12 },
@@ -152,7 +152,7 @@ const makeStyles = () =>
     },
     consentCopy: { flex: 1, gap: 2 },
     consentTitle: { color: "#FFFFFF", fontSize: 15, fontWeight: "700" },
-    consentText: { color: COLORS.muted, fontSize: 13, lineHeight: 20 },
+    consentText: { color: AUTH.consentText, fontSize: 13, lineHeight: 20 },
     consentCheck: {
       width: 28,
       height: 28,
@@ -165,14 +165,14 @@ const makeStyles = () =>
     consentCheckOn: { backgroundColor: AUTH.purple, borderColor: "transparent" },
     terms: {
       marginTop: 16,
-      color: COLORS.muted,
+      color: AUTH.footnoteOnAuth,
       fontSize: 12,
       lineHeight: 18,
       textAlign: "center",
     },
-    link: { color: COLORS.cyan, fontWeight: "700" },
+    link: { color: AUTH.link, fontWeight: "700" },
     switchRow: { flexDirection: "row", justifyContent: "center", alignItems: "center", marginTop: 24 },
-    switchText: { color: COLORS.muted, fontSize: 14 },
+    switchText: { color: AUTH.footnoteOnAuth, fontSize: 14 },
     // `.auth-link`: flat lavender ink.
     switchLink: { fontSize: 14, fontWeight: "800", color: AUTH.link },
   });

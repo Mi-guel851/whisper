@@ -3,7 +3,9 @@ import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 
 import { checkPassword } from "@/lib/passwordStrength";
-import { COLORS, GLASS, useStyles } from "@/lib/theme";
+import { COLORS, useStyles } from "@/lib/theme";
+import { AUTH } from "@/components/ui/tokens";
+import { useOnAuthSurface } from "@/components/ui/AuthGlass";
 
 /**
  * The live password checker — native twin of the web's
@@ -15,6 +17,7 @@ const BAR_COLOURS = ["#ef4444", "#ef4444", "#f59e0b", "#22c55e", "#22d3ee"];
 
 export function PasswordStrength({ password }: { password: string }) {
   const styles = useStyles(makeStyles);
+  const onAuth = useOnAuthSurface();
   if (!password) return null;
   const result = checkPassword(password);
   const colour = BAR_COLOURS[result.score];
@@ -28,15 +31,15 @@ export function PasswordStrength({ password }: { password: string }) {
       <View style={styles.barRow}>
         <View style={styles.bar}>
           {[0, 1, 2, 3].map((i) => (
-            <View key={i} style={[styles.segment, { backgroundColor: i < result.score ? colour : GLASS.buttonSecondary.border }]} />
+            <View key={i} style={[styles.segment, { backgroundColor: i < result.score ? colour : onAuth ? "rgba(255,255,255,0.16)" : COLORS.border }]} />
           ))}
         </View>
         <Text style={[styles.label, { color: colour }]}>{result.label}</Text>
       </View>
       {rows.map((row) => (
         <View key={row.text} style={styles.row}>
-          <Ionicons name={row.ok ? "checkmark" : "close"} size={12} color={row.ok ? COLORS.success : COLORS.subtle} />
-          <Text style={[styles.rowText, { color: row.ok ? COLORS.success : COLORS.subtle }]}>{row.text}</Text>
+          <Ionicons name={row.ok ? "checkmark" : "close"} size={12} color={row.ok ? COLORS.success : onAuth ? AUTH.footnoteOnAuth : COLORS.subtle} />
+          <Text style={[styles.rowText, { color: row.ok ? COLORS.success : onAuth ? AUTH.footnoteOnAuth : COLORS.subtle }]}>{row.text}</Text>
         </View>
       ))}
     </View>

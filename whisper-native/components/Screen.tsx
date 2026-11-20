@@ -35,7 +35,7 @@ export function Screen({
 }) {
   const styles = useStyles(makeStyles);
   return (
-    <View style={styles.root}>
+    <View style={[styles.root, ambient ? styles.authGround : null]}>
       {ambient ?? <Background subtle={subtleBackground} />}
       <SafeAreaView style={styles.flex} edges={edges}>
         {/* A screen must never start at opacity zero: if a native animation is
@@ -250,6 +250,10 @@ export function GlassSkeletonCard({ height = 120 }: { height?: number }) {
 const makeStyles = () =>
   StyleSheet.create({
     root: { flex: 1, backgroundColor: COLORS.background },
+    /* Auth pages pass their own always-dark wash. A light theme background
+       showing through a gap in that wash is the white slab these screens used
+       to flash. */
+    authGround: { backgroundColor: "#050208" },
     flex: { flex: 1 },
     padded: { paddingHorizontal: 16 },
     loadingWrap: { flex: 1, alignItems: "center", justifyContent: "center", gap: 18 },

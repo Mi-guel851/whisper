@@ -25,7 +25,7 @@ import { destinationAfterAuth, signInWithGoogle } from "@/lib/googleAuth";
 import { vibrate } from "@/lib/haptics";
 import { useObserveScreenReady } from "@/lib/useObserveScreenReady";
 import { useToast } from "@/lib/toast";
-import { COLORS, useStyles } from "@/lib/theme";
+import { useStyles } from "@/lib/theme";
 import { supabase, withAuthTimeout } from "@/lib/supabase";
 
 /**
@@ -219,7 +219,7 @@ export default function Login() {
 
 const makeStyles = () =>
   StyleSheet.create({
-    root: { flex: 1, backgroundColor: COLORS.background },
+    root: { flex: 1, backgroundColor: "#050208" },
     flex: { flex: 1 },
     scroll: {
       flexGrow: 1,
@@ -245,8 +245,8 @@ const makeStyles = () =>
     forgotText: { color: AUTH.link, fontSize: 13, fontWeight: "700" },
     cta: { marginTop: 24 },
     divider: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 20 },
-    dividerLine: { flex: 1, height: 1, backgroundColor: COLORS.border },
-    dividerText: { color: COLORS.muted, fontSize: 13, fontWeight: "500" },
+    dividerLine: { flex: 1, height: 1, backgroundColor: AUTH.dividerOnAuth },
+    dividerText: { color: AUTH.dividerLabel, fontSize: 13, fontWeight: "500" },
     secondaryRow: { flexDirection: "row", gap: 10, marginTop: 14 },
     secondaryIcon: { width: 64, flexGrow: 0, flexShrink: 0 },
     secondary: { flex: 1 },
@@ -257,7 +257,7 @@ const makeStyles = () =>
       flexWrap: "wrap",
       marginTop: 24,
     },
-    footerText: { color: COLORS.muted, fontSize: 14 },
+    footerText: { color: AUTH.footnoteOnAuth, fontSize: 14 },
     footerLink: { fontSize: 14, fontWeight: "700", color: AUTH.link },
   });
 

@@ -15,7 +15,7 @@ import { rememberProfileComplete, validateUsername, USERNAME_MIN } from "@/lib/p
 import { supabase } from "@/lib/supabase";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
-import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, RADIUS, useStyles } from "@/lib/theme";
 import { rawErrorText, safeErrorMessage } from "@/lib/errors";
 
 /**
@@ -246,6 +246,7 @@ export default function CompleteProfile() {
 
   if (!userId) {
     return (
+      <AuthGlass>
       <Screen edges={["top", "left", "right"]} ambient={<AuthBackground />}>
         <View style={styles.signedOut}>
           <AuthBrand compact />
@@ -253,6 +254,7 @@ export default function CompleteProfile() {
           <AuthButton label="Sign in" onPress={() => router.replace("/(auth)/login")} style={styles.signedOutCta} />
         </View>
       </Screen>
+      </AuthGlass>
     );
   }
 
@@ -440,8 +442,6 @@ export default function CompleteProfile() {
 }
 
 const makeStyles = () => {
-  const isDark = GLASS.tint === "dark";
-
   return StyleSheet.create({
     flex: { flex: 1 },
     scroll: { flexGrow: 1, justifyContent: "center", padding: 20, paddingBottom: 48, width: "100%", maxWidth: 488, alignSelf: "center" },
@@ -453,13 +453,13 @@ const makeStyles = () => {
       borderRadius: 27,
       alignItems: "center",
       justifyContent: "center",
-      backgroundColor: isDark ? "rgba(255,255,255,0.05)" : "rgba(109,63,224,0.08)",
+      backgroundColor: "rgba(255,255,255,0.05)",
       borderWidth: 1,
-      borderColor: isDark ? "rgba(255,255,255,0.09)" : "rgba(22,23,44,0.08)",
+      borderColor: "rgba(255,255,255,0.09)",
     },
-    title: { color: COLORS.text, fontSize: 28, lineHeight: 34, fontWeight: "800", textAlign: "center", marginTop: 20, letterSpacing: -0.4 },
+    title: { color: AUTH.textOnAuth, fontSize: 28, lineHeight: 34, fontWeight: "800", textAlign: "center", marginTop: 20, letterSpacing: -0.4 },
     subtitle: {
-      color: COLORS.muted,
+      color: AUTH.subtitleOnAuth,
       fontSize: 13,
       lineHeight: 19,
       textAlign: "center",
@@ -468,10 +468,10 @@ const makeStyles = () => {
     },
 
     stepsRow: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "center", marginTop: 18 },
-    stepDot: { width: 26, height: 4, borderRadius: 2, backgroundColor: isDark ? "rgba(255,255,255,0.12)" : "rgba(22,23,44,0.12)" },
-    stepDotDone: { backgroundColor: COLORS.purple, opacity: 0.6 },
-    stepDotOn: { backgroundColor: COLORS.cyan, opacity: 1 },
-    stepLabel: { color: COLORS.subtle, fontSize: 11, fontWeight: "700", marginLeft: 4 },
+    stepDot: { width: 26, height: 4, borderRadius: 2, backgroundColor: "rgba(255,255,255,0.12)" },
+    stepDotDone: { backgroundColor: AUTH.purple, opacity: 0.6 },
+    stepDotOn: { backgroundColor: AUTH.cyan, opacity: 1 },
+    stepLabel: { color: AUTH.footnoteOnAuth, fontSize: 11, fontWeight: "700", marginLeft: 4 },
 
     cardBody: { gap: 16, marginTop: 22 },
 
@@ -487,7 +487,7 @@ const makeStyles = () => {
       backgroundColor: "rgba(139,92,246,0.10)",
     },
     consentCopy: { flex: 1, gap: 2 },
-    consentTitle: { color: COLORS.text, fontSize: 15, fontWeight: "700" },
+    consentTitle: { color: AUTH.textOnAuth, fontSize: 15, fontWeight: "700" },
     consentCheck: {
       width: 28,
       height: 28,
@@ -498,8 +498,8 @@ const makeStyles = () => {
       justifyContent: "center",
     },
     consentCheckOn: { backgroundColor: AUTH.purple, borderColor: "transparent" },
-    consentText: { color: COLORS.muted, fontSize: 12.5, lineHeight: 18 },
-    consentLink: { color: COLORS.cyan, fontWeight: "800" },
+    consentText: { color: AUTH.consentText, fontSize: 12.5, lineHeight: 18 },
+    consentLink: { color: AUTH.link, fontWeight: "800" },
 
     phraseNotice: {
       flexDirection: "row",
@@ -523,11 +523,11 @@ const makeStyles = () => {
       paddingHorizontal: 6,
     },
     countryFlag: { fontSize: 18, width: 30 },
-    countryName: { flex: 1, color: COLORS.text, fontSize: 14, fontWeight: "700" },
-    countryDial: { color: COLORS.subtle, fontSize: 12.5, fontWeight: "700" },
+    countryName: { flex: 1, color: AUTH.textOnAuth, fontSize: 14, fontWeight: "700" },
+    countryDial: { color: AUTH.footnoteOnAuth, fontSize: 12.5, fontWeight: "700" },
 
     signedOut: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12, padding: 28 },
-    signedOutText: { color: COLORS.muted, fontSize: 14, textAlign: "center", lineHeight: 20, marginTop: 8 },
+    signedOutText: { color: AUTH.subtitleOnAuth, fontSize: 14, textAlign: "center", lineHeight: 20, marginTop: 8 },
     signedOutCta: { marginTop: 8, maxWidth: 320 },
   });
 };
