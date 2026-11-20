@@ -14,7 +14,7 @@ import {
   AuthHeading,
   EnterFade,
 } from "@/components/ui";
-import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
+import { AuthIcon } from "@/components/ui/AuthIcons";
 import { vibrate } from "@/lib/haptics";
 import { destinationAfterAuth, signInWithGoogle } from "@/lib/googleAuth";
 import { useToast } from "@/lib/toast";
@@ -96,7 +96,7 @@ export default function Signup() {
             onPress={() => setAgreed(value => !value)}
             style={styles.consent}
           >
-            <Ionicons name="shield-checkmark-outline" size={26} color={AUTH.link} />
+            <AuthIcon name="shield-check" size={26} color={AUTH.link} />
             <View style={styles.consentCopy}>
               <Text style={styles.consentTitle}>Privacy & Terms</Text>
               <Text style={styles.consentText}>
@@ -107,7 +107,7 @@ export default function Signup() {
               </Text>
             </View>
             <View style={[styles.consentCheck, agreed && styles.consentCheckOn]}>
-              {agreed ? <Ionicons name="checkmark" size={16} color="#FFFFFF" /> : null}
+              {agreed ? <AuthIcon name="check" size={16} color="#FFFFFF" strokeWidth={3} /> : null}
             </View>
           </Pressable>
           <AuthButton
@@ -136,14 +136,14 @@ const makeStyles = () =>
     root: { flex: 1, backgroundColor: "#050208" },
     scroll: { flexGrow: 1, justifyContent: "center", paddingHorizontal: 20, gap: 18 },
     cardWrap: { width: "100%", maxWidth: 448, alignSelf: "center" },
-    back: { marginBottom: 12 },
+    back: { marginBottom: 16 },
     brand: { marginBottom: 20 },
-    cta: { marginTop: 14 },
+    cta: { marginTop: 12 },
     consent: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 12,
-      marginTop: 26,
+      gap: 14,
+      marginTop: 32,
       padding: 16,
       borderRadius: 20,
       borderWidth: 1,
@@ -171,7 +171,7 @@ const makeStyles = () =>
       textAlign: "center",
     },
     link: { color: AUTH.link, fontWeight: "700" },
-    switchRow: { flexDirection: "row", justifyContent: "center", alignItems: "center", marginTop: 24 },
+    switchRow: { flexDirection: "row", justifyContent: "center", alignItems: "center", marginTop: 28 },
     switchText: { color: AUTH.footnoteOnAuth, fontSize: 14 },
     // `.auth-link`: flat lavender ink.
     switchLink: { fontSize: 14, fontWeight: "800", color: AUTH.link },

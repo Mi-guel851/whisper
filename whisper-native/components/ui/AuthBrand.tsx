@@ -126,9 +126,9 @@ const makeStyles = () => StyleSheet.create({
     marginBottom: 20,
   },
   compactMark: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
+    width: 42,
+    height: 42,
+    borderRadius: 13,
     padding: 1.5,
     overflow: "hidden",
   },
@@ -136,7 +136,7 @@ const makeStyles = () => StyleSheet.create({
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: 12.5,
+    borderRadius: 11.5,
     backgroundColor: "#0b0716",
   },
   compactWordmark: {

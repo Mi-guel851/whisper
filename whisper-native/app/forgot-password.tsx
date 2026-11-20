@@ -23,6 +23,7 @@ import {
   EnterFade,
   GlowInput,
 } from "@/components/ui";
+import { AuthIcon } from "@/components/ui/AuthIcons";
 import { apiBase } from "@/lib/feed";
 import { vibrate } from "@/lib/haptics";
 import { useToast } from "@/lib/toast";
@@ -223,15 +224,18 @@ export default function ForgotPassword() {
                   onPress={() => void handleSubmit()}
                   style={styles.cta}
                 />
-                <Pressable
-                  onPress={() => router.push("/support")}
-                  accessibilityRole="link"
-                  accessibilityLabel="Contact Support if you lost your recovery phrase"
-                  style={{ alignItems: "center", marginTop: 18, paddingVertical: 10, gap: 4 }}
-                >
-                  <Text style={{ color: AUTH.footnoteOnAuth, fontSize: 13 }}>Lost your recovery phrase?</Text>
-                  <Text style={{ color: AUTH.link, fontSize: 14, fontWeight: "700" }}>Contact Support</Text>
-                </Pressable>
+                <View style={styles.lostRow}>
+                  <Text style={styles.lostText}>Lost your recovery phrase? </Text>
+                  <Pressable
+                    onPress={() => router.push("/contact-support")}
+                    accessibilityRole="link"
+                    accessibilityLabel="Contact Support"
+                    style={styles.lostLink}
+                  >
+                    <AuthIcon name="life-buoy" size={15} color={AUTH.link} />
+                    <Text style={styles.lostLinkText}>Contact Support</Text>
+                  </Pressable>
+                </View>
           </EnterFade>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -257,8 +261,18 @@ const makeStyles = () =>
     brand: { marginBottom: 20 },
     back: { marginBottom: 12 },
     heading: { marginTop: 4 },
-    wave: { alignItems: "center", marginTop: 10 },
-    fields: { gap: 16, marginTop: 18 },
+    wave: { alignItems: "center", marginTop: 14 },
+    fields: { gap: 16, marginTop: 28 },
+    lostRow: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      justifyContent: "center",
+      alignItems: "center",
+      marginTop: 24,
+    },
+    lostText: { color: AUTH.footnoteOnAuth, fontSize: 13, textAlign: "center" },
+    lostLink: { flexDirection: "row", alignItems: "center", gap: 6 },
+    lostLinkText: { color: AUTH.link, fontSize: 13, fontWeight: "700" },
     banner: { marginTop: 16 },
     cta: { marginTop: 24 },
   });

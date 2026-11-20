@@ -14,6 +14,7 @@ import {
 
 import { vibrate } from "@/lib/haptics";
 import { COLORS, FLAT_CONTROL, FLAT_TEXT, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, useStyles } from "@/lib/theme";
+import { AuthIcon, authIconForIon } from "./AuthIcons";
 import { GoogleMark } from "./GoogleMark";
 import { AUTH } from "./tokens";
 import { useReducedMotion } from "./useReducedMotion";
@@ -113,7 +114,11 @@ export function AuthButton({
           <Spinner size="small" color={spinnerColor} />
         ) : (
           <>
-            {icon ? <Ionicons name={icon} size={17} color={textColor} /> : null}
+            {icon && authIconForIon(icon) ? (
+              <AuthIcon name={authIconForIon(icon)!} size={18} color="rgba(214,208,235,0.85)" />
+            ) : icon ? (
+              <Ionicons name={icon} size={17} color={textColor} />
+            ) : null}
             <Text style={[styles.label, styles.ghostLabel, { color: textColor }]} numberOfLines={1}>
               {label}
             </Text>
@@ -134,7 +139,11 @@ export function AuthButton({
           <>
             {googleMark ? <GoogleMark size={20} /> : null}
             {googleMark ? <View style={[styles.googleSep, styles.sepOnFill]} /> : null}
-            {icon ? <Ionicons name={icon} size={18} color={COLORS.contrast} /> : null}
+            {icon && authIconForIon(icon) ? (
+              <AuthIcon name={authIconForIon(icon)!} size={18} color={textColor} />
+            ) : icon ? (
+              <Ionicons name={icon} size={18} color={COLORS.contrast} />
+            ) : null}
             <Text style={[styles.label, styles.primaryLabel, { color: textColor }, FLAT_TEXT]} numberOfLines={1}>
               {label}
             </Text>
@@ -202,8 +211,9 @@ const makeStyles = () =>
       backgroundColor: "rgba(255,255,255,0.55)",
       height: 22,
     },
+    /* `.auth-secondary-row .auth-google-mark` is 3.75rem, not a 64-wide tile. */
     googleCompact: {
-      width: 64,
+      width: 60,
       paddingHorizontal: 0,
     },
     ghost: {

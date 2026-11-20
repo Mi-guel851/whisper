@@ -1,3 +1,4 @@
+import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import React, { useCallback, useState } from "react";
 import {
@@ -175,9 +176,19 @@ export default function Login() {
             />
 
             <View style={styles.divider}>
-              <View style={styles.dividerLine} />
+              <LinearGradient
+                colors={["transparent", "rgba(255,255,255,0.16)", "transparent"]}
+                start={{ x: 0, y: 0.5 }}
+                end={{ x: 1, y: 0.5 }}
+                style={styles.dividerLine}
+              />
               <Text style={styles.dividerText}>or continue with</Text>
-              <View style={styles.dividerLine} />
+              <LinearGradient
+                colors={["transparent", "rgba(255,255,255,0.16)", "transparent"]}
+                start={{ x: 0, y: 0.5 }}
+                end={{ x: 1, y: 0.5 }}
+                style={styles.dividerLine}
+              />
             </View>
 
             <View style={styles.secondaryRow}>
@@ -231,31 +242,31 @@ const makeStyles = () =>
       maxWidth: 400,
       alignSelf: "center",
     },
-    brand: { marginBottom: 10 },
+    brand: { marginBottom: 14 },
     welcome: {
       textAlign: "center",
-      color: "#F4F2FF",
-      fontSize: 17,
+      color: "rgba(244, 242, 255, 0.92)",
+      fontSize: 18,
       fontWeight: "600",
       letterSpacing: -0.2,
     },
-    fields: { gap: 14, marginTop: 26 },
+    fields: { gap: 16, marginTop: 28 },
     forgot: { alignSelf: "flex-end", marginTop: 8, paddingVertical: 2 },
     // `.auth-link` — the web's flat lavender, not a gradient and not the theme purple.
     forgotText: { color: AUTH.link, fontSize: 13, fontWeight: "700" },
-    cta: { marginTop: 24 },
-    divider: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 20 },
-    dividerLine: { flex: 1, height: 1, backgroundColor: AUTH.dividerOnAuth },
+    cta: { marginTop: 16 },
+    divider: { flexDirection: "row", alignItems: "center", gap: 16, marginTop: 24, marginBottom: 24 },
+    dividerLine: { flex: 1, height: 1 },
     dividerText: { color: AUTH.dividerLabel, fontSize: 13, fontWeight: "500" },
-    secondaryRow: { flexDirection: "row", gap: 10, marginTop: 14 },
-    secondaryIcon: { width: 64, flexGrow: 0, flexShrink: 0 },
+    secondaryRow: { flexDirection: "row", gap: 12, marginTop: 0 },
+    secondaryIcon: { width: 60, flexGrow: 0, flexShrink: 0 },
     secondary: { flex: 1 },
     footer: {
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
       flexWrap: "wrap",
-      marginTop: 24,
+      marginTop: 28,
     },
     footerText: { color: AUTH.footnoteOnAuth, fontSize: 14 },
     footerLink: { fontSize: 14, fontWeight: "700", color: AUTH.link },

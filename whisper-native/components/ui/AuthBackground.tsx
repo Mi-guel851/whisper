@@ -9,7 +9,7 @@ import Animated, {
   withRepeat,
   withTiming,
 } from "react-native-reanimated";
-import Svg, { Defs, LinearGradient as SvgGradient, Path, Stop } from "react-native-svg";
+import Svg, { Defs, LinearGradient as SvgGradient, Path, RadialGradient, Rect, Stop } from "react-native-svg";
 
 import { useReducedMotion } from "./useReducedMotion";
 
@@ -26,31 +26,44 @@ const AnimatedPath = Animated.createAnimatedComponent(Path);
  * `pointerEvents="none"` and hidden from accessibility: it is decoration, and
  * decoration that swallows a tap on the "Continue with Google" button is a bug.
  */
-/** The web's `M0 120 C 240 20 … 1440 70`, scaled into a 360-wide rim. */
-const WIRE = "M0 86 C 60 22, 120 108, 180 64 S 300 10, 360 52";
-const TRAVEL = 1720;
+/**
+ * The web shell's wire, in its own coordinate space (`viewBox="0 0 1440 180"`).
+ * Drawing it in a 360-wide box stretched the 1.6px hairline into a ribbon and
+ * made the dash gap longer than the path, so the light left the wire.
+ */
+const WIRE = "M0 120 C 240 20, 480 170, 720 90 S 1200 10, 1440 70";
+/** Same curve, mirrored in Y, so the bottom rim does not depend on a view flip. */
+const WIRE_MIRROR = "M0 60 C 240 160, 480 10, 720 90 S 1200 170, 1440 110";
+const RIM_H = 176;
+const RIM_HANG = -40;
+const GLINT_FROM = 160;
+const GLINT_TO = -1680;
 
 function TravelingWire({
   gradientId,
   duration,
   reverse = false,
+  d,
 }: {
   gradientId: string;
   duration: number;
   reverse?: boolean;
+  d: string;
 }) {
   const reduced = useReducedMotion();
-  const offset = useSharedValue(reverse ? -TRAVEL : 0);
+  const offset = useSharedValue(reverse ? GLINT_TO : GLINT_FROM);
 
   useEffect(() => {
     if (reduced) {
       cancelAnimation(offset);
-      offset.value = 180;
+      offset.value = 200;
       return;
     }
-    offset.value = reverse ? -TRAVEL : 0;
+    const from = reverse ? GLINT_TO : GLINT_FROM;
+    const to = reverse ? GLINT_FROM : GLINT_TO;
+    offset.value = from;
     offset.value = withRepeat(
-      withTiming(reverse ? 0 : -TRAVEL, { duration, easing: Easing.linear }),
+      withTiming(to, { duration, easing: Easing.linear }),
       -1,
       false,
     );
@@ -63,25 +76,25 @@ function TravelingWire({
 
   return (
     <>
-      <Path d={WIRE} fill="none" stroke={`url(#${gradientId})`} strokeWidth={10} strokeLinecap="round" opacity={0.34} />
-      <Path d={WIRE} fill="none" stroke={`url(#${gradientId})`} strokeWidth={2.2} strokeLinecap="round" opacity={0.92} />
+      <Path d={d} fill="none" stroke={`url(#${gradientId})`} strokeWidth={10} strokeLinecap="round" opacity={0.28} />
+      <Path d={d} fill="none" stroke={`url(#${gradientId})`} strokeWidth={1.6} strokeLinecap="round" opacity={0.72} />
       <AnimatedPath
-        d={WIRE}
+        d={d}
         fill="none"
         stroke="#f4fbff"
-        strokeWidth={2.6}
+        strokeWidth={2.4}
         strokeLinecap="round"
-        strokeDasharray="90 1600"
+        strokeDasharray="110 1680"
         animatedProps={animatedProps}
-        opacity={0.92}
       />
     </>
   );
 }
 
 export function AuthBackground({ vignette = true }: { vignette?: boolean }) {
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const rimWidth = Math.max(width, 1);
+  const groundHeight = Math.max(height, 1);
 
   return (
     <View
@@ -90,45 +103,49 @@ export function AuthBackground({ vignette = true }: { vignette?: boolean }) {
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      {/* The web `.auth-shell` wash, full-bleed. A rounded overflow on this
-          light is what painted the two circles — the gradient has to run edge
-          to edge or it reads as a shape, not atmosphere. */}
+      {/* `.auth-shell` wash, same stops, over #050208. Opaque hex bands were
+          what made the native ground look striped instead of blended. */}
       <LinearGradient
-        colors={["#3a1468", "#5b21b6", "#14081f", "#050208", "#071820", "#0c4a58"]}
-        locations={[0, 0.16, 0.34, 0.52, 0.78, 1]}
+        colors={[
+          "rgba(88, 28, 176, 0.72)",
+          "rgba(26, 10, 48, 0.35)",
+          "rgba(5, 2, 8, 0)",
+          "rgba(5, 2, 8, 0)",
+          "rgba(8, 60, 82, 0.55)",
+          "rgba(14, 140, 168, 0.62)",
+        ]}
+        locations={[0, 0.22, 0.42, 0.58, 0.82, 1]}
         start={{ x: 0.5, y: 0 }}
         end={{ x: 0.5, y: 1 }}
         style={StyleSheet.absoluteFill}
       />
-      <LinearGradient
-        colors={["rgba(168,85,247,0.42)", "rgba(88,28,176,0.16)", "rgba(88,28,176,0)"]}
-        locations={[0, 0.46, 1]}
-        start={{ x: 0.5, y: 0 }}
-        end={{ x: 0.5, y: 1 }}
-        style={styles.washTop}
-      />
-      <LinearGradient
-        colors={["rgba(14,140,168,0)", "rgba(8,60,82,0.35)", "rgba(34,211,238,0.48)"]}
-        locations={[0, 0.5, 1]}
-        start={{ x: 0.5, y: 0 }}
-        end={{ x: 0.5, y: 1 }}
-        style={styles.washBottom}
-      />
+      <Svg width={rimWidth} height={groundHeight} style={StyleSheet.absoluteFill} pointerEvents="none">
+        <Defs>
+          <RadialGradient id="auth-rad-top" cx="50%" cy="-4%" rx="39%" ry="42%">
+            <Stop offset="0" stopColor="#a855f7" stopOpacity={0.5} />
+            <Stop offset="0.68" stopColor="#a855f7" stopOpacity={0} />
+          </RadialGradient>
+          <RadialGradient id="auth-rad-bottom" cx="50%" cy="108%" rx="44%" ry="36%">
+            <Stop offset="0" stopColor="#22d3ee" stopOpacity={0.38} />
+            <Stop offset="0.7" stopColor="#22d3ee" stopOpacity={0} />
+          </RadialGradient>
+        </Defs>
+        <Rect x="0" y="0" width={rimWidth} height={groundHeight} fill="url(#auth-rad-top)" />
+        <Rect x="0" y="0" width={rimWidth} height={groundHeight} fill="url(#auth-rad-bottom)" />
+      </Svg>
 
       {vignette ? (
         <LinearGradient
           colors={["rgba(5,2,8,0.08)", "rgba(5,2,8,0)", "rgba(5,2,8,0)", "rgba(5,2,8,0.06)"]}
-          locations={[0, 0.2, 0.78, 1]}
+          locations={[0, 0.18, 0.78, 1]}
           start={{ x: 0.5, y: 0 }}
           end={{ x: 0.5, y: 1 }}
           style={StyleSheet.absoluteFill}
         />
       ) : null}
 
-      {/* Above the wash, so the travelling rim is the edge of the screen and
-          not a line buried under the vignette. */}
       <View style={styles.waves} accessibilityElementsHidden>
-        <Svg width={rimWidth} height={148} viewBox="0 0 360 120" preserveAspectRatio="none" style={styles.waveTop}>
+        <Svg width={rimWidth} height={RIM_H} viewBox="0 0 1440 180" preserveAspectRatio="none" style={styles.waveTop}>
           <Defs>
             <SvgGradient id="auth-wave-top" x1="0" y1="0" x2="1" y2="0">
               <Stop offset="0" stopColor="#22d3ee" />
@@ -136,9 +153,9 @@ export function AuthBackground({ vignette = true }: { vignette?: boolean }) {
               <Stop offset="1" stopColor="#a855f7" />
             </SvgGradient>
           </Defs>
-          <TravelingWire gradientId="auth-wave-top" duration={6400} />
+          <TravelingWire gradientId="auth-wave-top" duration={6400} d={WIRE} />
         </Svg>
-        <Svg width={rimWidth} height={148} viewBox="0 0 360 120" preserveAspectRatio="none" style={styles.waveBottom}>
+        <Svg width={rimWidth} height={RIM_H} viewBox="0 0 1440 180" preserveAspectRatio="none" style={styles.waveBottom}>
           <Defs>
             <SvgGradient id="auth-wave-bottom" x1="0" y1="0" x2="1" y2="0">
               <Stop offset="0" stopColor="#22d3ee" />
@@ -146,30 +163,44 @@ export function AuthBackground({ vignette = true }: { vignette?: boolean }) {
               <Stop offset="1" stopColor="#a855f7" />
             </SvgGradient>
           </Defs>
-          <TravelingWire gradientId="auth-wave-bottom" duration={8200} reverse />
+          <TravelingWire gradientId="auth-wave-bottom" duration={8200} reverse d={WIRE_MIRROR} />
         </Svg>
       </View>
     </View>
   );
 }
 
-/** The reset screen's crossed ribbon. Brand stops only; the glint travels the wire. */
+/** The reset screen's crossed ribbon. Brand stops only; both glints travel the wires. */
 export function AuthWaveAccent() {
   const reduced = useReducedMotion();
-  const offset = useSharedValue(0);
+  const offset = useSharedValue(160);
+  const offsetLate = useSharedValue(-760);
 
   useEffect(() => {
     if (reduced) {
       cancelAnimation(offset);
+      cancelAnimation(offsetLate);
       offset.value = 40;
+      offsetLate.value = 80;
       return;
     }
-    offset.value = withRepeat(withTiming(-294, { duration: 3600, easing: Easing.linear }), -1, false);
-    return () => cancelAnimation(offset);
-  }, [offset, reduced]);
+    /* Same keyframes as `.auth-wave-accent .auth-wave-glint`: 3.6s, dash 34/260.
+       The second wire starts half a cycle in, the web's -1.8s delay. */
+    offset.value = 160;
+    offset.value = withRepeat(withTiming(-1680, { duration: 3600, easing: Easing.linear }), -1, false);
+    offsetLate.value = -760;
+    offsetLate.value = withRepeat(withTiming(-2600, { duration: 3600, easing: Easing.linear }), -1, false);
+    return () => {
+      cancelAnimation(offset);
+      cancelAnimation(offsetLate);
+    };
+  }, [offset, offsetLate, reduced]);
 
   const animatedProps = useAnimatedProps(() => ({
     strokeDashoffset: offset.value,
+  }));
+  const animatedLate = useAnimatedProps(() => ({
+    strokeDashoffset: offsetLate.value,
   }));
 
   return (
@@ -192,9 +223,9 @@ export function AuthWaveAccent() {
         d="M6 32 C 42 6, 86 46, 140 24 S 228 4, 274 22"
         fill="none"
         stroke="#f4fbff"
-        strokeWidth={2.2}
+        strokeWidth={2.4}
         strokeLinecap="round"
-        strokeDasharray="28 260"
+        strokeDasharray="34 260"
         animatedProps={animatedProps}
       />
       <Path
@@ -205,39 +236,34 @@ export function AuthWaveAccent() {
         strokeLinecap="round"
         opacity={0.55}
       />
+      <AnimatedPath
+        d="M6 18 C 52 42, 98 4, 148 26 S 222 44, 274 16"
+        fill="none"
+        stroke="#f4fbff"
+        strokeWidth={2.4}
+        strokeLinecap="round"
+        strokeDasharray="34 260"
+        animatedProps={animatedLate}
+      />
     </Svg>
   );
 }
 
 const styles = StyleSheet.create({
-  washTop: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    height: "42%",
-  },
-  washBottom: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: "36%",
-  },
   waves: {
     ...StyleSheet.absoluteFillObject,
+    overflow: "visible",
   },
+  /* `.auth-wave-top { top: -2.5rem; height: 11rem }` */
   waveTop: {
     position: "absolute",
-    top: 0,
+    top: RIM_HANG,
     left: 0,
-    right: 0,
   },
+  /* Same hang as the web, without a view flip — the path is already mirrored. */
   waveBottom: {
     position: "absolute",
-    bottom: 0,
+    bottom: RIM_HANG,
     left: 0,
-    right: 0,
-    transform: [{ scaleY: -1 }],
   },
 });

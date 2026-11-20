@@ -1,4 +1,5 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
+import { AuthIcon } from "./AuthIcons";
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 
 import { COLORS, GLASS, GLASS_LEVELS, RADIUS, useStyles } from "@/lib/theme";
@@ -224,7 +225,7 @@ export function AuthBackButton({
       style={({ pressed }) => [styles.back, pressed && styles.backPressed, style]}
     >
       <View style={styles.backCircle}>
-        <Ionicons name="chevron-back" size={18} color={AUTH.backIcon} />
+        <AuthIcon name="chevron-left" size={20} color={AUTH.backIcon} />
       </View>
     </Pressable>
   );
@@ -298,8 +299,8 @@ const makeStyles = () => StyleSheet.create({
     opacity: 0.75,
     fontSize: AUTH.subtitleSize,
     fontWeight: "500",
-    lineHeight: 19,
-    marginTop: 5,
+    lineHeight: 22,
+    marginTop: 8,
   },
   subtitleOnAuth: { color: AUTH.subtitleOnAuth, opacity: 1 },
 
