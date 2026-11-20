@@ -153,7 +153,8 @@ const nativeMembership =
   "\n" +
   read("whisper-native/components/coins/CoinMembershipStatus.tsx");
 for (const [name, source] of [["web", webMembership], ["native", nativeMembership]]) {
-  assert.ok(source.includes("MEMBERSHIP_HEADLINE"), `${name}: the membership headline is shared`);
+  assert.ok(!source.includes("MEMBERSHIP_HEADLINE"), `${name}: the membership headline is not rendered`);
+  assert.ok(!source.includes("Connect More. Discover More. Stay Anonymous."), `${name}: the membership slogan is not rendered`);
   assert.ok(source.includes("MANUAL_RENEWAL_COPY"), `${name}: renewal is manual`);
 }
 assert.match(read("lib/verification.ts"), /apply_member_verification/, "web applies through the server RPC");

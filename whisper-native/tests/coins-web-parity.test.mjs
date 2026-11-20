@@ -86,8 +86,6 @@ test("the store speaks the web page's copy, word for word", async () => {
     "More",
     "Copy Address",
     "Transfer",
-    "Membership Plans",
-    "days · manual renewal",
     "Current plan",
     "Popular",
     "All features",
@@ -135,11 +133,9 @@ test("the store speaks the web page's copy, word for word", async () => {
     "New balance",
     "Try again",
     "Done",
-    // Premium card.
-    "Verified badge is live",
-    "Review in progress",
-    "Earn your verified badge",
-    "Free to apply with eligible Premium or Gold. Separate human approval.",
+    // Premium card. Titles are the state ("Verified" / "In review" /
+    // "Verification"); the old essays are retired below.
+    "In review",
     "Blue with Premium or Gold · White with Gold",
     "Genuine activity and a separate human review",
     "No badge purchase or automatic badge renewal",
@@ -155,6 +151,17 @@ test("the store speaks the web page's copy, word for word", async () => {
     `copy that drifted between the web store and the native port: ${missing.join(", ")}`
   );
   assert.doesNotMatch(web + native, /Auto-renew only|Renew badge|VERIFICATION_COST/);
+  for (const retired of [
+    "Membership Plans",
+    "days · manual renewal",
+    "Connect More. Discover More. Stay Anonymous.",
+    "Verified badge is live",
+    "Review in progress",
+    "Earn your verified badge",
+    "Free to apply with eligible Premium or Gold. Separate human approval.",
+  ]) {
+    assert.ok(!web.includes(retired) && !native.includes(retired), `retired copy still rendered: ${retired}`);
+  }
 });
 
 test("the sections render in the web page's order", async () => {

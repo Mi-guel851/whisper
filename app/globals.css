@@ -10692,13 +10692,12 @@ body { scroll-behavior: smooth; }
 .call-pill-end { background: #ef4444; border-color: rgba(255, 255, 255, 0.22); }
 .call-pill-end:hover { background: #dc2626; }
 
-/* --- Verified badge (moderator-approved, 7-day) --------------------------- */
-/* A scalloped rosette seal — the social-platform verified silhouette, not a
-   plain circle: sixteen wavy points around a violet gradient disc with a thick
-   white check (the SVG in VerifiedBadge.tsx owns the shape and the fill). The
-   seal is the whole mark at `compact` (inline rows); `sm`/`md` add a
-   "Verified" label beside it for headers. `flex: none` throughout so the seal
-   never squishes inside truncating name rows. */
+/* --- Verified badge (moderator-approved) ---------------------------------- */
+/* The real verified badge: a filled disc with a solid check, not a scalloped
+   SVG seal. Blue is the Premium / Gold track; white is the Gold track (light
+   disc, dark check). The disc is the whole mark at `compact` (inline rows);
+   `sm`/`md` add a "Verified" label beside it for headers. `flex: none`
+   throughout so the disc never squishes inside truncating name rows. */
 
 .verified-badge {
   flex: none;
@@ -10710,30 +10709,46 @@ body { scroll-behavior: smooth; }
   vertical-align: middle;
 }
 
-.verified-seal {
+.verified-mark {
   flex: none;
   display: inline-grid;
   place-items: center;
   width: 17px;
   height: 17px;
+  border-radius: 50%;
+  background: #1d9bf0;
+  color: #fff;
 }
 
-/* The rosette SVG fills the seal box edge to edge — the scalloped path IS the
-   silhouette, so no border-radius or disc behind it. */
-.verified-seal svg {
-  width: 100%;
-  height: 100%;
-  display: block;
+.verified-badge.is-white .verified-mark {
+  background: #f8fafc;
+  color: #0f1419;
+  box-shadow: inset 0 0 0 1px rgba(15, 20, 25, 0.12);
 }
 
-.verified-badge.is-compact .verified-seal {
+.verified-mark-check {
+  font-size: 11px;
+  line-height: 1;
+  font-weight: 800;
+  transform: translateY(-0.5px);
+}
+
+.verified-badge.is-compact .verified-mark {
   width: 15px;
   height: 15px;
 }
 
-.verified-badge.is-md .verified-seal {
+.verified-badge.is-compact .verified-mark-check {
+  font-size: 10px;
+}
+
+.verified-badge.is-md .verified-mark {
   width: 20px;
   height: 20px;
+}
+
+.verified-badge.is-md .verified-mark-check {
+  font-size: 13px;
 }
 
 .verified-label {

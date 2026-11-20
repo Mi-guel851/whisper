@@ -35,13 +35,11 @@ import {
   walletMuted,
 } from "@/lib/walletTheme";
 import {
-  MEMBERSHIP_HEADLINE,
   MEMBERSHIP_POLICY,
   MEMBERSHIP_TIERS,
   MESSAGE_PRIVACY_CARD_COPY,
   isPaidTier,
   membershipActionLabel,
-  membershipPurchaseCopy,
   newRequestKey,
   type MembershipState,
   type MembershipTier,
@@ -52,15 +50,6 @@ function planActionLabel(current: MembershipTier, target: "premium" | "gold", sc
   if (current === target) return scheduled ? existing : "Renew";
   if (current === "gold" && target === "premium") return existing;
   return target === "premium" ? "Get Premium" : "Get Gold";
-}
-
-function formatPurchaseDetail(detail: string, goldPrice: number, periodDays: number) {
-  const baseGold = MEMBERSHIP_POLICY.plans.gold.price.toLocaleString();
-  const baseDays = MEMBERSHIP_POLICY.period_days;
-  return detail
-    .replace(baseGold, goldPrice.toLocaleString())
-    .replaceAll(`${baseDays}-day`, `${periodDays}-day`)
-    .replaceAll(`${baseDays} days`, `${periodDays} days`);
 }
 
 function TierGradientLayer({
@@ -269,15 +258,9 @@ export function CoinMembershipPlans({
   return (
     <View
       style={styles.section}
-      accessibilityLabel="Membership Plans"
+      accessibilityLabel="Membership"
       onLayout={(event) => onLayoutY?.(event.nativeEvent.layout.y)}
     >
-      <View style={styles.sectionTitleRow}>
-        <Text style={styles.sectionTitle}>Membership Plans</Text>
-        <Text style={styles.periodNote}>{periodDays} days · manual renewal</Text>
-      </View>
-      <Text style={styles.sectionHint}>{MEMBERSHIP_HEADLINE}</Text>
-
       {!loading && error ? (
         <View style={styles.alertRow} accessibilityRole="alert">
           <Text style={styles.alertText}>{error}</Text>
@@ -426,13 +409,6 @@ export function CoinMembershipPlans({
                   <Text style={styles.planTitle} numberOfLines={1}>
                     {plan.name}
                   </Text>
-                  <Text style={styles.planPromise} numberOfLines={2}>
-                    {activePlan === "free"
-                      ? "A private place to start connecting."
-                      : activePlan === "premium"
-                        ? "More conversations. More discovery."
-                        : "Our fullest way to connect and share."}
-                  </Text>
                 </View>
                 {current ? (
                   <View style={[styles.planPill, { backgroundColor: theme.tint }]}>
@@ -474,11 +450,8 @@ export function CoinMembershipPlans({
                     <View style={[styles.featureIcon, { backgroundColor: theme.tint }]}>
                       <Ionicons name="lock-closed-outline" size={16} color={theme.icon} />
                     </View>
-                    <View style={styles.featureCopy}>
-                      <Text style={styles.featureName}>{MESSAGE_PRIVACY_CARD_COPY.name}</Text>
-                      <Text style={styles.featureDetail}>{MESSAGE_PRIVACY_CARD_COPY.description}</Text>
-                      <Text style={styles.featureDetail}>{MESSAGE_PRIVACY_CARD_COPY.requirement}</Text>
-                    </View>
+                    <Text style={styles.featureLabel}>{MESSAGE_PRIVACY_CARD_COPY.name}</Text>
+                    <Text style={styles.featureValue}>Included</Text>
                   </View>
                 )}
               </View>
@@ -558,18 +531,13 @@ export function CoinMembershipPlans({
         </View>
       </Animated.View>
 
-      <Text style={styles.footnote}>
-        Gold replaces Premium allowances; benefits never stack. Hint unlocks reveal coarse metadata, not an identity. Every tier keeps fair-use, moderation and upload safety limits. Verification always requires a separate approval.
-      </Text>
-
       <Sheet
         visible={Boolean(selected)}
         onClose={() => {
           if (!busy) setSelected(null);
         }}
         dismissable={!busy}
-        title={selected ? membershipPurchaseCopy(tier, selected).title : "Confirm membership"}
-        subtitle="One manual purchase. No automatic renewal."
+        title={selected ? `Get ${selected[0].toUpperCase()}${selected.slice(1)}` : "Confirm membership"}
         variant="center"
       >
         {selected ? (
@@ -580,21 +548,8 @@ export function CoinMembershipPlans({
               </Text>
               <Text style={styles.confirmPriceUnit}>Whisper Coins · {periodDays} days</Text>
             </View>
-            <Text style={styles.confirmCopy}>
-              {formatPurchaseDetail(
-                membershipPurchaseCopy(tier, selected).detail,
-                policy.plans[selected === "gold" ? "gold" : "gold"].price,
-                periodDays
-              )}
-            </Text>
-            <View style={styles.confirmNotice}>
-              <Ionicons name="shield-checkmark-outline" size={17} color={COLORS.cyan} />
-              <Text style={styles.confirmNoticeText}>
-                Your existing chats, messages and posts stay intact. Verification is not included automatically.
-              </Text>
-            </View>
             <Text style={styles.confirmFine}>
-              Available balance: {(state?.balance ?? balance).toLocaleString()} coins. The server confirms your balance and price before any deduction.
+              Available balance: {(state?.balance ?? balance).toLocaleString()} coins
             </Text>
             {purchaseError ? (
               <Text style={styles.confirmError} accessibilityRole="alert">
