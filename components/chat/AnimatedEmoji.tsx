@@ -3,7 +3,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { isAnimatedEmojisEnabled } from "@/lib/animatedEmojiPreference";
-import { fluentEmojiUrl } from "@/shared/fluentEmoji";
 import { NOTO_EMOJI_PLAY_MS, emojiToNotoHex, notoEmojiUrl } from "@/shared/notoEmoji";
 
 /**
@@ -126,7 +125,6 @@ function AnimatedEmojiImpl({
 
   const box = { width: size, height: size };
   const showArtwork = playing && !failed && Boolean(url);
-  const gloss = fluentEmojiUrl(emoji);
   /* Narrowed for the tag: `src` accepts a string or a Blob, never null. */
   const artworkSrc = url ?? "";
 
@@ -141,15 +139,11 @@ function AnimatedEmojiImpl({
     >
       <span
         className="block leading-none transition-opacity duration-150"
-        style={{ fontSize: size * 0.92, opacity: (showArtwork && loaded) || gloss ? 0 : 1, ...box }}
+        style={{ fontSize: size * 0.92, opacity: showArtwork && loaded ? 0 : 1, ...box }}
         /* The still glyph, in the box, always. */
       >
         {emoji}
       </span>
-      {gloss ? (
-        /* eslint-disable-next-line @next/next/no-img-element */
-        <img src={gloss} alt="" draggable={false} className="pointer-events-none absolute inset-0 select-none object-contain" style={box} />
-      ) : null}
       {showArtwork ? (
         /* eslint-disable-next-line @next/next/no-img-element */
         <img

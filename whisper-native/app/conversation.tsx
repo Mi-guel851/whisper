@@ -3121,6 +3121,22 @@ function ConversationScreen() {
 
   if (!conversationId) return <ConversationSkeleton />;
 
+  /* The gold highlight belongs once, at the start of the thread — the same
+     place as the web chat and WhatsApp. A brand-new chat shows it at the top
+     of the page; it must not stay pinned there after messages arrive. */
+  const atThreadStart = !loading && !openSkeleton && !hasMoreHistory && !historyError;
+  const brandNewChat = atThreadStart && newestFirstRows.length === 0;
+  const threadIntro = (
+    <View style={styles.intro}>
+      <Avatar authorId={otherId} size={64} />
+      <View style={styles.introNameRow}>
+        <Text style={styles.introName}>{name}</Text>
+        {otherVerified ? <VerifiedBadge size={16} userId={otherId} /> : null}
+      </View>
+      <Text style={styles.introText}>Say hi 👻 — they won&apos;t know who you are.</Text>
+    </View>
+  );
+
   return (
     <ChatMediaScopeContext.Provider value={mediaScope}>
     <ChatEmojiContext.Provider value={emojiContext}>
@@ -3265,9 +3281,12 @@ function ConversationScreen() {
         {/* The web chat's doodle wallpaper — the same SVG tile, behind the
         thread, never intercepting a touch. */}
         <ChatDoodleBackground />
-        {/* Same gold trust chip as the web chat, fixed above the thread so it
-            is on screen when the chat opens — before the first message. */}
-        <ChatPrivacyNotice recipientName={name} />
+        {brandNewChat ? (
+          <>
+            <ChatPrivacyNotice recipientName={name} />
+            {!locked ? threadIntro : null}
+          </>
+        ) : null}
         <View style={styles.flex}>
         <FlatList
           ref={listRef}
@@ -3356,6 +3375,11 @@ function ConversationScreen() {
                   </Pressable>
                 )
               ) : null}
+              {/* After the first message this is the only copy: it sits at the
+                  chronological top and scrolls away, instead of pinning. */}
+              {atThreadStart && !brandNewChat ? (
+                <ChatPrivacyNotice recipientName={name} />
+              ) : null}
               {locked ? (
                 <LockedBanner
                   cost={UNLOCK_CHAT_COST}
@@ -3363,17 +3387,8 @@ function ConversationScreen() {
                   busy={unlocking}
                   onUnlock={() => void unlock()}
                 />
-              ) : !hasMoreHistory && !historyError ? (
-                <View style={styles.intro}>
-                  <Avatar authorId={otherId} size={64} />
-                  <View style={styles.introNameRow}>
-                    <Text style={styles.introName}>{name}</Text>
-                    {otherVerified ? <VerifiedBadge size={16} userId={otherId} /> : null}
-                  </View>
-                  <Text style={styles.introText}>
-                    Say hi 👻 — they won&apos;t know who you are.
-                  </Text>
-                </View>
+              ) : atThreadStart && !brandNewChat ? (
+                threadIntro
               ) : null}
             </>
           }
@@ -4550,7 +4565,7 @@ function MessageBubble({
                 colors={bubblePaint.colors}
                 start={{ x: 0.5, y: 0 }}
                 end={{ x: 0.5, y: 1 }}
-                style={[styles.bubble, bubbleRadii(position, true), bubblePaint.rim && { borderWidth: 1, borderColor: bubblePaint.rim }]}
+                style={[styles.bubble, bubbleRadii(position, true)]}
               >
                 {bubbleContents}
               </LinearGradient>
@@ -4857,7 +4872,8 @@ function CallLogRow({
      the kind of call, the outcome, and the time. */
   const iconName: keyof typeof Ionicons.glyphMap =
     view.kind === "video" ? "videocam" : view.tone === "danger" && !outgoing ? "call" : "call-outline";
-  const meta = [view.status, view.duration, time].filter(Boolean).join(" · ");
+  const statusLine = [view.status, view.duration].filter(Boolean).join(" · ");
+  const meta = [statusLine, time].filter(Boolean).join(" · ");
 
   return (
     <View style={[styles.callRow, outgoing ? styles.callRowOut : styles.callRowIn]}>
@@ -4884,11 +4900,16 @@ function CallLogRow({
             </View>
           </View>
           <View style={styles.callText}>
-            <Text style={styles.callLabel}>
+            <Text style={styles.callLabel} numberOfLines={1}>
               {view.title}
             </Text>
-            <Text style={[styles.callMeta, view.tone === "danger" ? { color: toneColor } : null]}>
-              {meta}
+            {statusLine ? (
+              <Text style={[styles.callMeta, view.tone === "danger" ? { color: toneColor } : null]} numberOfLines={1}>
+                {statusLine}
+              </Text>
+            ) : null}
+            <Text style={styles.callTime} numberOfLines={1}>
+              {time}
             </Text>
           </View>
         </Pressable>
@@ -5063,23 +5084,22 @@ function LockedBanner({
 }
 
 const makeStyles = () => StyleSheet.create({
-  callRow: { marginVertical: 10, maxWidth: "86%", minWidth: "68%" },
+  callRow: { marginVertical: 10, maxWidth: "92%", alignSelf: "center" },
   callRowOut: { alignSelf: "flex-end" },
   callRowIn: { alignSelf: "flex-start" },
   callCard: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
-    flexWrap: "wrap",
-    paddingVertical: 8,
+    gap: 10,
+    flexWrap: "nowrap",
+    paddingVertical: 10,
     paddingLeft: 12,
-    paddingRight: 12,
+    paddingRight: 10,
     borderRadius: 16,
     backgroundColor: COLORS.surfaceSolid,
-    borderWidth: 1,
-    borderColor: CHAT.chromeBorder,
+    borderWidth: 0,
   },
-  callMain: { flexDirection: "row", alignItems: "center", gap: 10, flex: 1, minWidth: 120 },
+  callMain: { flexDirection: "row", alignItems: "center", gap: 10, flex: 1, minWidth: 0 },
   callIconWrap: {
     width: 34,
     height: 34,
@@ -5100,16 +5120,18 @@ const makeStyles = () => StyleSheet.create({
     justifyContent: "center",
   },
   callArrow: { transform: [{ rotate: "45deg" }] },
-  callText: { flexShrink: 1, gap: 1 },
+  callText: { flex: 1, minWidth: 0, gap: 2 },
   callLabel: { color: CHAT.bubbleText, fontSize: 13.5, fontWeight: "800" },
   callMeta: { color: CHAT.meta, fontSize: 11.5, fontWeight: "600" },
+  callTime: { color: CHAT.meta, fontSize: 11.5, fontWeight: "700" },
   callBackButton: {
     flexDirection: "row",
     alignItems: "center",
+    flexShrink: 0,
     gap: 4,
     marginLeft: 2,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
     borderRadius: 999,
     backgroundColor: "rgba(34,211,238,0.12)",
   },
@@ -5288,8 +5310,7 @@ const makeStyles = () => StyleSheet.create({
   },
   bubbleMine: { borderWidth: 0 },
   bubbleTheirs: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: CHAT.chromeBorder,
+    borderWidth: 0,
     backgroundColor: CHAT.bubbleIn,
   },
   bubbleText: {

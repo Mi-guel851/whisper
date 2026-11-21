@@ -504,7 +504,7 @@ export default function CoinsPage() {
   const buyRegion: "ngn" | "usd_via_ngn" = country.ngnRegion ? "ngn" : "usd_via_ngn";
   const localTotal = coinAmountValid ? localPriceForCoins(coinAmount, country, rates) : null;
   const amountHint = coinAmountInput.trim() === ""
-    ? `Minimum ${MIN_COIN_PURCHASE.toLocaleString()} coins.`
+    ? null
     : coinAmount === null
       ? "Enter a whole number of coins."
       : coinAmount < MIN_COIN_PURCHASE
@@ -934,7 +934,7 @@ export default function CoinsPage() {
                      locale commas disagree with parseCoinAmountInput. */
                   inputMode="numeric"
                   autoComplete="off"
-                  placeholder={MIN_COIN_PURCHASE.toLocaleString()}
+                  placeholder="100"
                   value={coinAmountInput}
                   onChange={(event) => setCoinAmountInput(event.target.value)}
                   aria-invalid={coinAmountInput.trim() !== "" && !coinAmountValid}
@@ -942,7 +942,7 @@ export default function CoinsPage() {
                 />
                 <span className="coins-amount-unit">{COIN_UNIT}</span>
               </div>
-              <p className="coins-amount-hint" id="coin-amount-hint" aria-live="polite">
+              <p className={amountHint ? "coins-amount-hint" : "sr-only"} id="coin-amount-hint" aria-live="polite">
                 {amountHint ?? `Minimum ${MIN_COIN_PURCHASE.toLocaleString()} coins.`}
               </p>
             </div>

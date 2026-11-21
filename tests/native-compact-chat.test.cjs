@@ -76,7 +76,8 @@ test('Glass in light mode paints a visible opaque material with dark AA ink',()=
  const glass=catalogue.BUBBLE_STYLES.find(s=>s.key==='glass'),canvas='#EDE7F6',paint=contrast.readableBubble(glass.colors,canvas);
  assert.equal(paint.ink,'#000000');assert.ok(paint.rim);assert.ok(paint.colors.every(c=>/^#[0-9a-f]{6}$/i.test(c)));assert.notDeepEqual(Array.from(paint.colors),['#f5f1fa','#f0ebf7']);
  for(const stop of paint.colors){assert.ok(contrast.contrastRatio(rgb(stop),rgb(canvas))>1.1,'surface must separate from the white-theme wallpaper');assert.ok(contrast.contrastRatio(rgb(stop),rgb(paint.ink))>=4.5);}
- assert.match(read(native),/bubblePaint.rim && \{ borderWidth: 1, borderColor: bubblePaint.rim \}/);
+ assert.doesNotMatch(read(native),/bubblePaint\.rim && \{ borderWidth: 1/);
+ assert.match(read(native),/bubbleTheirs: \{\s*borderWidth: 0,/);
  const picker=read('whisper-native/components/chat/MessageActionMenu.tsx');assert.match(picker,/readableBubble\(bubbleStyleForTheme\(entry.key, GLASS.paletteId\).colors, CHAT.canvas\)/);assert.match(picker,/backgroundColor: surface.colors\[0\]/);
 });
 test('Glass switches ink with the theme, while opaque coloured styles do not acquire a rim',()=>{

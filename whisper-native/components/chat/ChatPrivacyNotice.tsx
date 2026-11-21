@@ -10,7 +10,7 @@ const GOLD_WASH = "rgba(255,215,0,0.10)";
 const GOLD_LINE = "rgba(255,215,0,0.12)";
 
 /**
- * The trust chip at the top of every chat, before the thread.
+ * The trust chip shown once, at the start of a chat — not pinned over the thread.
  *
  * Same words, gold, and sheet as the web `ChatPrivacyNotice` and
  * `EncryptionInfoModal`: an opaque bar, then a centred lock card with the

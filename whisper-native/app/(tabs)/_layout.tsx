@@ -419,23 +419,26 @@ const TabButton = React.memo(function TabButton({
         <View style={styles.iconSlot}>
           <View style={{ opacity: focused ? 1 : 0.9 }}>
             {focused ? (
-              Platform.OS === "android" ? (
-                /* Avoid mounting an offscreen MaskedView layer on every Android
-                   tab change. The selected underline retains the brand gradient. */
-                <Ionicons name={item.iconOn} size={22} color={COLORS.purple} />
-              ) : (
-                <MaskedView
-                  style={styles.iconMask}
-                  maskElement={<Ionicons name={item.iconOn} size={22} color="black" />}
-                >
-                  <LinearGradient
-                    colors={GRADIENT_COLORS}
-                    start={{ x: 0, y: 0.5 }}
-                    end={{ x: 1, y: 0.5 }}
-                    style={StyleSheet.absoluteFill}
-                  />
-                </MaskedView>
-              )
+              /* The web dock fills the focused glyph with the brand ramp
+                 (cyan → blue → purple), not one flat accent. Software mode is
+                 what makes that mask paint on Android; hardware mode there
+                 drops the ramp and leaves a stale single colour. */
+              <MaskedView
+                style={styles.iconMask}
+                androidRenderingMode="software"
+                maskElement={
+                  <View style={styles.iconMask} collapsable={false}>
+                    <Ionicons name={item.iconOn} size={22} color="#000000" />
+                  </View>
+                }
+              >
+                <LinearGradient
+                  colors={GRADIENT_COLORS}
+                  start={{ x: 0, y: 0.5 }}
+                  end={{ x: 1, y: 0.5 }}
+                  style={StyleSheet.absoluteFill}
+                />
+              </MaskedView>
             ) : item.ghostWhenIdle ? (
               <View style={styles.iconMask}>
                 <GhostMark size={22} />
