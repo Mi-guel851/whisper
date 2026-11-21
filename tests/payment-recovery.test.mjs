@@ -133,10 +133,10 @@ seedUser("token-owner", OWNER, 0);
 
   const auth = { Authorization: "Bearer token-owner" };
 
-  const below = await json(initializePost, { coins: 999 }, auth);
+  const below = await json(initializePost, { coins: 99 }, auth);
   const belowBody = await below.json();
-  ok("below the 1,000-coin minimum is refused before anything is created",
-    below.status === 400 && /1,000/.test(belowBody.error) && state.purchases.size === 0);
+  ok("below the 100-coin minimum is refused before anything is created",
+    below.status === 400 && /100/.test(belowBody.error) && state.purchases.size === 0);
 
   const fractional = await json(initializePost, { coins: 1500.5 }, auth);
   ok("a fractional quantity is refused", fractional.status === 400);

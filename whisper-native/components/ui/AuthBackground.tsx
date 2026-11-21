@@ -26,68 +26,119 @@ const AnimatedPath = Animated.createAnimatedComponent(Path);
  * `pointerEvents="none"` and hidden from accessibility: it is decoration, and
  * decoration that swallows a tap on the "Continue with Google" button is a bug.
  */
+
 /**
- * The web shell's wire, in its own coordinate space (`viewBox="0 0 1440 180"`).
- * Drawing it in a 360-wide box stretched the 1.6px hairline into a ribbon and
- * made the dash gap longer than the path, so the light left the wire.
+ * The web shell's wire (`M0 120 C 240 20, 480 170, 720 90 S 1200 10, 1440 70`,
+ * viewBox `0 0 1440 180`) is mapped into screen pixels before it is stroked.
+ * A non-uniform stretch of that box turned the 1.6px hairline — and the
+ * unblurred halo — into the cyan ribbon. Stroke widths below are device pixels.
  */
-const WIRE = "M0 120 C 240 20, 480 170, 720 90 S 1200 10, 1440 70";
-/** Same curve, mirrored in Y, so the bottom rim does not depend on a view flip. */
-const WIRE_MIRROR = "M0 60 C 240 160, 480 10, 720 90 S 1200 170, 1440 110";
+const VIEW_W = 1440;
+const VIEW_H = 180;
 const RIM_H = 176;
 const RIM_HANG = -40;
+/** Web glint: dash 110, gap 1680, offsets 160 → -1680. Scaled with the wire. */
+const GLINT_DASH = 110;
+const GLINT_GAP = 1680;
 const GLINT_FROM = 160;
 const GLINT_TO = -1680;
 
+function screenWire(width: number, mirror = false): string {
+  const sx = width / VIEW_W;
+  const sy = RIM_H / VIEW_H;
+  const x = (n: number) => (n * sx).toFixed(1);
+  const y = (n: number) => ((mirror ? VIEW_H - n : n) * sy).toFixed(1);
+  /* Same control points as the web wire. `mirror` is `.auth-wave-bottom`'s
+     scaleY(-1), applied in the path so a view transform cannot hide it. */
+  return `M0 ${y(120)} C ${x(240)} ${y(20)}, ${x(480)} ${y(170)}, ${x(720)} ${y(90)} S ${x(1200)} ${y(10)}, ${x(VIEW_W)} ${y(70)}`;
+}
+
 function TravelingWire({
+  width,
   gradientId,
   duration,
   reverse = false,
-  d,
+  mirror = false,
 }: {
+  width: number;
   gradientId: string;
   duration: number;
   reverse?: boolean;
-  d: string;
+  mirror?: boolean;
 }) {
   const reduced = useReducedMotion();
-  const offset = useSharedValue(reverse ? GLINT_TO : GLINT_FROM);
+  const scale = Math.max(width, 1) / VIEW_W;
+  const from = GLINT_FROM * scale;
+  const to = GLINT_TO * scale;
+  const offset = useSharedValue(reverse ? to : from);
 
   useEffect(() => {
     if (reduced) {
       cancelAnimation(offset);
-      offset.value = 200;
+      offset.value = from;
       return;
     }
-    const from = reverse ? GLINT_TO : GLINT_FROM;
-    const to = reverse ? GLINT_FROM : GLINT_TO;
-    offset.value = from;
+    const start = reverse ? to : from;
+    const end = reverse ? from : to;
+    offset.value = start;
     offset.value = withRepeat(
-      withTiming(to, { duration, easing: Easing.linear }),
+      withTiming(end, { duration, easing: Easing.linear }),
       -1,
       false,
     );
     return () => cancelAnimation(offset);
-  }, [duration, offset, reduced, reverse]);
+  }, [duration, from, offset, reduced, reverse, to]);
 
   const animatedProps = useAnimatedProps(() => ({
     strokeDashoffset: offset.value,
   }));
 
+  const d = screenWire(width, mirror);
+  const dash = `${(GLINT_DASH * scale).toFixed(1)} ${(GLINT_GAP * scale).toFixed(1)}`;
+
   return (
     <>
-      <Path d={d} fill="none" stroke={`url(#${gradientId})`} strokeWidth={10} strokeLinecap="round" opacity={0.28} />
-      <Path d={d} fill="none" stroke={`url(#${gradientId})`} strokeWidth={1.6} strokeLinecap="round" opacity={0.72} />
+      {/* A soft bloom, not a stroke. The web blurs its 10px halo; an unblurred
+          copy of that width is the cyan ribbon. */}
+      <Path d={d} fill="none" stroke={`url(#${gradientId})`} strokeWidth={5} strokeLinecap="round" opacity={0.08} />
+      <Path d={d} fill="none" stroke={`url(#${gradientId})`} strokeWidth={1.6} strokeLinecap="round" opacity={0.88} />
       <AnimatedPath
         d={d}
         fill="none"
         stroke="#f4fbff"
-        strokeWidth={2.4}
+        strokeWidth={2}
         strokeLinecap="round"
-        strokeDasharray="110 1680"
+        strokeDasharray={dash}
         animatedProps={animatedProps}
       />
     </>
+  );
+}
+
+function RimSvg({
+  width,
+  gradientId,
+  duration,
+  reverse = false,
+  mirror = false,
+}: {
+  width: number;
+  gradientId: string;
+  duration: number;
+  reverse?: boolean;
+  mirror?: boolean;
+}) {
+  return (
+    <Svg width={width} height={RIM_H} viewBox={`0 0 ${width} ${RIM_H}`}>
+      <Defs>
+        <SvgGradient id={gradientId} x1="0" y1="0" x2="1" y2="0">
+          <Stop offset="0" stopColor="#22d3ee" />
+          <Stop offset="0.5" stopColor="#3b82f6" />
+          <Stop offset="1" stopColor="#a855f7" />
+        </SvgGradient>
+      </Defs>
+      <TravelingWire width={width} gradientId={gradientId} duration={duration} reverse={reverse} mirror={mirror} />
+    </Svg>
   );
 }
 
@@ -99,7 +150,7 @@ export function AuthBackground({ vignette = true }: { vignette?: boolean }) {
   return (
     <View
       pointerEvents="none"
-      style={[StyleSheet.absoluteFill, { zIndex: 0, backgroundColor: "#050208" }]}
+      style={[StyleSheet.absoluteFill, styles.root]}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
@@ -145,26 +196,12 @@ export function AuthBackground({ vignette = true }: { vignette?: boolean }) {
       ) : null}
 
       <View style={styles.waves} accessibilityElementsHidden>
-        <Svg width={rimWidth} height={RIM_H} viewBox="0 0 1440 180" preserveAspectRatio="none" style={styles.waveTop}>
-          <Defs>
-            <SvgGradient id="auth-wave-top" x1="0" y1="0" x2="1" y2="0">
-              <Stop offset="0" stopColor="#22d3ee" />
-              <Stop offset="0.5" stopColor="#3b82f6" />
-              <Stop offset="1" stopColor="#a855f7" />
-            </SvgGradient>
-          </Defs>
-          <TravelingWire gradientId="auth-wave-top" duration={6400} d={WIRE} />
-        </Svg>
-        <Svg width={rimWidth} height={RIM_H} viewBox="0 0 1440 180" preserveAspectRatio="none" style={styles.waveBottom}>
-          <Defs>
-            <SvgGradient id="auth-wave-bottom" x1="0" y1="0" x2="1" y2="0">
-              <Stop offset="0" stopColor="#22d3ee" />
-              <Stop offset="0.5" stopColor="#3b82f6" />
-              <Stop offset="1" stopColor="#a855f7" />
-            </SvgGradient>
-          </Defs>
-          <TravelingWire gradientId="auth-wave-bottom" duration={8200} reverse d={WIRE_MIRROR} />
-        </Svg>
+        <View style={[styles.waveTop, { width: rimWidth }]}>
+          <RimSvg width={rimWidth} gradientId="auth-wave-top" duration={6400} />
+        </View>
+        <View style={[styles.waveBottom, { width: rimWidth }]}>
+          <RimSvg width={rimWidth} gradientId="auth-wave-bottom" duration={8200} reverse mirror />
+        </View>
       </View>
     </View>
   );
@@ -250,20 +287,30 @@ export function AuthWaveAccent() {
 }
 
 const styles = StyleSheet.create({
+  root: {
+    zIndex: 0,
+    backgroundColor: "#050208",
+    overflow: "visible",
+  },
   waves: {
     ...StyleSheet.absoluteFillObject,
     overflow: "visible",
   },
-  /* `.auth-wave-top { top: -2.5rem; height: 11rem }` */
+  /* `.auth-wave-top { top: -2.5rem; height: 11rem }` — a View, not the Svg,
+     so `top` cannot be dropped by the native SVG view. */
   waveTop: {
     position: "absolute",
     top: RIM_HANG,
     left: 0,
+    height: RIM_H,
   },
-  /* Same hang as the web, without a view flip — the path is already mirrored. */
+  /* `.auth-wave-bottom { bottom: -2.5rem; transform: scaleY(-1) }`. The flip
+     lives in the path (`mirror`); this view is what keeps the wire on the
+     bottom edge instead of stacking it on the top one. */
   waveBottom: {
     position: "absolute",
     bottom: RIM_HANG,
     left: 0,
+    height: RIM_H,
   },
 });

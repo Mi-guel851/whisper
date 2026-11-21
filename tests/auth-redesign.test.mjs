@@ -150,8 +150,13 @@ assert.match(nativeBackground, /rgba\(88, 28, 176, 0\.72\)/, "the native ground 
 assert.match(nativeBackground, /rgba\(14, 140, 168, 0\.62\)/, "the native ground closes on the web's cyan wash");
 assert.match(nativeBackground, /M0 120 C 240 20, 480 170, 720 90 S 1200 10, 1440 70/, "the rim is the web's thin wire");
 assert.match(nativeBackground, /strokeWidth=\{1\.6\}/, "the rim line is the web's hairline");
-assert.match(nativeBackground, /110 1680/, "the glint travels the full wire instead of leaving it");
-assert.match(nativeBackground, /WIRE_MIRROR/, "the bottom rim is drawn, not only the top");
+assert.match(nativeBackground, /GLINT_DASH = 110/, "the glint is the web's short dash");
+assert.match(nativeBackground, /GLINT_GAP = 1680/, "the glint gap is the web's, scaled into screen pixels");
+assert.match(nativeBackground, /mirror/, "the bottom rim is the web's flipped wire, not only the top");
+assert.match(nativeBackground, /waveBottom:[\s\S]*bottom: RIM_HANG/, "the bottom rim is anchored to the bottom edge");
+assert.doesNotMatch(nativeBackground, /strokeWidth=\{10\}/, "an unblurred 10px halo is the cyan ribbon");
+assert.doesNotMatch(nativeBackground, /preserveAspectRatio="none"/, "a stretched viewBox is what fattened the hairline");
+assert.doesNotMatch(nativeBackground, /viewBox="0 0 1440 180"/, "the rim is drawn in screen pixels, not a stretched 1440-wide box");
 assert.doesNotMatch(nativeBackground, /borderRadius: 220/, "the auth wash is a gradient, not two clipped circles");
 assert.match(nativeBackground, /width=\{rimWidth\}/, "the top and bottom rim lights have a real screen width");
 assert.match(nativeBackground, /strokeDashoffset/, "the native wire light travels the rim");
