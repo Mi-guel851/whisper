@@ -153,8 +153,12 @@ assert.match(nativeBackground, /strokeWidth=\{1\.6\}/, "the rim line is the web'
 assert.match(nativeBackground, /GLINT_DASH = 110/, "the glint is the web's short dash");
 assert.match(nativeBackground, /GLINT_GAP = 1680/, "the glint gap is the web's, scaled into screen pixels");
 assert.match(nativeBackground, /mirror/, "the bottom rim is the web's flipped wire, not only the top");
-assert.match(nativeBackground, /waveBottom:[\s\S]*bottom: RIM_CLEAR/, "the bottom rim sits inside the window, not past it");
-assert.match(nativeBackground, /bottomSeat/, "the bottom rim clears the home indicator");
+assert.match(nativeBackground, /const bottomFloor = Math\.max\(RIM_CLEAR, insets\.bottom \+ 18\)/, "the bottom rim's lowest peak sits above the home indicator");
+assert.match(nativeBackground, /groundHeight - bottomFloor/, "the flipped wire is drawn in screen pixels, inside the window");
+assert.match(nativeBackground, /id=\{rimGradientId\}/, "both rims share the gradient that already paints the top wire");
+assert.match(nativeBackground, /d=\{bottomWire\}/, "the bottom rim is a path in that same SVG, not a second view Android can drop");
+assert.doesNotMatch(nativeBackground, /svgHeight - lowestPaint/, "subtracting the SVG slack is what hid the bottom rim");
+assert.doesNotMatch(nativeBackground, /stroke="#021018"/, "the bottom rim is the web gradient wire, not a dark groove");
 assert.doesNotMatch(nativeBackground, /strokeWidth=\{10\}/, "an unblurred 10px halo is the cyan ribbon");
 assert.doesNotMatch(nativeBackground, /preserveAspectRatio="none"/, "a stretched viewBox is what fattened the hairline");
 assert.doesNotMatch(nativeBackground, /viewBox="0 0 1440 180"/, "the rim is drawn in screen pixels, not a stretched 1440-wide box");

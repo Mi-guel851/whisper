@@ -69,6 +69,45 @@
   color: var(--wallet-ink);
 }
 
+/* `main.min-h-screen` paints transparent at the same weight as a class-only
+   background, so the wallet was showing the app canvas — and any violet glass
+   on it — instead of the native store's solid black. The fixed layer sits
+   inside this page's stacking context, behind the column, over that canvas. */
+main.coins-page {
+  background-color: var(--wallet-bg);
+  isolation: isolate;
+}
+/* Dark wallet cards were picking up a violet hairline from the accent mix,
+   which read as a purple panel on the black page. Native cards sit on a
+   neutral edge. */
+:root:not([data-theme="light"]) .coins-page {
+  --wallet-card-line: rgba(255, 255, 255, 0.08);
+}
+main.coins-page::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: var(--wallet-bg);
+  pointer-events: none;
+}
+/* Grant and address panels were still the app glass, which reads purple on
+   the black wallet. Dark theme uses the same charcoal card as native. */
+:root:not([data-theme="light"]) .coins-page .premium-card,
+:root:not([data-theme="light"]) .coins-page .premium-card-strong {
+  background: var(--wallet-card);
+  background-image: none;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  color: var(--wallet-ink);
+}
+:root:not([data-theme="light"]) .coins-page .premium-card::before,
+:root:not([data-theme="light"]) .coins-page .premium-card-strong::before {
+  display: none;
+}
+
 /* Light theme. Both selectors, because the app can be themed by attribute or by
    the OS when the user never chose — see the note in components/ThemeProvider. */
 :root[data-theme="light"] .coins-page {
@@ -275,9 +314,10 @@
    lib/coins.ts — the CSS owns only the shape. */
 .coins-amount-card { display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: var(--wallet-radius-card); background: var(--wallet-card); border: 1px solid var(--wallet-card-line); }
 .coins-amount-input-group { display: flex; flex-direction: column; gap: 4px; }
-.coins-amount-label { font-size: 11px; line-height: 15px; font-weight: 700; text-transform: uppercase; letter-spacing: .8px; color: var(--wallet-muted); }
+.coins-page .coins-amount-label { display: block; margin: 0 0 6px; padding-left: 0.9375rem; font-size: 13px; line-height: 18px; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--wallet-ink); }
 .coins-amount-field { position: relative; }
-.coins-amount-input { font-size: 20px; font-weight: 800; letter-spacing: -.3px; font-variant-numeric: tabular-nums; padding-right: 4.5rem; }
+.coins-page .coins-amount-input { height: 48px; min-height: 48px; padding-top: 0; padding-bottom: 0; line-height: 48px; font-size: 20px; font-weight: 800; letter-spacing: -.3px; font-variant-numeric: tabular-nums; padding-right: 4.5rem; }
+.coins-page .coins-amount-input::placeholder { color: color-mix(in srgb, var(--wallet-muted) 46%, transparent); font-weight: 600; }
 .coins-amount-input[aria-invalid="true"] { border-color: color-mix(in srgb, #ff5d7a 65%, transparent); }
 .coins-amount-unit { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .8px; color: var(--wallet-muted); pointer-events: none; }
 .coins-amount-hint { margin: 0; font-size: 11px; line-height: 15px; color: var(--wallet-muted); }

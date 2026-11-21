@@ -16,7 +16,7 @@ import { useSession } from "@/lib/session";
 import { openTab } from "@/lib/navigationActions";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
-import { COLORS, RADIUS } from "@/lib/theme";
+import { COLORS, RADIUS, useStyles } from "@/lib/theme";
 import {
   filterFollowSuggestions,
   parseDismissed,
@@ -212,6 +212,8 @@ export function WhoToFollowModule({ onShowMore }: { onShowMore?: () => void }) {
     void AsyncStorage.setItem(whoToFollowDismissKey(userId), serializeDismissed(next)).catch(() => {});
   }, [dismissed.ids, people, userId]);
 
+  const styles = useStyles(makeStyles);
+
   if (dismissed.hidden) return null;
   if (!ready || people.length === 0) return null;
 
@@ -285,7 +287,9 @@ export function WhoToFollowModule({ onShowMore }: { onShowMore?: () => void }) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = () => StyleSheet.create({
+  /* Opaque paper, not a frost film. A static sheet froze dark-theme white ink
+     onto this card, so in light mode the names and title disappeared. */
   card: {
     marginHorizontal: 16,
     marginTop: 8,
@@ -293,27 +297,30 @@ const styles = StyleSheet.create({
     padding: 14,
     borderRadius: RADIUS.xl,
     gap: 12,
+    backgroundColor: COLORS.surfaceSolid,
+    borderWidth: 1,
+    borderColor: COLORS.borderStrong,
   },
   head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   title: { color: COLORS.text, fontSize: 15, fontWeight: "700" },
   row: { flexDirection: "row", alignItems: "center", gap: 10 },
-  person: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10 },
-  text: { flex: 1 },
+  person: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 10 },
+  text: { flex: 1, minWidth: 0 },
   nameRow: { flexDirection: "row", alignItems: "center", gap: 5 },
-  name: { color: COLORS.text, fontSize: 14, fontWeight: "600", flexShrink: 1 },
+  name: { color: COLORS.text, fontSize: 14, fontWeight: "700", flexShrink: 1 },
   reason: { color: COLORS.muted, fontSize: 12, marginTop: 1 },
   cta: {
     paddingHorizontal: 14,
     paddingVertical: 7,
     borderRadius: 999,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: COLORS.purple,
+    backgroundColor: COLORS.violet,
+    borderWidth: 0,
   },
   ctaPressed: { opacity: 0.75 },
-  ctaAsked: { borderColor: COLORS.border },
-  ctaText: { color: COLORS.purple, fontSize: 13, fontWeight: "700" },
-  ctaTextAsked: { color: COLORS.muted },
+  ctaAsked: { backgroundColor: COLORS.border },
+  ctaText: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
+  ctaTextAsked: { color: COLORS.text },
   more: { flexDirection: "row", alignItems: "center", gap: 6 },
   morePressed: { opacity: 0.7 },
-  moreText: { color: COLORS.purple, fontSize: 13, fontWeight: "600" },
+  moreText: { color: COLORS.violet, fontSize: 13, fontWeight: "700" },
 });

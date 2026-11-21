@@ -208,13 +208,11 @@ export default function CoinsScreen() {
   const coinAmount = parseCoinAmountInput(coinAmountInput);
   const coinAmountValid = isPurchasableCoinAmount(coinAmount);
   const localTotal = coinAmountValid ? localPriceForCoins(coinAmount, pricing.country, pricing.rates) : null;
-  const amountHint = coinAmountInput.trim() === ""
-    ? `Minimum ${MIN_COIN_PURCHASE.toLocaleString()} coins.`
+  const amountHint = coinAmountInput.trim() === "" || coinAmountValid
+    ? null
     : coinAmount === null
       ? "Enter a whole number of coins."
-      : coinAmount < MIN_COIN_PURCHASE
-        ? `Minimum purchase is ${MIN_COIN_PURCHASE.toLocaleString()} coins.`
-        : `Minimum ${MIN_COIN_PURCHASE.toLocaleString()} coins.`;
+      : `Minimum purchase is ${MIN_COIN_PURCHASE.toLocaleString()} coins.`;
 
   const buy = useCallback(
     async (coins: number) => {
@@ -492,8 +490,8 @@ export default function CoinsScreen() {
                   keyboardType="number-pad"
                   inputMode="numeric"
                   autoComplete="off"
-                  placeholder={MIN_COIN_PURCHASE.toLocaleString()}
-                  placeholderTextColor={walletMuted()}
+                  placeholder="100"
+                  placeholderTextColor={GLASS.tint === "light" ? "rgba(22,23,44,0.32)" : "rgba(247,244,255,0.32)"}
                   value={coinAmountInput}
                   onChangeText={setCoinAmountInput}
                   maxLength={10}
@@ -502,7 +500,7 @@ export default function CoinsScreen() {
                 />
                 <Text style={styles.amountUnit} pointerEvents="none">{COIN_UNIT}</Text>
               </View>
-              <Text style={styles.amountHint} accessibilityLiveRegion="polite">{amountHint}</Text>
+              {amountHint ? <Text style={styles.amountHint} accessibilityLiveRegion="polite">{amountHint}</Text> : null}
             </View>
             <View style={styles.amountTotal}>
               <Text style={styles.amountTotalLabel}>Total to pay</Text>
@@ -816,7 +814,7 @@ const makeStyles = () =>
     amountCard: { padding: 16, borderRadius: 16, backgroundColor: walletCard(), borderWidth: 1, borderColor: cardLine(), gap: 10 },
     amountInputGroup: { gap: 4 },
     /* `.coins-amount-label { font-size: 11px; uppercase; letter-spacing: .8px }` */
-    amountLabel: { color: walletMuted(), fontSize: 11, lineHeight: 15, fontWeight: "700", letterSpacing: .8, textTransform: "uppercase" },
+    amountLabel: { color: walletInk(), fontSize: 13, lineHeight: 18, fontWeight: "700", letterSpacing: 0, paddingLeft: 14, marginBottom: 6 },
     /* `.coins-amount-field { position: relative }` with the unit absolutely
        placed at the field's trailing edge. */
     amountField: { position: "relative" },
@@ -835,12 +833,15 @@ const makeStyles = () =>
       fontVariant: ["tabular-nums"],
       paddingHorizontal: 14,
       paddingRight: 76,
+      paddingVertical: 0,
+      textAlignVertical: "center",
+      includeFontPadding: false,
     },
     /* `top: 50%` on the web. A 48px line box is what actually centres the unit
        on iOS, where textAlignVertical is ignored. */
     amountUnit: { position: "absolute", right: 14, top: 0, height: 48, lineHeight: 48, textAlignVertical: "center", color: walletMuted(), fontSize: 10, fontWeight: "700", letterSpacing: .8, textTransform: "uppercase" },
     /* `.coins-amount-hint { font-size: 11px; color: var(--wallet-muted) }` */
-    amountHint: { color: walletMuted(), fontSize: 11, lineHeight: 15 },
+    amountHint: { color: walletMuted(), fontSize: 11, lineHeight: 15, paddingLeft: 14 },
     /* `.coins-amount-total` — the hero-fill row: label left, figure right. */
     amountTotal: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 12, backgroundColor: heroFill(), borderWidth: 1, borderColor: heroLine() },
     amountTotalLabel: { color: walletMuted(), fontSize: 11, fontWeight: "600" },

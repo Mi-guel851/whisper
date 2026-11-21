@@ -1,9 +1,7 @@
 import { memo, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Text, View, useWindowDimensions } from "react-native";
-import { Image } from "expo-image";
 import LottieView from "lottie-react-native";
 import { chatEmojiSequences } from "../../../shared/chatEmoji";
-import { fluentEmojiUrl } from "../../../shared/fluentEmoji";
 import { emojiArtwork } from "../../../shared/lottieEmoji";
 import { nativeEmojiSource } from "../../lib/nativeEmojiSource";
 import { emojiFrame, emojiMaxBox, emojiSafeLineHeight, type EmojiFrame } from "../../lib/emojiFit";
@@ -61,8 +59,6 @@ function Glyph({ emoji, identity, visibilityKey, frame, color, animate }: {
     return () => { unsubscribe?.(); stop(); };
   }, [artwork, animate, active, visible, allowed, identity, scope]);
   const art = (frame.box - frame.fontSize) / 2;
-  const gloss = fluentEmojiUrl(emoji);
-  const [glossFailed, setGlossFailed] = useState(false);
   return <View accessible accessibilityLabel={emoji} pointerEvents="none" style={{ width: frame.box, height: frame.box, alignItems: "center", justifyContent: "center", overflow: "visible" }}>
     {/* The Text IS the square. A shrink-wrapped glyph is clipped to its advance
         width on Android, which is how a larger font or a high-DPI face loses
@@ -71,11 +67,8 @@ function Glyph({ emoji, identity, visibilityKey, frame, color, animate }: {
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
       allowFontScaling={false}
-      style={{ width: frame.box, height: frame.box, fontSize: frame.fontSize, lineHeight: frame.lineHeight, textAlign: "center", textAlignVertical: "center", includeFontPadding: false, color, opacity: ready || (gloss && !glossFailed) ? 0 : 1 }}
+      style={{ width: frame.box, height: frame.box, fontSize: frame.fontSize, lineHeight: frame.lineHeight, textAlign: "center", textAlignVertical: "center", includeFontPadding: false, color, opacity: ready ? 0 : 1 }}
     >{emoji}</Text>
-    {gloss && !glossFailed ? (
-      <Image source={{ uri: gloss }} cachePolicy="disk" contentFit="contain" recyclingKey={gloss} onError={() => setGlossFailed(true)} style={{ position: "absolute", width: frame.fontSize, height: frame.fontSize, left: art, top: art }} />
-    ) : null}
     {session && artwork ? <LottieView
       ref={player} source={nativeEmojiSource(artwork.id)} autoPlay={false} loop={false}
       cacheComposition={false} renderMode="AUTOMATIC"

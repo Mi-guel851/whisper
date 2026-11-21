@@ -2,7 +2,6 @@
 import { memo, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { AnimationItem } from "lottie-web";
 import { chatEmojiSequences } from "../../shared/chatEmoji";
-import { fluentEmojiUrl } from "../../shared/fluentEmoji";
 import { emojiArtwork } from "../../shared/lottieEmoji";
 import { emojiPlaybackAllowed, emojiPlaybackBudget, loadEmojiArtwork, subscribeEmojiPlayback, watchEmoji } from "../../lib/emojiPlayback";
 
@@ -45,14 +44,8 @@ function Glyph({ emoji, identity, size }: { emoji: string; identity: string; siz
     }).catch(stop);
     return stop;
   }, [artwork, visible, allowed, identity]);
-  const gloss = fluentEmojiUrl(emoji);
-  const [glossFailed, setGlossFailed] = useState(false);
   return <span ref={element} role="img" aria-label={emoji} style={{ display: "inline-flex", position: "relative", alignItems: "center", justifyContent: "center", width: size + 2, height: size * 1.38, verticalAlign: "middle", pointerEvents: "none" }}>
-    <span aria-hidden="true" style={{ fontSize: size, lineHeight: 1.38, opacity: ready || (gloss && !glossFailed) ? 0 : 1 }}>{emoji}</span>
-    {gloss && !glossFailed ? (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img src={gloss} alt="" draggable={false} style={{ position: "absolute", width: size, height: size, objectFit: "contain" }} onError={() => setGlossFailed(true)} />
-    ) : null}
+    <span aria-hidden="true" style={{ fontSize: size, lineHeight: 1.38, opacity: ready ? 0 : 1 }}>{emoji}</span>
     <span aria-hidden="true" ref={container} style={{ position: "absolute", width: size, height: size, opacity: ready ? 1 : 0 }} />
   </span>;
 }

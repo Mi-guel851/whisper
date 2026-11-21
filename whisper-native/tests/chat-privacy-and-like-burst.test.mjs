@@ -4,10 +4,16 @@ import { readFileSync } from "node:fs";
 
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), "utf8");
 
-test("every native chat shows the gold encryption bar and the learn-more sheet", () => {
+test("the encryption highlight shows once at the start of a chat, not pinned over the thread", () => {
   const screen = read("../app/conversation.tsx");
   const notice = read("../components/chat/ChatPrivacyNotice.tsx");
-  assert.match(screen, /<ChatPrivacyNotice recipientName=\{name\} \/>/);
+  const listAt = screen.indexOf("<FlatList");
+  assert.ok(listAt > 0);
+  assert.doesNotMatch(screen.slice(0, listAt), /fixed above the thread/);
+  assert.match(screen, /const brandNewChat = atThreadStart && newestFirstRows\.length === 0/);
+  assert.match(screen, /\{brandNewChat \? \([\s\S]*?<ChatPrivacyNotice recipientName=\{name\} \/>/);
+  const footer = screen.slice(screen.indexOf("ListFooterComponent={"));
+  assert.match(footer, /atThreadStart && !brandNewChat \? \([\s\S]*?<ChatPrivacyNotice recipientName=\{name\} \/>/);
   assert.match(notice, /End-to-end encrypted/);
   assert.match(notice, /Tap to learn more/);
   assert.match(notice, /#FFD700/);
