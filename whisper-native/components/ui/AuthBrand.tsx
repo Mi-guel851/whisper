@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { Animated, Easing, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import MaskedView from "@react-native-masked-view/masked-view";
 import { LinearGradient } from "expo-linear-gradient";
 
 import { GhostMark } from "@/components/Logo";
@@ -11,8 +12,8 @@ import { useReducedMotion } from "./useReducedMotion";
 /**
  * AUTH BRAND — the compact lockup inside the shared auth glass card.
  *
- * The web auth shell uses a 26px Ghost mark and the Whisper wordmark at the top
- * of the card. `compact` is the default so a screen cannot accidentally bring
+ * The web auth shell uses a 24px ghost inside a 42px gradient mark above
+ * the 22px wordmark. `compact` is the default so a screen cannot accidentally bring
  * back the old native-only oversized header. The legacy large rendering remains
  * available only for the separate onboarding treatment, never for login/reset.
  * The entrance motion is one restrained fade-up, matching the web shell.
@@ -41,7 +42,7 @@ export function AuthBrand({
   compact = true,
   markSize = AUTH.markSize,
   wordmarkSize = AUTH.wordmarkSize,
-  animate = true,
+  animate = false,
   style,
 }: AuthBrandProps) {
   const styles = useStyles(makeStyles);
@@ -83,9 +84,14 @@ export function AuthBrand({
             <GhostMark size={24} />
           </View>
         </LinearGradient>
-        <Text style={[styles.compactWordmark, onAuth && styles.compactWordmarkOnAuth]}>
-          Whis<Text style={styles.compactWordmarkAccent}>per</Text>
-        </Text>
+        <View style={styles.wordmarkRow} accessible accessibilityLabel="Whisper">
+          <Text style={[styles.compactWordmark, onAuth && styles.compactWordmarkOnAuth]} accessibilityElementsHidden>Whis</Text>
+          <MaskedView maskElement={<Text style={styles.compactWordmark}>per</Text>} importantForAccessibility="no-hide-descendants">
+            <LinearGradient colors={["#22d3ee", "#3b82f6", "#a855f7"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
+              <Text style={[styles.compactWordmark, { opacity: 0 }]}>per</Text>
+            </LinearGradient>
+          </MaskedView>
+        </View>
       </Animated.View>
     );
   }
@@ -122,7 +128,7 @@ const makeStyles = () => StyleSheet.create({
   compactHost: {
     alignItems: "center",
     justifyContent: "center",
-    gap: 8,
+    gap: 8.8,
     marginBottom: 20,
   },
   compactMark: {
@@ -139,18 +145,17 @@ const makeStyles = () => StyleSheet.create({
     borderRadius: 11.5,
     backgroundColor: "#0b0716",
   },
+  wordmarkRow: { flexDirection: "row", alignItems: "center" },
   compactWordmark: {
     color: COLORS.text,
     fontSize: AUTH.wordmarkSize,
+    lineHeight: AUTH.wordmarkSize * 1.1,
     fontWeight: "800",
     letterSpacing: -0.4,
   },
   /* `.auth-brand-word` is white on the always-dark shell. "per" is the blue
      stop of the clipped brand ramp, not the theme's purple. */
   compactWordmarkOnAuth: { color: AUTH.textOnAuth },
-  compactWordmarkAccent: {
-    color: AUTH.wordmarkAccent,
-  },
   host: {
     alignItems: "center",
     marginBottom: 24,

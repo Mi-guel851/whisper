@@ -43,3 +43,5 @@ export {
 } from "./AuthParts";
 export { AUTH, AUTH_SHADOW, CONTROL_SHADOW, CTA_SHADOW } from "./tokens";
 export { useReducedMotion } from "./useReducedMotion";
+
+export { AuthShell } from "./AuthShell";

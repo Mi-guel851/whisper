@@ -2,22 +2,18 @@ import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import React, { useCallback, useState } from "react";
 import {
-  KeyboardAvoidingView,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
   AUTH,
-  AuthBackground,
+  AuthShell,
   AuthBrand,
   AuthButton,
   AuthHeading,
-  EnterFade,
   GlowInput,
 } from "@/components/ui";
 import { GoogleButton } from "@/components/GoogleButton";
@@ -37,7 +33,6 @@ import { supabase, withAuthTimeout } from "@/lib/supabase";
  */
 export default function Login() {
   const styles = useStyles(makeStyles);
-  const insets = useSafeAreaInsets();
   const { showToast } = useToast();
 
   const [email, setEmail] = useState("");
@@ -99,25 +94,8 @@ export default function Login() {
   }, [busy, googleBusy, showToast]);
 
   return (
-    <View style={styles.root}>
-      <AuthBackground />
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior="padding"
-      >
-        <ScrollView
-          contentContainerStyle={[
-            styles.scroll,
-            {
-              paddingTop: Math.max(insets.top, 16) + 12,
-              paddingBottom: Math.max(insets.bottom, 20) + 24,
-            },
-          ]}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          bounces={false}
-        >
-          <EnterFade style={styles.cardWrap}>
+    <AuthShell>
+
             <AuthBrand compact style={styles.brand} />
 
             <Text style={styles.welcome} accessibilityRole="header">
@@ -168,6 +146,7 @@ export default function Login() {
 
             <AuthButton
               label="Sign In"
+                  loadingLabel="Signing in..."
               icon="arrow-forward"
               loading={busy}
               disabled={busy}
@@ -221,29 +200,15 @@ export default function Login() {
                 <Text style={styles.footerLink}>Create one</Text>
               </Pressable>
             </View>
-          </EnterFade>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </View>
+              </AuthShell>
   );
 }
 
 const makeStyles = () =>
   StyleSheet.create({
-    root: { flex: 1, backgroundColor: "#050208" },
-    flex: { flex: 1 },
-    scroll: {
-      flexGrow: 1,
-      justifyContent: "center",
-      paddingHorizontal: 18,
-    },
-    cardWrap: {
-      width: "100%",
-      maxWidth: 400,
-      alignSelf: "center",
-    },
-    brand: { marginBottom: 14 },
+    brand: { marginBottom: 20 },
     welcome: {
+      marginTop: -6.4,
       textAlign: "center",
       color: "rgba(244, 242, 255, 0.92)",
       fontSize: 18,
@@ -268,7 +233,7 @@ const makeStyles = () =>
       flexWrap: "wrap",
       marginTop: 28,
     },
-    footerText: { color: AUTH.footnoteOnAuth, fontSize: 14 },
-    footerLink: { fontSize: 14, fontWeight: "700", color: AUTH.link },
+    footerText: { color: AUTH.footnoteOnAuth, fontSize: 15 },
+    footerLink: { fontSize: 15, fontWeight: "700", color: AUTH.link },
   });
 

@@ -186,7 +186,7 @@ export function GlowInput({
 
   /* The field's interior, shared by both frame branches below. */
   const fieldInner = (
-    <View style={[styles.inner, compact && styles.innerCompact, multiline && styles.innerMultiline]}>
+    <View style={[styles.inner, onAuth && { gap: 16, paddingLeft: icon ? 18.4 : 16, paddingRight: wantsReveal ? 8 : 16 }, compact && styles.innerCompact, multiline && styles.innerMultiline]}>
       {icon ? (
         onAuth && authIconForIon(icon) ? (
           <AuthIcon name={authIconForIon(icon)!} size={18} color={iconColor} />
@@ -228,7 +228,7 @@ export function GlowInput({
         <Pressable
           onPress={() => setRevealed((current) => !current)}
           hitSlop={10}
-          style={styles.reveal}
+          style={[styles.reveal, onAuth && { paddingHorizontal: 8, paddingVertical: 8 }]}
           accessibilityRole="button"
           accessibilityLabel={revealed ? "Hide password" : "Show password"}
         >
@@ -367,7 +367,7 @@ const makeStyles = () =>
       paddingVertical: 13,
       includeFontPadding: false,
     },
-    inputOnAuth: { color: AUTH.textOnAuth },
+    inputOnAuth: { color: AUTH.textOnAuth, fontSize: 16, paddingVertical: 15.2 },
     inputCompact: {
       paddingVertical: 0,
       fontSize: 15,

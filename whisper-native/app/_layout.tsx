@@ -579,7 +579,7 @@ const AppNavigator = React.memo(function AppNavigator({ contentStyle }: { conten
  * treats it as such — including screens added later, which is the point: a new
  * route cannot be accidentally left ungated by omission.
  */
-const PRE_APP_SEGMENTS = new Set(["(auth)", "complete-profile", "onboarding", "legal", "banned"]);
+const PRE_APP_SEGMENTS = new Set(["(auth)", "complete-profile", "setup", "onboarding", "legal", "banned"]);
 
 function RootShell() {
   const styles = useStyles(makeStyles);
