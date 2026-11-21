@@ -29,8 +29,12 @@
    Scoped to `.coins-page`, so the rest of the app is untouched by any of it,
    and re-declared for light below. Nothing outside this file can see them. */
 .coins-page {
-  --wallet-bg: #100d20;
-  --wallet-card: #211b34;
+  /* Deep black, the same ground as `--theme-bg`. `#100d20` read as a purple
+     wash on the phone even though the rest of the app is black. */
+  --wallet-bg: #000000;
+  /* Neutral charcoal, not `#211b34`. The violet card was what made the wallet
+     read purple against the black page. */
+  --wallet-card: #141416;
   --wallet-ink: #f7f4ff;
   --wallet-muted: #b6adc9;
   --wallet-accent: #b7a0ff;

@@ -1961,10 +1961,12 @@ main[data-surface="dark"]::before {
 
 :root {
   --chat-canvas:         #08080f;
-  --chat-bubble-in:      #191922;
-  --chat-bubble-in-bd:   rgba(255, 255, 255, 0.07);
-  --chat-bubble-out:     #2a2142;
-  --chat-bubble-out-bd:  rgba(168, 85, 247, 0.22);
+  /* Lifted off near-black. `#191922` / `#2a2142` sat so close to the canvas
+     that both sides of a thread read as dead. Still dark enough for white ink. */
+  --chat-bubble-in:      #2c2c38;
+  --chat-bubble-in-bd:   rgba(255, 255, 255, 0.12);
+  --chat-bubble-out:     #4c3d78;
+  --chat-bubble-out-bd:  rgba(168, 85, 247, 0.34);
   --chat-bubble-text:    #f1f1f6;
   --chat-bubble-shadow:  0 1px 2px rgba(0, 0, 0, 0.45);
   --chat-meta:           #8b8b9c;
@@ -2141,10 +2143,10 @@ html.viewport-locked body {
    The colours here must stay in step with lib/bubbleStyle.ts, which renders
    the same palette in the picker so what you buy is what you get. Glass is
    the one style with translucency, so it also softens the shadow. */
-[data-bubble-style="midnight"] { --chat-bubble-out: #16233f; --chat-bubble-out-bd: rgba(56, 130, 246, 0.28); }
-[data-bubble-style="violet"]   { --chat-bubble-out: #311c5e; --chat-bubble-out-bd: rgba(34, 211, 238, 0.25); }
-[data-bubble-style="ember"]    { --chat-bubble-out: #3d2413; --chat-bubble-out-bd: rgba(251, 146, 60, 0.28); }
-[data-bubble-style="mint"]     { --chat-bubble-out: #0f332c; --chat-bubble-out-bd: rgba(52, 211, 153, 0.26); }
+[data-bubble-style="midnight"] { --chat-bubble-out: #2e4e86; --chat-bubble-out-bd: rgba(56, 130, 246, 0.40); }
+[data-bubble-style="violet"]   { --chat-bubble-out: #5b3d96; --chat-bubble-out-bd: rgba(34, 211, 238, 0.36); }
+[data-bubble-style="ember"]    { --chat-bubble-out: #8a4a28; --chat-bubble-out-bd: rgba(251, 146, 60, 0.40); }
+[data-bubble-style="mint"]     { --chat-bubble-out: #1f6b5c; --chat-bubble-out-bd: rgba(52, 211, 153, 0.38); }
 [data-bubble-style="glass"] {
   --chat-bubble-out: rgba(255, 255, 255, 0.10);
   --chat-bubble-out-bd: rgba(255, 255, 255, 0.22);

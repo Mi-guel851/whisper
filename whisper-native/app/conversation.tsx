@@ -85,6 +85,7 @@ import { rememberChatProfilePreview, takeChatProfileIntent, type ChatProfileInte
 import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { useVerified } from "@/lib/verified";
 import ChatDoodleBackground from "@/components/ChatDoodleBackground";
+import { ChatPrivacyNotice } from "@/components/chat/ChatPrivacyNotice";
 import { BUBBLE_STYLES, MessageActionMenu, type MenuAnchor } from "@/components/chat/MessageActionMenu";
 import { useBubblePreference } from "@/lib/useBubblePreference";
 import { isMenuFocused, setMenuFocusedMessageId, subscribeMenuFocus } from "@/lib/messageMenuFocus";
@@ -3264,6 +3265,9 @@ function ConversationScreen() {
         {/* The web chat's doodle wallpaper — the same SVG tile, behind the
         thread, never intercepting a touch. */}
         <ChatDoodleBackground />
+        {/* Same gold trust chip as the web chat, fixed above the thread so it
+            is on screen when the chat opens — before the first message. */}
+        <ChatPrivacyNotice recipientName={name} />
         <View style={styles.flex}>
         <FlatList
           ref={listRef}

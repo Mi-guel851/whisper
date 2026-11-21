@@ -11,4 +11,6 @@ export function discoverGradient(width: number, height: number) {
   const angle=145*Math.PI/180,x=Math.sin(angle),y=-Math.cos(angle),length=Math.abs(width*x)+Math.abs(height*y);
   return {start:{x:.5-x*length/(2*width),y:.5-y*length/(2*height)},end:{x:.5+x*length/(2*width),y:.5+y*length/(2*height)}};
 }
-export const DISCOVER_CONTROL_GRADIENT = ['#7c3aed','#6d28d9'] as const;
+/** The web People-card "+ Add": `linear-gradient(135deg, --theme-accent-from,
+ *  --theme-accent-purple)` — cyan into the brand purple, not a flat violet pair. */
+export const DISCOVER_CONTROL_GRADIENT = ['#22d3ee','#a855f7'] as const;

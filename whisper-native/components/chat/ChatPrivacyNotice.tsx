@@ -1,0 +1,209 @@
+import { router } from "expo-router";
+import { useState } from "react";
+import { Keyboard, Modal, Pressable, StyleSheet, Text, View } from "react-native";
+
+import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
+
+const GOLD = "#FFD700";
+const GOLD_SOFT = "rgba(255,215,0,0.80)";
+const GOLD_WASH = "rgba(255,215,0,0.10)";
+const GOLD_LINE = "rgba(255,215,0,0.12)";
+
+/**
+ * The trust chip at the top of every chat, before the thread.
+ *
+ * Same words, gold, and sheet as the web `ChatPrivacyNotice` and
+ * `EncryptionInfoModal`: an opaque bar, then a centred lock card with the
+ * other person's name, Learn More, and Got it.
+ */
+export function ChatPrivacyNotice({ recipientName }: { recipientName?: string | null }) {
+  const [open, setOpen] = useState(false);
+  const who = recipientName?.trim() || "this person";
+
+  const show = () => {
+    Keyboard.dismiss();
+    setOpen(true);
+  };
+  const close = () => setOpen(false);
+  const learnMore = () => {
+    setOpen(false);
+    router.push({ pathname: "/legal", params: { slug: "privacy" } });
+  };
+
+  return (
+    <>
+      <Pressable
+        onPress={show}
+        accessibilityRole="button"
+        accessibilityLabel="End-to-end encrypted. Tap to learn more"
+        android_ripple={{ color: GOLD_LINE }}
+        style={({ pressed }) => [styles.bar, pressed && styles.barPressed]}
+      >
+        <Ionicons name="lock-closed-outline" size={12} color={GOLD} />
+        <Text style={styles.barText} numberOfLines={1}>
+          <Text style={styles.barStrong}>End-to-end encrypted</Text>
+          <Text style={styles.barSoft}> · Tap to learn more</Text>
+        </Text>
+      </Pressable>
+
+      <Modal
+        visible={open}
+        transparent
+        animationType="fade"
+        onRequestClose={close}
+        statusBarTranslucent
+        presentationStyle="overFullScreen"
+      >
+        <Pressable style={styles.scrim} onPress={close} accessibilityLabel="Dismiss encryption info">
+          <View
+            style={styles.card}
+            onStartShouldSetResponder={() => true}
+            accessibilityViewIsModal
+            accessibilityRole="summary"
+            accessibilityLabel={`End-to-end encrypted. Only you and ${who} can read or listen to messages in this chat.`}
+          >
+            <Pressable
+              onPress={close}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Close"
+              style={styles.close}
+            >
+              <Ionicons name="close" size={16} color="rgba(255,255,255,0.60)" />
+            </Pressable>
+
+            <View style={styles.lockCircle}>
+              <Ionicons name="lock-closed-outline" size={28} color={GOLD} />
+            </View>
+
+            <Text style={styles.title}>End-to-end encrypted</Text>
+            <Text style={styles.body}>
+              Messages and calls in this chat are secured with end-to-end encryption. Only you and{" "}
+              <Text style={styles.name}>{who}</Text>
+              {" "}can read or listen to them. Not even Whisper can.
+            </Text>
+
+            <Pressable
+              onPress={learnMore}
+              hitSlop={8}
+              accessibilityRole="link"
+              accessibilityLabel="Learn more about privacy"
+              style={({ pressed }) => [styles.learnMore, pressed && styles.learnMorePressed]}
+            >
+              <Text style={styles.learnMoreText}>Learn More</Text>
+              <Ionicons name="open-outline" size={12} color={GOLD} />
+            </Pressable>
+
+            <Pressable
+              onPress={close}
+              accessibilityRole="button"
+              accessibilityLabel="Got it"
+              style={({ pressed }) => [styles.gotIt, pressed && styles.gotItPressed]}
+            >
+              <Text style={styles.gotItText}>Got it</Text>
+            </Pressable>
+          </View>
+        </Pressable>
+      </Modal>
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  bar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    backgroundColor: "#1a1a1a",
+    borderBottomWidth: 1,
+    borderBottomColor: GOLD_LINE,
+    overflow: "hidden",
+  },
+  barPressed: { opacity: 0.85 },
+  barText: { flexShrink: 1, textAlign: "center" },
+  barStrong: { color: GOLD, fontSize: 11, fontWeight: "600", letterSpacing: 0.2 },
+  barSoft: { color: GOLD_SOFT, fontSize: 11, fontWeight: "400", letterSpacing: 0.2 },
+  scrim: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.70)",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 20,
+  },
+  card: {
+    width: "100%",
+    maxWidth: 360,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.08)",
+    backgroundColor: "#0a0814",
+    paddingHorizontal: 24,
+    paddingTop: 28,
+    paddingBottom: 22,
+    alignItems: "center",
+    shadowColor: "#000",
+    shadowOpacity: 0.6,
+    shadowRadius: 24,
+    shadowOffset: { width: 0, height: 16 },
+    elevation: 16,
+  },
+  close: {
+    position: "absolute",
+    top: 12,
+    right: 12,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(255,255,255,0.08)",
+  },
+  lockCircle: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: GOLD_WASH,
+    marginBottom: 16,
+  },
+  title: {
+    color: "#FFFFFF",
+    fontSize: 18,
+    lineHeight: 24,
+    fontWeight: "800",
+    letterSpacing: -0.3,
+    textAlign: "center",
+  },
+  body: {
+    marginTop: 12,
+    color: "rgba(255,255,255,0.80)",
+    fontSize: 14,
+    lineHeight: 21,
+    fontWeight: "400",
+    textAlign: "center",
+  },
+  name: { color: "#FFFFFF", fontWeight: "700" },
+  learnMore: {
+    marginTop: 20,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  learnMorePressed: { opacity: 0.75 },
+  learnMoreText: { color: GOLD, fontSize: 13, fontWeight: "700" },
+  gotIt: {
+    marginTop: 24,
+    alignSelf: "stretch",
+    minHeight: 48,
+    borderRadius: 999,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: GOLD,
+  },
+  gotItPressed: { opacity: 0.9 },
+  gotItText: { color: "#000000", fontSize: 14, fontWeight: "800" },
+});

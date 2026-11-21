@@ -13,12 +13,7 @@ import { Pressable, StyleSheet, Text as RNText, View, type TextProps } from "rea
 import Animated, {
   Easing,
   FadeInDown,
-  useAnimatedStyle,
   useReducedMotion,
-  useSharedValue,
-  withSequence,
-  withSpring,
-  withTiming,
 } from "react-native-reanimated";
 import { LikeBurst, LikeBurstLayer, LikeBurstProvider } from "@/components/feed/LikeBurst";
 import OfficialBadge from "@/components/OfficialBadge";
@@ -36,7 +31,7 @@ import { formatCount, timeAgo } from "@/lib/format";
 import { isCreatorPost, topicMeta } from "@/lib/feed";
 import type { FeedPost } from "@/lib/types";
 import { useAnonName } from "@/lib/identity";
-import { COLORS, FILLS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, SPRINGS, useStyles } from "@/lib/theme";
+import { COLORS, FILLS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, useStyles } from "@/lib/theme";
 import { BlurView } from "expo-blur";
 import { BLUR_METHOD, BLUR_REDUCTION_LIST } from "@/lib/blur";
 
@@ -204,13 +199,6 @@ export const FeedCard = React.memo(function FeedCard({
   const viewCount = usePostViewCount(post.id, post.view_count ?? 0);
 
   const burstHost = React.useRef<View>(null);
-  const heartScale = useSharedValue(1);
-  React.useEffect(() => {
-    if (liked) {
-      heartScale.value = withSequence(withTiming(1.4, { duration: 100 }), withSpring(1, SPRINGS.bouncy));
-    }
-  }, [heartScale, liked]);
-  const heartStyle = useAnimatedStyle(() => ({ transform: [{ scale: heartScale.value }] }));
 
 
 
@@ -491,9 +479,7 @@ export const FeedCard = React.memo(function FeedCard({
                 >
                   <View style={styles.heartWrap}>
                     <LikeBurst active={liked} />
-                    <Animated.View style={heartStyle}>
-                      <Ionicons name={liked ? "heart" : "heart-outline"} size={17} color={liked ? COLORS.info : COLORS.muted} />
-                    </Animated.View>
+                    <Ionicons name={liked ? "heart" : "heart-outline"} size={17} color={liked ? COLORS.info : COLORS.muted} />
                   </View>
                   <Text style={[styles.actionLabel, liked && { color: COLORS.info }]}>{formatCount(likeCount)}</Text>
                 </Pressable>
@@ -608,7 +594,7 @@ const makeStyles = () =>
       marginLeft: 2,
     },
     repostContextText: { color: COLORS.muted, fontSize: 12.5, fontWeight: "800" },
-    row: { flexDirection: "row", alignItems: "stretch", gap: 12 },
+    row: { flexDirection: "row", alignItems: "stretch", gap: 12, overflow: "visible" },
     avatarColumn: { width: 42, alignItems: "center" },
     avatarPress: { width: 42, height: 42, alignItems: "center", justifyContent: "center" },
     avatarPressReply: { width: 42, height: 34 },
@@ -687,8 +673,8 @@ const makeStyles = () =>
       paddingHorizontal: 4,
       overflow: "visible",
     },
-    heartWrap: { position: "relative", alignItems: "center", justifyContent: "center", overflow: "visible" },
-    actionLabel: { color: COLORS.muted, fontSize: 12, fontWeight: "700" },
+    heartWrap: { width: 18, height: 18, alignItems: "center", justifyContent: "center", overflow: "visible" },
+    actionLabel: { color: COLORS.muted, fontSize: 12, lineHeight: 16, fontWeight: "700", fontVariant: ["tabular-nums"], includeFontPadding: false },
     topicChipLarge: { paddingHorizontal: 12, height: 32, borderRadius: RADIUS.pill, overflow: "hidden", alignItems: "center", justifyContent: "center" },
     topicChipText: { color: COLORS.muted, fontSize: 12, fontWeight: "700" },
   });

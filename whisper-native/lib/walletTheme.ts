@@ -32,14 +32,19 @@ import { GLASS, PALETTE_ID } from "@/lib/theme";
  * dark text on a dark card (the unreadable "WHAT COINS UNLOCK" grid).
  * Every other token in this file was already a function for this reason.
  */
+/** Dark ground is the app's deep black, not `#100d20`. That violet read as a
+ *  purple wash against every other screen, which is `#000000`. Light stays the
+ *  web's lavender field; mono stays black. */
 export function walletBg(): string {
   if (PALETTE_ID === "mono") return "#000000";
-  return GLASS.tint === "light" ? "#f1edff" : "#100d20";
+  return GLASS.tint === "light" ? "#f1edff" : "#000000";
 }
 
 export function walletCard(): string {
   if (PALETTE_ID === "mono") return "#16181c";
-  return GLASS.tint === "light" ? "#ffffff" : "#211b34";
+  /* `#211b34` is the violet that made the whole wallet look purple. Cards now
+     sit on the same neutral charcoal the rest of the dark app uses. */
+  return GLASS.tint === "light" ? "#ffffff" : "#141416";
 }
 
 /** The five pinned brand gradients, as RN start/end pairs (no `angle` in RN). */
