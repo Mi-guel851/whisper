@@ -248,6 +248,11 @@ test("the measured numbers are the stylesheet's, not a native invention", async 
 
   assert.match(css, /\.coins-buy-button \{[^}]*min-height: 40px; height: 40px/);
   assert.match(nativeStore, /buyButton: \{[^}]*minHeight: 40/);
+  assert.match(css, /\.coins-add-head \{ display: flex; align-items: center; gap: 10px/);
+  assert.match(nativeStore, /addHead: \{[^}]*flexDirection: "row"/);
+  assert.match(nativeStore, /addTitle: \{[^}]*fontSize: 16/);
+  assert.match(css, /\.coins-buy-button \{ display: inline-flex; align-items: center; justify-content: center; gap: 8px/);
+  assert.match(nativeStore, /buyRow: \{[^}]*flexDirection: "row"/);
 
   assert.match(css, /\.coins-header \.coin-pill \{ height: 34px; min-height: 34px; max-width: 148px; gap: 5px; padding: 0 9px/);
   assert.match(pill, /walletPill: \{ minHeight: 34, paddingLeft: 9, paddingRight: 9, gap: 5, maxWidth: 148 \}/);

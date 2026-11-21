@@ -58,7 +58,7 @@ export const USD_PER_100_COINS = 1;
  *   - NGN region (Africa + India): 100 coins = ₦1,000 → ₦10 per coin.
  *   - USD region: 100 coins = $1, charged to Paystack in NGN at the live rate.
  */
-export const MIN_COIN_PURCHASE = 1_000;
+export const MIN_COIN_PURCHASE = 100;
 /** HARD CAP per single payment — technical ceiling (DB guard + Paystack's
     per-transaction limit at ₦10/coin), NOT a product maximum. */
 export const HARD_CAP_COIN_PURCHASE = 1000000;

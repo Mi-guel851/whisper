@@ -171,7 +171,7 @@ export async function settleVerifiedPayment(
   if (coins === null) return fail(400, "Missing coin amount metadata");
 
   /* A whole, positive quantity no larger than the hard per-payment ceiling.
-     The product MINIMUM (1,000 coins, MIN_COIN_PURCHASE) is a checkout rule
+     The product MINIMUM (100 coins, MIN_COIN_PURCHASE) is a checkout rule
      enforced when a purchase is opened and in both clients — it is deliberately
      NOT enforced here, because refusing a charge the buyer has already paid for
      is precisely the failure this work exists to end. Amount validation below

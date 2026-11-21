@@ -334,7 +334,7 @@ begin
   if payment_reference is null or payment_reference !~ '^[A-Za-z0-9_-]{1,200}$' then
     raise exception 'Invalid payment reference' using errcode = '22023';
   end if;
-  /* The product minimum (MIN_COIN_PURCHASE, today 1,000) is enforced by the
+  /* The product minimum (MIN_COIN_PURCHASE, today 100) is enforced by the
      server route that calls this. The database enforces what must never be
      true of any row: a non-positive or absurdly large quantity, a non-positive
      amount, a non-ISO currency. */

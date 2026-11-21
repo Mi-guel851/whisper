@@ -13,6 +13,7 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
+import Svg, { Circle, Path } from "react-native-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CoinReceiptSheet } from "@/components/CoinReceiptSheet";
@@ -465,9 +466,21 @@ export default function CoinsScreen() {
         />
 
         <View style={styles.buySection} accessibilityLabel="Buy Coins" onLayout={(event) => { buyY.current = event.nativeEvent.layout.y; }}>
-          <View style={styles.sectionHead}>
-            <Text style={styles.sectionTitle}>Add Coins</Text>
-            <Text style={styles.buyHint}>Choose how many coins you'd like to add.</Text>
+          {/* `.coins-add-head` — icon well, then the title and the line under it.
+              Not the uppercase section label; that collapsed the web's hierarchy. */}
+          <View style={styles.addHead}>
+            <View style={styles.addIcon}>
+              <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
+                <Circle cx={8} cy={8} r={6} stroke={sectionAccent()} strokeWidth={1.8} />
+                <Path d="M18.09 10.37A6 6 0 1 1 10.34 18" stroke={sectionAccent()} strokeWidth={1.8} strokeLinecap="round" />
+                <Path d="M7 6h1v4" stroke={sectionAccent()} strokeWidth={1.8} strokeLinecap="round" />
+                <Path d="m16.71 13.88.7.71-2.82 2.82" stroke={sectionAccent()} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+              </Svg>
+            </View>
+            <View style={styles.addCopy}>
+              <Text style={styles.addTitle}>Add Coins</Text>
+              <Text style={styles.addSubtitle}>Choose how many coins you'd like to add.</Text>
+            </View>
           </View>
           <View style={styles.amountCard}>
             <View style={styles.amountInputGroup}>
@@ -487,7 +500,7 @@ export default function CoinsScreen() {
                   accessibilityLabel="Enter Coin Amount"
                   accessibilityHint={`Whole number, ${MIN_COIN_PURCHASE.toLocaleString()} or more`}
                 />
-                <Text style={styles.amountUnit}>{COIN_UNIT}</Text>
+                <Text style={styles.amountUnit} pointerEvents="none">{COIN_UNIT}</Text>
               </View>
               <Text style={styles.amountHint} accessibilityLiveRegion="polite">{amountHint}</Text>
             </View>
@@ -507,8 +520,10 @@ export default function CoinsScreen() {
               accessibilityLabel="Continue to payment"
             >
               <LinearGradient colors={WALLET_ACTION_GRADIENT} start={WALLET_DIAGONAL_START} end={WALLET_DIAGONAL_END} style={StyleSheet.absoluteFill} />
-              <Ionicons name="card-outline" size={16} color={WALLET_ON_GRADIENT} />
-              <Text style={styles.buyText}>{buying ? "Processing…" : "Continue to Payment"}</Text>
+              <View style={styles.buyRow}>
+                <Ionicons name="card-outline" size={16} color={WALLET_ON_GRADIENT} />
+                <Text style={styles.buyText}>{buying ? "Processing…" : "Continue to Payment"}</Text>
+              </View>
             </Pressable>
           </View>
         </View>
@@ -787,7 +802,15 @@ const makeStyles = () =>
        there is no grid to keep square, and nothing in the card changes height
        as the buyer types. */
     buySection: { marginTop: 24 },
-    buyHint: { color: walletMuted(), fontSize: 11.5, lineHeight: 15 },
+    /* `.coins-add-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px }` */
+    addHead: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 10 },
+    /* `.coins-add-icon { width: 36px; height: 36px; border-radius: 12px }` */
+    addIcon: { width: 36, height: 36, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: accentWash() },
+    addCopy: { flex: 1, minWidth: 0 },
+    /* `.coins-add-head h2 { font-size: 16px; line-height: 20px; font-weight: 800; text-transform: none }` */
+    addTitle: { color: walletInk(), fontSize: 16, lineHeight: 20, fontWeight: "800" },
+    /* `.coins-add-head p { font-size: 12px; line-height: 16px }` */
+    addSubtitle: { marginTop: 2, color: walletMuted(), fontSize: 12, lineHeight: 16 },
     /* `.coins-amount-card { padding: 16px; border-radius: var(--wallet-radius-card);
        background: var(--wallet-card); border: 1px solid var(--wallet-card-line) }` */
     amountCard: { padding: 16, borderRadius: 16, backgroundColor: walletCard(), borderWidth: 1, borderColor: cardLine(), gap: 10 },
@@ -813,7 +836,9 @@ const makeStyles = () =>
       paddingHorizontal: 14,
       paddingRight: 76,
     },
-    amountUnit: { position: "absolute", right: 14, top: 0, bottom: 0, textAlignVertical: "center", color: walletMuted(), fontSize: 10, fontWeight: "700", letterSpacing: .8, textTransform: "uppercase" },
+    /* `top: 50%` on the web. A 48px line box is what actually centres the unit
+       on iOS, where textAlignVertical is ignored. */
+    amountUnit: { position: "absolute", right: 14, top: 0, height: 48, lineHeight: 48, textAlignVertical: "center", color: walletMuted(), fontSize: 10, fontWeight: "700", letterSpacing: .8, textTransform: "uppercase" },
     /* `.coins-amount-hint { font-size: 11px; color: var(--wallet-muted) }` */
     amountHint: { color: walletMuted(), fontSize: 11, lineHeight: 15 },
     /* `.coins-amount-total` — the hero-fill row: label left, figure right. */
@@ -824,7 +849,10 @@ const makeStyles = () =>
     /* `.coins-buy-button { min-height: 40px; height: 40px; border-radius: 12px }`;
        the web's `0 5px 14px` glow is not reproduced — native controls are flat
        by policy, see `native-flat-controls`. */
-    buyButton: { borderRadius: 12, overflow: "hidden", alignItems: "center", justifyContent: "center", minHeight: 40 },
+    /* `.coins-buy-button { height: 40px; border-radius: 12px }` and the later
+       `inline-flex; align-items: center; gap: 8px` — icon beside the label. */
+    buyButton: { borderRadius: 12, overflow: "hidden", alignItems: "center", justifyContent: "center", minHeight: 40, height: 40 },
+    buyRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, zIndex: 1 },
     buyText: { color: heroInk(), fontSize: 13, fontWeight: "700" },
 
     /* --- WALLET HISTORY --- */
