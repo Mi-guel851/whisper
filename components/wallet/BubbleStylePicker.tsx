@@ -108,7 +108,7 @@ export default function BubbleStylePicker({
               <span
                 className="coins-bubble-preview"
                 style={{
-                  background: style.dark.bg,
+                  background: `linear-gradient(180deg, ${style.dark.hi ?? style.dark.bg}, ${style.dark.bg})`,
                   border: `1px solid ${style.dark.border}`,
                   boxShadow: "0 1px 2px rgba(0,0,0,0.45)",
                 }}

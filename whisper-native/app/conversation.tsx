@@ -3371,7 +3371,7 @@ function ConversationScreen() {
                     {otherVerified ? <VerifiedBadge size={16} userId={otherId} /> : null}
                   </View>
                   <Text style={styles.introText}>
-                    Chats start with anonymous names. You can choose to reveal or hide your own display name in this chat&apos;s profile; your peer decides whether to reveal theirs.
+                    Say hi 👻 — they won&apos;t know who you are.
                   </Text>
                 </View>
               ) : null}
@@ -4330,7 +4330,7 @@ function MessageBubble({
   const metaContent = (onScrim: boolean) => (
     <>
       {pinned ? <Ionicons name="pin" size={10} color={COLORS.warning} /> : null}
-      <Text style={[styles.meta, { color: onScrim ? "#FFFFFF" : mine && bubblePaint.ink === "#FFFFFF" ? "rgba(255,255,255,0.72)" : CHAT.meta }]}>
+      <Text style={[styles.meta, { color: onScrim ? "#F7FBFF" : mine && bubblePaint.ink === "#FFFFFF" ? "rgba(247,251,255,0.92)" : CHAT.meta }]}>
         {message.edited_at ? "Edited\u00a0·\u00a0" : ""}{clockTime(message.created_at).replace(/\s/g, "\u00a0")}
       </Text>
       {/* ONE TICK, TWO TICKS, OR A CLOCK.
@@ -4338,12 +4338,22 @@ function MessageBubble({
           "not sent yet" is never mistaken for "delivered": a tick means the
           server took it. An optimistic row that the server has actually
           accepted (the realtime echo can arrive before the optimistic row is
-          retired) shows its ticks immediately. */}
+          retired) shows its ticks immediately.
+          The tick ink is not the bubble's own hue: near-white (or indigo, on
+          a light fill) clears every purchased colour, and the read pair is a
+          warm mark so it stays distinct without disappearing into violet,
+          blue, ember or mint. The shadow is the hairline that keeps a 13px
+          tick readable on the lighter stop of the ramp. */}
       {mine && !pending ? (
         <Ionicons
           name={message.read_at ? "checkmark-done" : message.delivered_at ? "checkmark-done" : "checkmark"}
           size={13}
-          color={message.read_at ? (bubblePaint.ink === "#FFFFFF" || onScrim ? "#B9F7FF" : COLORS.purple) : onScrim ? "#FFFFFF" : bubblePaint.ink}
+          color={message.read_at ? (bubblePaint.ink === "#FFFFFF" || onScrim ? "#FDE68A" : "#7C2D12") : (bubblePaint.ink === "#FFFFFF" || onScrim ? "#F7FBFF" : "#1E1B4B")}
+          style={{
+            textShadowColor: bubblePaint.ink === "#FFFFFF" || onScrim ? "rgba(0,0,0,0.9)" : "rgba(255,255,255,0.95)",
+            textShadowOffset: { width: 0, height: 0 },
+            textShadowRadius: 1.5,
+          }}
         />
       ) : null}
       {sendFailed ? (
@@ -4538,8 +4548,8 @@ function MessageBubble({
             ) : mine ? (
               <LinearGradient
                 colors={bubblePaint.colors}
-                start={{ x: 0, y: 0.5 }}
-                end={{ x: 1, y: 0.5 }}
+                start={{ x: 0.5, y: 0 }}
+                end={{ x: 0.5, y: 1 }}
                 style={[styles.bubble, bubbleRadii(position, true), bubblePaint.rim && { borderWidth: 1, borderColor: bubblePaint.rim }]}
               >
                 {bubbleContents}

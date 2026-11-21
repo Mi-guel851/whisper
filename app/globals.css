@@ -1961,12 +1961,15 @@ main[data-surface="dark"]::before {
 
 :root {
   --chat-canvas:         #08080f;
-  /* Lifted off near-black. `#191922` / `#2a2142` sat so close to the canvas
-     that both sides of a thread read as dead. Still dark enough for white ink. */
-  --chat-bubble-in:      #2c2c38;
-  --chat-bubble-in-bd:   rgba(255, 255, 255, 0.12);
-  --chat-bubble-out:     #4c3d78;
-  --chat-bubble-out-bd:  rgba(168, 85, 247, 0.34);
+  /* Incoming stays the original near-black so the page contrast does not
+     lift. Colour lives in the outgoing ramp below, not in a brighter canvas. */
+  --chat-bubble-in:      #191922;
+  --chat-bubble-in-bd:   rgba(255, 255, 255, 0.07);
+  /* Aurora, the default. Saturated violet, lighter at the top — sharp, not a
+     flat mid-tone. White text still clears both stops. */
+  --chat-bubble-out:     #4c1d95;
+  --chat-bubble-out-hi:  #7c3aed;
+  --chat-bubble-out-bd:  rgba(196, 181, 253, 0.55);
   --chat-bubble-text:    #f1f1f6;
   --chat-bubble-shadow:  0 1px 2px rgba(0, 0, 0, 0.45);
   --chat-meta:           #8b8b9c;
@@ -2003,6 +2006,7 @@ main[data-surface="dark"]::before {
   --chat-bubble-in:      #ffffff;
   --chat-bubble-in-bd:   rgba(22, 23, 44, 0.05);
   --chat-bubble-out:     #e5ddfb;
+  --chat-bubble-out-hi:  #e5ddfb;
   --chat-bubble-out-bd:  rgba(109, 63, 224, 0.14);
   --chat-bubble-text:    #16172c;
   --chat-bubble-shadow:  0 1px 2px rgba(38, 43, 90, 0.12);
@@ -2126,8 +2130,12 @@ html.viewport-locked body {
 }
 
 .chat-bubble-out {
-  background: var(--chat-bubble-out);
+  /* Top stop is the sharp highlight, bottom stop is the deeper body. A missing
+     highlight (mono, an old override) falls back to a flat fill. */
+  background: linear-gradient(180deg, var(--chat-bubble-out-hi, var(--chat-bubble-out)), var(--chat-bubble-out));
   border-color: var(--chat-bubble-out-bd);
+  --chat-tick: #f7fbff;
+  --chat-tick-read: #fde68a;
 }
 
 /* Chat bubble styles — the 5-coin personalization (202610180004).
@@ -2143,26 +2151,32 @@ html.viewport-locked body {
    The colours here must stay in step with lib/bubbleStyle.ts, which renders
    the same palette in the picker so what you buy is what you get. Glass is
    the one style with translucency, so it also softens the shadow. */
-[data-bubble-style="midnight"] { --chat-bubble-out: #2e4e86; --chat-bubble-out-bd: rgba(56, 130, 246, 0.40); }
-[data-bubble-style="violet"]   { --chat-bubble-out: #5b3d96; --chat-bubble-out-bd: rgba(34, 211, 238, 0.36); }
-[data-bubble-style="ember"]    { --chat-bubble-out: #8a4a28; --chat-bubble-out-bd: rgba(251, 146, 60, 0.40); }
-[data-bubble-style="mint"]     { --chat-bubble-out: #1f6b5c; --chat-bubble-out-bd: rgba(52, 211, 153, 0.38); }
+[data-bubble-style="midnight"] { --chat-bubble-out: #1e3a8a; --chat-bubble-out-hi: #2563eb; --chat-bubble-out-bd: rgba(147, 197, 253, 0.55); }
+[data-bubble-style="violet"]   { --chat-bubble-out: #3730a3; --chat-bubble-out-hi: #4f46e5; --chat-bubble-out-bd: rgba(34, 211, 238, 0.70); }
+[data-bubble-style="ember"]    { --chat-bubble-out: #9a3412; --chat-bubble-out-hi: #be3d0a; --chat-bubble-out-bd: rgba(254, 215, 170, 0.50); }
+[data-bubble-style="mint"]     { --chat-bubble-out: #065f46; --chat-bubble-out-hi: #047857; --chat-bubble-out-bd: rgba(167, 243, 208, 0.50); }
 [data-bubble-style="glass"] {
   --chat-bubble-out: rgba(255, 255, 255, 0.10);
+  --chat-bubble-out-hi: rgba(255, 255, 255, 0.18);
   --chat-bubble-out-bd: rgba(255, 255, 255, 0.22);
   --chat-bubble-shadow: 0 1px 2px rgba(0, 0, 0, 0.30);
 }
 
 /* The light theme carries its own palette per style: a dark-theme navy is
    illegible on a white background, and vice versa. Same rule, same names. */
-:root[data-theme="light"] [data-bubble-style="midnight"] { --chat-bubble-out: #dbe7fb; --chat-bubble-out-bd: rgba(37, 99, 235, 0.16); }
-:root[data-theme="light"] [data-bubble-style="violet"]   { --chat-bubble-out: #e6d9ff; --chat-bubble-out-bd: rgba(124, 58, 237, 0.18); }
-:root[data-theme="light"] [data-bubble-style="ember"]    { --chat-bubble-out: #fbe8d3; --chat-bubble-out-bd: rgba(234, 122, 22, 0.18); }
-:root[data-theme="light"] [data-bubble-style="mint"]     { --chat-bubble-out: #d8f3e8; --chat-bubble-out-bd: rgba(16, 185, 129, 0.16); }
+:root[data-theme="light"] [data-bubble-style="midnight"] { --chat-bubble-out: #dbe7fb; --chat-bubble-out-hi: #dbe7fb; --chat-bubble-out-bd: rgba(37, 99, 235, 0.16); }
+:root[data-theme="light"] [data-bubble-style="violet"]   { --chat-bubble-out: #e6d9ff; --chat-bubble-out-hi: #e6d9ff; --chat-bubble-out-bd: rgba(124, 58, 237, 0.18); }
+:root[data-theme="light"] [data-bubble-style="ember"]    { --chat-bubble-out: #fbe8d3; --chat-bubble-out-hi: #fbe8d3; --chat-bubble-out-bd: rgba(234, 122, 22, 0.18); }
+:root[data-theme="light"] [data-bubble-style="mint"]     { --chat-bubble-out: #d8f3e8; --chat-bubble-out-hi: #d8f3e8; --chat-bubble-out-bd: rgba(16, 185, 129, 0.16); }
 :root[data-theme="light"] [data-bubble-style="glass"] {
   --chat-bubble-out: rgba(255, 255, 255, 0.55);
+  --chat-bubble-out-hi: rgba(255, 255, 255, 0.55);
   --chat-bubble-out-bd: rgba(15, 23, 42, 0.10);
   --chat-bubble-shadow: 0 1px 2px rgba(38, 43, 90, 0.10);
+}
+:root[data-theme="light"] .chat-bubble-out {
+  --chat-tick: #1e1b4b;
+  --chat-tick-read: #7c2d12;
 }
 
 /* Message text inside a bubble — WhatsApp wrapping.
@@ -2191,6 +2205,17 @@ html.viewport-locked body {
 }
 
 .chat-meta      { color: var(--chat-meta); }
+/* Receipts sit in the meta row. On an outgoing bubble they take a colour that
+   clears every purchased fill — near-white on the dark ramps, indigo on the
+   light ones — and a hairline halo so a tick never disappears into the ramp.
+   The inbox row does not use this class, so its ticks stay as they were. */
+.chat-bubble-out .chat-meta { color: var(--chat-tick); }
+.chat-bubble-out .chat-ticks {
+  filter: drop-shadow(0 0 0.6px rgba(0, 0, 0, 0.9));
+}
+:root[data-theme="light"] .chat-bubble-out .chat-ticks {
+  filter: drop-shadow(0 0 0.6px rgba(255, 255, 255, 0.95));
+}
 .chat-icon      { color: var(--chat-icon); }
 .chat-icon:hover:not(:disabled) { background: var(--chat-icon-hover); }
 /* THE TYPING BOX IS THE SAME MATERIAL AS THE AUTH FIELDS.
@@ -2249,7 +2274,10 @@ html.viewport-locked body {
   transform: scale(0.94);
 }
 
-.chat-day-chip  { background: var(--chat-chip); color: var(--chat-chip-text); border: 1px solid var(--chat-chrome-bd); }
+.chat-day-chip  { background: var(--chat-chip); color: var(--chat-chip-text); border: 1px solid var(--chat-chrome-bd); --chat-tick: #f7fbff; --chat-tick-read: #fde68a; }
+.chat-day-chip .chat-ticks { filter: drop-shadow(0 0 0.6px rgba(0, 0, 0, 0.85)); }
+:root[data-theme="light"] .chat-day-chip { --chat-tick: #1e1b4b; --chat-tick-read: #7c2d12; }
+:root[data-theme="light"] .chat-day-chip .chat-ticks { filter: drop-shadow(0 0 0.6px rgba(255, 255, 255, 0.95)); }
 
 /* ── Media picker (emoji / GIF / sticker) ──────────────────────────────────
    The category and pack tabs light up with the theme accent when active. */
@@ -3053,7 +3081,7 @@ html.viewport-locked body {
 }
 
 .inbox-bubble-out {
-  background: var(--chat-bubble-out);
+  background: linear-gradient(180deg, var(--chat-bubble-out-hi, var(--chat-bubble-out)), var(--chat-bubble-out));
   border: 1px solid var(--chat-bubble-out-bd);
   color: var(--chat-bubble-text);
   border-bottom-right-radius: 0.35rem;
@@ -3672,7 +3700,7 @@ html.viewport-locked body {
   background-image:
     linear-gradient(180deg, rgba(88, 28, 176, 0.72) 0%, rgba(26, 10, 48, 0.35) 22%, rgba(5, 2, 8, 0) 42%, rgba(5, 2, 8, 0) 58%, rgba(8, 60, 82, 0.55) 82%, rgba(14, 140, 168, 0.62) 100%),
     radial-gradient(78% 42% at 50% -4%, rgba(168, 85, 247, 0.5), transparent 68%),
-    radial-gradient(88% 36% at 50% 108%, rgba(34, 211, 238, 0.38), transparent 70%);
+    radial-gradient(88% 36% at 50% 92%, rgba(34, 211, 238, 0.38), transparent 70%);
   color: #f4f2ff;
   /* The shared brand ramp, not a hand-written copy of it. The stops used to be
      repeated here with a different angle, which is how three "identical"
@@ -3692,7 +3720,7 @@ html.viewport-locked body {
   background-image:
     linear-gradient(180deg, rgba(88, 28, 176, 0.72) 0%, rgba(26, 10, 48, 0.35) 22%, rgba(5, 2, 8, 0) 42%, rgba(5, 2, 8, 0) 58%, rgba(8, 60, 82, 0.55) 82%, rgba(14, 140, 168, 0.62) 100%),
     radial-gradient(78% 42% at 50% -4%, rgba(168, 85, 247, 0.5), transparent 68%),
-    radial-gradient(88% 36% at 50% 108%, rgba(34, 211, 238, 0.38), transparent 70%);
+    radial-gradient(88% 36% at 50% 92%, rgba(34, 211, 238, 0.38), transparent 70%);
   color: #f4f2ff;
 }
 
@@ -3725,10 +3753,12 @@ html.viewport-locked body {
 }
 
 .auth-bloom-bottom {
-  bottom: -20%;
+  /* Seated inside the window. A negative bottom hung the bright core past
+     the viewport, and overflow:hidden on .auth-atmosphere cut it off. */
+  bottom: max(0px, env(safe-area-inset-bottom, 0px));
   left: -10%;
   width: 120%;
-  height: 46%;
+  height: 42%;
   background: radial-gradient(ellipse at center, rgba(34, 211, 238, 0.42), rgba(59, 130, 246, 0.18) 48%, transparent 72%);
   animation: auth-bloom-drift 20s ease-in-out infinite alternate-reverse;
 }
@@ -3773,7 +3803,10 @@ html.viewport-locked body {
 }
 
 .auth-waves .auth-wave-bottom {
-  bottom: -2.5rem;
+  /* The whole wire, including its lowest peak, stays on screen. Hanging it
+     -2.5rem past the viewport clipped the bright rim under the browser chrome
+     and the home indicator. */
+  bottom: max(1rem, env(safe-area-inset-bottom, 0px));
   transform: scaleY(-1);
 }
 
@@ -13882,7 +13915,7 @@ main.inbox-page.theme-bg-gradient {
 .chat-profile-mini-bubble {
   position: relative; display: grid; place-items: center; flex: none; width: 3.2rem; height: 1.7rem;
   border-radius: 0.72rem 0.72rem 0.25rem 0.72rem; border: 1px solid var(--profile-bubble-border-dark);
-  background: var(--profile-bubble-dark); color: #fff; font-size: 0.64rem; font-weight: 800;
+  background: linear-gradient(180deg, var(--profile-bubble-hi, var(--profile-bubble-dark)), var(--profile-bubble-dark)); color: #fff; font-size: 0.64rem; font-weight: 800;
 }
 :root[data-theme="light"] .chat-profile-mini-bubble { border-color: var(--profile-bubble-border-light); background: var(--profile-bubble-light); color: var(--theme-text); }
 .chat-profile-style-copy strong { font-size: 0.79rem; line-height: 1.1rem; font-weight: 800; }
@@ -15681,6 +15714,7 @@ main.inbox-page.theme-bg-gradient {
   --chat-bubble-in:      #16181c;
   --chat-bubble-in-bd:   #2f3336;
   --chat-bubble-out:     #272c30;
+  --chat-bubble-out-hi:  #272c30;
   --chat-bubble-out-bd:  #3e4144;
   --chat-bubble-text:    #e7e9ea;
   --chat-meta:           #71767b;

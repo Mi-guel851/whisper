@@ -153,7 +153,8 @@ assert.match(nativeBackground, /strokeWidth=\{1\.6\}/, "the rim line is the web'
 assert.match(nativeBackground, /GLINT_DASH = 110/, "the glint is the web's short dash");
 assert.match(nativeBackground, /GLINT_GAP = 1680/, "the glint gap is the web's, scaled into screen pixels");
 assert.match(nativeBackground, /mirror/, "the bottom rim is the web's flipped wire, not only the top");
-assert.match(nativeBackground, /waveBottom:[\s\S]*bottom: RIM_HANG/, "the bottom rim is anchored to the bottom edge");
+assert.match(nativeBackground, /waveBottom:[\s\S]*bottom: RIM_CLEAR/, "the bottom rim sits inside the window, not past it");
+assert.match(nativeBackground, /bottomSeat/, "the bottom rim clears the home indicator");
 assert.doesNotMatch(nativeBackground, /strokeWidth=\{10\}/, "an unblurred 10px halo is the cyan ribbon");
 assert.doesNotMatch(nativeBackground, /preserveAspectRatio="none"/, "a stretched viewBox is what fattened the hairline");
 assert.doesNotMatch(nativeBackground, /viewBox="0 0 1440 180"/, "the rim is drawn in screen pixels, not a stretched 1440-wide box");

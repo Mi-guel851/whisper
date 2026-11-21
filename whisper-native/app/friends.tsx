@@ -36,7 +36,7 @@ import { supabase } from "@/lib/supabase";
 import { subscriptionTopic } from "@/lib/realtime";
 import { presenceManager } from "@/lib/presence";
 import { useToast } from "@/lib/toast";
-import { COLORS, GLASS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, FILLS, GLASS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
 import type { Profile } from "@/lib/types";
 import { Spinner } from "@/components/Spinner";
 import { FriendsSkeleton } from "@/components/skeleton/presets";
@@ -1864,40 +1864,43 @@ function FindMatchSection({
         </Pressable>
       </View>
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.resultsScroll}>
-        {candidates.map((c) => {
-          const sameRegion = Boolean(myCountryCode) && c.country_code === myCountryCode;
-          const region = c.country_code ? countryNameFromCode(c.country_code) : "Nearby";
-          return (
-            <View key={c.profile_id} style={styles.resultItem}>
-              <View>
-                <Avatar authorId={c.profile_id} size={50} />
-                {onlineIds.has(c.profile_id) && <View style={styles.onlineDot} />}
+      {candidates.length === 0 ? (
+        <View style={styles.matchEmpty}>
+          <Ionicons name="scan-outline" size={21} color={COLORS.cyan} />
+          <Text style={styles.radarSub}>No matches on this sweep</Text>
+          <Text style={styles.matchEmptyDetail}>New people appear as they join and set their country.</Text>
+        </View>
+      ) : (
+        <View style={styles.matchGrid}>
+          {candidates.map((c) => {
+            const sameRegion = Boolean(myCountryCode) && c.country_code === myCountryCode;
+            const region = c.country_code ? countryNameFromCode(c.country_code) : "Nearby";
+            return (
+              <View key={c.profile_id} style={styles.matchTile}>
+                <View>
+                  <Avatar authorId={c.profile_id} size={56} />
+                  {onlineIds.has(c.profile_id) && <View style={styles.onlineDot} />}
+                </View>
+                <View style={styles.matchTileName}>
+                  <AnonName userId={c.profile_id} style={styles.matchTileNameText} />
+                  {verifiedIds.has(c.profile_id) ? <VerifiedBadge size={14} userId={c.profile_id} /> : null}
+                </View>
+                <Text style={[styles.matchTileRegion, sameRegion && styles.matchTileRegionSame]} numberOfLines={1}>
+                  {sameRegion ? "Your region" : region}
+                </Text>
+                {c.active_recent ? <Text style={styles.resultActive}>Active recently</Text> : null}
+                <GradientButton
+                  label={busyId === c.profile_id ? "…" : "Add"}
+                  icon={busyId === c.profile_id ? undefined : "person-add-outline"}
+                  size="sm"
+                  onPress={() => onAddFriend(c.profile_id)}
+                  style={styles.matchTileAdd}
+                />
               </View>
-              <View style={styles.resultNameRow}>
-                <AnonName userId={c.profile_id} style={styles.resultName} />
-                {verifiedIds.has(c.profile_id) ? <VerifiedBadge size={14} userId={c.profile_id} /> : null}
-              </View>
-              <Text style={[styles.resultRegion, sameRegion && styles.resultRegionSame]} numberOfLines={1}>
-                {sameRegion ? "Your region" : region}
-              </Text>
-              {c.active_recent ? <Text style={styles.resultActive}>Active recently</Text> : null}
-              <GradientButton
-                label={busyId === c.profile_id ? "…" : "Add"}
-                size="sm"
-                onPress={() => onAddFriend(c.profile_id)}
-              />
-            </View>
-          );
-        })}
-        {candidates.length === 0 && (
-          <View style={styles.matchEmpty}>
-            <Ionicons name="scan-outline" size={21} color={COLORS.cyan} />
-            <Text style={styles.radarSub}>No matches on this sweep</Text>
-            <Text style={styles.matchEmptyDetail}>New people appear as they join and set their country.</Text>
-          </View>
-        )}
-      </ScrollView>
+            );
+          })}
+        </View>
+      )}
 
       {hasMore ? (
         <Pressable onPress={onScanAgain} style={styles.scanAgain} accessibilityRole="button">
@@ -2430,12 +2433,34 @@ const makeStyles = () => {
   resultsHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 14 },
   resultsTitleRow: { flexDirection: "row", alignItems: "center", gap: 7 },
   resultsTitle: { color: COLORS.cyan, fontSize: 14, fontWeight: "900", textTransform: "uppercase", letterSpacing: 0.5 },
-  resultsScroll: { gap: 16, paddingRight: 16 },
-  resultItem: { alignItems: "center", gap: 6, width: 92 },
-  resultNameRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4, maxWidth: 92 },
-  resultName: { color: COLORS.text, fontSize: 11, fontWeight: "700", textAlign: "center" },
-  resultRegion: { color: COLORS.muted, fontSize: 10, fontWeight: "700", textAlign: "center" },
-  resultRegionSame: { color: COLORS.cyan },
+  matchGrid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 10 },
+  matchTile: {
+    width: "48.5%",
+    alignItems: "center",
+    gap: 5,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: GLASS.border,
+    backgroundColor: GLASS.card.bg,
+    paddingTop: 14,
+    paddingHorizontal: 10,
+    paddingBottom: 12,
+  },
+  matchTileName: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4, maxWidth: "100%" },
+  matchTileNameText: { color: COLORS.text, fontSize: 13, fontWeight: "700", textAlign: "center", flexShrink: 1 },
+  matchTileRegion: {
+    color: COLORS.muted,
+    fontSize: 10,
+    fontWeight: "700",
+    textAlign: "center",
+    overflow: "hidden",
+    borderRadius: 999,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    backgroundColor: FILLS[2],
+  },
+  matchTileRegionSame: { color: COLORS.cyan, backgroundColor: "rgba(34,211,238,0.16)" },
+  matchTileAdd: { alignSelf: "stretch", marginTop: 4 },
   resultActive: { color: COLORS.success, fontSize: 9.5, fontWeight: "800", textAlign: "center" },
   matchEmpty: { alignItems: "center", justifyContent: "center", minWidth: 220, gap: 5, paddingVertical: 10 },
   matchEmptyDetail: { color: COLORS.muted, fontSize: 11, lineHeight: 16, textAlign: "center", maxWidth: 240 },

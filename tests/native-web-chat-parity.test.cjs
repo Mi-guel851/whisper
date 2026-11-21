@@ -27,8 +27,9 @@ const web = compile(declaration('BUBBLE_STYLES', 'lib/bubbleStyle.ts') + '\nexpo
 test('native outgoing surfaces match every opaque web palette in light and dark mode', () => {
   for (const item of web.filter(item => item.key !== 'glass')) for (const theme of ['light', 'dark']) {
     const actual = core.bubbleStyleForTheme(item.key, theme);
-    assert.equal(actual.colors[0].toLowerCase(), item[theme].bg.toLowerCase());
-    assert.equal(actual.colors[1], actual.colors[0]);
+    const hi = String(item[theme].hi || item[theme].bg).toLowerCase();
+    assert.equal(actual.colors[0].toLowerCase(), hi);
+    assert.equal(actual.colors[1].toLowerCase(), item[theme].bg.toLowerCase());
     assert.equal(core.bubbleStyleForTheme(item.key, theme), actual, 'recycled rows reuse presentation objects');
   }
   assert.equal(core.bubbleStyleForTheme('aurora', 'mono').colors[0], '#272C30');

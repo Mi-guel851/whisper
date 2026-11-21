@@ -51,7 +51,13 @@ class WhisperComposerPaste(private val context: ReactApplicationContext) : React
     if (!enabled || input.getTag(com.facebook.react.R.id.view_tag_native_id) != "whisper-dm-composer" || inputs.containsKey(input)) return
     inputs[input] = true
     ViewCompat.setOnReceiveContentListener(input, arrayOf("image/*")) { _, payload ->
-      if (!enabled || !payload.clip.description.hasMimeType("image/*")) payload
+      val description = payload.clip.description
+      // Gboard commits a GIF as image/gif through the same receive-content path
+      // a pasted photo uses, and the photo editor then sends it view-once.
+      // GIFs are not a supported send. Leave the payload unconsumed so the
+      // keyboard keeps it, and do not open the editor. Photos are unchanged.
+      if (description.hasMimeType("image/gif")) payload
+      else if (!enabled || !description.hasMimeType("image/*")) payload
       else {
         val parts = payload.partition { item -> item.uri?.scheme == "content" || item.uri?.scheme == "file" }
         val images = parts.first
