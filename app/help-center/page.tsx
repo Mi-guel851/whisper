@@ -12,7 +12,7 @@ const FAQS = [
   },
   {
     q: "Does sending a whisper reveal who I am?",
-    a: "Your account name or username is not shared with a whisper's recipient. If available, the recipient can use an included membership hint or spend 40 coins to unlock a coarse hint: an estimated country/region from the sending request's observed IP (only if a trusted provider supplies it), a broad request-reported device/browser or app-reported platform, and the send time. Hints may be wrong or unavailable. A recipient's chosen public @username remains visible on their link.",
+    a: "Unlock a hint on the whisper to find out more about who sent it.",
   },
   {
     q: "Who can see my display name?",

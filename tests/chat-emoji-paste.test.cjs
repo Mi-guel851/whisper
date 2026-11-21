@@ -54,6 +54,7 @@ test('native receive-content integration is generated, registered idempotently a
  const registered=plugin.registerPackage(base,'app.whisper');assert.match(registered,/import app.whisper.composer.WhisperComposerPackage/);assert.match(registered,/add\(WhisperComposerPackage\(\)\)/);assert.equal(plugin.registerPackage(registered,'app.whisper'),registered);assert.throws(()=>plugin.registerPackage('changed','app.whisper'),/anchor changed/);
  assert.match(sources.pkg,/listOf\(WhisperComposerPaste\(context\)\)/);
  assert.match(sources.module,/setOnReceiveContentListener\(input, arrayOf\("image\/\*"\)\)/);
+ assert.match(sources.module,/description.hasMimeType\("image\/gif"\)\) payload/);
  assert.match(sources.module,/16 \* 1024 \* 1024/);assert.match(sources.module,/newSingleThreadExecutor/);assert.match(sources.module,/releasePermission/);assert.match(sources.module,/parts.second/);assert.match(sources.module,/whisper-dm-composer/);
  assert.doesNotMatch(sources.module,/getPrimaryClip|primaryClip|Base64|scheduleAtFixedRate/);
  assert.match(sources.module,/removeOnGlobalFocusChangeListener/);assert.match(sources.module,/worker.shutdown/);
@@ -69,7 +70,7 @@ test('composer removes the paste icon and uses the native event; web retains nat
  const native=read('whisper-native/app/conversation.tsx'),web=read('app/chat/[conversationId]/page.tsx');
  assert.doesNotMatch(native,/clipboard-outline|Paste image or screenshot|getClipboardImage|Clipboard.getImageAsync/);
  assert.match(native,/nativeID="whisper-dm-composer"/);assert.match(native,/WhisperComposerImagePaste/);assert.match(native,/subscription.remove\(\); NativeModules.WhisperComposerPaste\?\.stop/);assert.match(native,/bridge.prepare\(copied.uri, 2048\)/);
- assert.match(web,/onPaste=\{pasteChatImage\}/);assert.match(web,/clipboardData.items/);assert.match(web,/bareEmoji \? "chat-single-emoji"/);
+ assert.match(web,/onPaste=\{pasteChatImage\}/);assert.match(web,/clipboardData.items/);assert.match(web,/image.type === "image\/gif"/);assert.match(web,/bareEmoji \? "chat-single-emoji"/);
  assert.match(native,/bareEmoji \|\| \(isSticker/);assert.match(native,/onViewableItemsChanged=\{onEmojiViewable\}/);
 });
 function nativeMotionHarness({active=true,visible=true,reduced=false}={}){

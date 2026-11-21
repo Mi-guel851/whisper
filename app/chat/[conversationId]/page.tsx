@@ -2306,6 +2306,9 @@ export default function ChatPage() {
     const image = Array.from(event.clipboardData.items).find(item => item.kind === "file" && item.type.startsWith("image/"))?.getAsFile();
     if (!image) return; // Ordinary text paste keeps the browser's native behavior.
     event.preventDefault();
+    // A GIF pasted from a keyboard is not a photo. Sending it opened the
+    // view-once photo path. Refuse it; still photos keep that path.
+    if (image.type === "image/gif") { showToast("GIFs can't be sent yet."); return; }
     selectChatImage(image);
   }
 

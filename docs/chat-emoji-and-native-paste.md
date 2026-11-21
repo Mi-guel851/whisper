@@ -25,7 +25,10 @@ callbacks or transcript state updates on scroll.
 The native DM composer no longer has a Paste icon. On Android the app-owned
 WhisperComposerPaste module opts the focused ReactEditText into AppCompat's
 receive-content API. The OS Paste menu and compatible keyboards can supply image
-URIs; ordinary pasted text follows the original native path. Only the DM composer
+URIs; ordinary pasted text follows the original native path. An `image/gif`
+commit (Gboard's GIF insert) is left unconsumed and never reaches the photo
+editor, because that path sends view-once and GIF send is not supported yet.
+Still photos are unchanged. Only the DM composer
 is opted in. A single worker copies at most 16 MiB to private cache, retains the
 IME URI grant while copying and releases it afterward. Existing WhisperPhotoPrep
 bounds the decoded image to 2048px before the editor. No image base64 crosses JS.

@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-na
 
 import { emojiFrame, emojiMaxBox } from "@/lib/emojiFit";
 import { hapticsEnabled, vibrate } from "@/lib/haptics";
+import { fluentEmojiUrl } from "../../../shared/fluentEmoji";
 import { NOTO_EMOJI_PLAY_MS, emojiToNotoHex, notoEmojiGifUrl } from "../../../shared/notoEmoji";
 import { isAnimatedEmojisEnabled } from "@/lib/animatedEmojiPreference";
 
@@ -134,6 +135,7 @@ function AnimatedEmojiImpl({
     top: (frame.box - frame.fontSize) / 2,
   };
   const showArtwork = playing && !failed && Boolean(url);
+  const gloss = fluentEmojiUrl(emoji);
 
   const content = (
     <View
@@ -146,12 +148,15 @@ function AnimatedEmojiImpl({
       <Text
         style={[
           styles.glyph,
-          { width: frame.box, height: frame.box, fontSize: frame.fontSize, lineHeight: frame.lineHeight, opacity: showArtwork && loaded ? 0 : 1 },
+          { width: frame.box, height: frame.box, fontSize: frame.fontSize, lineHeight: frame.lineHeight, opacity: (showArtwork && loaded) || gloss ? 0 : 1 },
         ]}
         allowFontScaling={false}
       >
         {emoji}
       </Text>
+      {gloss ? (
+        <Image source={{ uri: gloss }} style={artBox} contentFit="contain" cachePolicy="disk" recyclingKey={gloss} />
+      ) : null}
       {showArtwork && url ? (
         <Image
           key={token}

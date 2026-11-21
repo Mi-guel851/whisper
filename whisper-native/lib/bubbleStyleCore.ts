@@ -74,23 +74,23 @@ export function bubbleStyleOf(key: string | null | undefined): BubbleStyle {
   return BUBBLE_STYLES.find((style) => style.key === key) ?? BUBBLE_STYLES[0];
 }
 
-/** The web uses flat, theme-aware surfaces, not a dark gradient in light mode.
- * Keep the price/catalogue untouched; cache the 18 presentation variants so a
- * recycled row receives the same tuple rather than a new prop on each render. */
+/** Dark outgoing bubbles are a saturated top-to-bottom ramp — the same stops as
+ *  lib/bubbleStyle.ts — not a flat lift of the page. Light stays flat. Mono
+ *  aurora stays the neutral gray. Cached so a recycled row gets the same tuple. */
 const themedStyles = new Map<string, BubbleStyle>();
+const SHARP: Record<Exclude<BubbleStyleKey, "glass">, { dark: [string, string]; light: string }> = {
+  aurora: { dark: ["#7C3AED", "#4C1D95"], light: "#E5DDFB" },
+  midnight: { dark: ["#2563EB", "#1E3A8A"], light: "#DBE7FB" },
+  violet: { dark: ["#4F46E5", "#3730A3"], light: "#E6D9FF" },
+  ember: { dark: ["#BE3D0A", "#9A3412"], light: "#FBE8D3" },
+  mint: { dark: ["#047857", "#065F46"], light: "#D8F3E8" },
+};
 export function bubbleStyleForTheme(key: string | null | undefined, theme: string): BubbleStyle {
   const base = bubbleStyleOf(key), token = `${base.key}:${theme === "light" ? "light" : theme === "mono" ? "mono" : "dark"}`;
   const cached = themedStyles.get(token); if (cached) return cached;
   const light = theme === "light";
-  /* Dark fills used to sit a few steps above black (`#2A2142`, `#16233F`…),
-     which on the black chat canvas read as dead. Each style is now bright
-     enough to read as a coloured bubble, and still dark enough for white ink. */
-  const palette: Record<Exclude<BubbleStyleKey, "glass">, [string, string]> = {
-    aurora: ["#4C3D78", "#E5DDFB"], midnight: ["#2E4E86", "#DBE7FB"],
-    violet: ["#5B3D96", "#E6D9FF"], ember: ["#8A4A28", "#FBE8D3"], mint: ["#1F6B5C", "#D8F3E8"],
-  };
-  const fill = base.key === "glass" ? null : theme === "mono" && base.key === "aurora" ? "#272C30" : palette[base.key][light ? 1 : 0];
-  const style: BubbleStyle = { ...base, colors: fill ? [fill, fill] : base.colors };
+  const ramp = base.key === "glass" ? null : theme === "mono" && base.key === "aurora" ? ["#272C30", "#272C30"] as [string, string] : light ? [SHARP[base.key].light, SHARP[base.key].light] as [string, string] : SHARP[base.key].dark;
+  const style: BubbleStyle = { ...base, colors: ramp ?? base.colors };
   themedStyles.set(token, style); return style;
 }
 

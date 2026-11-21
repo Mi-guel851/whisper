@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { StyleSheet, View, useWindowDimensions } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, {
   Easing,
@@ -36,15 +37,19 @@ const AnimatedPath = Animated.createAnimatedComponent(Path);
 const VIEW_W = 1440;
 const VIEW_H = 180;
 const RIM_H = 176;
-/** The web hangs both wires 2.5rem past the viewport (`top`/`bottom: -2.5rem`).
- *  That is right for the top: the curve should cross the status-bar edge. It
- *  is wrong for the bottom. A phone window clips at the screen, and the home
- *  indicator covers the last ~34px, so the same hang pushed the whole bottom
- *  stroke off-screen and left only the cyan bloom. `waveBottom` reads
- *  `RIM_HANG`, seated 36px inside the window so the lowest point of the wire
- *  clears that band. */
+/** The web hangs the top wire 2.5rem past the viewport. That is right for the
+ *  top: the curve should cross the status-bar edge. The bottom wire is seated
+ *  inside the window instead, so its bright peak is not clipped by the screen
+ *  edge or the home indicator. */
 const RIM_TOP_HANG = -40;
-const RIM_HANG = 36;
+/** Padding inside the SVG so the bloom stroke is not shaved by the view box. */
+const RIM_PAD = 16;
+/**
+ * How far the lowest painted point of the bottom wire sits above the home
+ * indicator. The wire used to hang past the window, so the bright peak was
+ * clipped by the screen edge and the navigation bar.
+ */
+const RIM_CLEAR = 12;
 /** Web glint: dash 110, gap 1680, offsets 160 → -1680. Scaled with the wire. */
 const GLINT_DASH = 110;
 const GLINT_GAP = 1680;
@@ -55,7 +60,7 @@ function screenWire(width: number, mirror = false): string {
   const sx = width / VIEW_W;
   const sy = RIM_H / VIEW_H;
   const x = (n: number) => (n * sx).toFixed(1);
-  const y = (n: number) => ((mirror ? VIEW_H - n : n) * sy).toFixed(1);
+  const y = (n: number) => (((mirror ? VIEW_H - n : n) * sy) + RIM_PAD).toFixed(1);
   /* Same control points as the web wire. `mirror` is `.auth-wave-bottom`'s
      scaleY(-1), applied in the path so a view transform cannot hide it. */
   return `M0 ${y(120)} C ${x(240)} ${y(20)}, ${x(480)} ${y(170)}, ${x(720)} ${y(90)} S ${x(1200)} ${y(10)}, ${x(VIEW_W)} ${y(70)}`;
@@ -140,7 +145,7 @@ function RimSvg({
   mirror?: boolean;
 }) {
   return (
-    <Svg width={width} height={RIM_H} viewBox={`0 0 ${width} ${RIM_H}`}>
+    <Svg width={width} height={RIM_H + RIM_PAD * 2} viewBox={`0 0 ${width} ${RIM_H + RIM_PAD * 2}`}>
       <Defs>
         <SvgGradient id={gradientId} x1="0" y1="0" x2="1" y2="0">
           <Stop offset="0" stopColor="#22d3ee" />
@@ -155,8 +160,15 @@ function RimSvg({
 
 export function AuthBackground({ vignette = true }: { vignette?: boolean }) {
   const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const rimWidth = Math.max(width, 1);
   const groundHeight = Math.max(height, 1);
+  /* Mirrored path's lowest control sits near the bottom of the unpadded box.
+     Seat that paint above the home indicator, with the stroke pad still inside
+     the SVG so the bloom is not cut by the view box or the screen edge. */
+  const lowestPaint = (VIEW_H - 10) * (RIM_H / VIEW_H) + RIM_PAD;
+  const svgHeight = RIM_H + RIM_PAD * 2;
+  const bottomSeat = Math.max(RIM_CLEAR, insets.bottom + RIM_CLEAR) - (svgHeight - lowestPaint);
 
   return (
     <View
@@ -187,7 +199,7 @@ export function AuthBackground({ vignette = true }: { vignette?: boolean }) {
             <Stop offset="0" stopColor="#a855f7" stopOpacity={0.5} />
             <Stop offset="0.68" stopColor="#a855f7" stopOpacity={0} />
           </RadialGradient>
-          <RadialGradient id="auth-rad-bottom" cx="50%" cy="108%" rx="44%" ry="36%">
+          <RadialGradient id="auth-rad-bottom" cx="50%" cy="92%" rx="44%" ry="36%">
             <Stop offset="0" stopColor="#22d3ee" stopOpacity={0.38} />
             <Stop offset="0.7" stopColor="#22d3ee" stopOpacity={0} />
           </RadialGradient>
@@ -210,7 +222,7 @@ export function AuthBackground({ vignette = true }: { vignette?: boolean }) {
         <View style={[styles.waveTop, { width: rimWidth }]}>
           <RimSvg width={rimWidth} gradientId="auth-wave-top" duration={6400} />
         </View>
-        <View style={[styles.waveBottom, { width: rimWidth }]}>
+        <View style={[styles.waveBottom, { width: rimWidth, bottom: bottomSeat, height: svgHeight }]}>
           <RimSvg width={rimWidth} gradientId="auth-wave-bottom" duration={8200} reverse mirror />
         </View>
       </View>
@@ -313,15 +325,15 @@ const styles = StyleSheet.create({
     position: "absolute",
     top: RIM_TOP_HANG,
     left: 0,
-    height: RIM_H,
+    height: RIM_H + RIM_PAD * 2,
   },
-  /* `.auth-wave-bottom { bottom: -2.5rem; transform: scaleY(-1) }`. The flip
-     lives in the path (`mirror`); this view is what keeps the wire on the
-     bottom edge instead of stacking it on the top one. */
+  /* The flip lives in the path (`mirror`). `bottom` is seated at runtime so
+     the lowest point of the wire clears the home indicator instead of being
+     clipped by the window. */
   waveBottom: {
     position: "absolute",
-    bottom: RIM_HANG,
+    bottom: RIM_CLEAR,
     left: 0,
-    height: RIM_H,
+    height: RIM_H + RIM_PAD * 2,
   },
 });

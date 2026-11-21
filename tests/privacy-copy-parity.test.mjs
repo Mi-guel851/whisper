@@ -38,7 +38,8 @@ for (const path of ["lib/ai/server/knowledge.ts", "supabase/functions/whispers-a
      reveal-in-chat setting that no longer exists. */
   assert.doesNotMatch(knowledge, /chat-specific Hide overrides global Reveal|chat-specific Reveal overrides global Hide/);
   assert.match(knowledge, /every participant stays anonymous/i);
-  assert.match(knowledge, /no city, GPS, exact device, sender name, username or account/i);
+  assert.match(knowledge, /unlock the hint and see/i);
+  assert.doesNotMatch(knowledge, /no city, GPS, exact device, sender name, username or account/i);
 }
 for (const path of [
   "components/feed/FeedComposer.tsx",
@@ -66,9 +67,9 @@ for (const path of [
   "whisper-native/components/coins/CoinMembershipPlans.tsx",
   "whisper-native/lib/coins.ts",
 ]) {
-  assert.doesNotMatch(read(path), /note: "who sent the whisper"/);
-  assert.match(read(path), /coarse metadata, not an identity/);
+  assert.doesNotMatch(read(path), /note: "who sent the whisper"|coarse metadata, not an identity/);
 }
+assert.match(read("whisper-native/lib/coins.ts"), /after included hints/);
 assert.doesNotMatch(read("components/home/Testimonials.tsx"), /100% anonymous/);
 assert.doesNotMatch(read("whisper-native/app/settings.tsx"), /keeps no history of who sent what/);
 assert.doesNotMatch(read("app/chat/[conversationId]/page.tsx"), /Your identity stays hidden either way/);

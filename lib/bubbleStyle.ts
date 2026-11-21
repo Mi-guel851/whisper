@@ -32,9 +32,11 @@ export type BubbleStyle = {
   label: string;
   /** One-line description shown in the picker. */
   blurb: string;
-  /** The outgoing-bubble colours, as CSS values (dark and light variants). */
-  dark: { bg: string; border: string };
-  light: { bg: string; border: string };
+  /** The outgoing-bubble colours, as CSS values (dark and light variants).
+   *  `hi` is the top of the dark ramp. Omitted, the fill is flat — light mode
+   *  stays flat so the page contrast does not change. */
+  dark: { bg: string; hi?: string; border: string };
+  light: { bg: string; hi?: string; border: string };
 };
 
 /**
@@ -47,35 +49,35 @@ export const BUBBLE_STYLES: BubbleStyle[] = [
     key: "aurora",
     label: "Aurora",
     blurb: "Whisper's classic violet. Free for everyone.",
-    dark: { bg: "#4c3d78", border: "rgba(168, 85, 247, 0.34)" },
+    dark: { bg: "#4c1d95", hi: "#7c3aed", border: "rgba(196, 181, 253, 0.55)" },
     light: { bg: "#e5ddfb", border: "rgba(109, 63, 224, 0.14)" },
   },
   {
     key: "midnight",
     label: "Midnight",
     blurb: "Deep navy, quiet and low-light friendly.",
-    dark: { bg: "#2e4e86", border: "rgba(56, 130, 246, 0.40)" },
+    dark: { bg: "#1e3a8a", hi: "#2563eb", border: "rgba(147, 197, 253, 0.55)" },
     light: { bg: "#dbe7fb", border: "rgba(37, 99, 235, 0.16)" },
   },
   {
     key: "violet",
     label: "Violet",
     blurb: "A brighter violet with a cyan edge.",
-    dark: { bg: "#5b3d96", border: "rgba(34, 211, 238, 0.36)" },
+    dark: { bg: "#3730a3", hi: "#4f46e5", border: "rgba(34, 211, 238, 0.70)" },
     light: { bg: "#e6d9ff", border: "rgba(124, 58, 237, 0.18)" },
   },
   {
     key: "ember",
     label: "Ember",
     blurb: "Warm amber for conversations that run hot.",
-    dark: { bg: "#8a4a28", border: "rgba(251, 146, 60, 0.40)" },
+    dark: { bg: "#9a3412", hi: "#be3d0a", border: "rgba(254, 215, 170, 0.50)" },
     light: { bg: "#fbe8d3", border: "rgba(234, 122, 22, 0.18)" },
   },
   {
     key: "mint",
     label: "Mint",
     blurb: "Cool green — calm on the eyes at night.",
-    dark: { bg: "#1f6b5c", border: "rgba(52, 211, 153, 0.38)" },
+    dark: { bg: "#065f46", hi: "#047857", border: "rgba(167, 243, 208, 0.50)" },
     light: { bg: "#d8f3e8", border: "rgba(16, 185, 129, 0.16)" },
   },
   {

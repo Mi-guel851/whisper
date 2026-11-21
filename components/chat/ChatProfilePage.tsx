@@ -290,7 +290,7 @@ export default function ChatProfilePage() {
                 {BUBBLE_STYLES.map((style) => {
                   const selected = bubbleState?.current === style.key;
                   const owned = style.key === "aurora" || bubbleState?.owned.has(style.key);
-                  const bubbleColors = { "--profile-bubble-dark": style.dark.bg, "--profile-bubble-light": style.light.bg, "--profile-bubble-border-dark": style.dark.border, "--profile-bubble-border-light": style.light.border } as CSSProperties;
+                  const bubbleColors = { "--profile-bubble-dark": style.dark.bg, "--profile-bubble-hi": style.dark.hi ?? style.dark.bg, "--profile-bubble-light": style.light.bg, "--profile-bubble-border-dark": style.dark.border, "--profile-bubble-border-light": style.light.border } as CSSProperties;
                   return (
                     <button key={style.key} type="button" className={`chat-profile-style-row${selected ? " is-selected" : ""}`}
                       disabled={!bubbleState || Boolean(bubbleError) || styleBusy || selected}

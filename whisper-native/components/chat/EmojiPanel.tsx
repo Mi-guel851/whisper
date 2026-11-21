@@ -1,4 +1,5 @@
 import { FlashList } from "@shopify/flash-list";
+import { Image } from "expo-image";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -29,15 +30,16 @@ import {
   type EmojiCategory,
   type EmojiEntry,
 } from "@/lib/emoji/index";
-import { FittedEmoji } from "@/components/ui/FittedEmoji";
 import { emojiFrame, emojiSafeLineHeight } from "@/lib/emojiFit";
+import { fluentEmojiUrl } from "../../../shared/fluentEmoji";
 import { CHAT, COLORS, GLASS, useStyles } from "@/lib/theme";
 
 /**
  * The emoji tab of the chat composer — a one-for-one port of the web repo's
  * `components/chat/EmojiPanel.tsx`: full Unicode set in CLDR categories,
- * search, recently-used first, and a category strip along the bottom, drawn
- * from the device's own emoji font.
+ * search, recently-used first, and a category strip along the bottom. Faces
+ * come from the glossy Fluent set, the same artwork the web picker uses, not
+ * the device emoji font. A glyph that set does not draw keeps the font.
  *
  * The web version renders ~1,900 buttons and leans on `content-visibility`
  * to stay cheap; the equivalent here is a `SectionList` with the rows
@@ -344,7 +346,7 @@ function CategoryTab({
       onPress={onPress}
       style={[stylesTab.tab, active && stylesTab.tabActive, !active && stylesTab.tabIdle]}
     >
-      <FittedEmoji emoji={icon} size={18} maxBox={32} />
+      <EmojiFace emoji={icon} size={20} />
     </Pressable>
   );
 }
@@ -368,8 +370,7 @@ const EmojiRow = memo(function EmojiRow({
   /* Every tile is `flex: 1` of a full-width row, so the grid always spans the
      panel edge to edge. A short last row is padded with empty cells so its
      tiles keep the same width as the rows above instead of stretching. The
-     glyph Text is the whole cell: a shrink-wrapped emoji is clipped to its
-     advance width, which is the cut face on a large font or a dense screen. */
+     face is a fixed square inside the cell, so a large font cannot clip it. */
   const fillers = Math.max(0, cols - entries.length);
   const frame = emojiFrame(GLYPH, fontScale, tile);
   return (
@@ -383,12 +384,7 @@ const EmojiRow = memo(function EmojiRow({
           android_ripple={{ color: "rgba(127,127,127,0.18)", borderless: true, radius: tile / 2 }}
           style={[stylesRow.tile, { height: tile }]}
         >
-          <Text
-            style={[stylesRow.glyph, { width: frame.box, height: frame.box, fontSize: frame.fontSize, lineHeight: frame.lineHeight }]}
-            allowFontScaling={false}
-          >
-            {emoji}
-          </Text>
+          <EmojiFace emoji={emoji} size={frame.fontSize} />
         </Pressable>
       ))}
       {Array.from({ length: fillers }).map((_, index) => (
@@ -413,6 +409,33 @@ function LoadingDot({ delay }: { delay: number }) {
   }, [delay, translateY]);
   const style = useAnimatedStyle(() => ({ transform: [{ translateY: translateY.value }] }));
   return <Animated.View style={[stylesDot.dot, style]} />;
+}
+
+/** Glossy face over the font glyph. The glyph shows until the PNG arrives,
+ *  and stays if this set has no art for the glyph (flags, families). */
+function EmojiFace({ emoji, size }: { emoji: string; size: number }) {
+  const src = fluentEmojiUrl(emoji);
+  const [failed, setFailed] = useState(false);
+  return (
+    <View style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>
+      <Text
+        allowFontScaling={false}
+        style={{ fontSize: size * 0.82, lineHeight: size, textAlign: "center", includeFontPadding: false, fontFamily: Platform.OS === "android" ? "sans-serif" : undefined }}
+      >
+        {emoji}
+      </Text>
+      {src && !failed ? (
+        <Image
+          source={{ uri: src }}
+          cachePolicy="disk"
+          contentFit="contain"
+          recyclingKey={src}
+          onError={() => setFailed(true)}
+          style={{ position: "absolute", width: size, height: size }}
+        />
+      ) : null}
+    </View>
+  );
 }
 
 const stylesRow = StyleSheet.create({

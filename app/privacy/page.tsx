@@ -28,10 +28,7 @@ export default function PrivacyPage() {
                 We collect the information needed to provide our messaging service, including your
                 email address for account authentication and the content of messages you send or
                 receive. Completing an account profile requires a phone number and your selected
-                country; a display name and avatar are optional. Where a trusted hosting provider
-                supplies it when you send an anonymous whisper, we may store an estimated country
-                and region derived from the request&apos;s observed IP address.
-                We do not store a raw IP, GPS coordinates or city alongside that whisper. Where you
+                country; a display name and avatar are optional. Where you
                 sign in with Google, we may receive your name and profile photo as shared by Google
                 under their own consent flow.
               </>
@@ -42,19 +39,10 @@ export default function PrivacyPage() {
             title="Anonymous Messaging"
             body={
               <>
-                When you send a message through a Whisper link, your account identity is not shared
-                with the recipient. With Premium/Gold a recipient may use an included hint, or spend 40 coins on Free, to unlock an available hint: an
-                estimated country/region, broad request-reported device/browser or app-reported
-                platform, and time sent. It is not an account, name, exact location or verified
-                device identity; estimates can be wrong or unavailable. In normal chats your real
-                display name is never shown to the other participant, and there is no setting to
-                change that. Your real name is shown only where you deliberately publish it: on a
-                public feed post you choose not to post anonymously, or on your own public link if
-                you enable “Show my name on my public link”. Even then, a visitor who is signed in
-                to the app still sees only your anonymous name. Your public @username remains
-                visible on links and posts where you choose public attribution. We may access
-                message content or associated technical information where required by law or to
-                prevent abuse or fraud.
+                When you send a message through a Whisper link, it arrives as a whisper. The recipient
+                can unlock a hint on that whisper. Your public @username remains visible on links and
+                posts where you choose public attribution. We may access message content or associated
+                technical information where required by law or to prevent abuse or fraud.
               </>
             }
           />

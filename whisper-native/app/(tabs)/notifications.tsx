@@ -1153,7 +1153,6 @@ function Notifications() {
         visible={Boolean(replyTo)}
         onClose={() => setReplyTo(null)}
         title="Reply"
-        subtitle="Whispers are anonymous"
       >
         {replyTo?.message ? (
           <View style={styles.replyQuote}>
@@ -1161,8 +1160,7 @@ function Notifications() {
           </View>
         ) : null}
         <Text style={styles.replyNote}>
-          Whispers do not show recipients a sender account to reply to. You can share, save or
-          delete this whisper, or view an available coarse hint; a hint cannot identify the sender.
+          Unlock a hint on this whisper to learn more about who sent it.
         </Text>
         <SheetRow
           icon="share-social-outline"
@@ -1175,7 +1173,7 @@ function Notifications() {
         />
         <SheetRow
           icon="bulb-outline"
-          label={!replyTo ? "Hint unavailable" : hintUnlocks.has(replyTo.id) ? "Show hint" : hintAvailability[replyTo.id] !== true ? "Hint unavailable" : (hintCosts[replyTo.id] ?? HINT_UNLOCK_COST) === 0 ? "Unlock hint · included" : `Unlock hint · ${hintCosts[replyTo.id] ?? HINT_UNLOCK_COST} coins`}
+          label={!replyTo ? "Hint unavailable" : hintUnlocks.has(replyTo.id) ? "Show hint" : hintAvailability[replyTo.id] !== true ? "Hint unavailable" : "Unlock hint"}
           onPress={() => {
             const target = replyTo;
             setReplyTo(null);
@@ -1249,7 +1247,6 @@ function WhisperCardItem({
   hint,
   unlocked,
   available,
-  cost,
   expanded,
   onToggleHint,
   onUnlock,
@@ -1431,14 +1428,7 @@ function WhisperCardItem({
             {hint ? (
               <HintDetails hint={hint} fallbackDate={whisper.created_at} />
             ) : (
-              /* Web mobile: the copy block, then the unlock button under it. */
               <View style={styles.unlockColumn}>
-                <View style={styles.unlockCopy}>
-                  <Text style={styles.unlockTitle}>{unlocked ? "Load unlocked hint" : available ? (cost === 0 ? "Unlock hint (included)" : `Unlock hint for ${cost} coins`) : "Hint unavailable"}</Text>
-                  <Text style={styles.unlockBody}>
-                    {available || unlocked ? "Approximate IP region and self-reported device, not who sent it." : "No reliable location or device was recorded. You will not be charged."}
-                  </Text>
-                </View>
                 <Pressable
                   onPress={(event) => {
                     event.stopPropagation();
@@ -1447,6 +1437,7 @@ function WhisperCardItem({
                   disabled={unlocking || (!unlocked && !available)}
                   style={[styles.unlockButton, !unlocked && !available && styles.disabled]}
                   accessibilityRole="button"
+                  accessibilityLabel={unlocked ? "Load hint" : available ? "Unlock hint" : "Hint unavailable"}
                 >
                   <LinearGradient colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={StyleSheet.absoluteFill} />
                   {unlocking ? (
@@ -1454,7 +1445,7 @@ function WhisperCardItem({
                   ) : (
                     <Ionicons name={unlocked ? "refresh-outline" : "lock-closed-outline"} size={16} color={COLORS.contrast} />
                   )}
-                  <Text style={styles.unlockText}>{unlocking ? "Loading..." : unlocked ? "Load" : available ? "Unlock" : "Unavailable"}</Text>
+                  <Text style={styles.unlockText}>{unlocking ? "Loading..." : unlocked ? "Load hint" : available ? "Unlock hint" : "Hint unavailable"}</Text>
                 </Pressable>
               </View>
             )}

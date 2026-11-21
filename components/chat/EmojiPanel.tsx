@@ -2,8 +2,10 @@
 
 /**
  * The emoji tab of the media picker: full Unicode set, category strip,
- * search, and recently-used — the same browsing model WhatsApp uses, drawn
- * from the device's own emoji font rather than anyone's proprietary artwork.
+ * search, and recently-used — the same browsing model WhatsApp uses. Faces
+ * come from the glossy Fluent set (`shared/fluentEmoji.ts`), not the device
+ * emoji font and not WhatsApp's own art. A glyph that set does not draw
+ * falls back to the font, in the same cell.
  *
  * Performance notes, because this renders ~1,900 buttons:
  *   - the dataset is a lazy dynamic import (~50KB JSON) that loads the first
@@ -24,6 +26,7 @@ import {
   type EmojiEntry,
 } from "@/lib/emoji";
 import { readRecentEmojis } from "@/lib/chatMedia";
+import { fluentEmojiUrl } from "@/shared/fluentEmoji";
 
 const RECENT_ID = "recent";
 
@@ -220,8 +223,31 @@ function CategoryTab({
         active ? "media-tab-active" : "opacity-55 hover:opacity-90"
       }`}
     >
-      {icon}
+      <EmojiFace emoji={icon} size={18} />
     </button>
+  );
+}
+
+/** One glossy face. The font glyph stays underneath so a missed download
+ *  never leaves an empty cell, and so flags/families still draw. */
+function EmojiFace({ emoji, size }: { emoji: string; size: number }) {
+  const src = fluentEmojiUrl(emoji);
+  return (
+    <span className="relative inline-flex items-center justify-center" style={{ width: size, height: size }} aria-hidden="true">
+      <span className="leading-none" style={{ fontSize: size * 0.82 }}>{emoji}</span>
+      {src ? (
+        // The artwork is the face, not a photo. next/image would route every
+        // glyph through the optimizer; a plain img lets the browser cache it.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={src}
+          alt=""
+          draggable={false}
+          className="absolute inset-0 h-full w-full object-contain"
+          onError={(event) => { event.currentTarget.style.display = "none"; }}
+        />
+      ) : null}
+    </span>
   );
 }
 
@@ -241,9 +267,9 @@ function EmojiGrid({
           onClick={() => onPick(emoji)}
           aria-label={name}
           title={name}
-          className="flex h-10 items-center justify-center rounded-lg text-[24px] leading-none transition hover:bg-[var(--chat-icon-hover)] active:scale-90"
+          className="flex h-10 items-center justify-center rounded-lg leading-none transition hover:bg-[var(--chat-icon-hover)] active:scale-90"
         >
-          {emoji}
+          <EmojiFace emoji={emoji} size={28} />
         </button>
       ))}
     </div>
