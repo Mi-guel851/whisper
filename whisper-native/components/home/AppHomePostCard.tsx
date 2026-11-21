@@ -2,9 +2,8 @@ import LinkifiedText from "@/components/LinkifiedText";
 import WebsitePreview from "@/components/WebsitePreview";
 import { showFeedTimestamp } from "../../../shared/feedPresentation";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
-import React, { useEffect, useRef } from "react";
+import { useRef } from "react";
 import { Pressable, Share, StyleSheet, Text, View } from "react-native";
-import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from "react-native-reanimated";
 
 import { Avatar } from "@/components/Avatar";
 import { SearchHighlight } from "@/components/SearchHighlight";
@@ -20,7 +19,7 @@ import { Poll } from "@/components/feed/Poll";
 import { compactCount, timeAgo } from "@/lib/format";
 import { vibrate } from "@/lib/haptics";
 import { useAnonName } from "@/lib/identity";
-import { GLASS, COLORS, SPRINGS, useStyles } from "@/lib/theme";
+import { COLORS, useStyles } from "@/lib/theme";
 import type { FeedPost } from "@/lib/types";
 
 /**
@@ -101,11 +100,6 @@ export function AppHomePostCard({
   const topic = topicMeta(post.topic);
 
   const burstHost = useRef<View>(null);
-  const heartScale = useSharedValue(1);
-  useEffect(() => {
-    if (liked) heartScale.value = withSequence(withTiming(1.4, { duration: 100 }), withSpring(1, SPRINGS.bouncy));
-  }, [heartScale, liked]);
-  const heartStyle = useAnimatedStyle(() => ({ transform: [{ scale: heartScale.value }] }));
 
   const sharePost = () => {
     if (onShare) {
@@ -118,15 +112,16 @@ export function AppHomePostCard({
   };
 
   return (
+    <LikeBurstProvider hostRef={burstHost}>
+    <View ref={burstHost} collapsable={false} style={styles.burstHost}>
     <PlainPanel variant="subtle" style={[styles.glassCard, highlight && styles.highlighted]}>
-      <LikeBurstProvider hostRef={burstHost}>
+      <View style={styles.card}>
       <Pressable
         onPress={onOpen}
         accessibilityRole="button"
         accessibilityLabel={`Open whisper by ${name}`}
-        style={({ pressed }) => [styles.card, pressed && styles.pressed]}
+        style={({ pressed }) => pressed && styles.pressed}
       >
-      <View ref={burstHost} collapsable={false}>
         <View style={styles.head}>
           <Avatar
             timeline
@@ -209,6 +204,7 @@ export function AppHomePostCard({
             </View>
           )
         ) : null}
+      </Pressable>
 
         <View style={styles.actions}>
           <Pressable
@@ -224,9 +220,7 @@ export function AppHomePostCard({
           >
             <View style={styles.heartWrap}>
               <LikeBurst active={liked} />
-              <Animated.View style={heartStyle}>
-                <Ionicons name={liked ? "heart" : "heart-outline"} size={16} color={liked ? COLORS.info : COLORS.muted} />
-              </Animated.View>
+              <Ionicons name={liked ? "heart" : "heart-outline"} size={16} color={liked ? COLORS.info : COLORS.muted} />
             </View>
             <Text style={[styles.actionText, liked && styles.actionTextLiked]}>{compactCount(likeCount)}</Text>
           </Pressable>
@@ -273,11 +267,11 @@ export function AppHomePostCard({
             <Ionicons name="share-social-outline" size={17} color={COLORS.muted} />
           </Pressable>
         </View>
-        <LikeBurstLayer />
       </View>
-      </Pressable>
-      </LikeBurstProvider>
     </PlainPanel>
+    <LikeBurstLayer />
+    </View>
+    </LikeBurstProvider>
   );
 }
 
@@ -291,6 +285,7 @@ const makeStyles = () =>
        the panel itself (`PlainPanel` paints `COLORS.surfaceSolid` last), so this
        style only carries the radius; a second `backgroundColor` here would be
        dead code pretending to be the source of truth. */
+    burstHost: { overflow: "visible" },
     glassCard: {
       borderRadius: 24,
     },
@@ -316,11 +311,11 @@ const makeStyles = () =>
     body: { marginTop: 12, fontSize: 14, fontWeight: "400", lineHeight: 21, color: COLORS.text },
     mediaNote: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 8 },
     mediaNoteText: { color: COLORS.muted, fontSize: 11.5, fontWeight: "600" },
-    actions: { flexDirection: "row", alignItems: "center", gap: 18, marginTop: 14 },
-    action: { flexDirection: "row", alignItems: "center", gap: 5, paddingVertical: 3, minHeight: 28 },
+    actions: { flexDirection: "row", alignItems: "center", gap: 18, marginTop: 14, height: 28 },
+    action: { flexDirection: "row", alignItems: "center", gap: 5, height: 28 },
     actionInert: { opacity: 0.9 },
-    actionText: { fontSize: 13, fontWeight: "600", color: COLORS.muted },
-    heartWrap: { position: "relative", alignItems: "center", justifyContent: "center", overflow: "visible" },
+    actionText: { fontSize: 13, lineHeight: 16, fontWeight: "600", color: COLORS.muted, fontVariant: ["tabular-nums"], includeFontPadding: false },
+    heartWrap: { width: 18, height: 18, alignItems: "center", justifyContent: "center", overflow: "visible" },
     actionTextLiked: { color: COLORS.info },
     actionTextReposted: { color: COLORS.success },
     share: { marginLeft: "auto", alignItems: "center", justifyContent: "center", width: 44, height: 28 },

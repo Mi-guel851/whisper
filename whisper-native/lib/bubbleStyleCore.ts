@@ -82,9 +82,12 @@ export function bubbleStyleForTheme(key: string | null | undefined, theme: strin
   const base = bubbleStyleOf(key), token = `${base.key}:${theme === "light" ? "light" : theme === "mono" ? "mono" : "dark"}`;
   const cached = themedStyles.get(token); if (cached) return cached;
   const light = theme === "light";
+  /* Dark fills used to sit a few steps above black (`#2A2142`, `#16233F`…),
+     which on the black chat canvas read as dead. Each style is now bright
+     enough to read as a coloured bubble, and still dark enough for white ink. */
   const palette: Record<Exclude<BubbleStyleKey, "glass">, [string, string]> = {
-    aurora: ["#2A2142", "#E5DDFB"], midnight: ["#16233F", "#DBE7FB"],
-    violet: ["#311C5E", "#E6D9FF"], ember: ["#3D2413", "#FBE8D3"], mint: ["#0F332C", "#D8F3E8"],
+    aurora: ["#4C3D78", "#E5DDFB"], midnight: ["#2E4E86", "#DBE7FB"],
+    violet: ["#5B3D96", "#E6D9FF"], ember: ["#8A4A28", "#FBE8D3"], mint: ["#1F6B5C", "#D8F3E8"],
   };
   const fill = base.key === "glass" ? null : theme === "mono" && base.key === "aurora" ? "#272C30" : palette[base.key][light ? 1 : 0];
   const style: BubbleStyle = { ...base, colors: fill ? [fill, fill] : base.colors };

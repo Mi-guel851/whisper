@@ -36,7 +36,15 @@ const AnimatedPath = Animated.createAnimatedComponent(Path);
 const VIEW_W = 1440;
 const VIEW_H = 180;
 const RIM_H = 176;
-const RIM_HANG = -40;
+/** The web hangs both wires 2.5rem past the viewport (`top`/`bottom: -2.5rem`).
+ *  That is right for the top: the curve should cross the status-bar edge. It
+ *  is wrong for the bottom. A phone window clips at the screen, and the home
+ *  indicator covers the last ~34px, so the same hang pushed the whole bottom
+ *  stroke off-screen and left only the cyan bloom. `waveBottom` reads
+ *  `RIM_HANG`, seated 36px inside the window so the lowest point of the wire
+ *  clears that band. */
+const RIM_TOP_HANG = -40;
+const RIM_HANG = 36;
 /** Web glint: dash 110, gap 1680, offsets 160 → -1680. Scaled with the wire. */
 const GLINT_DASH = 110;
 const GLINT_GAP = 1680;
@@ -100,8 +108,11 @@ function TravelingWire({
     <>
       {/* A soft bloom, not a stroke. The web blurs its 10px halo; an unblurred
           copy of that width is the cyan ribbon. */}
-      <Path d={d} fill="none" stroke={`url(#${gradientId})`} strokeWidth={5} strokeLinecap="round" opacity={0.08} />
-      <Path d={d} fill="none" stroke={`url(#${gradientId})`} strokeWidth={1.6} strokeLinecap="round" opacity={0.88} />
+      {/* The 1.6px hairline is the web's wire. On a phone it vanishes into the
+          cyan bloom and the home-indicator band, so a wider soft copy sits
+          under it — light, not a second ribbon. */}
+      <Path d={d} fill="none" stroke={`url(#${gradientId})`} strokeWidth={7} strokeLinecap="round" opacity={0.2} />
+      <Path d={d} fill="none" stroke={`url(#${gradientId})`} strokeWidth={1.6} strokeLinecap="round" opacity={1} />
       <AnimatedPath
         d={d}
         fill="none"
@@ -300,7 +311,7 @@ const styles = StyleSheet.create({
      so `top` cannot be dropped by the native SVG view. */
   waveTop: {
     position: "absolute",
-    top: RIM_HANG,
+    top: RIM_TOP_HANG,
     left: 0,
     height: RIM_H,
   },

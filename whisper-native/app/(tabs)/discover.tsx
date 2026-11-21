@@ -545,7 +545,7 @@ export default function Discover() {
                         ]}
                       >
                         {!sent ? (
-                          <LinearGradient colors={ramp} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={StyleSheet.absoluteFill} />
+                          <LinearGradient colors={ramp} start={{ x: 0, y: 1 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
                         ) : null}
                         {busy ? (
                           <SpinIcon />

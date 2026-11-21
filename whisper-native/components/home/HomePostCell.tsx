@@ -24,9 +24,9 @@
  *     (a refetch). Field-by-field, not "trust me": a comparator that forgets
  *     a field is a card that serves stale UI, which is worse than a slow one.
  *
- * The optimistic like/repost state lives in the engagement hook, and the
- * card's heart scale is a Reanimated UI-thread animation (AppHomePostCard),
- * so the press feedback is drawn before any network round-trip resolves.
+ * The optimistic like/repost state lives in the engagement hook, so the heart
+ * fills on the tap, before any network round-trip resolves. The card itself
+ * stays still — a like does not scale or shake the post.
  */
 import { memo, useCallback, useMemo, useRef } from "react";
 

@@ -218,19 +218,19 @@ export const ProfilePostRow = React.memo(function ProfilePostRow({
     ) : null;
 
   return (
-    <Pressable
-      style={styles.row}
-      onPress={() => {
-        vibrate("tap");
-        onPress();
-      }}
-      onPressIn={() => { scale.value = withSpring(0.985, SPRINGS.snappy); }}
-      onPressOut={() => { scale.value = withSpring(1, SPRINGS.snappy); }}
-      accessibilityRole="button"
-      accessibilityLabel={[pinned ? "Pinned" : null, header, body].filter(Boolean).join(". ")}
-    >
-      <LikeBurstProvider hostRef={burstHost}>
-      <View ref={burstHost} collapsable={false}>
+    <LikeBurstProvider hostRef={burstHost}>
+    <View style={styles.row}>
+    <View ref={burstHost} collapsable={false} style={styles.burstHost}>
+      <Pressable
+        onPress={() => {
+          vibrate("tap");
+          onPress();
+        }}
+        onPressIn={() => { scale.value = withSpring(0.985, SPRINGS.snappy); }}
+        onPressOut={() => { scale.value = withSpring(1, SPRINGS.snappy); }}
+        accessibilityRole="button"
+        accessibilityLabel={[pinned ? "Pinned" : null, header, body].filter(Boolean).join(". ")}
+      >
       <Animated.View style={[styles.rowInner, animatedStyle]}>
         {pinned ? (
           <View style={styles.pinnedRow}>
@@ -302,25 +302,27 @@ export const ProfilePostRow = React.memo(function ProfilePostRow({
             <Text style={styles.mediaTagText}>Photo</Text>
           </View>
         ) : null}
-
-        {/* ── actions ─ */}
-        <View style={styles.rowActions}>
-          {action("chatbubble-outline", replyCount ?? 0, false, COLORS.cyan, "Replies", onPress)}
-          {action("repeat", repostCount ?? 0, reposted, COLORS.success, "Repost", onRepost)}
-          {action(liked ? "heart" : "heart-outline", likeCount, liked, COLORS.info, "Like", onLike)}
-          {viewCount !== null && viewCount !== undefined
-            ? action("bar-chart-outline", liveViewCount, false, COLORS.cyan, "Views")
-            : null}
-          {saved !== null
-            ? action(saved ? "bookmark" : "bookmark-outline", null, saved, COLORS.cyan, "Save", onBookmark)
-            : null}
-          {action("share-social-outline", null, false, COLORS.cyan, "Share", onShare)}
-        </View>
       </Animated.View>
-      <LikeBurstLayer />
+      </Pressable>
+
+      {/* Actions sit outside the press scale so a like cannot squeeze the
+          body text. The fountain still measures against the row host. */}
+      <View style={styles.rowActions}>
+        {action("chatbubble-outline", replyCount ?? 0, false, COLORS.cyan, "Replies", onPress)}
+        {action("repeat", repostCount ?? 0, reposted, COLORS.success, "Repost", onRepost)}
+        {action(liked ? "heart" : "heart-outline", likeCount, liked, COLORS.info, "Like", onLike)}
+        {viewCount !== null && viewCount !== undefined
+          ? action("bar-chart-outline", liveViewCount, false, COLORS.cyan, "Views")
+          : null}
+        {saved !== null
+          ? action(saved ? "bookmark" : "bookmark-outline", null, saved, COLORS.cyan, "Save", onBookmark)
+          : null}
+        {action("share-social-outline", null, false, COLORS.cyan, "Share", onShare)}
       </View>
-      </LikeBurstProvider>
-    </Pressable>
+      <LikeBurstLayer />
+    </View>
+    </View>
+    </LikeBurstProvider>
   );
 });
 
@@ -405,7 +407,9 @@ const makeStyles = () =>
       paddingHorizontal: 14,
       paddingVertical: 12,
       gap: 6,
+      overflow: "visible",
     },
+    burstHost: { overflow: "visible" },
     rowInner: { gap: 6 },
     rowHeader: { flexDirection: "row", alignItems: "center", gap: 9 },
     rowHeaderText: { flex: 1, minWidth: 0 },
@@ -477,7 +481,7 @@ const makeStyles = () =>
       minWidth: 34,
       overflow: "visible",
     },
-    heartWrap: { position: "relative", alignItems: "center", justifyContent: "center", overflow: "visible" },
+    heartWrap: { width: 16, height: 16, alignItems: "center", justifyContent: "center", overflow: "visible" },
     actionCount: {
       color: COLORS.subtle,
       fontSize: 11,
