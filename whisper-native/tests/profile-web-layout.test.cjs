@@ -12,11 +12,11 @@ const components=load(path.resolve(__dirname,'../components/profile/ProfileTabBa
  '@/components/feed/PostActionIcon':{PostActionIcon:'ActionIcon'},
  '@/components/feed/PhotoWhisper':{PhotoWhisper:'Photo'},
  '@/components/Avatar':{Avatar:'Avatar'},'@/components/VerifiedBadge':{VerifiedBadge:'Badge'},'@/components/LoadingImage':{LoadingImage:'Image'},
- 'react-native':{View:'View',Text:'Text',Pressable:'Pressable',StyleSheet:{create:x=>x,absoluteFill:{},hairlineWidth:0.5}},
+ 'react-native':{Platform:{OS:'android',Version:35},View:'View',Text:'Text',Pressable:'Pressable',StyleSheet:{create:x=>x,absoluteFill:{},hairlineWidth:0.5}},
  'react-native-reanimated':{__esModule:true,default:{View:'AnimatedView'},useAnimatedStyle:fn=>fn(),useSharedValue:x=>React.useRef({value:x}).current,withSpring:x=>x},
  '@/components/glass/FrostPanel':{FrostPanel:'Frost'},
  '@/lib/format':{formatCount:String,timeAgo:()=> '1h'},'@/lib/haptics':{vibrate:()=>{}},
- '@/lib/theme':{COLORS:colors,GRADIENT_COLORS:['#0ff','#80f'],SPRINGS:{snappy:{}},useStyles:make=>make()},
+ '@/lib/theme':{GLASS:{tint:'light'},COLORS:colors,GRADIENT_COLORS:['#0ff','#80f'],SPRINGS:{snappy:{}},useStyles:make=>make()},
  '@/lib/identity':{useAnonName:id=>id||'Anonymous'},'@/lib/session':{useSession:()=>({userId:'me'})},
  '@/lib/feed':{publicFeedPhotoUrl:id=>'/photo/'+id},'@/lib/feedTranslation':{translatePublicPost:async()=> 'Translated'},
 });

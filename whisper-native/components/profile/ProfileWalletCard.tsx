@@ -1,3 +1,4 @@
+import { ProfileSurface } from "@/components/profile/ProfileSurface";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
@@ -8,7 +9,7 @@ import { COLORS, GLASS, GRADIENT_COLORS, useStyles } from "@/lib/theme";
 /** Web WalletChip/CSS geometry with the same chest artwork; no live blur. */
 export function ProfileWalletCard({ balance, onPress }: { balance: number; onPress: () => void }) {
   const styles = useStyles(makeStyles);
-  return <View style={styles.card}>
+  return <ProfileSurface radius={20} style={{ marginTop: 18, alignSelf: "stretch" }}><View style={styles.card}>
     <LinearGradient pointerEvents="none" colors={["rgba(34,211,238,0.08)", "rgba(139,92,246,0.06)", "transparent"]} start={{x:1,y:0.5}} end={{x:0,y:1}} style={StyleSheet.absoluteFill} />
     <View style={styles.copy}>
       <LinearGradient colors={GRADIENT_COLORS} style={styles.coin}>
@@ -26,11 +27,11 @@ export function ProfileWalletCard({ balance, onPress }: { balance: number; onPre
       </View>
     </View>
     <View pointerEvents="none" accessible={false} style={styles.art}><CoinChestIllustration /></View>
-  </View>;
+  </View></ProfileSurface>;
 }
 
 const makeStyles = () => StyleSheet.create({
-  card: { alignSelf: "stretch", marginTop: 18, minHeight: 106, paddingVertical: 13, paddingLeft: 14, paddingRight: 12, borderRadius: 20, borderWidth: 0, borderColor: GLASS.borderStrong, backgroundColor: COLORS.surfaceSolid, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6, overflow: "hidden" },
+  card: { alignSelf: "stretch", minHeight: 106, paddingVertical: 13, paddingLeft: 14, paddingRight: 12, borderRadius: 20, borderWidth: 0, borderColor: GLASS.borderStrong, backgroundColor: COLORS.surfaceSolid, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6, overflow: "hidden" },
   copy: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 10 },
   coin: { width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center", flexShrink: 0 },
   detail: { flexShrink: 1, minWidth: 0 },

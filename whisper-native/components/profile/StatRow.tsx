@@ -1,3 +1,4 @@
+import { ProfileSurface } from "@/components/profile/ProfileSurface";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { formatCount } from "@/lib/format";
@@ -30,6 +31,7 @@ export function StatRow({ stats, appearance = "default" }: { stats: ProfileStat[
   const styles = useStyles(makeStyles);
 
   return (
+    <ProfileSurface radius={18} enabled={appearance === "own"}>
     <View style={[styles.wrap, appearance === "own" && { borderRadius: 18, paddingVertical: 0, borderWidth: 0, backgroundColor: COLORS.surfaceSolid }]}>
       {stats.map((stat, index) => {
         const column = (
@@ -63,6 +65,7 @@ export function StatRow({ stats, appearance = "default" }: { stats: ProfileStat[
         );
       })}
     </View>
+    </ProfileSurface>
   );
 }
 
