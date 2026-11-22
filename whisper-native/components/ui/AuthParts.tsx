@@ -1,10 +1,11 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { AuthIcon } from "./AuthIcons";
-import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { Pressable, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from "react-native";
 
 import { COLORS, GLASS, GLASS_LEVELS, RADIUS, useStyles } from "@/lib/theme";
 import { useOnAuthSurface } from "./AuthGlass";
 import { AUTH } from "./tokens";
+import { authLayoutForWidth } from "./authLayout";
 
 /**
  * AUTH PARTS — the pieces an auth screen is assembled from, besides the shell.
@@ -41,9 +42,11 @@ export function AuthHeading({
 }) {
   const styles = useStyles(makeStyles);
   const onAuth = useOnAuthSurface();
+  const layout = authLayoutForWidth(useWindowDimensions().width);
+  const titleSize = onAuth && size === AUTH.titleSizeLarge ? layout.titleSize : size;
   return (
     <View style={[align === "center" && styles.centered, style]}>
-      <Text style={[styles.title, onAuth && styles.titleOnAuth, { fontSize: size, lineHeight: Math.round(size * 1.1) }, align === "center" && styles.centeredText]}>
+      <Text accessibilityRole="header" style={[styles.title, onAuth && styles.titleOnAuth, { fontSize: titleSize, lineHeight: titleSize * 1.1, ...(onAuth ? { letterSpacing: titleSize * -0.026 } : {}) }, align === "center" && styles.centeredText]}>
         {title}
       </Text>
       {subtitle ? (
@@ -299,10 +302,11 @@ const makeStyles = () => StyleSheet.create({
     opacity: 0.75,
     fontSize: AUTH.subtitleSize,
     fontWeight: "500",
-    lineHeight: 22,
+    lineHeight: 22.5,
+    maxWidth: 324,
     marginTop: 8,
   },
-  subtitleOnAuth: { color: AUTH.subtitleOnAuth, opacity: 1 },
+  subtitleOnAuth: { color: AUTH.subtitleOnAuth, opacity: 1, fontWeight: "400" },
 
   dividerRow: { flexDirection: "row", alignItems: "center", gap: 12 },
   dividerLine: {

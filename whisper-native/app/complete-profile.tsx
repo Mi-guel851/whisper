@@ -1,13 +1,13 @@
+import { LinearGradient } from "expo-linear-gradient";
 import { PasswordStrength } from "@/components/auth/PasswordStrength";
 import { checkPassword } from "@/lib/passwordStrength";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Keyboard, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { Spinner } from "@/components/Spinner";
 import { CountryPickerSheet } from "@/components/ui/CountryPickerSheet";
-import { Screen } from "@/components/Screen";
-import { AUTH, AuthBackground, AuthBrand, AuthButton, AuthGlass, AuthHeading, GlowInput } from "@/components/ui";
+import { AUTH, AuthShell, AuthBrand, AuthButton, AuthHeading, GlowInput } from "@/components/ui";
 import { AuthIcon } from "@/components/ui/AuthIcons";
 import { COUNTRIES, countryNameFromCode, flagFromCode } from "@/lib/countries";
 import { grantConsent, hasCurrentConsent } from "@/lib/consent";
@@ -45,13 +45,9 @@ import { rawErrorText, safeErrorMessage } from "@/lib/errors";
  * `index` and the auth layout check, so this screen is the only door out.
  *
  * THE MATERIAL
- *
- * This is the first screen after the auth flow, so it keeps the auth flow's
- * material: the rim light travelling around a liquid-glass card, the fields that
- * answer a keystroke, the gradient CTA. It is *not* on the always-dark auth
- * shell — the user is signed in now and the app's own theme applies, which is
- * why the kit's theme-aware pieces (`GlowInput`, `AuthButton`) are used here.
- * `AuthBackground` still paints the edge-to-edge ground behind the form.
+ * The same always-dark, frameless AuthShell as the web, including both setup
+ * steps and loading/signed-out states. Country selection remains a native sheet
+ * so its searchable list stays usable with the keyboard and large text.
  */
 export default function CompleteProfile() {
   const styles = useStyles(makeStyles);
@@ -261,37 +257,43 @@ export default function CompleteProfile() {
 
   if (!userId) {
     return (
-      <AuthGlass>
-      <Screen edges={["top", "left", "right"]} padded={false} ambient={<AuthBackground />}>
+      <AuthShell>
         <View style={styles.signedOut}>
           <AuthBrand compact />
           <Text style={styles.signedOutText}>Sign in to finish setting up your profile.</Text>
           <AuthButton label="Sign in" onPress={() => router.replace("/(auth)/login")} style={styles.signedOutCta} />
         </View>
-      </Screen>
-      </AuthGlass>
+      </AuthShell>
     );
   }
 
   if (checking) {
     return (
-      <AuthGlass>
-        <Screen edges={["top", "left", "right"]} padded={false} ambient={<AuthBackground />}>
+      <AuthShell>
           <View style={styles.signedOut}>
             <Spinner size="small" color="rgba(255,255,255,0.7)" />
             <Text style={styles.signedOutText}>Loading...</Text>
           </View>
-        </Screen>
-      </AuthGlass>
+        </AuthShell>
     );
   }
 
   return (
-    <AuthGlass>
-      <Screen edges={["top", "left", "right"]} padded={false} ambient={<AuthBackground />}>
-        <KeyboardAvoidingView style={styles.flex} behavior="padding">
-          <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-                <AuthBrand compact />
+    <AuthShell accessory={
+      <CountryPickerSheet
+          visible={countrySheet}
+          selectedCode={countryCode}
+          title="Pick your country"
+          onClose={() => setCountrySheet(false)}
+          onSelect={(picked) => {
+            /* Selection closes the picker immediately — the country is
+               already applied to the form by the time the fade starts. */
+            setCountryCode(picked.code);
+            setCountrySheet(false);
+          }}
+        />
+    }>
+<AuthBrand compact />
                 <AuthHeading
                   title={step === 1 ? "One last step" : "Set a recovery phrase"}
                   subtitle={step === 1
@@ -360,6 +362,7 @@ export default function CompleteProfile() {
                       accessibilityRole="checkbox"
                       accessibilityState={{ checked: consented }}
                     >
+                      <LinearGradient pointerEvents="none" colors={["rgba(139,92,246,0.12)", "rgba(255,255,255,0.03)"]} style={StyleSheet.absoluteFill} />
                       <AuthIcon name="shield-check" size={26} color={AUTH.link} />
                       <View style={styles.consentCopy}>
                         <Text style={styles.consentTitle}>Privacy & Terms</Text>
@@ -388,6 +391,7 @@ export default function CompleteProfile() {
 
                     <AuthButton
                       label="Continue"
+                  loadingLabel="Saving..."
                       icon="arrow-forward"
                       loading={savingStep1}
                       disabled={savingStep1 || !consented || !countryCode || !checkPassword(password).valid}
@@ -417,6 +421,7 @@ export default function CompleteProfile() {
                       accessibilityRole="checkbox"
                       accessibilityState={{ checked: savedTick }}
                     >
+                      <LinearGradient pointerEvents="none" colors={["rgba(139,92,246,0.12)", "rgba(255,255,255,0.03)"]} style={StyleSheet.absoluteFill} />
                       <AuthIcon name="shield-check" size={26} color={AUTH.link} />
                       <Text style={[styles.consentText, styles.consentCopy]}>
                         I&apos;ve saved this recovery phrase somewhere secure. I understand it cannot be recovered if I lose it.
@@ -428,6 +433,7 @@ export default function CompleteProfile() {
 
                     <AuthButton
                       label="Finish Setup"
+                  loadingLabel="Saving..."
                       icon="arrow-forward"
                       loading={savingStep2}
                       disabled={savingStep2}
@@ -446,58 +452,12 @@ export default function CompleteProfile() {
                     />
                   </View>
                 )}
-          </ScrollView>
-        </KeyboardAvoidingView>
-
-        {/* THE COUNTRY PICKER — its own component, not the shared Sheet.
-            See `components/ui/CountryPickerSheet.tsx` for the four distinct
-            reasons the old 198-row scroller could paint a blank screen; the
-            short version is that it sized and animated a large list inside a
-            transparent modal, and every failure mode rendered zero pixels
-            instead of an error. This one has an explicit pixel height, a
-            virtualised list, a native fade and a search box. */}
-        <CountryPickerSheet
-          visible={countrySheet}
-          selectedCode={countryCode}
-          title="Pick your country"
-          onClose={() => setCountrySheet(false)}
-          onSelect={(picked) => {
-            /* Selection closes the picker immediately — the country is
-               already applied to the form by the time the fade starts. */
-            setCountryCode(picked.code);
-            setCountrySheet(false);
-          }}
-        />
-      </Screen>
-    </AuthGlass>
+              </AuthShell>
   );
 }
 
 const makeStyles = () => {
   return StyleSheet.create({
-    flex: { flex: 1 },
-    scroll: { flexGrow: 1, justifyContent: "center", paddingHorizontal: 20, paddingVertical: 28, paddingBottom: 48, width: "100%", maxWidth: 448, alignSelf: "center" },
-
-    header: { alignItems: "center", gap: 6, marginTop: 14 },
-    mark: {
-      width: 54,
-      height: 54,
-      borderRadius: 27,
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: "rgba(255,255,255,0.05)",
-      borderWidth: 1,
-      borderColor: "rgba(255,255,255,0.09)",
-    },
-    title: { color: AUTH.textOnAuth, fontSize: 28, lineHeight: 34, fontWeight: "800", textAlign: "center", marginTop: 20, letterSpacing: -0.4 },
-    subtitle: {
-      color: AUTH.subtitleOnAuth,
-      fontSize: 13,
-      lineHeight: 19,
-      textAlign: "center",
-      maxWidth: 320,
-      marginTop: 4,
-    },
 
     cardBody: { gap: 16, marginTop: 28 },
     phoneCard: {
@@ -512,7 +472,7 @@ const makeStyles = () => {
     phoneLabelGap: { marginTop: 8 },
     phonePill: {
       minHeight: 44,
-      borderRadius: 999,
+      borderRadius: 12,
       borderWidth: 1,
       borderColor: "rgba(255,255,255,0.10)",
       backgroundColor: "rgba(0,0,0,0.30)",
@@ -544,11 +504,11 @@ const makeStyles = () => {
       alignItems: "center",
       gap: 12,
       marginTop: 2,
-      padding: 14,
+      padding: 16,
       borderRadius: 20,
       borderWidth: 1,
       borderColor: "rgba(167,139,250,0.28)",
-      backgroundColor: "rgba(139,92,246,0.10)",
+      overflow: "hidden",
     },
     consentCopy: { flex: 1, gap: 2 },
     consentTitle: { color: AUTH.textOnAuth, fontSize: 15, fontWeight: "700" },
@@ -562,22 +522,10 @@ const makeStyles = () => {
       justifyContent: "center",
     },
     consentCheckOn: { backgroundColor: AUTH.purple, borderColor: "transparent" },
-    consentText: { color: AUTH.consentText, fontSize: 12.5, lineHeight: 18 },
+    consentText: { color: AUTH.consentText, fontSize: 13, lineHeight: 19.5 },
     consentLink: { color: AUTH.link, fontWeight: "800" },
 
     cta: { marginTop: 0 },
-
-    countryRowPressed: { opacity: 0.72 },
-    countryRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 10,
-      paddingVertical: 11,
-      paddingHorizontal: 6,
-    },
-    countryFlag: { fontSize: 18, width: 30 },
-    countryName: { flex: 1, color: AUTH.textOnAuth, fontSize: 14, fontWeight: "700" },
-    countryDial: { color: AUTH.footnoteOnAuth, fontSize: 12.5, fontWeight: "700" },
 
     signedOut: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12, padding: 28 },
     signedOutText: { color: AUTH.subtitleOnAuth, fontSize: 14, textAlign: "center", lineHeight: 20, marginTop: 8 },

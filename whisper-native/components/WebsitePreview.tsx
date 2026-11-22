@@ -2,7 +2,7 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Linking, Pressable, Text, View } from 'react-native';
 import { firstTextLink, webLink } from '../../shared/textLinks';
 import { requestWebsitePreview, type WebsitePreview as Preview } from '../../shared/websitePreview';
-import { supabase } from '@/lib/supabase';
+import { supabase, withAuthTimeout } from '@/lib/supabase';
 import { COLORS } from '@/lib/theme';
 // Keep the chat's lightweight preview control independent of feed ranking/data code.
 const previewEndpoint = () => `${(process.env.EXPO_PUBLIC_API_BASE_URL || "https://whisper-anonymous.vercel.app").replace(/\/$/, "")}/api/link-preview`;
@@ -20,7 +20,7 @@ function PreviewButton({url,color}:{url:string;color:string}) {
     controller.current?.abort();if(timeout.current)clearTimeout(timeout.current);const abort=new AbortController();controller.current=abort;
     const timer=setTimeout(()=>{abort.abort();if(controller.current===abort)setState('failed');},12000);timeout.current=timer;setState('loading');
     try{
-      const {data:{session}}=await supabase.auth.getSession();
+      const {data:{session}}=await withAuthTimeout("getSession", () => supabase.auth.getSession());
       const result=await requestWebsitePreview(url!,previewEndpoint(),session?.access_token ?? '',abort.signal);
       if(!abort.signal.aborted){setData(result);setState(result?'ready':'failed');}
     }catch{if(!abort.signal.aborted)setState('failed');}

@@ -1,10 +1,9 @@
 import React, { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Redirect, router } from "expo-router";
 
-import { Screen } from "@/components/Screen";
 import { AuthIcon } from "@/components/ui/AuthIcons";
-import { AUTH, AuthBackground, AuthBrand, AuthButton, AuthGlass, AuthHeading, GlowInput } from "@/components/ui";
+import { AUTH, AuthShell, AuthBrand, AuthButton, AuthHeading, GlowInput } from "@/components/ui";
 import { ROUTES } from "@/constants/routes";
 import {
   FORCED_PASSWORD_RULES,
@@ -13,7 +12,7 @@ import {
 } from "@/lib/forcedPasswordChange";
 import { safeErrorMessage } from "@/lib/errors";
 import { useSession } from "@/lib/session";
-import { supabase } from "@/lib/supabase";
+import { supabase, withAuthTimeout } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
 
 /**
@@ -32,15 +31,15 @@ export default function ChangePassword() {
   const check = checkForcedPassword(password);
 
   async function clearFlagAndFinish() {
-    const { data: { user } } = await supabase.auth.getUser();
+    const { data: { user } } = await withAuthTimeout("getUser", () => supabase.auth.getUser());
     if (!user) {
       setError("Your session has expired. Sign in again with your new password.");
       return false;
     }
-    const { error: flagError } = await supabase
+    const { error: flagError } = await withAuthTimeout("clearPasswordFlag", () => supabase
       .from("profiles")
       .update({ must_change_password: false, temp_password_set_at: null })
-      .eq("id", user.id);
+      .eq("id", user.id));
     if (flagError) {
       setError("Your new password is saved, but the temporary-password flag could not be cleared. Try again in a moment, or contact support if it keeps happening.");
       return false;
@@ -53,31 +52,27 @@ export default function ChangePassword() {
   async function save() {
     if (busy) return;
     setError(null);
-    if (passwordUpdated) {
-      setBusy(true);
-      await clearFlagAndFinish();
-      setBusy(false);
-      return;
-    }
-    if (!check.valid) {
+    if (!passwordUpdated && !check.valid) {
       showToast(FORCED_PASSWORD_RULE_MESSAGE, { variant: "warning" });
       return;
     }
-    if (password !== confirm) {
+    if (!passwordUpdated && password !== confirm) {
       showToast("Passwords don't match.", { variant: "warning" });
       return;
     }
     setBusy(true);
-    const { error: updateError } = await supabase.auth.updateUser({ password });
-    if (updateError) {
+    try {
+      if (!passwordUpdated) {
+        const { error: updateError } = await withAuthTimeout("updateUser", () => supabase.auth.updateUser({ password }));
+        if (updateError) { setError(safeErrorMessage(updateError)); return; }
+        setPasswordUpdated(true);
+      }
+      await clearFlagAndFinish();
+    } catch (cause) {
+      setError(safeErrorMessage(cause, "Couldn't finish updating your password. Please try again."));
+    } finally {
       setBusy(false);
-      setError(safeErrorMessage(updateError));
-      return;
     }
-    setPasswordUpdated(true);
-    const done = await clearFlagAndFinish();
-    setBusy(false);
-    if (!done) return;
   }
 
   async function leave() {
@@ -90,14 +85,8 @@ export default function ChangePassword() {
   const buttonLabel = passwordUpdated ? "Try again" : "Update Password";
 
   return (
-    <AuthGlass>
-      <Screen ambient={<AuthBackground />} padded={false} edges={["top", "left", "right"]}>
-        <ScrollView
-          automaticallyAdjustKeyboardInsets
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={styles.content}
-        >
-          <View style={styles.card}>
+    <AuthShell>
+
             <AuthBrand compact />
             <AuthHeading
               title="Change Your Password"
@@ -143,6 +132,7 @@ export default function ChangePassword() {
               {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
               <AuthButton
                 label={buttonLabel}
+                  loadingLabel={passwordUpdated ? "Finishing up..." : "Updating..."}
                 icon={passwordUpdated ? undefined : "arrow-forward"}
                 loading={busy}
                 disabled={busy}
@@ -159,16 +149,11 @@ export default function ChangePassword() {
                 <Text style={styles.escapeText}>Sign out</Text>
               </Pressable>
             </View>
-          </View>
-        </ScrollView>
-      </Screen>
-    </AuthGlass>
+    </AuthShell>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { width: "100%", maxWidth: 448, alignSelf: "center" },
-  content: { flexGrow: 1, justifyContent: "center", paddingHorizontal: 20, paddingVertical: 32 },
   fields: { gap: 16, marginTop: 28 },
   rules: { gap: 4 },
   rule: { flexDirection: "row", alignItems: "center", gap: 6 },

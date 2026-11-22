@@ -1,26 +1,21 @@
 import { router } from "expo-router";
 import { useState } from "react";
 import {
-  KeyboardAvoidingView,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
   AUTH,
-  AuthGlass,
   AuthBackButton,
-  AuthBackground,
+  AuthShell,
   AuthBanner,
   AuthBrand,
   AuthButton,
   AuthHeading,
   AuthWaveAccent,
-  EnterFade,
   GlowInput,
 } from "@/components/ui";
 import { AuthIcon } from "@/components/ui/AuthIcons";
@@ -37,7 +32,6 @@ import { PASSWORD_RULE_MESSAGE, checkPassword } from "@/lib/passwordStrength";
  */
 export default function ForgotPassword() {
   const styles = useStyles(makeStyles);
-  const insets = useSafeAreaInsets();
   const { showToast } = useToast();
 
   const [username, setUsername] = useState("");
@@ -100,29 +94,11 @@ export default function ForgotPassword() {
   };
 
   return (
-    <AuthGlass>
-    <View style={styles.root}>
-      <AuthBackground />
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior="padding"
-      >
-        <ScrollView
-          contentContainerStyle={[
-            styles.scroll,
-            {
-              paddingTop: Math.max(insets.top, 16) + 12,
-              paddingBottom: Math.max(insets.bottom, 20) + 24,
-            },
-          ]}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-          bounces={false}
-        >
-          <EnterFade style={styles.cardWrap}>
+    <AuthShell>
+
             <AuthBackButton
               label="Back to login"
-              onPress={() => ((router.canGoBack && router.canGoBack()) ? router.back() : router.replace("/(auth)/login"))}
+              onPress={() => router.replace("/(auth)/login")}
               style={styles.back}
             />
             <AuthBrand compact style={styles.brand} />
@@ -218,6 +194,7 @@ export default function ForgotPassword() {
 
                 <AuthButton
                   label="Reset Password"
+                  loadingLabel="Resetting..."
                   icon="arrow-forward"
                   loading={loading}
                   disabled={loading}
@@ -236,31 +213,15 @@ export default function ForgotPassword() {
                     <Text style={styles.lostLinkText}>Contact Support</Text>
                   </Pressable>
                 </View>
-          </EnterFade>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </View>
-    </AuthGlass>
+              </AuthShell>
   );
 }
 
 const makeStyles = () =>
   StyleSheet.create({
-    root: { flex: 1, backgroundColor: "#050208" },
-    flex: { flex: 1 },
-    scroll: {
-      flexGrow: 1,
-      justifyContent: "center",
-      paddingHorizontal: 18,
-    },
-    cardWrap: {
-      width: "100%",
-      maxWidth: 400,
-      alignSelf: "center",
-    },
     brand: { marginBottom: 20 },
-    back: { marginBottom: 12 },
-    heading: { marginTop: 4 },
+    back: { marginBottom: 16 },
+    heading: {},
     wave: { alignItems: "center", marginTop: 14 },
     fields: { gap: 16, marginTop: 28 },
     lostRow: {
@@ -274,6 +235,6 @@ const makeStyles = () =>
     lostLink: { flexDirection: "row", alignItems: "center", gap: 6 },
     lostLinkText: { color: AUTH.link, fontSize: 13, fontWeight: "700" },
     banner: { marginTop: 16 },
-    cta: { marginTop: 24 },
+    cta: { marginTop: 16 },
   });
 

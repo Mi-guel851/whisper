@@ -96,7 +96,7 @@ export const AUTH = {
   titleSize: 22,
   /* Web `.auth-title` is 2.25rem; the compact native card has the same
      hierarchy without the browser's surrounding chrome. */
-  titleSizeLarge: 30,
+  titleSizeLarge: 36,
   subtitleSize: 15,
   bodySize: 15,
   /* Small and minimal: the mark is a 44px rounded square and the wordmark

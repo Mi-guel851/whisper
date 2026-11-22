@@ -1,19 +1,18 @@
+import { LinearGradient } from "expo-linear-gradient";
 import { safeErrorMessage } from "@/lib/errors";
 import { router } from "expo-router";
 import { ROUTES } from "@/constants/routes";
 import React, { useCallback, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import {
   AUTH,
   AuthBackButton,
-  AuthBackground,
+  AuthShell,
   AuthBrand,
   AuthButton,
   AuthHeading,
-  EnterFade,
-} from "@/components/ui";
+  } from "@/components/ui";
 import { AuthIcon } from "@/components/ui/AuthIcons";
 import { vibrate } from "@/lib/haptics";
 import { destinationAfterAuth, signInWithGoogle } from "@/lib/googleAuth";
@@ -27,7 +26,6 @@ import { useStyles } from "@/lib/theme";
  */
 export default function Signup() {
   const styles = useStyles(makeStyles);
-  const insets = useSafeAreaInsets();
   const { showToast } = useToast();
   const [busy, setBusy] = useState(false);
   const [agreed, setAgreed] = useState(false);
@@ -61,21 +59,9 @@ export default function Signup() {
   }, [agreed, busy, showToast]);
 
   return (
-    <View style={styles.root}>
-      <AuthBackground />
-      <ScrollView
-        contentContainerStyle={[
-          styles.scroll,
-          {
-            paddingTop: Math.max(insets.top, 16) + 12,
-            paddingBottom: Math.max(insets.bottom, 20) + 24,
-          },
-        ]}
-        showsVerticalScrollIndicator={false}
-        bounces={false}
-      >
-        <EnterFade style={styles.cardWrap}>
-          <AuthBackButton label="Back" onPress={() => router.replace(ROUTES.LOGIN)} style={styles.back} />
+    <AuthShell>
+
+          <AuthBackButton label="Back to login" onPress={() => router.replace(ROUTES.LOGIN)} style={styles.back} />
           <AuthBrand compact style={styles.brand} />
 
           <AuthHeading
@@ -96,6 +82,7 @@ export default function Signup() {
             onPress={() => setAgreed(value => !value)}
             style={styles.consent}
           >
+            <LinearGradient pointerEvents="none" colors={["rgba(139,92,246,0.12)", "rgba(255,255,255,0.03)"]} style={StyleSheet.absoluteFill} />
             <AuthIcon name="shield-check" size={26} color={AUTH.link} />
             <View style={styles.consentCopy}>
               <Text style={styles.consentTitle}>Privacy & Terms</Text>
@@ -112,6 +99,7 @@ export default function Signup() {
           </Pressable>
           <AuthButton
             label="Continue with Google"
+                  loadingLabel="Connecting..."
             googleMark
             loading={busy}
             disabled={busy || !agreed}
@@ -123,19 +111,12 @@ export default function Signup() {
             <Text style={styles.switchText}>Already have an account? </Text>
             <Text style={styles.switchLink}>Login</Text>
           </Pressable>
-        </EnterFade>
-
-        
-      </ScrollView>
-    </View>
+            </AuthShell>
   );
 }
 
 const makeStyles = () =>
   StyleSheet.create({
-    root: { flex: 1, backgroundColor: "#050208" },
-    scroll: { flexGrow: 1, justifyContent: "center", paddingHorizontal: 20, gap: 18 },
-    cardWrap: { width: "100%", maxWidth: 448, alignSelf: "center" },
     back: { marginBottom: 16 },
     brand: { marginBottom: 20 },
     cta: { marginTop: 12 },
@@ -148,7 +129,7 @@ const makeStyles = () =>
       borderRadius: 20,
       borderWidth: 1,
       borderColor: "rgba(167,139,250,0.28)",
-      backgroundColor: "rgba(139,92,246,0.10)",
+      overflow: "hidden",
     },
     consentCopy: { flex: 1, gap: 2 },
     consentTitle: { color: "#FFFFFF", fontSize: 15, fontWeight: "700" },
@@ -163,17 +144,10 @@ const makeStyles = () =>
       justifyContent: "center",
     },
     consentCheckOn: { backgroundColor: AUTH.purple, borderColor: "transparent" },
-    terms: {
-      marginTop: 16,
-      color: AUTH.footnoteOnAuth,
-      fontSize: 12,
-      lineHeight: 18,
-      textAlign: "center",
-    },
     link: { color: AUTH.link, fontWeight: "700" },
     switchRow: { flexDirection: "row", justifyContent: "center", alignItems: "center", marginTop: 28 },
-    switchText: { color: AUTH.footnoteOnAuth, fontSize: 14 },
+    switchText: { color: AUTH.footnoteOnAuth, fontSize: 15 },
     // `.auth-link`: flat lavender ink.
-    switchLink: { fontSize: 14, fontWeight: "800", color: AUTH.link },
+    switchLink: { fontSize: 15, fontWeight: "800", color: AUTH.link },
   });
 

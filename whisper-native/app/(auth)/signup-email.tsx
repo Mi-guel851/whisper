@@ -1,10 +1,9 @@
 import { router } from "expo-router";
 import { useCallback, useRef, useState } from "react";
-import { KeyboardAvoidingView, ScrollView, StyleSheet, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { StyleSheet, View } from "react-native";
 
 import {
-  AuthBackground,
+  AuthShell,
   AuthBackButton,
   AuthBanner,
   AuthBrand,
@@ -12,7 +11,6 @@ import {
   AUTH,
   AuthHeading,
   AuthSwap,
-  EnterFade,
   GlowInput,
   TermsLine,
 } from "@/components/ui";
@@ -46,13 +44,12 @@ import { PASSWORD_RULE_MESSAGE, checkPassword } from "@/lib/passwordStrength";
  *   confirmed first, which is reported in place rather than assumed to have
  *   worked.
  *
- * Same material as every other auth screen: `AuthBackground`, the brand trio
- * above the card, `EdgeGlow` around `GlassCard`, `GlowInput` for each field, a
- * gradient CTA that hides its label and shows a spinner while it works.
+ * This native-only fallback uses the same frameless AuthShell, fields, buttons
+ * and responsive spacing as the web authentication forms.
  */
 
 const CONFIG_ERROR =
-  "This build has no backend configured. Add EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY in whisper-native/.env, then restart with --clear.";
+  "Sign-up is unavailable right now. Please try again later.";
 
 function friendlyAuthError(message: string): string {
   const lower = message.toLowerCase();
@@ -67,7 +64,6 @@ function friendlyAuthError(message: string): string {
 
 export default function SignupEmail() {
   const styles = useStyles(makeStyles);
-  const insets = useSafeAreaInsets();
   const { showToast } = useToast();
 
   const [email, setEmail] = useState("");
@@ -162,20 +158,8 @@ export default function SignupEmail() {
   }, [email, password, showToast, username]);
 
   return (
-    <View style={styles.root}>
-      <AuthBackground />
+    <AuthShell>
 
-      <KeyboardAvoidingView style={styles.flex} behavior="padding" keyboardVerticalOffset={0}>
-        <ScrollView
-          contentContainerStyle={[
-            styles.scroll,
-            { paddingTop: insets.top + 18, paddingBottom: Math.max(insets.bottom, 24) + 28 },
-          ]}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-          bounces={false}
-        >
-          <EnterFade delay={60} duration={440}>
             <AuthBackButton label="Sign up options" onPress={goBack} style={styles.back} />
             <AuthBrand compact style={styles.brand} />
 
@@ -255,6 +239,7 @@ export default function SignupEmail() {
 
                 <AuthButton
                   label="Sign Up"
+                  loadingLabel="Creating account..."
                   icon="arrow-forward"
                   loading={busy}
                   disabled={busy}
@@ -274,26 +259,20 @@ export default function SignupEmail() {
                   onPress={() => router.push("/(auth)/login")}
                   style={styles.swap}
                 />
-          </EnterFade>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </View>
+              </AuthShell>
   );
 }
 
 const makeStyles = () =>
   StyleSheet.create({
-    root: { flex: 1, backgroundColor: "#050208" },
-    flex: { flex: 1 },
-    scroll: { paddingHorizontal: 18, flexGrow: 1, justifyContent: "center" },
 
-    back: { marginBottom: 6 },
-    brand: { marginTop: 12, marginBottom: 20 },
+    back: { marginBottom: 16 },
+    brand: { marginBottom: 20 },
     configBanner: { marginBottom: 14 },
 
-    fields: { gap: 16, marginTop: 22 },
+    fields: { gap: 16, marginTop: 28 },
     banner: { marginTop: 16 },
-    cta: { marginTop: 22 },
+    cta: { marginTop: 16 },
     terms: { marginTop: 16 },
     swap: { marginTop: 16 },
   });

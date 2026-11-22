@@ -41,6 +41,7 @@ type AuthButtonProps = {
   onPress: () => void;
   variant?: AuthButtonVariant;
   loading?: boolean;
+  loadingLabel?: string;
   disabled?: boolean;
   icon?: keyof typeof Ionicons.glyphMap;
   /** Gradient CTA that leads with the Google mark and a hairline, as on Create Account. */
@@ -60,12 +61,14 @@ export function AuthButton({
   onPress,
   variant = "gradient",
   loading = false,
+  loadingLabel,
   disabled = false,
   icon,
   googleMark = false,
   compact = false,
   height = AUTH.controlHeight,
-  radius = AUTH.controlRadius,
+  // Like web --radius-full: stay a pill when accessibility text increases height.
+  radius = 999,
   style,
   contentStyle,
   accessibilityLabel,
@@ -99,17 +102,17 @@ export function AuthButton({
 
   const fill =
     variant === "google" ? (
-      <View style={[styles.fill, styles.google, compact && styles.googleCompact, { height, borderRadius: radius }, contentStyle, FLAT_CONTROL]}>
+      <LinearGradient colors={["rgba(255,255,255,0.08)", "rgba(255,255,255,0.025)"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.fill, styles.google, compact && styles.googleCompact, { minHeight: height, borderRadius: radius }, contentStyle, FLAT_CONTROL]}>
         {loading ? <Spinner size="small" color={spinnerColor} /> : <GoogleMark size={compact ? 22 : 20} />}
         {!loading && !compact ? <View style={styles.googleSep} /> : null}
         {!loading && !compact ? (
-          <Text style={[styles.label, styles.googleLabel, { color: AUTH.googleText }]} numberOfLines={1}>
+          <Text style={[styles.label, styles.googleLabel, { color: AUTH.googleText }]}>
             {label}
           </Text>
         ) : null}
-      </View>
+      </LinearGradient>
     ) : variant === "ghost" ? (
-      <View style={[styles.fill, styles.ghost, { height, borderRadius: radius }, contentStyle, FLAT_CONTROL]}>
+      <LinearGradient colors={["rgba(255,255,255,0.08)", "rgba(255,255,255,0.025)"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.fill, styles.ghost, { minHeight: height, borderRadius: radius }, contentStyle, FLAT_CONTROL]}>
         {loading ? (
           <Spinner size="small" color={spinnerColor} />
         ) : (
@@ -119,34 +122,37 @@ export function AuthButton({
             ) : icon ? (
               <Ionicons name={icon} size={17} color={textColor} />
             ) : null}
-            <Text style={[styles.label, styles.ghostLabel, { color: textColor }]} numberOfLines={1}>
+            <Text style={[styles.label, styles.ghostLabel, { color: textColor }]}>
               {label}
             </Text>
           </>
         )}
         <Animated.View pointerEvents="none" style={[styles.overlay, { borderRadius: radius, opacity: overlay }]} />
-      </View>
+      </LinearGradient>
     ) : (
       <LinearGradient
         colors={GRADIENT_COLORS}
         start={GRADIENT_START}
         end={GRADIENT_END}
-        style={[styles.fill, { height, borderRadius: radius }, contentStyle, FLAT_CONTROL]}
+        style={[styles.fill, { minHeight: height, borderRadius: radius }, contentStyle, FLAT_CONTROL]}
       >
         {loading ? (
-          <Spinner size="small" color={spinnerColor} />
+          <>
+            <Spinner size="small" color={spinnerColor} />
+            {loadingLabel ? <Text style={[styles.label, styles.primaryLabel, { color: textColor }]}>{loadingLabel}</Text> : null}
+          </>
         ) : (
           <>
             {googleMark ? <GoogleMark size={20} /> : null}
             {googleMark ? <View style={[styles.googleSep, styles.sepOnFill]} /> : null}
+            <Text style={[styles.label, styles.primaryLabel, { color: textColor }, FLAT_TEXT]}>
+              {label}
+            </Text>
             {icon && authIconForIon(icon) ? (
               <AuthIcon name={authIconForIon(icon)!} size={18} color={textColor} />
             ) : icon ? (
               <Ionicons name={icon} size={18} color={COLORS.contrast} />
             ) : null}
-            <Text style={[styles.label, styles.primaryLabel, { color: textColor }, FLAT_TEXT]} numberOfLines={1}>
-              {label}
-            </Text>
           </>
         )}
         <Animated.View pointerEvents="none" style={[styles.overlay, { borderRadius: radius, opacity: overlay }]} />
@@ -193,12 +199,15 @@ const makeStyles = () =>
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
-      gap: 10,
-      paddingHorizontal: 18,
+      gap: 8,
+      paddingHorizontal: 24,
+      paddingVertical: 16,
       overflow: "hidden",
     },
     google: {
-      backgroundColor: AUTH.googleBackground,
+      gap: 12,
+      paddingHorizontal: 20,
+      paddingVertical: 13.6,
       borderWidth: 1,
       borderColor: "rgba(255,255,255,0.14)",
     },
@@ -217,15 +226,17 @@ const makeStyles = () =>
       paddingHorizontal: 0,
     },
     ghost: {
+      paddingHorizontal: 16,
+      paddingVertical: 13.6,
       borderWidth: 1,
       borderColor: "rgba(255,255,255,0.14)",
-      backgroundColor: "rgba(255,255,255,0.06)",
     },
     label: {
-      fontSize: AUTH.bodySize,
+      fontSize: 16,
+      textAlign: "center",
       flexShrink: 1,
     },
-    primaryLabel: { fontWeight: "800", letterSpacing: 0.1 },
+    primaryLabel: { fontWeight: "700" },
     googleLabel: { fontWeight: "600", color: AUTH.googleText },
     ghostLabel: { fontWeight: "600" },
     overlay: {
