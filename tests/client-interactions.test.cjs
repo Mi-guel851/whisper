@@ -98,8 +98,8 @@ test('web photo send drops a view-once placeholder before session/upload work an
 
 test('native speaker UI changes only after successful routing, and refusal preserves state',async()=>{
  const routing=deferred(),session={state:{status:'in_call',speakerOn:false},speakerSwitching:false,publish(){this.published=true}};
- const toggle=handler('whisper-native/lib/calls/callSession.ts','toggleSpeaker',{setCallSpeaker:()=>routing.promise,InCallManager:{setForceSpeakerphoneOn(){},setSpeakerphoneOn(){}}},session);const task=toggle();assert.equal(session.state.speakerOn,false);routing.resolve(true);await task;assert.equal(session.state.speakerOn,true);assert.equal(session.published,true);
- const refused={state:{status:'in_call',speakerOn:false},speakerSwitching:false,publish(){throw Error('must not publish')}};await handler('whisper-native/lib/calls/callSession.ts','toggleSpeaker',{setCallSpeaker:async()=>false,InCallManager:{setForceSpeakerphoneOn(){},setSpeakerphoneOn(){}}},refused)();assert.equal(refused.state.speakerOn,false);
+ const toggle=handler('whisper-native/lib/calls/callSession.ts','toggleSpeaker',{setForcedSpeaker(){},routeOSCallSpeaker:async()=>{},setCallSpeaker:()=>routing.promise,InCallManager:{setForceSpeakerphoneOn(){},setSpeakerphoneOn(){}}},session);const task=toggle();assert.equal(session.state.speakerOn,false);routing.resolve(true);await task;assert.equal(session.state.speakerOn,true);assert.equal(session.published,true);
+ const refused={state:{status:'in_call',speakerOn:false},speakerSwitching:false,publish(){throw Error('must not publish')}};await handler('whisper-native/lib/calls/callSession.ts','toggleSpeaker',{setForcedSpeaker(){},routeOSCallSpeaker:async()=>{},setCallSpeaker:async()=>false,InCallManager:{setForceSpeakerphoneOn(){},setSpeakerphoneOn(){}}},refused)();assert.equal(refused.state.speakerOn,false);
 });
 
 test('browser output control selects an actual speaker and can return to default',async()=>{

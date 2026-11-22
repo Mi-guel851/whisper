@@ -6,29 +6,13 @@ import { Check, Loader2, Sparkles } from "lucide-react";
 
 import {
   BUBBLE_STYLES,
-  BUBBLE_STYLE_PRICE,
   applyBubbleStyle,
   useBubbleStyle,
   type BubbleStyle,
 } from "@/lib/bubbleStyle";
 import useSafeReducedMotion from "@/lib/useSafeReducedMotion";
 
-/**
- * The bubble-style shelf on the wallet page — where coins are bought, so
- * where coins are spent.
- *
- * Everything about the purchase is the SERVER's word: the price shown is the
- * price the server quoted (and the server refuses a mismatch), "owned" is the
- * purchase history in `user_bubble_styles`, and "active" is
- * `user_preferences.bubble_style`. This component never optimistically marks
- * a style bought — a style that shows owned but isn't is a lie that costs
- * money the next time it's tapped.
- *
- * Custom notification sounds (the 20-coin unlock) are deliberately NOT here:
- * the imported file lives on the device, so the purchase and the import are
- * one flow in the mobile app. A web shelf that sold a file a browser cannot
- * hold would be selling nothing.
- */
+/** Choose an included membership style; earlier purchases remain available. */
 export default function BubbleStylePicker({
   userId,
   balance,
@@ -51,15 +35,12 @@ export default function BubbleStylePicker({
   const choose = async (style: BubbleStyle) => {
     if (busy) return;
     if (current === style.key) return; // already active — nothing to do, nothing to charge
+    if (!state?.owned.has(style.key)) { onToast("Chat bubble customization is included with Premium and Gold. Choose a plan above."); return; }
     setBusy(style.key);
     try {
       const result = await applyBubbleStyle(style.key);
       if (result.status === "applied") {
-        onToast(
-          result.charged > 0
-            ? `${style.label} is yours — ${result.charged} coins.`
-            : `${style.label} restored — it's already yours.`
-        );
+        onToast(`${style.label} applied.`);
         if (typeof result.balance === "number") onBalanceChange(result.balance);
         await refresh();
       } else {
@@ -76,21 +57,20 @@ export default function BubbleStylePicker({
         <h2>
           Chat Bubble Styles
         </h2>
-        <span>{BUBBLE_STYLE_PRICE} coins per style · yours forever</span>
+        <span>Included with Premium and Gold</span>
       </div>
 
       <div className="coins-bubble-grid">
         {BUBBLE_STYLES.map((style) => {
           const owned = state ? state.owned.has(style.key) : style.key === "aurora";
           const active = current === style.key || (current === null && style.key === "aurora");
-          const affordable = balance >= BUBBLE_STYLE_PRICE;
           const isBusy = busy === style.key;
           return (
             <motion.button
               key={style.key}
               type="button"
               onClick={() => void choose(style)}
-              disabled={isBusy || active || (!owned && !affordable)}
+              disabled={!state || isBusy || active}
               whileTap={reduced || active ? undefined : { scale: 0.96 }}
               className={`coins-bubble-card ${active ? "is-popular" : ""}`}
               style={{ textAlign: "left", cursor: active ? "default" : "pointer" }}
@@ -99,7 +79,7 @@ export default function BubbleStylePicker({
                   ? `${style.label} — your current style`
                   : owned
                   ? `Switch back to ${style.label}`
-                  : `Buy ${style.label} for ${BUBBLE_STYLE_PRICE} coins`
+                  : `${style.label} — included with Premium and Gold`
               }
             >
               {/* A real outgoing bubble in this style — the product is the
@@ -127,11 +107,11 @@ export default function BubbleStylePicker({
                   </span>
                 ) : owned ? (
                   <span className="coins-bubble-owned inline-flex items-center gap-1 rounded-full">
-                    Owned
+                    Available
                   </span>
                 ) : (
                   <span className="coins-bubble-price inline-flex items-center gap-1 rounded-full">
-                    <span className="coins-bubble-badge-icon"><Sparkles size={10} /></span> {BUBBLE_STYLE_PRICE} coins
+                    <span className="coins-bubble-badge-icon"><Sparkles size={10} /></span> Premium / Gold
                   </span>
                 )}
               </p>
@@ -145,10 +125,8 @@ export default function BubbleStylePicker({
                   "In use"
                 ) : owned ? (
                   "Switch"
-                ) : affordable ? (
-                  "Buy & apply"
                 ) : (
-                  "Need more coins"
+                  "Premium / Gold"
                 )}
               </p>
             </motion.button>
@@ -157,8 +135,7 @@ export default function BubbleStylePicker({
       </div>
 
       <p className="coins-charge-note">
-        Buy once, use on every device — restoring an owned style is free. Aurora, the classic
-        look, is free for everyone.
+        All styles are included while Premium or Gold is active. Aurora is free for everyone. Previously purchased styles remain available.
       </p>
     </section>
   );

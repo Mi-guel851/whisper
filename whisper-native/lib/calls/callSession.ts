@@ -1,3 +1,5 @@
+import { setVoicePlaybackCallActive } from "../voicePlaybackFocus";
+import { routeOSCallSpeaker } from "./callKeep";
 import { setCallAudioActive, setCallSpeaker } from "./callAudio";
 import { Platform } from "react-native";
 import InCallManager from "react-native-incall-manager";
@@ -8,6 +10,11 @@ import {
   mediaDevices,
   type RTCIceCandidateInit,
 } from "./webrtcStub";
+
+/** The package accepts null to restore automatic headset routing; its .d.ts only lists boolean. */
+function setForcedSpeaker(enabled: boolean) {
+  (InCallManager.setForceSpeakerphoneOn as (flag: boolean | null) => void)(enabled ? true : null);
+}
 
 /** The wire shape of an ICE candidate, as both sides of the signaling speak it. */
 type NativeCandidateInit = {
@@ -677,9 +684,11 @@ class CallSession {
       InCallManager.stop();
     } catch {}
     setCallAudioActive(false);
+    setVoicePlaybackCallActive(false);
   }
 
   private startAudioRouting() {
+    setVoicePlaybackCallActive(true);
     setCallAudioActive(true);
     try {
       /* A VOICE-CALL SESSION, NOT A MEDIA SESSION — 2026-10-30.
@@ -696,23 +705,11 @@ class CallSession {
          lifetime). A second ringback from InCallManager would double the tone
          and outlive the answer.
 
-         `auto: false` (user directive, 2026-10-30): routing is OURS. The
-         module's `automatic` flag is what decides whether it re-derives the
-         route on its own — with it off, nothing but this file moves the
-         output, and the three calls below do exactly that:
-         `setSpeakerphoneOn` and `setForceSpeakerphoneOn` go through
-         `selectAudioDevice()`, which drives `updateAudioDeviceState()`
-         directly and is not gated by `automatic`.
-
-         THE TWO THINGS THIS GIVES UP, kept here so they are not mysteries
-         later: with `automatic` off, `updateAudioRoute()` returns early, so
-         (a) a wired or Bluetooth headset plugged in MID-CALL no longer takes
-         the audio by itself — the route stays on whatever the answer chose —
-         and (b) `onProximitySensorChangedState()` will not blank the screen at
-         the ear. Both are accepted trade-offs for routing we control. */
-      InCallManager.start({ media: "audio", auto: false, ringback: "" });
+         Automatic routing keeps headset changes and proximity blanking active.
+         Explicit speaker requests are mirrored to Telecom and AudioManager. */
+      InCallManager.start({ media: "audio", auto: true, ringback: "" });
       InCallManager.setSpeakerphoneOn(this.requestedSpeaker ?? this.state.speakerOn);
-      InCallManager.setForceSpeakerphoneOn(this.requestedSpeaker ?? this.state.speakerOn);
+      setForcedSpeaker(this.requestedSpeaker ?? this.state.speakerOn);
       void setCallSpeaker(this.requestedSpeaker ?? this.state.speakerOn);
       /* LAST: the proximity sensor reports against the route the two calls
          above just chose, so it must not start before them. */
@@ -1889,13 +1886,16 @@ class CallSession {
     try {
       // Keep InCallManager's persistent force-route state in agreement with
       // Android's communication device; its listener otherwise forces earpiece.
-      InCallManager.setForceSpeakerphoneOn(next);
+      setForcedSpeaker(next);
       InCallManager.setSpeakerphoneOn(next);
+      await routeOSCallSpeaker(next);
+      if (this.state.callId !== callId || !["outgoing", "connecting", "reconnecting", "in_call"].includes(this.state.status)) return;
       const routed = await setCallSpeaker(next);
       if (this.state.callId !== callId || !["outgoing", "connecting", "reconnecting", "in_call"].includes(this.state.status)) return;
       if (routed === false) {
-        InCallManager.setForceSpeakerphoneOn(previous);
+        setForcedSpeaker(previous);
         InCallManager.setSpeakerphoneOn(previous);
+        void routeOSCallSpeaker(previous);
         void setCallSpeaker(previous);
         return;
       }
@@ -1903,7 +1903,7 @@ class CallSession {
       this.publish();
     } catch {
       if (this.state.callId === callId && ["outgoing", "connecting", "reconnecting", "in_call"].includes(this.state.status)) {
-        InCallManager.setForceSpeakerphoneOn(previous);
+        setForcedSpeaker(previous);
         InCallManager.setSpeakerphoneOn(previous);
       }
     } finally { this.requestedSpeaker = null; this.speakerSwitching = false; }

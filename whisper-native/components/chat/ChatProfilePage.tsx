@@ -10,8 +10,7 @@ import { Screen } from "@/components/Screen";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { BUBBLE_STYLE_KEY } from "@/components/chat/MessageActionMenu";
 import { BackButton } from "@/components/ui/BackButton";
-import { applyBubbleStyle, bubbleStyleFailureMessage, BUBBLE_STYLES, fetchBubbleStyleState, type BubbleStyleKey, type BubbleStyleState } from "@/lib/bubbleStyle";
-import { BUBBLE_STYLE_COST } from "@/lib/coins";
+import { applyBubbleStyle, bubbleStyleFailureMessage, BUBBLE_STYLES, fetchBubbleStyleState, watchBubbleStyleState, type BubbleStyleKey, type BubbleStyleState } from "@/lib/bubbleStyle";
 import { blockUser, unblockUser } from "@/lib/blocks";
 import { peekChatProfilePreview, queueChatProfileIntent, type ChatProfileIntent } from "@/lib/chatProfileIntent";
 import { useAnonName } from "@/lib/identity";
@@ -137,8 +136,9 @@ export function ChatProfilePage() {
   // Style state is independent of the participant read: a slow wallet/read
   // cannot hold the whole profile on a blank loading screen.
   useEffect(() => {
-    if (userId && peerId) void refreshStyles().catch(() => {});
-  }, [userId, peerId, refreshStyles]);
+    if (!userId || !peerId || !isFocused) return;
+    return watchBubbleStyleState(userId, state => { setStyleState(state); setStyleError(!state); });
+  }, [userId, peerId, isFocused]);
 
   useEffect(() => {
     if (!userId || !peerId) return;
@@ -169,11 +169,11 @@ export function ChatProfilePage() {
       const result = await applyBubbleStyle(style);
       if (result.status !== "applied") { showToast(bubbleStyleFailureMessage(result), { variant: "error" }); return false; }
       // Only a confirmed RPC may update this account's ownership/selection.
-      setStyleState((previous) => previous ? { current: style, owned: new Set([...previous.owned, style]) } : previous);
+      setStyleState((previous) => previous ? { ...previous, current: style, owned: new Set([...previous.owned, style]) } : previous);
       void AsyncStorage.setItem(BUBBLE_STYLE_KEY, style).catch(() => {});
       try { await refreshStyles(); }
       catch { showToast("Style applied, but it couldn't refresh. Reopen this page to see it.", { variant: "warning" }); return true; }
-      showToast(result.charged > 0 ? `${styleName(style)} added for ${result.charged} coins.` : "Chat style updated.", { variant: "success" });
+      showToast("Chat style updated.", { variant: "success" });
       return true;
     } catch {
       showToast("Could not update your chat style. Please try again.", { variant: "error" });
@@ -186,11 +186,6 @@ export function ChatProfilePage() {
     if (!styleState.owned.has(style)) { setToBuy(style); return; }
     setToBuy(null);
     void chooseStyle(style);
-  };
-
-  const confirmPurchase = async () => {
-    if (!toBuy || styleLock.current) return;
-    if (await chooseStyle(toBuy)) setToBuy(null);
   };
 
   const toggleBlock = async () => {
@@ -290,20 +285,20 @@ export function ChatProfilePage() {
                 return (
                   <Pressable key={style.key} onPress={() => selectStyle(style.key)} disabled={!styleState || styleError || styleBusy || selected}
                     accessibilityRole="button" accessibilityState={{ selected, disabled: !styleState || styleError || styleBusy || selected }}
-                    accessibilityLabel={`${style.label}. ${style.blurb} ${selected ? "Selected" : owned ? "Owned" : `${BUBBLE_STYLE_COST} coins`}`}
+                    accessibilityLabel={`${style.label}. ${style.blurb} ${selected ? "Selected" : owned ? "Available" : "Premium / Gold"}`}
                     style={({ pressed }) => [styles.styleRow, selected && styles.styleRowSelected, pressed && styles.rowPressed]}>
                     <LinearGradient colors={style.colors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.miniBubble}>
                       <Text style={[styles.miniBubbleText, style.key === "glass" && GLASS.tint === "light" && { color: COLORS.text }]}>Aa</Text>
                     </LinearGradient>
                     <View style={styles.styleCopy}><Text style={styles.styleName}>{style.label}</Text><Text style={styles.styleBlurb}>{style.blurb}</Text></View>
-                    <Text style={[styles.styleMeta, selected && styles.styleMetaSelected]}>{selected ? "✓ Selected" : owned ? "Owned" : `${BUBBLE_STYLE_COST} coins`}</Text>
+                    <Text style={[styles.styleMeta, selected && styles.styleMetaSelected]}>{selected ? "✓ Selected" : owned ? "Available" : "Premium / Gold"}</Text>
                   </Pressable>
                 );
               })}
             </View>
-            {toBuy && !styleState?.owned.has(toBuy) ? <View style={styles.confirm} accessibilityLabel="Confirm chat bubble purchase">
-              <Text style={styles.confirmText}>Buy {styleName(toBuy)} for {BUBBLE_STYLE_COST} coins? One purchase, yours across devices.</Text>
-              <View style={styles.actions}><Action label="Cancel" onPress={() => setToBuy(null)} disabled={styleBusy} /><Action label={styleBusy ? "Applying…" : `Buy · ${BUBBLE_STYLE_COST} coins`} primary disabled={styleBusy} onPress={() => void confirmPurchase()} /></View>
+            {toBuy && !styleState?.owned.has(toBuy) ? <View style={styles.confirm} accessibilityLabel="Membership chat styles">
+              <Text style={styles.confirmText}>All chat bubble styles are included with Premium and Gold.</Text>
+              <View style={styles.actions}><Action label="Close" onPress={() => setToBuy(null)} /><Action label="View plans" primary onPress={() => router.push("/premium")} /></View>
             </View> : null}
           </View>
 
@@ -329,9 +324,6 @@ export function ChatProfilePage() {
   );
 }
 
-function styleName(style: BubbleStyleKey) {
-  return BUBBLE_STYLES.find((entry) => entry.key === style)?.label ?? style;
-}
 
 function Tool({ icon, label, detail, danger = false, disabled = false, onPress }: { icon: Icon; label: string; detail: string; danger?: boolean; disabled?: boolean; onPress: () => void }) {
   const styles = useStyles(makeStyles);

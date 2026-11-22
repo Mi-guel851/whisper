@@ -1,3 +1,4 @@
+import { VIEW_ONCE_NUMERAL_PATH, VIEW_ONCE_RING_DASH } from "../../shared/viewOncePresentation";
 import React from "react";
 import { View, type StyleProp, type ViewStyle } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
@@ -53,13 +54,15 @@ export function ViewOnceMark({
           fill="none"
           stroke={color}
           strokeWidth={1.8}
+          strokeDasharray={VIEW_ONCE_RING_DASH}
+          strokeLinecap="round"
         />
         {opened ? null : (
           /* A bold grotesque "1": flagged stem with a foot serif, sized to
              ~52% of the ring diameter and optically centred (the glyph's
              visual weight sits left of the stem, so it nudges right). */
           <Path
-            d="M13.05 6.9v10.2h-2.1V9.75l-2.28 1.72V9.35l3.14-2.45h1.24zM9.75 17.1v-1.55h4.4V17.1H9.75z"
+            d={VIEW_ONCE_NUMERAL_PATH}
             fill={color}
           />
         )}

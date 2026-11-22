@@ -2,17 +2,14 @@
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Play, Pause, Loader2, Mic } from "lucide-react";
+import { ViewOnceContent } from "./ViewOnceContent";
 import { supabase } from "@/lib/supabase/client";
 
 /**
  * A voice note bubble, WhatsApp-shaped.
  *
- * WhatsApp's version is a scrubbable waveform, not a play button — the shape
- * tells you where the pauses are, and dragging it is how you re-hear the word
- * you missed. View-once notes get the *same* control surface here rather than a
- * "Tap to play once" text link, which is the whole point of the rewrite: a
- * one-shot note is the one you most need to scrub back through, and a link
- * gives you no way to.
+ * Replayable notes keep their waveform and seek controls. View-once notes
+ * use a compact label row throughout playback and after consumption.
  *
  * The one-shot semantics still hold, because they live on the server. Tapping
  * play calls `onRequestViewOnce`, which routes through `/api/audio/view` — that
@@ -160,7 +157,7 @@ function VoicePlayerBase({
     element.onloadedmetadata = () => {
       if (Number.isFinite(element.duration) && element.duration > 0) setDuration(element.duration);
     };
-    element.ontimeupdate = () => setPosition(element.currentTime);
+    element.ontimeupdate = () => { if (!isViewOnce) setPosition(element.currentTime); };
     element.onended = () => {
       setPlaying(false);
       setPosition(0);
@@ -174,8 +171,8 @@ function VoicePlayerBase({
     audioRef.current = element;
     return element;
     /* `onEnded` is an argument, not a closure, so it intentionally isn't a
-       dependency — attach is recreated only on speed change. */
-  }, [speedIndex]);
+       dependency — attach is recreated on speed or playback-mode changes. */
+  }, [speedIndex, isViewOnce]);
 
   /**
    * The bucket is private, so playback needs a signed URL. It is minted on the
@@ -268,7 +265,15 @@ function VoicePlayerBase({
      the thread doesn't jump, no affordances that would lie about being usable. */
   const inert = consumed || (isViewOnce && isMe && !unlocked);
 
-  if (consumed) return <div className="flex items-center gap-2 py-1 text-sm" aria-label="Voice note played once"><span aria-hidden>①</span>Played</div>;
+  if (isViewOnce) return (
+    <button type="button" onClick={() => { if (!inert) void togglePlayback(); }}
+      disabled={inert || loading || !canPlay}
+      aria-label={consumed ? "Voice message played once" : playing ? "Pause voice message" : "Play voice message once"}
+      className="flex min-h-7 max-w-full items-center gap-2 text-inherit disabled:cursor-default">
+      <ViewOnceContent kind="voice" opened={consumed} loading={loading} />
+      {unlocked && !consumed && (playing ? <Pause size={14} fill="currentColor" /> : <Play size={14} fill="currentColor" />)}
+    </button>
+  );
   return (
     <div className="flex min-w-[210px] max-w-[268px] items-center gap-2.5 py-0.5">
       <button

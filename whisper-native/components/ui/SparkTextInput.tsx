@@ -14,11 +14,12 @@ import { COLORS, FLAT_TEXT, GLASS } from "@/lib/theme";
  * pop-up's dice jumps the caret into the box after inserting a suggestion.
  */
 export const SparkTextInput = forwardRef<TextInput, TextInputProps>(function SparkTextInput(
-  { onChangeText, onFocus, secureTextEntry, ...props },
+  { onChangeText, onFocus, onSelectionChange, secureTextEntry, ...props },
   forwardedRef,
 ) {
   const inputRef = useRef<TextInput | null>(null);
   const previousLength = useRef((props.value ?? "").toString().length);
+  const pendingSpark = useRef(false);
   const isDark = GLASS.tint === "dark";
 
   const setRefs = (node: TextInput | null) => {
@@ -43,11 +44,18 @@ export const SparkTextInput = forwardRef<TextInput, TextInputProps>(function Spa
         emitInputFocus();
         onFocus?.(event);
       }}
+      onSelectionChange={(event) => {
+        onSelectionChange?.(event);
+        if (!pendingSpark.current || secureTextEntry || props.editable === false) return;
+        pendingSpark.current = false;
+        emitSparkAtCaret(inputRef.current, isDark ? AUTH.cyan : "#6D3FE0");
+      }}
       onChangeText={(next) => {
+        pendingSpark.current = !secureTextEntry && next.length > previousLength.current;
         previousLength.current = next.length;
         onChangeText?.(next);
 
-        if (secureTextEntry || props.editable === false) return;
+        if (!pendingSpark.current || secureTextEntry || props.editable === false) return;
         emitSparkAtCaret(inputRef.current, isDark ? AUTH.cyan : "#6D3FE0");
       }}
     />

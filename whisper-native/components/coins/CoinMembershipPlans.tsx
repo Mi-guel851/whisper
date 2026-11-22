@@ -232,6 +232,7 @@ export function CoinMembershipPlans({
     },
     { icon: "images-outline" as const, label: "Public feed photos", value: `${plan.feed_photos} / post` },
     { icon: "call-outline" as const, label: "Voice & video calls", value: plan.calls ? "Included" : "With Premium" },
+    { icon: "color-palette-outline" as const, label: "Chat bubble customization", value: activePlan === "free" ? "With Premium or Gold" : "Included" },
   ];
 
   const extraRows = [

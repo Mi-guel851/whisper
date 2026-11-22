@@ -4,7 +4,7 @@ import policy from "./membership-policy.json";
  * these defaults are for benefit comparisons and never authorize a paid action. */
 export type MembershipTier = "free" | "premium" | "gold";
 export type BadgeType = "blue" | "white";
-export type Entitlement = "chat_unlocks" | "hints" | "feed_photos" | "calls" | "chat_photos" | "voice_notes" | "stickers";
+export type Entitlement = "chat_unlocks" | "hints" | "feed_photos" | "calls" | "chat_photos" | "voice_notes" | "stickers" | "bubble_styles";
 export type MembershipPlan = (typeof policy.plans)[MembershipTier];
 export const MEMBERSHIP_POLICY = policy;
 export const MEMBERSHIP_TIERS: MembershipTier[] = ["free", "premium", "gold"];

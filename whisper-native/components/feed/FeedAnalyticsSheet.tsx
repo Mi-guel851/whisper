@@ -73,7 +73,7 @@ export function FeedAnalyticsSheet({
 
           <View style={styles.rateCard}>
             <View style={styles.rateIcon}>
-              <Ionicons name="stats-chart-outline" size={14} color={COLORS.contrast} />
+              <Ionicons name="stats-chart-outline" size={14} color={COLORS.purple} />
             </View>
             <View style={styles.rateCopy}>
               <View style={styles.rateHeading}>
@@ -149,7 +149,7 @@ const makeStyles = () => StyleSheet.create({
     borderRadius: 15,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: COLORS.text,
+    backgroundColor: COLORS.cyanSoft,
   },
   rateCopy: { flex: 1 },
   rateTrack: { height: 5, marginTop: 9, borderRadius: 3, overflow: "hidden", backgroundColor: GLASS.borderStrong },

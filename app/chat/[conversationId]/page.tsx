@@ -1,4 +1,6 @@
 "use client";
+import { viewOnceCorners } from "@/shared/viewOncePresentation";
+import { ViewOnceContent } from "@/components/chat/ViewOnceContent";
 import LinkifiedText from "@/components/LinkifiedText";
 import WebsitePreview from "@/components/WebsitePreview";
 
@@ -65,7 +67,7 @@ import {
 } from "@/lib/cloudinary";
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import {
-  Send, X, CornerUpLeft, LockKeyhole, Coins, ImagePlus, Eye, Loader2, Trash2, Pin, PinOff,
+  Send, X, CornerUpLeft, LockKeyhole, Coins, ImagePlus, Loader2, Trash2, Pin, PinOff,
   ArrowLeft, Search, ChevronDown, ChevronUp, Smile, Paperclip, Camera, Copy, Handshake, Check, Phone,
   Lock,
   ShieldOff,
@@ -372,6 +374,7 @@ const MessageBubble = memo(function MessageBubbleBase({
             </div>
           ) : (
           <div
+            style={isMediaMessage && (msg.is_view_once || msg.image_viewed_at || msg.audio_viewed_at) ? viewOnceCorners(isMe) : undefined}
             className={`${bareEmoji ? "chat-single-emoji" : `chat-bubble ${isMe ? "chat-bubble-out" : ""}`} ${
               isHighlighted ? "chat-bubble-flash" : ""
             } ${bubbleCorners} select-none ${isGifMessage ? "overflow-hidden p-1" : "px-3 py-2"} ${
@@ -425,7 +428,7 @@ const MessageBubble = memo(function MessageBubbleBase({
                     durationMs={msg.audio_duration_ms}
                     waveform={msg.audio_waveform}
                     isMe={isMe}
-                    isViewOnce={msg.is_view_once}
+                    isViewOnce={msg.is_view_once || Boolean(msg.audio_viewed_at)}
                     viewedAt={msg.audio_viewed_at}
                     onRequestViewOnce={() => onPlayAudio(msg)}
                   />
@@ -439,33 +442,9 @@ const MessageBubble = memo(function MessageBubbleBase({
                         : isMe ? "Photo sent, view once"
                         : "View photo once"
                     }
-                    className={`chat-photo-once ${
-                      msg.image_viewed_at || isMe ? "chat-photo-once-spent" : ""
-                    } disabled:cursor-default`}
+                    className="block max-w-full text-left text-inherit disabled:cursor-default"
                   >
-                    <span className="chat-photo-once-ring">
-                      {viewingPhotoId === msg.id ? (
-                        <Loader2 size={18} className="animate-spin" />
-                      ) : msg.image_viewed_at ? (
-                        <Eye size={18} />
-                      ) : (
-                        <span className="text-[15px] font-black leading-none">1</span>
-                      )}
-                    </span>
-                    <span className="chat-photo-once-caption flex items-center justify-center gap-1.5 text-[11px] font-bold">
-                      <ImagePlus size={12} />
-                      {/* "Photo viewed", matching the voice note's "Played" and the
-                          reply quote's "📷 Photo viewed". A spent one-time message
-                          has to say what it was and that it is gone — "Opened" said
-                          neither clearly enough to tell the two media types apart. */}
-                      {msg.image_viewed_at
-                        ? "Photo viewed"
-                        : viewingPhotoId === msg.id
-                          ? "Opening…"
-                          : isMe
-                            ? "Photo · once"
-                            : "Tap to open"}
-                    </span>
+                    <ViewOnceContent kind="photo" opened={Boolean(msg.image_viewed_at)} loading={viewingPhotoId === msg.id} />
                   </button>
                 ) : null}
                 {msg.content && (

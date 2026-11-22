@@ -1,3 +1,4 @@
+import { viewOnceCorners } from "../../shared/viewOncePresentation";
 import LinkifiedText from "@/components/LinkifiedText";
 import WebsitePreview from "@/components/WebsitePreview";
 import { createMediaScope } from "@/lib/mediaScope";
@@ -95,7 +96,7 @@ import ScreenEffectOverlay, { playScreenEffectForMessage } from "@/components/ch
 import ConnectionCeremony from "@/components/ConnectionCeremony";
 import MediaPicker from "@/components/chat/MediaPicker";
 import { PhotoSendPreview, type EditedPhoto, type PendingPhotoPreview } from "@/components/chat/PhotoSendPreview";
-import { ViewOnceMark } from "@/components/ViewOnceMark";
+import { ViewOnceContent } from "@/components/ViewOnceContent";
 import { PhotoViewer } from "@/components/chat/PhotoViewer";
 import PaperPlaneFlight from "@/components/PaperPlaneFlight";
 import { IconButton } from "@/components/GradientButton";
@@ -119,12 +120,12 @@ import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
 import { VoiceNotePlayer, VoiceNotePreview } from "@/components/VoiceNotePlayer";
 import { VoiceRecorderPanel } from "@/components/VoiceRecorderPanel";
 import { refreshBadges } from "@/lib/badges";
-import { BUBBLE_STYLE_COST, SEND_IMAGE_COST, SEND_VOICE_COST, UNLOCK_CHAT_COST, fetchWallet } from "@/lib/coins";
+import { SEND_IMAGE_COST, SEND_VOICE_COST, UNLOCK_CHAT_COST, fetchWallet } from "@/lib/coins";
 import {
   applyBubbleStyle,
   bubbleStyleFailureMessage,
-  bubbleStyleOf,
   fetchBubbleStyleState,
+  watchBubbleStyleState,
   type BubbleStyleKey,
 } from "@/lib/bubbleStyle";
 import { useCallGate } from "@/lib/calls/callGate";
@@ -757,12 +758,11 @@ function ConversationScreen() {
   useEffect(() => {
     loadedMessageIds.current = new Set(messages.map((message) => message.id));
   }, [messages]);
+  const composerInputRef = useRef<TextInput | null>(null);
   const [replyingTo, setReplyingTo] = useState<DirectMessage | null>(null);
   const [photoViewer, setPhotoViewer] = useState<{ uri: string; caption?: string | null } | null>(null);
-  /* The bubble style (202610180004): a 5-coin purchase per style on the
-     account, aurora free. The local id remains the render source (a style must
-     survive offline), but the account is the truth for owned/current — it is
-     read on mount and the local value follows it. */
+  /* Render the cached preference immediately; membership and legacy purchase
+     access are rechecked when this screen gains focus. Aurora is always free. */
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeSearchHit, setActiveSearchHit] = useState(0);
@@ -832,19 +832,11 @@ function ConversationScreen() {
      value is migrated onto the market's ids first: the old free looks the
      server never knew resolve to the free default, never to a style the
      account does not own. */
-  useEffect(() => {
-    let alive = true;
-    if (!userId) return () => {
-      alive = false;
-    };
-    void fetchBubbleStyleState(userId).then((state) => {
-      if (!alive) return;
-      setOwnedStyles(state.owned);
-    }).catch(() => { if (alive) setOwnedStyles(null); });
-    return () => {
-      alive = false;
-    };
-  }, [userId]);
+  useFocusEffect(useCallback(() => {
+    setOwnedStyles(null);
+    if (!userId) return;
+    return watchBubbleStyleState(userId, state => setOwnedStyles(state?.owned ?? null));
+  }, [userId]));
 
   /* Delete-for-me tombstones: one set per account on this device, loaded
      with the screen. The filter itself lives in `visibleMessages` below. */
@@ -1036,6 +1028,10 @@ function ConversationScreen() {
 
   const replyToMessage = useCallback((message: DirectMessage) => {
     setReplyingTo(message);
+    setEmojiOpen(false);
+    const input = composerInputRef.current;
+    if (input?.isFocused() && !Keyboard.isVisible()) input.blur();
+    input?.focus();
   }, []);
 
   /* Presence: subscribe first, then run the handshake — the web chat's order,
@@ -1511,9 +1507,8 @@ function ConversationScreen() {
     };
   }, [conversationId]);
 
-  /** The message-menu palette remains available beside the new profile page.
-   * Both surfaces use the same price-checked RPC; neither speculates about a
-   * purchase. The ref closes the gap between two taps before a state repaint. */
+  /** Both palettes use server-authorized membership access.
+   * The ref closes the gap between two taps before a state repaint. */
   const styleMenuLock = useRef(false);
   const commitMenuStyle = useCallback(async (style: BubbleStyleKey) => {
     if (styleMenuLock.current || !userId) return;
@@ -1522,9 +1517,7 @@ function ConversationScreen() {
       const result = await applyBubbleStyle(style, userId);
       if (result.status !== "applied") { showToast(bubbleStyleFailureMessage(result), { variant: "error" }); return; }
       setOwnedStyles((previous) => new Set<BubbleStyleKey>([...(previous ?? ["aurora"]), style]));
-      showToast(result.charged > 0
-        ? `${bubbleStyleOf(style).label} is yours — ${result.charged} coins.`
-        : "Chat style updated.", { variant: "success" });
+      showToast("Chat style updated.", { variant: "success" });
     } catch {
       showToast("Could not update your chat style. Please try again.", { variant: "error" });
     } finally { styleMenuLock.current = false; }
@@ -1535,11 +1528,8 @@ function ConversationScreen() {
     if (!ownedStyles) { showToast("Loading your chat styles. Please try again.", { variant: "subtle" }); return; }
     vibrate("tap");
     if (!ownedStyles.has(style)) {
-      Alert.alert(`Buy ${bubbleStyleOf(style).label}?`,
-        `${BUBBLE_STYLE_COST} Whisper Coins, once — yours on every device after that.`, [
-          { text: "Cancel", style: "cancel" },
-          { text: `Buy · ${BUBBLE_STYLE_COST} coins`, onPress: () => { void commitMenuStyle(style); } },
-        ]);
+      showToast("Chat bubble customization is included with Premium and Gold.", { variant: "subtle" });
+      router.push("/premium");
       return;
     }
     void commitMenuStyle(style);
@@ -2639,6 +2629,9 @@ function ConversationScreen() {
   const jumpRowsRef = useRef(newestFirstRows);
   jumpRowsRef.current = newestFirstRows;
   const jumpGeneration = useRef(0);
+  const [jumpFocusId, setJumpFocusId] = useState<string | null>(null);
+  const jumpFocusTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (jumpFocusTimer.current) clearTimeout(jumpFocusTimer.current); }, [conversationId]);
   useEffect(() => () => { jumpGeneration.current++; }, [conversationId]);
   const scrollToMessage = useCallback(async (id: string) => {
     const generation = ++jumpGeneration.current;
@@ -2656,12 +2649,16 @@ function ConversationScreen() {
     if (index < 0) { showToast("That message isn't loaded yet. Load earlier messages and try again.", { variant: "subtle" }); return false; }
     atBottomRef.current = false;
     setAtBottom(false);
+    setJumpFocusId(id);
+    if (jumpFocusTimer.current) clearTimeout(jumpFocusTimer.current);
+    jumpFocusTimer.current = setTimeout(() => setJumpFocusId(null), 2200);
     scrollIndexRetries.current = 0;
     /* FlatList walks normal flow: a jump to a row outside the render window
        reports through onScrollToIndexFailed (below), which walks the list to
        the estimate and retries — bounded, then an honest toast instead of a
        silent no-op. */
     const attemptJump = () => {
+      if (generation !== jumpGeneration.current) return;
       try {
         listRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0.5 });
       } catch {
@@ -3071,7 +3068,7 @@ function ConversationScreen() {
             : null
         }
         bubbleStyleId={bubbleStyleId}
-        searchActive={searchOpen && item.kind === "message" && item.message.id === activeSearchId}
+        searchActive={item.kind === "message" && (item.message.id === jumpFocusId || (searchOpen && item.message.id === activeSearchId))}
         /* NO MENU STATE HERE, DELIBERATELY. A prop that changes when the menu
            opens makes this callback a new function, and FlatList repaints every
            mounted cell when `renderItem` changes identity. The pressed row
@@ -3090,6 +3087,7 @@ function ConversationScreen() {
       newestFirstRows,
       searchOpen,
       activeSearchId,
+      jumpFocusId,
       claimedAudio,
       claimedPhotos,
       claiming,
@@ -3502,6 +3500,7 @@ function ConversationScreen() {
                 </View>
               ) : null}
                 <ComposerRow
+                  composerInputRef={composerInputRef}
                   store={draftStore}
                   conversationId={conversationId}
                   userId={userId}
@@ -3611,7 +3610,7 @@ function ConversationScreen() {
           if (menuMessage) void toggleReaction(menuMessage.id, emoji);
         }}
         onReply={() => {
-          if (menuMessage) setReplyingTo(menuMessage);
+          if (menuMessage) replyToMessage(menuMessage);
           closeMessageMenu();
         }}
         onForward={() => {
@@ -3909,6 +3908,7 @@ function createDraftStore(mirror?: (value: string) => void): DraftStore {
  */
 type ComposerImagePaste = { target?: string; uri?: string; width?: number; height?: number; error?: boolean };
 const ComposerRow = memo(function ComposerRow({
+  composerInputRef,
   store,
   conversationId,
   userId,
@@ -3924,6 +3924,7 @@ const ComposerRow = memo(function ComposerRow({
   onStartRecording,
   bubbleColors,
 }: {
+  composerInputRef?: RefObject<TextInput | null>;
   store: DraftStore;
   conversationId?: string;
   userId: string | null;
@@ -3941,7 +3942,8 @@ const ComposerRow = memo(function ComposerRow({
 }) {
   const styles = useStyles(makeStyles);
   const draft = useSyncExternalStore(store.subscribe, store.get, store.get);
-  const inputRef = useRef<TextInput>(null);
+  const localInputRef = useRef<TextInput>(null);
+  const inputRef = composerInputRef ?? localInputRef;
   const pasteHandler = useRef(onPasteImage); pasteHandler.current = onPasteImage;
   useFocusEffect(useCallback(() => {
     const emitter = Platform.OS === "ios" && NativeModules.WhisperTypingCaret
@@ -4319,6 +4321,7 @@ function MessageBubble({
      decision, and the clock glyph would claim it still might go on its own. */
   const sendFailed = pending && message.send_state === "failed";
   const viewOncePhoto = Boolean(message.is_view_once) || hasPhoto;
+  const onceFrame = (hasPhoto && viewOncePhoto) || (hasVoice && Boolean(message.is_view_once || message.audio_viewed_at));
 
   const lastingPhoto = !message.is_view_once && !isSticker ? (message.media_url ?? undefined) : undefined;
   const showPhoto = message.is_view_once ? undefined : lastingPhoto ?? (viewed ? undefined : claimedPhotoUri);
@@ -4399,7 +4402,7 @@ function MessageBubble({
   // Inline native Text lets the receipt flow onto the last line naturally,
   // without onTextLayout measurements, JS sizing loops or a forced footer row.
   const inlineTextMeta = Boolean(message.content) && emojiCount === 0 && !isSticker && !sendFailed;
-  const compactMedia = !hasQuote && !message.content && ((hasPhoto && !photoVisible) || (hasVoice && message.is_view_once));
+  const compactMedia = !hasQuote && !message.content && ((hasPhoto && !photoVisible) || (hasVoice && (message.is_view_once || message.audio_viewed_at)));
   const metaInside =
     metaPlacement === "inside" && !inlineTextMeta ? (
       <View style={styles.metaInline}>{metaContent(false)}</View>
@@ -4424,7 +4427,7 @@ function MessageBubble({
       photoPersistent={Boolean(showPhoto && showPhoto === lastingPhoto && !viewed)}
       audioUri={isSendingVoice ? message.media_url ?? undefined : claimedAudioUri}
       audioConsumed={audioConsumed}
-      viewOnce={!isSendingVoice && (hasVoice ? Boolean(message.is_view_once) : viewOncePhoto)}
+      viewOnce={!isSendingVoice && (hasVoice ? Boolean(message.is_view_once || message.audio_viewed_at) : viewOncePhoto)}
       replyPreview={replyPreview}
       emojiCount={emojiCount}
       animateEmoji={!presentational}
@@ -4561,7 +4564,7 @@ function MessageBubble({
                 colors={bubblePaint.colors}
                 start={{ x: 0.5, y: 0 }}
                 end={{ x: 0.5, y: 1 }}
-                style={[styles.bubble, bubbleRadii(position, true)]}
+                style={[styles.bubble, bubbleRadii(position, true), onceFrame && viewOnceCorners(true)]}
               >
                 {bubbleContents}
               </LinearGradient>
@@ -4577,7 +4580,7 @@ function MessageBubble({
                  corner fully rounded without changing outgoing geometry. The typing
                  indicator below follows the same rule. */
               <View
-                style={[styles.bubble, styles.bubbleTheirs, bubbleRadii(position, false)]}
+                style={[styles.bubble, styles.bubbleTheirs, bubbleRadii(position, false), onceFrame && viewOnceCorners(false)]}
               >
                 {bubbleContents}
               </View>
@@ -4708,18 +4711,12 @@ function BubbleBody({
           </Pressable>
         ) : (
           <Pressable
-            onPress={photoOpened || message.id.startsWith("sending-") ? undefined : onClaim}
+            onPress={onClaim}
+            disabled={mine || photoOpened || claiming || message.id.startsWith("sending-")}
             style={[styles.oncePill, mine && styles.oncePillMine]}
             accessibilityLabel={photoOpened ? "Opened photo" : "View once photo"}
           >
-            {/* The single-view indicator: one circled 1 (see
-                components/ViewOnceMark), hollow once opened — replacing the
-                old pair of a generic image glyph plus a separate "1" badge,
-                which read as two unrelated decorations. */}
-            <ViewOnceMark size={19} color={accent} opened={photoOpened} />
-            <Text style={[styles.onceText, { color: accent }]}>
-              {message.id.startsWith("sending-") ? "Sending photo…" : claiming ? "Opening…" : photoOpened ? "Opened" : "Photo"}
-            </Text>
+            <ViewOnceContent kind="photo" color={accent} opened={photoOpened} loading={claiming} sending={message.id.startsWith("sending-")} />
           </Pressable>
         )
       )}
@@ -4745,19 +4742,12 @@ function BubbleBody({
             </Pressable>
           ) : (
             <Pressable
-              onPress={viewed ? undefined : onClaim}
+              onPress={onClaim}
+              disabled={mine || viewed || audioConsumed || claiming}
               style={styles.mediaLocked}
-              accessibilityLabel={viewed ? "Voice note already played" : viewOnce ? "Play this voice note once" : "Play voice note"}
+              accessibilityLabel={viewed || audioConsumed ? "Voice message played once" : "Play voice message once"}
             >
-              <Ionicons name={viewed ? "checkmark" : "mic-outline"} size={18} color={accent} />
-              <Text style={[styles.mediaText, { color: accent }]}>
-                {claiming
-                  ? "Opening…"
-                  : viewed
-                    ? "Played"
-                    : `Play · ${Math.max(1, Math.round((message.audio_duration_ms ?? 0) / 1000))}s`}
-              </Text>
-              {viewOnce ? <ViewOnceMark size={15} color={accent} opened={viewed} /> : null}
+              <ViewOnceContent kind="voice" color={accent} opened={viewed || audioConsumed} loading={claiming} />
             </Pressable>
           )}
         </View>
@@ -5321,7 +5311,7 @@ const makeStyles = () => StyleSheet.create({
     includeFontPadding: false,
   },
   inlineReceipt: { fontSize: 10, lineHeight: emojiSafeLineHeight(14) },
-  compactMediaLine: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
+  compactMediaLine: { minWidth: 128, maxWidth: "100%", gap: 2 },
 
   /* WhatsApp-style quoted reply: fully inside the parent bubble, its own
      rounded panel, a slim accent strip on the sender's edge, and a hard

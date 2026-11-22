@@ -130,7 +130,8 @@ RCT_REMAP_METHOD(measureTypingCaret,
       if ([input conformsToProtocol:@protocol(UITextInputTraits)] && [(id<UITextInputTraits>)input isSecureTextEntry]) { resolve(nil); return; }
       CGRect caret = [input caretRectForPosition:input.selectedTextRange.end];
       CGRect rect = [input convertRect:caret toView:input.window];
-      resolve(@{ @"x": @(CGRectGetMidX(rect)), @"y": @(CGRectGetMidY(rect)), @"height": @(CGRectGetHeight(rect)) });
+      CGRect local = [input convertRect:caret toView:root];
+      resolve(@{ @"x": @(CGRectGetMidX(rect)), @"y": @(CGRectGetMidY(rect)), @"height": @(CGRectGetHeight(rect)), @"localX": @(CGRectGetMinX(local)), @"localY": @(CGRectGetMaxY(local) - 2) });
     } @catch (__unused NSException *exception) { resolve(nil); }
   });
 }

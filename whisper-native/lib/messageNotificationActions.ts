@@ -40,6 +40,7 @@ export async function handleMessageNotificationAction(input: {
   messageId?: string;
   notificationId?: string;
   text?: string;
+  clientId?: string;
   userId: string;
 }): Promise<NotificationActionOutcome> {
   const { action, conversationId, notificationId, userId } = input;
@@ -52,7 +53,7 @@ export async function handleMessageNotificationAction(input: {
     const readColumn = await ownedReadColumn(conversationId, userId);
     if (!readColumn) return { status: "failed", message: GONE_CONVERSATION_MESSAGE };
 
-    if (action === "reply") return await replyFromNotification(conversationId, userId, input.text);
+    if (action === "reply") return await replyFromNotification(conversationId, userId, input.text, input.clientId);
     if (action === "read") return await markConversationRead(conversationId, userId, notificationId, readColumn);
     return await muteConversation(conversationId, userId);
   } catch (error) {
@@ -91,10 +92,11 @@ async function ownedReadColumn(conversationId: string, userId: string): Promise<
  * The entry id is generated once and is the client identity of this reply, so a
  * retry never produces a second message for the same tap.
  */
-async function replyFromNotification(
+export async function replyFromNotification(
   conversationId: string,
   userId: string,
-  raw: string | undefined
+  raw: string | undefined,
+  clientId?: string
 ): Promise<NotificationActionOutcome> {
   const reply = normalizeReplyText(raw);
   if (!reply.ok) {
@@ -104,7 +106,7 @@ async function replyFromNotification(
     };
   }
 
-  const id = `notif-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  const id = clientId ?? `notif-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
   await enqueue({ id, conversationId, senderId: userId, content: reply.text, replyToId: null });
 
   if (!isOnline()) {

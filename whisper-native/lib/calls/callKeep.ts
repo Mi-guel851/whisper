@@ -333,3 +333,19 @@ export function mintCallUUID(): string {
   return `${rand()}${rand()}-${rand()}-4${rand().slice(1)}-a${rand().slice(1)}-${rand()}${rand()}${rand()}`;
 }
 
+
+/** Telecom must agree with AudioManager or it can restore the previous route. */
+export async function routeOSCallSpeaker(speaker: boolean): Promise<void> {
+  if (Platform.OS !== "android") return;
+  const module = callKeep();
+  const uuid = [...osCalls.entries()].find(([, call]) => call.active && call.registered)?.[0];
+  if (!module || !uuid) return;
+  try {
+    let route = "Phone";
+    if (!speaker) {
+      const routes = await module.getAudioRoutes();
+      route = routes.find((entry) => entry.name === "Bluetooth" || entry.name === "Headset")?.name ?? route;
+    }
+    await module.setAudioRoute(uuid, speaker ? "Speaker" : route);
+  } catch { /* AudioManager is the fallback when Telecom has not created its connection yet. */ }
+}

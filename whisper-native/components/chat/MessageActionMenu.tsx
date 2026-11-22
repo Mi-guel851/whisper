@@ -13,7 +13,6 @@ import { vibrate } from "@/lib/haptics";
 import AnimatedEmoji from "@/components/chat/AnimatedEmoji";
 import { CHAT, COLORS, FILLS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 import { calculateMessageMenuLayout, PILL_HEIGHT, type MenuAnchor } from "@/lib/messageMenuLayout";
-import { BUBBLE_STYLE_COST } from "@/lib/coins";
 import { BUBBLE_STYLES as MARKET_BUBBLE_STYLES, type BubbleStyleKey } from "@/lib/bubbleStyle";
 
 export type { MenuAnchor } from "@/lib/messageMenuLayout";
@@ -339,13 +338,13 @@ export function MessageActionMenu({
                   accessibilityLabel={
                     entry.free || owned === true
                       ? `${entry.label}${bubbleStyleId === entry.key ? ", current style" : ""}`
-                      : `${entry.label}, ${BUBBLE_STYLE_COST} coins`
+                      : `${entry.label}, included with Premium and Gold`
                   }
                 >
                   <View style={[styles.swatch, { backgroundColor: surface.colors[0], borderWidth: surface.rim ? 1 : 0, borderColor: surface.rim }]} />
                   <Text style={styles.swatchLabel} numberOfLines={1}>{entry.label}</Text>
                   {owned === false ? (
-                    <Text style={styles.swatchPrice}>{BUBBLE_STYLE_COST}</Text>
+                    <Text style={styles.swatchPrice}>{"Premium"}</Text>
                   ) : owned === true && bubbleStyleId !== entry.key ? (
                     <Ionicons name="checkmark" size={11} color={COLORS.success} />
                   ) : null}

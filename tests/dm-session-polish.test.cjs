@@ -26,6 +26,8 @@ function session(route) {
   const end=source.indexOf('  /** Collapse',start);
   const calls=[];
   const Class=vm.runInNewContext(`(class {${source.slice(start,end)}})`,{
+    setForcedSpeaker:value=>calls.push(["force",value]),
+    routeOSCallSpeaker:async value=>calls.push(["telecom",value]),
     InCallManager:{setForceSpeakerphoneOn:value=>calls.push(['force',value]),setSpeakerphoneOn:value=>calls.push(['legacy',value])},
     setCallSpeaker:async value=>{calls.push(['native',value]);return route(value);},
   });
@@ -34,19 +36,20 @@ function session(route) {
 }
 test('speaker updates manager force state before final native routing and UI confirmation',async()=>{
   const {instance,calls}=session(()=>true);await instance.toggleSpeaker();
-  assert.deepEqual(calls,[['force',true],['legacy',true],['native',true],['publish',true]]);
+  assert.deepEqual(calls,[['force',true],['legacy',true],['telecom',true],['native',true],['publish',true]]);
   assert.equal(instance.state.speakerOn,true);
 });
 test('a rejected route restores the old route and never claims loudspeaker is active',async()=>{
   const {instance,calls}=session(()=>false);await instance.toggleSpeaker();
   assert.equal(instance.state.speakerOn,false);assert.equal(calls.some(c=>c[0]==='publish'),false);
-  assert.deepEqual(calls.slice(-3),[['force',false],['legacy',false],['native',false]]);
+  assert.deepEqual(calls.slice(-4),[['force',false],['legacy',false],['telecom',false],['native',false]]);
 });
 test('route completion after hangup cannot update or restore an ended audio session',async()=>{
   let reject;const pending=new Promise((_,no)=>{reject=no;});
   const {instance,calls}=session(()=>pending);const work=instance.toggleSpeaker();
+  await new Promise(resolve=>setImmediate(resolve));
   instance.state.status='ended';reject(new Error('ended'));await work;
-  assert.equal(calls.length,3);assert.equal(instance.state.speakerOn,false);
+  assert.equal(calls.length,4);assert.equal(instance.state.speakerOn,false);
 });
 test('transport failures preserve last confirmed badge, successful empty response revokes it',async()=>{
   let answer=[{user_id:'a',badge_type:'white',expires_at:new Date(Date.now()+3600000).toISOString()}];

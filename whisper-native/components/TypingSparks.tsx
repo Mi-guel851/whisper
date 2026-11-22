@@ -18,23 +18,30 @@ type Spark = TypingSparkEvent & { id: number; dx: number; dy: number; size: numb
  * rather than a character-count leak.
  */
 export default function TypingSparks() {
+  const layerRef = useRef<View | null>(null);
   const reduced = useReducedMotion();
   const [sparks, setSparks] = useState<Spark[]>([]);
 
   useEffect(() => {
     if (reduced) return;
     let last = 0;
-    return subscribeTypingSparks((event) => {
+    let alive = true;
+    const unsubscribe = subscribeTypingSparks((event) => {
       if (AppState.currentState !== "active") return;
       const now = Date.now();
       if (now - last < 45) return;
       last = now;
 
+      layerRef.current?.measureInWindow((originX, originY, width, height) => {
+      if (!alive || AppState.currentState !== "active") return;
+      const x = event.x - originX, y = event.y - originY;
+      if (width <= 0 || height <= 0 || x < 0 || x > width || y < 0 || y > height) return;
       const batch: Spark[] = [0, 1, 2].map((index) => {
         const angle = -Math.PI / 2 + (index - 1) * 0.34;
         const distance = 22 + index * 7;
         return {
           ...event,
+          x, y,
           id: ++nextSparkId,
           dx: Math.cos(angle) * distance,
           dy: Math.sin(angle) * distance + distance * 0.3,
@@ -45,11 +52,13 @@ export default function TypingSparks() {
       });
 
       setSparks((current) => [...current, ...batch].slice(-MAX_ACTIVE));
+      });
     });
+    return () => { alive = false; unsubscribe(); };
   }, [reduced]);
 
   return (
-    <View pointerEvents="none" style={StyleSheet.absoluteFill} accessibilityElementsHidden>
+    <View ref={layerRef} collapsable={false} pointerEvents="none" style={StyleSheet.absoluteFill} accessibilityElementsHidden>
       {sparks.map((spark) => (
         <SparkParticle key={spark.id} spark={spark} onDone={() => setSparks((current) => current.filter((item) => item.id !== spark.id))} />
       ))}
