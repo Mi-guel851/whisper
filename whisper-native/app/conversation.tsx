@@ -119,12 +119,12 @@ import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
 import { VoiceNotePlayer, VoiceNotePreview } from "@/components/VoiceNotePlayer";
 import { VoiceRecorderPanel } from "@/components/VoiceRecorderPanel";
 import { refreshBadges } from "@/lib/badges";
-import { BUBBLE_STYLE_COST, SEND_IMAGE_COST, SEND_VOICE_COST, UNLOCK_CHAT_COST, fetchWallet } from "@/lib/coins";
+import { SEND_IMAGE_COST, SEND_VOICE_COST, UNLOCK_CHAT_COST, fetchWallet } from "@/lib/coins";
 import {
   applyBubbleStyle,
   bubbleStyleFailureMessage,
-  bubbleStyleOf,
   fetchBubbleStyleState,
+  watchBubbleStyleState,
   type BubbleStyleKey,
 } from "@/lib/bubbleStyle";
 import { useCallGate } from "@/lib/calls/callGate";
@@ -757,12 +757,11 @@ function ConversationScreen() {
   useEffect(() => {
     loadedMessageIds.current = new Set(messages.map((message) => message.id));
   }, [messages]);
+  const composerInputRef = useRef<TextInput | null>(null);
   const [replyingTo, setReplyingTo] = useState<DirectMessage | null>(null);
   const [photoViewer, setPhotoViewer] = useState<{ uri: string; caption?: string | null } | null>(null);
-  /* The bubble style (202610180004): a 5-coin purchase per style on the
-     account, aurora free. The local id remains the render source (a style must
-     survive offline), but the account is the truth for owned/current — it is
-     read on mount and the local value follows it. */
+  /* Render the cached preference immediately; membership and legacy purchase
+     access are rechecked when this screen gains focus. Aurora is always free. */
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeSearchHit, setActiveSearchHit] = useState(0);
@@ -832,19 +831,11 @@ function ConversationScreen() {
      value is migrated onto the market's ids first: the old free looks the
      server never knew resolve to the free default, never to a style the
      account does not own. */
-  useEffect(() => {
-    let alive = true;
-    if (!userId) return () => {
-      alive = false;
-    };
-    void fetchBubbleStyleState(userId).then((state) => {
-      if (!alive) return;
-      setOwnedStyles(state.owned);
-    }).catch(() => { if (alive) setOwnedStyles(null); });
-    return () => {
-      alive = false;
-    };
-  }, [userId]);
+  useFocusEffect(useCallback(() => {
+    setOwnedStyles(null);
+    if (!userId) return;
+    return watchBubbleStyleState(userId, state => setOwnedStyles(state?.owned ?? null));
+  }, [userId]));
 
   /* Delete-for-me tombstones: one set per account on this device, loaded
      with the screen. The filter itself lives in `visibleMessages` below. */
@@ -1036,6 +1027,10 @@ function ConversationScreen() {
 
   const replyToMessage = useCallback((message: DirectMessage) => {
     setReplyingTo(message);
+    setEmojiOpen(false);
+    const input = composerInputRef.current;
+    if (input?.isFocused() && !Keyboard.isVisible()) input.blur();
+    input?.focus();
   }, []);
 
   /* Presence: subscribe first, then run the handshake — the web chat's order,
@@ -1511,9 +1506,8 @@ function ConversationScreen() {
     };
   }, [conversationId]);
 
-  /** The message-menu palette remains available beside the new profile page.
-   * Both surfaces use the same price-checked RPC; neither speculates about a
-   * purchase. The ref closes the gap between two taps before a state repaint. */
+  /** Both palettes use server-authorized membership access.
+   * The ref closes the gap between two taps before a state repaint. */
   const styleMenuLock = useRef(false);
   const commitMenuStyle = useCallback(async (style: BubbleStyleKey) => {
     if (styleMenuLock.current || !userId) return;
@@ -1522,9 +1516,7 @@ function ConversationScreen() {
       const result = await applyBubbleStyle(style, userId);
       if (result.status !== "applied") { showToast(bubbleStyleFailureMessage(result), { variant: "error" }); return; }
       setOwnedStyles((previous) => new Set<BubbleStyleKey>([...(previous ?? ["aurora"]), style]));
-      showToast(result.charged > 0
-        ? `${bubbleStyleOf(style).label} is yours — ${result.charged} coins.`
-        : "Chat style updated.", { variant: "success" });
+      showToast("Chat style updated.", { variant: "success" });
     } catch {
       showToast("Could not update your chat style. Please try again.", { variant: "error" });
     } finally { styleMenuLock.current = false; }
@@ -1535,11 +1527,8 @@ function ConversationScreen() {
     if (!ownedStyles) { showToast("Loading your chat styles. Please try again.", { variant: "subtle" }); return; }
     vibrate("tap");
     if (!ownedStyles.has(style)) {
-      Alert.alert(`Buy ${bubbleStyleOf(style).label}?`,
-        `${BUBBLE_STYLE_COST} Whisper Coins, once — yours on every device after that.`, [
-          { text: "Cancel", style: "cancel" },
-          { text: `Buy · ${BUBBLE_STYLE_COST} coins`, onPress: () => { void commitMenuStyle(style); } },
-        ]);
+      showToast("Chat bubble customization is included with Premium and Gold.", { variant: "subtle" });
+      router.push("/premium");
       return;
     }
     void commitMenuStyle(style);
@@ -3502,6 +3491,7 @@ function ConversationScreen() {
                 </View>
               ) : null}
                 <ComposerRow
+                  composerInputRef={composerInputRef}
                   store={draftStore}
                   conversationId={conversationId}
                   userId={userId}
@@ -3611,7 +3601,7 @@ function ConversationScreen() {
           if (menuMessage) void toggleReaction(menuMessage.id, emoji);
         }}
         onReply={() => {
-          if (menuMessage) setReplyingTo(menuMessage);
+          if (menuMessage) replyToMessage(menuMessage);
           closeMessageMenu();
         }}
         onForward={() => {
@@ -3909,6 +3899,7 @@ function createDraftStore(mirror?: (value: string) => void): DraftStore {
  */
 type ComposerImagePaste = { target?: string; uri?: string; width?: number; height?: number; error?: boolean };
 const ComposerRow = memo(function ComposerRow({
+  composerInputRef,
   store,
   conversationId,
   userId,
@@ -3924,6 +3915,7 @@ const ComposerRow = memo(function ComposerRow({
   onStartRecording,
   bubbleColors,
 }: {
+  composerInputRef?: RefObject<TextInput | null>;
   store: DraftStore;
   conversationId?: string;
   userId: string | null;
@@ -3941,7 +3933,8 @@ const ComposerRow = memo(function ComposerRow({
 }) {
   const styles = useStyles(makeStyles);
   const draft = useSyncExternalStore(store.subscribe, store.get, store.get);
-  const inputRef = useRef<TextInput>(null);
+  const localInputRef = useRef<TextInput>(null);
+  const inputRef = composerInputRef ?? localInputRef;
   const pasteHandler = useRef(onPasteImage); pasteHandler.current = onPasteImage;
   useFocusEffect(useCallback(() => {
     const emitter = Platform.OS === "ios" && NativeModules.WhisperTypingCaret

@@ -39,22 +39,13 @@ test("the catalogue is the server's own list, in the same order", () => {
   assert.deepEqual(keys, ["aurora", "midnight", "violet", "ember", "mint", "glass"]);
 });
 
-test("the price sent is the price shown, and the server can refuse a mismatch", () => {
-  assert.match(lib, /BUBBLE_STYLE_PRICE = 5/);
-  assert.match(lib, /p_expected_price: BUBBLE_STYLE_PRICE/);
-  assert.match(lib, /price-mismatch/);
-  assert.match(market, /WH201/);
-  /* The picker labels with the same constant, never a literal. */
-  assert.match(picker, /BUBBLE_STYLE_PRICE/);
-  assert.doesNotMatch(picker, /5 coins(?!\})/, "no hard-coded price sentences");
-});
-
-test("owned styles restore free; the default is free for everyone", () => {
-  assert.match(lib, /owned: Set<BubbleStyleKey>/);
-  assert.match(market, /and v_style <> 'aurora' -- the default is free/);
-  assert.match(picker, /restoring an owned style is free/i);
-  /* Nothing marks a style bought before the server agrees. */
-  assert.match(picker, /Nothing is applied locally|result.status === "applied"/);
+test("styles use membership entitlements without a separate purchase", () => {
+  assert.match(lib, /p_expected_price: 0/);
+  assert.match(lib, /my_bubble_style_state/);
+  assert.match(picker, /Included with Premium and Gold/);
+  assert.doesNotMatch(picker, /Buy & apply|Need more coins|5 coins/);
+  assert.match(picker, /Previously purchased styles remain available/);
+  assert.match(picker, /result.status === "applied"/);
 });
 
 test("the purchased style paints only the sender's own bubbles, via one attribute", () => {

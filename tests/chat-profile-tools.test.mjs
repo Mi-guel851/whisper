@@ -112,7 +112,7 @@ test("navigation preview is ephemeral, owner/conversation scoped and cannot carr
   }
 });
 
-test("vertical compact selector preserves all six server styles and a 5-coin server purchase", () => {
+test("vertical compact selector preserves all six styles with membership access", () => {
   const market = read("supabase/migrations/202610180004_personalization_market.sql");
   const webStyles = read("lib/bubbleStyle.ts");
   const nativeStyles = read("whisper-native/lib/bubbleStyleCore.ts");
@@ -133,18 +133,17 @@ test("vertical compact selector preserves all six server styles and a 5-coin ser
     assert.match(page, /styleLock\.current = true/);
     assert.match(page, /result\.status !== "applied"/);
     assert.match(page, /bubbleStyleFailureMessage\(result\)/);
-    assert.match(page, /if \(await (?:applyStyle|chooseStyle)\(toBuy\)\) setToBuy\(null\)/);
+    assert.match(page, /All chat bubble styles are included with Premium and Gold/);
     assert.match(page, /styleBusy/);
   }
-  assert.match(webStyles, /p_expected_price: BUBBLE_STYLE_PRICE/);
+  assert.match(webStyles, /p_expected_price: 0/);
   assert.match(nativeStyles, /free: true/);
-  assert.match(read("whisper-native/lib/bubbleStyle.ts"), /p_expected_price: BUBBLE_STYLE_COST/);
+  assert.match(read("whisper-native/lib/bubbleStyle.ts"), /p_expected_price: 0/);
   assert.match(read("whisper-native/lib/coins.ts"), /BUBBLE_STYLE_COST = 5/);
   for (const source of [webStyles, read("whisper-native/lib/bubbleStyle.ts")]) {
-    assert.match(source, /if \(prefsResult\.error \|\| ownedResult\.error\)/);
+    assert.match(source, /if \(error \|\| !data \|\| !Array\.isArray\(data\.available_styles\)\)/);
     assert.match(source, /receipt\?\.style !== style/);
-    assert.match(source, /result\.status === "insufficient"/);
-    assert.match(source, /result\.status === "price-mismatch"/);
+    assert.match(source, /receipt.charged !== 0/);
     assert.match(source, /return safeErrorMessage\(result\.message/);
   }
 });

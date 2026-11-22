@@ -15,6 +15,7 @@ import {
   MessageSquare,
   Mic,
   Phone,
+  Palette,
   Sparkles,
   User,
   X,
@@ -181,6 +182,7 @@ export default function CoinMembershipPlans({
             },
             { label: "Public feed photos", value: `${plan.feed_photos} / post`, Icon: ImageIcon },
             { label: "Voice & video calls", value: plan.calls ? "Included" : "With Premium", Icon: Phone },
+            { label: "Chat bubble customization", value: planTier === "free" ? "With Premium or Gold" : "Included", Icon: Palette },
           ];
 
           const extraRows = [

@@ -7,41 +7,17 @@ import {
   BUBBLE_STYLES,
   applyBubbleStyle,
   fetchBubbleStyleState,
+  watchBubbleStyleState,
   type BubbleStyle,
   type BubbleStyleKey,
   type BubbleStyleState,
 } from "@/lib/bubbleStyle";
 import { useBubblePreference } from "@/lib/useBubblePreference";
-import { BUBBLE_STYLE_COST } from "@/lib/coins";
 import { vibrate } from "@/lib/haptics";
 import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 import { accentLine, accentWash, sectionAccent, walletInk, walletMuted } from "@/lib/walletTheme";
 
-/**
- * THE BUBBLE-STYLE SHELF — the native port of
- * `components/wallet/BubbleStylePicker.tsx`, in the same place in the page
- * order (after Buy Coins, before the ledger) and with the same rules.
- *
- * WHY IT IS ON THE WALLET AT ALL
- * The wallet is where coins are bought, so it is where they are visibly spent.
- * Bubble styles cost coins in chat too, but a purchase nobody can preview is a
- * purchase nobody makes.
- *
- * EVERYTHING ABOUT THE PURCHASE IS THE SERVER'S WORD
- * `apply_bubble_style(p_style, p_expected_price)` charges 5 coins the first
- * time a style is chosen, 0 for one already owned, and refuses if its price has
- * moved since this screen rendered. So:
- *   • the price shown is the constant the server is asked about, never a guess;
- *   • "owned" comes from `user_bubble_styles`, not from having tapped it here;
- *   • "active" comes from `user_preferences.bubble_style`, so another device's
- *     purchase shows up correctly;
- *   • nothing is marked bought until the RPC returns `charged`/`balance`.
- * A style that shows "owned" but isn't is a lie that costs money on the next
- * tap, which is why this never optimistically flips.
- *
- * THE PREVIEW IS THE PRODUCT: a real outgoing bubble in the style's own
- * colours, not a palette chip. A swatch sells a colour; a bubble sells a chat.
- */
+/** Choose an included membership style; earlier purchases remain available. */
 const PREVIEW_TEXT = "Hey, look at this 👀";
 
 export function BubbleStyleShelf({
@@ -73,8 +49,10 @@ export function BubbleStyleShelf({
   }, [userId]);
 
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    setState(null);
+    if (!userId) return;
+    return watchBubbleStyleState(userId, setState);
+  }, [userId]);
 
   const [current] = useBubblePreference(userId);
 
@@ -82,16 +60,13 @@ export function BubbleStyleShelf({
     async (style: BubbleStyle) => {
       if (busy || !userId) return;
       if (current === style.key) return; /* already in use — nothing to charge */
-      setBusy(style.key);
+      if (!state?.owned.has(style.key)) { onToast("Chat bubble customization is included with Premium and Gold. Choose a plan above."); return; }
+    setBusy(style.key);
       try {
         const result = await applyBubbleStyle(style.key, userId);
         if (result.status === "applied") {
           vibrate("success");
-          onToast(
-            result.charged > 0
-              ? `${style.label} is yours — ${result.charged} coins.`
-              : `${style.label} restored — it's already yours.`
-          );
+          onToast(`${style.label} applied.`);
           if (typeof result.balance === "number") onBalanceChange(result.balance);
           await refresh();
         } else {
@@ -102,23 +77,22 @@ export function BubbleStyleShelf({
         setBusy(null);
       }
     },
-    [busy, current, onBalanceChange, onToast, refresh, userId]
+    [busy, current, onBalanceChange, onToast, refresh, userId, state]
   );
 
   return (
     <View style={styles.section} accessibilityLabel="Chat bubble styles">
       <View style={styles.head}>
         <Text style={styles.title}>Chat Bubble Styles</Text>
-        <Text style={styles.rate}>{BUBBLE_STYLE_COST} coins per style · yours forever</Text>
+        <Text style={styles.rate}>Included with Premium and Gold</Text>
       </View>
 
       <View style={styles.grid}>
         {BUBBLE_STYLES.map((style) => {
           const owned = state ? state.owned.has(style.key) : style.key === "aurora";
           const active = current === style.key || (current === null && style.key === "aurora");
-          const affordable = balance >= BUBBLE_STYLE_COST;
           const isBusy = busy === style.key;
-          const disabled = isBusy || active || (!owned && !affordable);
+          const disabled = !state || isBusy || active;
           return (
             <Pressable
               key={style.key}
@@ -137,7 +111,7 @@ export function BubbleStyleShelf({
                   ? `${style.label} — your current style`
                   : owned
                     ? `Switch back to ${style.label}`
-                    : `Buy ${style.label} for ${BUBBLE_STYLE_COST} coins`
+                    : `${style.label} — included with Premium and Gold`
               }
             >
               {/* The native catalogue carries the outgoing gradient itself
@@ -163,7 +137,7 @@ export function BubbleStyleShelf({
                   {active ? <Ionicons name="checkmark" size={10} color={COLORS.contrast} /> : null}
                   {!owned ? <Ionicons name="sparkles" size={10} color={sectionAccent()} /> : null}
                   <Text style={[styles.badgeText, active && styles.badgeTextActive]}>
-                    {active ? "Active" : owned ? "Owned" : `${BUBBLE_STYLE_COST} coins`}
+                    {active ? "Active" : owned ? "Available" : "Premium / Gold"}
                   </Text>
                 </View>
               </View>
@@ -177,7 +151,7 @@ export function BubbleStyleShelf({
                   <ActivityIndicator size="small" color={walletMuted()} />
                 ) : (
                   <Text style={[styles.action, active && styles.actionActive]}>
-                    {active ? "In use" : owned ? "Switch" : affordable ? "Buy & apply" : "Need more coins"}
+                    {active ? "In use" : owned ? "Switch" : "Premium / Gold"}
                   </Text>
                 )}
               </View>
@@ -187,8 +161,7 @@ export function BubbleStyleShelf({
       </View>
 
       <Text style={styles.note}>
-        Buy once, use on every device — restoring an owned style is free. Aurora, the classic look,
-        is free for everyone.
+        All styles are included while Premium or Gold is active. Aurora is free for everyone. Previously purchased styles remain available.
       </Text>
     </View>
   );

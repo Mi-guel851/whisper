@@ -1,29 +1,13 @@
 "use client";
 
-/**
- * Chat bubble personalization — the client half of the 5-coin style purchase.
- *
- * The SERVER owns the catalogue, the prices and the wallet
- * (supabase/migrations/202610180004_personalization_market.sql):
- *
- *   apply_bubble_style(style, expected_price)
- *     — 5 coins the FIRST time a style is chosen (a new purchase),
- *     — 0 coins for a style already owned (restoring it, on any device),
- *     — 0 coins for the default.
- *
- * This module never trusts a local balance: it shows the server's price, sends
- * the price it displayed so the server can refuse a mismatch, and keeps the
- * purchased styles cached so the UI can label "owned" without a round trip.
- * The live selection (`user_preferences.bubble_style`) is realtime-published,
- * so another device's purchase shows up here without a refresh.
- */
+/** Server-authorized chat appearance, included with Premium and Gold. */
 
 import { useEffect, useState } from "react";
 
 import { supabase } from "./supabase";
 import { safeErrorMessage } from "./safeErrorMessage";
 
-export const BUBBLE_STYLE_PRICE = 5;
+export const BUBBLE_STYLE_PRICE = 0;
 
 export type BubbleStyleKey = "aurora" | "midnight" | "violet" | "ember" | "mint" | "glass";
 
@@ -104,8 +88,10 @@ export function bubbleStyleOf(key: string | null | undefined): BubbleStyle {
 export type BubbleStyleState = {
   /** The live selection. Null while the first read is in flight. */
   current: BubbleStyleKey | null;
-  /** Every style this account has ever purchased (plus the default). */
+  /** Styles currently available through membership or an earlier purchase. */
   owned: Set<BubbleStyleKey>;
+  included: boolean;
+  expiresAt: string | null;
 };
 
 /**
@@ -114,33 +100,21 @@ export type BubbleStyleState = {
  * must not be confused the way a fake zero would.
  */
 export async function fetchBubbleStyleState(userId: string): Promise<BubbleStyleState> {
-  const [prefsResult, ownedResult] = await Promise.all([
-    supabase
-      .from("user_preferences")
-      .select("bubble_style")
-      .eq("user_id", userId)
-      .maybeSingle(),
-    supabase.from("user_bubble_styles").select("style").eq("user_id", userId),
-  ]);
-
-  // A failed read is not evidence that a style is unowned. Do not show a paid
-  // choice as purchasable (or the free default as selected) on a network error.
-  if (prefsResult.error || ownedResult.error) {
+  void userId; // Identity is taken from auth.uid() by the RPC.
+  const { data, error } = await supabase.rpc("my_bubble_style_state");
+  if (error || !data || !Array.isArray(data.available_styles)) {
     throw new Error("Could not load your chat styles. Try again.");
   }
-
-  const current = isBubbleStyleKey(prefsResult.data?.bubble_style)
-    ? (prefsResult.data!.bubble_style as BubbleStyleKey)
-    : "aurora";
   const owned = new Set<BubbleStyleKey>(["aurora"]);
-  for (const row of ownedResult.data ?? []) {
-    if (isBubbleStyleKey(row?.style)) owned.add(row.style);
-  }
-  return { current, owned };
+  for (const style of data.available_styles) if (isBubbleStyleKey(style)) owned.add(style);
+  let current: BubbleStyleKey = isBubbleStyleKey(data.style) && owned.has(data.style) ? data.style : "aurora";
+  
+  return { current, owned, included: data.included === true,
+    expiresAt: typeof data.expires_at === "string" ? data.expires_at : null };
 }
 
 /* -------------------------------------------------------------------------- */
-/* Buying and applying                                                        */
+/* Applying membership styles                                                        */
 /* -------------------------------------------------------------------------- */
 
 export type ApplyStyleResult =
@@ -152,24 +126,20 @@ export type ApplyStyleResult =
 /** Known RPC refusals get actionable, app-authored copy; unknown errors still
  * pass through the existing display gate so SQL and policy details cannot leak. */
 export function bubbleStyleFailureMessage(result: Exclude<ApplyStyleResult, { status: "applied" }>): string {
-  if (result.status === "insufficient") return `You need ${BUBBLE_STYLE_PRICE} coins to buy this style.`;
-  if (result.status === "price-mismatch") return "The price changed. Refresh your styles before buying.";
+  if (result.status === "insufficient" || result.status === "price-mismatch") return "Chat bubble customization is included with Premium and Gold.";
   return safeErrorMessage(result.message, "Could not change chat style. Please try again.");
 }
 
-/**
- * Applies a style through the server RPC. The price this app displayed is
- * sent along, so the server can refuse if its own price has changed since the
- * screen was rendered — the user is never billed a number they never saw.
- */
+/** The expected zero price also prevents new clients buying from an older server. */
 export async function applyBubbleStyle(style: BubbleStyleKey): Promise<ApplyStyleResult> {
   const { data, error } = await supabase.rpc("apply_bubble_style", {
     p_style: style,
-    p_expected_price: BUBBLE_STYLE_PRICE,
+    p_expected_price: 0,
   });
 
   if (error) {
     const message = error.message ?? "Could not change the style.";
+    if (error.code === "WH203") return { status: "error", message: "Chat bubble customization is included with Premium and Gold." };
     if (/need 5 coins/i.test(message)) return { status: "insufficient", message };
     if (/price has changed/i.test(message)) return { status: "price-mismatch", message };
     return { status: "error", message };
@@ -178,7 +148,7 @@ export async function applyBubbleStyle(style: BubbleStyleKey): Promise<ApplyStyl
   // The trusted RPC returns the applied style and charge in its receipt. A
   // missing/mismatched receipt must never mark a failed purchase as owned.
   const receipt = data as { style?: unknown; charged?: unknown; balance?: number | null } | null;
-  if (receipt?.style !== style || !Number.isInteger(receipt.charged) || (receipt.charged as number) < 0) {
+  if (receipt?.style !== style || receipt.charged !== 0) {
     return { status: "error", message: "Could not confirm the chat style. Please refresh before trying again." };
   }
   return {
@@ -205,6 +175,8 @@ export function useBubbleStyle(userId: string | null | undefined): {
 
   useEffect(() => {
     let active = true;
+    let generation = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     // Never carry one account's ownership into another account's first paint.
     // Schedule the reset as a callback: this effect primarily subscribes to
     // realtime, and React disallows a synchronous setState in its body.
@@ -213,9 +185,15 @@ export function useBubbleStyle(userId: string | null | undefined): {
     });
     const load = async () => {
       if (!userId) return;
+      const request = ++generation;
       try {
         const next = await fetchBubbleStyleState(userId);
-        if (active) { setState(next); setError(null); }
+        if (active && request === generation) {
+          setState(next); setError(null);
+          clearTimeout(timer);
+          const expiry = next.expiresAt ? Date.parse(next.expiresAt) : NaN;
+          if (Number.isFinite(expiry) && expiry > Date.now()) timer = setTimeout(() => void load(), Math.min(2147000000, expiry - Date.now() + 100));
+        }
       } catch {
         if (active) setError("Could not load your chat styles. Try again.");
       }
@@ -223,9 +201,9 @@ export function useBubbleStyle(userId: string | null | undefined): {
 
     void load();
 
-    /* Realtime: a purchase made on another device updates this one. */
+    /* Realtime: preferences and membership changes refresh available styles. */
     if (!userId) return () => {};
-    const channel = supabase
+    let channel = supabase
       .channel(`bubble-style-${userId}`)
       .on(
         "postgres_changes",
@@ -238,11 +216,19 @@ export function useBubbleStyle(userId: string | null | undefined): {
         () => {
           void load();
         }
-      )
-      .subscribe();
+      );
 
+    for (const table of ["membership_accounts", "membership_subscriptions"]) {
+      channel = channel.on("postgres_changes", { event: "*", schema: "public", table, filter: `user_id=eq.${userId}` }, () => void load());
+    }
+    channel.subscribe();
+    const resume = () => { if (document.visibilityState === "visible") void load(); };
+    document.addEventListener("visibilitychange", resume);
     return () => {
       active = false;
+      generation++;
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", resume);
       supabase.removeChannel(channel);
     };
   }, [userId]);
@@ -254,7 +240,7 @@ export function useBubbleStyle(userId: string | null | undefined): {
       if (!userId) return;
       // A receipt is the server's commitment, not an optimistic tap. Keep the
       // confirmed style visible even if the subsequent read-back is offline.
-      setState((previous) => previous && ({ current: style, owned: new Set([...previous.owned, style]) }));
+      setState((previous) => previous && ({ ...previous, current: style, owned: new Set([...previous.owned, style]) }));
     },
     refresh: async () => {
       if (!userId) return;

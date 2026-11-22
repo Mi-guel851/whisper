@@ -20,7 +20,7 @@ import { blockUser, unblockUser } from "@/lib/blocks";
 import { submitUserReport, USER_REPORT_REASONS, type UserReportReason } from "@/lib/userReports";
 import { peekChatProfilePreview, queueChatProfileIntent, takeChatProfileEntry, type ChatProfileIntent } from "@/lib/chatProfileIntent";
 import {
-  applyBubbleStyle, bubbleStyleFailureMessage, BUBBLE_STYLES, BUBBLE_STYLE_PRICE, useBubbleStyle,
+  applyBubbleStyle, bubbleStyleFailureMessage, BUBBLE_STYLES, useBubbleStyle,
   type BubbleStyleKey,
 } from "@/lib/bubbleStyle";
 
@@ -164,12 +164,12 @@ export default function ChatProfilePage() {
     styleLock.current = true;
     setStyleBusy(true);
     try {
-      const result = await applyBubbleStyle(style); // the existing price-checked RPC
+      const result = await applyBubbleStyle(style); // membership authorization is checked on the server
       if (result.status !== "applied") { showToast(bubbleStyleFailureMessage(result), { variant: "error" }); return false; }
       confirmApplied(style);
       try { await refreshStyles(); }
       catch { showToast("Style applied, but it couldn't refresh. Reopen this page to see it."); return true; }
-      showToast(result.charged > 0 ? `${styleName(style)} added for ${result.charged} coins.` : "Chat style updated.", { variant: "success" });
+      showToast("Chat style updated.", { variant: "success" });
       return true;
     } catch {
       showToast("Could not update your chat style. Please try again.", { variant: "error" });
@@ -185,11 +185,6 @@ export default function ChatProfilePage() {
     if (!bubbleState.owned.has(style)) { setToBuy(style); return; }
     setToBuy(null);
     void applyStyle(style);
-  };
-
-  const buyStyle = async () => {
-    if (!toBuy || styleLock.current) return;
-    if (await applyStyle(toBuy)) setToBuy(null); // only a server-confirmed purchase closes it
   };
 
   const changeBlock = async () => {
@@ -295,18 +290,18 @@ export default function ChatProfilePage() {
                     <button key={style.key} type="button" className={`chat-profile-style-row${selected ? " is-selected" : ""}`}
                       disabled={!bubbleState || Boolean(bubbleError) || styleBusy || selected}
                       onClick={() => selectStyle(style.key)} aria-pressed={selected}
-                      aria-label={`${style.label}. ${style.blurb} ${selected ? "Selected" : owned ? "Owned" : `${BUBBLE_STYLE_PRICE} coins`}`}>
+                      aria-label={`${style.label}. ${style.blurb} ${selected ? "Selected" : owned ? "Available" : "Premium / Gold"}`}>
                       <span className="chat-profile-mini-bubble" style={bubbleColors} aria-hidden="true">Aa</span>
                       <span className="chat-profile-style-copy"><strong>{style.label}</strong><small>{style.blurb}</small></span>
-                      <span className="chat-profile-style-meta">{selected ? <><Check size={14} /> Selected</> : owned ? "Owned" : `${BUBBLE_STYLE_PRICE} coins`}</span>
+                      <span className="chat-profile-style-meta">{selected ? <><Check size={14} /> Selected</> : owned ? "Available" : "Premium / Gold"}</span>
                     </button>
                   );
                 })}
               </div>
-              {toBuy && !bubbleState?.owned.has(toBuy) && <div id="chat-style-confirm" className="chat-profile-confirm" role="group" aria-label="Confirm bubble style purchase">
-                <p>Buy {styleName(toBuy)} for {BUBBLE_STYLE_PRICE} coins? One purchase, yours across devices.</p>
-                <div><button type="button" disabled={styleBusy} onClick={() => setToBuy(null)}>Cancel</button><button type="button" disabled={styleBusy} onClick={() => void buyStyle()}>{styleBusy ? "Applying…" : `Buy · ${BUBBLE_STYLE_PRICE} coins`}</button></div>
-              </div>}
+              {toBuy && !bubbleState?.owned.has(toBuy) && <div className="chat-profile-confirm" role="group" aria-label="Membership chat styles">
+               <p>All chat bubble styles are included with Premium and Gold.</p>
+               <div><button type="button" onClick={() => setToBuy(null)}>Close</button><button type="button" onClick={() => router.push("/premium")}>View plans</button></div>
+             </div>}
             </section>
 
             <section className="chat-profile-section chat-profile-safety" aria-label="Safety actions">
@@ -332,9 +327,6 @@ export default function ChatProfilePage() {
   );
 }
 
-function styleName(key: BubbleStyleKey) {
-  return BUBBLE_STYLES.find((style) => style.key === key)?.label ?? key;
-}
 
 function Tool({ icon, label, description, danger = false, disabled = false, onClick }: {
   icon: ReactNode; label: string; description: string; danger?: boolean; disabled?: boolean; onClick: () => void;

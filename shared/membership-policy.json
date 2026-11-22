@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "period_days": 30,
   "free_cycle": "calendar_month_utc",
   "chat_unlock_window": "calendar_day_utc",
@@ -7,11 +7,56 @@
   "chat_photo_coin_cost": 10,
   "legacy_chat_coin_cost": 40,
   "plans": {
-    "free": { "name": "Free", "price": 0, "chat_unlocks": 5, "hints": 0, "feed_photos": 1, "calls": false, "blue_eligible": false, "white_eligible": false },
-    "premium": { "name": "Whisper Premium", "price": 800, "chat_unlocks": 50, "hints": 30, "feed_photos": 10, "calls": true, "blue_eligible": true, "white_eligible": false },
-    "gold": { "name": "Whisper Gold", "price": 2000, "chat_unlocks": 500, "hints": 90, "feed_photos": 10, "calls": true, "blue_eligible": true, "white_eligible": true }
+    "free": {
+      "name": "Free",
+      "price": 0,
+      "chat_unlocks": 5,
+      "hints": 0,
+      "feed_photos": 1,
+      "calls": false,
+      "blue_eligible": false,
+      "white_eligible": false,
+      "bubble_styles": false
+    },
+    "premium": {
+      "name": "Whisper Premium",
+      "price": 800,
+      "chat_unlocks": 50,
+      "hints": 30,
+      "feed_photos": 10,
+      "calls": true,
+      "blue_eligible": true,
+      "white_eligible": false,
+      "bubble_styles": true
+    },
+    "gold": {
+      "name": "Whisper Gold",
+      "price": 2000,
+      "chat_unlocks": 500,
+      "hints": 90,
+      "feed_photos": 10,
+      "calls": true,
+      "blue_eligible": true,
+      "white_eligible": true,
+      "bubble_styles": true
+    }
   },
-  "feed_text_characters": { "free": 650, "premium": null, "gold": null },
-  "verification": { "blue_activity_days": 7, "white_activity_days": 30 },
-  "limits": { "message_characters": 500, "messages_per_day": 1000, "photo_bytes": 5242880, "feed_post_cooldown_seconds": 120, "feed_post_characters": 20000, "activity_min_message_characters": 2, "activity_min_post_characters": 20 }
+  "feed_text_characters": {
+    "free": 650,
+    "premium": null,
+    "gold": null
+  },
+  "verification": {
+    "blue_activity_days": 7,
+    "white_activity_days": 30
+  },
+  "limits": {
+    "message_characters": 500,
+    "messages_per_day": 1000,
+    "photo_bytes": 5242880,
+    "feed_post_cooldown_seconds": 120,
+    "feed_post_characters": 20000,
+    "activity_min_message_characters": 2,
+    "activity_min_post_characters": 20
+  }
 }

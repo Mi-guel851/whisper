@@ -452,6 +452,8 @@ class WhisperCallModule(private val context: ReactApplicationContext) :
         result.putDouble("x", ((location[0] + localX) / density).toDouble())
         result.putDouble("y", ((location[1] + localY) / density).toDouble())
         result.putDouble("height", ((layout.getLineBottom(line) - layout.getLineTop(line)) / density).toDouble())
+        result.putDouble("localX", (localX / density).toDouble())
+        result.putDouble("localY", (localY / density).toDouble())
         promise.resolve(result)
       } catch (_: RuntimeException) { promise.resolve(null) }
     }
