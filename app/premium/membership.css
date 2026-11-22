@@ -45,3 +45,18 @@
 .verification-status-line button{background:none;border:0;cursor:pointer}
 .verification-compact .blue-eligibility-row{padding:12px}
 @media(max-width:480px){.blue-eligibility-row{padding:14px}.verification-status-line{align-items:flex-start}}
+
+/* Badge selection follows the tab's actual accessibility state. */
+.membership-segment button[role="tab"] {
+  border: 1px solid transparent;
+}
+.membership-segment button[role="tab"][aria-selected="true"] {
+  background: color-mix(in srgb, #38bdf8 18%, var(--theme-surface-solid));
+  border-color: #38bdf8;
+  color: var(--theme-text);
+  font-weight: 800;
+}
+.membership-segment button[role="tab"]:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 2px;
+}
