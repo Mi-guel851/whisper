@@ -1,3 +1,9 @@
+import LinkifiedText from "@/components/LinkifiedText";
+import { translatePublicPost } from "@/lib/feedTranslation";
+import { PostActionIcon } from "@/components/feed/PostActionIcon";
+import { PhotoWhisper } from "@/components/feed/PhotoWhisper";
+import { useSession } from "@/lib/session";
+import { publicFeedPhotoUrl } from "@/lib/feed";
 import { LinearGradient } from "expo-linear-gradient";
 import { usePostViewCount } from "@/lib/useFeedImpressions";
 import React from "react";
@@ -15,6 +21,8 @@ import { vibrate } from "@/lib/haptics";
 import { COLORS, GRADIENT_COLORS, useStyles, SPRINGS } from "@/lib/theme";
 import { useAnonName } from "@/lib/identity";
 import type { FeedPost } from "@/lib/types";
+
+const POST_TRANSLATION_LANGUAGE = (Intl.DateTimeFormat().resolvedOptions().locale || "en").split("-")[0].toUpperCase();
 
 /**
  * The profile content chrome: the tab bar and the compact card the tabs render.
@@ -60,8 +68,8 @@ export function ProfileTabBar({
   const styles = useStyles(makeStyles);
 
   return (
-    <View style={[styles.wrap, appearance === "own" && { borderRadius: 18 }]}>
-      <FrostPanel variant="subtle" pointerEvents="none" style={StyleSheet.absoluteFill} />
+    <View style={[styles.wrap, appearance === "own" && { borderRadius: 18, borderWidth: 0, backgroundColor: COLORS.surfaceSolid }]}>
+      {appearance !== "own" ? <FrostPanel variant="subtle" pointerEvents="none" style={StyleSheet.absoluteFill} /> : null}
       {tabs.map((tab) => {
         const isActive = tab.key === active;
         return (
@@ -71,7 +79,7 @@ export function ProfileTabBar({
               vibrate("tap");
               onChange(tab.key);
             }}
-            style={[styles.tab, isActive && styles.tabActive, appearance === "own" && { minHeight: 40, borderRadius: 18, overflow: "hidden" }]}
+            style={[styles.tab, isActive && appearance !== "own" && styles.tabActive, appearance === "own" && { minHeight: 40, borderRadius: 18, borderWidth: 0, backgroundColor: "transparent", overflow: "hidden" }]}
             accessibilityRole="tab"
             accessibilityState={{ selected: isActive }}
             accessibilityLabel={tab.label}
@@ -121,6 +129,8 @@ export const ProfilePostRow = React.memo(function ProfilePostRow({
   reposted = false,
   saved = null,
   hasMedia = false,
+  mediaPreview = null,
+  ordinaryPhoto = false,
   header,
   headerIcon,
   pinned = false,
@@ -153,6 +163,8 @@ export const ProfilePostRow = React.memo(function ProfilePostRow({
   /** Null when the saves feature is absent — the bookmark hides. */
   saved?: boolean | null;
   hasMedia?: boolean;
+  mediaPreview?: string | null;
+  ordinaryPhoto?: boolean;
   /** Attribution line above the body ("Reply to @name"). */
   header?: string | null;
   headerIcon?: keyof typeof Ionicons.glyphMap;
@@ -176,7 +188,30 @@ export const ProfilePostRow = React.memo(function ProfilePostRow({
   const burstHost = React.useRef<View>(null);
   const scale = useSharedValue(1);
   const animatedStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  const translationKey = JSON.stringify([postId, body]);
+  const translationScope = React.useRef<string | null>(translationKey);
+  translationScope.current = translationKey;
+  React.useEffect(() => {
+    setTranslation(null); setTranslationVisible(false); setTranslationFailed(false); setTranslating(false);
+    return () => { if (translationScope.current === translationKey) translationScope.current = null; };
+  }, [translationKey]);
+  const [translation, setTranslation] = React.useState<string | null>(null);
+  const [translating, setTranslating] = React.useState(false);
+  const [translationFailed, setTranslationFailed] = React.useState(false);
+  const [translationVisible, setTranslationVisible] = React.useState(false);
+  const language = POST_TRANSLATION_LANGUAGE;
+  const showTranslation = language !== "EN" || /[^\x00-\x7f]/.test(body);
+  const translate = async () => {
+    if (translating || !postId) return;
+    if (translation) { setTranslationVisible(value => !value); return; }
+    setTranslating(true); setTranslationFailed(false);
+    const scope = translationKey;
+    try { const text = await translatePublicPost(postId, body, language); if (translationScope.current === scope) { setTranslation(text); setTranslationVisible(true); } }
+    catch { if (translationScope.current === scope) setTranslationFailed(true); }
+    finally { if (translationScope.current === scope) setTranslating(false); }
+  };
   const longBody = body.length > 280 || body.split("\n").length > 8;
+  const { userId: viewerId } = useSession();
   const name = useAnonName(authorId);
   const quotedName=useAnonName(quotedPost?.author_id);
 
@@ -202,18 +237,18 @@ export const ProfilePostRow = React.memo(function ProfilePostRow({
       >
         <View style={styles.heartWrap}>
           {label === "Like" ? <LikeBurst active={active} /> : null}
-          <Ionicons name={icon} size={15} color={active ? activeColor : COLORS.subtle} />
+          <PostActionIcon name={icon} size={18} color={active ? activeColor : COLORS.subtle} />
         </View>
-        {count !== null ? (
-          <Text style={[styles.actionCount, active && { color: activeColor }]}>
+        {count !== null && count > 0 ? (
+          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={[styles.actionCount, active && { color: activeColor }]}>
             {formatCount(count)}
           </Text>
         ) : null}
       </Pressable>
     ) : count !== null ? (
       <View key={label} style={styles.action} accessibilityLabel={`${label}: ${count}`}>
-        <Ionicons name={icon} size={15} color={active ? activeColor : COLORS.subtle} />
-        <Text style={[styles.actionCount, active && { color: activeColor }]}>{formatCount(count)}</Text>
+        <PostActionIcon name={icon} size={18} color={active ? activeColor : COLORS.subtle} />
+        <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={[styles.actionCount, active && { color: activeColor }]}>{formatCount(count)}</Text>
       </View>
     ) : null;
 
@@ -247,14 +282,12 @@ export const ProfilePostRow = React.memo(function ProfilePostRow({
 
         {/* ── header ── */}
         <View style={styles.rowHeader}>
-          <Avatar authorId={authorId} imageUrl={avatarUrl ?? undefined} size={34} ring={false} />
+          <Avatar authorId={authorId} imageUrl={avatarUrl ?? undefined} size={42} ring />
           <View style={styles.rowHeaderText}>
             <View style={styles.rowHeaderLine}>
               <Text style={styles.rowName} numberOfLines={1}>{name}</Text>
               {verified ? <VerifiedBadge size={13} userId={authorId} /> : null}
-              <Text style={styles.rowMeta} numberOfLines={1}>
-                {username ? `  @${username} · ` : "  "}{timeAgo(created_at)}
-              </Text>
+              {Date.now() - Date.parse(created_at) < 86400000 ? <Text style={styles.rowMeta} numberOfLines={1}> · {timeAgo(created_at)}</Text> : null}
             </View>
           </View>
           {onMenu ? (
@@ -275,7 +308,7 @@ export const ProfilePostRow = React.memo(function ProfilePostRow({
 
         {/* ── body ── */}
         <Text style={styles.rowBody} numberOfLines={expanded || !longBody ? undefined : 8}>
-          {body}
+          <LinkifiedText text={body} color={COLORS.text} />
         </Text>
         {longBody ? (
           <Pressable
@@ -291,17 +324,20 @@ export const ProfilePostRow = React.memo(function ProfilePostRow({
           </Pressable>
         ) : null}
 
+        {showTranslation ? <Pressable onPress={() => void translate()} disabled={translating} accessibilityRole="button" accessibilityLabel="Translate post" style={styles.translateAction}>
+          <Text style={styles.translateText}>{translating ? "Translating…" : translationFailed ? "Couldn't translate. Retry" : translationVisible ? "Hide translation" : "Translate post"}</Text>
+        </Pressable> : null}
+        {translationVisible && translation ? <Text style={styles.rowBody}>{translation}</Text> : null}
         {quotedPost ? <Pressable onPress={onOpenQuote} accessibilityRole="button" accessibilityLabel="Open quoted whisper"
-          style={{borderWidth:StyleSheet.hairlineWidth,borderColor:COLORS.border,borderRadius:12,padding:12,marginVertical:10}}>
+          style={{marginLeft:54,backgroundColor:COLORS.card,borderRadius:12,padding:12,marginVertical:10}}>
           <Text style={{color:COLORS.muted,fontWeight:"700"}}>{quotedName}</Text>
           <Text numberOfLines={4} style={{color:COLORS.text,marginTop:5}}>{quotedPost.body}</Text>
         </Pressable> : null}
-        {hasMedia ? (
-          <View style={styles.mediaTag}>
-            <Ionicons name="image-outline" size={12} color={COLORS.cyan} />
-            <Text style={styles.mediaTagText}>Photo</Text>
-          </View>
-        ) : null}
+        {hasMedia && postId ? <View style={styles.postMedia}>
+          <PhotoWhisper postId={postId} preview={mediaPreview} state="locked"
+            isAuthor={viewerId === authorId} onOpen={onPress} onDoubleTapLike={onLike && !liked ? onLike : undefined}
+            ordinaryUri={ordinaryPhoto ? publicFeedPhotoUrl(postId, 0, "feed") : null} />
+        </View> : null}
       </Animated.View>
       </Pressable>
 
@@ -410,13 +446,13 @@ const makeStyles = () =>
       overflow: "visible",
     },
     burstHost: { overflow: "visible" },
-    rowInner: { gap: 6 },
-    rowHeader: { flexDirection: "row", alignItems: "center", gap: 9 },
+    rowInner: { gap: 8 },
+    rowHeader: { flexDirection: "row", alignItems: "center", gap: 12 },
     rowHeaderText: { flex: 1, minWidth: 0 },
     rowHeaderLine: { flexDirection: "row", alignItems: "center", flexWrap: "wrap" },
     rowName: {
       color: COLORS.text,
-      fontSize: 13.5,
+      fontSize: 14.5,
       fontWeight: "800",
       letterSpacing: -0.2,
       maxWidth: 180,
@@ -435,12 +471,14 @@ const makeStyles = () =>
       borderRadius: 15,
     },
     rowBody: {
-      color: COLORS.textSoft,
-      fontSize: 13.5,
-      lineHeight: 19.5,
+      marginLeft: 54,
+      color: COLORS.text,
+      fontSize: 15,
+      lineHeight: 23,
       letterSpacing: -0.1,
     },
     showMore: {
+      marginLeft: 54,
       color: COLORS.cyan,
       fontSize: 12,
       fontWeight: "700",
@@ -460,7 +498,12 @@ const makeStyles = () =>
       backgroundColor: COLORS.cyanSoft,
     },
     mediaTagText: { color: COLORS.cyan, fontSize: 10.5, fontWeight: "700" },
+    translateAction: { marginLeft: 54, paddingVertical: 6 },
+    translateText: { color: COLORS.muted, fontSize: 12, fontWeight: "600" },
+    postMedia: { marginLeft: 54, marginTop: 4 },
     rowActions: {
+      marginLeft: 54,
+      minHeight: 36,
       flexDirection: "row",
       alignItems: "center",
       gap: 4,
@@ -471,20 +514,21 @@ const makeStyles = () =>
       paddingRight: 6,
     },
     action: {
+      flex: 1,
       flexDirection: "row",
       alignItems: "center",
       gap: 5,
       paddingVertical: 4,
-      paddingHorizontal: 6,
+      paddingHorizontal: 0,
       borderRadius: 0,
       backgroundColor: "transparent",
-      minWidth: 34,
+      minWidth: 0,
       overflow: "visible",
     },
-    heartWrap: { width: 16, height: 16, alignItems: "center", justifyContent: "center", overflow: "visible" },
+    heartWrap: { width: 20, height: 20, alignItems: "center", justifyContent: "center", overflow: "visible" },
     actionCount: {
       color: COLORS.subtle,
-      fontSize: 11,
+      fontSize: 12,
       fontWeight: "600",
       fontVariant: ["tabular-nums"],
     },

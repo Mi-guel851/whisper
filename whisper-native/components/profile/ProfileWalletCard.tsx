@@ -30,7 +30,7 @@ export function ProfileWalletCard({ balance, onPress }: { balance: number; onPre
 }
 
 const makeStyles = () => StyleSheet.create({
-  card: { alignSelf: "stretch", marginTop: 18, minHeight: 106, paddingVertical: 13, paddingLeft: 14, paddingRight: 12, borderRadius: 20, borderWidth: 1, borderColor: GLASS.borderStrong, backgroundColor: COLORS.surfaceSolid, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6, overflow: "hidden" },
+  card: { alignSelf: "stretch", marginTop: 18, minHeight: 106, paddingVertical: 13, paddingLeft: 14, paddingRight: 12, borderRadius: 20, borderWidth: 0, borderColor: GLASS.borderStrong, backgroundColor: COLORS.surfaceSolid, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6, overflow: "hidden" },
   copy: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 10 },
   coin: { width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center", flexShrink: 0 },
   detail: { flexShrink: 1, minWidth: 0 },

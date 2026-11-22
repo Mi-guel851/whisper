@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { findNodeHandle, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withTiming } from "react-native-reanimated";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { useReducedMotion } from "@/components/ui/useReducedMotion";
@@ -73,14 +73,10 @@ export function LikeBurstProvider({
       cached.current = origin;
       commit(origin);
     };
-    let relative: ReturnType<typeof findNodeHandle> = null;
-    try { relative = findNodeHandle(host); } catch { return; }
-    if (relative == null) {
-      retry();
-      return;
-    }
     const fromWindow = () => {
+      if (!mounted.current || hostRef.current !== host) return;
       anchor.measureInWindow((ax, ay, aw, ah) => {
+        if (!mounted.current || hostRef.current !== host) return;
         host.measureInWindow((hx, hy, hw, hh) => {
           /* A host that has not been laid out reports 0×0. Treating that as
              the origin used the icon's screen Y and painted the fountain at
@@ -99,21 +95,10 @@ export function LikeBurstProvider({
         });
       });
     };
-    try {
-      anchor.measureLayout(
-        relative,
-        (x, y, width, height) => {
-          if (width < 1 || height < 1 || !Number.isFinite(x) || !Number.isFinite(y)) {
-            retry();
-            return;
-          }
-          accept({ x: x + width / 2, y: y + height / 2 });
-        },
-        fromWindow,
-      );
-    } catch {
-      fromWindow();
-    }
+    // Fabric host refs support window measurement directly. findNodeHandle
+    // can throw on the New Architecture, which used to silently drop every burst.
+    try { fromWindow(); } catch { retry(); }
+
   }, [hostRef, reduced]);
 
   const fire = useCallback((anchor: View) => {

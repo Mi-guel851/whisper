@@ -15,7 +15,7 @@ test('voice playback is lazy, autoplays a tapped claim, supports speed and relea
     '@/components/BrandIcon': { BrandIonicons: 'Icon' }, '@/components/ViewOnceMark': { ViewOnceMark: 'Once' },
     '@/components/Spinner': { Spinner: 'Spinner' }, './Waveform': { Waveform: 'Waveform' },
     '@/lib/format': { formatDuration: String },
-    '@/lib/theme': { COLORS: { purple: '#7c3aed', text: '#111', muted: '#888' }, GLASS: {}, useStyles: make => make() },
+    '@/lib/theme': { COLORS: { background: '#ffffff', purple: '#7c3aed', text: '#111', muted: '#888' }, GLASS: {}, useStyles: make => make() },
     'react-native': { View: 'View', Text: 'Text', Pressable: 'Pressable', StyleSheet: { create: x => x } },
     '@/lib/audioPlayer': { waitForAudioPlayerLoad: async () => {}, releaseAudioPlayer: p => { if (p) p.releases++; } },
     'expo-audio': { setAudioModeAsync: async () => {}, createAudioPlayer: () => {
@@ -25,10 +25,12 @@ test('voice playback is lazy, autoplays a tapped claim, supports speed and relea
     } },
   });
   let a, b;
-  const props = { uri: 'file://first', durationMs: 15000, peaks: [], autoPlay: false };
+  const props = { uri: 'file://first', durationMs: 15000, peaks: [], autoPlay: false, controlColor: '#D8F3E8' };
   try {
     await Renderer.act(async () => { a = Renderer.create(React.createElement(VoiceNotePlayer, props)); });
     assert.equal(players.length, 0, 'scrolling/mounting never creates a native player');
+    const playStyle = a.root.findAllByType('Pressable')[0].props.style.flat().filter(Boolean);
+    assert.ok(playStyle.some(s => s.backgroundColor === '#D8F3E8'), 'the control uses the actual bubble colour');
     await Renderer.act(async () => { await a.root.findAllByType('Pressable')[0].props.onPress(); });
     assert.equal(players[0].plays, 1);
     const speed = a.root.findAllByType('Pressable').find(n => n.props.accessibilityLabel.startsWith('Playback speed'));
