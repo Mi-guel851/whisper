@@ -47,3 +47,61 @@
 :root[data-theme='light'] .dashboard-native .home-hero { background: radial-gradient(circle at 90% 0, rgba(124,58,237,0.1), transparent 48%), linear-gradient(135deg, #fff, #f6f2ff); }
 .dashboard-native .dashboard-right-rail { max-height: none; overflow: visible; padding-bottom: 0; }
 .dashboard-native .home-hero-actions { gap: 7px; margin-top: 6px; }
+
+/* Keep mobile Home compact; let desktop use the available window again. */
+.dashboard-native .dashboard-topbar {
+  height: auto;
+  min-height: 60px;
+  gap: 12px;
+  padding: 8px 16px;
+  align-items: center;
+  justify-content: space-between;
+}
+.dashboard-native .dashboard-brand { flex: 0 1 auto; min-width: 0; }
+.dashboard-native .dashboard-top-actions {
+  margin-left: auto;
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+}
+.dashboard-native .dashboard-top-action {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  padding: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  box-shadow: none;
+}
+.dashboard-native .dashboard-top-profile { flex: none; width: 38px; height: 38px; }
+.dashboard-native > .dashboard-right-rail {
+  width: min(100%, 720px);
+  margin: 0 auto;
+  padding: 0 18px 24px;
+}
+@media (max-width: 380px) {
+  .dashboard-native .dashboard-topbar { padding-inline: 10px; gap: 6px; }
+  .dashboard-native .dashboard-top-actions { gap: 4px; }
+  .dashboard-native .dashboard-top-action { width: 32px; height: 32px; min-width: 32px; }
+  .dashboard-native .dashboard-brand .logo-mark-wordmark { font-size: 14px; }
+}
+@media (min-width: 1100px) {
+  .dashboard-native {
+    display: grid;
+    grid-template-columns: clamp(200px, 16vw, 250px) minmax(0, 1fr) clamp(250px, 23vw, 340px);
+    grid-template-rows: auto 1fr;
+    align-items: start;
+    padding-bottom: 0;
+  }
+  .dashboard-native .dashboard-sidebar { display: flex; grid-column: 1; grid-row: 1 / 3; }
+  .dashboard-native .dashboard-topbar { grid-column: 2 / 4; grid-row: 1; padding: 10px 24px; }
+  .dashboard-native .dashboard-global-search { display: flex; flex: 1; width: auto; min-width: 0; max-width: 640px; }
+  .dashboard-native .dashboard-search-toggle { display: none; }
+  .dashboard-native .dashboard-top-actions a.dashboard-top-action[href="/inbox"] { display: grid; }
+  .dashboard-native .dashboard-center-column { grid-column: 2; grid-row: 2; width: 100%; max-width: none; padding: 24px; margin: 0; }
+  .dashboard-native > .dashboard-right-rail { grid-column: 3; grid-row: 2; position: sticky; top: 84px; width: 100%; margin: 0; padding: 24px 20px 24px 0; }
+  .dashboard-native .dashboard-upgrade-card { padding: 18px; }
+  .dashboard-native .dashboard-bottom-nav { display: none; }
+}
