@@ -1,3 +1,4 @@
+import { ProfileSurface } from "@/components/profile/ProfileSurface";
 import LinkifiedText from "@/components/LinkifiedText";
 import { translatePublicPost } from "@/lib/feedTranslation";
 import { PostActionIcon } from "@/components/feed/PostActionIcon";
@@ -68,6 +69,7 @@ export function ProfileTabBar({
   const styles = useStyles(makeStyles);
 
   return (
+    <ProfileSurface radius={18} enabled={appearance === "own"}>
     <View style={[styles.wrap, appearance === "own" && { borderRadius: 18, borderWidth: 0, backgroundColor: COLORS.surfaceSolid }]}>
       {appearance !== "own" ? <FrostPanel variant="subtle" pointerEvents="none" style={StyleSheet.absoluteFill} /> : null}
       {tabs.map((tab) => {
@@ -92,6 +94,7 @@ export function ProfileTabBar({
         );
       })}
     </View>
+    </ProfileSurface>
   );
 }
 

@@ -1,3 +1,4 @@
+import { ProfileSurface } from "@/components/profile/ProfileSurface";
 import { LucideIcon } from "@/components/icons/Lucide";
 import { profileListRows } from "@/lib/profileListRows";
 import { withOperationDeadline } from "../../../shared/operationDeadline";
@@ -1859,9 +1860,11 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           badge), "pending" to watch it, "declined"/"expired" to see why and
           apply again, "verified" to see the expiry and renewal status. */}
       {mode === "own" ? (
+        <ProfileSurface radius={17} style={{ marginHorizontal: 16, marginTop: 12 }}>
         <Pressable
           style={({ pressed }) => [
             styles.verifyRow,
+            { marginHorizontal: 0, marginTop: 0 },
             expiringSoon && styles.verifyRowSoon,
             verificationRow === "rejected" && styles.verifyRowRejected,
             verificationRow === "expired" && styles.verifyRowExpired,
@@ -1946,6 +1949,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           </View>
           <Ionicons name="chevron-forward" size={15} color={COLORS.subtle} />
         </Pressable>
+        </ProfileSurface>
       ) : null}
 
       {/* --- BLOCKED NOTICE (their profile, while my block stands) -------
@@ -1984,8 +1988,9 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
       <View style={styles.actions}>
         {mode === "own" ? (
           <>
+            <ProfileSurface radius={15} style={{ flex: 1 }}>
             <Pressable
-              style={styles.analyticsButton}
+              style={{ width: "100%" }}
               onPress={() => {
                 vibrate("tap");
                 router.push("/analytics");
@@ -2005,6 +2010,8 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
                 </View>
               </LinearGradient>
             </Pressable>
+            </ProfileSurface>
+            <ProfileSurface radius={14}>
             <Pressable
               style={({ pressed }) => [
                 styles.squareGhost,
@@ -2019,6 +2026,8 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
             >
               <Ionicons name="notifications-outline" size={17} color={COLORS.muted} />
             </Pressable>
+            </ProfileSurface>
+            <ProfileSurface radius={14}>
             <Pressable
               style={({ pressed }) => [
                 styles.squareGhost,
@@ -2033,6 +2042,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
             >
               <Ionicons name="ellipsis-horizontal" size={17} color={COLORS.muted} />
             </Pressable>
+            </ProfileSurface>
           </>
         ) : isSelfView ? (
           <Pressable
@@ -2113,8 +2123,8 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
       </View>
 
       {/* --- WHISPER LINK ---------------------------------------------- */}
-      {mode === "own" || !anonymousOther ? <Pressable
-        style={styles.linkRow}
+      {mode === "own" || !anonymousOther ? <ProfileSurface radius={17} style={{ marginHorizontal: 16, marginTop: 10 }}><Pressable
+        style={[styles.linkRow, { marginHorizontal: 0, marginTop: 0 }]}
         onPress={() => void copyLink()}
         accessibilityRole="button"
         accessibilityLabel="Copy whisper link"
@@ -2131,11 +2141,11 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
         <Text style={styles.linkText} numberOfLines={1}>
           {whisperLinkLabel(profile?.username)}
         </Text>
-        <View style={styles.copyPill}>
+        <ProfileSurface radius={12}><View style={styles.copyPill}>
           <Ionicons name="copy-outline" size={15} color={COLORS.textSoft} />
           <Text style={styles.copyPillText}>Copy</Text>
-        </View>
-      </Pressable> : null}
+        </View></ProfileSurface>
+      </Pressable></ProfileSurface> : null}
 
       {/* --- TAB BAR ---------------------------------------------------- */}
       <View style={styles.tabBarWrap}>
