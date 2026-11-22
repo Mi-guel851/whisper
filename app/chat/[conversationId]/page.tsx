@@ -3100,7 +3100,7 @@ export default function ChatPage() {
               </button>
             ) : (
               <VoiceRecorder
-                normalEnabled={dmCapabilities}
+                normalEnabled
                 canRecord={!loading && !composerLocked && !acceptLocked && !blockedEither}
                 cost={SEND_VOICE_COST}
                 busy={uploadingPhoto}

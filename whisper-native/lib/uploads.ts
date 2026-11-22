@@ -205,8 +205,7 @@ async function tryCompress(
     const Manipulator = await import("expo-image-manipulator");
     const actions: { resize?: { width: number } }[] = [];
     // Manipulator API shapes vary across SDKs; handle both.
-    const context = Manipulator.ImageManipulator ?? Manipulator;
-    if (!context?.manipulate) return null;
+    if (typeof Manipulator.manipulateAsync !== "function") return null;
 
     const result = await Manipulator.manipulateAsync(
       uri,
@@ -228,7 +227,7 @@ async function tryCompress(
   }
 }
 
-export async function prepareImage(
+async function prepareImageCore(
   image: LocalImage,
   profile?: { maxDim?: number; quality?: number }
 ): Promise<LocalImage> {
@@ -247,7 +246,19 @@ export async function prepareImage(
 
 }
 
-/** Gallery preparation — the lighter profile above, as one call. */
+// Serialise native bitmap preparation so a gallery never decodes several
+// camera originals at once. Prepared results are local scratch files, not copies
+// of received view-once media; upload cleanup still owns their deletion.
+let imagePreparation: Promise<unknown> = Promise.resolve();
+export function prepareImage(image: LocalImage, profile?: { maxDim?: number; quality?: number }): Promise<LocalImage> {
+  // Each upload owns its scratch file. Sharing a prepared URI would let one
+  // successful upload delete the file while another upload is still reading it.
+  const task = imagePreparation.catch(() => {}).then(() => prepareImageCore(image, profile));
+  imagePreparation = task.then(() => {}, () => {});
+  return task;
+}
+
+
 export async function prepareGalleryImage(image: LocalImage): Promise<LocalImage> {
   for (const attempt of FEED_IMAGE_ATTEMPTS) {
     const result = await prepareImage(image, { maxDim: attempt.edge, quality: attempt.quality });
@@ -469,13 +480,13 @@ export async function uploadImage(
   opts?: UploadOptions
 ): Promise<UploadedAsset> {
   const observeStartedAt = beginObserveTiming();
-  const check = validateImage(image, { maxBytes: folder.includes("avatars") ? MAX_AVATAR_BYTES : MAX_UPLOAD_BYTES });
+  const check = validateImage(image, { maxBytes: 30 * 1024 * 1024 });
   if (!check.ok) throw new UploadError(check.error, "VALIDATION");
-  const uriCheck = await validateImageUri(image.uri, folder.includes("avatars") ? MAX_AVATAR_BYTES : MAX_UPLOAD_BYTES);
+  const uriCheck = await validateImageUri(image.uri, 30 * 1024 * 1024);
   if (!uriCheck.ok) throw new UploadError(uriCheck.error, "VALIDATION");
-  const prepared = folder.includes("feed-photos") || opts?.gallery
-    ? await prepareGalleryImage(image)
-    : opts?.prepared || opts?.preserveTransparency ? image : await prepareImage(image);
+  const prepared = opts?.prepared || opts?.preserveTransparency ? image
+    : folder.includes("feed-photos") || opts?.gallery ? await prepareGalleryImage(image)
+    : await prepareImage(image, folder.includes("avatars") ? { maxDim: 512, quality: 0.8 } : undefined);
   try {
   const retries = opts?.retries ?? 2;
   let last: unknown = null;

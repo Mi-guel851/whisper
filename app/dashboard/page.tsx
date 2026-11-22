@@ -1,5 +1,7 @@
 "use client";
 
+import "../dashboard-native.css";
+
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
@@ -18,7 +20,6 @@ import AnonymousLinkHero from "@/components/dashboard/AnonymousLinkHero";
 import HomePeopleRail from "@/components/dashboard/HomePeopleRail";
 import HomeStatsRow from "@/components/dashboard/HomeStatsRow";
 import DashboardRightRail from "@/components/dashboard/DashboardRightRail";
-import DashboardSidebar from "@/components/dashboard/DashboardSidebar";
 import DashboardTopbar from "@/components/dashboard/DashboardTopbar";
 import PublicFeedPreview from "@/components/dashboard/PublicFeedPreview";
 import type { DashboardProfile } from "@/components/dashboard/types";
@@ -30,16 +31,13 @@ function DashboardExperience({ profile }: { profile: DashboardProfile }) {
   const feed = useDashboardFeed(profile.id);
 
   return (
-    <main className="dashboard-shell theme-bg-gradient">
+    <main className="dashboard-shell dashboard-native theme-bg-gradient">
       <div className="dashboard-ambient" aria-hidden />
       <div className="surface-grain" aria-hidden />
-      <DashboardSidebar profile={profile} />
       <DashboardTopbar profile={profile} />
 
       <div className="dashboard-center-column">
-        {/* The top of Home follows the reference order: scenic anonymous-link
-            hero, friend suggestions, then a three-post public-feed preview.
-            Existing stats and secondary tools remain available below. */}
+        {/* Native Home order, retained as one responsive web column. */}
         <div className="grid gap-3">
           {/* SECTION 1 — the anonymous link hero: cover art, first card. */}
           <AnonymousLinkHero profile={profile} />
@@ -66,9 +64,8 @@ function DashboardExperience({ profile }: { profile: DashboardProfile }) {
           <summary>Need something to share? <span>Daily prompt</span></summary>
           <DailyWhisperCard initialUsername={profile.username} />
         </details>
+        <DashboardRightRail />
       </div>
-
-      <DashboardRightRail />
 
       <div className="dashboard-bottom-nav"><BottomNavigation /></div>
     </main>

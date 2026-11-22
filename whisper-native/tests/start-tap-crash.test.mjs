@@ -84,7 +84,7 @@ test("an explicit no-blur policy never constructs the native view", () => {
   assert.match(shim, /const blurTarget = explicitTarget \?\? ambientTarget/);
   assert.match(shim, /const requested = requestedMethod \?\? legacyMethod \?\? BLUR_METHOD/);
   assert.match(shim, /Platform\.OS === "android" && requested !== "none" && !blurTarget/);
-  assert.match(shim, /method === "none"/);
+  assert.match(shim, /allowed && method !== "none" \? <NativeBlurView/);
   assert.match(shim, /export const BlurTargetView = NativeBlurTargetView/);
   /* Both native components are imported by file path so the alias cannot recurse. */
   assert.match(shim, /from "\.\.\/node_modules\/expo-blur\/build\/BlurView"/);

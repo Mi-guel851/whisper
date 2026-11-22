@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { findNodeHandle, StyleSheet, View } from "react-native";
-import Animated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } from "react-native-reanimated";
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withTiming } from "react-native-reanimated";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { useReducedMotion } from "@/components/ui/useReducedMotion";
 import { LIKE_BURST_HEARTS } from "../../../shared/likeBurst";
@@ -46,19 +46,35 @@ export function LikeBurstProvider({
   const reduced = useReducedMotion();
   const [shots, setShots] = useState<Shot[]>([]);
   const cached = useRef<Origin | null>(null);
+  const mounted = useRef(true);
+  const frames = useRef(new Set<number>());
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      for (const frame of frames.current) cancelAnimationFrame(frame);
+      frames.current.clear();
+    };
+  }, []);
 
   const place = useCallback((anchor: View, attempt: number, commit: (origin: Origin) => void) => {
     const host = hostRef.current;
-    if (!host || reduced) return;
+    if (!mounted.current || !host || reduced) return;
     const retry = () => {
-      if (attempt < RETRIES) requestAnimationFrame(() => place(anchor, attempt + 1, commit));
+      if (!mounted.current) return;
+      if (attempt < RETRIES) {
+        const frame = requestAnimationFrame(() => { frames.current.delete(frame); place(anchor, attempt + 1, commit); });
+        frames.current.add(frame);
+      }
       else if (cached.current) commit(cached.current);
     };
     const accept = (origin: Origin) => {
+      if (!mounted.current) return;
       cached.current = origin;
       commit(origin);
     };
-    const relative = findNodeHandle(host);
+    let relative: ReturnType<typeof findNodeHandle> = null;
+    try { relative = findNodeHandle(host); } catch { return; }
     if (relative == null) {
       retry();
       return;
@@ -102,7 +118,7 @@ export function LikeBurstProvider({
 
   const fire = useCallback((anchor: View) => {
     place(anchor, 0, (origin) => {
-      setShots((current) => [...current.slice(-3), { id: Date.now() + Math.random(), ...origin }]);
+      setShots((current) => [...current.slice(-1), { id: Date.now() + Math.random(), ...origin }]);
     });
   }, [place]);
   const remember = useCallback((anchor: View) => {
@@ -149,6 +165,7 @@ function BurstHeart({
   useEffect(() => {
     progress.value = 0;
     progress.value = withDelay(delay, withTiming(1, { duration: 920 }));
+    return () => cancelAnimation(progress);
   }, [delay, play, progress]);
   const style = useAnimatedStyle(() => {
     const t = progress.value;
@@ -213,8 +230,8 @@ export function LikeBurst({ active }: { active: boolean }) {
 }
 
 const styles = StyleSheet.create({
-  layer: { ...StyleSheet.absoluteFillObject, zIndex: 30, overflow: "visible" },
+  layer: { ...StyleSheet.absoluteFill, zIndex: 30, overflow: "visible" },
   stage: { position: "absolute", overflow: "visible" },
   heart: { position: "absolute", left: STAGE.left, top: STAGE.top },
-  anchor: { ...StyleSheet.absoluteFillObject },
+  anchor: { ...StyleSheet.absoluteFill },
 });

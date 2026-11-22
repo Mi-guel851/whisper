@@ -30,10 +30,10 @@ export function StatRow({ stats, appearance = "default" }: { stats: ProfileStat[
   const styles = useStyles(makeStyles);
 
   return (
-    <View style={[styles.wrap, appearance === "own" && { borderRadius: 18, paddingVertical: 14 }]}>
+    <View style={[styles.wrap, appearance === "own" && { borderRadius: 18, paddingVertical: 0 }]}>
       {stats.map((stat, index) => {
         const column = (
-          <View style={styles.column} key={stat.key}>
+          <View style={[styles.column, appearance === "own" && { paddingVertical: 14 }]} key={stat.key}>
             <Text style={[styles.value, appearance === "own" && { fontSize: 19 }]}>{stat.value === null ? "—" : formatCount(stat.value)}</Text>
             <Text style={styles.label} numberOfLines={1}>
               {stat.label}
@@ -58,7 +58,7 @@ export function StatRow({ stats, appearance = "default" }: { stats: ProfileStat[
             ) : (
               column
             )}
-            {index < stats.length - 1 ? <View style={styles.divider} /> : null}
+            {index < stats.length - 1 ? <View style={[styles.divider, appearance === "own" && { marginVertical: 0 }]} /> : null}
           </View>
         );
       })}

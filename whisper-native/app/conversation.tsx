@@ -11,6 +11,7 @@ import AnimatedEmojiMessage from "@/components/chat/AnimatedEmojiMessage";
 import { withOperationDeadline } from "../../shared/operationDeadline";
 import { createRemovalLedger } from "../../shared/optimisticRemoval";
 import { useOpenedActivity } from "@/lib/useOpenedActivity";
+import { TypingDots } from "@/components/chat/TypingDots";
 import { useMotionActive } from "@/lib/useMotionActive";
 import { MessageArrival } from "@/components/chat/MessageMotion";
 import { prepareEditorImage } from "@/lib/prepareEditorImage";
@@ -2469,14 +2470,8 @@ function ConversationScreen() {
     [balance, blockState.either, conversationId, pendingVoice, replyingTo, showToast, userId]
   );
 
-  /* The recording the user was told would go out "when you're back" goes out
-     when they are back — once, and only if it is still the one they were
-     looking at. */
-  useReconnect(
-    useCallback(() => {
-      if (pendingVoice) void sendVoice({ silent: true });
-    }, [pendingVoice, sendVoice])
-  );
+  // A reviewed recording remains a draft across reconnects. Only the Send
+  // button may submit it, after the user has chosen Normal or View once.
 
   /* -----------------------------------------------------------------------
      The 40-coin gate
@@ -3483,7 +3478,7 @@ function ConversationScreen() {
             <View style={styles.composerInner}>
               {recorder.isRecording || pendingVoice ? (
                 <VoiceRecorderPanel
-                  normalEnabled={dmCapabilities}
+                  normalEnabled
                   onModeChange={(viewOnce) => setPendingVoice((value) => value ? { ...value, viewOnce } : value)}
                   recorder={recorder}
                   pending={pendingVoice}
@@ -4404,7 +4399,7 @@ function MessageBubble({
   // Inline native Text lets the receipt flow onto the last line naturally,
   // without onTextLayout measurements, JS sizing loops or a forced footer row.
   const inlineTextMeta = Boolean(message.content) && emojiCount === 0 && !isSticker && !sendFailed;
-  const compactMedia = !hasQuote && !message.content && ((hasPhoto && !photoVisible) || hasVoice);
+  const compactMedia = !hasQuote && !message.content && ((hasPhoto && !photoVisible) || (hasVoice && message.is_view_once));
   const metaInside =
     metaPlacement === "inside" && !inlineTextMeta ? (
       <View style={styles.metaInline}>{metaContent(false)}</View>
@@ -4731,6 +4726,7 @@ function BubbleBody({
           {audioUri ? (
             <VoiceNotePlayer
               uri={audioUri}
+              autoPlay={animateEmoji && !message.id.startsWith("sending-")}
               durationMs={message.audio_duration_ms}
               peaks={message.audio_waveform}
               viewOnce={viewOnce}
@@ -5015,11 +5011,7 @@ function TypingBubble({ recording }: { recording: boolean }) {
             <Ionicons name="mic" size={12} color={COLORS.cyan} />
           </View>
         ) : (
-          <View style={styles.typingDots}>
-            <View style={[styles.typingDot, { opacity: 0.9 }]} />
-            <View style={[styles.typingDot, { opacity: 0.6 }]} />
-            <View style={[styles.typingDot, { opacity: 0.3 }]} />
-          </View>
+          <TypingDots />
         )}
       </View>
     </View>
@@ -5314,8 +5306,8 @@ const makeStyles = () => StyleSheet.create({
     backgroundColor: CHAT.bubbleIn,
   },
   bubbleText: {
-    fontSize: 16,
-    lineHeight: emojiSafeLineHeight(16),
+    fontSize: 14,
+    lineHeight: emojiSafeLineHeight(14),
     /* Keep Android's system emoji fallback even when a parent provides a
        custom text style. The line box is 1.5× the font so a color emoji in a
        sentence — including one sitting under a voice note — is not shaved on
@@ -5323,7 +5315,7 @@ const makeStyles = () => StyleSheet.create({
     fontFamily: Platform.OS === "android" ? "sans-serif" : undefined,
     includeFontPadding: false,
   },
-  inlineReceipt: { fontSize: 11.5, lineHeight: emojiSafeLineHeight(16) },
+  inlineReceipt: { fontSize: 10, lineHeight: emojiSafeLineHeight(14) },
   compactMediaLine: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
 
   /* WhatsApp-style quoted reply: fully inside the parent bubble, its own
@@ -5341,7 +5333,7 @@ const makeStyles = () => StyleSheet.create({
     alignSelf: "stretch",
   },
   replyQuoteMine: { borderLeftColor: COLORS.contrast, backgroundColor: "rgba(255,255,255,0.16)" },
-  replyQuoteText: { fontSize: 13, lineHeight: emojiSafeLineHeight(13), fontWeight: "400", opacity: 0.9 },
+  replyQuoteText: { fontSize: 12, lineHeight: emojiSafeLineHeight(12), fontWeight: "400", opacity: 0.9 },
 
   media: { borderRadius: RADIUS.md, overflow: "hidden", marginBottom: 8 },
   mediaTint: { backgroundColor: "rgba(0,0,0,0.14)" },
@@ -5446,7 +5438,7 @@ const makeStyles = () => StyleSheet.create({
     borderRadius: RADIUS.pill,
     backgroundColor: "rgba(0,0,0,0.45)",
   },
-  meta: { color: CHAT.meta, fontSize: 11.5, fontWeight: "400" },
+  meta: { color: CHAT.meta, fontSize: 10, fontWeight: "400" },
   metaFailed: { color: COLORS.danger },
   metaRetry: { color: COLORS.cyan, fontSize: 10.5, fontWeight: "700", textDecorationLine: "underline" },
 

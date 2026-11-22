@@ -1162,7 +1162,11 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
      never re-deal the timeline or move the scroll position under a thumb that
      is mid-fling. With rows on screen the sync only prepends what was posted
      while the radio was dead; an empty list gets the real open-reload. */
-  useReconnect(useCallback(() => {
+  const quietSyncAt = useRef(0);
+  const quietSync = useCallback(() => {
+    const now = Date.now();
+    if (now - quietSyncAt.current < 15_000) return;
+    quietSyncAt.current = now;
     const request = feedRequest.current;
     const key = feedCacheKey;
     // Cached offsets aren't server cursors after an outage. Re-scan server
@@ -1188,7 +1192,10 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
         if (fresh.length) applyRows(fresh, false, true);
       })
       .catch(() => {});
-  }, [applyRows, feedCacheKey, openReload, query]));
+  }, [applyRows, feedCacheKey, openReload, query]);
+  const quietSyncRef = useRef(quietSync);
+  quietSyncRef.current = quietSync;
+  useReconnect(quietSync);
 
   const firstSortRun = useRef(true);
   const didOpen = useRef(false);
@@ -1228,12 +1235,12 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
     const work = scheduleUiWork(() => {
       if (!alive) return;
       refreshQuestionDay();
-      // Re-entering the feed gets a fresh recommendation session and skeleton reload.
-      if (isOnline() || !didOpen.current || postsRef.current.length === 0) {
-        const reentering = didOpen.current;
+      // Preserve the native list and reading position on return. Only an
+      // empty/cold feed needs a full recommendation-session rebuild.
+      if (!didOpen.current || postsRef.current.length === 0) {
         didOpen.current = true;
-        void openReloadRef.current(reentering);
-      }
+        void openReloadRef.current(false);
+      } else if (isOnline()) quietSyncRef.current();
       if (userId) {
         void fetchWallet(userId).then((wallet) => {
           if (alive && wallet) setBalance(wallet.balance);
@@ -1255,7 +1262,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
       if (wasBackground) {
         wasBackground = false;
         if (isScreenActive() && isOnline()) {
-          void openReloadRef.current(true);
+          quietSyncRef.current();
         }
       }
     });

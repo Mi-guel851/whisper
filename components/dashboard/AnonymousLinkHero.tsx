@@ -71,7 +71,7 @@ export default function AnonymousLinkHero({ profile }: { profile: DashboardProfi
       {/* Scenic artwork is decoration; the actual profile photo remains in the
           existing header, sourced from the authenticated profile. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/dashboard-mountains.jpg" alt="" aria-hidden className="home-hero-img" />
+      <img src="/hero-backdrop.jpg" alt="" aria-hidden className="home-hero-img" />
       <div className="home-hero-scrim" aria-hidden />
 
       <div className="home-hero-content">
@@ -117,6 +117,15 @@ export default function AnonymousLinkHero({ profile }: { profile: DashboardProfi
           <div className="home-hero-actions">
             <button
               type="button"
+              onClick={() => void shareLink()}
+              disabled={!ready}
+              className="home-hero-share"
+            >
+              <Share2 size={16} />
+              <span>Share Link</span>
+            </button>
+            <button
+              type="button"
               onClick={() => void copyLink()}
               disabled={!ready}
               aria-label="Copy Anonymous Link"
@@ -124,15 +133,6 @@ export default function AnonymousLinkHero({ profile }: { profile: DashboardProfi
             >
               {copied ? <Check size={16} /> : <Copy size={16} />}
               <span>{copied ? "Copied!" : "Copy Anonymous Link"}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => void shareLink()}
-              disabled={!ready}
-              className="home-hero-share"
-            >
-              <Share2 size={16} />
-              <span>Share Link</span>
             </button>
           </div>
         </div>

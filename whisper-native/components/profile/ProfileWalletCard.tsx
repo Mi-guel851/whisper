@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
-import { CoinsGlyph } from "@/components/CoinsGlyph";
+import { WhisperCoinIcon } from "@/components/WhisperCoinIcon";
 import CoinChestIllustration from "./CoinChestIllustration";
 import { COLORS, GLASS, GRADIENT_COLORS, useStyles } from "@/lib/theme";
 
@@ -9,9 +9,10 @@ import { COLORS, GLASS, GRADIENT_COLORS, useStyles } from "@/lib/theme";
 export function ProfileWalletCard({ balance, onPress }: { balance: number; onPress: () => void }) {
   const styles = useStyles(makeStyles);
   return <View style={styles.card}>
+    <LinearGradient pointerEvents="none" colors={["rgba(34,211,238,0.08)", "rgba(139,92,246,0.06)", "transparent"]} start={{x:1,y:0.5}} end={{x:0,y:1}} style={StyleSheet.absoluteFill} />
     <View style={styles.copy}>
       <LinearGradient colors={GRADIENT_COLORS} style={styles.coin}>
-        <CoinsGlyph size={20} color={COLORS.contrast} strokeWidth={2.2} />
+        <WhisperCoinIcon size={25} />
       </LinearGradient>
       <View style={styles.detail}>
         <View style={styles.balanceRow}>

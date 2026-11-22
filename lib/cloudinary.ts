@@ -1,3 +1,4 @@
+import { prepareFeedImage } from "./imagePreview";
 /**
  * Cloudinary image storage.
  *
@@ -152,10 +153,18 @@ export async function uploadToCloudinary(
   folder?: string,
   filename?: string
 ): Promise<CloudinaryUpload> {
-  const name = filename || (file instanceof File ? file.name : "upload");
+  let name = filename || (file instanceof File ? file.name : "upload");
   const declaredType = file.type || (file instanceof File ? file.type : "");
   if (declaredType && !CLIENT_ALLOWED_IMAGE_TYPES.has(declaredType)) {
     throw new CloudinaryValidationError("Only JPEG, PNG, WebP, GIF or AVIF images can be uploaded.");
+  }
+  // A large camera original is reduced before enforcing the upload ceiling.
+  // Preserve sticker alpha/animated artwork; flattening it would destroy it.
+  if (file.size > 30 * 1024 * 1024) throw new CloudinaryValidationError("Choose a photo smaller than 30 MB.");
+  if (typeof document !== "undefined" && file.type !== "image/gif" && !/\/(stickers|chat-gifs)(?:\/|$)/.test(folder ?? "")) {
+    const prepared = await prepareFeedImage(file);
+    file = prepared.upload;
+    name = name.replace(/\.[^.]+$/, "") + "." + prepared.extension;
   }
   if (file.size > CLIENT_MAX_UPLOAD_BYTES) {
     throw new CloudinaryValidationError("That image is too large (5 MB max).");

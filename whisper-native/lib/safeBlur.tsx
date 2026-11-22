@@ -1,8 +1,9 @@
 import { usePathname } from "expo-router";
 import { allowsCardGlass } from "./glassBudget";
 import { COLORS } from "./theme";
+import { useForegroundSurface } from "./useForegroundSurface";
 import React, { useContext } from "react";
-import { Platform, View } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
 
 /* Imported by file path ON PURPOSE: babel.config.js aliases the specifier
    "expo-blur" to this module, so importing the real package by name here
@@ -26,6 +27,7 @@ import { BlurTargetContext } from "@/lib/blurTargetContext";
  * prop to expo-blur 57.
  */
 export function BlurView(props: BlurViewProps & { allowLiveBlur?: boolean }) {
+  const foreground = useForegroundSurface();
   const pathname = usePathname();
   const ambientTarget = useContext(BlurTargetContext);
   const {
@@ -38,25 +40,19 @@ export function BlurView(props: BlurViewProps & { allowLiveBlur?: boolean }) {
 
   const blurTarget = explicitTarget ?? ambientTarget ?? undefined;
   const requested = requestedMethod ?? legacyMethod ?? BLUR_METHOD;
-  const method = Platform.OS === "android" && requested !== "none" && !blurTarget ? "none" : requested;
+  const method = !foreground || (Platform.OS === "android" && requested !== "none" && !blurTarget) ? "none" : requested;
 
-  if ((!allowLiveBlur && !allowsCardGlass(pathname)) || method === "none") {
-    const {
-      intensity: _intensity,
-      tint: _tint,
-      blurReductionFactor: _blurReductionFactor,
-      ...viewProps
-    } = nativeProps;
-    // These are valid BlurView-only inputs but intentionally unused by a plain
-    // View fallback. Keep the rest of ViewProps (accessibility, layout, events)
-    // intact so opting out of blur never changes the surface's behavior.
-    void _intensity;
-    void _tint;
-    void _blurReductionFactor;
-    return <View {...viewProps} style={[viewProps.style, !allowLiveBlur && !allowsCardGlass(pathname) && { backgroundColor: COLORS.surfaceSolid }]} />;
-  }
-
-  return <NativeBlurView {...nativeProps} blurTarget={blurTarget} blurMethod={method} />;
+  const allowed = allowLiveBlur || allowsCardGlass(pathname);
+  const { intensity, tint, blurReductionFactor, children, style, ...viewProps } = nativeProps;
+  const radius = StyleSheet.flatten(style)?.borderRadius;
+  // The outer View and its children keep their identity when blur is suspended.
+  // Only the decorative native surface is detached, avoiding a screen remount.
+  return <View {...viewProps} style={[style, (!allowed || !foreground) && { backgroundColor: COLORS.surfaceSolid }]}>
+    {allowed && method !== "none" ? <NativeBlurView key="blur-surface" pointerEvents="none" accessible={false}
+      intensity={intensity} tint={tint} blurReductionFactor={blurReductionFactor}
+      blurTarget={blurTarget} blurMethod={method} style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: "hidden" }]} /> : null}
+    {children}
+  </View>;
 }
 
 /** Expo's native target component, exported here to avoid the Babel alias. */

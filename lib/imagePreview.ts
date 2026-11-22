@@ -191,7 +191,7 @@ function encodePreview(
  * re-encoding one through a canvas keeps the first frame and silently throws the
  * animation away, which is worse than sending a slightly larger file.
  */
-export async function prepareFeedImage(file: File): Promise<PreparedFeedImage> {
+async function prepareFeedImageCore(file: File | Blob): Promise<PreparedFeedImage> {
   if (!file.type.startsWith("image/")) {
     throw new ImagePrepError("That file isn't an image.");
   }
@@ -234,4 +234,19 @@ export async function prepareFeedImage(file: File): Promise<PreparedFeedImage> {
   } finally {
     decoded.release();
   }
+}
+
+// Cache preparation by the original Blob, not a durable store of private media.
+// Prepared output is also recognised so callers that already prepared a feed
+// photo do not decode/re-encode it again at the global upload boundary.
+const preparedImages = new WeakMap<Blob, Promise<PreparedFeedImage>>();
+let preparationTail: Promise<unknown> = Promise.resolve();
+export function prepareFeedImage(file: File | Blob): Promise<PreparedFeedImage> {
+  const cached = preparedImages.get(file);
+  if (cached) return cached;
+  const task = preparationTail.catch(() => {}).then(() => prepareFeedImageCore(file));
+  preparationTail = task.then(() => {}, () => {});
+  preparedImages.set(file, task);
+  void task.then(result => { preparedImages.set(result.upload, Promise.resolve(result)); }, () => { preparedImages.delete(file); });
+  return task;
 }
