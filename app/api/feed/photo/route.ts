@@ -1,3 +1,4 @@
+import { makeFeedThumbnail } from "@/lib/feedThumbnail";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { feedPhotoThumbnailUrl } from "@/lib/feedPhotoVariants";
@@ -71,11 +72,12 @@ async function readImageBytes(
   if (source === "cloudinary") {
     // fetchCloudinaryImage refuses redirects and bounds streamed downloads.
     const thumbnail = timeline ? feedPhotoThumbnailUrl(imagePath, timeline === "grid" ? "grid" : "feed") : null;
-    // Old Cloudinary accounts can refuse transformations. Preserve the image
-    // on that rollout failure; the native view still downsamples to its box.
-    const image = (thumbnail ? await fetchCloudinaryImage(thumbnail) : null) ?? await fetchCloudinaryImage(imagePath);
-    return image && image.bytes.byteLength <= MAX_PHOTO_BYTES && IMAGE_TYPE.test(image.contentType)
-      ? image : null;
+    const rendered = thumbnail ? await fetchCloudinaryImage(thumbnail) : null;
+    if (rendered && rendered.bytes.byteLength <= MAX_PHOTO_BYTES && IMAGE_TYPE.test(rendered.contentType)) return rendered;
+    const image = await fetchCloudinaryImage(imagePath);
+    if (!image || image.bytes.byteLength > MAX_PHOTO_BYTES || !IMAGE_TYPE.test(image.contentType)) return null;
+    // A failed delivery transform is resized here, never sent full-size to a timeline.
+    return timeline ? makeFeedThumbnail(image.bytes, timeline === "grid" ? "grid" : "feed") : image;
   }
 
   /* Legacy: only an owned key from the private `feed-photos` bucket. */
@@ -84,7 +86,8 @@ async function readImageBytes(
   if (error || !file) return null;
   const contentType = file.type.split(";")[0].toLowerCase();
   if (!IMAGE_TYPE.test(contentType) || file.size > MAX_PHOTO_BYTES) return null;
-  return { bytes: await file.arrayBuffer(), contentType };
+  const bytes = await file.arrayBuffer();
+  return timeline ? makeFeedThumbnail(bytes, timeline === "grid" ? "grid" : "feed") : { bytes, contentType };
 }
 
 export async function GET(req: NextRequest) {

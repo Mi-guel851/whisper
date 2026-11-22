@@ -19,7 +19,7 @@ function harness({ cached = null, loadProfile, loadPosts }) {
   const styles = new Proxy({}, { get: () => ({}) });
   const colors = new Proxy({}, { get: () => "#111" });
   const Component = (name) => function Mock(props) { return React.createElement(name, props, props.children); };
-  const fallbackComponents = new Proxy({ __esModule: true }, { get: (obj, key) => obj[key] ?? Component(String(key)) });
+  const fallbackComponents = new Proxy({ __esModule: true }, { get: (obj, key) => obj[key] ?? (obj[key] = Component(String(key))) });
   const FlatList = (props) => React.createElement("FlatList", props,
     props.ListHeaderComponent,
     ...(props.data ?? []).map((item, index) => React.createElement(React.Fragment, { key: item.key ?? index }, props.renderItem({ item, index }))),
@@ -189,5 +189,21 @@ test("normal media uses bounded thumbnails; realtime work batches and releases o
     const after = h.state.likeReads;
     await Renderer.act(async () => { likes.callback({ eventType: "INSERT", new: { post_id: "photo" } }); await tick(); });
     assert.equal(h.state.likeReads, after, "queued callbacks cannot restart work after blur");
+  } finally { if (view) await Renderer.act(async () => view.unmount()); }
+});
+
+
+test("switching profile tabs keeps the list and header avatar mounted", async () => {
+  const h = harness({ cached: profile("a"), loadProfile: async () => profile("a"), loadPosts: async () => [] });
+  let view;
+  try {
+    await Renderer.act(async () => { view = Renderer.create(React.createElement(h.Profile)); await tick(); });
+    const list = view.root.findByType("FlatList");
+    const avatar = view.root.findAllByType("Avatar")[0];
+    for (const tab of ["replies", "media", "saved", "whispers"]) {
+      await Renderer.act(async () => { view.root.findByType("ProfileTabBar").props.onChange(tab); await tick(); });
+      assert.ok(view.root.findByType("FlatList") === list, "one persistent list across layouts");
+      assert.ok(view.root.findAllByType("Avatar")[0] === avatar, "avatar must not remount on tab presses");
+    }
   } finally { if (view) await Renderer.act(async () => view.unmount()); }
 });

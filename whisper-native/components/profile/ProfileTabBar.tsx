@@ -71,13 +71,13 @@ export function ProfileTabBar({
               vibrate("tap");
               onChange(tab.key);
             }}
-            style={[styles.tab, isActive && styles.tabActive, appearance === "own" && { minHeight: 38, borderRadius: 14, overflow: "hidden" }]}
+            style={[styles.tab, isActive && styles.tabActive, appearance === "own" && { minHeight: 40, borderRadius: 18, overflow: "hidden" }]}
             accessibilityRole="tab"
             accessibilityState={{ selected: isActive }}
             accessibilityLabel={tab.label}
           >
             {isActive && appearance === "own" ? <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} pointerEvents="none" /> : null}
-            <Text style={[styles.tabText, isActive && styles.tabTextActive, appearance === "own" && { fontSize: 13 }, isActive && appearance === "own" && { color: COLORS.contrast }]} numberOfLines={1}>
+            <Text style={[styles.tabText, isActive && styles.tabTextActive, appearance === "own" && { fontSize: 14, fontWeight: "700" }, isActive && appearance === "own" && { color: COLORS.contrast }]} numberOfLines={1}>
               {tab.label}
             </Text>
           </Pressable>

@@ -1,3 +1,4 @@
+import { takeVoicePlayback, releaseVoicePlayback, consumeVoiceAutoplay } from "@/lib/voicePlaybackFocus";
 import { ChatMediaScopeContext } from "./chat/MediaScope";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { ViewOnceMark } from "@/components/ViewOnceMark";
@@ -64,6 +65,10 @@ export function VoiceNotePlayer({
   const setupRef = useRef<Promise<AudioPlayer | null> | null>(null);
   const [status, setStatus] = useState<"idle" | "loading" | "playing" | "paused" | "error">("idle");
   const [position, setPosition] = useState(0);
+  const [measuredDuration, setMeasuredDuration] = useState<number | null>(null);
+  const [rate, setRate] = useState(1);
+  const rateRef = useRef(1);
+  const trackWidth = useRef(1);
   const [source, setSource] = useState<string | null>(uri);
   const [error, setError] = useState<string | null>(null);
   const [finishedOnce, setFinishedOnce] = useState(consumed);
@@ -82,6 +87,7 @@ export function VoiceNotePlayer({
     try { subscription?.remove(); } catch { /* The native player may already be gone. */ }
   }, []);
   const stopPlayback = useCallback(() => {
+    releaseVoicePlayback(stopPlayback);
     generationRef.current++;
     loadingRef.current = null;
     setupRef.current = null;
@@ -110,6 +116,7 @@ export function VoiceNotePlayer({
     releaseAudioPlayer(playerRef.current); playerRef.current = null;
     playerUriRef.current = null; loadingRef.current = null; setupRef.current = null;
     setSource(uri);
+    setMeasuredDuration(null);
   }, [uri]);
   useEffect(() => {
     if (consumed) {
@@ -120,10 +127,12 @@ export function VoiceNotePlayer({
 
   const onPlaybackStatus = useCallback((update: AudioStatus) => {
     if (!mountedRef.current || !update.isLoaded || (mediaScope && !mediaScope.isActive())) return;
+    if (Number.isFinite(update.duration) && update.duration > 0) setMeasuredDuration(Math.round(update.duration * 1000));
     if (update.playing || update.didJustFinish) setPosition(Math.max(0, Math.round(update.currentTime * 1000)));
 
     if (update.didJustFinish && !finishHandledRef.current) {
       finishHandledRef.current = true;
+      releaseVoicePlayback(stopPlayback);
       // Completed notes must not keep native players and status listeners
       // alive for the rest of a long chat. Replay creates a fresh player.
       removeSubscription();
@@ -139,13 +148,14 @@ export function VoiceNotePlayer({
         onConsumedRef.current?.();
       }
     }
-  }, [mediaScope, removeSubscription]);
+  }, [mediaScope, removeSubscription, stopPlayback]);
 
   /* One player per mounted bubble; release its native resources on unmount. */
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      releaseVoicePlayback(stopPlayback);
       generationRef.current++;
       loadingRef.current = null;
       removeSubscription();
@@ -166,7 +176,7 @@ export function VoiceNotePlayer({
     const generation = generationRef.current;
     const current = () => mountedRef.current && generationRef.current === generation && (!mediaScope || mediaScope.isActive());
     if (!current()) return null;
-    let target = source;
+    let target = uri ?? source;
 
     /* A view-once note is claimed exactly once, when the user first plays it. */
     if (!target && onClaim && !claimed.current) {
@@ -238,7 +248,7 @@ export function VoiceNotePlayer({
       });
     loadingRef.current = pending;
     return pending;
-  }, [onClaim, onPlaybackStatus, source, mediaScope, removeSubscription]);
+  }, [onClaim, onPlaybackStatus, uri, source, mediaScope, removeSubscription]);
 
   const ensureLoaded = useCallback((): Promise<AudioPlayer | null> => {
     if (setupRef.current) return setupRef.current;
@@ -269,6 +279,8 @@ export function VoiceNotePlayer({
         await player.seekTo(0);
       }
       finishHandledRef.current = false;
+      takeVoicePlayback(stopPlayback);
+      player.setPlaybackRate(rateRef.current);
       player.play();
       setStatus("playing");
     } catch {
@@ -276,16 +288,33 @@ export function VoiceNotePlayer({
       setStatus("error");
       setError("Couldn't play that voice note.");
     }
-  }, [ensureLoaded, finishedOnce, status, viewOnce, mediaScope]);
+  }, [ensureLoaded, finishedOnce, status, viewOnce, mediaScope, stopPlayback]);
 
-  /* Autoplay is used by the chat's "just received" case. */
+  /* Only a user-tapped claim can request autoplay; a recycled row cannot. */
   useEffect(() => {
-    if (!autoPlay) return;
+    if (!autoPlay || !uri || !consumeVoiceAutoplay(mediaScope ?? playerRef, uri)) return;
     void toggle();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoPlay]);
+  }, [autoPlay, uri, mediaScope]);
 
-  const total = (durationMs ?? 0) / 1000;
+  const cycleRate = useCallback(() => {
+    const next = rateRef.current === 1 ? 1.5 : rateRef.current === 1.5 ? 2 : 1;
+    try { playerRef.current?.setPlaybackRate(next); } catch { return; }
+    rateRef.current = next;
+    setRate(next);
+  }, []);
+  const seek = useCallback(async (x: number) => {
+    if (viewOnce || (mediaScope && !mediaScope.isActive())) return;
+    const generation = generationRef.current;
+    try {
+      const player = await ensureLoaded();
+      if (!player || !mountedRef.current || generation !== generationRef.current) return;
+      const seconds = Math.max(0, Math.min(1, x / Math.max(1, trackWidth.current))) * player.duration;
+      await player.seekTo(seconds);
+      if (mountedRef.current && generation === generationRef.current) setPosition(Math.round(seconds * 1000));
+    } catch { /* The play control provides the retry/error state. */ }
+  }, [ensureLoaded, mediaScope, viewOnce]);
+  const total = (measuredDuration ?? durationMs ?? 0) / 1000;
   const progress = total > 0 ? Math.min(1, position / 1000 / total) : 0;
   const accent = foreground ?? (tone === "outgoing" ? "#FFFFFF" : COLORS.text);
 
@@ -313,25 +342,30 @@ export function VoiceNotePlayer({
           <Ionicons
             name={viewOnce && finishedOnce ? "checkmark" : status === "playing" ? "pause" : "play"}
             size={16}
-            color={accent}
+            color="#FFFFFF"
           />
         )}
       </Pressable>
 
       <View style={[styles.body, viewOnce && { flex: 0 }]}>
-        {!viewOnce && <Waveform
+        {!viewOnce && <Pressable accessibilityRole="button" accessibilityLabel="Seek voice note" onLayout={event => { trackWidth.current = event.nativeEvent.layout.width; }} onPress={event => { void seek(event.nativeEvent.locationX); }}><Waveform
           peaks={peaks ?? []}
           progress={progress}
-          bars={30}
-          height={20}
-          color={tone === "outgoing" ? accent : COLORS.cyan}
+          bars={34}
+          height={32}
+          color={COLORS.purple}
           inactiveColor={tone === "outgoing" ? (accent === "#FFFFFF" ? "rgba(255,255,255,0.45)" : "rgba(0,0,0,0.45)") : COLORS.subtle}
-        />}
-        <Text style={[styles.time, tone === "outgoing" && { color: accent }]}>
+        /></Pressable>}
+        <View style={styles.timeRow}>
+        <Text style={[styles.time, { color: accent }]}>
           {status === "playing" || status === "paused"
             ? formatDuration(position)
-            : formatDuration(durationMs ?? 0)}
+            : formatDuration(measuredDuration ?? durationMs ?? 0)}
         </Text>
+        {!viewOnce && <Pressable onPress={cycleRate} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Playback speed ${rate} times. Change speed`} style={styles.speed}>
+          <Text style={[styles.speedText, { color: accent }]}>{rate}×</Text>
+        </Pressable>}
+        </View>
       </View>
 
       {viewOnce ? (
@@ -353,30 +387,36 @@ export function VoiceNotePlayer({
 export function VoiceNotePreview({ durationMs, peaks, foreground, loading }: { durationMs: number | null; peaks: number[] | null; foreground: string; loading: boolean }) {
   const styles = useStyles(makeStyles);
   return <View style={styles.row}>
-    <View style={styles.button}>{loading ? <Spinner size="small" color={foreground} /> : <Ionicons name="play" size={16} color={foreground} />}</View>
+    <View style={styles.button}>{loading ? <Spinner size="small" color={foreground} /> : <Ionicons name="play" size={16} color="#FFFFFF" />}</View>
     <View style={styles.body}>
-      <Waveform peaks={peaks ?? []} progress={0} bars={30} height={20} color={foreground} inactiveColor={foreground === "#FFFFFF" ? "rgba(255,255,255,0.45)" : "rgba(0,0,0,0.45)"} />
-      <Text style={[styles.time, { color: foreground }]}>{formatDuration(durationMs ?? 0)}</Text>
+      <Waveform peaks={peaks ?? []} progress={0} bars={34} height={32} color={foreground} inactiveColor={foreground === "#FFFFFF" ? "rgba(255,255,255,0.45)" : "rgba(0,0,0,0.45)"} />
+      <View style={styles.timeRow}>
+        <Text style={[styles.time, { color: foreground }]}>{formatDuration(durationMs ?? 0)}</Text>
+        <View style={styles.speed}><Text style={[styles.speedText, { color: foreground }]}>1×</Text></View>
+      </View>
     </View>
   </View>;
 }
 
 const makeStyles = () => StyleSheet.create({
-  row: { flexDirection: "row", alignItems: "center", gap: 8, width: 208, maxWidth: "100%", minWidth: 0 },
+  row: { flexDirection: "row", alignItems: "center", gap: 8, width: 248, maxWidth: "100%", minWidth: 0, flexShrink: 1 },
   rowOnce: { width: undefined, minWidth: 112 },
   rowOutgoing: {},
   button: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: GLASS.buttonSecondary.bg,
+    backgroundColor: COLORS.purple,
   },
-  buttonOutgoing: { backgroundColor: "rgba(10,8,20,0.16)" },
+  buttonOutgoing: { backgroundColor: COLORS.purple },
   buttonConsumed: { opacity: 0.68 },
   body: { flex: 1, minWidth: 0, gap: 2 },
-  time: { color: COLORS.muted, fontSize: 11, fontWeight: "700" },
+  time: { color: COLORS.muted, fontSize: 10, fontWeight: "500" },
+  timeRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  speed: { borderRadius: 8, backgroundColor: "rgba(128,128,160,0.12)", paddingHorizontal: 5, paddingVertical: 1 },
+  speedText: { fontSize: 9, fontWeight: "700" },
   error: { color: COLORS.danger, fontSize: 11, maxWidth: 120 },
 });
 

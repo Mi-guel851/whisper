@@ -650,7 +650,7 @@ headerIconButton: {
     feedTitle: { fontSize: 16, fontWeight: "800", color: COLORS.text },
     feedSub: { fontSize: 11.5, fontWeight: "500", lineHeight: 16, color: COLORS.subtle },
     feedViewAll: { flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 0, minHeight: 32 },
-    feedViewAllText: { fontSize: 13, fontWeight: "750", color: COLORS.info },
+    feedViewAllText: { fontSize: 13, fontWeight: "700", color: COLORS.info },
     inlineAction: { flexDirection: "row", alignItems: "center", gap: 4, paddingVertical: 4 },
     sectionHint: { marginTop: 6, color: COLORS.subtle, fontSize: 11.5, fontWeight: "700", textAlign: "center" },
     previewPost: { marginTop: 10, marginBottom: 2, paddingHorizontal: 14 },

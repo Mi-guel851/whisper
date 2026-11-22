@@ -1,4 +1,5 @@
 "use client";
+import { prepareFeedImage } from "@/lib/imagePreview";
 
 import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
@@ -76,8 +77,8 @@ export default function PublicWhisperForm({ username, hasAvatar, badge = null }:
       return;
     }
 
-    if (file.size > 1 * 1024 * 1024) {
-      showToast("Image must be under 1MB.");
+    if (file.size > 30 * 1024 * 1024) {
+      showToast("Choose an image under 30MB; it will be compressed before sending.");
       return;
     }
 
@@ -123,12 +124,17 @@ export default function PublicWhisperForm({ username, hasAvatar, badge = null }:
     const body = new FormData();
     body.set("recipientUsername", username);
     body.set("message", message);
-    if (imageFile) body.set("image", imageFile);
+
 
     // The POST request itself is observed at the trusted edge. Client-provided
     // location or device data is never accepted as an authoritative hint.
     let response: Response;
     try {
+      if (imageFile) {
+        const prepared = await prepareFeedImage(imageFile);
+        if (prepared.upload.size > 1024 * 1024) throw new Error("Image too large");
+        body.set("image", prepared.upload, "whisper.jpg");
+      }
       const { data: { session } } = await supabase.auth.getSession();
       response = await fetch("/api/whispers/send", {
         method: "POST",

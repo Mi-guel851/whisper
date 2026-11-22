@@ -90,8 +90,8 @@ export default function AvatarUpload({
       return;
     }
 
-    if (file.size > MAX_BYTES) {
-      showToast("Image must be under 5MB.", { variant: "error" });
+    if (file.size > 30 * 1024 * 1024) {
+      showToast("Choose an image under 30MB; it will be compressed before uploading.", { variant: "error" });
       return;
     }
 

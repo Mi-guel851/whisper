@@ -1,3 +1,5 @@
+import { LucideIcon } from "@/components/icons/Lucide";
+import { profileListRows } from "@/lib/profileListRows";
 import { withOperationDeadline } from "../../../shared/operationDeadline";
 import { createRemovalLedger, subtreeIds } from "../../../shared/optimisticRemoval";
 import CoinChestIllustration from "@/components/profile/CoinChestIllustration";
@@ -193,6 +195,7 @@ type TabRow = {
   fallbackUri?: string;
   /** This is the whisper that opens the profile. */
   pinned?: boolean;
+  mediaCells?: TabRow[];
 };
 
 export type ProfileScreenProps = {
@@ -207,7 +210,12 @@ export type ProfileScreenProps = {
 
 export default function ProfileScreen({ userId: subjectIdProp, username: usernameParam, openChat = false, verificationRequest }: ProfileScreenProps) {
   const styles = useStyles(makeProfileStyles);
-  const trackVisible = useFeedImpressionTracker((item) => item?.post?.id ?? null);
+  const trackVisiblePosts = useFeedImpressionTracker((item) => item?.post?.id ?? null);
+  const trackVisible = useCallback((event: Parameters<typeof trackVisiblePosts>[0]) => {
+    trackVisiblePosts({ ...event, viewableItems: event.viewableItems.flatMap(token =>
+      token.item?.mediaCells ? token.item.mediaCells.map((item: TabRow) => ({ ...token, key: item.key, item })) : [token]
+    ) });
+  }, [trackVisiblePosts]);
   const viewabilityConfig = useRef({ viewAreaCoveragePercentThreshold: 5, minimumViewTime: 0 }).current;
   const { userId: viewerId, session, loading: sessionLoading } = useSession();
   const { showToast } = useToast();
@@ -224,7 +232,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   const anonymousOther = mode === "user";
 
   const [subjectId, setSubjectId] = useState("");
-  const [profile, setProfile] = useState<Profile | null>(null);
+  const [profile, setProfile] = useState<Profile | null>(() => mode === "own" && viewerId ? safeProfile(accountSnapshotFor(viewerId).profile, viewerId) : null);
   const profileRef = useRef(profile);
   profileRef.current = profile;
   const removals = useMemo(() => createRemovalLedger<FeedPost>(), [profileScope]);
@@ -252,7 +260,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   const [savedRows, setSavedRows] = useState<SavedPost[]>([]);
   const [savedUnavailable, setSavedUnavailable] = useState(false);
   const [activeTab, setActiveTab] = useState<ProfileTabKey>("whispers");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !profile);
   const [loadFailed, setLoadFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [bioExpanded, setBioExpanded] = useState(false);
@@ -1652,14 +1660,12 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
 
   const renderProfileRow = useCallback(
     ({ item }: { item: TabRow }) => {
-      if (activeTab === "media") {
-        return (
-          <MediaCell
-            uri={item.uri ?? null}
-            fallbackUri={item.fallbackUri}
-            onPress={() => rowActions.current.openThread(item.post.id)}
-          />
-        );
+      if (item.mediaCells) {
+        return <View style={{ flexDirection: "row", width: "100%" }}>
+          {item.mediaCells.map(cell => <View key={cell.key} style={{ width: "33.333333%", aspectRatio: 1, padding: 2 }}>
+            <MediaCell uri={cell.uri ?? null} fallbackUri={cell.fallbackUri} onPress={() => rowActions.current.openThread(cell.post.id)} />
+          </View>)}
+        </View>;
       }
       const post = item.post;
       const handlers = handlersFor(item);
@@ -1704,7 +1710,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
         />
       );
     },
-    [activeTab, handlersFor, likeCountMap, repostCounts, likedMap, repostedMap, savedMap, expandedMap, viewerId]
+    [handlersFor, likeCountMap, repostCounts, likedMap, repostedMap, savedMap, expandedMap, viewerId]
   );
 
   const emptyState = loading ? (
@@ -1876,9 +1882,9 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           }
         >
           <FrostPanel variant="regular" pointerEvents="none" style={StyleSheet.absoluteFill} />
-          <View style={styles.verifyRowIcon}>
+          <LinearGradient colors={verificationRow === "verified" ? GRADIENT_COLORS : [COLORS.card, COLORS.card]} start={GRADIENT_START} end={GRADIENT_END} style={styles.verifyRowIcon}>
             {verificationRow === "verified" ? (
-              <VerifiedBadge size={22} official={officialIdentity} userId={resolvedId} />
+              <LucideIcon name="badge-check" size={20} color={COLORS.contrast} />
             ) : (
               <Ionicons
                 name={
@@ -1902,7 +1908,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
                 }
               />
             )}
-          </View>
+          </LinearGradient>
           <View style={styles.verifyRowText}>
             <View style={styles.verifyTitleLine}>
               <Text style={styles.verifyRowTitle}>
@@ -2123,6 +2129,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           {whisperLinkLabel(profile?.username)}
         </Text>
         <View style={styles.copyPill}>
+          <Ionicons name="copy-outline" size={15} color={COLORS.textSoft} />
           <Text style={styles.copyPillText}>Copy</Text>
         </View>
       </Pressable> : null}
@@ -2203,15 +2210,15 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
         ) : null}
 
         <FlashList
-          key={activeTab}
-          data={tabRows}
+          key={profileScope}
+          data={profileListRows(tabRows, activeTab === "media")}
           onViewableItemsChanged={trackVisible}
           viewabilityConfig={viewabilityConfig}
-          numColumns={activeTab === "media" ? 3 : 1}
+          numColumns={1}
           keyExtractor={(item) => item.key}
 
-          drawDistance={800}
-          getItemType={(item) => activeTab === "media" ? "media" : "post"}
+          drawDistance={400}
+          getItemType={(item) => item.mediaCells ? "media" : "post"}
           /* ONE column for everything that is read; the media tab keeps its
              dense three-column grid because photos are scanned, not read. */
           contentContainerStyle={styles.list}
@@ -2756,8 +2763,8 @@ const makeProfileStyles = () => StyleSheet.create({
     borderColor: GLASS.borderStrong,
   },
   verifyRowIcon: {
-    width: 28,
-    height: 28,
+    width: 42,
+    height: 42,
     borderRadius: 14,
     alignItems: "center",
     justifyContent: "center",
@@ -2765,7 +2772,7 @@ const makeProfileStyles = () => StyleSheet.create({
   verifyRowText: { flex: 1, minWidth: 0 },
   verifyTitleLine: { flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" },
   verifyRowTitle: { color: COLORS.text, fontSize: 13, fontWeight: "700", flexShrink: 1 },
-  verifyRowSub: { color: COLORS.cyan, opacity: 0.75, fontSize: 11.5, marginTop: 2 },
+  verifyRowSub: { color: COLORS.purple, opacity: 0.75, fontSize: 11.5, marginTop: 2 },
   renewInline: { flexDirection: "row", alignItems: "center", gap: 3 },
   /* A deadline is a status, not a brand moment: the amber stays semantic and
      theme-mapped (the light theme's amber is deeper so it reads on white). */
@@ -2834,14 +2841,15 @@ const makeProfileStyles = () => StyleSheet.create({
     paddingVertical: 10,
   },
   linkIcon: {
-    width: 28,
-    height: 28,
-    borderRadius: 8,
+    width: 36,
+    height: 36,
+    borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
   },
-  linkText: { flex: 1, color: COLORS.cyan, fontSize: 12, fontWeight: "600" },
+  linkText: { flex: 1, color: COLORS.purple, fontSize: 14, fontWeight: "600" },
   copyPill: {
+    flexDirection: "row", alignItems: "center", gap: 6, minHeight: 40,
     backgroundColor: COLORS.card,
     borderWidth: 1,
     borderColor: GLASS.border,

@@ -216,8 +216,8 @@ export function ProfileAvatar({
       showToast("Please select an image file.", { variant: "error" });
       return;
     }
-    if (file.size > AVATAR_BYTES_LIMIT) {
-      showToast("Image must be under 5MB.", { variant: "error" });
+    if (file.size > 30 * 1024 * 1024) {
+      showToast("Choose an image under 30MB; it will be compressed before uploading.", { variant: "error" });
       return;
     }
 

@@ -427,6 +427,10 @@ export async function sendPhotoMessage(input: {
     uploaded = await uploadImage(imageToUpload, `${CLOUDINARY_FOLDERS.viewOnce}/${input.senderId}`, input.accessToken, { prepared: true });
   } catch (cause) {
     return { ok: false, error: safeErrorMessage(cause, "Couldn't upload that photo.") };
+  } finally {
+    if (imageToUpload.uri !== input.image.uri) {
+      void FileSystem.deleteAsync(imageToUpload.uri, { idempotent: true }).catch(() => {});
+    }
   }
 
   /* One atomic server transaction: permanent chat receipt, membership photo

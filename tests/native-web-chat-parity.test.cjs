@@ -47,8 +47,8 @@ test('bubble padding and receipt spacing retain the web rhythm without a JS text
   assert.equal(shape.BUBBLE_PAD_H, 12); assert.equal(shape.BUBBLE_PAD_V, 8);
   assert.equal(shape.BUBBLE_RADIUS, 20); assert.equal(shape.QUOTE_RADIUS, 12);
   const source = read(file);
-  assert.match(source, /inlineReceipt: \{ fontSize: 11\.5, lineHeight: 22 \}/);
-  assert.match(source, /fontSize: 16,\s*lineHeight: 22/);
+  assert.match(source, /inlineReceipt: \{ fontSize: 10, lineHeight: emojiSafeLineHeight\(14\) \}/);
+  assert.match(source, /fontSize: 14,\s*lineHeight: emojiSafeLineHeight\(14\)/);
   assert.match(declaration('BubbleBody'), /\\u2002/);
   assert.doesNotMatch(declaration('BubbleBody'), /onTextLayout|requestAnimationFrame|setInterval/);
 });
@@ -57,7 +57,7 @@ test('native composer puts text and attachments inside the field, with a separat
   const Composer = compile(declaration('ComposerRow') + '\nmodule.exports=ComposerRow;', {
     memo: fn => fn, useStyles: () => styles, makeStyles: noop, useSyncExternalStore: (_, get) => get(), useRef: value => ({ current: value }),
     useFocusEffect: noop, useCallback: fn => fn, useEffect: noop, View: 'View', Pressable: 'Pressable', SparkTextInput: 'Input', Ionicons: 'Icon', LinearGradient: 'Gradient',
-    COLORS: {}, GLASS: {}, GRADIENT_COLORS: ['#00FFFF', '#8800FF'], StyleSheet: { absoluteFill: {} },
+    BlurView: 'BlurView', COMPOSER_BLUR_INTENSITY: 24, BLUR_METHOD: 'none', BLUR_REDUCTION: 4, COLORS: {}, GLASS: {}, GRADIENT_COLORS: ['#00FFFF', '#8800FF'], StyleSheet: { absoluteFill: {} },
   });
   for (const draft of ['', 'Hello']) {
     const tree = Composer({ store: { get: () => draft }, onCapturePhoto: noop });

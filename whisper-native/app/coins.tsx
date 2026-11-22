@@ -306,7 +306,7 @@ export default function CoinsScreen() {
   const handleExplorePlan = useCallback((badge?: BadgeType) => {
     const target: MembershipTier = badge === "white" ? "gold" : "premium";
     setChosenPlan(target);
-    setPlansOpen(true);
+    scrollRef.current?.scrollTo({ y: Math.max(0, plansY.current - 12), animated: true });
   }, []);
 
   const handleTopUpNeeded = useCallback(() => {
@@ -679,7 +679,6 @@ export default function CoinsScreen() {
         <SheetRow
           icon="wallet-outline"
           label="Copy Address"
-          detail="Wallet Address"
           detail={address ? maskWalletAddress(address) : "Loading address…"}
           onPress={() => {
             setMoreOpen(false);

@@ -28,3 +28,22 @@
 :root:not([data-theme='light']) .dashboard-native .home-hero { background: #100a23; }
 :root:not([data-theme='light']) .dashboard-native .home-hero-scrim { background: rgba(8,4,22,0.42); }
 @media (max-width: 420px) { .dashboard-native .home-hero-actions button { font-size: 11px; padding-inline: 8px; } }
+
+/* Home follows the native hierarchy at every viewport, with a bounded desktop column. */
+.dashboard-native .dashboard-sidebar { display: none; }
+ :root:not([data-theme='light']) .dashboard-native .home-hero-img,
+:root:not([data-theme='light']) .dashboard-native .home-hero-scrim { display: block; }
+.dashboard-native .home-hero-top > div { gap: 2px !important; }
+.dashboard-native .home-hero-title { font-size: 24px; line-height: 30px; font-weight: 900; }
+.dashboard-native .home-hero-tagline { font-size: 11.5px; }
+.dashboard-native .home-hero-link-panel { margin-top: 8px; padding: 8px; }
+.dashboard-native .home-hero-url-row { min-height: 32px; }
+.dashboard-native .home-hero-url { font-size: 10.5px; }
+.dashboard-native .home-hero-actions button { min-height: 34px; border-radius: 11px; }
+.dashboard-native .home-hero-share { order: -1; background: var(--brand-gradient); color: white; }
+.dashboard-native .home-hero-copy { background: var(--theme-surface-solid); color: var(--theme-text); border: 1px solid var(--theme-border); }
+.dashboard-native .dashboard-right-rail { inset: auto; }
+
+:root[data-theme='light'] .dashboard-native .home-hero { background: radial-gradient(circle at 90% 0, rgba(124,58,237,0.1), transparent 48%), linear-gradient(135deg, #fff, #f6f2ff); }
+.dashboard-native .dashboard-right-rail { max-height: none; overflow: visible; padding-bottom: 0; }
+.dashboard-native .home-hero-actions { gap: 7px; margin-top: 6px; }

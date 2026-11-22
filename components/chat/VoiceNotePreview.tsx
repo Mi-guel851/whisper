@@ -72,7 +72,7 @@ function resample(peaks: number[], count: number): number[] {
 }
 
 function VoiceNotePreviewBase({
-  normalEnabled = false,
+  normalEnabled = true,
   onModeChange,
   recording,
   sending,
