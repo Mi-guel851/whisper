@@ -274,6 +274,22 @@ function patchTriggerSource(source) {
  * JS runtime/session has loaded. Keep the response queued for Expo/JS to do
  * the authenticated call operation; tapping the banner alone keeps ringing. */
 function patchCallResponseSource(source) {
+  const replyMarker = "WHISPER_HEADLESS_INLINE_REPLY";
+  if (!source.includes(replyMarker)) {
+    const anchor = "  override fun handleNotificationResponse(notificationResponse: NotificationResponse) {";
+    if (!source.includes(anchor)) throw new Error("Inline reply: Expo response anchor changed");
+    source = source.replace(anchor, anchor + `
+    // ${replyMarker}: a RemoteInput reply runs without launching a screen.
+    if (notificationResponse.actionIdentifier == "whisper-message-reply") {
+      try {
+        val handled = Class.forName(context.packageName + ".calls.WhisperNotificationReply")
+          .getMethod("dispatch", Context::class.java, android.os.Bundle::class.java)
+          .invoke(null, context, expo.modules.notifications.notifications.NotificationSerializer.toBundle(notificationResponse)) as? Boolean
+        if (handled == true) return
+      } catch (_: Exception) { /* Keep Expo's pending response if a worker cannot start. */ }
+    }
+`);
+  }
   const marker = "WHISPER_NATIVE_CALL_ACTION";
   if (source.includes(marker)) return source;
   const anchor = '      NotificationsService.dismiss(context, arrayOf(notificationResponse.notification.notificationRequest.identifier))';

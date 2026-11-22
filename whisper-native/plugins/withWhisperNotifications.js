@@ -977,7 +977,7 @@ object WhisperConversations {
 
     if (!bubblesEnabled) return
     try {
-      builder.setBubbleMetadata(NotificationCompat.BubbleMetadata.Builder(shortcutId).build())
+      builder.setBubbleMetadata(NotificationCompat.BubbleMetadata.Builder(shortcutId).setDesiredHeight(640).build())
     } catch (error: Exception) {
       /* The bubble metadata is optional; the conversation notification stands. */
     }

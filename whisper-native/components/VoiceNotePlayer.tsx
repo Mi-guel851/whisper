@@ -1,5 +1,6 @@
+import { useVoiceNoteProximity } from "@/lib/voiceNoteProximity";
 import { readableBubble } from "@/lib/bubbleContrast";
-import { takeVoicePlayback, releaseVoicePlayback, consumeVoiceAutoplay } from "@/lib/voicePlaybackFocus";
+import { takeVoicePlayback, releaseVoicePlayback, consumeVoiceAutoplay, isVoicePlaybackCallActive } from "@/lib/voicePlaybackFocus";
 import { ChatMediaScopeContext } from "./chat/MediaScope";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { ViewOnceMark } from "@/components/ViewOnceMark";
@@ -81,6 +82,7 @@ export function VoiceNotePlayer({
   const finishedOnceRef = useRef(consumed);
   const finishHandledRef = useRef(false);
   const viewOnceRef = useRef(viewOnce);
+  useVoiceNoteProximity(status === "playing");
   const onConsumedRef = useRef(onConsumed);
 
   const sourceUriRef = useRef(uri); sourceUriRef.current = uri;
@@ -272,6 +274,7 @@ export function VoiceNotePlayer({
       return;
     }
 
+    if (isVoicePlaybackCallActive()) { setError("Finish the call before playing a voice note."); return; }
     setError(null);
     setStatus("loading");
     try {

@@ -19,3 +19,10 @@ export function consumeVoiceAutoplay(scope: object, uri: string) {
   played.add(uri);
   return true;
 }
+
+let callAudioActive = false;
+export function isVoicePlaybackCallActive() { return callAudioActive; }
+export function setVoicePlaybackCallActive(active: boolean) {
+  callAudioActive = active;
+  if (active) { const stop = current; current = null; stop?.(); }
+}

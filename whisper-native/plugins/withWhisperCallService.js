@@ -393,8 +393,8 @@ class WhisperCallModule(private val context: ReactApplicationContext) :
   }
 
   override fun onHostResume() { WhisperCallAudio.resume(context.currentActivity) }
-  override fun onHostPause() {}
-  override fun onHostDestroy() { WhisperCallAudio.detachActivity() }
+  override fun onHostPause() { WhisperCallAudio.setVoiceNoteProximity(context, false) }
+  override fun onHostDestroy() { WhisperCallAudio.setVoiceNoteProximity(context, false); WhisperCallAudio.detachActivity() }
 
   @ReactMethod
   fun isIncomingCallStopped(identifier: String, promise: Promise) {
@@ -459,6 +459,8 @@ class WhisperCallModule(private val context: ReactApplicationContext) :
     }
   }
 
+  @ReactMethod
+  fun setVoiceNoteProximityActive(active: Boolean) { WhisperCallAudio.setVoiceNoteProximity(context, active) }
   @ReactMethod
   fun setCallAudioActive(active: Boolean) { WhisperCallAudio.setActive(context, context.currentActivity, active) }
   @ReactMethod
@@ -654,6 +656,7 @@ function withCallSources(config) {
       fs.writeFileSync(path.join(dir, "WhisperCallModule.kt"), sources.module);
       fs.writeFileSync(path.join(dir, "WhisperCallPackage.kt"), sources.pkg);
       fs.writeFileSync(path.join(dir, "WhisperCallAudio.kt"), sources.audio);
+      fs.writeFileSync(path.join(dir, "WhisperNotificationReply.kt"), require("./notificationReplySources")(packageName));
       return cfg;
     },
   ]);
@@ -685,6 +688,10 @@ function withCallManifest(config) {
       });
     }
 
+    if (!services.some(entry => entry?.$?.["android:name"] === ".calls.WhisperNotificationReplyService")) {
+      services.push({ $: { "android:name": ".calls.WhisperNotificationReplyService", "android:exported": "false",
+        "android:foregroundServiceType": "dataSync", "android:stopWithTask": "false" } });
+    }
     const receivers = application.receiver ?? (application.receiver = []);
     if (!receivers.some((entry) => entry?.$?.["android:name"] === ".calls.WhisperCallActionReceiver")) {
       receivers.push({

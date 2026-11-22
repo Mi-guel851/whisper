@@ -2628,6 +2628,9 @@ function ConversationScreen() {
   const jumpRowsRef = useRef(newestFirstRows);
   jumpRowsRef.current = newestFirstRows;
   const jumpGeneration = useRef(0);
+  const [jumpFocusId, setJumpFocusId] = useState<string | null>(null);
+  const jumpFocusTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (jumpFocusTimer.current) clearTimeout(jumpFocusTimer.current); }, [conversationId]);
   useEffect(() => () => { jumpGeneration.current++; }, [conversationId]);
   const scrollToMessage = useCallback(async (id: string) => {
     const generation = ++jumpGeneration.current;
@@ -2645,12 +2648,16 @@ function ConversationScreen() {
     if (index < 0) { showToast("That message isn't loaded yet. Load earlier messages and try again.", { variant: "subtle" }); return false; }
     atBottomRef.current = false;
     setAtBottom(false);
+    setJumpFocusId(id);
+    if (jumpFocusTimer.current) clearTimeout(jumpFocusTimer.current);
+    jumpFocusTimer.current = setTimeout(() => setJumpFocusId(null), 2200);
     scrollIndexRetries.current = 0;
     /* FlatList walks normal flow: a jump to a row outside the render window
        reports through onScrollToIndexFailed (below), which walks the list to
        the estimate and retries — bounded, then an honest toast instead of a
        silent no-op. */
     const attemptJump = () => {
+      if (generation !== jumpGeneration.current) return;
       try {
         listRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0.5 });
       } catch {
@@ -3060,7 +3067,7 @@ function ConversationScreen() {
             : null
         }
         bubbleStyleId={bubbleStyleId}
-        searchActive={searchOpen && item.kind === "message" && item.message.id === activeSearchId}
+        searchActive={item.kind === "message" && (item.message.id === jumpFocusId || (searchOpen && item.message.id === activeSearchId))}
         /* NO MENU STATE HERE, DELIBERATELY. A prop that changes when the menu
            opens makes this callback a new function, and FlatList repaints every
            mounted cell when `renderItem` changes identity. The pressed row
@@ -3079,6 +3086,7 @@ function ConversationScreen() {
       newestFirstRows,
       searchOpen,
       activeSearchId,
+      jumpFocusId,
       claimedAudio,
       claimedPhotos,
       claiming,
