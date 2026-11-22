@@ -1,3 +1,4 @@
+import { readableBubble } from "@/lib/bubbleContrast";
 import { takeVoicePlayback, releaseVoicePlayback, consumeVoiceAutoplay } from "@/lib/voicePlaybackFocus";
 import { ChatMediaScopeContext } from "./chat/MediaScope";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
@@ -39,6 +40,7 @@ export function VoiceNotePlayer({
   onConsumed,
   tone = "incoming",
   foreground,
+  controlColor,
 }: {
   /** Null while the note is still being claimed. */
   uri: string | null;
@@ -55,6 +57,7 @@ export function VoiceNotePlayer({
   /** `incoming` is a glass bubble; `outgoing` is the gradient one. */
   tone?: "incoming" | "outgoing";
   foreground?: string;
+  controlColor?: string;
 }) {
   const styles = useStyles(makeStyles);
   const mediaScope = useContext(ChatMediaScopeContext);
@@ -317,6 +320,8 @@ export function VoiceNotePlayer({
   const total = (measuredDuration ?? durationMs ?? 0) / 1000;
   const progress = total > 0 ? Math.min(1, position / 1000 / total) : 0;
   const accent = foreground ?? (tone === "outgoing" ? "#FFFFFF" : COLORS.text);
+  const buttonColor = controlColor ?? accent;
+  const buttonInk = readableBubble([buttonColor, buttonColor], COLORS.background).ink;
 
   if (viewOnce && finishedOnce) return <View style={{ flexDirection: "row", alignItems: "center", gap: 7, paddingVertical: 0 }} accessibilityLabel="Voice note played once">
     <ViewOnceMark size={17} color={accent} opened /><Text style={{ color: accent, fontSize: 13 }}>Played</Text>
@@ -326,7 +331,7 @@ export function VoiceNotePlayer({
       <Pressable
         onPress={toggle}
         disabled={status === "loading" || (viewOnce && finishedOnce)}
-        style={[styles.button, tone === "outgoing" && styles.buttonOutgoing, viewOnce && finishedOnce && styles.buttonConsumed]}
+        style={[styles.button, { backgroundColor: buttonColor }, tone === "outgoing" && styles.buttonOutgoing, viewOnce && finishedOnce && styles.buttonConsumed]}
         accessibilityRole="button"
         accessibilityLabel={
           viewOnce && finishedOnce
@@ -337,12 +342,12 @@ export function VoiceNotePlayer({
         }
       >
         {status === "loading" ? (
-          <Spinner size="small" color={accent} />
+          <Spinner size="small" color={buttonInk} />
         ) : (
           <Ionicons
             name={viewOnce && finishedOnce ? "checkmark" : status === "playing" ? "pause" : "play"}
             size={16}
-            color="#FFFFFF"
+            color={buttonInk}
           />
         )}
       </Pressable>
@@ -353,7 +358,7 @@ export function VoiceNotePlayer({
           progress={progress}
           bars={34}
           height={32}
-          color={COLORS.purple}
+          color={accent}
           inactiveColor={tone === "outgoing" ? (accent === "#FFFFFF" ? "rgba(255,255,255,0.45)" : "rgba(0,0,0,0.45)") : COLORS.subtle}
         /></Pressable>}
         <View style={styles.timeRow}>
@@ -384,10 +389,12 @@ export function VoiceNotePlayer({
 
 /** Static waveform until the user's tap requests the existing signed URL.
  * Scrolling a normal voice note never allocates or preloads an audio player. */
-export function VoiceNotePreview({ durationMs, peaks, foreground, loading }: { durationMs: number | null; peaks: number[] | null; foreground: string; loading: boolean }) {
+export function VoiceNotePreview({ durationMs, peaks, foreground, loading, controlColor }: { controlColor?: string; durationMs: number | null; peaks: number[] | null; foreground: string; loading: boolean }) {
   const styles = useStyles(makeStyles);
+  const buttonColor = controlColor ?? foreground;
+  const buttonInk = readableBubble([buttonColor, buttonColor], COLORS.background).ink;
   return <View style={styles.row}>
-    <View style={styles.button}>{loading ? <Spinner size="small" color={foreground} /> : <Ionicons name="play" size={16} color="#FFFFFF" />}</View>
+    <View style={[styles.button, { backgroundColor: buttonColor }]}>{loading ? <Spinner size="small" color={buttonInk} /> : <Ionicons name="play" size={16} color={buttonInk} />}</View>
     <View style={styles.body}>
       <Waveform peaks={peaks ?? []} progress={0} bars={34} height={32} color={foreground} inactiveColor={foreground === "#FFFFFF" ? "rgba(255,255,255,0.45)" : "rgba(0,0,0,0.45)"} />
       <View style={styles.timeRow}>
@@ -410,7 +417,7 @@ const makeStyles = () => StyleSheet.create({
     justifyContent: "center",
     backgroundColor: COLORS.purple,
   },
-  buttonOutgoing: { backgroundColor: COLORS.purple },
+  buttonOutgoing: {},
   buttonConsumed: { opacity: 0.68 },
   body: { flex: 1, minWidth: 0, gap: 2 },
   time: { color: COLORS.muted, fontSize: 10, fontWeight: "500" },

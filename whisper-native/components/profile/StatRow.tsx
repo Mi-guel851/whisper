@@ -30,7 +30,7 @@ export function StatRow({ stats, appearance = "default" }: { stats: ProfileStat[
   const styles = useStyles(makeStyles);
 
   return (
-    <View style={[styles.wrap, appearance === "own" && { borderRadius: 18, paddingVertical: 0 }]}>
+    <View style={[styles.wrap, appearance === "own" && { borderRadius: 18, paddingVertical: 0, borderWidth: 0, backgroundColor: COLORS.surfaceSolid }]}>
       {stats.map((stat, index) => {
         const column = (
           <View style={[styles.column, appearance === "own" && { paddingVertical: 14 }]} key={stat.key}>

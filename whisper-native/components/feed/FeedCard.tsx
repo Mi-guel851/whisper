@@ -1,3 +1,4 @@
+import { PostActionIcon } from "@/components/feed/PostActionIcon";
 import { emojiSafeLineHeight } from "@/lib/emojiFit";
 import LinkifiedText from "@/components/LinkifiedText";
 import WebsitePreview from "@/components/WebsitePreview";
@@ -462,7 +463,7 @@ export const FeedCard = React.memo(function FeedCard({
                   accessibilityRole="button"
                   accessibilityLabel={reposted ? "Undo repost" : "Repost"}
                 >
-                  <Ionicons name="repeat-outline" size={17} color={reposted ? COLORS.info : COLORS.muted} />
+                  <PostActionIcon name="repeat-outline" size={17} color={reposted ? COLORS.info : COLORS.muted} />
                   {typeof repostCount === "number" && repostCount > 0 ? (
                     <Text style={[styles.actionLabel, reposted && { color: COLORS.info }]}>{formatCount(repostCount)}</Text>
                   ) : null}
@@ -479,7 +480,7 @@ export const FeedCard = React.memo(function FeedCard({
                 >
                   <View style={styles.heartWrap}>
                     <LikeBurst active={liked} />
-                    <Ionicons name={liked ? "heart" : "heart-outline"} size={17} color={liked ? COLORS.info : COLORS.muted} />
+                    <PostActionIcon name={liked ? "heart" : "heart-outline"} size={17} color={liked ? COLORS.info : COLORS.muted} />
                   </View>
                   <Text style={[styles.actionLabel, liked && { color: COLORS.info }]}>{formatCount(likeCount)}</Text>
                 </Pressable>
@@ -499,7 +500,7 @@ export const FeedCard = React.memo(function FeedCard({
                   accessibilityRole="button"
                   accessibilityLabel={saved ? "Remove from saved" : "Save post"}
                 >
-                  <Ionicons name={saved ? "bookmark" : "bookmark-outline"} size={16} color={saved ? COLORS.purple : COLORS.muted} />
+                  <PostActionIcon name={saved ? "bookmark" : "bookmark-outline"} size={16} color={saved ? COLORS.purple : COLORS.muted} />
                 </Pressable>
               ) : null}
               {onShare ? (
@@ -541,7 +542,7 @@ function ActionButton({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
     >
-      <Ionicons name={icon} size={17} color={COLORS.muted} />
+      <PostActionIcon name={icon} size={17} color={COLORS.muted} />
       {label ? <Text style={styles.actionLabel}>{label}</Text> : null}
     </Pressable>
   );

@@ -1,3 +1,4 @@
+import { PostActionIcon } from "@/components/feed/PostActionIcon";
 import LinkifiedText from "@/components/LinkifiedText";
 import WebsitePreview from "@/components/WebsitePreview";
 import { showFeedTimestamp } from "../../../shared/feedPresentation";
@@ -220,7 +221,7 @@ export function AppHomePostCard({
           >
             <View style={styles.heartWrap}>
               <LikeBurst active={liked} />
-              <Ionicons name={liked ? "heart" : "heart-outline"} size={16} color={liked ? COLORS.info : COLORS.muted} />
+              <PostActionIcon name={liked ? "heart" : "heart-outline"} size={16} color={liked ? COLORS.info : COLORS.muted} />
             </View>
             <Text style={[styles.actionText, liked && styles.actionTextLiked]}>{compactCount(likeCount)}</Text>
           </Pressable>
@@ -235,7 +236,7 @@ export function AppHomePostCard({
             hitSlop={8}
             style={styles.action}
           >
-            <Ionicons name="chatbubble-outline" size={16} color={COLORS.muted} />
+            <PostActionIcon name="chatbubble-outline" size={16} color={COLORS.muted} />
             <Text style={styles.actionText}>{compactCount(replyCount)}</Text>
           </Pressable>
 
@@ -250,7 +251,7 @@ export function AppHomePostCard({
             hitSlop={8}
             style={[styles.action, !onToggleRepost && styles.actionInert]}
           >
-            <Ionicons name="repeat" size={16} color={reposted ? COLORS.success : COLORS.muted} />
+            <PostActionIcon name="repeat" size={16} color={reposted ? COLORS.success : COLORS.muted} />
             <Text style={[styles.actionText, reposted && styles.actionTextReposted]}>{compactCount(repostCount)}</Text>
           </Pressable>
 
@@ -264,7 +265,7 @@ export function AppHomePostCard({
             hitSlop={8}
             style={styles.share}
           >
-            <Ionicons name="share-social-outline" size={17} color={COLORS.muted} />
+            <PostActionIcon name="share-social-outline" size={17} color={COLORS.muted} />
           </Pressable>
         </View>
       </View>

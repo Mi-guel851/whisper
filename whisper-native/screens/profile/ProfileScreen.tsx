@@ -1672,6 +1672,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
       const identity = identityRef.current(post);
       return (
         <ProfilePostRow
+          key={post.id}
           postId={post.id}
           body={post.body}
           quotedPost={post.quoted_post}
@@ -1685,6 +1686,8 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           reposted={Boolean(repostedMap[post.id])}
           saved={areSavesAvailable() === false ? null : Boolean(savedMap[post.id])}
           hasMedia={Boolean(post.has_image)}
+          mediaPreview={post.image_preview ?? null}
+          ordinaryPhoto={post.photo_view_once === false}
           header={item.header}
           headerIcon={item.headerIcon}
           pinned={Boolean(item.pinned)}
@@ -1881,7 +1884,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
                     : "Apply for Whisper verification"
           }
         >
-          <FrostPanel variant="regular" pointerEvents="none" style={StyleSheet.absoluteFill} />
+          <LinearGradient pointerEvents="none" colors={["rgba(34,211,238,0.08)", "rgba(139,92,246,0.08)"]} style={StyleSheet.absoluteFill} />
           <LinearGradient colors={verificationRow === "verified" ? GRADIENT_COLORS : [COLORS.card, COLORS.card]} start={GRADIENT_START} end={GRADIENT_END} style={styles.verifyRowIcon}>
             {verificationRow === "verified" ? (
               <LucideIcon name="badge-check" size={20} color={COLORS.contrast} />
@@ -2116,7 +2119,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
         accessibilityRole="button"
         accessibilityLabel="Copy whisper link"
       >
-        <FrostPanel variant="subtle" pointerEvents="none" style={StyleSheet.absoluteFill} />
+        
         <LinearGradient
           colors={GRADIENT_COLORS}
           start={GRADIENT_START}
@@ -2680,7 +2683,7 @@ const makeProfileStyles = () => StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  handle: { color: COLORS.cyan, fontSize: 14, fontWeight: "500", marginTop: 5 },
+  handle: { color: COLORS.info, fontSize: 14, fontWeight: "500", marginTop: 5 },
   bioText: {
     color: COLORS.muted,
     fontSize: 13,
@@ -2700,9 +2703,9 @@ const makeProfileStyles = () => StyleSheet.create({
     marginHorizontal: 16,
     marginTop: 12,
     backgroundColor: COLORS.cyanSoft,
-    borderWidth: 1,
+    borderWidth: 0,
     borderColor: GLASS.borderStrong,
-    borderRadius: 14,
+    borderRadius: 17,
     overflow: "hidden",
     paddingHorizontal: 14,
     paddingVertical: 10,
@@ -2772,7 +2775,7 @@ const makeProfileStyles = () => StyleSheet.create({
   verifyRowText: { flex: 1, minWidth: 0 },
   verifyTitleLine: { flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" },
   verifyRowTitle: { color: COLORS.text, fontSize: 13, fontWeight: "700", flexShrink: 1 },
-  verifyRowSub: { color: COLORS.purple, opacity: 0.75, fontSize: 11.5, marginTop: 2 },
+  verifyRowSub: { color: COLORS.muted, opacity: 1, fontSize: 11.5, marginTop: 2 },
   renewInline: { flexDirection: "row", alignItems: "center", gap: 3 },
   /* A deadline is a status, not a brand moment: the amber stays semantic and
      theme-mapped (the light theme's amber is deeper so it reads on white). */
@@ -2780,24 +2783,24 @@ const makeProfileStyles = () => StyleSheet.create({
 
   actions: { flexDirection: "row", gap: 8, marginHorizontal: 16, marginTop: 12, alignItems: "center" },
   analyticsButton: { flex: 1 },
-  analyticsBorder: { borderRadius: 12, padding: 0 },
+  analyticsBorder: { borderRadius: 15, padding: 0 },
   analyticsInner: {
     height: 48,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 7,
-    borderRadius: 12,
+    borderRadius: 15,
     backgroundColor: "transparent",
   },
-  analyticsText: { color: COLORS.contrast, fontSize: 12.5, fontWeight: "700" },
+  analyticsText: { color: COLORS.contrast, fontSize: 13.5, fontWeight: "700" },
   squareGhost: {
     width: 48,
     height: 48,
     borderRadius: 14,
     overflow: "hidden",
     backgroundColor: COLORS.card,
-    borderWidth: 1,
+    borderWidth: 0,
     borderColor: GLASS.buttonSecondary.border,
     alignItems: "center",
     justifyContent: "center",
@@ -2829,12 +2832,13 @@ const makeProfileStyles = () => StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
+    minHeight: 58,
     marginHorizontal: 16,
     marginTop: 10,
-    backgroundColor: "transparent",
-    borderWidth: 1,
+    backgroundColor: COLORS.surfaceSolid,
+    borderWidth: 0,
     borderColor: GLASS.buttonSecondary.border,
-    borderRadius: 12,
+    borderRadius: 17,
     overflow: "hidden",
     paddingLeft: 10,
     paddingRight: 12,
@@ -2847,17 +2851,17 @@ const makeProfileStyles = () => StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  linkText: { flex: 1, color: COLORS.purple, fontSize: 14, fontWeight: "600" },
+  linkText: { flex: 1, color: COLORS.info, fontSize: 14, fontWeight: "600" },
   copyPill: {
     flexDirection: "row", alignItems: "center", gap: 6, minHeight: 40,
     backgroundColor: COLORS.card,
-    borderWidth: 1,
+    borderWidth: 0,
     borderColor: GLASS.border,
-    borderRadius: 9,
+    borderRadius: 12,
     paddingHorizontal: 11,
     paddingVertical: 5,
   },
-  copyPillText: { color: COLORS.textSoft, fontSize: 11, fontWeight: "700" },
+  copyPillText: { color: COLORS.textSoft, fontSize: 12, fontWeight: "700" },
 
   tabBarWrap: { marginHorizontal: 16, marginTop: 20 },
 

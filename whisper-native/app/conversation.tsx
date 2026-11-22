@@ -4429,6 +4429,7 @@ function MessageBubble({
       emojiCount={emojiCount}
       animateEmoji={!presentational}
       foreground={mine ? bubblePaint.ink : COLORS.text}
+      controlColor={mine ? bubblePaint.colors[0] : CHAT.bubbleIn}
       inlineMeta={inlineTextMeta ? metaContent(false) : undefined}
             onJumpToMessage={onJumpToMessage}
       metaOverlay={metaOverlay}
@@ -4636,6 +4637,7 @@ function BubbleBody({
   emojiCount = 0,
   animateEmoji = true,
   foreground,
+  controlColor,
   inlineMeta,
   mine,
   hasPhoto,
@@ -4659,6 +4661,7 @@ function BubbleBody({
   emojiCount?: number;
   animateEmoji?: boolean;
   foreground?: string;
+  controlColor?: string;
   inlineMeta?: ReactNode;
   mine: boolean;
   hasPhoto: boolean;
@@ -4734,10 +4737,11 @@ function BubbleBody({
               onConsumed={onAudioConsumed}
               tone={mine ? "outgoing" : "incoming"}
               foreground={accent}
+              controlColor={controlColor}
             />
           ) : !viewOnce ? (
             <Pressable onPress={onClaim} disabled={claiming} accessibilityRole="button" accessibilityLabel="Open voice note player">
-              <VoiceNotePreview durationMs={message.audio_duration_ms} peaks={message.audio_waveform} foreground={accent} loading={claiming} />
+              <VoiceNotePreview durationMs={message.audio_duration_ms} peaks={message.audio_waveform} foreground={accent} controlColor={controlColor} loading={claiming} />
             </Pressable>
           ) : (
             <Pressable
@@ -5076,7 +5080,7 @@ function LockedBanner({
 }
 
 const makeStyles = () => StyleSheet.create({
-  callRow: { marginVertical: 10, maxWidth: "92%", alignSelf: "center" },
+  callRow: { marginVertical: 10, width: 320, maxWidth: "92%", alignSelf: "center" },
   callRowOut: { alignSelf: "flex-end" },
   callRowIn: { alignSelf: "flex-start" },
   callCard: {
@@ -5091,7 +5095,7 @@ const makeStyles = () => StyleSheet.create({
     backgroundColor: COLORS.surfaceSolid,
     borderWidth: 0,
   },
-  callMain: { flexDirection: "row", alignItems: "center", gap: 10, flex: 1, minWidth: 0 },
+  callMain: { flexDirection: "row", alignItems: "center", gap: 10, flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0 },
   callIconWrap: {
     width: 34,
     height: 34,
@@ -5130,6 +5134,7 @@ const makeStyles = () => StyleSheet.create({
   callBackLocked: { backgroundColor: "rgba(148,163,184,0.14)" },
   callBack: { color: COLORS.cyan, fontSize: 12.5, fontWeight: "800" },
   callDetails: {
+    width: "100%",
     marginTop: 6,
     paddingVertical: 8,
     paddingHorizontal: 11,
@@ -5141,7 +5146,7 @@ const makeStyles = () => StyleSheet.create({
   },
   callDetailRow: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
   callDetailLabel: { color: CHAT.meta, fontSize: 11.5, fontWeight: "700", width: 68 },
-  callDetailValue: { color: CHAT.bubbleText, fontSize: 11.5, fontWeight: "600", flex: 1 },
+  callDetailValue: { color: CHAT.bubbleText, fontSize: 11.5, fontWeight: "600", flex: 1, minWidth: 0, flexShrink: 1 },
 
   pinBar: {
     flexDirection: "row",
