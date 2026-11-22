@@ -4,6 +4,7 @@ import { takeVoicePlayback, releaseVoicePlayback, consumeVoiceAutoplay, isVoiceP
 import { ChatMediaScopeContext } from "./chat/MediaScope";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { ViewOnceMark } from "@/components/ViewOnceMark";
+import { ViewOnceContent } from "@/components/ViewOnceContent";
 import {
   createAudioPlayer,
   setAudioModeAsync,
@@ -133,7 +134,7 @@ export function VoiceNotePlayer({
   const onPlaybackStatus = useCallback((update: AudioStatus) => {
     if (!mountedRef.current || !update.isLoaded || (mediaScope && !mediaScope.isActive())) return;
     if (Number.isFinite(update.duration) && update.duration > 0) setMeasuredDuration(Math.round(update.duration * 1000));
-    if (update.playing || update.didJustFinish) setPosition(Math.max(0, Math.round(update.currentTime * 1000)));
+    if (!viewOnceRef.current && (update.playing || update.didJustFinish)) setPosition(Math.max(0, Math.round(update.currentTime * 1000)));
 
     if (update.didJustFinish && !finishHandledRef.current) {
       finishHandledRef.current = true;
@@ -326,9 +327,17 @@ export function VoiceNotePlayer({
   const buttonColor = controlColor ?? accent;
   const buttonInk = readableBubble([buttonColor, buttonColor], COLORS.background).ink;
 
-  if (viewOnce && finishedOnce) return <View style={{ flexDirection: "row", alignItems: "center", gap: 7, paddingVertical: 0 }} accessibilityLabel="Voice note played once">
-    <ViewOnceMark size={17} color={accent} opened /><Text style={{ color: accent, fontSize: 13 }}>Played</Text>
-  </View>;
+  if (viewOnce) return (
+    <View>
+    <Pressable onPress={toggle} disabled={status === "loading" || finishedOnce}
+      accessibilityRole="button" accessibilityLabel={finishedOnce ? "Voice message played once" : status === "playing" ? "Pause voice message" : "Play voice message once"}
+      style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 28 }}>
+      <ViewOnceContent kind="voice" color={accent} opened={finishedOnce} loading={status === "loading"} />
+      {!finishedOnce && (status === "playing" || status === "paused") && <Ionicons name={status === "playing" ? "pause" : "play"} size={14} color={accent} />}
+    </Pressable>
+    {error ? <Text style={styles.error} accessibilityLiveRegion="polite">{error}</Text> : null}
+    </View>
+  );
   return (
     <View style={[styles.row, viewOnce && styles.rowOnce, tone === "outgoing" && styles.rowOutgoing]}>
       <Pressable

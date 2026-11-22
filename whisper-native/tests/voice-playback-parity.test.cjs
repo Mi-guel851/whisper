@@ -12,7 +12,7 @@ test('voice playback is lazy, autoplays a tapped claim, supports speed and relea
   const Context = React.createContext(scope);
   const { VoiceNotePlayer } = load(path.resolve(__dirname, '../components/VoiceNotePlayer.tsx'), {
     './chat/MediaScope': { ChatMediaScopeContext: Context },
-    '@/components/BrandIcon': { BrandIonicons: 'Icon' }, '@/components/ViewOnceMark': { ViewOnceMark: 'Once' },
+    '@/components/BrandIcon': { BrandIonicons: 'Icon' }, '@/components/ViewOnceMark': { ViewOnceMark: 'Once' }, '@/components/ViewOnceContent': { ViewOnceContent: 'OnceContent' },
     '@/components/Spinner': { Spinner: 'Spinner' }, './Waveform': { Waveform: 'Waveform' },
     '@/lib/format': { formatDuration: String },
     '@/lib/theme': { COLORS: { background: '#ffffff', purple: '#7c3aed', text: '#111', muted: '#888' }, GLASS: {}, useStyles: make => make() },

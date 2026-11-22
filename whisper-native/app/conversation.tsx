@@ -1,3 +1,4 @@
+import { viewOnceCorners } from "../../shared/viewOncePresentation";
 import LinkifiedText from "@/components/LinkifiedText";
 import WebsitePreview from "@/components/WebsitePreview";
 import { createMediaScope } from "@/lib/mediaScope";
@@ -95,7 +96,7 @@ import ScreenEffectOverlay, { playScreenEffectForMessage } from "@/components/ch
 import ConnectionCeremony from "@/components/ConnectionCeremony";
 import MediaPicker from "@/components/chat/MediaPicker";
 import { PhotoSendPreview, type EditedPhoto, type PendingPhotoPreview } from "@/components/chat/PhotoSendPreview";
-import { ViewOnceMark } from "@/components/ViewOnceMark";
+import { ViewOnceContent } from "@/components/ViewOnceContent";
 import { PhotoViewer } from "@/components/chat/PhotoViewer";
 import PaperPlaneFlight from "@/components/PaperPlaneFlight";
 import { IconButton } from "@/components/GradientButton";
@@ -4320,6 +4321,7 @@ function MessageBubble({
      decision, and the clock glyph would claim it still might go on its own. */
   const sendFailed = pending && message.send_state === "failed";
   const viewOncePhoto = Boolean(message.is_view_once) || hasPhoto;
+  const onceFrame = (hasPhoto && viewOncePhoto) || (hasVoice && Boolean(message.is_view_once || message.audio_viewed_at));
 
   const lastingPhoto = !message.is_view_once && !isSticker ? (message.media_url ?? undefined) : undefined;
   const showPhoto = message.is_view_once ? undefined : lastingPhoto ?? (viewed ? undefined : claimedPhotoUri);
@@ -4400,7 +4402,7 @@ function MessageBubble({
   // Inline native Text lets the receipt flow onto the last line naturally,
   // without onTextLayout measurements, JS sizing loops or a forced footer row.
   const inlineTextMeta = Boolean(message.content) && emojiCount === 0 && !isSticker && !sendFailed;
-  const compactMedia = !hasQuote && !message.content && ((hasPhoto && !photoVisible) || (hasVoice && message.is_view_once));
+  const compactMedia = !hasQuote && !message.content && ((hasPhoto && !photoVisible) || (hasVoice && (message.is_view_once || message.audio_viewed_at)));
   const metaInside =
     metaPlacement === "inside" && !inlineTextMeta ? (
       <View style={styles.metaInline}>{metaContent(false)}</View>
@@ -4425,7 +4427,7 @@ function MessageBubble({
       photoPersistent={Boolean(showPhoto && showPhoto === lastingPhoto && !viewed)}
       audioUri={isSendingVoice ? message.media_url ?? undefined : claimedAudioUri}
       audioConsumed={audioConsumed}
-      viewOnce={!isSendingVoice && (hasVoice ? Boolean(message.is_view_once) : viewOncePhoto)}
+      viewOnce={!isSendingVoice && (hasVoice ? Boolean(message.is_view_once || message.audio_viewed_at) : viewOncePhoto)}
       replyPreview={replyPreview}
       emojiCount={emojiCount}
       animateEmoji={!presentational}
@@ -4562,7 +4564,7 @@ function MessageBubble({
                 colors={bubblePaint.colors}
                 start={{ x: 0.5, y: 0 }}
                 end={{ x: 0.5, y: 1 }}
-                style={[styles.bubble, bubbleRadii(position, true)]}
+                style={[styles.bubble, bubbleRadii(position, true), onceFrame && viewOnceCorners(true)]}
               >
                 {bubbleContents}
               </LinearGradient>
@@ -4578,7 +4580,7 @@ function MessageBubble({
                  corner fully rounded without changing outgoing geometry. The typing
                  indicator below follows the same rule. */
               <View
-                style={[styles.bubble, styles.bubbleTheirs, bubbleRadii(position, false)]}
+                style={[styles.bubble, styles.bubbleTheirs, bubbleRadii(position, false), onceFrame && viewOnceCorners(false)]}
               >
                 {bubbleContents}
               </View>
@@ -4709,18 +4711,12 @@ function BubbleBody({
           </Pressable>
         ) : (
           <Pressable
-            onPress={photoOpened || message.id.startsWith("sending-") ? undefined : onClaim}
+            onPress={onClaim}
+            disabled={mine || photoOpened || claiming || message.id.startsWith("sending-")}
             style={[styles.oncePill, mine && styles.oncePillMine]}
             accessibilityLabel={photoOpened ? "Opened photo" : "View once photo"}
           >
-            {/* The single-view indicator: one circled 1 (see
-                components/ViewOnceMark), hollow once opened — replacing the
-                old pair of a generic image glyph plus a separate "1" badge,
-                which read as two unrelated decorations. */}
-            <ViewOnceMark size={19} color={accent} opened={photoOpened} />
-            <Text style={[styles.onceText, { color: accent }]}>
-              {message.id.startsWith("sending-") ? "Sending photo…" : claiming ? "Opening…" : photoOpened ? "Opened" : "Photo"}
-            </Text>
+            <ViewOnceContent kind="photo" color={accent} opened={photoOpened} loading={claiming} sending={message.id.startsWith("sending-")} />
           </Pressable>
         )
       )}
@@ -4746,19 +4742,12 @@ function BubbleBody({
             </Pressable>
           ) : (
             <Pressable
-              onPress={viewed ? undefined : onClaim}
+              onPress={onClaim}
+              disabled={mine || viewed || audioConsumed || claiming}
               style={styles.mediaLocked}
-              accessibilityLabel={viewed ? "Voice note already played" : viewOnce ? "Play this voice note once" : "Play voice note"}
+              accessibilityLabel={viewed || audioConsumed ? "Voice message played once" : "Play voice message once"}
             >
-              <Ionicons name={viewed ? "checkmark" : "mic-outline"} size={18} color={accent} />
-              <Text style={[styles.mediaText, { color: accent }]}>
-                {claiming
-                  ? "Opening…"
-                  : viewed
-                    ? "Played"
-                    : `Play · ${Math.max(1, Math.round((message.audio_duration_ms ?? 0) / 1000))}s`}
-              </Text>
-              {viewOnce ? <ViewOnceMark size={15} color={accent} opened={viewed} /> : null}
+              <ViewOnceContent kind="voice" color={accent} opened={viewed || audioConsumed} loading={claiming} />
             </Pressable>
           )}
         </View>
@@ -5322,7 +5311,7 @@ const makeStyles = () => StyleSheet.create({
     includeFontPadding: false,
   },
   inlineReceipt: { fontSize: 10, lineHeight: emojiSafeLineHeight(14) },
-  compactMediaLine: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
+  compactMediaLine: { minWidth: 128, maxWidth: "100%", gap: 2 },
 
   /* WhatsApp-style quoted reply: fully inside the parent bubble, its own
      rounded panel, a slim accent strip on the sender's edge, and a hard
