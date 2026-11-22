@@ -1,0 +1,92 @@
+name: Native Android OTA
+on:
+  push:
+    branches: [main]
+    paths: ['whisper-native/**', 'shared/**', '.github/workflows/native-ota.yml']
+  pull_request:
+    branches: [main]
+    paths: ['whisper-native/**', 'shared/**', '.github/workflows/native-ota.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: whisper-native
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: whisper-native/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run check:ota
+      - run: node --test tests/auto-ota-compatibility.test.mjs
+  publish:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    concurrency:
+      group: whisper-production-android-ota
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: whisper-native
+    env:
+      CI: '1'
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Skip a superseded commit
+        id: current
+        run: |
+          latest="$(git ls-remote origin refs/heads/main | cut -f1)"
+          if [ "$latest" = "$GITHUB_SHA" ]; then
+            echo 'publish=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'publish=false' >> "$GITHUB_OUTPUT"
+            echo 'A newer main commit will publish its own update.'
+          fi
+      - name: Require Expo access token
+        if: steps.current.outputs.publish == 'true'
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo '::error::Add EXPO_TOKEN as a repository secret or a production environment secret.'
+            exit 1
+          fi
+      - uses: actions/setup-node@v4
+        if: steps.current.outputs.publish == 'true'
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: whisper-native/package-lock.json
+      - uses: expo/expo-github-action@v8
+        if: steps.current.outputs.publish == 'true'
+        with:
+          eas-version: 24.9.0
+          packager: npm
+          token: ${{ secrets.EXPO_TOKEN }}
+      - if: steps.current.outputs.publish == 'true'
+        run: npm ci
+      - name: Load Expo production environment
+        if: steps.current.outputs.publish == 'true'
+        run: eas env:pull --environment production --path .env.local --non-interactive
+      - if: steps.current.outputs.publish == 'true'
+        run: npm run check:env
+      - name: Check the production APK's native inputs
+        if: steps.current.outputs.publish == 'true'
+        run: |
+          eas build:list --platform android --channel production --status finished --limit 50 --json --non-interactive > "$RUNNER_TEMP/whisper-android-builds.json"
+          node scripts/auto-ota-compatibility.mjs "$RUNNER_TEMP/whisper-android-builds.json"
+      - name: Publish Android production OTA
+        if: steps.current.outputs.publish == 'true'
+        run: eas update --channel production --platform android --environment production --upload-source-maps --non-interactive --message "Automatic Android OTA ${GITHUB_SHA:0:7}"
