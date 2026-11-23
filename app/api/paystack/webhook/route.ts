@@ -63,7 +63,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
-  const secret = process.env.PAYSTACK_SECRET_KEY;
+  const secret = process.env.PAYSTACK_SECRET_KEY?.trim();
   if (!secret) {
     console.error(
       "[paystack-webhook] PAYSTACK_SECRET_KEY is not set — refusing to accept IPN. " +

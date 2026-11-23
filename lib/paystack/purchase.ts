@@ -248,18 +248,21 @@ export async function fulfillCoinPurchase(input: {
   providerTransactionId?: number | null;
   providerChannel?: string | null;
   providerPaidAt?: string | null;
+  providerFees?: number | null;
+  feeAdjusted?: boolean;
 }): Promise<FulfillmentResult> {
   if (!isValidPaymentReference(input.reference)) {
     throw new PurchaseError("Invalid payment reference.", 400, "invalid_input");
   }
 
-  const { data, error } = await purchaseDb().rpc("fulfill_coin_purchase", {
+  const { data, error } = await purchaseDb().rpc(input.feeAdjusted ? "fulfill_coin_purchase_with_fees" : "fulfill_coin_purchase", {
     p_reference: input.reference,
     p_provider_amount_minor_units: input.amountMinorUnits,
     p_provider_currency: String(input.currency || "").toUpperCase(),
     p_provider_transaction_id: input.providerTransactionId ?? null,
     p_provider_channel: input.providerChannel ?? null,
     p_provider_paid_at: input.providerPaidAt ?? null,
+    ...(input.feeAdjusted ? { p_provider_fees_minor_units: input.providerFees ?? null } : {}),
   });
 
   if (error) {
@@ -354,4 +357,10 @@ export async function coinPaymentReconciliation(
     throw new PurchaseError("Could not read the purchase ledger.", 500, "database");
   }
   return (Array.isArray(data) ? data : []) as ReconciliationRow[];
+}
+
+/** Fail before opening checkout when the settlement migration is unavailable. */
+export async function assertPaymentSettlementReady(): Promise<void> {
+  const { data, error } = await purchaseDb().rpc("payment_settlement_ready");
+  if (error || data !== true) throw new PurchaseError("Payment settlement is not ready on this deployment.", 503, "not_configured");
 }

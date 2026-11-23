@@ -122,16 +122,17 @@ export async function verifyPaystackTransaction(reference: string): Promise<Pays
 
     const data = body?.data;
     if (!ok || !body?.status || !data || typeof data !== "object") {
-      if (status >= 400 && status < 500) {
-        return { kind: "failed", transaction: { reference } as PaystackTransaction };
-      }
+      // Unknown reference, wrong server key and gateway throttling are not proof
+      // of a failed payment. Keep the reference for verification/recovery.
       return { kind: "unavailable", reason: `gateway status ${status}` };
     }
 
+    if (data.reference !== reference) return { kind: "unavailable", reason: "gateway transaction reference mismatch" };
     const txStatus = typeof data.status === "string" ? data.status : "";
     if (txStatus === "success") return { kind: "success", transaction: data };
     if (PENDING_STATUSES.has(txStatus)) return { kind: "pending", transaction: data };
-    return { kind: "failed", transaction: data };
+    if (["failed", "abandoned", "reversed"].includes(txStatus)) return { kind: "failed", transaction: data };
+    return { kind: "unavailable", reason: "unrecognized payment state" };
   } catch (err) {
     return {
       kind: "unavailable",
@@ -189,4 +190,25 @@ export async function listPaystackTransactions(options: {
     pageCount: Number(body.meta?.pageCount ?? 1),
     total: Number(body.meta?.total ?? body.data.length),
   };
+}
+
+/** Native uses Paystack's own HTTPS checkout, initialized with this server key. */
+export async function initializeHostedCheckout(input: {
+  reference: string; amount: number; currency: string; email: string;
+  userId: string; coins: number; region: string; callbackUrl: string;
+}): Promise<string> {
+  const { ok, body } = await paystackRequest<{ status?: boolean; data?: { authorization_url?: unknown; reference?: unknown } }>("/transaction/initialize", {
+    method: "POST", body: JSON.stringify({ reference: input.reference, amount: input.amount,
+      currency: input.currency, email: input.email, callback_url: input.callbackUrl,
+      metadata: { user_id: input.userId, coins: input.coins, region: input.region } }),
+  });
+  const data = body?.data;
+  if (!ok || body?.status !== true || data?.reference !== input.reference || typeof data.authorization_url !== "string") {
+    throw new PaystackTransportError("Paystack could not prepare checkout", 503);
+  }
+  const url = new URL(data.authorization_url);
+  if (url.protocol !== "https:" || url.hostname !== "checkout.paystack.com" || url.username || url.password) {
+    throw new PaystackTransportError("Paystack returned an invalid checkout URL", 503);
+  }
+  return url.href;
 }

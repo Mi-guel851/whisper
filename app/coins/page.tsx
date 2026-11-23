@@ -633,7 +633,7 @@ export default function CoinsPage() {
           setVisibleCount(HISTORY_PAGE_SIZE);
           void refresh(session.user.id).catch(() => {});
         } else if (outcome.kind === "rejected") {
-          clearPendingPayment(session.user.id, reference);
+          if (outcome.terminal === true) clearPendingPayment(session.user.id, reference);
           showToast(outcome.error);
         } else if (outcome.kind === "pending") {
           showToast("Your payment is being confirmed — coins will be added automatically.");
@@ -699,7 +699,7 @@ export default function CoinsPage() {
             setVisibleCount(HISTORY_PAGE_SIZE);
             await refresh(userId);
           } else if (outcome.kind === "rejected") {
-            clearPendingPayment(userId, pending.reference);
+            if (outcome.terminal === true) clearPendingPayment(userId, pending.reference);
             showToast(outcome.error);
           }
           /* pending / network: retain the reference for recovery. */

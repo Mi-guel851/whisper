@@ -5,6 +5,7 @@ import { clientIp, consumeMulti, rateLimitedResponse } from "@/lib/apiGuard";
 import {
   PurchaseError,
   getCoinPurchase,
+  fulfillCoinPurchase,
   isValidPaymentReference,
   markCoinPurchaseFailed,
 } from "@/lib/paystack/purchase";
@@ -82,8 +83,9 @@ export async function POST(req: NextRequest) {
     /* Ownership before the gateway: a recorded purchase is bound to the account
        that opened it. A legacy reference falls through to the metadata/reference
        chain after Paystack answers. */
+    let purchase: Awaited<ReturnType<typeof getCoinPurchase>> = null;
     try {
-      const purchase = await getCoinPurchase(reference);
+      purchase = await getCoinPurchase(reference);
       if (purchase && purchase.user_id !== user.id) {
         return NextResponse.json(
           { error: "Payment does not belong to this account" },
@@ -101,6 +103,12 @@ export async function POST(req: NextRequest) {
       throw err;
     }
 
+    // An atomic, already-credited purchase is a durable receipt. A later gateway
+    // outage must not make a completed credit look unsuccessful in the app.
+    if (purchase?.status === "credited" && purchase.credited_at) {
+      const receipt = await fulfillCoinPurchase({ reference, amountMinorUnits: purchase.amount_minor_units, currency: purchase.currency });
+      return NextResponse.json({ success: true, balance: receipt.balance, coins: receipt.coins, replay: true });
+    }
     const outcome = await verifyPaystackTransaction(reference);
 
     if (outcome.kind === "unavailable") {
@@ -131,7 +139,7 @@ export async function POST(req: NextRequest) {
 
     if (outcome.kind === "failed") {
       await markCoinPurchaseFailed(reference, "gateway verify reported no successful charge");
-      return NextResponse.json({ error: "Payment not successful" }, { status: 400 });
+      return NextResponse.json({ error: "Payment not successful", definitiveFailure: true }, { status: 400 });
     }
 
     /* One settlement chain, shared with the webhook and admin recovery:

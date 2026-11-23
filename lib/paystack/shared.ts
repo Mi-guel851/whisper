@@ -28,6 +28,9 @@ export type PaystackTransaction = {
   reference?: unknown;
   status?: unknown;
   amount?: unknown;
+  /** Provider-reported processing fee, in the same minor units as amount. */
+  fees?: unknown;
+  requested_amount?: unknown;
   currency?: unknown;
   channel?: unknown;
   paid_at?: unknown;
@@ -104,4 +107,30 @@ export function chargeRegion(metadata: PaystackTransaction["metadata"]): ChargeR
 export function claimedCoins(metadata: PaystackTransaction["metadata"]): number | null {
   const coins = Number(metadata?.coins);
   return Number.isSafeInteger(coins) && coins > 0 ? coins : null;
+}
+
+/** Only call with a server-verified transaction or signature-verified webhook.
+ * A customer-paid processing fee is not extra coin principal. Never estimate
+ * fees from a receipt, client metadata, percentages or a generous tolerance. */
+export function verifiedPurchaseAmount(tx: PaystackTransaction, expected: number): boolean {
+  const amount = minorUnits(tx.amount);
+  if (!Number.isSafeInteger(expected) || expected <= 0 || !Number.isSafeInteger(amount) || amount <= 0) return false;
+  if (amount === expected) return true;
+  const fees = providerFee(tx);
+  return fees !== null && fees > 0 && amount - fees === expected;
+}
+export function providerFee(tx: PaystackTransaction): number | null {
+  if (tx.fees === null || tx.fees === undefined || tx.fees === "") return null;
+  const fees = minorUnits(tx.fees), amount = minorUnits(tx.amount);
+  return Number.isSafeInteger(fees) && fees >= 0 && Number.isSafeInteger(amount) && fees < amount ? fees : null;
+}
+export async function validateTransactionAmount(region: ChargeRegion, coins: number, tx: PaystackTransaction, ngnPerUsd?: number): Promise<boolean> {
+  if (await validateAmount(region, coins, Number(tx.amount), ngnPerUsd)) return true;
+  const fees = providerFee(tx);
+  return fees !== null && fees > 0 && await validateAmount(region, coins, Number(tx.amount) - fees, ngnPerUsd);
+}
+
+function minorUnits(value: unknown): number {
+  if (typeof value === "number") return value;
+  return typeof value === "string" && /^\d+$/.test(value) ? Number(value) : NaN;
 }

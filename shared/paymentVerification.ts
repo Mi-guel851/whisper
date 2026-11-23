@@ -3,7 +3,7 @@ export type PaymentVerification =
   | { kind: "credited"; balance: number; coins: number }
   | { kind: "pending" }
   | { kind: "network" }
-  | { kind: "rejected"; error: string };
+  | { kind: "rejected"; error: string; terminal?: boolean };
 
 export function paymentVerification(status: number, body: unknown): PaymentVerification {
   const value = body && typeof body === "object" ? body as Record<string, unknown> : {};
@@ -17,7 +17,8 @@ export function paymentVerification(status: number, body: unknown): PaymentVerif
     return { kind: "credited", balance: value.balance, coins: value.coins };
   }
   if (status >= 200 && status < 300) return { kind: "network" }; // malformed confirmation: never invent a balance
-  return { kind: "rejected", error: "We couldn't confirm that payment. Please check its status before trying again." };
+  return { kind: "rejected", error: "We couldn't confirm that payment. Please check its status before trying again.",
+    ...(value.definitiveFailure === true ? { terminal: true } : {}) };
 }
 
 /** Once success starts verification, a WebView dismissal cannot cancel it. */
