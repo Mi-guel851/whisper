@@ -33,7 +33,7 @@
 
 import { basePriceForCoins, type ChargeRegion } from "@/lib/coins";
 import { parseLegacyReference } from "@/lib/paymentOwnership";
-import { claimedCoins, chargeRegion, validateAmount, type PaystackTransaction } from "@/lib/paystack/shared";
+import { claimedCoins, chargeRegion, validateTransactionAmount, verifiedPurchaseAmount, type PaystackTransaction } from "@/lib/paystack/shared";
 
 export type LedgerRow = {
   payment_reference: string;
@@ -200,12 +200,12 @@ async function classify(
     };
   }
 
-  /* A recorded purchase fixes owner, quantity and price. The gateway's amount
-     must match it exactly — the price was locked before checkout. */
+  /* A recorded purchase fixes owner, quantity and principal. Only an exact
+     provider-reported fee can account for a higher gross charge. */
   if (ledger?.purchase_user_id && ledger.purchase_coins != null) {
     const coins = Number(ledger.purchase_coins);
     const expected = Number(ledger.purchase_amount_minor_units ?? NaN);
-    if (amountMinorUnits !== expected) {
+    if (!verifiedPurchaseAmount(tx, expected)) {
       return {
         ...base,
         verdict: "ambiguous",
@@ -264,7 +264,7 @@ async function classify(
   const region: ChargeRegion = chargeRegion(tx.metadata);
   const amountValid =
     amountMinorUnits != null &&
-    (await validateAmount(region, coins, amountMinorUnits, ngnPerUsd));
+    (await validateTransactionAmount(region, coins, tx, ngnPerUsd));
 
   if (!amountValid) {
     const expected = basePriceForCoins(coins, region === "ngn");

@@ -102,6 +102,7 @@ const ledger = {
       return Promise.resolve({ data: next, error: null });
     }
 
+    if (fn === "payment_settlement_ready") return Promise.resolve({ data: true, error: null });
     if (fn === "begin_coin_purchase") {
       const {
         target_user,
@@ -145,13 +146,15 @@ const ledger = {
       return Promise.resolve({ data: row, error: null });
     }
 
-    if (fn === "fulfill_coin_purchase") {
+    if (fn === "fulfill_coin_purchase" || fn === "fulfill_coin_purchase_with_fees") {
       const row = state.purchases.get(args.p_reference);
       if (!row) return err("Unknown purchase reference", "P0002");
       if (row.currency !== String(args.p_provider_currency ?? "").toUpperCase()) {
         return err("Currency mismatch", "22000");
       }
-      if (Number(row.amount_minor_units) !== Number(args.p_provider_amount_minor_units)) {
+      const gross = Number(args.p_provider_amount_minor_units), fees = Number(args.p_provider_fees_minor_units);
+      const feeAdjusted = fn === "fulfill_coin_purchase_with_fees" && Number.isSafeInteger(fees) && fees > 0 && fees < gross && gross - fees === Number(row.amount_minor_units);
+      if (Number(row.amount_minor_units) !== gross && !feeAdjusted) {
         return err("Amount mismatch", "22000");
       }
       if (row.credited_at) {

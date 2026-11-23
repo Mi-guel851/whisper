@@ -124,10 +124,14 @@ export default function CoinsScreen() {
     };
   }, []);
 
+  const walletLoadGeneration = useRef(0);
+  useEffect(() => () => { walletLoadGeneration.current++; }, []);
   const load = useCallback(async () => {
+    const generation = ++walletLoadGeneration.current;
     if (!userId) return;
     await ensureWallet(userId);
     const [row, history] = await Promise.all([fetchWallet(userId), fetchTransactions(userId, FETCH_SIZE, 0)]);
+    if (generation !== walletLoadGeneration.current || currentWalletUser.current !== userId) return;
     void writeCache(cacheKey("coins:wallet", userId), row);
     void writeCache(cacheKey("coins:history", userId), history);
     setWallet(row);
@@ -137,9 +141,13 @@ export default function CoinsScreen() {
 
   useEffect(() => {
     if (!recoveredPayment || recoveredPayment.userId !== userId) return;
+    walletLoadGeneration.current++;
     setWallet(current => ({ balance: recoveredPayment.balance, wallet_address: current?.wallet_address ?? null }));
+    vibrate("success");
+    showToast(`${formatCoins(recoveredPayment.coins)} Whisper Coins added to your wallet!`, { variant: "success" });
+    setVisibleCount(HISTORY_PAGE_SIZE);
     void load().catch(() => {});
-  }, [load, recoveredPayment, userId]);
+  }, [load, recoveredPayment, userId, showToast]);
 
   useEffect(() => {
     const task = scheduleIdleTask(() => {

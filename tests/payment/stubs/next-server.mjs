@@ -6,11 +6,11 @@
  */
 export class NextRequest extends Request {}
 
-export const NextResponse = {
-  json(body, init = {}) {
-    return new Response(JSON.stringify(body), {
+export class NextResponse extends Response {
+  static json(body, init = {}) {
+    return new NextResponse(JSON.stringify(body), {
       status: init.status ?? 200,
       headers: { "Content-Type": "application/json", ...(init.headers ?? {}) },
     });
-  },
-};
+  }
+}

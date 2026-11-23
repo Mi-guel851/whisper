@@ -1,48 +1,17 @@
-import { useCallback, useContext, useEffect, useRef, useState } from "react";
-import { AppState } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AppState, Linking } from "react-native";
 import { isOnline, onReconnect } from "./net";
-import { checkoutCallbacks, paymentVerification } from "../../shared/paymentVerification";
+import { paymentVerification } from "../../shared/paymentVerification";
 import { forgetCoinPayment, pendingCoinPayments, rememberCoinPayment } from "./pendingCoinPayments";
 import type { Session } from "@supabase/supabase-js";
-import { PaystackContext } from "react-native-paystack-webview";
 
 import { apiBase } from "./feed";
 import { HARD_CAP_COIN_PURCHASE, MASKED_EMAIL, MIN_COIN_PURCHASE, chargeKoboForCoins, isPurchasableCoinAmount, type ChargeRegion } from "./coins";
 import { type CountryInfo, fetchLiveRatesPerUsd, getCountryInfo, localPriceForCoins } from "./currency";
 import { authRequest, supabase } from "./supabase";
 
-/**
- * Buying coins.
- *
- * THE MONEY PATH IS THE SERVER'S, ALL OF IT.
- *
- * The Paystack checkout can only ever give us a reference — the browser/WebView
- * callback is just a hint that something happened. Coins are credited by
- * `/api/paystack/verify`, which re-reads the transaction from Paystack with the
- * secret key and runs the ownership/currency/package/amount/email rule chain
- * before calling the service-role `credit_verified_payment`. That function is
- * idempotent on the reference, so a double tap, a retry, or the IPN webhook
- * arriving at the same moment credits exactly once.
- *
- * There is deliberately no client-side credit anywhere in this file — not even
- * as a fallback. `purchase_whisper_coins`, which used to credit arbitrary
- * amounts to whoever called it, was revoked by 202609070001 §S1 precisely
- * because a "convenient" client-side credit is an infinite-money bug.
- *
- * TWO DETAILS THAT LOOK LIKE TYPOS AND ARE NOT
- *
- *  1. `email` is `MASKED_EMAIL`, not the signed-in user's address. This
- *     Paystack account bills through one masked address, and `settleVerifiedPayment`
- *     rejects a charge whose customer email is anything else. Sending the real
- *     address produces a charge the server refuses *after* the money moved.
- *  2. The amount handed to `popup.checkout` is in NAIRA, not kobo.
- *     `react-native-paystack-webview` (v5) converts to the minor unit itself
- *     (`config.amount * 100`, see its `production/lib/utils.js`), unlike the
- *     web's inline `PaystackPop`, which takes kobo. Passing kobo here was the
- *     bug that asked people for ₦100,000 for the ₦1,000 pack — a double ×100.
- *     `chargeFor` still reports `amountKobo` for the server's amount check;
- *     only the value given to the SDK is the naira figure.
- */
+/** Native checkout is created by the server and opened on Paystack's HTTPS
+ * page. Payment callbacks never credit coins; verification/webhooks do. */
 
 /** The 15-minute window a reference stays valid; also Paystack's own expiry. */
 const REFERENCE_PREFIX = "whisper";
@@ -55,7 +24,7 @@ export type PurchaseOutcome =
   | { kind: "credited"; balance: number; coins: number }
   | { kind: "pending" }
   | { kind: "cancelled" }
-  | { kind: "rejected"; error: string }
+  | { kind: "rejected"; error: string; terminal?: boolean }
   | { kind: "network"; error?: string };
 
 /** The reference is what the server verifies against; it must be unique. */
@@ -90,38 +59,23 @@ export function chargeForCoins(coins: number, country: CountryInfo, ngnPerUsd = 
   };
 }
 
-/**
- * Open the purchase on the server first — the same call the web store makes.
- *
- * The server prices the quantity, writes the pending purchase record and
- * returns the reference and amount. That record is what makes a payment made in
- * this app findable and creditable later (the webhook can settle it with no
- * phone involved, and the reconciliation report can prove it was paid).
- *
- * BEST-EFFORT, WITH TODAY'S FLOW AS THE FLOOR. Any failure — an older
- * deployment without the endpoint, an offline moment, a proxy — falls back to
- * the locally-built reference and locally-computed amount, which the legacy
- * settlement chain still redeems (metadata owner + reference-encoded quantity +
- * server-recomputed price). Nothing about the old path is removed here; the new
- * path is added in front of it. That matters because installed APKs update on
- * their own schedule and must never be unable to buy coins because a backend
- * deploy is ahead of them.
- */
+/** Do not launch a gateway unless the server saved a purchase and prepared
+ * a checkout using the same account/key that will verify it. */
 async function beginServerPurchase(
   coins: number,
   accessToken: string,
   region: ChargeRegion
-): Promise<{ reference: string; amountKobo: number; region: ChargeRegion } | null> {
+): Promise<{ reference: string; amountKobo: number; region: ChargeRegion; authorizationUrl: string } | null> {
   try {
     const response = await fetch(`${apiBase()}/api/paystack/initialize`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
-      body: JSON.stringify({ coins, region }),
+      body: JSON.stringify({ coins, region, hosted: true }),
       signal: AbortSignal.timeout(20_000),
     });
     if (!response.ok) return null;
     const body = (await response.json().catch(() => null)) as
-      | { reference?: unknown; amountKobo?: unknown; region?: unknown }
+      | { reference?: unknown; amountKobo?: unknown; region?: unknown; authorizationUrl?: unknown }
       | null;
     if (
       !body ||
@@ -129,11 +83,14 @@ async function beginServerPurchase(
       !/^[a-zA-Z0-9_-]{1,200}$/.test(body.reference) ||
       typeof body.amountKobo !== "number" ||
       !Number.isSafeInteger(body.amountKobo) ||
-      body.amountKobo <= 0
+      body.amountKobo <= 0 || typeof body.authorizationUrl !== "string"
     ) {
       return null;
     }
+    const checkout = new URL(body.authorizationUrl as string);
+    if (checkout.protocol !== "https:" || checkout.hostname !== "checkout.paystack.com" || checkout.username || checkout.password) return null;
     return {
+      authorizationUrl: checkout.href,
       reference: body.reference,
       amountKobo: body.amountKobo,
       region: body.region === "usd_via_ngn" ? "usd_via_ngn" : "ngn",
@@ -231,31 +188,26 @@ export async function verifyReference(
  * range before the sheet opens; the server re-checks it at settlement.
  */
 export function useCoinPurchase(userId?: string | null) {
-  /* The context, not `usePaystack()`.
-   *
-   * `usePaystack()` throws "usePaystack must be used within a PaystackProvider"
-   * when there is no provider above it, and `app/_layout.tsx` deliberately
-   * mounts the provider only when a public key is configured. Calling that hook
-   * unconditionally is what turned "no payment key in this build" into a crash
-   * the moment the Coin Store opened: the error boundary caught it and the
-   * screen died. Reading the context tolerates a missing provider and reports
-   * the real reason through `unavailableReason`, which every coin screen
-   * already renders. */
-  const context = useContext(PaystackContext);
-  const popup = context?.popup;
   const [busyCoins, setBusyCoins] = useState<number | null>(null);
   const inFlight = useRef(false);
+  const latestReference = useRef<string | null>(null);
+  const mounted = useRef(true);
+  const account = useRef(userId); account.current = userId;
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const [recoveredPayment, setRecoveredPayment] = useState<{ userId: string; balance: number; coins: number } | null>(null);
 
   useEffect(() => {
+    setRecoveredPayment(null);
     if (!userId) return;
     let active = true;
     let checking = false;
     let lastCheck = 0;
     let cursor = 0;
-    const reconcile = async () => {
+    const terminalReferences = new Set<string>();
+    const reconcile = async (force = false) => {
       if (!active || checking || inFlight.current || !isOnline() || AppState.currentState !== "active"
-        || Date.now() - lastCheck < 30_000) return;
+        || (!force && Date.now() - lastCheck < 30_000)) return;
+      if (force) { terminalReferences.clear(); cursor = 0; }
       checking = true;
       lastCheck = Date.now();
       try {
@@ -263,13 +215,28 @@ export function useCoinPurchase(userId?: string | null) {
         if (!active || session?.user.id !== userId) return;
         // Bound each pass below the server's verification rate limit. Remaining
         // references stay durable for the next pass, including after restart.
-        const payments = await pendingCoinPayments(userId);
+        // A paid reference may have been lost by an older app's 400-response
+        // handling, or created on another device. Read only this user's rows.
+        const { data: purchases } = await supabase.from("coin_purchases")
+          .select("reference,coins").eq("user_id", userId).neq("status", "credited")
+          .gte("created_at", new Date(Date.now() - 7 * 86400000).toISOString())
+          .order("created_at", { ascending: false }).limit(20);
+        if (!active) return;
+        for (const row of purchases ?? []) {
+          if (typeof row.reference === "string" && !terminalReferences.has(row.reference) && Number.isSafeInteger(Number(row.coins)) && Number(row.coins) > 0)
+            await rememberCoinPayment(userId, { reference: row.reference, coins: Number(row.coins) });
+        }
+        const saved = await pendingCoinPayments(userId);
+        const payments = latestReference.current
+          ? [...saved.filter(item => item.reference === latestReference.current), ...saved.filter(item => item.reference !== latestReference.current)]
+          : saved;
         const pending = [...payments.slice(cursor), ...payments.slice(0, cursor)].slice(0, 3);
         cursor = payments.length ? (cursor + pending.length) % payments.length : 0;
         for (const item of pending) {
           if (!active || inFlight.current) break;
           const outcome = await verifyReference(item.reference, session.access_token);
-          if (outcome.kind === "credited" || outcome.kind === "rejected") {
+          if (outcome.kind === "rejected" && outcome.terminal === true) terminalReferences.add(item.reference);
+          if (outcome.kind === "credited" || (outcome.kind === "rejected" && outcome.terminal === true)) {
             await forgetCoinPayment(userId, item.reference);
           }
           if (active && outcome.kind === "credited") setRecoveredPayment({ userId, ...outcome });
@@ -278,7 +245,7 @@ export function useCoinPurchase(userId?: string | null) {
       finally { checking = false; }
     };
     void reconcile();
-    const appState = AppState.addEventListener("change", state => { if (state === "active") void reconcile(); });
+    const appState = AppState.addEventListener("change", state => { if (state === "active") void reconcile(true); });
     const network = onReconnect(() => void reconcile());
     const timer = setInterval(() => void reconcile(), 60_000);
     return () => { active = false; clearInterval(timer); appState.remove(); network(); };
@@ -286,9 +253,6 @@ export function useCoinPurchase(userId?: string | null) {
 
   const purchase = useCallback(
     async (coins: number, pricing: { country: CountryInfo; rates: Record<string, number> | null }): Promise<PurchaseOutcome> => {
-      if (!popup) {
-        return { kind: "rejected", error: PAYMENTS_UNAVAILABLE };
-      }
 
       if (!isPurchasableCoinAmount(coins)) {
         return { kind: "rejected", error: `Enter a whole number of at least ${MIN_COIN_PURCHASE.toLocaleString()} coins.` };
@@ -307,7 +271,7 @@ export function useCoinPurchase(userId?: string | null) {
       // Synchronous guard covers two presses before React can disable the UI.
       if (inFlight.current) return { kind: "rejected", error: "A payment is already open." };
       inFlight.current = true;
-      let checkoutOwnsLock = false;
+      setBusyCoins(coins);
       try {
         let session: Session | null = null;
         try {
@@ -326,62 +290,36 @@ export function useCoinPurchase(userId?: string | null) {
         }
 
         const charge = chargeForCoins(coins, pricing.country, pricing.rates?.NGN ?? 1550);
-        /* The server's record first; the local reference is only the fallback. */
         const started = await beginServerPurchase(coins, session.access_token, charge.region);
-        const reference = started?.reference ?? buildReference(session.user.id, coins);
-        const amountNaira = started ? started.amountKobo / 100 : charge.amountNaira;
-        const region = started?.region ?? charge.region;
-        setBusyCoins(coins);
+        if (!started) return { kind: "rejected", error: "Checkout is temporarily unavailable. Any earlier payments are still being checked." };
+        if (!mounted.current) return { kind: "pending" };
+        const latest = await authRequest("getSession", () => supabase.auth.getSession());
+        if (latest.data.session?.user.id !== session.user.id || (account.current && account.current !== session.user.id))
+          return { kind: "rejected", error: "Your signed-in account changed. Reopen the wallet to continue." };
+        await rememberCoinPayment(session.user.id, { reference: started.reference, coins });
+        latestReference.current = started.reference;
+        if (!mounted.current) return { kind: "pending" };
+        // The system HTTPS browser supports Paystack's clipboard and bank-app
+        // hand-offs. Its UI/callback is never evidence that coins were credited.
+        await Linking.openURL(started.authorizationUrl);
+        return { kind: "pending" };
 
-        // Persist before opening: no paid reference depends on a callback surviving.
-        await rememberCoinPayment(session.user.id, { reference, coins });
-        checkoutOwnsLock = true;
-        return new Promise<PurchaseOutcome>((resolve) => {
-          const owner = session!.user.id;
-          const callbacks = checkoutCallbacks<PurchaseOutcome>(async () => {
-            const outcome = await verifyReference(reference, session!.access_token);
-            if (outcome.kind === "credited" || outcome.kind === "rejected") {
-              await forgetCoinPayment(owner, reference).catch(() => {});
-            }
-            return outcome;
-          }, outcome => {
-            inFlight.current = false;
-            setBusyCoins(null);
-            resolve(outcome);
-          }, { kind: "cancelled" },
-          { kind: "rejected", error: "The payment window couldn't be opened. Please try again." },
-          { kind: "network" });
-          try {
-            popup.checkout({
-              email: MASKED_EMAIL,
-              /* Naira: the SDK multiplies by 100 before it reaches Paystack. */
-              amount: amountNaira,
-              reference,
-              metadata: { coins, region, user_id: owner },
-              ...callbacks,
-            });
-          } catch { callbacks.onError(); }
-        });
       } catch {
         return { kind: "network", error: "Couldn't prepare your payment. Please try again." };
       } finally {
-        if (!checkoutOwnsLock) { inFlight.current = false; setBusyCoins(null); }
+        inFlight.current = false; if (mounted.current) setBusyCoins(null);
       }
     },
-    [popup, userId]
+    [userId]
   );
 
-  /* Whether checkout can open at all. The public key is a build-time value, so
-     this is knowable before the first tap — which is what makes it a warning on
-     the screen rather than an error after it. `popup` is the second half of the
-     answer: a key that reached the bundle but never mounted the provider (a
-     stale native build, a crashed provider) is still no checkout. */
-  const ready = Boolean(process.env.EXPO_PUBLIC_PAYSTACK_PUBLIC_KEY && popup);
+  // Paystack credentials and readiness are checked before a hosted URL is returned.
+  const ready = Boolean(apiBase());
 
   return {
     purchase,
     busyCoins,
-    recoveredPayment,
+    recoveredPayment: recoveredPayment?.userId === userId ? recoveredPayment : null,
     ready,
     unavailableReason: ready ? null : PAYMENTS_UNAVAILABLE,
   };
@@ -394,13 +332,13 @@ export function describeOutcome(outcome: PurchaseOutcome, coins: number): { mess
       return { message: `🎉 ${outcome.coins || coins} Whisper Coins added to your wallet!`, tone: "success" };
     case "pending":
       return {
-        message: "Your payment is being confirmed — coins will be added automatically.",
+        message: "Once Paystack confirms your payment, your coins will be added automatically.",
         tone: "info",
       };
     case "cancelled":
       return { message: "Payment window closed. Any completed payment will still be confirmed.", tone: "info" };
     case "network":
-      return { message: "We couldn't confirm your payment yet — we'll keep checking.", tone: "error" };
+      return { message: "We couldn't confirm your payment yet — we'll keep checking.", tone: "info" };
     default:
       return { message: outcome.error, tone: "error" };
   }

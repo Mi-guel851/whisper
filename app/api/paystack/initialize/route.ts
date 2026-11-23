@@ -2,10 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 
 import { clientIp, consumeMulti, rateLimitedResponse } from "@/lib/apiGuard";
+import { initializeHostedCheckout, paystackConfigured } from "@/lib/paystack/server";
 import { MASKED_EMAIL } from "@/lib/paystack/shared";
 import {
   PurchaseError,
   createCoinPurchase,
+  assertPaymentSettlementReady,
   type CoinPurchase,
 } from "@/lib/paystack/purchase";
 
@@ -60,7 +62,7 @@ export async function POST(req: NextRequest) {
       return noStore({ error: "Request too large" }, 413);
     }
 
-    let body: { coins?: unknown; region?: unknown };
+    let body: { coins?: unknown; region?: unknown; hosted?: unknown };
     try {
       body = raw ? JSON.parse(raw) : {};
     } catch {
@@ -107,6 +109,8 @@ export async function POST(req: NextRequest) {
 
     let purchase: CoinPurchase;
     try {
+      if (!paystackConfigured()) return noStore({ error: "Payments are temporarily unavailable." }, 503);
+      await assertPaymentSettlementReady();
       purchase = await createCoinPurchase({
         userId: user.id,
         coins,
@@ -125,7 +129,17 @@ export async function POST(req: NextRequest) {
       return noStore({ error: "Payments are temporarily unavailable." }, 503);
     }
 
+    let authorizationUrl: string | undefined;
+    if (body.hosted === true) {
+      const site = new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://whisper-anonymous.vercel.app");
+      if (site.protocol !== "https:") return noStore({ error: "Payments are temporarily unavailable." }, 503);
+      authorizationUrl = await initializeHostedCheckout({ reference: purchase.reference,
+        amount: purchase.amount_minor_units, currency: purchase.currency, email: MASKED_EMAIL,
+        userId: user.id, coins: purchase.coins, region: purchase.region,
+        callbackUrl: new URL("/api/paystack/return", site.origin).href });
+    }
     return noStore({
+      ...(authorizationUrl ? { authorizationUrl } : {}),
       reference: purchase.reference,
       coins: purchase.coins,
       /* Kobo, exactly as Paystack records it. The native SDK expects naira and

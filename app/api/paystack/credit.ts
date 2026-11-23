@@ -40,7 +40,9 @@ import {
   MASKED_EMAIL,
   claimedCoins,
   chargeRegion,
-  validateAmount,
+  validateTransactionAmount,
+  verifiedPurchaseAmount,
+  providerFee,
   type PaystackTransaction,
 } from "@/lib/paystack/shared";
 import {
@@ -98,7 +100,7 @@ export async function settleGatewayPayment(
     if (expectedUserId && purchase.user_id !== expectedUserId) {
       return fail(403, "Payment does not belong to this account");
     }
-    if (!Number.isSafeInteger(amount) || amount !== purchase.amount_minor_units) {
+    if (!verifiedPurchaseAmount(tx, purchase.amount_minor_units)) {
       return fail(400, "Amount mismatch");
     }
 
@@ -106,6 +108,8 @@ export async function settleGatewayPayment(
       const result = await fulfillCoinPurchase({
         reference,
         amountMinorUnits: amount,
+        providerFees: providerFee(tx),
+        feeAdjusted: amount !== purchase.amount_minor_units,
         currency,
         providerTransactionId: Number.isSafeInteger(Number(tx.id)) ? Number(tx.id) : null,
         providerChannel: typeof tx.channel === "string" ? tx.channel : null,
@@ -183,7 +187,7 @@ export async function settleVerifiedPayment(
 
   /* The expected charge is recomputed from the central rate for the claimed
      quantity — never trusted from the client. */
-  const amountValid = await validateAmount(chargeRegion(tx.metadata), coins, Number(tx.amount));
+  const amountValid = await validateTransactionAmount(chargeRegion(tx.metadata), coins, tx);
   if (!amountValid) return fail(400, "Amount mismatch");
 
   /* This Paystack account bills through one masked address. A legacy charge
