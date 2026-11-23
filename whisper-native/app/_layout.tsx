@@ -1,3 +1,4 @@
+import { PopupBackdropHost } from "@/components/PopupBackdropHost";
 import { pauseUiWork, resumeUiWork, screenWorkListeners, setUiWorkAppState } from "@/lib/uiWork";
 import "@/lib/textDefaults";
 import { enableFreeze } from "react-native-screens";
@@ -410,6 +411,7 @@ export default function RootLayout() {
                             </>
                           )}
                           </BlurTargetView>
+                          <PopupBackdropHost target={appContentTarget} />
                           {/* One drawer, one mount point (task 34): hoisted
                               out of the paystack ternary but INSIDE the
                               session/toast providers it reads, and outside

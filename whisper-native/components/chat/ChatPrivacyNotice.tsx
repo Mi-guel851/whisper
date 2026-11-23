@@ -1,3 +1,4 @@
+import { PopupBackdrop } from "@/components/PopupBackdrop";
 import { router } from "expo-router";
 import { useState } from "react";
 import { Keyboard, Modal, Pressable, StyleSheet, Text, View } from "react-native";
@@ -54,6 +55,7 @@ export function ChatPrivacyNotice({ recipientName }: { recipientName?: string | 
         statusBarTranslucent
         presentationStyle="overFullScreen"
       >
+        <PopupBackdrop active={open} />
         <Pressable style={styles.scrim} onPress={close} accessibilityLabel="Dismiss encryption info">
           <View
             style={styles.card}
@@ -128,7 +130,7 @@ const styles = StyleSheet.create({
   barSoft: { color: GOLD_SOFT, fontSize: 11, fontWeight: "400", letterSpacing: 0.2 },
   scrim: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.70)",
+    backgroundColor: "transparent",
     alignItems: "center",
     justifyContent: "center",
     padding: 20,

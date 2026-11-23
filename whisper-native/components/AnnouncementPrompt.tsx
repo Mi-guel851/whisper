@@ -1,18 +1,17 @@
+import { PopupBackdrop } from "@/components/PopupBackdrop";
 import { useCallPriority } from "@/lib/useCallPriority";
 import { Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { LoadingImage } from "@/components/LoadingImage";
-import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { router, usePathname } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import Animated from "react-native-reanimated";
 
-import { POPUP_BLUR_METHOD, popupScrim } from "@/lib/blur";
 import { usePopupFade } from "@/lib/popupAnim";
 import { useAnnouncements, type Announcement } from "@/lib/announcements";
 import { vibrate } from "@/lib/haptics";
-import { COLORS, FILLS, GLASS, GLASS_LEVELS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, useStyles, type ThemeColors } from "@/lib/theme";
+import { COLORS, FILLS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, useStyles, type ThemeColors } from "@/lib/theme";
 import { isIntroPromptPending, setAnnouncementPromptOpen, subscribePromptState } from "@/lib/promptBus";
 import { safeErrorMessage } from "@/lib/errors";
 
@@ -97,17 +96,13 @@ export default function AnnouncementPrompt() {
   return (
     <Modal transparent visible={mounted} animationType="none" onRequestClose={() => dismiss(shown.id)}>
       <View style={styles.scrim}>
+        <PopupBackdrop active={mounted} />
         <Animated.View style={[styles.backdrop, backdropStyle]}>
-          <BlurView intensity={36} tint={GLASS.tint} blurMethod={POPUP_BLUR_METHOD} style={StyleSheet.absoluteFill} />
+
           <Pressable style={StyleSheet.absoluteFill} onPress={() => dismiss(shown.id)} accessibilityRole="button" accessibilityLabel="Dismiss announcement" />
         </Animated.View>
         <Animated.View style={[styles.card, popStyle]}>
-          <BlurView
-            intensity={80}
-            tint={GLASS.tint}
-            blurMethod={POPUP_BLUR_METHOD}
-            style={styles.glass}
-          />
+
           <ScrollView contentContainerStyle={styles.cardContent} showsVerticalScrollIndicator={false} bounces={false}>
           {shown.image_url ? (
             <View style={styles.imageFrame}>
@@ -198,6 +193,7 @@ export default function AnnouncementPrompt() {
                 accessibilityRole="button"
                 accessibilityLabel="Dismiss announcement"
               >
+                <LinearGradient pointerEvents="none" colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={StyleSheet.absoluteFill} />
                 <Text style={styles.dismissLabel}>Maybe later</Text>
               </Pressable>
             </View>
@@ -231,7 +227,7 @@ const makeStyles = () =>
     },
     backdrop: {
       ...StyleSheet.absoluteFill,
-      backgroundColor: popupScrim(GLASS.tint === "dark"),
+      backgroundColor: "transparent",
     },
     card: {
       width: "100%",
@@ -240,8 +236,7 @@ const makeStyles = () =>
       borderRadius: RADIUS.xl,
       borderWidth: 1,
       borderColor: COLORS.border,
-      /* Opaque on purpose: blur is off app-wide, so an 86% "glass" modal
-         is simply see-through. */
+      /* Keep labels on one opaque card; only the page behind it is blurred. */
       backgroundColor: COLORS.surfaceSolid,
       overflow: "hidden",
     },
@@ -322,6 +317,6 @@ const makeStyles = () =>
       borderColor: COLORS.border,
     },
     dismissText: { color: COLORS.text, fontSize: 14, fontWeight: "800" },
-    dismissRow: { alignSelf: "center", paddingVertical: 7, paddingHorizontal: 10 },
-    dismissLabel: { color: COLORS.muted, fontSize: 13, fontWeight: "700" },
+    dismissRow: { alignSelf: "stretch", minHeight: 44, borderRadius: 999, overflow: "hidden", alignItems: "center", justifyContent: "center", paddingVertical: 10, paddingHorizontal: 16 },
+    dismissLabel: { color: COLORS.contrast, fontSize: 13, fontWeight: "700" },
   });

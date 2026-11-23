@@ -1,8 +1,8 @@
+import { LinearGradient } from "expo-linear-gradient";
+import { PopupBackdrop } from "@/components/PopupBackdrop";
 import { useCallPriority } from "@/lib/useCallPriority";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
-import { BlurView } from "expo-blur";
-import { POPUP_BLUR_METHOD, popupScrim } from "@/lib/blur";
 import { usePathname } from "expo-router";
 import React, { useEffect, useMemo, useState } from "react";
 import { Linking, Modal, Pressable, StyleSheet, Text, View } from "react-native";
@@ -18,7 +18,7 @@ import {
   setIntroPromptPending,
   subscribePromptState,
 } from "@/lib/promptBus";
-import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, RADIUS, GRADIENT_COLORS, GRADIENT_START, GRADIENT_END, useStyles } from "@/lib/theme";
 import { vibrate } from "@/lib/haptics";
 
 export type { SocialPlatform } from "@/components/SocialIcon";
@@ -218,8 +218,9 @@ export default function SocialFollowPrompt() {
   return (
     <Modal transparent visible={mounted} animationType="none" onRequestClose={close} statusBarTranslucent>
       <View style={styles.scrim}>
+        <PopupBackdrop active={mounted} />
         <Animated.View style={[styles.backdrop, backdropStyle]}>
-          <BlurView intensity={36} tint={GLASS.tint} blurMethod={POPUP_BLUR_METHOD} style={StyleSheet.absoluteFill} />
+
           <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityRole="button" accessibilityLabel="Dismiss follow prompt" />
         </Animated.View>
         <Animated.View style={[styles.card, popStyle]}>
@@ -259,6 +260,7 @@ export default function SocialFollowPrompt() {
             onPress={close}
             style={({ pressed }) => [styles.later, pressed && styles.linkItemPressed]}
           >
+            <LinearGradient pointerEvents="none" colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={StyleSheet.absoluteFill} />
             <Text style={styles.laterText}>Maybe later</Text>
           </Pressable>
           <View style={styles.footnote}>
@@ -280,7 +282,7 @@ const makeStyles = () => StyleSheet.create({
   },
   backdrop: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: popupScrim(GLASS.tint === "dark"),
+    backgroundColor: "transparent",
   },
   card: {
     width: "100%",
@@ -322,9 +324,9 @@ const makeStyles = () => StyleSheet.create({
     borderRadius: 999,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: COLORS.text,
+    overflow: "hidden",
   },
-  laterText: { color: COLORS.background, fontSize: 15, fontWeight: "800" },
+  laterText: { color: COLORS.contrast, fontSize: 15, fontWeight: "800" },
   footnote: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 11 },
   footnoteText: { color: COLORS.subtle, fontSize: 11 },
 });

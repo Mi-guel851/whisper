@@ -1,8 +1,8 @@
+import { PopupBackdrop } from "@/components/PopupBackdrop";
 import { LinearGradient } from "expo-linear-gradient";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 
-import { popupScrim } from "@/lib/blur";
-import { COLORS, GLASS } from "@/lib/theme";
+import { COLORS } from "@/lib/theme";
 
 const BRAND = ["#22d3ee", "#a855f7"] as const;
 
@@ -19,6 +19,7 @@ export function BeforeYouWhisperModal({
   return (
     <Modal transparent animationType="fade" visible={visible} onRequestClose={onDismiss} statusBarTranslucent>
       <View style={styles.scrim}>
+        <PopupBackdrop active={visible} />
         <ScrollView style={[styles.scroll, { maxHeight: Math.max(200, height * 0.8) }]} contentContainerStyle={styles.card} showsVerticalScrollIndicator={false} bounces={false}>
           <View style={styles.ghostMark}>
             <Text style={styles.ghost}>👻</Text>
@@ -64,7 +65,7 @@ const styles = StyleSheet.create({
   /* The dim every other popup paints, and an opaque card: the old pair was a
      fixed 70% black scrim under a hardcoded `#1a1025` card, so the light theme
      got a dark prompt and the card itself never matched the app's surfaces. */
-  scrim: { flex: 1, backgroundColor: popupScrim(GLASS.tint === "dark"), alignItems: "center", justifyContent: "center", padding: 24 },
+  scrim: { flex: 1, backgroundColor: "transparent", alignItems: "center", justifyContent: "center", padding: 24 },
   scroll: { width: "100%", maxWidth: 420, flexGrow: 0, borderRadius: 24, backgroundColor: COLORS.surfaceSolid },
   card: { width: "100%", padding: 24, alignItems: "center", backgroundColor: COLORS.surfaceSolid, borderWidth: 1, borderColor: COLORS.border, borderRadius: 24 },
   ghostMark: { width: 72, height: 72, borderRadius: 36, marginBottom: 16, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.card, borderWidth: 1, borderColor: COLORS.border },

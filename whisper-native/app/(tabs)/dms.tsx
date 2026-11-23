@@ -1,3 +1,4 @@
+import { PopupBackdrop } from "@/components/PopupBackdrop";
 import { reuseSet } from "@/lib/stableCollections";
 import { useScreenActive } from "@/lib/useScreenActive";
 import { attachInboxReactions, createInboxReactionRefresh, fetchInboxReactions, inboxActivityAt, inboxPreviewText, latestInboxReaction } from "../../../shared/inboxPreview";
@@ -49,7 +50,6 @@ import { NetworkChip } from "@/components/NetworkChip";
 import { chatListTime } from "@/lib/format";
 import { startChatWithFriend } from "@/lib/friends";
 import { vibrate } from "@/lib/haptics";
-import { popupScrim } from "@/lib/blur";
 import { useAnonName } from "@/lib/identity";
 import { presenceManager } from "@/lib/presence";
 import { subscriptionTopic } from "@/lib/realtime";
@@ -886,6 +886,7 @@ function InboxChatMenuOverlay({
   return (
     <Modal transparent visible={shouldMount} animationType="none" onRequestClose={onClose} statusBarTranslucent>
       <View style={styles.menuRoot}>
+        <PopupBackdrop active={shouldMount} />
         <RNAnimated.View style={[StyleSheet.absoluteFill, { opacity: pop }]}>
           <View style={StyleSheet.absoluteFill} />
           <Pressable
@@ -1461,7 +1462,7 @@ const makeStyles = () =>
 
     /* long-press menu — web InboxChatMenu card (w-48, p-1, min-h-44 rows) */
     menuRoot: { flex: 1 },
-    menuScrim: { backgroundColor: popupScrim(GLASS.tint === "dark") },
+    menuScrim: { backgroundColor: "transparent" },
     menuCard: { position: "absolute", borderRadius: 16 },
     menuDepth: { ...StyleSheet.absoluteFill, borderRadius: 16, backgroundColor: COLORS.surfaceSolid },
     menuSurface: {
