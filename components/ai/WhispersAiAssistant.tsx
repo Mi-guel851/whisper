@@ -9,6 +9,8 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import Link from "next/link";
+import { AI_DESTINATIONS, subscribeAiPost, type AiPostContext, type AiAction, type AiSource } from "@/shared/aiContext";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, motion, type Variants } from "framer-motion";
 import { RotateCcw, Send, Sparkles, TriangleAlert, X } from "lucide-react";
@@ -50,7 +52,7 @@ import AiMessageText from "./AiMessageText";
  * anonymous-send and chat routes (see `assistantHiddenOn`).
  */
 
-type Bubble = { id: string; role: "user" | "assistant"; content: string };
+type Bubble = { id: string; role: "user" | "assistant"; content: string; actions?: AiAction[]; sources?: AiSource[] };
 
 /** Marks that the button has been noticed, so the attention ring shows once. */
 const SEEN_KEY = "whisper-ai-seen";
@@ -109,7 +111,7 @@ function setSeen(nextSeen: boolean) {
 const MAX_COMPOSER_HEIGHT = 116;
 
 const GREETING =
-  "Hi! I'm Whispers AI. Ask me anything about using Whisper — whispers, coins, chats, your link, or your settings.";
+  "Hey! I'm Whispers AI ✨ Ask me about a public post, or let’s find your way around coins, chats and everything Whisper.";
 
 let bubbleCounter = 0;
 function nextBubbleId() {
@@ -152,6 +154,8 @@ export default function WhispersAiAssistant() {
 
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [open, setOpen] = useState(false);
+  const [postContext, setPostContext] = useState<AiPostContext | null>(null);
+  const requestEpoch = useRef(0);
   const seen = useSyncExternalStore(subscribeSeen, readSeen, () => true);
 
   const [messages, setMessages] = useState<Bubble[]>([]);
@@ -169,11 +173,27 @@ export default function WhispersAiAssistant() {
      depend on it and lose the in-flight guard. */
   const messagesRef = useRef<Bubble[]>([]);
   const inFlightRef = useRef(false);
+  const accountRef = useRef<string | null>(null);
   const retryRef = useRef<{ question: string; history: AiTurn[] } | null>(null);
 
   useEffect(() => {
     messagesRef.current = messages;
   }, [messages]);
+
+  const changePostContext = useCallback((post: AiPostContext | null) => {
+    requestEpoch.current++;
+    inFlightRef.current = false;
+    messagesRef.current = [];
+    retryRef.current = null;
+    setMessages([]); setPending(false); setError(null); setCanRetry(false);
+    setPostContext(post);
+    setDraft(post ? "Help me understand this post" : "");
+  }, []);
+  useEffect(() => subscribeAiPost(post => {
+    if (!signedIn) return;
+    changePostContext(post); setOpen(true); setSeen(true);
+  }), [signedIn, changePostContext]);
+  useEffect(() => () => { requestEpoch.current++; }, []);
 
   /* --- Who's asking ----------------------------------------------------- */
 
@@ -181,7 +201,7 @@ export default function WhispersAiAssistant() {
     let cancelled = false;
 
     getCachedSession().then((session) => {
-      if (!cancelled) setSignedIn(Boolean(session));
+      if (!cancelled) { accountRef.current = session?.user.id ?? null; setSignedIn(Boolean(session)); }
     });
 
     const unsubscribe = onSessionChange((session) => {
@@ -190,7 +210,14 @@ export default function WhispersAiAssistant() {
       setSignedIn(next);
       /* Signing out mid-conversation must not leave the transcript sitting
          there for whoever signs in next. */
-      if (!next) {
+      if (!next || accountRef.current !== session?.user.id) {
+        accountRef.current = session?.user.id ?? null;
+        inFlightRef.current = false;
+        messagesRef.current = [];
+        setPending(false);
+        setDraft("");
+        requestEpoch.current++;
+        setPostContext(null);
         setOpen(false);
         setMessages([]);
         setError(null);
@@ -259,6 +286,7 @@ export default function WhispersAiAssistant() {
       const trimmed = question.trim();
       if (!trimmed || inFlightRef.current) return;
 
+      const epoch = requestEpoch.current;
       inFlightRef.current = true;
       setError(null);
       setCanRetry(false);
@@ -283,7 +311,8 @@ export default function WhispersAiAssistant() {
 
       retryRef.current = { question: trimmed, history };
 
-      const result = await askWhispersAi({ message: trimmed, history, context });
+      const result = await askWhispersAi({ message: trimmed, history, context: { ...context, ...(postContext ? { postId: postContext.postId } : {}) } });
+      if (epoch !== requestEpoch.current) return;
 
       setPending(false);
       inFlightRef.current = false;
@@ -293,7 +322,7 @@ export default function WhispersAiAssistant() {
         setCanRetry(false);
         setMessages((current) => [
           ...current,
-          { id: nextBubbleId(), role: "assistant", content: result.reply },
+          { id: nextBubbleId(), role: "assistant", content: result.reply, actions: result.actions, sources: result.sources },
         ]);
         return;
       }
@@ -301,7 +330,7 @@ export default function WhispersAiAssistant() {
       setError({ message: result.message, retryable: result.retryable });
       setCanRetry(result.retryable);
     },
-    [context]
+    [context, postContext]
   );
 
   const submitDraft = useCallback(() => {
@@ -501,6 +530,11 @@ export default function WhispersAiAssistant() {
               </button>
             </header>
 
+            {postContext && <div className="mx-4 mt-3 rounded-2xl p-3" style={{ background: "var(--fill-2)", border: "1px solid var(--theme-glass-border)" }}>
+              <div className="flex items-center justify-between gap-2"><span className="text-xs font-bold" style={{ color: "var(--theme-accent-purple)" }}>Discussing a public post</span><button type="button" onClick={() => changePostContext(null)} aria-label="Remove post context"><X size={16} /></button></div>
+              <p className="mt-1 line-clamp-2 text-xs" style={{ color: "var(--theme-text-secondary)" }}>{postContext.excerpt || "Post without text"}</p>
+              <Link href={`/post/${postContext.postId}`} onClick={() => setOpen(false)} className="mt-1 inline-block text-xs font-semibold">View post ↗</Link>
+            </div>}
             {/* Transcript */}
             <div
               ref={scrollRef}
@@ -520,7 +554,7 @@ export default function WhispersAiAssistant() {
                   <div className="space-y-2">
                     <p className="eyebrow">Try asking</p>
                     <div className="flex flex-wrap gap-2">
-                      {QUICK_QUESTIONS.map((question) => (
+                      {(postContext ? ["Summarize this post", "What do the replies say?", "Explain the main point"] : QUICK_QUESTIONS).map((question) => (
                         <button
                           key={question}
                           type="button"
@@ -573,7 +607,10 @@ export default function WhispersAiAssistant() {
                         {mine ? (
                           <p className="whitespace-pre-wrap">{bubble.content}</p>
                         ) : (
-                          <AiMessageText text={bubble.content} />
+                          <><AiMessageText text={bubble.content} />
+                          {Boolean(bubble.sources?.length) && <div className="mt-3 grid gap-2">{bubble.sources?.map((source, index) => <Link key={source.postId} href={`/post/${source.postId}`} onClick={() => setOpen(false)} className="rounded-xl px-3 py-2 text-xs" style={{ background: "var(--theme-card)", border: "1px solid var(--theme-glass-border)" }}><span className="font-bold">Post {index + 1} ↗</span><span className="mt-1 line-clamp-2 block opacity-75">{source.excerpt}</span></Link>)}</div>}
+                          {Boolean(bubble.actions?.length) && <div className="mt-3 flex flex-wrap gap-2">{bubble.actions?.map(action => <Link key={action.destination} href={AI_DESTINATIONS[action.destination].web} onClick={() => setOpen(false)} className="rounded-full px-3 py-2 text-xs font-semibold" style={{ background: "color-mix(in srgb, var(--theme-accent-purple) 12%, var(--theme-card))", color: "var(--theme-text)" }}>{AI_DESTINATIONS[action.destination].label} ↗</Link>)}</div>}
+                          </>
                         )}
                       </div>
                     </motion.div>

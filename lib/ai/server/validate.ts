@@ -8,6 +8,7 @@
  * request body, it is ignored here rather than read.
  */
 
+import { isPostId } from "../../../shared/aiContext";
 import { LIMITS } from "./config";
 
 export type ChatTurn = { role: "user" | "assistant"; content: string };
@@ -15,7 +16,7 @@ export type ChatTurn = { role: "user" | "assistant"; content: string };
 export type ParsedRequest = {
   question: string;
   history: ChatTurn[];
-  context: { page?: string; section?: string };
+  context: { page?: string; section?: string; postId?: string };
 };
 
 export type ValidationError = { code: "bad_request" | "empty" | "too_long" };
@@ -125,6 +126,7 @@ export function parseRequest(body: unknown): ParsedRequest | ValidationError {
     context: {
       ...(page ? { page } : {}),
       ...(section ? { section } : {}),
+      ...(isPostId(contextInput.postId) ? { postId: contextInput.postId } : {}),
     },
   };
 }

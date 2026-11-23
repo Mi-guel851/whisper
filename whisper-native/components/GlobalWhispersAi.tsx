@@ -1,3 +1,4 @@
+import { subscribeAiPost, type AiPostContext } from "../../shared/aiContext";
 import { useIsFocused } from "expo-router";
 import { usePathname } from "expo-router";
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
@@ -36,10 +37,10 @@ export function assistantHiddenOn(pathname: string | null): boolean {
   return !path || HIDDEN_EXACT.has(path) || HIDDEN_PREFIXES.some((prefix) => path.startsWith(prefix));
 }
 
-// Never send route params, usernames or conversation IDs to the AI. These
+// Route labels exclude private parameters. Explicit post context carries only a public post ID. These
 // fixed labels mirror the web page-context vocabulary; unknown pages send {}.
 const PAGE_CONTEXT: Record<string, string> = {
-  "/feed": "feed", "/discover": "discover", "/dms": "chats",
+  "/feed": "dashboard", "/public-feed": "feed", "/whisper-detail": "feed", "/discover": "discover", "/dms": "chats",
   "/notifications": "whispers", "/profile": "profile", "/u": "profile",
   "/coins": "coins", "/premium": "coins", "/wallet": "coins",
   "/friends": "friends", "/analytics": "analytics", "/saved": "feed",
@@ -52,6 +53,7 @@ export function GlobalWhispersAiProvider({ children }: { children: React.ReactNo
   const { userId } = useSession();
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const [postContext, setPostContext] = useState<AiPostContext | null>(null);
   // The panel builds its modal tree and animation state even while closed.
   // Initialize it on first use, then keep it mounted across routes so its
   // in-memory conversation survives. Never carry it to another account.
@@ -64,9 +66,15 @@ export function GlobalWhispersAiProvider({ children }: { children: React.ReactNo
     setOpen(true);
   }, [userId]);
 
+  useEffect(() => subscribeAiPost(post => {
+    if (!userId) return;
+    setPostContext(post); setOpenedForUser(userId); setOpen(true);
+  }), [userId]);
+
   useEffect(() => {
     if (previousUser.current !== userId) {
       previousUser.current = userId;
+      setPostContext(null);
       setOpenedForUser(null);
       setOpen(false);
     }
@@ -79,7 +87,9 @@ export function GlobalWhispersAiProvider({ children }: { children: React.ReactNo
       {children}
       {userId && openedForUser === userId ? (
         <WhispersAi
-          key={userId}
+          key={`${userId}:${postContext?.postId ?? "help"}`}
+          postContext={postContext}
+          onRemovePostContext={() => setPostContext(null)}
           showLauncher={false}
           open={open && active}
           onOpenChange={setOpen}

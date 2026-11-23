@@ -1,3 +1,5 @@
+import { router } from "expo-router";
+import { AI_DESTINATIONS, type AiPostContext, type AiAction, type AiSource } from "../../shared/aiContext";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { KeyboardShift } from "@/components/KeyboardShift";
 import { SparkTextInput } from "@/components/ui/SparkTextInput";
@@ -34,7 +36,7 @@ import {
   type AiTurn,
 } from "@/lib/whispersAi";
 
-type Bubble = AiTurn & { id: string; failed?: boolean };
+type Bubble = AiTurn & { id: string; failed?: boolean; actions?: AiAction[]; sources?: AiSource[] };
 
 let bubbleSeq = 0;
 const nextId = () => `ai-${++bubbleSeq}`;
@@ -95,6 +97,8 @@ export function WhispersAi({
   open: openProp,
   onOpenChange,
   contextPage,
+  postContext,
+  onRemovePostContext,
 }: {
   bottomOffset?: number;
   /** Center the launcher over the native dock (used by Activity). */
@@ -106,6 +110,8 @@ export function WhispersAi({
   onOpenChange?: (open: boolean) => void;
   /** Fixed, non-identifying route label. Unknown routes send no page context. */
   contextPage?: string;
+  postContext?: AiPostContext | null;
+  onRemovePostContext?: () => void;
 }) {
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
@@ -118,7 +124,10 @@ export function WhispersAi({
     },
     [onOpenChange]
   );
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useState(postContext ? "Help me understand this post" : "");
+  const inFlight = useRef(false);
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const [bubbles, setBubbles] = useState<Bubble[]>([]);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<{ message: string; retryable: boolean } | null>(null);
@@ -173,7 +182,8 @@ export function WhispersAi({
   const ask = useCallback(
     async (question: string) => {
       const trimmed = question.trim();
-      if (!trimmed || pending) return;
+      if (!trimmed || inFlight.current) return;
+      inFlight.current = true;
 
       const history = bubblesRef.current
         .filter((bubble) => !bubble.failed)
@@ -186,15 +196,17 @@ export function WhispersAi({
       retryRef.current = trimmed;
       vibrate("tap");
 
-      const result = await askWhispersAi({ message: trimmed, history, context: contextPage ? { page: contextPage } : {} });
+      const result = await askWhispersAi({ message: trimmed, history, context: { ...(contextPage ? { page: contextPage } : {}), ...(postContext ? { postId: postContext.postId } : {}) } });
 
+      if (!alive.current) return;
+      inFlight.current = false;
       setPending(false);
 
       if (result.ok) {
         retryRef.current = null;
         setBubbles((current) => [
           ...current,
-          { id: nextId(), role: "assistant", content: result.reply },
+          { id: nextId(), role: "assistant", content: result.reply, actions: result.actions, sources: result.sources },
         ]);
         return;
       }
@@ -203,7 +215,7 @@ export function WhispersAi({
       if (!result.retryable) retryRef.current = null;
       vibrate("warning");
     },
-    [contextPage, pending]
+    [contextPage, postContext]
   );
 
   const retry = () => {
@@ -248,7 +260,7 @@ export function WhispersAi({
 
                 <View style={styles.headerText}>
                   <Text style={styles.title}>Whispers AI</Text>
-                  <Text style={styles.subtitle}>Ask how Whisper works</Text>
+                  <Text style={styles.subtitle}>Posts, app help and a little clarity ✨</Text>
                 </View>
 
                 <Pressable
@@ -260,6 +272,11 @@ export function WhispersAi({
                 </Pressable>
               </View>
 
+              {postContext && <View style={styles.contextCard}>
+                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}><Text style={styles.quickText}>Discussing a public post</Text><Pressable onPress={onRemovePostContext} hitSlop={10} accessibilityRole="button" accessibilityLabel="Remove post context"><Ionicons name="close" size={18} color={COLORS.muted} /></Pressable></View>
+                <Text style={styles.contextExcerpt} numberOfLines={2}>{postContext.excerpt || "Post without text"}</Text>
+                <Pressable onPress={() => { setOpen(false); router.push({ pathname: "/whisper-detail", params: { postId: postContext.postId } }); }} accessibilityRole="button"><Text style={styles.retryText}>View post ↗</Text></Pressable>
+              </View>}
               <FlashList
 
                 drawDistance={600}
@@ -275,12 +292,11 @@ export function WhispersAi({
                   <View style={styles.empty}>
                     <Text style={styles.emptyTitle}>What can I help with?</Text>
                     <Text style={styles.emptyBody}>
-                      I know Whisper — whispers, coins, wallets, hints, settings. I can't see your
-                      messages or your account, and nothing here is saved.
+                      Ask about a public post or find your way around Whisper ✨ Your private messages and account details stay private.
                     </Text>
 
                     <View style={styles.quickRow}>
-                      {QUICK_QUESTIONS.map((question) => (
+                      {(postContext ? ["Summarize this post", "What do the replies say?", "Explain the main point"] : QUICK_QUESTIONS).map((question) => (
                         <Pressable
                           key={question}
                           onPress={() => void ask(question)}
@@ -314,6 +330,9 @@ export function WhispersAi({
                           strongStyle={styles.aiTextStrong}
                           italicStyle={styles.aiTextItalic}
                         />
+                        {item.sources?.map((source, index) => <Pressable key={source.postId} style={styles.sourceCard} accessibilityRole="button" accessibilityLabel={`View source post ${index + 1}`} onPress={() => { setOpen(false); router.push({ pathname: "/whisper-detail", params: { postId: source.postId } }); }}><Text style={styles.quickText}>Post {index + 1} ↗</Text><Text style={styles.contextExcerpt} numberOfLines={2}>{source.excerpt}</Text></Pressable>)}
+                        {Boolean(item.actions?.length) && <View style={styles.quickRow}>{item.actions?.map(action => <Pressable key={action.destination} style={styles.quickChip} accessibilityRole="button" onPress={() => { setOpen(false); router.push(AI_DESTINATIONS[action.destination].native); }}><Text style={styles.quickText}>{AI_DESTINATIONS[action.destination].label} ↗</Text></Pressable>)}</View>}
+
                       </View>
                     </View>
                   )
@@ -376,6 +395,9 @@ export function WhispersAi({
 }
 
 const makeStyles = () => StyleSheet.create({
+  contextCard: { marginHorizontal: 16, marginBottom: 8, padding: 12, borderRadius: 16, backgroundColor: FILLS[1], gap: 6 },
+  sourceCard: { marginTop: 10, padding: 10, borderRadius: 12, backgroundColor: FILLS[2], gap: 4 },
+  contextExcerpt: { color: COLORS.muted, fontSize: 12, lineHeight: 17 },
   root: { flex: 1, justifyContent: "center", alignItems: "center", paddingHorizontal: 18 },
   backdrop: { ...StyleSheet.absoluteFill, backgroundColor: popupScrim(GLASS.tint === "dark") },
   avoider: { flex: 1, width: "100%", justifyContent: "center", alignItems: "center" },

@@ -4,7 +4,8 @@ import { showFeedTimestamp } from "@/shared/feedPresentation";
 import { memo } from "react";
 import { usePostImpressionRef, usePostViewCount } from "@/lib/useFeedImpressions";
 import Link from "next/link";
-import { Clock3, Loader2, MoreHorizontal, Repeat2 } from "lucide-react";
+import { openAiForPost } from "@/shared/aiContext";
+import { Clock3, Loader2, MoreHorizontal, Repeat2, Sparkles } from "lucide-react";
 import { useAnonNames } from "@/lib/anonNames";
 import {
   authorProfileHref,
@@ -307,6 +308,7 @@ function FeedPostCardBase({
                 the header line instead of the action row, which is what lets
                 that row be four evenly spaced counts. */}
             <span className="feed-head-trailing">
+              {!node.send_state && <button type="button" className="feed-head-more shrink-0" aria-label="Ask Whisper AI about this post" title="Ask Whisper AI" onClick={(event) => { event.stopPropagation(); openAiForPost(node.id, node.body); }}><Sparkles size={16} /></button>}
               {!official && !isMine && friendState === "friends" && (
                 <span className="feed-friends-badge" aria-label="You are friends">friends</span>
               )}

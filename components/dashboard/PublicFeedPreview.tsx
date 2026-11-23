@@ -1,4 +1,5 @@
 "use client";
+import { openAiForPost } from "@/shared/aiContext";
 import LinkifiedText from "@/components/LinkifiedText";
 import WebsitePreview from "@/components/WebsitePreview";
 import { useRouter } from "next/navigation";
@@ -7,7 +8,7 @@ import { showFeedTimestamp } from "@/shared/feedPresentation";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useReducedMotion } from "framer-motion";
-import { ArrowRight, Globe, Heart, MessageCircle, Repeat2, Share2 } from "lucide-react";
+import { ArrowRight, Globe, Heart, MessageCircle, Repeat2, Share2, Sparkles } from "lucide-react";
 import { LikeBurstHearts } from "@/components/feed/LikeBurstHearts";
 
 import FeedAvatar from "@/components/feed/FeedAvatar";
@@ -324,6 +325,7 @@ export default function PublicFeedPreview({ feed }: { feed: DashboardFeedControl
                       <Globe size={12} aria-label="Public" />
                     </span>
                   </div>
+                  <button type="button" onClick={(event) => { event.stopPropagation(); openAiForPost(post.id, post.body); }} className="feed-head-more shrink-0" aria-label="Ask Whisper AI about this post" title="Ask Whisper AI"><Sparkles size={16} /></button>
                   {topic ? (
                     <Link href={`/public-feed?topic=${topic.key}`} className="dashboard-topic-pill">
                       {topic.emoji} {topic.label}
