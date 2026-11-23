@@ -71,10 +71,14 @@ export async function fetchVerifiedAuthorBadgeRecords(authorIds: string[], publi
   return records;
 }
 export async function fetchVerifiedAuthorBadges(authorIds: string[]): Promise<Map<string, BadgeType>> {
-  return new Map([...await fetchVerifiedAuthorBadgeRecords(authorIds)].map(([id, record]) => [id, record.type]));
+  try {
+    return new Map([...await fetchVerifiedAuthorBadgeRecords(authorIds)].map(([id, record]) => [id, record.type]));
+  } catch { return new Map(); }
 }
 export async function fetchPublicFeedVerifiedAuthorBadges(authorIds: string[]): Promise<Map<string, BadgeType>> {
-  return new Map([...await fetchVerifiedAuthorBadgeRecords(authorIds, true)].map(([id, record]) => [id, record.type]));
+  try {
+    return new Map([...await fetchVerifiedAuthorBadgeRecords(authorIds, true)].map(([id, record]) => [id, record.type]));
+  } catch { return new Map(); }
 }
 export async function fetchVerifiedAuthors(ids: string[]): Promise<Set<string>> { return new Set((await fetchVerifiedAuthorBadges(ids)).keys()); }
 export async function fetchPublicFeedVerifiedAuthors(ids: string[]): Promise<Set<string>> { return new Set((await fetchPublicFeedVerifiedAuthorBadges(ids)).keys()); }
