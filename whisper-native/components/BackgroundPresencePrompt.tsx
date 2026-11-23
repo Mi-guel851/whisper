@@ -1,3 +1,5 @@
+import { LinearGradient } from "expo-linear-gradient";
+import { PopupBackdrop } from "@/components/PopupBackdrop";
 import { useCallPriority } from "@/lib/useCallPriority";
 import { useEffect, useState } from "react";
 import { Linking, Modal, Pressable, StyleSheet, Text, View } from "react-native";
@@ -8,7 +10,7 @@ import {
   shouldPromptBackgroundPresence,
 } from "@/lib/backgroundPresence";
 import { useSession } from "@/lib/session";
-import { COLORS, useStyles } from "@/lib/theme";
+import { COLORS, GRADIENT_COLORS, GRADIENT_START, GRADIENT_END, useStyles } from "@/lib/theme";
 
 /**
  * Optional OEM battery-settings guidance, once per install after sign-in.
@@ -44,6 +46,7 @@ export default function BackgroundPresencePrompt() {
 
   return (
     <Modal transparent visible={visible && !callBusy} animationType="fade" onRequestClose={dismiss}>
+      <PopupBackdrop active={visible && !callBusy} />
       <Pressable style={styles.backdrop} accessibilityLabel="Dismiss" onPress={dismiss} />
       <View style={styles.sheet} pointerEvents="box-none">
         <View style={styles.card}>
@@ -70,6 +73,7 @@ export default function BackgroundPresencePrompt() {
             style={styles.secondary}
             onPress={dismiss}
           >
+            <LinearGradient pointerEvents="none" colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={StyleSheet.absoluteFill} />
             <Text style={styles.secondaryLabel}>Maybe later</Text>
           </Pressable>
           <Pressable
@@ -91,7 +95,7 @@ export default function BackgroundPresencePrompt() {
 
 const makeStyles = () =>
   StyleSheet.create({
-    backdrop: { ...StyleSheet.absoluteFill, backgroundColor: "rgba(0,0,0,0.55)" },
+    backdrop: { ...StyleSheet.absoluteFill, backgroundColor: "transparent" },
     sheet: { flex: 1, justifyContent: "flex-end", paddingBottom: 24 },
     card: {
       marginHorizontal: 16,
@@ -111,8 +115,8 @@ const makeStyles = () =>
       backgroundColor: COLORS.purple,
     },
     primaryLabel: { color: COLORS.contrast, fontWeight: "800", fontSize: 14 },
-    secondary: { borderRadius: 14, paddingVertical: 10, alignItems: "center" },
-    secondaryLabel: { color: COLORS.muted, fontWeight: "700", fontSize: 13 },
+    secondary: { overflow: "hidden", borderRadius: 14, paddingVertical: 10, alignItems: "center" },
+    secondaryLabel: { color: COLORS.contrast, fontWeight: "700", fontSize: 13 },
     linkRow: { alignItems: "center", paddingVertical: 2 },
     link: { color: COLORS.purple, fontSize: 12, fontWeight: "700" },
   });

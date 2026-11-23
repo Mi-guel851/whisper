@@ -1,5 +1,4 @@
 import type { StyleProp, ViewStyle } from "react-native";
-import { Platform } from "react-native";
 
 /**
  * Native blur policy — REAL FROSTED GLASS, EVERYWHERE (user directive,
@@ -11,12 +10,13 @@ import { Platform } from "react-native";
  * view (`ExpoBlurView.kt`) uses `RenderEffectBlur` — the GPU-accelerated
  * `RenderEffect` pipeline — which is what makes live full-window frost
  * affordable on the phones this app targets. Android <12 still falls back to
- * RenderScript, so the downsampling knobs below double as the low-end lever.
+ * RenderScript, so the radius knobs below limit repeated blur work. PopupBackdropHost separately
+ * avoids blur on Android <12.
  *
  * THE TWO KNOBS THAT KEEP SCROLLING FAST
  *
  *   `blurReductionFactor` — the native view divides the requested radius by
- *     this before blurring, i.e. it blurs a downsampled snapshot. 4 (chrome
+ *     this before blurring, reducing the native radius (not snapshot size). 4 (chrome
  *     tier) is the expo default and reads thick; 8 (list tier) is the price
  *     we pay for surfaces that repeat inside a scroll — chat bubbles, inbox
  *     rows, cards in a list — where N visible BlurViews each re-sample the
@@ -28,9 +28,9 @@ import { Platform } from "react-native";
  * serves both platforms.
  *
  * KNOWN DIMEZIS MANNERS: the engine samples the nearest screen root (or the
- * app content root when no react-native-screens Screen exists). A BlurView
- * inside a separate native Modal window can only frost that window — the popup
- * scrim below carries the frosted read there. Sampling is additive over what
+ * app content root when no react-native-screens Screen exists). Native dialog
+ * backdrops now use PopupBackdropHost in the main window, targeting the live
+ * page outside the target tree. They do not sample this ambient canvas. Sampling is additive over what
  * covers the window, so every glass surface keeps its themed fill + border
  * under the blur instead of relying on the blur alone for opacity.
  */
@@ -62,7 +62,7 @@ export const BLUR_REDUCTION = 4;
 /** List tier: surfaces that repeat inside a scroll (bubbles, rows, cards). */
 export const BLUR_REDUCTION_LIST = 8;
 
-/** Spread onto any `BlurView`: the live method plus a downsampling tier. */
+/** Spread onto any `BlurView`: the live method plus a radius-reduction tier. */
 export function blurProps(reduction: number = BLUR_REDUCTION): {
   blurMethod: BlurMethod;
   blurReductionFactor: number;
@@ -70,27 +70,18 @@ export function blurProps(reduction: number = BLUR_REDUCTION): {
   return { blurMethod: BLUR_METHOD, blurReductionFactor: reduction };
 }
 
-/**
- * THE GLOBAL POPUP SCRIM — the dim every popup backdrop paints over its
- * BlurView. Inside a React Native Modal (a separate native window on Android)
- * the Dimezis engine can only sample its own window, so the scrim is what
- * makes the backdrop read as muted glass rather than clear pass-through; on
- * the main window it deepens the frost over bright content. Android keeps the
- * stronger dim, iOS lets the real cross-window blur do more of the work.
- */
+/** Gentle wash above the single main-window popup blur. Dialog windows stay
+ * transparent outside their opaque cards. Old Android devices use this wash
+ * alone instead of the expensive RenderScript blur path. */
 export function popupScrim(isDark: boolean): string {
-  if (Platform.OS === "android") {
-    return isDark ? "rgba(2,2,10,0.72)" : "rgba(22,23,44,0.42)";
-  }
-  return isDark ? "rgba(2,2,10,0.56)" : "rgba(22,23,44,0.28)";
+  return isDark ? "rgba(2,2,10,0.24)" : "rgba(22,23,44,0.12)";
 }
 
 /**
  * The dim for IN-TREE context backdrops that sit over a real full-window
- * blur (the chat long-press menu). `popupScrim` is stronger on Android
- * because a Modal-window popup gets no real blur there; an in-tree overlay
- * does, on both platforms — so one gentle wash serves both, and the frost
- * underneath is what mutes the conversation, iOS-style.
+ * blur (the chat long-press menu). This overlay targets its own conversation
+ * surface; native-window dialogs use the single PopupBackdropHost instead.
+ * Both keep the underlying layout recognizable.
  */
 export function contextScrim(isDark: boolean): string {
   /* 2026-10-27, device report: at 0.48 the dark wash plus the backdrop tint

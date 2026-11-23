@@ -1,3 +1,4 @@
+import { Sheet } from "@/components/Sheet";
 import { FlashList } from "@shopify/flash-list";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { LoadingImage } from "@/components/LoadingImage";
@@ -298,9 +299,8 @@ export default function MyStickersPanel({
       ) : null}
 
       {deleteTarget ? (
-        <Pressable style={styles.confirmVeil} onPress={() => !deleting && setDeleteTarget(null)}>
-          <Pressable style={styles.confirmCard} onPress={() => {}}>
-            <Text style={styles.confirmTitle}>Delete this sticker?</Text>
+        <Sheet visible title="Delete this sticker?" showClose={false} dismissable={!deleting} onClose={() => { if (!deleting) setDeleteTarget(null); }}>
+          <View style={styles.confirmContent}>
             <LoadingImage uri={deleteTarget.media_url} style={styles.confirmImage} contentFit="contain" />
             <View style={styles.confirmRow}>
               <Pressable
@@ -318,8 +318,8 @@ export default function MyStickersPanel({
                 <Text style={styles.confirmDeleteText}>{deleting ? "Deleting…" : "Delete"}</Text>
               </Pressable>
             </View>
-          </Pressable>
-        </Pressable>
+          </View>
+        </Sheet>
       ) : null}
     </View>
   );
@@ -838,25 +838,7 @@ const makeStyles = () =>
       alignItems: "center",
       justifyContent: "center",
     },
-    confirmVeil: {
-      ...StyleSheet.absoluteFill,
-      zIndex: 30,
-      backgroundColor: "rgba(0,0,0,0.6)",
-      alignItems: "center",
-      justifyContent: "center",
-      padding: 16,
-    },
-    confirmCard: {
-      width: "100%",
-      maxWidth: 260,
-      borderRadius: 18,
-      padding: 16,
-      backgroundColor: CHAT.chrome,
-      borderWidth: 1,
-      borderColor: CHAT.chromeBorder,
-      alignItems: "center",
-    },
-    confirmTitle: { color: CHAT.bubbleText, fontSize: 14, fontWeight: "900" },
+    confirmContent: { alignItems: "center" },
     confirmImage: { width: 80, height: 80, marginVertical: 12 },
     confirmRow: { flexDirection: "row", gap: 8, alignSelf: "stretch" },
     confirmButton: { flex: 1, borderRadius: 12, paddingVertical: 9, alignItems: "center" },

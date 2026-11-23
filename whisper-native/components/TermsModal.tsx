@@ -1,16 +1,15 @@
+import { PopupBackdrop } from "@/components/PopupBackdrop";
 import { Modal, ScrollView, StyleSheet, Text, View } from "react-native";
-import { BlurView } from "expo-blur";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { useState } from "react";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { POPUP_BLUR_METHOD, popupScrim } from "@/lib/blur";
 import { GradientButton } from "@/components/GradientButton";
 import { GhostMark } from "@/components/Logo";
 import { authRequest, supabase, withAuthTimeout } from "@/lib/supabase";
 import { vibrate } from "@/lib/haptics";
-import { COLORS, GLASS, GLASS_LEVELS, RADIUS, useStyles, type ThemeColors } from "@/lib/theme";
+import { COLORS, RADIUS, useStyles, type ThemeColors } from "@/lib/theme";
 
 /**
  * The "Before you whisper..." modal — the native port of the web app's
@@ -76,13 +75,8 @@ export default function TermsModal({ onAccept }: { onAccept: () => void }) {
   return (
     <Modal transparent visible animationType="fade" onRequestClose={() => {}} statusBarTranslucent>
       <View style={styles.scrim}>
-        <BlurView
-          intensity={36}
-          tint={GLASS.tint}
-          blurMethod={POPUP_BLUR_METHOD}
-          style={StyleSheet.absoluteFill}
-        />
-        <View pointerEvents="none" style={styles.scrimShade} />
+        <PopupBackdrop active={true} />
+
         <ScrollView
           style={styles.centerScroll}
           contentContainerStyle={[
@@ -93,12 +87,7 @@ export default function TermsModal({ onAccept }: { onAccept: () => void }) {
           bounces={false}
         >
           <Animated.View entering={FadeIn.duration(110)} exiting={FadeOut.duration(80)} style={styles.card}>
-            <BlurView
-              intensity={80}
-              tint={GLASS.tint}
-              blurMethod={POPUP_BLUR_METHOD}
-              style={styles.glass}
-            />
+
             <View style={styles.cardContent}>
               <View style={styles.head}>
                 <View style={styles.markWrap}>
@@ -150,7 +139,7 @@ const makeStyles = () =>
     },
     scrimShade: {
       ...StyleSheet.absoluteFill,
-      backgroundColor: popupScrim(GLASS.tint === "dark"),
+      backgroundColor: "transparent",
     },
     centerScroll: { flex: 1, width: "100%" },
     centerContent: {
@@ -165,8 +154,7 @@ const makeStyles = () =>
       borderRadius: RADIUS.xxl,
       borderWidth: 1,
       borderColor: COLORS.border,
-      /* Opaque on purpose: blur is off app-wide, so an 86% "glass" modal
-         is simply see-through. */
+      /* Keep labels on one opaque card; only the page behind it is blurred. */
       backgroundColor: COLORS.surfaceSolid,
       overflow: "hidden",
     },

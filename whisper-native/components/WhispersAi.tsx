@@ -1,10 +1,10 @@
+import { PopupBackdrop } from "@/components/PopupBackdrop";
 import { router } from "expo-router";
 import { AI_DESTINATIONS, type AiPostContext, type AiAction, type AiSource } from "../../shared/aiContext";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { KeyboardShift } from "@/components/KeyboardShift";
 import { SparkTextInput } from "@/components/ui/SparkTextInput";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
-import { popupScrim } from "@/lib/blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
@@ -238,6 +238,7 @@ export function WhispersAi({
 
       <Modal transparent visible={mounted} animationType="none" onRequestClose={() => setOpen(false)} statusBarTranslucent>
         <View style={styles.root}>
+        <PopupBackdrop active={mounted} />
           <Animated.View style={[styles.backdrop, backdropStyle]}>
             <Pressable style={StyleSheet.absoluteFill} onPress={() => setOpen(false)} accessibilityLabel="Close" />
           </Animated.View>
@@ -399,7 +400,7 @@ const makeStyles = () => StyleSheet.create({
   sourceCard: { marginTop: 10, padding: 10, borderRadius: 12, backgroundColor: FILLS[2], gap: 4 },
   contextExcerpt: { color: COLORS.muted, fontSize: 12, lineHeight: 17 },
   root: { flex: 1, justifyContent: "center", alignItems: "center", paddingHorizontal: 18 },
-  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: popupScrim(GLASS.tint === "dark") },
+  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: "transparent" },
   avoider: { flex: 1, width: "100%", justifyContent: "center", alignItems: "center" },
   panel: {
     width: "100%",

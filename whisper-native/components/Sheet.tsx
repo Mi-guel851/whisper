@@ -1,6 +1,6 @@
+import { PopupBackdrop } from "@/components/PopupBackdrop";
 import TypingSparks from "./TypingSparks";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
-import { popupScrim } from "@/lib/blur";
 import React, { useCallback, useEffect, useRef } from "react";
 import {
   Modal,
@@ -27,7 +27,7 @@ import { COLORS, GLASS, RADIUS, popupShadow, useStyles } from "@/lib/theme";
  * Pass `scroll` only for long lists / forms that can actually overflow.
  *
  * MATERIAL: the card is one opaque themed surface with a hairline, over a
- * scrim. It used to stack a Dimezis window-wide blur, a 92% wash and a second
+ * shared page blur. It used to stack a Dimezis window-wide blur, a 92% wash and a second
  * opaque "depth" view — three full-card compositing passes that also produced a
  * solid black rectangle whenever the content had not painted yet, which is the
  * country picker's black screen. See `lib/blur.ts` for the full account.
@@ -257,7 +257,8 @@ export function Sheet({
   return (
     <Modal transparent visible animationType="none" onRequestClose={onClose} statusBarTranslucent>
       <View style={styles.root}>
-        <Animated.View style={[styles.backdrop, { backgroundColor: popupScrim(isDark) }, backdropStyle]}>
+        <PopupBackdrop />
+        <Animated.View style={[styles.backdrop, backdropStyle]}>
           <Pressable style={StyleSheet.absoluteFill} onPress={dismissable ? onClose : undefined} accessibilityLabel="Close sheet" />
         </Animated.View>
 

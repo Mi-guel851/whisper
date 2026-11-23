@@ -4,21 +4,9 @@ import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-/**
- * NO NATIVE POP-UP MAY BE TRANSPARENT.
- *
- * The report listed it as its own item: a pop-up whose shell is only a
- * translucent token over a dim scrim reads as a window onto the screen behind
- * it. Since 2026-10-06 the app runs real expo blur (`BLUR_METHOD =
- * "dimezisBlurView"`), but the blur is a *layer over* the shell, never the
- * shell itself — inside a native Modal window the Android engine can only
- * sample its own window, so the opaque surface underneath is what guarantees
- * the popup can never read as clear pass-through, blur on or off.
- *
- * So the rule is mechanical: a pop-up paints `COLORS.surfaceSolid` (or a solid
- * of its own), never a translucent token. This suite walks every file that
- * mounts a `Modal` and checks it, so a new pop-up cannot quietly skip the rule.
- */
+/** Popup CARDS remain opaque and readable. The page behind native dialogs is
+ * frosted once by PopupBackdropHost in the main window, not by card-local
+ * blurs. This audit catches a newly added dialog that forgets its solid card. */
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 
@@ -33,6 +21,7 @@ const POPUPS = {
   "../components/feed/HomeWindow.tsx": "the home window prompt",
   "../components/feed/PhotoWhisper.tsx": "the full-screen photo viewer (its non-modal thumbnail may use glass)",
   "../components/feed/PhotoContextMenu.tsx": "the full-screen photo context menu",
+  "../components/chat/ChatPrivacyNotice.tsx": "the chat privacy information popup",
   "../components/chat/MessageActionMenu.tsx": "the message action menu",
   "../components/chat/PhotoSendPreview.tsx": "the photo send preview",
   "../components/chat/PhotoViewer.tsx": "the photo viewer",

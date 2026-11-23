@@ -1,3 +1,4 @@
+import { PopupBackdrop } from "@/components/PopupBackdrop";
 import { FlashList } from "@shopify/flash-list";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import React, { useCallback, useMemo, useState } from "react";
@@ -144,6 +145,7 @@ export function CountryPickerSheet({
       hardwareAccelerated
     >
       <View style={styles.root}>
+        <PopupBackdrop active={visible} />
         {/* The scrim is a sibling *behind* the card, not its parent, so the
             card's size never depends on how the scrim was measured. */}
         <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel="Close country picker" />
@@ -225,7 +227,7 @@ const makeStyles = () => {
       alignItems: "center",
       justifyContent: "center",
       paddingHorizontal: 16,
-      backgroundColor: "rgba(0,0,0,0.72)",
+      backgroundColor: "transparent",
     },
     card: {
       borderRadius: RADIUS.xxl,

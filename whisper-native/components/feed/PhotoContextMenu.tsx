@@ -1,3 +1,4 @@
+import { PopupBackdrop } from "@/components/PopupBackdrop";
 import React from "react";
 import { Modal, Pressable, Text, View, StyleSheet, useWindowDimensions } from "react-native";
 import { Image } from "expo-image";
@@ -24,6 +25,7 @@ export function PhotoContextMenu({visible,postId,index,uri,previewUri,onClose}:{
   if(!visible)return null;
   return <Modal visible transparent animationType="fade" statusBarTranslucent onRequestClose={()=>{if(!busy)onClose();}}>
     <View style={styles.root}>
+        <PopupBackdrop active={visible} />
       <Pressable style={StyleSheet.absoluteFill} onPress={()=>{if(!busy)onClose();}} accessibilityLabel="Close photo menu" />
       <Animated.View pointerEvents="box-none" entering={FadeInDown.duration(140)} style={{paddingTop:insets.top+12,flex:1,justifyContent:"flex-end"}}>
         <Image source={{uri}} placeholder={previewUri?{uri:previewUri}:undefined} placeholderContentFit="contain" contentFit="contain" transition={0} style={{height:Math.max(120,height-insets.top-insets.bottom-330),marginHorizontal:24,marginBottom:18,borderRadius:18}} />
@@ -40,4 +42,4 @@ export function PhotoContextMenu({visible,postId,index,uri,previewUri,onClose}:{
     </View>
   </Modal>;
 }
-const makeStyles=()=>StyleSheet.create({root:{flex:1,backgroundColor:"rgba(0,0,0,0.58)"},sheet:{backgroundColor:COLORS.surface,borderTopLeftRadius:28,borderTopRightRadius:28,padding:18},handle:{width:38,height:4,borderRadius:3,backgroundColor:COLORS.subtle,alignSelf:"center",marginBottom:12}});
+const makeStyles=()=>StyleSheet.create({root:{flex:1,backgroundColor:"transparent"},sheet:{backgroundColor:COLORS.surface,borderTopLeftRadius:28,borderTopRightRadius:28,padding:18},handle:{width:38,height:4,borderRadius:3,backgroundColor:COLORS.subtle,alignSelf:"center",marginBottom:12}});

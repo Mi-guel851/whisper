@@ -1,5 +1,5 @@
+import { PopupBackdrop } from "@/components/PopupBackdrop";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
-import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import React, { useEffect, useState } from "react";
@@ -8,7 +8,6 @@ import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AnonymousLinkHero, HomeStatsRow } from "@/components/home";
-import { POPUP_BLUR_METHOD, popupScrim } from "@/lib/blur";
 import { vibrate } from "@/lib/haptics";
 import { COLORS, GLASS, GLASS_LEVELS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, useStyles } from "@/lib/theme";
 
@@ -86,8 +85,9 @@ export function HomeWindow({
   return (
     <Modal transparent visible={mounted} animationType="none" onRequestClose={onClose} statusBarTranslucent>
     <View style={styles.root} pointerEvents="box-none">
+      <PopupBackdrop active={mounted} />
       <Animated.View style={[styles.scrim, scrimStyle]}>
-        <BlurView intensity={36} tint={GLASS.tint} blurMethod={POPUP_BLUR_METHOD} style={StyleSheet.absoluteFill} />
+
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close home" />
       </Animated.View>
       <Animated.View
@@ -101,17 +101,7 @@ export function HomeWindow({
           },
         ]}
       >
-        <BlurView
-          intensity={GLASS_LEVELS.strong.blurIntensity}
-          tint={GLASS.tint}
-          blurMethod={POPUP_BLUR_METHOD}
-          style={[
-            StyleSheet.absoluteFill,
-            {
-                    backgroundColor: COLORS.surfaceSolid,
-            },
-          ]}
-        />
+
         <View style={styles.bar}>
           <Pressable
             accessibilityRole="button"
@@ -167,8 +157,9 @@ export function HomeWindow({
 const makeStyles = () =>
   StyleSheet.create({
     root: { ...StyleSheet.absoluteFill, zIndex: 40 },
-    scrim: { ...StyleSheet.absoluteFill, backgroundColor: popupScrim(GLASS.tint === "dark") },
+    scrim: { ...StyleSheet.absoluteFill, backgroundColor: "transparent" },
     panel: {
+      backgroundColor: COLORS.surfaceSolid,
       position: "absolute",
       top: 0,
       right: 0,
