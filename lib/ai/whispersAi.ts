@@ -1,3 +1,4 @@
+import { readAiExtras, type AiAction, type AiSource } from "../../shared/aiContext";
 /**
  * The browser half of Whispers AI.
  *
@@ -44,9 +45,9 @@ export const QUICK_QUESTIONS = [
 
 export type AiTurn = { role: "user" | "assistant"; content: string };
 
-/** Safe, non-identifying hints about where the user is standing. Never carries
- *  a message, an email, a token, a balance, or an id. */
-export type AiPageContext = { page?: string; section?: string };
+/** Route labels and an optional public post ID. The server resolves the post
+ * under caller permissions; private messages and account data are excluded. */
+export type AiPageContext = { page?: string; section?: string; postId?: string };
 
 export type AiErrorCode =
   | "unauthenticated"
@@ -65,7 +66,7 @@ export type AiErrorCode =
   | "offline";
 
 export type AiResult =
-  | { ok: true; reply: string }
+  | { ok: true; reply: string; actions?: AiAction[]; sources?: AiSource[] }
   | { ok: false; code: AiErrorCode; message: string; retryable: boolean; retryAfterSeconds?: number };
 
 const BUSY_MESSAGE = "Whisper AI is a little busy right now — try again in a moment ✨";
@@ -75,6 +76,8 @@ const OFFLINE_MESSAGE = "You're offline. Reconnect and Whispers AI will pick up 
 type ServerBody = {
   ok?: boolean;
   reply?: unknown;
+  actions?: unknown;
+  sources?: unknown;
   code?: unknown;
   message?: unknown;
   retryable?: unknown;
@@ -106,7 +109,7 @@ function asErrorCode(value: unknown): AiErrorCode {
 
 function toResult(body: ServerBody | null): AiResult {
   if (body?.ok === true && typeof body.reply === "string" && body.reply.trim()) {
-    return { ok: true, reply: body.reply };
+    return { ok: true, reply: body.reply, ...readAiExtras(body) };
   }
 
   const code = asErrorCode(body?.code);

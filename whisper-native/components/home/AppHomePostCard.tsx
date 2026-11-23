@@ -1,3 +1,4 @@
+import { openAiForPost } from "../../../shared/aiContext";
 import { PostActionIcon } from "@/components/feed/PostActionIcon";
 import LinkifiedText from "@/components/LinkifiedText";
 import WebsitePreview from "@/components/WebsitePreview";
@@ -145,6 +146,7 @@ export function AppHomePostCard({
               <Ionicons name="globe" size={12} color={COLORS.info} />
             </View>
           </View>
+          {!post.send_state && <Pressable onPress={(event) => { event.stopPropagation(); openAiForPost(post.id, post.body); }} hitSlop={10} accessibilityRole="button" accessibilityLabel="Ask Whisper AI about this post" style={{ padding: 8 }}><Ionicons name="sparkles-outline" size={17} color={COLORS.muted} /></Pressable>}
           {topic ? (
             <View style={styles.topic}>
               <Text style={styles.topicText}>

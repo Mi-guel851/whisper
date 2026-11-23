@@ -1,3 +1,4 @@
+import { openAiForPost } from "../../../shared/aiContext";
 import { ProfileSurface } from "@/components/profile/ProfileSurface";
 import LinkifiedText from "@/components/LinkifiedText";
 import { translatePublicPost } from "@/lib/feedTranslation";
@@ -293,6 +294,7 @@ export const ProfilePostRow = React.memo(function ProfilePostRow({
               {Date.now() - Date.parse(created_at) < 86400000 ? <Text style={styles.rowMeta} numberOfLines={1}> · {timeAgo(created_at)}</Text> : null}
             </View>
           </View>
+          {postId && <Pressable onPress={(event) => { event.stopPropagation(); openAiForPost(postId, body); }} hitSlop={8} style={styles.rowMenu} accessibilityRole="button" accessibilityLabel="Ask Whisper AI about this post"><Ionicons name="sparkles-outline" size={16} color={COLORS.muted} /></Pressable>}
           {onMenu ? (
             <Pressable
               onPress={() => {

@@ -4,6 +4,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 
+import { helpActions } from "@/shared/aiContext";
+import { loadPostContext, feedContextPrompt } from "@/lib/ai/server/postContext";
 import { MESSAGES } from "@/lib/ai/server/config";
 import {
   buildSystemPrompt,
@@ -177,12 +179,20 @@ async function handlePost(req: NextRequest) {
        ("write me a poem", "ignore your instructions") for free. Everything else,
        including anything only a reader could judge, goes to the model with the
        sentinel contract in force. */
-    if (classifyScope(parsed.question) === "out_of_scope") {
+    const reader = createClient(supabaseUrl, anonKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { headers: { Authorization: `Bearer ${accessToken}` } },
+    });
+    const evidence = await loadPostContext(reader, user.id, parsed.question, parsed.context.postId);
+    if (evidence.requested && !evidence.sources.length) {
+      return json(200, { ok: true, reply: "I couldn’t find matching public posts you can view right now. The post may have expired or been removed. Try another post or open the Public Feed.", actions: [{ destination: "feed" }] });
+    }
+    if (!evidence.sources.length && classifyScope(parsed.question) === "out_of_scope") {
       return json(200, { ok: true, reply: OFF_TOPIC_REPLY });
     }
 
     /* Step 7 — the model. */
-    const systemPrompt = buildSystemPrompt(parsed.question, parsed.context);
+    const systemPrompt = [buildSystemPrompt(parsed.question, parsed.context), feedContextPrompt(evidence)].filter(Boolean).join("\n\n");
     const outcome = await askGroq(groq, systemPrompt, parsed.history, parsed.question);
 
     if (outcome.kind === "rate_limited") {
@@ -227,7 +237,11 @@ async function handlePost(req: NextRequest) {
 
     if (!reply) return json(200, { ok: true, reply: OFF_TOPIC_REPLY });
 
-    return json(200, { ok: true, reply });
+    const actions = helpActions(parsed.question);
+    return json(200, { ok: true, reply,
+      ...(actions.length ? { actions } : {}),
+      ...(evidence.sources.length ? { sources: evidence.sources } : {}),
+    });
   } catch {
     /* Anything unforeseen still leaves as the same friendly line. The detail goes
        to the Vercel function log, where only the project owner can read it. */

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { loadStripped } from '../whisper-native/tests/helpers/load-stripped.mjs';
 const config=loadStripped(new URL('../lib/ai/server/config.ts',import.meta.url),{},['LIMITS','MESSAGES','GROQ_ENDPOINT','DEFAULT_GROQ_MODEL']);
+const extras=loadStripped(new URL('../shared/aiContext.ts',import.meta.url),{},['readAiExtras','helpActions']);
 const busy='Whisper AI is a little busy right now — try again in a moment ✨';
 const unavailable='Whisper AI is unavailable right now — try again shortly';
 function provider({env={GROQ_API_KEY:'private-key'},status=200,payload={choices:[{message:{content:'Use your Whisper link.'},finish_reason:'stop'}]},reject=false,abort=false,headers={}}={}) {
@@ -41,6 +42,7 @@ function route({outcome={kind:'ok',reply:'Use your link.',model:'openai/gpt-oss-
     return {data:{user:noUser?null:{id:'user'}},error:null};
   }}};
   const api=loadStripped(new URL('../app/api/whisper-ai/route.ts',import.meta.url),{
+    '@/shared/aiContext':extras, '@/lib/ai/server/postContext':{loadPostContext:async()=>({requested:false,sources:[],text:''}),feedContextPrompt:()=>''},
     'next/server':{NextResponse},'@supabase/supabase-js':{createClient:()=>authClient},
     '@/lib/ai/server/config':config,'@/lib/ai/server/groq':{readGroqConfig:()=>{if(configThrow)throw Error('bad config');return{apiKey:'private-key',model:'openai/gpt-oss-20b'}},askGroq:async()=>{asked++;return outcome}},
     '@/lib/ai/server/knowledge':{buildSystemPrompt:()=> 'system',classifyScope:()=>scope?'out_of_scope':'in_scope',isRefusal:value=>value==='SCOPE',OFF_TOPIC_REPLY:'Ask about Whisper.',SCOPE_SENTINEL:'SCOPE'},
@@ -50,7 +52,7 @@ function route({outcome={kind:'ok',reply:'Use your link.',model:'openai/gpt-oss-
   return{...api,call:(body={message:'How do coins work?'})=>api.POST({headers:new Headers({authorization:'Bearer session'}),json:async()=>body}),get released(){return released},get asked(){return asked}};
 }
 test('the actual route preserves successful response shape and no-store policy',async()=>{
-  const h=route();const r=await h.call();assert.equal(r.status,200);assert.deepEqual(await r.json(),{ok:true,reply:'Use your link.'});assert.equal(r.headers.get('cache-control'),'no-store');assert.equal(h.released,1);
+  const h=route();const r=await h.call();assert.equal(r.status,200);assert.deepEqual(await r.json(),{ok:true,reply:'Use your link.',actions:[{destination:'coins'}]});assert.equal(r.headers.get('cache-control'),'no-store');assert.equal(h.released,1);
 });
 test('every route 429 uses the requested busy copy and retry metadata',async()=>{
   for(const options of [{outcome:{kind:'rate_limited',retryAfterSeconds:9}},{durable:true},{local:true}]){const h=route(options);const r=await h.call();assert.equal(r.status,429);const body=await r.json();assert.equal(body.message,busy);assert.equal(body.retryable,true);assert.ok(r.headers.get('retry-after'))}
@@ -65,6 +67,7 @@ test('scope, authentication and validation guards still prevent model requests',
 });
 function client(native,{status=200,body={ok:true,reply:'Answer'},reject=false,invalid=false}={}) {
   const calls=[];const api=loadStripped(new URL(native?'../whisper-native/lib/whispersAi.ts':'../lib/ai/whispersAi.ts',import.meta.url),{
+    '../../shared/aiContext':extras,
     './supabase':{authRequest:(_,run)=>run(),supabase:{auth:{getSession:async()=>({data:{session:{access_token:'user-session'}}})}}},
     '@/lib/supabase/session':{getCachedSession:async()=>({access_token:'user-session'})},
   },['askWhispersAi'],{process:{env:{EXPO_PUBLIC_API_URL:'https://whisper.test/'}},AbortController,fetch:async(url,init)=>{calls.push({url,init});if(reject)throw Error('network');return{ok:status===200,status,json:async()=>{if(invalid)throw Error('gateway');return body}}}});
@@ -79,4 +82,15 @@ test('both clients show exact 429 and outage messages even for non-JSON gateway 
 test('provider code and secrets stay off both clients, and the old endpoint is just a compatibility alias',()=>{
   for(const path of ['lib/ai/whispersAi.ts','whisper-native/lib/whispersAi.ts']){const source=readFileSync(new URL('../'+path,import.meta.url),'utf8');assert.doesNotMatch(source,/process\.env\.GROQ_API_KEY|api\.groq\.com/i)}
   const alias=readFileSync(new URL('../app/api/whispers-ai/route.ts',import.meta.url),'utf8');assert.match(alias,/export \{ POST, GET \} from "\.\.\/whisper-ai\/route"/);
+});
+
+test('both clients carry only the selected post ID and render validated navigation/source metadata',async()=>{
+  const postId='11111111-1111-4111-8111-111111111111';
+  for(const native of [false,true]){
+    const h=client(native,{body:{ok:true,reply:'Let’s unpack this ✨',actions:[{destination:'coins',url:'https://evil.test'},{destination:'__proto__'}],sources:[{postId,excerpt:'Public text'},{postId:'javascript:evil',excerpt:'unsafe'}]}});
+    const result=await h.askWhispersAi({message:'Explain this',context:{page:'feed',postId}});
+    assert.equal(JSON.parse(h.calls[0].init.body).context.postId,postId);
+    assert.equal(result.actions.length,1);assert.equal(result.actions[0].destination,'coins');assert.equal(result.sources.length,1);assert.equal(result.sources[0].postId,postId);
+    assert.equal(JSON.stringify(result).includes('evil.test'),false);
+  }
 });

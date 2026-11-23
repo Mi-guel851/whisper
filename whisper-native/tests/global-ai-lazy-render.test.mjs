@@ -70,6 +70,17 @@ test("the global AI panel starts on first use, retains state across routes, and 
     assert.equal(mounts, 2);
     assert.equal(rendered.root.findByType("AiPanel").props.value, "");
 
+    const { openAiForPost } = require("../../shared/aiContext.ts");
+    const postId = "11111111-1111-4111-8111-111111111111";
+    await Renderer.act(async () => { openAiForPost(postId, "A public post"); });
+    assert.equal(rendered.root.findByType("AiPanel").props.postContext.postId, postId);
+    assert.equal(rendered.root.findByType("AiPanel").props.open, true);
+    assert.equal(rendered.root.findByType("AiPanel").props.value, "");
+    await Renderer.act(async () => { rendered.root.findByType("AiPanel").props.setValue("post discussion"); });
+    await Renderer.act(async () => { rendered.root.findByType("AiPanel").props.onRemovePostContext(); });
+    assert.equal(rendered.root.findByType("AiPanel").props.postContext, null);
+    assert.equal(rendered.root.findByType("AiPanel").props.value, "", "removing a post clears its conversation context");
+
     env.userId = null;
     await Renderer.act(async () => { rendered.update(tree()); });
     env.userId = "user-b";

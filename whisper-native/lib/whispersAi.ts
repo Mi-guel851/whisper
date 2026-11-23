@@ -1,3 +1,4 @@
+import { readAiExtras, type AiAction, type AiSource } from "../../shared/aiContext";
 import { authRequest, supabase } from "./supabase";
 
 /**
@@ -34,9 +35,8 @@ export const QUICK_QUESTIONS = [
 
 export type AiTurn = { role: "user" | "assistant"; content: string };
 
-/** Safe, non-identifying hints about where the user is standing. Never carries a
- *  message, an email, a token, a balance, or an id. */
-export type AiPageContext = { page?: string; section?: string };
+/** Safe, non-identifying hints about where the user is standing. An explicit postId is resolved by the server under caller permissions; no private messages or account details. */
+export type AiPageContext = { page?: string; section?: string; postId?: string };
 
 export type AiErrorCode =
   | "unauthenticated"
@@ -55,7 +55,7 @@ export type AiErrorCode =
   | "offline";
 
 export type AiResult =
-  | { ok: true; reply: string }
+  | { ok: true; reply: string; actions?: AiAction[]; sources?: AiSource[] }
   | { ok: false; code: AiErrorCode; message: string; retryable: boolean; retryAfterSeconds?: number };
 
 const BUSY_MESSAGE = "Whisper AI is a little busy right now — try again in a moment ✨";
@@ -64,6 +64,8 @@ const FALLBACK_MESSAGE = "Whisper AI is unavailable right now — try again shor
 type ServerBody = {
   ok?: boolean;
   reply?: unknown;
+  actions?: unknown;
+  sources?: unknown;
   code?: unknown;
   message?: unknown;
   retryable?: unknown;
@@ -95,7 +97,7 @@ function asErrorCode(value: unknown): AiErrorCode {
 
 function toResult(body: ServerBody | null): AiResult {
   if (body?.ok === true && typeof body.reply === "string" && body.reply.trim()) {
-    return { ok: true, reply: body.reply };
+    return { ok: true, reply: body.reply, ...readAiExtras(body) };
   }
 
   const code = asErrorCode(body?.code);
@@ -197,7 +199,7 @@ export async function askWhispersAi(input: {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 30_000);
     try {
-      const response = await fetch(`${(process.env.EXPO_PUBLIC_API_URL || "https://whisper-anonymous.vercel.app").replace(/\/$/, "")}/api/whisper-ai`, {
+      const response = await fetch(`${(process.env.EXPO_PUBLIC_API_BASE_URL || process.env.EXPO_PUBLIC_API_URL || "https://whisper-anonymous.vercel.app").replace(/\/$/, "")}/api/whisper-ai`, {
         method: "POST",
         signal: controller.signal,
         headers: {

@@ -1,3 +1,4 @@
+import { openAiForPost } from "../../../shared/aiContext";
 import { PostActionIcon } from "@/components/feed/PostActionIcon";
 import { emojiSafeLineHeight } from "@/lib/emojiFit";
 import LinkifiedText from "@/components/LinkifiedText";
@@ -289,6 +290,7 @@ export const FeedCard = React.memo(function FeedCard({
               </Pressable>
             ) : null}
             <View style={styles.nameRowTrailing}>
+              {!post.send_state && <Pressable onPress={(event) => { event.stopPropagation(); openAiForPost(post.id, post.body); }} style={styles.menuBtn} hitSlop={6} accessibilityRole="button" accessibilityLabel="Ask Whisper AI about this post"><Ionicons name="sparkles-outline" size={17} color={COLORS.muted} /></Pressable>}
               {isFriend && !isMine && !official ? (
                 <View style={styles.friendBadge} accessibilityLabel="You are friends">
                   <Text style={styles.friendBadgeText}>friends</Text>
