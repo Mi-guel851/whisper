@@ -4066,19 +4066,14 @@ html.viewport-locked body {
   height: 100%;
 }
 
-/* Placeholder-only fields, as the reference draws them: the label stays in
-   the DOM for assistive tech (and for the input's own association) but is
-   visually hidden — the placeholder inside the pill carries the meaning. */
 .auth-label {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
+  display: block;
+  margin: 0 0 7px;
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
 /* APPLE-STYLE FIELD, NOT A GLASS PILL.
@@ -4145,6 +4140,9 @@ html.viewport-locked body {
 }
 
 .auth-input-wrap input {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.5;
   width: 100%;
   border: 0;
   background: transparent;
@@ -6550,6 +6548,7 @@ html.is-native-app [data-download-app] {
 */
 .feed-action-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.25rem;

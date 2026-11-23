@@ -290,7 +290,6 @@ export const FeedCard = React.memo(function FeedCard({
               </Pressable>
             ) : null}
             <View style={styles.nameRowTrailing}>
-              {!post.send_state && <Pressable onPress={(event) => { event.stopPropagation(); openAiForPost(post.id, post.body); }} style={styles.menuBtn} hitSlop={6} accessibilityRole="button" accessibilityLabel="Ask Whisper AI about this post"><Ionicons name="sparkles-outline" size={17} color={COLORS.muted} /></Pressable>}
               {isFriend && !isMine && !official ? (
                 <View style={styles.friendBadge} accessibilityLabel="You are friends">
                   <Text style={styles.friendBadgeText}>friends</Text>
@@ -505,6 +504,7 @@ export const FeedCard = React.memo(function FeedCard({
                   <PostActionIcon name={saved ? "bookmark" : "bookmark-outline"} size={16} color={saved ? COLORS.purple : COLORS.muted} />
                 </Pressable>
               ) : null}
+              {!post.send_state && <ActionButton icon="sparkles-outline" accessibilityLabel="Ask Whisper AI about this post" onPress={() => openAiForPost(post.id, post.body)} />}
               {onShare ? (
                 <ActionButton icon="share-social-outline" accessibilityLabel="Share post" onPress={onShare} />
               ) : null}
@@ -660,9 +660,10 @@ const makeStyles = () =>
     quoteBody: { color: COLORS.textSoft, fontSize: 13.5, lineHeight: emojiSafeLineHeight(13.5) },
     actions: {
       flexDirection: "row",
+      flexWrap: "wrap",
       alignItems: "center",
       justifyContent: "space-between",
-      height: 36,
+      minHeight: 36,
       marginTop: 4,
       marginHorizontal: -6,
     },

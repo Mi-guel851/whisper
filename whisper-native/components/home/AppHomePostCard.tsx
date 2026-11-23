@@ -146,7 +146,6 @@ export function AppHomePostCard({
               <Ionicons name="globe" size={12} color={COLORS.info} />
             </View>
           </View>
-          {!post.send_state && <Pressable onPress={(event) => { event.stopPropagation(); openAiForPost(post.id, post.body); }} hitSlop={10} accessibilityRole="button" accessibilityLabel="Ask Whisper AI about this post" style={{ padding: 8 }}><Ionicons name="sparkles-outline" size={17} color={COLORS.muted} /></Pressable>}
           {topic ? (
             <View style={styles.topic}>
               <Text style={styles.topicText}>
@@ -210,6 +209,7 @@ export function AppHomePostCard({
       </Pressable>
 
         <View style={styles.actions}>
+          {!post.send_state && <Pressable onPress={(event) => { event.stopPropagation(); openAiForPost(post.id, post.body); }} hitSlop={10} accessibilityRole="button" accessibilityLabel="Ask Whisper AI about this post" style={styles.action}><Ionicons name="sparkles-outline" size={17} color={COLORS.muted} /></Pressable>}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={liked ? "Unlike this whisper" : "Like this whisper"}
@@ -314,7 +314,7 @@ const makeStyles = () =>
     body: { marginTop: 12, fontSize: 14, fontWeight: "400", lineHeight: 21, color: COLORS.text },
     mediaNote: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 8 },
     mediaNoteText: { color: COLORS.muted, fontSize: 11.5, fontWeight: "600" },
-    actions: { flexDirection: "row", alignItems: "center", gap: 18, marginTop: 14, height: 28 },
+    actions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 18, marginTop: 14, minHeight: 28 },
     action: { flexDirection: "row", alignItems: "center", gap: 5, height: 28 },
     actionInert: { opacity: 0.9 },
     actionText: { fontSize: 13, lineHeight: 16, fontWeight: "600", color: COLORS.muted, fontVariant: ["tabular-nums"], includeFontPadding: false },

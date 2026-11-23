@@ -48,5 +48,15 @@ test('password reveal preserves the web field inset/type and never enables secre
  let sparks=0;
  const {GlowInput}=load(file('GlowInput.tsx'),{'react-native':{...native,TextInput:'TextInput'},'@/components/BrandIcon':{BrandIonicons:'Icon'},'./AuthIcons':{AuthIcon:'AuthIcon',authIconForIon:()=> 'lock'},'expo-blur':{BlurView:'BlurView'},'@/lib/blur':{BLUR_METHOD:'none'},'@/lib/theme':theme,'@/lib/emojiFit':{emojiSafeLineHeight:size=>size*1.4},'./AuthGlass':{useAuthControlBlurMethod:()=> 'none',useAuthFieldFill:()=>({dark:AUTH.inputRest,light:AUTH.inputRest})},'@/lib/keyboardLift':{emitInputFocus:()=>{}},'@/lib/typingCaret':{emitSparkAtCaret:()=>sparks++},'./useReducedMotion':{useReducedMotion:()=>false}});
  const view=await mount(React.createElement(GlowInput,{label:'Password',icon:'lock-closed-outline',hideLabel:true,value:'secret',secureTextEntry:true,onChangeText:()=>{}}));
- try{let input=view.root.findByType('TextInput');assert.equal(input.props.accessibilityLabel,'Password');assert.equal(input.props.secureTextEntry,true);assert.equal(flatten(input.props.style).fontSize,16);await Renderer.act(async()=>view.root.findByProps({accessibilityLabel:'Show password'}).props.onPress());input=view.root.findByType('TextInput');assert.equal(input.props.secureTextEntry,false);input.props.onChangeText('new-secret');assert.equal(sparks,0);assert.equal(view.root.findAllByProps({accessibilityLabel:'Hide password'}).length,1)}finally{await Renderer.act(async()=>view.unmount())}
+ try{let input=view.root.findByType('TextInput');assert.equal(input.props.accessibilityLabel,'Password');assert.equal(input.props.numberOfLines,1);assert.equal(input.props.textAlignVertical,'center');assert.equal(flatten(input.props.style).lineHeight,24);assert.ok(view.root.findAllByType('Text').some(x=>x.props.children==='Password'));assert.equal(input.props.secureTextEntry,true);assert.equal(flatten(input.props.style).fontSize,16);await Renderer.act(async()=>view.root.findByProps({accessibilityLabel:'Show password'}).props.onPress());input=view.root.findByType('TextInput');assert.equal(input.props.secureTextEntry,false);input.props.onChangeText('new-secret');assert.equal(sparks,0);assert.equal(view.root.findAllByProps({accessibilityLabel:'Hide password'}).length,1)}finally{await Renderer.act(async()=>view.unmount())}
+});
+
+test('the full rim control-point hull stays below the status bar and above navigation',()=>{
+ for(const [width,height] of [[320,600],[390,772],[720,280],[1,1],[768,1000]]){
+  const geometry=authWireGeometry(width,height);
+  for(const path of [geometry.top,geometry.bottom]){
+   const numbers=path.match(/-?[0-9]+(?:\.[0-9]+)?/g).map(Number);
+   for(let i=1;i<numbers.length;i+=2){assert.ok(numbers[i]>=0&&numbers[i]<=height,`${path} leaves ${height}px viewport`)}
+  }
+ }
 });

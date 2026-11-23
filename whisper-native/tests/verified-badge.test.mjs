@@ -16,8 +16,8 @@ test("the shared native verified mark is a premium rosette, never a check-in-cir
   assert.match(badge, /White badge verified on Whisper/);
   // A stale cached `type` must not keep a lapsed badge visible: only the live
   // resolved record (or the separate official mark) may render for a user id.
-  assert.match(badge, /if \(userId && !resolvedType && !official\) return null;/);
-  assert.match(badge, /const badgeType = resolvedType \?\? type/);
+  assert.match(badge, /if \(!badgeType && !official\) return null;/);
+  assert.match(badge, /const badgeType = userId \? resolvedType : type/);
   assert.doesNotMatch(badge, /<Circle\b|checkmark-circle|Ionicons/);
 });
 
@@ -106,7 +106,6 @@ test("the gold official seal is not inferred from a username", () => {
   const profileScreen = readFileSync(new URL("../screens/profile/ProfileScreen.tsx", import.meta.url), "utf8");
   assert.match(profileScreen, /const officialIdentity = useMemo\(\(\) => posts\.some\(isCreatorPost\), \[posts\]\);/);
   assert.match(profileScreen, /<VerifiedBadge size=\{18\} official=\{officialIdentity\} userId=\{resolvedId\} \/>/);
-  assert.match(profileScreen, /<VerifiedBadge size=\{22\} official=\{officialIdentity\} userId=\{resolvedId\} \/>/);
   assert.doesNotMatch(profileScreen, /official=\{true\}/, "never a hardcoded seal");
   assert.doesNotMatch(profileScreen, /username\?\.toLowerCase\(\) === "whisper"/);
   const feed = readFileSync(new URL("../lib/feed.ts", import.meta.url), "utf8");

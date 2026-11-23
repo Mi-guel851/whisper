@@ -6,7 +6,6 @@ import { StyleSheet, Text, View } from "react-native";
 
 import OfficialBadge from "@/components/OfficialBadge";
 import { TimelineImage } from "@/components/TimelineImage";
-import { LoadingImage } from "@/components/LoadingImage";
 import { useAnonName } from "@/lib/identity";
 import { generatedAvatarUrl } from "@/lib/identity";
 import { COLORS, GRADIENT_COLORS, useStyles } from "@/lib/theme";
@@ -31,7 +30,6 @@ export function Avatar({
   official = false,
   imageUrl,
   ring = true,
-  timeline = false,
 }: {
   authorId?: string | null;
   size?: number;
@@ -44,7 +42,7 @@ export function Avatar({
 }) {
   const styles = useStyles(makeStyles);
   const rounded = size / 2;
-  const ImageView = timeline ? TimelineImage : LoadingImage;
+  const ImageView = TimelineImage;
 
   const inner = official ? (
     <View
@@ -64,7 +62,7 @@ export function Avatar({
       uri={imageUrl}
       style={{ width: size - 4, height: size - 4, borderRadius: rounded }}
       contentFit="cover"
-      transition={180}
+      transition={0}
       cachePolicy="memory-disk"
     />
   ) : authorId ? (
@@ -72,7 +70,7 @@ export function Avatar({
       uri={generatedAvatarUrl(authorId)}
       style={{ width: size - 4, height: size - 4, borderRadius: rounded }}
       contentFit="cover"
-      transition={180}
+      transition={0}
       cachePolicy="memory-disk"
     />
   ) : (

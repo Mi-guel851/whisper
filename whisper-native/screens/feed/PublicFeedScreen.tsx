@@ -13,7 +13,7 @@ import { appendRootWindow } from "../../../shared/feedWindow";
 import { useFeedImpressionTracker } from "@/lib/useFeedImpressions";
 import { createFeedScrollWork } from "@/lib/feedScrollWork";
 import { createFeedInterestTracker } from "@/lib/feedInterest";
-import { fetchRecommendedFeedPage, recordFeedInterest, type RecommendationCursor } from "@/lib/feedRecommendations";
+import { fetchRecommendedFeedPage, recordFeedInterest, newFeedInterestId, type RecommendationCursor } from "@/lib/feedRecommendations";
 import { isUiWorkPaused, scheduleUiWork } from "@/lib/uiWork";
 import { useScreenActive } from "@/lib/useScreenActive";
 import { SparkTextInput } from "@/components/ui/SparkTextInput";
@@ -255,7 +255,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
   const { userId, session } = useSession();
   useOpenedActivity(userId, undefined, true);
   const recommendationCursor = useRef<RecommendationCursor | null>(null);
-  const feedback = useRef(new Map<string, { kind: string; dwell_ms?: number }>());
+  const feedback = useRef(new Map<string, { kind: string; dwell_ms?: number; event_id?: string }>());
   const interestTracker = useMemo(
     () =>
       createFeedInterestTracker((events) => {
@@ -277,19 +277,30 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
     const app = AppState.addEventListener("change", (state) => {
       if (state !== "active") interestTracker.reset();
     });
+    let disposed = false;
+    let flushing = false;
     const timer = setInterval(() => {
-      if (!isScreenActive() || !userId || !isOnline() || isUiWorkPaused() || !feedback.current.size) return;
+      if (flushing || !isScreenActive() || !userId || !isOnline() || isUiWorkPaused() || !feedback.current.size) return;
       const events = [...feedback.current].slice(0, 40).map(([post_id, entry]) => ({
         post_id,
         kind: entry.kind,
+        event_id: entry.event_id ?? newFeedInterestId(),
         ...(entry.dwell_ms ? { dwell_ms: entry.dwell_ms } : {}),
       }));
       events.forEach((event) => feedback.current.delete(event.post_id));
-      void recordFeedInterest(userId, events).catch(() => {});
+      flushing = true;
+      void recordFeedInterest(userId, events).catch(() => {
+        if (disposed) return;
+        for (const { post_id, ...entry } of events) {
+          // A newer interaction wins over the retried observation.
+          if (!feedback.current.has(post_id) && feedback.current.size < 200) feedback.current.set(post_id, entry);
+        }
+      }).finally(() => { flushing = false; });
     }, 4000);
     return () => {
       app.remove();
       clearInterval(timer);
+      disposed = true;
       feedback.current.clear();
       interestTracker.reset();
     };
@@ -1066,7 +1077,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
       if (reset) {
         setFirstPaint(false);
       }
-      setOffset(nextOffset + FEED_PAGE_SIZE);
+      setOffset(nextOffset + (page.mode === "rpc" ? page.rows.length : FEED_PAGE_SIZE));
       // Keep paging through history; applyRows evicts older offscreen client rows.
       setHasMore(page.mode === "rpc" ? page.hasMore : nextOffset + FEED_PAGE_SIZE < page.rows.length);
       void markSaved(finalRows);
@@ -1089,7 +1100,14 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
       }
       // Keep good rows and provide an inline retry if there is no content;
       // an ordinary page open should not produce a disruptive error toast.
-      setFeedLoadFailed(true);
+      if (typeof error === "object" && error !== null && "code" in error && error.code === "22023") {
+        // An expired ranking needs an explicit refresh, never a mixed session.
+        setHasMore(false);
+        setFeedLoadFailed(postsRef.current.length === 0);
+        if (!reset) showToast("Pull to refresh for a fresh feed ranking.", { variant: "subtle" });
+      } else {
+        setFeedLoadFailed(true);
+      }
       if (options.refresh) throw error;
     } finally {
       if (current()) {
@@ -1099,7 +1117,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
         setLoadingMore(false);
       }
     }
-  }, [applyRows, feedCacheKey, historyOwner, markSaved, offset, query, search, seed, topic, userId]);
+  }, [applyRows, feedCacheKey, historyOwner, markSaved, offset, query, search, seed, showToast, topic, userId]);
 
   /** Opening or returning to the public feed reloads with the skeleton and fresh posts. */
   const openReload = useCallback((reentering = false) => {

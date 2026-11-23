@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { motion } from "framer-motion";
-import { BadgeCheck } from "lucide-react";
+import VerifiedBadge from "@/components/verification/VerifiedBadge";
 
 import { staggerItem } from "@/lib/motion";
 
@@ -12,6 +12,7 @@ type PersonRowProps = {
   name: string;
   subtitle?: string;
   verified?: boolean;
+  userId?: string;
   /** Right-aligned slot: a Follow button, a "You" tag, etc. */
   actions?: ReactNode;
 };
@@ -21,7 +22,7 @@ type PersonRowProps = {
  * verified badge, a muted subtitle, and an actions slot on the right. Rendered
  * as a stagger item so a parent `staggerContainer` can animate the list in.
  */
-export default function PersonRow({ avatarUrl, name, subtitle, verified = false, actions }: PersonRowProps) {
+export default function PersonRow({ avatarUrl, name, subtitle, verified = false, userId, actions }: PersonRowProps) {
   return (
     <motion.div
       variants={staggerItem}
@@ -41,7 +42,7 @@ export default function PersonRow({ avatarUrl, name, subtitle, verified = false,
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1">
           <span className="truncate text-[14px] font-semibold text-white">{name}</span>
-          {verified && <BadgeCheck size={15} className="shrink-0" style={{ color: "#a855f7" }} aria-label="Verified" />}
+          {verified && userId && <VerifiedBadge userId={userId} size="compact" />}
         </div>
         {subtitle && (
           <p className="truncate text-[12px]" style={{ color: "rgba(255,255,255,0.5)" }}>

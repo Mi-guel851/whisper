@@ -289,13 +289,18 @@ export function verifiedBadgeType(userId: string | null | undefined): BadgeType 
   return record && new Date(record.expiresAt).getTime() > Date.now() ? record.type : null;
 }
 export function useVerifiedBadgeType(userId: string | null | undefined): BadgeType | null {
-  const [type, setType] = useState<BadgeType | null>(() => verifiedBadgeType(userId));
+  const [snapshot, setSnapshot] = useState(() => ({ userId, type: verifiedBadgeType(userId) }));
   useEffect(() => {
-    if (!userId) { setType(null); return; }
-    setType(verifiedBadgeType(userId));
-    const unsubscribe = watchVerified([userId], () => setType(verifiedBadgeType(userId)));
+    const update = () => setSnapshot(current => {
+      const type = verifiedBadgeType(userId);
+      return current.userId === userId && current.type === type ? current : { userId, type };
+    });
+    update();
+    if (!userId) return;
+    const unsubscribe = watchVerified([userId], update);
     void ensureVerified([userId]);
     return unsubscribe;
   }, [userId]);
-  return type;
+  // Recycled rows must never paint the preceding identity's badge.
+  return snapshot.userId === userId ? snapshot.type : verifiedBadgeType(userId);
 }

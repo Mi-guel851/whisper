@@ -12,7 +12,27 @@ export type NativeFeedInterestEvent = {
   event_id?: string;
 };
 
+/** Hermes may not expose crypto.randomUUID. Feedback IDs are UUID columns. */
+export function newFeedInterestId(): string {
+  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, ch => {
+    const r = Math.floor(Math.random() * 16);
+    return (ch === "x" ? r : (r & 3) | 8).toString(16);
+  });
+}
+
 let available: boolean | null = null;
+
+async function feedRpc(name: string, params: Record<string, unknown>) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10_000);
+  try {
+    return await supabase.rpc(name, params).abortSignal(controller.signal);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 
 export async function fetchRecommendedFeedPage(
   cursor: RecommendationCursor | null,
@@ -20,19 +40,11 @@ export async function fetchRecommendedFeedPage(
   fallbackOffset: number
 ) {
   if (available !== false) {
-    let result = await supabase.rpc("feed_recommendation_page", {
+    const result = await feedRpc("feed_recommendation_page", {
       p_session: cursor?.sessionId ?? null,
       p_cursor: cursor?.cursor ?? 0,
       p_limit: limit,
     });
-    // If a 30-minute ranking session expired mid-scroll, seamlessly open a fresh session once.
-    if (result.error?.code === "22023" && cursor !== null) {
-      result = await supabase.rpc("feed_recommendation_page", {
-        p_session: null,
-        p_cursor: 0,
-        p_limit: limit,
-      });
-    }
     if (!result.error) {
       const page = result.data as {
         session_id?: string;
@@ -84,9 +96,9 @@ export async function recordFeedInterest(
     ...(typeof event.dwell_ms === "number" && event.dwell_ms > 0
       ? { dwell_ms: Math.min(600_000, Math.round(event.dwell_ms)) }
       : {}),
-    ...(event.event_id ? { event_id: event.event_id } : {}),
+    event_id: event.event_id ?? newFeedInterestId(),
   }));
-  const result = await supabase.rpc("record_feed_interest", {
+  const result = await feedRpc("record_feed_interest", {
     p_owner: ownerId,
     p_events: payload,
   });

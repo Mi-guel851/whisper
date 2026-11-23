@@ -99,7 +99,7 @@ function isFresh(entry: Entry | undefined): entry is Entry {
 
 async function fetchChunk(ids: string[]) {
   let badges = new Map<string, VerifiedBadgeRecord>();
-  try { badges = await fetchVerifiedAuthorBadgeRecords(ids); } catch { /* fail closed */ }
+  try { badges = await fetchVerifiedAuthorBadgeRecords(ids); } catch { return false; }
   const now = Date.now();
   let changed = false;
   for (const id of ids) {
@@ -151,7 +151,7 @@ function request(ids: readonly (string | null | undefined)[]) {
 export function isVerifiedCached(userId?: string | null): boolean {
   if (!userId) return false;
   const entry = states.get(userId);
-  return Boolean(entry?.verified && isFresh(entry));
+  return Boolean(entry?.verified && entry.badge && new Date(entry.badge.expiresAt).getTime() > Date.now());
 }
 
 /**
@@ -184,7 +184,7 @@ export function useVerifiedUsers(ids: readonly (string | null | undefined)[]) {
 export function verifiedBadgeType(userId?: string | null): BadgeType | null {
   if (!userId) return null;
   const entry = states.get(userId);
-  return entry?.badge && isFresh(entry) ? entry.badge.type : null;
+  return entry?.badge && new Date(entry.badge.expiresAt).getTime() > Date.now() ? entry.badge.type : null;
 }
 export function useVerifiedBadgeType(userId?: string | null): BadgeType | null {
   useVerifiedUsers([userId]);
