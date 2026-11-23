@@ -5,7 +5,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 
 import { helpActions } from "@/shared/aiContext";
-import { loadPostContext, feedContextPrompt } from "@/lib/ai/server/postContext";
+import { loadPostContext, feedContextPrompt, rankedFeedReply, wantsFeedContext } from "@/lib/ai/server/postContext";
 import { MESSAGES } from "@/lib/ai/server/config";
 import {
   buildSystemPrompt,
@@ -88,13 +88,6 @@ function fail(status: number, code: ErrorCode, message: string, retryAfterSecond
 }
 
 async function handlePost(req: NextRequest) {
-  /* Step 1 — a missing key is an operator problem, not a user problem, so it
-     reads as "not configured yet" and names the variable in the server log only.
-     Done first because it is free and because every later step is wasted without
-     it. */
-  const groq = readGroqConfig();
-  if (!groq) return fail(503, "configuration_error", MESSAGES.CONFIGURATION);
-
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
@@ -183,15 +176,25 @@ async function handlePost(req: NextRequest) {
       auth: { persistSession: false, autoRefreshToken: false },
       global: { headers: { Authorization: `Bearer ${accessToken}` } },
     });
-    const evidence = await loadPostContext(reader, user.id, parsed.question, parsed.context.postId);
+    const evidence = await loadPostContext(reader, user.id, parsed.question, parsed.context.postId, {
+      timezoneOffsetMinutes: parsed.context.timezoneOffsetMinutes,
+      previousQuestion: [...parsed.history].reverse().find(turn => turn.role === "user" && wantsFeedContext(turn.content))?.content,
+    });
+    if (evidence.unavailable) return fail(503, "unavailable", "I couldn’t refresh Whisper’s live feed right now. Try again in a moment.");
     if (evidence.requested && !evidence.sources.length) {
-      return json(200, { ok: true, reply: "I couldn’t find matching public posts you can view right now. The post may have expired or been removed. Try another post or open the Public Feed.", actions: [{ destination: "feed" }] });
+      return json(200, { ok: true, reply: "I couldn’t find matching public posts you can view right now. They may have expired or been removed. Try another topic, author, or time window.", actions: [{ destination: "feed" }] });
     }
     if (!evidence.sources.length && classifyScope(parsed.question) === "out_of_scope") {
       return json(200, { ok: true, reply: OFF_TOPIC_REPLY });
     }
 
-    /* Step 7 — the model. */
+    const rankingReply = rankedFeedReply(parsed.question, evidence);
+    if (rankingReply) return json(200, { ok: true, reply: rankingReply, sources: evidence.sources });
+
+    /* Ranking facts do not need a model credential or provider round trip. */
+    const groq = readGroqConfig();
+    if (!groq) return fail(503, "configuration_error", MESSAGES.CONFIGURATION);
+    /* The model analyzes grounded public context or explains app features. */
     const systemPrompt = [buildSystemPrompt(parsed.question, parsed.context), feedContextPrompt(evidence)].filter(Boolean).join("\n\n");
     const outcome = await askGroq(groq, systemPrompt, parsed.history, parsed.question);
 
@@ -231,10 +234,13 @@ async function handlePost(req: NextRequest) {
     /* A real answer that happens to contain the sentinel — vanishingly unlikely,
        but the token must never be visible to a user, so it is scrubbed rather
        than trusted not to appear. */
-    const reply = outcome.reply.includes(SCOPE_SENTINEL)
+    let reply = outcome.reply.includes(SCOPE_SENTINEL)
       ? outcome.reply.split(SCOPE_SENTINEL).join("").replace(/\s{2,}/g, " ").trim()
       : outcome.reply;
 
+    if (evidence.ranking && /\bI (?:don.t have|do not have|can.t access|cannot access|can.t see|cannot see)[\s\S]{0,70}(?:live|feed|trending)/i.test(reply)) {
+      reply = rankedFeedReply("Show the current list", evidence) || reply;
+    }
     if (!reply) return json(200, { ok: true, reply: OFF_TOPIC_REPLY });
 
     const actions = helpActions(parsed.question);

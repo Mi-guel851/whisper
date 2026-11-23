@@ -24,7 +24,8 @@ export const AI_LIMITS = {
 
 /** Shown on first open. Mirrors QUICK_QUESTIONS in lib/ai/server/knowledge.ts. */
 export const QUICK_QUESTIONS = [
-  "How do Whispers work?",
+  "What’s trending on Whisper today?",
+  "Show me the latest public posts",
   "How do I send an anonymous message?",
   "How do coins work?",
   "How do I transfer coins?",
@@ -36,7 +37,7 @@ export const QUICK_QUESTIONS = [
 export type AiTurn = { role: "user" | "assistant"; content: string };
 
 /** Safe, non-identifying hints about where the user is standing. An explicit postId is resolved by the server under caller permissions; no private messages or account details. */
-export type AiPageContext = { page?: string; section?: string; postId?: string };
+export type AiPageContext = { page?: string; section?: string; postId?: string; timezoneOffsetMinutes?: number };
 
 export type AiErrorCode =
   | "unauthenticated"
@@ -209,9 +210,7 @@ export async function askWhispersAi(input: {
         body: JSON.stringify({
           message,
           history: trimHistory(input.history ?? []),
-          ...(input.context && Object.keys(input.context).length > 0
-            ? { context: input.context }
-            : {}),
+          context: { ...input.context, timezoneOffsetMinutes: new Date().getTimezoneOffset() },
         }),
       });
 

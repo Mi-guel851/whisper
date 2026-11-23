@@ -2,13 +2,17 @@ import { PopupBackdrop } from "@/components/PopupBackdrop";
 import { router } from "expo-router";
 import { AI_DESTINATIONS, type AiPostContext, type AiAction, type AiSource } from "../../shared/aiContext";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
-import { KeyboardShift } from "@/components/KeyboardShift";
+import { AiPostSources } from "@/components/AiPostSources";
+import { aiChatViewport } from "../../shared/aiChatLayout";
+import { claimKeyboardLift } from "@/lib/keyboardLift";
 import { SparkTextInput } from "@/components/ui/SparkTextInput";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { LinearGradient } from "expo-linear-gradient";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  KeyboardAvoidingView,
+  Keyboard,
+  Platform,
+  useWindowDimensions,
   Modal,
   Pressable,
   StyleSheet,
@@ -115,8 +119,11 @@ export function WhispersAi({
 }) {
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
+  const [keyboardTop, setKeyboardTop] = useState<number | null>(null);
   const [openState, setOpenState] = useState(false);
   const open = openProp ?? openState;
+  const [mounted, setMounted] = useState(false);
   const setOpen = useCallback(
     (value: boolean) => {
       setOpenState(value);
@@ -124,6 +131,23 @@ export function WhispersAi({
     },
     [onOpenChange]
   );
+  const openSource = useCallback((postId: string) => {
+    setOpen(false);
+    router.push({ pathname: "/whisper-detail", params: { postId } });
+  }, [setOpen]);
+  useEffect(() => {
+    if (!open && !mounted) { setKeyboardTop(null); return; }
+    const release = claimKeyboardLift();
+    const metrics = Keyboard.metrics?.();
+    if (metrics?.screenY) setKeyboardTop(metrics.screenY);
+    const show = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillChangeFrame" : "keyboardDidShow", event => {
+      const top = event.endCoordinates.screenY;
+      setKeyboardTop(top > 0 ? top : Math.max(0, windowHeight - event.endCoordinates.height));
+    });
+    const hide = Keyboard.addListener("keyboardDidHide", () => setKeyboardTop(null));
+    return () => { show.remove(); hide.remove(); release(); };
+  }, [open, mounted, windowHeight]);
+  const viewport = aiChatViewport(windowHeight, insets.top, insets.bottom, keyboardTop);
   const [draft, setDraft] = useState(postContext ? "Help me understand this post" : "");
   const inFlight = useRef(false);
   const alive = useRef(true);
@@ -139,10 +163,16 @@ export function WhispersAi({
   useEffect(() => {
     bubblesRef.current = bubbles;
   }, [bubbles]);
+  useEffect(() => {
+    const index = bubbles.length - 1;
+    if (index < 0) return;
+    if (bubbles[index].role === "assistant") {
+      void listRef.current?.scrollToIndex({ index, viewPosition: 0, animated: true }).catch(() => {});
+    } else listRef.current?.scrollToEnd({ animated: true });
+  }, [bubbles]);
 
   /* The assistant is a centered native glass dialog, not a bottom sheet. */
   const progress = useSharedValue(0);
-  const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
     if (open) {
@@ -237,18 +267,14 @@ export function WhispersAi({
       ) : null}
 
       <Modal transparent visible={mounted} animationType="none" onRequestClose={() => setOpen(false)} statusBarTranslucent>
-        <View style={styles.root}>
+        <View style={[styles.root, { paddingTop: viewport.paddingTop, paddingBottom: viewport.paddingBottom }]}>
         <PopupBackdrop active={mounted} />
           <Animated.View style={[styles.backdrop, backdropStyle]}>
             <Pressable style={StyleSheet.absoluteFill} onPress={() => setOpen(false)} accessibilityLabel="Close" />
           </Animated.View>
 
-          <KeyboardAvoidingView
-            behavior="padding"
-            style={styles.avoider}
-          >
-            <KeyboardShift ownsModal active={mounted} style={styles.avoider}>
-            <Animated.View style={[styles.panel, panelStyle, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+          <View style={styles.avoider}>
+            <Animated.View style={[styles.panel, panelStyle, { height: viewport.panelHeight, maxHeight: viewport.panelHeight, paddingBottom: 12 }]}>
               <View style={styles.header}>
                 <LinearGradient
                   colors={GRADIENT_COLORS}
@@ -261,7 +287,7 @@ export function WhispersAi({
 
                 <View style={styles.headerText}>
                   <Text style={styles.title}>Whispers AI</Text>
-                  <Text style={styles.subtitle}>Posts, app help and a little clarity ✨</Text>
+                  <Text style={styles.subtitle}>Your anonymous companion</Text>
                 </View>
 
                 <Pressable
@@ -288,7 +314,9 @@ export function WhispersAi({
                 contentContainerStyle={styles.transcript}
                 keyboardShouldPersistTaps="handled"
                 showsVerticalScrollIndicator={false}
-                onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: true })}
+                ItemSeparatorComponent={AiTurnSeparator}
+                getItemType={item => item.role}
+                maintainVisibleContentPosition={{ disabled: false }}
                 ListEmptyComponent={
                   <View style={styles.empty}>
                     <Text style={styles.emptyTitle}>What can I help with?</Text>
@@ -331,10 +359,11 @@ export function WhispersAi({
                           strongStyle={styles.aiTextStrong}
                           italicStyle={styles.aiTextItalic}
                         />
-                        {item.sources?.map((source, index) => <Pressable key={source.postId} style={styles.sourceCard} accessibilityRole="button" accessibilityLabel={`View source post ${index + 1}`} onPress={() => { setOpen(false); router.push({ pathname: "/whisper-detail", params: { postId: source.postId } }); }}><Text style={styles.quickText}>Post {index + 1} ↗</Text><Text style={styles.contextExcerpt} numberOfLines={2}>{source.excerpt}</Text></Pressable>)}
-                        {Boolean(item.actions?.length) && <View style={styles.quickRow}>{item.actions?.map(action => <Pressable key={action.destination} style={styles.quickChip} accessibilityRole="button" onPress={() => { setOpen(false); router.push(AI_DESTINATIONS[action.destination].native); }}><Text style={styles.quickText}>{AI_DESTINATIONS[action.destination].label} ↗</Text></Pressable>)}</View>}
+
 
                       </View>
+                      <AiPostSources key={item.id} sources={item.sources ?? []} onOpen={openSource} />
+                        {Boolean(item.actions?.length) && <View style={styles.quickRow}>{item.actions?.map(action => <Pressable key={action.destination} style={styles.quickChip} accessibilityRole="button" onPress={() => { setOpen(false); router.push(AI_DESTINATIONS[action.destination].native); }}><Text style={styles.quickText}>{AI_DESTINATIONS[action.destination].label} ↗</Text></Pressable>)}</View>}
                     </View>
                   )
                 }
@@ -387,17 +416,17 @@ export function WhispersAi({
                 </Pressable>
               </View>
             </Animated.View>
-            </KeyboardShift>
-          </KeyboardAvoidingView>
+          </View>
         </View>
       </Modal>
     </>
   );
 }
 
+function AiTurnSeparator() { return <View style={{ height: 14 }} />; }
+
 const makeStyles = () => StyleSheet.create({
   contextCard: { marginHorizontal: 16, marginBottom: 8, padding: 12, borderRadius: 16, backgroundColor: FILLS[1], gap: 6 },
-  sourceCard: { marginTop: 10, padding: 10, borderRadius: 12, backgroundColor: FILLS[2], gap: 4 },
   contextExcerpt: { color: COLORS.muted, fontSize: 12, lineHeight: 17 },
   root: { flex: 1, justifyContent: "center", alignItems: "center", paddingHorizontal: 18 },
   backdrop: { ...StyleSheet.absoluteFill, backgroundColor: "transparent" },
@@ -405,8 +434,7 @@ const makeStyles = () => StyleSheet.create({
   panel: {
     width: "100%",
     maxWidth: 400,
-    maxHeight: "90%",
-    minHeight: 380,
+    minHeight: 0,
     borderRadius: RADIUS.xxl,
     borderWidth: 1,
     borderColor: GLASS.border,
@@ -429,7 +457,7 @@ const makeStyles = () => StyleSheet.create({
   subtitle: { color: COLORS.muted, fontSize: 12, marginTop: 2 },
 
   transcriptList: { flex: 1, minHeight: 0 },
-  transcript: { paddingHorizontal: 16, paddingVertical: 14, gap: 10 },
+  transcript: { paddingHorizontal: 16, paddingVertical: 16 },
   empty: { paddingTop: 6 },
   emptyTitle: { color: COLORS.text, fontSize: 16, fontWeight: "800" },
   emptyBody: { color: COLORS.muted, fontSize: 13, lineHeight: 19, marginTop: 6 },
@@ -444,11 +472,11 @@ const makeStyles = () => StyleSheet.create({
   },
   quickText: { color: COLORS.text, fontSize: 12.5, fontWeight: "600" },
 
-  userRow: { alignItems: "flex-end" },
+  userRow: { width: "100%", alignItems: "flex-end" },
   userBubble: { maxWidth: "86%", borderRadius: 18, borderBottomRightRadius: 6, paddingHorizontal: 14, paddingVertical: 10 },
   userText: { color: COLORS.contrast, fontSize: 14, fontWeight: "700", lineHeight: 20 },
 
-  aiRow: { alignItems: "flex-start" },
+  aiRow: { width: "100%", alignItems: "flex-start" },
   aiBubble: {
     maxWidth: "92%",
     borderRadius: 18,
@@ -462,10 +490,10 @@ const makeStyles = () => StyleSheet.create({
   aiText: { color: COLORS.text, fontSize: 14, lineHeight: 21 },
   aiTextStrong: { color: COLORS.text, fontWeight: "800" },
   aiTextItalic: { fontStyle: "italic" },
-  thinking: { opacity: 0.7 },
+  thinking: { opacity: 0.7, marginTop: 14 },
   thinkingText: { color: COLORS.muted, fontSize: 13, fontStyle: "italic" },
 
-  errorRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 4 },
+  errorRow: { marginTop: 14, flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 4 },
   errorText: { color: COLORS.warning, fontSize: 12.5, flex: 1, lineHeight: 18 },
   retryText: { color: COLORS.cyan, fontSize: 12.5, fontWeight: "800" },
 

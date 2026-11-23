@@ -2,31 +2,42 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadStripped } from '../whisper-native/tests/helpers/load-stripped.mjs';
 const file = path => new URL('../' + path, import.meta.url);
-const common = loadStripped(file('shared/aiContext.ts'), {}, ['isPostId','readAiExtras','helpActions','openAiForPost','subscribeAiPost','AI_DESTINATIONS']);
+const common = loadStripped(file('shared/aiContext.ts'), {}, ['isPostId','readAiExtras','helpActions','openAiForPost','subscribeAiPost','AI_DESTINATIONS','aiSourceTitle','aiSourceMeta']);
 const config = loadStripped(file('lib/ai/server/config.ts'), {}, ['LIMITS','MESSAGES']);
 const validation = loadStripped(file('lib/ai/server/validate.ts'), {'./config':config,'../../../shared/aiContext':common}, ['parseRequest']);
 const knowledge = loadStripped(file('lib/ai/server/knowledge.ts'), {}, ['buildSystemPrompt','classifyScope','isRefusal','OFF_TOPIC_REPLY','SCOPE_SENTINEL']);
-const evidence = loadStripped(file('lib/ai/server/postContext.ts'), {}, ['loadPostContext','feedContextPrompt','wantsFeedContext'], {AbortController});
+const evidence = loadStripped(file('lib/ai/server/postContext.ts'), {}, ['loadPostContext','feedContextPrompt','wantsFeedContext','feedQueryPlan','rankedFeedReply'], {AbortController});
 const id='11111111-1111-4111-8111-111111111111', replyId='22222222-2222-4222-8222-222222222222';
 const root={id,body:'A thoughtful post about friendship',author_id:'private-author-id',parent_post_id:null,hidden:false,expires_at:'2099-01-01T00:00:00Z',created_at:'2026-11-23T00:00:00Z'};
 const plain = x => JSON.parse(JSON.stringify(x));
-function database({posts=[root],blocks=[],incoming=[],reports=[],errorTable}={}) {
+function database({posts=[root],profiles=[{id:root.author_id,anon_name:'EmberShade.5553',username:'mfoniso'}],rankedRows,blocks=[],incoming=[],reports=[],errorTable}={}) {
   const calls=[];
-  const client={auth:{getUser:async()=>({data:{user:{id:'viewer'}},error:null})},from(table) {
-    const operations=[];calls.push({table,operations});
-    const q={};
-    for(const method of ['select','eq','gt','in','is','order','or','limit','abortSignal']) q[method]=(...args)=>{operations.push([method,...args]);return q;};
+  function query(table,args){
+    const operations=[];calls.push({table,args,operations});const q={};
+    for(const method of ['select','eq','gt','in','is','order','or','limit','abortSignal']) q[method]=(...values)=>{operations.push([method,...values]);return q;};
     q.then=(resolve,reject)=>{
-      let rows=table==='public_feed_posts'?posts:table==='public_feed_reports'?reports:operations.some(op=>op[0]==='eq'&&op[1]==='user_id')?blocks:incoming;
-      if(table==='public_feed_posts') for(const [method,key,value] of operations){
-        if(method==='eq'||method==='is') rows=rows.filter(row=>row[key]===value);
-        if(method==='gt') rows=rows.filter(row=>row[key]>value);
-        if(method==='limit') rows=rows.slice(0,key);
+      let rows=table==='public_feed_posts'?posts:table==='profiles'?profiles:table==='public_feed_reports'?reports:table.startsWith('rpc:')?(rankedRows??posts.filter(row=>row.parent_post_id===null)):operations.some(op=>op[0]==='eq'&&op[1]==='user_id')?blocks:incoming;
+      if(table.startsWith('rpc:')){
+        rows=rows.filter(row=>!row.hidden&&row.expires_at>new Date().toISOString());
+        if(args.p_since)rows=rows.filter(row=>row.created_at>=args.p_since);
+        if(args.p_until)rows=rows.filter(row=>row.created_at<args.p_until);
+        if(args.p_search)rows=rows.filter(row=>row.body.toLowerCase().includes(args.p_search.toLowerCase()));
+        if(args.p_author)rows=rows.filter(row=>profiles.some(profile=>profile.id===row.author_id&&profile.username===args.p_author));
+        rows=rows.slice(0,args.p_limit);
       }
-      return Promise.resolve({data:rows,error:table===errorTable?{message:'unavailable'}:null}).then(resolve,reject);
+      if(table==='public_feed_posts'||table==='profiles')for(const [method,key,value]of operations){
+        if(method==='eq'||method==='is')rows=rows.filter(row=>row[key]===value);
+        if(method==='gt')rows=rows.filter(row=>row[key]>value);
+        if(method==='in')rows=rows.filter(row=>value.includes(row[key]));
+        if(method==='limit')rows=rows.slice(0,key);
+      }
+      const columns=operations.find(op=>op[0]==='select')?.[1];
+      if(columns)rows=rows.map(row=>Object.fromEntries(columns.split(',').map(key=>[key,row[key]])));
+      return Promise.resolve({data:rows,error:table===errorTable||table==='rpc:'+errorTable?{message:'unavailable'}:null}).then(resolve,reject);
     };
     return q;
-  }};
+  }
+  const client={auth:{getUser:async()=>({data:{user:{id:'viewer'}},error:null})},from:table=>query(table),rpc:(name,args)=>query('rpc:'+name,args)};
   return {client,calls};
 }
 test('request accepts only a post UUID, ignoring supplied post text, identity and unsafe labels',()=>{
@@ -55,10 +66,11 @@ test('a blocked root cannot leak via a visible reply',async()=>{
   const h=database({posts:[root,{...root,id:replyId,author_id:'other',parent_post_id:id}],blocks:[{blocked_user_id:root.author_id}]});
   assert.equal((await evidence.loadPostContext(h.client,'viewer','Explain',id)).sources.length,0);
 });
-test('feed search is on demand, sanitizes query syntax, and leaves operational help alone',async()=>{
+test('feed search is on demand, uses the existing feed reader and leaves operational help alone',async()=>{
   const h=database();await evidence.loadPostContext(h.client,'viewer','How do I post a photo?');assert.equal(h.calls.length,0);
-  await evidence.loadPostContext(h.client,'viewer','Find posts about friendship,).or(secret.eq.true)');
-  const query=h.calls[0].operations.find(op=>op[0]==='or')[1];assert.match(query,/body.ilike.%friendship%/);assert.doesNotMatch(query,/\)|secret\.eq/);
+  await evidence.loadPostContext(h.client,'viewer','Find posts about friendship');
+  const query=h.calls.find(call=>call.table==='rpc:public_feed_search');assert.ok(query);assert.equal(query.args.p_search,'friendship');assert.equal(query.args.p_sort,'new');assert.equal(query.args.p_limit,6);
+  const plan=evidence.feedQueryPlan('Find posts about friendship,).or(secret.eq.true)');assert.doesNotMatch(plan.search,/\)|secret\.eq/);
   const support=database();await evidence.loadPostContext(support.client,'viewer','How do I transfer coins?');assert.equal(support.calls.length,0);
 });
 test('actions use only real app destinations and reject model URLs and inherited keys',()=>{
@@ -67,7 +79,7 @@ test('actions use only real app destinations and reject model URLs and inherited
   assert.equal(common.AI_DESTINATIONS.feed.native,'/public-feed');
   assert.deepEqual(plain(common.helpActions('My payment failed')),[{destination:'coins'},{destination:'support'}]);
 });
-function endpoint({db=database(),signedIn=true,limited=false}={}){
+function endpoint({db=database(),signedIn=true,limited=false,answer='Here’s the main idea ✨'}={}){
   let modelCalls=0;const setups=[];let prompt='';
   const api=loadStripped(file('app/api/whisper-ai/route.ts'),{
     'next/server':{NextResponse:{json:(value,init)=>Response.json(value,init)}},
@@ -75,7 +87,7 @@ function endpoint({db=database(),signedIn=true,limited=false}={}){
     '@/shared/aiContext':common,'@/lib/ai/server/postContext':evidence,'@/lib/ai/server/config':config,
     '@/lib/ai/server/knowledge':knowledge,'@/lib/ai/server/validate':validation,
     '@/lib/ai/server/rateLimit':{checkLocal:()=>({allowed:!limited,reason:'rate_limited',retryAfterSeconds:1}),releaseLocal(){},checkDurable:async()=>({allowed:true})},
-    '@/lib/ai/server/groq':{readGroqConfig:()=>({apiKey:'server-only'}),askGroq:async(_,system)=>{modelCalls++;prompt=system;return {kind:'ok',reply:'Here’s the main idea ✨'}}},
+    '@/lib/ai/server/groq':{readGroqConfig:()=>({apiKey:'server-only'}),askGroq:async(_,system)=>{modelCalls++;prompt=system;return {kind:'ok',reply:answer}}},
   },['POST'],{process:{env:{NEXT_PUBLIC_SUPABASE_URL:'url',NEXT_PUBLIC_SUPABASE_ANON_KEY:'anon',SUPABASE_SERVICE_ROLE_KEY:'service'}},console:{warn(){},error(){}}});
   return {db,setups,call:body=>api.POST({headers:new Headers({authorization:'Bearer verified-token'}),json:async()=>body}),get prompt(){return prompt},get modelCalls(){return modelCalls}};
 }
@@ -95,4 +107,64 @@ test('product help gets wallet buttons and friendly instructions without reading
 });
 test('context events are transient, validated and unsubscribe cleanly',()=>{
   const values=[];const stop=common.subscribeAiPost(post=>values.push(post));common.openAiForPost('invalid','no');common.openAiForPost(id,'text');stop();common.openAiForPost(id,'later');assert.equal(values.length,1);assert.equal(values[0].postId,id);
+});
+
+test('trending today is a real ranked/time-filtered query, never a body search for trending',async()=>{
+  const now=new Date();const h=database({posts:[{...root,created_at:now.toISOString(),is_anonymous:false,like_count:18,reply_count:7,view_count:94}]});
+  const result=await evidence.loadPostContext(h.client,'viewer','Which is the trending post today?',undefined,{timezoneOffsetMinutes:-60});
+  const call=h.calls.find(call=>call.table==='rpc:public_feed_search');assert.equal(call.args.p_sort,'trending');assert.equal(call.args.p_search,null);assert.ok(call.args.p_since);assert.equal(call.args.p_until,null);
+  assert.equal(result.sources[0].author,'@mfoniso');assert.equal(result.sources[0].likes,18);assert.equal(result.sources[0].rank,1);assert.equal(result.ranking,'trending');
+  assert.match(evidence.feedContextPrompt(result),/actual first results/);assert.match(evidence.feedContextPrompt(result),/DO have current public-feed data/);
+});
+test('public author names and anonymous handles remain correct even for mixed posts by one account',async()=>{
+  const h=database({posts:[{...root,is_anonymous:false},{...root,id:replyId,is_anonymous:true}]});
+  const result=await evidence.loadPostContext(h.client,'viewer','Show the latest posts');
+  assert.equal(result.sources[0].author,'@mfoniso');assert.equal(result.sources[1].author,'EmberShade.5553');assert.doesNotMatch(JSON.stringify(result),/private-author-id/);
+  const anon=database({posts:[{...root,is_anonymous:true}]});await evidence.loadPostContext(anon.client,'viewer','Which posts are trending?');
+  assert.ok(!anon.calls.some(call=>call.table==='profiles'&&call.operations.some(op=>op[0]==='select'&&op[1].includes('username'))),'an anonymous-only result never loads private/public usernames');
+});
+test('asking for a public @author never exposes their anonymous posts',async()=>{
+  const h=database({posts:[{...root,is_anonymous:true}]});const result=await evidence.loadPostContext(h.client,'viewer','Show posts from @mfoniso');assert.equal(result.sources.length,0);
+});
+test('today uses the device local date and yesterday is bounded on both ends',()=>{
+  const now=new Date('2026-11-23T00:30:00Z');const today=evidence.feedQueryPlan('trending today',300,now);assert.equal(today.since,'2026-11-22T05:00:00.000Z');
+  const yesterday=evidence.feedQueryPlan('latest posts yesterday',300,now);assert.equal(yesterday.since,'2026-11-21T05:00:00.000Z');assert.equal(yesterday.until,'2026-11-22T05:00:00.000Z');
+  const valid=validation.parseRequest({message:'trending',context:{timezoneOffsetMinutes:-60}});assert.equal(valid.context.timezoneOffsetMinutes,-60);
+  for(const value of [9999,1.5,'60',null])assert.equal(validation.parseRequest({message:'trending',context:{timezoneOffsetMinutes:value}}).context.timezoneOffsetMinutes,undefined);
+});
+test('an empty today expands transparently to the current trending feed instead of sending users away',async()=>{
+  const older=new Date(Date.now()-2*86400000).toISOString();const h=database({posts:[{...root,created_at:older,is_anonymous:true}]});
+  const result=await evidence.loadPostContext(h.client,'viewer','What is trending today?');assert.equal(result.expandedWindow,true);assert.equal(result.sources.length,1);assert.match(evidence.rankedFeedReply('What is trending today?',result),/No visible posts were published today/);
+});
+test('simple rankings return author-aware facts without a model request; analysis gets live context',async()=>{
+  const posts=[{...root,created_at:new Date().toISOString(),is_anonymous:false,like_count:12,reply_count:2,view_count:63}];
+  const h=endpoint({db:database({posts})});const body=await(await h.call({message:'Which is the trending post today?'})).json();
+  assert.equal(h.modelCalls,0);assert.match(body.reply,/@mfoniso/);assert.match(body.reply,/12 likes/);assert.doesNotMatch(body.reply,/Post 1|can.t.*live|go find/);
+  const analysis=endpoint({db:database({posts})});await analysis.call({message:'Explain why these posts are trending today'});assert.equal(analysis.modelCalls,1);assert.match(analysis.prompt,/LIVE WHISPER PUBLIC FEED/);
+});
+test('failed rankings return a retryable error instead of fake trending or cached sample claims',async()=>{
+  const h=endpoint({db:database({errorTable:'public_feed_search'})});const response=await h.call({message:'What is trending today?'});assert.equal(response.status,503);assert.equal((await response.json()).retryable,true);assert.equal(h.modelCalls,0);
+});
+test('stale model claims of no live access are replaced with grounded ranking facts',async()=>{
+  const h=endpoint({db:database({posts:[{...root,created_at:new Date().toISOString(),is_anonymous:false,like_count:8}]}),answer:"I don't have a live view of the feed."});
+  const body=await(await h.call({message:'Explain why these posts are trending today'})).json();assert.match(body.reply,/@mfoniso/);assert.doesNotMatch(body.reply,/don.t have a live view/);
+});
+test('follow-up author questions retrieve fresh results for the previous feed question',async()=>{
+  const h=database();const result=await evidence.loadPostContext(h.client,'viewer','Who posted the first one?',undefined,{previousQuestion:'Show the latest public posts'});assert.equal(result.sources.length,1);assert.ok(h.calls.some(call=>call.table==='rpc:public_feed_search'));
+});
+
+test('source metadata accepts bounded public labels/counts and drops unsafe or duplicate fields',()=>{
+  const parsed=common.readAiExtras({sources:[{postId:id,excerpt:'Hello',author:'@mfoniso',likes:8,replies:2,views:55,rank:1,ranking:'trending',createdAt:'2026-11-23T08:00:00Z',url:'https://evil.test'},{postId:id,excerpt:'duplicate'},{postId:replyId,excerpt:'safe',likes:-5,replies:Infinity,views:'23',rank:99,ranking:'evil',createdAt:'bad'}]});
+  assert.equal(parsed.sources.length,2);assert.equal(parsed.sources[0].author,'@mfoniso');assert.equal(common.aiSourceTitle(parsed.sources[0]),'#1 · @mfoniso');assert.match(common.aiSourceMeta(parsed.sources[0]),/8 likes/);assert.equal(parsed.sources[1].likes,undefined);assert.equal(parsed.sources[1].createdAt,undefined);assert.equal(JSON.stringify(parsed).includes('evil.test'),false);
+});
+const geometry=loadStripped(file('shared/aiChatLayout.ts'),{},['aiChatViewport']);
+test('AI viewport stays inside portrait, resized, keyboard and landscape windows without a fixed minimum',()=>{
+  for(const [height,top,bottom,keyboardTop]of [[844,47,34,null],[844,47,34,510],[510,47,0,510],[640,24,0,320],[360,0,0,160],[960,24,0,null]]){
+    const value=geometry.aiChatViewport(height,top,bottom,keyboardTop);assert.ok(value.panelHeight>=0&&value.panelHeight<=680);assert.ok(value.panelHeight+value.paddingTop+value.paddingBottom<=height);if(keyboardTop!==null)assert.ok(height-value.paddingBottom<=keyboardTop);
+  }
+});
+
+test('an explicit global ranking question can leave pinned post scope while explanations stay pinned',async()=>{
+  const h=database();const result=await evidence.loadPostContext(h.client,'viewer','Which post is trending now?',id);assert.equal(result.ranking,'trending');assert.ok(h.calls.some(call=>call.table==='rpc:public_feed_search'));
+  const local=database();await evidence.loadPostContext(local.client,'viewer','What makes this post interesting?',id);assert.equal(local.calls.some(call=>call.table.startsWith('rpc:')),false);
 });

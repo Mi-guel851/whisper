@@ -34,6 +34,7 @@ import {
   pageContextFor,
 } from "@/lib/ai/pageContext";
 import AiMessageText from "./AiMessageText";
+import AiPostSources from "./AiPostSources";
 
 /**
  * Whispers AI — the floating in-app assistant.
@@ -391,15 +392,19 @@ export default function WhispersAiAssistant() {
     };
   }, [open]);
 
-  /* Stick to the bottom as the transcript grows. `scrollTop` rather than
-     `scrollIntoView` so it can't scroll the page behind the panel. */
+  /* Start a new answer at its first line, rather than jumping past the
+     explanation to the bottom of its reference cards. Only this panel scrolls. */
   useEffect(() => {
     if (!open) return;
     const node = scrollRef.current;
     if (!node) return;
 
+    const turns = node.querySelectorAll<HTMLElement>("[data-ai-turn]");
+    const latest = turns.item(turns.length - 1);
+    const answerTop = latest?.dataset.aiTurn === "assistant"
+      ? latest.getBoundingClientRect().top - node.getBoundingClientRect().top + node.scrollTop - 16 : node.scrollHeight;
     node.scrollTo({
-      top: node.scrollHeight,
+      top: Math.max(0, answerTop),
       behavior: reduced ? "auto" : "smooth",
     });
   }, [open, messages, pending, error, reduced]);
@@ -501,7 +506,7 @@ export default function WhispersAiAssistant() {
                   className="block truncate text-[0.75rem]"
                   style={{ color: "var(--theme-text-muted)" }}
                 >
-                  {pending ? "Thinking…" : "Here to help you use Whisper"}
+                  Your anonymous companion
                 </span>
               </span>
 
@@ -538,7 +543,7 @@ export default function WhispersAiAssistant() {
             {/* Transcript */}
             <div
               ref={scrollRef}
-              className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-4"
+              className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-4 py-4"
               aria-live="polite"
               aria-busy={pending}
             >
@@ -579,13 +584,15 @@ export default function WhispersAiAssistant() {
                   return (
                     <motion.div
                       key={bubble.id}
+                      data-ai-turn={bubble.role}
                       initial={reduced ? false : { opacity: 0, y: 8 }}
                       animate={{ opacity: 1, y: 0 }}
                       transition={tween.base}
                       className={`flex ${mine ? "justify-end" : "justify-start"}`}
                     >
+                      <div className="max-w-[90%] min-w-0">
                       <div
-                        className="max-w-[85%] rounded-2xl px-3.5 py-2.5 text-[0.8125rem] leading-relaxed"
+                        className="rounded-2xl px-3.5 py-2.5 text-[0.8125rem] leading-relaxed"
                         style={
                           mine
                             ? {
@@ -607,11 +614,13 @@ export default function WhispersAiAssistant() {
                         {mine ? (
                           <p className="whitespace-pre-wrap">{bubble.content}</p>
                         ) : (
-                          <><AiMessageText text={bubble.content} />
-                          {Boolean(bubble.sources?.length) && <div className="mt-3 grid gap-2">{bubble.sources?.map((source, index) => <Link key={source.postId} href={`/post/${source.postId}`} onClick={() => setOpen(false)} className="rounded-xl px-3 py-2 text-xs" style={{ background: "var(--theme-card)", border: "1px solid var(--theme-glass-border)" }}><span className="font-bold">Post {index + 1} ↗</span><span className="mt-1 line-clamp-2 block opacity-75">{source.excerpt}</span></Link>)}</div>}
-                          {Boolean(bubble.actions?.length) && <div className="mt-3 flex flex-wrap gap-2">{bubble.actions?.map(action => <Link key={action.destination} href={AI_DESTINATIONS[action.destination].web} onClick={() => setOpen(false)} className="rounded-full px-3 py-2 text-xs font-semibold" style={{ background: "color-mix(in srgb, var(--theme-accent-purple) 12%, var(--theme-card))", color: "var(--theme-text)" }}>{AI_DESTINATIONS[action.destination].label} ↗</Link>)}</div>}
-                          </>
+                          <AiMessageText text={bubble.content} />
                         )}
+                      </div>
+                      {!mine && <>
+                          <AiPostSources sources={bubble.sources ?? []} onOpen={() => setOpen(false)} />
+                          {Boolean(bubble.actions?.length) && <div className="mt-3 flex flex-wrap gap-2">{bubble.actions?.map(action => <Link key={action.destination} href={AI_DESTINATIONS[action.destination].web} onClick={() => setOpen(false)} className="rounded-full px-3 py-2 text-xs font-semibold" style={{ background: "color-mix(in srgb, var(--theme-accent-purple) 12%, var(--theme-card))", color: "var(--theme-text)" }}>{AI_DESTINATIONS[action.destination].label} ↗</Link>)}</div>}
+                      </>}
                       </div>
                     </motion.div>
                   );

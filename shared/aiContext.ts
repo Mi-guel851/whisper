@@ -11,7 +11,11 @@ export const AI_DESTINATIONS = {
 } as const;
 export type AiDestination = keyof typeof AI_DESTINATIONS;
 export type AiAction = { destination: AiDestination };
-export type AiSource = { postId: string; excerpt: string };
+export type AiSource = {
+  postId: string; excerpt: string; author?: string; createdAt?: string;
+  likes?: number; replies?: number; views?: number; rank?: number;
+  ranking?: "trending" | "new" | "discussed";
+};
 export type AiPostContext = AiSource;
 export const isPostId = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 
@@ -23,9 +27,26 @@ export function readAiExtras(body: { actions?: unknown; sources?: unknown }) {
       && !actions.some(action => action.destination === item.destination)) actions.push({ destination: item.destination });
   }
   if (Array.isArray(body.sources)) for (const item of body.sources.slice(0, 6)) {
-    if (item && isPostId(item.postId) && typeof item.excerpt === "string") sources.push({ postId: item.postId, excerpt: item.excerpt.slice(0, 180) });
+    if (!item || !isPostId(item.postId) || typeof item.excerpt !== "string" || sources.some(source => source.postId === item.postId)) continue;
+    const source: AiSource = { postId: item.postId, excerpt: item.excerpt.slice(0, 180) };
+    if (typeof item.author === "string" && item.author.trim()) source.author = item.author.replace(/[\r\n\t]/g, " ").trim().slice(0, 60);
+    if (typeof item.createdAt === "string" && item.createdAt.length <= 40 && Number.isFinite(Date.parse(item.createdAt))) source.createdAt = item.createdAt;
+    for (const key of ["likes", "replies", "views"] as const) if (typeof item[key] === "number" && Number.isSafeInteger(item[key]) && item[key] >= 0) source[key] = item[key];
+    if (Number.isInteger(item.rank) && item.rank >= 1 && item.rank <= 20) source.rank = item.rank;
+    if (["trending", "new", "discussed"].includes(item.ranking)) source.ranking = item.ranking;
+    sources.push(source);
   }
   return { actions, sources };
+}
+
+export function aiSourceTitle(source: AiSource): string {
+  const rank = source.rank && source.ranking && source.ranking !== "new" ? `#${source.rank} · ` : "";
+  return `${rank}${source.author || "Public post"}`;
+}
+export function aiSourceMeta(source: AiSource): string {
+  return [source.createdAt ? new Date(source.createdAt).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "",
+    source.likes !== undefined ? `${source.likes} likes` : "", source.replies !== undefined ? `${source.replies} replies` : "",
+    source.views !== undefined ? `${source.views} views` : ""].filter(Boolean).join(" · ");
 }
 
 /** Session-only event bus. No storage, network requests or post data on scroll. */

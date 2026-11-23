@@ -16,7 +16,7 @@ export type ChatTurn = { role: "user" | "assistant"; content: string };
 export type ParsedRequest = {
   question: string;
   history: ChatTurn[];
-  context: { page?: string; section?: string; postId?: string };
+  context: { page?: string; section?: string; postId?: string; timezoneOffsetMinutes?: number };
 };
 
 export type ValidationError = { code: "bad_request" | "empty" | "too_long" };
@@ -127,6 +127,8 @@ export function parseRequest(body: unknown): ParsedRequest | ValidationError {
       ...(page ? { page } : {}),
       ...(section ? { section } : {}),
       ...(isPostId(contextInput.postId) ? { postId: contextInput.postId } : {}),
+      ...(typeof contextInput.timezoneOffsetMinutes === "number" && Number.isInteger(contextInput.timezoneOffsetMinutes) && Math.abs(contextInput.timezoneOffsetMinutes) <= 840
+        ? { timezoneOffsetMinutes: contextInput.timezoneOffsetMinutes } : {}),
     },
   };
 }
