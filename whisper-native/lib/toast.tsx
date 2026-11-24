@@ -1,14 +1,20 @@
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import { SPRINGS } from "./springs";
+import { useReducedMotion } from "./reducedMotion";
 import { displayMessage } from "../../shared/displayErrors";
 import { developerModeEnabled } from "./errors";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { Animated as RNAnimated, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Animated as RNAnimated, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import Animated, {
   Easing,
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
+  withSpring,
+  cancelAnimation,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -104,7 +110,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       const debug = developerModeEnabled();
       const variant = options?.variant ?? "info";
       const duration =
-        options?.duration ?? (variant === "subtle" ? SUBTLE_DURATION : variant === "error" ? 4200 : 3200);
+        options?.duration ?? (variant === "subtle" ? SUBTLE_DURATION : 4000);
 
       counter.current += 1;
       const id = counter.current;
@@ -145,7 +151,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <ToastContext.Provider value={value}>
       {children}
-      {toasts.length > 0 && (
+      {(
         <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
           <ToastStack toasts={toasts} onDismiss={dismiss} />
         </View>
@@ -155,6 +161,8 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 }
 
 function ToastStack({ toasts, onDismiss }: { toasts: Toast[]; onDismiss: (id: number) => void }) {
+  const [retained, setRetained] = useState(toasts);
+  useLayoutEffect(() => { setRetained(current => [...toasts, ...current.filter(old => !toasts.some(next => next.id === old.id))].slice(0, MAX_VISIBLE)); }, [toasts]);
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const cardWidth = Math.min(Math.max(0, width - 32), MAX_CARD_WIDTH);
@@ -162,11 +170,11 @@ function ToastStack({ toasts, onDismiss }: { toasts: Toast[]; onDismiss: (id: nu
   return (
     <View
       pointerEvents="box-none"
-      style={[styles.stack, { bottom: Math.max(insets.bottom, 16) + 84 }]}
+      style={[styles.stack, { top: insets.top + 12 }]}
       accessibilityLiveRegion="polite"
     >
-      {toasts.map((toast) => (
-        <ToastCard key={toast.id} toast={toast} width={cardWidth} onDismiss={onDismiss} />
+      {retained.map((toast) => (
+        <ToastCard key={toast.id} toast={toast} visible={toasts.some(current => current.id === toast.id)} onExit={() => setRetained(current => current.filter(item => item.id !== toast.id))} width={cardWidth} onDismiss={onDismiss} />
       ))}
     </View>
   );
@@ -176,44 +184,42 @@ function ToastCard({
   toast,
   width,
   onDismiss,
+  visible,
+  onExit,
 }: {
+  visible: boolean;
+  onExit: () => void;
   toast: Toast;
   width: number;
   onDismiss: (id: number) => void;
 }) {
   const styles = useStyles(makeStyles);
   const progress = useSharedValue(0);
-  const bar = useRef(new RNAnimated.Value(1)).current;
+  const bar = useSharedValue(1), drag = useSharedValue(0), dismissing = useSharedValue(false);
+  const reduced = useReducedMotion();
   const dismissed = useRef(false);
-
+  const exit = useRef(onExit); exit.current = onExit;
+  const complete = useCallback(() => exit.current(), []);
   const close = useCallback(() => {
     if (dismissed.current) return;
     dismissed.current = true;
-    progress.value = withTiming(0, { duration: 160, easing: Easing.in(Easing.cubic) }, (finished) => {
-      if (finished) runOnJS(onDismiss)(toast.id);
-    });
-  }, [onDismiss, progress, toast.id]);
-
+    onDismiss(toast.id);
+  }, [onDismiss, toast.id]);
   useEffect(() => {
-    progress.value = withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) });
-    /* A JS timer, not `withDelay`: two assignments to one shared value cancel
-       each other, and chaining them dropped the entrance animation entirely.
-       The bar is the visible countdown; the timer is the real one, so they are
-       started together and the card leaves on whichever finishes first. */
-    if (toast.duration > 0) {
-      RNAnimated.timing(bar, {
-        toValue: 0,
-        duration: toast.duration,
-        useNativeDriver: false,
-      }).start();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [toast.id]);
-
-  const enter = useAnimatedStyle(() => ({
-    opacity: progress.value,
-    transform: [{ translateY: (1 - progress.value) * 14 }, { scale: 0.97 + progress.value * 0.03 }],
-  }));
+    const done = (finished?: boolean) => { "worklet"; if (finished && !visible) runOnJS(complete)(); };
+    progress.value = reduced ? withTiming(visible ? 1 : 0, { duration: 120 }, done) : withSpring(visible ? 1 : 0, SPRINGS.sheet, done);
+    return () => cancelAnimation(progress);
+  }, [visible, reduced, progress, complete]);
+  useEffect(() => {
+    if (toast.duration > 0) bar.value = withTiming(0, { duration: toast.duration });
+    return () => { cancelAnimation(bar); cancelAnimation(drag); };
+  }, [toast.id, toast.duration, bar, drag]);
+  const swipe = Gesture.Pan().activeOffsetY([-8, 8]).onUpdate(event => { drag.value = Math.min(16, event.translationY); }).onEnd(event => {
+    if (event.translationY < -40 || event.velocityY < -600) { dismissing.value = true; runOnJS(close)(); }
+    else drag.value = withSpring(0, SPRINGS.snappy);
+  }).onFinalize(() => { if (!dismissing.value) drag.value = withSpring(0, SPRINGS.snappy); });
+  const enter = useAnimatedStyle(() => ({ opacity: Math.max(0, Math.min(1, progress.value)), transform: reduced ? [] : [{ translateY: -60 * (1 - progress.value) + drag.value }] }));
+  const countdownStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: Math.max(0, bar.value) }], transformOrigin: "left center" }));
 
   const visual = VISUALS[toast.variant];
 
@@ -221,7 +227,7 @@ function ToastCard({
      same shape for the same reason. */
   if (toast.variant === "subtle") {
     return (
-      <Animated.View style={[enter, { width, maxWidth: MAX_CARD_WIDTH }]}>
+      <GestureDetector gesture={swipe}><Animated.View pointerEvents={visible ? "auto" : "none"} accessibilityElementsHidden={!visible} importantForAccessibility={visible ? "auto" : "no-hide-descendants"} style={[enter, { width, maxWidth: MAX_CARD_WIDTH }]}>
         <Pressable accessibilityRole="alert" accessibilityLabel={toast.message} onPress={close}>
           <View style={[styles.subtlePill, popupShadow()]}>
             <Text style={styles.subtleText} numberOfLines={2}>
@@ -229,12 +235,12 @@ function ToastCard({
             </Text>
           </View>
         </Pressable>
-      </Animated.View>
+      </Animated.View></GestureDetector>
     );
   }
 
   return (
-    <Animated.View style={[enter, { width, maxWidth: MAX_CARD_WIDTH }]}>
+    <GestureDetector gesture={swipe}><Animated.View pointerEvents={visible ? "auto" : "none"} accessibilityElementsHidden={!visible} importantForAccessibility={visible ? "auto" : "no-hide-descendants"} style={[enter, { width, maxWidth: MAX_CARD_WIDTH }]}>
       <Pressable
         accessibilityRole={toast.variant === "error" ? "alert" : "text"}
         accessibilityLabel={toast.message}
@@ -283,12 +289,13 @@ function ToastCard({
 
           {toast.duration > 0 ? (
             <View style={styles.barTrack}>
-              <RNAnimated.View
+              <Animated.View
                 style={[
                   styles.barFill,
+                  countdownStyle,
                   {
                     backgroundColor: visual.accent,
-                    width: bar.interpolate({ inputRange: [0, 1], outputRange: ["0%", "100%"] }),
+                    width: "100%",
                   },
                 ]}
               />
@@ -296,7 +303,7 @@ function ToastCard({
           ) : null}
         </View>
       </Pressable>
-    </Animated.View>
+    </Animated.View></GestureDetector>
   );
 }
 

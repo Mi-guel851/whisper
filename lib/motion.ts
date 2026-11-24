@@ -10,6 +10,7 @@
  */
 
 import type { Transition, Variants } from "framer-motion";
+import { SPRING_VARIANTS } from "./springs";
 
 /* --------------------------------------------------------------------------
  * Durations (seconds — Framer's unit)
@@ -43,16 +44,10 @@ export const ease = {
  * ------------------------------------------------------------------------ */
 
 export const spring = {
-  /** Buttons, toggles, small state flips. Fast, barely overshoots. */
-  snappy: { type: "spring", stiffness: 520, damping: 34, mass: 0.7 },
-  /** Default for panels and cards. Settles cleanly, no visible bounce. */
-  smooth: { type: "spring", stiffness: 320, damping: 32, mass: 0.9 },
-  /** Larger surfaces — sheets, modals, drawers. */
-  gentle: { type: "spring", stiffness: 220, damping: 30, mass: 1 },
-  /** Playful, for reactions and celebratory pops only. */
-  bouncy: { type: "spring", stiffness: 480, damping: 18, mass: 0.8 },
-  /** Gesture release — matches the feel of iOS rubber-banding back. */
-  gesture: { type: "spring", stiffness: 500, damping: 40, mass: 0.8 },
+ ...SPRING_VARIANTS,
+ smooth: SPRING_VARIANTS.sheet,
+ bouncy: SPRING_VARIANTS.snappy,
+ gesture: SPRING_VARIANTS.snappy,
 } satisfies Record<string, Transition>;
 
 /* --------------------------------------------------------------------------
@@ -71,14 +66,14 @@ export const tween = {
 
 /** Standard entrance: rise and fade. The workhorse. */
 export const fadeUp: Variants = {
-  hidden: { opacity: 0, y: 14 },
-  visible: { opacity: 1, y: 0, transition: tween.base },
+  hidden: { opacity: 0, y: 16 },
+  visible: { opacity: 1, y: 0, transition: SPRING_VARIANTS.gentle },
   exit: { opacity: 0, y: -8, transition: tween.fast },
 };
 
 export const fade: Variants = {
   hidden: { opacity: 0 },
-  visible: { opacity: 1, transition: tween.base },
+  visible: { opacity: 1, transition: SPRING_VARIANTS.gentle },
   exit: { opacity: 0, transition: tween.fast },
 };
 
@@ -107,30 +102,16 @@ export const scaleIn: Variants = {
 
 /** Modal/dialog entrance — faster for instant feel: 110ms in, 90ms out */
 export const modalIn: Variants = {
-  hidden: { opacity: 0, scale: 0.96, y: 8 },
-  visible: { opacity: 1, scale: 1, y: 0, transition: { duration: 0.11, ease: ease.outQuint } },
-  exit: { opacity: 0, scale: 0.97, y: 4, transition: { duration: 0.09, ease: ease.soft } },
+ hidden: { opacity: 0, scale: 0.85, scaleX: 1, scaleY: 1, x: 0, y: 0 },
+ visible: { opacity: 1, scale: 1, scaleX: 1, scaleY: 1, x: 0, y: 0, transition: SPRING_VARIANTS.sheet },
+ exit: { opacity: 0, scale: 0.85, scaleX: 1, scaleY: 1, x: 0, y: 0, transition: SPRING_VARIANTS.sheet },
 };
-
-/** Bottom sheet — faster: open 120ms, close 100ms */
 export const sheetUp: Variants = {
-  hidden: { y: "100%", opacity: 0.98 },
-  visible: { y: 0, opacity: 1, transition: { duration: 0.12, ease: ease.outQuint } },
-  exit: { y: "100%", opacity: 0, transition: { duration: 0.10, ease: ease.soft } },
+ hidden: { y: "100%", opacity: 0 },
+ visible: { y: 0, opacity: 1, transition: SPRING_VARIANTS.sheet },
+ exit: { y: "100%", opacity: 0, transition: SPRING_VARIANTS.sheet },
 };
-
-/** Full-screen springed page — the account options and verification pages
- *  arrive on a spring from below (matching native's Sheet variant="page"),
- *  and leave with the same quick slide-down as sheetUp. */
-export const pageSpringUp: Variants = {
-  hidden: { y: "100%", opacity: 0.98 },
-  visible: {
-    y: 0,
-    opacity: 1,
-    transition: { type: "spring", stiffness: 190, damping: 22, mass: 0.95 },
-  },
-  exit: { y: "100%", opacity: 0, transition: { duration: 0.12, ease: ease.soft } },
-};
+export const pageSpringUp = sheetUp;
 
 export const backdrop: Variants = {
   hidden: { opacity: 0 },
@@ -173,7 +154,7 @@ export function staggerContainer(stagger = 0.055, delayChildren = 0): Variants {
 /** Child of staggerContainer. */
 export const staggerItem: Variants = {
   hidden: { opacity: 0, y: 12 },
-  visible: { opacity: 1, y: 0, transition: tween.base },
+  visible: { opacity: 1, y: 0, transition: SPRING_VARIANTS.gentle },
   exit: { opacity: 0, y: -6, transition: tween.fast },
 };
 
@@ -183,11 +164,10 @@ export const staggerItem: Variants = {
 
 export const hoverLift = {
   whileHover: { y: -2, transition: spring.snappy },
-  whileTap: { scale: 0.985, y: 0, transition: spring.snappy },
 } as const;
 
 export const pressable = {
-  whileTap: { scale: 0.96, transition: spring.snappy },
+  transition: spring.snappy,
 } as const;
 
 /* --------------------------------------------------------------------------

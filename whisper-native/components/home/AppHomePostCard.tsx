@@ -5,7 +5,8 @@ import WebsitePreview from "@/components/WebsitePreview";
 import { showFeedTimestamp } from "../../../shared/feedPresentation";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { useRef } from "react";
-import { Pressable, Share, StyleSheet, Text, View } from "react-native";
+import { Share, StyleSheet, Text, View } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 
 import { Avatar } from "@/components/Avatar";
 import { SearchHighlight } from "@/components/SearchHighlight";

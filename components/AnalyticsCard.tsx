@@ -1,5 +1,6 @@
-// AnalyticsCard.tsx
 "use client";
+// AnalyticsCard.tsx
+
 
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase/client";

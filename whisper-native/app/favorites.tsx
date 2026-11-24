@@ -2,7 +2,8 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
 import { BlurView } from "expo-blur";
 import { BLUR_METHOD } from "@/lib/blur";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 
 import { Screen } from "@/components/Screen";
 import { CARD_SHADOW, COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";

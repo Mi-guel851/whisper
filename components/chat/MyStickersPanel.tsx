@@ -200,11 +200,11 @@ export default function MyStickersPanel({
       )}
 
       {deleteTarget && (
-        <div
+        <div data-spring-press
           className="absolute inset-0 z-30 flex items-center justify-center bg-black/60 p-4"
           onClick={() => !deleting && setDeleteTarget(null)}
         >
-          <div
+          <div data-spring-press
             className="chat-chrome w-full max-w-[260px] rounded-2xl border p-4 text-center"
             onClick={(e) => e.stopPropagation()}
           >

@@ -11,7 +11,8 @@ import { router } from "expo-router";
 import { FeedRepostMenu } from "./FeedRepostMenu";
 import { FeedInteractionsSheet } from "./FeedInteractionsSheet";
 import React from "react";
-import { Pressable, StyleSheet, Text as RNText, View, type TextProps } from "react-native";
+import { StyleSheet, Text as RNText, View, type TextProps } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import Animated, {
   Easing,
   FadeInDown,
@@ -477,7 +478,7 @@ export const FeedCard = React.memo(function FeedCard({
                   onPress={onToggleLike}
                   style={styles.action}
                   accessibilityRole="button"
-                  accessibilityLabel={liked ? "Remove like" : "Like"}
+                  accessibilityLabel={liked ? "Remove like" : "Like"} springLike={liked}
                 >
                   <View style={styles.heartWrap}>
                     <LikeBurst active={liked} />

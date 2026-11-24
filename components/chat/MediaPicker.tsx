@@ -1,4 +1,6 @@
 "use client";
+import { SPRING_VARIANTS } from "@/lib/springs";
+
 
 /**
  * The picker shell: Emoji · Stickers · Created, in one panel that sits
@@ -74,7 +76,7 @@ export default function MediaPicker({
           initial={{ height: 0, opacity: 0 }}
           animate={{ height: "auto", opacity: 1 }}
           exit={{ height: 0, opacity: 0 }}
-          transition={{ type: "spring", stiffness: 480, damping: 42, mass: 0.7 }}
+          transition={{ ...SPRING_VARIANTS.snappy }}
           className={`chat-context-recede relative z-10 flex-shrink-0 overflow-hidden ${
             isDesktop ? "md:mx-6 md:mb-1" : ""
           }`}

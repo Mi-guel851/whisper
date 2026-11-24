@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import { Redirect, router } from "expo-router";
 
 import { AuthIcon } from "@/components/ui/AuthIcons";

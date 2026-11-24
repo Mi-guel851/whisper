@@ -2,7 +2,8 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { LinearGradient } from "expo-linear-gradient";
 import { useCallback, useEffect, useMemo, useRef } from "react";
-import { PanResponder, Pressable, StyleSheet, useWindowDimensions } from "react-native";
+import { PanResponder, StyleSheet, useWindowDimensions } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 

@@ -1,5 +1,7 @@
+import { cancelAnimation } from "react-native-reanimated";
 import React, { useEffect, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
@@ -57,7 +59,9 @@ function UsageBar({
     progress.value = withTiming(Math.min(100, (used / Math.max(1, limit)) * 100), {
       duration: reduced ? 0 : 400,
     });
-  }, [used, limit, reduced, progress]);
+  
+return () => { cancelAnimation(progress); };
+}, [used, limit, reduced, progress]);
   const fillStyle = useAnimatedStyle(() => ({ width: `${progress.value}%` }));
 
   return (

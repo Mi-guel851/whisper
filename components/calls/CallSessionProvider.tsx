@@ -506,6 +506,7 @@ export default function CallSessionProvider() {
           are Accept, Decline or the 60 seconds the server allows a call to ring
           for. The same shell then carries the call through connecting,
           connected and reconnecting — only the status and the controls change. */}
+      <AnimatePresence>
       {sheetStatus && (call.status === "incoming" || !call.minimized) && (
         <InCallSheet
           name={name}
@@ -528,6 +529,7 @@ export default function CallSessionProvider() {
           audioAnalyser={call.audioAnalyser}
         />
       )}
+      </AnimatePresence>
     </>
   );
 }

@@ -1,3 +1,4 @@
+import { cancelAnimation } from "react-native-reanimated";
 import { FlashList } from "@shopify/flash-list";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -6,14 +7,8 @@ import { safeErrorMessage } from "@/lib/errors";
 import { useLocalSearchParams, router, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import {
-  Pressable,
-  Share as RNShare,
-  StyleSheet,
-  Text,
-  View,
-  ScrollView,
-} from "react-native";
+import { Share as RNShare, StyleSheet, Text, View, ScrollView } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming, Easing } from "react-native-reanimated";
 
 import { Avatar } from "@/components/Avatar";
@@ -1772,7 +1767,9 @@ function NativeRadarSweep() {
       -1,
       false
     );
-  }, [rotation]);
+  
+return () => { cancelAnimation(rotation); };
+}, [rotation]);
 
   const sweepStyle = useAnimatedStyle(() => ({
     transform: [{ rotateZ: `${rotation.value}deg` }],

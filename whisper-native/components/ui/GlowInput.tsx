@@ -1,19 +1,14 @@
+import { BottomSheetTextInput, useBottomSheetInternal } from "@gorhom/bottom-sheet";
+import Animated, { cancelAnimation, interpolateColor, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
+import { useEffect } from "react";
+import { SPRINGS, MOTION_DISTANCE } from "@/lib/springs";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { AuthIcon, authIconForIon } from "./AuthIcons";
 import { BlurView } from "expo-blur";
 import { BLUR_METHOD, BLUR_REDUCTION_LIST } from "@/lib/blur";
 import React, { useRef, useState } from "react";
-import {
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-  type StyleProp,
-  type TextInputProps,
-  type TextStyle,
-  type ViewStyle,
-} from "react-native";
+import { StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 
 import { emojiSafeLineHeight } from "@/lib/emojiFit";
 import { COLORS, FLAT_TEXT, GLASS, GLASS_LEVELS, useStyles } from "@/lib/theme";
@@ -22,6 +17,8 @@ import { AUTH } from "./tokens";
 import { emitInputFocus } from "@/lib/keyboardLift";
 import { emitSparkAtCaret } from "@/lib/typingCaret";
 import { useReducedMotion } from "./useReducedMotion";
+
+const AnimatedBlurView = Animated.createAnimatedComponent(BlurView);
 
 /**
  * GLOW INPUT — a text field that reacts to being typed in.
@@ -120,8 +117,12 @@ export function GlowInput({
   placeholderTextColor,
   ...rest
 }: GlowInputProps) {
+  const sheet = useBottomSheetInternal(true);
+  const InputComponent = sheet ? BottomSheetTextInput : TextInput;
   const styles = useStyles(makeStyles);
   const reduced = useReducedMotion();
+  const focusProgress = useSharedValue(0);
+  useEffect(() => () => cancelAnimation(focusProgress), [focusProgress]);
   const isDark = GLASS.tint === "dark";
   /* The flow decides whether this field may mount a native blur surface; on its
      own (a field inside the app) it keeps the app-wide real-blur policy. */
@@ -154,11 +155,13 @@ export function GlowInput({
   };
 
   const handleFocus = () => {
+    focusProgress.value = reduced ? 1 : withSpring(1, SPRINGS.snappy);
     emitInputFocus();
     onFocus?.();
   };
 
   const handleBlur = () => {
+    focusProgress.value = reduced ? 0 : withSpring(0, SPRINGS.snappy);
     onBlur?.();
   };
 
@@ -172,6 +175,10 @@ export function GlowInput({
       : "rgba(22,23,44,0.12)";
   const iconColor = error ? COLORS.danger : onAuth ? AUTH.iconOnAuth : COLORS.subtle;
 
+  const focusStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: reduced ? 1 : 1 + (MOTION_DISTANCE.focus - 1) * focusProgress.value }],
+  }));
+  const borderStyle = useAnimatedStyle(() => ({ borderColor: interpolateColor(focusProgress.value, [0, 1], [baseBorder, error ? COLORS.danger : COLORS.cyan]) }));
   const frameStyle = [
     styles.frame,
     compact && styles.frameCompact,
@@ -200,10 +207,10 @@ export function GlowInput({
         )
       ) : null}
 
-      <TextInput
+      <InputComponent
         ref={node => {
-          actualInputRef.current = node;
-          if (inputRef) (inputRef as React.MutableRefObject<TextInput | null>).current = node;
+          actualInputRef.current = node ?? null;
+          if (inputRef) (inputRef as React.MutableRefObject<TextInput | null>).current = node ?? null;
         }}
         value={value}
         onChangeText={handleChange}
@@ -258,7 +265,7 @@ export function GlowInput({
     <View style={[styles.host, style]}>
       {label && (onAuth || !hideLabel) ? <Text style={[styles.label, onAuth && { color: AUTH.textOnAuth, lineHeight: 20 }]}>{label}</Text> : null}
 
-      <View ref={frameRef} style={styles.frameWrap}>
+      <Animated.View ref={frameRef} style={[styles.frameWrap, focusStyle]}>
         {/* Inside the auth flow the policy is "none" (see AuthGlass): the field
             keeps its identical translucent frame with no native blur surface,
             which is the one thing the launch has not already proven on this
@@ -267,23 +274,23 @@ export function GlowInput({
             native twin of the web frame's inset highlight. Clipped by the
             frame's own radius, so it follows the 14px corner. */}
         {blurMethod === "none" ? (
-          <View style={frameStyle}>
+          <Animated.View style={[frameStyle, borderStyle]}>
             <View pointerEvents="none" style={[styles.topHighlight, !inkDark && styles.topHighlightLight]} />
             {fieldInner}
-          </View>
+          </Animated.View>
         ) : (
-          <BlurView
+          <AnimatedBlurView
             intensity={GLASS_LEVELS.subtle.blurIntensity}
             blurMethod={blurMethod}
             blurReductionFactor={BLUR_REDUCTION_LIST}
             tint={inkDark ? "dark" : GLASS.tint}
-            style={frameStyle}
+            style={[frameStyle, borderStyle]}
           >
             <View pointerEvents="none" style={[styles.topHighlight, !inkDark && styles.topHighlightLight]} />
             {fieldInner}
-          </BlurView>
+          </AnimatedBlurView>
         )}
-      </View>
+      </Animated.View>
 
       {error ? (
         <Text style={styles.errorText} accessibilityRole="alert">

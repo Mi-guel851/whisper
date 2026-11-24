@@ -1,3 +1,4 @@
+import { MotionPresence } from "@/components/SpringModal";
 import { emojiSafeLineHeight } from "@/lib/emojiFit";
 import { DeviceEventEmitter } from "react-native";
 import { readLatestWhispers, syncWhisperPage, archiveWhispers, readOlderWhispers, deleteArchivedWhispers } from "@/lib/privateSnapshotStore";
@@ -16,7 +17,8 @@ import { Asset, requestPermissionsAsync } from "expo-media-library";
 import { router, useFocusEffect, usePathname } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, RefreshControl, SectionList, StyleSheet, Text, View } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { IconButton } from "@/components/GradientButton";
@@ -1096,13 +1098,13 @@ function Notifications() {
         <ActivityPane active={tab === "alerts"} testID="activity-alerts">{alertsPane}</ActivityPane>
       </View>
 
-      {viewer ? (
+      <MotionPresence>{viewer ? (
         <ShareMessageCard
           message={viewer.message ?? ""}
           imageUrl={viewer.image_url}
           onClose={() => setViewer(null)}
         />
-      ) : null}
+      ) : null}</MotionPresence>
 
       {/* The overflow menu: the three things this screen can do that are not a
           row. Mark-all-read sits here as well as in the NEW header, because

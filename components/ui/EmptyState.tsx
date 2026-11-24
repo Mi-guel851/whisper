@@ -90,7 +90,7 @@ export default function EmptyState({
         <motion.div
           variants={respectMotion(staggerItem, reduced)}
           className="mt-5"
-          whileTap={reduced ? undefined : { scale: 0.97 }}
+          
           transition={spring.snappy}
         >
           {action.href ? (

@@ -1,6 +1,7 @@
 import { useCallPriority } from "@/lib/useCallPriority";
 import React, { useEffect, useRef, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import { router, usePathname } from "expo-router";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { GradientButton } from "@/components/GradientButton";

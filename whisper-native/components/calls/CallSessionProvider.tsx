@@ -1,6 +1,8 @@
+import { MotionPresence } from "@/components/SpringModal";
 import { router, usePathname } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
-import { AppState, BackHandler, Modal, Platform, StyleSheet, View } from "react-native";
+import { AppState, BackHandler, Platform, StyleSheet, View } from "react-native";
+import { SpringModal as Modal } from "@/components/SpringModal";
 
 import { subscriptionTopic } from "@/lib/realtime";
 import { supabase } from "@/lib/supabase";
@@ -702,14 +704,14 @@ export default function CallSessionProvider() {
   const surface = callSurfaceFor({ status: call.status, minimized: call.minimized });
   const pillStatus = surface.kind === "pill" ? call.status : null;
 
-  if (surface.kind === "none") return null;
+  if (surface.kind === "none") return <MotionPresence>{null}</MotionPresence>;
 
   /* One derivation, above, decides both surfaces; these are its consequences so
      the pill and the sheet can never be on screen at the same time. */
   const showPill = surface.kind === "pill";
   const showSheet = surface.kind === "ring" || surface.kind === "sheet";
 
-  return (
+  return <MotionPresence>{(
     <>
       <CallAudioBridge streamUrl={call.remoteStreamUrl} />
 
@@ -758,10 +760,11 @@ export default function CallSessionProvider() {
        * full-screen layout pass, and dropping `hardwareAccelerated` keeps the
        * dialog on the default render path.
        */}
-      {showSheet ? (
+      <MotionPresence>{showSheet ? (
         <Modal
           transparent
           visible
+          motion={call.status === "incoming" ? "banner" : "page"}
           animationType="fade"
           onShow={callSession.acknowledgeIncomingPresentation}
           presentationStyle="overFullScreen"
@@ -795,9 +798,9 @@ export default function CallSessionProvider() {
             />
           </View>
         </Modal>
-      ) : null}
+      ) : null}</MotionPresence>
     </>
-  );
+  )}</MotionPresence>;
 }
 
 const styles = StyleSheet.create({

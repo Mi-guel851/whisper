@@ -1,7 +1,10 @@
+import { MotionPresence } from "@/components/SpringModal";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { LoadingImage } from "@/components/LoadingImage";
 import React, { useEffect, useRef } from "react";
-import { AppState, Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { AppState, StyleSheet, Text, View } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
+import { SpringModal as Modal } from "@/components/SpringModal";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { COLORS } from "@/lib/theme";
@@ -28,9 +31,9 @@ export function PhotoViewer({
     if (AppState.currentState !== "active") closeOnce();
     return () => stop.remove();
   }, [uri]);
-  if (!uri) return null;
+  if (!uri) return <MotionPresence>{null}</MotionPresence>;
 
-  return (
+  return <MotionPresence>{(
     <Modal visible transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent presentationStyle="overFullScreen">
       <Pressable style={styles.root} onPress={onClose} accessibilityLabel="Close photo">
         <View style={[styles.top, { paddingTop: insets.top + 8 }]}>
@@ -48,7 +51,7 @@ export function PhotoViewer({
         {caption ? <Text style={[styles.caption, { paddingBottom: insets.bottom + 16 }]}>{caption}</Text> : null}
       </Pressable>
     </Modal>
-  );
+  )}</MotionPresence>;
 }
 
 const styles = StyleSheet.create({

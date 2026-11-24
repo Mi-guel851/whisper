@@ -1,5 +1,6 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
-import { Pressable, StyleSheet } from "react-native";
+import { StyleSheet } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 
 import { COLORS } from "@/lib/theme";
 import { vibrate } from "@/lib/haptics";

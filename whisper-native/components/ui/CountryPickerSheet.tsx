@@ -1,17 +1,11 @@
+import { MotionPresence } from "@/components/SpringModal";
 import { PopupBackdrop } from "@/components/PopupBackdrop";
 import { FlashList } from "@shopify/flash-list";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import React, { useCallback, useMemo, useState } from "react";
-import {
-  Modal,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-  useWindowDimensions,
-} from "react-native";
+import { Platform, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
+import { SpringModal as Modal } from "@/components/SpringModal";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { COUNTRIES, flagFromCode, type Country } from "@/lib/countries";
@@ -132,7 +126,7 @@ export function CountryPickerSheet({
     [onSelect, selectedCode, styles]
   );
 
-  return (
+  return <MotionPresence>{(
     <Modal
       visible={visible}
       transparent
@@ -217,7 +211,7 @@ export function CountryPickerSheet({
         </View>
       </View>
     </Modal>
-  );
+  )}</MotionPresence>;
 }
 
 const makeStyles = () => {

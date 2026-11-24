@@ -1,3 +1,6 @@
+import { SpringScreen } from "@/components/SpringScreen";
+import { cancelAnimation } from "react-native-reanimated";
+import { CoinBurstLayer } from "@/components/CoinBurst";
 import { PopupBackdropHost } from "@/components/PopupBackdropHost";
 import { pauseUiWork, resumeUiWork, screenWorkListeners, setUiWorkAppState } from "@/lib/uiWork";
 import "@/lib/textDefaults";
@@ -30,7 +33,8 @@ import { Stack, router, useGlobalSearchParams, usePathname, useSegments } from "
 import { PaystackProvider } from "react-native-paystack-webview";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
-import { AppState, BackHandler, Platform, StyleSheet, Text, View, Pressable } from "react-native";
+import { AppState, BackHandler, Platform, StyleSheet, Text, View } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import * as SplashScreen from "expo-splash-screen";
@@ -354,6 +358,7 @@ export default function RootLayout() {
               <BlurTargetContext.Provider value={appBlurTarget}>
                 <View style={styles.root}>
                   <SystemBars />
+                  <CoinBurstLayer/>
                   <SessionProvider>
                     <ToastProvider>
                       <KeyboardShift>
@@ -491,7 +496,7 @@ function screenWithAssistant({
   route,
 }: {
   children: React.ReactElement;
-  route?: { key?: string };
+  route?: { key?: string; name?: string };
 }) {
   /* One boundary per pushed scene. The root boundary already catches a fatal
      error, but by then it has replaced the whole app; here the crash stays in
@@ -501,7 +506,7 @@ function screenWithAssistant({
   return (
     <RouteErrorBoundary key={route?.key} label={route?.key}>
       <RouteTransitionWork routeKey={route?.key}>
-        <GlobalWhispersAiScreen>{children}</GlobalWhispersAiScreen>
+        <GlobalWhispersAiScreen>{route?.name === "(tabs)" ? children : <SpringScreen backgroundColor={["(auth)", "forgot-password", "change-password", "complete-profile", "setup"].includes(route?.name ?? "") ? "#050208" : undefined}>{children}</SpringScreen>}</GlobalWhispersAiScreen>
       </RouteTransitionWork>
     </RouteErrorBoundary>
   );
@@ -961,7 +966,9 @@ function LaunchOverlay({ hiding, readyToReveal, directChat, progressLimit, onCom
   useEffect(() => {
     if (!hiding) return;
     fade.value = withTiming(0, { duration: 240, easing: Easing.out(Easing.cubic) });
-  }, [fade, hiding]);
+  
+return () => { cancelAnimation(fade); };
+}, [fade, hiding]);
   const style = useAnimatedStyle(() => ({ opacity: fade.value }));
 
   return (

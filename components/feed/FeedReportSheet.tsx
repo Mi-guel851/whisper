@@ -1,4 +1,6 @@
 "use client";
+import { AnimatePresence } from "framer-motion";
+
 
 import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
@@ -72,7 +74,7 @@ export default function FeedReportSheet({
 
   const selected = REASONS.find((entry) => entry.key === reason);
 
-  return (
+  return <AnimatePresence propagate>{(
     <Modal
       open={Boolean(post)}
       onClose={onClose}
@@ -127,5 +129,5 @@ export default function FeedReportSheet({
         </button>
       </div>
     </Modal>
-  );
+  )}</AnimatePresence>;
 }

@@ -1,4 +1,6 @@
 "use client";
+import { AnimatePresence } from "framer-motion";
+
 
 import { useCallback, useState } from "react";
 import { Check, Copy, KeyRound, TriangleAlert } from "lucide-react";
@@ -56,7 +58,7 @@ export default function TempPasswordDialog({
     setCopyFailed(!ok);
   }, [result.temp_password]);
 
-  return (
+  return <AnimatePresence propagate>{(
     <Modal
       open
       onClose={onClose}
@@ -131,5 +133,5 @@ export default function TempPasswordDialog({
         </div>
       </div>
     </Modal>
-  );
+  )}</AnimatePresence>;
 }

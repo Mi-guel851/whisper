@@ -1,6 +1,7 @@
 import { router } from "expo-router";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { BackHandler, Platform, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
+import { BackHandler, Platform, StyleSheet, View, useWindowDimensions } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import { Gesture, GestureDetector, ScrollView } from "react-native-gesture-handler";
 import Animated, {
   runOnJS,

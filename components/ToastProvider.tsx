@@ -13,7 +13,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useIsPresent } from "framer-motion";
 import {
   CheckCircle2,
   AlertTriangle,
@@ -191,6 +191,7 @@ function ToastCard({
   toast: Toast;
   onDismiss: (id: number) => void;
 }) {
+  const present = useIsPresent();
   const { icon: Icon, color } = variantConfig[toast.variant];
 
   /* The subtle variant is a different shape, not just a smaller one: no icon, no
@@ -200,7 +201,7 @@ function ToastCard({
      that can fail, or that the user has to act on, keeps the full card. */
   if (toast.variant === "subtle") {
     return (
-      <motion.div
+      <motion.div aria-hidden={!present} inert={!present}
         layout
         variants={toastIn}
         initial="hidden"
@@ -225,7 +226,7 @@ function ToastCard({
   }
 
   return (
-    <motion.div
+    <motion.div aria-hidden={!present} inert={!present}
       layout
       variants={toastIn}
       initial="hidden"

@@ -1,3 +1,6 @@
+import { SpringScreen } from "@/components/SpringScreen";
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
+import { SPRINGS } from "@/lib/springs";
 import { createLatestFrameTask } from "@/lib/latestFrameTask";
 import { supportsLiveChrome, CHROME_BLUR_METHOD, CHROME_BLUR_INTENSITY, CHROME_BLUR_REDUCTION } from "@/lib/liveChrome";
 import { createTabWorkGate } from "@/lib/tabWorkGate";
@@ -71,7 +74,7 @@ function RegisteredTabScreen({
   const content = (
     /* A tab that throws must not leave the dock pointing at an empty scene.
        The boundary keeps the crash inside this tab and offers a retry. */
-    <RouteErrorBoundary label={`tab:${routeKey}`}>{children}</RouteErrorBoundary>
+    <RouteErrorBoundary label={`tab:${routeKey}`}><SpringScreen>{children}</SpringScreen></RouteErrorBoundary>
   );
 
   // Older Android keeps a solid dock and avoids unused native targets.
@@ -324,6 +327,7 @@ function GlassTabBar({ state, navigation }: BottomTabBarProps) {
   const idleColor = tint === "dark" ? "rgba(255,255,255,0.5)" : "rgba(22,23,44,0.45)";
   const liveChrome = supportsLiveChrome(Platform.OS, Platform.Version) && Boolean(activeScreenTarget);
   const barBackground = liveChrome ? GLASS.tabBar.bg : COLORS.surfaceSolid;
+  const [barWidth, setBarWidth] = React.useState(0);
 
 
   const countFor = (name: string) => {
@@ -334,7 +338,8 @@ function GlassTabBar({ state, navigation }: BottomTabBarProps) {
 
   return (
     <View style={[styles.wrap, { bottom: 0, height: 64 + insets.bottom }]} pointerEvents="box-none">
-      <View style={[styles.bar, { paddingBottom: insets.bottom, backgroundColor: barBackground }]}>
+      <View onLayout={event => setBarWidth(event.nativeEvent.layout.width)} style={[styles.bar, { paddingBottom: insets.bottom, backgroundColor: barBackground }]}>
+        <TabIndicator width={barWidth} index={ITEMS.findIndex(item => item.name === (optimisticTarget ?? activeTab))} count={ITEMS.length} bottom={insets.bottom + 5}/>
         {/* Native iOS glass or Android 12+ GPU blur; older Android stays solid. */}
         {liveChrome ? (
           <GlassSurface
@@ -454,17 +459,6 @@ const TabButton = React.memo(function TabButton({
           {item.label}
         </Text>
 
-        {focused ? (
-          <View style={styles.indicator}>
-            <LinearGradient
-              colors={GRADIENT_COLORS}
-              start={{ x: 0, y: 0.5 }}
-              end={{ x: 1, y: 0.5 }}
-              style={StyleSheet.absoluteFill}
-            />
-          </View>
-        ) : null}
-
         {badge > 0 && (
           // `.app-tabbar-count`: a solid accent-pink chip with white digits.
           // A ramp belongs to the app's buttons, not to a counter.
@@ -476,6 +470,17 @@ const TabButton = React.memo(function TabButton({
     </TabPressTarget>
   );
 });
+
+function TabIndicator({ width, index, count, bottom }: { width: number; index: number; count: number; bottom: number }) {
+ const x = useSharedValue(-1);
+ React.useEffect(() => { const target = width / count * (Math.max(0, index) + .5) - 8;
+  x.value = x.value < 0 ? target : withSpring(target, SPRINGS.snappy);
+ }, [width, index, count, x]);
+ React.useEffect(() => () => cancelAnimation(x), [x]);
+ const movement = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
+ if (!width || index < 0) return null;
+ return <Animated.View pointerEvents="none" style={[{ position: "absolute", left: 0, bottom, width: 16, height: 2.5, borderRadius: 2, overflow: "hidden" }, movement]}><LinearGradient colors={GRADIENT_COLORS} style={StyleSheet.absoluteFill}/></Animated.View>;
+}
 
 const makeStyles = () =>
   StyleSheet.create({

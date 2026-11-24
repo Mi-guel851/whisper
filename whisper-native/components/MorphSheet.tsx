@@ -1,0 +1,55 @@
+import React, { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { StyleSheet, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
+import Animated, { cancelAnimation, runOnJS, runOnUI, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
+import { pressedOrigin, type MotionRect } from "@/lib/motionOrigin";
+import { useReducedMotion } from "@/lib/reducedMotion";
+import { SPRINGS } from "@/lib/springs";
+/** A measured FLIP surface: only the card morphs, never its backdrop or hit area.
+ * Measurement happens once at open; every animation frame stays on the UI thread.
+ * No stale trigger guess after navigation or a programmatic presentation. */
+export function MorphSheet({ visible, originRef, children, style, onExitComplete, fill = false, radius = 20 }: {
+ visible: boolean; originRef?: RefObject<View | null>; children: React.ReactNode;
+ style?: StyleProp<ViewStyle>; onExitComplete?: () => void; fill?: boolean; radius?: number;
+}) {
+ const host = useRef<View>(null);
+ const progress = useSharedValue(0);
+ const source = useSharedValue<MotionRect | null>(null);
+ const target = useSharedValue({ x: 0, y: 0, width: 1, height: 1 });
+ const reduced = useReducedMotion();
+ const [seated, setSeated] = useState(false);
+ const shown = useRef(visible); shown.current = visible;
+ const generation = useRef(0);
+ const needsOrigin = useRef(true);
+ const complete = useCallback((id: number) => { if (id === generation.current && !shown.current) { needsOrigin.current = true; onExitComplete?.(); } }, [onExitComplete]);
+ const layout = useCallback((_event: LayoutChangeEvent) => {
+  host.current?.measureInWindow((x, y, width, height) => {
+   if (width <= 0 || height <= 0) return;
+   target.value = { x, y, width, height };
+   setSeated(true);
+  });
+ }, [target]);
+ useEffect(() => {
+  if (!seated) return;
+  const id = ++generation.current;
+  if (visible && needsOrigin.current) {
+   needsOrigin.current = false;
+   if (originRef?.current) originRef.current.measureInWindow((x, y, width, height) => { source.value = { x, y, width, height, at: Date.now() }; });
+   else runOnUI(() => { "worklet"; const rect = pressedOrigin.value; source.value = rect && Date.now() - rect.at < 1200 ? rect : null; })();
+  }
+  const done = (finished?: boolean) => { "worklet"; if (finished && !visible) runOnJS(complete)(id); };
+  progress.value = reduced ? withTiming(visible ? 1 : 0, { duration: 120 }, done) : withSpring(visible ? 1 : 0, SPRINGS.morph, done);
+ }, [visible, seated, reduced, originRef, source, progress, complete]);
+ useEffect(() => () => cancelAnimation(progress), [progress]);
+ const movement = useAnimatedStyle(() => {
+  const p = progress.value, s = source.value, t = target.value;
+  const dx = s ? s.x + s.width / 2 - t.x - t.width / 2 : 0;
+  const dy = s ? s.y + s.height / 2 - t.y - t.height / 2 : 0;
+  return {
+   opacity: Math.max(0, Math.min(1, p)),
+   borderRadius: reduced ? radius : 999 * (1 - Math.max(0, Math.min(1, p))) + radius * Math.max(0, Math.min(1, p)),
+   overflow: "hidden",
+   transform: reduced ? [] : [{ translateX: dx * (1 - p) }, { translateY: dy * (1 - p) }, { scaleX: (s ? Math.max(.04, s.width / t.width) : .85) * (1 - p) + p }, { scaleY: (s ? Math.max(.04, s.height / t.height) : .85) * (1 - p) + p }],
+  };
+ });
+ return <View ref={host} collapsable={false} onLayout={layout} style={style}><Animated.View style={[StyleSheet.absoluteFill, { pointerEvents: "none" }]} /><Animated.View style={[fill && { flex: 1 }, movement]} pointerEvents={visible ? "auto" : "none"} accessibilityElementsHidden={!visible} importantForAccessibility={visible ? "auto" : "no-hide-descendants"}>{children}</Animated.View></View>;
+}

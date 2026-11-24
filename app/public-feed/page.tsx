@@ -1,4 +1,5 @@
 "use client";
+import { FeedEntranceScope } from "@/components/feed/FirstFeedEntrance";
 
 import { withOperationDeadline } from "@/shared/operationDeadline";
 import { createRemovalLedger, subtreeIds } from "@/shared/optimisticRemoval";
@@ -2758,7 +2759,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
             rows running edge to edge — a post inside its own rounded rectangle, inside another rounded rectangle, on a gradient, is three frames around
             one paragraph, and it is what made the page read as boxes rather than
             as a feed. */}
-        <section
+        <FeedEntranceScope><section
           className="feed-timeline"
           aria-label={isConversation ? "Post conversation and replies" : "Public feed timeline"}
           aria-busy={loading || refreshing}
@@ -2799,6 +2800,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
                 <FeedPostCard
                   key={post.id}
                   node={post}
+                  firstEntranceIds={roots.slice(0, 8).map(post => post.id)}
                   controller={controller}
                   depth={0}
                   highlightId={highlight}
@@ -2818,7 +2820,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
               ) : null}
             </>
           )}
-        </section>
+        </section></FeedEntranceScope>
       </div>
 
       {!isGuest && (

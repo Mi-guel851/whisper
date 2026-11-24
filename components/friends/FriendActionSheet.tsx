@@ -1,4 +1,6 @@
 "use client";
+import { AnimatePresence } from "framer-motion";
+
 
 import Link from "next/link";
 import { Shield } from "lucide-react";
@@ -52,7 +54,7 @@ export default function FriendActionSheet({
   userId?: string | null;
   actions: FriendAction[];
 }) {
-  return (
+  return <AnimatePresence propagate>{(
     <Modal
       open={open}
       onClose={onClose}
@@ -111,5 +113,5 @@ export default function FriendActionSheet({
         </Link>
       </div>
     </Modal>
-  );
+  )}</AnimatePresence>;
 }

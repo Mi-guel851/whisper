@@ -1,3 +1,6 @@
+import Animated from "react-native-reanimated";
+import { usePopupFade } from "@/lib/popupAnim";
+import { MotionPresence } from "@/components/SpringModal";
 import { PopupBackdrop } from "@/components/PopupBackdrop";
 import { reuseSet } from "@/lib/stableCollections";
 import { useScreenActive } from "@/lib/useScreenActive";
@@ -13,21 +16,9 @@ import { ViewOnceMark } from "@/components/ViewOnceMark";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import {
-  AppState,
-  Animated as RNAnimated,
-  Easing,
-  Modal,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-  useWindowDimensions,
-  type GestureResponderEvent,
-} from "react-native";
+import { AppState, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type GestureResponderEvent } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
+import { SpringModal as Modal } from "@/components/SpringModal";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { emojiSafeLineHeight } from "@/lib/emojiFit";
@@ -97,8 +88,6 @@ const ROW_AVATAR = 46;
 const CHAT_ACTION_LONG_PRESS_MS = 200;
 const MENU_ANCHOR_PREFETCH_MS = 48;
 /* The chat popover's entrance, matched: snap into place rather than glide. */
-const MENU_ENTER_MS = 64;
-const MENU_ENTER_SCALE_FROM = 0.97;
 
 /* Hoisted: a new `keyExtractor` identity makes the whole list re-key. */
 const keyExtractor = (item: ConversationRow) => item.id;
@@ -824,70 +813,23 @@ function InboxChatMenuOverlay({
       ? undefined
       : Math.max(8, Math.round(height * 0.28));
   const bottom = anchored && flipUp ? Math.max(8, height - point!.y + 6) : undefined;
-  const pop = useRef(new RNAnimated.Value(0)).current;
-  const [mounted, setMounted] = useState(visible);
-  const mountedRef = useRef(visible);
-  const animationRequestRef = useRef(0);
-  const closeWatchdogRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const finishMenuClose = useCallback((request: number) => {
-    if (request !== animationRequestRef.current) return;
-    if (closeWatchdogRef.current) clearTimeout(closeWatchdogRef.current);
-    closeWatchdogRef.current = null;
-    mountedRef.current = false;
-    setMounted(false);
-    onExited();
-  }, [onExited]);
-
-  useLayoutEffect(() => {
-    const request = ++animationRequestRef.current;
-    if (closeWatchdogRef.current) clearTimeout(closeWatchdogRef.current);
-    closeWatchdogRef.current = null;
-    pop.stopAnimation();
-
-    if (visible) {
-      mountedRef.current = true;
-      setMounted(true);
-      pop.setValue(0);
-      RNAnimated.timing(pop, { toValue: 1, duration: MENU_ENTER_MS, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
-    } else if (mountedRef.current) {
-      /* Stay mounted for the fade-out. A new open invalidates this callback, so
-         a stale close can never unmount (or flash) the newly opened menu. */
-      RNAnimated.timing(pop, { toValue: 0, duration: 90, easing: Easing.in(Easing.quad), useNativeDriver: true }).start(
-        ({ finished }) => {
-          if (finished) finishMenuClose(request);
-        }
-      );
-      closeWatchdogRef.current = setTimeout(() => finishMenuClose(request), 240);
-    }
-
-    return () => {
-      if (request === animationRequestRef.current) animationRequestRef.current += 1;
-      if (closeWatchdogRef.current) clearTimeout(closeWatchdogRef.current);
-      closeWatchdogRef.current = null;
-      pop.stopAnimation();
-    };
-  }, [visible, pop, finishMenuClose]);
+  const { mounted, popStyle: cardAnim, backdropStyle } = usePopupFade(visible);
+  const wasShown = useRef(visible);
+  useEffect(() => {
+    if (wasShown.current && !visible && !mounted) onExited();
+    wasShown.current = visible || mounted;
+  }, [visible, mounted, onExited]);
 
   /* Mount in the same render that receives `visible`; waiting for the opening
      effect to set state left a blank native frame before every long-press menu. */
   const shouldMount = visible || mounted;
-  if (!shouldMount) return null;
+  if (!shouldMount) return <MotionPresence>{null}</MotionPresence>;
 
-  const cardAnim = {
-    opacity: pop,
-    transform: [
-      {
-        scale: pop.interpolate({ inputRange: [0, 1], outputRange: [MENU_ENTER_SCALE_FROM, 1] }),
-      },
-    ],
-  };
-
-  return (
-    <Modal transparent visible={shouldMount} animationType="none" onRequestClose={onClose} statusBarTranslucent>
+  return <MotionPresence>{(
+    <Modal motion="none" transparent visible={shouldMount} animationType="none" onRequestClose={onClose} statusBarTranslucent>
       <View style={styles.menuRoot}>
-        <PopupBackdrop active={shouldMount} />
-        <RNAnimated.View style={[StyleSheet.absoluteFill, { opacity: pop }]}>
+        <PopupBackdrop active={visible} />
+        <Animated.View style={[StyleSheet.absoluteFill, backdropStyle]}>
           <View style={StyleSheet.absoluteFill} />
           <Pressable
             style={[StyleSheet.absoluteFill, styles.menuScrim]}
@@ -895,8 +837,8 @@ function InboxChatMenuOverlay({
             accessibilityRole="button"
             accessibilityLabel="Dismiss chat actions"
           />
-        </RNAnimated.View>
-        <RNAnimated.View
+        </Animated.View>
+        <Animated.View
           accessibilityViewIsModal
           style={[
             styles.menuCard,
@@ -925,10 +867,10 @@ function InboxChatMenuOverlay({
               onPress={onBlock}
             />
           </View>
-        </RNAnimated.View>
+        </Animated.View>
       </View>
     </Modal>
-  );
+  )}</MotionPresence>;
 }
 
 function InboxMenuOption({

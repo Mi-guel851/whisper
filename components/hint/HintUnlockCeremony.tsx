@@ -1,4 +1,6 @@
 "use client";
+import { SPRING_VARIANTS } from "@/lib/springs";
+
 import { createRevealClock } from "@/shared/revealClock";
 
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
@@ -224,7 +226,7 @@ export function HintUnlockCeremony({
             <motion.div
               initial={{ scale: 0.9, opacity: 0, y: 14 }}
               animate={{ scale: 1, opacity: 1, y: 0 }}
-              transition={{ type: "spring", stiffness: 180, damping: 20 }}
+              transition={{ ...SPRING_VARIANTS.sheet }}
               className="hc-reveal-glow w-full rounded-2xl p-1"
             >
               <div className="w-full">{reveal}</div>
@@ -238,7 +240,7 @@ export function HintUnlockCeremony({
                 key={celebrating ? "open" : "locked"}
                 initial={{ scale: 0.8, opacity: 0 }}
                 animate={{ scale: 1, opacity: 1 }}
-                transition={{ type: "spring", stiffness: 220, damping: 18 }}
+                transition={{ ...SPRING_VARIANTS.sheet }}
                 className="relative flex h-24 w-24 items-center justify-center rounded-full"
                 style={{ background: "rgba(139,92,246,0.16)" }}
               >

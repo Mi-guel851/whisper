@@ -1,4 +1,6 @@
 "use client";
+import { SPRING_VARIANTS } from "@/lib/springs";
+
 
 import { Fragment } from "react";
 import { motion } from "framer-motion";
@@ -41,11 +43,7 @@ export default function AnimatedHeading({ className = "" }: { className?: string
                 : { opacity: 0, y: "0.35em", filter: "blur(10px)" }
             }
             animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-            transition={{
-              duration: reduced ? 0.2 : 0.66,
-              delay: reduced ? 0 : index * 0.075,
-              ease: ease.outExpo,
-            }}
+            transition={{ ...SPRING_VARIANTS.gentle, delay: reduced ? 0 : index * 0.075 }}
           >
             {word}
           </motion.span>{" "}
@@ -59,11 +57,7 @@ export default function AnimatedHeading({ className = "" }: { className?: string
             : { opacity: 0, y: "0.35em", filter: "blur(10px)" }
         }
         animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-        transition={{
-          duration: reduced ? 0.2 : 0.66,
-          delay: reduced ? 0 : words.length * 0.075,
-          ease: ease.outExpo,
-        }}
+        transition={{ ...SPRING_VARIANTS.gentle, delay: reduced ? 0 : words.length * 0.075 }}
       >
         {ACCENT}
       </motion.span>

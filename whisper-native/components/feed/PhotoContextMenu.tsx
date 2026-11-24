@@ -1,6 +1,9 @@
+import { MotionPresence } from "@/components/SpringModal";
 import { PopupBackdrop } from "@/components/PopupBackdrop";
 import React from "react";
-import { Modal, Pressable, Text, View, StyleSheet, useWindowDimensions } from "react-native";
+import { Text, View, StyleSheet, useWindowDimensions } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
+import { SpringModal as Modal } from "@/components/SpringModal";
 import { Image } from "expo-image";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { FadeInDown } from "react-native-reanimated";
@@ -22,8 +25,8 @@ export function PhotoContextMenu({visible,postId,index,uri,previewUri,onClose}:{
     catch(error){if(owner.current===id)showToast(safeErrorMessage(error,"Couldn't open this photo."),{variant:"error"});}
     finally{busyRef.current=false;setBusy(false);}
   };
-  if(!visible)return null;
-  return <Modal visible transparent animationType="fade" statusBarTranslucent onRequestClose={()=>{if(!busy)onClose();}}>
+  if(!visible)return <MotionPresence>{null}</MotionPresence>;
+  return <MotionPresence>{<Modal visible transparent animationType="fade" statusBarTranslucent onRequestClose={()=>{if(!busy)onClose();}}>
     <View style={styles.root}>
         <PopupBackdrop active={visible} />
       <Pressable style={StyleSheet.absoluteFill} onPress={()=>{if(!busy)onClose();}} accessibilityLabel="Close photo menu" />
@@ -40,6 +43,6 @@ export function PhotoContextMenu({visible,postId,index,uri,previewUri,onClose}:{
         </View>
       </Animated.View>
     </View>
-  </Modal>;
+  </Modal>}</MotionPresence>;
 }
 const makeStyles=()=>StyleSheet.create({root:{flex:1,backgroundColor:"transparent"},sheet:{backgroundColor:COLORS.surface,borderTopLeftRadius:28,borderTopRightRadius:28,padding:18},handle:{width:38,height:4,borderRadius:3,backgroundColor:COLORS.subtle,alignSelf:"center",marginBottom:12}});

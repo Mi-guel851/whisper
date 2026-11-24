@@ -1,6 +1,8 @@
+import { SPRINGS } from "@/lib/springs";
 import React from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import { StyleSheet, Text, View } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withSpring, cancelAnimation } from "react-native-reanimated";
 
 import { formatCount } from "@/lib/format";
 import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
@@ -87,13 +89,11 @@ function PollOption({
   const progress = useSharedValue(showResults ? share : 0);
 
   React.useEffect(() => {
-    progress.value = withTiming(showResults ? share : 0, {
-      duration: 320,
-      easing: Easing.out(Easing.cubic),
-    });
+    progress.value = withSpring(showResults ? share : 0, SPRINGS.gentle);
+    return () => cancelAnimation(progress);
   }, [share, showResults, progress]);
 
-  const fillStyle = useAnimatedStyle(() => ({ width: `${progress.value * 100}%` }));
+  const fillStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: Math.max(0, Math.min(1, progress.value)) }], transformOrigin: "left center" }));
 
   return (
     <Pressable
@@ -109,7 +109,7 @@ function PollOption({
       ]}
     >
       {showResults && (
-        <Animated.View style={[styles.fillWrap, fillStyle]}>
+        <Animated.View style={[styles.fillWrap, { width: "100%" }, fillStyle]}>
           <View
             style={[
               styles.fill,

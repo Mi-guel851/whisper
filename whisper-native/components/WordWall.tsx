@@ -153,7 +153,9 @@ function MorphLane({
 
   useEffect(() => {
     opacity.value = withTiming(baseOpacity, { duration: 500, easing: Easing.out(Easing.quad) });
-  }, [baseOpacity, opacity]);
+  
+return () => { cancelAnimation(opacity); };
+}, [baseOpacity, opacity]);
 
   useEffect(() => {
     if (reducedMotion || words.length < 2) return;

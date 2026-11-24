@@ -1,6 +1,7 @@
 import React from "react";
 import { Sheet } from "@/components/Sheet";
-import { Pressable,Text } from "react-native";
+import { Text } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { COLORS } from "@/lib/theme";
 

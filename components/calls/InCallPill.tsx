@@ -77,7 +77,7 @@ export default function InCallPill({
           <motion.button
             type="button"
             onClick={onToggleMute}
-            whileTap={reduced ? undefined : { scale: 0.9, transition: spring.snappy }}
+            
             className="call-pill-button"
             data-active={muted ? "true" : undefined}
             aria-label={muted ? "Unmute" : "Mute"}
@@ -88,7 +88,7 @@ export default function InCallPill({
           <motion.button
             type="button"
             onClick={onHangUp}
-            whileTap={reduced ? undefined : { scale: 0.9, transition: spring.snappy }}
+            
             className="call-pill-button call-pill-end"
             aria-label="End call"
           >

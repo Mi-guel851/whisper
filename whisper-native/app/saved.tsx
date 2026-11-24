@@ -3,13 +3,8 @@ import { FlashList } from "@shopify/flash-list";
 import { useFocusEffect, router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  Pressable,
-  RefreshControl,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { RefreshControl, StyleSheet, Text, View } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 
 import { FeedAnalyticsSheet } from "@/components/feed/FeedAnalyticsSheet";
 import { FeedShareSheet } from "@/components/feed/FeedShareSheet";

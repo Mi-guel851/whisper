@@ -1,6 +1,9 @@
+import { MotionPresence } from "@/components/SpringModal";
 import { PopupBackdrop } from "@/components/PopupBackdrop";
 import { LinearGradient } from "expo-linear-gradient";
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
+import { SpringModal as Modal } from "@/components/SpringModal";
 
 import { COLORS } from "@/lib/theme";
 
@@ -16,7 +19,7 @@ export function BeforeYouWhisperModal({
   onViewGuidelines: () => void;
 }) {
   const { height } = useWindowDimensions();
-  return (
+  return <MotionPresence>{(
     <Modal transparent animationType="fade" visible={visible} onRequestClose={onDismiss} statusBarTranslucent>
       <View style={styles.scrim}>
         <PopupBackdrop active={visible} />
@@ -58,7 +61,7 @@ export function BeforeYouWhisperModal({
         </ScrollView>
       </View>
     </Modal>
-  );
+  )}</MotionPresence>;
 }
 
 const styles = StyleSheet.create({

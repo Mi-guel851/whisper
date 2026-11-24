@@ -1001,7 +1001,6 @@ main[data-surface="dark"]::before {
 }
 
 .premium-card-interactive:active {
-  transform: translateY(0) scale(0.995);
   transition-duration: var(--dur-instant);
 }
 
@@ -1132,7 +1131,6 @@ main[data-surface="dark"]::before {
 }
 
 .glass-button:active {
-  transform: translateY(0) scale(0.98);
   box-shadow: var(--elev-1), inset 0 1px 0 color-mix(in srgb, var(--theme-glass-sheen) 40%, transparent);
   transition-duration: var(--dur-instant);
 }
@@ -1587,7 +1585,7 @@ main[data-surface="dark"]::before {
   }
 }
 
-.nav-menu-btn:active { transform: scale(0.96); }
+.nav-menu-btn:active { }
 
 .nav-mobile-menu { border-color: var(--theme-glass-border); }
 .nav-mobile-link {
@@ -1653,7 +1651,6 @@ main[data-surface="dark"]::before {
 }
 
 .premium-button:active:not(:disabled) {
-  transform: translateY(0) scale(0.98);
   transition-duration: var(--dur-instant);
 }
 
@@ -2271,7 +2268,6 @@ html.viewport-locked body {
 }
 
 .chat-send-circle-press:active:not(:disabled) {
-  transform: scale(0.94);
 }
 
 .chat-day-chip  { background: var(--chat-chip); color: var(--chat-chip-text); border: 1px solid var(--chat-chrome-bd); --chat-tick: #f7fbff; --chat-tick-read: #fde68a; }
@@ -2434,7 +2430,7 @@ html.viewport-locked body {
   transition: transform var(--dur-fast) var(--ease-soft), background var(--dur-fast) var(--ease-soft);
 }
 
-.chat-recording-trash:active { transform: scale(0.93); }
+.chat-recording-trash:active { }
 
 /* Pause/resume takes the full middle because it's the control you reach for
    without looking — the one that has to be hittable while you're still
@@ -2445,7 +2441,7 @@ html.viewport-locked body {
   transition: transform var(--dur-fast) var(--ease-soft), background var(--dur-fast) var(--ease-soft);
 }
 
-.chat-recording-pause:active { transform: scale(0.97); }
+.chat-recording-pause:active { }
 
 .chat-recording-send {
   background: linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-to));
@@ -2454,7 +2450,7 @@ html.viewport-locked body {
   transition: transform var(--dur-fast) var(--ease-soft);
 }
 
-.chat-recording-send:active:not(:disabled) { transform: scale(0.93); }
+.chat-recording-send:active:not(:disabled) { }
 
 @media (prefers-reduced-motion: reduce) {
   .chat-recording-bar,
@@ -3570,7 +3566,6 @@ html.viewport-locked body {
 }
 
 .dc-hero-link:active .dc-hero {
-  transform: scale(0.985);
 }
 
 /* People chips and support/legal cards share one tactile response: a short
@@ -3600,11 +3595,9 @@ html.viewport-locked body {
 }
 
 .dc-person:active {
-  transform: scale(0.98);
 }
 
 .dc-card:active {
-  transform: scale(0.985);
 }
 
 /* Motion is decoration here — the layout carries the design on its own, so
@@ -4216,7 +4209,7 @@ html.viewport-locked body {
   transform: translateY(-1px);
   box-shadow: var(--auth-submit-shadow-hover);
 }
-.auth-submit:active:not(:disabled) { transform: translateY(0) scale(0.99); }
+.auth-submit:active:not(:disabled) { }
 .auth-submit:disabled { opacity: 0.6; }
 
 .auth-divider {
@@ -4772,7 +4765,7 @@ html.is-native-app [data-download-app] {
   transition: transform var(--dur-fast) var(--ease-out-quint);
 }
 
-.feed-avatar-link:active { transform: scale(0.94); }
+.feed-avatar-link:active { }
 
 .feed-avatar-link:focus-visible {
   outline: 2px solid var(--theme-accent-purple);
@@ -5484,7 +5477,7 @@ html.is-native-app [data-download-app] {
   transition: transform var(--dur-fast) var(--ease-out-quint);
 }
 
-.feed-topbar-account:active { transform: scale(0.92); }
+.feed-topbar-account:active { }
 
 /* The badge anchor. Sized to the avatar rather than the button so the glyph and
    the dot ride the avatar's own corners. */
@@ -5562,7 +5555,7 @@ html.is-native-app [data-download-app] {
     transform var(--dur-fast) var(--ease-out-quint);
 }
 
-.feed-topbar-search:active { transform: scale(0.94); }
+.feed-topbar-search:active { }
 
 .feed-topbar-search.is-active {
   background: color-mix(in srgb, var(--theme-accent-purple) 16%, transparent);
@@ -5682,7 +5675,7 @@ html.is-native-app [data-download-app] {
     border-color var(--dur-fast) var(--ease-out-quint);
 }
 
-.feed-filter-chip:active { transform: scale(0.97); }
+.feed-filter-chip:active { }
 
 .feed-filter-chip.is-on {
   color: var(--theme-text);
@@ -5866,7 +5859,7 @@ html.is-native-app [data-download-app] {
 }
 
 .feed-discovery-answer:active,
-.feed-discovery-surprise:active { transform: scale(0.96); }
+.feed-discovery-surprise:active { }
 
 .feed-discovery-answer {
   border: 1px solid transparent;
@@ -5899,7 +5892,7 @@ html.is-native-app [data-download-app] {
     background-color var(--dur-fast) var(--ease-out-quint);
 }
 
-.feed-spotlight:active { transform: scale(0.99); }
+.feed-spotlight:active { }
 
 .feed-spotlight-badge {
   display: inline-flex;
@@ -6096,7 +6089,7 @@ html.is-native-app [data-download-app] {
     transform var(--dur-fast) var(--ease-out-quint);
 }
 
-.feed-composer-topic:active { transform: scale(0.96); }
+.feed-composer-topic:active { }
 
 /* Filled rather than outlined when active — the same language as `.daily-chip`,
    so every chip row in the app reads as one control type. */
@@ -6349,7 +6342,6 @@ html.is-native-app [data-download-app] {
 }
 
 .feed-drawer-poll:active {
-  transform: scale(0.98);
   background: var(--fill-2);
 }
 
@@ -6930,7 +6922,7 @@ html.is-native-app [data-download-app] {
   transition: background-color var(--dur-fast) var(--ease-out-quint);
 }
 
-.feed-composer-poll-add:active { transform: scale(0.96); }
+.feed-composer-poll-add:active { }
 
 .feed-composer-tools {
   display: flex;
@@ -6954,7 +6946,7 @@ html.is-native-app [data-download-app] {
     transform var(--dur-fast) var(--ease-out-quint);
 }
 
-.feed-composer-tool:active { transform: scale(0.94); }
+.feed-composer-tool:active { }
 .feed-composer-tool:disabled { opacity: 0.5; }
 
 .feed-composer-identity {
@@ -6978,7 +6970,7 @@ html.is-native-app [data-download-app] {
   background: color-mix(in srgb, var(--theme-accent-from) 13%, transparent);
   color: var(--theme-accent-from);
 }
-.feed-composer-identity:active { transform: scale(0.96); }
+.feed-composer-identity:active { }
 
 .feed-composer-tool.is-active {
   background: color-mix(in srgb, var(--theme-accent-purple) 16%, transparent);
@@ -7028,7 +7020,7 @@ html.is-native-app [data-download-app] {
   transition: transform var(--dur-fast) var(--ease-out-quint);
 }
 
-.feed-photo-chip:active { transform: scale(0.98); }
+.feed-photo-chip:active { }
 .feed-photo-chip.is-spent { cursor: default; }
 .feed-photo-chip.is-spent:active { transform: none; }
 
@@ -7241,7 +7233,7 @@ html.is-native-app [data-download-app] {
     transform var(--dur-fast) var(--ease-out-quint);
 }
 
-.feed-poll-option:not(:disabled):active { transform: scale(0.99); }
+.feed-poll-option:not(:disabled):active { }
 /* Every option is disabled while a vote is in flight — dimming the set is the
    signal that the tally is not settled yet. */
 .feed-poll-option:disabled { opacity: 0.72; }
@@ -7360,7 +7352,7 @@ html.is-native-app [data-download-app] {
     transform var(--dur-fast) var(--ease-out-quint);
 }
 
-.feed-sheet-item:active { transform: scale(0.99); }
+.feed-sheet-item:active { }
 
 /* The primary row must never vanish into the sheet: a fixed saturated violet
    gradient with white text reads on both themes, where the accent tokens
@@ -7497,7 +7489,7 @@ html.is-native-app [data-download-app] {
   border-radius: 0.75rem;
   background: color-mix(in srgb, var(--brand) 14%, var(--theme-card));
 }
-.feed-share-target:active { transform: scale(0.97); }
+.feed-share-target:active { }
 .feed-share-target svg { color: var(--brand); }
 @media (max-width: 359px) {
   .feed-share-utilities { grid-template-columns: 1fr; }
@@ -7597,7 +7589,7 @@ html.is-native-app [data-download-app] {
   transition: transform var(--dur-fast) var(--ease-out-quint);
 }
 
-.feed-report-submit:active { transform: scale(0.99); }
+.feed-report-submit:active { }
 .feed-report-submit:disabled { opacity: 0.5; box-shadow: none; }
 
 /* --- Pagination and arrivals -------------------------------------------- */
@@ -7752,7 +7744,7 @@ html.is-native-app [data-download-app] {
 }
 
 .saved-remove:active,
-.saved-open:active { transform: scale(0.96); }
+.saved-open:active { }
 
 /* The filled bookmark reads as "currently saved"; the accent says tapping it is the
    toggle. It is the one control on the row that changes state. */
@@ -7804,14 +7796,14 @@ html.is-native-app [data-download-app] {
 }
 
 .voice-preview-discard { color: var(--chat-danger, var(--theme-accent-pink)); }
-.voice-preview-discard:active { transform: scale(0.9); }
+.voice-preview-discard:active { }
 
 .voice-preview-play {
   background: var(--fill-2);
   color: var(--theme-text);
 }
 
-.voice-preview-play:active { transform: scale(0.9); }
+.voice-preview-play:active { }
 
 /* The accent fill marks this as the primary action of the row — the recording is
    made, and sending it is the only thing left to decide. */
@@ -8878,7 +8870,7 @@ html.is-native-app [data-download-app] {
   transition: background-color var(--dur-fast) var(--ease-out-quint), transform var(--dur-fast) var(--ease-out-quint);
 }
 
-.creator-tool:active { transform: scale(0.97); background: var(--fill-2); }
+.creator-tool:active { background: var(--fill-2); }
 .creator-tool:disabled { opacity: 0.5; }
 .creator-tool > svg { color: var(--theme-accent-purple); }
 
@@ -8933,7 +8925,7 @@ html.is-native-app [data-download-app] {
   transition: transform var(--dur-fast) var(--ease-out-quint), opacity var(--dur-fast) var(--ease-out-quint);
 }
 
-.creator-btn:active { transform: scale(0.98); }
+.creator-btn:active { }
 .creator-btn:disabled { opacity: 0.55; transform: none; }
 
 .creator-btn-primary {
@@ -11087,7 +11079,6 @@ body { scroll-behavior: smooth; }
 }
 
 .feed-friend-btn:active {
-  transform: scale(0.93);
 }
 
 .feed-friend-btn:focus-visible {
@@ -12928,7 +12919,6 @@ main.inbox-page.theme-bg-gradient {
 }
 
 .inbox-page .inbox-back .back-chip:active {
-  transform: scale(0.95);
   box-shadow: var(--elev-1), var(--elev-rim);
 }
 
@@ -13015,7 +13005,6 @@ main.inbox-page.theme-bg-gradient {
 }
 
 .inbox-search-clear:active {
-  transform: scale(0.92);
   background: color-mix(in srgb, var(--theme-accent-purple) 16%, var(--theme-card));
   color: var(--theme-accent-purple);
 }
@@ -13235,7 +13224,6 @@ main.inbox-page.theme-bg-gradient {
 }
 
 .inbox-friend:active:not(:disabled) {
-  transform: scale(0.96);
   background: rgba(255, 255, 255, 0.15);
 }
 
@@ -13282,7 +13270,6 @@ main.inbox-page.theme-bg-gradient {
 }
 
 .inbox-page .chat-row:active {
-  transform: scale(0.992);
   border-color: color-mix(in srgb, var(--theme-accent-purple) 30%, var(--inbox-row-border));
   background:
     linear-gradient(145deg,
@@ -13837,7 +13824,7 @@ main.inbox-page.theme-bg-gradient {
     opacity var(--dur-fast) var(--ease-out-quint);
 }
 
-.inbox-composer-send:not(:disabled):active { transform: scale(0.92); }
+.inbox-composer-send:not(:disabled):active { }
 .inbox-composer-send:disabled { opacity: 0.45; cursor: default; box-shadow: none; }
 
 /* ── 3. Saved posts follows the feed's wide column ────────────────────────
@@ -14093,7 +14080,7 @@ main.inbox-page.theme-bg-gradient {
   display: none;
 }
 .coin-pill:hover::before { display: none; }
-.coin-pill:active { transform: scale(0.97); }
+.coin-pill:active { }
 .coin-pill:focus-visible { outline: 3px solid var(--theme-focus, var(--brand-cyan)); outline-offset: 3px; }
 .coin-pill-icon {
   display: grid;
@@ -14242,7 +14229,7 @@ main.inbox-page.theme-bg-gradient {
 
 .own-profile-coins-cta:hover { filter: brightness(1.07); }
 
-.own-profile-coins-cta:active { transform: scale(0.97); }
+.own-profile-coins-cta:active { }
 
 .own-profile-coins-art {
   z-index: 1;
@@ -14641,7 +14628,7 @@ main.inbox-page.theme-bg-gradient {
   box-shadow: 0 6px 16px -8px color-mix(in srgb, var(--brand-purple) 70%, transparent);
 }
 
-.feed-topbar-signup:active { transform: scale(0.96); }
+.feed-topbar-signup:active { }
 
 /* Permalink: the post is the page, not a scrolled-to row buried in the feed. */
 .feed-conversation-header-inner {
@@ -14999,7 +14986,6 @@ main.inbox-page.theme-bg-gradient {
 
 .dashboard-shell .home-hero-actions button:active,
 .dashboard-shell .home-hero-qr:active {
-  transform: scale(0.98);
 }
 
 .dashboard-shell .home-hero-actions button:disabled,

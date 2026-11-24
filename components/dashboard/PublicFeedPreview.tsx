@@ -333,7 +333,7 @@ export default function PublicFeedPreview({ feed }: { feed: DashboardFeedControl
                 </header>
 
                 <div className="dashboard-feed-body">
-                  <div role="link" tabIndex={0} onClick={() => router.push(`/post/${encodeURIComponent(post.id)}`)} onKeyDown={event => { if (event.target === event.currentTarget && event.key === 'Enter') router.push(`/post/${encodeURIComponent(post.id)}`); }} className="block cursor-pointer">
+                  <div data-spring-press role="link" tabIndex={0} onClick={() => router.push(`/post/${encodeURIComponent(post.id)}`)} onKeyDown={event => { if (event.target === event.currentTarget && event.key === 'Enter') router.push(`/post/${encodeURIComponent(post.id)}`); }} className="block cursor-pointer">
                     <p><LinkifiedText text={post.body} /></p>
                   </div>
                   <WebsitePreview text={post.body} />

@@ -1,6 +1,8 @@
 "use client";
 import { showFeedTimestamp } from "@/shared/feedPresentation";
 
+import { motion } from "framer-motion";
+import { useFirstFeedEntrance } from "./FirstFeedEntrance";
 import { memo } from "react";
 import { usePostImpressionRef, usePostViewCount } from "@/lib/useFeedImpressions";
 import Link from "next/link";
@@ -43,6 +45,7 @@ function formatReplyHandle(name: string, official: boolean): string {
 
 type FeedPostCardProps = {
   node: FeedPostNode;
+  firstEntranceIds?: string[];
   controller: FeedController;
   depth: number;
   /** Post id & author of the post being directly answered — renders X's "Replying to" line. */
@@ -74,6 +77,7 @@ type FeedPostCardProps = {
 
 function FeedPostCardBase({
   node,
+  firstEntranceIds,
   controller,
   depth,
   parentPostId,
@@ -89,6 +93,7 @@ function FeedPostCardBase({
   impressionRef,
   highlightId = null,
 }: FeedPostCardProps) {
+  const entrance = useFirstFeedEntrance(node.id, firstEntranceIds);
   const automaticImpressionRef = usePostImpressionRef();
   const viewCount = usePostViewCount(node.id, node.view_count ?? 0);
   const isRoot = depth === 0;
@@ -190,7 +195,7 @@ function FeedPostCardBase({
   };
 
   return (
-    <article
+    <motion.article {...entrance} data-spring-press
       onClick={(event) => {
         if (!controller.onOpenPost || node.send_state) return;
         const target = event.target as HTMLElement;
@@ -536,7 +541,7 @@ function FeedPostCardBase({
           )}
         </div>
       )}
-    </article>
+    </motion.article>
   );
 }
 

@@ -1,4 +1,6 @@
 "use client";
+import { AnimatePresence } from "framer-motion";
+
 
 import { useState } from "react";
 import { KeyRound, Loader2, ShieldAlert } from "lucide-react";
@@ -68,7 +70,7 @@ export default function ResetPasswordDialog({
     onDone(result.value);
   }
 
-  return (
+  return <AnimatePresence propagate>{(
     <Modal
       open
       onClose={busy ? () => undefined : onClose}
@@ -106,5 +108,5 @@ export default function ResetPasswordDialog({
         </div>
       </div>
     </Modal>
-  );
+  )}</AnimatePresence>;
 }

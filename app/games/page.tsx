@@ -141,7 +141,7 @@ export default function GamesPage() {
                        in light theme — on a deep gradient the label would then
                        disappear on the other side of the toggle. */
                     style={{ background: gameActionSurface(game), color: "#ffffff" }}
-                    whileTap={reduced ? undefined : { scale: 0.97 }}
+                    
                     transition={spring.snappy}
                   >
                     <Share2 size={14} />
@@ -153,7 +153,7 @@ export default function GamesPage() {
                     onClick={() => void handleCopy(game)}
                     aria-label={`Copy the ${game.title} prompt`}
                     className="glass-control flex h-10 w-10 items-center justify-center rounded-2xl theme-text-muted"
-                    whileTap={reduced ? undefined : { scale: 0.92 }}
+                    
                     transition={spring.snappy}
                   >
                     {copiedId === game.id ? (

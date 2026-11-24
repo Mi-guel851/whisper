@@ -1,6 +1,9 @@
+import { MotionPresence } from "@/components/SpringModal";
 import { PopupBackdrop } from "@/components/PopupBackdrop";
 import { useCallPriority } from "@/lib/useCallPriority";
-import { Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Linking, ScrollView, StyleSheet, Text, View } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
+import { SpringModal as Modal } from "@/components/SpringModal";
 import { LoadingImage } from "@/components/LoadingImage";
 import { LinearGradient } from "expo-linear-gradient";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
@@ -67,7 +70,7 @@ export default function AnnouncementPrompt() {
   const staleRef = useRef<Announcement | null>(null);
   if (queued) staleRef.current = queued;
   const shown = queued ?? staleRef.current;
-  if (!mounted || !shown) return null;
+  if (!mounted || !shown) return <MotionPresence>{null}</MotionPresence>;
 
   const meta = KIND_META[shown.kind] ?? KIND_META.info;
   const metaColor = COLORS[meta.colorKey];
@@ -93,8 +96,8 @@ export default function AnnouncementPrompt() {
     if (!result.ok) setVoteError({ id: shown.id, text: safeErrorMessage(result.error, "Couldn't record that vote.") });
   };
 
-  return (
-    <Modal transparent visible={mounted} animationType="none" onRequestClose={() => dismiss(shown.id)}>
+  return <MotionPresence>{(
+    <Modal motion="none" transparent visible={mounted} animationType="none" onRequestClose={() => dismiss(shown.id)}>
       <View style={styles.scrim}>
         <PopupBackdrop active={mounted} />
         <Animated.View style={[styles.backdrop, backdropStyle]}>
@@ -214,7 +217,7 @@ export default function AnnouncementPrompt() {
         </Animated.View>
       </View>
     </Modal>
-  );
+  )}</MotionPresence>;
 }
 
 const makeStyles = () =>

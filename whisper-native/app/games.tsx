@@ -1,3 +1,4 @@
+import { MotionPresence } from "@/components/SpringModal";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import * as Clipboard from "expo-clipboard";
 import { useRouter } from "expo-router";
@@ -5,7 +6,8 @@ import { useCallback, useEffect, useState } from "react";
 import { BlurView } from "expo-blur";
 import { scheduleIdleTask } from "@/lib/idleTask";
 import { BLUR_METHOD } from "@/lib/blur";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import Animated, { FadeInDown } from "react-native-reanimated";
 
 import { GradientButton } from "@/components/GradientButton";
@@ -182,7 +184,7 @@ export default function Games() {
         ))}
       </ScrollView>
 
-      {shareGame ? (
+      <MotionPresence>{shareGame ? (
         <ShareMessageCard
           prompt={shareGame.prompt}
           accent={shareGame.gradient}
@@ -191,7 +193,7 @@ export default function Games() {
           shareText={`${shareGame.prompt}\n\nTell me anonymously 👇`}
           onClose={() => setShareGame(null)}
         />
-      ) : null}
+      ) : null}</MotionPresence>
     </Screen>
   );
 }

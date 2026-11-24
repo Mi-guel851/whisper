@@ -9,16 +9,8 @@ import { BlurView } from "expo-blur";
 import { BLUR_METHOD } from "@/lib/blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-  ScrollView,
-  type TextInput,
-} from "react-native";
+import { KeyboardAvoidingView, Platform, StyleSheet, Text, View, ScrollView, type TextInput } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import * as Clipboard from "expo-clipboard";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 

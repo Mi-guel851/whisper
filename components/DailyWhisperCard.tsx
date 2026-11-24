@@ -223,7 +223,7 @@ export default function DailyWhisperCard({ initialUsername }: { initialUsername?
           onClick={shuffle}
           aria-label="Generate another prompt"
           className="glass-control flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-purple-200"
-          whileTap={reduced ? undefined : { scale: 0.92 }}
+          
           transition={spring.snappy}
         >
           <motion.span

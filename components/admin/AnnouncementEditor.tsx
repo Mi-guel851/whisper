@@ -1,4 +1,6 @@
 "use client";
+import { AnimatePresence } from "framer-motion";
+
 
 import { useRef, useState } from "react";
 import { Loader2, Plus, Trash2 } from "lucide-react";
@@ -178,7 +180,7 @@ export default function AnnouncementEditor({
 
   const isPoll = draft.kind === "poll";
 
-  return (
+  return <AnimatePresence propagate>{(
     <Modal
       open
       onClose={busy ? () => undefined : onClose}
@@ -401,5 +403,5 @@ export default function AnnouncementEditor({
         </div>
       </div>
     </Modal>
-  );
+  )}</AnimatePresence>;
 }

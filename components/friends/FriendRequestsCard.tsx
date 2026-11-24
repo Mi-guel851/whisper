@@ -52,7 +52,7 @@ export default function FriendRequestsCard({
       initial={reduced ? { opacity: 0 } : { opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={spring.smooth}
-      whileTap={reduced ? undefined : { scale: 0.985 }}
+      
     >
       <span className="requests-glow" aria-hidden />
 

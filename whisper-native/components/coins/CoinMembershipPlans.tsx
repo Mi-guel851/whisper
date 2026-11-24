@@ -1,5 +1,7 @@
+import { cancelAnimation } from "react-native-reanimated";
 import React, { useEffect, useRef, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import { router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, {
@@ -170,7 +172,9 @@ export function CoinMembershipPlans({
         withTiming(0, { duration: 180 })
       );
     }
-  }, [activePlan, cardLift, edgeGlow, reducedMotion, slide]);
+  
+return () => { cancelAnimation(slide); cancelAnimation(edgeGlow); cancelAnimation(cardLift); };
+}, [activePlan, cardLift, edgeGlow, reducedMotion, slide]);
 
   const slideStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: (slide.value * switchWidth) / 3 }],

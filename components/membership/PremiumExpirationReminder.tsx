@@ -1,4 +1,6 @@
 "use client";
+import { AnimatePresence } from "framer-motion";
+
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
@@ -71,7 +73,7 @@ export default function PremiumExpirationReminder() {
   }, [expiresAt, serverTime, state?.subscription, refresh]);
 
   const hiddenRoute = assistantHiddenOn(pathname) || pathname.startsWith("/admin") || pathname === "/banned" || pathname === "/change-password";
-  if (!reminder || !dismissalKey || loadedKey !== dismissalKey || dismissedKey === dismissalKey || !introDone || announcementPresent || hiddenRoute) return null;
+  if (!reminder || !dismissalKey || loadedKey !== dismissalKey || dismissedKey === dismissalKey || !introDone || announcementPresent || hiddenRoute) return <AnimatePresence propagate>{null}</AnimatePresence>;
   const dismiss = () => {
     try { localStorage.setItem(dismissalKey, "1"); } catch { /* Memory still prevents repeat interruptions this run. */ }
     setDismissedKey(dismissalKey);
@@ -80,7 +82,7 @@ export default function PremiumExpirationReminder() {
   const planName = reminder.tier === "gold" ? "Whisper Gold" : "Whisper Premium";
   const Icon = reminder.tier === "gold" ? Crown : Diamond;
   const date = new Date(reminder.expiresAt).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
-  return <Modal open onClose={dismiss} title="Your premium membership is ending soon" size="md" showClose>
+  return <AnimatePresence propagate>{<Modal open onClose={dismiss} title="Your premium membership is ending soon" size="md" showClose>
     <div className="premium-reminder">
       <span className="premium-reminder-icon" aria-hidden="true"><Icon size={28} /></span>
       <span className="premium-reminder-eyebrow">A friendly heads-up</span>
@@ -100,5 +102,5 @@ export default function PremiumExpirationReminder() {
       <button type="button" className="premium-reminder-later" onClick={dismiss}>Not now</button>
       <p className="premium-reminder-fine">You can close this reminder and keep using Whisper. We won’t ask again for this subscription cycle on this device.</p>
     </div>
-  </Modal>;
+  </Modal>}</AnimatePresence>;
 }

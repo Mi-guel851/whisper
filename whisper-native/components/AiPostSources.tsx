@@ -1,5 +1,6 @@
 import { memo, useMemo, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import { aiSourceMeta, aiSourceTitle, type AiSource } from "../../shared/aiContext";
 import { COLORS, FILLS, useStyles } from "@/lib/theme";
 

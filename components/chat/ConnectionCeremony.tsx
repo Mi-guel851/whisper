@@ -1,4 +1,6 @@
 "use client";
+import { SPRING_VARIANTS } from "@/lib/springs";
+
 
 import { useEffect } from "react";
 import { AnimatePresence, motion } from "framer-motion";
@@ -70,7 +72,7 @@ export default function ConnectionCeremony({
                   transition={
                     reduced
                       ? { duration: 0 }
-                      : { delay: 0.15 + index * 0.14, type: "spring", stiffness: 420, damping: 18 }
+                      : { ...SPRING_VARIANTS.sheet, delay: 0.15 + index * 0.14 }
                   }
                 />
               ))}
@@ -86,7 +88,7 @@ export default function ConnectionCeremony({
               transition={
                 reduced
                   ? { duration: 0 }
-                  : { delay: 0.15 + 7 * 0.14, type: "spring", stiffness: 320, damping: 16 }
+                  : { ...SPRING_VARIANTS.sheet, delay: 0.15 + 7 * 0.14 }
               }
             >
               <Sparkles size={34} color="var(--profile-brand-ink)" aria-hidden />

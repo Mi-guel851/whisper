@@ -803,7 +803,7 @@ export default function WhispersAiAssistant() {
             onDragEnd={(_, info) => fab.onDragEnd(info.offset.x, info.offset.y)}
             whileDrag={{ scale: 1.08, cursor: "grabbing" }}
             whileHover={reduced ? undefined : { y: -2 }}
-            whileTap={reduced ? undefined : { scale: 0.92 }}
+            
             className="no-press fixed z-[80] grid h-14 w-14 cursor-grab touch-none place-items-center rounded-full"
             style={{
               /* Driven off the remembered fraction, and `left`/`top` rather than

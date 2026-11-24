@@ -1,4 +1,6 @@
 "use client";
+import { AnimatePresence } from "framer-motion";
+
 
 import { useRef } from "react";
 import Modal from "@/components/Modal";
@@ -85,7 +87,7 @@ export default function FeedComposerSheet({
 }: FeedComposerSheetProps) {
   const fieldRef = useRef<HTMLTextAreaElement>(null);
 
-  return (
+  return <AnimatePresence propagate>{(
     <Modal
       open={open}
       onClose={onClose}
@@ -127,5 +129,5 @@ export default function FeedComposerSheet({
         />
       </div>
     </Modal>
-  );
+  )}</AnimatePresence>;
 }

@@ -1,10 +1,12 @@
+import { MotionPresence } from "@/components/SpringModal";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { useSignInGate } from "@/components/SignInPrompt";
 import { LinearGradient } from "expo-linear-gradient";
 import { FrostPanel } from "@/components/glass/FrostPanel";
 import * as Clipboard from "expo-clipboard";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import ShareMessageCard from "@/components/ShareMessageCard";
 
 import { apiBase } from "@/lib/feed";
@@ -130,7 +132,7 @@ export function WhisperLinkCard({ username: usernameProp }: { username?: string 
         </View>
       </View>
       {prompt}
-      {shareOpen && link ? <ShareMessageCard message="" template="profile" shareUrl={link} onClose={() => setShareOpen(false)} /> : null}
+      <MotionPresence>{shareOpen && link ? <ShareMessageCard message="" template="profile" shareUrl={link} onClose={() => setShareOpen(false)} /> : null}</MotionPresence>
     </FrostPanel>
   );
 }

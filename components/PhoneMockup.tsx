@@ -1,4 +1,6 @@
 "use client";
+import { SPRING_VARIANTS } from "@/lib/springs";
+
 
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
@@ -392,7 +394,7 @@ export default function PhoneMockup({
             className="phone-shine"
             initial={{ x: "-60%" }}
             animate={{ x: "60%" }}
-            transition={{ duration: 1.6, ease: "easeInOut" }}
+            transition={{ ...SPRING_VARIANTS.gentle }}
           />
         )}
       </div>

@@ -1,8 +1,11 @@
+import { MotionPresence } from "@/components/SpringModal";
 import { LinearGradient } from "expo-linear-gradient";
 import { PopupBackdrop } from "@/components/PopupBackdrop";
 import { useCallPriority } from "@/lib/useCallPriority";
 import { useEffect, useState } from "react";
-import { Linking, Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { Linking, StyleSheet, Text, View } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
+import { SpringModal as Modal } from "@/components/SpringModal";
 
 import {
   markBackgroundPresencePrompted,
@@ -44,7 +47,7 @@ export default function BackgroundPresencePrompt() {
     setVisible(false);
   };
 
-  return (
+  return <MotionPresence>{(
     <Modal transparent visible={visible && !callBusy} animationType="fade" onRequestClose={dismiss}>
       <PopupBackdrop active={visible && !callBusy} />
       <Pressable style={styles.backdrop} accessibilityLabel="Dismiss" onPress={dismiss} />
@@ -90,7 +93,7 @@ export default function BackgroundPresencePrompt() {
         </View>
       </View>
     </Modal>
-  );
+  )}</MotionPresence>;
 }
 
 const makeStyles = () =>

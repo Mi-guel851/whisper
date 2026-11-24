@@ -1,6 +1,7 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import React from "react";
-import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 
 import { COIN_UNIT, unlockRows, type UnlockRow } from "@/lib/coins";
 import { formatCoins } from "@/lib/format";

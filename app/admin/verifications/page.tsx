@@ -92,7 +92,7 @@ export default function AdminVerificationsPage() {
       </AdminTable></AdminTableScroll>}
     </AdminPanel>
 
-    {target && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Application review" onClick={ev => { if (ev.target === ev.currentTarget) close(); }}>
+    {target && <div data-spring-press className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Application review" onClick={ev => { if (ev.target === ev.currentTarget) close(); }}>
       <div className="max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-white/10 bg-[#0d0b18] p-6 shadow-2xl">
         <div className="flex items-start gap-3"><img src={target.avatar_url || generatedAvatarUrl(target.user_id)} alt="" className="h-12 w-12 rounded-full object-cover" /><div className="min-w-0 flex-1"><h2 className="truncate text-lg font-bold text-white">{target.display_name || target.username || "Applicant"}</h2><p className="text-xs text-white/40">@{target.username || "—"} · {badgeLabel(target.badge_type)} · {target.tier}</p></div><AdminBadge tone={TONE[target.status]}>{target.status}</AdminBadge></div>
         <dl className="mt-5 grid grid-cols-2 gap-3 text-xs sm:grid-cols-3">

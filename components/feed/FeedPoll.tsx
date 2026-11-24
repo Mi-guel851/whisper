@@ -82,7 +82,7 @@ function FeedPollBase({
                 className="feed-poll-fill"
                 initial={{ scaleX: 0 }}
                 animate={{ scaleX: share }}
-                transition={reducedMotion ? { duration: 0 } : spring.smooth}
+                transition={reducedMotion ? { duration: 0 } : spring.gentle}
               />
             )}
 

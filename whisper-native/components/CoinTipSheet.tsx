@@ -1,7 +1,9 @@
+import { celebrateCoinTip } from "@/components/CoinBurst";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import * as Clipboard from "expo-clipboard";
 import React, { useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 
 import { CoinBadge } from "./CoinBadge";
 import { GradientButton } from "./GradientButton";
@@ -115,6 +117,7 @@ export function CoinTipSheet({
       return;
     }
 
+    celebrateCoinTip();
     vibrate("success");
     showToast(`Sent ${formatCoins(coins)} coins`, { variant: "success" });
     onDone?.(result.balance);

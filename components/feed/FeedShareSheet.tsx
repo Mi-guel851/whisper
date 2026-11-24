@@ -1,4 +1,6 @@
 "use client";
+import { AnimatePresence } from "framer-motion";
+
 
 import { useEffect, useState } from "react";
 import { Copy, PenLine, Share2, Type } from "lucide-react";
@@ -84,7 +86,7 @@ export default function FeedShareSheet({ post, onClose, onCopy, onQuote, onCopyT
     }
   }
 
-  return (
+  return <AnimatePresence propagate>{(
     <Modal
       open={Boolean(post)}
       onClose={onClose}
@@ -175,5 +177,5 @@ export default function FeedShareSheet({ post, onClose, onCopy, onQuote, onCopyT
         </div>
       </div>
     </Modal>
-  );
+  )}</AnimatePresence>;
 }

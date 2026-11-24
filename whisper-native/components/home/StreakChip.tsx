@@ -1,3 +1,5 @@
+import { cancelAnimation } from "react-native-reanimated";
+import { MotionPresence } from "@/components/SpringModal";
 import { useCallPriority } from "@/lib/useCallPriority";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { GradientButton } from "@/components/GradientButton";
@@ -6,7 +8,8 @@ import { useSignInGate } from "@/components/SignInPrompt";
 import { useReducedMotion } from "@/components/ui/useReducedMotion";
 import { LinearGradient } from "expo-linear-gradient";
 import { useCallback, useEffect, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from "react-native-reanimated";
 
 import { vibrate } from "@/lib/haptics";
@@ -122,7 +125,7 @@ export function StreakChip() {
         <Text style={styles.chipLabel}>{pending ? "Check in" : "Day streak"}</Text>
       </Pressable>
 
-      {streak ? (
+      <MotionPresence>{streak ? (
       <Sheet visible={open && !callBusy} onClose={close} title="Your daily streak" variant="center">
         <View style={styles.card}>
           <View style={styles.cardHead}>
@@ -225,15 +228,15 @@ export function StreakChip() {
           </View>
         </View>
       </Sheet>
-      ) : null}
+      ) : null}</MotionPresence>
 
-      {streak ? (
+      <MotionPresence>{streak ? (
         <StreakRewardSheet
           reward={callBusy ? null : reward}
           cycleLength={streak.cycleLength}
           onClose={dismissReward}
         />
-      ) : null}
+      ) : null}</MotionPresence>
 
       {prompt}
     </>
@@ -259,7 +262,9 @@ function BurstCoin({ x, y, delay }: { x: number; y: number; delay: number }) {
       return;
     }
     progress.value = withDelay(delay + 120, withTiming(1, { duration: 850, easing: Easing.out(Easing.cubic) }));
-  }, [delay, progress, reduced]);
+  
+return () => { cancelAnimation(progress); };
+}, [delay, progress, reduced]);
 
   const style = useAnimatedStyle(() => ({
     opacity: progress.value === 0 ? 0 : Math.max(0, 1 - Math.abs(progress.value - 0.55) * 2.6),
@@ -301,7 +306,9 @@ function StreakRewardSheet({
 
   useEffect(() => {
     medallion.value = reward ? withTiming(1, { duration: reduced ? 0 : 320, easing: Easing.out(Easing.cubic) }) : 0;
-  }, [medallion, reduced, reward]);
+  
+return () => { cancelAnimation(medallion); };
+}, [medallion, reduced, reward]);
 
   const medallionStyle = useAnimatedStyle(() => ({
     opacity: medallion.value,

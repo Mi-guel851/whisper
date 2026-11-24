@@ -1,5 +1,6 @@
 import { ProfileSurface } from "@/components/profile/ProfileSurface";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 
 import { formatCount } from "@/lib/format";
 import { vibrate } from "@/lib/haptics";

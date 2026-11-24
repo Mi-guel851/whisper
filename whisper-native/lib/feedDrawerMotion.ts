@@ -1,6 +1,7 @@
-import { cancelAnimation, Easing, ReduceMotion, makeMutable, runOnJS, runOnUI, withTiming } from "react-native-reanimated";
+import { SPRINGS } from "./springs";
+import { cancelAnimation, ReduceMotion, makeMutable, runOnJS, runOnUI, withSpring, withTiming } from "react-native-reanimated";
 import { observeFeedDrawerMotion } from "./feedDrawerStore";
-import { DRAWER_EASE, drawerRestingX, planDrawerMotion, drawerTravelDuration } from "./feedDrawerMotionCore";
+import { drawerRestingX, planDrawerMotion } from "./feedDrawerMotionCore";
 import { pauseUiWork, resumeUiWork } from "./uiWork";
 
 export const drawerSlide = makeMutable(drawerRestingX(false, 0));
@@ -76,13 +77,16 @@ export function animateDrawer(nextOpen: boolean, width: number, reduced: boolean
   target.value = nextOpen ? 1 : 0;
   animating.value = true;
   const plan = planDrawerMotion(nextOpen, width, reduced);
-  const duration = drawerTravelDuration(drawerSlide.value, plan.x, width, plan.duration, velocity);
-  drawerSlide.value = withTiming(plan.x, { duration, easing: Easing.bezier(...DRAWER_EASE), reduceMotion: ReduceMotion.Never }, finished => {
+  const done = (finished?: boolean) => {
+    "worklet";
     if (!finished || version.value !== ticket) return;
     animating.value = false;
     runOnJS(completed)(ticket, nextOpen);
-  });
-  drawerScrim.value = withTiming(plan.scrim, { duration, easing: Easing.bezier(...DRAWER_EASE), reduceMotion: ReduceMotion.Never });
+  };
+  drawerSlide.value = reduced
+    ? withTiming(plan.x, { duration: 0, reduceMotion: ReduceMotion.Never }, done)
+    : withSpring(plan.x, { ...SPRINGS.sheet, velocity }, done);
+  drawerScrim.value = reduced ? withTiming(plan.scrim, { duration: 120 }) : withSpring(plan.scrim, SPRINGS.sheet);
 }
 export function cancelDrawerDrag(width: number, reduced: boolean) {
   "worklet";

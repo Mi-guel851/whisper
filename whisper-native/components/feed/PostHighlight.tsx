@@ -1,3 +1,4 @@
+import { cancelAnimation } from "react-native-reanimated";
 import React, { useEffect } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withSequence, withTiming } from "react-native-reanimated";
@@ -62,7 +63,9 @@ export function PostHighlight() {
       withTiming(0.14, { duration: HIGHLIGHT_MS * 0.7, easing: EASE_SOFT }),
       withTiming(0, { duration: HIGHLIGHT_MS * 0.3, easing: EASE_SOFT }),
     );
-  }, [reducedMotion, wash]);
+  
+return () => { cancelAnimation(wash); };
+}, [reducedMotion, wash]);
   const washStyle = useAnimatedStyle(() => ({ opacity: wash.value }));
 
   return (

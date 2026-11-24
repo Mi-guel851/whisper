@@ -1,3 +1,4 @@
+import { SPRINGS } from "@/lib/springs";
 import { useEffect, useRef, type ReactNode } from "react";
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import { claimArrival } from "@/lib/chatMotion";
@@ -23,7 +24,7 @@ export function ReactionMotion({ signature, children }: { signature: string; chi
   useEffect(() => {
     if (previous.current !== signature && !reduced) {
       scale.value = .9;
-      scale.value = withSpring(1, { stiffness: 230, damping: 22, mass: .65, overshootClamping: true });
+      scale.value = withSpring(1, SPRINGS.gentle);
     }
     previous.current = signature;
     return () => cancelAnimation(scale);

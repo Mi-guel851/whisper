@@ -78,7 +78,7 @@ export default function ComingSoonGate() {
         >
           <p className="auth-note">{SIGNUP_GATE_COPY.note}</p>
 
-          <motion.div whileTap={reduced ? undefined : { scale: 0.97 }} transition={spring.snappy}>
+          <motion.div  transition={spring.snappy}>
             <Link href="/login" className="auth-submit block text-center">
               Back to login
             </Link>

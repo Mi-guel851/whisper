@@ -1,6 +1,7 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { AuthIcon } from "./AuthIcons";
-import { Pressable, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from "react-native";
+import { StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 
 import { COLORS, GLASS, GLASS_LEVELS, RADIUS, useStyles } from "@/lib/theme";
 import { useOnAuthSurface } from "./AuthGlass";

@@ -1,4 +1,6 @@
 "use client";
+import { AnimatePresence } from "framer-motion";
+
 
 import { useRef, useState } from "react";
 import Link from "next/link";
@@ -101,7 +103,7 @@ export default function CoinMembershipPlans({
     }
   };
 
-  return (
+  return <AnimatePresence propagate>{(
     <section
       id="membership-plans"
       className={`coins-membership-plans coins-tier-${activePlan}`}
@@ -213,7 +215,7 @@ export default function CoinMembershipPlans({
             (current && Boolean(state?.next_subscription));
 
           return (
-            <article
+            <article data-spring-press
               id={`plan-panel-${planTier}`}
               role="tabpanel"
               aria-labelledby={`plan-tab-${planTier}`}
@@ -378,5 +380,5 @@ export default function CoinMembershipPlans({
         ) : null}
       </Modal>
     </section>
-  );
+  )}</AnimatePresence>;
 }

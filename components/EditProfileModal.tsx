@@ -1,4 +1,6 @@
 "use client";
+import { AnimatePresence } from "framer-motion";
+
 
 import { setMyDisplayName } from "@/lib/chatNames";
 
@@ -61,7 +63,7 @@ type EditProfileModalProps = {
 };
 
 export default function EditProfileModal({ open, onClose, initial, onSaved }: EditProfileModalProps) {
-  return (
+  return <AnimatePresence propagate>{(
     <Modal
       open={open}
       onClose={onClose}
@@ -80,7 +82,7 @@ export default function EditProfileModal({ open, onClose, initial, onSaved }: Ed
         onClose={onClose}
       />
     </Modal>
-  );
+  )}</AnimatePresence>;
 }
 
 function ProfileEditForm({
@@ -263,7 +265,7 @@ function ProfileEditForm({
             void saveProfile();
           }}
           disabled={!canSave}
-          whileTap={reduced || !canSave ? undefined : { scale: 0.985 }}
+          
           transition={tween.base}
           className="flex h-12 items-center justify-center gap-2 rounded-[14px] text-[15px] font-semibold disabled:opacity-45"
           style={{

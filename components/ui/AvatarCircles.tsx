@@ -1,4 +1,6 @@
 "use client";
+import { SPRING_VARIANTS } from "@/lib/springs";
+
 
 import useSafeReducedMotion from "@/lib/useSafeReducedMotion";
 import { motion } from "framer-motion";
@@ -109,7 +111,7 @@ export default function AvatarCircles({
             aria-label={item.taken ? `${item.label} — already taken` : item.label}
             disabled={item.taken}
             onClick={() => !item.taken && onSelect?.(item.key)}
-            whileTap={reduced || item.taken ? undefined : { scale: 0.92 }}
+            
             /* Selected lifts clear of the stack and out of the overlap, so the
                choice is unmistakable without a separate preview slot. */
             animate={
@@ -117,7 +119,7 @@ export default function AvatarCircles({
                 ? undefined
                 : { y: selectedKey === item.key ? -6 : 0, scale: selectedKey === item.key ? 1.1 : 1 }
             }
-            transition={{ type: "spring", stiffness: 420, damping: 30 }}
+            transition={{ ...SPRING_VARIANTS.snappy }}
             className={`avatar-circle avatar-circle-pick ${
               selectedKey === item.key ? "avatar-circle-on" : ""
             } ${item.taken ? "avatar-circle-taken" : ""}`}

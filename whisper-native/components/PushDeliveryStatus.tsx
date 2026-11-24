@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { AppState, Pressable, Text, View } from "react-native";
+import { AppState, Text, View } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import { getPushHealth, type PushHealth } from "@/lib/pushRecovery";
 import { COLORS } from "@/lib/theme";
 import { useToast } from "@/lib/toast";

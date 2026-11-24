@@ -1,13 +1,8 @@
+import { SPRINGS } from "@/lib/springs";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { LinearGradient } from "expo-linear-gradient";
-import {
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-  type StyleProp,
-  type ViewStyle,
-} from "react-native";
+import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -130,11 +125,11 @@ export function GradientButton({
         accessibilityState={{ disabled: inactive, busy: loading }}
         disabled={inactive}
         onPressIn={() => {
-          scale.value = withSpring(0.95, { damping: 18, stiffness: 260 });
+          
           pressed.value = withTiming(1, { duration: 120 });
         }}
         onPressOut={() => {
-          scale.value = withSpring(1, { damping: 16, stiffness: 220 });
+          
           pressed.value = withTiming(0, { duration: 180 });
         }}
         onPress={() => {
@@ -221,10 +216,10 @@ export function IconButton({
         accessibilityLabel={accessibilityLabel ?? label(icon)}
         disabled={disabled}
         onPressIn={() => {
-          scale.value = withSpring(0.95, { damping: 16, stiffness: 300 });
+          
         }}
         onPressOut={() => {
-          scale.value = withSpring(1, { damping: 14, stiffness: 240 });
+          
         }}
         onPress={() => {
           vibrate("tap");
@@ -309,4 +304,4 @@ const makeStyles = () => StyleSheet.create({
 });
 
 /** Motion helper for screens that need the same spring outside a button. */
-export const pressSpring = { damping: 16, stiffness: 260, easing: Easing.out(Easing.cubic) };
+export const pressSpring = SPRINGS.snappy;

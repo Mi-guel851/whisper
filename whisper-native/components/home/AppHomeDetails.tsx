@@ -1,3 +1,4 @@
+import { MotionPresence } from "@/components/SpringModal";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import ShareMessageCard from "@/components/ShareMessageCard";
 import { useSignInGate } from "@/components/SignInPrompt";
@@ -5,7 +6,8 @@ import * as Clipboard from "expo-clipboard";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 
 import { ROUTES } from "@/constants/routes";
 import { apiBase } from "@/lib/feed";
@@ -204,9 +206,9 @@ function RecentWhispers() {
         </>
       )}
 
-      {sharing ? (
+      <MotionPresence>{sharing ? (
         <ShareMessageCard message={sharing.message} imageUrl={sharing.imageUrl} onClose={() => setSharing(null)} />
-      ) : null}
+      ) : null}</MotionPresence>
     </View>
   );
 }
@@ -351,7 +353,7 @@ function DailyPrompt({ username }: { username?: string | null }) {
 
       {/* The prompt leaves as a card, not as a caption: a link on its own asks
           nothing, so the share caption carries the question. */}
-      {sharing ? (
+      <MotionPresence>{sharing ? (
         <ShareMessageCard
           message={username ? `@${username}` : ""}
           prompt={prompt.text}
@@ -360,7 +362,7 @@ function DailyPrompt({ username }: { username?: string | null }) {
           shareText={`${prompt.text}\n\nTell me anonymously 👇`}
           onClose={() => setSharing(false)}
         />
-      ) : null}
+      ) : null}</MotionPresence>
     </View>
   );
 }

@@ -1,7 +1,9 @@
+import { cancelAnimation } from "react-native-reanimated";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useEffect, useState, type ReactNode } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import { LoadingImage } from "@/components/LoadingImage";
 import Animated, {
   Easing,
@@ -84,7 +86,9 @@ function PulseRing({ delay }: { delay: number }) {
         false
       )
     );
-  }, [progress]);
+  
+return () => { cancelAnimation(progress); };
+}, [progress]);
 
   const style = useAnimatedStyle(() => ({
     opacity: 0.72 * (1 - progress.value),
@@ -109,7 +113,9 @@ function CallWaveform({ active }: { active: boolean }) {
           false
         )
       : withTiming(0, { duration: 180 });
-  }, [active, phase]);
+  
+return () => { cancelAnimation(phase); };
+}, [active, phase]);
 
   return (
     <View style={styles.waveform} accessibilityElementsHidden>
@@ -404,7 +410,9 @@ function AcceptButton({ onAccept }: { onAccept?: () => void }) {
       -1,
       false
     );
-  }, [breath, tilt]);
+  
+return () => { cancelAnimation(breath); cancelAnimation(tilt); };
+}, [breath, tilt]);
 
   const breathStyle = useAnimatedStyle(() => ({ transform: [{ scale: breath.value }] }));
   const tiltStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${tilt.value}deg` }] }));

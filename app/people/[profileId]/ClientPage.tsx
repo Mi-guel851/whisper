@@ -348,7 +348,7 @@ export default function PublicProfile() {
             title="Add friend"
             onClick={() => void handleAddFriend()}
             disabled={friendBusy}
-            whileTap={reduced ? undefined : { scale: 0.96 }}
+            
             transition={spring.snappy}
             className={base}
             style={{
@@ -375,7 +375,7 @@ export default function PublicProfile() {
             title="Request pending — tap to cancel"
             onClick={() => void handleCancelRequest()}
             disabled={friendBusy}
-            whileTap={reduced ? undefined : { scale: 0.96 }}
+            
             transition={spring.snappy}
             className={base}
             style={{
@@ -400,7 +400,7 @@ export default function PublicProfile() {
             title="Accept friend request"
             onClick={() => void handleAcceptRequest()}
             disabled={friendBusy}
-            whileTap={reduced ? undefined : { scale: 0.96 }}
+            
             transition={spring.snappy}
             className={base}
             style={{
@@ -426,7 +426,7 @@ export default function PublicProfile() {
             title="Friends"
             onClick={() => setRemoveConfirmOpen(true)}
             disabled={friendBusy}
-            whileTap={reduced ? undefined : { scale: 0.96 }}
+            
             transition={spring.snappy}
             className={base}
             style={{
@@ -521,7 +521,7 @@ export default function PublicProfile() {
                 type="button"
                 onClick={() => void openChat()}
                 disabled={chatBusy}
-                whileTap={reduced ? undefined : { scale: 0.985 }}
+                
                 transition={spring.snappy}
                 className="flex h-11 flex-1 items-center justify-center gap-1.5 font-semibold"
                 style={{
@@ -541,7 +541,7 @@ export default function PublicProfile() {
                 type="button"
                 onClick={() => void openChat()}
                 disabled={chatBusy}
-                whileTap={reduced ? undefined : { scale: 0.985 }}
+                
                 transition={spring.snappy}
                 className="flex h-11 flex-1 items-center justify-center gap-1.5 font-bold"
                 style={{
@@ -567,7 +567,7 @@ export default function PublicProfile() {
               type="button"
               aria-label="Profile options"
               onClick={() => setOptionsOpen(true)}
-              whileTap={reduced ? undefined : { scale: 0.96 }}
+              
               transition={spring.snappy}
               className="grid h-11 w-11 flex-none place-items-center transition-colors hover:bg-[var(--fill-2)]"
               style={{

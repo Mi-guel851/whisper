@@ -1,10 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
+import { forwardRef, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, useAnimationControls, useIsPresent, type HTMLMotionProps } from "framer-motion";
+import { SPRING_VARIANTS } from "@/lib/springs";
+import { latestSpringOrigin } from "@/lib/springOrigin";
+import { useSafeReducedMotion } from "@/lib/useSafeReducedMotion";
 import { X } from "lucide-react";
 import { backdrop, modalIn, pageSpringUp, sheetUp } from "@/lib/motion";
+
+const AccessiblePanel = forwardRef<HTMLDivElement, HTMLMotionProps<"div">>(function AccessiblePanel(props, ref) {
+ const present = useIsPresent();
+ return <motion.div {...props} ref={ref} aria-hidden={!present} inert={!present} />;
+});
 
 type ModalProps = {
   open: boolean;
@@ -95,8 +103,57 @@ export default function Modal({
   className = "",
   initialFocus,
 }: ModalProps) {
+  const reduced = useSafeReducedMotion();
+  const controls = useAnimationControls();
+  const [morph, setMorph] = useState<{ x: number; y: number; scaleX: number; scaleY: number } | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const restoreFocusRef = useRef<HTMLElement | null>(null);
+
+  const openRef = useRef(open);
+  useLayoutEffect(() => { openRef.current = open; }, [open]);
+  const entranceVersion = useRef(0);
+  const lastPanel = useRef<HTMLDivElement | null>(null);
+  const prepareEntrance = useCallback((node: HTMLDivElement) => {
+    const fresh = lastPanel.current !== node;
+    lastPanel.current = node;
+    const source = reduced ? null : latestSpringOrigin(), panel = node;
+    const box = panel?.getBoundingClientRect();
+    const width = panel?.offsetWidth ?? 0, height = panel?.offsetHeight ?? 0;
+    if (source && panel && box && width > 0 && height > 0) {
+      const matrix = new DOMMatrixReadOnly(getComputedStyle(panel).transform);
+      const from = { x: source.x + source.width / 2 - box.x - box.width / 2 + matrix.m41,
+        y: source.y + source.height / 2 - box.y - box.height / 2 + matrix.m42,
+        scaleX: Math.max(.04, source.width / width), scaleY: Math.max(.04, source.height / height) };
+      setMorph(from);
+      // Set the measured rect before first paint; changing `variants` alone
+      // would leave Framer's already-initialized .85 scale in place.
+      if (fresh) controls.set({ ...from, scale: 1, opacity: 0, borderRadius: "999px" });
+    } else {
+      if (fresh) setMorph(null);
+      if (fresh) controls.set(reduced ? { opacity: 0, scale: 1, scaleX: 1, scaleY: 1, x: 0, y: 0 } : { opacity: 0, scale: .85, scaleX: 1, scaleY: 1, x: 0, y: 0 });
+    }
+    void controls.start({ x: 0, y: 0, scale: 1, scaleX: 1, scaleY: 1, opacity: 1,
+      borderRadius: variant === "page" || variant === "fullscreen" ? "0px" : "24px",
+      transition: reduced ? { duration: .12 } : source ? SPRING_VARIANTS.morph : SPRING_VARIANTS.sheet });
+
+  }, [controls, reduced, variant]);
+  const entrance = useRef(prepareEntrance);
+  useLayoutEffect(() => { entrance.current = prepareEntrance; }, [prepareEntrance]);
+  const enqueueEntrance = useCallback((node: HTMLDivElement) => {
+    const ticket = ++entranceVersion.current;
+    queueMicrotask(() => {
+      if (ticket !== entranceVersion.current || !openRef.current || panelRef.current !== node) return;
+      entrance.current(node);
+    });
+  }, []);
+  const attachPanel = useCallback((node: HTMLDivElement | null) => {
+    panelRef.current = node;
+    if (node && openRef.current) enqueueEntrance(node);
+  }, [enqueueEntrance]);
+  useLayoutEffect(() => {
+    if (!open) { entranceVersion.current += 1; return; }
+    if (panelRef.current) enqueueEntrance(panelRef.current);
+  }, [open, enqueueEntrance]);
 
   // Escape to dismiss + focus trap.
   const handleKeyDown = useCallback(
@@ -174,7 +231,7 @@ export default function Modal({
   const isFullscreen = variant === "fullscreen" || variant === "page";
 
   return createPortal(
-    <AnimatePresence>
+    <AnimatePresence propagate>
       {open && (
         <div
           className={`fixed inset-0 z-[999] flex ${
@@ -195,15 +252,15 @@ export default function Modal({
             }}
           />
 
-          <motion.div
-            ref={panelRef}
+          <AccessiblePanel
+            ref={attachPanel}
             role="dialog"
             aria-modal="true"
             aria-label={title}
             tabIndex={-1}
-            variants={variant === "page" ? pageSpringUp : isFullscreen ? sheetUp : modalIn}
+            variants={reduced ? { hidden: { opacity: 0 }, visible: { opacity: 1 }, exit: { opacity: 0 } } : morph ? { hidden: { ...morph, scale: 1, opacity: 0, borderRadius: "999px" }, visible: { x: 0, y: 0, scale: 1, scaleX: 1, scaleY: 1, opacity: 1, borderRadius: isFullscreen ? "0px" : "24px", transition: SPRING_VARIANTS.morph }, exit: { ...morph, scale: 1, opacity: 0, borderRadius: "999px", transition: SPRING_VARIANTS.morph } } : variant === "page" ? pageSpringUp : isFullscreen ? sheetUp : modalIn}
             initial="hidden"
-            animate="visible"
+            animate={controls}
             exit="exit"
             /* Fullscreen is dismissed by its close button, not by gesture: a
                drag that can nuke a half-written post is a trap, and the body
@@ -290,7 +347,7 @@ export default function Modal({
             )}
 
             {children}
-          </motion.div>
+          </AccessiblePanel>
         </div>
       )}
     </AnimatePresence>,

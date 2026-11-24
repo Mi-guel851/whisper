@@ -1,4 +1,6 @@
 "use client";
+import { SPRING_VARIANTS } from "@/lib/springs";
+
 
 import { motion } from "framer-motion";
 import {
@@ -253,12 +255,7 @@ export default function Features() {
                 initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.4 }}
                 whileInView={{ opacity: 1, scale: 1 }}
                 viewport={{ once: true, amount: 0.6 }}
-                transition={{
-                  type: "spring",
-                  stiffness: 480,
-                  damping: 17,
-                  delay: reduced ? 0 : index * 0.07,
-                }}
+                transition={{ ...SPRING_VARIANTS.snappy, delay: reduced ? 0 : index * 0.07 }}
               >
                 {emoji}
               </motion.span>

@@ -63,7 +63,7 @@ export default function OnlineNowRail({
               initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.86, y: 8 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               transition={{ ...spring.snappy, delay: reduced ? 0 : index * 0.035 }}
-              whileTap={reduced ? undefined : { scale: 0.93 }}
+              
             >
               <PersonAvatar src={person.avatarUrl} size={58} online />
               <span className="rail-name">{person.name}</span>
@@ -79,7 +79,7 @@ export default function OnlineNowRail({
               initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.86 }}
               animate={{ opacity: 1, scale: 1 }}
               transition={{ ...spring.snappy, delay: reduced ? 0 : people.length * 0.035 }}
-              whileTap={reduced ? undefined : { scale: 0.93 }}
+              
             >
               <span className="rail-more">
                 <span>+{moreCount}</span>

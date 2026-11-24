@@ -96,7 +96,7 @@ function FeedDiscoveryBase({
               className="inline-flex"
               /* One turn on press, not a loop. A permanently spinning die reads
                  as a loading state, and this button is idle most of the time. */
-              whileTap={reducedMotion ? undefined : { rotate: 180 }}
+              
               /* A tween, not a spring: the die turn used to overshoot and read
                  as a rattle in the middle of the feed header. */
               transition={reducedMotion ? { duration: 0 } : tween.fast}
