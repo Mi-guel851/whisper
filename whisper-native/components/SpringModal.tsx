@@ -38,7 +38,7 @@ export function SpringModal({ visible = true, children, motion: requestedMotion,
   const id = ++ticket.current;
   if (shown) setRetained(true);
   const done = (finished?: boolean) => { "worklet"; if (finished && !shown) runOnJS(complete)(id); };
-  progress.value = reduced || motion === "none" ? withTiming(shown ? 1 : 0, { duration: reduced ? 120 : 0 }, done) : withSpring(shown ? 1 : 0, motion === "page" ? SPRINGS.gentle : SPRINGS.sheet, done);
+  progress.value = reduced || motion === "none" ? withTiming(shown ? 1 : 0, { duration: motion === "none" ? 0 : 90 }, done) : withSpring(shown ? 1 : 0, motion === "page" ? SPRINGS.gentle : SPRINGS.sheet, done);
  }, [shown, reduced, motion, progress, complete]);
  useEffect(() => () => cancelAnimation(progress), [progress]);
  useEffect(() => {

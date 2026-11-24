@@ -10,18 +10,18 @@
  */
 
 import type { Transition, Variants } from "framer-motion";
-import { SPRING_VARIANTS } from "./springs";
+import { SPRING_VARIANTS, MOTION_DISTANCE } from "./springs";
 
 /* --------------------------------------------------------------------------
  * Durations (seconds — Framer's unit)
  * ------------------------------------------------------------------------ */
 
 export const duration = {
-  instant: 0.11,
-  fast: 0.17,
-  base: 0.26,
-  slow: 0.42,
-  slower: 0.64,
+  instant: 0.08,
+  fast: 0.12,
+  base: 0.18,
+  slow: 0.28,
+  slower: 0.4,
 } as const;
 
 /* --------------------------------------------------------------------------
@@ -102,9 +102,9 @@ export const scaleIn: Variants = {
 
 /** Modal/dialog entrance — faster for instant feel: 110ms in, 90ms out */
 export const modalIn: Variants = {
- hidden: { opacity: 0, scale: 0.85, scaleX: 1, scaleY: 1, x: 0, y: 0 },
+ hidden: { opacity: 0, scale: MOTION_DISTANCE.modal, scaleX: 1, scaleY: 1, x: 0, y: 0 },
  visible: { opacity: 1, scale: 1, scaleX: 1, scaleY: 1, x: 0, y: 0, transition: SPRING_VARIANTS.sheet },
- exit: { opacity: 0, scale: 0.85, scaleX: 1, scaleY: 1, x: 0, y: 0, transition: SPRING_VARIANTS.sheet },
+ exit: { opacity: 0, scale: MOTION_DISTANCE.modal, scaleX: 1, scaleY: 1, x: 0, y: 0, transition: SPRING_VARIANTS.sheet },
 };
 export const sheetUp: Variants = {
  hidden: { y: "100%", opacity: 0 },

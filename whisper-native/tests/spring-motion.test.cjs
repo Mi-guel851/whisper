@@ -14,8 +14,8 @@ function platform(reduced=false){
 }
 async function mount(node){let view;await Renderer.act(async()=>{view=Renderer.create(node)});return view}
 async function unmount(view){await Renderer.act(async()=>view.unmount())}
-test('presets use the requested physics and native accessibility policy',()=>{
- const h=platform();for(const [name,damping,stiffness]of[['snappy',18,220],['sheet',24,260],['gentle',28,180],['morph',20,240]]){const s=h.SPRINGS[name];assert.equal(s.damping,damping);assert.equal(s.stiffness,stiffness);assert.equal(s.mass,1);assert.equal(s.overshootClamping,false);assert.equal(s.reduceMotion,'system')}
+test('presets use the responsive physics and native accessibility policy',()=>{
+ const h=platform();for(const [name,damping,stiffness]of[['snappy',38,900],['sheet',38,900],['gentle',36,520],['morph',38,900]]){const s=h.SPRINGS[name];assert.equal(s.damping,damping);assert.equal(s.stiffness,stiffness);assert.equal(s.mass,name==='gentle'?1:.8);assert.equal(s.overshootClamping,false);assert.equal(s.reduceMotion,'system')}
  assert.equal(h.SPRINGS.morph.restDisplacementThreshold,.005);
 });
 test('presses preserve styles, long holds and callback order without another layout wrapper',async()=>{
@@ -36,7 +36,7 @@ test('an old close completion cannot dismiss a rapidly reopened modal',async()=>
  try{await Renderer.act(async()=>view.update(React.createElement(SpringModal,{visible:false})));const stale=h.springs.findLast(x=>x.value===0);await Renderer.act(async()=>view.update(React.createElement(SpringModal,{visible:true})));await Renderer.act(async()=>stale.complete(true));assert.equal(view.root.findAllByType('Modal').length,1)}finally{await unmount(view)}
 });
 test('modal reduce-motion uses opacity without scale or travel',async()=>{
- const h=platform(true);const {SpringModal}=load(file('components/SpringModal.tsx'),h.mocks);const view=await mount(React.createElement(SpringModal,{visible:true}));try{assert.equal(h.springs.length,0);assert.equal(h.timings[0].config.duration,120);assert.deepEqual(view.root.findByType('AnimatedView').props.style[1].transform,[])}finally{await unmount(view)}
+ const h=platform(true);const {SpringModal}=load(file('components/SpringModal.tsx'),h.mocks);const view=await mount(React.createElement(SpringModal,{visible:true}));try{assert.equal(h.springs.length,0);assert.equal(h.timings[0].config.duration,90);assert.deepEqual(view.root.findByType('AnimatedView').props.style[1].transform,[])}finally{await unmount(view)}
 });
 test('one accessibility listener serves many consumers and cleans up after the last',async()=>{
  let added=0,removed=0,queried=0,change;const {useReducedMotion}=load(file('lib/reducedMotion.ts'),{'react-native':{AccessibilityInfo:{addEventListener:(_name,fn)=>{added++;change=fn;return{remove:()=>removed++}},isReduceMotionEnabled:async()=>{queried++;return false}}}});
@@ -61,4 +61,10 @@ test('native bottom sheets use shared physics, keyboard-aware scrolling and one 
 test('like confirmation springs to 1.3 with rotation only on the false-to-true edge',async()=>{
  const h=platform();const {SpringPressable}=load(file('components/SpringPressable.tsx'),h.mocks);const view=await mount(React.createElement(SpringPressable,{springLike:false,accessibilityLabel:'Like'}));
  try{assert.equal(h.springs.length,0);await Renderer.act(async()=>view.update(React.createElement(SpringPressable,{springLike:true,accessibilityLabel:'Remove like'})));assert.ok(h.springs.some(x=>x.value===1.3));assert.ok(h.springs.some(x=>x.value===8));const count=h.springs.length;await Renderer.act(async()=>view.update(React.createElement(SpringPressable,{springLike:true,accessibilityLabel:'Remove like'})));assert.equal(h.springs.length,count)}finally{await unmount(view)}
+});
+
+test('every public-feed AI action has visible sparkle geometry',async()=>{
+ const {PostActionIcon}=load(file('components/feed/PostActionIcon.tsx'),{'react-native-svg':{__esModule:true,default:'Svg',Path:'Path',Circle:'Circle',Line:'Line'}});
+ const view=await mount(React.createElement(PostActionIcon,{name:'sparkles-outline',color:'#8b5cf6'}));
+ try{assert.ok(view.root.findAllByType('Path').length>0,'the action must not be an empty SVG')}finally{await unmount(view)}
 });
