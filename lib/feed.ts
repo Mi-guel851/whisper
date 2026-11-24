@@ -94,6 +94,12 @@ export type FeedPost = {
   featured?: boolean | null;
 
   /**
+   * BCP-47 primary language detected from body at creation time. Soft signal
+   * for feed ranking and translation UX; null means unknown/ambiguous.
+   */
+  detected_language?: string | null;
+
+  /**
    * How many times this post has been reposted. Served by the repost side
    * query in lib/feedApi (`fetchRepostStates`), never by `public_feed_page` —
    * so it is absent until that query answers, and absent forever on a database

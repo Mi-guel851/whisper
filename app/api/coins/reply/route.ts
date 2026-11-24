@@ -4,6 +4,7 @@ import { checkActionCooldown, rateLimitedJson } from "@/lib/serverRateLimit";
 import { errorTextFor } from "@/lib/errorTextFor";
 import { feedPostCost } from "@/lib/coins";
 import { blockedPublicContentResponse, approvePublicContent, moderatePublicContent, MODERATION_UNAVAILABLE_MESSAGE } from "@/lib/moderation/publicContent";
+import { detectLanguage } from "@/shared/language";
 
 export const maxDuration = 120;
 
@@ -145,6 +146,7 @@ export async function POST(req: NextRequest) {
       body: string;
       whisper_link: string | null;
       parent_post_id?: string;
+      detected_language?: string | null;
     };
 
     let createdPost: CreatedPost | null = null;
@@ -154,41 +156,50 @@ export async function POST(req: NextRequest) {
       const { data: profile } = await supabaseAdmin.from("profiles").select("username").eq("id", user.id).maybeSingle();
       const whisper_link = profile?.username ? `/u/${profile.username}` : null;
 
+      const detectedLanguage = detectLanguage(text);
       const insertBody: InsertBody = {
         author_id: user.id,
         body: text,
         whisper_link,
+        ...(detectedLanguage ? { detected_language: detectedLanguage } : {}),
       };
       // allow optional parent post id for replies
       if (body?.postId) insertBody.parent_post_id = body.postId;
 
       const BASE = "id,author_id,body,whisper_link,created_at,expires_at";
+      const isMissingColumn = (msg: string) => /column .* does not exist|schema cache/i.test(msg || "");
 
-      const { data: postData, error: postError } = await supabaseAdmin
-        .from("public_feed_posts")
-        .insert([insertBody])
-        .select(`${BASE},parent_post_id`)
-        .single();
+      const tryInsert = async (row: InsertBody, select: string) =>
+        supabaseAdmin.from("public_feed_posts").insert([row]).select(select).single();
 
-      if (!postError) {
-        createdPost = postData;
+      let result = await tryInsert(insertBody, `${BASE},parent_post_id`);
+
+      // Backward-compat: drop detected_language if the column is not deployed yet.
+      if (result.error && "detected_language" in insertBody && isMissingColumn(result.error.message)) {
+        delete insertBody.detected_language;
+        result = await tryInsert(insertBody, `${BASE},parent_post_id`);
+      }
+
+      if (!result.error) {
+        createdPost = result.data;
       } else if (insertBody.parent_post_id) {
         /* `parent_post_id` is the newest column on this table. If the migration
            hasn't been applied, post the reply unthreaded rather than taking the
            coins and returning nothing — the text still reaches the feed. */
-        console.warn("Threaded reply insert failed, retrying flat:", postError.message);
+        console.warn("Threaded reply insert failed, retrying flat:", result.error.message);
         delete insertBody.parent_post_id;
 
-        const flat = await supabaseAdmin
-          .from("public_feed_posts")
-          .insert([insertBody])
-          .select(BASE)
-          .single();
+        const flat = await tryInsert(insertBody, BASE);
 
-        if (flat.error) postFailure = flat.error.message;
+        if (flat.error && "detected_language" in insertBody && isMissingColumn(flat.error.message)) {
+          delete insertBody.detected_language;
+          const flat2 = await tryInsert(insertBody, BASE);
+          if (flat2.error) postFailure = flat2.error.message;
+          else createdPost = flat2.data;
+        } else if (flat.error) postFailure = flat.error.message;
         else createdPost = flat.data;
       } else {
-        postFailure = postError.message;
+        postFailure = result.error.message;
       }
     } catch (e) {
       postFailure = e instanceof Error ? e.message : "Public post creation failed";

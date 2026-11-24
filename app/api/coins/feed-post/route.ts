@@ -9,6 +9,7 @@ import { BANNED_MESSAGE } from "@/lib/admin/auth";
 import { checkActionCooldown, rateLimitedJson } from "@/lib/serverRateLimit";
 import { moderateText } from "@/lib/moderation/engine";
 import { blockedPublicContentResponse, approvePublicContent, moderatePublicContent, MODERATION_UNAVAILABLE_MESSAGE } from "@/lib/moderation/publicContent";
+import { detectLanguage } from "@/shared/language";
 
 /**
  * Creating something on the Public Feed.
@@ -105,6 +106,8 @@ type InsertBody = {
   featured?: boolean;
   quote_post_id?: string;
   is_anonymous: boolean;
+  /** BCP-47 primary language tag detected from post body. Soft ranking/translation signal. */
+  detected_language?: string | null;
 };
 
 const BASE = "id,author_id,body,whisper_link,created_at,expires_at";
@@ -569,11 +572,13 @@ export async function POST(req: NextRequest) {
     let quoteUnsupported = false;
 
     try {
+      const detectedLanguage = detectLanguage(text);
       const insertBody: InsertBody = {
         author_id: user.id,
         body: text,
         whisper_link: authorProfile?.username ? `/u/${authorProfile.username}` : null,
         is_anonymous: isAnonymous,
+        ...(detectedLanguage ? { detected_language: detectedLanguage } : {}),
       };
       if (isReply) insertBody.parent_post_id = parentPostId;
       if (topic) insertBody.topic = topic;
@@ -600,6 +605,7 @@ export async function POST(req: NextRequest) {
           | "poll_options"
           | "featured"
           | "quote_post_id"
+          | "detected_language"
         >
       ) => {
         const copy: InsertBody = { ...insertBody };
@@ -664,11 +670,15 @@ export async function POST(req: NextRequest) {
       }
 
       for (const attempt of attempts) {
-        const result = await supabaseAdmin
-          .from("public_feed_posts")
-          .insert([attempt.row])
-          .select(attempt.select)
-          .single();
+        const run = async (row: InsertBody) =>
+          supabaseAdmin.from("public_feed_posts").insert([row]).select(attempt.select).single();
+
+        let result = await run(attempt.row);
+
+        // Backward-compat: if detected_language column is missing on an older DB, retry once without it.
+        if (result.error && isMissingColumn(result.error) && "detected_language" in attempt.row) {
+          result = await run(rowWithout("detected_language"));
+        }
 
         if (!result.error) {
           createdPost = result.data;

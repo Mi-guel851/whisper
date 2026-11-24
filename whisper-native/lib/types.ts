@@ -61,6 +61,12 @@ export type FeedPost = {
   /** Set by a verified author. The feed readers return it beside the badge. */
   featured?: boolean | null;
 
+  /**
+   * BCP-47 primary language detected from body at creation time. Soft signal
+   * for feed ranking and translation UX; null means unknown/ambiguous.
+   */
+  detected_language?: string | null;
+
   /** Client-only: a row the composer put on screen before the server confirmed. */
   send_state?: "sending" | "failed";
 };

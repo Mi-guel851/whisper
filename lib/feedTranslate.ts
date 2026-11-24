@@ -67,13 +67,21 @@ export function translateTargetLang(): string {
 }
 
 /**
- * Whether a translation trip could possibly help. English UI + ASCII-only
- * body means the post is already in the reader's language — or close enough
- * that a machine pass would add noise, not meaning.
+ * Whether a translation trip could possibly help. Prefer the server-detected
+ * language when available; fall back to script heuristics. The goal is to
+ * surface translation when the post is likely foreign to the reader, without
+ * noisy offers for same-language posts.
  */
-export function translationWorthwhile(body: string, target = translateTargetLang()): boolean {
+export function translationWorthwhile(
+  body: string,
+  target = translateTargetLang(),
+  detectedLanguage?: string | null,
+): boolean {
   if (!body.trim()) return false;
-  if (target !== "EN") return true;
+  const targetPrimary = (target || "en").toLowerCase().split(/[-_]/)[0];
+  const detected = (detectedLanguage || "").toLowerCase().split(/[-_]/)[0];
+  if (detected) return detected !== targetPrimary;
+  if (targetPrimary !== "en") return true;
   return /[^\x00-\x7F]/.test(body);
 }
 

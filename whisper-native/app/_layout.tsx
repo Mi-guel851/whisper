@@ -87,7 +87,7 @@ import { reportObserveError } from "@/lib/observeBridge";
 import { closeFeedDrawer, useFeedDrawer } from "@/lib/feedDrawerStore";
 import { configureGoogleSignIn } from "@/lib/googleAuth";
 import UpdateReadyPrompt from "@/components/UpdateReadyPrompt";
-import { startSupabaseAutoRefresh } from "@/lib/supabase";
+import { startSupabaseAutoRefresh, supabase } from "@/lib/supabase";
 import { mustChangePassword } from "@/lib/passwordFlag";
 import * as Clipboard from "expo-clipboard";
 import { dismissIncident, formatIncident, useIncident, type Incident } from "@/lib/crashGuard";
@@ -694,6 +694,32 @@ function RootShell() {
       stopSweep();
     };
   }, []);
+
+  useEffect(() => {
+    if (!userId) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const deviceLocale = Intl.DateTimeFormat().resolvedOptions().locale || "";
+        const lang = deviceLocale.split(/[-_]/)[0]?.toLowerCase() || "";
+        if (!/^[a-z]{2,3}$/.test(lang)) return;
+        const { data } = await supabase
+          .from("profiles")
+          .select("preferred_language")
+          .eq("id", userId)
+          .maybeSingle();
+        if (cancelled || data?.preferred_language) return;
+        await supabase
+          .from("profiles")
+          .update({ preferred_language: lang })
+          .eq("id", userId)
+          .is("preferred_language", null);
+      } catch {
+        // Non-critical: feed ranking stays neutral without a preference.
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [userId]);
 
   useEffect(() => {
     /* Native is a user-facing app only. The web app is a reference source of
