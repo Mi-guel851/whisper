@@ -2,14 +2,8 @@ import { formatCount, formatFullCount } from "@/lib/format";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { router } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  AppState,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { AppState, ScrollView, StyleSheet, Text, View } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import Svg, { Path } from "react-native-svg";
 import Animated, { FadeInDown } from "react-native-reanimated";
 

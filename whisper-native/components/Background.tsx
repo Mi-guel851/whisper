@@ -1,3 +1,4 @@
+import { cancelAnimation } from "react-native-reanimated";
 import React, { useEffect } from "react";
 import { StyleSheet, View, type ViewProps } from "react-native";
 import Svg, { Defs, LinearGradient as SvgLinearGradient, RadialGradient, Rect, Stop } from "react-native-svg";
@@ -103,7 +104,9 @@ export function FadeIn({
       })
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reduced, delay]);
+  
+return () => { cancelAnimation(progress); };
+}, [reduced, delay]);
 
   /* THE RESCUE PASS — the fix for "selecting a route renders me a completely
      blank screen". An animation only exists once the UI thread takes the update,

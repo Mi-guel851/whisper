@@ -1,3 +1,4 @@
+import { MotionPresence } from "@/components/SpringModal";
 import { LinearGradient } from "expo-linear-gradient";
 import { PopupBackdrop } from "@/components/PopupBackdrop";
 import { useCallPriority } from "@/lib/useCallPriority";
@@ -5,7 +6,9 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { usePathname } from "expo-router";
 import React, { useEffect, useMemo, useState } from "react";
-import { Linking, Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { Linking, StyleSheet, Text, View } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
+import { SpringModal as Modal } from "@/components/SpringModal";
 import Animated from "react-native-reanimated";
 import { usePopupFade } from "@/lib/popupAnim";
 
@@ -213,10 +216,10 @@ export default function SocialFollowPrompt() {
 
   const { mounted, backdropStyle, popStyle } = usePopupFade(open);
 
-  if (links.length === 0 || !mounted || callBusy) return null;
+  if (links.length === 0 || !mounted || callBusy) return <MotionPresence>{null}</MotionPresence>;
 
-  return (
-    <Modal transparent visible={mounted} animationType="none" onRequestClose={close} statusBarTranslucent>
+  return <MotionPresence>{(
+    <Modal motion="none" transparent visible={mounted} animationType="none" onRequestClose={close} statusBarTranslucent>
       <View style={styles.scrim}>
         <PopupBackdrop active={mounted} />
         <Animated.View style={[styles.backdrop, backdropStyle]}>
@@ -270,7 +273,7 @@ export default function SocialFollowPrompt() {
         </Animated.View>
       </View>
     </Modal>
-  );
+  )}</MotionPresence>;
 }
 
 const makeStyles = () => StyleSheet.create({

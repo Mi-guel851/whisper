@@ -1,3 +1,6 @@
+import { cancelAnimation } from "react-native-reanimated";
+import { useFirstFeedEntrance, type FeedEntranceScope } from "@/components/FirstFeedEntrance";
+import { SPRINGS } from "@/lib/springs";
 import { nextHeaderOffset } from "@/lib/feedHeaderMotion";
 import { withOperationDeadline } from "../../../shared/operationDeadline";
 import { createRemovalLedger, subtreeIds } from "../../../shared/optimisticRemoval";
@@ -22,20 +25,8 @@ import { Image as ExpoImage } from "expo-image";
 import { router, useFocusEffect } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  Alert,
-  AppState,
-  AccessibilityInfo,
-  Platform,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  type ViewToken,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { Alert, AppState, AccessibilityInfo, Platform, RefreshControl, ScrollView, StyleSheet, type ViewToken, Text, TextInput, View } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BlurView } from "expo-blur";
 import { BLUR_METHOD } from "@/lib/blur";
@@ -182,7 +173,9 @@ function FeedEmptyPanel({
       -1,
       true,
     );
-  }, [drift]);
+  
+return () => { cancelAnimation(drift); };
+}, [drift]);
 
   const medallionStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: -3 + drift.value * 6 }],
@@ -242,6 +235,7 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
 
 function ScopedFeed({ showBack }: { showBack: boolean }) {
   const isScreenActive = useScreenActive();
+  const entranceScope = useRef<FeedEntranceScope>({ first: null, played: new Set() });
   const scrollWork = useMemo(() => createFeedScrollWork(subscriptionTopic("feed-scroll")), []);
   useFocusEffect(useCallback(() => () => scrollWork.release(), [scrollWork]));
   useEffect(() => {
@@ -537,8 +531,10 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
     const target = drawerVisible ? 1 : 0;
     fabHidden.value = reducedMotion
       ? withTiming(target, { duration: 120, easing: Easing.bezier(0.42, 0, 0.58, 1) })
-      : withSpring(target, { stiffness: 520, damping: 34, mass: 0.7 });
-  }, [drawerVisible, reducedMotion, fabHidden]);
+      : withSpring(target, SPRINGS.snappy);
+  
+return () => { cancelAnimation(fabHidden); };
+}, [drawerVisible, reducedMotion, fabHidden]);
   const fabStyle = useAnimatedStyle(() => ({
     opacity: 1 - fabHidden.value,
     transform: [{ scale: 1 - 0.15 * fabHidden.value }],
@@ -1846,6 +1842,8 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
               actions={rowActions}
               myId={userId ?? ""}
               friendIds={friendIds}
+              entranceScope={entranceScope.current}
+              firstEntranceIds={rankedPosts.slice(0, 8).map(post => post.id)}
               entering={false}
               showModule={okToShowModule && index === MODULE_SLOT_INDEX}
               highlightId={highlight}
@@ -2486,6 +2484,8 @@ type FeedRowProps = {
   myId: string;
   friendIds: Set<string>;
   entering: boolean;
+  entranceScope: FeedEntranceScope;
+  firstEntranceIds: string[];
   showModule: boolean;
   highlightId: string | null;
   liked: boolean;
@@ -2516,10 +2516,10 @@ const FeedRow = React.memo(function FeedRow(props: FeedRowProps) {
     post, styles, actions, myId, entering, showModule, highlightId,
     threadData, threadLoading, threadOpen, replyComposerOpen,
   } = props;
+  const entranceStyle = useFirstFeedEntrance(post.id, props.entranceScope, props.firstEntranceIds);
   return (
     <Animated.View
-      style={styles.body}
-      entering={entering ? FadeInDown.duration(220).easing(Easing.out(Easing.quad)) : undefined}
+      style={[styles.body, entranceStyle]}
     >
       {showModule ? (
         <Animated.View entering={entering ? FadeInDown.delay(80).duration(220).easing(Easing.out(Easing.quad)) : undefined}>

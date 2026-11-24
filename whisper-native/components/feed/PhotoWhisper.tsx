@@ -1,3 +1,5 @@
+import { cancelAnimation } from "react-native-reanimated";
+import { MotionPresence } from "@/components/SpringModal";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { ZoomablePhoto } from "./ZoomablePhoto";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
@@ -5,15 +7,9 @@ import { TimelineImage } from "@/components/TimelineImage";
 import { PhotoContextMenu } from "./PhotoContextMenu";
 import { LoadingImage } from "@/components/LoadingImage";
 import React from "react";
-import {
-  Modal,
-  Pressable,
-  StatusBar,
-  StyleSheet,
-  Text,
-  View,
-  type GestureResponderEvent,
-} from "react-native";
+import { StatusBar, StyleSheet, Text, View, type GestureResponderEvent } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
+import { SpringModal as Modal } from "@/components/SpringModal";
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -135,7 +131,9 @@ export function PhotoWhisper({
       duration: 260,
       easing: Easing.out(Easing.cubic),
     });
-  }, [isOrdinary, state, overlay]);
+  
+return () => { cancelAnimation(overlay); };
+}, [isOrdinary, state, overlay]);
 
   const overlayStyle = useAnimatedStyle(() => ({ opacity: overlay.value }));
 
@@ -250,7 +248,7 @@ export function PhotoWhisper({
     const showNext = () => setOrdinaryIndex((index) => (index + 1) % ordinaryGallery.length);
     const image = selectedOrdinaryUri ?? ordinaryUri!;
     const thumbnail = ordinaryIndex === 0 ? timelineUri ?? image : image + "&variant=feed";
-    return (
+    return <MotionPresence>{(
       <>
         <View style={styles.wrap} accessibilityRole="image" accessibilityLabel="Photo">
           <Pressable
@@ -283,7 +281,7 @@ export function PhotoWhisper({
           ) : null}
         </View>
         {contextOwner===photoOwnerKey ? <PhotoContextMenu visible postId={postId} index={ordinaryIndex} uri={image} previewUri={thumbnail} onClose={()=>setContextOwner(null)} /> : null}
-        {viewerOpen ? <Modal visible transparent animationType="fade" onRequestClose={() => setViewerOpen(false)} statusBarTranslucent>
+        <MotionPresence>{viewerOpen ? <Modal visible transparent animationType="fade" onRequestClose={() => setViewerOpen(false)} statusBarTranslucent>
           <GestureHandlerRootView style={styles.viewer}>
             <StatusBar hidden />
             <ZoomablePhoto key={image} onClose={() => setViewerOpen(false)}>
@@ -304,9 +302,9 @@ export function PhotoWhisper({
               <Ionicons name="close" size={24} color="#fff" />
             </Pressable>
           </GestureHandlerRootView>
-        </Modal> : null}
+        </Modal> : null}</MotionPresence>
       </>
-    );
+    )}</MotionPresence>;
   }
 
   return (

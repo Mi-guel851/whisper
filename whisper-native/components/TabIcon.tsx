@@ -1,6 +1,6 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { useEffect } from "react";
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
+import Animated, { useAnimatedStyle, useSharedValue, withSpring, cancelAnimation } from "react-native-reanimated";
 
 import { GhostMark } from "./Logo";
 import { COLORS, SPRINGS } from "@/lib/theme";
@@ -19,9 +19,6 @@ export function TabIcon({
   name: "Feed" | "DMs" | "Notifications" | "Profile";
   focused: boolean;
 }) {
-  if (name === "Notifications" && !focused) {
-    return <GhostMark size={22} />;
-  }
 
   const glyph: Record<typeof name, { on: keyof typeof Ionicons.glyphMap; off: keyof typeof Ionicons.glyphMap }> = {
     Feed: { on: "home", off: "home-outline" },
@@ -37,18 +34,19 @@ export function TabIcon({
      glyph with the shared Start-button ramp while neutral inactive icons stay flat. */
   const scale = useSharedValue(focused ? 1.05 : 1);
   useEffect(() => {
-    scale.value = withSpring(focused ? 1.05 : 1, SPRINGS.smooth);
+    scale.value = withSpring(1, SPRINGS.snappy);
+    return () => cancelAnimation(scale);
   }, [focused, scale]);
 
   const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
 
   return (
     <Animated.View style={style}>
-      <Ionicons
+      {name === "Notifications" && !focused ? <GhostMark size={22}/> : <Ionicons
         name={focused ? on : off}
         size={22}
         color={focused ? COLORS.purple : COLORS.muted}
-      />
+      />}
     </Animated.View>
   );
 }

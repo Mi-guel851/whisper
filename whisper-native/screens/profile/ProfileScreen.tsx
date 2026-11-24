@@ -1,3 +1,4 @@
+import { MotionPresence } from "@/components/SpringModal";
 import { ProfileSurface } from "@/components/profile/ProfileSurface";
 import { LucideIcon } from "@/components/icons/Lucide";
 import { profileListRows } from "@/lib/profileListRows";
@@ -20,17 +21,8 @@ import { BlurView } from "expo-blur";
 import { BLUR_METHOD } from "@/lib/blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import {
-  Alert,
-  AppState,
-  Pressable,
-  RefreshControl,
-  Share,
-  StyleSheet,
-  Text,
-  View,
-  ScrollView,
-} from "react-native";
+import { Alert, AppState, RefreshControl, Share, StyleSheet, Text, View, ScrollView } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AccountOptionsSheet } from "@/screens/profile/AccountOptionsSheet";
@@ -2270,7 +2262,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
       </View>
 
       {/* --- OWN: account sheet + edit + post menu ---------------------- */}
-      {mode === "own" ? (
+      <MotionPresence>{mode === "own" ? (
         <>
           {accountSheetMounted ? <AccountOptionsSheet
             visible={accountSheet}
@@ -2458,9 +2450,9 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
             ) : null}
           </View>
         </Sheet>
-      ) : null}
+      ) : null}</MotionPresence>
 
-      {mode === "user" && reportSheetMounted ? (
+      <MotionPresence>{mode === "user" && reportSheetMounted ? (
         <Sheet
           visible={reportSheet}
           onClose={() => setReportSheet(false)}
@@ -2480,11 +2472,11 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
             ))}
           </View>
         </Sheet>
-      ) : null}
+      ) : null}</MotionPresence>
 
       {/* --- POST MENU: every row opens it; who may see what is decided
              here, from the row's author vs the viewer — never by gesture. */}
-      {postMenuMounted ? <Sheet
+      <MotionPresence>{postMenuMounted ? <Sheet
         visible={Boolean(menuPost)}
         onClose={() => setMenuPost(null)}
         title={menuPost && viewerId && menuPost.author_id === viewerId ? "Your whisper" : "Whisper"}
@@ -2583,7 +2575,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
             ) : null}
           </View>
         )}
-      </Sheet> : null}
+      </Sheet> : null}</MotionPresence>
 
       {repostMenu?.scope===profileScope ? <FeedRepostMenu visible={repostMenu.open} reposted={Boolean(repostedMap[repostMenu.post.id])}
         onClose={()=>setRepostMenu(current=>current?{...current,open:false}:null)}

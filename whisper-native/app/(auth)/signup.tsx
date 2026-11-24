@@ -3,7 +3,8 @@ import { safeErrorMessage } from "@/lib/errors";
 import { router } from "expo-router";
 import { ROUTES } from "@/constants/routes";
 import React, { useCallback, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 
 import {
   AUTH,

@@ -1,4 +1,6 @@
 "use client";
+import { AnimatePresence } from "framer-motion";
+
 
 import { usePostViewCount } from "@/lib/useFeedImpressions";
 
@@ -47,7 +49,7 @@ export default function FeedAnalyticsSheet({
     { icon: Repeat2, label: "Reposts", value: formatFullCount(reposts) },
   ];
 
-  return (
+  return <AnimatePresence propagate>{(
     <Modal
       open={Boolean(post)}
       onClose={onClose}
@@ -100,5 +102,5 @@ export default function FeedAnalyticsSheet({
         </button>
       </div>
     </Modal>
-  );
+  )}</AnimatePresence>;
 }

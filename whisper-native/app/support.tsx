@@ -3,7 +3,8 @@ import { useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { BlurView } from "expo-blur";
 import { BLUR_METHOD } from "@/lib/blur";
-import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Linking, ScrollView, StyleSheet, Text, View } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 
 import { Field } from "@/components/Input";
 import { GradientButton } from "@/components/GradientButton";

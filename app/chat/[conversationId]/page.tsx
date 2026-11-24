@@ -1,4 +1,6 @@
 "use client";
+import { SPRING_VARIANTS } from "@/lib/springs";
+
 import { viewOnceCorners } from "@/shared/viewOncePresentation";
 import { ViewOnceContent } from "@/components/chat/ViewOnceContent";
 import LinkifiedText from "@/components/LinkifiedText";
@@ -328,13 +330,13 @@ const MessageBubble = memo(function MessageBubbleBase({
           dragDirectionLock
           dragConstraints={{ left: 0, right: 90 }}
           dragElastic={0.15}
-          whileTap={{ scale: 0.98 }}
+          
           onDragEnd={(_e, info) => {
             if (info.offset.x > SWIPE_THRESHOLD) {
               navigator.vibrate?.(20);
               onSwipeReply(msg);
             }
-            animate(x, 0, { type: "spring", stiffness: 500, damping: 40 });
+            animate(x, 0, { ...SPRING_VARIANTS.snappy });
           }}
           onMouseDown={() => !isPhotoMessage && startPress(msg.id)}
           onMouseUp={cancelPress}
@@ -3096,7 +3098,7 @@ export default function ChatPage() {
       </div>
 
       {pinDurationFor && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setPinDurationFor(null)}>
+        <div data-spring-press className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setPinDurationFor(null)}>
           <GlassPanel strong className="w-full max-w-sm rounded-3xl p-5" onClick={(e) => e.stopPropagation()}>
             <div className="mb-1 flex items-center gap-2">
               <Pin size={16} style={{ color: "var(--theme-warning)" }} />
@@ -3131,8 +3133,8 @@ export default function ChatPage() {
       )}
 
       {photoModalUrl && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4" onClick={closePhotoModal}>
-          <div className="relative max-h-full max-w-full" onClick={(e) => e.stopPropagation()}>
+        <div data-spring-press className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4" onClick={closePhotoModal}>
+          <div data-spring-press className="relative max-h-full max-w-full" onClick={(e) => e.stopPropagation()}>
             {photoModalCaption && <p className="mb-3 text-center text-sm font-medium" style={{ color: "#ffffff" }}>{photoModalCaption}</p>}
             <img src={photoModalUrl} alt="View-once photo" className="max-h-[80vh] max-w-full rounded-2xl object-contain" />
             <p className="mt-3 text-center text-xs" style={{ color: "rgba(255,255,255,0.65)" }}>This photo won&apos;t be available again after you close this view.</p>

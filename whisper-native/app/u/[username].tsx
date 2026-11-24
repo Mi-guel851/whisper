@@ -1,6 +1,7 @@
 import { useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { Linking, Pressable, Text, View } from "react-native";
+import { Linking, Text, View } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import { apiBase } from "@/lib/feed";
 /** Shared links compose exclusively on the website, never inside a native profile. */
 export default function SharedWhisperLinkRoute() {

@@ -1,4 +1,6 @@
 "use client";
+import { SPRING_VARIANTS } from "@/lib/springs";
+
 
 import { useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
@@ -186,7 +188,7 @@ export default function FeedPostMenu({
             initial={{ opacity: 0, scale: 0.95, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.97, y: 6 }}
-            transition={{ duration: 0.16, ease: "easeOut" }}
+            transition={{ ...SPRING_VARIANTS.sheet }}
             className="feed-post-menu-sheet pointer-events-auto flex max-h-[70dvh] w-full max-w-[420px] flex-col overflow-hidden rounded-[28px]"
             role="dialog"
             aria-modal="true"

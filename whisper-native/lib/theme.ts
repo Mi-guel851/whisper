@@ -796,12 +796,7 @@ export function useMediaScale(): number {
   return 1;
 }
 
-export const SPRINGS = {
-  snappy: { stiffness: 520, damping: 34, mass: 0.7 },
-  smooth: { stiffness: 320, damping: 32, mass: 0.9 },
-  gentle: { stiffness: 220, damping: 30, mass: 1 },
-  bouncy: { stiffness: 480, damping: 18, mass: 0.8 },
-} as const;
+export { SPRINGS } from "./springs";
 
 export const TAB_BAR_SPACE = 100;
 

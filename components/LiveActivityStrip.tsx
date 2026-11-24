@@ -1,4 +1,6 @@
 "use client";
+import { SPRING_VARIANTS } from "@/lib/springs";
+
 
 import { useEffect, useRef, useState } from "react";
 import { motion, useMotionValue, useSpring, useTransform } from "framer-motion";
@@ -66,7 +68,7 @@ type ActivityCounts = {
  */
 function Ticker({ value }: { value: number }) {
   const motionValue = useMotionValue(0);
-  const spring = useSpring(motionValue, { stiffness: 90, damping: 24, mass: 1 });
+  const spring = useSpring(motionValue, { ...SPRING_VARIANTS.gentle });
   const text = useTransform(spring, (latest) => Math.round(latest).toLocaleString());
 
   useEffect(() => {

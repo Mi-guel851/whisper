@@ -1,4 +1,6 @@
 "use client";
+import { AnimatePresence } from "framer-motion";
+
 
 import { useRouter } from "next/navigation";
 import { ArrowRight, Lock } from "lucide-react";
@@ -47,7 +49,7 @@ export default function SignUpGate({
     router.push(href);
   };
 
-  return (
+  return <AnimatePresence propagate>{(
     <Modal
       open={open}
       onClose={onClose}
@@ -84,5 +86,5 @@ export default function SignUpGate({
         </p>
       </div>
     </Modal>
-  );
+  )}</AnimatePresence>;
 }

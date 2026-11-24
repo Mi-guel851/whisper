@@ -1,7 +1,8 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { LinearGradient } from "expo-linear-gradient";
 import React from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 
 import { VerifiedBadge } from "@/components/VerifiedBadge";
@@ -110,11 +111,11 @@ export function CoinPremiumCard({
               }}
               onPressIn={() => {
                 if (!canInteract) return;
-                scale.value = withSpring(0.965, SPRINGS.snappy);
+                
               }}
               onPressOut={() => {
                 if (!canInteract) return;
-                scale.value = withSpring(1, SPRINGS.snappy);
+                
               }}
               accessibilityRole="button"
               accessibilityState={{ disabled: !canInteract }}

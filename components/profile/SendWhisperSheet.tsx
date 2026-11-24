@@ -235,7 +235,7 @@ export default function PublicWhisperForm({ username, hasAvatar, badge = null }:
             <motion.button
               type="button"
               onClick={() => setSent(false)}
-              whileTap={reduced ? undefined : { scale: 0.97 }}
+              
               transition={spring.snappy}
               className="flex-1 rounded-full p-3.5 font-semibold transition"
               style={{
@@ -252,7 +252,7 @@ export default function PublicWhisperForm({ username, hasAvatar, badge = null }:
               <motion.button
                 type="button"
                 onClick={() => window.location.assign("/signup")}
-                whileTap={reduced ? undefined : { scale: 0.97 }}
+                
                 transition={spring.snappy}
                 className="w-full rounded-full p-3.5 font-bold transition hover:opacity-90"
                 style={{
@@ -390,7 +390,7 @@ export default function PublicWhisperForm({ username, hasAvatar, badge = null }:
             type="button"
             onClick={sendMessage}
             disabled={loading || senderGate !== "ready"}
-            whileTap={reduced || loading ? undefined : { scale: 0.98 }}
+            
             transition={spring.snappy}
             className="mt-4 w-full rounded-full p-4 font-bold transition hover:opacity-90 disabled:opacity-50"
             style={{

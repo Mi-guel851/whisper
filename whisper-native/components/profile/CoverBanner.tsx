@@ -1,6 +1,7 @@
 import { ProfileCoverArtwork } from "./ProfileCoverArtwork";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 
 import { vibrate } from "@/lib/haptics";
 import { COLORS, GLASS, useStyles } from "@/lib/theme";

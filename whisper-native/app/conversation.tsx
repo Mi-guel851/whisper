@@ -1,3 +1,5 @@
+import { MotionPresence } from "@/components/SpringModal";
+import { SPRINGS } from "@/lib/springs";
 import { viewOnceCorners } from "../../shared/viewOncePresentation";
 import LinkifiedText from "@/components/LinkifiedText";
 import WebsitePreview from "@/components/WebsitePreview";
@@ -52,26 +54,8 @@ import {
   type RefObject,
   type SetStateAction,
 } from "react";
-import {
-  Alert,
-  AppState,
-  BackHandler,
-  Image as NativeImage,
-  NativeModules,
-  NativeEventEmitter,
-  DeviceEventEmitter,
-  Keyboard,
-  ActivityIndicator,
-  Platform,
-  FlatList,
-  Pressable,
-  Share,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-  useWindowDimensions,
-} from "react-native";
+import { Alert, AppState, BackHandler, Image as NativeImage, NativeModules, NativeEventEmitter, DeviceEventEmitter, Keyboard, ActivityIndicator, Platform, FlatList, Share, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import * as FileSystem from "expo-file-system/legacy";
 /* Saving to the library goes through `Asset.create` (expo-media-library 57).
    `createAssetAsync` imported from the package root is deprecated and throws at
@@ -3411,7 +3395,7 @@ function ConversationScreen() {
             opening it shrinks the thread exactly the way the keyboard does,
             and the composer never moves. The keyboard swap lives in the two
             composer handlers (smile toggles, focusing the input closes). */}
-        {!locked && !blockState.either ? (
+        <MotionPresence>{!locked && !blockState.either ? (
           <EmojiPanelSheet visible={emojiOpen}>
             {emojiMounted ? (
               <MediaPicker
@@ -3431,7 +3415,7 @@ function ConversationScreen() {
               />
             ) : null}
           </EmojiPanelSheet>
-        ) : null}
+        ) : null}</MotionPresence>
 
         {blockState.either ? (
           <View style={[styles.composer, { paddingBottom: composerBottomInset }]}>
@@ -3674,7 +3658,7 @@ function ConversationScreen() {
           on the live false→true flip out of useCallGate. */}
       <ConnectionCeremony show={justUnlocked} peerName={otherId ? name : null} onDismiss={dismissCeremony} />
 
-      {pendingPhoto ? (
+      <MotionPresence>{pendingPhoto ? (
         <PhotoSendPreview
           photo={pendingPhoto}
           caption={pendingPhotoCaption}
@@ -3689,7 +3673,7 @@ function ConversationScreen() {
           onSend={(edited) => void confirmSendPhoto(edited)}
           onNotify={(message) => showToast(message, { variant: "subtle" })}
         />
-      ) : null}
+      ) : null}</MotionPresence>
 
       {/* ONE overlay for the whole screen, mounted once. `pointerEvents="none"`
           and rendering nothing between effects, so an idle chat carries no layer
@@ -3813,16 +3797,18 @@ function EmojiPanelSheet({ visible, children }: { visible: boolean; children: Re
   const progress = useSharedValue(0);
 
   useEffect(() => {
-    progress.value = withSpring(visible ? 1 : 0, { stiffness: 480, damping: 42, mass: 0.7 });
-  }, [visible, progress]);
+    progress.value = withSpring(visible ? 1 : 0, SPRINGS.snappy);
+  
+return () => { cancelAnimation(progress); };
+}, [visible, progress]);
 
   const style = useAnimatedStyle(() => ({
-    height: progress.value * target,
-    opacity: progress.value,
+    height: Math.max(0, Math.min(1, progress.value)) * target,
+    opacity: Math.max(0, Math.min(1, progress.value)),
   }));
 
   return (
-    <Animated.View pointerEvents={visible ? "auto" : "none"} style={[styles.emojiSheet, style]}>
+    <Animated.View pointerEvents={visible ? "auto" : "none"} accessibilityElementsHidden={!visible} importantForAccessibility={visible ? "auto" : "no-hide-descendants"} style={[styles.emojiSheet, style]}>
       <View style={[styles.emojiSheetInner, { height: target }]}>{children}</View>
     </Animated.View>
   );
@@ -4488,7 +4474,7 @@ function MessageBubble({
       /* Reset on cancellation too: a simultaneous long-press used to cancel
          the pan after it exposed the off-screen reply ring, leaving its border
          as a grey hairline at the viewport edge. */
-      translateX.value = withSpring(0, { damping: 18, stiffness: 220 });
+      translateX.value = withSpring(0, SPRINGS.snappy);
       iconOpacity.value = withTiming(0, { duration: 180 });
       iconScale.value = withTiming(0.6, { duration: 180 });
     });
@@ -4804,7 +4790,9 @@ function FadingPhoto({ uri, persistent = false }: { uri: string; persistent?: bo
 
   useEffect(() => {
     opacity.value = withTiming(1, { duration: 240, easing: Easing.out(Easing.cubic) });
-  }, [opacity]);
+  
+return () => { cancelAnimation(opacity); };
+}, [opacity]);
 
   const style = useAnimatedStyle(() => ({ opacity: opacity.value }));
 

@@ -23,7 +23,7 @@ function PreviewButton({url}:{url:string}) {
     } catch { if (!abort.signal.aborted) setState('failed'); }
     finally { clearTimeout(timer);if(abort.signal.aborted && controller.current===abort)setState('failed'); }
   }
-  return <div onClick={event=>event.stopPropagation()} className="my-1 text-xs" style={{overflowWrap:'anywhere'}}>
+  return <div data-spring-press onClick={event=>event.stopPropagation()} className="my-1 text-xs" style={{overflowWrap:'anywhere'}}>
     {state==='ready' && data && webLink(data.url) ? <a href={data.url} target="_blank" rel="noopener noreferrer" className="block rounded-xl border border-current/20 p-2" style={{color:'inherit',textDecoration:'none'}}>
       <span className="block opacity-70">{data.hostname}</span><strong className="block text-sm">{data.title}</strong>{data.description ? <span className="block opacity-80">{data.description}</span>:null}
     </a> : <button type="button" disabled={state==='loading'} onClick={()=>void load()} className="underline disabled:no-underline" aria-label={`Preview link to ${new URL(url).hostname}`}>{state==='loading'?'Loading preview…':state==='failed'?'Preview unavailable · Retry':'Preview link'}</button>}

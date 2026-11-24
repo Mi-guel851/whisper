@@ -1,4 +1,8 @@
 "use client";
+import { SPRING_VARIANTS } from "@/lib/springs";
+
+import { AnimatePresence } from "framer-motion";
+
 
 import { motion } from "framer-motion";
 import { Coins, Flame } from "lucide-react";
@@ -49,7 +53,7 @@ export default function StreakRewardDialog({
 }: StreakRewardDialogProps) {
   const reduced = useSafeReducedMotion();
 
-  return (
+  return <AnimatePresence propagate>{(
     <Modal
       open={open}
       onClose={onClose}
@@ -89,11 +93,7 @@ export default function StreakRewardDialog({
                   scale: [0.3, 1, 0.7],
                   opacity: [0, 1, 0],
                 }}
-                transition={{
-                  duration: 0.85,
-                  delay: 0.12 + coin.delay,
-                  ease: "easeOut",
-                }}
+                transition={{ ...SPRING_VARIANTS.gentle, delay: 0.12 + coin.delay }}
               >
                 <Coins size={11} className="text-[#3a2708]" />
               </motion.span>
@@ -151,5 +151,5 @@ export default function StreakRewardDialog({
         </motion.div>
       </div>
     </Modal>
-  );
+  )}</AnimatePresence>;
 }

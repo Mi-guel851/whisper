@@ -2,7 +2,8 @@ import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import * as Clipboard from "expo-clipboard";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useCallback, useRef, useState } from "react";
-import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Platform, StyleSheet, Text, TextInput, View } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 
 import { Sheet } from "@/components/Sheet";
 import { CoinsGlyph } from "@/components/CoinsGlyph";
@@ -276,10 +277,10 @@ export function TransferCoinsSheet({
             void handleSubmit();
           }}
           onPressIn={() => {
-            submitScale.value = withSpring(0.965, SPRINGS.snappy);
+            
           }}
           onPressOut={() => {
-            submitScale.value = withSpring(1, SPRINGS.snappy);
+            
           }}
           disabled={!ready || submitting}
           style={({ pressed }) => [styles.submit, pressed && styles.pastePressed, (!ready || submitting) && styles.disabled]}

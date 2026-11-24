@@ -1,6 +1,8 @@
+import { SpringScreen } from "@/components/SpringScreen";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import React from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import { SafeAreaView, type Edge } from "react-native-safe-area-context";
 
 import { Background } from "./Background";
@@ -42,9 +44,9 @@ export function Screen({
             delayed or lost during a tab switch, that hid the entire page while
             the dock and floating assistant remained visible. Local skeletons
             provide loading feedback without making the screen depend on motion. */}
-        <View style={[styles.flex, padded && styles.padded]}>
+        <SpringScreen style={[styles.flex, padded && styles.padded]}>
           <SkeletonPulseProvider>{children}</SkeletonPulseProvider>
-        </View>
+        </SpringScreen>
       </SafeAreaView>
     </View>
   );

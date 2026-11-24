@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { AppState, Pressable, StyleSheet, Text, View } from "react-native";
+import { AppState, StyleSheet, Text, View } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import { router } from "expo-router";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { GlassCard } from "@/components/GlassCard";

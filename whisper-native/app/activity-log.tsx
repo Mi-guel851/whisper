@@ -1,10 +1,5 @@
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import { router } from "expo-router";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { useCallback, useEffect, useRef, useState } from "react";

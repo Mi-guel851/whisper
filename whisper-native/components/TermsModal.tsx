@@ -1,5 +1,7 @@
+import { MotionPresence } from "@/components/SpringModal";
 import { PopupBackdrop } from "@/components/PopupBackdrop";
-import { Modal, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { SpringModal as Modal } from "@/components/SpringModal";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { useState } from "react";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
@@ -72,7 +74,7 @@ export default function TermsModal({ onAccept }: { onAccept: () => void }) {
     }
   }
 
-  return (
+  return <MotionPresence>{(
     <Modal transparent visible animationType="fade" onRequestClose={() => {}} statusBarTranslucent>
       <View style={styles.scrim}>
         <PopupBackdrop active={true} />
@@ -127,7 +129,7 @@ export default function TermsModal({ onAccept }: { onAccept: () => void }) {
         </ScrollView>
       </View>
     </Modal>
-  );
+  )}</MotionPresence>;
 }
 
 const makeStyles = () =>

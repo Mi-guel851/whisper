@@ -1,4 +1,6 @@
 "use client";
+import { AnimatePresence } from "framer-motion";
+
 
 import { motion } from "framer-motion";
 import { AlertTriangle } from "lucide-react";
@@ -32,7 +34,7 @@ export default function ConfirmDialog({
   const accent =
     tone === "danger" ? "var(--theme-error)" : "var(--theme-accent-purple)";
 
-  return (
+  return <AnimatePresence propagate>{(
     <Modal
       open={open}
       onClose={onCancel}
@@ -87,5 +89,5 @@ export default function ConfirmDialog({
         </div>
       </div>
     </Modal>
-  );
+  )}</AnimatePresence>;
 }

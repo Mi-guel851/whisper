@@ -1,4 +1,6 @@
 "use client";
+import { SPRING_VARIANTS } from "@/lib/springs";
+
 
 import { useSyncExternalStore } from "react";
 import { AnimatePresence, motion } from "framer-motion";
@@ -51,7 +53,7 @@ export default function OfflineHandler() {
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 8 }}
-          transition={{ type: "spring", stiffness: 420, damping: 34 }}
+          transition={{ ...SPRING_VARIANTS.snappy }}
         >
           <WifiOff size={12} aria-hidden />
           Offline — showing your last synced copy

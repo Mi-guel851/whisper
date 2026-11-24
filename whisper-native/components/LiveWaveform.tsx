@@ -45,7 +45,9 @@ export const LiveWaveform = memo(function LiveWaveform({
     }
     cancelAnimation(phase);
     phase.value = withTiming(0, { duration: 160, easing: Easing.out(Easing.quad) });
-  }, [active, phase]);
+  
+return () => { cancelAnimation(phase); };
+}, [active, phase]);
 
   return (
     <View style={[styles.row, { height }]} accessibilityLabel="Live voice waveform">

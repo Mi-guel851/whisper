@@ -6,7 +6,8 @@ import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { WordWall } from "@/components/WordWall";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
-import { Pressable, StyleSheet, Share, Text, View } from "react-native";
+import { StyleSheet, Share, Text, View } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 
 import { ROUTES } from "@/constants/routes";
 import { apiBase } from "@/lib/feed";

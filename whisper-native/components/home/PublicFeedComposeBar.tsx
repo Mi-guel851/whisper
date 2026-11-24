@@ -2,7 +2,8 @@ import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { useSignInGate } from "@/components/SignInPrompt";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useState } from "react";
-import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { StyleSheet, Text, TextInput, View } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 
 import { FrostPanel } from "@/components/glass/FrostPanel";
 

@@ -1,0 +1,58 @@
+import React, { createContext, useCallback, useContext, useMemo, useEffect, useRef, useState } from "react";
+import { AppState, Modal, View, type ModalProps, StyleSheet, useWindowDimensions } from "react-native";
+import Animated, { cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
+import { SPRINGS, MOTION_DISTANCE } from "@/lib/springs";
+import { useReducedMotion } from "@/lib/reducedMotion";
+const Presence = createContext<{ leaving: boolean; complete: () => void } | null>(null);
+/** Place around conditional overlays: React keeps their existing subtree alive
+ * until its native outro completes, without replaying effects or callbacks. */
+export function MotionPresence({ children }: { children: React.ReactNode }) {
+ const parent = useContext(Presence);
+ const [retained, setRetained] = useState(children);
+ const present = children !== null && children !== undefined && children !== false && !parent?.leaving;
+ useEffect(() => { if (present) setRetained(children); }, [children, present]);
+ const showing = useRef(present); showing.current = present;
+ const complete = useCallback(() => { if (showing.current) return; setRetained(null); parent?.complete(); }, [parent?.complete]);
+ const value = useMemo(() => ({ leaving: !present, complete }), [present, complete]);
+ return <Presence.Provider value={value}>{present ? children : retained}</Presence.Provider>;
+}
+export const usePresentation = () => useContext(Presence);
+export type SpringModalProps = ModalProps & { motion?: "center" | "page" | "banner" | "none" };
+/** Native modal visibility is retained through spring completion, including
+ * rapid close/reopen. Native callbacks and presentation flags pass through. */
+export function SpringModal({ visible = true, children, motion: requestedMotion, ...props }: SpringModalProps) {
+ const motion = requestedMotion ?? (props.presentationStyle ? "page" : "center");
+ const presence = useContext(Presence);
+ const shown = visible && !presence?.leaving;
+ const [retained, setRetained] = useState(shown);
+ const progress = useSharedValue(shown ? 0 : 1);
+ const reduced = useReducedMotion();
+ const desired = useRef(shown); desired.current = shown;
+ const ticket = useRef(0);
+ const { height } = useWindowDimensions();
+ const complete = useCallback((id: number) => {
+  if (ticket.current !== id || desired.current) return;
+  setRetained(false); presence?.complete();
+ }, [presence?.complete]);
+ useEffect(() => {
+  const id = ++ticket.current;
+  if (shown) setRetained(true);
+  const done = (finished?: boolean) => { "worklet"; if (finished && !shown) runOnJS(complete)(id); };
+  progress.value = reduced || motion === "none" ? withTiming(shown ? 1 : 0, { duration: reduced ? 120 : 0 }, done) : withSpring(shown ? 1 : 0, motion === "page" ? SPRINGS.gentle : SPRINGS.sheet, done);
+ }, [shown, reduced, motion, progress, complete]);
+ useEffect(() => () => cancelAnimation(progress), [progress]);
+ useEffect(() => {
+  if (shown || !retained) return;
+  const settle = (state: string | null) => { if (state && state !== "active") complete(ticket.current); };
+  settle(AppState.currentState);
+  const listener = AppState.addEventListener("change", settle);
+  return () => listener.remove();
+ }, [shown, retained, complete]);
+ const style = useAnimatedStyle(() => ({
+  opacity: Math.max(0, Math.min(1, progress.value)),
+  transform: reduced || motion === "none" ? [] : motion === "banner" ? [{ translateY: -height * (1 - progress.value) }] : motion === "page" ? [{ translateY: height * (1 - progress.value) }] : [{ scale: MOTION_DISTANCE.modal + (1 - MOTION_DISTANCE.modal) * progress.value }],
+ }));
+ if (!shown && !retained) return null;
+ return <Modal {...props} transparent presentationStyle={props.presentationStyle === "fullScreen" ? "overFullScreen" : props.presentationStyle} visible animationType={props.animationType ?? "none"}><Animated.View style={[styles.fill, style]} pointerEvents={shown ? "auto" : "none"} accessibilityElementsHidden={!shown} importantForAccessibility={shown ? "auto" : "no-hide-descendants"}>{children}</Animated.View></Modal>;
+}
+const styles = StyleSheet.create({ fill: { flex: 1 } });

@@ -127,7 +127,7 @@ export default function TransferCoinsModal({
   const showAddressError = touched.address && addressError;
   const showAmountError = touched.amount && amountError;
 
-  return (
+  return <AnimatePresence propagate>{(
     <Modal
       open={open}
       onClose={submitting ? () => {} : onClose}
@@ -356,5 +356,5 @@ export default function TransferCoinsModal({
         </p>
       </div>
     </Modal>
-  );
+  )}</AnimatePresence>;
 }

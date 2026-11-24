@@ -1,4 +1,6 @@
 "use client";
+import { AnimatePresence } from "framer-motion";
+
 
 import "../premium/coins.css";
 import { copyText } from "@/lib/clipboard";
@@ -815,7 +817,7 @@ export default function CoinsPage() {
     return <main className="min-h-screen theme-bg-gradient flex items-center justify-center text-white"><Loader2 className="animate-spin text-purple-400" /></main>;
   }
 
-  return (
+  return <AnimatePresence propagate>{(
     <main className="coins-page relative min-h-screen w-full overflow-x-clip pb-32">
       {/* The one route that calls `window.PaystackPop`, so the one route that
           loads it. `lazyOnload` keeps it off the critical path — the SDK is only
@@ -1072,5 +1074,5 @@ export default function CoinsPage() {
 
       <BottomNavigation />
     </main>
-  );
+  )}</AnimatePresence>;
 }

@@ -1,3 +1,6 @@
+import { usePopupFade } from "@/lib/popupAnim";
+import { cancelAnimation } from "react-native-reanimated";
+import { MotionPresence } from "@/components/SpringModal";
 import { PopupBackdrop } from "@/components/PopupBackdrop";
 import { router } from "expo-router";
 import { AI_DESTINATIONS, type AiPostContext, type AiAction, type AiSource } from "../../shared/aiContext";
@@ -9,16 +12,9 @@ import { SparkTextInput } from "@/components/ui/SparkTextInput";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { LinearGradient } from "expo-linear-gradient";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import {
-  Keyboard,
-  Platform,
-  useWindowDimensions,
-  Modal,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { Keyboard, Platform, useWindowDimensions, StyleSheet, Text, View } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
+import { SpringModal as Modal } from "@/components/SpringModal";
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -123,7 +119,7 @@ export function WhispersAi({
   const [keyboardTop, setKeyboardTop] = useState<number | null>(null);
   const [openState, setOpenState] = useState(false);
   const open = openProp ?? openState;
-  const [mounted, setMounted] = useState(false);
+  const { mounted, progress } = usePopupFade(open);
   const setOpen = useCallback(
     (value: boolean) => {
       setOpenState(value);
@@ -172,24 +168,9 @@ export function WhispersAi({
   }, [bubbles]);
 
   /* The assistant is a centered native glass dialog, not a bottom sheet. */
-  const progress = useSharedValue(0);
-
-  useEffect(() => {
-    if (open) {
-      setMounted(true);
-      progress.value = withTiming(1, { duration: 120, easing: Easing.out(Easing.cubic) });
-      return;
-    }
-
-    progress.value = withTiming(0, { duration: 90, easing: Easing.in(Easing.cubic) });
-    const timer = setTimeout(() => setMounted(false), 100);
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
-
   const backdropStyle = useAnimatedStyle(() => ({ opacity: progress.value * 0.9 }));
   const panelStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: 0.94 + progress.value * 0.06 }],
+    transform: [{ scale: 0.85 + progress.value * 0.15 }],
     opacity: progress.value,
   }));
 
@@ -205,7 +186,9 @@ export function WhispersAi({
       -1
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pending]);
+  
+return () => { cancelAnimation(pulse); };
+}, [pending]);
 
   const pulseStyle = useAnimatedStyle(() => ({ opacity: pulse.value }));
 
@@ -260,13 +243,13 @@ export function WhispersAi({
     void ask(question);
   };
 
-  return (
+  return <MotionPresence>{(
     <>
       {showLauncher ? (
         <WhispersAiLauncher bottomOffset={bottomOffset} centered={centered} onOpen={() => setOpen(true)} />
       ) : null}
 
-      <Modal transparent visible={mounted} animationType="none" onRequestClose={() => setOpen(false)} statusBarTranslucent>
+      <Modal motion="none" transparent visible={mounted} animationType="none" onRequestClose={() => setOpen(false)} statusBarTranslucent>
         <View style={[styles.root, { paddingTop: viewport.paddingTop, paddingBottom: viewport.paddingBottom }]}>
         <PopupBackdrop active={mounted} />
           <Animated.View style={[styles.backdrop, backdropStyle]}>
@@ -420,7 +403,7 @@ export function WhispersAi({
         </View>
       </Modal>
     </>
-  );
+  )}</MotionPresence>;
 }
 
 function AiTurnSeparator() { return <View style={{ height: 14 }} />; }

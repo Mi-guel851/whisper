@@ -4,7 +4,8 @@ import { SocialChip, SOCIAL_LABELS } from "@/components/SocialIcon";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Clipboard from "expo-clipboard";
 import { useRef } from "react";
-import { Linking, Pressable, Share, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Linking, Share, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 
 import { apiBase } from "@/lib/feed";
 import { vibrate } from "@/lib/haptics";

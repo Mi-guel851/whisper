@@ -1,4 +1,6 @@
 "use client";
+import { AnimatePresence } from "framer-motion";
+
 
 import { useRef, useState } from "react";
 import { Loader2, ShieldOff } from "lucide-react";
@@ -84,7 +86,7 @@ export default function BanUserDialog({
     onDone({ sessionsRevoked: result.value.sessionsRevoked });
   }
 
-  return (
+  return <AnimatePresence propagate>{(
     <Modal
       open
       onClose={busy ? () => undefined : onClose}
@@ -148,5 +150,5 @@ export default function BanUserDialog({
         </div>
       </div>
     </Modal>
-  );
+  )}</AnimatePresence>;
 }

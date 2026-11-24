@@ -1,4 +1,6 @@
 "use client";
+import { SPRING_VARIANTS } from "@/lib/springs";
+
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -399,7 +401,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
               initial={reducedMotion ? false : { x: "-100%" }}
               animate={{ x: 0 }}
               exit={{ x: "-100%" }}
-              transition={reducedMotion ? { duration: 0 } : { type: "spring", stiffness: 380, damping: 34 }}
+              transition={reducedMotion ? { duration: 0 } : { ...SPRING_VARIANTS.snappy }}
               className="fixed inset-y-0 left-0 z-50 flex w-[16.5rem] flex-col border-r border-[var(--admin-line)] bg-[var(--admin-chrome)] lg:hidden"
               role="dialog"
               aria-label="Admin navigation"

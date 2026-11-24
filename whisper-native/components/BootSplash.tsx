@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Image, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import { LinearGradient } from "expo-linear-gradient";
 import { StatusBar } from "expo-status-bar";
 import Animated, {
@@ -218,7 +219,9 @@ export function BootSplash({ onComplete, onVisible, readyToReveal = true, progre
       duration: 220,
       easing: Easing.out(Easing.cubic),
     });
-  }, [progressLimit, progressLimitValue]);
+  
+return () => { cancelAnimation(progressLimitValue); };
+}, [progressLimit, progressLimitValue]);
 
   /* The handoff waits for the five-second floor and a mounted destination.
      A slow session or route gets the rest of the nine-second safety window, so

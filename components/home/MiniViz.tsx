@@ -1,4 +1,6 @@
 "use client";
+import { SPRING_VARIANTS } from "@/lib/springs";
+
 
 import { motion } from "framer-motion";
 import { ease } from "@/lib/motion";
@@ -177,12 +179,7 @@ export function Sparkline({ className = "" }: { className?: string }) {
         initial={{ scale: reduced ? 1 : 0 }}
         whileInView={{ scale: 1 }}
         viewport={{ once: true, amount: 0.6 }}
-        transition={{
-          type: "spring",
-          stiffness: 480,
-          damping: 18,
-          delay: reduced ? 0 : 0.8,
-        }}
+        transition={{ ...SPRING_VARIANTS.gentle, delay: reduced ? 0 : 0.8 }}
         style={{ transformOrigin: `${last.x}px ${last.y}px` }}
       />
     </svg>

@@ -4,7 +4,8 @@ import { GoogleMark } from "@/components/ui/GoogleMark";
 import { Sheet } from "@/components/Sheet";
 import { router } from "expo-router";
 import { useCallback, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 
 import { ROUTES } from "@/constants/routes";
 import { vibrate } from "@/lib/haptics";

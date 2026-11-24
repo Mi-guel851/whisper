@@ -1,4 +1,6 @@
 "use client";
+import { AnimatePresence } from "framer-motion";
+
 
 import { EyeOff, PenLine, Repeat2 } from "lucide-react";
 import Modal from "@/components/Modal";
@@ -42,7 +44,7 @@ export default function FeedRepostSheet({
     action(post);
   };
 
-  return (
+  return <AnimatePresence propagate>{(
     <Modal
       open={Boolean(post)}
       onClose={onClose}
@@ -94,5 +96,5 @@ export default function FeedRepostSheet({
         </button>
       </div>
     </Modal>
-  );
+  )}</AnimatePresence>;
 }

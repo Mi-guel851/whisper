@@ -1,3 +1,4 @@
+import { usePopupFade } from "@/lib/popupAnim";
 import { readableBubble } from "@/lib/bubbleContrast";
 import { bubbleStyleForTheme } from "@/lib/bubbleStyleCore";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
@@ -5,7 +6,8 @@ import { BlurView } from "@/lib/safeBlur";
 import { BLUR_METHOD, BLUR_REDUCTION } from "@/lib/blur";
 import type { BlurTargetRef } from "@/lib/blurTargetContext";
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { BackHandler, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ViewStyle } from "react-native";
+import { BackHandler, Platform, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ViewStyle } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -162,7 +164,7 @@ export function MessageActionMenu({
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const { width: screenW, height: screenH } = useWindowDimensions();
-  const progress = useSharedValue(0);
+  const { progress, mounted } = usePopupFade(visible);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const ignoreBackdropUntilRef = useRef(0);
 
@@ -171,17 +173,7 @@ export function MessageActionMenu({
        after Android has already delivered the opening gesture's release. */
     ignoreBackdropUntilRef.current = visible ? Date.now() + BACKDROP_LONG_PRESS_GUARD_MS : 0;
 
-    if (visible) {
-      setPaletteOpen(false);
-      progress.value = withTiming(1, { duration: OPEN_DURATION_MS, easing: Easing.out(Easing.cubic) });
-      return;
-    }
-
-    /* Unmount in the same layout pass as the selected row reappears. Keeping a
-       native Modal alive for an outro left its clone/scrim over the restored
-       bubble (or the next route), which looked like a duplicate flash. */
-    cancelAnimation(progress);
-    progress.value = 0;
+    if (visible) setPaletteOpen(false);
   }, [visible, progress]);
 
   const dismissBackdrop = useCallback(() => {
@@ -211,7 +203,7 @@ export function MessageActionMenu({
     ],
   }));
 
-  if (!visible) return null;
+  if (!mounted) return null;
 
   const actions: Action[] = [
     ...(onEdit ? [{ key: "edit", label: "Edit", icon: "create-outline" as const, onPress: onEdit }] : []),

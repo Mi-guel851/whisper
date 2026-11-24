@@ -1,6 +1,6 @@
 "use client";
 
-import { forwardRef, useCallback, useState } from "react";
+import { forwardRef, useCallback } from "react";
 import type {
   AnchorHTMLAttributes,
   ButtonHTMLAttributes,
@@ -35,59 +35,6 @@ const sizeClasses: Record<Size, string> = {
   lg: "px-7 py-3.5 text-[1rem] gap-2.5",
   icon: "h-11 w-11 p-0",
 };
-
-type Ripple = { id: number; x: number; y: number; size: number };
-
-/**
- * Pointer-origin ripple.
- *
- * Shared by Button and ButtonLink — a CTA that navigates should feel identical
- * to one that submits, and duplicating this is how the two drift apart.
- */
-function useRipple<T extends HTMLElement>() {
-  const [ripples, setRipples] = useState<Ripple[]>([]);
-
-  const spawn = useCallback((event: MouseEvent<T>) => {
-    // Keyboard activation should never paint a pointer-origin ripple in the
-    // upper-left corner. Respect the OS preference here as well as in CSS so
-    // reduced-motion users do not pay for a timer or an animation they cannot see.
-    if (
-      event.detail === 0 ||
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    ) {
-      return;
-    }
-
-    const rect = event.currentTarget.getBoundingClientRect();
-    // Cover the furthest corner from the click so the ripple always fills.
-    const size = Math.hypot(rect.width, rect.height) * 2;
-    const id = performance.now();
-
-    setRipples((current) => [
-      ...current,
-      { id, x: event.clientX - rect.left, y: event.clientY - rect.top, size },
-    ]);
-    // Matches the short, restrained buttonRipple keyframe.
-    window.setTimeout(() => {
-      setRipples((current) => current.filter((r) => r.id !== id));
-    }, 420);
-  }, []);
-
-  const nodes = ripples.map((ripple) => (
-    <span
-      key={ripple.id}
-      className="premium-button-ripple"
-      style={{
-        left: ripple.x,
-        top: ripple.y,
-        width: ripple.size,
-        height: ripple.size,
-      }}
-    />
-  ));
-
-  return { spawn, nodes };
-}
 
 function classesFor(
   variant: Variant,
@@ -135,15 +82,13 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
   },
   ref
 ) {
-  const { spawn, nodes } = useRipple<HTMLButtonElement>();
   const isDisabled = disabled || loading;
 
   const handleClick = useCallback(
     (event: MouseEvent<HTMLButtonElement>) => {
-      spawn(event);
       onClick?.(event);
     },
-    [spawn, onClick]
+    [onClick]
   );
 
   return (
@@ -155,7 +100,6 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
       onClick={isDisabled ? undefined : handleClick}
       className={classesFor(variant, size, fullWidth, className)}
     >
-      {nodes}
 
       {/* The label stays mounted and keeps its width; only opacity changes.
           Swapping children for a "Loading..." string made buttons jump. */}
@@ -219,7 +163,6 @@ export const ButtonLink = forwardRef<HTMLAnchorElement, ButtonLinkProps>(
     },
     ref
   ) {
-    const { spawn, nodes } = useRipple<HTMLAnchorElement>();
 
     return (
       <Link
@@ -227,13 +170,11 @@ export const ButtonLink = forwardRef<HTMLAnchorElement, ButtonLinkProps>(
         href={href}
         {...props}
         onClick={(event) => {
-          spawn(event);
-          onClick?.(event);
+              onClick?.(event);
         }}
         className={classesFor(variant, size, fullWidth, className)}
       >
-        {nodes}
-        <span
+          <span
           className="inline-flex items-center"
           style={{ gap: "inherit" }}
         >

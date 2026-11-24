@@ -3,7 +3,8 @@ import * as Clipboard from "expo-clipboard";
 import Constants from "expo-constants";
 import { LinearGradient } from "expo-linear-gradient";
 import React from "react";
-import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { Platform, StyleSheet, Text, View } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { NotificationGhost } from "@/components/NotificationGhost";

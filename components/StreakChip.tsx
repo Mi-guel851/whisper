@@ -1,4 +1,6 @@
 "use client";
+import { AnimatePresence } from "framer-motion";
+
 
 import { useCallback, useState } from "react";
 import { motion } from "framer-motion";
@@ -22,7 +24,7 @@ export default function StreakChip() {
     if (earned) setOpen(false);
   }, [checkIn]);
 
-  if (!streak) return null;
+  if (!streak) return <AnimatePresence propagate>{null}</AnimatePresence>;
 
   const lit = streak.cycleDay >= 3;
   /* An unclaimed day is the one thing worth pulling attention to without a tap.
@@ -30,7 +32,7 @@ export default function StreakChip() {
      ornament. */
   const pending = !streak.checkedInToday;
 
-  return (
+  return <AnimatePresence propagate>{(
     <>
       <div className="relative">
         <button
@@ -98,5 +100,5 @@ export default function StreakChip() {
         cycleLength={streak.cycleLength}
       />
     </>
-  );
+  )}</AnimatePresence>;
 }

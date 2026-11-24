@@ -5,15 +5,8 @@ import { BlurView } from "expo-blur";
 import { scheduleIdleTask } from "@/lib/idleTask";
 import { BLUR_METHOD } from "@/lib/blur";
 import { useCallback, useEffect, useState } from "react";
-import {
-  KeyboardAvoidingView,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-  TextInput,
-} from "react-native";
+import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, View, TextInput } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { FadeInDown, FadeInUp } from "react-native-reanimated";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";

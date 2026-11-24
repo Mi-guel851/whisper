@@ -1,4 +1,6 @@
 "use client";
+import { SPRING_VARIANTS } from "@/lib/springs";
+
 
 import Image from "next/image";
 import { motion } from "framer-motion";
@@ -18,7 +20,7 @@ export default function WhisperPhoneMockup({ username }: { username: string }) {
         className="dashboard-phone"
         initial={reduced ? false : { opacity: 0, y: 16, rotate: 1 }}
         animate={{ opacity: 1, y: 0, rotate: 4 }}
-        transition={{ duration: reduced ? 0 : 0.72, ease: [0.16, 1, 0.3, 1] }}
+        transition={{ ...SPRING_VARIANTS.gentle }}
       >
         <div className="dashboard-phone-screen">
           <div className="dashboard-phone-status"><span>9:41</span><span>● ● ◒</span></div>

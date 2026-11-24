@@ -12,7 +12,8 @@ import {
   type AudioStatus,
 } from "expo-audio";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 
 import { Waveform } from "./Waveform";
 import { formatDuration } from "@/lib/format";

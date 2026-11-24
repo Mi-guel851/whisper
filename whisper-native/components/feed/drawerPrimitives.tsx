@@ -1,5 +1,6 @@
 import React from "react";
-import { Pressable, Text, type PressableProps, type StyleProp, type TextProps, type ViewStyle } from "react-native";
+import { Text, type PressableProps, type StyleProp, type TextProps, type ViewStyle } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import Animated, { Easing, interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { EASE_OUT_QUINT, PRESS_MS } from "./drawerTokens";

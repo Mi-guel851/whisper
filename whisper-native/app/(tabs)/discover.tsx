@@ -7,16 +7,8 @@ import { isOnline, onReconnect } from "@/lib/net";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
 import { createContext, useContext, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text as RNText,
-  View,
-  useWindowDimensions,
-  type TextProps,
-} from "react-native";
+import { Platform, ScrollView, StyleSheet, Text as RNText, View, useWindowDimensions, type TextProps } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import Animated, {
   Easing,
   cancelAnimation,

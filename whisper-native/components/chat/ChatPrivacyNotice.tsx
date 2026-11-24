@@ -1,7 +1,10 @@
+import { MotionPresence } from "@/components/SpringModal";
 import { PopupBackdrop } from "@/components/PopupBackdrop";
 import { router } from "expo-router";
 import { useState } from "react";
-import { Keyboard, Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { Keyboard, StyleSheet, Text, View } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
+import { SpringModal as Modal } from "@/components/SpringModal";
 
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 
@@ -31,7 +34,7 @@ export function ChatPrivacyNotice({ recipientName }: { recipientName?: string | 
     router.push({ pathname: "/legal", params: { slug: "privacy" } });
   };
 
-  return (
+  return <MotionPresence>{(
     <>
       <Pressable
         onPress={show}
@@ -108,7 +111,7 @@ export function ChatPrivacyNotice({ recipientName }: { recipientName?: string | 
         </Pressable>
       </Modal>
     </>
-  );
+  )}</MotionPresence>;
 }
 
 const styles = StyleSheet.create({

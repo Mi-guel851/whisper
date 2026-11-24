@@ -1,6 +1,8 @@
+import { cancelAnimation } from "react-native-reanimated";
 import { LinearGradient } from "expo-linear-gradient";
 import { useEffect } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import Animated, {
   Easing,
   interpolateColor,
@@ -35,7 +37,9 @@ export function Toggle({
 
   useEffect(() => {
     progress.value = withTiming(value ? 1 : 0, { duration: 180, easing: Easing.inOut(Easing.cubic) });
-  }, [value, progress]);
+  
+return () => { cancelAnimation(progress); };
+}, [value, progress]);
 
   const trackStyle = useAnimatedStyle(() => ({
     backgroundColor: interpolateColor(

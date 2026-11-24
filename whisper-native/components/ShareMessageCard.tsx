@@ -1,3 +1,8 @@
+import { AppState } from "react-native";
+import { SPRINGS } from "@/lib/springs";
+import { useReducedMotion } from "@/lib/reducedMotion";
+import { cancelAnimation } from "react-native-reanimated";
+import { MotionPresence } from "@/components/SpringModal";
 import { cardShareCaption, userShareUrl } from "../../shared/sharePayload";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { Image } from "expo-image";
@@ -11,19 +16,12 @@ import * as Clipboard from "expo-clipboard";
 import { ProfileShareStory } from "@/components/ProfileShareStory";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  BackHandler,
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-  useWindowDimensions,
-} from "react-native";
+import { BackHandler, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
+import { SpringModal as Modal } from "@/components/SpringModal";
 import { captureRef, releaseCapture } from "react-native-view-shot";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 
 import { LoadingImage } from "@/components/LoadingImage";
 import { SOCIAL_LABELS, SocialChip } from "@/components/SocialIcon";
@@ -265,60 +263,46 @@ export default function ShareMessageCard({
 
   /* Mount-driven (parents render this conditionally), so the fade-out runs
      inside: every close path funnels through `requestClose`, which plays the
-     global 90ms fade and only then tells the parent to unmount. */
+     shared spring exit and only then tells the parent to unmount. */
   const progress = useSharedValue(0);
+  const reduced = useReducedMotion();
+  const [closing, setClosing] = useState(false);
   const closingRef = useRef(false);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
-  /* THE CLOSE MUST NOT CRASH, AND MUST NOT STRAND.
-     Two failure modes were reported on this card, and both live in this hook:
-
-       1. A close that never completes. The parent unmounts this component when
-          `onClose` fires, and `onClose` only fired from the animation's own
-          completion callback — so any interruption (a capture still in flight,
-          the app backgrounded between the tap and the frame, a shared value
-          torn down by a remount) left the modal on screen forever, over
-          whatever the user had been looking at.
-       2. A close that fires late. If the parent has *already* unmounted this
-          component — a navigation, a session change, a back gesture — calling
-          `onClose` again is a state update on a dead tree. On a release build
-          that is the crash the report describes.
-
-     So: `aliveRef` makes the callbacks inert after unmount, and the watchdog
-     guarantees the parent is always told to close exactly once.
-     */
+  /* Completion is idempotent and inert after unmount. Backgrounding while
+     closing settles the presentation immediately; no animation timeout can
+     fire later and remove a newly opened surface. */
   const aliveRef = useRef(true);
   const closeAnnounced = useRef(false);
-  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     aliveRef.current = true;
     return () => {
       aliveRef.current = false;
-      if (closeTimer.current) clearTimeout(closeTimer.current);
     };
   }, []);
   const announceClose = useCallback(() => {
     if (!aliveRef.current || closeAnnounced.current) return;
     closeAnnounced.current = true;
-    if (closeTimer.current) clearTimeout(closeTimer.current);
     onCloseRef.current();
   }, []);
 
   useEffect(() => {
     if (!aliveRef.current) return;
-    progress.value = withTiming(1, { duration: POPUP_OPEN_MS, easing: Easing.out(Easing.cubic) });
-  }, [progress]);
+    progress.value = reduced ? withTiming(1, { duration: 120 }) : withSpring(1, SPRINGS.gentle);
+  
+return () => { cancelAnimation(progress); };
+}, [progress]);
 
   const requestClose = useCallback(() => {
     if (closingRef.current) return;
     closingRef.current = true;
-    progress.value = withTiming(0, { duration: POPUP_CLOSE_MS, easing: Easing.in(Easing.cubic) }, (finished) => {
-      if (finished) runOnJS(announceClose)();
-    });
-    /* The guarantee. Slightly later than the fade would have been, so a healthy
-       close is still animation-driven. */
-    closeTimer.current = setTimeout(announceClose, POPUP_CLOSE_MS + 160);
-  }, [announceClose, progress]);
+    setClosing(true);
+    const done = (finished?: boolean) => { "worklet"; if (finished) runOnJS(announceClose)(); };
+    progress.value = reduced ? withTiming(0, { duration: 120 }, done) : withSpring(0, SPRINGS.gentle, done);
+  }, [announceClose, progress, reduced]);
+
+  useEffect(() => { const listener = AppState.addEventListener("change", state => { if (state !== "active" && closingRef.current) announceClose(); }); return () => listener.remove(); }, [announceClose]);
 
   /* The card owns the screen while it is up; the hardware back button must
      dismiss it rather than popping the screen underneath. */
@@ -331,13 +315,13 @@ export default function ShareMessageCard({
   }, [requestClose]);
   const popStyle = useAnimatedStyle(() => ({
     opacity: progress.value,
-    transform: [{ translateY: (1 - progress.value) * 16 }],
+    transform: reduced ? [] : [{ translateY: (1 - progress.value) * 16 }],
   }));
 
-  return (
-    <Modal visible presentationStyle="fullScreen" animationType="none" onRequestClose={requestClose} statusBarTranslucent>
-      <View style={[styles.modalRoot, { paddingTop: Math.max(insets.top, 12), paddingBottom: Math.max(insets.bottom, 12) }]}>
-        <Animated.View style={[styles.modalColumn, popStyle]}>
+  return <MotionPresence>{(
+    <Modal motion="none" visible presentationStyle="fullScreen" animationType="none" onRequestClose={requestClose} statusBarTranslucent>
+      <Animated.View pointerEvents={closing ? "none" : "auto"} accessibilityElementsHidden={closing} importantForAccessibility={closing ? "no-hide-descendants" : "auto"} style={[styles.modalRoot, popStyle, { paddingTop: Math.max(insets.top, 12), paddingBottom: Math.max(insets.bottom, 12) }]}>
+        <View style={styles.modalColumn}>
           <View style={styles.closeRow}>
             <Pressable onPress={requestClose} hitSlop={12} style={styles.closeButton} accessibilityRole="button" accessibilityLabel="Close share message card">
               <Ionicons name="close" size={19} color={COLORS.text} />
@@ -402,7 +386,7 @@ export default function ShareMessageCard({
               </Pressable>
             </ScrollView>
           </View>
-        </Animated.View>
+        </View>
 
         {/* This is the complete story file: profile invitation or prompt/message
             composition. Its URL travels in the caption, never in these pixels. It
@@ -425,9 +409,9 @@ export default function ShareMessageCard({
             />
           </View>
         </View>
-      </View>
+      </Animated.View>
     </Modal>
-  );
+  )}</MotionPresence>;
 }
 
 function ShareFrame({

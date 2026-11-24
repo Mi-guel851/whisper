@@ -1,4 +1,6 @@
 "use client";
+import { AnimatePresence } from "framer-motion";
+
 
 import { motion } from "framer-motion";
 import { ArrowDownLeft, ArrowUpRight, Check, Copy, X } from "lucide-react";
@@ -98,7 +100,7 @@ export default function TransferReceiptModal({
   const StatusIcon = success ? Check : X;
   const DirectionIcon = incoming ? ArrowDownLeft : ArrowUpRight;
 
-  return (
+  return <AnimatePresence propagate>{(
     <Modal
       open={Boolean(receipt)}
       onClose={onClose}
@@ -280,5 +282,5 @@ export default function TransferReceiptModal({
         </div>
       )}
     </Modal>
-  );
+  )}</AnimatePresence>;
 }

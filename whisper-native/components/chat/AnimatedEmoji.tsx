@@ -1,6 +1,7 @@
 import { Image } from "expo-image";
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 
 import { emojiFrame, emojiMaxBox } from "@/lib/emojiFit";
 import { hapticsEnabled, vibrate } from "@/lib/haptics";

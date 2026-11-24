@@ -1,3 +1,4 @@
+import { MotionPresence } from "@/components/SpringModal";
 import { WhisperPresenceMark } from "@/components/WhisperPresenceMark";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { useSignInGate } from "@/components/SignInPrompt";
@@ -5,7 +6,8 @@ import { LinearGradient } from "expo-linear-gradient";
 import * as Clipboard from "expo-clipboard";
 import ShareMessageCard from "@/components/ShareMessageCard";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Image, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { Image, Platform, StyleSheet, Text, View } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 
 import { FrostPanel } from "@/components/glass/FrostPanel";
 import { apiBase } from "@/lib/feed";
@@ -235,7 +237,7 @@ export function AnonymousLinkHero({
 
         <QRCodeSheet visible={qrOpen} onClose={() => setQrOpen(false)} link={link} displayPath={displayPath} />
         {prompt}
-        {shareOpen && link ? <ShareMessageCard message="" template="profile" shareUrl={link} onClose={() => setShareOpen(false)} /> : null}
+        <MotionPresence>{shareOpen && link ? <ShareMessageCard message="" template="profile" shareUrl={link} onClose={() => setShareOpen(false)} /> : null}</MotionPresence>
       </FrostPanel>
     </View>
   );

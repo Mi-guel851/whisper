@@ -1,4 +1,6 @@
 "use client";
+import { SPRING_VARIANTS } from "@/lib/springs";
+
 
 import type { ReactNode } from "react";
 import { motion, useMotionTemplate, useMotionValue, useSpring } from "framer-motion";
@@ -36,9 +38,9 @@ export default function BentoCard({
   const y = useMotionValue(0);
   // Springs rather than raw values: a glow pinned exactly to the cursor feels
   // mechanical, because nothing physical tracks that precisely.
-  const glowX = useSpring(x, { stiffness: 260, damping: 34 });
-  const glowY = useSpring(y, { stiffness: 260, damping: 34 });
-  const glowOpacity = useSpring(0, { stiffness: 200, damping: 30 });
+  const glowX = useSpring(x, { ...SPRING_VARIANTS.gentle });
+  const glowY = useSpring(y, { ...SPRING_VARIANTS.gentle });
+  const glowOpacity = useSpring(0, { ...SPRING_VARIANTS.gentle });
 
   const glow = useMotionTemplate`radial-gradient(300px circle at ${glowX}px ${glowY}px, color-mix(in srgb, var(--theme-accent-purple) 20%, transparent), transparent 72%)`;
 

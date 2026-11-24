@@ -1,9 +1,11 @@
+import { cancelAnimation } from "react-native-reanimated";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { BlurView } from "expo-blur";
 import { BLUR_METHOD } from "@/lib/blur";
 import { LinearGradient } from "expo-linear-gradient";
 import React from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -186,7 +188,9 @@ function RecordingPulse({ active }: { active: boolean }) {
     opacity.value = active
       ? withRepeat(withTiming(0.25, { duration: 700, easing: Easing.inOut(Easing.ease) }), -1, true)
       : withTiming(1, { duration: 150 });
-  }, [active, opacity]);
+  
+return () => { cancelAnimation(opacity); };
+}, [active, opacity]);
 
   const style = useAnimatedStyle(() => ({ opacity: opacity.value }));
 

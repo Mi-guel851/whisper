@@ -1,4 +1,6 @@
 "use client";
+import { SPRING_VARIANTS } from "@/lib/springs";
+
 
 import { useRef } from "react";
 import { motion, useMotionValue, useSpring, useTransform } from "framer-motion";
@@ -60,7 +62,7 @@ export default function TiltCard({
 
   /* Near-critically damped: it arrives quickly and does not wobble. Overshoot
      belongs on motion the user threw, not on motion that tracks them 1:1. */
-  const config = { stiffness: 320, damping: 28, mass: 0.6 };
+  const config = { ...SPRING_VARIANTS.gentle };
   const sx = useSpring(px, config);
   const sy = useSpring(py, config);
   const sScale = useSpring(lift, config);

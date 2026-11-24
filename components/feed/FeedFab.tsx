@@ -60,7 +60,7 @@ function FeedFabBase({ onClick, hidden = false, reducedMotion }: FeedFabProps) {
           : { opacity: 1, scale: 1, pointerEvents: "auto" }
       }
       transition={reducedMotion ? { duration: 0.12 } : spring.snappy}
-      whileTap={reducedMotion ? undefined : { scale: 0.92 }}
+      
     >
       <Plus size={27} strokeWidth={2.6} aria-hidden />
     </motion.button>

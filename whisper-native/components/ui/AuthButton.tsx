@@ -1,16 +1,9 @@
+import { SPRINGS } from "@/lib/springs";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { LinearGradient } from "expo-linear-gradient";
 import { useEffect, useRef } from "react";
-import {
-  Animated,
-  Easing,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-  type StyleProp,
-  type ViewStyle,
-} from "react-native";
+import { Animated, Easing, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 
 import { vibrate } from "@/lib/haptics";
 import { COLORS, FLAT_CONTROL, FLAT_TEXT, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, useStyles } from "@/lib/theme";
@@ -83,14 +76,14 @@ export function AuthButton({
     if (inactive) press.setValue(0);
   }, [inactive, press]);
 
-  const scale = press.interpolate({ inputRange: [0, 1], outputRange: [1, reduced ? 1 : 0.985] });
+  const scale = press.interpolate({ inputRange: [0, 1], outputRange: [1, 1] });
   const overlay = press.interpolate({ inputRange: [0, 1], outputRange: [0, reduced ? 0 : 0.12] });
 
   const pressIn = () => {
-    Animated.timing(press, { toValue: 1, duration: 110, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
+    Animated.spring(press, { ...SPRINGS.snappy, toValue: 1, useNativeDriver: true }).start();
   };
   const pressOut = () => {
-    Animated.timing(press, { toValue: 0, duration: 180, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
+    Animated.spring(press, { ...SPRINGS.snappy, toValue: 0, useNativeDriver: true }).start();
   };
 
   const isGoogle = variant === "google";

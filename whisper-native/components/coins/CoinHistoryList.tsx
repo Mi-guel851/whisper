@@ -2,7 +2,8 @@ import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { ArrowDownLeftGlyph, ArrowUpRightGlyph, CoinsGlyph } from "@/components/CoinsGlyph";
 import { LinearGradient } from "expo-linear-gradient";
 import React from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 
 import { CoinChestIllustration } from "@/components/coins/CoinChestIllustration";
@@ -79,7 +80,7 @@ export function CoinHistoryRow({
           if (!reduced) scale.value = withSpring(0.985, SPRINGS.snappy);
         }}
         onPressOut={() => {
-          scale.value = withSpring(1, SPRINGS.snappy);
+          
         }}
         accessibilityRole="button"
         accessibilityLabel={`View receipt for ${tx.description || "wallet activity"}, ${credit ? "plus" : "minus"} ${formatCoins(Math.abs(tx.amount))} coins`}

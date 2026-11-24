@@ -1,7 +1,9 @@
+import { cancelAnimation } from "react-native-reanimated";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { LinearGradient as ExpoLinearGradient } from "expo-linear-gradient";
 import React from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { GlassCard } from "./GlassCard";
@@ -57,7 +59,9 @@ export function WhisperCard({
 
   React.useEffect(() => {
     tone.value = withTiming(whisper.is_read ? 0 : 1, { duration: 240, easing: Easing.out(Easing.cubic) });
-  }, [tone, whisper.is_read]);
+  
+return () => { cancelAnimation(tone); };
+}, [tone, whisper.is_read]);
 
   /* The unread accent bar. An unread whisper in a list of forty has to be
      findable by shape, not by reading forty timestamps. */

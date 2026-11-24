@@ -1,3 +1,4 @@
+import { SPRINGS } from "@/lib/springs";
 import type { MediaScope } from "./mediaScope";
 import {
   AudioQuality,
@@ -188,7 +189,7 @@ export function useVoiceRecorder(scope?: MediaScope, isScreenFocused?: () => boo
     if (update.isRecording && typeof update.metering === "number") {
       const peak = meteringToPeak(update.metering);
       if (peaksRef.current.length < MAX_PEAK_SAMPLES) peaksRef.current.push(peak);
-      metering.value = withSpring(Math.max(0.04, peak / 100), { damping: 18, stiffness: 220 });
+      metering.value = withSpring(Math.max(0.04, peak / 100), SPRINGS.snappy);
     }
   }, [metering, recorder]);
 
@@ -378,7 +379,7 @@ export function useVoiceRecorder(scope?: MediaScope, isScreenFocused?: () => boo
     try {
       syncRecorderStatus();
       recorder.pause();
-      metering.value = withSpring(0.06, { damping: 18, stiffness: 220 });
+      metering.value = withSpring(0.06, SPRINGS.snappy);
       setStatus("paused");
     } catch {
       setError("Couldn't pause the recording.");

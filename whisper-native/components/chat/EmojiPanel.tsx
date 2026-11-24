@@ -1,18 +1,9 @@
+import { cancelAnimation } from "react-native-reanimated";
 import { FlashList } from "@shopify/flash-list";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import {
-  Platform,
-  Pressable,
-  ScrollView,
-  SectionList,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-  useWindowDimensions,
-  type ViewToken,
-} from "react-native";
+import { Platform, ScrollView, SectionList, StyleSheet, Text, TextInput, View, useWindowDimensions, type ViewToken } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -410,7 +401,9 @@ function LoadingDot({ delay }: { delay: number }) {
         true
       )
     );
-  }, [delay, translateY]);
+  
+return () => { cancelAnimation(translateY); };
+}, [delay, translateY]);
   const style = useAnimatedStyle(() => ({ transform: [{ translateY: translateY.value }] }));
   return <Animated.View style={[stylesDot.dot, style]} />;
 }

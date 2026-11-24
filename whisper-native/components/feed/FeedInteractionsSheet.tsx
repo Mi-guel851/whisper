@@ -1,5 +1,6 @@
 import React from "react";
-import { Pressable, Text, View, ScrollView } from "react-native";
+import { Text, View, ScrollView } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import { Sheet } from "@/components/Sheet";
 import { supabase } from "@/lib/supabase";
 import { ensureAnonNames, useAnonName } from "@/lib/identity";

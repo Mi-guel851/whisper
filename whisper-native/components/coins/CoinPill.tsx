@@ -3,7 +3,8 @@ import { CoinsGlyph } from "@/components/CoinsGlyph";
 import { FrostPanel } from "@/components/glass/FrostPanel";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { type ComponentProps } from "react";
-import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle, useWindowDimensions } from "react-native";
+import { StyleSheet, Text, View, type StyleProp, type ViewStyle, useWindowDimensions } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 
 import { formatCoins } from "@/lib/format";
@@ -79,10 +80,10 @@ export function CoinPill({
           onPress={onPress}
           disabled={!interactive}
           onPressIn={() => {
-            scale.value = withSpring(0.955, SPRINGS.snappy);
+            
           }}
           onPressOut={() => {
-            scale.value = withSpring(1, SPRINGS.snappy);
+            
           }}
           accessibilityRole={interactive ? "button" : "text"}
           accessibilityLabel={

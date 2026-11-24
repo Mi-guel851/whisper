@@ -1,4 +1,6 @@
 "use client";
+import { SPRING_VARIANTS } from "@/lib/springs";
+
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -173,7 +175,7 @@ export default function Navbar() {
             initial={{ opacity: 0, y: reduced ? 0 : -8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: reduced ? 0 : -8 }}
-            transition={{ duration: reduced ? 0 : duration.fast, ease: ease.outQuint }}
+            transition={{ ...SPRING_VARIANTS.gentle }}
             className="glass-control nav-mobile-menu mx-auto mt-2 max-w-7xl overflow-hidden rounded-2xl p-2 lg:hidden"
           >
             {links.map((link) => {

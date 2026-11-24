@@ -1,5 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Linking, Pressable, Text, View } from 'react-native';
+import { Alert, Linking, Text, View } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import { firstTextLink, webLink } from '../../shared/textLinks';
 import { requestWebsitePreview, type WebsitePreview as Preview } from '../../shared/websitePreview';
 import { supabase, withAuthTimeout } from '@/lib/supabase';

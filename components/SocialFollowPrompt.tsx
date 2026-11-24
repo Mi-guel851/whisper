@@ -1,4 +1,6 @@
 "use client";
+import { AnimatePresence } from "framer-motion";
+
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname } from "next/navigation";
@@ -245,9 +247,9 @@ export default function SocialFollowPrompt() {
     window.open(link.url, "_blank", "noopener,noreferrer");
   }, []);
 
-  if (links.length === 0) return null;
+  if (links.length === 0) return <AnimatePresence propagate>{null}</AnimatePresence>;
 
-  return (
+  return <AnimatePresence propagate>{(
     <Modal open={open} onClose={close} size="sm" showClose className="overflow-hidden">
       <div className="relative px-6 pb-6 pt-8 text-center">
         {/* Brand wash behind the ghost. Same radial-over-panel treatment as the
@@ -326,7 +328,7 @@ export default function SocialFollowPrompt() {
                   transition={
                     reduced ? tween.base : { ...spring.snappy, delay: 0.16 + i * 0.05 }
                   }
-                  whileTap={reduced ? undefined : { scale: 0.93 }}
+                  
                 >
                   <span
                     className="relative grid h-12 w-12 place-items-center rounded-2xl transition-transform duration-200 group-hover:-translate-y-0.5"
@@ -374,5 +376,5 @@ export default function SocialFollowPrompt() {
         </motion.div>
       </div>
     </Modal>
-  );
+  )}</AnimatePresence>;
 }

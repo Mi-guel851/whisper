@@ -1,4 +1,5 @@
 "use client";
+import { SPRING_VARIANTS } from "@/lib/springs";
 
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useMotionValue, useTransform, animate } from "framer-motion";
@@ -528,7 +529,7 @@ function VoiceRecorderBase({
         <motion.div
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ type: "spring", bounce: 0, duration: 0.32 }}
+          transition={SPRING_VARIANTS.sheet}
           className="chat-recording-panel absolute inset-x-0 bottom-0 z-30 flex flex-col gap-3 rounded-[26px] px-4 pb-3 pt-3.5"
         >
           <div className="flex items-center gap-3">

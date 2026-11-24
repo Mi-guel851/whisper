@@ -14,7 +14,8 @@ import { LikeBurst, LikeBurstLayer, LikeBurstProvider } from "@/components/feed/
 import { Avatar } from "@/components/Avatar";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { LoadingImage } from "@/components/LoadingImage";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 
 import { FrostPanel } from "@/components/glass/FrostPanel";
@@ -238,6 +239,7 @@ export const ProfilePostRow = React.memo(function ProfilePostRow({
         style={styles.action}
         accessibilityRole="button"
         accessibilityLabel={label}
+        springLike={label === "Like" ? active : undefined}
       >
         <View style={styles.heartWrap}>
           {label === "Like" ? <LikeBurst active={active} /> : null}
@@ -265,8 +267,8 @@ export const ProfilePostRow = React.memo(function ProfilePostRow({
           vibrate("tap");
           onPress();
         }}
-        onPressIn={() => { scale.value = withSpring(0.985, SPRINGS.snappy); }}
-        onPressOut={() => { scale.value = withSpring(1, SPRINGS.snappy); }}
+        onPressIn={() => {  }}
+        onPressOut={() => {  }}
         accessibilityRole="button"
         accessibilityLabel={[pinned ? "Pinned" : null, header, body].filter(Boolean).join(". ")}
       >
@@ -385,8 +387,8 @@ export const MediaCell = React.memo(function MediaCell({ uri, fallbackUri, onPre
         vibrate("tap");
         onPress();
       }}
-      onPressIn={() => { scale.value = withSpring(0.95, SPRINGS.snappy); }}
-      onPressOut={() => { scale.value = withSpring(1, SPRINGS.snappy); }}
+      onPressIn={() => {  }}
+      onPressOut={() => {  }}
       accessibilityRole="button"
       accessibilityLabel="Open whisper"
     >

@@ -289,7 +289,7 @@ export default function ProfilePage() {
           type="button"
           aria-label="Account options"
           onClick={() => setOptionsOpen(true)}
-          whileTap={reduced ? undefined : { scale: 0.96 }}
+          
           transition={spring.snappy}
           className="own-profile-icon-action grid h-12 w-12 flex-none place-items-center transition-colors hover:bg-[var(--fill-2)]"
           style={{

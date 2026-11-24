@@ -1,3 +1,4 @@
+import GlobalSpringMotion from "@/components/GlobalSpringMotion";
 import type { Metadata, Viewport } from "next";
 import Script from "next/script";
 import { siteOrigin } from "@/lib/postUrl";
@@ -54,6 +55,7 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <body>
+        <GlobalSpringMotion>
         {/* Runs before first paint, which is the whole point: the stored
             preference has to be on <html> before the browser paints, or a
             light-theme user watches a dark screen repaint itself after
@@ -135,6 +137,7 @@ export default function RootLayout({
             <AppExperienceBoundary>{children}</AppExperienceBoundary>
           </ToastProvider>
         </ThemeProvider>
+      </GlobalSpringMotion>
       </body>
     </html>
   );

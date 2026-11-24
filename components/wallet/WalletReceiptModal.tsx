@@ -1,4 +1,6 @@
 "use client";
+import { AnimatePresence } from "framer-motion";
+
 
 import { ArrowDownLeft, ArrowUpRight, Check, Copy, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -122,7 +124,7 @@ export default function WalletReceiptModal({
      reward is a question the user never asked. */
   const showFee = receipt ? receipt.has_fee !== false : false;
 
-  return (
+  return <AnimatePresence propagate>{(
     <Modal
       open={Boolean(receipt)}
       onClose={onClose}
@@ -292,5 +294,5 @@ export default function WalletReceiptModal({
         </div>
       )}
     </Modal>
-  );
+  )}</AnimatePresence>;
 }

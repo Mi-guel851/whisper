@@ -1,3 +1,4 @@
+import { cancelAnimation } from "react-native-reanimated";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import Animated, {
@@ -160,7 +161,9 @@ export default function ScreenEffectOverlay() {
         if (finished) runOnJS(clear)();
       },
     );
-  }, [burst, clear, progress]);
+  
+return () => { cancelAnimation(progress); };
+}, [burst, clear, progress]);
 
   if (!burst || reducedMotion) return null;
 

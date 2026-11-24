@@ -1,4 +1,6 @@
 "use client";
+import { AnimatePresence } from "framer-motion";
+
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -226,7 +228,7 @@ export default function ProfileOptionsSheet({
 
   const selectedReason = USER_REPORT_REASONS.find((entry) => entry.key === reportReason);
 
-  return (
+  return <AnimatePresence propagate>{(
     <>
       <Modal
         open={open}
@@ -383,7 +385,7 @@ export default function ProfileOptionsSheet({
         </div>
       </Modal>
     </>
-  );
+  )}</AnimatePresence>;
 }
 
 async function currentUserId(): Promise<string | null> {

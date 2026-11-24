@@ -2,7 +2,8 @@ import { FlashList } from "@shopify/flash-list";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { Image } from "expo-image";
 import { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, type ImageSourcePropType, type ImageStyle, type StyleProp } from "react-native";
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View, type ImageSourcePropType, type ImageStyle, type StyleProp } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 
 import { LoadingImage } from "@/components/LoadingImage";
 import {

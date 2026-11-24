@@ -1,5 +1,6 @@
 import { ProfileSurface } from "@/components/profile/ProfileSurface";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import { LinearGradient } from "expo-linear-gradient";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { WhisperCoinIcon } from "@/components/WhisperCoinIcon";

@@ -54,7 +54,7 @@ export default function SectionHeader({
           type="button"
           className="friend-section-action"
           onClick={action.onClick}
-          whileTap={reduced ? undefined : { scale: 0.96 }}
+          
           transition={spring.snappy}
         >
           {action.label}

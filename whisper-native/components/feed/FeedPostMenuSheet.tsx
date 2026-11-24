@@ -1,6 +1,7 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import React, { useState } from "react";
-import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 
 import { Sheet } from "@/components/Sheet";
 import { vibrate } from "@/lib/haptics";

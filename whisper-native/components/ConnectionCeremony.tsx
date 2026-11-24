@@ -1,8 +1,13 @@
+import { cancelAnimation } from "react-native-reanimated";
+import { MotionPresence } from "@/components/SpringModal";
+import { SPRINGS } from "@/lib/springs";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { useReducedMotion } from "@/components/ui/useReducedMotion";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useEffect } from "react";
-import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
+import { SpringModal as Modal } from "@/components/SpringModal";
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -41,8 +46,8 @@ const BASE_DELAY_MS = 150;
 const DOT_STEP_MS = 140;
 const EMBLEM_DELAY_MS = BASE_DELAY_MS + 7 * DOT_STEP_MS;
 const AUTO_DISMISS_MS = 4200;
-const DOT_SPRING = { stiffness: 420, damping: 18 };
-const EMBLEM_SPRING = { stiffness: 320, damping: 16 };
+const DOT_SPRING = { ...SPRINGS.sheet };
+const EMBLEM_SPRING = { ...SPRINGS.sheet };
 const ACCENT = ["#38BDF8", "#8B5CF6"] as const;
 
 export default function ConnectionCeremony({
@@ -64,9 +69,9 @@ export default function ConnectionCeremony({
     return () => clearTimeout(timer);
   }, [show, onDismiss]);
 
-  if (!show) return null;
+  if (!show) return <MotionPresence>{null}</MotionPresence>;
 
-  return (
+  return <MotionPresence>{(
     <Modal transparent visible animationType="fade" onRequestClose={onDismiss} statusBarTranslucent>
       <Pressable
         style={StyleSheet.absoluteFill}
@@ -120,7 +125,7 @@ export default function ConnectionCeremony({
         </View>
       </Pressable>
     </Modal>
-  );
+  )}</MotionPresence>;
 }
 
 /** One day-mark: a dot that springs in on its turn, haloed by the accent.
@@ -136,7 +141,9 @@ function CeremonyDot({ index, reduced }: { index: number; reduced: boolean }) {
       return;
     }
     progress.value = withDelay(BASE_DELAY_MS + index * DOT_STEP_MS, withSpring(1, DOT_SPRING));
-  }, [index, progress, reduced]);
+  
+return () => { cancelAnimation(progress); };
+}, [index, progress, reduced]);
 
   const animated = useAnimatedStyle(() => ({
     transform: [{ scale: 0.3 + progress.value * 0.7 }],
@@ -165,7 +172,9 @@ function CeremonyEmblem({ reduced }: { reduced: boolean }) {
       return;
     }
     progress.value = withDelay(EMBLEM_DELAY_MS, withSpring(1, EMBLEM_SPRING));
-  }, [progress, reduced]);
+  
+return () => { cancelAnimation(progress); };
+}, [progress, reduced]);
 
   const animated = useAnimatedStyle(() => ({
     transform: [{ scale: 0.4 + progress.value * 0.6 }],
@@ -208,7 +217,9 @@ function CeremonyLine({
       delayMs,
       withTiming(1, { duration: 320, easing: Easing.out(Easing.cubic) })
     );
-  }, [delayMs, progress, reduced]);
+  
+return () => { cancelAnimation(progress); };
+}, [delayMs, progress, reduced]);
 
   const animated = useAnimatedStyle(() => ({
     opacity: progress.value,

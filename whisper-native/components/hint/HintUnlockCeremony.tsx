@@ -1,6 +1,8 @@
+import { MotionPresence } from "@/components/SpringModal";
 import { HintCeremonyGlyph } from "./HintCeremonyGlyph";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { AppState, Modal, StyleSheet, Text, View, type ViewStyle } from "react-native";
+import { AppState, StyleSheet, Text, View, type ViewStyle } from "react-native";
+import { SpringModal as Modal } from "@/components/SpringModal";
 import Animated, {
   cancelAnimation,
   runOnJS,
@@ -175,7 +177,7 @@ export function HintUnlockCeremony({
   const radarStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${radar.value}deg` }] }));
   const progressStyle = useAnimatedStyle(() => ({ width: `${progress.value * 100}%` as `${number}%` }));
 
-  return (
+  return <MotionPresence>{(
     <Modal visible={visible} transparent animationType="fade" statusBarTranslucent onRequestClose={onClose}>
       <SafeAreaView style={styles.root}>
         {/* The global theme's own canvas, with a brand tint wash over it -
@@ -260,7 +262,7 @@ export function HintUnlockCeremony({
         </View>
       </SafeAreaView>
     </Modal>
-  );
+  )}</MotionPresence>;
 }
 
 const makeStyles = () =>

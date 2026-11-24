@@ -1,7 +1,8 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { LinearGradient } from "expo-linear-gradient";
 import React from "react";
-import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 
 import { useReducedMotion } from "@/components/ui/useReducedMotion";
@@ -54,7 +55,7 @@ function RailCell({ action }: { action: CoinAction }) {
           if (!reduced) scale.value = withSpring(0.93, SPRINGS.snappy);
         }}
         onPressOut={() => {
-          scale.value = withSpring(1, SPRINGS.snappy);
+          
         }}
         accessibilityRole="button"
         accessibilityLabel={action.accessibilityLabel ?? action.label}

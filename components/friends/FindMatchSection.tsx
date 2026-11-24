@@ -83,7 +83,7 @@ export default function FindMatchSection({
             type="button"
             className="match-card-scan"
             onClick={onScan}
-            whileTap={reduced ? undefined : { scale: 0.95 }}
+            
             transition={spring.snappy}
           >
             <Sparkles size={14} aria-hidden />

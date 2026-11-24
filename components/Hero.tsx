@@ -1,4 +1,6 @@
 "use client";
+import { SPRING_VARIANTS } from "@/lib/springs";
+
 
 import { motion } from "framer-motion";
 import { ArrowRight, Play } from "lucide-react";
@@ -62,7 +64,7 @@ function HeroChip({
       className={`hero-chip flex ${className}`}
       initial={reduced ? { opacity: 0 } : { opacity: 0, x: side === "left" ? -24 : 24 }}
       animate={reduced ? { opacity: 1 } : { opacity: 1, x: 0 }}
-      transition={{ delay, duration: 0.6, ease: [0.34, 1.56, 0.64, 1] }}
+      transition={{ ...SPRING_VARIANTS.gentle, delay }}
     >
       <motion.div
         className="flex items-center gap-2.5"
@@ -211,11 +213,7 @@ export default function Hero() {
         className="relative order-first flex items-center justify-center lg:order-none"
         initial={reduced ? { opacity: 0 } : { opacity: 0, y: 44 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{
-          duration: reduced ? 0.2 : 0.8,
-          delay: reduced ? 0 : 0.4,
-          ease: ease.outExpo,
-        }}
+        transition={{ ...SPRING_VARIANTS.gentle, delay: reduced ? 0 : 0.4 }}
       >
         <div className="relative w-fit">
           {/* Ambient bloom behind the device. */}

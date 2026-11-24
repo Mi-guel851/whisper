@@ -129,7 +129,7 @@ function AnimatedEmojiImpl({
   const artworkSrc = url ?? "";
 
   return (
-    <span
+    <span data-spring-press
       className={`relative inline-flex shrink-0 items-center justify-center align-middle leading-none ${className}`}
       style={box}
       onClick={enableTapToReplay && !loop ? replay : undefined}

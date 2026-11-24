@@ -139,14 +139,14 @@ export default function AnonymousLinkHero({ profile }: { profile: DashboardProfi
       </div>
 
       {qrOpen && link ? (
-        <div
+        <div data-spring-press
           role="dialog"
           aria-modal="true"
           aria-label="Your QR code"
           className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-6"
           onClick={() => setQrOpen(false)}
         >
-          <div
+          <div data-spring-press
             className="grid max-w-full justify-items-center gap-3 rounded-[18px] border border-[var(--theme-border)] bg-[var(--theme-surface-solid)] p-6"
             onClick={(event) => event.stopPropagation()}
           >

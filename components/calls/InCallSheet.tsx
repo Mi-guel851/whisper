@@ -1,7 +1,9 @@
 "use client";
+import { SPRING_VARIANTS } from "@/lib/springs";
+
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { motion } from "framer-motion";
+import { useIsPresent, motion } from "framer-motion";
 import {
   ChevronDown,
   Lock,
@@ -19,7 +21,6 @@ import {
 import { formatCallDuration } from "@/lib/calls/callFormat";
 import type { CallStatus } from "@/lib/calls/callSession";
 import useSafeReducedMotion from "@/lib/useSafeReducedMotion";
-import { spring } from "@/lib/motion";
 import VoiceWaveform from "./VoiceWaveform";
 
 /** Every state the sheet draws — everything but "no call". */
@@ -167,19 +168,20 @@ export default function InCallSheet({
     return STATUS_LABEL[status];
   }, [status, startedAt, now, remoteRinging]);
 
+  const present = useIsPresent();
   const subLabel = SUB_LABEL[status];
   const canMinimize = !incoming && typeof onMinimize === "function";
 
   return (
-    <motion.div
+    <motion.div aria-hidden={!present} inert={!present}
       role={incoming ? "dialog" : undefined}
       aria-modal={incoming ? "true" : undefined}
       aria-label={incoming ? `Incoming voice call from ${name}` : `Voice call with ${name}`}
       className="call-surface fixed inset-0 z-[70] flex flex-col overflow-hidden bg-[var(--theme-bg)] px-6 pb-[max(2rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] text-[var(--theme-text)]"
-      initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 1.02 }}
-      animate={{ opacity: 1, scale: 1 }}
-      exit={{ opacity: 0 }}
-      transition={reduced ? { duration: 0 } : { duration: 0.22, ease: "easeOut" }}
+      initial={reduced ? { opacity: 0 } : { opacity: 0, y: incoming ? "-100%" : "100%" }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={reduced ? { opacity: 0 } : { opacity: 0, y: incoming ? "-100%" : "100%" }}
+      transition={reduced ? { duration: .12 } : SPRING_VARIANTS.sheet}
     >
       {incoming && (
         <span className="sr-only" role="status" aria-live="polite">
@@ -337,7 +339,7 @@ export default function InCallSheet({
               <motion.button
                 type="button"
                 onClick={onDecline}
-                whileTap={reduced ? undefined : { scale: 0.92, transition: spring.snappy }}
+                
                 className="flex h-16 w-16 items-center justify-center rounded-full bg-[#ef4444] text-white shadow-2xl shadow-red-950/60 ring-4 ring-red-500/20 transition active:brightness-90 focus:outline-none focus-visible:ring-white/80"
                 aria-label="Decline call"
               >
@@ -353,7 +355,7 @@ export default function InCallSheet({
                 onClick={onAccept}
                 animate={reduced ? undefined : { scale: [1, 1.06, 1] }}
                 transition={reduced ? { duration: 0 } : { duration: 1.4, repeat: Infinity, ease: "easeInOut" }}
-                whileTap={reduced ? undefined : { scale: 0.92 }}
+                
                 className="flex h-16 w-16 items-center justify-center rounded-full bg-[var(--theme-accent-purple)] text-white shadow-2xl shadow-emerald-950/60 ring-4 ring-emerald-400/20 focus:outline-none focus-visible:ring-white/80"
                 aria-label="Accept call"
               >
@@ -414,7 +416,7 @@ export default function InCallSheet({
               <motion.button
                 type="button"
                 onClick={onHangUp}
-                whileTap={reduced ? undefined : { scale: 0.92, transition: spring.snappy }}
+                
                 className="flex h-16 w-16 items-center justify-center rounded-full bg-[#ef4444] text-white shadow-2xl shadow-red-950/60 ring-4 ring-red-500/20 transition active:brightness-90"
                 aria-label="End call"
               >
@@ -453,7 +455,6 @@ function RoundSecondaryButton({
   label,
   active,
   disabled,
-  reduced,
   onClick,
   children,
 }: {
@@ -469,7 +470,7 @@ function RoundSecondaryButton({
       <motion.button
         type="button"
         onClick={onClick}
-        whileTap={disabled || reduced ? undefined : { scale: 0.9, transition: spring.snappy }}
+        
         disabled={disabled}
         className="flex h-12 w-12 items-center justify-center rounded-full shadow-lg transition disabled:opacity-40"
         style={{

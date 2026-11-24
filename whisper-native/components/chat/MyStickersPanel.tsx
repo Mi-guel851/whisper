@@ -1,3 +1,4 @@
+import { MotionPresence } from "@/components/SpringModal";
 import { Sheet } from "@/components/Sheet";
 import { FlashList } from "@shopify/flash-list";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
@@ -5,15 +6,8 @@ import { LoadingImage } from "@/components/LoadingImage";
 import * as ImagePicker from "expo-image-picker";
 import { LinearGradient } from "expo-linear-gradient";
 import { useEffect, useRef, useState } from "react";
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import { captureRef } from "react-native-view-shot";
 
 import type { PendingPhotoPreview } from "@/components/chat/PhotoSendPreview";
@@ -298,7 +292,7 @@ export default function MyStickersPanel({
         />
       ) : null}
 
-      {deleteTarget ? (
+      <MotionPresence>{deleteTarget ? (
         <Sheet visible title="Delete this sticker?" showClose={false} dismissable={!deleting} onClose={() => { if (!deleting) setDeleteTarget(null); }}>
           <View style={styles.confirmContent}>
             <LoadingImage uri={deleteTarget.media_url} style={styles.confirmImage} contentFit="contain" />
@@ -320,7 +314,7 @@ export default function MyStickersPanel({
             </View>
           </View>
         </Sheet>
-      ) : null}
+      ) : null}</MotionPresence>
     </View>
   );
 }

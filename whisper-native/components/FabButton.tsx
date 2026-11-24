@@ -1,4 +1,5 @@
-import { Pressable, type StyleProp, type ViewStyle } from "react-native";
+import { type StyleProp, type ViewStyle } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 
 import { vibrate } from "@/lib/haptics";
@@ -34,10 +35,10 @@ export function FabButton({
           onPress();
         }}
         onPressIn={() => {
-          press.value = withSpring(0.92, SPRINGS.snappy);
+          
         }}
         onPressOut={() => {
-          press.value = withSpring(1, SPRINGS.snappy);
+          
         }}
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel}

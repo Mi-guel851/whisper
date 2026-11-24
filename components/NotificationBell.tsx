@@ -195,7 +195,7 @@ export default function NotificationBell() {
         <>
           {/* Mobile only (display:none on desktop): catches outside taps so
               they close the sheet instead of activating the page beneath it. */}
-          <div className="notif-bell-scrim" aria-hidden="true" onClick={() => setOpen(false)} />
+          <div data-spring-press className="notif-bell-scrim" aria-hidden="true" onClick={() => setOpen(false)} />
           <div className="notif-bell-panel" role="dialog" aria-label="Notification settings">
           <p className="notif-bell-title">Notifications</p>
 

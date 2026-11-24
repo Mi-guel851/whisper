@@ -1,4 +1,6 @@
 "use client";
+import { AnimatePresence } from "framer-motion";
+
 
 import { useRouter } from "next/navigation";
 import Modal from "@/components/Modal";
@@ -18,9 +20,9 @@ export default function VerificationModal({ open, onClose, onStatusChange, onOpe
     onClose();
     if (onStatusChange) void fetchMyVerificationStatus().then(onStatusChange);
   };
-  return <Modal open={open} onClose={close} variant="page" title="Your verification journey" description="Genuine connection. Separate human approval." size="lg" glass>
+  return <AnimatePresence propagate>{<Modal open={open} onClose={close} variant="page" title="Your verification journey" description="Genuine connection. Separate human approval." size="lg" glass>
     <div className="verification-panel modal-page-body membership-page" style={{ padding: "0 24px 32px", minHeight: 0, background: "transparent" }}>
       {open && <VerificationCenter onMembershipNeeded={(badge) => { close(); if (onOpenMembership) onOpenMembership(badge); else router.push("/coins#membership-plans"); }} />}
     </div>
-  </Modal>;
+  </Modal>}</AnimatePresence>;
 }

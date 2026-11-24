@@ -3,7 +3,8 @@ import { PasswordStrength } from "@/components/auth/PasswordStrength";
 import { checkPassword } from "@/lib/passwordStrength";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Keyboard, StyleSheet, Text, TextInput, View } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 
 import { Spinner } from "@/components/Spinner";
 import { CountryPickerSheet } from "@/components/ui/CountryPickerSheet";

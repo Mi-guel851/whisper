@@ -1,5 +1,6 @@
-// ProfileCard.tsx
 "use client";
+// ProfileCard.tsx
+
 
 import { useEffect, useState } from "react";
 import Link from "next/link";

@@ -71,7 +71,7 @@ export default function BubbleStylePicker({
               type="button"
               onClick={() => void choose(style)}
               disabled={!state || isBusy || active}
-              whileTap={reduced || active ? undefined : { scale: 0.96 }}
+              
               className={`coins-bubble-card ${active ? "is-popular" : ""}`}
               style={{ textAlign: "left", cursor: active ? "default" : "pointer" }}
               aria-label={

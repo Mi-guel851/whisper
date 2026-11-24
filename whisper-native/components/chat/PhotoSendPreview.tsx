@@ -1,3 +1,4 @@
+import { MotionPresence } from "@/components/SpringModal";
 import { FittedEmoji } from "@/components/ui/FittedEmoji";
 import { useEditorThumbnail } from "@/lib/useEditorThumbnail";
 import { safeErrorMessage } from "@/lib/errors";
@@ -8,18 +9,9 @@ import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { Image as ExpoImage } from "expo-image";
 import { FlipType, SaveFormat, manipulateAsync } from "expo-image-manipulator";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  ActivityIndicator,
-  Image as RNImage,
-  Keyboard,
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { ActivityIndicator, Image as RNImage, Keyboard, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
+import { SpringModal as Modal } from "@/components/SpringModal";
 import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -660,7 +652,7 @@ export function PhotoSendPreview({
     if (quality === "hd" && !canUseHD(dims?.w, dims?.h)) setQuality("standard");
   }, [dims?.w, dims?.h, quality]);
 
-  if (!photo) return null;
+  if (!photo) return <MotionPresence>{null}</MotionPresence>;
 
   const toggleMode = (next: EditorMode) => {
     Keyboard.dismiss();
@@ -693,7 +685,7 @@ export function PhotoSendPreview({
 
   const closeEditor = () => { ++editGenerationRef.current; onClose(); };
 
-  return (
+  return <MotionPresence>{(
     <Modal visible animationType="fade" onRequestClose={closeEditor} statusBarTranslucent presentationStyle="overFullScreen">
       {/* RNGH gestures are dead inside a bare Modal — the pan, pinch and tap
           of every overlay and of the drawing layer need a root view of their
@@ -1190,7 +1182,7 @@ export function PhotoSendPreview({
         <TypingSparks />
       </GestureHandlerRootView>
     </Modal>
-  );
+  )}</MotionPresence>;
 }
 
 const styles = StyleSheet.create({

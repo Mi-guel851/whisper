@@ -1,4 +1,6 @@
 "use client";
+import { AnimatePresence } from "framer-motion";
+
 
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
@@ -64,8 +66,8 @@ export default function AnnouncementPrompt() {
 
   /* The assistant's route list, reused rather than duplicated: the set of pages
      where an uninvited dialog is unwelcome is the same set. */
-  if (assistantHiddenOn(pathname)) return null;
-  if (!current || !introDone) return null;
+  if (assistantHiddenOn(pathname)) return <AnimatePresence propagate>{null}</AnimatePresence>;
+  if (!current || !introDone) return <AnimatePresence propagate>{null}</AnimatePresence>;
 
   const meta = KIND_META[current.kind] ?? KIND_META.info;
   const Icon = meta.icon;
@@ -87,7 +89,7 @@ export default function AnnouncementPrompt() {
     if (!result.ok) setVoteError({ id: current.id, text: result.error ?? "Couldn't record that vote." });
   };
 
-  return (
+  return <AnimatePresence propagate>{(
     <Modal
       open
       onClose={() => dismiss(current.id)}
@@ -106,7 +108,7 @@ export default function AnnouncementPrompt() {
         onDismiss={() => dismiss(current.id)}
       />
     </Modal>
-  );
+  )}</AnimatePresence>;
 }
 
 function AnnouncementBody({

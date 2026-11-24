@@ -1,4 +1,6 @@
 "use client";
+import { SPRING_VARIANTS } from "@/lib/springs";
+
 
 import { motion, AnimatePresence } from "framer-motion";
 import { Lock, X, ExternalLink } from "lucide-react";
@@ -45,11 +47,11 @@ export default function EncryptionInfoModal({ open, onClose, recipientName }: Pr
             initial={{ opacity: 0, y: 20, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 20, scale: 0.98 }}
-            transition={{ duration: 0.2, ease: "easeOut" }}
+            transition={{ ...SPRING_VARIANTS.sheet }}
             className="fixed inset-0 z-[101] flex items-center justify-center p-4"
             onClick={onClose}
           >
-            <div
+            <div data-spring-press
               data-surface="dark"
               className="relative w-full max-w-[360px] overflow-hidden rounded-[24px] border border-white/[0.08] p-6 shadow-[0_24px_60px_rgba(0,0,0,0.6)]"
               style={{ background: "#0a0814" }}

@@ -1,3 +1,4 @@
+import { cancelAnimation } from "react-native-reanimated";
 import { safeErrorMessage } from "@/lib/errors";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { BlurView } from "expo-blur";
@@ -5,15 +6,8 @@ import { BLUR_METHOD } from "@/lib/blur";
 import * as Clipboard from "expo-clipboard";
 import { router, useFocusEffect } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  Linking,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { Linking, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { CoinBadge } from "@/components/CoinBadge";
@@ -778,7 +772,9 @@ function SettingRow({
 
   useEffect(() => {
     dim.value = withTiming(disabled ? 0.45 : 1, { duration: 180, easing: Easing.out(Easing.cubic) });
-  }, [dim, disabled]);
+  
+return () => { cancelAnimation(dim); };
+}, [dim, disabled]);
 
   const style = useAnimatedStyle(() => ({ opacity: dim.value }));
 

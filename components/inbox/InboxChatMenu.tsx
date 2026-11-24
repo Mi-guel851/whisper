@@ -1,4 +1,6 @@
 "use client";
+import { SPRING_VARIANTS } from "@/lib/springs";
+
 
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
@@ -128,13 +130,13 @@ export default function InboxChatMenu({
       {open && anchor && (
         <>
           {/* The whole screen is a dismiss target, mirroring WhatsApp. */}
-          <div className="fixed inset-0 z-[1000] bg-black/30" onClick={onClose} aria-hidden />
+          <div data-spring-press className="fixed inset-0 z-[1000] bg-black/30" onClick={onClose} aria-hidden />
           <motion.div
             ref={sheetRef}
             initial={{ opacity: 0, scale: 0.92, y: flipUp ? 6 : -6 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: flipUp ? 4 : -4 }}
-            transition={{ duration: 0.14, ease: "easeOut" }}
+            transition={{ ...SPRING_VARIANTS.sheet }}
             role="menu"
             className="overlay-surface fixed z-[1001] w-48 overflow-hidden rounded-2xl border p-1 shadow-2xl"
             style={{

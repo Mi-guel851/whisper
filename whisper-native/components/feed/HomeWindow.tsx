@@ -1,9 +1,14 @@
+import { usePopupFade } from "@/lib/popupAnim";
+import { cancelAnimation } from "react-native-reanimated";
+import { MotionPresence } from "@/components/SpringModal";
 import { PopupBackdrop } from "@/components/PopupBackdrop";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import React, { useEffect, useState } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, Text as RNText, View, useWindowDimensions, type TextProps } from "react-native";
+import { ScrollView, StyleSheet, Text as RNText, View, useWindowDimensions, type TextProps } from "react-native";
+import { SpringPressable as Pressable } from "@/components/SpringPressable";
+import { SpringModal as Modal } from "@/components/SpringModal";
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -44,34 +49,7 @@ export function HomeWindow({
   const insets = useSafeAreaInsets();
   const { width: screenWidth } = useWindowDimensions();
   const panelWidth = Math.min(screenWidth, WINDOW_WIDTH);
-  const progress = useSharedValue(0);
-  const [mounted, setMounted] = useState(visible);
-  useEffect(() => {
-    if (visible) {
-      progress.value = 0;
-      setMounted(true);
-      return;
-    }
-    progress.value = withTiming(0, { duration: 140, easing: Easing.in(Easing.cubic) }, (finished) => {
-      if (finished) runOnJS(setMounted)(false);
-    });
-    /* THE WATCHDOG — same rule as `lib/popupAnim.ts`.
-       Unmounting was only ever triggered by the animation's completion
-       callback, so an interrupted close (a theme change recreating the shared
-       value, a parent re-render flipping `visible` twice in a frame, the app
-       being backgrounded mid-fade) left this window mounted at a partial
-       opacity over the feed with its scrim still up and nothing left to
-       dismiss it. That is the stuck translucent layer. The timeout is a
-       guarantee, not the mechanism: it lands a couple of frames after the real
-       fade would have finished, so a healthy close is still animated. */
-    const watchdog = setTimeout(() => setMounted(false), 140 + 160);
-    return () => clearTimeout(watchdog);
-  }, [visible, progress]);
-
-  useEffect(() => {
-    if (!mounted || !visible) return;
-    progress.value = withTiming(1, { duration: 200, easing: Easing.out(Easing.cubic) });
-  }, [mounted, visible, progress]);
+  const { progress, mounted } = usePopupFade(visible);
 
   /* The global recipe carries the final alpha, so the fade runs 0 → 1 —
      the old ×0.45 multiplier left the scrim nearly invisible. */
@@ -80,10 +58,10 @@ export function HomeWindow({
     transform: [{ translateX: (1 - progress.value) * panelWidth }],
   }), [panelWidth]);
 
-  if (!mounted) return null;
+  if (!mounted) return <MotionPresence>{null}</MotionPresence>;
 
-  return (
-    <Modal transparent visible={mounted} animationType="none" onRequestClose={onClose} statusBarTranslucent>
+  return <MotionPresence>{(
+    <Modal motion="none" transparent visible={mounted} animationType="none" onRequestClose={onClose} statusBarTranslucent>
     <View style={styles.root} pointerEvents="box-none">
       <PopupBackdrop active={mounted} />
       <Animated.View style={[styles.scrim, scrimStyle]}>
@@ -151,7 +129,7 @@ export function HomeWindow({
       </Animated.View>
     </View>
     </Modal>
-  );
+  )}</MotionPresence>;
 }
 
 const makeStyles = () =>

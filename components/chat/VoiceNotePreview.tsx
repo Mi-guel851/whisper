@@ -214,7 +214,7 @@ function VoiceNotePreviewBase({
         disabled={sending}
         aria-label="Send voice note"
         className="voice-preview-send"
-        whileTap={{ scale: 0.92 }}
+        
         transition={spring.snappy}
       >
         <Send size={16} strokeWidth={2.4} aria-hidden />
