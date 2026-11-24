@@ -1,3 +1,4 @@
+import { MorphSheet } from "@/components/MorphSheet";
 import Animated from "react-native-reanimated";
 import { usePopupFade } from "@/lib/popupAnim";
 import { MotionPresence } from "@/components/SpringModal";
@@ -813,7 +814,7 @@ function InboxChatMenuOverlay({
       ? undefined
       : Math.max(8, Math.round(height * 0.28));
   const bottom = anchored && flipUp ? Math.max(8, height - point!.y + 6) : undefined;
-  const { mounted, popStyle: cardAnim, backdropStyle } = usePopupFade(visible);
+  const { mounted, backdropStyle, finishExit } = usePopupFade(visible, true);
   const wasShown = useRef(visible);
   useEffect(() => {
     if (wasShown.current && !visible && !mounted) onExited();
@@ -838,14 +839,9 @@ function InboxChatMenuOverlay({
             accessibilityLabel="Dismiss chat actions"
           />
         </Animated.View>
-        <Animated.View
-          accessibilityViewIsModal
-          style={[
-            styles.menuCard,
-            cardAnim,
-            { left, top, bottom, width: menuWidth },
-          ]}
-        >
+        <MorphSheet visible={visible} radius={16} onExitComplete={finishExit}
+          style={[styles.menuCard, { left, top, bottom, width: menuWidth }]}>
+          <View accessibilityViewIsModal>
           {/* Shadow the opaque backing only, never the menu's labels or actions. */}
           <View pointerEvents="none" style={[styles.menuDepth, popupShadow()]} />
           <View style={styles.menuSurface}>
@@ -867,7 +863,8 @@ function InboxChatMenuOverlay({
               onPress={onBlock}
             />
           </View>
-        </Animated.View>
+          </View>
+        </MorphSheet>
       </View>
     </Modal>
   )}</MotionPresence>;

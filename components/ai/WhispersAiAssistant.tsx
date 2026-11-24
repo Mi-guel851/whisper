@@ -10,6 +10,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import Link from "next/link";
+import SourceMorphPanel from "@/components/SourceMorphPanel";
 import { AI_DESTINATIONS, subscribeAiPost, type AiPostContext, type AiAction, type AiSource } from "@/shared/aiContext";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, motion, type Variants } from "framer-motion";
@@ -130,18 +131,6 @@ const backdropVariants: Variants = {
   hidden: { opacity: 0 },
   visible: { opacity: 1, transition: tween.fast },
   exit: { opacity: 0, transition: tween.fast },
-};
-
-const desktopPanel: Variants = {
-  hidden: { opacity: 0, scale: 0.94, y: 18 },
-  visible: { opacity: 1, scale: 1, y: 0, transition: spring.smooth },
-  exit: { opacity: 0, scale: 0.97, y: 10, transition: tween.fast },
-};
-
-const mobilePanel: Variants = {
-  hidden: { opacity: 0, y: 28 },
-  visible: { opacity: 1, y: 0, transition: spring.gentle },
-  exit: { opacity: 0, y: 24, transition: tween.fast },
 };
 
 export default function WhispersAiAssistant() {
@@ -441,15 +430,11 @@ export default function WhispersAiAssistant() {
       {/* --- The panel --- */}
       <AnimatePresence>
         {open && (
-          <motion.section
+          <SourceMorphPanel
             key="whispers-ai-panel"
             id={panelId}
             role="dialog"
             aria-label="Whispers AI assistant"
-            variants={respectMotion(isDesktop ? desktopPanel : mobilePanel, reduced)}
-            initial="hidden"
-            animate="visible"
-            exit="exit"
             className="fixed z-[80] flex flex-col overflow-hidden rounded-[1.75rem]"
             style={{
               /* Grows out of whichever side the button is parked on, so the panel
@@ -740,7 +725,7 @@ export default function WhispersAiAssistant() {
                   }}
                   rows={1}
                   maxLength={AI_LIMITS.MAX_QUESTION_CHARS}
-                  placeholder="Ask about Whisper…"
+                  placeholder="Ask a question…"
                   aria-label="Ask Whispers AI"
                   className="max-h-[7.25rem] min-w-0 flex-1 resize-none bg-transparent py-1 text-[0.8125rem] leading-relaxed outline-none"
                   style={{ color: "var(--theme-text)" }}
@@ -763,7 +748,7 @@ export default function WhispersAiAssistant() {
                 </p>
               )}
             </form>
-          </motion.section>
+          </SourceMorphPanel>
         )}
       </AnimatePresence>
 

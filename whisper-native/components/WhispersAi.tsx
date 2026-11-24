@@ -1,3 +1,4 @@
+import { MorphSheet } from "@/components/MorphSheet";
 import { usePopupFade } from "@/lib/popupAnim";
 import { cancelAnimation } from "react-native-reanimated";
 import { MotionPresence } from "@/components/SpringModal";
@@ -80,15 +81,10 @@ function MarkdownishText({
 /**
  * Whispers AI — the assistant, as a panel that grows out of its button.
  *
- * A DIRECT PORT of the web app's `components/ai/WhispersAiAssistant.tsx`. The
- * transcript lives in memory only: closing the panel is the end of the
- * conversation, which is what the site promises, and it means nothing about what
- * people ask is written anywhere.
- *
- * The layout follows the site's phone presentation — a tall glass sheet pinned to
- * the bottom edge, rounded at the top, with the header fixed and the transcript
- * scrolling under it. The keyboard is handled with `KeyboardAvoidingView`, so the
- * composer stays on screen while typing.
+ * Shares the presentation and request contract of the web app's `components/ai/WhispersAiAssistant.tsx`. The
+ * transcript stays in memory for the current signed-in session. Its surface
+ * morphs from the initiating launcher or post action and reverses to that same
+ * frozen origin; keyboard changes only resize the destination panel.
  */
 export function WhispersAi({
   bottomOffset = 0,
@@ -119,7 +115,7 @@ export function WhispersAi({
   const [keyboardTop, setKeyboardTop] = useState<number | null>(null);
   const [openState, setOpenState] = useState(false);
   const open = openProp ?? openState;
-  const { mounted, progress } = usePopupFade(open);
+  const { mounted, progress, finishExit } = usePopupFade(open, true);
   const setOpen = useCallback(
     (value: boolean) => {
       setOpenState(value);
@@ -169,10 +165,7 @@ export function WhispersAi({
 
   /* The assistant is a centered native glass dialog, not a bottom sheet. */
   const backdropStyle = useAnimatedStyle(() => ({ opacity: progress.value * 0.9 }));
-  const panelStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: 0.85 + progress.value * 0.15 }],
-    opacity: progress.value,
-  }));
+
 
   /* Three dots breathing while the answer is in flight. */
   const pulse = useSharedValue(0.35);
@@ -250,14 +243,15 @@ return () => { cancelAnimation(pulse); };
       ) : null}
 
       <Modal motion="none" transparent visible={mounted} animationType="none" onRequestClose={() => setOpen(false)} statusBarTranslucent>
-        <View style={[styles.root, { paddingTop: viewport.paddingTop, paddingBottom: viewport.paddingBottom }]}>
+        <View pointerEvents={open ? "auto" : "none"} accessibilityElementsHidden={!open} importantForAccessibility={open ? "auto" : "no-hide-descendants"} style={[styles.root, { paddingTop: viewport.paddingTop, paddingBottom: viewport.paddingBottom }]}>
         <PopupBackdrop active={mounted} />
           <Animated.View style={[styles.backdrop, backdropStyle]}>
             <Pressable style={StyleSheet.absoluteFill} onPress={() => setOpen(false)} accessibilityLabel="Close" />
           </Animated.View>
 
           <View style={styles.avoider}>
-            <Animated.View style={[styles.panel, panelStyle, { height: viewport.panelHeight, maxHeight: viewport.panelHeight, paddingBottom: 12 }]}>
+            <MorphSheet visible={open} onExitComplete={finishExit} fill radius={RADIUS.xxl} style={{ width: "100%", maxWidth: 400, height: viewport.panelHeight }}>
+            <View style={[styles.panel, { flex: 1, paddingBottom: 12 }]}>
               <View style={styles.header}>
                 <LinearGradient
                   colors={GRADIENT_COLORS}
@@ -398,7 +392,8 @@ return () => { cancelAnimation(pulse); };
                   </LinearGradient>
                 </Pressable>
               </View>
-            </Animated.View>
+            </View>
+            </MorphSheet>
           </View>
         </View>
       </Modal>

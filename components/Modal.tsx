@@ -3,7 +3,7 @@
 import { forwardRef, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence, useAnimationControls, useIsPresent, type HTMLMotionProps } from "framer-motion";
-import { SPRING_VARIANTS } from "@/lib/springs";
+import { SPRING_VARIANTS, MOTION_DISTANCE } from "@/lib/springs";
 import { latestSpringOrigin } from "@/lib/springOrigin";
 import { useSafeReducedMotion } from "@/lib/useSafeReducedMotion";
 import { X } from "lucide-react";
@@ -130,7 +130,7 @@ export default function Modal({
       if (fresh) controls.set({ ...from, scale: 1, opacity: 0, borderRadius: "999px" });
     } else {
       if (fresh) setMorph(null);
-      if (fresh) controls.set(reduced ? { opacity: 0, scale: 1, scaleX: 1, scaleY: 1, x: 0, y: 0 } : { opacity: 0, scale: .85, scaleX: 1, scaleY: 1, x: 0, y: 0 });
+      if (fresh) controls.set(reduced ? { opacity: 0, scale: 1, scaleX: 1, scaleY: 1, x: 0, y: 0 } : { opacity: 0, scale: MOTION_DISTANCE.modal, scaleX: 1, scaleY: 1, x: 0, y: 0 });
     }
     void controls.start({ x: 0, y: 0, scale: 1, scaleX: 1, scaleY: 1, opacity: 1,
       borderRadius: variant === "page" || variant === "fullscreen" ? "0px" : "24px",

@@ -3,6 +3,7 @@ import Svg, { Path, Circle, Line } from "react-native-svg";
 export function PostActionIcon({ name, size = 18, color }: { name: string; size?: number; color: string }) {
   const heart = name === "heart" || name === "heart-outline";
   return <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+    {name === "sparkles-outline" || name === "sparkles" ? <><Path d="m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2Z"/><Path d="M5 3v4M3 5h4M20 16v5M17.5 18.5h5"/></> : null}
     {heart ? <Path fill={name === "heart" ? color : "none"} d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78Z" /> : null}
     {name === "chatbubble-outline" ? <Path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5Z" /> : null}
     {(name === "repeat" || name === "repeat-outline") ? <><Path d="m2 9 3-3 3 3M13 18H7a2 2 0 0 1-2-2V6m17 9-3 3-3-3M11 6h6a2 2 0 0 1 2 2v10" /></> : null}

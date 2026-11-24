@@ -9,10 +9,10 @@ const SELECTOR = 'button, a[href], [role="button"], [role="tab"], summary, [data
  * projections, drags and existing rotations are never overwritten. */
 function frames(from: number, to: number, preset = SPRING_VARIANTS.snappy) {
  const omega = Math.sqrt(preset.stiffness / preset.mass), zeta = preset.damping / (2 * Math.sqrt(preset.stiffness * preset.mass));
- return Array.from({ length: 73 }, (_, i) => {
+ return Array.from({ length: 19 }, (_, i) => {
   const t = i / 60, wd = omega * Math.sqrt(Math.max(0.0001, 1 - zeta * zeta));
   const residual = Math.exp(-zeta * omega * t) * (Math.cos(wd * t) + zeta * omega / wd * Math.sin(wd * t));
-  return i === 72 ? to : to + (from - to) * residual;
+  return i === 18 ? to : to + (from - to) * residual;
  });
 }
 export default function GlobalSpringMotion({ children }: { children: ReactNode }) {
@@ -28,7 +28,7 @@ export default function GlobalSpringMotion({ children }: { children: ReactNode }
    if (!enabled(el) || !el.animate) return;
    const from = parseFloat(getComputedStyle(el).scale) || 1;
    active.get(el)?.cancel();
-   const animation = el.animate({ scale: frames(from, to).map(String) }, { duration: 1200, fill: "forwards" });
+   const animation = el.animate({ scale: frames(from, to).map(String) }, { duration: 300, fill: "forwards" });
    active.set(el, animation);
    animation.onfinish = () => { if (active.get(el) !== animation) return; active.delete(el); animation.cancel(); if (pressed === el) el.style.scale = String(to); else el.style.removeProperty("scale"); };
   };
@@ -59,8 +59,8 @@ export default function GlobalSpringMotion({ children }: { children: ReactNode }
     if (!like && !tab) continue;
     const icon = el.querySelector<SVGElement>("svg"); if (!icon?.animate) continue;
     const peak = like ? MOTION_DISTANCE.likePeak : MOTION_DISTANCE.tabPeak;
-    const outward = frames(1, peak).slice(0, 17), inward = frames(outward[outward.length - 1], 1);
-    const animation = icon.animate({ scale: [...outward, ...inward].map(String), rotate: like ? [...outward, ...inward].map(value => `${(value - 1) / (peak - 1) * MOTION_DISTANCE.likeRotation}deg`) : ["0deg", "0deg"] }, { duration: 900 });
+    const outward = frames(1, peak).slice(0, 7), inward = frames(outward[outward.length - 1], 1);
+    const animation = icon.animate({ scale: [...outward, ...inward].map(String), rotate: like ? [...outward, ...inward].map(value => `${(value - 1) / (peak - 1) * MOTION_DISTANCE.likeRotation}deg`) : ["0deg", "0deg"] }, { duration: 400 });
     iconAnimations.add(animation);
     animation.onfinish = () => { iconAnimations.delete(animation); animation.cancel(); };
    }
