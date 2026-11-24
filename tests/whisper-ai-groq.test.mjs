@@ -42,7 +42,7 @@ function route({outcome={kind:'ok',reply:'Use your link.',model:'openai/gpt-oss-
     return {data:{user:noUser?null:{id:'user'}},error:null};
   }}};
   const api=loadStripped(new URL('../app/api/whisper-ai/route.ts',import.meta.url),{
-    '@/shared/aiContext':extras, '@/lib/ai/server/postContext':{loadPostContext:async()=>({requested:false,sources:[],text:''}),feedContextPrompt:()=>''},
+    '@/shared/aiContext':extras, '@/lib/ai/server/postContext':{loadPostContext:async()=>({requested:false,sources:[],text:''}),feedContextPrompt:()=>'',rankedFeedReply:()=>null,wantsFeedContext:()=>false},
     'next/server':{NextResponse},'@supabase/supabase-js':{createClient:()=>authClient},
     '@/lib/ai/server/config':config,'@/lib/ai/server/groq':{readGroqConfig:()=>{if(configThrow)throw Error('bad config');return{apiKey:'private-key',model:'openai/gpt-oss-20b'}},askGroq:async()=>{asked++;return outcome}},
     '@/lib/ai/server/knowledge':{buildSystemPrompt:()=> 'system',classifyScope:()=>scope?'out_of_scope':'in_scope',isRefusal:value=>value==='SCOPE',OFF_TOPIC_REPLY:'Ask about Whisper.',SCOPE_SENTINEL:'SCOPE'},
