@@ -30,6 +30,8 @@ import {
 type FeedBodyProps = {
   postId: string;
   body: string;
+  /** Detected post language (BCP-47 primary). Used to offer translation when it differs from viewer language. */
+  detectedLanguage?: string | null;
   /** Bumped by the page when the menu requests a translation. */
   translateNonce: number;
   /** Size variant — roots read larger than replies, as before. */
@@ -38,10 +40,10 @@ type FeedBodyProps = {
   onOpen?: () => void;
 };
 
-function FeedBodyBase({ postId, body, translateNonce, size = "root", onHashtag, onOpen }: FeedBodyProps) {
+function FeedBodyBase({ postId, body, detectedLanguage, translateNonce, size = "root", onHashtag, onOpen }: FeedBodyProps) {
   const segments = useMemo(() => parseFeedBody(body), [body]);
   const target = useMemo(() => translateTargetLang(), []);
-  const worthwhile = useMemo(() => translationWorthwhile(body, target), [body, target]);
+  const worthwhile = useMemo(() => translationWorthwhile(body, target, detectedLanguage), [body, target, detectedLanguage]);
 
   const [expanded, setExpanded] = useState(false);
   const [translated, setTranslated] = useState<string | null>(null);

@@ -11,6 +11,7 @@ import ToastProvider from "@/components/ToastProvider";
 import ThemeProvider from "@/components/ThemeProvider";
 import ClickHaptics from "@/components/ClickHaptics";
 import TypingSparks from "@/components/TypingSparks";
+import LanguagePreferenceSync from "@/components/LanguagePreferenceSync";
 
 /* Typography intentionally uses the native UI stack declared in globals.css.
    Pulling Inter from Google during `next build` made otherwise valid production
@@ -127,6 +128,7 @@ export default function RootLayout({
           zIndex={2000}
         />
         <ClickHaptics />
+        <LanguagePreferenceSync />
         {/* Both are delegated listeners on `document`, mounted once: taps get a
             haptic, keystrokes get caret sparks. Neither renders anything, and
             neither needs a single line of wiring in the 31 fields and hundreds of

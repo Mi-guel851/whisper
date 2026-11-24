@@ -366,6 +366,7 @@ function FeedPostCardBase({
             onOpen={controller.onOpenPost && !node.send_state ? () => controller.onOpenPost?.(node.id) : undefined}
             postId={node.id}
             body={node.body}
+            detectedLanguage={node.detected_language}
             translateNonce={controller.translateNonce[node.id] ?? 0}
             size={isRoot ? "root" : "reply"}
             onHashtag={controller.onHashtag ?? (() => {})}
