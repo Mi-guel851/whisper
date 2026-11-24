@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useEffect, useRef, useState } from "react";
-import { BarChart3, Bookmark, Heart, MessageCircle, Repeat2, Share2 } from "lucide-react";
+import { BarChart3, Bookmark, Heart, MessageCircle, Repeat2, Share2, Sparkles } from "lucide-react";
 import { LikeBurstHearts } from "@/components/feed/LikeBurstHearts";
 import { compactCount, formatCount, formatFullCount } from "@/lib/feed";
 
@@ -56,6 +56,7 @@ type FeedActionBarProps = {
   onViews: () => void;
   onBookmark: () => void;
   onShare: () => void;
+  onAskAi?: () => void;
 };
 
 function FeedActionBarBase({
@@ -74,6 +75,7 @@ function FeedActionBarBase({
   onViews,
   onBookmark,
   onShare,
+  onAskAi,
 }: FeedActionBarProps) {
   const wasLiked = useRef(liked);
   const [burstKey, setBurstKey] = useState(0);
@@ -175,6 +177,7 @@ function FeedActionBarBase({
           <Share2 size={16} strokeWidth={2} />
         </span>
       </button>
+      {onAskAi && <button type="button" className="feed-action" onClick={onAskAi} aria-label="Ask Whisper AI about this post" title="Ask Whisper AI"><span className="feed-action-icon"><Sparkles size={16} strokeWidth={2} /></span></button>}
     </div>
   );
 }

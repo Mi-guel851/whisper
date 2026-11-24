@@ -294,7 +294,6 @@ export const ProfilePostRow = React.memo(function ProfilePostRow({
               {Date.now() - Date.parse(created_at) < 86400000 ? <Text style={styles.rowMeta} numberOfLines={1}> · {timeAgo(created_at)}</Text> : null}
             </View>
           </View>
-          {postId && <Pressable onPress={(event) => { event.stopPropagation(); openAiForPost(postId, body); }} hitSlop={8} style={styles.rowMenu} accessibilityRole="button" accessibilityLabel="Ask Whisper AI about this post"><Ionicons name="sparkles-outline" size={16} color={COLORS.muted} /></Pressable>}
           {onMenu ? (
             <Pressable
               onPress={() => {
@@ -349,6 +348,7 @@ export const ProfilePostRow = React.memo(function ProfilePostRow({
       {/* Actions sit outside the press scale so a like cannot squeeze the
           body text. The fountain still measures against the row host. */}
       <View style={styles.rowActions}>
+        {postId && action("sparkles-outline", null, false, COLORS.cyan, "Ask Whisper AI about this post", () => openAiForPost(postId, body))}
         {action("chatbubble-outline", replyCount ?? 0, false, COLORS.cyan, "Replies", onPress)}
         {action("repeat", repostCount ?? 0, reposted, COLORS.success, "Repost", onRepost)}
         {action(liked ? "heart" : "heart-outline", likeCount, liked, COLORS.info, "Like", onLike)}
@@ -507,6 +507,7 @@ const makeStyles = () =>
     translateText: { color: COLORS.muted, fontSize: 12, fontWeight: "600" },
     postMedia: { marginLeft: 54, marginTop: 4 },
     rowActions: {
+      flexWrap: "wrap",
       marginLeft: 54,
       minHeight: 36,
       flexDirection: "row",

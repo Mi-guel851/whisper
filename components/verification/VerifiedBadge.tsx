@@ -56,8 +56,8 @@ export default function VerifiedBadge({
 }) {
   const resolvedType = useVerifiedBadgeType(userId);
   const gradientId = useId();
-  const badgeType = resolvedType ?? type ?? "blue";
-  if (userId && !resolvedType) return null;
+  const badgeType = userId ? resolvedType : type;
+  if (!badgeType) return null;
   const label = title ?? (badgeType === "white" ? "White badge verified by Whisper Officials" : "Blue badge verified by Whisper Officials");
 
   return (

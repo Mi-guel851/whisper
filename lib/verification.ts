@@ -57,14 +57,28 @@ export type VerifiedBadgeRecord = { type: BadgeType; expiresAt: string };
 export async function fetchVerifiedAuthorBadgeRecords(authorIds: string[], publicFeed = false): Promise<Map<string, VerifiedBadgeRecord>> {
   if (!authorIds.length) return new Map();
   const { data, error } = await supabase.rpc(publicFeed ? "public_feed_verified_author_badges" : "verified_author_badges", { ids: [...new Set(authorIds)].slice(0, 200) });
-  if (error || !Array.isArray(data)) return new Map();
-  return new Map(data.map(row => [row.user_id as string, { type: publicBadge(row.badge_type as BadgeType)!, expiresAt: row.expires_at as string }]));
+  if (error) throw error;
+  if (!Array.isArray(data)) throw new Error("Invalid badge response");
+  const records = new Map<string, VerifiedBadgeRecord>();
+  for (const row of data) {
+    if (!row || typeof row.user_id !== "string") continue;
+    const type = row.badge_type === "blue" || row.badge_type === "white" || row.badge_type === "legacy_blue"
+      ? publicBadge(row.badge_type) : null;
+    if (type && typeof row.expires_at === "string" && new Date(row.expires_at).getTime() > Date.now()) {
+      records.set(row.user_id, { type, expiresAt: row.expires_at });
+    }
+  }
+  return records;
 }
 export async function fetchVerifiedAuthorBadges(authorIds: string[]): Promise<Map<string, BadgeType>> {
-  return new Map([...await fetchVerifiedAuthorBadgeRecords(authorIds)].map(([id, record]) => [id, record.type]));
+  try {
+    return new Map([...await fetchVerifiedAuthorBadgeRecords(authorIds)].map(([id, record]) => [id, record.type]));
+  } catch { return new Map(); }
 }
 export async function fetchPublicFeedVerifiedAuthorBadges(authorIds: string[]): Promise<Map<string, BadgeType>> {
-  return new Map([...await fetchVerifiedAuthorBadgeRecords(authorIds, true)].map(([id, record]) => [id, record.type]));
+  try {
+    return new Map([...await fetchVerifiedAuthorBadgeRecords(authorIds, true)].map(([id, record]) => [id, record.type]));
+  } catch { return new Map(); }
 }
 export async function fetchVerifiedAuthors(ids: string[]): Promise<Set<string>> { return new Set((await fetchVerifiedAuthorBadges(ids)).keys()); }
 export async function fetchPublicFeedVerifiedAuthors(ids: string[]): Promise<Set<string>> { return new Set((await fetchPublicFeedVerifiedAuthorBadges(ids)).keys()); }

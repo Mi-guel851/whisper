@@ -213,6 +213,8 @@ export function GlowInput({
         placeholderTextColor={placeholderTextColor ?? (inkDark ? AUTH.placeholderOnAuth : COLORS.placeholder)}
         secureTextEntry={secure}
         multiline={multiline}
+        numberOfLines={multiline ? undefined : 1}
+        textAlignVertical={multiline ? "top" : "center"}
         editable={editable}
         autoCapitalize="none"
         autoCorrect={false}
@@ -254,7 +256,7 @@ export function GlowInput({
 
   return (
     <View style={[styles.host, style]}>
-      {label && !hideLabel ? <Text style={styles.label}>{label}</Text> : null}
+      {label && (onAuth || !hideLabel) ? <Text style={[styles.label, onAuth && { color: AUTH.textOnAuth, lineHeight: 20 }]}>{label}</Text> : null}
 
       <View ref={frameRef} style={styles.frameWrap}>
         {/* Inside the auth flow the policy is "none" (see AuthGlass): the field
@@ -367,7 +369,7 @@ const makeStyles = () =>
       paddingVertical: 13,
       includeFontPadding: false,
     },
-    inputOnAuth: { color: AUTH.textOnAuth, fontSize: 16, paddingVertical: 15.2 },
+    inputOnAuth: { color: AUTH.textOnAuth, fontSize: 16, lineHeight: 24, includeFontPadding: true, paddingVertical: 14, minHeight: 56 },
     inputCompact: {
       paddingVertical: 0,
       fontSize: 15,

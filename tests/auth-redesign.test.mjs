@@ -64,8 +64,8 @@ assert.match(css, /\.auth-submit \{[^}]*min-height: 3\.5rem;/s, "the primary CTA
 assert.match(css, /--auth-submit-bg: var\(--brand-gradient\);/, "the CTA still rides the one brand ramp");
 assert.match(css, /\.auth-google \{[^}]*border-radius: var\(--radius-full\);/s, "the Google door is a pill");
 
-/* Placeholder-only fields: labels stay for assistive tech, not on screen. */
-assert.match(css, /\.auth-label \{[^}]*clip: rect\(0, 0, 0, 0\);/s, "field labels are visually hidden, not removed");
+/* Persistent labels identify fields even while placeholders are truncated or filled. */
+assert.match(css, /\.auth-label \{[^}]*display: block;/s, "field labels remain visible");
 
 /* Small, minimal brand: 42px mark, wordmark under it. */
 assert.match(css, /\.auth-brand \{[^}]*flex-direction: column;/s, "the brand stacks mark over wordmark");
@@ -153,7 +153,7 @@ assert.match(nativeGeometry, /\$\{y\(120\)\} C \$\{x\(240\)\}/, "the rim retains
 assert.match(nativeBackground, /strokeWidth=\{1\.6\}/, "the rim line is the web's hairline");
 assert.match(nativeBackground, /GLINT_DASH = 110/, "the glint is the web's short dash");
 assert.match(nativeBackground, /GLINT_GAP = 1680/, "the glint gap is the web's, scaled into screen pixels");
-assert.match(nativeGeometry, /bottom: wire\(n => h - 16 - n \* 176 \/ 180\)/, "the bottom rim mirrors the web curve above its 1rem floor");
+assert.match(nativeGeometry, /bottom: wire\(n => h - padding - n \* depth \/ 180\)/, "the bottom rim stays inside the safe viewport");
 assert.match(nativeBackground, /top: insets\.top, bottom: insets\.bottom/, "both native system bars are outside the decorative viewport");
 assert.match(nativeBackground, /overflow: "hidden"/, "the safe viewport clips all rim strokes and glints");
 assert.match(nativeBackground, /id=\{rimGradientId\}/, "both rims share the gradient that already paints the top wire");

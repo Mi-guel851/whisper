@@ -21,9 +21,9 @@ export function authLayoutForWidth(width: number) {
     : { columnPaddingX: 4, columnPaddingY: 8, titleSize: 36 };
 }
 
-/** The exact web wire control points, mapped to the measured safe viewport.
- * Negative top points are clipped inside that viewport, never the status bar.
- * Bottom is the web's 1rem floor; the safe inset is outside this coordinate box. */
+/** Keep every control point and its halo inside the measured safe viewport.
+ * A cubic lies inside its control-point hull, so the rim cannot cross the
+ * status bar, including on short landscape/keyboard viewports. */
 export function authWireGeometry(width: number, height: number) {
   const w = Math.max(1, Number.isFinite(width) ? width : 1);
   const h = Math.max(1, Number.isFinite(height) ? height : 1);
@@ -32,9 +32,11 @@ export function authWireGeometry(width: number, height: number) {
     const y = (n: number) => mapY(n).toFixed(1);
     return `M0 ${y(120)} C ${x(240)} ${y(20)}, ${x(480)} ${y(170)}, ${x(720)} ${y(90)} S ${x(1200)} ${y(10)}, ${x(1440)} ${y(70)}`;
   };
+  const padding = Math.min(8, h / 4);
+  const depth = Math.min(176, Math.max(0, h / 2 - padding * 2));
   return {
     width: w, height: h, scale: w / 1440,
-    top: wire(n => -40 + n * 176 / 180),
-    bottom: wire(n => h - 16 - n * 176 / 180),
+    top: wire(n => padding + n * depth / 180),
+    bottom: wire(n => h - padding - n * depth / 180),
   };
 }

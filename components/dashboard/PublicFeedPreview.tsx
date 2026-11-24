@@ -95,7 +95,7 @@ export default function PublicFeedPreview({ feed }: { feed: DashboardFeedControl
   const pending = useRef<string[]>([]);
   const flushTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const myIdRef = useRef<string | null>(feed.myId);
-  myIdRef.current = feed.myId;
+  useEffect(() => { myIdRef.current = feed.myId; }, [feed.myId]);
 
   const flushImpressions = useCallback(async () => {
     const scope = myIdRef.current || "guest";
@@ -325,7 +325,6 @@ export default function PublicFeedPreview({ feed }: { feed: DashboardFeedControl
                       <Globe size={12} aria-label="Public" />
                     </span>
                   </div>
-                  <button type="button" onClick={(event) => { event.stopPropagation(); openAiForPost(post.id, post.body); }} className="feed-head-more shrink-0" aria-label="Ask Whisper AI about this post" title="Ask Whisper AI"><Sparkles size={16} /></button>
                   {topic ? (
                     <Link href={`/public-feed?topic=${topic.key}`} className="dashboard-topic-pill">
                       {topic.emoji} {topic.label}
@@ -372,6 +371,7 @@ export default function PublicFeedPreview({ feed }: { feed: DashboardFeedControl
                 </div>
 
                 <footer className="dashboard-feed-actions">
+                  <button type="button" onClick={(event) => { event.stopPropagation(); openAiForPost(post.id, post.body); }} className="feed-action" aria-label="Ask Whisper AI about this post" title="Ask Whisper AI"><Sparkles size={16} /></button>
                   <PreviewLikeButton
                     liked={Boolean(feed.liked[post.id])}
                     count={feed.likeCount[post.id] ?? post.like_count ?? 0}

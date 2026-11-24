@@ -8,10 +8,10 @@ const part=(p,start,end)=>{const s=read(p),a=s.indexOf(start),b=s.indexOf(end,a)
 const missing=e=>e?.code==='PGRST202'||e?.code==='42P01';
 function recommendations(result) {
   const calls=[];const api=loadStripped(new URL('../lib/feedRecommendations.ts',import.meta.url),{
-    './supabase':{supabase:{rpc:async(name,args)=>{calls.push([name,args]);return typeof result==='function'?result(name,args):result;}}},
+    './supabase':{supabase:{rpc:(name,args)=>({abortSignal:async signal=>{assert.equal(signal.aborted,false);calls.push([name,args]);return typeof result==='function'?result(name,args):result;}})}},
     './feed':{fetchFeedPage:async()=>({mode:'rpc',rows:[{id:'legacy'}],hasMore:false}),hydrateRecommendationRows:async rows=>rows},
     './errors':{isMissingSchema:missing},
-  },['fetchRecommendedFeedPage','recordFeedInterest']);return {api,calls};
+  },['fetchRecommendedFeedPage','recordFeedInterest'],{AbortController});return {api,calls};
 }
 test('recommendation pages preserve server order and pass the opaque session/cursor back unchanged',async()=>{
   const h=recommendations({data:{session_id:'session',cursor:60,has_more:true,rows:[{id:'b'},{id:'a'}]},error:null});
@@ -129,4 +129,25 @@ test('migration scopes sessions/feedback to the viewer, bounds candidates, conti
   assert.match(sql,/viewer_id = v_viewer/);assert.match(sql,/p_owner is distinct from v_viewer/);assert.match(sql,/limit 1200/);assert.match(sql,/\(p.created_at,p.id\) < \(v_before,v_before_id\)/);
   assert.match(sql,/feed_post_available\(p.id\)/);assert.match(sql,/has_more/);assert.match(sql,/feed_public_rows\(array\[page.id\],true\)/);
   assert.doesNotMatch(sql,/from public\.(messages|conversations|anonymous_sender_reveals|private_profiles)/i);
+});
+
+test('expired ranking sessions remain errors rather than appending a new session from zero',async()=>{
+ const h=recommendations({error:{code:'22023',message:'expired'}});
+ await assert.rejects(h.api.fetchRecommendedFeedPage({sessionId:'old',cursor:60},30,60),e=>e.code==='22023');
+ assert.equal(h.calls.length,1);assert.equal(h.calls[0][1].p_session,'old');
+});
+test('interest retries preserve the idempotency key',async()=>{
+ const h=recommendations({data:null,error:null});
+ await h.api.recordFeedInterest('viewer',[{post_id:'post',kind:'read',event_id:'event-1'}]);
+ assert.equal(h.calls[0][1].p_events[0].event_id,'event-1');
+});
+test('feedback transport aborts on deadline and releases its timer',async()=>{
+ let deadline,cleared=false,signal;
+ const api=loadStripped(new URL('../lib/feedRecommendations.ts',import.meta.url),{
+  './supabase':{supabase:{rpc:()=>({abortSignal:s=>{signal=s;return new Promise(resolve=>s.addEventListener('abort',()=>resolve({error:{code:'ABORT'}})))}})}},
+  './feed':{},'./errors':{isMissingSchema:missing},
+ },['recordFeedInterest','newFeedInterestId'],{AbortController,setTimeout:fn=>{deadline=fn;return 1},clearTimeout:()=>{cleared=true}});
+ const pending=api.recordFeedInterest('viewer',[{post_id:'post',kind:'open'}]);deadline();
+ await assert.rejects(pending,e=>e.code==='ABORT');assert.equal(signal.aborted,true);assert.equal(cleared,true);
+ assert.match(api.newFeedInterestId(),/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/);
 });
