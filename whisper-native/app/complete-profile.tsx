@@ -181,8 +181,6 @@ export default function CompleteProfile() {
 
       const { error: passwordError } = await supabase.auth.updateUser({ password });
       if (passwordError && passwordError.code !== "same_password") { showToast(safeErrorMessage(passwordError, "Couldn't set your password."), { variant: "error" }); return; }
-      const deviceLocale = Intl.DateTimeFormat().resolvedOptions().locale || "";
-      const preferredLanguage = deviceLocale.split(/[-_]/)[0]?.toLowerCase() || null;
       const { error } = await supabase
         .from("profiles")
         .update({
@@ -191,7 +189,6 @@ export default function CompleteProfile() {
           country_code: countryCode,
           dial_code: country?.dialCode ?? null,
           phone_number: phone.trim(),
-          ...(preferredLanguage && /^[a-z]{2,3}$/.test(preferredLanguage) ? { preferred_language: preferredLanguage } : {}),
         })
         .eq("id", userId);
 

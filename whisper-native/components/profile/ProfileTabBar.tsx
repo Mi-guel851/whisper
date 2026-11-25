@@ -1,3 +1,6 @@
+import { useLocalePreferences } from "@/lib/localePreferences";
+import { detectLanguage } from "../../../shared/language";
+import { readableLanguage } from "../../../shared/localePreferences";
 import { openAiForPost } from "../../../shared/aiContext";
 import { ProfileSurface } from "@/components/profile/ProfileSurface";
 import LinkifiedText from "@/components/LinkifiedText";
@@ -25,7 +28,6 @@ import { COLORS, GRADIENT_COLORS, useStyles, SPRINGS } from "@/lib/theme";
 import { useAnonName } from "@/lib/identity";
 import type { FeedPost } from "@/lib/types";
 
-const POST_TRANSLATION_LANGUAGE = (Intl.DateTimeFormat().resolvedOptions().locale || "en").split("-")[0].toUpperCase();
 
 /**
  * The profile content chrome: the tab bar and the compact card the tabs render.
@@ -193,7 +195,8 @@ export const ProfilePostRow = React.memo(function ProfilePostRow({
   const burstHost = React.useRef<View>(null);
   const scale = useSharedValue(1);
   const animatedStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
-  const translationKey = JSON.stringify([postId, body]);
+  const {locale:language,owner:translationOwner} = useLocalePreferences();
+  const translationKey = JSON.stringify([translationOwner,postId, body, language]);
   const translationScope = React.useRef<string | null>(translationKey);
   translationScope.current = translationKey;
   React.useEffect(() => {
@@ -204,8 +207,8 @@ export const ProfilePostRow = React.memo(function ProfilePostRow({
   const [translating, setTranslating] = React.useState(false);
   const [translationFailed, setTranslationFailed] = React.useState(false);
   const [translationVisible, setTranslationVisible] = React.useState(false);
-  const language = POST_TRANSLATION_LANGUAGE;
-  const showTranslation = language !== "EN" || /[^\x00-\x7f]/.test(body);
+  const detected=React.useMemo(()=>detectLanguage(body),[body]);
+  const showTranslation = !detected || !readableLanguage(detected,[language]);
   const translate = async () => {
     if (translating || !postId) return;
     if (translation) { setTranslationVisible(value => !value); return; }

@@ -1,3 +1,4 @@
+import { LanguagePreferenceSync } from "@/components/LanguagePreferenceSync";
 import { SpringScreen } from "@/components/SpringScreen";
 import { cancelAnimation } from "react-native-reanimated";
 import { CoinBurstLayer } from "@/components/CoinBurst";
@@ -360,6 +361,7 @@ export default function RootLayout() {
                   <SystemBars />
                   <CoinBurstLayer/>
                   <SessionProvider>
+                    <LanguagePreferenceSync />
                     <ToastProvider>
                       <KeyboardShift>
                         <GlobalWhispersAiProvider>
@@ -695,31 +697,7 @@ function RootShell() {
     };
   }, []);
 
-  useEffect(() => {
-    if (!userId) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        const deviceLocale = Intl.DateTimeFormat().resolvedOptions().locale || "";
-        const lang = deviceLocale.split(/[-_]/)[0]?.toLowerCase() || "";
-        if (!/^[a-z]{2,3}$/.test(lang)) return;
-        const { data } = await supabase
-          .from("profiles")
-          .select("preferred_language")
-          .eq("id", userId)
-          .maybeSingle();
-        if (cancelled || data?.preferred_language) return;
-        await supabase
-          .from("profiles")
-          .update({ preferred_language: lang })
-          .eq("id", userId)
-          .is("preferred_language", null);
-      } catch {
-        // Non-critical: feed ranking stays neutral without a preference.
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [userId]);
+
 
   useEffect(() => {
     /* Native is a user-facing app only. The web app is a reference source of

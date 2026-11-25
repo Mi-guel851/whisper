@@ -1,3 +1,5 @@
+import { localeFeedPage } from "@/shared/localeFeedRpc";
+import { localePreferences } from "@/lib/localePreferences";
 import { supabase } from "@/lib/supabase/client";
 import { fetchFeedPage, withFeedAuthorIdentity, type FeedQuery } from "@/lib/feedApi";
 import { withRequestDeadline } from "@/lib/requestDeadline";
@@ -46,11 +48,11 @@ export async function fetchRecommendedFeedPage(
   try {
     return await withRequestDeadline(
       (async () => {
-        const { data, error } = await supabase.rpc("feed_recommendation_page", {
+        const { data, error } = await localeFeedPage((name,args)=>supabase.rpc(name,args), {
           p_session: cursor?.sessionId ?? null,
           p_cursor: cursor?.cursor ?? 0,
           p_limit: limit,
-        });
+        },localePreferences.getDeviceLanguages());
         if (error) throw error;
         if (
           !data ||

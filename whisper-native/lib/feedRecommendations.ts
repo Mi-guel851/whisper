@@ -1,3 +1,5 @@
+import { localeFeedPage } from "../../shared/localeFeedRpc";
+import { localePreferences } from "./localePreferences";
 import { supabase } from "./supabase";
 import { fetchFeedPage, hydrateRecommendationRows, type FeedQuery } from "./feed";
 import type { FeedPost } from "./types";
@@ -40,11 +42,11 @@ export async function fetchRecommendedFeedPage(
   fallbackOffset: number
 ) {
   if (available !== false) {
-    const result = await feedRpc("feed_recommendation_page", {
+    const result = await localeFeedPage(feedRpc, {
       p_session: cursor?.sessionId ?? null,
       p_cursor: cursor?.cursor ?? 0,
       p_limit: limit,
-    });
+    },localePreferences.getDeviceLanguages());
     if (!result.error) {
       const page = result.data as {
         session_id?: string;

@@ -170,7 +170,7 @@ export async function POST(req: NextRequest) {
       const isMissingColumn = (msg: string) => /column .* does not exist|schema cache/i.test(msg || "");
 
       const tryInsert = async (row: InsertBody, select: string) =>
-        supabaseAdmin.from("public_feed_posts").insert([row]).select(select).single();
+        supabaseAdmin.from("public_feed_posts").insert([row]).select(select).single().overrideTypes<CreatedPost, {merge:false}>();
 
       let result = await tryInsert(insertBody, `${BASE},parent_post_id`);
 

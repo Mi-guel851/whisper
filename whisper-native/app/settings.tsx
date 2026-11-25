@@ -1,3 +1,4 @@
+import { LanguageRegionSettings } from "@/components/LanguageRegionSettings";
 import { cancelAnimation } from "react-native-reanimated";
 import { safeErrorMessage } from "@/lib/errors";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
@@ -423,6 +424,8 @@ export default function Settings() {
         </Section>
 
 
+
+        <Section title="Language & region"><LanguageRegionSettings /></Section>
 
         <Section title="Discoverability">
           <SettingRow

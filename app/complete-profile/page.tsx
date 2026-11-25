@@ -11,7 +11,6 @@ import CountryPhoneInput, { type CountryPhoneValue } from "@/components/CountryP
 import PasswordStrength from "@/components/auth/PasswordStrength";
 import { PASSWORD_RULE_MESSAGE, checkPassword } from "@/lib/passwordStrength";
 import { COUNTRIES } from "@/lib/countries";
-import { preferredLanguageFromNavigator } from "@/shared/language";
 import { SIGNUPS_CLOSED } from "@/lib/signupGate";
 import { consumePendingConsent, grantConsent, hasCurrentConsent } from "@/lib/consent";
 import Link from "next/link";
@@ -28,7 +27,7 @@ function countryCodeFromProfile(countryName: string | null | undefined, fallback
 }
 
 function countryNameFromCode(countryCode: string) {
-  return COUNTRIES.find((country) => country.code === countryCode)?.name || "Nigeria";
+  return COUNTRIES.find((country) => country.code === countryCode)?.name || countryCode;
 }
 
 export default function CompleteProfilePage() {
@@ -214,7 +213,6 @@ export default function CompleteProfilePage() {
       return;
     }
 
-    const preferredLanguage = preferredLanguageFromNavigator();
     const { error: profileError } = await supabase
       .from("profiles")
       .update({
@@ -223,7 +221,6 @@ export default function CompleteProfilePage() {
         country_code: countryPhone.countryCode,
         dial_code: countryPhone.dialCode,
         phone_number: countryPhone.phoneNumber,
-        ...(preferredLanguage ? { preferred_language: preferredLanguage } : {}),
       })
       .eq("id", userId);
 

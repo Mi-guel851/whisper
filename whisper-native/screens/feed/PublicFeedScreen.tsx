@@ -1,3 +1,4 @@
+import { useLocalePreferences } from "@/lib/localePreferences";
 import { cancelAnimation } from "react-native-reanimated";
 import { useFirstFeedEntrance, type FeedEntranceScope } from "@/components/FirstFeedEntrance";
 import { SPRINGS } from "@/lib/springs";
@@ -301,10 +302,11 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
   }, [userId, interestTracker, isScreenActive]);
   // The ranked page contains viewer-specific likes and block/report filtering;
   // never seed it from a cache written by a different account or a guest.
-  const publicFeedCacheKey = cacheKey("public-feed:v4", userId ?? "guest", "for_you", "all");
+  const {feedKey:localeFeedKey} = useLocalePreferences();
+  const publicFeedCacheKey = cacheKey("public-feed:v4", userId ?? "guest", "for_you", "all",localeFeedKey);
   const historyOwner = userId ?? "guest";
   const [initialHistory] = useState(() => readFeedHistoryPage(
-    cacheKey("feed:v2", historyOwner, "sort=for_you", "topic=all", "search="), historyOwner
+    cacheKey("feed:v2", historyOwner, "sort=for_you", "topic=all", "search=",localeFeedKey), historyOwner
   ));
   const [historyAt, setHistoryAt] = useState<number | null>(() => initialHistory?.at ?? peekCacheSync<FeedPost[]>(publicFeedCacheKey)?.at ?? null);
   /* Pinning is a verified-badge privilege: the menu hides the pin row for
@@ -350,12 +352,12 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
   // Each account and each complete query has a distinct snapshot. Prefix the
   // optional pieces so an empty topic cannot collide with search text.
   const feedCacheKey = useMemo(
-    () => cacheKey("feed:v2", userId ?? "guest", `sort=${sort}`, `topic=${topic ?? "all"}`, `search=${encodeURIComponent(search.trim().toLowerCase())}`),
-    [search, sort, topic, userId]
+    () => cacheKey("feed:v2", userId ?? "guest", `sort=${sort}`, `topic=${topic ?? "all"}`, `search=${encodeURIComponent(search.trim().toLowerCase())}`,localeFeedKey),
+    [search, sort, topic, userId,localeFeedKey]
   );
   const defaultFeedCacheKey = useMemo(
-    () => cacheKey("feed:v2", userId ?? "guest", "sort=for_you", "topic=all", "search="),
-    [userId]
+    () => cacheKey("feed:v2", userId ?? "guest", "sort=for_you", "topic=all", "search=",localeFeedKey),
+    [userId,localeFeedKey]
   );
   const feedCacheKeyRef = useRef(feedCacheKey);
   feedCacheKeyRef.current = feedCacheKey;

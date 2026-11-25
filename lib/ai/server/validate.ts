@@ -1,3 +1,4 @@
+import { canonicalLocale } from "../../../shared/localePreferences";
 /**
  * Request parsing and validation for Whispers AI.
  *
@@ -16,7 +17,7 @@ export type ChatTurn = { role: "user" | "assistant"; content: string };
 export type ParsedRequest = {
   question: string;
   history: ChatTurn[];
-  context: { page?: string; section?: string; postId?: string; timezoneOffsetMinutes?: number };
+  context: { locale?: string; page?: string; section?: string; postId?: string; timezoneOffsetMinutes?: number };
 };
 
 export type ValidationError = { code: "bad_request" | "empty" | "too_long" };
@@ -125,6 +126,7 @@ export function parseRequest(body: unknown): ParsedRequest | ValidationError {
     history: parseHistory(record.history),
     context: {
       ...(page ? { page } : {}),
+      ...(canonicalLocale(contextInput.locale) ? {locale:canonicalLocale(contextInput.locale)!}:{}),
       ...(section ? { section } : {}),
       ...(isPostId(contextInput.postId) ? { postId: contextInput.postId } : {}),
       ...(typeof contextInput.timezoneOffsetMinutes === "number" && Number.isInteger(contextInput.timezoneOffsetMinutes) && Math.abs(contextInput.timezoneOffsetMinutes) <= 840

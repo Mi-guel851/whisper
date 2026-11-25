@@ -188,7 +188,7 @@ async function handlePost(req: NextRequest) {
       return json(200, { ok: true, reply: OFF_TOPIC_REPLY });
     }
 
-    const rankingReply = rankedFeedReply(parsed.question, evidence);
+    const rankingReply = !parsed.context.locale || /^en(?:-|$)/i.test(parsed.context.locale) ? rankedFeedReply(parsed.question, evidence) : null;
     if (rankingReply) return json(200, { ok: true, reply: rankingReply, sources: evidence.sources });
 
     /* Ranking facts do not need a model credential or provider round trip. */

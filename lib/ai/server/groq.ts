@@ -27,10 +27,10 @@ function retryAfter(response: Response): number {
   return Number.isFinite(seconds) ? Math.max(1, Math.min(600, Math.ceil(seconds))) : 60;
 }
 
-function cleanReply(value: string, truncated: boolean) {
+function cleanReply(value: string, truncated: boolean, charLimit: number = LIMITS.MAX_REPLY_CHARS) {
   let text = value.replace(/<think>[\s\S]*?(<\/think>|$)/gi, "").replace(/<\|[^|]+\|>/g, "").trim();
-  const capped = text.length > LIMITS.MAX_REPLY_CHARS;
-  text = text.slice(0, LIMITS.MAX_REPLY_CHARS);
+  const capped = text.length > charLimit;
+  text = text.slice(0, charLimit);
   if (truncated || capped) {
     const end = Math.max(text.lastIndexOf(". "), text.lastIndexOf(".\n"), text.lastIndexOf("!"), text.lastIndexOf("?"), text.lastIndexOf("\n"));
     if (end > text.length * 0.5) text = text.slice(0, end + 1).trim();
@@ -38,7 +38,7 @@ function cleanReply(value: string, truncated: boolean) {
   return text;
 }
 
-export async function askGroq(config: GroqConfig, system: string, history: ChatTurn[], question: string): Promise<GroqOutcome> {
+export async function askGroq(config: GroqConfig, system: string, history: ChatTurn[], question: string, mode: "default" | "translation" = "default"): Promise<GroqOutcome> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), LIMITS.PROVIDER_TIMEOUT_MS);
   try {
@@ -47,7 +47,7 @@ export async function askGroq(config: GroqConfig, system: string, history: ChatT
       headers: { Authorization: `Bearer ${config.apiKey}`, "Content-Type": "application/json" },
       body: JSON.stringify({ model: config.model,
         messages: [{ role: "system", content: system }, ...history, { role: "user", content: question }],
-        stream: false, temperature: LIMITS.TEMPERATURE, max_completion_tokens: LIMITS.MAX_RESPONSE_TOKENS,
+        stream: false, temperature: LIMITS.TEMPERATURE, max_completion_tokens: mode === "translation" ? 4096 : LIMITS.MAX_RESPONSE_TOKENS,
         ...(config.model.startsWith("openai/gpt-oss-") ? { reasoning_effort: "low", include_reasoning: false } : {}),
       }),
     });
@@ -59,7 +59,8 @@ export async function askGroq(config: GroqConfig, system: string, history: ChatT
     const choice = body?.choices?.[0];
     if (choice?.finish_reason === "content_filter" || choice?.message?.refusal) return { kind: "blocked" };
     if (typeof choice?.message?.content !== "string") return { kind: "empty_response" };
-    const reply = cleanReply(choice.message.content, choice.finish_reason === "length");
+    if(mode === "translation" && (choice.finish_reason === "length" || choice.message.content.length > 12000)) return { kind: "empty_response" };
+    const reply = cleanReply(choice.message.content, choice.finish_reason === "length", mode === "translation" ? 12000 : LIMITS.MAX_REPLY_CHARS);
     return reply ? { kind: "ok", reply, model: config.model } : { kind: "empty_response" };
   } catch {
     return { kind: controller.signal.aborted ? "timeout" : "provider_unavailable" };

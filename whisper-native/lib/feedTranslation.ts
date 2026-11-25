@@ -1,25 +1,14 @@
-/** Public post translations only; never pass private chat or whisper text here. */
-const cache = new Map<string, string>();
-const pending = new Map<string, Promise<string>>();
-export function translatePublicPost(postId: string, body: string, language: string): Promise<string> {
-  const key = JSON.stringify([postId, body, language]);
-  const hit = cache.get(key);
-  if (hit) return Promise.resolve(hit);
-  const running = pending.get(key);
-  if (running) return running;
-  const request = (async () => {
-    try {
-      const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(body.slice(0, 500))}&langpair=auto|${encodeURIComponent(language)}`;
-      const response = await fetch(url, { signal: AbortSignal.timeout(8000) });
-      if (!response.ok) throw new Error("Translation unavailable");
-      const result = await response.json() as { responseStatus?: number; responseData?: { translatedText?: string } };
-      const text = result.responseData?.translatedText?.trim();
-      if (result.responseStatus !== 200 || !text) throw new Error("Translation unavailable");
-      cache.set(key, text);
-      while (cache.size > 128) cache.delete(cache.keys().next().value!);
-      return text;
-    } finally { pending.delete(key); }
-  })();
-  pending.set(key, request);
-  return request;
+import { supabase } from "./supabase";
+import { apiBase } from "./feed";
+import { createPublicTranslationCache } from "../../shared/publicPostTranslation";
+const translate=createPublicTranslationCache(async(postId,language)=>{
+ const {data}=await supabase.auth.getSession();const token=data.session?.access_token;if(!token)throw new Error('Sign in to translate posts.');
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),25_000);
+ try{
+ const response=await fetch(`${apiBase()}/api/public-feed/translate`,{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},body:JSON.stringify({postId,language}),signal:controller.signal});
+ const result=await response.json();if(!response.ok||typeof result.text!=='string')throw new Error(result.error||'Translation unavailable.');return result.text;
+ }finally{clearTimeout(timer);}
+});
+export async function translatePublicPost(postId:string,body:string,language:string){
+ const {data}=await supabase.auth.getSession();const owner=data.session?.user.id;if(!owner)throw new Error('Sign in to translate posts.');return translate(owner,postId,body,language);
 }

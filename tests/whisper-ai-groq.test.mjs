@@ -67,6 +67,7 @@ test('scope, authentication and validation guards still prevent model requests',
 });
 function client(native,{status=200,body={ok:true,reply:'Answer'},reject=false,invalid=false}={}) {
   const calls=[];const api=loadStripped(new URL(native?'../whisper-native/lib/whispersAi.ts':'../lib/ai/whispersAi.ts',import.meta.url),{
+    '@/lib/localePreferences':{localePreferences:{getSnapshot:()=>({locale:'en'})}},
     '../../shared/aiContext':extras,
     './supabase':{authRequest:(_,run)=>run(),supabase:{auth:{getSession:async()=>({data:{session:{access_token:'user-session'}}})}}},
     '@/lib/supabase/session':{getCachedSession:async()=>({access_token:'user-session'})},
