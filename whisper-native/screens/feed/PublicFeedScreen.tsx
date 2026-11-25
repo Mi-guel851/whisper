@@ -1,3 +1,4 @@
+import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { cancelAnimation } from "react-native-reanimated";
 import { useFirstFeedEntrance, type FeedEntranceScope } from "@/components/FirstFeedEntrance";
 import { SPRINGS } from "@/lib/springs";
@@ -2130,11 +2131,11 @@ return () => { cancelAnimation(fabHidden); };
             : undefined
         }
         footer={
-          <View style={styles.editActions}>
+          <View style={borderlessPopupStyle(styles.editActions)}>
             <Pressable
               onPress={() => setEditPost(null)}
               disabled={editBusy}
-              style={[styles.editButton, styles.editCancel]}
+              style={borderlessPopupStyle([styles.editButton, styles.editCancel])}
               accessibilityRole="button"
             >
               <Text style={styles.editCancelText}>Cancel</Text>
@@ -2142,7 +2143,7 @@ return () => { cancelAnimation(fabHidden); };
             <Pressable
               onPress={() => void saveEdit()}
               disabled={editBusy || !editDraft.trim()}
-              style={[styles.editButton, styles.editSave, (editBusy || !editDraft.trim()) && styles.editDisabled]}
+              style={borderlessPopupStyle([styles.editButton, styles.editSave, (editBusy || !editDraft.trim()) && styles.editDisabled])}
               accessibilityRole="button"
             >
               <Text style={styles.editSaveText}>{editBusy ? "Saving…" : "Save"}</Text>

@@ -1,3 +1,4 @@
+import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { MorphSheet } from "@/components/MorphSheet";
 import Animated from "react-native-reanimated";
 import { usePopupFade } from "@/lib/popupAnim";
@@ -828,12 +829,12 @@ function InboxChatMenuOverlay({
 
   return <MotionPresence>{(
     <Modal motion="none" transparent visible={shouldMount} animationType="none" onRequestClose={onClose} statusBarTranslucent>
-      <View style={styles.menuRoot}>
+      <View style={borderlessPopupStyle(styles.menuRoot)}>
         <PopupBackdrop active={visible} />
-        <Animated.View style={[StyleSheet.absoluteFill, backdropStyle]}>
-          <View style={StyleSheet.absoluteFill} />
+        <Animated.View style={borderlessPopupStyle([StyleSheet.absoluteFill, backdropStyle])}>
+          <View style={borderlessPopupStyle(StyleSheet.absoluteFill)} />
           <Pressable
-            style={[StyleSheet.absoluteFill, styles.menuScrim]}
+            style={borderlessPopupStyle([StyleSheet.absoluteFill, styles.menuScrim])}
             onPress={onClose}
             accessibilityRole="button"
             accessibilityLabel="Dismiss chat actions"
@@ -843,8 +844,8 @@ function InboxChatMenuOverlay({
           style={[styles.menuCard, { left, top, bottom, width: menuWidth }]}>
           <View accessibilityViewIsModal>
           {/* Shadow the opaque backing only, never the menu's labels or actions. */}
-          <View pointerEvents="none" style={[styles.menuDepth, popupShadow()]} />
-          <View style={styles.menuSurface}>
+          <View pointerEvents="none" style={borderlessPopupStyle([styles.menuDepth, popupShadow()])} />
+          <View style={borderlessPopupStyle(styles.menuSurface)}>
             <InboxMenuOption
               icon={pinned ? "pin" : "pin-outline"}
               label={pinned ? "Unpin chat" : "Pin chat"}
@@ -855,7 +856,7 @@ function InboxChatMenuOverlay({
               label={unread ? "Mark as read" : "Mark as unread"}
               onPress={onToggleUnread}
             />
-            <View style={styles.menuDivider} />
+            <View style={borderlessPopupStyle(styles.menuDivider)} />
             <InboxMenuOption
               icon={blocked ? "shield-checkmark-outline" : "shield-outline"}
               label={blocked ? "Unblock" : "Block"}

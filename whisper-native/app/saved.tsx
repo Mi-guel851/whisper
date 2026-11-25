@@ -1,3 +1,4 @@
+import { borderlessPopupStyle } from "@/lib/popupChrome";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { FlashList } from "@shopify/flash-list";
 import { useFocusEffect, router } from "expo-router";
@@ -374,7 +375,7 @@ export default function Saved() {
           because on this screen it is the action people came for. */}
       <Sheet visible={Boolean(menuPost)} onClose={() => setMenuPost(null)} title="Post options">
         {menuPost && (
-          <View style={{ paddingBottom: 10 }}>
+          <View style={borderlessPopupStyle({ paddingBottom: 10 })}>
             <SheetRow
               icon="bookmark"
               label="Remove from saved"

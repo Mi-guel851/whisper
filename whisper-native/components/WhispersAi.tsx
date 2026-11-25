@@ -1,3 +1,4 @@
+import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { MorphSheet } from "@/components/MorphSheet";
 import { usePopupFade } from "@/lib/popupAnim";
 import { cancelAnimation } from "react-native-reanimated";
@@ -243,26 +244,26 @@ return () => { cancelAnimation(pulse); };
       ) : null}
 
       <Modal motion="none" transparent visible={mounted} animationType="none" onRequestClose={() => setOpen(false)} statusBarTranslucent>
-        <View pointerEvents={open ? "auto" : "none"} accessibilityElementsHidden={!open} importantForAccessibility={open ? "auto" : "no-hide-descendants"} style={[styles.root, { paddingTop: viewport.paddingTop, paddingBottom: viewport.paddingBottom }]}>
+        <View pointerEvents={open ? "auto" : "none"} accessibilityElementsHidden={!open} importantForAccessibility={open ? "auto" : "no-hide-descendants"} style={borderlessPopupStyle([styles.root, { paddingTop: viewport.paddingTop, paddingBottom: viewport.paddingBottom }])}>
         <PopupBackdrop active={mounted} />
-          <Animated.View style={[styles.backdrop, backdropStyle]}>
-            <Pressable style={StyleSheet.absoluteFill} onPress={() => setOpen(false)} accessibilityLabel="Close" />
+          <Animated.View style={borderlessPopupStyle([styles.backdrop, backdropStyle])}>
+            <Pressable style={borderlessPopupStyle(StyleSheet.absoluteFill)} onPress={() => setOpen(false)} accessibilityLabel="Close" />
           </Animated.View>
 
-          <View style={styles.avoider}>
+          <View style={borderlessPopupStyle(styles.avoider)}>
             <MorphSheet visible={open} onExitComplete={finishExit} fill radius={RADIUS.xxl} style={{ width: "100%", maxWidth: 400, height: viewport.panelHeight }}>
-            <View style={[styles.panel, { flex: 1, paddingBottom: 12 }]}>
-              <View style={styles.header}>
+            <View style={borderlessPopupStyle([styles.panel, { flex: 1, paddingBottom: 12 }])}>
+              <View style={borderlessPopupStyle(styles.header)}>
                 <LinearGradient
                   colors={GRADIENT_COLORS}
                   start={{ x: 0, y: 0.5 }}
                   end={{ x: 1, y: 0.5 }}
-                  style={styles.headerMark}
+                  style={borderlessPopupStyle(styles.headerMark)}
                 >
                   <Ionicons name="sparkles" size={17} color={COLORS.contrast} />
                 </LinearGradient>
 
-                <View style={styles.headerText}>
+                <View style={borderlessPopupStyle(styles.headerText)}>
                   <Text style={styles.title}>Whispers AI</Text>
                   <Text style={styles.subtitle}>Your anonymous companion</Text>
                 </View>
@@ -276,8 +277,8 @@ return () => { cancelAnimation(pulse); };
                 </Pressable>
               </View>
 
-              {postContext && <View style={styles.contextCard}>
-                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}><Text style={styles.quickText}>Discussing a public post</Text><Pressable onPress={onRemovePostContext} hitSlop={10} accessibilityRole="button" accessibilityLabel="Remove post context"><Ionicons name="close" size={18} color={COLORS.muted} /></Pressable></View>
+              {postContext && <View style={borderlessPopupStyle(styles.contextCard)}>
+                <View style={borderlessPopupStyle({ flexDirection: "row", alignItems: "center", justifyContent: "space-between" })}><Text style={styles.quickText}>Discussing a public post</Text><Pressable onPress={onRemovePostContext} hitSlop={10} accessibilityRole="button" accessibilityLabel="Remove post context"><Ionicons name="close" size={18} color={COLORS.muted} /></Pressable></View>
                 <Text style={styles.contextExcerpt} numberOfLines={2}>{postContext.excerpt || "Post without text"}</Text>
                 <Pressable onPress={() => { setOpen(false); router.push({ pathname: "/whisper-detail", params: { postId: postContext.postId } }); }} accessibilityRole="button"><Text style={styles.retryText}>View post ↗</Text></Pressable>
               </View>}
@@ -295,18 +296,18 @@ return () => { cancelAnimation(pulse); };
                 getItemType={item => item.role}
                 maintainVisibleContentPosition={{ disabled: false }}
                 ListEmptyComponent={
-                  <View style={styles.empty}>
+                  <View style={borderlessPopupStyle(styles.empty)}>
                     <Text style={styles.emptyTitle}>What can I help with?</Text>
                     <Text style={styles.emptyBody}>
                       Ask about a public post or find your way around Whisper ✨ Your private messages and account details stay private.
                     </Text>
 
-                    <View style={styles.quickRow}>
+                    <View style={borderlessPopupStyle(styles.quickRow)}>
                       {(postContext ? ["Summarize this post", "What do the replies say?", "Explain the main point"] : QUICK_QUESTIONS).map((question) => (
                         <Pressable
                           key={question}
                           onPress={() => void ask(question)}
-                          style={styles.quickChip}
+                          style={borderlessPopupStyle(styles.quickChip)}
                           accessibilityRole="button"
                         >
                           <Text style={styles.quickText}>{question}</Text>
@@ -317,19 +318,19 @@ return () => { cancelAnimation(pulse); };
                 }
                 renderItem={({ item }) =>
                   item.role === "user" ? (
-                    <View style={styles.userRow}>
+                    <View style={borderlessPopupStyle(styles.userRow)}>
                       <LinearGradient
                         colors={GRADIENT_COLORS}
                         start={{ x: 0, y: 0.5 }}
                         end={{ x: 1, y: 0.5 }}
-                        style={styles.userBubble}
+                        style={borderlessPopupStyle(styles.userBubble)}
                       >
                         <Text style={styles.userText}>{item.content}</Text>
                       </LinearGradient>
                     </View>
                   ) : (
-                    <View style={styles.aiRow}>
-                      <View style={styles.aiBubble}>
+                    <View style={borderlessPopupStyle(styles.aiRow)}>
+                      <View style={borderlessPopupStyle(styles.aiBubble)}>
                         <MarkdownishText
                           content={item.content}
                           style={styles.aiText}
@@ -340,19 +341,19 @@ return () => { cancelAnimation(pulse); };
 
                       </View>
                       <AiPostSources key={item.id} sources={item.sources ?? []} onOpen={openSource} />
-                        {Boolean(item.actions?.length) && <View style={styles.quickRow}>{item.actions?.map(action => <Pressable key={action.destination} style={styles.quickChip} accessibilityRole="button" onPress={() => { setOpen(false); router.push(AI_DESTINATIONS[action.destination].native); }}><Text style={styles.quickText}>{AI_DESTINATIONS[action.destination].label} ↗</Text></Pressable>)}</View>}
+                        {Boolean(item.actions?.length) && <View style={borderlessPopupStyle(styles.quickRow)}>{item.actions?.map(action => <Pressable key={action.destination} style={borderlessPopupStyle(styles.quickChip)} accessibilityRole="button" onPress={() => { setOpen(false); router.push(AI_DESTINATIONS[action.destination].native); }}><Text style={styles.quickText}>{AI_DESTINATIONS[action.destination].label} ↗</Text></Pressable>)}</View>}
                     </View>
                   )
                 }
                 ListFooterComponent={
                   pending ? (
-                    <View style={styles.aiRow}>
-                      <Animated.View style={[styles.aiBubble, styles.thinking, pulseStyle]}>
+                    <View style={borderlessPopupStyle(styles.aiRow)}>
+                      <Animated.View style={borderlessPopupStyle([styles.aiBubble, styles.thinking, pulseStyle])}>
                         <Text style={styles.thinkingText}>Thinking…</Text>
                       </Animated.View>
                     </View>
                   ) : error ? (
-                    <View style={styles.errorRow}>
+                    <View style={borderlessPopupStyle(styles.errorRow)}>
                       <Ionicons name="alert-circle-outline" size={16} color={COLORS.warning} />
                       <Text style={styles.errorText}>{safeErrorMessage(error, "Whisper AI could not answer. Try again.")}</Text>
                       {error.retryable && retryRef.current && (
@@ -365,7 +366,7 @@ return () => { cancelAnimation(pulse); };
                 }
               />
 
-              <View style={styles.composer}>
+              <View style={borderlessPopupStyle(styles.composer)}>
                 <SparkTextInput
                   value={draft}
                   onChangeText={(value) => setDraft(value.slice(0, AI_LIMITS.MAX_QUESTION_CHARS))}
@@ -379,14 +380,14 @@ return () => { cancelAnimation(pulse); };
                 <Pressable
                   onPress={() => void ask(draft)}
                   disabled={!draft.trim() || pending}
-                  style={[styles.send, (!draft.trim() || pending) && styles.sendOff]}
+                  style={borderlessPopupStyle([styles.send, (!draft.trim() || pending) && styles.sendOff])}
                   accessibilityLabel="Send"
                 >
                   <LinearGradient
                     colors={GRADIENT_COLORS}
                     start={{ x: 0, y: 0.5 }}
                     end={{ x: 1, y: 0.5 }}
-                    style={styles.sendGradient}
+                    style={borderlessPopupStyle(styles.sendGradient)}
                   >
                     <Ionicons name="arrow-up" size={18} color={COLORS.contrast} />
                   </LinearGradient>

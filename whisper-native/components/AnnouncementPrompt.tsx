@@ -1,3 +1,4 @@
+import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { MotionPresence } from "@/components/SpringModal";
 import { PopupBackdrop } from "@/components/PopupBackdrop";
 import { useCallPriority } from "@/lib/useCallPriority";
@@ -98,23 +99,23 @@ export default function AnnouncementPrompt() {
 
   return <MotionPresence>{(
     <Modal motion="none" transparent visible={mounted} animationType="none" onRequestClose={() => dismiss(shown.id)}>
-      <View style={styles.scrim}>
+      <View style={borderlessPopupStyle(styles.scrim)}>
         <PopupBackdrop active={mounted} />
-        <Animated.View style={[styles.backdrop, backdropStyle]}>
+        <Animated.View style={borderlessPopupStyle([styles.backdrop, backdropStyle])}>
 
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => dismiss(shown.id)} accessibilityRole="button" accessibilityLabel="Dismiss announcement" />
+          <Pressable style={borderlessPopupStyle(StyleSheet.absoluteFill)} onPress={() => dismiss(shown.id)} accessibilityRole="button" accessibilityLabel="Dismiss announcement" />
         </Animated.View>
-        <Animated.View style={[styles.card, popStyle]}>
+        <Animated.View style={borderlessPopupStyle([styles.card, popStyle])}>
 
           <ScrollView contentContainerStyle={styles.cardContent} showsVerticalScrollIndicator={false} bounces={false}>
           {shown.image_url ? (
-            <View style={styles.imageFrame}>
+            <View style={borderlessPopupStyle(styles.imageFrame)}>
               <LoadingImage uri={shown.image_url} style={styles.image} contentFit="contain" accessible={false} accessibilityIgnoresInvertColors />
             </View>
           ) : null}
 
-          <View style={styles.accentHead}>
-            <View style={[styles.accentMark, { backgroundColor: `${metaColor}1f` }]}>
+          <View style={borderlessPopupStyle(styles.accentHead)}>
+            <View style={borderlessPopupStyle([styles.accentMark, { backgroundColor: `${metaColor}1f` }])}>
               <Ionicons name={meta.icon} size={18} color={metaColor} />
             </View>
             <Text style={[styles.accentLabel, { color: metaColor }]}>{meta.label}</Text>
@@ -124,7 +125,7 @@ export default function AnnouncementPrompt() {
           <Text style={styles.body}>{shown.body}</Text>
 
           {shown.kind === "poll" && shown.poll_options.length > 0 ? (
-            <View style={styles.poll}>
+            <View style={borderlessPopupStyle(styles.poll)}>
               {shown.poll_options.map((option, index) => {
                 const count = shown.vote_counts?.[index] ?? 0;
                 const pct = total > 0 ? Math.round((count / total) * 100) : 0;
@@ -134,21 +135,21 @@ export default function AnnouncementPrompt() {
                     key={index}
                     disabled={voting || voted}
                     onPress={() => void handleVote(index)}
-                    style={({ pressed }) => [styles.pollRow, mine && styles.pollRowMine, pressed && { opacity: 0.85 }]}
+                    style={borderlessPopupStyle(({ pressed }) => [styles.pollRow, mine && styles.pollRowMine, pressed && { opacity: 0.85 }])}
                     accessibilityRole={voted ? "text" : "radio"}
                     accessibilityState={{ disabled: voted || voting, selected: mine }}
                     accessibilityLabel={voted ? `${option}, ${pct} percent${mine ? ", your vote" : ""}` : `Vote for ${option}`}
                   >
-                    {voted && <View pointerEvents="none" style={[styles.pollBar, { width: `${pct}%`, backgroundColor: mine ? COLORS.violet : FILLS[3] }]} />}
-                    <View style={styles.pollRowInner}>
+                    {voted && <View pointerEvents="none" style={borderlessPopupStyle([styles.pollBar, { width: `${pct}%`, backgroundColor: mine ? COLORS.violet : FILLS[3] }])} />}
+                    <View style={borderlessPopupStyle(styles.pollRowInner)}>
                       {mine ? (
-                        <LinearGradient colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={styles.selectedMark}>
+                        <LinearGradient colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={borderlessPopupStyle(styles.selectedMark)}>
                           <Ionicons name="checkmark" size={14} color={COLORS.contrast} />
                         </LinearGradient>
                       ) : (
-                        <View style={styles.emptyMark} />
+                        <View style={borderlessPopupStyle(styles.emptyMark)} />
                       )}
-                      <View style={styles.pollTextGroup}>
+                      <View style={borderlessPopupStyle(styles.pollTextGroup)}>
                         <Text style={[styles.pollText, mine && styles.pollTextMine]}>{option}</Text>
                         {mine && <Text style={styles.yourVote}>Your vote</Text>}
                       </View>
@@ -172,17 +173,17 @@ export default function AnnouncementPrompt() {
               full width, with the acknowledgement as a quiet text button
               underneath; a plain announcement gets one full-width "Got it". */}
           {hasCta ? (
-            <View style={styles.actions}>
+            <View style={borderlessPopupStyle(styles.actions)}>
               <Pressable
                 onPress={() => {
                   vibrate("tap");
                   handleCta();
                 }}
-                style={({ pressed }) => [styles.cta, pressed && { opacity: 0.9 }]}
+                style={borderlessPopupStyle(({ pressed }) => [styles.cta, pressed && { opacity: 0.9 }])}
                 accessibilityRole="button"
                 accessibilityLabel={shown.cta_label ?? "Open"}
               >
-                <LinearGradient pointerEvents="none" colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={StyleSheet.absoluteFill} />
+                <LinearGradient pointerEvents="none" colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={borderlessPopupStyle(StyleSheet.absoluteFill)} />
                 <Text style={styles.ctaText}>{shown.cta_label}</Text>
                 <Ionicons name="arrow-forward" size={15} color={COLORS.contrast} />
               </Pressable>
@@ -192,11 +193,11 @@ export default function AnnouncementPrompt() {
                   dismiss(shown.id);
                 }}
                 hitSlop={8}
-                style={({ pressed }) => [styles.dismissRow, pressed && { opacity: 0.7 }]}
+                style={borderlessPopupStyle(({ pressed }) => [styles.dismissRow, pressed && { opacity: 0.7 }])}
                 accessibilityRole="button"
                 accessibilityLabel="Dismiss announcement"
               >
-                <LinearGradient pointerEvents="none" colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={StyleSheet.absoluteFill} />
+                <LinearGradient pointerEvents="none" colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={borderlessPopupStyle(StyleSheet.absoluteFill)} />
                 <Text style={styles.dismissLabel}>Maybe later</Text>
               </Pressable>
             </View>
@@ -206,7 +207,7 @@ export default function AnnouncementPrompt() {
                 vibrate("tap");
                 dismiss(shown.id);
               }}
-              style={({ pressed }) => [styles.dismiss, pressed && { opacity: 0.85 }]}
+              style={borderlessPopupStyle(({ pressed }) => [styles.dismiss, pressed && { opacity: 0.85 }])}
               accessibilityRole="button"
               accessibilityLabel="Dismiss announcement"
             >

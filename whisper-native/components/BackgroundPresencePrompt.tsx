@@ -1,3 +1,4 @@
+import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { MotionPresence } from "@/components/SpringModal";
 import { LinearGradient } from "expo-linear-gradient";
 import { PopupBackdrop } from "@/components/PopupBackdrop";
@@ -50,9 +51,9 @@ export default function BackgroundPresencePrompt() {
   return <MotionPresence>{(
     <Modal transparent visible={visible && !callBusy} animationType="fade" onRequestClose={dismiss}>
       <PopupBackdrop active={visible && !callBusy} />
-      <Pressable style={styles.backdrop} accessibilityLabel="Dismiss" onPress={dismiss} />
-      <View style={styles.sheet} pointerEvents="box-none">
-        <View style={styles.card}>
+      <Pressable style={borderlessPopupStyle(styles.backdrop)} accessibilityLabel="Dismiss" onPress={dismiss} />
+      <View style={borderlessPopupStyle(styles.sheet)} pointerEvents="box-none">
+        <View style={borderlessPopupStyle(styles.card)}>
           <Text style={styles.title}>Stay reachable in the background</Text>
           <Text style={styles.body}>
             Some phones restrict background alerts. If calls or messages arrive late,
@@ -62,7 +63,7 @@ export default function BackgroundPresencePrompt() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Open battery settings"
-            style={styles.primary}
+            style={borderlessPopupStyle(styles.primary)}
             onPress={() => {
               void openBatteryOptimizationSettings();
               dismiss();
@@ -73,10 +74,10 @@ export default function BackgroundPresencePrompt() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Maybe later"
-            style={styles.secondary}
+            style={borderlessPopupStyle(styles.secondary)}
             onPress={dismiss}
           >
-            <LinearGradient pointerEvents="none" colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={StyleSheet.absoluteFill} />
+            <LinearGradient pointerEvents="none" colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={borderlessPopupStyle(StyleSheet.absoluteFill)} />
             <Text style={styles.secondaryLabel}>Maybe later</Text>
           </Pressable>
           <Pressable
@@ -86,7 +87,7 @@ export default function BackgroundPresencePrompt() {
               void Linking.openSettings();
             }}
             hitSlop={8}
-            style={styles.linkRow}
+            style={borderlessPopupStyle(styles.linkRow)}
           >
             <Text style={styles.link}>App &amp; notification settings</Text>
           </Pressable>

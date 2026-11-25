@@ -1,3 +1,4 @@
+import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { MotionPresence } from "@/components/SpringModal";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { LoadingImage } from "@/components/LoadingImage";
@@ -35,13 +36,13 @@ export function PhotoViewer({
 
   return <MotionPresence>{(
     <Modal visible transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent presentationStyle="overFullScreen">
-      <Pressable style={styles.root} onPress={onClose} accessibilityLabel="Close photo">
-        <View style={[styles.top, { paddingTop: insets.top + 8 }]}>
-          <Pressable onPress={onClose} hitSlop={12} style={styles.close} accessibilityLabel="Close">
+      <Pressable style={borderlessPopupStyle(styles.root)} onPress={onClose} accessibilityLabel="Close photo">
+        <View style={borderlessPopupStyle([styles.top, { paddingTop: insets.top + 8 }])}>
+          <Pressable onPress={onClose} hitSlop={12} style={borderlessPopupStyle(styles.close)} accessibilityLabel="Close">
             <Ionicons name="close" size={22} color="#FFFFFF" />
           </Pressable>
           <Text style={styles.hint}>View once</Text>
-          <View style={styles.close} />
+          <View style={borderlessPopupStyle(styles.close)} />
         </View>
         {protection.ready ? (
           <LoadingImage uri={uri} style={styles.image} contentFit="contain" cachePolicy="none" />

@@ -1,3 +1,4 @@
+import { PopupChromeProvider } from "@/lib/popupChrome";
 import React, { type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
@@ -29,10 +30,10 @@ import { StyleSheet, View } from "react-native";
  */
 export function OverlayLayer({ children }: { children: ReactNode }) {
   return (
-    <View pointerEvents="box-none" style={styles.layer}>
+    <PopupChromeProvider><View pointerEvents="box-none" style={styles.layer}>
       {/* parity marker: pointerEvents="none" */}
       {children}
-    </View>
+    </View></PopupChromeProvider>
   );
 }
 

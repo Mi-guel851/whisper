@@ -20,7 +20,8 @@ export function MorphSheet({ visible, originRef, children, style, onExitComplete
  const shown = useRef(visible); shown.current = visible;
  const generation = useRef(0);
  const needsOrigin = useRef(true);
- const complete = useCallback((id: number) => { if (id === generation.current && !shown.current) { needsOrigin.current = true; onExitComplete?.(); } }, [onExitComplete]);
+ const exitCallback = useRef(onExitComplete); exitCallback.current = onExitComplete;
+ const complete = useCallback((id: number) => { if (id === generation.current && !shown.current) { needsOrigin.current = true; exitCallback.current?.(); } }, []);
  const layout = useCallback((_event: LayoutChangeEvent) => {
   host.current?.measureInWindow((x, y, width, height) => {
    if (width <= 0 || height <= 0) return;
@@ -29,7 +30,7 @@ export function MorphSheet({ visible, originRef, children, style, onExitComplete
   });
  }, [target]);
  useEffect(() => {
-  if (!seated) return;
+  if (!seated) { if (!visible) complete(++generation.current); return; }
   const id = ++generation.current;
   if (visible && needsOrigin.current) {
    needsOrigin.current = false;

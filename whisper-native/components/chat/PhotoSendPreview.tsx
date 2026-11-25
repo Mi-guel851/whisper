@@ -1,3 +1,4 @@
+import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { MotionPresence } from "@/components/SpringModal";
 import { FittedEmoji } from "@/components/ui/FittedEmoji";
 import { useEditorThumbnail } from "@/lib/useEditorThumbnail";
@@ -694,17 +695,17 @@ export function PhotoSendPreview({
       <GestureHandlerRootView style={styles.root}>
         {/* Top bar — close on the left, the editing toolbar on the right
             (the reference layout), every control themed and functional. */}
-        <View style={[styles.topBar, { paddingTop: insets.top + 10 }]}>
+        <View style={borderlessPopupStyle([styles.topBar, { paddingTop: insets.top + 10 }])}>
           <Pressable
             onPress={closeEditor}
             hitSlop={10}
             accessibilityRole="button"
             accessibilityLabel="Close photo editor"
-            style={styles.toolButton}
+            style={borderlessPopupStyle(styles.toolButton)}
           >
             <Ionicons name="close" size={21} color={COLORS.text} />
           </Pressable>
-          <View style={styles.toolbar}>
+          <View style={borderlessPopupStyle(styles.toolbar)}>
             {toolbarButton("Save photo to gallery", "download-outline", () => void saveToGallery())}
             {toolbarButton(
               quality === "hd" ? "HD quality on — tap for standard" : "Standard quality — tap for HD",
@@ -725,19 +726,19 @@ export function PhotoSendPreview({
         </View>
 
         {/* The canvas — the edited composition, and the view-shot target. */}
-        <View style={styles.canvas}>
+        <View style={borderlessPopupStyle(styles.canvas)}>
           <View
             ref={canvasRef}
             collapsable={false}
             onLayout={(event) =>
               setCanvasSize({ w: event.nativeEvent.layout.width, h: event.nativeEvent.layout.height })
             }
-            style={styles.canvasInner}
+            style={borderlessPopupStyle(styles.canvasInner)}
           >
             {/* In crop mode the photo itself travels (pinch + pan); the crop
                 window is the canvas, and Apply bakes exactly what it shows. */}
             <GestureDetector gesture={cropGesture}>
-              <Animated.View style={[StyleSheet.absoluteFill, cropStyle]}>
+              <Animated.View style={borderlessPopupStyle([StyleSheet.absoluteFill, cropStyle])}>
                 {baseUri && filterId !== "none" && dims ? (
                   <Svg width="100%" height="100%" viewBox={`0 0 ${dims.w} ${dims.h}`} preserveAspectRatio="xMidYMid meet">
                     <Defs>
@@ -845,17 +846,17 @@ export function PhotoSendPreview({
             {/* Stroke catcher sits on top only while drawing. */}
             {mode === "draw" ? (
               <GestureDetector gesture={drawGesture}>
-                <View style={StyleSheet.absoluteFill} />
+                <View style={borderlessPopupStyle(StyleSheet.absoluteFill)} />
               </GestureDetector>
             ) : null}
 
             {prepareError ? (
-              <View style={styles.canvasError} accessibilityRole="alert">
+              <View style={borderlessPopupStyle(styles.canvasError)} accessibilityRole="alert">
                 <Text style={{ color: COLORS.text, textAlign: "center", padding: 14 }}>{prepareError} Close the editor to choose another photo.</Text>
               </View>
             ) : null}
             {busy || preparing ? (
-              <View style={styles.busyBadge}>
+              <View style={borderlessPopupStyle(styles.busyBadge)}>
                 <ActivityIndicator size="small" color={COLORS.text} />
               </View>
             ) : null}
@@ -863,7 +864,7 @@ export function PhotoSendPreview({
           {/* This opaque loading layer is a SIBLING of the capture target, so
               it can never be included in the user's exported photo. */}
           {!canvasReady && !prepareError ? (
-            <View style={styles.canvasLoading} accessibilityRole="progressbar" accessibilityLabel="Loading photo">
+            <View style={borderlessPopupStyle(styles.canvasLoading)} accessibilityRole="progressbar" accessibilityLabel="Loading photo">
               {baseUri ? (
                 <ImagePlaceholder key={canvasToken} generation={canvasToken} duration={180} onComplete={markCanvasPulse} />
               ) : (
@@ -892,14 +893,14 @@ export function PhotoSendPreview({
 
         {/* Mode panels -------------------------------------------------- */}
         {mode === "crop" ? (
-          <View style={styles.panel}>
-            <View style={styles.textRow}>
+          <View style={borderlessPopupStyle(styles.panel)}>
+            <View style={borderlessPopupStyle(styles.textRow)}>
               <Pressable
                 onPress={applyFreeCrop}
                 disabled={busy}
                 accessibilityRole="button"
                 accessibilityLabel="Apply this crop"
-                style={styles.addButton}
+                style={borderlessPopupStyle(styles.addButton)}
               >
                 <Ionicons name="checkmark" size={17} color={COLORS.brandInk} />
               </Pressable>
@@ -908,20 +909,20 @@ export function PhotoSendPreview({
                 disabled={busy}
                 accessibilityRole="button"
                 accessibilityLabel="Cancel cropping"
-                style={[styles.chip, busy && styles.chipDisabled]}
+                style={borderlessPopupStyle([styles.chip, busy && styles.chipDisabled])}
               >
                 <Ionicons name="close-outline" size={15} color={COLORS.text} />
                 <Text style={styles.chipText}>Cancel</Text>
               </Pressable>
-              <Pressable onPress={() => void applyManipulation([{ rotate: 90 }])} disabled={busy} accessibilityRole="button" accessibilityLabel="Rotate photo 90 degrees" style={styles.chip}>
+              <Pressable onPress={() => void applyManipulation([{ rotate: 90 }])} disabled={busy} accessibilityRole="button" accessibilityLabel="Rotate photo 90 degrees" style={borderlessPopupStyle(styles.chip)}>
                 <Ionicons name="refresh-outline" size={15} color={COLORS.text} />
                 <Text style={styles.chipText}>Rotate</Text>
               </Pressable>
-              <Pressable onPress={() => void applyManipulation([{ flip: FlipType.Horizontal }])} disabled={busy} accessibilityRole="button" accessibilityLabel="Flip photo horizontally" style={styles.chip}>
+              <Pressable onPress={() => void applyManipulation([{ flip: FlipType.Horizontal }])} disabled={busy} accessibilityRole="button" accessibilityLabel="Flip photo horizontally" style={borderlessPopupStyle(styles.chip)}>
                 <Ionicons name="swap-horizontal-outline" size={15} color={COLORS.text} />
                 <Text style={styles.chipText}>Flip</Text>
               </Pressable>
-              <Pressable onPress={resetEdits} disabled={busy || !hasEdits} accessibilityRole="button" accessibilityLabel="Reset all edits" style={[styles.chip, (busy || !hasEdits) && styles.chipDisabled]}>
+              <Pressable onPress={resetEdits} disabled={busy || !hasEdits} accessibilityRole="button" accessibilityLabel="Reset all edits" style={borderlessPopupStyle([styles.chip, (busy || !hasEdits) && styles.chipDisabled])}>
                 <Ionicons name="arrow-undo-outline" size={15} color={COLORS.text} />
                 <Text style={styles.chipText}>Reset</Text>
               </Pressable>
@@ -935,7 +936,7 @@ export function PhotoSendPreview({
                   accessibilityRole="button"
                   accessibilityLabel={`Crop to ${preset.label}`}
                   accessibilityState={{ disabled: busy || !dims || preset.ratio === null }}
-                  style={[styles.chip, (busy || !dims || preset.ratio === null) && styles.chipDisabled]}
+                  style={borderlessPopupStyle([styles.chip, (busy || !dims || preset.ratio === null) && styles.chipDisabled])}
                 >
                   <Text style={styles.chipText}>{preset.label}</Text>
                 </Pressable>
@@ -949,7 +950,7 @@ export function PhotoSendPreview({
         ) : null}
 
         {mode === "stickers" ? (
-          <View style={styles.panel}>
+          <View style={borderlessPopupStyle(styles.panel)}>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.panelRow}>
               {EMOJI_CHOICES.map((emoji) => (
                 <Pressable
@@ -957,7 +958,7 @@ export function PhotoSendPreview({
                   onPress={() => addTextOverlay(emoji)}
                   accessibilityRole="button"
                   accessibilityLabel={`Add ${emoji} emoji`}
-                  style={styles.stickerChoice}
+                  style={borderlessPopupStyle(styles.stickerChoice)}
                 >
                   <FittedEmoji emoji={emoji} size={32} maxBox={56} />
                 </Pressable>
@@ -970,7 +971,7 @@ export function PhotoSendPreview({
                     onPress={() => addStickerOverlay(sticker)}
                     accessibilityRole="button"
                     accessibilityLabel={`Add sticker ${sticker.name}`}
-                    style={styles.stickerChoice}
+                    style={borderlessPopupStyle(styles.stickerChoice)}
                   >
                     {source ? (
                       <ExpoImage source={source} style={styles.stickerThumb} contentFit="contain" cachePolicy="memory-disk" />
@@ -989,8 +990,8 @@ export function PhotoSendPreview({
         ) : null}
 
         {mode === "text" ? (
-          <View style={styles.panel}>
-            <View style={styles.textRow}>
+          <View style={borderlessPopupStyle(styles.panel)}>
+            <View style={borderlessPopupStyle(styles.textRow)}>
               <SparkTextInput
                 value={draftText}
                 onChangeText={setDraftText}
@@ -1003,11 +1004,11 @@ export function PhotoSendPreview({
                 accessibilityLabel="Text to place on the photo"
                 style={styles.textInput}
               />
-              <Pressable onPress={() => addTextOverlay()} disabled={!draftText.trim()} accessibilityRole="button" accessibilityLabel="Place this text on the photo" style={[styles.addButton, !draftText.trim() && styles.chipDisabled]}>
+              <Pressable onPress={() => addTextOverlay()} disabled={!draftText.trim()} accessibilityRole="button" accessibilityLabel="Place this text on the photo" style={borderlessPopupStyle([styles.addButton, !draftText.trim() && styles.chipDisabled])}>
                 <Ionicons name="checkmark" size={17} color={COLORS.brandInk} />
               </Pressable>
             </View>
-            <View style={styles.colorRow}>
+            <View style={borderlessPopupStyle(styles.colorRow)}>
               {OVERLAY_COLORS.map((color) => (
                 <Pressable
                   key={color}
@@ -1015,7 +1016,7 @@ export function PhotoSendPreview({
                   accessibilityRole="button"
                   accessibilityLabel={`Text colour ${color}`}
                   accessibilityState={{ selected: textColor === color }}
-                  style={[styles.colorDot, { backgroundColor: color }, textColor === color && styles.colorDotActive]}
+                  style={borderlessPopupStyle([styles.colorDot, { backgroundColor: color }, textColor === color && styles.colorDotActive])}
                 />
               ))}
             </View>
@@ -1024,9 +1025,9 @@ export function PhotoSendPreview({
         ) : null}
 
         {mode === "draw" ? (
-          <View style={styles.panel}>
-            <View style={styles.textRow}>
-              <View style={styles.colorRow}>
+          <View style={borderlessPopupStyle(styles.panel)}>
+            <View style={borderlessPopupStyle(styles.textRow)}>
+              <View style={borderlessPopupStyle(styles.colorRow)}>
                 {OVERLAY_COLORS.map((color) => (
                   <Pressable
                     key={color}
@@ -1034,7 +1035,7 @@ export function PhotoSendPreview({
                     accessibilityRole="button"
                     accessibilityLabel={`Pen colour ${color}`}
                     accessibilityState={{ selected: drawColor === color }}
-                    style={[styles.colorDot, { backgroundColor: color }, drawColor === color && styles.colorDotActive]}
+                    style={borderlessPopupStyle([styles.colorDot, { backgroundColor: color }, drawColor === color && styles.colorDotActive])}
                   />
                 ))}
               </View>
@@ -1043,7 +1044,7 @@ export function PhotoSendPreview({
                 disabled={strokes.length === 0}
                 accessibilityRole="button"
                 accessibilityLabel="Undo last stroke"
-                style={[styles.chip, strokes.length === 0 && styles.chipDisabled]}
+                style={borderlessPopupStyle([styles.chip, strokes.length === 0 && styles.chipDisabled])}
               >
                 <Ionicons name="arrow-undo-outline" size={15} color={COLORS.text} />
                 <Text style={styles.chipText}>Undo</Text>
@@ -1053,7 +1054,7 @@ export function PhotoSendPreview({
                 disabled={strokes.length === 0}
                 accessibilityRole="button"
                 accessibilityLabel="Clear all drawing"
-                style={[styles.chip, strokes.length === 0 && styles.chipDisabled]}
+                style={borderlessPopupStyle([styles.chip, strokes.length === 0 && styles.chipDisabled])}
               >
                 <Ionicons name="trash-outline" size={15} color={COLORS.text} />
                 <Text style={styles.chipText}>Clear</Text>
@@ -1064,7 +1065,7 @@ export function PhotoSendPreview({
         ) : null}
 
         {mode === "filters" ? (
-          <View style={styles.panel}>
+          <View style={borderlessPopupStyle(styles.panel)}>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.panelRow}>
               {PHOTO_FILTERS.map((filter) => {
                 const active = filterId === filter.id;
@@ -1075,9 +1076,9 @@ export function PhotoSendPreview({
                     accessibilityRole="button"
                     accessibilityLabel={`Filter ${filter.name}`}
                     accessibilityState={{ selected: active }}
-                    style={styles.filterChoice}
+                    style={borderlessPopupStyle(styles.filterChoice)}
                   >
-                    <View style={[styles.filterThumbWrap, active && styles.filterThumbActive]}>
+                    <View style={borderlessPopupStyle([styles.filterThumbWrap, active && styles.filterThumbActive])}>
                       {filterThumbnail ? (
                         <Svg width={54} height={54} viewBox={`0 0 ${filterThumbnail.width} ${filterThumbnail.height}`} preserveAspectRatio="xMidYMid slice">
                           {filter.id !== "none" ? (
@@ -1096,7 +1097,7 @@ export function PhotoSendPreview({
                           />
                         </Svg>
                       ) : (
-                        <View style={styles.filterThumbFallback} />
+                        <View style={borderlessPopupStyle(styles.filterThumbFallback)} />
                       )}
                     </View>
                     <Text style={[styles.filterName, active && styles.filterNameActive]}>{filter.name}</Text>
@@ -1114,7 +1115,7 @@ export function PhotoSendPreview({
           accessibilityRole="button"
           accessibilityLabel={mode === "filters" ? "Hide filters" : "Show filters"}
           accessibilityState={{ expanded: mode === "filters", disabled: busy || preparing || !editorReady || !canvasReady }}
-          style={styles.filtersRow}
+          style={borderlessPopupStyle(styles.filtersRow)}
         >
           <Ionicons name={mode === "filters" ? "chevron-down" : "chevron-up"} size={17} color={COLORS.subtle} />
           <Text style={styles.filtersLabel}>
@@ -1126,19 +1127,19 @@ export function PhotoSendPreview({
             keyboard on every platform, so the caption being typed is always
             the thing on screen. */}
         <View
-          style={[
+          style={borderlessPopupStyle([
             styles.bottom,
             { paddingBottom: keyboardHeight > 0 ? keyboardHeight : Math.max(insets.bottom, 12) },
-          ]}
+          ])}
         >
           {/* Every chat photo is view-once: the mark rides the caption field
               exactly where the recipient's app shows it, so the sender sees
               the same promise before the Send tap. */}
-          <View style={styles.onceChip}>
+          <View style={borderlessPopupStyle(styles.onceChip)}>
             <ViewOnceMark size={14} color={COLORS.text} />
             <Text style={styles.onceChipText}>View once</Text>
           </View>
-          <View style={styles.captionBar}>
+          <View style={borderlessPopupStyle(styles.captionBar)}>
             <Ionicons name="images-outline" size={19} color={COLORS.subtle} />
             <SparkTextInput
               value={caption}
@@ -1153,9 +1154,9 @@ export function PhotoSendPreview({
             />
             <Text style={styles.qualityHint}>{QUALITY_PROFILES[quality].label}</Text>
           </View>
-          <View style={styles.sendRow}>
+          <View style={borderlessPopupStyle(styles.sendRow)}>
             {recipientLabel ? (
-              <View style={styles.recipientChip}>
+              <View style={borderlessPopupStyle(styles.recipientChip)}>
                 <Ionicons name="person-outline" size={13} color={COLORS.subtle} />
                 <Text style={styles.recipientText} numberOfLines={1}>
                   {recipientLabel}
@@ -1173,7 +1174,7 @@ export function PhotoSendPreview({
               accessibilityRole="button"
               accessibilityLabel="Send photo"
               accessibilityState={{ disabled: sending || busy || preparing || !editorReady || !canvasReady }}
-              style={[styles.sendButton, (sending || busy || preparing || !editorReady || !canvasReady) && styles.sendDisabled]}
+              style={borderlessPopupStyle([styles.sendButton, (sending || busy || preparing || !editorReady || !canvasReady) && styles.sendDisabled])}
             >
               <Ionicons name={sending || busy ? "hourglass-outline" : "send"} size={21} color={COLORS.brandInk} />
             </Pressable>

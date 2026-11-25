@@ -1,3 +1,4 @@
+import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { MotionPresence } from "@/components/SpringModal";
 import { ProfileSurface } from "@/components/profile/ProfileSurface";
 import { LucideIcon } from "@/components/icons/Lucide";
@@ -2296,15 +2297,15 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
             title="Edit profile"
             scroll
           >
-            <View style={{ gap: 12, paddingBottom: 18 }}>
+            <View style={borderlessPopupStyle({ gap: 12, paddingBottom: 18 })}>
               {/* Avatar — tap the purple badge to pick a new picture (the same
                   Cloudinary upload the profile avatar uses). */}
-              <View style={styles.editAvatarRow}>
-                <View style={styles.editAvatarWrap}>
+              <View style={borderlessPopupStyle(styles.editAvatarRow)}>
+                <View style={borderlessPopupStyle(styles.editAvatarWrap)}>
                   <Avatar authorId={resolvedId || undefined} size={72} imageUrl={profile?.avatar_url} ring={false} />
                   <Pressable
                     onPress={() => void pickAvatar()}
-                    style={styles.editAvatarBadge}
+                    style={borderlessPopupStyle(styles.editAvatarBadge)}
                     accessibilityRole="button"
                     accessibilityLabel="Change profile picture"
                   >
@@ -2349,7 +2350,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
                   editable at all: the username IS the address people whisper
                   to, so it has to be changeable here rather than on a website
                   the phone cannot reach. */}
-              <View style={styles.editLinkRow}>
+              <View style={borderlessPopupStyle(styles.editLinkRow)}>
                 <Ionicons name="link-outline" size={13} color={COLORS.subtle} />
                 <Text style={styles.editLinkText} numberOfLines={1}>
                   {whisperLinkLabel(trimmedUsername || profile?.username)}
@@ -2395,7 +2396,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           onClose={() => setOptionsSheet(false)}
           title={anonymousOther ? fallbackName : `@${profile?.username ?? "profile"}`}
         >
-          <View style={{ paddingBottom: 10 }}>
+          <View style={borderlessPopupStyle({ paddingBottom: 10 })}>
             {/* The web's one click-to-sign-in surface, kept line for line: a
                 session-less reader gets this row *instead of* the action set,
                 because share/report/block all need an account to mean anything.
@@ -2460,7 +2461,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           subtitle="Choose the reason that best describes the concern."
           scroll
         >
-          <View style={{ paddingBottom: 10 }}>
+          <View style={borderlessPopupStyle({ paddingBottom: 10 })}>
             {USER_REPORT_REASONS.map(({ key, label }) => (
               <SheetRow
                 key={key}
@@ -2482,7 +2483,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
         title={menuPost && viewerId && menuPost.author_id === viewerId ? "Your whisper" : "Whisper"}
       >
         {menuPost && (
-          <View style={{ paddingBottom: 10 }}>
+          <View style={borderlessPopupStyle({ paddingBottom: 10 })}>
             {/* Offered only where the server would accept it: own whisper,
                 nothing in flight, and a deployment that has `profile_pins` at
                 all. A reply can be pinned too — X allows it, and the row

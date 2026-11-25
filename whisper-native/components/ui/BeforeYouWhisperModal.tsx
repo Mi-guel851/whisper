@@ -1,3 +1,4 @@
+import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { MotionPresence } from "@/components/SpringModal";
 import { PopupBackdrop } from "@/components/PopupBackdrop";
 import { LinearGradient } from "expo-linear-gradient";
@@ -21,10 +22,10 @@ export function BeforeYouWhisperModal({
   const { height } = useWindowDimensions();
   return <MotionPresence>{(
     <Modal transparent animationType="fade" visible={visible} onRequestClose={onDismiss} statusBarTranslucent>
-      <View style={styles.scrim}>
+      <View style={borderlessPopupStyle(styles.scrim)}>
         <PopupBackdrop active={visible} />
-        <ScrollView style={[styles.scroll, { maxHeight: Math.max(200, height * 0.8) }]} contentContainerStyle={styles.card} showsVerticalScrollIndicator={false} bounces={false}>
-          <View style={styles.ghostMark}>
+        <ScrollView style={borderlessPopupStyle([styles.scroll, { maxHeight: Math.max(200, height * 0.8) }])} contentContainerStyle={styles.card} showsVerticalScrollIndicator={false} bounces={false}>
+          <View style={borderlessPopupStyle(styles.ghostMark)}>
             <Text style={styles.ghost}>👻</Text>
           </View>
           <Text style={styles.title}>Before you whisper</Text>
@@ -33,15 +34,15 @@ export function BeforeYouWhisperModal({
             respectful, and kind.
           </Text>
 
-          <View style={styles.pointRow}>
+          <View style={borderlessPopupStyle(styles.pointRow)}>
             <Text style={styles.check}>✓</Text>
             <Text style={styles.point}>Your account and name are not shown to the recipient.</Text>
           </View>
-          <View style={styles.pointRow}>
+          <View style={borderlessPopupStyle(styles.pointRow)}>
             <Text style={styles.check}>✓</Text>
             <Text style={styles.point}>Abuse, threats, and harmful content can be reported.</Text>
           </View>
-          <View style={styles.pointRow}>
+          <View style={borderlessPopupStyle(styles.pointRow)}>
             <Text style={styles.check}>✓</Text>
             <Text style={styles.point}>A little kindness goes a long way.</Text>
           </View>
@@ -50,9 +51,9 @@ export function BeforeYouWhisperModal({
             accessibilityRole="button"
             accessibilityLabel="Got it, let me whisper"
             onPress={onDismiss}
-            style={({ pressed }) => [styles.cta, pressed && styles.pressed]}
+            style={borderlessPopupStyle(({ pressed }) => [styles.cta, pressed && styles.pressed])}
           >
-            <LinearGradient colors={BRAND} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={StyleSheet.absoluteFill} />
+            <LinearGradient colors={BRAND} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={borderlessPopupStyle(StyleSheet.absoluteFill)} />
             <Text style={styles.ctaText}>Got it, let me whisper 👻</Text>
           </Pressable>
           <Pressable onPress={onViewGuidelines} accessibilityRole="link" hitSlop={8}>

@@ -1,3 +1,4 @@
+import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { usePopupFade } from "@/lib/popupAnim";
 import { cancelAnimation } from "react-native-reanimated";
 import { MotionPresence } from "@/components/SpringModal";
@@ -62,14 +63,14 @@ export function HomeWindow({
 
   return <MotionPresence>{(
     <Modal motion="none" transparent visible={mounted} animationType="none" onRequestClose={onClose} statusBarTranslucent>
-    <View style={styles.root} pointerEvents="box-none">
+    <View style={borderlessPopupStyle(styles.root)} pointerEvents="box-none">
       <PopupBackdrop active={mounted} />
-      <Animated.View style={[styles.scrim, scrimStyle]}>
+      <Animated.View style={borderlessPopupStyle([styles.scrim, scrimStyle])}>
 
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close home" />
+        <Pressable style={borderlessPopupStyle(StyleSheet.absoluteFill)} onPress={onClose} accessibilityLabel="Close home" />
       </Animated.View>
       <Animated.View
-        style={[
+        style={borderlessPopupStyle([
           styles.panel,
           panelStyle,
           {
@@ -77,10 +78,10 @@ export function HomeWindow({
             paddingTop: insets.top,
             borderLeftColor: GLASS.tint === "dark" ? GLASS_LEVELS.strong.borderDark : GLASS_LEVELS.strong.borderLight,
           },
-        ]}
+        ])}
       >
 
-        <View style={styles.bar}>
+        <View style={borderlessPopupStyle(styles.bar)}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Close home"
@@ -88,16 +89,16 @@ export function HomeWindow({
               vibrate("tap");
               onClose();
             }}
-            style={({ pressed }) => [styles.close, pressed && { opacity: 0.7 }]}
+            style={borderlessPopupStyle(({ pressed }) => [styles.close, pressed && { opacity: 0.7 }])}
           >
             <Ionicons name="chevron-back" size={22} color={COLORS.text} />
           </Pressable>
           <Text style={styles.title}>Home</Text>
-          <View style={styles.close} />
+          <View style={borderlessPopupStyle(styles.close)} />
         </View>
 
         <ScrollView
-          style={styles.scroll}
+          style={borderlessPopupStyle(styles.scroll)}
           contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 24) + 12 }]}
           showsVerticalScrollIndicator={false}
         >
@@ -107,7 +108,7 @@ export function HomeWindow({
           <AnonymousLinkHero displayName={displayName} username={username} />
           <HomeStatsRow userId={userId} />
 
-          <View style={styles.prompt}>
+          <View style={borderlessPopupStyle(styles.prompt)}>
             <Text style={styles.promptEyebrow}>DAILY PROMPT</Text>
             <Text style={styles.promptBody}>{question}</Text>
             <Pressable
@@ -119,9 +120,9 @@ export function HomeWindow({
                 onClose();
                 router.push({ pathname: "/create-whisper", params: { prompt: question, topic: "question" } });
               }}
-              style={({ pressed }) => [styles.promptButton, pressed && { transform: [{ scale: 0.97 }] }]}
+              style={borderlessPopupStyle(({ pressed }) => [styles.promptButton, pressed && { transform: [{ scale: 0.97 }] }])}
             >
-              <LinearGradient colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={StyleSheet.absoluteFill} />
+              <LinearGradient colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={borderlessPopupStyle(StyleSheet.absoluteFill)} />
               <Text style={styles.promptButtonText}>Whisper it</Text>
             </Pressable>
           </View>

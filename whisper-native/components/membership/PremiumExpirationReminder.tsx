@@ -1,3 +1,4 @@
+import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { useCallPriority } from "@/lib/useCallPriority";
 import React, { useEffect, useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
@@ -78,14 +79,14 @@ export default function PremiumExpirationReminder() {
   const planName = reminder.tier === "gold" ? "Whisper Gold" : "Whisper Premium";
   const date = new Date(reminder.expiresAt).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
   return <Sheet visible={visible && !callBusy} onClose={dismiss} title="A friendly heads-up" scroll maxHeightRatio={0.88}>
-    <View style={styles.content}>
-      <View style={styles.icon}><Ionicons name={reminder.tier === "gold" ? "ribbon-outline" : "diamond-outline"} size={29} color={COLORS.info} /></View>
+    <View style={borderlessPopupStyle(styles.content)}>
+      <View style={borderlessPopupStyle(styles.icon)}><Ionicons name={reminder.tier === "gold" ? "ribbon-outline" : "diamond-outline"} size={29} color={COLORS.info} /></View>
       <Text style={styles.title}>Your {planName} ends soon</Text>
       <Text style={styles.message}>Keep connecting your way. Your membership ends on {date}. Renewing is entirely your choice.</Text>
-      <View style={styles.facts}>
-        <View style={styles.fact}><Text style={styles.label}>Expiration date</Text><Text style={styles.value}>{date}</Text></View>
-        <View style={styles.fact}><Text style={styles.label}>Renewal price</Text><Text style={styles.value}>{reminder.renewalPrice.toLocaleString()} coins</Text></View>
-        <View style={[styles.fact, styles.lastFact]}><Text style={styles.label}>Available balance</Text><Text style={[styles.value, reminder.shortfall > 0 && styles.short]}>{reminder.balance.toLocaleString()} coins</Text></View>
+      <View style={borderlessPopupStyle(styles.facts)}>
+        <View style={borderlessPopupStyle(styles.fact)}><Text style={styles.label}>Expiration date</Text><Text style={styles.value}>{date}</Text></View>
+        <View style={borderlessPopupStyle(styles.fact)}><Text style={styles.label}>Renewal price</Text><Text style={styles.value}>{reminder.renewalPrice.toLocaleString()} coins</Text></View>
+        <View style={borderlessPopupStyle([styles.fact, styles.lastFact])}><Text style={styles.label}>Available balance</Text><Text style={[styles.value, reminder.shortfall > 0 && styles.short]}>{reminder.balance.toLocaleString()} coins</Text></View>
       </View>
       <Text style={styles.note}>{reminder.autoRenew
         ? reminder.shortfall > 0 ? `Automatic renewal needs ${reminder.shortfall.toLocaleString()} more coins. Top up before the renewal date to avoid a gap.` : "Keep enough coins available for your upcoming automatic renewal."
@@ -93,7 +94,7 @@ export default function PremiumExpirationReminder() {
       <Text style={styles.note}>If membership lapses, Blue Premium Verification becomes inactive. A later renewal requires a new application and administrator approval.</Text>
       <GradientButton label="Manage renewal" onPress={() => go("/premium")} />
       <GradientButton label="Get coins" variant="glass" onPress={() => go("/coins")} />
-      <Pressable accessibilityRole="button" accessibilityLabel="Dismiss expiration reminder" onPress={dismiss} style={styles.later}><Text style={styles.laterText}>Not now</Text></Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel="Dismiss expiration reminder" onPress={dismiss} style={borderlessPopupStyle(styles.later)}><Text style={styles.laterText}>Not now</Text></Pressable>
       <Text style={styles.fine}>Close this and keep using Whisper. We won’t ask again for this subscription cycle on this device.</Text>
     </View>
   </Sheet>;

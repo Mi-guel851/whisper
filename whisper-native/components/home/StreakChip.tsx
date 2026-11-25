@@ -1,3 +1,4 @@
+import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { cancelAnimation } from "react-native-reanimated";
 import { MotionPresence } from "@/components/SpringModal";
 import { useCallPriority } from "@/lib/useCallPriority";
@@ -127,22 +128,22 @@ export function StreakChip() {
 
       <MotionPresence>{streak ? (
       <Sheet visible={open && !callBusy} onClose={close} title="Your daily streak" variant="center">
-        <View style={styles.card}>
-          <View style={styles.cardHead}>
-            <View style={[styles.flameTile, lit && styles.flameTileLit]}>
+        <View style={borderlessPopupStyle(styles.card)}>
+          <View style={borderlessPopupStyle(styles.cardHead)}>
+            <View style={borderlessPopupStyle([styles.flameTile, lit && styles.flameTileLit])}>
               {lit ? (
                 <LinearGradient
                   colors={["rgba(251, 146, 60, 0.28)", "rgba(236, 72, 153, 0.22)"]}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 1 }}
-                  style={StyleSheet.absoluteFill}
+                  style={borderlessPopupStyle(StyleSheet.absoluteFill)}
                 />
               ) : null}
               <Ionicons name="flame" size={23} color={lit ? COLORS.warning : COLORS.subtle} />
             </View>
 
-            <View style={styles.cardCopy}>
-              <View style={styles.dayRow}>
+            <View style={borderlessPopupStyle(styles.cardCopy)}>
+              <View style={borderlessPopupStyle(styles.dayRow)}>
                 <Text style={styles.dayNumber} allowFontScaling={false}>{streak.cycleDay}</Text>
                 <Text style={styles.dayTotal}>
                   / {streak.cycleLength} day{streak.cycleLength === 1 ? "" : "s"}
@@ -152,7 +153,7 @@ export function StreakChip() {
             </View>
 
             {streak.longest >= 3 ? (
-              <View style={styles.trophy}>
+              <View style={borderlessPopupStyle(styles.trophy)}>
                 <Ionicons name="trophy" size={10} color={COLORS.warning} />
                 <Text style={styles.trophyText} allowFontScaling={false}>{streak.longest}</Text>
               </View>
@@ -163,7 +164,7 @@ export function StreakChip() {
               is the number that motivates the fifth. The last node is the payout,
               so it carries the coin rather than being a dot that happens to be
               last. */}
-          <View style={styles.nodes} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <View style={borderlessPopupStyle(styles.nodes)} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             {Array.from({ length: Math.max(1, streak.cycleLength) }, (_, index) => {
               const day = index + 1;
               const done = day <= streak.cycleDay;
@@ -171,9 +172,9 @@ export function StreakChip() {
 
               if (isPayout) {
                 return (
-                  <View key={day} style={[styles.node, done ? styles.nodePayoutDone : styles.nodeEmpty]}>
+                  <View key={day} style={borderlessPopupStyle([styles.node, done ? styles.nodePayoutDone : styles.nodeEmpty])}>
                     {done ? (
-                      <LinearGradient colors={PAYOUT_FILL} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+                      <LinearGradient colors={PAYOUT_FILL} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={borderlessPopupStyle(StyleSheet.absoluteFill)} />
                     ) : null}
                     <Ionicons name="cash-outline" size={12} color={done ? COIN_INK : COLORS.subtle} />
                   </View>
@@ -181,15 +182,15 @@ export function StreakChip() {
               }
               if (done) {
                 return (
-                  <View key={day} style={[styles.node, styles.nodeDone]}>
-                    <LinearGradient colors={STREAK_FILL} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+                  <View key={day} style={borderlessPopupStyle([styles.node, styles.nodeDone])}>
+                    <LinearGradient colors={STREAK_FILL} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={borderlessPopupStyle(StyleSheet.absoluteFill)} />
                     <Ionicons name="checkmark" size={11} color={COLORS.contrast} />
                   </View>
                 );
               }
               return (
-                <View key={day} style={[styles.node, styles.nodeEmpty]}>
-                  <View style={styles.nodeDot} />
+                <View key={day} style={borderlessPopupStyle([styles.node, styles.nodeEmpty])}>
+                  <View style={borderlessPopupStyle(styles.nodeDot)} />
                 </View>
               );
             })}
@@ -197,24 +198,24 @@ export function StreakChip() {
 
           {/* Track plus a percentage-width fill. The dots say where the cycle is;
               this one glides, and the glide is what reads as progress. */}
-          <View style={styles.meter}>
+          <View style={borderlessPopupStyle(styles.meter)}>
             <View
-              style={[
+              style={borderlessPopupStyle([
                 styles.meterFill,
                 { width: `${Math.max(1.5, (streak.cycleDay / Math.max(1, streak.cycleLength)) * 100)}%` },
-              ]}
+              ])}
             >
-              <LinearGradient colors={METER_FILL} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
+              <LinearGradient colors={METER_FILL} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={borderlessPopupStyle(StyleSheet.absoluteFill)} />
             </View>
           </View>
 
-          <View style={styles.actionBlock}>
+          <View style={borderlessPopupStyle(styles.actionBlock)}>
             {streak.checkedInToday ? (
               /* Not a disabled button. A greyed-out control invites a tap that
                  does nothing; a settled confirmation says the work is done and
                  the next move is tomorrow. */
-              <View style={styles.doneRow}>
-                <View style={styles.doneMark}>
+              <View style={borderlessPopupStyle(styles.doneRow)}>
+                <View style={borderlessPopupStyle(styles.doneMark)}>
                   <Ionicons name="checkmark" size={10} color={COLORS.success} />
                 </View>
                 <Text style={styles.doneText}>Checked in today</Text>
@@ -319,27 +320,27 @@ return () => { cancelAnimation(medallion); };
 
   return (
     <Sheet visible onClose={onClose} showClose={false} variant="center">
-      <View style={styles.reward}>
-        <View pointerEvents="none" style={styles.rewardWash}>
+      <View style={borderlessPopupStyle(styles.reward)}>
+        <View pointerEvents="none" style={borderlessPopupStyle(styles.rewardWash)}>
           <LinearGradient
             colors={["rgba(251, 191, 36, 0.22)", "rgba(251, 146, 60, 0.09)", "transparent"]}
             start={{ x: 0.5, y: 0 }}
             end={{ x: 0.5, y: 1 }}
-            style={StyleSheet.absoluteFill}
+            style={borderlessPopupStyle(StyleSheet.absoluteFill)}
           />
         </View>
 
-        <View style={styles.medallionWrap}>
+        <View style={borderlessPopupStyle(styles.medallionWrap)}>
           {BURST.map((coin, index) => (
             <BurstCoin key={index} x={coin.x} y={coin.y} delay={coin.delay} />
           ))}
-          <Animated.View style={[styles.medallion, medallionStyle]}>
-            <LinearGradient colors={COIN_MEDALLION} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+          <Animated.View style={borderlessPopupStyle([styles.medallion, medallionStyle])}>
+            <LinearGradient colors={COIN_MEDALLION} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={borderlessPopupStyle(StyleSheet.absoluteFill)} />
             <Ionicons name="cash-outline" size={38} color={COIN_INK} />
           </Animated.View>
         </View>
 
-        <View style={styles.rewardEyebrow}>
+        <View style={borderlessPopupStyle(styles.rewardEyebrow)}>
           <Ionicons name="flame" size={12} color={COLORS.warning} />
           <Text style={styles.rewardEyebrowText}>{cycleLength}-DAY STREAK COMPLETE</Text>
         </View>
@@ -357,7 +358,7 @@ return () => { cancelAnimation(medallion); };
         {/* Only from the second cycle on. "Cycle 1 complete" tells a first-time
             user nothing; "your 3rd week" is a real fact worth hearing. */}
         {reward.cycle >= 2 ? (
-          <View style={styles.cycleChip}>
+          <View style={borderlessPopupStyle(styles.cycleChip)}>
             <Ionicons name="flame" size={11} color={COLORS.warning} />
             <Text style={styles.cycleChipText}>{reward.cycle} cycles completed</Text>
           </View>

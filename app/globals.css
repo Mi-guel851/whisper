@@ -15924,3 +15924,11 @@ main.inbox-page.theme-bg-gradient {
   .animated-emoji-glyph-s { will-change: auto; }
   .animated-emoji-layer { display: none; }
 }
+
+/* Popup chrome is borderless; SVG icon paths and keyboard focus rings remain. */
+:is([role="dialog"], [role="alertdialog"], .overlay-surface, [data-popup-surface]),
+:is([role="dialog"], [role="alertdialog"], .overlay-surface, [data-popup-surface]) * {
+  border-width: 0 !important;
+  border-image: none !important;
+  --elev-rim: 0 0 0 0 transparent;
+}

@@ -1,3 +1,4 @@
+import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { cancelAnimation } from "react-native-reanimated";
 import { MotionPresence } from "@/components/SpringModal";
 import { SPRINGS } from "@/lib/springs";
@@ -74,15 +75,15 @@ export default function ConnectionCeremony({
   return <MotionPresence>{(
     <Modal transparent visible animationType="fade" onRequestClose={onDismiss} statusBarTranslucent>
       <Pressable
-        style={StyleSheet.absoluteFill}
+        style={borderlessPopupStyle(StyleSheet.absoluteFill)}
         onPress={onDismiss}
         accessibilityLabel="Voice calls unlocked — seven days of chatting together complete. Tap to continue."
         accessibilityRole="button"
       >
-        <View style={styles.scrim}>
-          <View style={styles.content} accessibilityLiveRegion="polite">
+        <View style={borderlessPopupStyle(styles.scrim)}>
+          <View style={borderlessPopupStyle(styles.content)} accessibilityLiveRegion="polite">
             {/* The seven days, filling once. */}
-            <View style={styles.dotRow}>
+            <View style={borderlessPopupStyle(styles.dotRow)}>
               {Array.from({ length: 7 }, (_, index) => (
                 <CeremonyDot key={index} index={index} reduced={reduced} />
               ))}
@@ -101,7 +102,7 @@ export default function ConnectionCeremony({
             </CeremonyLine>
 
             <CeremonyLine delayMs={EMBLEM_DELAY_MS + 300} rise={0} reduced={reduced}>
-              <View style={styles.phoneMark}>
+              <View style={borderlessPopupStyle(styles.phoneMark)}>
                 <Ionicons name="call-outline" size={18} color="#ffffff" />
               </View>
             </CeremonyLine>
@@ -112,11 +113,11 @@ export default function ConnectionCeremony({
                   event.stopPropagation();
                   onDismiss();
                 }}
-                style={({ pressed }) => [styles.button, pressed && styles.buttonPressed]}
+                style={borderlessPopupStyle(({ pressed }) => [styles.button, pressed && styles.buttonPressed])}
                 accessibilityRole="button"
                 accessibilityLabel="Say it out loud"
               >
-                <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.buttonGradient}>
+                <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={borderlessPopupStyle(styles.buttonGradient)}>
                   <Text style={styles.buttonText}>Say it out loud</Text>
                 </LinearGradient>
               </Pressable>

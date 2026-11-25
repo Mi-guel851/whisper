@@ -1,3 +1,4 @@
+import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { useFeedImpressionTracker } from "@/lib/useFeedImpressions";
 import { FlashList } from "@shopify/flash-list";
 import { scheduleIdleTask } from "@/lib/idleTask";
@@ -962,7 +963,7 @@ export default function WhisperDetail() {
 
       <Sheet visible={Boolean(menuPost)} onClose={() => setMenuPost(null)} title="Post options">
         {menuPost && (
-          <View style={{ paddingBottom: 10 }}>
+          <View style={borderlessPopupStyle({ paddingBottom: 10 })}>
             {/* An official post offers no way through to the creator: the row
                 itself is absent, not merely disabled. */}
             {isCreatorPost(menuPost) ? null : (

@@ -1,3 +1,4 @@
+import { usePopupChrome } from "@/lib/popupChrome";
 import { AUTH_BLUR_METHOD, BLUR_REDUCTION } from "@/lib/blur";
 import { GlassSurface } from "@/components/glass/GlassSurface";
 import React from "react";
@@ -74,6 +75,7 @@ export function GlassCard({
   noBorder = false,
   noBlur = false,
 }: GlassCardProps) {
+  const popupChrome=usePopupChrome();
   const styles = useStyles(makeStyles);
   const isDark = GLASS.tint === "dark";
 
@@ -94,7 +96,7 @@ export function GlassCard({
       borderRadius: radius,
       backgroundColor: fill,
       borderColor: noBorder ? "transparent" : border,
-      borderWidth: noBorder ? 0 : 1,
+      borderWidth: noBorder || popupChrome ? 0 : 1,
     },
   ];
 

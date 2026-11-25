@@ -1,3 +1,4 @@
+import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { cancelAnimation } from "react-native-reanimated";
 import React, { useEffect, useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
@@ -546,8 +547,8 @@ return () => { cancelAnimation(slide); cancelAnimation(edgeGlow); cancelAnimatio
         variant="center"
       >
         {selected ? (
-          <View style={styles.confirmBody}>
-            <View style={styles.confirmPriceRow}>
+          <View style={borderlessPopupStyle(styles.confirmBody)}>
+            <View style={borderlessPopupStyle(styles.confirmPriceRow)}>
               <Text style={styles.confirmPriceNumber}>
                 {policy.plans[selected].price.toLocaleString()}
               </Text>
@@ -568,22 +569,22 @@ return () => { cancelAnimation(slide); cancelAnimation(edgeGlow); cancelAnimatio
                   setSelected(null);
                   onTopUpNeeded();
                 }}
-                style={({ pressed }) => [styles.topUpButton, pressed && styles.pressed]}
+                style={borderlessPopupStyle(({ pressed }) => [styles.topUpButton, pressed && styles.pressed])}
               >
                 <Text style={styles.topUpText}>Top up Whisper Coins</Text>
                 <Ionicons name="arrow-down" size={14} color={sectionAccent()} />
               </Pressable>
             ) : null}
-            <View style={styles.confirmActions}>
+            <View style={borderlessPopupStyle(styles.confirmActions)}>
               <Pressable
                 accessibilityRole="button"
                 disabled={busy}
                 onPress={() => setSelected(null)}
-                style={({ pressed }) => [
+                style={borderlessPopupStyle(({ pressed }) => [
                   styles.cancelButton,
                   busy && styles.disabled,
                   pressed && !busy && styles.pressed,
-                ]}
+                ])}
               >
                 <Ionicons name="close" size={15} color={COLORS.text} />
                 <Text style={styles.cancelButtonText}>Not now</Text>
@@ -592,17 +593,17 @@ return () => { cancelAnimation(slide); cancelAnimation(edgeGlow); cancelAnimatio
                 accessibilityRole="button"
                 disabled={busy}
                 onPress={() => void confirm()}
-                style={({ pressed }) => [
+                style={borderlessPopupStyle(({ pressed }) => [
                   styles.submitButton,
                   busy && styles.disabled,
                   pressed && !busy && styles.pressed,
-                ]}
+                ])}
               >
                 <LinearGradient
                   colors={WALLET_ACTION_GRADIENT}
                   start={WALLET_DIAGONAL_START}
                   end={WALLET_DIAGONAL_END}
-                  style={StyleSheet.absoluteFill}
+                  style={borderlessPopupStyle(StyleSheet.absoluteFill)}
                 />
                 <Text style={styles.submitButtonText}>
                   {busy ? "Confirming…" : "Confirm manual purchase"}

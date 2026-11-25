@@ -1,3 +1,4 @@
+import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { Sheet } from "@/components/Sheet";
 import { SocialChip, SOCIAL_LABELS } from "@/components/SocialIcon";
@@ -82,32 +83,32 @@ export function FeedShareSheet({ post, onClose, onQuote }: {
   return (
     <Sheet visible={Boolean(post)} onClose={onClose} title="Share this whisper" scroll maxHeightRatio={0.88}>
       {shown ? (
-        <View style={styles.body}>
-          <View style={styles.quote}>
+        <View style={borderlessPopupStyle(styles.body)}>
+          <View style={borderlessPopupStyle(styles.quote)}>
             <Text style={styles.quoteText} numberOfLines={3}>{excerpt(shown.body, 220)}</Text>
           </View>
 
           <Text style={styles.heading}>Share this post</Text>
-          <Pressable style={({ pressed }) => [styles.main, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel="Share via another app" onPress={shareVia}>
-            <LinearGradient pointerEvents="none" colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={StyleSheet.absoluteFill} />
-            <View style={styles.mainIcon}><Ionicons name="share-social-outline" size={18} color={COLORS.contrast} /></View>
+          <Pressable style={borderlessPopupStyle(({ pressed }) => [styles.main, pressed && styles.pressed])} accessibilityRole="button" accessibilityLabel="Share via another app" onPress={shareVia}>
+            <LinearGradient pointerEvents="none" colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={borderlessPopupStyle(StyleSheet.absoluteFill)} />
+            <View style={borderlessPopupStyle(styles.mainIcon)}><Ionicons name="share-social-outline" size={18} color={COLORS.contrast} /></View>
             <Text style={styles.mainText}>Share via…</Text>
           </Pressable>
 
-          <View style={[styles.utilities, width < 360 && styles.utilitiesNarrow]}>
-            <Pressable style={({ pressed }) => [styles.utility, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel="Copy link" onPress={() => void copy(url, "Link copied")}>
-              <View style={styles.utilityIcon}><Ionicons name="copy-outline" size={17} color={COLORS.violet} /></View>
+          <View style={borderlessPopupStyle([styles.utilities, width < 360 && styles.utilitiesNarrow])}>
+            <Pressable style={borderlessPopupStyle(({ pressed }) => [styles.utility, pressed && styles.pressed])} accessibilityRole="button" accessibilityLabel="Copy link" onPress={() => void copy(url, "Link copied")}>
+              <View style={borderlessPopupStyle(styles.utilityIcon)}><Ionicons name="copy-outline" size={17} color={COLORS.violet} /></View>
               <Text style={styles.utilityText}>Copy link</Text>
             </Pressable>
-            <Pressable style={({ pressed }) => [styles.utility, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel="Copy post text" onPress={() => void copy(shown.body, "Post text copied")}>
-              <View style={styles.utilityIcon}><Ionicons name="text-outline" size={17} color={COLORS.violet} /></View>
+            <Pressable style={borderlessPopupStyle(({ pressed }) => [styles.utility, pressed && styles.pressed])} accessibilityRole="button" accessibilityLabel="Copy post text" onPress={() => void copy(shown.body, "Post text copied")}>
+              <View style={borderlessPopupStyle(styles.utilityIcon)}><Ionicons name="text-outline" size={17} color={COLORS.violet} /></View>
               <Text style={styles.utilityText}>Copy post text</Text>
             </Pressable>
           </View>
 
           {onQuote ? (
             <Pressable
-              style={({ pressed }) => [styles.quoteAction, pressed && styles.pressed]}
+              style={borderlessPopupStyle(({ pressed }) => [styles.quoteAction, pressed && styles.pressed])}
               accessibilityRole="button"
               accessibilityLabel="Quote this whisper"
               onPress={() => {
@@ -117,15 +118,15 @@ export function FeedShareSheet({ post, onClose, onQuote }: {
                 setTimeout(() => onQuote(target), 160);
               }}
             >
-              <View style={styles.utilityIcon}><Ionicons name="create-outline" size={17} color={COLORS.violet} /></View>
+              <View style={borderlessPopupStyle(styles.utilityIcon)}><Ionicons name="create-outline" size={17} color={COLORS.violet} /></View>
               <Text style={styles.utilityText}>Quote this whisper</Text>
             </Pressable>
           ) : null}
 
           <Text style={styles.headingTargets}>Send to</Text>
-          <View style={styles.targets}>
+          <View style={borderlessPopupStyle(styles.targets)}>
             {TARGETS.map((target) => (
-              <Pressable key={target} style={({ pressed }) => [styles.target, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={`Share to ${SOCIAL_LABELS[target]}`} onPress={() => void openTarget(target)}>
+              <Pressable key={target} style={borderlessPopupStyle(({ pressed }) => [styles.target, pressed && styles.pressed])} accessibilityRole="button" accessibilityLabel={`Share to ${SOCIAL_LABELS[target]}`} onPress={() => void openTarget(target)}>
                 <SocialChip platform={target} size={34} radius={11} iconSize={18} />
                 <Text style={styles.targetLabel} numberOfLines={1} adjustsFontSizeToFit>{SOCIAL_LABELS[target]}</Text>
               </Pressable>

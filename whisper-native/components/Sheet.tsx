@@ -1,3 +1,4 @@
+import { PopupChromeProvider, borderlessPopupStyle } from "@/lib/popupChrome";
 import { claimKeyboardLift } from "@/lib/keyboardLift";
 import { PopupBackdrop } from "@/components/PopupBackdrop";
 import TypingSparks from "./TypingSparks";
@@ -34,20 +35,40 @@ export function Sheet({ visible, onClose, title, subtitle, titleStyle, subtitleS
  const reduced = useReducedMotion();
  const config = useBottomSheetSpringConfigs(SPRINGS.sheet);
  useEffect(() => { if (visible) setRetained(true); }, [visible]);
- const finish = useCallback(() => { setRetained(false); presentation?.complete(); }, [presentation?.complete]);
- const sheetClosed = useCallback(() => { setRetained(false); presentation?.complete(); if (visible && dismissable) onClose(); }, [visible, dismissable, onClose, presentation?.complete]);
- const backdrop = useCallback((props: BottomSheetBackdropProps) => <BottomSheetBackdrop {...props} opacity={.5} appearsOnIndex={0} disappearsOnIndex={-1} pressBehavior={dismissable ? "close" : "none"} />, [dismissable]);
+ // Keep the last populated frame while the caller clears its selection on close.
+ // Dynamic sizing must not recalculate a smaller snap point halfway through exit.
+ const frame = useRef({ children, footer, title, subtitle });
+ if (visible) frame.current = { children, footer, title, subtitle };
+ ({ children, footer, title, subtitle } = frame.current);
+ const latest = useRef({ visible, dismissable, onClose, complete: presentation?.complete });
+ latest.current = { visible, dismissable, onClose, complete: presentation?.complete };
+ const closing = useRef(false);
+ const finish = useCallback(() => { setRetained(false); latest.current.complete?.(); }, []);
+ const sheetClosed = useCallback(() => {
+  const wasClosing = closing.current;
+  closing.current = false;
+  // forceClose cannot be interrupted. Honour a reopen after its completion.
+  if (wasClosing && latest.current.visible) { ref.current?.snapToIndex(0); return; }
+  finish();
+  if (latest.current.visible && latest.current.dismissable) latest.current.onClose();
+ }, [finish]);
+ useEffect(() => {
+  if (variant !== "sheet" || visible || !retained || closing.current) return;
+  closing.current = true;
+  ref.current?.forceClose(config);
+ }, [visible, retained, variant, config]);
+ const backdrop = useCallback((props: BottomSheetBackdropProps) => <BottomSheetBackdrop {...props} opacity={.5} appearsOnIndex={0} disappearsOnIndex={-1} pressBehavior="none" onPress={dismissable ? () => latest.current.onClose() : undefined} />, [dismissable]);
  useEffect(() => { if (variant === "sheet" && visible) return claimKeyboardLift(); }, [variant, visible]);
  const cap = Math.round((height - insets.top - insets.bottom) * Math.min(.95, Math.max(.4, maxHeightRatio)));
  const heading = title || subtitle || showClose ? <View style={styles.headerBlock}>
   <View style={styles.header}>{title ? <Text style={[styles.title, titleStyle]}>{title}</Text> : <View style={styles.headerSpacer}/>}
-   {showClose ? <Pressable onPress={onClose} hitSlop={12} accessibilityLabel="Close" style={styles.closeBtn}><Ionicons name="close" size={16} color={COLORS.muted}/></Pressable> : null}
+   {showClose ? <Pressable onPress={onClose} hitSlop={12} accessibilityLabel="Close" style={borderlessPopupStyle(styles.closeBtn)}><Ionicons name="close" size={16} color={COLORS.muted}/></Pressable> : null}
   </View>{subtitle ? <Text style={[styles.subtitleText, subtitleStyle]}>{subtitle}</Text> : null}
  </View> : null;
  if (!visible && !retained) return null;
  if (variant === "sheet") return <Modal transparent visible animationType="none" statusBarTranslucent onRequestClose={dismissable ? onClose : () => {}}>
-  <GestureHandlerRootView style={{ flex: 1 }}><PopupBackdrop/>
-   <BottomSheet ref={ref} index={visible ? 0 : -1} animationConfigs={config} animateOnMount={!reduced}
+  <PopupChromeProvider><GestureHandlerRootView style={{ flex: 1 }}><PopupBackdrop/>
+   <BottomSheet ref={ref} index={0} animationConfigs={config} animateOnMount={!reduced}
     enableDynamicSizing maxDynamicContentSize={cap} topInset={insets.top} bottomInset={insets.bottom}
     enablePanDownToClose={dismissable} enableHandlePanningGesture={dismissable} enableContentPanningGesture={dismissable}
     backdropComponent={backdrop} onClose={sheetClosed} keyboardBehavior="interactive" keyboardBlurBehavior="restore"
@@ -55,22 +76,22 @@ export function Sheet({ visible, onClose, title, subtitle, titleStyle, subtitleS
     handleIndicatorStyle={{ backgroundColor: COLORS.muted, opacity: .45 }} handleComponent={showHandle ? undefined : null}>
     {scroll ? <BottomSheetScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 18, paddingBottom: Math.max(18, insets.bottom) }}>
      {heading}{children}{footer}
-    </BottomSheetScrollView> : <BottomSheetView style={{ padding: 18, paddingBottom: Math.max(18, insets.bottom) }}>{heading}{children}{footer}</BottomSheetView>}
+    </BottomSheetScrollView> : <BottomSheetView style={borderlessPopupStyle({ padding: 18, paddingBottom: Math.max(18, insets.bottom) })}>{heading}{children}{footer}</BottomSheetView>}
    </BottomSheet>{visible ? <TypingSparks/> : null}
-  </GestureHandlerRootView>
+  </GestureHandlerRootView></PopupChromeProvider>
  </Modal>;
  return <Modal transparent visible animationType="none" statusBarTranslucent onRequestClose={dismissable ? onClose : () => {}}>
-  <View style={variant === "page" ? { flex: 1, paddingTop: insets.top, paddingBottom: insets.bottom } : styles.root}>
+  <PopupChromeProvider><View style={borderlessPopupStyle(variant === "page" ? { flex: 1, paddingTop: insets.top, paddingBottom: insets.bottom } : styles.root)}>
    <PopupBackdrop/>
-   <Pressable style={StyleSheet.absoluteFill} onPress={dismissable ? onClose : undefined} accessibilityLabel="Close sheet" />
+   <Pressable style={borderlessPopupStyle(StyleSheet.absoluteFill)} onPress={dismissable ? onClose : undefined} accessibilityLabel="Close sheet" />
    <KeyboardShift ownsModal active={visible} style={variant === "page" ? { flex: 1, width: "100%" } : styles.dialogShift}>
     <MorphSheet fill={variant === "page"} radius={variant === "page" ? 0 : 20} visible={visible} originRef={originRef} onExitComplete={finish} style={variant === "page" ? { flex: 1, width: "100%" } : styles.dialogFrame}>
-     <View style={[styles.dialog, popupShadow(), { flex: variant === "page" ? 1 : undefined, maxHeight: variant === "page" ? height - insets.top - insets.bottom : cap, backgroundColor: COLORS.surfaceSolid }]}>
-      {heading}{scroll ? <ScrollView keyboardShouldPersistTaps="handled" style={{ flexShrink: 1 }}>{children}</ScrollView> : children}{footer}
+     <View style={borderlessPopupStyle([styles.dialog, popupShadow(), { flex: variant === "page" ? 1 : undefined, maxHeight: variant === "page" ? height - insets.top - insets.bottom : cap, backgroundColor: COLORS.surfaceSolid }])}>
+      {heading}{scroll ? <ScrollView keyboardShouldPersistTaps="handled" style={borderlessPopupStyle({ flexShrink: 1 })}>{children}</ScrollView> : children}{footer}
      </View>
     </MorphSheet>
    </KeyboardShift>{visible ? <TypingSparks/> : null}
-  </View>
+  </View></PopupChromeProvider>
  </Modal>;
 }
 
@@ -99,12 +120,12 @@ export function ConfirmSheet({
   return (
     <Sheet visible={visible} onClose={onCancel} title={title} showClose={false} variant="center">
       {message ? <Text style={styles.message}>{message}</Text> : null}
-      <View style={styles.actions}>
-        <Pressable style={[styles.action, styles.actionGhost]} onPress={onCancel} disabled={busy} accessibilityRole="button">
+      <View style={borderlessPopupStyle(styles.actions)}>
+        <Pressable style={borderlessPopupStyle([styles.action, styles.actionGhost])} onPress={onCancel} disabled={busy} accessibilityRole="button">
           <Text style={styles.actionGhostText}>Cancel</Text>
         </Pressable>
         <Pressable
-          style={[styles.action, destructive ? styles.actionDanger : styles.actionPrimary]}
+          style={borderlessPopupStyle([styles.action, destructive ? styles.actionDanger : styles.actionPrimary])}
           onPress={onConfirm}
           disabled={busy}
           accessibilityRole="button"
