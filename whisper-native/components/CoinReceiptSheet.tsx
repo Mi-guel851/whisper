@@ -1,3 +1,4 @@
+import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import * as Clipboard from "expo-clipboard";
 import { LinearGradient } from "expo-linear-gradient";
@@ -133,14 +134,14 @@ export function CoinReceiptSheet({
   return (
     <Sheet visible={Boolean(receipt)} onClose={onClose} scroll={false}>
       {receipt ? (
-        <View style={styles.body}>
+        <View style={borderlessPopupStyle(styles.body)}>
           {/* Status seal */}
-          <View style={styles.statusBlock}>
-            <View style={[styles.statusSeal, success ? styles.successSeal : styles.failureSeal]}>
+          <View style={borderlessPopupStyle(styles.statusBlock)}>
+            <View style={borderlessPopupStyle([styles.statusSeal, success ? styles.successSeal : styles.failureSeal])}>
               <Ionicons name={success ? "checkmark" : "close"} size={30} color={accent} />
             </View>
             <Text style={[styles.statusText, { color: accent }]}>{success ? "Successful" : "Failed"}</Text>
-            <View style={styles.amountRow}>
+            <View style={borderlessPopupStyle(styles.amountRow)}>
               {incoming ? (
                 <ArrowDownLeftGlyph size={22} color={success ? accent : COLORS.muted} />
               ) : (
@@ -159,9 +160,9 @@ export function CoinReceiptSheet({
           </View>
 
           {/* Perforated tear line — the one overtly "receipt" flourish. */}
-          <View style={styles.tear} />
+          <View style={borderlessPopupStyle(styles.tear)} />
 
-          <View style={styles.rows}>
+          <View style={borderlessPopupStyle(styles.rows)}>
             {rows.map((row, index) => (
               <ReceiptRow
                 key={row.label}
@@ -178,11 +179,11 @@ export function CoinReceiptSheet({
               copies out, so it gets its own affordance. */}
           <Pressable
             onPress={() => void copyReference()}
-            style={({ pressed }) => [styles.reference, pressed && styles.pressed]}
+            style={borderlessPopupStyle(({ pressed }) => [styles.reference, pressed && styles.pressed])}
             accessibilityRole="button"
             accessibilityLabel="Copy reference"
           >
-            <View style={styles.referenceCopy}>
+            <View style={borderlessPopupStyle(styles.referenceCopy)}>
               <Text style={styles.referenceLabel}>REFERENCE</Text>
               <Text style={styles.referenceValue} numberOfLines={1}>
                 {receipt.reference}
@@ -195,11 +196,11 @@ export function CoinReceiptSheet({
             />
           </Pressable>
 
-          <View style={styles.actions}>
+          <View style={borderlessPopupStyle(styles.actions)}>
             {!success && onRetry ? (
               <Pressable
                 onPress={onRetry}
-                style={({ pressed }) => [styles.retryButton, pressed && styles.pressed]}
+                style={borderlessPopupStyle(({ pressed }) => [styles.retryButton, pressed && styles.pressed])}
                 accessibilityRole="button"
                 accessibilityLabel="Try again"
               >
@@ -208,7 +209,7 @@ export function CoinReceiptSheet({
             ) : null}
             <Pressable
               onPress={onClose}
-              style={({ pressed }) => [styles.doneButton, pressed && styles.pressed]}
+              style={borderlessPopupStyle(({ pressed }) => [styles.doneButton, pressed && styles.pressed])}
               accessibilityRole="button"
               accessibilityLabel="Done"
             >
@@ -216,7 +217,7 @@ export function CoinReceiptSheet({
                 colors={[...GRADIENT_COLORS]}
                 start={{ x: 0, y: 0.5 }}
                 end={{ x: 1, y: 0.5 }}
-                style={StyleSheet.absoluteFill}
+                style={borderlessPopupStyle(StyleSheet.absoluteFill)}
               />
               <Text style={styles.doneText}>Done</Text>
             </Pressable>

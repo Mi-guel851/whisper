@@ -1,3 +1,4 @@
+import { usePopupChrome, borderlessPopupStyle } from "@/lib/popupChrome";
 import { usePathname } from "expo-router";
 import { allowsCardGlass } from "@/lib/glassBudget";
 import {
@@ -124,6 +125,8 @@ export function GlassSurface({
   isInteractive = false,
   ...viewProps
 }: GlassSurfaceProps) {
+  const popup = usePopupChrome();
+  if (popup) style = borderlessPopupStyle(style);
   const styles = useStyles(makeSurfaceStyles);
   const pathname = usePathname();
   const opaque = !allowLiveBlur && !allowsCardGlass(pathname);

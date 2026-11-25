@@ -1,3 +1,4 @@
+import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { MotionPresence } from "@/components/SpringModal";
 import { PopupBackdrop } from "@/components/PopupBackdrop";
 import React from "react";
@@ -27,13 +28,13 @@ export function PhotoContextMenu({visible,postId,index,uri,previewUri,onClose}:{
   };
   if(!visible)return <MotionPresence>{null}</MotionPresence>;
   return <MotionPresence>{<Modal visible transparent animationType="fade" statusBarTranslucent onRequestClose={()=>{if(!busy)onClose();}}>
-    <View style={styles.root}>
+    <View style={borderlessPopupStyle(styles.root)}>
         <PopupBackdrop active={visible} />
-      <Pressable style={StyleSheet.absoluteFill} onPress={()=>{if(!busy)onClose();}} accessibilityLabel="Close photo menu" />
-      <Animated.View pointerEvents="box-none" entering={FadeInDown.duration(140)} style={{paddingTop:insets.top+12,flex:1,justifyContent:"flex-end"}}>
+      <Pressable style={borderlessPopupStyle(StyleSheet.absoluteFill)} onPress={()=>{if(!busy)onClose();}} accessibilityLabel="Close photo menu" />
+      <Animated.View pointerEvents="box-none" entering={FadeInDown.duration(140)} style={borderlessPopupStyle({paddingTop:insets.top+12,flex:1,justifyContent:"flex-end"})}>
         <Image source={{uri}} placeholder={previewUri?{uri:previewUri}:undefined} placeholderContentFit="contain" contentFit="contain" transition={0} style={{height:Math.max(120,height-insets.top-insets.bottom-330),marginHorizontal:24,marginBottom:18,borderRadius:18}} />
-        <View style={[styles.sheet,{paddingBottom:Math.max(18,insets.bottom)}]}>
-          <View style={styles.handle}/>
+        <View style={borderlessPopupStyle([styles.sheet,{paddingBottom:Math.max(18,insets.bottom)}])}>
+          <View style={borderlessPopupStyle(styles.handle)}/>
           {busy?<Text style={{color:COLORS.muted,padding:12}}>Preparing photo…</Text>:<>
             <FeedActionRow icon="create-outline" label="Post photo" onPress={()=>{onClose();router.push({pathname:"/create-whisper",params:{photoPostId:postId,photoIndex:String(index)}});}} />
             <FeedActionRow icon="copy-outline" label="Copy photo" onPress={()=>void run("copy")} />

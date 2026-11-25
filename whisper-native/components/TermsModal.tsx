@@ -1,3 +1,4 @@
+import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { MotionPresence } from "@/components/SpringModal";
 import { PopupBackdrop } from "@/components/PopupBackdrop";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
@@ -76,11 +77,11 @@ export default function TermsModal({ onAccept }: { onAccept: () => void }) {
 
   return <MotionPresence>{(
     <Modal transparent visible animationType="fade" onRequestClose={() => {}} statusBarTranslucent>
-      <View style={styles.scrim}>
+      <View style={borderlessPopupStyle(styles.scrim)}>
         <PopupBackdrop active={true} />
 
         <ScrollView
-          style={styles.centerScroll}
+          style={borderlessPopupStyle(styles.centerScroll)}
           contentContainerStyle={[
             styles.centerContent,
             { paddingTop: Math.max(insets.top, 20), paddingBottom: Math.max(insets.bottom, 20) },
@@ -88,23 +89,23 @@ export default function TermsModal({ onAccept }: { onAccept: () => void }) {
           showsVerticalScrollIndicator={false}
           bounces={false}
         >
-          <Animated.View entering={FadeIn.duration(110)} exiting={FadeOut.duration(80)} style={styles.card}>
+          <Animated.View entering={FadeIn.duration(110)} exiting={FadeOut.duration(80)} style={borderlessPopupStyle(styles.card)}>
 
-            <View style={styles.cardContent}>
-              <View style={styles.head}>
-                <View style={styles.markWrap}>
+            <View style={borderlessPopupStyle(styles.cardContent)}>
+              <View style={borderlessPopupStyle(styles.head)}>
+                <View style={borderlessPopupStyle(styles.markWrap)}>
                   <GhostMark size={44} />
                 </View>
                 <Text style={styles.title}>Before you whisper...</Text>
                 <Text style={styles.sub}>Whisper is built on honesty and respect. By continuing, you agree to:</Text>
               </View>
 
-              <View style={styles.rows}>
+              <View style={borderlessPopupStyle(styles.rows)}>
                 {AGREEMENTS.map((row) => {
                   const accent = COLORS[row.colorKey];
                   return (
-                    <View key={row.text} style={styles.row}>
-                      <View style={[styles.rowMark, { backgroundColor: `${accent}2b` }]}>
+                    <View key={row.text} style={borderlessPopupStyle(styles.row)}>
+                      <View style={borderlessPopupStyle([styles.rowMark, { backgroundColor: `${accent}2b` }])}>
                         <Ionicons name={row.icon} size={15} color={accent} />
                       </View>
                       <Text style={styles.rowText}>{row.text}</Text>

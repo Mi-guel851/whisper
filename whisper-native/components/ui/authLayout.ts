@@ -17,7 +17,7 @@ export const AUTH_LAYOUT = {
  * title size. Match the computed mobile layout, not only the desktop rules. */
 export function authLayoutForWidth(width: number) {
   return width <= 480
-    ? { columnPaddingX: 20, columnPaddingY: 28, titleSize: 30 }
+    ? { columnPaddingX: 20, columnPaddingY: 8, titleSize: 30 }
     : { columnPaddingX: 4, columnPaddingY: 8, titleSize: 36 };
 }
 
@@ -33,10 +33,18 @@ export function authWireGeometry(width: number, height: number) {
     return `M0 ${y(120)} C ${x(240)} ${y(20)}, ${x(480)} ${y(170)}, ${x(720)} ${y(90)} S ${x(1200)} ${y(10)}, ${x(1440)} ${y(70)}`;
   };
   const padding = Math.min(8, h / 4);
-  const depth = Math.min(176, Math.max(0, h / 2 - padding * 2));
+  const depth = Math.min(32, Math.max(0, h / 2 - padding * 2));
   return {
     width: w, height: h, scale: w / 1440,
     top: wire(n => padding + n * depth / 180),
     bottom: wire(n => h - padding - n * depth / 180),
   };
 }
+
+/** A still resting form, with accessible overflow for small screens/large text. */
+export function authViewportLayout(viewport: number, content: number, keyboard: boolean, fontScale: number) {
+  const scale = !keyboard && fontScale <= 1.1 && content > 0
+    ? Math.min(1, Math.max(.9, viewport / content)) : 1;
+  return { scale, scrollEnabled: keyboard || content * scale > viewport + 1 };
+}
+export const AUTH_RIM_INSET = 48;

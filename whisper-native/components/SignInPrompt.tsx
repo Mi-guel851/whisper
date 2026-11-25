@@ -1,3 +1,4 @@
+import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { GradientButton } from "@/components/GradientButton";
 import { GoogleMark } from "@/components/ui/GoogleMark";
@@ -73,28 +74,28 @@ export function SignInPrompt({
 
   return (
     <Sheet visible={visible} onClose={onClose} title={title} subtitle="Everyone can explore. Join Whisper to take part." variant="center" scroll>
-      <View style={styles.body}>
-        <View style={styles.intro}>
-          <View style={styles.icon}>
+      <View style={borderlessPopupStyle(styles.body)}>
+        <View style={borderlessPopupStyle(styles.intro)}>
+          <View style={borderlessPopupStyle(styles.icon)}>
             <Ionicons name="lock-closed-outline" size={17} color={COLORS.violet} />
           </View>
           <Text style={styles.introText}>Your posts, replies and saved whispers stay with your account.</Text>
         </View>
 
-        <View style={styles.actions}>
+        <View style={borderlessPopupStyle(styles.actions)}>
           <GradientButton label="Create a free account" size="md" onPress={() => go(ROUTES.SIGNUP)} />
           <Pressable
             onPress={() => go(ROUTES.SIGNUP)}
             accessibilityRole="button"
             accessibilityLabel="Continue with Google"
-            style={({ pressed }) => [styles.google, pressed && styles.pressed]}
+            style={borderlessPopupStyle(({ pressed }) => [styles.google, pressed && styles.pressed])}
           >
             <GoogleMark size={20} />
             <Text style={styles.googleText}>Continue with Google</Text>
           </Pressable>
         </View>
 
-        <View style={styles.footnote}>
+        <View style={borderlessPopupStyle(styles.footnote)}>
           <Text style={styles.footnoteText}>Already have one? </Text>
           <Pressable accessibilityRole="button" accessibilityLabel="Log in" onPress={() => go(ROUTES.LOGIN)} hitSlop={10}>
             <Text style={styles.loginText}>Log in</Text>

@@ -1,3 +1,4 @@
+import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { MotionPresence } from "@/components/SpringModal";
 import { HintCeremonyGlyph } from "./HintCeremonyGlyph";
 import React, { useEffect, useMemo, useRef, useState } from "react";
@@ -184,14 +185,14 @@ export function HintUnlockCeremony({
             dark theme keeps the atmospheric night, light theme stays light. */}
         <View
           pointerEvents="none"
-          style={[StyleSheet.absoluteFill, { backgroundColor: GLASS.tint === "dark" ? "rgba(23, 12, 58, 0.55)" : "rgba(139, 92, 246, 0.07)" }]}
+          style={borderlessPopupStyle([StyleSheet.absoluteFill, { backgroundColor: GLASS.tint === "dark" ? "rgba(23, 12, 58, 0.55)" : "rgba(139, 92, 246, 0.07)" }])}
         />
         {/* atmospheric rings + scanline motes */}
-        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+        <View pointerEvents="none" style={borderlessPopupStyle(StyleSheet.absoluteFill)}>
           {[0, 1, 2].map((ring) => (
             <Animated.View
               key={ring}
-              style={[
+              style={borderlessPopupStyle([
                 styles.ring,
                 {
                   width: 180 + ring * 90,
@@ -199,27 +200,27 @@ export function HintUnlockCeremony({
                   borderColor: ring === 1 ? "rgba(34,211,238,0.22)" : "rgba(139,92,246,0.25)",
                 },
                 ringStyle,
-              ]}
+              ])}
             />
           ))}
           {!reduced &&
             [0, 1, 2, 3, 4, 5].map((i) => (
-              <Animated.View key={i} style={[styles.mote, { left: `${12 + i * 15}%`, top: `${22 + ((i * 23) % 52)}%`, backgroundColor: i % 2 ? "#22D3EE" : "#8B5CF6" }, ringStyle]} />
+              <Animated.View key={i} style={borderlessPopupStyle([styles.mote, { left: `${12 + i * 15}%`, top: `${22 + ((i * 23) % 52)}%`, backgroundColor: i % 2 ? "#22D3EE" : "#8B5CF6" }, ringStyle])} />
             ))}
         </View>
 
         {/* phase 3 radar */}
         {(phase === "trace" || phase === "analyze") && !reduced ? (
-          <View pointerEvents="none" style={styles.radarWrap}>
-            <Animated.View style={[styles.radar, radarStyle]} />
+          <View pointerEvents="none" style={borderlessPopupStyle(styles.radarWrap)}>
+            <Animated.View style={borderlessPopupStyle([styles.radar, radarStyle])} />
             <Ionicons name="location" size={22} color="#22D3EE" style={styles.radarPin} />
           </View>
         ) : null}
 
         {/* celebration: one burst value drives every piece */}
         {celebrating && !reduced ? (
-          <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-            <View style={styles.burstCenter}>
+          <View pointerEvents="none" style={borderlessPopupStyle(StyleSheet.absoluteFill)}>
+            <View style={borderlessPopupStyle(styles.burstCenter)}>
               {pieces.map((piece, i) => (
                 <ConfettiPiece key={i} piece={piece} burst={burst} />
               ))}
@@ -227,35 +228,35 @@ export function HintUnlockCeremony({
           </View>
         ) : null}
 
-        <View style={styles.stage}>
+        <View style={borderlessPopupStyle(styles.stage)}>
           {backend === "error" ? (
-            <GlassCard level="medium" radius={20} style={styles.panel}>
+            <GlassCard level="medium" radius={20} style={borderlessPopupStyle(styles.panel)}>
               <HintCeremonyGlyph kind="shield" size={44} color={COLORS.danger} />
               <Text style={styles.errorTitle}>The unlock didn&apos;t complete</Text>
               <Text style={styles.errorBody}>{error || "Something interrupted the secure connection."}</Text>
               <Text style={styles.errorNote}>No hint was revealed. If coins were spent, the unlock is already yours — retry loads it without a second charge.</Text>
-              <View style={styles.errorActions}>
+              <View style={borderlessPopupStyle(styles.errorActions)}>
                 <GradientButton label="Try again" icon="refresh" onPress={onRetry} style={{ flex: 1 }} />
                 <GradientButton label="Close" icon="close" onPress={onClose} variant="ghost" style={{ flex: 1 }} />
               </View>
             </GlassCard>
           ) : revealing ? (
-            <View style={styles.revealWrap}>
-              <GlassCard level="medium" radius={20} style={styles.revealCard}>
+            <View style={borderlessPopupStyle(styles.revealWrap)}>
+              <GlassCard level="medium" radius={20} style={borderlessPopupStyle(styles.revealCard)}>
                 {reveal}
               </GlassCard>
               <GradientButton label="Continue" icon="checkmark" onPress={onDone} />
             </View>
           ) : (
             <>
-              <View style={[styles.glyph, celebrating && styles.glyphOpen]}>
+              <View style={borderlessPopupStyle([styles.glyph, celebrating && styles.glyphOpen])}>
                 <HintCeremonyGlyph kind={celebrating ? "open" : "lock"} size={celebrating ? 38 : 34} color={celebrating ? "#FBBF24" : "#22D3EE"} />
               </View>
               <Text style={styles.message} accessibilityLiveRegion="polite">
                 {backend === "success" && celebrating ? "Your hint is ready" : message}
               </Text>
-              <View style={styles.track}>
-                <Animated.View style={[styles.fill, progressStyle]} />
+              <View style={borderlessPopupStyle(styles.track)}>
+                <Animated.View style={borderlessPopupStyle([styles.fill, progressStyle])} />
               </View>
             </>
           )}

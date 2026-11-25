@@ -1,3 +1,4 @@
+import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { MotionPresence } from "@/components/SpringModal";
 import { SPRINGS } from "@/lib/springs";
 import { viewOnceCorners } from "../../shared/viewOncePresentation";
@@ -3516,8 +3517,8 @@ function ConversationScreen() {
 
       <Sheet visible={Boolean(editingMessage)} onClose={() => { if (!editLock.current) setEditingMessage(null); }} title="Edit message" subtitle="You can edit sent text for 15 minutes." dismissable={!savingEdit}>
         <SparkTextInput value={editDraft} onChangeText={setEditDraft} multiline maxLength={4000} editable={!savingEdit} style={{ color: COLORS.text, backgroundColor: COLORS.card, borderRadius: 16, padding: 14, minHeight: 90 }} accessibilityLabel="Edit message text" />
-        <Pressable onPress={() => void saveMessageEdit()} disabled={savingEdit || !editDraft.trim()} style={{ marginTop: 14 }}>
-          <LinearGradient colors={GRADIENT_COLORS} style={{ borderRadius: 18, padding: 14, alignItems: "center" }}><Text style={{ color: COLORS.contrast, fontWeight: "700" }}>{savingEdit ? "Saving…" : "Save changes"}</Text></LinearGradient>
+        <Pressable onPress={() => void saveMessageEdit()} disabled={savingEdit || !editDraft.trim()} style={borderlessPopupStyle({ marginTop: 14 })}>
+          <LinearGradient colors={GRADIENT_COLORS} style={borderlessPopupStyle({ borderRadius: 18, padding: 14, alignItems: "center" })}><Text style={{ color: COLORS.contrast, fontWeight: "700" }}>{savingEdit ? "Saving…" : "Save changes"}</Text></LinearGradient>
         </Pressable>
       </Sheet>
       <MessageActionMenu
@@ -3692,7 +3693,7 @@ function ConversationScreen() {
           the same order. */}
       <Sheet visible={Boolean(pinDurationFor)} onClose={() => setPinDurationFor(null)} title="Pin for how long?">
         {pinDurationFor ? (
-          <View style={{ paddingBottom: 10 }}>
+          <View style={borderlessPopupStyle({ paddingBottom: 10 })}>
             <Text style={styles.pinPreview} numberOfLines={2}>
               {messagePreview(pinDurationFor)}
             </Text>

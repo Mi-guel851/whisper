@@ -1,3 +1,4 @@
+import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { cancelAnimation } from "react-native-reanimated";
 import { MotionPresence } from "@/components/SpringModal";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -289,16 +290,16 @@ return () => { cancelAnimation(overlay); };
             </ZoomablePhoto>
             {ordinaryGallery.length > 1 ? (
               <>
-                <Pressable onPress={showPrevious} style={[styles.viewerArrow, styles.viewerArrowLeft]} accessibilityRole="button" accessibilityLabel="Previous photo">
+                <Pressable onPress={showPrevious} style={borderlessPopupStyle([styles.viewerArrow, styles.viewerArrowLeft])} accessibilityRole="button" accessibilityLabel="Previous photo">
                   <Ionicons name="chevron-back" size={24} color="#fff" />
                 </Pressable>
-                <Pressable onPress={showNext} style={[styles.viewerArrow, styles.viewerArrowRight]} accessibilityRole="button" accessibilityLabel="Next photo">
+                <Pressable onPress={showNext} style={borderlessPopupStyle([styles.viewerArrow, styles.viewerArrowRight])} accessibilityRole="button" accessibilityLabel="Next photo">
                   <Ionicons name="chevron-forward" size={24} color="#fff" />
                 </Pressable>
                 <Text style={styles.viewerCount}>{ordinaryIndex + 1} / {ordinaryGallery.length}</Text>
               </>
             ) : null}
-            <Pressable onPress={() => setViewerOpen(false)} style={styles.viewerClose} accessibilityRole="button" accessibilityLabel="Close photo">
+            <Pressable onPress={() => setViewerOpen(false)} style={borderlessPopupStyle(styles.viewerClose)} accessibilityRole="button" accessibilityLabel="Close photo">
               <Ionicons name="close" size={24} color="#fff" />
             </Pressable>
           </GestureHandlerRootView>

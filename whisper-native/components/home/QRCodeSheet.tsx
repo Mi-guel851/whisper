@@ -1,3 +1,4 @@
+import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { Platform, StyleSheet, Text, View } from "react-native";
 import QRCode from "react-native-qrcode-svg";
 
@@ -29,8 +30,8 @@ export function QRCodeSheet({
 
   return (
     <Sheet visible={visible} onClose={onClose} title="Your QR code" subtitle="Point a camera here to open your Whisper link.">
-      <View style={styles.body}>
-        <View style={[styles.plate, dark && styles.plateDark]}>
+      <View style={borderlessPopupStyle(styles.body)}>
+        <View style={borderlessPopupStyle([styles.plate, dark && styles.plateDark])}>
           {link ? (
             <QRCode
               value={link}
@@ -39,7 +40,7 @@ export function QRCodeSheet({
               color="#120722"
             />
           ) : (
-            <View style={styles.placeholder} />
+            <View style={borderlessPopupStyle(styles.placeholder)} />
           )}
         </View>
         {displayPath ? <Text style={styles.path}>{displayPath}</Text> : null}

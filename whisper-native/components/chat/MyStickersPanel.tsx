@@ -1,3 +1,4 @@
+import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { MotionPresence } from "@/components/SpringModal";
 import { Sheet } from "@/components/Sheet";
 import { FlashList } from "@shopify/flash-list";
@@ -294,20 +295,20 @@ export default function MyStickersPanel({
 
       <MotionPresence>{deleteTarget ? (
         <Sheet visible title="Delete this sticker?" showClose={false} dismissable={!deleting} onClose={() => { if (!deleting) setDeleteTarget(null); }}>
-          <View style={styles.confirmContent}>
+          <View style={borderlessPopupStyle(styles.confirmContent)}>
             <LoadingImage uri={deleteTarget.media_url} style={styles.confirmImage} contentFit="contain" />
-            <View style={styles.confirmRow}>
+            <View style={borderlessPopupStyle(styles.confirmRow)}>
               <Pressable
                 onPress={() => setDeleteTarget(null)}
                 disabled={deleting}
-                style={[styles.confirmButton, styles.confirmCancel]}
+                style={borderlessPopupStyle([styles.confirmButton, styles.confirmCancel])}
               >
                 <Text style={styles.confirmCancelText}>Cancel</Text>
               </Pressable>
               <Pressable
                 onPress={() => void handleDelete(deleteTarget)}
                 disabled={deleting}
-                style={[styles.confirmButton, styles.confirmDelete, deleting && { opacity: 0.6 }]}
+                style={borderlessPopupStyle([styles.confirmButton, styles.confirmDelete, deleting && { opacity: 0.6 }])}
               >
                 <Text style={styles.confirmDeleteText}>{deleting ? "Deleting…" : "Delete"}</Text>
               </Pressable>

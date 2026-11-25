@@ -1,3 +1,4 @@
+import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { MotionPresence } from "@/components/SpringModal";
 import { PopupBackdrop } from "@/components/PopupBackdrop";
 import { FlashList } from "@shopify/flash-list";
@@ -138,15 +139,15 @@ export function CountryPickerSheet({
          mounted — the exact situation that used to stall. */
       hardwareAccelerated
     >
-      <View style={styles.root}>
+      <View style={borderlessPopupStyle(styles.root)}>
         <PopupBackdrop active={visible} />
         {/* The scrim is a sibling *behind* the card, not its parent, so the
             card's size never depends on how the scrim was measured. */}
-        <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel="Close country picker" />
+        <Pressable style={borderlessPopupStyle(StyleSheet.absoluteFill)} onPress={close} accessibilityLabel="Close country picker" />
 
-        <View style={[styles.card, { height: cardHeight, width: cardWidth }]}>
-          <View style={styles.header}>
-            <View style={styles.headerText}>
+        <View style={borderlessPopupStyle([styles.card, { height: cardHeight, width: cardWidth }])}>
+          <View style={borderlessPopupStyle(styles.header)}>
+            <View style={borderlessPopupStyle(styles.headerText)}>
               <Text style={styles.title}>{title}</Text>
               <Text style={styles.subtitle}>
                 {rows.length === COUNTRIES.length
@@ -159,13 +160,13 @@ export function CountryPickerSheet({
               hitSlop={12}
               accessibilityRole="button"
               accessibilityLabel="Close country picker"
-              style={styles.closeBtn}
+              style={borderlessPopupStyle(styles.closeBtn)}
             >
               <Ionicons name="close" size={16} color={AUTH.footnoteOnAuth} />
             </Pressable>
           </View>
 
-          <View style={styles.search}>
+          <View style={borderlessPopupStyle(styles.search)}>
             <Ionicons name="search-outline" size={15} color={AUTH.iconOnAuth} />
             <TextInput
               value={search}
@@ -203,7 +204,7 @@ export function CountryPickerSheet({
             keyboardDismissMode="on-drag"
             contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 8) }}
             ListEmptyComponent={
-              <View style={styles.empty}>
+              <View style={borderlessPopupStyle(styles.empty)}>
                 <Text style={styles.emptyText}>No country matches “{search.trim()}”.</Text>
               </View>
             }

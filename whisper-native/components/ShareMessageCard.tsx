@@ -1,3 +1,4 @@
+import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { AppState } from "react-native";
 import { SPRINGS } from "@/lib/springs";
 import { useReducedMotion } from "@/lib/reducedMotion";
@@ -320,20 +321,20 @@ return () => { cancelAnimation(progress); };
 
   return <MotionPresence>{(
     <Modal motion="none" visible presentationStyle="fullScreen" animationType="none" onRequestClose={requestClose} statusBarTranslucent>
-      <Animated.View pointerEvents={closing ? "none" : "auto"} accessibilityElementsHidden={closing} importantForAccessibility={closing ? "no-hide-descendants" : "auto"} style={[styles.modalRoot, popStyle, { paddingTop: Math.max(insets.top, 12), paddingBottom: Math.max(insets.bottom, 12) }]}>
-        <View style={styles.modalColumn}>
-          <View style={styles.closeRow}>
-            <Pressable onPress={requestClose} hitSlop={12} style={styles.closeButton} accessibilityRole="button" accessibilityLabel="Close share message card">
+      <Animated.View pointerEvents={closing ? "none" : "auto"} accessibilityElementsHidden={closing} importantForAccessibility={closing ? "no-hide-descendants" : "auto"} style={borderlessPopupStyle([styles.modalRoot, popStyle, { paddingTop: Math.max(insets.top, 12), paddingBottom: Math.max(insets.bottom, 12) }])}>
+        <View style={borderlessPopupStyle(styles.modalColumn)}>
+          <View style={borderlessPopupStyle(styles.closeRow)}>
+            <Pressable onPress={requestClose} hitSlop={12} style={borderlessPopupStyle(styles.closeButton)} accessibilityRole="button" accessibilityLabel="Close share message card">
               <Ionicons name="close" size={19} color={COLORS.text} />
             </Pressable>
           </View>
 
-          <View style={[styles.glassShell, {
+          <View style={borderlessPopupStyle([styles.glassShell, {
             backgroundColor: "#08080c",
             borderColor: "transparent",
-          }]}>
+          }])}>
             <ScrollView contentContainerStyle={styles.modalContent} showsVerticalScrollIndicator={false}>
-              <View style={[styles.previewFrame, { width: frameWidth, height: frameHeight }]}>
+              <View style={borderlessPopupStyle([styles.previewFrame, { width: frameWidth, height: frameHeight }])}>
                 <ShareFrame
                   destination={destination}
                   message={message}
@@ -349,13 +350,13 @@ return () => { cancelAnimation(progress); };
                 />
               </View>
 
-              <View style={styles.platformRow}>
+              <View style={borderlessPopupStyle(styles.platformRow)}>
                 {PLATFORMS.map((platform) => (
                   <Pressable
                     key={platform.id}
                     onPress={() => void handlePlatformShare(platform.id)}
                     disabled={Boolean(busy) || !mountedImage || (template === "profile" && (!profileReady || !profileResolved))}
-                    style={({ pressed }) => [styles.platformButton, pressed && styles.platformPressed, Boolean(busy) && styles.disabled]}
+                    style={borderlessPopupStyle(({ pressed }) => [styles.platformButton, pressed && styles.platformPressed, Boolean(busy) && styles.disabled])}
                     accessibilityRole="button"
                     accessibilityLabel={`Share to ${platform.label}`}
                   >
@@ -365,13 +366,13 @@ return () => { cancelAnimation(progress); };
                 ))}
               </View>
 
-              <Pressable onPress={() => void handleDownloadCard()} disabled={Boolean(busy) || !mountedImage || (template === "profile" && (!profileReady || !profileResolved))} style={[styles.downloadButton, Boolean(busy) && styles.disabled]} accessibilityRole="button">
+              <Pressable onPress={() => void handleDownloadCard()} disabled={Boolean(busy) || !mountedImage || (template === "profile" && (!profileReady || !profileResolved))} style={borderlessPopupStyle([styles.downloadButton, Boolean(busy) && styles.disabled])} accessibilityRole="button">
                 {busy === "card" ? <Spinner color={COLORS.text} /> : <Ionicons name="download-outline" size={18} color={COLORS.text} />}
                 <Text style={styles.downloadText}>{busy === "card" ? "Generating..." : "Save share card"}</Text>
               </Pressable>
 
               {imageUrl ? (
-                <Pressable onPress={() => void handleDownloadPhoto()} disabled={Boolean(busy) || !mountedImage} style={[styles.photoButton, Boolean(busy) && styles.disabled]} accessibilityRole="button">
+                <Pressable onPress={() => void handleDownloadPhoto()} disabled={Boolean(busy) || !mountedImage} style={borderlessPopupStyle([styles.photoButton, Boolean(busy) && styles.disabled])} accessibilityRole="button">
                   {busy === "photo" ? <Spinner color={COLORS.cyan} /> : <Ionicons name="image-outline" size={18} color={COLORS.cyan} />}
                   <Text style={styles.photoText}>{busy === "photo" ? "Processing..." : "Save original photo"}</Text>
                 </Pressable>
@@ -381,7 +382,7 @@ return () => { cancelAnimation(progress); };
               <Pressable accessibilityRole="button" onPress={() => {
                 if (!destination) return;
                 void Clipboard.setStringAsync(destination).then(() => setStatus("Link copied. Add it to your story as a link sticker.")).catch(() => setStatus("Couldn't copy the link. Try again."));
-              }} style={{ padding: 10 }}>
+              }} style={borderlessPopupStyle({ padding: 10 })}>
                 <Text style={{ color: "#B8ADF3", fontSize: 12 }}>Copy link for a story sticker</Text>
               </Pressable>
             </ScrollView>
@@ -392,8 +393,8 @@ return () => { cancelAnimation(progress); };
             composition. Its URL travels in the caption, never in these pixels. It
             stays mounted outside the modal viewport so captureRef receives the
             same 1080 by 1920 composition every time. */}
-        <View pointerEvents="none" style={styles.captureHost}>
-          <View ref={captureTarget} collapsable={false} style={styles.captureFrame}>
+        <View pointerEvents="none" style={borderlessPopupStyle(styles.captureHost)}>
+          <View ref={captureTarget} collapsable={false} style={borderlessPopupStyle(styles.captureFrame)}>
             <ShareFrame
               destination={destination}
               message={message}

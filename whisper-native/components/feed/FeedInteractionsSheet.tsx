@@ -1,3 +1,4 @@
+import { borderlessPopupStyle } from "@/lib/popupChrome";
 import React from "react";
 import { Text, View, ScrollView } from "react-native";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
@@ -34,12 +35,12 @@ export function FeedInteractionsSheet({ post, onClose }: { post: FeedPost | null
     return () => { active=false; };
   },[id,tab]);
   return <Sheet visible={Boolean(post)} onClose={onClose} title="Post interactions" variant="sheet" showHandle>
-    <View style={{flexDirection:"row",gap:20,paddingVertical:10}}>{(["likes","reposts","quotes"] as const).map(key =>
+    <View style={borderlessPopupStyle({flexDirection:"row",gap:20,paddingVertical:10})}>{(["likes","reposts","quotes"] as const).map(key =>
       <Pressable key={key} onPress={()=>setTab(key)} accessibilityRole="tab" accessibilityState={{selected:tab===key}}>
         <Text style={{color:tab===key?COLORS.cyan:COLORS.muted}}>{key[0].toUpperCase()+key.slice(1)}</Text>
       </Pressable>)}</View>
     <Text style={{color:COLORS.muted}}>{status}</Text>
-    <ScrollView style={{maxHeight:320}}>{rows.map((row,index) => row.user_id
+    <ScrollView style={borderlessPopupStyle({maxHeight:320})}>{rows.map((row,index) => row.user_id
       ? <Person key={row.user_id} id={row.user_id} />
       : <Pressable key={row.id??index} onPress={()=>{onClose(); if(row.id) router.push({pathname:"/whisper-detail",params:{postId:row.id}});}}>
           <Text numberOfLines={3} style={{color:COLORS.text,paddingVertical:12}}>{row.body}</Text>

@@ -1,3 +1,4 @@
+import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { MotionPresence } from "@/components/SpringModal";
 import { LinearGradient } from "expo-linear-gradient";
 import { PopupBackdrop } from "@/components/PopupBackdrop";
@@ -220,33 +221,33 @@ export default function SocialFollowPrompt() {
 
   return <MotionPresence>{(
     <Modal motion="none" transparent visible={mounted} animationType="none" onRequestClose={close} statusBarTranslucent>
-      <View style={styles.scrim}>
+      <View style={borderlessPopupStyle(styles.scrim)}>
         <PopupBackdrop active={mounted} />
-        <Animated.View style={[styles.backdrop, backdropStyle]}>
+        <Animated.View style={borderlessPopupStyle([styles.backdrop, backdropStyle])}>
 
-          <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityRole="button" accessibilityLabel="Dismiss follow prompt" />
+          <Pressable style={borderlessPopupStyle(StyleSheet.absoluteFill)} onPress={close} accessibilityRole="button" accessibilityLabel="Dismiss follow prompt" />
         </Animated.View>
-        <Animated.View style={[styles.card, popStyle]}>
-          <View style={styles.brandTile}>
+        <Animated.View style={borderlessPopupStyle([styles.card, popStyle])}>
+          <View style={borderlessPopupStyle(styles.brandTile)}>
             <GhostMark size={34} />
           </View>
           <Text style={styles.title}>Whisper is better with you</Text>
           <Text style={styles.body}>Follow us for new features, prompts and drops before anyone else.</Text>
 
-          <View style={styles.linksRow}>
+          <View style={borderlessPopupStyle(styles.linksRow)}>
             {links.map((link) => {
               const hasOpened = opened.has(link.platform);
               return (
                 <Pressable
                   key={link.platform}
                   onPress={() => handleFollow(link)}
-                  style={({ pressed }) => [styles.linkItem, pressed && styles.linkItemPressed]}
+                  style={borderlessPopupStyle(({ pressed }) => [styles.linkItem, pressed && styles.linkItemPressed])}
                   accessibilityRole="button"
                   accessibilityLabel={`${hasOpened ? "Open" : "Follow"} Whisper on ${SOCIAL_LABELS[link.platform]}`}
                 >
                   <SocialChip platform={link.platform} size={48} radius={16} iconSize={22} style={hasOpened ? styles.chipOpened : undefined}>
                     {hasOpened ? (
-                      <View style={styles.check}>
+                      <View style={borderlessPopupStyle(styles.check)}>
                         <Ionicons name="checkmark" size={12} color="#04150d" />
                       </View>
                     ) : null}
@@ -261,12 +262,12 @@ export default function SocialFollowPrompt() {
             accessibilityRole="button"
             accessibilityLabel="Maybe later"
             onPress={close}
-            style={({ pressed }) => [styles.later, pressed && styles.linkItemPressed]}
+            style={borderlessPopupStyle(({ pressed }) => [styles.later, pressed && styles.linkItemPressed])}
           >
-            <LinearGradient pointerEvents="none" colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={StyleSheet.absoluteFill} />
+            <LinearGradient pointerEvents="none" colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={borderlessPopupStyle(StyleSheet.absoluteFill)} />
             <Text style={styles.laterText}>Maybe later</Text>
           </Pressable>
-          <View style={styles.footnote}>
+          <View style={borderlessPopupStyle(styles.footnote)}>
             <Ionicons name="heart-outline" size={12} color={COLORS.subtle} />
             <Text style={styles.footnoteText}>One tap and we&apos;ll stop asking</Text>
           </View>

@@ -1,34 +1,51 @@
-import type { ReactNode } from "react";
-import { KeyboardAvoidingView, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
+import { useEffect, useState, type ReactNode } from "react";
+import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AuthBackground } from "./AuthBackground";
 import { AuthGlass } from "./AuthGlass";
-import { AUTH_LAYOUT, authLayoutForWidth } from "./authLayout";
+import { AUTH_LAYOUT, AUTH_RIM_INSET, authLayoutForWidth, authViewportLayout } from "./authLayout";
 
 /** Native translation of web AuthShell: one frameless, centred form column.
  * Keep the decorative viewport independent of keyboard/scrolling content.
  * Insets belong to the native shell, not to each page's hand-tuned padding. */
 export function AuthShell({ children, accessory }: { children: ReactNode; accessory?: ReactNode }) {
   const insets = useSafeAreaInsets();
-  const layout = authLayoutForWidth(useWindowDimensions().width);
+  const dimensions = useWindowDimensions();
+  const layout = authLayoutForWidth(dimensions.width);
+  const [keyboard, setKeyboard] = useState(false);
+  const [contentHeight, setContentHeight] = useState(0);
+  const [viewportHeight, setViewportHeight] = useState(0);
+  useEffect(() => {
+    const show = Keyboard.addListener("keyboardDidShow", () => setKeyboard(true));
+    const hide = Keyboard.addListener("keyboardDidHide", () => setKeyboard(false));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
+  const available = Math.max(1, (viewportHeight || dimensions.height) - insets.top - insets.bottom - AUTH_RIM_INSET * 2);
+  const fit = authViewportLayout(available, contentHeight, keyboard, dimensions.fontScale);
+
   return (
     <AuthGlass>
       <View style={styles.root} testID="auth-shell">
         <StatusBar style="light" />
         <AuthBackground />
-        <KeyboardAvoidingView style={styles.flex} behavior="padding">
+        <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
           <ScrollView
+            onLayout={event => setViewportHeight(event.nativeEvent.layout.height)}
+            scrollEnabled={fit.scrollEnabled}
+            overScrollMode="never"
+            alwaysBounceVertical={false}
             contentContainerStyle={[styles.scroll, {
-              paddingTop: insets.top + AUTH_LAYOUT.shellPaddingY,
-              paddingBottom: insets.bottom + AUTH_LAYOUT.shellPaddingY,
+              paddingTop: insets.top + AUTH_RIM_INSET,
+              paddingBottom: insets.bottom + AUTH_RIM_INSET,
+              ...(!fit.scrollEnabled ? { height: viewportHeight || dimensions.height } : {}),
             }]}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
             bounces={false}
           >
-            <View style={[styles.column, { paddingHorizontal: layout.columnPaddingX, paddingVertical: layout.columnPaddingY }]} testID="auth-column">{children}</View>
+            <View onLayout={event => setContentHeight(event.nativeEvent.layout.height)} style={[styles.column, { paddingHorizontal: layout.columnPaddingX, paddingVertical: layout.columnPaddingY, flexShrink: 0, transform: [{ scale: fit.scale }] }]} testID="auth-column">{children}</View>
           </ScrollView>
         </KeyboardAvoidingView>
         {accessory}

@@ -1,3 +1,4 @@
+import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { MotionPresence } from "@/components/SpringModal";
 import { PopupBackdrop } from "@/components/PopupBackdrop";
 import { router } from "expo-router";
@@ -59,9 +60,9 @@ export function ChatPrivacyNotice({ recipientName }: { recipientName?: string | 
         presentationStyle="overFullScreen"
       >
         <PopupBackdrop active={open} />
-        <Pressable style={styles.scrim} onPress={close} accessibilityLabel="Dismiss encryption info">
+        <Pressable style={borderlessPopupStyle(styles.scrim)} onPress={close} accessibilityLabel="Dismiss encryption info">
           <View
-            style={styles.card}
+            style={borderlessPopupStyle(styles.card)}
             onStartShouldSetResponder={() => true}
             accessibilityViewIsModal
             accessibilityRole="summary"
@@ -72,12 +73,12 @@ export function ChatPrivacyNotice({ recipientName }: { recipientName?: string | 
               hitSlop={8}
               accessibilityRole="button"
               accessibilityLabel="Close"
-              style={styles.close}
+              style={borderlessPopupStyle(styles.close)}
             >
               <Ionicons name="close" size={16} color="rgba(255,255,255,0.60)" />
             </Pressable>
 
-            <View style={styles.lockCircle}>
+            <View style={borderlessPopupStyle(styles.lockCircle)}>
               <Ionicons name="lock-closed-outline" size={28} color={GOLD} />
             </View>
 
@@ -93,7 +94,7 @@ export function ChatPrivacyNotice({ recipientName }: { recipientName?: string | 
               hitSlop={8}
               accessibilityRole="link"
               accessibilityLabel="Learn more about privacy"
-              style={({ pressed }) => [styles.learnMore, pressed && styles.learnMorePressed]}
+              style={borderlessPopupStyle(({ pressed }) => [styles.learnMore, pressed && styles.learnMorePressed])}
             >
               <Text style={styles.learnMoreText}>Learn More</Text>
               <Ionicons name="open-outline" size={12} color={GOLD} />
@@ -103,7 +104,7 @@ export function ChatPrivacyNotice({ recipientName }: { recipientName?: string | 
               onPress={close}
               accessibilityRole="button"
               accessibilityLabel="Got it"
-              style={({ pressed }) => [styles.gotIt, pressed && styles.gotItPressed]}
+              style={borderlessPopupStyle(({ pressed }) => [styles.gotIt, pressed && styles.gotItPressed])}
             >
               <Text style={styles.gotItText}>Got it</Text>
             </Pressable>

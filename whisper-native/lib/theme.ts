@@ -1,3 +1,4 @@
+import { usePopupChrome, borderlessPopupStyles } from "./popupChrome";
 import { useMemo, useSyncExternalStore } from "react";
 import { StyleSheet, useWindowDimensions, type TextStyle, type ViewStyle } from "react-native";
 
@@ -620,7 +621,8 @@ export function applyPalette(palette: Palette): void {
 
 export function useStyles<T>(make: () => T): T {
   const version = useSyncExternalStore(subscribePalette, getPaletteVersion, getPaletteVersion);
-  return useMemo(() => scrubGlow(make()), [make, version]);
+  const popup=usePopupChrome();
+  return useMemo(() => {const styles=scrubGlow(make());return popup?borderlessPopupStyles(styles):styles;}, [make, version, popup]);
 }
 
 /**
