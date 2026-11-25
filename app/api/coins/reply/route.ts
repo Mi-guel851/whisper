@@ -169,7 +169,9 @@ export async function POST(req: NextRequest) {
       const BASE = "id,author_id,body,whisper_link,created_at,expires_at";
       const isMissingColumn = (msg: string) => /column .* does not exist|schema cache/i.test(msg || "");
 
-      const tryInsert = async (row: InsertBody, select: string) =>
+      // Preserve the literal projection so Supabase can infer each returned row.
+      type ReplyProjection = typeof BASE | `${typeof BASE},parent_post_id`;
+      const tryInsert = async <Projection extends ReplyProjection>(row: InsertBody, select: Projection) =>
         supabaseAdmin.from("public_feed_posts").insert([row]).select(select).single();
 
       let result = await tryInsert(insertBody, `${BASE},parent_post_id`);
