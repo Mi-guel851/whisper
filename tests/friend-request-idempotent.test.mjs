@@ -35,7 +35,7 @@ const verification = read("lib/verification.ts");
 const friendsPage = read("app/friends/page.tsx");
 const discoverPage = read("app/discover/page.tsx");
 const peopleCard = read("components/dashboard/DiscoverPeopleCard.tsx");
-const publicFeed = read("app/public-feed/page.tsx");
+const publicFeed = read("app/public-feed/FeedClient.tsx");
 
 /* ------------------------------------------------------------------------- *
  *  1. The RPC cannot raise 23505

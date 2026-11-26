@@ -1,3 +1,5 @@
+import { borderlessPopupStyle } from "@/lib/popupChrome";
+import { PopupChromeProvider } from "@/lib/popupChrome";
 import React, { createContext, useCallback, useContext, useMemo, useEffect, useRef, useState } from "react";
 import { AppState, Modal, View, type ModalProps, StyleSheet, useWindowDimensions } from "react-native";
 import Animated, { cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
@@ -53,6 +55,6 @@ export function SpringModal({ visible = true, children, motion: requestedMotion,
   transform: reduced || motion === "none" ? [] : motion === "banner" ? [{ translateY: -height * (1 - progress.value) }] : motion === "page" ? [{ translateY: height * (1 - progress.value) }] : [{ scale: MOTION_DISTANCE.modal + (1 - MOTION_DISTANCE.modal) * progress.value }],
  }));
  if (!shown && !retained) return null;
- return <Modal {...props} transparent presentationStyle={props.presentationStyle === "fullScreen" ? "overFullScreen" : props.presentationStyle} visible animationType={props.animationType ?? "none"}><Animated.View style={[styles.fill, style]} pointerEvents={shown ? "auto" : "none"} accessibilityElementsHidden={!shown} importantForAccessibility={shown ? "auto" : "no-hide-descendants"}>{children}</Animated.View></Modal>;
+ return <Modal {...props} transparent presentationStyle={props.presentationStyle === "fullScreen" ? "overFullScreen" : props.presentationStyle} visible animationType={props.animationType ?? "none"}><PopupChromeProvider><Animated.View style={borderlessPopupStyle([styles.fill, style])} pointerEvents={shown ? "auto" : "none"} accessibilityElementsHidden={!shown} importantForAccessibility={shown ? "auto" : "no-hide-descendants"}>{children}</Animated.View></PopupChromeProvider></Modal>;
 }
 const styles = StyleSheet.create({ fill: { flex: 1 } });

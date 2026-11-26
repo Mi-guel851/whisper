@@ -1,3 +1,4 @@
+import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { celebrateCoinTip } from "@/components/CoinBurst";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import * as Clipboard from "expo-clipboard";
@@ -126,8 +127,8 @@ export function CoinTipSheet({
 
   return (
     <Sheet visible={visible} onClose={onClose} title="Send coins" scroll>
-      <View style={styles.body}>
-        <View style={styles.balanceRow}>
+      <View style={borderlessPopupStyle(styles.body)}>
+        <View style={borderlessPopupStyle(styles.balanceRow)}>
           <Text style={styles.balanceLabel}>Your balance</Text>
           <CoinBadge balance={balance} />
         </View>
@@ -145,7 +146,7 @@ export function CoinTipSheet({
           style={styles.field}
         />
 
-        <Pressable onPress={() => void paste()} style={styles.paste} accessibilityLabel="Paste address">
+        <Pressable onPress={() => void paste()} style={borderlessPopupStyle(styles.paste)} accessibilityLabel="Paste address">
           <Ionicons name="clipboard-outline" size={14} color={COLORS.cyan} />
           <Text style={styles.pasteText}>Paste from clipboard</Text>
         </Pressable>
@@ -163,7 +164,7 @@ export function CoinTipSheet({
           style={styles.field}
         />
 
-        <View style={styles.quickRow}>
+        <View style={borderlessPopupStyle(styles.quickRow)}>
           {[5, 10, 25, 50].map((value) => (
             <Pressable
               key={value}
@@ -172,7 +173,7 @@ export function CoinTipSheet({
                 setAmount(String(value));
                 setError(null);
               }}
-              style={[styles.quick, coins === value && styles.quickActive]}
+              style={borderlessPopupStyle([styles.quick, coins === value && styles.quickActive])}
               accessibilityLabel={`Send ${value} coins`}
             >
               <Text style={[styles.quickText, coins === value && styles.quickTextActive]}>{value}</Text>
@@ -181,7 +182,7 @@ export function CoinTipSheet({
         </View>
 
         {error ? (
-          <View style={styles.errorRow}>
+          <View style={borderlessPopupStyle(styles.errorRow)}>
             <Ionicons name="alert-circle" size={15} color={COLORS.danger} />
             <Text style={styles.error}>{error}</Text>
           </View>

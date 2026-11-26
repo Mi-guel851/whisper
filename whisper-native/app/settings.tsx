@@ -1,4 +1,5 @@
 import { LanguageRegionSettings } from "@/components/LanguageRegionSettings";
+import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { cancelAnimation } from "react-native-reanimated";
 import { safeErrorMessage } from "@/lib/errors";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
@@ -639,7 +640,7 @@ export default function Settings() {
         title="Username"
         subtitle="3–24 characters: letters, numbers, dots and underscores"
       >
-        <View style={styles.usernameField}>
+        <View style={borderlessPopupStyle(styles.usernameField)}>
           <Text style={styles.usernamePrefix}>@</Text>
           <TextInput
             value={usernameDraft}
@@ -663,11 +664,11 @@ export default function Settings() {
         <Pressable
           onPress={() => void saveUsername()}
           disabled={!canSaveUsername}
-          style={({ pressed }) => [
+          style={borderlessPopupStyle(({ pressed }) => [
             styles.usernameSave,
             !canSaveUsername && styles.usernameSaveDisabled,
             pressed && canSaveUsername && styles.usernameSavePressed,
-          ]}
+          ])}
           accessibilityRole="button"
           accessibilityLabel="Save username"
           accessibilityState={{ disabled: !canSaveUsername, busy: usernameSaving }}

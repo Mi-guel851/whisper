@@ -1,3 +1,4 @@
+import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { cancelAnimation } from "react-native-reanimated";
 import { FlashList } from "@shopify/flash-list";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -1524,13 +1525,13 @@ export default function Friends() {
             {/* The web action sheet repeats the identity below its modal title:
                 it keeps the person, relationship and badge in view while the
                 destructive rows are being considered. */}
-            <View style={styles.menuIdentity}>
-              <View style={styles.menuAvatarWrap}>
+            <View style={borderlessPopupStyle(styles.menuIdentity)}>
+              <View style={borderlessPopupStyle(styles.menuAvatarWrap)}>
                 <Avatar authorId={menuTarget.id} size={52} />
-                {onlineIds.has(menuTarget.id) ? <View style={styles.menuOnlineDot} /> : null}
+                {onlineIds.has(menuTarget.id) ? <View style={borderlessPopupStyle(styles.menuOnlineDot)} /> : null}
               </View>
-              <View style={styles.menuIdentityCopy}>
-                <View style={styles.menuNameRow}>
+              <View style={borderlessPopupStyle(styles.menuIdentityCopy)}>
+                <View style={borderlessPopupStyle(styles.menuNameRow)}>
                   <Text style={styles.menuIdentityName} numberOfLines={1}>
                     {menuName}
                   </Text>
@@ -1676,7 +1677,7 @@ export default function Friends() {
             )}
 
             <Pressable
-              style={styles.menuFooter}
+              style={borderlessPopupStyle(styles.menuFooter)}
               onPress={() => {
                 setMenuTarget(null);
                 setBlockedSheet(true);
@@ -1722,16 +1723,16 @@ export default function Friends() {
         maxHeightRatio={0.6}
         showHandle
       >
-        <View style={{ paddingBottom: 12 }}>
+        <View style={borderlessPopupStyle({ paddingBottom: 12 })}>
 
           {myBlocked.length === 0 ? (
             <Text style={styles.blockedHint}>No blocked accounts.</Text>
           ) : (
             myBlocked.map((id) => (
-              <View key={id} style={styles.blockedRow}>
+              <View key={id} style={borderlessPopupStyle(styles.blockedRow)}>
                 <Avatar authorId={id} size={48} />
-                <View style={{ flex: 1 }}>
-                  <View style={styles.personNameRow}>
+                <View style={borderlessPopupStyle({ flex: 1 })}>
+                  <View style={borderlessPopupStyle(styles.personNameRow)}>
                     <AnonName userId={id} style={styles.personName} />
                     {verifiedIds.has(id) ? <VerifiedBadge size={14} userId={id} /> : null}
                   </View>

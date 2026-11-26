@@ -61,7 +61,7 @@ const feedPostRoute = read("app/api/coins/feed-post/route.ts");
 const composer = read("components/feed/FeedComposer.tsx");
 const modeModule = read("lib/feedPhotoMode.ts");
 const viewer = read("components/feed/FeedPhotoViewer.tsx");
-const feedPage = read("app/public-feed/page.tsx");
+const feedPage = read("app/public-feed/FeedClient.tsx");
 const savedPosts = read("app/saved-posts/page.tsx");
 
 /* ---------------------------------------------------------------------------

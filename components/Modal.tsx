@@ -285,16 +285,16 @@ export default function Modal({
                     background:
                       "linear-gradient(165deg, color-mix(in srgb, color-mix(in srgb, var(--theme-accent-purple) 16%, var(--theme-elevated)) 82%, transparent), color-mix(in srgb, var(--theme-bg) 90%, transparent))",
                     border:
-                      "1px solid color-mix(in srgb, var(--theme-text) 14%, transparent)",
+                      "none",
                     boxShadow:
-                      "0 24px 90px rgba(0, 0, 0, 0.55), inset 0 1px 0 color-mix(in srgb, var(--theme-text) 9%, transparent)",
+                      "0 24px 90px rgba(0, 0, 0, 0.35)",
                     backdropFilter: "blur(30px) saturate(180%)",
                     WebkitBackdropFilter: "blur(30px) saturate(180%)",
                   }
                 : {
                     background: "var(--theme-surface-solid)",
-                    border: "1px solid var(--theme-glass-border)",
-                    boxShadow: "var(--elev-5), var(--elev-rim)",
+                    border: "none",
+                    boxShadow: "var(--elev-5)",
                     backdropFilter: "blur(36px) saturate(190%)",
                     WebkitBackdropFilter: "blur(36px) saturate(190%)",
                   }),

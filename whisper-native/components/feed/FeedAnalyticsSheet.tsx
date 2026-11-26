@@ -1,3 +1,4 @@
+import { borderlessPopupStyle } from "@/lib/popupChrome";
 
 import { usePostViewCount } from "@/lib/useFeedImpressions";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
@@ -56,14 +57,14 @@ export function FeedAnalyticsSheet({
   return (
     <Sheet visible={Boolean(post)} onClose={onClose} title="Analytics" scroll>
       {post ? (
-        <View style={styles.body}>
+        <View style={borderlessPopupStyle(styles.body)}>
           <Text style={styles.excerpt} numberOfLines={2}>{post.body.slice(0, 160)}</Text>
           <Text style={styles.date}>{postDate(post.created_at)}</Text>
 
-          <View style={styles.metricList} accessibilityLabel="Engagement totals">
+          <View style={borderlessPopupStyle(styles.metricList)} accessibilityLabel="Engagement totals">
             {rows.map((row, index) => (
-              <View key={row.label} style={[styles.metricRow, index > 0 && styles.metricDivider]}>
-                <View style={styles.metricIcon}>
+              <View key={row.label} style={borderlessPopupStyle([styles.metricRow, index > 0 && styles.metricDivider])}>
+                <View style={borderlessPopupStyle(styles.metricIcon)}>
                   <Ionicons name={row.icon} size={14} color={COLORS.purple} />
                 </View>
                 <Text style={styles.metricLabel}>{row.label}</Text>
@@ -72,24 +73,24 @@ export function FeedAnalyticsSheet({
             ))}
           </View>
 
-          <View style={styles.rateCard}>
-            <View style={styles.rateIcon}>
+          <View style={borderlessPopupStyle(styles.rateCard)}>
+            <View style={borderlessPopupStyle(styles.rateIcon)}>
               <Ionicons name="stats-chart-outline" size={14} color={COLORS.purple} />
             </View>
-            <View style={styles.rateCopy}>
-              <View style={styles.rateHeading}>
+            <View style={borderlessPopupStyle(styles.rateCopy)}>
+              <View style={borderlessPopupStyle(styles.rateHeading)}>
                 <Text style={styles.rateValue}>{rate.toFixed(1)}%</Text>
                 <Text style={styles.rateLabel}>ENGAGEMENT RATE</Text>
               </View>
               <Text style={styles.rateHint}>Likes, replies and reposts divided by views.</Text>
-              <View style={styles.rateTrack} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.max(0, Math.min(100, rate)) }}>
-                <View style={[styles.rateFill, { width: `${Math.max(0, Math.min(100, rate))}%` }]} />
+              <View style={borderlessPopupStyle(styles.rateTrack)} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.max(0, Math.min(100, rate)) }}>
+                <View style={borderlessPopupStyle([styles.rateFill, { width: `${Math.max(0, Math.min(100, rate))}%` }])} />
               </View>
             </View>
           </View>
 
           {saved !== null ? (
-            <View style={styles.savedRow}>
+            <View style={borderlessPopupStyle(styles.savedRow)}>
               <Ionicons name={saved ? "bookmark" : "bookmark-outline"} size={14} color={COLORS.muted} />
               <Text style={styles.savedText}>{saved ? "Saved by you" : "Not saved by you"}</Text>
             </View>
@@ -97,7 +98,7 @@ export function FeedAnalyticsSheet({
 
           <Pressable
             onPress={onClose}
-            style={({ pressed }) => [styles.closeButton, pressed && styles.pressed]}
+            style={borderlessPopupStyle(({ pressed }) => [styles.closeButton, pressed && styles.pressed])}
             accessibilityRole="button"
           >
             <Text style={styles.closeText}>Close</Text>

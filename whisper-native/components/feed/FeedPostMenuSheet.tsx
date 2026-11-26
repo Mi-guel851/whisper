@@ -1,3 +1,4 @@
+import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import React, { useState } from "react";
 import { StyleSheet, Text, View, useWindowDimensions } from "react-native";
@@ -39,9 +40,9 @@ export function FeedPostMenuSheet({
 
   return (
     <Sheet visible={visible} onClose={onClose} showClose={false} scroll={false}>
-      <View style={styles.body}>
+      <View style={borderlessPopupStyle(styles.body)}>
         <View
-          style={styles.grid}
+          style={borderlessPopupStyle(styles.grid)}
           onLayout={(e) => {
             const w = e.nativeEvent.layout.width;
             if (w <= 0) return;
@@ -59,14 +60,14 @@ export function FeedPostMenuSheet({
                 onClose();
                 requestAnimationFrame(item.onPress);
               }}
-              style={({ pressed }) => [
+              style={borderlessPopupStyle(({ pressed }) => [
                 styles.item,
                 { width: tile || undefined, flexGrow: tile ? 0 : 1, flexBasis: tile ? undefined : 0 },
                 item.danger && styles.dangerItem,
                 pressed && styles.pressed,
-              ]}
+              ])}
             >
-              <View style={[styles.icon, item.danger && styles.dangerIcon]}>
+              <View style={borderlessPopupStyle([styles.icon, item.danger && styles.dangerIcon])}>
                 <Ionicons
                   name={item.icon}
                   size={18}
@@ -84,7 +85,7 @@ export function FeedPostMenuSheet({
           accessibilityRole="button"
           accessibilityLabel="Cancel"
           onPress={onClose}
-          style={({ pressed }) => [styles.cancel, pressed && styles.pressed]}
+          style={borderlessPopupStyle(({ pressed }) => [styles.cancel, pressed && styles.pressed])}
         >
           <Text style={styles.cancelText}>Cancel</Text>
         </Pressable>

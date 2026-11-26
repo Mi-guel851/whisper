@@ -1,3 +1,4 @@
+import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
@@ -158,7 +159,7 @@ export function AccountOptionsSheet({
             onClose();
             requestAnimationFrame(() => onOpenVerification());
           }}
-          style={styles.row}
+          style={borderlessPopupStyle(styles.row)}
           android_ripple={{ color: FILLS[1] }}
           accessibilityRole="button"
           accessibilityLabel={
@@ -169,14 +170,14 @@ export function AccountOptionsSheet({
                 : "Apply for Whisper verification"
           }
         >
-          <View style={[styles.rowIcon, verified ? styles.rowIconVerified : null]}>
+          <View style={borderlessPopupStyle([styles.rowIcon, verified ? styles.rowIconVerified : null])}>
             <Ionicons
               name={verified ? "sparkles" : pending ? "time-outline" : "shield-checkmark-outline"}
               size={17}
               color={verified ? COLORS.success : pending ? COLORS.warning : COLORS.cyan}
             />
           </View>
-          <View style={styles.rowText}>
+          <View style={borderlessPopupStyle(styles.rowText)}>
             <Text style={styles.rowTitle} numberOfLines={1}>
               {verified ? "Whisper Verified" : pending ? "Verification pending" : "Get verified"}
             </Text>
@@ -194,22 +195,22 @@ export function AccountOptionsSheet({
 
       {/* Every row is flush (p-3 in the web sheet body), with the hairline
           under the full width of the row — the last row included. */}
-      <View style={styles.list}>
+      <View style={borderlessPopupStyle(styles.list)}>
         {ACCOUNT_ROWS.map((row) => {
           const subtitle = row.title === "Appearance" ? themeLabel : row.subtitle;
           return (
             <Pressable
               key={row.title}
               onPress={() => go(row.route)}
-              style={styles.row}
+              style={borderlessPopupStyle(styles.row)}
               android_ripple={{ color: FILLS[1] }}
               accessibilityRole="button"
               accessibilityLabel={row.title}
             >
-              <View style={styles.rowIcon}>
+              <View style={borderlessPopupStyle(styles.rowIcon)}>
                 <Ionicons name={row.icon} size={17} color={COLORS.cyan} />
               </View>
-              <View style={styles.rowText}>
+              <View style={borderlessPopupStyle(styles.rowText)}>
                 <Text style={styles.rowTitle} numberOfLines={1}>
                   {row.title}
                 </Text>
@@ -226,17 +227,17 @@ export function AccountOptionsSheet({
 
       {/* mt-4 divider, then the quiet logout — a compact pill contained in a
           frosted chip with a red-tinted rim, never a full-width red slab. */}
-      <View style={styles.divider} />
+      <View style={borderlessPopupStyle(styles.divider)} />
 
-      <View style={styles.logoutBlock}>
+      <View style={borderlessPopupStyle(styles.logoutBlock)}>
         <Pressable
           onPress={confirmSignOut}
-          style={styles.logoutButton}
+          style={borderlessPopupStyle(styles.logoutButton)}
           android_ripple={{ color: logoutRim() }}
           accessibilityRole="button"
           accessibilityLabel="Logout"
         >
-          <LinearGradient colors={logoutFill()} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+          <LinearGradient colors={logoutFill()} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={borderlessPopupStyle(StyleSheet.absoluteFill)} />
           <Ionicons name="log-out-outline" size={13} color={COLORS.danger} />
           <Text style={styles.logoutText}>Logout</Text>
         </Pressable>

@@ -1,3 +1,4 @@
+import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import * as Clipboard from "expo-clipboard";
 import { LinearGradient } from "expo-linear-gradient";
@@ -160,16 +161,16 @@ export function TransferCoinsSheet({
       showClose={!submitting}
       scroll
     >
-      <View style={styles.body}>
+      <View style={borderlessPopupStyle(styles.body)}>
         {/* Available balance — the number every other field is judged
             against, so it sits above them rather than as a hint underneath. */}
-        <View style={styles.balanceCard}>
+        <View style={borderlessPopupStyle(styles.balanceCard)}>
           {/* `var(--fill-2)` with a glass hairline, label left, yellow figure
               right. NOT the brand gradient: on web this row is a neutral well,
               and the only gradient in the modal is the Send pill — a gradient
               balance bar here would be a second primary action. */}
           <Text style={styles.fieldLabel}>Available balance</Text>
-          <View style={styles.balanceValue}>
+          <View style={borderlessPopupStyle(styles.balanceValue)}>
             <CoinsGlyph size={15} color={COIN_YELLOW} />
             <Text style={styles.balanceNumber}>{balance.toLocaleString()}</Text>
           </View>
@@ -179,7 +180,7 @@ export function TransferCoinsSheet({
         <Text style={[styles.fieldLabel, styles.recipientLabel]}>Recipient wallet address</Text>
         {/* Paste sits *inside* the field rather than beside it — the web's
             call, so a 28-character address keeps the full width. */}
-        <View style={styles.inputWrap}>
+        <View style={borderlessPopupStyle(styles.inputWrap)}>
           <TextInput
             value={address}
             onChangeText={setAddress}
@@ -196,7 +197,7 @@ export function TransferCoinsSheet({
             onPress={() => void handlePaste()}
             disabled={submitting}
             hitSlop={6}
-            style={({ pressed }) => [styles.pasteButton, pressed && styles.pastePressed, submitting && styles.disabled]}
+            style={borderlessPopupStyle(({ pressed }) => [styles.pasteButton, pressed && styles.pastePressed, submitting && styles.disabled])}
             accessibilityRole="button"
             accessibilityLabel="Paste wallet address"
           >
@@ -204,9 +205,9 @@ export function TransferCoinsSheet({
           </Pressable>
         </View>
 
-        <View style={styles.messageSlot}>
+        <View style={borderlessPopupStyle(styles.messageSlot)}>
           {showAddressError ? (
-            <View style={styles.msgRow}>
+            <View style={borderlessPopupStyle(styles.msgRow)}>
               <Ionicons name="alert-circle-outline" size={13} color={ERROR_RED} />
               <Text style={[styles.msgError]}>{addressError}</Text>
             </View>
@@ -214,7 +215,7 @@ export function TransferCoinsSheet({
             /* The web echoes the normalized address itself, mono and green, in
                the field's message slot — nothing more. Same grouping the wallet
                card uses, from the same helper: `WHISPERS · A1B2 · C3D4 …`. */
-            <View style={styles.msgRow}>
+            <View style={borderlessPopupStyle(styles.msgRow)}>
               <Ionicons name="wallet-outline" size={13} color={SUCCESS_GREEN} />
               <Text style={styles.msgOk} numberOfLines={1}>
                 {walletAddressGroups(normalized).join("  ·  ")}
@@ -224,7 +225,7 @@ export function TransferCoinsSheet({
         </View>
 
         {/* Amount -------------------------------------------------------- */}
-        <View style={styles.amountHead}>
+        <View style={borderlessPopupStyle(styles.amountHead)}>
           <Text style={styles.fieldLabel}>Amount</Text>
           <Pressable
             onPress={() => {
@@ -232,18 +233,18 @@ export function TransferCoinsSheet({
               setTouched((t) => ({ ...t, amount: true }));
             }}
             disabled={submitting || balance <= 0}
-            style={({ pressed }) => [styles.sendMax, pressed && styles.pastePressed, (submitting || balance <= 0) && styles.disabled]}
+            style={borderlessPopupStyle(({ pressed }) => [styles.sendMax, pressed && styles.pastePressed, (submitting || balance <= 0) && styles.disabled])}
             accessibilityRole="button"
             accessibilityLabel="Send max"
           >
             <Text style={styles.sendMaxText}>Send max</Text>
           </Pressable>
         </View>
-        <View style={styles.inputWrap}>
+        <View style={borderlessPopupStyle(styles.inputWrap)}>
           {/* The coin marks the field as a currency amount before anything is
               typed — the web's reasoning: without it this reads as a bare
               number box. */}
-          <View style={styles.amountLead} pointerEvents="none">
+          <View style={borderlessPopupStyle(styles.amountLead)} pointerEvents="none">
             <CoinsGlyph size={17} color={COIN_YELLOW} />
           </View>
           <TextInput
@@ -258,9 +259,9 @@ export function TransferCoinsSheet({
           />
         </View>
 
-        <View style={styles.messageSlot}>
+        <View style={borderlessPopupStyle(styles.messageSlot)}>
           {showAmountError ? (
-            <View style={styles.msgRow}>
+            <View style={borderlessPopupStyle(styles.msgRow)}>
               <Ionicons name="alert-circle-outline" size={13} color={ERROR_RED} />
               <Text style={styles.msgError}>{amountError}</Text>
             </View>
@@ -270,7 +271,7 @@ export function TransferCoinsSheet({
         {TRANSFER_FEE === 0 ? <Text style={styles.feeNote}>No transfer fee — the recipient gets the full amount.</Text> : null}
 
         {/* premium-button-primary: gradient pill, white ink. */}
-        <Animated.View style={[styles.submitWrap, submitSpring]}>
+        <Animated.View style={borderlessPopupStyle([styles.submitWrap, submitSpring])}>
         <Pressable
           onPress={() => {
             vibrate("tap");
@@ -283,7 +284,7 @@ export function TransferCoinsSheet({
             
           }}
           disabled={!ready || submitting}
-          style={({ pressed }) => [styles.submit, pressed && styles.pastePressed, (!ready || submitting) && styles.disabled]}
+          style={borderlessPopupStyle(({ pressed }) => [styles.submit, pressed && styles.pastePressed, (!ready || submitting) && styles.disabled])}
           accessibilityRole="button"
           accessibilityLabel="Send coins"
         >
@@ -291,7 +292,7 @@ export function TransferCoinsSheet({
             colors={[...GRADIENT_COLORS]}
             start={{ x: 0, y: 0.5 }}
             end={{ x: 1, y: 0.5 }}
-            style={StyleSheet.absoluteFill}
+            style={borderlessPopupStyle(StyleSheet.absoluteFill)}
           />
           {submitting ? (
             <>

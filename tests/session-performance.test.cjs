@@ -53,7 +53,7 @@ test('late web DM failure cannot restore an old conversation into a newly opened
 test('web feed deletes a loaded subtree before confirmation and restores it on rejection',async()=>{
  const request=deferred(),h=rowsHarness([{id:'root'},{id:'child',parent_post_id:'root'},{id:'other'}]);
  const context={...h.context,deletingPosts:{current:new Set()},setDeleteTarget(){},setRootOrder(){},supabase:{rpc:()=>({abortSignal:()=>request.promise})}};
- const remove=compile(declaration('app/public-feed/page.tsx','deletePost')+'\nmodule.exports=deletePost;',context);
+ const remove=compile(declaration('app/public-feed/FeedClient.tsx','deletePost')+'\nmodule.exports=deletePost;',context);
  const work=remove('root');assert.deepEqual(Array.from(h.ref.current,r=>r.id),['other']);await flush();request.resolve({error:{message:'forbidden'},data:null});await work;
  assert.deepEqual(Array.from(h.ref.current,r=>r.id),['root','child','other']);
 });

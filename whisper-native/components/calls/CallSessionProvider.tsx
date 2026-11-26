@@ -1,3 +1,4 @@
+import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { MotionPresence } from "@/components/SpringModal";
 import { router, usePathname } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
@@ -775,7 +776,7 @@ export default function CallSessionProvider() {
             else minimize();
           }}
         >
-          <View style={styles.overlayRoot} pointerEvents="box-none">
+          <View style={borderlessPopupStyle(styles.overlayRoot)} pointerEvents="box-none">
             {/* One web-parity shell owns the ring and every live state.
                 Accepting a call changes the status and action band; it does
                 not switch to a second overlay with a different layout. */}

@@ -1,3 +1,4 @@
+import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { MotionPresence } from "@/components/SpringModal";
 import { emojiSafeLineHeight } from "@/lib/emojiFit";
 import { DeviceEventEmitter } from "react-native";
@@ -1157,7 +1158,7 @@ function Notifications() {
         title="Reply"
       >
         {replyTo?.message ? (
-          <View style={styles.replyQuote}>
+          <View style={borderlessPopupStyle(styles.replyQuote)}>
             <Text style={styles.replyQuoteText} numberOfLines={3}>{replyTo.message}</Text>
           </View>
         ) : null}
