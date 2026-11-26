@@ -366,7 +366,7 @@ ok(`"Today's question" on both`, /Today&apos;s question/.test(webDiscovery) && /
 for (const text of ["Start a poll", "Ask the feed to pick a side", "Create official post", "Publish an announcement as Whisper", "Creator"]) {
   ok(`"${text}" on both`, webDrawer.includes(text) && nativeDrawer.includes(text));
 }
-const webPage = read("app/public-feed/page.tsx");
+const webPage = read("app/public-feed/FeedClient.tsx");
 const webFeedApi = read("lib/feedApi.ts");
 const nativeFeedLib = read("whisper-native/lib/feed.ts");
 ok(

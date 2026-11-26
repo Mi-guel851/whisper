@@ -1,6 +1,6 @@
 "use client";
 
-import { memo } from "react";
+import { useEffect, useState, memo } from "react";
 import { motion } from "framer-motion";
 import { Check } from "lucide-react";
 import { compactCount, timeLeft } from "@/lib/feed";
@@ -49,7 +49,15 @@ function FeedPollBase({
   /* A poll with no future takes no votes: the options go inert and the footer
      says Final results, X style. The expiry comes from the post row, so there
      is no second clock to drift. */
-  const closed = expiresAt ? new Date(expiresAt).getTime() <= Date.now() : false;
+  const [now, setNow] = useState(() => Date.now());
+  const expiry = expiresAt ? Date.parse(expiresAt) : null;
+  const closed = expiry !== null && expiry <= now;
+  useEffect(() => {
+    if (closed || expiry === null || !Number.isFinite(expiry)) return;
+    const remaining = expiry - Date.now();
+    const timer = setTimeout(() => setNow(Date.now()), Math.min(2_147_483_647, Math.max(0, remaining)));
+    return () => clearTimeout(timer);
+  }, [expiry, now, closed]);
   const leader = total > 0 ? counts.indexOf(Math.max(...counts.map((c) => c || 0))) : -1;
 
   return (

@@ -107,7 +107,7 @@ assert.match(webComposer, /feedGalleriesSupported\(\)\.then/);
 assert.match(webComposer, /Upgrade membership for a larger gallery\./);
 /* Verification still owns the body limit and the featured flag. */
 assert.match(webComposer, /featured: canFeature \? featured : false/);
-const feedPage = read("app/public-feed/page.tsx");
+const feedPage = read("app/public-feed/FeedClient.tsx");
 assert.match(feedPage, /const maxFeedPhotos = feedPhotoLimitFor\(membershipTier\);/);
 assert.match(feedPage, /const maxFeedChars = feedTextLimitFor\(membershipTier\);/);
 assert.match(feedPage, /maxChars=\{maxFeedChars\}/);
@@ -139,3 +139,4 @@ assert.match(feedPostRoute, /const MAX_FEED_PHOTOS = 10;/);
 assert.match(feedCard, /photoCount=\{node\.local_photo_urls\?\.length \?\? 1 \+ \(node\.additional_image_previews\?\.length \?\? 0\)\}/);
 assert.match(photoRoute, /\.from\("public_feed_post_photos"\)/);
 assert.match(photoRoute, /\.eq\("image_index", photoIndex\)/);
+

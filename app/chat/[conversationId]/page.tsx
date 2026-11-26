@@ -18,7 +18,7 @@ import ChatDoodleBackground from "@/components/ChatDoodleBackground";
 import MessageStatus from "@/components/MessageStatus";
 import { tempId } from "@/lib/tempId";
 import { motion, useMotionValue, useTransform, animate } from "framer-motion";
-import { useEffect, useMemo, useRef, useState, useCallback, memo } from "react";
+import { useLayoutEffect, useEffect, useMemo, useRef, useState, useCallback, memo } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase/client";
 import { useCallGate } from "@/lib/calls/callGate";
@@ -602,6 +602,7 @@ export default function ChatPage() {
   const [editDraft, setEditDraft] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
   const editLock = useRef(false);
+  const [actionMenuFor, setActionMenuFor] = useState<string | null>(null);
   const beginEdit = useEventCallback((message: Message) => {
     setEditingMessage(message); setEditDraft(message.content ?? ""); setActionMenuFor(null);
   });
@@ -619,7 +620,7 @@ export default function ChatPage() {
     finally { editLock.current = false; setSavingEdit(false); }
   };
   const removals = useMemo(() => createRemovalLedger<Message>(), [conversationId]);
-  const currentRemovalScope = useRef(removals); currentRemovalScope.current = removals;
+  const currentRemovalScope = useRef(removals); useLayoutEffect(() => { currentRemovalScope.current = removals; }, [removals]);
   const [messages, setRawRows] = useState<Message[]>([]);
   const setMessages = useCallback((action: Message[] | ((rows: Message[]) => Message[])) => {
     setRawRows(current => removals.filter(typeof action === "function" ? action(current) : action));
@@ -899,7 +900,6 @@ export default function ChatPage() {
       (a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || a.id.localeCompare(b.id)
     );
   }, [messages, callEntries]);
-  const [actionMenuFor, setActionMenuFor] = useState<string | null>(null);
   const [pendingPhoto, setPendingPhoto] = useState<PendingPhoto | null>(null);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const photoClientRef = useRef<{ key: string; id: string } | null>(null);
@@ -2391,21 +2391,22 @@ export default function ChatPage() {
     setPhotoModalCaption(null);
   }
 
-  const toggleReaction = useCallback(async (messageId: string, emoji: string) => {
+  const reactionSnapshot = useRef(reactions);
+  useLayoutEffect(() => { reactionSnapshot.current = reactions; }, [reactions]);
+  const toggleReaction = useEventCallback(async (messageId: string, emoji: string) => {
     setActionMenuFor(null);
-    let wasSameEmoji = false;
-    setReactions((prev) => {
-      const existing = prev.find((r) => r.message_id === messageId && r.user_id === myId);
-      wasSameEmoji = existing?.emoji === emoji;
-      const withoutMine = prev.filter((r) => !(r.message_id === messageId && r.user_id === myId));
-      return wasSameEmoji ? withoutMine : [...withoutMine, { message_id: messageId, user_id: myId, emoji }];
-    });
+    const existing = reactionSnapshot.current.find((r) => r.message_id === messageId && r.user_id === myId);
+    const wasSameEmoji = existing?.emoji === emoji;
+    const withoutMine = reactionSnapshot.current.filter((r) => !(r.message_id === messageId && r.user_id === myId));
+    const next = wasSameEmoji ? withoutMine : [...withoutMine, { message_id: messageId, user_id: myId, emoji }];
+    reactionSnapshot.current = next;
+    setReactions(next);
     if (wasSameEmoji) {
       await supabase.from("message_reactions").delete().eq("message_id", messageId).eq("user_id", myId);
     } else {
       await supabase.from("message_reactions").upsert({ message_id: messageId, user_id: myId, emoji }, { onConflict: "message_id,user_id" });
     }
-  }, [myId]);
+  });
 
   async function unlockChat() {
     setUnlocking(true);

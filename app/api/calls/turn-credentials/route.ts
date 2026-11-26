@@ -63,9 +63,6 @@ import { clientIp, consume, rateLimitedResponse } from "@/lib/apiGuard";
 /** TTL of a minted credential: one call, plus headroom for a renegotiation. */
 const TURN_TTL_SECONDS = 1800;
 
-/** How long a minted credential stays useful in the client cache. */
-export const TURN_CREDENTIAL_TTL_SECONDS = TURN_TTL_SECONDS;
-
 const MINT_TIMEOUT_MS = 5_000;
 
 type TurnMintResponse = {

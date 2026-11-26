@@ -11,7 +11,7 @@ const [page, feedHook, preview, sidebar, topbar, people, css, publicFeed, linkCa
   read("components/dashboard/DashboardTopbar.tsx"),
   read("components/dashboard/HomePeopleRail.tsx"),
   read("app/globals.css"),
-  read("app/public-feed/page.tsx"),
+  read("app/public-feed/FeedClient.tsx"),
   read("components/dashboard/AnonymousLinkHero.tsx"),
 ]);
 

@@ -60,10 +60,8 @@ export default function FeedPhotoViewer({
     if (src.includes("variant=")) return null;
     return `${src}&variant=feed`;
   }, [src]);
-  const [fullLoaded, setFullLoaded] = useState(false);
-  useEffect(() => {
-    setFullLoaded(false);
-  }, [src]);
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
+  const fullLoaded = Boolean(src && loadedSrc === src);
 
   useEffect(() => {
     if (!open) return;
@@ -123,7 +121,7 @@ export default function FeedPhotoViewer({
             src={src ?? undefined}
             alt={viewOnce ? "Photo from a whisper" : "Photo"}
             className="feed-photo-full"
-            onLoad={() => setFullLoaded(true)}
+            onLoad={() => setLoadedSrc(src)}
             initial={{ scale: 0.9, opacity: 0 }}
             /* Held at zero until the bytes are decoded: the blurred square from
                the timeline carries the frame until then, so there is never an

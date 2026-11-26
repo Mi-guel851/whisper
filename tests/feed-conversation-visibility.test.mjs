@@ -36,7 +36,7 @@ assert.ok(guestBadgeSql.includes('and not f.hidden') && guestBadgeSql.includes('
   guestBadgeSql.includes('to anon, authenticated, service_role'), "guest badge lookup only reveals active public authors");
 
 assert.ok(web.includes('photo_view_once: row.image_preview ? row.is_view_once !== false') && native.includes('photo_view_once: row.image_preview ? row.is_view_once !== false'), "direct reads retain photo mode without media paths");
-assert.ok(read("app/public-feed/page.tsx").includes("unique.map((row) => [row.id, true])"), "shared conversations expand every nested branch");
+assert.ok(read("app/public-feed/FeedClient.tsx").includes("unique.map((row) => [row.id, true])"), "shared conversations expand every nested branch");
 assert.ok(/quotedPost=\{focalPost\.id === root\.id \? \(quotedPosts\[root\.id\] \?\? null\) :/.test(read("whisper-native/app/whisper-detail.tsx")), "native details show quoted posts for the focal post and root");
 const quoteRoute = read("app/api/coins/feed-post/route.ts");
 assert.ok(quoteRoute.includes('blocked.error || reported.error') && quoteRoute.includes('That whisper isn\'t available to quote.'), "quotes fail closed for blocked or reported targets before charging");

@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 
 import { captionExcerpt, getPublicGalleryIndexes, getPublicPost, hasUsablePhoto, postPreviewVersion, postSocialImage } from "@/lib/postPreview";
 import { publicPostUrl } from "@/lib/postUrl";
-import PublicFeedPage from "@/app/public-feed/page";
+import PublicFeedPage from "@/app/public-feed/FeedClient";
 
 // Posts expire after 1 week, may be hidden/deleted at any time, and captions
 // can be edited. Never serve their HTML/metadata from a shared route cache.
