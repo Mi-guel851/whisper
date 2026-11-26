@@ -1,14 +1,13 @@
 "use client";
 import LinkifiedText from "@/components/LinkifiedText";
 import WebsitePreview from "@/components/WebsitePreview";
+import { useLocalePreferences } from "@/lib/localePreferences";
 
 import { memo, useEffect, useMemo, useState } from "react";
 import { Languages } from "lucide-react";
 import { parseFeedBody } from "@/lib/feed";
 import {
-  cachedTranslation,
   translateFeedPost,
-  translateTargetLang,
   translationWorthwhile,
 } from "@/lib/feedTranslate";
 
@@ -40,9 +39,8 @@ type FeedBodyProps = {
   onOpen?: () => void;
 };
 
-function FeedBodyBase({ postId, body, detectedLanguage, translateNonce, size = "root", onHashtag, onOpen }: FeedBodyProps) {
+function FeedBodyContent({ postId, body, detectedLanguage, translateNonce, onHashtag, onOpen, target }: FeedBodyProps & {target:string}) {
   const segments = useMemo(() => parseFeedBody(body), [body]);
-  const target = useMemo(() => translateTargetLang(), []);
   const worthwhile = useMemo(() => translationWorthwhile(body, target, detectedLanguage), [body, target, detectedLanguage]);
 
   const [expanded, setExpanded] = useState(false);
@@ -65,8 +63,7 @@ function FeedBodyBase({ postId, body, detectedLanguage, translateNonce, size = "
   useEffect(() => {
     if (!expanded || translated !== null || failed) return;
     let active = true;
-    const cached = cachedTranslation(postId, target);
-    void Promise.resolve(cached ?? translateFeedPost(postId, body, target)).then((result) => {
+    void translateFeedPost(postId, body, target).then((result) => {
       if (!active) return;
       if (result.ok) setTranslated(result.text);
       else setFailed(true);
@@ -76,7 +73,7 @@ function FeedBodyBase({ postId, body, detectedLanguage, translateNonce, size = "
 
   return (
     <div className="feed-body-block">
-      <p
+      <p dir="auto" lang={detectedLanguage??undefined}
         className={`feed-body mt-1 whitespace-pre-wrap break-words leading-normal ${onOpen ? "cursor-pointer" : ""}`}
         role={onOpen ? "link" : undefined}
         tabIndex={onOpen ? 0 : undefined}
@@ -133,7 +130,7 @@ function FeedBodyBase({ postId, body, detectedLanguage, translateNonce, size = "
             <span className="feed-translation-pending">Translating…</span>
           ) : translated ? (
             <>
-              <p className="feed-translation-text"><LinkifiedText text={translated}/></p>
+              <p dir="auto" lang={target} className="feed-translation-text"><LinkifiedText text={translated}/></p>
               <button
                 type="button"
                 onClick={() => setExpanded(false)}
@@ -149,10 +146,10 @@ function FeedBodyBase({ postId, body, detectedLanguage, translateNonce, size = "
               </span>
               <button
                 type="button"
-                onClick={() => setExpanded(false)}
+                onClick={() => {setFailed(false);}}
                 className="feed-translate-link"
               >
-                Dismiss
+                Try again
               </button>
             </>
           ) : null}
@@ -162,5 +159,9 @@ function FeedBodyBase({ postId, body, detectedLanguage, translateNonce, size = "
   );
 }
 
+function FeedBodyBase(props:FeedBodyProps){
+ const {locale,owner}=useLocalePreferences();
+ return <FeedBodyContent key={JSON.stringify([owner,props.postId,props.body,locale])} {...props} target={locale}/>;
+}
 export const FeedBody = memo(FeedBodyBase);
 export default FeedBody;

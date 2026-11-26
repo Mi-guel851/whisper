@@ -1,3 +1,4 @@
+import { localePreferences } from "@/lib/localePreferences";
 import { readAiExtras, type AiAction, type AiSource } from "../../shared/aiContext";
 import { authRequest, supabase } from "./supabase";
 
@@ -37,7 +38,7 @@ export const QUICK_QUESTIONS = [
 export type AiTurn = { role: "user" | "assistant"; content: string };
 
 /** Safe, non-identifying hints about where the user is standing. An explicit postId is resolved by the server under caller permissions; no private messages or account details. */
-export type AiPageContext = { page?: string; section?: string; postId?: string; timezoneOffsetMinutes?: number };
+export type AiPageContext = { locale?: string; page?: string; section?: string; postId?: string; timezoneOffsetMinutes?: number };
 
 export type AiErrorCode =
   | "unauthenticated"
@@ -210,7 +211,7 @@ export async function askWhispersAi(input: {
         body: JSON.stringify({
           message,
           history: trimHistory(input.history ?? []),
-          context: { ...input.context, timezoneOffsetMinutes: new Date().getTimezoneOffset() },
+          context: { ...input.context, locale:localePreferences.getSnapshot().locale, timezoneOffsetMinutes: new Date().getTimezoneOffset() },
         }),
       });
 

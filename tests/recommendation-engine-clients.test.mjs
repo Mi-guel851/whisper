@@ -1,3 +1,4 @@
+import {localeFeedPage} from '../shared/localeFeedRpc.ts';
 /**
  * Web & Expo React Native Recommendation Client Parity Tests
  *
@@ -28,6 +29,8 @@ function loadWebRecommendations({ rpcImpl, getSessionImpl }) {
     rpc: rpcImpl,
   };
   return loadTsx(WEB_TARGET, {
+    "@/shared/localeFeedRpc": {localeFeedPage},
+    "@/lib/localePreferences": {localePreferences:{getDeviceLanguages:()=>["fr"]}},
     "@/lib/supabase/client": {
       supabase: supabaseClient,
     },
@@ -145,14 +148,16 @@ test("native fetchRecommendedFeedPage recovers once from expired 22023 session a
   const nativeMod = loadStripped(
     new URL("../whisper-native/lib/feedRecommendations.ts", import.meta.url),
     {
+      "../../shared/localeFeedRpc":{localeFeedPage},
+      "./localePreferences":{localePreferences:{getDeviceLanguages:()=>["fr"]}},
       "./supabase": {
         supabase: {
-          rpc: async (name, args) => {
+          rpc: (name, args) => { const promise=(async()=>{
             rpcCalls.push({ name, args: JSON.parse(JSON.stringify(args)) });
-            if (name === "feed_recommendation_page" && args.p_session === "expired-sess") {
+            if (name.startsWith("feed_recommendation_page") && args.p_session === "expired-sess") {
               return { data: null, error: { code: "22023", message: "Feed session expired. Refresh the feed." } };
             }
-            if (name === "feed_recommendation_page") {
+            if (name.startsWith("feed_recommendation_page")) {
               return {
                 data: {
                   session_id: "renewed-sess",
@@ -164,7 +169,7 @@ test("native fetchRecommendedFeedPage recovers once from expired 22023 session a
               };
             }
             return { data: null, error: null };
-          },
+          })();promise.abortSignal=()=>promise;return promise;},
         },
       },
       "./feed": {
@@ -177,7 +182,7 @@ test("native fetchRecommendedFeedPage recovers once from expired 22023 session a
         isMissingSchema: (err) => err?.code === "PGRST202",
       },
     },
-    ["fetchRecommendedFeedPage", "recordFeedInterest"]
+    ["fetchRecommendedFeedPage", "recordFeedInterest"],{AbortController}
   );
 
   const page = await nativeMod.fetchRecommendedFeedPage(

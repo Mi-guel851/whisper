@@ -1,4 +1,5 @@
 "use client";
+import LanguageRegionSettings from "@/components/LanguageRegionSettings";
 
 import Link from "next/link";
 import GlassPanel from "@/components/GlassPanel";
@@ -104,6 +105,7 @@ export default function SettingsPage() {
               switch is a real preference, and because the Test button beside it
               is the only way to tell "Whisper didn't fire" from "Android is set
               not to buzz" — two failures that feel identical. */}
+          <LanguageRegionSettings />
           <HapticsSettingRow />
           {/* A preference, not a flourish: with it off the chat never creates
               the observer, the controller or the SVG layer for a single-emoji

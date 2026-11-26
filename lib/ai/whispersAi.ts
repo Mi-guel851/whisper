@@ -1,3 +1,4 @@
+import { localePreferences } from "@/lib/localePreferences";
 import { readAiExtras, type AiAction, type AiSource } from "../../shared/aiContext";
 /**
  * The browser half of Whispers AI.
@@ -48,7 +49,7 @@ export type AiTurn = { role: "user" | "assistant"; content: string };
 
 /** Route labels and an optional public post ID. The server resolves the post
  * under caller permissions; private messages and account data are excluded. */
-export type AiPageContext = { page?: string; section?: string; postId?: string; timezoneOffsetMinutes?: number };
+export type AiPageContext = { locale?: string; page?: string; section?: string; postId?: string; timezoneOffsetMinutes?: number };
 
 export type AiErrorCode =
   | "unauthenticated"
@@ -228,7 +229,7 @@ export async function askWhispersAi(input: {
         body: JSON.stringify({
           message,
           history: trimHistory(input.history ?? []),
-          context: { ...input.context, timezoneOffsetMinutes: new Date().getTimezoneOffset() },
+          context: { ...input.context, locale:localePreferences.getSnapshot().locale, timezoneOffsetMinutes: new Date().getTimezoneOffset() },
         }),
       });
 

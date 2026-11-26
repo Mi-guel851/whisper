@@ -10,25 +10,12 @@
  */
 
 const SCRIPT_RULES: Array<{ lang: string; re: RegExp }> = [
-  { lang: "ja", re: /[\u3040-\u30ff]/u }, // Hiragana/Katakana => Japanese (before Han)
-  { lang: "ko", re: /[\uac00-\ud7af\u1100-\u11ff]/u },
-  { lang: "zh", re: /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/u },
-  { lang: "ar", re: /[\u0600-\u06ff\u0750-\u077f\u08a0-\u08ff]/u },
-  { lang: "he", re: /[\u0590-\u05ff]/u },
-  { lang: "ru", re: /[\u0400-\u04ff]/u }, // Cyrillic block; refined below
-  { lang: "el", re: /[\u0370-\u03ff]/u },
-  { lang: "th", re: /[\u0e00-\u0e7f]/u },
-  { lang: "hi", re: /[\u0900-\u097f]/u }, // Devanagari; Hindi/Marathi/Nepali etc - default hi
-  { lang: "bn", re: /[\u0980-\u09ff]/u },
-  { lang: "ta", re: /[\u0b80-\u0bff]/u },
-  { lang: "te", re: /[\u0c00-\u0c7f]/u },
-  { lang: "ml", re: /[\u0d00-\u0d7f]/u },
-  { lang: "gu", re: /[\u0a80-\u0aff]/u },
-  { lang: "pa", re: /[\u0a00-\u0a7f]/u },
-  { lang: "kn", re: /[\u0c80-\u0cff]/u },
-  { lang: "am", re: /[\u1200-\u137f]/u }, // Ethiopic
-  { lang: "hy", re: /[\u0530-\u058f]/u },
-  { lang: "ka", re: /[\u10a0-\u10ff]/u },
+  {lang:"ja",re:/[\u3040-\u30ff]/u}, {lang:"ko",re:/[\uac00-\ud7af\u1100-\u11ff]/u},
+  {lang:"he",re:/[\u0590-\u05ff]/u}, {lang:"el",re:/[\u0370-\u03ff]/u},
+  {lang:"th",re:/[\u0e00-\u0e7f]/u}, {lang:"ta",re:/[\u0b80-\u0bff]/u},
+  {lang:"te",re:/[\u0c00-\u0c7f]/u}, {lang:"ml",re:/[\u0d00-\u0d7f]/u},
+  {lang:"gu",re:/[\u0a80-\u0aff]/u}, {lang:"pa",re:/[\u0a00-\u0a7f]/u},
+  {lang:"kn",re:/[\u0c80-\u0cff]/u}, {lang:"hy",re:/[\u0530-\u058f]/u}, {lang:"ka",re:/[\u10a0-\u10ff]/u},
 ];
 
 // Small stopword profiles for common Latin-script languages. Kept intentionally
@@ -53,6 +40,13 @@ const LATIN_PROFILES: Array<{ lang: string; words: Set<string> }> = [
   { lang: "ha", words: new Set(["da","ya","ba","na","ce","za","wannan","sai","amma","don","ina","kai","shi","ita","mu","su","cikin","wani","yana","kuma"]) },
   { lang: "ig", words: new Set(["na","bụ","mụ","ya","anyị","ihe","anyị","mụ","gụ","ka","nke","anyị","nwere","ga","si","anyị","dị","bụ","ma","ebe"]) },
   { lang: "af", words: new Set(["die","en","nie","het","vir","wat","met","dit","jy","ek","is","van","maar","ook","kan","sal","hy","sy","ons","hulle"]) },
+  {lang:"ru",words:new Set(["это","что","для","очень","меня","есть","было","когда","только","сегодня"])},
+  {lang:"ar",words:new Set(["هذا","هذه","التي","الذي","ولكن","هناك","اليوم","نحن","على","من"])},
+  {lang:"fa",words:new Set(["این","است","برای","شما","خود","اما","یک","امروز","من","را"])},
+  {lang:"ur",words:new Set(["ہے","ہیں","کے","کی","کو","اور","میں","یہ","لیکن","آج"])},
+  {lang:"hi",words:new Set(["है","हैं","और","यह","नहीं","मुझे","लेकिन","आप","क्या","लिए"])},
+  {lang:"mr",words:new Set(["आहे","आणि","नाही","माझे","तुम्ही","मला","पण","होते","आम्ही"])},
+  {lang:"ne",words:new Set(["छ","छन्","यो","हो","मेरो","तपाईं","रहेको","मलाई","हामी"])},
 ];
 
 export function normalizeLanguageTag(value: string | null | undefined): string | null {
@@ -93,46 +87,26 @@ function tokenizeLatin(text: string): string[] {
  * null when the signal is too weak to be useful for ranking/UX.
  */
 export function detectLanguage(text: string | null | undefined): string | null {
-  const raw = (text ?? "").replace(/\s+/g, " ").trim();
-  if (!raw) return null;
-  // Ignore strings that are mostly URLs/mentions/emoji/numbers.
-  const signal = raw
-    .replace(/https?:\/\/\S+/g, " ")
-    .replace(/@[a-z0-9_.-]+/gi, " ")
-    .replace(/[\p{Emoji_Presentation}\p{Extended_Pictographic}\d\s\p{P}]+/gu, " ")
-    .trim();
-  if (signal.length < 3) return null;
-
-  // Script-based detection first (high precision).
-  for (const rule of SCRIPT_RULES) {
-    const matches = signal.match(new RegExp(rule.re.source, "gu"));
-    if (matches && matches.length >= 2) return rule.lang;
-  }
-
-  // Cyrillic refinement: Ukrainian/Belarusian have distinctive letters.
-  if (/[\u0400-\u04ff]/u.test(signal)) {
-    if (/[іїєґ]/iu.test(signal)) return "uk";
-    if (/[ў]/iu.test(signal)) return "be";
-    return "ru";
-  }
-
-  // Latin-script heuristic by stopword hits.
-  const tokens = tokenizeLatin(signal);
-  if (tokens.length < 2) return null;
-  const tokenSet = new Set(tokens);
-  let best: { lang: string; hits: number } | null = null;
-  for (const profile of LATIN_PROFILES) {
-    let hits = 0;
-    for (const t of tokenSet) {
-      if (profile.words.has(t)) hits += 1;
-    }
-    if (!best || hits > best.hits) best = { lang: profile.lang, hits };
-  }
-  // Require at least 2 stopword hits, or 1 hit in very short text where that's decisive.
-  if (!best) return null;
-  if (best.hits >= 2) return best.lang;
-  if (best.hits === 1 && tokens.length <= 6) return best.lang;
-  return null;
+ const signal = (text ?? "").slice(0,4000).normalize("NFC").replace(/https?:\/\/\S+/gi," ").replace(/@[a-z0-9_.-]+/gi," ");
+ const letters = signal.match(/\p{L}/gu) ?? []; if(letters.length<4) return null;
+ const count=(re:RegExp)=>(signal.match(new RegExp(re.source,"gu"))??[]).length;
+ const dominant=(n:number)=>n>=3&&n/letters.length>=.7;
+ // Scripts shared by several languages do not identify a language on their own.
+ const cyr=count(/[\u0400-\u04ff]/u);
+ if(dominant(cyr)) { if(/[ў]/iu.test(signal)) return "be"; if(/[їєґ]/iu.test(signal)) return "uk"; }
+ const han=count(/[\u4e00-\u9fff]/u);
+ if(han>=6&&dominant(han)){
+  const distinct=(re:RegExp)=>new Set(signal.match(new RegExp(re.source,"gu"))??[]).size;
+  if(distinct(/[这们为说时会吗让还没个]/u)>=2)return "zh-hans";
+  if(distinct(/[這們為說時會嗎讓還沒個]/u)>=2)return "zh-hant";
+  if(distinct(/[的了在是有我你不]/u)>=4)return "zh";
+ }
+ for(const rule of SCRIPT_RULES){const n=count(rule.re);if(dominant(n)||(rule.lang==="ja"&&n>=2&&dominant(n+count(/[\u4e00-\u9fff]/u))))return rule.lang;}
+ const tokens=tokenizeLatin(signal); if(tokens.length<3)return null;
+ const unique=new Set(tokens);
+ const scores=LATIN_PROFILES.map(p=>({lang:p.lang,hits:[...unique].filter(t=>p.words.has(t)).length})).sort((a,b)=>b.hits-a.hits);
+ const best=scores[0],next=scores[1];
+ return best&&best.hits>=2&&best.hits-(next?.hits??0)>=2&&best.hits/tokens.length>=.12?best.lang:null;
 }
 
 /** True when post language is known and clearly different from the viewer's. */

@@ -1,4 +1,5 @@
 "use client";
+import { useLocalePreferences } from "@/lib/localePreferences";
 import { FeedEntranceScope } from "@/components/feed/FirstFeedEntrance";
 
 import { withOperationDeadline } from "@/shared/operationDeadline";
@@ -693,6 +694,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
     });
   }, []);
 
+  const {feedKey:localeFeedKey} = useLocalePreferences();
   const loadPage = useCallback(
     async (offset: number, replace: boolean, refresh?: { previousTop: string[]; newer: Promise<FeedPost[]> }) => {
       const generation = replace ? ++feedReadGeneration.current : feedReadGeneration.current;
@@ -802,7 +804,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
       });
       void seedRepostsAndQuotes(rows);
     },
-    [query, seedLikes, showToast, refreshFriendStates, seedRepostsAndQuotes]
+    [query, seedLikes, showToast, refreshFriendStates, seedRepostsAndQuotes, localeFeedKey]
   );
 
   // Session, profile, first page, notifications, realtime.

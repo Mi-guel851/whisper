@@ -1,3 +1,4 @@
+import { PublicPostTranslation } from "./PublicPostTranslation";
 import { openAiForPost } from "../../../shared/aiContext";
 import { PostActionIcon } from "@/components/feed/PostActionIcon";
 import { emojiSafeLineHeight } from "@/lib/emojiFit";
@@ -349,6 +350,7 @@ export const FeedCard = React.memo(function FeedCard({
             ) : <RNText key={index}><LinkifiedText text={segment.text}/></RNText>)}
           </Text>
 
+          <PublicPostTranslation postId={post.id} body={post.body} detectedLanguage={post.detected_language}/>
           <WebsitePreview text={post.body} />
           {/* SEND STATE — the web row's own strip, in the same place and with
               the same words. A clock while the request is in flight, and a real
