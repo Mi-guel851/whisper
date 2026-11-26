@@ -48,36 +48,31 @@ function FeedBodyBase({ postId, body, detectedLanguage, translateNonce, size = "
   const [expanded, setExpanded] = useState(false);
   const [translated, setTranslated] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
-  const [translating, setTranslating] = useState(false);
+  const translating = expanded && translated === null && !failed;
 
   /* The menu's request lands here: expand and translate, once per bump. */
   const [servedNonce, setServedNonce] = useState(0);
-  useEffect(() => {
-    if (translateNonce > servedNonce) {
-      setServedNonce(translateNonce);
-      setExpanded(true);
-    }
-  }, [translateNonce, servedNonce]);
+  const [translationScope, setTranslationScope] = useState(`${postId}:${target}:${body}`);
+  if (translationScope !== `${postId}:${target}:${body}`) {
+    setTranslationScope(`${postId}:${target}:${body}`);
+    setServedNonce(translateNonce);
+    setTranslated(null); setFailed(false); setExpanded(translateNonce > 0);
+  } else if (translateNonce > servedNonce) {
+    setServedNonce(translateNonce);
+    setExpanded(true);
+  }
 
-  /* Serve from cache on expand when another card already paid for this post. */
   useEffect(() => {
-    if (!expanded || translated !== null || failed || translating) return;
+    if (!expanded || translated !== null || failed) return;
+    let active = true;
     const cached = cachedTranslation(postId, target);
-    if (cached?.ok) {
-      setTranslated(cached.text);
-      return;
-    }
-    if (cached && !cached.ok) {
-      setFailed(true);
-      return;
-    }
-    setTranslating(true);
-    void translateFeedPost(postId, body, target).then((result) => {
-      setTranslating(false);
+    void Promise.resolve(cached ?? translateFeedPost(postId, body, target)).then((result) => {
+      if (!active) return;
       if (result.ok) setTranslated(result.text);
       else setFailed(true);
-    });
-  }, [expanded, translated, failed, translating, postId, body, target]);
+    }).catch(() => { if (active) setFailed(true); });
+    return () => { active = false; };
+  }, [expanded, translated, failed, postId, body, target]);
 
   return (
     <div className="feed-body-block">

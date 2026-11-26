@@ -1,5 +1,5 @@
 import { AppRegistry, Platform } from "react-native";
-import { supabase } from "./supabase";
+import { authRequest, supabase } from "./supabase";
 import { sendMessage } from "./dms";
 import { replyFromNotification } from "./messageNotificationActions";
 import { loadOutbox, registerOutboxSender, setOutboxAccount } from "./outbox";
@@ -22,7 +22,12 @@ export async function sendBackgroundNotificationReply(task: ReplyTask): Promise<
   const data = request?.content?.data ?? {};
   const conversationId = String(data.conversationId ?? data.conversation_id ?? request?.identifier ?? "").replace(/^dm-/, "");
   if (!isRouteId(conversationId)) return;
-  const { data: auth } = await supabase.auth.getSession();
+  let auth;
+  try { ({ data: auth } = await authRequest("notificationReply.getSession", () => supabase.auth.getSession())); }
+  catch {
+    await reportReplyStatus(conversationId, "Couldn’t restore your session. Open Whisper and retry your reply.");
+    return;
+  }
   const userId = auth.session?.user.id;
   if (!userId) {
     await reportReplyStatus(conversationId, "Sign in to Whisper to send your reply.");

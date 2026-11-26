@@ -38,7 +38,7 @@ const ledger = read("supabase/migrations/202610200003_feed_analytics_recording.s
 const route = read("app/api/feed/view/route.ts");
 const feedApi = read("lib/feedViewRecording.ts");
 const observer = read("lib/useFeedImpressions.ts");
-const feedPage = read("app/public-feed/page.tsx");
+const feedPage = read("app/public-feed/FeedClient.tsx");
 const card = read("components/feed/FeedPostCard.tsx");
 
 /* ------------------------------------------------------------------------- *

@@ -58,7 +58,7 @@ for (const [name, source] of [["web", webFeed], ["native", nativeFeed]]) {
    surfaces that actually print the deadline; admin/password/announcement
    "24 hours" strings are unrelated and stay. */
 const FEED_COPY = [
-  "app/public-feed/page.tsx",
+  "app/public-feed/FeedClient.tsx",
   "app/saved-posts/page.tsx",
   "app/creator/page.tsx",
   "app/post/[id]/page.tsx",

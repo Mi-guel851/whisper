@@ -37,7 +37,7 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 
-const webFeed = read("app/public-feed/page.tsx");
+const webFeed = read("app/public-feed/FeedClient.tsx");
 const feedApi = read("lib/feedApi.ts");
 const nativeFeed = read("whisper-native/lib/feed.ts");
 const nativeEngagement = read("whisper-native/lib/useFeedEngagement.ts");

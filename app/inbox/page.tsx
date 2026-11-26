@@ -91,7 +91,7 @@ const REFRESH_COALESCE_MS = 250;
  * weekday incorrectly. The inbox should show the same date the chat transcript
  * shows on this device.
  */
-export function chatListTime(value: string | null | undefined, now = new Date()) {
+function chatListTime(value: string | null | undefined, now = new Date()) {
   if (!value) return "";
   const timestamp = Date.parse(value);
   if (!Number.isFinite(timestamp)) return "";

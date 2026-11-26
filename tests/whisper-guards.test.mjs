@@ -213,7 +213,7 @@ check(
     if (!knowledgeBases.every((k) => k.includes("Public Feed photos are included but count-limited"))) return false;
     if (knowledgeBases.some((k) => /Replies cost coins/.test(k))) return false;
     return read("components/feed/FeedComposer.tsx").includes("maxPhotos") &&
-      read("app/public-feed/page.tsx").includes("maxFeedPhotos") &&
+      read("app/public-feed/FeedClient.tsx").includes("maxFeedPhotos") &&
       read("whisper-native/app/create-whisper.tsx").includes("feedPhotoLimit");
   })()
 );

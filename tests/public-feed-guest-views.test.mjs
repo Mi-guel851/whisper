@@ -29,10 +29,10 @@ test('guest reading stays public; only real exposed cards are observed',()=>{
  const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
  assert.match(read('components/feed/FeedPostCard.tsx'),/data-impression-post-id=\{node.id\}/);
  assert.match(read('lib/useFeedImpressions.ts'),/intersectionRect.height >= 40/);
- assert.doesNotMatch(read('app/public-feed/page.tsx'),/recordOpenedPosts\(/);
+ assert.doesNotMatch(read('app/public-feed/FeedClient.tsx'),/recordOpenedPosts\(/);
  assert.match(read('whisper-native/screens/feed/PublicFeedScreen.tsx'),/useFeedImpressionTracker\(\)/);
  assert.doesNotMatch(read('whisper-native/screens/feed/PublicFeedScreen.tsx'),/recordImpressionsNow\(/);
- assert.match(read('app/public-feed/page.tsx'),/const uid = session\?\.user\?\.id \?\? "";/);
+ assert.match(read('app/public-feed/FeedClient.tsx'),/const uid = session\?\.user\?\.id \?\? "";/);
 });
 test('impression transport refactoring preserves feed reader availability and search RPC execution',async()=>{
  const calls=[];

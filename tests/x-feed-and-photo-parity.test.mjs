@@ -90,7 +90,7 @@ test("session-persisted feed refresh deals fresh unseen posts on every reload an
 });
 
 test("web and native public feeds show skeleton loaders on pull-to-refresh and reload fresh posts on re-entry", () => {
-  const webFeed = read("app/public-feed/page.tsx");
+  const webFeed = read("app/public-feed/FeedClient.tsx");
   assert.match(webFeed, /loading \|\| refreshing \? \(\s*<FeedSkeleton \/>/, "web pull-to-refresh renders FeedSkeleton");
   assert.match(webFeed, /feed-pull-indicator/, "web keeps top drag-and-drop pull indicator");
   assert.match(webFeed, /Release to refresh/, "web keeps release threshold cue");

@@ -149,7 +149,7 @@ try {
 // Keep the action paths wired in both clients. The mock above proves idempotent
 // writes; these guards make sure the screenshot paths use them and don't let a
 // stale hydration or double tap race their counts.
-const web = read('app/public-feed/page.tsx');
+const web = read('app/public-feed/FeedClient.tsx');
 const detail = read('whisper-native/app/whisper-detail.tsx');
 const engagement = read('whisper-native/lib/useFeedEngagement.ts');
 const nativeIntents = read('whisper-native/lib/feedIntents.ts');
