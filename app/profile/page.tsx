@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { BarChart3, Bell, ChevronLeft, MoreHorizontal } from "lucide-react";
+import { BarChart3, Settings, ChevronLeft, MoreHorizontal } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
 import { getMyDisplayName } from "@/lib/chatNames";
 import BottomNavigation from "@/components/BottomNavigation";
@@ -272,7 +272,7 @@ export default function ProfilePage() {
 
         <Link
           href="/settings"
-          aria-label="Notification settings"
+          aria-label="Settings"
           className="own-profile-icon-action grid h-12 w-12 flex-none place-items-center transition-colors hover:bg-[var(--fill-2)]"
           style={{
             borderRadius: 15,
@@ -282,7 +282,7 @@ export default function ProfilePage() {
             boxShadow: "var(--elev-1), inset 0 1px 0 var(--theme-glass-sheen)",
           }}
         >
-          <Bell size={16} aria-hidden />
+          <Settings size={16} aria-hidden />
         </Link>
 
         <motion.button

@@ -1,0 +1,25 @@
+.explore { display: grid; gap: 20px; padding: 12px clamp(16px, 4vw, 24px) 20px; min-width: 0; color: var(--theme-text); }
+.explore h2 { margin: 0; font-size: 18px; line-height: 1.4; font-weight: 750; }
+.explore h3 { margin: 0 0 10px; font-size: 15px; font-weight: 750; }
+.intro { display: flex; gap: 12px; padding: 16px; border-radius: 18px; background: var(--fill-1); }
+.intro > svg { flex-shrink: 0; color: var(--theme-accent-purple); }
+.intro p, .note { margin: 6px 0; color: var(--theme-text-muted); font-size: 13px; line-height: 1.5; }
+.sort { display: flex; gap: 6px; padding: 4px; border-radius: 16px; background: var(--fill-1); }
+.sort button { flex: 1; min-height: 44px; border: 0; border-radius: 12px; background: transparent; color: var(--theme-text-muted); font: inherit; font-size: 14px; font-weight: 700; }
+.sort button[aria-pressed="true"] { background: var(--brand-gradient); color: white; }
+.heading { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.heading button, .more { min-height: 44px; border: 0; background: transparent; color: var(--theme-accent-purple); font-size: 13px; font-weight: 650; }
+.recent { display: grid; gap: 4px; }
+.recent > div { display: flex; gap: 8px; }
+.recent button { display: flex; align-items: center; gap: 10px; min-height: 44px; min-width: 44px; padding: 10px; border: 0; border-radius: 12px; background: var(--fill-1); color: var(--theme-text-secondary); }
+.recent button:first-child { flex: 1; min-width: 0; text-align: start; }
+.recent span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topics { display: flex; flex-wrap: wrap; gap: 8px; }
+.topics button { min-height: 44px; padding: 9px 14px; border: 0; border-radius: 999px; background: var(--fill-2); color: var(--theme-text); font-size: 13px; }
+.person { display: flex; align-items: center; gap: 12px; min-height: 64px; min-width: 0; padding: 10px 0; color: inherit; text-decoration: none; }
+.person > span:last-child { display: grid; gap: 3px; min-width: 0; }
+.person strong { overflow-wrap: anywhere; font-size: 14px; }
+.person small { font-size: 12px; color: var(--theme-text-muted); }
+.explore button { cursor: pointer; }
+.explore button:disabled { opacity: .5; cursor: default; }
+.explore button:focus-visible, .person:focus-visible { outline: 2px solid var(--brand-cyan, #22d3ee); outline-offset: 2px; }

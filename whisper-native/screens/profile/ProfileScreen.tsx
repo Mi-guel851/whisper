@@ -2015,9 +2015,9 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
                 router.push("/settings");
               }}
               accessibilityRole="button"
-              accessibilityLabel="Notification settings"
+              accessibilityLabel="Settings"
             >
-              <Ionicons name="notifications-outline" size={17} color={COLORS.muted} />
+              <Ionicons name="settings-outline" size={17} color={COLORS.muted} />
             </Pressable>
             </ProfileSurface>
             <ProfileSurface radius={14}>

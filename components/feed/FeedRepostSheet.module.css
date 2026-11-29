@@ -1,0 +1,12 @@
+.sheet > header { padding-inline: clamp(18px, 5vw, 26px); }
+.sheet .body { display: grid; gap: 10px; padding: 4px clamp(18px, 5vw, 26px) calc(18px + env(safe-area-inset-bottom, 0px)); min-width: 0; }
+.body .head { display: grid; gap: 8px; padding: 0 0 8px; min-width: 0; }
+.body .quote { display: block; margin: 0; padding: 14px 16px; border: 0; border-radius: 16px; overflow-wrap: anywhere; font-size: 14px; line-height: 1.5; }
+.body .meta { margin: 0; padding-inline: 4px; font-size: 12px; }
+.body .action { min-height: 56px; min-width: 0; padding: 14px 16px; gap: 12px; border: 0; border-radius: 16px; font-size: 15px; line-height: 1.4; }
+.action > span:first-child { width: 32px; height: 32px; }
+.label { min-width: 0; overflow-wrap: anywhere; }
+.body .cancel { min-height: 44px; margin: 0; padding: 12px; border-radius: 14px; font-size: 14px; }
+.action:focus-visible, .cancel:focus-visible { outline: 2px solid var(--brand-cyan, #22d3ee); outline-offset: 2px; }
+
+.excerpt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }

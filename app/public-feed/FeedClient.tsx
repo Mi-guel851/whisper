@@ -34,6 +34,7 @@ import FeedTabs from "@/components/feed/FeedTabs";
 import FeedTopBar from "@/components/feed/FeedTopBar";
 import FeedDrawer from "@/components/feed/FeedDrawer";
 import FeedFab from "@/components/feed/FeedFab";
+import FeedSearchExplore from "@/components/feed/FeedSearchExplore";
 import FeedSearchBar from "@/components/feed/FeedSearchBar";
 import FeedSearchFilters from "@/components/feed/FeedSearchFilters";
 import FeedComposerSheet from "@/components/feed/FeedComposerSheet";
@@ -241,7 +242,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
     [authResolved, myId]
   );
 
-  const [sort, setSort] = useState<FeedSort>("for_you");
+  const [sort, setSort] = useState<FeedSort>(searchPage ? "trending" : "for_you");
   const [topic, setTopic] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   /* Search is a control, not a permanent row. Collapsed by default so the first
@@ -2739,6 +2740,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
             >
               <FeedSearchBar value={search} onSearch={setSearch} autoFocus={searchPage} />
               <FeedSearchFilters value={search} onChange={setSearch} />
+              {searchPage && <FeedSearchExplore query={search} viewerId={myId} sort={sort} onSort={setSort} onSearch={setSearch} onTopic={setTopic} />}
             </motion.div>
           )}
         </AnimatePresence>
@@ -2766,7 +2768,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
           aria-label={isConversation ? "Post conversation and replies" : "Public feed timeline"}
           aria-busy={loading || refreshing}
         >
-          {loading || refreshing ? (
+          {(loading || refreshing) && roots.length === 0 ? (
             <FeedSkeleton />
           ) : feedLoadError && roots.length === 0 ? (
             <EmptyState icon={<MessageSquareDashed size={26} />} title="Couldn't load the feed"

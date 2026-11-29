@@ -106,9 +106,10 @@ test("row props are built once per dependency change, not per render", () => {
 });
 
 test("the list pre-renders ahead of the thumb and pages before the dust", () => {
-  const buffer = Number(feed.match(/drawDistance=\{(\d+)\}/)?.[1]);
+  const buffers = [...read("../lib/feedPerformance.ts").matchAll(/drawDistance: (\d+)/g)].map(match => Number(match[1]));
+  assert.match(feed, /drawDistance=\{FEED_BUDGET.drawDistance\}/);
   const threshold = Number(feed.match(/onEndReachedThreshold=\{([\d.]+)\}/)?.[1]);
-  assert.ok(buffer >= 300 && buffer <= 900, "render buffer stays within the image budget");
+  assert.ok(buffers.length === 3 && buffers.every(buffer => buffer >= 300 && buffer <= 900), "render buffer stays within the image budget");
   assert.ok(threshold >= 0.5 && threshold <= 2, "paging begins before reaching the last visible row");
 });
 

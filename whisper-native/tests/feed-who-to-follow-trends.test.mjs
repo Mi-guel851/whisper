@@ -278,7 +278,7 @@ test("the topics entry point lists the fixed catalogue and links each one", () =
   assert.match(search, /import \{ SEARCH_TABS, matchTopics, type SearchTabKey \} from "@\/lib\/searchCore";/);
   /* The tab matches the fixed catalogue rather than a ranked sample. */
   assert.match(search, /const topicResults = useMemo\(\(\) => matchTopics\(query, FEED_TOPICS, TOPIC_RESULT_LIMIT\), \[query\]\);/);
-  assert.match(search, /data=\{active \? topicResults : FEED_TOPICS\.slice\(0, TOPIC_RESULT_LIMIT\)\}/);
+  assert.match(search, /data=\{active \? topicResults : FEED_TOPICS\}/);
   /* Every topic is a link, and the label says so. */
   assert.match(search, /accessibilityLabel=\{`Open the \$\{item\.label\} topic`\}/);
   assert.match(search, /router\.push\(\{ pathname: "\/topic\/\[topic\]", params: \{ topic: item\.key \} \}\)/);
