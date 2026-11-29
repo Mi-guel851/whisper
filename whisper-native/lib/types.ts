@@ -202,6 +202,7 @@ export type PresenceUser = { id: string; online_at?: string };
 
 /** A local recording, before it is uploaded. */
 export type VoiceRecording = {
+  stagingId?: string;
   /** Missing means view-once, including recordings made by older clients. */
   viewOnce?: boolean;
   uri: string;

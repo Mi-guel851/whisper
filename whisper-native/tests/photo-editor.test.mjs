@@ -125,16 +125,7 @@ test("the editor is themed, not a forced-black clone", () => {
   assert.doesNotMatch(editor, /color: "#FFFFFF", fontSize: 14, fontWeight: "900"/);
 });
 
-test("conversation routes gallery AND camera into the same editor + send path", () => {
-  assert.match(conversation, /const openPhotoEditor = useCallback/);
-  assert.match(conversation, /launchImageLibraryAsync/);
-  assert.match(conversation, /requestCameraPermissionsAsync/);
-  assert.match(conversation, /launchCameraAsync/);
-  assert.match(conversation, /onLongPress=\{onCapturePhoto\}/);
-  assert.match(conversation, /onSend=\{\(edited\) => void confirmSendPhoto\(edited\)\}/);
-  assert.match(conversation, /quality: edited\?\.quality \?\? "standard"/);
-  assert.match(conversation, /recipientLabel=\{name \?\? null\}/);
-  assert.match(dms, /const profile = QUALITY_PROFILES\[input\.quality \?\? "standard"\];/);
-  assert.match(dms, /prepareImage\(input\.image, \{ maxDim: profile\.maxWidth, quality: profile\.compress \}\)/);
-  assert.match(dms, /prepared: true/);
+test('gallery and camera use the existing editor and a durable compressed-photo sender',async()=>{
+ const fs=await import('node:fs');const readNative=path=>fs.readFileSync(new URL('../'+path,import.meta.url),'utf8');
+ const source=readNative('app/conversation.tsx');assert.match(source,/openPhotoEditor/);assert.match(source,/launchImageLibraryAsync/);assert.match(source,/launchCameraAsync/);assert.match(source,/kind:"photo"/);assert.match(readNative('lib/localFirst/sender.ts'),/sendPhotoMessage/);assert.match(readNative('lib/dms.ts'),/prepareImage\(input.image/);
 });

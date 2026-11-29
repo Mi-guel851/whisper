@@ -51,16 +51,9 @@ const blocklist = read("../app/blocklist.tsx");
 const notifications = read("../app/(tabs)/notifications.tsx");
 const feedLocal = read("../lib/feedLocal.ts");
 
-test("a chat message appears on the tap, and only then goes to the server", () => {
-  const send = handler(conversation, "const optimisticId = `sending-${clientId}`;", 3400);
-  flipsFirst(send, "setMessages((current) => [...current, optimistic]);", "await sendMessage(", "send");
-  /* The composer clears in the same frame — a draft that stays visible while a
-     message is in flight reads as "the send did nothing". */
-  flipsFirst(send, 'setDraft("")', "await sendMessage(", "send/draft");
-  /* And a refusal puts the text back rather than swallowing it. */
-  assert.match(send, /setDraft\(body\);/, "a refused send returns the draft");
-  /* Offline is queueing, not failing — the row stays with a clock on it. */
-  assert.match(send, /enqueueOutbox\(\{/, "offline sends queue");
+test('a chat message commits locally before its composer is cleared and sends asynchronously',async()=>{
+ const fs=await import('node:fs');const readNative=path=>fs.readFileSync(new URL('../'+path,import.meta.url),'utf8');
+ const source=readNative('app/conversation.tsx');const start=source.indexOf('const send = useCallback');const body=source.slice(start,source.indexOf('Emoji composer',start));assert.ok(body.indexOf('await enqueueOutbox')<body.indexOf('setDraft(""'));assert.doesNotMatch(body,/sendMessage\(|supabase\./);
 });
 
 test("a reaction attaches on the tap", () => {
@@ -141,5 +134,5 @@ test("the inbox's own actions are local-first", () => {
   /* Pin and forced-unread live in local state and AsyncStorage: the tap is the
      write, and the flush happens behind it. */
   assert.match(chatList, /const commit = useCallback\(\s*\(update: \(current: StoredChatListState\) => StoredChatListState\) => \{\s*setState\(/);
-  assert.match(chatList, /void AsyncStorage\.setItem\(/);
+  assert.match(chatList, /void withAccountDb\(/);
 });

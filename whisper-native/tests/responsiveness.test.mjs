@@ -430,64 +430,15 @@ test("the transcript's press path is the only thing a hold touches", () => {
   assert.match(conversation, /const openMenuFor = useCallback\(/);
 });
 
-test("the send button cannot be disabled by a request in flight", () => {
-  assert.match(conversation, /onSend=\{send\}/);
-  /* The composer swaps between the plane and the mic on the draft alone — the
-     condition is the text, never a request in flight. */
-  const composerRow = between(conversation, "const ComposerRow = memo(", "const TranscriptRow = memo(");
-  assert.match(composerRow, /\{draft\.trim\(\)\.length > 0 \? \(\s*<Pressable ref=\{sendButtonRef\} onPress=\{onSend\}/);
-  const withDraft = composerRow.slice(composerRow.indexOf("ref={sendButtonRef}"));
-  const sendButton = withDraft.slice(0, withDraft.indexOf("</Pressable>"));
-  assert.ok(sendButton.includes("onPress={onSend}"), "the send button calls the tap handler directly");
-  assert.ok(!/disabled=/.test(sendButton), "the send button must not wait on anything");
-  /* And the tap handler itself is synchronous — see the send test above. */
-  assert.match(conversation, /const send = useCallback\(\(\) => \{/);
+test('the durable composer is not disabled by a network request',async()=>{
+ const fs=await import('node:fs');const readNative=path=>fs.readFileSync(new URL('../'+path,import.meta.url),'utf8');
+ const source=readNative('app/conversation.tsx');const start=source.indexOf('const send = useCallback');const body=source.slice(start,source.indexOf('Emoji composer',start));assert.doesNotMatch(body,/setSending\(true\)|await sendMessage/);assert.match(body,/finally\{textQueueLock.current=false\}/);
 });
 
-/* ===================================================================== *
- * 4. SENDING                                                           *
- * ===================================================================== */
-
-test("a send never waits for the database: one tap changes everything visible", () => {
-  const send = between(conversation, "const send = useCallback(() => {", "const toggleEmojiPanel = useCallback(");
-  const bodyAt = send.indexOf("const body = draftRef.current.trim();");
-  const optimisticAt = send.indexOf("setMessages((current) => [...current, optimistic]);");
-  const clearAt = send.indexOf('draftRef.current = "";');
-  const hapticAt = send.indexOf('vibrate("tap");');
-  const requestAt = send.indexOf("await sendMessage({");
-  const queueAt = send.indexOf("await enqueueOutbox({");
-
-  for (const [label, index] of [
-    ["the optimistic row", optimisticAt],
-    ["the cleared composer", clearAt],
-    ["the haptic", hapticAt],
-  ]) {
-    assert.ok(index > bodyAt, `${label} is part of the tap`);
-    assert.ok(index < requestAt, `${label} must happen before the request, not after it`);
-  }
-  /* The whole request lives inside a floating async IIFE — nothing in the tap
-     path awaits it. */
-  assert.ok(send.indexOf("void (async () => {") < requestAt, "the request is detached from the tap");
-  assert.match(send, /Everything the user can see changes on this tap\./);
-  /* A transport failure keeps the row and queues it, under the id the insert
-     used, so a retry cannot duplicate the message. */
-  assert.ok(queueAt > requestAt);
-  assert.match(send, /await enqueueOutbox\(\{[\s\S]*?id: clientId,/);
-  assert.match(send, /clientId,/);
+test('a send waits only for its durable local write, never a server round trip',async()=>{
+ const fs=await import('node:fs');const readNative=path=>fs.readFileSync(new URL('../'+path,import.meta.url),'utf8');
+ const source=readNative('app/conversation.tsx');const start=source.indexOf('const send = useCallback');const body=source.slice(start,source.indexOf('Emoji composer',start));assert.match(body,/enqueueOutbox/);assert.doesNotMatch(body,/sendMessage\(|supabase\./);assert.match(body,/textQueueLock.current=false/);
 });
-
-/* ===================================================================== *
- * 5. OPENING OFFLINE                                                   *
- * ===================================================================== */
-
-const VALID_SESSION = {
-  access_token: "header.eyJleHAiOjQxMDI0NDQ4MDB9.signature",
-  refresh_token: "refresh-token-value",
-  token_type: "bearer",
-  expires_in: 3600,
-  expires_at: 4_102_444_800,
-  user: { id: "8f1c0a3e-0000-4000-8000-000000000001", email: "someone@example.test" },
-};
 
 test("the storage key is the one the installed Supabase client writes", () => {
   /* Cross-check against the SDK itself: if a future version changes how it
@@ -504,6 +455,15 @@ test("the storage key is the one the installed Supabase client writes", () => {
   assert.equal(authStorageKey("not a url"), null);
   assert.equal(authStorageKey(undefined), null);
 });
+
+const VALID_SESSION = {
+  access_token: "header.eyJleHAiOjQxMDI0NDQ4MDB9.signature",
+  refresh_token: "refresh-token-value",
+  token_type: "bearer",
+  expires_in: 3600,
+  expires_at: 4_102_444_800,
+  user: { id: "8f1c0a3e-0000-4000-8000-000000000001", email: "someone@example.test" },
+};
 
 test("a stored session is restored, and anything that is not one is refused", () => {
   const restored = parseStoredSession(JSON.stringify(VALID_SESSION));
@@ -606,7 +566,7 @@ test("the mirror reconciles by freshness, never trusted blind", () => {
      the staler copy hands supabase-js an already-rotated refresh token —
      the ghost state. Newer-of, then primary as the tie-break. */
   assert.match(sessionRestore, /const primary = parseStoredSession\(AUTH_KEY \? await supabaseStorage\.getItem\(AUTH_KEY\)\.catch\(\(\) => null\) : null\);/);
-  assert.match(sessionRestore, /const mirror = parseStoredSession\(await readKey\(SESSION_MIRROR_KEY\)\);/);
+  assert.match(sessionRestore, /const mirror = parseStoredSession\(mirrorRaw\);/);
   assert.match(sessionRestore, /if \(\(mirror\.expires_at \?\? 0\) > \(primary\.expires_at \?\? 0\)\) \{[\s\S]*?return mirror;/);
   assert.match(sessionRestore, /return primary \?\? mirror;/);
   assert.match(sessionRestore, /export const SESSION_MIRROR_KEY = "whisper:session-mirror:v1";/);

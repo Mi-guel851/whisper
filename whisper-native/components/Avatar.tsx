@@ -1,7 +1,9 @@
+import { localAccount } from "@/lib/localFirst/account";
+import { localMedia,resolveMedia,autoDownloadAllowed } from "@/lib/localFirst/media";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
-import React from "react";
+import React, {useEffect,useState} from "react";
 import { StyleSheet, Text, View } from "react-native";
 
 import OfficialBadge from "@/components/OfficialBadge";
@@ -43,6 +45,8 @@ export function Avatar({
   const styles = useStyles(makeStyles);
   const rounded = size / 2;
   const ImageView = TimelineImage;
+  const [offlineAvatar,setOfflineAvatar]=useState<string|null>(null);
+  useEffect(()=>{let alive=true;setOfflineAvatar(null);const owner=localAccount();if(owner&&authorId)void(async()=>{const reference=imageUrl?imageUrl.split("?")[0]:generatedAvatarUrl(authorId);const id=imageUrl?`avatar:${authorId}:${reference}`:`avatar:${authorId}`;let uri=await localMedia(owner,id);if(!uri&&reference&&await autoDownloadAllowed(owner))uri=await resolveMedia({owner,id,kind:"avatar",source:async()=>imageUrl??generatedAvatarUrl(authorId),extension:"png"});if(alive)setOfflineAvatar(uri)})().catch(()=>{});return()=>{alive=false}},[authorId,imageUrl]);
 
   const inner = official ? (
     <View
@@ -59,7 +63,8 @@ export function Avatar({
     </View>
   ) : imageUrl ? (
     <ImageView
-      uri={imageUrl}
+      uri={offlineAvatar??imageUrl}
+      preview={imageUrl}
       style={{ width: size - 4, height: size - 4, borderRadius: rounded }}
       contentFit="cover"
       transition={0}
@@ -67,7 +72,8 @@ export function Avatar({
     />
   ) : authorId ? (
     <ImageView
-      uri={generatedAvatarUrl(authorId)}
+      uri={offlineAvatar??generatedAvatarUrl(authorId)}
+      preview={generatedAvatarUrl(authorId)}
       style={{ width: size - 4, height: size - 4, borderRadius: rounded }}
       contentFit="cover"
       transition={0}

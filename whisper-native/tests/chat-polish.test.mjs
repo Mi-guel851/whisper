@@ -43,7 +43,7 @@ test("new content follows the reader only at latest and dividers do not inflate 
   assert.match(conversation, /if \(contentRows\.length <= previousCount \|\| !latest \|\| latest\.id === previousLatestId\) return;/);
   assert.match(conversation, /if \(forceScrollToEndRef\.current \|\| atBottomRef\.current\) \{/);
   assert.match(conversation, /const near = Math\.abs\(event\.nativeEvent\.contentOffset\.y\) < NEAR_BOTTOM_PX;/);
-  assert.match(conversation, /const jumpToLatest = useCallback\(\(\) => \{[\s\S]*?scrollToLatest\(true\);/);
+  assert.match(conversation, /const jumpToLatest = useCallback\(async \(\) => \{[\s\S]*?scrollToLatest\(true\);/);
 });
 
 /* ------------------------------------------------------------------ */

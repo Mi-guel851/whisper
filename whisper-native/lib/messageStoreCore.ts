@@ -10,10 +10,14 @@ export type TranscriptDatabase = {
 };
 
 type Logger = (message: string, error: unknown) => void;
+export function messageTime(stamp:string):number {
+ const milliseconds=Date.parse(stamp);const fraction=/\.(\d+)(?:Z|[+-]\d\d:?\d\d)$/.exec(stamp)?.[1]??"";
+ return milliseconds*1000+Number(fraction.padEnd(6,"0").slice(3,6));
+}
 const BATCH_SIZE = 40; // 160 bind parameters, safely under older SQLite limits.
 
 const STRING_FIELDS = [
-  "content", "image_path", "image_viewed_at", "audio_path", "audio_viewed_at",
+  "client_id", "edited_at", "content", "image_path", "image_viewed_at", "audio_path", "audio_viewed_at",
   "audio_mime", "media_url", "media_kind", "delivered_at", "read_at", "reply_to_id",
 ] as const;
 const NUMBER_FIELDS = ["audio_duration_ms", "media_width", "media_height"] as const;
@@ -51,7 +55,7 @@ export function normalizeCachedTranscript(value: unknown, conversationId: string
     if (isCachedTranscriptMessage(row, conversationId)) unique.set(row.id, row);
   }
   return [...unique.values()].sort((a, b) =>
-    a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id)
+    messageTime(a.created_at) - messageTime(b.created_at) || a.id.localeCompare(b.id)
   );
 }
 
@@ -145,14 +149,19 @@ export function createMessageStore(openDatabase: () => Promise<TranscriptDatabas
   function saveTranscript(conversationId: string, messages: readonly DirectMessage[]): Promise<void> {
     if (!conversationId || !messages.length) return Promise.resolve();
     // Copy the array at enqueue time. React message rows are immutable snapshots.
-    const rows = messages.filter((row) => isCachedTranscriptMessage(row, conversationId));
+    const rows = messages.filter((row) => isCachedTranscriptMessage(row, conversationId) && !/^(sending-|pending-|local-)/.test(row.id)).map(row => {
+      // Never persist reusable bytes or claims for view-once content. Metadata
+      // remains so the transcript can render the server's unopened/opened state.
+      if (row.is_view_once !== false && (row.audio_path || row.image_path || row.media_url)) return { ...row, media_url: null };
+      return row;
+    });
     if (!rows.length) return Promise.resolve();
     return enqueue("save", undefined, async (handle) => {
       await handle.withTransactionAsync(async () => {
         for (let start = 0; start < rows.length; start += BATCH_SIZE) {
           const batch = rows.slice(start, start + BATCH_SIZE);
           const params: Bind[] = [];
-          for (const row of batch) params.push(conversationId, row.id, Date.parse(row.created_at), JSON.stringify(row));
+          for (const row of batch) params.push(conversationId, row.id, messageTime(row.created_at), JSON.stringify(row));
           await handle.runAsync(
             `INSERT OR REPLACE INTO messages (conversation_id, id, sent_at, body) VALUES ${batch.map(() => "(?, ?, ?, ?)").join(", ")}`,
             params,
@@ -164,7 +173,7 @@ export function createMessageStore(openDatabase: () => Promise<TranscriptDatabas
 
   function loadTranscript(conversationId: string, limit = 120): Promise<DirectMessage[] | null> {
     if (!conversationId) return Promise.resolve(null);
-    const safeLimit = Number.isFinite(limit) ? Math.max(1, Math.floor(limit)) : 120;
+    const safeLimit = Number.isFinite(limit) ? Math.max(1, Math.min(500, Math.floor(limit))) : 120;
     return enqueue("load", null as DirectMessage[] | null, async (handle) => {
       const rows = await handle.getAllAsync<{ id: string; body: string }>(
         "SELECT id, body FROM messages WHERE conversation_id = ? ORDER BY sent_at DESC, id DESC LIMIT ?",
@@ -186,7 +195,7 @@ export function createMessageStore(openDatabase: () => Promise<TranscriptDatabas
 
   /** Local keyset pagination; cached absence never proves server deletion. */
   function loadTranscriptBefore(conversationId: string, before: { created_at: string; id: string }, limit = 60): Promise<DirectMessage[]> {
-    const timestamp = Date.parse(before.created_at);
+    const timestamp = messageTime(before.created_at);
     if (!conversationId || !before.id || !Number.isFinite(timestamp)) return Promise.resolve([]);
     const count = Number.isFinite(limit) ? Math.max(1, Math.min(120, Math.floor(limit))) : 60;
     return enqueue("older", [] as DirectMessage[], async handle => {
@@ -231,7 +240,7 @@ export function createMessageStore(openDatabase: () => Promise<TranscriptDatabas
     range: { oldest: { created_at: string; id: string } | null; reachedStart: boolean; keepIds: readonly string[] },
   ): Promise<void> {
     if (!conversationId) return Promise.resolve();
-    const oldestTime = range.oldest ? Date.parse(range.oldest.created_at) : NaN;
+    const oldestTime = range.oldest ? messageTime(range.oldest.created_at) : NaN;
     if (!range.reachedStart && (!range.oldest || !Number.isFinite(oldestTime))) return Promise.resolve();
     const keep = new Set(range.keepIds);
     return enqueue("reconcile", undefined, async (handle) => {

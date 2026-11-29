@@ -1,0 +1,207 @@
+import type { SQLiteDatabase } from "expo-sqlite";
+import { MIGRATIONS, LOCAL_SCHEMA_VERSION } from "./schema";
+import {
+  accountGeneration,
+  assertLocalAccount,
+  validOwner,
+  localAccount,
+  onLocalAccountChange,
+} from "./account";
+
+type Scope = { db: Promise<SQLiteDatabase>; tail: Promise<unknown> };
+const scopes = new Map<string, Scope>();
+const changes = new Map<string, Set<() => void>>();
+export function subscribeLocal(owner: string, listener: () => void) {
+  const set = changes.get(owner) ?? new Set();
+  changes.set(owner, set);
+  set.add(listener);
+  return () => {
+    set.delete(listener);
+  };
+}
+export function notifyLocal(owner: string) {
+  for (const callback of changes.get(owner) ?? []) callback();
+}
+
+async function open(owner: string): Promise<SQLiteDatabase> {
+  const SQLite = require("expo-sqlite") as typeof import("expo-sqlite");
+  const SecureStore =
+    require("expo-secure-store") as typeof import("expo-secure-store");
+  const Crypto = require("expo-crypto") as typeof import("expo-crypto");
+  const options = {
+    keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY,
+  };
+  const keyName = `whisper.local.db.${owner}`;
+  let key = await SecureStore.getItemAsync(keyName, options);
+  if (!key) {
+    const bytes = await Crypto.getRandomBytesAsync(32);
+    key = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+    await SecureStore.setItemAsync(keyName, key, options);
+  }
+  if (!/^[a-f0-9]{64}$/.test(key))
+    throw new Error("Local encryption key is unavailable.");
+  const db = await SQLite.openDatabaseAsync(`whisper-local-v1-${owner}.db`);
+  try {
+    const cipher = await db.getFirstAsync<{ cipher_version?: string }>(
+      "PRAGMA cipher_version"
+    );
+    if (!cipher?.cipher_version)
+      throw new Error(
+        "Encrypted offline storage requires the new Whisper APK."
+      );
+    await db.execAsync(
+      `PRAGMA key = "x'${key}'"; PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON; PRAGMA busy_timeout = 5000;`
+    );
+    const row = await db.getFirstAsync<{ user_version: number }>(
+      "PRAGMA user_version"
+    );
+    const version = row?.user_version ?? 0;
+    if (version > LOCAL_SCHEMA_VERSION)
+      throw new Error("Local storage requires a newer app version.");
+    for (let i = version; i < LOCAL_SCHEMA_VERSION; i++)
+      await db.withTransactionAsync(async () => {
+        await db.execAsync(MIGRATIONS[i]);
+        await db.execAsync(`PRAGMA user_version = ${i + 1}`);
+      });
+    // Copy legacy row stores in bounded keyset pages. Source files are retained;
+    // a checkpoint is written only after the whole import succeeds.
+    const migrated = await db.getFirstAsync(
+      "SELECT value FROM sync_state WHERE key = ?",
+      ["legacy-import-v1"]
+    );
+    if (!migrated) {
+      for (const name of [`whisper-private-${owner}.db`]) {
+        const old = await SQLite.openDatabaseAsync(name);
+        try {
+          const tables = await old.getAllAsync<{ name: string }>(
+            "SELECT name FROM sqlite_master WHERE type='table'"
+          );
+          for (const table of ["snapshots", "whispers"]) {
+            if (!tables.some((t) => t.name === table)) continue;
+            let after = 0;
+            for (;;) {
+              const rows = await old.getAllAsync<Record<string, any>>(
+                `SELECT rowid AS legacy_id,* FROM ${table} WHERE rowid > ? ORDER BY rowid LIMIT 100`,
+                [after]
+              );
+              if (!rows.length) break;
+              await db.withTransactionAsync(async () => {
+                for (const r of rows) {
+                  if (table === "snapshots")
+                    await db.runAsync(
+                      "INSERT OR IGNORE INTO snapshots(cache_key,body) VALUES(?,?)",
+                      [r.cache_key, r.body]
+                    );
+                  else
+                    await db.runAsync(
+                      "INSERT OR IGNORE INTO whispers(id,stamp,body) VALUES(?,?,?)",
+                      [r.id, r.stamp, r.body]
+                    );
+                }
+              });
+              after = rows.at(-1)!.legacy_id;
+            }
+          }
+        } finally {
+          await old.closeAsync();
+        }
+      }
+      await db.runAsync(
+        "INSERT OR REPLACE INTO sync_state(key,value) VALUES(?,?)",
+        ["legacy-import-v1", "complete"]
+      );
+    }
+    return db;
+  } catch (error) {
+    await db.closeAsync();
+    throw error;
+  }
+}
+/** One queue for reads, migrations and writes. No transaction can interleave. */
+export function withAccountDb<T>(
+  owner: string,
+  task: (db: SQLiteDatabase) => Promise<T>
+): Promise<T> {
+  if (!validOwner(owner))
+    return Promise.reject(new Error("Invalid local account."));
+  owner = owner.toLowerCase();
+  const version = accountGeneration();
+  try {
+    assertLocalAccount(owner, version);
+  } catch (error) {
+    return Promise.reject(error);
+  }
+  let state = scopes.get(owner);
+  if (!state) {
+    const db = open(owner);
+    state = { db, tail: Promise.resolve() };
+    scopes.set(owner, state);
+    const created = state;
+    void db.catch(() => {
+      if (scopes.get(owner) === created) scopes.delete(owner);
+    });
+  }
+  const work = state.tail.then(async () => {
+    assertLocalAccount(owner, version);
+    const db = await state!.db;
+    assertLocalAccount(owner, version);
+    const value = await task(db);
+    assertLocalAccount(owner, version);
+    return value;
+  });
+  state.tail = work.catch(() => {});
+  return work;
+}
+export async function getLocalValue<T>(
+  owner: string,
+  key: string,
+  fallback: T
+): Promise<T> {
+  return withAccountDb(owner, async (db) => {
+    const row = await db.getFirstAsync<{ value: string }>(
+      "SELECT value FROM sync_state WHERE key=?",
+      [key]
+    );
+    try {
+      return row ? (JSON.parse(row.value) as T) : fallback;
+    } catch {
+      return fallback;
+    }
+  });
+}
+export async function setLocalValue(
+  owner: string,
+  key: string,
+  value: unknown
+) {
+  await withAccountDb(owner, async (db) => {
+    await db.runAsync(
+      "INSERT OR REPLACE INTO sync_state(key,value) VALUES(?,?)",
+      [key, JSON.stringify(value)]
+    );
+  });
+  notifyLocal(owner);
+}
+
+export async function closeLocalDatabases() {
+  const current = [...scopes];
+  scopes.clear();
+  for (const [, scope] of current) {
+    await scope.tail.catch(() => {});
+    const db = await scope.db.catch(() => null);
+    await db?.closeAsync();
+  }
+}
+onLocalAccountChange(() => {
+  for (const [owner, scope] of scopes) {
+    if (owner === localAccount()) continue;
+    scopes.delete(owner);
+    void scope.tail
+      .catch(() => {})
+      .then(async () => {
+        const db = await scope.db.catch(() => null);
+        await db?.closeAsync();
+      })
+      .catch(() => {});
+  }
+});

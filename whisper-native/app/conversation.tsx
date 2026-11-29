@@ -1,3 +1,10 @@
+import { withReadDeadline } from "@/lib/readDeadline";
+import { pendingMessage } from "@/lib/localFirst/pendingMessage";
+import { MessagingStatus } from "@/components/MessagingStatus";
+import { getLocalValue,setLocalValue } from "@/lib/localFirst/database";
+import { localConversation, localReactions, saveReactions, saveConversations, tombstoneMessage } from "@/lib/localFirst/repository";
+import { sendQueuedEntry } from "@/lib/localFirst/sender";
+import { retainMedia, localMedia, releaseStaging } from "@/lib/localFirst/media";
 import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { MotionPresence } from "@/components/SpringModal";
 import { SPRINGS } from "@/lib/springs";
@@ -98,8 +105,8 @@ import {
 } from "@/lib/outbox";
 import { isOnline, isTransportError, reportReachable, reportUnreachable, subscribeNetwork, useReconnect } from "@/lib/net";
 import { cacheKey, peekCacheSync, readCache, writeCacheDeferred } from "@/lib/offlineCache";
-import { loadTranscriptBefore, loadTranscript, reconcileCachedRange, removeTranscriptMessages, saveTranscript } from "@/lib/messageStore";
-import { ownsOfflineConversation, hydrateCachedTranscript } from "@/lib/messageStoreCore";
+import { loadTranscriptAround, loadTranscriptAfter, loadTranscriptBefore, loadTranscript, reconcileCachedRange, removeTranscriptMessages, saveTranscript } from "@/lib/messageStore";
+import { ownsOfflineConversation, hydrateCachedTranscript, normalizeCachedTranscript } from "@/lib/messageStoreCore";
 import { compareMessageCursor, diffTranscriptCache, fetchRecentThroughAnchor, mergeCachedWithLive, reconcileOlderMessages, reconcileRecentMessages, type MessageCursor, type StartupMessageChange } from "@/lib/messageHistoryCore";
 import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
 import { VoiceNotePlayer, VoiceNotePreview } from "@/components/VoiceNotePlayer";
@@ -358,7 +365,14 @@ function ConversationScreen() {
   const emojiVisibility = useMemo(() => createMessageVisibility(), [conversationId]);
   const emojiContext = useMemo(() => ({ visibility: emojiVisibility, active: motionActive }), [emojiVisibility, motionActive]);
   const visibilityRef = useRef(emojiVisibility); visibilityRef.current = emojiVisibility;
+  const scrollAnchorRef=useRef<string|null>(null);
+  const restoredAnchor=useRef<string|null>(null);
+  const historicalWindow=useRef(false);
+  const windowEvictions=useRef(new Set<string>());
+  const loadingNewer=useRef(false);
   const onEmojiViewable = useRef(({ viewableItems }: { viewableItems: Array<{ item: Row }> }) => {
+    const visible=viewableItems.filter(entry=>entry.item.kind==="message").at(-1)?.item;
+    scrollAnchorRef.current=visible?.kind==="message"?visible.message.id:null;
     visibilityRef.current.update(viewableItems.filter(entry => entry.item.kind === "message").map(entry => entry.item.id));
   }).current;
   const emojiViewability = useRef({ itemVisiblePercentThreshold: 60, minimumViewTime: 180 }).current;
@@ -369,6 +383,11 @@ function ConversationScreen() {
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
   const { userId, session } = useSession();
+  useEffect(()=>{
+    const save=()=>{if(!userId||!conversationId)return;const anchor=atBottomRef.current&&!historicalWindow.current?null:scrollAnchorRef.current;void setLocalValue(userId,`scroll-anchor:${conversationId}`,anchor).catch(()=>{});};
+    const subscription=AppState.addEventListener("change",state=>{if(state!=="active")save()});return()=>{subscription.remove();save()};
+  },[userId,conversationId]);
+
   const { showToast } = useToast();
 
   /* Own keyboard avoidance inside the chat screen so the root KeyboardShift
@@ -613,6 +632,8 @@ function ConversationScreen() {
      its entries for *this* conversation into rows and renders them at the end of
      the transcript, where the server's row will land. */
   const outbox = useOutbox();
+  useEffect(()=>{if(!userId||!conversationId)return;let active=true;void localReactions(userId,conversationId,messagesRef.current.map(row=>row.id)).then(rows=>{if(active)setReactions(rows)}).catch(()=>{});return()=>{active=false}},[outbox,userId,conversationId]);
+
   /* A block between the two of you (202609190003). The friendship rows can
      still exist — a block pauses, it doesn't delete — but nothing may be
      sent or rung while it stands. `byMe` is the half this screen names; the
@@ -1048,39 +1069,16 @@ function ConversationScreen() {
 
   const pendingRows = useMemo<DirectMessage[]>(() => {
     if (!conversationId) return [];
-    const queued = outboxFor(conversationId);
+    const queued = outboxFor(conversationId).filter(entry=>entry.kind!=="reaction"&&entry.kind!=="read"&&entry.kind!=="whisper-read");
     if (!queued.length) return [];
     // Long histories and offline backlogs must not scan the whole transcript
     // once per queued message when the list or a receipt changes.
     const messageIds = new Set(messages.map((message) => message.id));
     const confirmedClientIds = new Set(messages.filter(message => !/^(sending-|pending-|local-)/.test(message.id)).map(message => message.client_id).filter(Boolean));
     return queued
-      .filter((entry) => !confirmedClientIds.has(entry.id) && !messageIds.has(`sending-${entry.id}`) && !messageIds.has(`local-${entry.id}`) && !messageIds.has(`pending-${entry.id}`))
-      .map((entry) => ({
-        id: `pending-${entry.id}`,
-        /* Local-only, like the optimistic row's `sending-` prefix: a refused
-           send stays in the queue so it can stay on screen with Retry. */
-        send_state: entry.error ? "failed" as const : "sending" as const,
-        conversation_id: entry.conversationId,
-        sender_id: entry.senderId,
-        content: entry.content,
-        created_at: new Date(entry.createdAt).toISOString(),
-        is_view_once: null,
-        image_path: null,
-        image_viewed_at: null,
-        audio_path: null,
-        audio_viewed_at: null,
-        audio_duration_ms: null,
-        audio_waveform: null,
-        audio_mime: null,
-        media_url: null,
-        media_kind: null,
-        media_width: null,
-        media_height: null,
-        delivered_at: null,
-        read_at: null,
-        reply_to_id: entry.replyToId,
-      }));
+      .filter((entry) => !messageIds.has(entry.id) && !confirmedClientIds.has(entry.id) && !messageIds.has(`sending-${entry.id}`) && !messageIds.has(`local-${entry.id}`) && !messageIds.has(`pending-${entry.id}`))
+      .filter(entry=>entry.kind==="voice"?!messages.some(row=>row.audio_path===`${entry.conversationId}/${entry.id}.${entry.recording?.extension}`):entry.kind==="photo"&&!entry.error&&entry.uploadedPhoto?!messages.some(row=>row.image_path===entry.uploadedPhoto?.url):true)
+      .map(pendingMessage);
   }, [conversationId, messages, outbox]);
 
   /* The transcript the list actually renders: server rows plus anything still
@@ -1120,15 +1118,10 @@ function ConversationScreen() {
         void reconcileCachedRange(userId, conversationId, { oldest: freshHint.oldest, reachedStart: freshHint.reachedStart, keepIds });
       }
     }
-    const removedIds = [...new Set([...removed, ...(freshHint?.deletedIds ?? [])])];
+    const removedIds = [...new Set([...removed.filter(id=>!windowEvictions.current.has(id)), ...(freshHint?.deletedIds ?? [])])];
+    windowEvictions.current.clear();
     if (removedIds.length) void removeTranscriptMessages(userId, conversationId, removedIds);
     if (changed.length) void saveTranscript(userId, conversationId, changed);
-    if ((changed.length || removedIds.length || freshHint) &&
-        (durable.length || previous.size || (freshHint?.reachedStart && !freshHint.oldest))) {
-      // Coalesce receipt/echo bursts. SQLite above still persists each durable
-      // delta; the bounded recovery blob need not serialize on every render.
-      writeCacheDeferred(transcriptCacheKey(userId, conversationId), durable.slice(-300));
-    }
     persistedRowsRef.current = { ownerId: userId, conversationId, rows: next };
   }, [userId, conversation, conversationId, messages, messageState.hydration, messageState.persistence]);
 
@@ -1142,21 +1135,21 @@ function ConversationScreen() {
    */
   useEffect(() => {
     const unregister = registerOutboxSender(async (entry: OutboxEntry) => {
-      const result = await sendMessage({
-        conversationId: entry.conversationId,
-        senderId: entry.senderId,
-        content: entry.content,
-        replyToId: entry.replyToId,
-        clientId: entry.id,
-      });
-      if (!result.ok) return { ok: false as const, error: result.error };
-      if (entry.conversationId === conversationId && activeConversationRef.current === conversationId) {
+      const result = await sendQueuedEntry(entry);
+      if (!result.ok) {
+        if(entry.conversationId===conversationId&&/daily_chat_limit|monthly_chat_limit|free_text_limit|WH200/i.test(result.error)&&!unlockedRef.current){setLocked(true);showToast(`Today's new chats are used. Unlock this one for ${UNLOCK_CHAT_COST} coins, or come back tomorrow.`,{variant:"warning"});}
+        return {ok:false as const,error:result.error};
+      }
+      if(entry.kind!=="reaction"&&entry.kind!=="read"&&entry.kind!=="whisper-read"&&entry.conversationId===conversationId){unlockedRef.current=true;setLocked(false)}
+      if (entry.kind !== "reaction" && entry.kind !== "read" && entry.kind !== "whisper-read" && entry.conversationId === conversationId && activeConversationRef.current === conversationId) {
         setMessages((current) => {
           const retained = current.filter(message =>
             message.id !== `pending-${entry.id}` && message.id !== `sending-${entry.id}` && message.id !== `local-${entry.id}`);
           return retained.some(message => message.id === result.message.id) ? retained
             : [...retained, result.message].sort((a, b) => a.created_at.localeCompare(b.created_at));
         });
+        recordObserveEvent("whisper.message","acknowledged");
+        const origin=pendingFlightRef.current;pendingFlightRef.current=null;if(origin){setFlightOrigin(origin);setFlightId(value=>value+1)}
         void playSendTone();
       }
       return { ok: true as const, messageId: result.message.id };
@@ -1186,11 +1179,12 @@ function ConversationScreen() {
           covered.push(...chunks[index]);
           rows.push(...((result.data as ChatReaction[]) ?? []));
         });
+        if(userId)void saveReactions(userId,covered,rows).catch(()=>{});
         setReactions((current) => mergeAuthoritativeReactions(rows, current, {
           messageIds: covered, pendingKeys: pendingReactionKeys.current,
         }));
       }).catch(() => {});
-  }, []);
+  }, [userId]);
 
   const load = useCallback(async () => {
     if (!userId || !conversationId) return;
@@ -1210,8 +1204,26 @@ function ConversationScreen() {
       startupTrackingRef.current = true;
       const promise = hydrateCachedTranscript(
         conversationId,
-        () => loadTranscript(userId, conversationId),
-        async () => (await readCache<unknown>(transcriptCacheKey(userId, conversationId)))?.data,
+        async () => {
+          let metadata=await localConversation(userId,conversationId);
+          if(!metadata){const inbox=await readCache<{rows:ConversationRow[]}>(cacheKey("inbox",userId));const row=inbox?.data?.rows?.find(r=>r.id===conversationId);if(row){await saveConversations(userId,[row]);metadata=row;}}
+          if(!metadata)return [];
+          if(stillCurrent())setConversation(metadata);
+          const anchor=await getLocalValue<string|null>(userId,`scroll-anchor:${conversationId}`,null);
+          const latest=await loadTranscript(userId,conversationId);
+          const window=anchor?await loadTranscriptAround(userId,conversationId,anchor):[];
+          const rows=window.length?window:latest;
+          if(!serverAnswered&&window.length&&anchor){restoredAnchor.current=anchor;historicalWindow.current=latest?.at(-1)?.id!==window.at(-1)?.id;}
+          const reactions=await localReactions(userId,conversationId);
+          if(stillCurrent()){void getLocalValue<string[]>(userId,`pins:${conversationId}`,[]).then(ids=>{if(stillCurrent())setPinnedIds(new Set(ids))});setReactions(reactions);if(rows?.length){if(!isOnline())void enqueueOutbox({id:randomId(),conversationId,senderId:userId,content:"",replyToId:null,kind:"read"});oldestLoadedRef.current=rows[0];latestLoadedRef.current=rows.at(-1)!;}}
+          return rows;
+        },
+        async () => {
+          if(!await localConversation(userId,conversationId))return [];
+          const rows=normalizeCachedTranscript((await readCache<unknown>(transcriptCacheKey(userId,conversationId)))?.data,conversationId);
+          if(rows.length)await saveTranscript(userId,conversationId,rows);
+          return rows;
+        },
       ).catch((error) => {
         console.warn("[dms] transcript cache unavailable:", error);
         return [];
@@ -1248,14 +1260,15 @@ function ConversationScreen() {
     /* Known-offline: the cache hydration above is the transcript. Do not spend
        a radio request, a wallet read or a gate query on a dead connection. */
     if (!isOnline()) {
-      setLoading(false);
+      await hydration?.promise.catch(()=>[]);
+      if(stillCurrent()){setLoading(false);if(!messagesRef.current.length)setHistoryError("latest");}
       return;
     }
 
     try {
       const [row, transcript, wallet, blocks] = await Promise.all([
         fetchConversation(conversationId).then(row => {
-          if (stillCurrent()) setConversation(row);
+          if (stillCurrent()) { setConversation(row); if(!row) setMessages([]); }
           return row;
         }),
         fetchRecentThroughAnchor(
@@ -1276,6 +1289,8 @@ function ConversationScreen() {
       ]);
 
       if (!stillCurrent()) return;
+      if(hydration?.conversationId===conversationId)await withReadDeadline(()=>hydration.promise,300).catch(()=>{});
+      if(!stillCurrent())return;
       serverAnswered = transcript !== null;
       // If the server beat the cache, unseen realtime updates/deletes still
       // need to win over this in-flight response. Capture before clearing the
@@ -1300,6 +1315,7 @@ function ConversationScreen() {
           const baseline = hydration && hydration !== hydrationAtStart && hydration.conversationId === conversationId
             ? new Map([...snapshot, ...hydration.rows.map((message) => [message.id, message] as const)])
             : snapshot;
+          if(historicalWindow.current)return current;
           const reconciled = reconcileRecentMessages(current.rows, recent, baseline, MESSAGE_PAGE_SIZE, transcript.reachedStart);
           const rows = startupChanges?.size ? mergeCachedWithLive(reconciled, [], startupChanges) : reconciled;
           const deletedIds = startupChanges
@@ -1317,6 +1333,7 @@ function ConversationScreen() {
         });
         // The cursor describes fetched server pages, never the oldest cached or
         // optimistic row. Otherwise a cache/network gap is skipped forever.
+        if(!historicalWindow.current){
         if (recent.length && (!previousOldest || compareMessageCursor(recent[0], previousOldest) < 0)) {
           oldestLoadedRef.current = recent[0];
         }
@@ -1327,6 +1344,7 @@ function ConversationScreen() {
           unreadComputedRef.current = true;
           const unread = recent.filter((message) => message.sender_id !== userId && !message.read_at);
           if (unread.length > 0) setUnreadAnchor({ id: unread[0].id, count: unread.length });
+        }
         }
       }
       /* THE GATE, MATCHED TO THE DATABASE'S OWN RULE (2026-11-18).
@@ -1358,7 +1376,7 @@ function ConversationScreen() {
          thread is opened rather than by a cron nobody watches. Fire and forget —
          housekeeping must never hold up the transcript. */
       void sweepExpiredPins(conversationId).catch(() => {});
-      void fetchPinnedMessageIds(conversationId).then((ids) => setPinnedIds(ids));
+      void fetchPinnedMessageIds(conversationId).then((ids) => {setPinnedIds(ids);void setLocalValue(userId,`pins:${conversationId}`,[...ids]);});
       const ids = (transcript?.messages ?? []).map((message) => message.id);
       loadReactionsFor(ids);
       const incomingIds = (transcript?.messages ?? [])
@@ -1409,6 +1427,15 @@ function ConversationScreen() {
      first; the oldest loaded row is the cursor. The guard is a ref, not
      state: a scroll event and a re-render must never stack two fetches, and
      a failed page must not poison the thread. */
+  const loadNewerLocal=useCallback(async()=>{
+    if(!userId||!conversationId||!historicalWindow.current||loadingNewer.current)return;
+    const after=messagesRef.current.at(-1);if(!after)return;loadingNewer.current=true;
+    try{const newer=await loadTranscriptAfter(userId,conversationId,after,MESSAGE_PAGE_SIZE);if(activeConversationRef.current!==conversationId)return;
+      if(!newer.length){historicalWindow.current=false;return;}
+      setMessages(current=>{const merged=mergeCachedWithLive(current,newer,new Map());const rows=merged.slice(-1200);for(const row of merged.slice(0,-1200))windowEvictions.current.add(row.id);oldestLoadedRef.current=rows[0];latestLoadedRef.current=rows.at(-1)!;return rows});
+    }finally{loadingNewer.current=false}
+  },[userId,conversationId]);
+
   const loadOlder = useCallback(async () => {
     if (!conversationId || loadingOlderRef.current || !hasMoreHistory || historyError === "latest") return;
     const before = oldestLoadedRef.current;
@@ -1432,9 +1459,11 @@ function ConversationScreen() {
       if (activeConversationRef.current !== conversationId) return;
       if (older.length) oldestLoadedRef.current = older[0];
       setHistoryError((current) => current === "older" ? null : current);
-      setMessages((current) => fromCache
-        ? mergeCachedWithLive(older, current, new Map())
-        : reconcileOlderMessages(current, older, snapshot, before, MESSAGE_PAGE_SIZE));
+      setMessages((current) => {
+        const merged=fromCache?mergeCachedWithLive(older,current,new Map()):reconcileOlderMessages(current,older,snapshot,before,MESSAGE_PAGE_SIZE);
+        const rows=merged.slice(0,1200);if(merged.length>1200){historicalWindow.current=true;for(const row of merged.slice(1200))windowEvictions.current.add(row.id);}
+        latestLoadedRef.current=rows.at(-1)??null;return rows;
+      });
       // Persist only the reconciled state in the messages effect above. An
       // immediate write of this raw page can resurrect a concurrently deleted
       // row, and used to write the same page twice.
@@ -1630,6 +1659,7 @@ function ConversationScreen() {
                 startupChangesRef.current.set(incoming.id, { kind: "upsert", row: incoming });
               }
             }
+            if(historicalWindow.current&&messagesRef.current.length&&compareMessageCursor(incoming,messagesRef.current.at(-1)!)>0){if(incoming.sender_id!==userId){markDelivered([incoming.id]);setNewBelow(count=>count+1);}return;}
             setMessages((current) => {
               if (current.some((message) => message.id === incoming.id)) return current;
               // Realtime can beat the insert promise. Reconcile an identical
@@ -1811,135 +1841,22 @@ function ConversationScreen() {
     setUnblocking(false);
   }, [userId, otherId, unblocking, showToast, load]);
 
-  const send = useCallback(() => {
-    const body = draftRef.current.trim();
-    if (!body || !userId || locked) return;
-    if (blockState.either) {
-      showToast("This conversation is blocked.", { variant: "warning" });
-      return;
-    }
-
-    /* The only "new" message the composer can produce. `isNew` is what stops a
-       re-opened transcript from replaying last night's "congrats". */
-    playScreenEffectForMessage(body, { isNew: true });
-
-    const observeStartedAt = beginObserveTiming();
-    /* The paper plane's launch point, measured before the input clears. */
-    pendingFlightRef.current = null;
-    sendButtonRef.current?.measureInWindow((x, y, width, height) => {
-      pendingFlightRef.current = { x: x + width / 2, y: y + height / 2 };
-    });
-
-    const replyToId = persistedMessageId(replyingTo?.id);
-    const clientId = makeOptimisticMessageId();
-    const optimisticId = `sending-${clientId}`;
-    const optimistic: DirectMessage = {
-      id: optimisticId,
-      client_id: clientId,
-      conversation_id: conversationId,
-      sender_id: userId,
-      content: body,
-      created_at: new Date().toISOString(),
-      is_view_once: null,
-      image_path: null,
-      image_viewed_at: null,
-      audio_path: null,
-      audio_viewed_at: null,
-      audio_duration_ms: null,
-      audio_waveform: null,
-      audio_mime: null,
-      media_url: null,
-      media_kind: null,
-      media_width: null,
-      media_height: null,
-      delivered_at: null,
-      read_at: null,
-      reply_to_id: replyToId,
-    };
-
-    /* Everything the user can see changes on this tap. The insert, offline
-       queue and reconciliation continue in the background; a slow database no
-       longer disables the send button or holds the composer hostage. */
-    setMessages((current) => [...current, optimistic]);
-    // This is a local enqueue, not the backend acknowledgement or a claim
-    // that React has painted the bubble.
-    recordObserveEvent("whisper.message", "optimistic", observeStartedAt);
-    draftRef.current = "";
-    setDraft("");
-    vibrate("tap");
-    forceScrollToEndRef.current = true;
-    setReplyingTo(null);
-
-    void (async () => {
-      let result: Awaited<ReturnType<typeof sendMessage>>;
-      try {
-        result = await sendMessage({ conversationId, senderId: userId, content: body, replyToId, clientId });
-      } catch (error) {
-        result = { ok: false, error: safeErrorMessage(error, "Couldn't send that message.") };
-      }
-
-      const transportFailure = !result.ok && (
-        isTransportError(result.error) ||
-        !/row-level security|violates|permission|policy/i.test(result.error)
-      );
-
-      if (!result.ok) {
-        pendingFlightRef.current = null;
-        if (transportFailure || !isOnline()) {
-          reportUnreachable(result.error);
-          await enqueueOutbox({
-            id: clientId,
-            conversationId,
-            senderId: userId,
-            content: body,
-            replyToId,
-          });
-          // The durable queue now owns this bubble, including future refusal
-          // and retry state. Keeping a second local row hid those updates.
-          setMessages(current => current.filter(message => message.id !== optimisticId));
-          recordObserveEvent("whisper.message", "queued", observeStartedAt);
-          kickOutbox();
-          return;
-        }
-
-        recordObserveEvent("whisper.message", "rejected", observeStartedAt);
-        reportReachable();
-        setMessages((current) => current.filter((message) => message.id !== optimisticId));
-        if (!draftRef.current.trim()) {
-          draftRef.current = body;
-          setDraft(body);
-        }
-        if (/daily_chat_limit|monthly_chat_limit|free_text_limit|WH200/i.test(result.error) && !unlockedRef.current) {
-          setLocked(true);
-          showToast(`Today's new chats are used. Unlock this one for ${UNLOCK_CHAT_COST} coins, or come back tomorrow.`, { variant: "warning" });
-          return;
-        }
-        showToast(safeErrorMessage(result.error), { variant: "error" });
-        return;
-      }
-
-      recordObserveEvent("whisper.message", "acknowledged", observeStartedAt);
-      reportReachable();
-      /* An admitted first message means the allowance granted this chat's
-         unlock, so the thread is writable from here on — and the card that was
-         waiting for a refusal must not be drawn over it. */
-      unlockedRef.current = true;
-      setLocked(false);
-      setMessages((current) => {
-        const withoutOptimistic = current.filter((message) => message.id !== optimisticId);
-        return withoutOptimistic.some((message) => message.id === result.message.id)
-          ? withoutOptimistic
-          : [...withoutOptimistic, result.message].sort((a, b) => a.created_at.localeCompare(b.created_at));
-      });
-      const origin = pendingFlightRef.current;
-      pendingFlightRef.current = null;
-      if (origin) {
-        setFlightOrigin(origin);
-        setFlightId((n) => n + 1);
-      }
-      void playSendTone();
-    })();
-  }, [blockState.either, conversationId, locked, replyingTo, showToast, userId]);
+  const textQueueLock=useRef(false);
+  const send = useCallback(async()=>{
+    const body=draftRef.current.trim();if(!body||!userId||locked||textQueueLock.current)return;
+    if(blockState.either){showToast("This conversation is blocked.",{variant:"warning"});return;}
+    textQueueLock.current=true;const id=randomId(),observed=beginObserveTiming();
+    sendButtonRef.current?.measureInWindow((x,y,width,height)=>{pendingFlightRef.current={x:x+width/2,y:y+height/2}});
+    try{
+      await enqueueOutbox({id,conversationId,senderId:userId,content:body,replyToId:persistedMessageId(replyingTo?.id)});
+      recordObserveEvent("whisper.message","queued",observed);
+      recordObserveEvent("whisper.message","optimistic",observed);
+      // Do not erase a newer draft if the user typed during the durable write.
+      if(draftRef.current.trim()===body){draftRef.current = "";setDraft("");}
+      setReplyingTo(null);forceScrollToEndRef.current=true;vibrate("tap");playScreenEffectForMessage(body,{isNew:true});
+    }catch(error){showToast(safeErrorMessage(error,"Couldn't save your message. Your text is still here."),{variant:"error"})}
+    finally{textQueueLock.current=false}
+  },[blockState.either,conversationId,locked,replyingTo,showToast,userId]);
 
   /* -----------------------------------------------------------------------
      Emoji composer — the web MediaPicker's keyboard swap
@@ -1985,86 +1902,9 @@ function ConversationScreen() {
 
       const replyToId = persistedMessageId(replyingTo?.id);
       const bundled = sticker.url.startsWith("/stickers/");
-      const clientId = makeOptimisticMessageId();
-      const optimisticId = `sending-${clientId}`;
-      const optimistic: DirectMessage = {
-        id: optimisticId,
-        client_id: clientId,
-        conversation_id: conversationId,
-        sender_id: userId,
-        content: null,
-        created_at: new Date().toISOString(),
-        is_view_once: null,
-        image_path: null,
-        image_viewed_at: null,
-        audio_path: null,
-        audio_viewed_at: null,
-        audio_duration_ms: null,
-        audio_waveform: null,
-        audio_mime: null,
-        media_url: sticker.url,
-        media_kind: "sticker",
-        media_width: bundled ? BUNDLED_STICKER_SIZE : 512,
-        media_height: bundled ? BUNDLED_STICKER_SIZE : 512,
-        delivered_at: null,
-        read_at: null,
-        reply_to_id: replyToId,
-      };
-      setMessages((current) => [...current, optimistic]);
-      setReplyingTo(null);
-      forceScrollToEndRef.current = true;
+      const clientId=randomId();
+      void enqueueOutbox({id:clientId,conversationId,senderId:userId,content:"",replyToId,kind:"sticker",mediaUrl:sticker.url,mediaWidth:bundled?BUNDLED_STICKER_SIZE:512,mediaHeight:bundled?BUNDLED_STICKER_SIZE:512}).then(()=>{setReplyingTo(null);forceScrollToEndRef.current=true;}).catch(error=>showToast(safeErrorMessage(error,"Couldn't save this sticker."),{variant:"error"})).finally(()=>{sendingMediaRef.current.delete(sticker.url);setSendingMedia(new Set(sendingMediaRef.current))});
 
-      /* The picker and the thread stay usable while the row is written. Only
-         the exact sticker currently in flight shows a spinner; other stickers
-         can be sent without waiting for this insert. */
-      void (async () => {
-        let result: Awaited<ReturnType<typeof sendMediaMessage>>;
-        try {
-          result = await sendMediaMessage({
-            conversationId,
-            senderId: userId,
-            kind: "sticker",
-            url: sticker.url,
-            width: bundled ? BUNDLED_STICKER_SIZE : 512,
-            height: bundled ? BUNDLED_STICKER_SIZE : 512,
-            replyToId,
-          });
-        } catch (error) {
-          result = { ok: false, error: safeErrorMessage(error, "Couldn't send that sticker.") };
-        }
-
-        sendingMediaRef.current.delete(sticker.url);
-        setSendingMedia(new Set(sendingMediaRef.current));
-        if (!result.ok) {
-          const transportFailure = isTransportError(result.error);
-          if (transportFailure) reportUnreachable(result.error);
-          else reportReachable();
-          setMessages((current) => current.filter((message) => message.id !== optimisticId));
-          if (/daily_chat_limit|monthly_chat_limit|free_text_limit|WH200/i.test(result.error) && !unlockedRef.current) {
-            setLocked(true);
-            showToast(`Today's new chats are used. Unlock this one for ${UNLOCK_CHAT_COST} coins, or come back tomorrow.`, { variant: "warning" });
-            return;
-          }
-          showToast(safeErrorMessage(result.error), { variant: "error" });
-          return;
-        }
-
-        reportReachable();
-        void playSendTone();
-        void pushRecentSticker(sticker.url).catch(() => {});
-        const sent = result.message;
-        if (sent) {
-          setMessages((current) => {
-            const withoutOptimistic = current.filter((message) => message.id !== optimisticId);
-            return withoutOptimistic.some((message) => message.id === sent.id)
-              ? withoutOptimistic
-              : [...withoutOptimistic, sent].sort((a, b) => a.created_at.localeCompare(b.created_at));
-          });
-        }
-        // A confirmed media send passed the server's unlock path.
-        unlockedRef.current = true;
-        setLocked(false);
-      })();
     },
     [blockState.either, conversationId, locked, replyingTo, showToast, userId]
   );
@@ -2207,16 +2047,12 @@ function ConversationScreen() {
     }
   }, [balance, blockState.either, openPhotoEditor, session?.access_token, showToast, userId]);
 
-  const confirmSendPhoto = useCallback((edited?: EditedPhoto) => {
+  const confirmSendPhoto = useCallback(async (edited?: EditedPhoto) => {
     if (blockState.either) {
       showToast("This conversation is blocked.", { variant: "warning" });
       return;
     }
     if (!pendingPhoto || !userId || !session?.access_token || photoSendLockRef.current) return;
-    if (!isOnline()) {
-      showToast("You're offline — connect to send this photo.", { variant: "warning" });
-      return;
-    }
 
     photoSendLockRef.current = true;
     if (!photoClientRef.current || photoClientRef.current.uri !== (edited ?? pendingPhoto).uri) {
@@ -2230,227 +2066,29 @@ function ConversationScreen() {
     const replyTo = replyingTo;
     const replyToId = persistedMessageId(replyTo?.id);
     const accessToken = session.access_token;
-    const optimisticId = `sending-photo-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    const optimistic: DirectMessage = {
-      id: optimisticId,
-      conversation_id: conversationId,
-      sender_id: userId,
-      content: caption,
-      created_at: new Date().toISOString(),
-      is_view_once: true,
-      image_path: null,
-      image_viewed_at: null,
-      audio_path: null,
-      audio_viewed_at: null,
-      audio_duration_ms: null,
-      audio_waveform: null,
-      audio_mime: null,
-      /* The local URI is only a temporary preview for this sender. It is never
-         uploaded into a server row or persisted into the offline transcript. */
-      media_url: photo.uri,
-      media_kind: "sending-view-once",
-      media_width: null,
-      media_height: null,
-      delivered_at: null,
-      read_at: null,
-      reply_to_id: replyToId,
-    };
+    const id=photoClientRef.current?.id ?? randomId();
+    try{
+      const stagingId=`outgoing:${id}`;
+      const uri=await retainMedia({owner:userId,id:stagingId,uri:photo.uri,kind:"staging",conversationId,protected:true,viewOnce:true,extension:"jpg"});
+      await enqueueOutbox({id,conversationId,senderId:userId,content:caption??"",replyToId,kind:"photo",image:{...photo,uri},quality:edited?.quality??"standard",stagingId});
+      pendingPhotoRef.current=null;setPendingPhoto(null);setPendingPhotoCaption("");draftRef.current = "";setDraft("");setReplyingTo(null);photoClientRef.current=null;forceScrollToEndRef.current=true;vibrate("tap");
+    }catch(error){showToast(safeErrorMessage(error,"Couldn't save this photo. It is still in your editor."),{variant:"error"});}
+    finally{photoSendLockRef.current=false;}
 
-    setMessages((current) => [...current, optimistic].sort((a, b) => a.created_at.localeCompare(b.created_at)));
-    forceScrollToEndRef.current = true;
-    pendingPhotoRef.current = null;
-    setPendingPhoto(null);
-    setPendingPhotoCaption("");
-    draftRef.current = "";
-    setDraft("");
-    setReplyingTo(null);
-    vibrate("tap");
-    void playSendTone();
-
-    /* Animate from the photo control as soon as the local bubble is on screen;
-       the upload and coin charge are deliberately not on the tap's critical path. */
-    pendingFlightRef.current = null;
-    photoButtonRef.current?.measureInWindow((x, y, width, height) => {
-      const origin = { x: x + width / 2, y: y + height / 2 };
-      pendingFlightRef.current = origin;
-      setFlightOrigin(origin);
-      setFlightId((n) => n + 1);
-    });
-
-    const restoreFailedSend = (error: string) => {
-      if (photo.uri !== pendingPhoto.uri) releasePastedFile(pendingPhoto.uri);
-      photoSendLockRef.current = false;
-      pendingFlightRef.current = null;
-      setMessages((current) => current.filter((message) => message.id !== optimisticId));
-      /* Preserve a newer photo/draft if the person kept using the chat while
-         this upload was in flight. The failed local asset is restored whenever
-         that slot is still free. */
-      if (!pendingPhotoRef.current) {
-        pendingPhotoRef.current = photo;
-        setPendingPhoto(photo);
-        setPendingPhotoCaption(caption ?? "");
-      }
-      if (!draftRef.current.trim() && oldDraft) {
-        draftRef.current = oldDraft;
-        setDraft(oldDraft);
-      }
-      setReplyingTo((current) => current ?? replyTo);
-      showToast(safeErrorMessage(error), { variant: "error" });
-    };
-
-    /* Upload → charge → insert continues after the UI has already responded.
-       On refusal, remove only the temporary row and reopen the intact preview so
-       the photo and caption are recoverable instead of silently disappearing. */
-    void (async () => {
-      try {
-        const result = await sendPhotoMessage({
-          conversationId,
-          senderId: userId,
-          accessToken,
-          image: photo,
-          caption,
-          replyToId,
-          quality: edited?.quality ?? "standard",
-          clientId: photoClientRef.current?.id,
-        });
-
-        if (!result.ok) {
-          if (isTransportError(result.error)) reportUnreachable(result.error);
-          else reportReachable();
-          restoreFailedSend(safeErrorMessage(result.error, "Couldn't send that photo."));
-          return;
-        }
-
-        reportReachable();
-        releasePastedFile(pendingPhoto.uri);
-        releasePastedFile(photo.uri);
-        photoSendLockRef.current = false;
-        photoClientRef.current = null;
-        setMessages((current) => {
-          const withoutOptimistic = current.filter((message) => message.id !== optimisticId);
-          return withoutOptimistic.some((message) => message.id === result.message.id)
-            ? withoutOptimistic
-            : [...withoutOptimistic, result.message].sort((a, b) => a.created_at.localeCompare(b.created_at));
-        });
-        vibrate("success");
-        void fetchWallet(userId).then((wallet) => setBalance(wallet?.balance ?? 0));
-      } catch (error) {
-        restoreFailedSend(safeErrorMessage(error, "Couldn't send that photo."));
-      }
-    })();
   }, [blockState.either, conversationId, draftStore, pendingPhoto, pendingPhotoCaption, releasePastedFile, replyingTo, session?.access_token, showToast, userId]);
 
-  const sendVoice = useCallback(
-    (options?: { silent?: boolean }) => {
-      if (blockState.either) {
-        if (!options?.silent) showToast("This conversation is blocked.", { variant: "warning" });
-        return;
-      }
-      const recording = pendingVoice;
-      if (!recording || !userId || voiceSendLockRef.current) return;
-      if (balance !== null && balance < SEND_VOICE_COST) {
-        if (!options?.silent) showToast(`You need ${SEND_VOICE_COST} coins to send a voice note.`, { variant: "warning" });
-        return;
-      }
-      /* A reconnect callback runs just before the network layer changes from
-         RECONNECTING to SYNCING; it has already proved the route is alive, so
-         only a manual tap needs this local fast-fail check. */
-      if (!options?.silent && !isOnline()) {
-        showToast("You're offline — the voice note is saved here. Tap send when you're back.", { variant: "subtle" });
-        return;
-      }
-
-      voiceSendLockRef.current = true;
-      const caption = draftRef.current.trim() || null;
-      const replyTo = replyingTo;
-      const replyToId = persistedMessageId(replyTo?.id);
-      const optimisticId = `sending-voice-${makeOptimisticMessageId()}`;
-      const optimistic: DirectMessage = {
-        id: optimisticId,
-        conversation_id: conversationId,
-        sender_id: userId,
-        content: caption,
-        created_at: new Date().toISOString(),
-        is_view_once: recording.viewOnce !== false,
-        image_path: null,
-        image_viewed_at: null,
-        /* This sentinel is client-only; the local file URI lives in media_url
-           and is excluded from the transcript cache until the RPC returns. */
-        audio_path: "local-optimistic",
-        audio_viewed_at: null,
-        audio_duration_ms: Math.round(recording.durationMs),
-        audio_waveform: recording.waveform,
-        audio_mime: recording.mimeType,
-        media_url: recording.uri,
-        media_kind: "sending-voice",
-        media_width: null,
-        media_height: null,
-        delivered_at: null,
-        read_at: null,
-        reply_to_id: replyToId,
-      };
-
-      /* Keep the capture playable in the transcript while its upload and paid
-         RPC run. The review panel closes on the tap; refusal restores the exact
-         local recording instead of making the user record it again. */
-      setMessages((current) => [...current, optimistic]);
-      forceScrollToEndRef.current = true;
-      setPendingVoice(null);
-      draftRef.current = "";
-      setDraft("");
-      setReplyingTo(null);
-      vibrate("tap");
-      void playSendTone();
-
-      void (async () => {
-        let result: Awaited<ReturnType<typeof sendVoiceNote>>;
-        try {
-          result = await sendVoiceNote({
-            conversationId,
-            recording,
-            caption,
-            replyToId,
-          });
-        } catch (error) {
-          result = { ok: false, error: safeErrorMessage(error, "Couldn't send that voice note.") };
-        }
-
-        voiceSendLockRef.current = false;
-        if (!result.ok) {
-          const offline = isTransportError(result.error) || !isOnline();
-          if (offline) reportUnreachable(result.error);
-          else reportReachable();
-          setMessages((current) => current.filter((message) => message.id !== optimisticId));
-          setPendingVoice((current) => current ?? recording);
-          if (!draftRef.current.trim() && caption) {
-            draftRef.current = caption;
-            setDraft(caption);
-          }
-          setReplyingTo((current) => current ?? replyTo);
-          if (offline) {
-            showToast("You're offline — the voice note is saved here. Tap send when you're back.", { variant: "subtle" });
-          } else {
-            showToast(safeErrorMessage(result.error), { variant: "error" });
-          }
-          return;
-        }
-
-        reportReachable();
-        const sentMessage = result.message;
-        if (sentMessage) {
-          setMessages((current) => {
-            const withoutOptimistic = current.filter((message) => message.id !== optimisticId);
-            return withoutOptimistic.some((message) => message.id === sentMessage.id)
-              ? withoutOptimistic
-              : [...withoutOptimistic, sentMessage].sort((a, b) => a.created_at.localeCompare(b.created_at));
-          });
-        }
-        vibrate("success");
-        void fetchWallet(userId).then((wallet) => setBalance(wallet?.balance ?? 0));
-      })();
-    },
-    [balance, blockState.either, conversationId, pendingVoice, replyingTo, showToast, userId]
-  );
+  const sendVoice = useCallback(async (options?:{silent?:boolean})=>{
+    if(!userId||!pendingVoice||voiceSendLockRef.current)return;
+    if(blockState.either||locked){showToast("This conversation cannot send messages right now.",{variant:"warning"});return;}
+    voiceSendLockRef.current=true;
+    const recording=pendingVoice, id=randomId(), stagingId=recording.stagingId??`outgoing:${id}`;
+    try{
+      const uri=await retainMedia({owner:userId,id:stagingId,uri:recording.uri,kind:"staging",conversationId,protected:true,viewOnce:recording.viewOnce!==false,extension:recording.extension,durationMs:recording.durationMs});
+      await enqueueOutbox({id,conversationId,senderId:userId,content:draftRef.current.trim(),replyToId:persistedMessageId(replyingTo?.id),kind:"voice",recording:{...recording,blob:undefined,uri},stagingId});
+      setPendingVoice(null);draftRef.current = "";setDraft("");setReplyingTo(null);forceScrollToEndRef.current=true;vibrate("tap");
+    }catch(error){showToast(safeErrorMessage(error,"Couldn't save this voice note. Your recording is still here."),{variant:"error"})}
+    finally{voiceSendLockRef.current=false}
+  },[userId,pendingVoice,blockState.either,locked,conversationId,replyingTo,showToast]);
 
   // A reviewed recording remains a draft across reconnects. Only the Send
   // button may submit it, after the user has chosen Normal or View once.
@@ -2665,6 +2303,8 @@ function ConversationScreen() {
     return true;
   }, [loadOlder, showToast]);
 
+  useEffect(()=>{const id=restoredAnchor.current;if(!id||!messages.some(row=>row.id===id))return;restoredAnchor.current=null;const frame=requestAnimationFrame(()=>{scrollToMessage(id)});return()=>cancelAnimationFrame(frame)},[messages,scrollToMessage]);
+
   /* The pinned bar's data: pinned messages in transcript order, the one the
      bar is showing, and the cycle. Only live messages count — a pin on a
      deleted row would point at nothing. */
@@ -2790,6 +2430,10 @@ function ConversationScreen() {
       /* Serialised per message: taps on the same message are applied to the
          server in the order the user made them, so "❤️ then 😂" can never land
          as "😂 then ❤️" because of network reordering. */
+      if(!isOnline()) {
+        void enqueueOutbox({id:randomId(),conversationId,senderId:userId,content:"",replyToId:null,kind:"reaction",targetId:persistedId,emoji:preview.removed?null:emoji}).catch(undo).finally(()=>pendingReactionKeys.current.delete(key));
+        return;
+      }
       const previousWrite = reactionChains.current.get(persistedId) ?? Promise.resolve();
       const write = previousWrite
         .catch(() => {})
@@ -2996,11 +2640,12 @@ function ConversationScreen() {
     []
   );
 
-  const jumpToLatest = useCallback(() => {
+  const jumpToLatest = useCallback(async () => {
+    if(userId&&conversationId&&historicalWindow.current){const latest=await loadTranscript(userId,conversationId);if(latest?.length){for(const row of messagesRef.current)windowEvictions.current.add(row.id);historicalWindow.current=false;setMessages(latest);oldestLoadedRef.current=latest[0];latestLoadedRef.current=latest.at(-1)!;setHasMoreHistory(true)}}
     vibrate("tap");
     setNewBelow(0);
     scrollToLatest(true);
-  }, [scrollToLatest]);
+  }, [scrollToLatest,userId,conversationId]);
 
   /* Retry on a refused queued bubble. The queue itself refuses to retry a
      refusal (that would loop against a block or a paywall); the user's tap is
@@ -3306,6 +2951,8 @@ function ConversationScreen() {
              top — the oldest loaded message. Reaching it fetches the previous
              page and prepends it above the current oldest, exactly as the web
              chat's scroll-to-top paging does. */
+          onStartReached={()=>{void loadNewerLocal()}}
+          onStartReachedThreshold={0.3}
           onEndReached={() => {
             if (!historyError) void loadOlder();
           }}
@@ -3466,6 +3113,7 @@ function ConversationScreen() {
              is typing into. */
           <View style={[styles.composer, { paddingBottom: composerBottomInset }]}>
             <View style={styles.composerInner}>
+              <MessagingStatus />
               {recorder.isRecording || pendingVoice ? (
                 <VoiceRecorderPanel
                   normalEnabled
@@ -3474,6 +3122,7 @@ function ConversationScreen() {
                   pending={pendingVoice}
                   onSend={() => sendVoice()}
                   onDiscard={() => {
+                    if(userId&&pendingVoice?.stagingId)void releaseStaging(userId,pendingVoice.stagingId).catch(()=>{});
                     setPendingVoice(null);
                     void recorder.cancel();
                   }}
@@ -4723,6 +4372,7 @@ function BubbleBody({
         <View style={styles.voiceWrap}>
           {audioUri ? (
             <VoiceNotePlayer
+              messageId={message.id}
               uri={audioUri}
               autoPlay={animateEmoji && !message.id.startsWith("sending-")}
               durationMs={message.audio_duration_ms}
@@ -5549,3 +5199,4 @@ const makeStyles = () => StyleSheet.create({
   recordingDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: COLORS.danger },
   typingText: { color: COLORS.muted, fontSize: 12.5, fontWeight: "700" },
 });
+

@@ -1,3 +1,5 @@
+import { sendQueuedEntry } from "@/lib/localFirst/sender";
+import { LocalFirstRuntime } from "@/components/LocalFirstRuntime";
 import { LanguagePreferenceSync } from "@/components/LanguagePreferenceSync";
 import { SpringScreen } from "@/components/SpringScreen";
 import { cancelAnimation } from "react-native-reanimated";
@@ -392,6 +394,7 @@ export default function RootLayout() {
                               defaultChannels={["card", "bank", "bank_transfer", "ussd", "mobile_money", "qr", "apple_pay"]}
                             >
                               <RootShell />
+                              <LocalFirstRuntime />
                               <TypingSparks />
                               <TermsGate />
                               <SocialFollowPrompt />
@@ -406,6 +409,7 @@ export default function RootLayout() {
                           ) : (
                             <>
                               <RootShell />
+                              <LocalFirstRuntime />
                               <TypingSparks />
                               <TermsGate />
                               <SocialFollowPrompt />
@@ -674,15 +678,7 @@ function RootShell() {
        older than the setting the user last chose. */
     void syncNativeNotificationPolicy();
     const unregister = registerOutboxSender(async (entry) => {
-      const result = await sendMessage({
-        conversationId: entry.conversationId,
-        senderId: entry.senderId,
-        content: entry.content,
-        replyToId: entry.replyToId,
-        /* The queue entry's own id: the same value on every retry, so a reply
-           whose receipt was lost is picked up rather than sent twice. */
-        clientId: entry.id,
-      });
+      const result = await sendQueuedEntry(entry);
       return result.ok ? { ok: true as const, messageId: result.message.id } : { ok: false as const, error: result.error };
     });
     const stop = startOutbox();

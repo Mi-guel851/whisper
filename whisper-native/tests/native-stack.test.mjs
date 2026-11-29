@@ -51,46 +51,14 @@ test("the storage layer is MMKV behind one small sync API, with honest fallbacks
   assert.match(storage, /\.set\(key, value\)/);
 });
 
-test("the hot paths read and write MMKV, not AsyncStorage", () => {
-  const supabase = read("lib/supabase.ts");
-  const cache = read("lib/offlineCache.ts");
-  const outbox = read("lib/outbox.ts");
-  assert.match(supabase, /storage: supabaseStorage/);
-  assert.match(cache, /from "\.\/storage"/);
-  assert.match(cache, /const raw = kvGet\(storageKey\(key\)\)/);
-  assert.match(cache, /kvSetAsync\(storageKey\(key\),/);
-  assert.match(outbox, /kvSetAsync\(STORAGE_KEY, snapshot\)/);
-  assert.match(outbox, /const raw = await kvGetAsync\(STORAGE_KEY\)/);
-  assert.doesNotMatch(cache, /await AsyncStorage\.(getItem|setItem|removeItem)/);
-  assert.match(cache, /legacyKeys = await AsyncStorage\.getAllKeys\(\)/);
-  assert.doesNotMatch(outbox, /AsyncStorage/);
-  // The one remaining AsyncStorage use in the cache is the one-time legacy
-  // purge on schema migration — dynamic import, old keys only.
-  assert.match(cache, /await import\("@react-native-async-storage\/async-storage"\)/);
+test('lightweight preferences retain MMKV while private messages and retries use SQLite',async()=>{
+ const fs=await import('node:fs');const readNative=path=>fs.readFileSync(new URL('../'+path,import.meta.url),'utf8');
+ const source=readNative('lib/outbox.ts');assert.match(source,/readOutboxRows/);assert.match(source,/writeOutboxRow/);assert.doesNotMatch(source,/kvSetAsync|AsyncStorage/);assert.match(readNative('lib/storage.ts'),/createMMKV/);assert.match(readNative('lib/localFirst/outboxStore.ts'),/INSERT OR REPLACE INTO outbox/);
 });
 
-test("the SQLite transcript store is a cache with a blob fallback, never a gate", () => {
-  const store = read("lib/messageStore.ts");
-  const conversation = read("app/conversation.tsx");
-  const core = read("lib/messageStoreCore.ts");
-  /* One SQLite file per conversation, opened lazily by the cache layer. */
-  assert.match(store, /openDatabaseAsync\(`whisper-chat-\$\{key\}\.db`\)/);
-  assert.doesNotMatch(store + core, /openDatabaseSync|execSync|runSync|getAllSync|withTransactionSync/);
-  assert.match(core, /PRIMARY KEY \(conversation_id, id\)/);
-  assert.match(core, /INSERT OR REPLACE INTO messages/);
-  assert.match(core, /falling back to blob cache/);
-  // Reads prefer rows; writes mirror after the durable acknowledgement; the
-  // offlineCache path stays in place behind every SQLite miss.
-  /* Every store call is scoped to both the account and the conversation. */
-  assert.match(conversation, /\(\) => loadTranscript\(userId, conversationId\)/);
-  assert.match(conversation, /hydrateCachedTranscript\(/);
-  assert.match(conversation, /saveTranscript\(userId, conversationId, changed\)/);
-  assert.match(conversation, /const removedIds = \[\.\.\.new Set\(\[\.\.\.removed, \.\.\.\(freshHint\?\.deletedIds/);
-  assert.match(conversation, /removeTranscriptMessages\(userId, conversationId, removedIds\)/);
-  assert.match(conversation, /reconcileCachedRange\(userId, conversationId/);
-  assert.match(core, /DELETE FROM messages WHERE conversation_id = \? AND id IN/);
-  assert.doesNotMatch(conversation, /saveTranscript\(conversationId, older\)/);
-  assert.match(conversation, /readCache<unknown>\(transcriptCacheKey\(userId, conversationId\)\)/);
+test('SQLite is the account-gated source for local conversation history',async()=>{
+ const fs=await import('node:fs');const readNative=path=>fs.readFileSync(new URL('../'+path,import.meta.url),'utf8');
+ const source=readNative('lib/messageStore.ts');assert.match(source,/withAccountDb/);assert.match(source,/revoked=0/);assert.match(source,/legacyPage/);assert.match(readNative('app/conversation.tsx'),/localConversation\(userId,conversationId\)/);assert.match(readNative('lib/messageStoreCore.ts'),/DELETE FROM messages WHERE conversation_id/);
 });
 
 test("the native dependencies are declared for the rebuild", () => {

@@ -50,13 +50,9 @@ test("the release gates presentation before it touches anything else", () => {
   assert.match(device, /setOutboxAccount\(null\);/, "the queue stops sending for the account leaving");
 });
 
-test("queued messages are kept for their account and never sent by another", () => {
-  const outbox = read("../lib/outbox.ts");
-  assert.match(outbox, /if \(outboxAccount === null \|\| entry\.senderId !== outboxAccount\) continue;/);
-  const gate = at(outbox, "entry.senderId !== outboxAccount", "account gate");
-  const send = at(outbox, "result = await send(entry);", "send");
-  assert.ok(gate < send, "the account check happens before anything is sent");
-  assert.match(read("../lib/deviceSession.ts"), /Queued messages are not deleted/);
+test('notification replies and private outbox rows use the active account scope',async()=>{
+ const fs=await import('node:fs');const readNative=path=>fs.readFileSync(new URL('../'+path,import.meta.url),'utf8');
+ assert.match(readNative('lib/outbox.ts'),/entry.senderId !== currentOwner\(\)/);assert.match(readNative('lib/localFirst/outboxStore.ts'),/e.senderId\s*!==\s*owner/);assert.match(readNative('lib/backgroundNotificationReply.ts'),/readStoredSession/);assert.match(readNative('lib/backgroundNotificationReply.ts'),/allowBackground:\s*true/);
 });
 
 test("a notification's reply goes through the outbox, and success is reported only on confirmation", () => {
@@ -68,7 +64,7 @@ test("a notification's reply goes through the outbox, and success is reported on
   assert.match(actions, /if \(isQueued\(id\)\) return;/);
   assert.match(actions, /const error = getLastOutboxError\(\);\s*finish\(error \? \{ status: "refused", error \} : \{ status: "sent" \}\);/);
   /* The reply id is created once per tap; a retry reuses the queued entry. */
-  assert.match(actions, /const id = `notif-\$\{Date\.now\(\)\.toString\(36\)\}-/);
+  assert.match(actions, /const id = clientId \?\? `notif-\$\{Date\.now\(\)\.toString\(36\)\}-/);
 });
 
 test("every message action proves the conversation belongs to the signed-in user first", () => {

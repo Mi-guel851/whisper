@@ -1,39 +1,20 @@
-import { kvGetAsync, kvSetAsync } from "./storage";
+import { beginObserveTiming, recordObserveEvent } from "./observeBridge";
 import { useEffect, useState } from "react";
 import { AppState } from "react-native";
-
-import { beginSync, checkConnectionNow, endSync, isOnline, isTransportError, onForeground, onReconnect, reportUnreachable } from "./net";
-import { beginObserveTiming, recordObserveEvent } from "./observeBridge";
-
-/**
- * THE OUTBOX — messages written while offline, sent when the connection returns.
- *
- * WHAT IT IS NOT
- *
- * It is not a second message store. The message the user typed is shown from
- * the normal transcript array with `pending: true` on it, exactly where it will
- * stay once the server confirms it — the outbox only owns the *retry*. That
- * keeps one source of truth for what is on screen, and means the reconciliation
- * below is a field update rather than a list splice.
- *
- * THE THREE STATES A ROW CAN BE IN
- *
- *   pending — queued or in flight. A clock glyph (the WhatsApp convention).
- *   sent    — the server returned a row; the local row is replaced by it.
- *   failed  — the server *answered* with a refusal (blocked, paywalled, RLS).
- *             Never dropped silently: the bubble keeps the text and offers
- *             Retry, because the alternative is losing something the user
- *             wrote.
- *
- * ORDERING
- *
- * Entries carry their creation time and are flushed oldest-first, so a
- * conversation read back after a reconnect is in the order it was written. Each
- * entry keeps its own client id, which is what the send callback returns and
- * what the screen uses to find the row to update — no positional matching, so a
- * realtime insert arriving from another device cannot shuffle the wrong row.
- */
-
+import {
+  beginSync,
+  endSync,
+  isOnline,
+  isTransportError,
+  onForeground,
+  onReconnect,
+  checkConnectionNow,
+  reportUnreachable,
+} from "./net";
+import { readOutboxRows, writeOutboxRow, deleteOutboxRow, acknowledgeOutboxRow } from "./localFirst/outboxStore";
+import { localAccount, onLocalAccountChange } from "./localFirst/account";
+import type { LocalImage } from "./uploads";
+import type { VoiceRecording } from "./types";
 export type OutboxEntry = {
   id: string;
   conversationId: string;
@@ -42,362 +23,300 @@ export type OutboxEntry = {
   replyToId: string | null;
   createdAt: number;
   attempts: number;
-  /**
-   * The server's refusal for this entry, or absent/null while it is merely
-   * queued. A refused entry is KEPT — it is not a retry candidate any more
-   * (retrying a policy refusal forever is a loop, not a queue), but it stays
-   * on the bubble with a Retry so the words are never silently lost.
-   */
   error?: string | null;
+  nextAttemptAt?: number;
+  state?: "pending" | "waiting" | "uploading" | "sending" | "failed";
+  kind?: "text" | "voice" | "photo" | "sticker" | "reaction" | "read" | "whisper-read";
+  recording?: VoiceRecording;
+  image?: LocalImage;
+  quality?: "standard" | "hd";
+  uploadedPhoto?: import("./uploads").UploadedAsset;
+  mediaUrl?: string;
+  mediaWidth?: number | null;
+  mediaHeight?: number | null;
+  viewOnce?: boolean;
+  targetId?: string;
+  emoji?: string | null;
+  stagingId?: string;
 };
-
-const STORAGE_KEY = "whisper-outbox-v1";
-
+export type OutboxSender = (
+  entry: OutboxEntry
+) => Promise<{ ok: true; messageId: string } | { ok: false; error: string; retryable?: boolean }>;
 let entries: OutboxEntry[] = [];
-/* The account whose queued messages may be sent right now. Null while signed out
-   or before the session is known, so nothing is sent until it is. */
 let outboxAccount: string | null = null;
-let loaded = false;
+let loadedFor: string | null = null;
 let loading: Promise<void> | null = null;
 let flushing = false;
-const listeners = new Set<() => void>();
-
-function emit() {
-  for (const listener of [...listeners]) listener();
+let running = false;
+let timer: ReturnType<typeof setTimeout> | null = null;
+let lastError: string | null = null;
+const listeners = new Set<() => void>(),
+  senders: OutboxSender[] = [];
+const backgroundSenders = new WeakSet<OutboxSender>();
+const emit = () => {
+  for (const listener of listeners) listener();
+};
+function currentOwner() {
+  const owner = outboxAccount ?? localAccount();
+  return owner && owner === localAccount() ? owner : null;
 }
-
-let persistence: Promise<void> = Promise.resolve();
-function persist() {
-  const snapshot = JSON.stringify(entries);
-  persistence = persistence.then(() => kvSetAsync(STORAGE_KEY, snapshot)).catch(error => {
-    console.warn("[outbox] persist failed:", error);
-  });
-  return persistence;
-}
-
-export async function loadOutbox(): Promise<void> {
-  if (loaded) return;
-  if (loading) return loading;
-  loading = (async () => {
-  try {
-    const raw = await kvGetAsync(STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as OutboxEntry[];
-      if (Array.isArray(parsed)) entries = parsed;
-    }
-  } catch {}
-  loaded = true;
+export function setOutboxAccount(owner: string | null) {
+  if (owner === outboxAccount) return;
+  outboxAccount = owner;
+  entries = [];
+  loadedFor = null;
+  loading = null;
   emit();
-  })();
-  return loading;
+  if (owner)
+    void loadOutbox()
+      .then(kickOutbox)
+      .catch(() => {});
 }
-
-/** Set on sign-in, cleared on sign-out. Only this account's entries are sent. */
-export function setOutboxAccount(userId: string | null): void {
-  outboxAccount = userId;
-  if (userId) kickOutbox();
+onLocalAccountChange(() => {
+  if (localAccount() !== outboxAccount) setOutboxAccount(localAccount());
+  if (!localAccount() && timer) {
+    clearTimeout(timer);
+    timer = null;
+  }
+});
+export async function loadOutbox() {
+  const owner = currentOwner();
+  if (!owner) return;
+  if (loadedFor === owner) return;
+  if (loading) return loading;
+  const task = readOutboxRows(owner).then((rows) => {
+    if (currentOwner() !== owner) return;
+    entries = rows;
+    loadedFor = owner;
+    emit();
+  });
+  loading = task;
+  try {
+    await task;
+  } finally {
+    if (loading === task) loading = null;
+  }
 }
-
-export function getOutbox(): OutboxEntry[] {
-  return entries;
-}
-
-export function subscribeOutbox(listener: () => void): () => void {
+const EMPTY_OUTBOX: OutboxEntry[] = [];
+export const getOutbox = () => (currentOwner() ? entries : EMPTY_OUTBOX);
+export const outboxFor = (id: string) => getOutbox().filter((row) => row.conversationId === id);
+export const isQueued = (id: string) => getOutbox().some((row) => row.id === id);
+export const getLastOutboxError = () => lastError;
+export function subscribeOutbox(listener: () => void) {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
   };
 }
-
-/** The queue for one conversation, oldest first. */
-export function outboxFor(conversationId: string): OutboxEntry[] {
-  return entries.filter((entry) => entry.conversationId === conversationId);
+export function useOutbox() {
+  const [version, setVersion] = useState(0);
+  useEffect(() => {
+    void loadOutbox().catch(() => {});
+    return subscribeOutbox(() => setVersion((v) => v + 1));
+  }, []);
+  void version;
+  return getOutbox();
 }
-
-export function isQueued(id: string): boolean {
-  return entries.some((entry) => entry.id === id);
-}
-
-export async function enqueue(entry: Omit<OutboxEntry, "attempts" | "createdAt"> & { createdAt?: number }) {
+export async function enqueue(
+  entry: Omit<OutboxEntry, "attempts" | "createdAt"> & { createdAt?: number }
+) {
   await loadOutbox();
-  const row: OutboxEntry = { ...entry, createdAt: entry.createdAt ?? Date.now(), attempts: 0, error: null };
-  entries = [...entries.filter(old => old.id !== row.id), row].sort((a, b) => a.createdAt - b.createdAt);
-  await persist();
+  if (entry.senderId !== currentOwner()) throw new Error("Sign in to queue this message.");
+  const row: OutboxEntry = {
+    ...entry,
+    createdAt: entry.createdAt ?? Date.now(),
+    attempts: 0,
+    error: null,
+    state: "pending",
+    nextAttemptAt: 0,
+  };
+  // A duplicate Android notification action reuses the existing durable entry.
+  if (entries.some((old) => old.id === row.id)) return;
+  await writeOutboxRow(row.senderId, row);
+  if (currentOwner() !== row.senderId) return;
+  entries = [...entries, row].sort((a, b) => a.createdAt - b.createdAt);
   emit();
   kickOutbox();
 }
-
 export async function dequeue(id: string) {
-  await loadOutbox();
-  const next = entries.filter((entry) => entry.id !== id);
-  if (next.length === entries.length) return;
-  entries = next;
-  await persist();
+  const row = entries.find((e) => e.id === id);
+  if (!row || row.senderId !== currentOwner()) return;
+  await deleteOutboxRow(row.senderId, id);
+  if (currentOwner() !== row.senderId) return;
+  entries = entries.filter((e) => e.id !== id);
   emit();
 }
-
-export async function clearConversationOutbox(conversationId: string) {
+export async function clearConversationOutbox(id: string) {
   await loadOutbox();
-  const next = entries.filter((entry) => entry.conversationId !== conversationId);
-  if (next.length === entries.length) return;
-  entries = next;
-  await persist();
-  emit();
+  for (const row of outboxFor(id)) await dequeue(row.id);
 }
-
-/**
- * Puts a refused entry back in the queue.
- *
- * The user tapped Retry on the bubble, which is the only thing that may undo a
- * refusal — the flush itself never retries one, so a blocked or paywalled
- * message cannot spin against the server. Returns whether the entry existed.
- */
-export async function retryOutboxEntry(id: string): Promise<boolean> {
-  await loadOutbox();
-  const index = entries.findIndex((entry) => entry.id === id);
-  if (index < 0) return false;
-  const next = [...entries];
-  next[index] = { ...next[index], error: null, attempts: 0 };
-  entries = next;
-  await persist();
-  emit();
-  return true;
-}
-
 export async function clearOutbox() {
   await loadOutbox();
-  entries = [];
-  await persist();
+  for (const row of getOutbox()) await dequeue(row.id);
+}
+async function update(row: OutboxEntry) {
+  await writeOutboxRow(row.senderId, row);
+  if (currentOwner() !== row.senderId) return;
+  entries = entries.map((e) => (e.id === row.id ? row : e));
   emit();
 }
-
-/**
- * Sends one queued message.
- *
- * The sender is injected rather than imported so this module has no dependency
- * on the message API and stays trivially testable — and so the conversation
- * screen's own `sendMessage` (with its reply threading and media handling) is
- * the only writer.
- */
-export type OutboxSender = (entry: OutboxEntry) => Promise<{ ok: true; messageId: string } | { ok: false; error: string }>;
-
-let lastError: string | null = null;
-
-export function getLastOutboxError(): string | null {
-  return lastError;
-}
-
-/**
- * Drains the queue, oldest first.
- *
- * A transport failure stops the flush and leaves the rest queued — trying the
- * following nine messages against a dead radio just burns battery and produces
- * nine identical failures. A server *refusal* is recorded and that entry is
- * dropped from the retry loop (the screen shows Retry on its bubble), because
- * retrying a policy refusal forever is not a queue, it is a loop.
- */
-export async function flushOutbox(send: OutboxSender): Promise<{ sent: number; failed: number }> {
-  if (flushing) return { sent: 0, failed: 0 };
-  if (!isOnline()) return { sent: 0, failed: 0 };
+export async function patchOutboxEntry(id:string,patch:Partial<OutboxEntry>){const row=getOutbox().find(entry=>entry.id===id);if(row)await update({...row,...patch,id:row.id,senderId:row.senderId,conversationId:row.conversationId})}
+export async function retryOutboxEntry(id: string) {
   await loadOutbox();
-  // Two callers may both have been waiting for storage hydration.
+  const row = getOutbox().find((e) => e.id === id);
+  if (!row) return false;
+  await update({ ...row, error: null, attempts: 0, nextAttemptAt: 0, state: "pending" });
+  kickOutbox();
+  return true;
+}
+export function retryDelay(attempt: number, random = Math.random) {
+  return Math.round(Math.min(60_000, 1000 * 2 ** Math.min(attempt, 6)) * (0.75 + random() * 0.5));
+}
+function schedule() {
+  if (!running || timer || !currentOwner() || !isOnline() || AppState.currentState !== "active")
+    return;
+  const next = getOutbox()
+    .filter((e) => !e.error)
+    .reduce((time, e) => Math.min(time, e.nextAttemptAt ?? 0), Infinity);
+  if (!Number.isFinite(next)) return;
+  timer = setTimeout(() => {
+    timer = null;
+    kickOutbox();
+  }, Math.max(50, next - Date.now()));
+}
+export async function flushOutbox(send: OutboxSender) {
+  if (
+    flushing ||
+    !isOnline() ||
+    !currentOwner() ||
+    (AppState.currentState !== "active" && !backgroundSenders.has(send))
+  )
+    return { sent: 0, failed: 0 };
+  await loadOutbox();
   if (flushing) return { sent: 0, failed: 0 };
-  if (entries.length === 0) return { sent: 0, failed: 0 };
-
-  const observeStartedAt = beginObserveTiming();
+  const observed = beginObserveTiming();
   flushing = true;
   beginSync();
-  let sent = 0;
-  let failed = 0;
-  let interrupted = false;
-  let finishedLoop = false;
-
+  const owner = currentOwner();
+  let sent = 0,
+    failed = 0;
+  const waitingConversations=new Set<string>();
   try {
-    for (const entry of entries) {
-      if (!isOnline()) {
-        interrupted = true;
-        break;
-      }
-      /* An entry is sent only by the account that wrote it. It is left queued,
-         not refused: another account's session must never send it, and it must
-         not be dropped as a refusal either, since it belongs to someone who may
-         sign back in. */
-      if (outboxAccount === null || entry.senderId !== outboxAccount) continue;
-
-      /* A refused entry waits for the user, not for the next tick. It is never
-         re-sent automatically; `retryOutboxEntry` is the only door back. */
+    for (const entry of [...getOutbox()]) {
+      if (currentOwner() !== owner || !isOnline()) break;
       if (entry.error) continue;
-
+      if(waitingConversations.has(entry.conversationId))continue;
+      if ((entry.nextAttemptAt ?? 0) > Date.now()) {waitingConversations.add(entry.conversationId);continue;}
+      await update({
+        ...entry,
+        state: entry.kind === "photo" || entry.kind === "voice" ? "uploading" : "sending",
+      });
       let result: Awaited<ReturnType<OutboxSender>>;
       try {
         result = await send(entry);
       } catch (error) {
-        // A thrown transport failure must not become an unhandled rejection or
-        // turn a durable pending message into a terminal refusal.
-        result = { ok: false, error: isTransportError(error)
-          ? `Network: ${error instanceof Error ? error.message : String(error)}`
-          : "Network send interrupted. Try again." };
+        result = {
+          ok: false,
+          error: isTransportError(error)
+            ? "Network send interrupted."
+            : error instanceof Error
+            ? error.message
+            : "Unable to send this message.",
+          retryable: isTransportError(error),
+        };
       }
+      if (currentOwner() !== owner) break;
       if (result.ok) {
-        sent += 1;
-        await dequeue(entry.id);
+        await acknowledgeOutboxRow(entry.senderId,entry.id,result.messageId);
+        entries=entries.filter(row=>row.id!==entry.id);emit();
+        sent++;
         lastError = null;
         continue;
       }
-
-      const transport = isTransportError(result.error) || /network|fetch|timeout|offline|socket/i.test(result.error);
-      if (transport) {
-        // Still down. Leave this and everything after it queued.
-        interrupted = true;
-        lastError = result.error;
-        reportUnreachable(new TypeError(result.error));
+      lastError = result.error;
+      const attempts = entry.attempts + 1;
+      const retryable =
+        result.retryable ??
+        (!isOnline() ||
+          isTransportError(result.error) ||
+          /network|fetch|timeout|offline|temporarily|503|502|429|socket/i.test(result.error));
+      if (retryable && attempts < 8) {
+        await update({
+          ...entry,
+          attempts,
+          state: "waiting",
+          nextAttemptAt: Date.now() + retryDelay(attempts),
+          error: null,
+        });
+        if (isTransportError(result.error))
+          reportUnreachable(new TypeError("Network send interrupted."));
         break;
       }
-
-      /* A real refusal. THE ENTRY STAYS. Dequeuing it here removed the only
-         thing the transcript renders a queued message from, so a blocked or
-         paywalled message vanished from the thread as if it had never been
-         written — the exact silent loss the queue exists to prevent. Its error
-         is persisted, both so the bubble can say "Not sent" and so a restart
-         does not quietly try it again. */
-      failed += 1;
-      lastError = result.error;
-      const index = entries.findIndex((row) => row.id === entry.id);
-      if (index >= 0) {
-        const next = [...entries];
-        next[index] = { ...next[index], error: result.error, attempts: next[index].attempts + 1 };
-        entries = next;
-        await persist();
-        emit();
-      }
+      failed++;
+      await update({ ...entry, attempts, state: "failed", error: result.error, nextAttemptAt: 0 });
     }
-    finishedLoop = true;
   } finally {
     flushing = false;
     endSync();
     recordObserveEvent(
       "whisper.outbox",
-      interrupted || !finishedLoop ? "interrupted" : failed > 0 ? "rejected" : "completed",
-      observeStartedAt
+      failed ? "rejected" : lastError ? "interrupted" : "completed",
+      observed
     );
+    schedule();
   }
-
   return { sent, failed };
 }
-
-/** Re-renders the caller whenever the queue changes. */
-export function useOutbox(): OutboxEntry[] {
-  const [rows, setRows] = useState<OutboxEntry[]>(getOutbox);
-  useEffect(() => {
-    void loadOutbox();
-    setRows(getOutbox());
-    return subscribeOutbox(() => setRows(getOutbox()));
-  }, []);
-  return rows;
-}
-
-/**
- * THE SENDER STACK.
- *
- * WHY A STACK RATHER THAN ONE SLOT
- *
- * Two different things need to be the sender, and only one of them can win:
- *
- *   • the ROOT registers a plain sender at launch, so a message queued on the
- *     train is delivered while the user is somewhere else in the app — which is
- *     the entire point of "queued offline, delivered later";
- *   • a CONVERSATION registers a richer sender while it is open, because it can
- *     additionally drop the optimistic bubble and insert the server's row on the
- *     same frame, instead of waiting for the realtime echo.
- *
- * With a single slot, the conversation's cleanup on unmount reset the root's
- * registration to null and background delivery silently stopped. Last
- * registered wins; removal is by identity, so unmounting the thread restores the
- * root sender rather than clearing the registry.
- */
-const senders: OutboxSender[] = [];
-
-export function registerOutboxSender(sender: OutboxSender): () => void {
+export function registerOutboxSender(
+  sender: OutboxSender,
+  options?: { allowBackground?: boolean }
+) {
+  if (options?.allowBackground) backgroundSenders.add(sender);
   senders.push(sender);
   if (running) kickOutbox();
   return () => {
-    const index = senders.lastIndexOf(sender);
-    if (index >= 0) senders.splice(index, 1);
+    const i = senders.lastIndexOf(sender);
+    if (i >= 0) senders.splice(i, 1);
   };
 }
-
-function activeSender(): OutboxSender | null {
-  return senders.length > 0 ? senders[senders.length - 1] : null;
+export function kickOutbox() {
+  const sender = senders.at(-1);
+  if (
+    sender &&
+    currentOwner() &&
+    isOnline() &&
+    (AppState.currentState === "active" || backgroundSenders.has(sender))
+  )
+    void flushOutbox(sender).catch(() => {
+      lastError = "Could not access your pending messages. Please retry.";
+    });
 }
-
-/**
- * HOW LONG AFTER LAUNCH THE FIRST DRAIN MAY RUN.
- *
- * LAUNCH TRIAGE: this is AFTER-FIRST-FRAME work, not must-before-first-screen.
- * The queue belongs to a previous session and nobody is waiting on it, so it
- * must never compete with the launch — but it must also not wait for a
- * reconnect that will never come, which is what happened before: the network
- * layer opens a fresh session believing it is online, so a message queued
- * offline in the last session simply sat there until the radio dropped again.
- * 1.5s is past the launch floor's first frame and inside the splash floor the
- * product already has; the drain itself does nothing at all when the queue is
- * empty (`flushOutbox` returns before its first await).
- */
-const FIRST_DRAIN_MS = 1_500;
-const RETRY_PENDING_MS = 2_000;
-let retryTimer: ReturnType<typeof setTimeout> | null = null;
-let running = false;
-
-function schedulePendingRetry() {
-  if (retryTimer) clearTimeout(retryTimer);
-  retryTimer = null;
-  if (!running || !outboxAccount || !activeSender() ||
-      AppState.currentState === "background" || AppState.currentState === "inactive" ||
-      !entries.some(entry => entry.senderId === outboxAccount && !entry.error)) return;
-  retryTimer = setTimeout(() => { retryTimer = null; kickOutbox(); }, RETRY_PENDING_MS);
-}
-
-/**
- * Starts the queue's three triggers: reconnecting after a drop, returning to
- * the foreground, and one deferred drain after a cold start.
- */
-export function startOutbox(): () => void {
+export function startOutbox() {
+  if (running) return () => {};
   running = true;
-  void loadOutbox();
-  const stopReconnect = onReconnect(() => {
+  const reconnect = () => {
+    if (timer) {
+      clearTimeout(timer);
+      timer = null;
+    }
     kickOutbox();
+  };
+  const stops = [
+    onReconnect(reconnect),
+    onForeground(() => {
+      kickOutbox();
+      void checkConnectionNow();
+    }),
+  ];
+  const app = AppState.addEventListener("change", (state) => {
+    if (state === "active") kickOutbox();
   });
-  /* A phone out of a pocket is not a reconnect: `onReconnect` deliberately
-     stays quiet when the network never went down, so the resume path needs its
-     own trigger. `kickOutbox` is a no-op when the queue is empty or we are
-     offline, so this costs nothing on the resumes where there is no work. */
-  const stopForeground = onForeground(() => kickOutbox());
-  const firstDrain = setTimeout(() => {
-    if (AppState.currentState !== "background" && AppState.currentState !== "inactive") kickOutbox();
-  }, FIRST_DRAIN_MS);
-  const stopQueue = subscribeOutbox(schedulePendingRetry);
-  const appState = AppState.addEventListener("change", next => {
-    if (next === "active") kickOutbox();
-    else if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
-  });
+  kickOutbox();
   return () => {
     running = false;
-    stopReconnect();
-    stopForeground();
-    clearTimeout(firstDrain);
-    stopQueue();
-    appState.remove();
-    if (retryTimer) clearTimeout(retryTimer);
-    retryTimer = null;
+    for (const stop of stops) stop();
+    app.remove();
+    if (timer) clearTimeout(timer);
+    timer = null;
   };
-}
-
-/** Drains the queue now, if anything is waiting and a sender is registered. */
-export function kickOutbox() {
-  const sender = activeSender();
-  if (!sender) return;
-  if (!isOnline()) checkConnectionNow();
-  void flushOutbox(sender).catch(error => {
-    console.warn("[outbox] drain interrupted:", error);
-  }).finally(schedulePendingRetry);
 }

@@ -305,8 +305,10 @@ export default function Settings() {
       </View>
       <SettingsQuery.Provider value={search}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll}>
-        {search.trim() && !Object.keys(SETTINGS_SEARCH_INDEX).some(title => settingsSectionMatch(search, title)) ? <Text accessibilityRole="text" style={styles.searchEmpty}>No settings found. Try “privacy”, “theme” or “notifications”.</Text> : null}
+        {search.trim() && ![...Object.keys(SETTINGS_SEARCH_INDEX), "Storage and Data"].some(title => settingsSectionMatch(search, title, title === "Storage and Data" ? "offline messages downloads media restoration sync" : "")) ? <Text accessibilityRole="text" style={styles.searchEmpty}>No settings found. Try “privacy”, “theme” or “notifications”.</Text> : null}
         <Section title="Appearance"><SheetRow icon="color-palette-outline" label="Appearance" detail={appearanceLabel} onPress={() => router.push("/appearance")} /></Section>
+        <Section title="Storage and Data"><SheetRow icon="server-outline" label="Storage and Data" detail="Offline messages, downloads, restoration and sync" onPress={() => router.push("/storage-data")} /></Section>
+
         <Section title="Notifications">
           {rows.map((row) => (
             <SettingRow
@@ -673,7 +675,7 @@ function Section({
 }) {
   const styles = useStyles(makeStyles);
   const query = useContext(SettingsQuery);
-  if (!settingsSectionMatch(query, title, subtitle)) return null;
+  if (!settingsSectionMatch(query, title, subtitle, title === "Storage and Data" ? "offline messages downloads media restoration sync" : "")) return null;
   return (
     <View style={styles.section}>
       <View style={styles.sectionHead}>
@@ -896,5 +898,6 @@ const makeStyles = () =>
 
     footer: { color: COLORS.subtle, fontSize: 11, textAlign: "center", lineHeight: 16, paddingHorizontal: 12, marginTop: 8 },
   });
+
 
 

@@ -26,7 +26,7 @@ test('a reused identity row never renders the previous user badge, even before e
 });
 test('public identity avatars reuse cached drawables without loading pulses or fade transitions',async()=>{
  const {Avatar}=load(new URL('../components/Avatar.tsx',import.meta.url).pathname,{
-  '@/components/BrandIcon':{BrandIonicons:'Icon'},'expo-image':{Image:'Image'},'expo-linear-gradient':{LinearGradient:'Gradient'},
+  '@/lib/localFirst/account':{localAccount:()=>null},'@/lib/localFirst/media':{localMedia:async()=>null,autoDownloadAllowed:async()=>false,resolveMedia:async()=>null},'@/components/BrandIcon':{BrandIonicons:'Icon'},'expo-image':{Image:'Image'},'expo-linear-gradient':{LinearGradient:'Gradient'},
   'react-native':{StyleSheet:{create:x=>x},Text:'Text',View:'View'},'@/components/OfficialBadge':{default:'OfficialBadge'},
   '@/components/TimelineImage':{TimelineImage:'TimelineImage'},'@/lib/identity':{useAnonName:()=> 'Anon',generatedAvatarUrl:id=>'https://avatar/'+id},
   '@/lib/theme':{COLORS:{},GRADIENT_COLORS:['a','b'],useStyles:fn=>fn()},
