@@ -2,15 +2,11 @@
 import { AnimatePresence } from "framer-motion";
 
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  FileText,
-  Lightbulb,
   LifeBuoy,
-  Palette,
   Flag,
-  ScrollText,
   Settings,
   Share2,
   ShieldCheck,
@@ -19,7 +15,6 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
-import { useTheme } from "@/components/ThemeProvider";
 import { useToast } from "@/components/ToastProvider";
 import Modal from "@/components/Modal";
 import LogoutButton from "@/components/LogoutButton";
@@ -65,29 +60,9 @@ type ProfileOptionsSheetProps = {
   onRelationChanged?: () => void;
 };
 
-const ACCOUNT_LINKS: Array<{
-  href: string;
-  icon: LucideIcon;
-  label: string;
-  detail: string | ((ctx: { themeName: string }) => string);
-}> = [
-  { href: "/appearance", icon: Palette, label: "Appearance", detail: ({ themeName }) => themeName },
-  { href: "/settings", icon: Settings, label: "Settings", detail: "Adjust account preferences" },
-  { href: "/feedback", icon: Lightbulb, label: "Feedback", detail: "Share your thoughts" },
-  {
-    href: "/contact-support",
-    icon: LifeBuoy,
-    label: "Contact Support",
-    detail: "Get help with your account",
-  },
-  {
-    href: "/community-guidelines",
-    icon: ScrollText,
-    label: "Community Guidelines",
-    detail: "Read the rules",
-  },
-  { href: "/privacy", icon: ShieldCheck, label: "Privacy Policy", detail: "How your data is handled" },
-  { href: "/terms", icon: FileText, label: "Terms of Service", detail: "Read the app terms" },
+const ACCOUNT_LINKS: Array<{ href: string; icon: LucideIcon; label: string; detail: string }> = [
+  { href: "/settings", icon: Settings, label: "Settings", detail: "Appearance, privacy and preferences" },
+  { href: "/contact-support", icon: LifeBuoy, label: "Contact Support", detail: "Get help with your account" },
 ];
 
 const MAX_DETAILS = 400;
@@ -102,7 +77,6 @@ export default function ProfileOptionsSheet({
 }: ProfileOptionsSheetProps) {
   const router = useRouter();
   const { showToast } = useToast();
-  const { theme } = useTheme();
 
   const [reporting, setReporting] = useState(false);
   const [reportReason, setReportReason] = useState<UserReportReason | null>(null);
@@ -226,6 +200,10 @@ export default function ProfileOptionsSheet({
     );
   }
 
+  const pendingNavigation = useRef<(() => void) | null>(null);
+  useEffect(() => { if (open) pendingNavigation.current = null; }, [open]);
+  const finishNavigation = () => { const action = pendingNavigation.current; pendingNavigation.current = null; action?.(); };
+
   const selectedReason = USER_REPORT_REASONS.find((entry) => entry.key === reportReason);
 
   return <AnimatePresence propagate>{(
@@ -233,13 +211,14 @@ export default function ProfileOptionsSheet({
       <Modal
         open={open}
         onClose={handleClose}
-        variant={mode === "own" ? "page" : "sheet"}
+        onExitComplete={finishNavigation}
+        variant={mode === "own" ? "center" : "sheet"}
         size="md"
         glass
         title={mode === "own" ? "Account options" : profile ? identityLabel ?? `@${profile.username}` : "Profile"}
         description={
           mode === "own"
-            ? "Everything the old profile page listed, in one place."
+            ? "Manage your account or open settings."
             : "What you can do with this profile."
         }
       >
@@ -252,10 +231,10 @@ export default function ProfileOptionsSheet({
                     key={href}
                     icon={Icon}
                     label={label}
-                    detail={typeof detail === "function" ? detail({ themeName: theme.name }) : detail}
+                    detail={detail}
                     onClick={() => {
+                      pendingNavigation.current = () => router.push(href);
                       onClose();
-                      router.push(href);
                     }}
                   />
                 ))}

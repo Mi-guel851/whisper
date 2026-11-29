@@ -24,12 +24,12 @@ test('new modal lifetimes use completion callbacks instead of animation timers',
  for(const p of ['whisper-native/components/SpringModal.tsx','whisper-native/components/MorphSheet.tsx','whisper-native/components/Sheet.tsx','whisper-native/lib/popupAnim.ts'])assert.doesNotMatch(readFileSync(path.join(root,p),'utf8'),/\bsetTimeout\s*\(/,p);
 });
 
-test('direct interactions visually settle within 250ms instead of a second-long tail',()=>{
+test('direct interactions visually settle within 180ms with immediate travel instead of a second-long tail',()=>{
  const {SPRING_VARIANTS:presets}=loadStripped(new URL('../lib/springs.ts',import.meta.url),{},['SPRING_VARIANTS']);
  for(const name of ['snappy','sheet','morph']){
   const {damping:c,stiffness:k,mass:m}=presets[name], omega=Math.sqrt(k/m), z=c/(2*Math.sqrt(k*m)), wd=omega*Math.sqrt(1-z*z);
   const residual=t=>Math.exp(-z*omega*t)*(Math.cos(wd*t)+z*omega/wd*Math.sin(wd*t));
-  assert.ok(Math.abs(residual(.15))<.05,name+' has reached the control');
-  assert.ok(Math.abs(residual(.25))<.01,name+' has visually settled');
+  assert.ok(Math.abs(residual(.10))<.03,name+' has reached the control');
+  assert.ok(Math.abs(residual(.18))<.005,name+' has visually settled');
  }
 });

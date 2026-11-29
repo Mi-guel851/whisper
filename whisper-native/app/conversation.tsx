@@ -687,18 +687,23 @@ function ConversationScreen() {
   const [menuAnchorReady, setMenuAnchorReady] = useState(false);
   const menuMeasureRequestRef = useRef(0);
   const menuMeasureTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const closeMessageMenu = useCallback(() => {
+  const menuPresentedRef = useRef(false);
+  const afterMenuExit = useRef<(() => void) | null>(null);
+  const finishMessageMenu = useCallback(() => {
+    menuPresentedRef.current = false;
+    setMenuFocusedMessageId(null); setMenuMessageId(null); setMenuAnchor(null); setMenuAnchorReady(false);
+    const action = afterMenuExit.current; afterMenuExit.current = null; action?.();
+  }, []);
+  const closeMessageMenu = useCallback((afterClose?: () => void) => {
+    if (typeof afterClose === "function") afterMenuExit.current = afterClose;
     menuMeasureRequestRef.current += 1;
     if (menuMeasureTimerRef.current) clearTimeout(menuMeasureTimerRef.current);
     menuMeasureTimerRef.current = null;
-    /* The row's ghost is released through the store, in the same turn the menu
-       closes: a frame with neither the clone nor the bubble would read as the
-       message having been deleted. */
-    setMenuFocusedMessageId(null);
-    setMenuMessageId(null);
-    setMenuAnchor(null);
-    setMenuAnchorReady(false);
-  }, []);
+    // Keep the selected row hidden and retain its geometry until the exit
+    // reaches the original bubble. Clearing it here used to flash a fallback.
+    if (!menuPresentedRef.current) finishMessageMenu();
+    else setMenuAnchorReady(false);
+  }, [finishMessageMenu]);
 
   useEffect(() => () => {
     menuMeasureRequestRef.current += 1;
@@ -938,6 +943,7 @@ function ConversationScreen() {
      -------------------------------------------------------------------- */
   const openMenuFor = useCallback(
     (messageId: string, node: View | null, premeasured?: MenuAnchor | null) => {
+      afterMenuExit.current = null;
       const request = ++menuMeasureRequestRef.current;
       if (menuMeasureTimerRef.current) clearTimeout(menuMeasureTimerRef.current);
       setMenuMessageId(messageId);
@@ -960,6 +966,7 @@ function ConversationScreen() {
            it must stay visible rather than vanish. */
         setMenuFocusedMessageId(anchor ? messageId : null);
         setMenuAnchor(anchor);
+        menuPresentedRef.current = true;
         setMenuAnchorReady(true);
       };
 
@@ -3565,6 +3572,7 @@ function ConversationScreen() {
             <MessageBubble
               message={menuMessage}
               presentational
+              previewWidth={menuAnchor?.width}
               mine={menuMessage.sender_id === userId}
               claimedPhotoUri={claimedPhotos[menuMessage.id]}
               claimedAudioUri={claimedAudio[menuMessage.id]}
@@ -3591,12 +3599,13 @@ function ConversationScreen() {
         bubbleStyleId={bubbleStyleId}
         ownedStyles={ownedStyles}
         onClose={closeMessageMenu}
+        onExitComplete={finishMessageMenu}
         onReact={(emoji) => {
           if (menuMessage) void toggleReaction(menuMessage.id, emoji);
         }}
         onReply={() => {
-          if (menuMessage) replyToMessage(menuMessage);
-          closeMessageMenu();
+          const selected = menuMessage;
+          closeMessageMenu(() => { if (selected) replyToMessage(selected); });
         }}
         onForward={() => {
           const text = menuMessage?.content?.trim();
@@ -4185,9 +4194,6 @@ const TranscriptRow = memo(function TranscriptRow({
       <MessageArrival id={`${message.conversation_id}:${message.client_id ?? message.id}`} createdAt={message.created_at} readyAt={motionReadyAt} active={active}>
       <View
         collapsable={false}
-        ref={(node) => {
-          nodeRef.current = node;
-        }}
         /* The menu shows a sharp clone above the blur; the real row goes
            transparent while it's up so the two never stack. */
         style={menuOpen ? styles.menuGhost : undefined}
@@ -4219,6 +4225,7 @@ const TranscriptRow = memo(function TranscriptRow({
               vibrate("select");
               onOpenMenu(message.id, nodeRef.current, pressAnchorRef.current);
             }}
+            measurementRef={nodeRef}
             onHoldBegin={measureForMenu}
           />
         </View>
@@ -4249,6 +4256,7 @@ function MessageBubble({
   onReply,
   onRetrySend,
   presentational = false,
+  measurementRef, previewWidth,
 }: {
   message: DirectMessage;
   mine: boolean;
@@ -4282,6 +4290,8 @@ function MessageBubble({
    * the real row without branching.
    */
   presentational?: boolean;
+  measurementRef?: React.Ref<View>;
+  previewWidth?: number;
 }) {
   const styles = useStyles(makeStyles);
   /* A NUMERIC cap, not a percentage: Android's measure pass hands children the
@@ -4607,13 +4617,14 @@ function MessageBubble({
   );
 
   return (
-    <View
+    <View ref={measurementRef} collapsable={false}
       style={[
         styles.swipeOuter,
+        presentational && { width: previewWidth, flexShrink: 0 },
         mine && styles.swipeOuterMine,
         /* One rhythm for the whole transcript: air where the speaker
            changes, 3dp inside a sender's run (lib/bubbleShape). */
-        { maxWidth: bubbleCap, marginBottom: gapAbove(position) },
+        { maxWidth: presentational && previewWidth ? previewWidth : bubbleCap, marginBottom: presentational ? 0 : gapAbove(position) },
       ]}
     >
       {swipeReplyIcon}

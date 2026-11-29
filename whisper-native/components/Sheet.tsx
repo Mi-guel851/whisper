@@ -16,11 +16,11 @@ import { COLORS, GLASS, RADIUS, popupShadow, useStyles } from "@/lib/theme";
 import { SPRINGS } from "@/lib/springs";
 import { useReducedMotion } from "@/lib/reducedMotion";
 
-export function Sheet({ visible, onClose, title, subtitle, titleStyle, subtitleStyle, children,
+export function Sheet({ visible, onClose, onDismiss, title, subtitle, titleStyle, subtitleStyle, children,
  dismissable = true, showClose = dismissable, variant = "sheet", scroll = false, footer,
  maxHeightRatio = .9, showHandle = true, originRef,
 }: {
- visible: boolean; onClose: () => void; title?: string; subtitle?: string;
+ visible: boolean; onClose: () => void; onDismiss?: () => void; title?: string; subtitle?: string;
  titleStyle?: StyleProp<TextStyle>; subtitleStyle?: StyleProp<TextStyle>; children: React.ReactNode;
  dismissable?: boolean; showClose?: boolean; variant?: "center" | "sheet" | "page";
  scroll?: boolean; footer?: React.ReactNode; maxHeightRatio?: number; showHandle?: boolean;
@@ -40,17 +40,23 @@ export function Sheet({ visible, onClose, title, subtitle, titleStyle, subtitleS
  const frame = useRef({ children, footer, title, subtitle });
  if (visible) frame.current = { children, footer, title, subtitle };
  ({ children, footer, title, subtitle } = frame.current);
- const latest = useRef({ visible, dismissable, onClose, complete: presentation?.complete });
- latest.current = { visible, dismissable, onClose, complete: presentation?.complete };
+ const latest = useRef({ visible, dismissable, onClose, onDismiss, complete: presentation?.complete });
+ latest.current = { visible, dismissable, onClose, onDismiss, complete: presentation?.complete };
  const closing = useRef(false);
- const finish = useCallback(() => { setRetained(false); latest.current.complete?.(); }, []);
+ const presented = useRef(visible);
+ useEffect(() => { if (visible) presented.current = true; }, [visible]);
+ const finish = useCallback(() => {
+  if (!presented.current || latest.current.visible) return;
+  presented.current = false;
+  setRetained(false); latest.current.complete?.(); latest.current.onDismiss?.();
+ }, []);
  const sheetClosed = useCallback(() => {
   const wasClosing = closing.current;
   closing.current = false;
   // forceClose cannot be interrupted. Honour a reopen after its completion.
   if (wasClosing && latest.current.visible) { ref.current?.snapToIndex(0); return; }
-  finish();
-  if (latest.current.visible && latest.current.dismissable) latest.current.onClose();
+  if (latest.current.visible && latest.current.dismissable) { latest.current.onClose(); setRetained(false); latest.current.complete?.(); presented.current = false; latest.current.onDismiss?.(); }
+  else finish();
  }, [finish]);
  useEffect(() => {
   if (variant !== "sheet" || visible || !retained || closing.current) return;

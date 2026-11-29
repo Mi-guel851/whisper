@@ -2,7 +2,7 @@ import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import { Alert, StyleSheet, Text, View } from "react-native";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
 
@@ -11,7 +11,6 @@ import { resetBadges } from "@/lib/badges";
 import { vibrate } from "@/lib/haptics";
 import { detachNotifications } from "@/lib/push";
 import { useSession } from "@/lib/session";
-import { useTheme } from "@/lib/ThemeProvider";
 import { COLORS, FILLS, GLASS, useStyles, withAlpha } from "@/lib/theme";
 import type { Profile } from "@/lib/types";
 
@@ -47,13 +46,8 @@ type AccountRow = {
 
 /** Web `ACCOUNT_LINKS` — same order, same copy, matching icons. */
 const ACCOUNT_ROWS: AccountRow[] = [
-  { icon: "color-palette-outline", title: "Appearance", subtitle: "", route: "/appearance" },
-  { icon: "settings-outline", title: "Settings", subtitle: "Adjust account preferences", route: "/settings" },
-  { icon: "bulb-outline", title: "Feedback", subtitle: "Share your thoughts", route: "/feedback" },
+  { icon: "settings-outline", title: "Settings", subtitle: "Appearance, privacy and preferences", route: "/settings" },
   { icon: "help-buoy-outline", title: "Contact Support", subtitle: "Get help with your account", route: "/contact-support" },
-  { icon: "reader-outline", title: "Community Guidelines", subtitle: "Read the rules", route: "/community-guidelines" },
-  { icon: "shield-checkmark-outline", title: "Privacy Policy", subtitle: "How your data is handled", route: "/privacy" },
-  { icon: "document-text-outline", title: "Terms of Service", subtitle: "Read the app terms", route: "/terms" },
 ];
 
 /** The sheet's rows wear the profile's accent — the brand ramp's cyan, mixed
@@ -97,26 +91,19 @@ export function AccountOptionsSheet({
 }) {
   const styles = useStyles(makeStyles);
   const { signOut } = useSession();
-  const { themeId, resolvedTheme } = useTheme();
-
-  const themeLabel =
-    themeId === "system"
-      ? "System"
-      : resolvedTheme === "light"
-        ? "Light"
-        : resolvedTheme === "mono"
-          ? "Black & White"
-          : "Dark";
-
   /* The verification row's three faces. "Verified" is the server's answer
      recomputed against the clock, never a flag taken on trust. */
   const verified = Boolean(verification?.verified);
   const pending = !verified && verification?.latest?.status === "pending";
 
+  const pendingNavigation = useRef<(() => void) | null>(null);
+  useEffect(() => { if (visible) pendingNavigation.current = null; }, [visible]);
+  const finishNavigation = () => { const action = pendingNavigation.current; pendingNavigation.current = null; action?.(); };
+
   const go = (route: Parameters<typeof router.push>[0]) => {
     vibrate("tap");
+    pendingNavigation.current = () => router.push(route);
     onClose();
-    requestAnimationFrame(() => router.push(route));
   };
 
   const doSignOut = async () => {
@@ -140,9 +127,10 @@ export function AccountOptionsSheet({
 
   return (
     <Sheet
-      variant="page"
+      variant="center"
       visible={visible}
       onClose={onClose}
+      onDismiss={finishNavigation}
       title="Account options"
       showClose
       scroll
@@ -156,8 +144,8 @@ export function AccountOptionsSheet({
         <Pressable
           onPress={() => {
             vibrate("tap");
+            pendingNavigation.current = onOpenVerification;
             onClose();
-            requestAnimationFrame(() => onOpenVerification());
           }}
           style={borderlessPopupStyle(styles.row)}
           android_ripple={{ color: FILLS[1] }}
@@ -197,7 +185,7 @@ export function AccountOptionsSheet({
           under the full width of the row — the last row included. */}
       <View style={borderlessPopupStyle(styles.list)}>
         {ACCOUNT_ROWS.map((row) => {
-          const subtitle = row.title === "Appearance" ? themeLabel : row.subtitle;
+          const subtitle = row.subtitle;
           return (
             <Pressable
               key={row.title}

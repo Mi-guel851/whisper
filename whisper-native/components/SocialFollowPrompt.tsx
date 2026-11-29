@@ -1,3 +1,4 @@
+import { MorphSheet } from "@/components/MorphSheet";
 import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { MotionPresence } from "@/components/SpringModal";
 import { LinearGradient } from "expo-linear-gradient";
@@ -215,7 +216,7 @@ export default function SocialFollowPrompt() {
     void Linking.openURL(link.url);
   };
 
-  const { mounted, backdropStyle, popStyle } = usePopupFade(open);
+  const { mounted, backdropStyle, finishExit } = usePopupFade(open, true);
 
   if (links.length === 0 || !mounted || callBusy) return <MotionPresence>{null}</MotionPresence>;
 
@@ -227,7 +228,8 @@ export default function SocialFollowPrompt() {
 
           <Pressable style={borderlessPopupStyle(StyleSheet.absoluteFill)} onPress={close} accessibilityRole="button" accessibilityLabel="Dismiss follow prompt" />
         </Animated.View>
-        <Animated.View style={borderlessPopupStyle([styles.card, popStyle])}>
+        <MorphSheet visible={open} onExitComplete={finishExit} style={{ width: "100%", maxWidth: 380 }}>
+        <View style={borderlessPopupStyle(styles.card)}>
           <View style={borderlessPopupStyle(styles.brandTile)}>
             <GhostMark size={34} />
           </View>
@@ -271,7 +273,7 @@ export default function SocialFollowPrompt() {
             <Ionicons name="heart-outline" size={12} color={COLORS.subtle} />
             <Text style={styles.footnoteText}>One tap and we&apos;ll stop asking</Text>
           </View>
-        </Animated.View>
+        </View></MorphSheet>
       </View>
     </Modal>
   )}</MotionPresence>;

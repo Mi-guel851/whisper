@@ -1,3 +1,5 @@
+import { useReducedMotion } from "@/lib/reducedMotion";
+import { MOTION_DISTANCE } from "@/lib/springs";
 import { usePopupFade } from "@/lib/popupAnim";
 import { readableBubble } from "@/lib/bubbleContrast";
 import { bubbleStyleForTheme } from "@/lib/bubbleStyleCore";
@@ -8,7 +10,7 @@ import type { BlurTargetRef } from "@/lib/blurTargetContext";
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { BackHandler, Platform, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ViewStyle } from "react-native";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
-import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, { type SharedValue, useAnimatedStyle } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { vibrate } from "@/lib/haptics";
@@ -59,8 +61,7 @@ const BACKDROP_LONG_PRESS_GUARD_MS = 100;
  * bubble does not move at all: it is drawn at the row's exact frame, so the swap
  * from the real bubble to its copy is invisible rather than a 2% pop.
  */
-const OPEN_DURATION_MS = 64;
-const OPEN_SCALE_FROM = 0.97;
+const OPEN_SCALE_FROM = MOTION_DISTANCE.modal;
 const OPEN_TRAVEL_PX = 4;
 
 /**
@@ -91,7 +92,7 @@ const CONTEXT_BLUR_INTENSITY = 14;
  * hardware back is handled here because there is no Modal `onRequestClose`
  * to inherit it.
  */
-export function MessageActionMenu({
+function MessageActionMenuContent({
   visible,
   mine,
   pinned,
@@ -103,6 +104,7 @@ export function MessageActionMenu({
   anchor,
   clone,
   onClose,
+  onExitComplete,
   onReact,
   onReply,
   onForward,
@@ -144,6 +146,7 @@ export function MessageActionMenu({
   /** A static copy of the pressed bubble, rendered sharp above the scrim. */
   clone?: ReactNode;
   onClose: () => void;
+  onExitComplete?: () => void;
   onReact: (emoji: string) => void;
   onReply: () => void;
   onForward: () => void;
@@ -164,8 +167,9 @@ export function MessageActionMenu({
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const { width: screenW, height: screenH } = useWindowDimensions();
-  const { progress, mounted } = usePopupFade(visible);
+  const { progress, mounted } = usePopupFade(visible, false, onExitComplete);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [previewHeight, setPreviewHeight] = useState(0);
   const ignoreBackdropUntilRef = useRef(0);
 
   useLayoutEffect(() => {
@@ -173,7 +177,7 @@ export function MessageActionMenu({
        after Android has already delivered the opening gesture's release. */
     ignoreBackdropUntilRef.current = visible ? Date.now() + BACKDROP_LONG_PRESS_GUARD_MS : 0;
 
-    if (visible) setPaletteOpen(false);
+    if (visible) { setPaletteOpen(false); setPreviewHeight(0); }
   }, [visible, progress]);
 
   const dismissBackdrop = useCallback(() => {
@@ -203,7 +207,6 @@ export function MessageActionMenu({
     ],
   }));
 
-  if (!mounted) return null;
 
   const actions: Action[] = [
     ...(onEdit ? [{ key: "edit", label: "Edit", icon: "create-outline" as const, onPress: onEdit }] : []),
@@ -237,15 +240,18 @@ export function MessageActionMenu({
   ];
 
   const cardContentHeight = (paletteOpen ? 114 : actions.length * ROW_HEIGHT + 2);
-  const layout = calculateMessageMenuLayout({
+  const proposedLayout = calculateMessageMenuLayout({
     screenWidth: screenW,
     screenHeight: screenH,
     safeTop: insets.top,
     safeBottom: insets.bottom,
-    anchor,
+    anchor: anchor ? { ...anchor, height: Math.max(anchor.height, previewHeight) } : anchor,
     mine,
     cardContentHeight,
   });
+  const retainedLayout = useRef(proposedLayout);
+  if (visible) retainedLayout.current = proposedLayout;
+  const layout = visible ? proposedLayout : retainedLayout.current;
   const anchored = Boolean(layout && clone);
   const cloneFrame: ViewStyle = layout?.clone ?? {};
   const pillFrame: ViewStyle = layout?.pill ?? {};
@@ -372,8 +378,9 @@ export function MessageActionMenu({
     </BlurView>
   );
 
+  if (!mounted) return null;
   return (
-    <View
+    <View testID="message-action-menu"
       style={[StyleSheet.absoluteFill, styles.root, styles.overlayZ]}
       pointerEvents={visible ? "auto" : "none"}
     >
@@ -420,11 +427,13 @@ export function MessageActionMenu({
             {/* Not animated on purpose: the clone is the pressed row's own
                 frame and content, so any transform on it would be a visible
                 jump between the bubble and its copy. */}
-            <View pointerEvents="none" style={[styles.clone, cloneFrame]}>
-              {clone}
-            </View>
-            <Animated.View style={[styles.pillAnchored, pillFrame, popStyle]}>{pill}</Animated.View>
-            <Animated.View style={[styles.cardAnchored, cardFrame, popStyle]}>{card}</Animated.View>
+            <ContextSurface testID="message-menu-preview" frame={cloneFrame} origin={anchor!} progress={progress} bubble>
+              <ScrollView scrollEnabled={layout.cloneScrollable} bounces={false} showsVerticalScrollIndicator={layout.cloneScrollable} style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 0 }} accessibilityLabel="Selected message">
+                <View pointerEvents="none" onLayout={event => { const next = event.nativeEvent.layout.height; setPreviewHeight(current => Math.abs(current - next) > .5 ? next : current); }} style={{ flexShrink: 0, width: layout.clone.width }}>{clone}</View>
+              </ScrollView>
+            </ContextSurface>
+            <ContextSurface testID="message-menu-reactions" frame={pillFrame} origin={anchor!} progress={progress}>{pill}</ContextSurface>
+            <ContextSurface testID="message-menu-actions" frame={cardFrame} origin={anchor!} progress={progress}>{card}</ContextSurface>
           </>
         ) : (
           /* No measurement (e.g. an off-screen pin-bar tap): the pre-anchor
@@ -519,3 +528,21 @@ const makeStyles = () =>
       marginTop: 1,
     },
   });
+
+export function MessageActionMenu(props: React.ComponentProps<typeof MessageActionMenuContent>) {
+  const frame = useRef(props);
+  if (props.visible) frame.current = props;
+  return <MessageActionMenuContent {...(props.visible ? props : frame.current)} visible={props.visible} onClose={props.onClose} onExitComplete={props.onExitComplete} />;
+}
+
+function ContextSurface({ frame, origin, progress, bubble = false, children, testID }: { testID?: string; frame: ViewStyle; origin: MenuAnchor; progress: SharedValue<number>; bubble?: boolean; children: ReactNode }) {
+ const reduced = useReducedMotion();
+ const left = Number(frame.left), top = Number(frame.top), width = Number(frame.width), height = Number(frame.height);
+ const animation = useAnimatedStyle(() => {
+  const p = progress.value, clamped = Math.max(0, Math.min(1, p));
+  const dx = bubble ? origin.x - left : origin.x + origin.width/2 - left - width/2;
+  const dy = bubble ? origin.y - top : origin.y + origin.height/2 - top - height/2;
+  return { opacity: bubble ? 1 : Math.min(1, clamped / .12), transform: reduced ? [] : [{translateX:dx*(1-p)},{translateY:dy*(1-p)}, {scaleX:bubble?1:Math.min(1,origin.width/Math.max(1,width))*(1-p)+p}, {scaleY:bubble?1:Math.min(1,origin.height/Math.max(1,height))*(1-p)+p}] };
+ });
+ return <Animated.View testID={testID} style={[{position:'absolute'},frame,animation]}>{children}</Animated.View>;
+}

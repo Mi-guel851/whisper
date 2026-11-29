@@ -1,3 +1,6 @@
+import { useTheme } from "@/lib/ThemeProvider";
+import { settingsSectionMatch, SETTINGS_SEARCH_INDEX } from "../../shared/settingsSearch";
+import { createContext, useContext } from "react";
 import { LanguageRegionSettings } from "@/components/LanguageRegionSettings";
 import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { cancelAnimation } from "react-native-reanimated";
@@ -12,11 +15,9 @@ import { Linking, ScrollView, StyleSheet, Text, TextInput, View } from "react-na
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
-import { CoinBadge } from "@/components/CoinBadge";
 import { Screen } from "@/components/Screen";
 import { Sheet, SheetRow } from "@/components/Sheet";
 import { Toggle } from "@/components/Toggle";
-import { maskAddress, fetchWallet } from "@/lib/coins";
 import { patchAccountProfile, useAccount } from "@/lib/account";
 import { SkeletonBox, SkeletonRegion } from "@/components/skeleton/primitives";
 import { hapticsEnabled, setHapticsEnabled, vibrate } from "@/lib/haptics";
@@ -70,10 +71,15 @@ import { VERIFIED_ONLY_DMS_COPY, canEnableVerifiedOnlyDms } from "../../shared/v
  * paper trail of the bug where an explicit pick was overwritten on the next
  * cold start by `profiles.theme_preference`'s column default.
  */
+const SettingsQuery = createContext("");
 export default function Settings() {
   const styles = useStyles(makeStyles);
   const { session, signOut, userId, refreshPush } = useSession();
   const { showToast } = useToast();
+  const { themeId, resolvedTheme } = useTheme();
+  const appearanceLabel = themeId === "system" ? "Follow device" : resolvedTheme === "mono" ? "Black & White" : resolvedTheme === "light" ? "Light" : "Dark";
+  const [search, setSearch] = useState("");
+  const [languageOpen, setLanguageOpen] = useState(false);
 
   const [prefs, setPrefs] = useState<NotificationPrefs>(DEFAULT_PREFS);
   /* IDENTITY AND BALANCE COME FROM THE SHARED STORE, NOT A PRIVATE QUERY.
@@ -89,8 +95,6 @@ export default function Settings() {
   /* No invented identity: before ANY cached or server answer lands, the two
      identity rows skeleton instead of claiming "Not set" and a bogus link. */
   const identityKnown = profile !== null || account.syncedAt > 0;
-  const balance = account.balance;
-  const [address, setAddress] = useState<string | null>(null);
   const [haptics, setHaptics] = useState(hapticsEnabled());
   /* Read from the same hydrated cache the chat rows use, so the switch and the
      bubbles can never disagree mid-session. The value is already known at
@@ -138,14 +142,12 @@ export default function Settings() {
   const load = useCallback(async () => {
     if (!userId) return;
 
-    const [loadedPrefs, wallet, messageGate] = await Promise.all([
+    const [loadedPrefs, messageGate] = await Promise.all([
       fetchNotificationPrefs(userId),
-      fetchWallet(userId).catch(() => null),
       supabase.from("profiles").select("verified_only_dms").eq("id", userId).maybeSingle(),
     ]);
 
     setPrefs(loadedPrefs);
-    if (wallet?.wallet_address !== undefined) setAddress(wallet.wallet_address);
     if (messageGate.data) setVerifiedOnlyDms(Boolean(messageGate.data.verified_only_dms));
   }, [userId]);
 
@@ -296,34 +298,15 @@ export default function Settings() {
         <View style={styles.headerSpacer} />
       </View>
 
-      <ScrollView contentContainerStyle={styles.scroll}>
-        <Section title="Wallet">
-          <View style={styles.walletRow}>
-            {/* A balance in a settings list is a dead end unless it opens the
-                wallet. Same pill the headers wear, same destination. */}
-            <CoinBadge balance={balance} variant="prominent" onPress={() => router.push("/coins")} />
-          </View>
-
-          {address && (
-            <Pressable
-              onPress={() => {
-                void Clipboard.setStringAsync(address)
-                  .then(() => showToast("Address copied", { variant: "subtle" }))
-                  .catch(() => showToast("Couldn't copy the address.", { variant: "error" }));
-              }}
-              style={styles.addressRow}
-              accessibilityLabel="Copy your wallet address"
-            >
-              <Ionicons name="wallet-outline" size={15} color={COLORS.cyan} />
-              <View style={styles.addressText}>
-                <Text style={styles.addressLabel}>Your Whispers address</Text>
-                <Text style={styles.addressValue}>{maskAddress(address)}</Text>
-              </View>
-              <Ionicons name="copy-outline" size={15} color={COLORS.subtle} />
-            </Pressable>
-          )}
-        </Section>
-
+      <View style={styles.searchBar}>
+        <Ionicons name="search-outline" size={19} color={COLORS.muted} />
+        <TextInput value={search} onChangeText={setSearch} placeholder="Search settings" placeholderTextColor={COLORS.muted} accessibilityLabel="Search settings" autoCapitalize="none" autoCorrect={false} returnKeyType="search" style={styles.searchInput} />
+        {search ? <Pressable onPress={() => setSearch("")} hitSlop={10} accessibilityLabel="Clear settings search"><Ionicons name="close-circle" size={19} color={COLORS.muted} /></Pressable> : null}
+      </View>
+      <SettingsQuery.Provider value={search}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll}>
+        {search.trim() && !Object.keys(SETTINGS_SEARCH_INDEX).some(title => settingsSectionMatch(search, title)) ? <Text accessibilityRole="text" style={styles.searchEmpty}>No settings found. Try “privacy”, “theme” or “notifications”.</Text> : null}
+        <Section title="Appearance"><SheetRow icon="color-palette-outline" label="Appearance" detail={appearanceLabel} onPress={() => router.push("/appearance")} /></Section>
         <Section title="Notifications">
           {rows.map((row) => (
             <SettingRow
@@ -426,7 +409,7 @@ export default function Settings() {
 
 
 
-        <Section title="Language & region"><LanguageRegionSettings /></Section>
+        <Section title="Language & region"><SheetRow icon="language-outline" label="Language & region" detail="Automatic by default · optional overrides" onPress={() => setLanguageOpen(true)} /></Section>
 
         <Section title="Discoverability">
           <SettingRow
@@ -510,11 +493,6 @@ export default function Settings() {
         <Section title="Account">
           <SheetRow icon="key-outline" label="Change password" detail="Update your password while signed in" onPress={() => router.push("/change-password")} />
           <SheetRow
-            icon="bar-chart-outline"
-            label="Analytics"
-            onPress={() => router.push("/analytics")}
-          />
-          <SheetRow
             icon="shield-checkmark-outline"
             label="Activity log"
             onPress={() => router.push("/activity-log")}
@@ -549,11 +527,20 @@ export default function Settings() {
               <SkeletonBox height={46} radius={12} />
             </SkeletonRegion>
           )}
+          {/* Sign out, in the app that had none. `signOut` owns the navigation
+              (lib/session.tsx dismisses the whole stack to the start surface), so
+              this row must not add a second push behind it — two navigations on
+              one sign-out is how a logout ends up looking like it half worked. */}
           <SheetRow
-            icon="newspaper-outline"
-            label="Public Feed"
-            onPress={() => router.push(ROUTES.PUBLIC_FEED)}
+            icon="log-out-outline"
+            label="Sign out of this device"
+            onPress={() => {
+              void signOut().then(() => showToast("Signed out", { variant: "subtle" }));
+            }}
           />
+        </Section>
+
+        <Section title="Help & legal">
           <SheetRow
             icon="shield-checkmark-outline"
             label="Privacy policy"
@@ -572,19 +559,10 @@ export default function Settings() {
             label="Community guidelines"
             onPress={() => router.push({ pathname: "/legal", params: { slug: "guidelines" } })}
           />
-          {/* Sign out, in the app that had none. `signOut` owns the navigation
-              (lib/session.tsx dismisses the whole stack to the start surface), so
-              this row must not add a second push behind it — two navigations on
-              one sign-out is how a logout ends up looking like it half worked. */}
-          <SheetRow
-            icon="log-out-outline"
-            label="Sign out of this device"
-            onPress={() => {
-              void signOut().then(() => showToast("Signed out", { variant: "subtle" }));
-            }}
-          />
-        </Section>
 
+          <SheetRow icon="bulb-outline" label="Feedback" onPress={() => router.push("/feedback")} />
+          <SheetRow icon="help-buoy-outline" label="Contact support" onPress={() => router.push("/contact-support")} />
+        </Section>
         <Section title="About">
           <SheetRow icon="color-palette-outline" label="Artwork credits" onPress={() => router.push({ pathname: "/legal", params: { slug: "credits" } })} />
           <View style={styles.aboutRow}>
@@ -629,6 +607,8 @@ export default function Settings() {
 
         <Text style={styles.footer}>Anonymous whispers do not attach your account. Recipients never see who sent them.</Text>
       </ScrollView>
+      </SettingsQuery.Provider>
+      <Sheet visible={languageOpen} onClose={() => setLanguageOpen(false)} title="Language & region" subtitle="Whisper follows your device automatically. Change these only if you prefer something different." scroll><LanguageRegionSettings /></Sheet>
 
       {/* Username editor — the native twin of the website's EditProfileModal
           username field, one field at a time. */}
@@ -692,6 +672,8 @@ function Section({
   children: React.ReactNode;
 }) {
   const styles = useStyles(makeStyles);
+  const query = useContext(SettingsQuery);
+  if (!settingsSectionMatch(query, title, subtitle)) return null;
   return (
     <View style={styles.section}>
       <View style={styles.sectionHead}>
@@ -805,6 +787,9 @@ return () => { cancelAnimation(dim); };
 
 const makeStyles = () =>
   StyleSheet.create({
+    searchBar: { flexDirection: "row", alignItems: "center", gap: 10, marginHorizontal: 18, marginBottom: 8, paddingHorizontal: 14, minHeight: 48, borderRadius: 16, backgroundColor: COLORS.card },
+    searchInput: { flex: 1, color: COLORS.text, fontSize: 15, paddingVertical: 10 },
+    searchEmpty: { color: COLORS.muted, padding: 18, textAlign: "center", lineHeight: 22 },
     header: {
       flexDirection: "row",
       alignItems: "center",

@@ -7,15 +7,15 @@ function platform(reduced=false){
  const native={AppState:{currentState:'active',addEventListener:()=>({remove(){}})},View:'View',Modal:'Modal',Pressable:'Pressable',StyleSheet:{create:x=>x,absoluteFill:{},flatten:style=>Array.isArray(style)?Object.assign({},...style.filter(Boolean).map(native.StyleSheet.flatten)):style??{}},useWindowDimensions:()=>({width:390,height:844})};
  const animated={createAnimatedComponent:Component=>React.forwardRef((props,ref)=>React.createElement(Component,{...props,style:props.style===undefined?undefined:[props.style].flat(Infinity),ref},props.children)),View:'AnimatedView'};
  const reanimated={__esModule:true,default:animated,ReduceMotion:{System:'system'},cancelAnimation:v=>stops.push(v),useSharedValue:value=>React.useRef({value}).current,useAnimatedStyle:fn=>fn(),withSpring:(value,config,complete)=>{springs.push({value,config,complete});return value},withTiming:(value,config,complete)=>{timings.push({value,config,complete});return value},withDelay:(delay,value)=>{delays.push(delay);return value},withSequence:(...values)=>values.at(-1),runOnUI:fn=>(...args)=>fn(...args),runOnJS:fn=>fn,measure:()=>({pageX:12,pageY:28,width:44,height:44}),useAnimatedRef:()=>React.useRef(Object.assign(()=>{},{current:null})).current};
- const {SPRINGS,MOTION_DISTANCE}=load(file('lib/springs.ts'),{'react-native-reanimated':reanimated});
+ const {SPRINGS,MOTION_DISTANCE,MOTION_OPACITY_MS}=load(file('lib/springs.ts'),{'react-native-reanimated':reanimated});
  const origin={value:null};
- const mocks={'react-native':native,'react-native-reanimated':reanimated,'@/lib/springs':{SPRINGS,MOTION_DISTANCE},'@/lib/reducedMotion':{useReducedMotion:()=>reduced,getReducedMotion:()=>reduced},'@/lib/motionOrigin':{pressedOrigin:origin}};
+ const mocks={'react-native':native,'react-native-reanimated':reanimated,'@/lib/springs':{SPRINGS,MOTION_DISTANCE,MOTION_OPACITY_MS},'@/lib/reducedMotion':{useReducedMotion:()=>reduced,getReducedMotion:()=>reduced},'@/lib/motionOrigin':{pressedOrigin:origin}};
  return{native,reanimated,mocks,springs,timings,stops,delays,origin,SPRINGS};
 }
 async function mount(node){let view;await Renderer.act(async()=>{view=Renderer.create(node)});return view}
 async function unmount(view){await Renderer.act(async()=>view.unmount())}
 test('presets use the responsive physics and native accessibility policy',()=>{
- const h=platform();for(const [name,damping,stiffness]of[['snappy',38,900],['sheet',38,900],['gentle',36,520],['morph',38,900]]){const s=h.SPRINGS[name];assert.equal(s.damping,damping);assert.equal(s.stiffness,stiffness);assert.equal(s.mass,name==='gentle'?1:.8);assert.equal(s.overshootClamping,false);assert.equal(s.reduceMotion,'system')}
+ const h=platform();for(const [name,damping,stiffness]of[['snappy',60,2400],['sheet',60,2400],['gentle',52,1400],['morph',60,2400]]){const s=h.SPRINGS[name];assert.equal(s.damping,damping);assert.equal(s.stiffness,stiffness);assert.equal(s.mass,name==='gentle'?.8:.6);assert.equal(s.overshootClamping,false);assert.equal(s.reduceMotion,'system')}
  assert.equal(h.SPRINGS.morph.restDisplacementThreshold,.005);
 });
 test('presses preserve styles, long holds and callback order without another layout wrapper',async()=>{
@@ -36,7 +36,7 @@ test('an old close completion cannot dismiss a rapidly reopened modal',async()=>
  try{await Renderer.act(async()=>view.update(React.createElement(SpringModal,{visible:false})));const stale=h.springs.findLast(x=>x.value===0);await Renderer.act(async()=>view.update(React.createElement(SpringModal,{visible:true})));await Renderer.act(async()=>stale.complete(true));assert.equal(view.root.findAllByType('Modal').length,1)}finally{await unmount(view)}
 });
 test('modal reduce-motion uses opacity without scale or travel',async()=>{
- const h=platform(true);const {SpringModal}=load(file('components/SpringModal.tsx'),h.mocks);const view=await mount(React.createElement(SpringModal,{visible:true}));try{assert.equal(h.springs.length,0);assert.equal(h.timings[0].config.duration,90);assert.deepEqual(h.mocks['react-native'].StyleSheet.flatten(view.root.findByType('AnimatedView').props.style).transform,[])}finally{await unmount(view)}
+ const h=platform(true);const {SpringModal}=load(file('components/SpringModal.tsx'),h.mocks);const view=await mount(React.createElement(SpringModal,{visible:true}));try{assert.equal(h.springs.length,0);assert.equal(h.timings[0].config.duration,70);assert.deepEqual(h.mocks['react-native'].StyleSheet.flatten(view.root.findByType('AnimatedView').props.style).transform,[])}finally{await unmount(view)}
 });
 test('one accessibility listener serves many consumers and cleans up after the last',async()=>{
  let added=0,removed=0,queried=0,change;const {useReducedMotion}=load(file('lib/reducedMotion.ts'),{'react-native':{AccessibilityInfo:{addEventListener:(_name,fn)=>{added++;change=fn;return{remove:()=>removed++}},isReduceMotionEnabled:async()=>{queried++;return false}}}});

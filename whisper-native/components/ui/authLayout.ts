@@ -43,8 +43,10 @@ export function authWireGeometry(width: number, height: number) {
 
 /** A still resting form, with accessible overflow for small screens/large text. */
 export function authViewportLayout(viewport: number, content: number, keyboard: boolean, fontScale: number) {
-  const scale = !keyboard && fontScale <= 1.1 && content > 0
-    ? Math.min(1, Math.max(.9, viewport / content)) : 1;
-  return { scale, scrollEnabled: keyboard || content * scale > viewport + 1 };
+  // Content size never changes while typing or revealing a password rule.
+  // Long forms use compact steps; true overflow remains accessible in-band.
+  const scale = 1;
+  return { scale, scrollEnabled: keyboard || content > viewport + 1 };
+
 }
 export const AUTH_RIM_INSET = 48;

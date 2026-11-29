@@ -18,7 +18,7 @@ import { SPRING_VARIANTS, MOTION_DISTANCE } from "./springs";
 
 export const duration = {
   instant: 0.08,
-  fast: 0.12,
+  fast: 0.09,
   base: 0.18,
   slow: 0.28,
   slower: 0.4,

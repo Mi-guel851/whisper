@@ -11,14 +11,13 @@ import { useOnAuthSurface } from "@/components/ui/AuthGlass";
  * The live password checker — native twin of the web's
  * `components/auth/PasswordStrength.tsx`, on the same `checkPassword` rule.
  * Four-segment bar coloured by score, the word beside it, and the three
- * requirements ticked as they are met. Renders nothing until there is input.
+ * requirements ticked as they are met. Keeps its requirements visible so typing does not move the form.
  */
 const BAR_COLOURS = ["#ef4444", "#ef4444", "#f59e0b", "#22c55e", "#22d3ee"];
 
 export function PasswordStrength({ password }: { password: string }) {
   const styles = useStyles(makeStyles);
   const onAuth = useOnAuthSurface();
-  if (!password) return null;
   const result = checkPassword(password);
   const colour = BAR_COLOURS[result.score];
   const rows = [
@@ -34,7 +33,7 @@ export function PasswordStrength({ password }: { password: string }) {
             <View key={i} style={[styles.segment, { backgroundColor: i < result.score ? colour : onAuth ? "rgba(255,255,255,0.16)" : COLORS.border }]} />
           ))}
         </View>
-        <Text style={[styles.label, { color: colour }]}>{result.label}</Text>
+        <Text style={[styles.label, { color: colour }]}>{password ? result.label : "Requirements"}</Text>
       </View>
       {rows.map((row) => (
         <View key={row.text} style={styles.row}>

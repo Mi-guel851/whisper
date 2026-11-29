@@ -3,7 +3,7 @@ import { PopupChromeProvider } from "@/lib/popupChrome";
 import React, { createContext, useCallback, useContext, useMemo, useEffect, useRef, useState } from "react";
 import { AppState, Modal, View, type ModalProps, StyleSheet, useWindowDimensions } from "react-native";
 import Animated, { cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
-import { SPRINGS, MOTION_DISTANCE } from "@/lib/springs";
+import { SPRINGS, MOTION_DISTANCE, MOTION_OPACITY_MS } from "@/lib/springs";
 import { useReducedMotion } from "@/lib/reducedMotion";
 const Presence = createContext<{ leaving: boolean; complete: () => void } | null>(null);
 /** Place around conditional overlays: React keeps their existing subtree alive
@@ -40,7 +40,7 @@ export function SpringModal({ visible = true, children, motion: requestedMotion,
   const id = ++ticket.current;
   if (shown) setRetained(true);
   const done = (finished?: boolean) => { "worklet"; if (finished && !shown) runOnJS(complete)(id); };
-  progress.value = reduced || motion === "none" ? withTiming(shown ? 1 : 0, { duration: motion === "none" ? 0 : 90 }, done) : withSpring(shown ? 1 : 0, motion === "page" ? SPRINGS.gentle : SPRINGS.sheet, done);
+  progress.value = reduced || motion === "none" ? withTiming(shown ? 1 : 0, { duration: motion === "none" ? 0 : MOTION_OPACITY_MS }, done) : withSpring(shown ? 1 : 0, motion === "page" ? SPRINGS.gentle : SPRINGS.sheet, done);
  }, [shown, reduced, motion, progress, complete]);
  useEffect(() => () => cancelAnimation(progress), [progress]);
  useEffect(() => {
@@ -55,6 +55,6 @@ export function SpringModal({ visible = true, children, motion: requestedMotion,
   transform: reduced || motion === "none" ? [] : motion === "banner" ? [{ translateY: -height * (1 - progress.value) }] : motion === "page" ? [{ translateY: height * (1 - progress.value) }] : [{ scale: MOTION_DISTANCE.modal + (1 - MOTION_DISTANCE.modal) * progress.value }],
  }));
  if (!shown && !retained) return null;
- return <Modal {...props} transparent presentationStyle={props.presentationStyle === "fullScreen" ? "overFullScreen" : props.presentationStyle} visible animationType={props.animationType ?? "none"}><PopupChromeProvider><Animated.View style={borderlessPopupStyle([styles.fill, style])} pointerEvents={shown ? "auto" : "none"} accessibilityElementsHidden={!shown} importantForAccessibility={shown ? "auto" : "no-hide-descendants"}>{children}</Animated.View></PopupChromeProvider></Modal>;
+ return <Modal {...props} transparent presentationStyle={props.presentationStyle === "fullScreen" ? "overFullScreen" : props.presentationStyle} visible animationType="none"><PopupChromeProvider><Animated.View style={borderlessPopupStyle([styles.fill, style])} pointerEvents={shown ? "auto" : "none"} accessibilityElementsHidden={!shown} importantForAccessibility={shown ? "auto" : "no-hide-descendants"}>{children}</Animated.View></PopupChromeProvider></Modal>;
 }
 const styles = StyleSheet.create({ fill: { flex: 1 } });
