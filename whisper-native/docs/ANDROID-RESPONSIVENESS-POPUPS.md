@@ -27,10 +27,10 @@ Run from the repository root:
 
 ```sh
 npx tsc --noEmit
-NEXT_TELEMETRY_DISABLED=1 npm run build
+NEXT_TELEMETRY_DISABLED=1 npx next build --webpack
 ```
 
-Executed in this workspace: the full native suite passed **1,504 tests, zero failed/skipped**; native and web TypeScript checks passed; Android Metro export and Hermes compilation passed; the glass coverage check passed; changed web TSX lint passed. The export is structural validation, not an APK/device test.
+Executed in this workspace: the full native suite passed **1,504 tests, zero failed/skipped**; native and web TypeScript checks passed; Android Metro export and Hermes compilation passed; the glass coverage check passed; changed web TSX lint passed. All eight selected web regression tests and all eight isolated light/dark viewport cases passed. The web production build passed with Webpack after moving its generated cache to temporary storage; default Turbopack cannot resolve this workspace’s external node_modules symlink. No build configuration was changed. The export is structural validation, not an APK/device test.
 
 New behavioral regression tests cover deferred/cancelled sheet autofocus, inactive keyboard listeners and stale measurements, plus the Android blur budget and stable child identity. Existing sheet dismissal, theme, locale saving and foreground-surface tests remain in the suite.
 
