@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Animated, StyleSheet, View } from "react-native";
 
 import { subscribeTypingSparks, type TypingSparkEvent } from "@/lib/typingSparks";
@@ -21,6 +21,7 @@ export default function TypingSparks() {
   const layerRef = useRef<View | null>(null);
   const reduced = useReducedMotion();
   const [sparks, setSparks] = useState<Spark[]>([]);
+  const removeSpark = useCallback((id: number) => setSparks(current => current.filter(item => item.id !== id)), []);
 
   useEffect(() => {
     if (reduced) return;
@@ -60,13 +61,13 @@ export default function TypingSparks() {
   return (
     <View ref={layerRef} collapsable={false} pointerEvents="none" style={StyleSheet.absoluteFill} accessibilityElementsHidden>
       {sparks.map((spark) => (
-        <SparkParticle key={spark.id} spark={spark} onDone={() => setSparks((current) => current.filter((item) => item.id !== spark.id))} />
+        <SparkParticle key={spark.id} spark={spark} onDone={removeSpark} />
       ))}
     </View>
   );
 }
 
-function SparkParticle({ spark, onDone }: { spark: Spark; onDone: () => void }) {
+const SparkParticle = memo(function SparkParticle({ spark, onDone }: { spark: Spark; onDone: (id: number) => void }) {
   const progress = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -75,12 +76,12 @@ function SparkParticle({ spark, onDone }: { spark: Spark; onDone: () => void }) 
       duration: spark.duration,
       useNativeDriver: true,
     });
-    animation.start(() => onDone());
+    animation.start(({ finished }) => { if (finished) onDone(spark.id); });
     return () => animation.stop();
     // The parent adds/removes particles while this animation is running. The
     // particle's id and duration are stable; restarting on the parent's render
     // would make every burst hover forever.
-  }, [progress, spark.duration]);
+  }, [progress, spark, onDone]);
 
   const translateX = progress.interpolate({ inputRange: [0, 0.3, 1], outputRange: [0, spark.dx * 0.52, spark.dx] });
   const translateY = progress.interpolate({ inputRange: [0, 0.3, 1], outputRange: [0, spark.dy * 0.62, spark.dy] });
@@ -105,7 +106,7 @@ function SparkParticle({ spark, onDone }: { spark: Spark; onDone: () => void }) 
       ]}
     />
   );
-}
+});
 
 const styles = StyleSheet.create({
   particle: {

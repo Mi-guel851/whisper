@@ -35,7 +35,15 @@ export function KeyboardShift({
   }, [ownsModal, active]);
 
   useEffect(() => {
+    let alive = true;
+    const timers = new Set<ReturnType<typeof setTimeout>>();
+    const later = (delay: number) => {
+      const timer = setTimeout(() => { timers.delete(timer); if (alive) apply(); }, delay);
+      timers.add(timer);
+    };
+    if (!active) { shift.stopAnimation(); shift.setValue(0); shiftRef.current = 0; keyboardTopRef.current = 0; return; }
     const apply = () => {
+      if (!alive) return;
       if (!ownsModal && keyboardLiftClaimed()) return;
       const keyboardTop = keyboardTopRef.current;
       if (keyboardTop <= 0) {
@@ -49,7 +57,7 @@ export function KeyboardShift({
       const input = focusedInput();
       if (!input) return;
       input.measureInWindow((_x, y, _width, height) => {
-        if (!height || keyboardTopRef.current <= 0) return;
+        if (!alive || !active || input !== focusedInput() || !height || keyboardTopRef.current <= 0) return;
         const top = keyboardTopRef.current;
         const overlap = y + height + 18 - top;
         const gap = top - (y + height + 18);
@@ -71,7 +79,7 @@ export function KeyboardShift({
     const onShow = (event: KeyboardEvent) => {
       keyboardTopRef.current = keyboardTop(event);
       /* Wait for KeyboardAvoidingView's own padding so this only covers what is still hidden. */
-      setTimeout(apply, 280);
+      later(0);
     };
     const onHide = () => {
       keyboardTopRef.current = 0;
@@ -82,15 +90,19 @@ export function KeyboardShift({
     const showSub = Keyboard.addListener("keyboardDidShow", onShow);
     const hideSub = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide", onHide);
     const unsubFocus = subscribeInputFocus(() => {
-      if (keyboardTopRef.current > 0) setTimeout(apply, 30);
+      if (keyboardTopRef.current > 0) later(0);
     });
 
     return () => {
+      alive = false;
+      for (const timer of timers) clearTimeout(timer);
+      timers.clear();
+      shift.stopAnimation();
       showSub.remove();
       hideSub.remove();
       unsubFocus();
     };
-  }, [ownsModal, shift]);
+  }, [ownsModal, shift, active]);
 
   /* The page-level lift must fill the screen. Inside a Modal it wraps a
      popup: filling the screen there would stretch the wrapper to the full
@@ -109,7 +121,9 @@ function keyboardTop(event: KeyboardEvent) {
   const windowHeight = Dimensions.get("window").height;
   const screenY = event.endCoordinates.screenY;
   const height = event.endCoordinates.height;
-  if (screenY > 0 && screenY < windowHeight) return screenY;
+  // An adjustResize window can already end above the keyboard. Its absolute
+  // keyboard top is still valid; subtracting height again double-lifts forms.
+  if (Number.isFinite(screenY) && screenY > 0) return screenY;
   return Math.max(0, windowHeight - height);
 }
 

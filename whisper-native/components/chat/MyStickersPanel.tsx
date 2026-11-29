@@ -1,3 +1,4 @@
+import { PopupTextInput } from "@/components/PopupTextInput";
 import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { MotionPresence } from "@/components/SpringModal";
 import { Sheet } from "@/components/Sheet";
@@ -649,7 +650,7 @@ function StickerMaker({
               </Pressable>
             </View>
 
-            <TextInput
+            <PopupTextInput
               value={stickerName}
               onChangeText={(value) => setStickerName(value.slice(0, 64))}
               placeholder="Sticker name (optional)"
@@ -660,7 +661,7 @@ function StickerMaker({
               maxLength={64}
             />
 
-            <TextInput
+            <PopupTextInput
               value={caption}
               onChangeText={(value) => setCaption(value.slice(0, 24))}
               placeholder="Add text (optional)"

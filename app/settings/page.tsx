@@ -36,5 +36,6 @@ export default function SettingsPage(){
   <div className="mb-6 flex min-h-12 items-center gap-3 rounded-2xl px-4" style={{background:'var(--theme-surface-solid)',boxShadow:'var(--elev-1)'}}><Search size={19} className="theme-text-muted"/><input type="search" value={search} onChange={event=>setSearch(event.target.value)} placeholder="Search settings" aria-label="Search settings" className="min-w-0 flex-1 bg-transparent py-3 outline-none"/>{search&&<button type="button" onClick={()=>setSearch('')} aria-label="Clear settings search"><X size={18}/></button>}</div>
   {visible.length===0?<p role="status" className="py-8 text-center theme-text-muted">No settings found. Try “privacy”, “theme” or “notifications”.</p>:<div className="space-y-4">{visible.map(group=><GlassPanel key={group.title} strong className="rounded-3xl p-5"><h2 className="mb-1 text-xs font-bold uppercase tracking-wide theme-text-muted">{group.title}</h2>{group.content}</GlassPanel>)}</div>}
   {(!search||settingsSectionMatch(search,'Account'))&&<div className="mt-5"><LogoutButton/></div>}
- </div><Modal open={languageOpen} onClose={()=>setLanguageOpen(false)} title="Language & region" description="Whisper follows your device automatically. Change these only if you prefer something different."><LanguageRegionSettings/></Modal></main>;
+ </div><Modal open={languageOpen} onClose={()=>setLanguageOpen(false)} title="Language & region" description="Choose how you read and discover Whispers."><LanguageRegionSettings/></Modal></main>;
 }
+

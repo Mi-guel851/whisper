@@ -1,3 +1,4 @@
+import { PopupTextInput } from "@/components/PopupTextInput";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import * as Clipboard from "expo-clipboard";
 import { router } from "expo-router";
@@ -484,7 +485,7 @@ export default function CoinsScreen() {
             <View style={styles.amountInputGroup}>
               <Text style={styles.amountLabel}>Enter Coin Amount</Text>
               <View style={styles.amountField}>
-                <TextInput
+                <PopupTextInput
                   ref={amountInputRef}
                   style={styles.amountInput}
                   keyboardType="number-pad"

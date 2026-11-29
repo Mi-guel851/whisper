@@ -1,3 +1,4 @@
+import { PopupTextInput } from "@/components/PopupTextInput";
 import { cancelAnimation } from "react-native-reanimated";
 import { FlashList } from "@shopify/flash-list";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
@@ -220,7 +221,7 @@ export default function EmojiPanel({ onPick }: { onPick: (emoji: string) => void
       <View style={styles.searchWrap}>
         <View style={styles.searchField}>
           <Ionicons name="search" size={15} color={CHAT.meta} />
-          <TextInput
+          <PopupTextInput
             value={query}
             onChangeText={setQuery}
             placeholder="Search emoji"

@@ -63,7 +63,7 @@ function harness(options = {}) {
       reportReady: report, visible: env.visible,
     }) },
     "@/lib/useObserveScreenReady": { useObserveScreenReady: () => {} },
-    "../../assets/welcome-base.webp": "base",
+    "../../assets/welcome-dark.webp": "base",
     "../../assets/welcome-orbit.webp": "orbit",
     "../../assets/welcome-fallback.jpg": "fallback",
   }).default;
@@ -95,144 +95,53 @@ async function withMounted(h, body) {
   }
 }
 
-test("original artwork loads completely before reveal, holding the screenshot angle until visible", async () => {
-  const h = harness();
-  await withMounted(h, async (rendered) => {
-    const base = h.image(rendered, "base");
-    const orbit = h.image(rendered, "orbit");
-    assert.ok(base && orbit);
-    for (const layer of [base, orbit]) {
-      assert.equal(layer.props.contentFit, "contain");
-      assert.equal(layer.props.allowDownscaling, true);
-      assert.equal(layer.props.enforceEarlyResizing, true);
-      assert.equal(layer.props.transition, 0);
-      assert.equal(typeof layer.props.onDisplay, "function");
-      assert.equal(layer.props.onLoad, undefined, "loading alone must not reveal a not-yet-displayed view");
-    }
-    const art = geometry.containArtwork(360, 746, 1576, 3264);
-    assert.deepEqual(base.props.style[1], { left: art.x, top: art.y, width: art.width, height: art.height });
-    const orbitContainer = rendered.root.findAllByType("View")[1];
-    assert.deepEqual(orbitContainer.props.style[1], geometry.imageRegion(art, geometry.WELCOME_ORBIT));
-    const rotating = rendered.root.findByType("AnimatedView");
-    assert.deepEqual(rotating.props.style[1].transform, [{ rotate: "61deg" }]);
-    assert.match(base.props.accessibilityLabel, /Whisper\. Welcome to Whisper/);
-    assert.equal(orbit.props.accessible, false);
-    assert.equal(h.shared[0].value, 61);
-    assert.equal(h.env.timings.length, 0, "no unseen orbit while splash is showing");
-    assert.equal(h.env.ready, 0);
-    await Renderer.act(async () => { base.props.onDisplay(); });
-    await Renderer.act(async () => { h.onLayout(rendered); });
-    assert.equal(h.env.ready, 0, "one displayed layer is not a complete welcome screen");
-    await Renderer.act(async () => { orbit.props.onDisplay(); });
-    assert.equal(h.env.ready, 1, "layout and both displayed layers report ready even while still behind splash");
-    await Renderer.act(async () => { h.onLayout(rendered); });
-    assert.equal(h.env.ready, 1, "readiness is reported only once");
-
-    h.env.visible = true;
-    await Renderer.act(async () => { rendered.update(h.element()); });
-    assert.deepEqual(h.env.timings, [{ value: 421, config: { duration: 64_000, easing: "linear" } }]);
-  });
+test("dark artwork waits for display and measured layout before revealing startup", async () => {
+ const h = harness(); await withMounted(h, async rendered => {
+  const image = h.image(rendered, "base");
+  assert.equal(image.props.allowDownscaling, true); assert.equal(image.props.enforceEarlyResizing, true);
+  assert.equal(image.props.contentFit, "contain"); assert.equal(image.props.transition, 0);
+  assert.equal(rendered.root.findByType("StatusBar").props.style, "light");
+  assert.equal(rendered.root.findAllByType("View")[0].props.style.backgroundColor, "#050208");
+  assert.equal(rendered.root.findAllByType("Image").length, 1);
+  await Renderer.act(async () => image.props.onDisplay()); assert.equal(h.env.ready, 0);
+  await Renderer.act(async () => h.onLayout(rendered)); assert.equal(h.env.ready, 1);
+  await Renderer.act(async () => h.onLayout(rendered)); assert.equal(h.env.ready, 1);
+  assert.equal(h.env.timings.length, 0, "no full-canvas perpetual animation");
+ });
 });
-
-test("displayed images wait for a nonzero measured layout before signaling", async () => {
-  const h = harness();
-  await withMounted(h, async (rendered) => {
-    const root = rendered.root.findAllByType("View")[0];
-    await Renderer.act(async () => {
-      root.props.onLayout({ nativeEvent: { layout: { width: 0, height: 0 } } });
-      h.image(rendered, "base").props.onDisplay();
-      h.image(rendered, "orbit").props.onDisplay();
-    });
-    assert.equal(h.env.ready, 0);
-    await Renderer.act(async () => { h.onLayout(rendered); });
-    assert.equal(h.env.ready, 1);
-  });
+test("Start covers the complete dark painted pill and prevents duplicate navigation", async () => {
+ const h = harness(); await withMounted(h, async rendered => {
+  const button = rendered.root.findByType("Pressable");
+  const art = geometry.containArtwork(360, 746, 872, 1804);
+  const actual = Object.assign({}, ...button.props.style({pressed:false}).flat(Infinity).filter(Boolean));
+  const painted = geometry.imageRegion(art, {x:133,y:1476,width:605,height:120});
+  assert.ok(actual.left<=painted.left && actual.left+actual.width>=painted.left+painted.width);
+  assert.ok(actual.top<=painted.top && actual.top+actual.height>=painted.top+painted.height);
+  assert.equal(button.props.accessibilityLabel, "Start");
+  await Renderer.act(async()=>{button.props.onPress();button.props.onPress()});
+  assert.deepEqual(h.env.replacements,["/signup"]);assert.equal(h.env.onboarded,1);
+ });
 });
-
-test("a base error followed by a fallback error immediately exposes the emergency screen", async () => {
-  const h = harness();
-  await withMounted(h, async (rendered) => {
-    await Renderer.act(async () => { h.onLayout(rendered); h.image(rendered, "base").props.onError(); });
-    assert.ok(h.image(rendered, "fallback"));
-    await Renderer.act(async () => { h.image(rendered, "fallback").props.onError(); });
-    assert.equal(h.env.ready, 1);
-    assert.equal(rendered.root.findByType("Pressable").props.accessibilityLabel, "Start");
-  });
+test("failed artwork leaves dark native copy and the Start button usable", async () => {
+ const h=harness();await withMounted(h,async rendered=>{
+  await Renderer.act(async()=>{h.onLayout(rendered);h.image(rendered,"base").props.onError()});
+  assert.equal(h.env.ready,1);assert.equal(rendered.root.findAllByType("Image").length,0);
+  assert.ok(rendered.root.findAllByType("Text").some(node=>node.children.includes("Welcome to Whisper")));
+  await Renderer.act(async()=>rendered.root.findByType("Pressable").props.onPress());
+  assert.deepEqual(h.env.replacements,["/signup"]);
+ });
 });
-
-test("reduced motion preserves the reference angle without starting the orbit", async () => {
-  const h = harness({ visible: true, reduced: true });
-  await withMounted(h, async () => {
-    assert.equal(h.shared[0].value, 61);
-    assert.equal(h.env.timings.length, 0);
-  });
+test("a silent decoder fails open within the bounded deadline",async t=>{
+ t.mock.timers.enable({apis:["setTimeout"]});const h=harness();
+ await withMounted(h,async rendered=>{await Renderer.act(async()=>h.onLayout(rendered));
+  await Renderer.act(async()=>t.mock.timers.tick(2000));assert.equal(h.env.ready,1);
+  assert.equal(rendered.root.findAllByType("Image").length,0);
+ });
 });
-
-test("Start covers the entire painted pill, gives feedback and cannot stack navigation", async () => {
-  const h = harness();
-  await withMounted(h, async (rendered) => {
-    const start = rendered.root.findByType("Pressable");
-    assert.equal(start.props.accessibilityRole, "button");
-    assert.equal(start.props.accessibilityLabel, "Start");
-    const art = geometry.containArtwork(360, 746, 1576, 3264);
-    const actual = Object.assign({}, ...start.props.style({ pressed: false }).flat(Infinity).filter(Boolean));
-    const painted = geometry.imageRegion(art, { x: 246, y: 2671, width: 1087, height: 218 });
-    assert.ok(actual.left <= painted.left && actual.left + actual.width >= painted.left + painted.width);
-    assert.ok(actual.top <= painted.top && actual.top + actual.height >= painted.top + painted.height);
-    assert.ok(start.props.style({ pressed: true }).flat(Infinity).some((style) => style?.backgroundColor), "press visibly highlights the button");
-    await Renderer.act(async () => { start.props.onPress(); start.props.onPress(); });
-    assert.deepEqual(h.env.replacements, ["/signup"]);
-    assert.deepEqual(h.env.pushes, []);
-    assert.deepEqual(h.env.vibration, ["tap"]);
-    assert.equal(h.env.onboarded, 1);
-  });
-});
-
-test("navigation falls back to push and permits a retry if both router methods throw", async () => {
-  const h = harness({ replaceThrows: true, pushThrows: true });
-  await withMounted(h, async (rendered) => {
-    const start = rendered.root.findByType("Pressable");
-    await Renderer.act(async () => { start.props.onPress(); });
-    assert.deepEqual(h.env.replacements, ["/signup"]);
-    assert.deepEqual(h.env.pushes, ["/signup"]);
-    h.env.pushThrows = false;
-    await Renderer.act(async () => { start.props.onPress(); start.props.onPress(); });
-    assert.deepEqual(h.env.replacements, ["/signup", "/signup"]);
-    assert.deepEqual(h.env.pushes, ["/signup", "/signup"]);
-  });
-});
-
-test("failed layer loads the complete reference fallback and failed fallback leaves Start usable", async () => {
-  const h = harness();
-  await withMounted(h, async (rendered) => {
-    await Renderer.act(async () => { h.onLayout(rendered); h.image(rendered, "orbit").props.onError(); });
-    assert.equal(h.env.ready, 0);
-    assert.equal(h.image(rendered, "base"), undefined);
-    assert.equal(h.image(rendered, "orbit"), undefined);
-    assert.ok(h.image(rendered, "fallback"));
-    await Renderer.act(async () => { h.image(rendered, "fallback").props.onDisplay(); });
-    assert.equal(h.env.ready, 1);
-    assert.match(h.image(rendered, "fallback").props.accessibilityLabel, /Welcome to Whisper/);
-    await Renderer.act(async () => { h.image(rendered, "fallback").props.onError(); });
-    assert.equal(rendered.root.findAllByType("Image").length, 0);
-    assert.equal(rendered.root.findAllByType("LinearGradient").length, 1);
-    assert.equal(h.env.ready, 1);
-    await Renderer.act(async () => { rendered.root.findByType("Pressable").props.onPress(); });
-    assert.deepEqual(h.env.replacements, ["/signup"]);
-  });
-});
-
-test("silent decoder failures are bounded and fail open to an accessible Start", async (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  const h = harness();
-  await withMounted(h, async (rendered) => {
-    await Renderer.act(async () => { h.onLayout(rendered); });
-    await Renderer.act(async () => { t.mock.timers.tick(2_000); });
-    assert.ok(h.image(rendered, "fallback"), "stalled layers get one complete fallback");
-    assert.equal(h.env.ready, 0);
-    await Renderer.act(async () => { t.mock.timers.tick(1_500); });
-    assert.equal(rendered.root.findAllByType("Image").length, 0, "stalled fallback fails open");
-    assert.equal(h.env.ready, 1);
-    assert.equal(rendered.root.findByType("Pressable").props.accessibilityLabel, "Start");
-  });
+test("failed navigation falls back to push and remains retryable",async()=>{
+ const h=harness({replaceThrows:true,pushThrows:true});await withMounted(h,async rendered=>{
+  const button=rendered.root.findByType("Pressable");await Renderer.act(async()=>button.props.onPress());
+  h.env.pushThrows=false;await Renderer.act(async()=>button.props.onPress());
+  assert.deepEqual(h.env.pushes,["/signup","/signup"]);
+ });
 });

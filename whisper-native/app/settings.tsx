@@ -1,3 +1,4 @@
+import { PopupTextInput } from "@/components/PopupTextInput";
 import { useTheme } from "@/lib/ThemeProvider";
 import { settingsSectionMatch, SETTINGS_SEARCH_INDEX } from "../../shared/settingsSearch";
 import { createContext, useContext } from "react";
@@ -300,7 +301,7 @@ export default function Settings() {
 
       <View style={styles.searchBar}>
         <Ionicons name="search-outline" size={19} color={COLORS.muted} />
-        <TextInput value={search} onChangeText={setSearch} placeholder="Search settings" placeholderTextColor={COLORS.muted} accessibilityLabel="Search settings" autoCapitalize="none" autoCorrect={false} returnKeyType="search" style={styles.searchInput} />
+        <PopupTextInput value={search} onChangeText={setSearch} placeholder="Search settings" placeholderTextColor={COLORS.muted} accessibilityLabel="Search settings" autoCapitalize="none" autoCorrect={false} returnKeyType="search" style={styles.searchInput} />
         {search ? <Pressable onPress={() => setSearch("")} hitSlop={10} accessibilityLabel="Clear settings search"><Ionicons name="close-circle" size={19} color={COLORS.muted} /></Pressable> : null}
       </View>
       <SettingsQuery.Provider value={search}>
@@ -624,7 +625,7 @@ export default function Settings() {
       >
         <View style={borderlessPopupStyle(styles.usernameField)}>
           <Text style={styles.usernamePrefix}>@</Text>
-          <TextInput
+          <PopupTextInput
             value={usernameDraft}
             onChangeText={(text) =>
               setUsernameDraft(text.replace(/[^a-zA-Z0-9_.]/g, "").toLowerCase())

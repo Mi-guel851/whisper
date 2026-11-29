@@ -1,3 +1,4 @@
+import { PopupTextInput } from "@/components/PopupTextInput";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { router } from "expo-router";
 import * as Notifications from "expo-notifications";
@@ -468,7 +469,7 @@ export default function NotificationSounds() {
           {state.custom.map((sound) => (
             <View key={sound.id} style={styles.customRow}>
               {editingId === sound.id ? (
-                <TextInput
+                <PopupTextInput
                   value={draftName}
                   onChangeText={setDraftName}
                   onSubmitEditing={() => void saveRename(sound.id)}

@@ -1,3 +1,4 @@
+import { PopupTextInput } from "@/components/PopupTextInput";
 import { forwardRef, useRef } from "react";
 import { TextInput, type TextInputProps } from "react-native";
 
@@ -32,7 +33,7 @@ export const SparkTextInput = forwardRef<TextInput, TextInputProps>(function Spa
   };
 
   return (
-    <TextInput
+    <PopupTextInput
       {...props}
       ref={setRefs}
       style={[props.style, FLAT_TEXT]}

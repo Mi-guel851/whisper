@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { fillMissingLikeState as webFill } from '../lib/feedLikeCore.ts';
 import { fillMissingLikeState as nativeFill } from '../whisper-native/lib/feedLikeCore.ts';
+import { pendingFeedLikes } from '../whisper-native/lib/feedPendingCore.ts';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (rel) => readFileSync(path.join(root, rel), 'utf8');
@@ -163,7 +164,14 @@ assert.match(detail, /likesInFlight\.current\.has\(post\.id\)/);
 assert.match(detail, /const wasLiked = likedRef\.current\[post\.id\]/);
 assert.match(detail, /likeCountsRef\.current = \{ \.\.\.likeCountsRef\.current, \[post\.id\]: optimistic\.count \}/);
 assert.match(engagement, /onFeedLikeReconciled/);
-assert.match(engagement, /hasPendingIntent\(FEED_LIKE_KIND, row\.id, viewer\)/);
+assert.match(engagement, /pendingFeedLikes\(\[\.\.\.likeSeedRows\.current\.values\(\)\], getIntents\(\), viewerId\)/);
+// The batched restoration path must still preserve pending likes and isolate owners.
+const pendingRow = { id: 'queued', like_count: 2, viewer_liked: false };
+const pendingIntent = { kind: 'feed.like', targetId: 'queued', ownerId: 'viewer', desired: true };
+assert.deepEqual(pendingFeedLikes([pendingRow], [pendingIntent], 'viewer'), [
+  { postId: 'queued', liked: true, count: 3, baseline: { liked: false, count: 2 } },
+]);
+assert.deepEqual(pendingFeedLikes([pendingRow], [pendingIntent], 'other-account'), []);
 assert.match(nativeIntents, /if \(changed\) return;[\s\S]*?readPostLikeSnapshot/);
 
 const announcement = read('components/AnnouncementPrompt.tsx');

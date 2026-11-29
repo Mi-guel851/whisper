@@ -174,7 +174,10 @@ export function splashDestinationReady(
 /** The reference screenshot captured the slowly rotating orbit at ~61°. */
 export const WELCOME_ORBIT_START_DEG = 61;
 export const WELCOME_ORBIT_TURN_MS = 64_000;
-export const WELCOME_PAPER = "#FEFEFF";
+export const WELCOME_PAPER = "#050208";
+// Dark artwork pixels; the complete painted pill is covered by the native CTA.
+export const DARK_WELCOME_ART = { width: 872, height: 1804 } as const;
+export const DARK_WELCOME_BUTTON = { x: 128, y: 1470, width: 616, height: 136 } as const;
 export const WELCOME_BUTTON_RAMP = ["#12A5FD", "#457EFE", "#7656FA", "#9B40FA"] as const;
 export const WELCOME_TAGLINE_COPY =
   "Stay Anonymous. Stay Connected, real people honest conversations, zero pressure. Whisper your thoughts discover people create connections.";

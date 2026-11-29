@@ -1,3 +1,4 @@
+import { PopupTextInput } from "@/components/PopupTextInput";
 import { MessagingStatus } from "@/components/MessagingStatus";
 import { localInbox, saveInbox } from "@/lib/localFirst/repository";
 import { subscribeLocal } from "@/lib/localFirst/database";
@@ -678,7 +679,7 @@ function Dms() {
               <View style={styles.search}>
                 <PlainPanel variant="subtle" pointerEvents="none" style={StyleSheet.absoluteFill} />
                 <Ionicons name="search-outline" size={20} color={COLORS.subtle} />
-                <TextInput
+                <PopupTextInput
                   value={search}
                   onChangeText={setSearch}
                   placeholder="Search chats..."

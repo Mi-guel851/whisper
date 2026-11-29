@@ -1,3 +1,4 @@
+import { PopupTextInput } from "@/components/PopupTextInput";
 import { LinearGradient } from "expo-linear-gradient";
 import { PasswordStrength } from "@/components/auth/PasswordStrength";
 import { checkPassword } from "@/lib/passwordStrength";
@@ -357,7 +358,7 @@ export default function CompleteProfile() {
                       <View style={styles.phonePill}>
                         <Text style={styles.dial}>{country ? country.dialCode : "+…"}</Text>
                         <View style={styles.dialRule} />
-                        <TextInput
+                        <PopupTextInput
                           value={phone}
                           onChangeText={(value) => setPhone(value.replace(/[^\d]/g, ""))}
                           placeholder="801 234 5678"
@@ -550,4 +551,5 @@ const makeStyles = () => {
     signedOutCta: { marginTop: 8, maxWidth: 320 },
   });
 };
+
 
