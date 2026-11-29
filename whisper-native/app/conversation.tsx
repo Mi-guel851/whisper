@@ -1,3 +1,4 @@
+import { PopupTextInput } from "@/components/PopupTextInput";
 import { withReadDeadline } from "@/lib/readDeadline";
 import { pendingMessage } from "@/lib/localFirst/pendingMessage";
 import { MessagingStatus } from "@/components/MessagingStatus";
@@ -2866,7 +2867,7 @@ function ConversationScreen() {
 
       {searchOpen ? <View style={styles.searchBar}>
         <Pressable onPress={() => { setSearchOpen(false); setSearchQuery(""); setActiveSearchHit(0); Keyboard.dismiss(); }} accessibilityRole="button" accessibilityLabel="Close message search" style={styles.searchIcon}><Ionicons name="arrow-back" size={20} color={COLORS.text} /></Pressable>
-        <TextInput autoFocus value={searchQuery} onChangeText={(value) => { setSearchQuery(value); setActiveSearchHit(0); }} placeholder="Search messages…" placeholderTextColor={COLORS.subtle} autoCorrect={false} accessibilityLabel="Search messages" style={styles.searchInput} />
+        <PopupTextInput autoFocus value={searchQuery} onChangeText={(value) => { setSearchQuery(value); setActiveSearchHit(0); }} placeholder="Search messages…" placeholderTextColor={COLORS.subtle} autoCorrect={false} accessibilityLabel="Search messages" style={styles.searchInput} />
         <Text style={styles.searchCount} accessibilityLiveRegion="polite">{searchQuery.trim() ? `${searchHits.length ? activeSearchHit + 1 : 0}/${searchHits.length}` : ""}</Text>
         <Pressable onPress={() => setActiveSearchHit((index) => (index - 1 + searchHits.length) % searchHits.length)} disabled={!searchHits.length} accessibilityRole="button" accessibilityLabel="Previous match" accessibilityState={{ disabled: !searchHits.length }} style={styles.searchIcon}><Ionicons name="chevron-up" size={18} color={searchHits.length ? COLORS.text : COLORS.subtle} /></Pressable>
         <Pressable onPress={() => setActiveSearchHit((index) => (index + 1) % searchHits.length)} disabled={!searchHits.length} accessibilityRole="button" accessibilityLabel="Next match" accessibilityState={{ disabled: !searchHits.length }} style={styles.searchIcon}><Ionicons name="chevron-down" size={18} color={searchHits.length ? COLORS.text : COLORS.subtle} /></Pressable>

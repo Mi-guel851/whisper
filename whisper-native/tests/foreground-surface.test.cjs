@@ -56,7 +56,7 @@ test('suspending blur replaces only decoration and keeps the child mounted', asy
     '../node_modules/expo-blur/build/BlurView.types': {},
   });
   function Child() { React.useEffect(() => { mounts++; }, []); return React.createElement('Child'); }
-  const element = () => React.createElement(BlurView, { style: { borderRadius: 20 } }, React.createElement(Child));
+  const element = () => React.createElement(BlurView, { allowLiveBlur: true, style: { borderRadius: 20 } }, React.createElement(Child));
   let view;
   try {
     await Renderer.act(async () => { view = Renderer.create(element()); });

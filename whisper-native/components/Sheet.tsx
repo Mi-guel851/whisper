@@ -1,3 +1,5 @@
+import { SheetPresentedContext } from "@/lib/sheetPresentation";
+import { Platform } from "react-native";
 import { PopupChromeProvider, borderlessPopupStyle } from "@/lib/popupChrome";
 import { claimKeyboardLift } from "@/lib/keyboardLift";
 import { PopupBackdrop } from "@/components/PopupBackdrop";
@@ -31,6 +33,8 @@ export function Sheet({ visible, onClose, onDismiss, title, subtitle, titleStyle
  const styles = useStyles(makeStyles), insets = useSafeAreaInsets();
  const { height } = useWindowDimensions();
  const [retained, setRetained] = useState(visible);
+ const [inputReady, setInputReady] = useState(false);
+ useEffect(() => { if (!visible) setInputReady(false); }, [visible]);
  const ref = useRef<BottomSheet>(null);
  const reduced = useReducedMotion();
  const config = useBottomSheetSpringConfigs(SPRINGS.sheet);
@@ -73,18 +77,18 @@ export function Sheet({ visible, onClose, onDismiss, title, subtitle, titleStyle
  </View> : null;
  if (!visible && !retained) return null;
  if (variant === "sheet") return <Modal transparent visible animationType="none" statusBarTranslucent onRequestClose={dismissable ? onClose : () => {}}>
-  <PopupChromeProvider><GestureHandlerRootView style={{ flex: 1 }}><PopupBackdrop/>
+  <PopupChromeProvider><SheetPresentedContext.Provider value={visible && inputReady}><GestureHandlerRootView style={{ flex: 1 }}><PopupBackdrop/>
    <BottomSheet ref={ref} index={0} animationConfigs={config} animateOnMount={!reduced}
     enableDynamicSizing maxDynamicContentSize={cap} topInset={insets.top} bottomInset={insets.bottom}
     enablePanDownToClose={dismissable} enableHandlePanningGesture={dismissable} enableContentPanningGesture={dismissable}
-    backdropComponent={backdrop} onClose={sheetClosed} keyboardBehavior="interactive" keyboardBlurBehavior="restore"
+    backdropComponent={backdrop} onClose={sheetClosed} onChange={index => setInputReady(index >= 0)} keyboardBehavior={Platform.OS === "android" ? "fillParent" : "interactive"} keyboardBlurBehavior="restore" android_keyboardInputMode="adjustResize"
     backgroundStyle={{ backgroundColor: COLORS.surfaceSolid, borderRadius: 20 }}
     handleIndicatorStyle={{ backgroundColor: COLORS.muted, opacity: .45 }} handleComponent={showHandle ? undefined : null}>
     {scroll ? <BottomSheetScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 18, paddingBottom: Math.max(18, insets.bottom) }}>
      {heading}{children}{footer}
     </BottomSheetScrollView> : <BottomSheetView style={borderlessPopupStyle({ padding: 18, paddingBottom: Math.max(18, insets.bottom) })}>{heading}{children}{footer}</BottomSheetView>}
    </BottomSheet>{visible ? <TypingSparks/> : null}
-  </GestureHandlerRootView></PopupChromeProvider>
+  </GestureHandlerRootView></SheetPresentedContext.Provider></PopupChromeProvider>
  </Modal>;
  return <Modal transparent visible animationType="none" statusBarTranslucent onRequestClose={dismissable ? onClose : () => {}}>
   <PopupChromeProvider><View style={borderlessPopupStyle(variant === "page" ? { flex: 1, paddingTop: insets.top, paddingBottom: insets.bottom } : styles.root)}>
@@ -264,3 +268,4 @@ const makeStyles = () =>
     rowLabel: { color: COLORS.text, fontSize: 13.5, fontWeight: "600" },
     rowDetail: { color: COLORS.subtle, fontSize: 11, fontWeight: "500" },
   });
+

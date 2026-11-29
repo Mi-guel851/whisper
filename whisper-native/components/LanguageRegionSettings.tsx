@@ -1,3 +1,4 @@
+import { PopupTextInput } from "@/components/PopupTextInput";
 import React, { useEffect, useState } from "react";
 import { Text, TextInput, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
@@ -26,7 +27,7 @@ export function LanguageRegionSettings() {
   {state.error&&<Text accessibilityRole="alert" style={styles.detail}>{state.error}</Text>}{saved&&<Text accessibilityLiveRegion="polite" style={styles.detail}>Preferences saved.</Text>}
   <Pressable accessibilityRole="button" disabled={!state.owner||!state.ready||state.saving} onPress={()=>{void localePreferences.save(draft).then(setSaved);}} style={{borderRadius:18,overflow:'hidden',opacity:state.saving?.6:1}}><LinearGradient colors={GRADIENT_COLORS} start={{x:0,y:.5}} end={{x:1,y:.5}} style={{padding:14,alignItems:'center'}}><Text style={{color:COLORS.contrast,fontWeight:'700'}}>{state.saving?'Saving…':'Save language & region'}</Text></LinearGradient></Pressable>
   <Sheet visible={picker!==null} onClose={()=>setPicker(null)} title={picker==='reading'?'Languages you read (up to five)':'Translation & AI language'} scroll>
-   <TextInput accessibilityLabel="Search languages" value={search} onChangeText={setSearch} placeholder="Search languages" placeholderTextColor={COLORS.muted} style={{color:COLORS.text,padding:12,minHeight:44}}/>
+   <PopupTextInput accessibilityLabel="Search languages" value={search} onChangeText={setSearch} placeholder="Search languages" placeholderTextColor={COLORS.muted} style={{color:COLORS.text,padding:12,minHeight:44}}/>
    <Pressable style={styles.row} accessibilityRole="button" onPress={()=>{change(picker==='reading'?{content_languages:[]}:{reply_locale:null});if(picker==='reply')setPicker(null);}}><Text style={styles.label}>Follow device</Text></Pressable>
    {options.map(({tag,label})=>{const selected=picker==='reading'?draft.content_languages.includes(tag):draft.reply_locale===tag;return <Pressable key={tag} style={styles.row} accessibilityRole="checkbox" accessibilityState={{checked:selected}} disabled={picker==='reading'&&!selected&&draft.content_languages.length>=5} onPress={()=>{if(picker==='reply'){change({reply_locale:tag});setPicker(null);}else change({content_languages:selected?draft.content_languages.filter(l=>l!==tag):[...draft.content_languages,tag]});}}><Text style={styles.label}>{selected?'✓  ':''}{label}</Text></Pressable>;})}
   </Sheet>
