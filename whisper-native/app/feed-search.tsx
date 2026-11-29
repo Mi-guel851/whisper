@@ -1,3 +1,4 @@
+import { FEED_BUDGET } from "@/lib/feedPerformance";
 import { PopupTextInput } from "@/components/PopupTextInput";
 import { FittedEmoji } from "@/components/ui/FittedEmoji";
 import { emojiSafeLineHeight } from "@/lib/emojiFit";
@@ -39,7 +40,7 @@ const DEBOUNCE_MS = 250;
 const RECENT_KEY = "whisper:feed-search-recent:v1";
 
 /** Bound retained row metadata while the server searches the full index. */
-const MAX_SEARCH_ROWS = 1000;
+const MAX_SEARCH_ROWS = FEED_BUDGET.rows;
 const clearFilterToken = clearPremiumFilter;
 const TOPIC_RESULT_LIMIT = 6;
 
@@ -92,6 +93,11 @@ export default function FeedSearchScreen() {
   const peoplePaging = useRef(false);
   const [peopleHasMore, setPeopleHasMore] = useState(false);
   const [peopleLoadingMore, setPeopleLoadingMore] = useState(false);
+  const [peoplePageError, setPeoplePageError] = useState(false);
+  const peopleLiveKey = useRef("");
+  peopleLiveKey.current = JSON.stringify([userId, parsePremiumSearch(normalizeSearchQuery(input)).text, tab === "topics"]);
+  const peopleTerm = parsePremiumSearch(query).text;
+  const peopleQueryKey = JSON.stringify([userId, peopleTerm, tab === "topics"]);
 
   // Search the server index after the shared debounce; late replies cannot replace newer results.
   const [poolState, setPoolState] = useState<"idle" | "loading" | "ready" | "error">("idle");
@@ -99,35 +105,37 @@ export default function FeedSearchScreen() {
   const peopleRequest = useRef(0);
   useEffect(() => {
     const request = ++peopleRequest.current;
-    const key = JSON.stringify([userId, query, sort, topic, tab]);
+    const key = peopleQueryKey;
     const controller = new AbortController(); peopleController.current?.abort(); peopleController.current = controller;
-    peopleCursor.current = null; peoplePaging.current = false; setPeopleLoadingMore(false);
-    if (!query || !userId || tab === "topics") { setPeopleResults([]); setPoolState("idle"); setPeopleHasMore(false); return; }
+    peopleCursor.current = null; peoplePaging.current = false; setPeopleLoadingMore(false); setPeoplePageError(false);
+    if (!peopleTerm || !userId || tab === "topics") { setPeopleResults([]); setPoolState("idle"); setPeopleHasMore(false); return; }
     setPoolState("loading");
-    void searchPeoplePage(query, null, controller.signal, tab === "people" ? PAGE : 5).then(page => {
-      if (request !== peopleRequest.current || key !== liveKey.current) return;
+    void searchPeoplePage(peopleTerm, null, controller.signal, PAGE).then(page => {
+      if (request !== peopleRequest.current || key !== peopleLiveKey.current) return;
       setPeopleResults(page.rows); peopleCursor.current = page.cursor; setPeopleHasMore(page.hasMore); setPoolState("ready");
     }).catch(() => {
-      if (!controller.signal.aborted && request === peopleRequest.current && key === liveKey.current) setPoolState("error");
+      if (!controller.signal.aborted && request === peopleRequest.current && key === peopleLiveKey.current) setPoolState("error");
     });
     return () => { controller.abort(); peopleRequest.current++; };
-  }, [query, tab, userId, sort, topic]);
+  // Sort and post-topic changes do not change the people index query.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [peopleQueryKey]);
   const loadMorePeople = async () => {
     if (peoplePaging.current || !peopleHasMore || !peopleCursor.current) return;
-    const key = JSON.stringify([userId, query, sort, topic, tab]);
-    if (key !== liveKey.current) return;
+    const key = peopleQueryKey;
+    if (key !== peopleLiveKey.current) return;
     const request = peopleRequest.current;
-    peoplePaging.current = true; setPeopleLoadingMore(true);
+    peoplePaging.current = true; setPeopleLoadingMore(true); setPeoplePageError(false);
     try {
-      const page = await searchPeoplePage(query, peopleCursor.current, peopleController.current?.signal);
-      if (key !== liveKey.current || request !== peopleRequest.current) return;
+      const page = await searchPeoplePage(peopleTerm, peopleCursor.current, peopleController.current?.signal);
+      if (key !== peopleLiveKey.current || request !== peopleRequest.current) return;
       peopleCursor.current = page.cursor;
       setPeopleResults(previous => {
         const known = new Set(previous.map(row => row.id));
-        return [...previous, ...page.rows.filter(row => !known.has(row.id))].slice(0, MAX_SEARCH_ROWS);
+        return [...previous, ...page.rows.filter(row => !known.has(row.id))].slice(-MAX_SEARCH_ROWS);
       });
-      setPeopleHasMore(page.hasMore && peopleResults.length + page.rows.length < MAX_SEARCH_ROWS);
-    } catch { /* Keep already loaded matches; the footer can retry. */ }
+      setPeopleHasMore(page.hasMore);
+    } catch { if (request === peopleRequest.current && key === peopleLiveKey.current) setPeoplePageError(true); }
     finally { if (request === peopleRequest.current) { peoplePaging.current = false; setPeopleLoadingMore(false); } }
   };
 
@@ -176,6 +184,7 @@ export default function FeedSearchScreen() {
       postController.current?.abort();
       const controller = new AbortController(); postController.current = controller;
       if (!append) postCursor.current = null;
+      setErrorText(null);
       if (append) setLoadingMore(true);
       else {
         setStatus("loading");
@@ -193,15 +202,15 @@ export default function FeedSearchScreen() {
         fetched.current = append ? fetched.current + rows.length : rows.length;
         const previous = append ? retainedPosts.current : [];
         const seen = new Set(previous.map(row => row.id));
-        const next = [...previous, ...rows.filter(row => !seen.has(row.id))].slice(0, MAX_SEARCH_ROWS);
+        const next = [...previous, ...rows.filter(row => !seen.has(row.id))].slice(-MAX_SEARCH_ROWS);
         retainedPosts.current = next; setResults(next);
-        setHasMore(page.hasMore && next.length < MAX_SEARCH_ROWS);
+        setHasMore(page.hasMore);
         engagement.seed(rows, userId ?? "");
         setStatus("ready");
         if (!append && query) persistRecent(pushRecentSearch(recent, query));
       } catch {
         if (controller.signal.aborted || id !== seq.current || key !== liveKey.current) return;
-        if (append) setStatus("ready");
+        if (append) { setStatus("ready"); setErrorText("Couldn’t load more results. Tap to retry."); }
         else {
           setStatus("error");
           setErrorText("Couldn't load whispers. Check your connection and try again.");
@@ -524,11 +533,12 @@ export default function FeedSearchScreen() {
 
       {tab === "people" ? (
         <FlashList
-          drawDistance={600}
+          drawDistance={FEED_BUDGET.drawDistance}
+          maxItemsInRecyclePool={FEED_BUDGET.recyclePool}
           data={active ? peopleResults : []}
           onEndReachedThreshold={0.6}
-          onEndReached={() => { if (poolState === "ready") void loadMorePeople(); }}
-          ListFooterComponent={peopleLoadingMore ? <Shimmer height={52} borderRadius={10} /> : peopleResults.length >= MAX_SEARCH_ROWS ? <Text style={styles.note}>Refine this search to see more matches.</Text> : null}
+          onEndReached={() => { if (poolState === "ready" && !peoplePageError) void loadMorePeople(); }}
+          ListFooterComponent={peopleLoadingMore ? <Shimmer height={52} borderRadius={10} /> : peoplePageError ? <Pressable accessibilityRole="button" style={styles.retry} onPress={() => void loadMorePeople()}><Text style={styles.retryText}>Couldn’t load more people. Tap to retry.</Text></Pressable> : !peopleHasMore && peopleResults.length ? <Text style={styles.note}>You’ve reached the end of these results.</Text> : null}
           keyExtractor={(item) => item.id}
           contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 24 }]}
           keyboardShouldPersistTaps="handled"
@@ -583,8 +593,9 @@ export default function FeedSearchScreen() {
 
       {tab === "topics" ? (
         <FlashList
-          drawDistance={600}
-          data={active ? topicResults : FEED_TOPICS.slice(0, TOPIC_RESULT_LIMIT)}
+          drawDistance={FEED_BUDGET.drawDistance}
+          maxItemsInRecyclePool={FEED_BUDGET.recyclePool}
+          data={active ? topicResults : FEED_TOPICS}
           keyExtractor={(item) => item.key}
           contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 24 }]}
           keyboardShouldPersistTaps="handled"
@@ -619,7 +630,8 @@ export default function FeedSearchScreen() {
         renderIdle()
       ) : (
         <FlashList
-          drawDistance={600}
+          drawDistance={FEED_BUDGET.drawDistance}
+          maxItemsInRecyclePool={FEED_BUDGET.recyclePool}
           data={results}
           keyExtractor={postKeyId}
           contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 24 }]}
@@ -638,12 +650,12 @@ export default function FeedSearchScreen() {
             </View>
           ) : null}
           ListEmptyComponent={listEmpty}
-          ListFooterComponent={loadingMore ? <Shimmer height={80} borderRadius={16} /> : results.length >= MAX_SEARCH_ROWS ? <Text style={styles.note}>Refine this search to see more matches.</Text> : null}
+          ListFooterComponent={loadingMore ? <Shimmer height={80} borderRadius={16} /> : errorText && results.length ? <Pressable accessibilityRole="button" style={styles.retry} onPress={() => void load(fetched.current)}><Text style={styles.retryText}>{errorText}</Text></Pressable> : !hasMore && results.length ? <Text style={styles.note}>You’ve reached the end of these results.</Text> : null}
           onViewableItemsChanged={impressions.onViewableItemsChanged}
           viewabilityConfig={impressions.viewabilityConfig}
           onEndReachedThreshold={0.6}
           onEndReached={() => {
-            if (hasMore && !loadingMore && status === "ready") void load(fetched.current);
+            if (hasMore && !loadingMore && !errorText && status === "ready") void load(fetched.current);
           }}
           renderItem={renderResultPost}
         />

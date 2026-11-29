@@ -17,3 +17,7 @@ export function retainRecord<T>(previous: Record<string,T>, keep: (key: string) 
   for (const key of Object.keys(previous)) if (!keep(key)) { next ??= { ...previous }; delete next[key]; }
   return next ?? previous;
 }
+
+export function reuseArray<T>(previous: T[], next: T[]): T[] {
+  return previous.length === next.length && next.every((value, index) => Object.is(previous[index], value)) ? previous : next;
+}

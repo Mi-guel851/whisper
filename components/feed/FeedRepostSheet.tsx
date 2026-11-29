@@ -1,4 +1,5 @@
 "use client";
+import styles from "./FeedRepostSheet.module.css";
 import { AnimatePresence } from "framer-motion";
 
 
@@ -50,13 +51,14 @@ export default function FeedRepostSheet({
       onClose={onClose}
       variant="sheet"
       showClose={false}
-      className="feed-sheet"
+      title="Repost options"
+      className={`feed-sheet ${styles.sheet}`}
     >
-      <div className="feed-sheet-body">
+      <div className={`feed-sheet-body ${styles.body}`}>
         {post && (
-          <header className="feed-sheet-head">
-            <p className="feed-sheet-quote">{shareExcerpt(post.body, 160)}</p>
-            <p className="feed-sheet-meta">
+          <header className={`feed-sheet-head ${styles.head}`}>
+            <p className={`feed-sheet-quote ${styles.quote}`}><span className={styles.excerpt}>{shareExcerpt(post.body, 160)}</span></p>
+            <p className={`feed-sheet-meta ${styles.meta}`}>
               {topic ? `${topic.emoji} ${topic.label} · ` : ""}
               {timeAgo(post.created_at)} ago
             </p>
@@ -69,29 +71,29 @@ export default function FeedRepostSheet({
         <button
           type="button"
           onClick={run(onToggleRepost)}
-          className={`feed-sheet-item is-primary${reposted ? " is-on" : ""}`}
+          className={`feed-sheet-item ${styles.action} is-primary${reposted ? " is-on" : ""}`}
         >
           <span className="feed-sheet-ico" aria-hidden>
             <Repeat2 size={16} />
           </span>
-          {reposted ? "Undo repost" : "Repost"}
+          <span className={styles.label}>{reposted ? "Undo repost" : "Repost"}</span>
         </button>
 
-        <button type="button" onClick={run(onQuote)} className="feed-sheet-item">
+        <button type="button" onClick={run(onQuote)} className={`feed-sheet-item ${styles.action}`}>
           <span className="feed-sheet-ico" aria-hidden>
             <PenLine size={16} />
           </span>
-          Quote this whisper
+          <span className={styles.label}>Quote this whisper</span>
         </button>
 
-        <button type="button" onClick={run(onDismiss)} className="feed-sheet-item">
+        <button type="button" onClick={run(onDismiss)} className={`feed-sheet-item ${styles.action}`}>
           <span className="feed-sheet-ico" aria-hidden>
             <EyeOff size={16} />
           </span>
-          Not interested in this repost
+          <span className={styles.label}>Not interested in this repost</span>
         </button>
 
-        <button type="button" onClick={onClose} className="feed-sheet-cancel">
+        <button type="button" onClick={onClose} className={`feed-sheet-cancel ${styles.cancel}`}>
           Cancel
         </button>
       </div>

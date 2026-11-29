@@ -61,7 +61,7 @@ test('drag-to-momentum keeps nonurgent work paused until the fling ends, without
 });
 test('short drag, blur and background release scroll holds and pending timers',()=>{
   const h=scrollHarness();h.work.onScrollBeginDrag();h.work.onScrollEndDrag();h.flush();assert.equal(h.holds.size,0);h.work.onMomentumScrollBegin();h.work.release();assert.equal(h.holds.size,0);assert.equal(h.timers.size,0);
-  const source=read('screens/feed/PublicFeedScreen.tsx');assert.match(source,/state !== "active"\) scrollWork.release/);assert.match(source,/maxItemsInRecyclePool=\{12\}/);assert.match(source,/drawDistance=\{500\}/);assert.doesNotMatch(source,/5 \* 60 \* 1000/);assert.match(source,/if \(pending !== undefined && row\.view_count <= pending\) return;[\s\S]*?pendingViewUpdates\.current\.set\(row\.id, row\.view_count\)/);
+  const source=read('screens/feed/PublicFeedScreen.tsx');assert.match(source,/state !== "active"\) scrollWork.release/);assert.match(source,/maxItemsInRecyclePool=\{FEED_BUDGET.recyclePool\}/);assert.match(source,/drawDistance=\{FEED_BUDGET.drawDistance\}/);assert.doesNotMatch(source,/5 \* 60 \* 1000/);assert.match(source,/if \(pending !== undefined && row\.view_count <= pending\) return;[\s\S]*?pendingViewUpdates\.current\.set\(row\.id, row\.view_count\)/);
   assert.match(source,/if \(drawerVisible\) scrollWork.release\(\)/);assert.match(source,/const showDrawer = useCallback\(\(\) => \{\s*scrollWork.release\(\)/);
 });
 test('timeline uses thumbnails, full-screen originals mount only when opened, and protected bytes remain memory-only',()=>{

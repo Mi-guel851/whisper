@@ -1,3 +1,5 @@
+import { FEED_BUDGET } from "@/lib/feedPerformance";
+import { reuseArray } from "@/lib/stableCollections";
 import { useLocalePreferences } from "@/lib/localePreferences";
 import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { cancelAnimation } from "react-native-reanimated";
@@ -150,7 +152,7 @@ import { useReducedMotion } from "@/components/ui/useReducedMotion";
  * deep browsing. Network pages are 30 rows; cache and engagement state have
  * separate budgets. The safety ceiling is explicit rather than silently
  * stopping after 150 posts. Device soak profiling remains required. */
-const MAX_FEED_POSTS = 1000;
+const MAX_FEED_POSTS = FEED_BUDGET.rows;
 
 const PAGE_FRAME = CONTENT_MAX_WIDTH;
 
@@ -392,6 +394,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
   const [online, setOnline] = useState(() => isOnline());
   useEffect(() => subscribeNetwork(() => setOnline(isOnline())), []);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [pageError, setPageError] = useState(false);
   const [hasMore, setHasMore] = useState(true);
   /* The ref, not just the state: onEndReached can fire twice before React
      commits `loadingMore`, and two calls would fetch the same offset twice. */
@@ -629,6 +632,8 @@ return () => { cancelAnimation(fabHidden); };
   // Ranking belongs to the server snapshot. Paging/counter updates preserve
   // the order already shown; no per-render client shuffle or global sort.
   const rankedPosts = visiblePosts;
+  const entranceIdsRef = useRef<string[]>([]);
+  const firstEntranceIds = entranceIdsRef.current = reuseArray(entranceIdsRef.current, rankedPosts.slice(0, 8).map(post => post.id));
   const postIndex = useMemo(() => new Map(posts.map(post => [post.id, post])), [posts]);
   const postIndexRef = useRef(postIndex); postIndexRef.current = postIndex;
 
@@ -745,6 +750,8 @@ return () => { cancelAnimation(fabHidden); };
     };
   }, [userId, isScreenActive]));
 
+  const snapshotWork = useRef<ReturnType<typeof scheduleUiWork> | null>(null);
+  useEffect(() => () => { snapshotWork.current?.cancel(); snapshotWork.current = null; }, [userId]);
   const applyRows = useCallback((rows: FeedPost[], reset: boolean, prepend = false) => {
     const { added: fresh, rows: next } = appendRootWindow(postsRef.current, rows, { reset, prepend, limit: MAX_FEED_POSTS });
     if (!fresh.length && !reset) return;
@@ -756,10 +763,15 @@ return () => { cancelAnimation(fabHidden); };
     if (postsQueryRef.current === feedCacheKeyRef.current) {
       const firstPage = offlineFeedRows(next.slice(0, FEED_PAGE_SIZE));
       if (firstPage.length) {
-        void writeCache(feedCacheKeyRef.current, firstPage);
-        if (feedCacheKeyRef.current === defaultFeedCacheKeyRef.current) {
-          void writeCache(publicFeedCacheKeyRef.current, firstPage);
-        }
+        const queryKey = feedCacheKeyRef.current;
+        const publicKey = queryKey === defaultFeedCacheKeyRef.current ? publicFeedCacheKeyRef.current : null;
+        snapshotWork.current?.cancel();
+        snapshotWork.current = scheduleUiWork(() => {
+          snapshotWork.current = null;
+          if (postsQueryRef.current !== queryKey) return;
+          void writeCache(queryKey, firstPage);
+          if (publicKey) void writeCache(publicKey, firstPage);
+        });
       }
     }
     const retained = new Set(next.map(post => post.id));
@@ -782,7 +794,7 @@ return () => { cancelAnimation(fabHidden); };
         .slice(0, 8)
         .flatMap((p) => [p.image_preview, ...(p.additional_image_previews ?? [])])
         .filter((u): u is string => typeof u === "string" && u.startsWith("http"))
-        .slice(0, 12);
+        .slice(0, FEED_BUDGET.prefetch);
       if (warm.length) void ExpoImage.prefetch(warm, { cachePolicy: "disk" }).catch(() => {});
     }
     void markReposts(fresh);
@@ -1031,14 +1043,14 @@ return () => { cancelAnimation(fabHidden); };
         setPostsQueryKey(feedCacheKey); setPosts(rows); seed(rows, userId ?? "");
       }
       const cursor = reset ? postsRef.current.length : nextOffset + rows.length;
-      setOffset(cursor); setHasMore(cursor < (saved?.total ?? 0));
+      setOffset(cursor); setHasMore(cursor < (saved?.total ?? 0)); setPageError(false);
       if (saved) setHistoryAt(saved.at);
       setSkeletonScreen(false); setFirstPaint(false);
       setLoading(false); setRefreshing(false); setLoadingMore(false);
       return;
     }
 
-    if (reset) {
+    if (reset && (postsRef.current.length === 0 || postsQueryRef.current !== feedCacheKey)) {
       setSkeletonScreen(true);
     }
 
@@ -1070,6 +1082,7 @@ return () => { cancelAnimation(fabHidden); };
         setPostsQueryKey(feedCacheKey);
       }
       applyRows(finalRows, reset);
+      setPageError(false);
       reportReachable();
       setHistoryAt(Date.now());
       setFeedLoadFailed(false);
@@ -1084,6 +1097,7 @@ return () => { cancelAnimation(fabHidden); };
     } catch (error) {
       if (!current()) return;
       recordObserveEvent("whisper.feed", "failed", observeStartedAt);
+      if (!reset) setPageError(true);
       /* A FAILED REFRESH MUST NOT ERASE A GOOD FEED.
          `setPosts([])` here is what turned a dropped signal into an empty page.
          Whatever is on screen stays; the user is told what happened in plain
@@ -1816,8 +1830,8 @@ return () => { cancelAnimation(fabHidden); };
         /* Bound offscreen image views and request the next page two viewports
            early. A modest render buffer balances blank-space avoidance with
            decode/layout work. FlashList v2 measures row sizes itself. */
-        drawDistance={500}
-        maxItemsInRecyclePool={12}
+        drawDistance={FEED_BUDGET.drawDistance}
+        maxItemsInRecyclePool={FEED_BUDGET.recyclePool}
         onScroll={onFeedScroll}
         scrollEventThrottle={16}
         onScrollBeginDrag={scrollWork.onScrollBeginDrag}
@@ -1846,7 +1860,7 @@ return () => { cancelAnimation(fabHidden); };
               myId={userId ?? ""}
               friendIds={friendIds}
               entranceScope={entranceScope.current}
-              firstEntranceIds={rankedPosts.slice(0, 8).map(post => post.id)}
+              firstEntranceIds={firstEntranceIds}
               entering={false}
               showModule={okToShowModule && index === MODULE_SLOT_INDEX}
               highlightId={highlight}
@@ -1915,12 +1929,18 @@ return () => { cancelAnimation(fabHidden); };
              footer said "You're all caught up." over a request in flight. */
           loadingMore ? (
             <View style={[styles.body, { paddingHorizontal: 16, paddingBottom: 12 }]}><FeedPageSkeleton /></View>
+          ) : pageError && posts.length > 0 ? (
+            <Pressable accessibilityRole="button" accessibilityLabel="Retry loading more posts" style={{ padding: 20, alignItems: "center" }} onPress={() => {
+              if (loadingMoreRef.current) return;
+              loadingMoreRef.current = true; setLoadingMore(true);
+              void load({ reset: false }).finally(() => { loadingMoreRef.current = false; });
+            }}><Text style={{ color: COLORS.cyan, fontWeight: "700" }}>Couldn’t load more posts. Tap to retry.</Text></Pressable>
           ) : !loading && !hasMore && posts.length > 0 ? (
             <Text allowFontScaling={false} style={[styles.body, styles.caughtUp]}>{online ? "You're all caught up." : "You've reached the end of your saved posts. Connect for more."}</Text>
           ) : null
         }
         onEndReached={() => {
-          if (refreshingRef.current || pendingRefreshScroll.current || loadingMoreRef.current || !hasMore || loading || posts.length === 0) return;
+          if (refreshingRef.current || pendingRefreshScroll.current || loadingMoreRef.current || pageError || !hasMore || loading || posts.length === 0) return;
           loadingMoreRef.current = true;
           setLoadingMore(true);
           void load({ reset: false }).finally(() => {

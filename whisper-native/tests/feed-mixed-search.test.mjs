@@ -149,7 +149,7 @@ test("the search screen carries Top/Latest/People/Media/Topics tabs, in X's orde
 });
 
 test("People search uses the server and ignores superseded replies", () => {
-  assert.match(screen, /searchPeoplePage\(query,/);
+  assert.match(screen, /searchPeoplePage\(peopleTerm,/);
   assert.match(screen, /request !== peopleRequest\.current/);
   assert.match(people, /rpc\("search_anonymous_people"/);
   assert.match(people, /if \(error\) throw error/);
@@ -174,7 +174,7 @@ test("no result row can print a username", () => {
 
 test("Topics are local, and each one opens its page", () => {
   assert.match(screen, /const topicResults = useMemo\(\(\) => matchTopics\(query, FEED_TOPICS, TOPIC_RESULT_LIMIT\), \[query\]\);/);
-  assert.match(screen, /data=\{active \? topicResults : FEED_TOPICS\.slice\(0, TOPIC_RESULT_LIMIT\)\}/);
+  assert.match(screen, /data=\{active \? topicResults : FEED_TOPICS\}/);
   assert.match(screen, /router\.push\(\{ pathname: "\/topic\/\[topic\]", params: \{ topic: item\.key \} \}\)/);
   assert.match(screen, /accessibilityLabel=\{`Open the \$\{item\.label\} topic`\}/);
   /* With an empty field the tab still lists every topic, so a topic is reachable
