@@ -48,7 +48,7 @@ test("the composer toolbar wraps instead of overlapping on small screens", () =>
   assert.match(composer, /maxFontSizeMultiplier=\{1\.25\}/);
   assert.match(composer, /maxFontSizeMultiplier=\{1\.15\}/);
   /* Under 360 dp the send button gets its own full-width row. */
-  assert.match(composer, /postHitFull: \{ flexBasis: "100%" \}/);
+  assert.match(composer, /toolsRightFull: \{ flexBasis: "100%"/);
   assert.match(composer, /postBtnFull: \{ width: "100%" \}/);
   assert.match(composer, /narrowToolbar && styles\.postHitFull/);
 });
@@ -75,7 +75,7 @@ test("the lists carry the tuning their renderer actually honours", () => {
   assert.doesNotMatch(feed, /stickyHeaderIndices=|onScrollToIndexFailed=/);
   /* The sticky blur header is a fixed sibling above the list now (FlashList
      has no sticky indices) — same pixels, outside the recycle path. */
-  assert.match(feed, /<\/FeedCaptureTarget>\s*<View style=\{styles\.stickyHeader\}[\s\S]*?>\{header\}<\/View>/);
+  assert.match(feed, /<\/FeedCaptureTarget>\s*<Animated\.View style=\{\[styles\.stickyHeader, collapsingHeaderStyle\]\}/);
   /* The first screen of photos is warmed into expo-image's cache when a page
      lands, so cards paint without a mid-scroll decode. */
   assert.match(feed, /ExpoImage\.prefetch\(warm, \{ cachePolicy: "disk" \}\)/);

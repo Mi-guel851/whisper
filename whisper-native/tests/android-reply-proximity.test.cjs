@@ -14,7 +14,10 @@ test('headless reply uses the current session, stable retry identity and never n
  let outcome={status:'done',message:'Reply sent.'};
  const module=load(path.join(root,'lib/backgroundNotificationReply.ts'),{
   'react-native':{Platform:{OS:'android'},AppRegistry:{registerHeadlessTask:(name,task)=>{registered={name,task}}}},
-  './supabase':{supabase:{auth:{getSession:async()=>({data:{session}})}}},
+  './sessionRestore':{readStoredSession:async()=>null},
+  './localFirst/account':{setLocalAccount:id=>owner=id,localAccount:()=>owner},
+  './localFirst/sender':{sendQueuedEntry:async()=>({ok:true,message:{id:'sent'}})},
+  './supabase':{authRequest:async(_label,fn)=>fn(),supabase:{auth:{getSession:async()=>({data:{session}})}}},
   './dms':{sendMessage:async()=>({ok:true,message:{id:'sent'}})},
   './messageNotificationActions':{replyFromNotification:async(...args)=>{received=args;return outcome}},
   './outbox':{loadOutbox:async()=>{},setOutboxAccount:value=>owner=value,registerOutboxSender:()=>()=>removed++},

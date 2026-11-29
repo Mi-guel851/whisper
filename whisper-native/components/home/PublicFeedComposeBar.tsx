@@ -1,3 +1,4 @@
+import { PopupTextInput } from "@/components/PopupTextInput";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { useSignInGate } from "@/components/SignInPrompt";
 import { LinearGradient } from "expo-linear-gradient";
@@ -86,7 +87,7 @@ export function PublicFeedComposeBar() {
 
       <FrostPanel variant="subtle" style={[styles.bar, { borderColor: COLORS.border }]}>
         <Ionicons name="create-outline" size={17} color={COLORS.subtle} style={styles.pencil} />
-        <TextInput
+        <PopupTextInput
           style={styles.input}
           placeholder="Share a thought anonymously..."
           placeholderTextColor={COLORS.placeholder}

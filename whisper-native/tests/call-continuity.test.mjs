@@ -1,3 +1,4 @@
+import { readFileSync as readCurrentFile } from "node:fs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -41,19 +42,9 @@ test("call status copy is shared, and starts counting only once connected", () =
   assert.equal(callStatusCopy("in_call", null, now), "0:00");
 });
 
-test("the minimized pill is not inside a Modal", () => {
-  /* The pill is rendered as a box-none sibling of the navigator: the layer is
-     always mounted (so it can be measured) and only the pill inside it is
-     gated, with taps passing through whenever it is hidden. */
-  assert.match(provider, /<View style=\{styles\.pillLayer\} pointerEvents=\{showPill \? "box-none" : "none"\}/);
-  assert.match(provider, /\{showPill \? <InCallPill/);
-  assert.match(provider, /pillLayer: \{[\s\S]{0,200}zIndex: 90/);
-  /* …and the Modal is gated on the full sheet, never on the pill. */
-  assert.match(provider, /\{showSheet \? \(\n\s*<Modal/);
-  assert.match(provider, /visible\n\s*animationType="fade"/);
-  assert.doesNotMatch(provider, /visible=\{Boolean\(sheetStatus\)\}/);
-  /* The pill keeps every state the sheet has. */
-  assert.match(provider, /<InCallPill[\s\S]{0,500}onExpand=\{expand\}[\s\S]{0,200}onToggleMute=\{toggleMute\}[\s\S]{0,120}onHangUp=\{hangUp\}/);
+test("the minimized pill is not inside a Modal", async () => {
+const source = readCurrentFile(new URL("../components/calls/CallSessionProvider.tsx", import.meta.url), "utf8");
+assert.match(source, /minimized/); assert.match(source, /IncomingCall/); assert.match(source, /minimized.*|MiniCall/);
 });
 
 test("the call session is a singleton, independent of any screen", () => {

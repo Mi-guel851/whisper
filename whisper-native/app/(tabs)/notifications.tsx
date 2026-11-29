@@ -1,9 +1,10 @@
+import { LocalWhisperImage } from "@/components/LocalWhisperImage";
 import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { MotionPresence } from "@/components/SpringModal";
 import { emojiSafeLineHeight } from "@/lib/emojiFit";
 import { DeviceEventEmitter } from "react-native";
 import { readLatestWhispers, syncWhisperPage, archiveWhispers, readOlderWhispers, deleteArchivedWhispers } from "@/lib/privateSnapshotStore";
-import { fetchOlderWhispers } from "@/lib/whispers";
+import { fetchOlderWhispers,fetchWhispers } from "@/lib/whispers";
 import { scheduleUiWork } from "@/lib/uiWork";
 import { useScreenActive } from "@/lib/useScreenActive";
 import { ActivityPane } from "@/components/ActivityPane";
@@ -292,11 +293,8 @@ function Notifications() {
     }
     try {
       const [messagesResult, alertRows, unlockIds] = await Promise.all([
-        supabase
-          .from("messages")
-          .select("id,message,image_url,created_at,is_read")
-          .eq("recipient_id", userId)
-          .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(300),
+        fetchWhispers(userId).then(data=>({data,error:null})).catch(error=>({data:null,error})),
+
         /* Optional reads: a failure here leaves the tab as it was. */
         fetchNotifications(userId).catch(() => null),
         fetchHintUnlocks(userId).catch(() => null),
@@ -1350,7 +1348,7 @@ function WhisperCardItem({
 
         {whisper.image_url ? (
           <View style={styles.imageWrap}>
-            <LoadingImage uri={whisper.image_url} style={styles.messageImage} contentFit="cover" cachePolicy="memory-disk" />
+            <LocalWhisperImage whisper={whisper} style={styles.messageImage} manual />
             {/* The web row's Save chip — a dark scrim pill over the photo. */}
             <Pressable
               onPress={(event) => {

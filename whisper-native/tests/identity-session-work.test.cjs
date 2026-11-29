@@ -8,6 +8,7 @@ function harness(query) {
   const code = stripTypeScriptTypes(source.replace(/^import .*;\n/gm, '').replace(/\bexport /g, ''));
   return runInNewContext(code + '\n({ensureAnonNames, anonNameFor, generatedAvatarUrl, sizes:()=>[avatarCache.size,storedNames.size,resolvedEmpty.size]})', {
     supabase: { from: () => ({ select: () => ({ in: (_column, ids) => query(ids) }) }) },
+    localAccount: () => null, isOnline: () => true,
     withReadDeadline: load => load(),
     useEffect() {}, useState() {},
   });

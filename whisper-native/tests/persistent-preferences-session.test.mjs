@@ -35,7 +35,8 @@ test('a failed native cache write still keeps and durably saves the choice; writ
 });
 function sessions(primary,mirror){
   const disk=new Map([['whisper:session-mirror:v1',mirror?JSON.stringify(mirror):null]]);const canonical=new Map([['sb-project-auth-token',primary?JSON.stringify(primary):null]]);
-  const api=loadStripped(url('sessionRestore'),{'@react-native-async-storage/async-storage':{getItem:async k=>disk.get(k)??null,setItem:async(k,v)=>disk.set(k,v),removeItem:async k=>disk.delete(k)},'./storage':{supabaseStorage:{getItem:async k=>canonical.get(k)??null,setItem:async(k,v)=>canonical.set(k,v),removeItem:async k=>canonical.delete(k)}},'./sessionRestoreCore':restoreCore},['readStoredSession','forgetStoredSession'],{process:{env:{EXPO_PUBLIC_SUPABASE_URL:'https://project.supabase.co'}}});return {api,disk,canonical};
+  const secure=new Map();
+  const api=loadStripped(url('sessionRestore'),{'./localFirst/secureSession':{readSecureSession:async key=>secure.get(key)??null,writeSecureSession:async(key,value)=>secure.set(key,value),deleteSecureSession:async key=>secure.delete(key)},'@react-native-async-storage/async-storage':{getItem:async k=>disk.get(k)??null,setItem:async(k,v)=>disk.set(k,v),removeItem:async k=>disk.delete(k)},'./storage':{kvGetAsync:async()=>null,supabaseStorage:{getItem:async k=>canonical.get(k)??null,setItem:async(k,v)=>canonical.set(k,v),removeItem:async k=>canonical.delete(k)}},'./sessionRestoreCore':restoreCore},['readStoredSession','forgetStoredSession'],{process:{env:{EXPO_PUBLIC_SUPABASE_URL:'https://project.supabase.co'}}});return {api,disk,canonical};
 }
 const session=(id,expires_at)=>({user:{id},access_token:'a.b.c',refresh_token:`refresh-${expires_at}`,expires_at});
 test('canonical auth owner wins over a newer mirror belonging to another account',async()=>{

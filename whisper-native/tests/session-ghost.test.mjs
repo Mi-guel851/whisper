@@ -24,16 +24,9 @@ const read = (name) => readFile(path.join(lib, name), "utf8");
  * empty), forever, because nothing ever cleaned the stale copy up.    *
  * ------------------------------------------------------------------ */
 
-test("legacy AsyncStorage entries MOVE into MMKV — they are never left behind to resurrect", async () => {
-  const storage = await read("storage.ts");
-  const getItem = storage.slice(storage.indexOf("async getItem"));
-  // The copy happens first...
-  assert.match(getItem, /kvSet\(key, legacy\)/);
-  // ...and the legacy entry is deleted once the real hot store holds it.
-  assert.match(getItem, /if \(kvIsNative\(\)\) \{[\s\S]{0,400}?AsyncStorage\.removeItem\(key\)/);
-  // Fallback hosts (no native MMKV) must keep AsyncStorage — it IS the store:
-  // the ONLY delete inside getItem is the guarded one above.
-  assert.equal(getItem.slice(0, getItem.indexOf("async setItem")).match(/AsyncStorage\.removeItem\(key\)/g)?.length, 1);
+test('legacy credentials move into SecureStore before their old plaintext copies are removed',async()=>{
+ const fs=await import('node:fs');const readNative=path=>fs.readFileSync(new URL('../'+path,import.meta.url),'utf8');
+ const source=readNative('lib/storage.ts');const start=source.indexOf('export const supabaseStorage');const body=source.slice(start);assert.ok(body.indexOf('writeSecureSession(key,legacy)')<body.indexOf('kvDeleteAsync(key)'));assert.match(body,/AsyncStorage.removeItem\(key\)/);assert.match(readNative('lib/sessionRestore.ts'),/deleteSecureSession\(SESSION_MIRROR_KEY\)/);
 });
 
 test("readStoredSession restores the NEWER of supabase's entry and the mirror", async () => {

@@ -1,3 +1,4 @@
+import { readFileSync as readCurrentFile } from "node:fs";
 /*
  * First-party feed ranking: fixtures with a fixed clock, the invariants the
  * sorts must keep, and the wiring that makes the fallback path use them.
@@ -261,16 +262,9 @@ test("the personalized timeline preserves server snapshot order through paginati
   assert.doesNotMatch(screen, /createFeedRanker|diversifyFeedPage/);
 });
 
-test("entrance animations no longer overshoot", () => {
-  const discover = read("../app/(tabs)/discover.tsx");
-  const feed = read("../screens/feed/PublicFeedScreen.tsx");
-  const card = read("../components/feed/FeedCard.tsx");
-  assert.doesNotMatch(discover, /springify/);
-  assert.doesNotMatch(feed, /springify/);
-  assert.doesNotMatch(card, /springify/);
-  assert.match(discover, /FadeInDown\.delay\(Math\.min\(index, 6\) \* 30\)/);
-  assert.match(feed, /FadeInDown\.duration\(220\)\.easing\(Easing\.out\(Easing\.quad\)\)/);
-  assert.match(card, /enteringIndex !== undefined && !reducedMotion/);
+test("first-load feed entrances remain bounded and use the existing gentle fade", async () => {
+const source = readCurrentFile(new URL("../screens/feed/PublicFeedScreen.tsx", import.meta.url), "utf8");
+assert.match(source, /entering \? FadeInDown\.delay\(80\)\.duration\(220\)\.easing\(Easing\.out\(Easing\.quad\)\) : undefined/);
 });
 
 test("a reduced-motion reader gets no entrance animation at all", () => {

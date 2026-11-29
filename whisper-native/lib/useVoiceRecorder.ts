@@ -1,3 +1,5 @@
+import { retainMedia } from "./localFirst/media";
+import { localAccount } from "./localFirst/account";
 import { SPRINGS } from "@/lib/springs";
 import type { MediaScope } from "./mediaScope";
 import {
@@ -319,8 +321,12 @@ export function useVoiceRecorder(scope?: MediaScope, isScreenFocused?: () => boo
         return null;
       }
 
+      const owner=localAccount();
+      const stagingId=`recording:${Date.now()}`;
+      const stableUri=owner?await retainMedia({owner,id:stagingId,uri,kind:"staging",protected:true,viewOnce:true,extension:"m4a",durationMs:durationRef.current}):uri;
       const finished: VoiceRecording = {
-        uri,
+        uri:stableUri,
+        stagingId:owner?stagingId:undefined,
         durationMs: durationRef.current,
         waveform: peaksRef.current.length > 0 ? [...peaksRef.current] : [10, 20, 30],
         mimeType: "audio/mp4",

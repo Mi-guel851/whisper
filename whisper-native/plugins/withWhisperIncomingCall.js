@@ -213,7 +213,7 @@ private object WhisperIncomingCallRepair {
   fun resolve(context: Context): String {
     val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return WhisperIncomingCall.CHANNEL_ID
     val old = manager.getNotificationChannel(WhisperIncomingCall.CHANNEL_ID) ?: return WhisperIncomingCall.CHANNEL_ID
-    if (old.importance == NotificationManager.IMPORTANCE_NONE || old.hasUserSetSound()) return old.id
+    if (old.importance == NotificationManager.IMPORTANCE_NONE || old.hasUserSetSound() || old.hasUserSetImportance()) return old.id
     val sound = old.sound
     val badSound = sound == null || sound == Settings.System.DEFAULT_NOTIFICATION_URI ||
       (sound?.scheme == "android.resource" && sound.authority == context.packageName)

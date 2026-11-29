@@ -41,6 +41,7 @@ class SharedPreferences {
   class Editor { fun putLong(key: String, value: Long) = this; fun apply() {} }
 }
 class Context {
+  val packageName = "com.whisper.app"
   fun createDeviceProtectedStorageContext() = this
   fun getSharedPreferences(name: String, mode: Int) = SharedPreferences()
   companion object { const val MODE_PRIVATE = 0 }
@@ -121,7 +122,9 @@ class RemoteMessage(
 )
 `,
   "ExpoNotification.kt": `package expo.modules.notifications.notifications.model
-class NotificationRequest(val identifier: String, val trigger: Any?)
+class Body { fun optString(key: String): String = "" }
+class Content(val body: Body? = null, val categoryId: String? = null)
+class NotificationRequest(val identifier: String, val trigger: Any?, val content: Content = Content())
 class Notification(val notificationRequest: NotificationRequest)
 `,
   "ExpoTrigger.kt": `package expo.modules.notifications.notifications.model.triggers
@@ -134,6 +137,11 @@ object WhisperNotificationPolicy {
   @Volatile var signedIn = true
   fun isSignedIn(context: Context): Boolean = signedIn
 }
+`,
+  "CallService.kt": `package expo.modules.notifications.whisper
+import android.content.Context
+object WhisperIncomingCall { fun isRingingCall(data: Map<String,String>, channel: String? = null) = data["type"] == "call" }
+object WhisperIncomingCallService { fun present(context: Context, id: String, notification: android.app.Notification) = false }
 `,
   "WhisperNotificationReliability.kt": plugin.WHISPER_RELIABILITY_KOTLIN,
   "Presentation.kt": `package test

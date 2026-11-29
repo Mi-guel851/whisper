@@ -40,14 +40,18 @@ export function BlurView(props: BlurViewProps & { allowLiveBlur?: boolean }) {
 
   const blurTarget = explicitTarget ?? ambientTarget ?? undefined;
   const requested = requestedMethod ?? legacyMethod ?? BLUR_METHOD;
-  const method = !foreground || (Platform.OS === "android" && requested !== "none" && !blurTarget) ? "none" : requested;
+  const missingTarget = Platform.OS === "android" && requested !== "none" && !blurTarget;
+  const unsupportedAndroid = Platform.OS === "android" && Number(Platform.Version) < 31;
+  const method = !foreground || unsupportedAndroid || missingTarget ? "none" : requested;
 
-  const allowed = allowLiveBlur || allowsCardGlass(pathname);
+  // Repeated Android cards sample a static ambient canvas, so keep their
+  // existing material and reserve GPU captures for explicit chrome/backdrops.
+  const allowed = allowLiveBlur || (Platform.OS !== "android" && allowsCardGlass(pathname));
   const { intensity, tint, blurReductionFactor, children, style, ...viewProps } = nativeProps;
   const radius = StyleSheet.flatten(style)?.borderRadius;
   // The outer View and its children keep their identity when blur is suspended.
   // Only the decorative native surface is detached, avoiding a screen remount.
-  return <View {...viewProps} style={[style, (!allowed || !foreground) && { backgroundColor: COLORS.surfaceSolid }]}>
+  return <View {...viewProps} style={[style, !foreground && { backgroundColor: COLORS.surfaceSolid }]}>
     {allowed && method !== "none" ? <NativeBlurView key="blur-surface" pointerEvents="none" accessible={false}
       intensity={intensity} tint={tint} blurReductionFactor={blurReductionFactor}
       blurTarget={blurTarget} blurMethod={method} style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: "hidden" }]} /> : null}

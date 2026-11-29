@@ -30,7 +30,8 @@ function drawerHarness(){
   const shares=[],animations=[],js=[],paused=new Set();let observe;
   const makeMutable=initial=>{let value=initial,animation;const s={get value(){return value},set value(next){if(next?.timing){animation=next;animations.push({shared:s,...next})}else value=next},complete(){const next=animation;animation=null;if(next){value=next.target;next.done?.(true)}},cancel(){const next=animation;animation=null;next?.done?.(false)}};shares.push(s);return s};
   const api=loadStripped(url('feedDrawerMotion'),{
-    'react-native-reanimated':{cancelAnimation:s=>s.cancel(),Easing:{bezier:()=>0},ReduceMotion:{Never:'never'},makeMutable,runOnUI:fn=>fn,runOnJS:fn=>(...args)=>js.push(()=>fn(...args)),withTiming:(target,config,done)=>({timing:true,target,config,done})},
+    'react-native-reanimated':{cancelAnimation:s=>s.cancel(),Easing:{bezier:()=>0},ReduceMotion:{Never:'never'},makeMutable,runOnUI:fn=>fn,runOnJS:fn=>(...args)=>js.push(()=>fn(...args)),withSpring:(target,config,done)=>({timing:true,target,config,done}),withTiming:(target,config,done)=>({timing:true,target,config,done})},
+    './springs':{SPRINGS:{sheet:{damping:60,stiffness:2400}}},
     './feedDrawerStore':{observeFeedDrawerMotion:fn=>observe=fn},'./feedDrawerMotionCore':core,'./uiWork':{pauseUiWork:key=>paused.add(key),resumeUiWork:key=>paused.delete(key)},
   },['drawerSlide','drawerScrim','drawerMotionPhase','setDrawerPanelWidth','runDrawerMotion','animateDrawer','stopDrawerAnimation','beginDrawerDrag','cancelDrawerDrag']);
   api.setDrawerPanelWidth(352);return{api,animations,shares,paused,flush(){while(js.length)js.shift()()},observe};
@@ -39,7 +40,7 @@ test('gesture close starts without a JS round-trip and JS adopts it without rest
   const h=drawerHarness();h.api.runDrawerMotion(true);h.api.drawerSlide.complete();h.flush();assert.equal(h.api.drawerMotionPhase(),'open');
   h.api.stopDrawerAnimation();h.api.beginDrawerDrag();h.api.drawerSlide.value=-160;h.api.drawerScrim.value=.55;
   h.api.animateDrawer(false,352,false,-900);const count=h.animations.length;
-  assert.equal(h.animations.at(-2).target,-352);assert.ok(h.animations.at(-2).config.duration<190);
+  assert.equal(h.animations.at(-2).target,-352);assert.equal(h.animations.at(-2).config.velocity,-900); assert.equal(h.animations.at(-2).config.stiffness,2400);
   h.api.runDrawerMotion(false);assert.equal(h.animations.length,count);assert.equal(h.api.drawerMotionPhase(),'closing');
   assert.equal(h.paused.size,1);h.api.drawerSlide.complete();assert.equal(h.api.drawerMotionPhase(),'closing');h.flush();assert.equal(h.api.drawerMotionPhase(),'closed');assert.equal(h.paused.size,0);
 });

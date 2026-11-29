@@ -12,6 +12,7 @@ function harness({granted=true,permission,prepare,stop,getPermission,stopError=f
  const app={currentState:'active',addEventListener:(_name,fn)=>{events.add(fn);return{remove:()=>events.delete(fn)}}};
  const native={uri:'file:///voice.m4a',prepareToRecordAsync:async()=>{calls.prepares++;if(prepare)await prepare.promise;prepared=true},record:()=>{calls.records++;live=true},stop:async()=>{calls.stops++;if(stopError)throw Error('native-stop-error');if(stop)await stop.promise;live=false;prepared=false},pause:()=>{live=false},getStatus:()=>({canRecord:prepared,isRecording:live,durationMillis:1800,metering:-12})};
  const {useVoiceRecorder}=load(path.resolve(import.meta.dirname,'../lib/useVoiceRecorder.ts'),{
+  './localFirst/account': {localAccount:()=> 'owner'}, './localFirst/media': {retainMedia:async input=>input.uri},
   'expo-audio':{AudioQuality:{HIGH:'high'},IOSOutputFormat:{MPEG4AAC:'aac'},useAudioRecorder:()=>native,getRecordingPermissionsAsync:()=>getPermission?getPermission.promise:Promise.resolve({granted}),requestRecordingPermissionsAsync:()=>{calls.requests++;return permission?permission.promise:Promise.resolve({granted})},setAudioModeAsync:async mode=>calls.modes.push(mode)},
   'react-native':{Platform:{select:value=>value.android},AppState:app},'react-native-reanimated':{useSharedValue:value=>React.useRef({value}).current,withSpring:value=>value},'@/lib/errors':{safeErrorMessage:(_error,fallback)=>fallback},
  });

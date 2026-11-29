@@ -1,3 +1,7 @@
+import { PopupTextInput } from "@/components/PopupTextInput";
+import { MessagingStatus } from "@/components/MessagingStatus";
+import { localInbox, saveInbox } from "@/lib/localFirst/repository";
+import { subscribeLocal } from "@/lib/localFirst/database";
 import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { MorphSheet } from "@/components/MorphSheet";
 import Animated from "react-native-reanimated";
@@ -38,7 +42,7 @@ import { blockUser, fetchBlockedIds, unblockUser } from "@/lib/blocks";
 import { refreshBadges } from "@/lib/badges";
 import { useChatListActions } from "@/lib/chatListActions";
 import { fetchConversations, fetchPreviews, fetchUnreadCounts, otherParticipant } from "@/lib/dms";
-import { cacheKey, useCacheHydrate, writeCache, writeCacheDeferred } from "@/lib/offlineCache";
+import { cacheKey, readCache, useCacheHydrate, writeCache, writeCacheDeferred } from "@/lib/offlineCache";
 import { NetworkChip } from "@/components/NetworkChip";
 import { chatListTime } from "@/lib/format";
 import { startChatWithFriend } from "@/lib/friends";
@@ -149,7 +153,11 @@ function Dms() {
   const [friendIds, setFriendIds] = useState<string[]>([]);
   const [onlineIds, setOnlineIds] = useState<Set<string>>(new Set());
   const [search, setSearch] = useState("");
+  const [showArchived,setShowArchived]=useState(false);
   const [loading, setLoading] = useState(true);
+  const localReady=useRef(false);
+  const [localError,setLocalError]=useState<string|null>(null);
+  const localRefresh=useRef<(()=>void)|null>(null);
   const [online, setOnline] = useState(isOnline());
   useEffect(() => subscribeNetwork(() => setOnline(isOnline())), []);
   useObserveScreenReady(Boolean(userId) && !loading);
@@ -171,6 +179,8 @@ function Dms() {
   const unreadRefreshTimersRef = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const {
     pinned,
+    archived,
+    toggleArchived,
     forcedUnread,
     togglePinned,
     markUnread,
@@ -184,7 +194,10 @@ function Dms() {
      them. A failed refresh then changes nothing on screen — the list stays,
      the chip in the header says why, and the next reconnect re-runs this. */
   const inboxKey = userId ? cacheKey("inbox", userId) : null;
-  useCacheHydrate<InboxCache>(inboxKey, (saved) => {
+  useEffect(() => {
+    if (!userId) return;
+    let alive=true;
+    const apply=(saved:InboxCache)=>{if(!alive||inboxOwner.current!==userId)return;localReady.current=true;setLocalError(null);
     inboxSnapshotRef.current = {
       rows: saved.rows ?? [],
       previews: saved.previews ?? {},
@@ -203,7 +216,16 @@ function Dms() {
     setUnread(saved.unread ?? {});
     if (saved.friendIds) setFriendIds(saved.friendIds);
     setLoading(false);
-  });
+    };
+    const hydrate=async()=>{
+      let saved=await localInbox(userId);
+      if(!saved.rows.length&&inboxKey){const legacy=await readCache<InboxCache>(inboxKey);if(legacy?.data?.rows?.length){await saveInbox(userId,legacy.data);saved=await localInbox(userId);}}
+      apply(saved);
+    };
+    const refresh=()=>{void hydrate().catch(()=>{if(alive){localReady.current=true;setLocalError("Your saved chats could not be opened. Unlock your phone and retry, or restore from the cloud when connected.");setLoading(false)}})};localRefresh.current=refresh;refresh();
+    const stop=subscribeLocal(userId,()=>{void localInbox(userId).then(apply).catch(()=>{})});
+    return()=>{alive=false;stop()};
+  }, [userId,inboxKey]);
 
   const load = useCallback(async () => {
     if (!userId) return;
@@ -271,6 +293,7 @@ function Dms() {
       inboxSnapshotRef.current = snapshot;
       setRows(snapshot.rows); setPreviews(snapshot.previews); setUnread(snapshot.unread);
       refreshReactionPreviewsRef.current?.();
+      void saveInbox(userId,snapshot).catch(()=>{});
       if (inboxKey) void writeCache<InboxCache>(inboxKey, snapshot);
     } catch (error) {
       /* A transport failure is not an error state for this screen: cached rows
@@ -280,7 +303,7 @@ function Dms() {
       }
     } finally {
       if (request === loadRequestRef.current && inboxOwner.current === userId) {
-        setLoading(false);
+        if(localReady.current||inboxSnapshotRef.current.rows.length)setLoading(false);
         setRefreshing(false);
       }
     }
@@ -343,6 +366,7 @@ function Dms() {
         if (isScreenActive()) {
           setRows(result.snapshot.rows); setPreviews(result.snapshot.previews); setUnread(result.snapshot.unread);
         } else inboxLoadedAt.current = 0;
+        void saveInbox(userId,result.snapshot).catch(()=>{});
         if (inboxKey) writeCacheDeferred(inboxKey, result.snapshot);
       }
       if (event.eventType === "INSERT" && message.sender_id !== userId && message.id) queueDelivered([message.id]);
@@ -468,10 +492,10 @@ function Dms() {
   /* Pinned chats stay above the rest of the inbox, while preserving the
      server's latest-message order inside each group. */
   const visibleRows = useMemo(
-    () => [...filtered].sort((a, b) => Number(pinned.has(b.id)) - Number(pinned.has(a.id)) ||
+    () => [...filtered].filter(row=>showArchived?archived.has(row.id):!archived.has(row.id)).sort((a, b) => Number(pinned.has(b.id)) - Number(pinned.has(a.id)) ||
       (Date.parse(inboxActivityAt(previews[b.id], b.latest_message_at ?? b.last_message_at) ?? "") || 0) -
       (Date.parse(inboxActivityAt(previews[a.id], a.latest_message_at ?? a.last_message_at) ?? "") || 0)),
-    [filtered, pinned, previews]
+    [filtered, pinned, previews,archived,showArchived]
   );
 
   /* The strip's order is the web's: whoever is online first, everyone else in
@@ -650,11 +674,12 @@ function Dms() {
                 <NetworkChip />
               </View>
 
+              {archived.size||showArchived?<Pressable onPress={()=>setShowArchived(value=>!value)} accessibilityRole="button" style={{paddingHorizontal:22,paddingVertical:10}}><Text style={{color:COLORS.muted,fontWeight:"700"}}>{showArchived?"Back to chats":`Archived · ${archived.size}`}</Text></Pressable>:null}
               {/* 2. SEARCH BAR */}
               <View style={styles.search}>
                 <PlainPanel variant="subtle" pointerEvents="none" style={StyleSheet.absoluteFill} />
                 <Ionicons name="search-outline" size={20} color={COLORS.subtle} />
-                <TextInput
+                <PopupTextInput
                   value={search}
                   onChangeText={setSearch}
                   placeholder="Search chats..."
@@ -697,7 +722,7 @@ function Dms() {
             loading ? (
               <ChatListSkeleton />
 
-            ) : !online && visibleRows.length === 0 ? (
+            ) : localError ? (<View style={styles.emptyWrap}><EmptyState icon="cloud-offline-outline" title="Saved chats unavailable" body={localError} actionLabel="Retry" onAction={()=>localRefresh.current?.()}/></View>) : !online && visibleRows.length === 0 ? (
               <View style={styles.emptyWrap}>
                 <EmptyState icon="cloud-offline-outline" title="You're offline" body="Connect to the internet to load this content." />
               </View>
@@ -705,14 +730,14 @@ function Dms() {
               <View style={styles.emptyWrap}>
                 <EmptyState
                   icon={search.trim() ? "search-outline" : "chatbubbles-outline"}
-                  title={search.trim() ? "No matches" : "No conversations yet"}
+                  title={localError?"Saved chats unavailable":search.trim() ? "No matches" : "No conversations yet"}
                   body={
                     search.trim()
                       ? `Nothing here matches “${search.trim()}”.`
                       : "Anyone who whispers you shows up here. Find someone active in Friends and start the first one."
                   }
-                  actionLabel={search.trim() ? undefined : "Find people"}
-                  onAction={search.trim() ? undefined : () => router.push("/friends")}
+                  actionLabel={localError?"Retry":search.trim() ? undefined : "Find people"}
+                  onAction={localError?()=>localRefresh.current?.():search.trim() ? undefined : () => router.push("/friends")}
                 />
               </View>
             )
@@ -724,6 +749,8 @@ function Dms() {
       <InboxChatMenuOverlay
         visible={menuOpen && menuConversation !== null}
         point={menuPoint}
+        archived={menuConversation?archived.has(menuConversation.id):false}
+        onToggleArchived={()=>{if(menuConversation)toggleArchived(menuConversation.id);closeMenu()}}
         pinned={menuConversation ? pinned.has(menuConversation.id) : false}
         unread={selectedIsUnread}
         blocked={selectedOtherId ? blockedIds.has(selectedOtherId) : false}
@@ -777,6 +804,8 @@ function InboxChatMenuOverlay({
   visible,
   point,
   pinned,
+  archived,
+  onToggleArchived,
   unread,
   blocked,
   onClose,
@@ -788,6 +817,8 @@ function InboxChatMenuOverlay({
   visible: boolean;
   point: MenuAnchor | null;
   pinned: boolean;
+  archived:boolean;
+  onToggleArchived:()=>void;
   unread: boolean;
   blocked: boolean;
   onClose: () => void;
@@ -803,7 +834,7 @@ function InboxChatMenuOverlay({
      never arrived — or one that is not a finite pair — centres the card rather
      than placing it off screen. */
   const menuWidth = 192;
-  const menuHeight = 156;
+  const menuHeight = 204;
   const anchored = Boolean(point && Number.isFinite(point.x) && Number.isFinite(point.y));
   const flipUp = anchored && point!.y + (point!.height ?? 48) + menuHeight > height - 8;
   const left = anchored
@@ -851,6 +882,7 @@ function InboxChatMenuOverlay({
               label={pinned ? "Unpin chat" : "Pin chat"}
               onPress={onTogglePinned}
             />
+            <InboxMenuOption icon="archive-outline" label={archived?"Unarchive chat":"Archive chat"} onPress={onToggleArchived}/>
             <InboxMenuOption
               icon={unread ? "mail-open-outline" : "mail-unread-outline"}
               label={unread ? "Mark as read" : "Mark as unread"}

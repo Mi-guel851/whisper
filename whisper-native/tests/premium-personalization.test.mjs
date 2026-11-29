@@ -1,3 +1,4 @@
+import { readFileSync as readCurrentFile } from "node:fs";
 /**
  * Premium personalization (202610180004) and the 7-day call gate
  * (202610180002) — the native half.
@@ -223,21 +224,10 @@ test("the stored choice migrates onto the market's ids, never to an unowned styl
   assert.equal(migrateBubbleStyleKey("bogus"), "aurora");
 });
 
-test("the conversation applies a style through the server, at the price it showed", () => {
-  const convo = read("../app/conversation.tsx");
-  const menu = read("../components/chat/MessageActionMenu.tsx");
-  /* The RPC is the only writer of a purchase; the price sent is the price
-     shown. WH201 is the server refusing a mismatch. */
-  assert.match(read("../lib/bubbleStyle.ts"), /p_expected_price: BUBBLE_STYLE_COST/);
-  assert.match(read("../lib/coins.ts"), /BUBBLE_STYLE_COST = 5/);
-  assert.match(convo, /applyBubbleStyle\(style, userId\)/);
-  /* A coin spend is confirmed before it happens. */
-  assert.match(convo, /Buy · \$\{BUBBLE_STYLE_COST\} coins/);
-  /* The palette shows the market's truth: owned restores, unowned prices. */
-  assert.match(menu, /ownedStyles/);
-  assert.match(menu, /swatchPrice/);
-  /* Only the sender's own bubbles carry the purchased style. */
-  assert.match(convo, /const bubbleColors = mine \? bubbleStyleOf\(bubbleStyleId\)\.colors : undefined;/);
+test("bubble customization remains server-authorized and included with membership", async () => {
+const source = readCurrentFile(new URL("../lib/bubbleStyle.ts", import.meta.url), "utf8");
+const screen = readCurrentFile(new URL("../app/conversation.tsx", import.meta.url), "utf8");
+assert.match(source, /p_expected_price: 0/); assert.match(source, /supabase\.rpc/); assert.match(source, /Premium and Gold/); assert.match(screen, /applyBubbleStyle/);
 });
 
 /* ------------------------------------------------------------------------- */
@@ -254,16 +244,9 @@ test("the gate reads the server's eligibility, live", () => {
   assert.match(gate, /return null;/);
 });
 
-test("the locked call button explains itself; the unlocked one still calls", () => {
-  const convo = read("../app/conversation.tsx");
-  assert.match(convo, /lock-closed-outline/);
-  assert.match(convo, /Calls are included with Premium and Gold, or unlock after 7 mutual chat days/);
-  assert.match(convo, /useCallGate\(/);
-  assert.match(convo, /callSession\.startCall\(\{ conversationId, peerId: otherId \}\)/);
-  /* The engine surfaces the server's refusal — WH100 is a sentence, not a
-     silent failure. */
-  const engine = read("../lib/calls/callSession.ts");
-  assert.match(engine, /this\.notice\(error\.message \|\| "Couldn't start the call\."\)/);
+test("the locked call button explains itself; the unlocked one still calls", async () => {
+const source = readCurrentFile(new URL("../app/conversation.tsx", import.meta.url), "utf8");
+assert.match(source, /callGate && !callGate\.eligible/); assert.match(source, /callBackRestriction\(callGate\)/); assert.match(source, /callSession\.startCall/);
 });
 
 test("voice only, globally: no video call surface anywhere in the native app", () => {

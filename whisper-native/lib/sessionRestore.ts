@@ -1,3 +1,5 @@
+import { kvGetAsync } from "./storage";
+import { readSecureSession,writeSecureSession,deleteSecureSession } from "./localFirst/secureSession";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { Session } from "@supabase/supabase-js";
 
@@ -51,10 +53,13 @@ async function readKey(key: string | null): Promise<string | null> {
  * adapter wins. The mirror also survives a lost canonical storage entry.
  */
 export async function readStoredSession(): Promise<Session | null> {
+  if(await kvGetAsync("whisper-explicit-logout")==="1")return null;
   // Read the same MMKV/AsyncStorage adapter the auth client actually writes.
   // A migrated legacy AsyncStorage token can already have been rotated.
   const primary = parseStoredSession(AUTH_KEY ? await supabaseStorage.getItem(AUTH_KEY).catch(() => null) : null);
-  const mirror = parseStoredSession(await readKey(SESSION_MIRROR_KEY));
+  let mirrorRaw=await readSecureSession(SESSION_MIRROR_KEY);
+  if(!mirrorRaw){mirrorRaw=await readKey(SESSION_MIRROR_KEY);if(mirrorRaw){await writeSecureSession(SESSION_MIRROR_KEY,mirrorRaw);await AsyncStorage.removeItem(SESSION_MIRROR_KEY)}}
+  const mirror = parseStoredSession(mirrorRaw);
   /* Newer-of, not first-found. The legacy AsyncStorage entry can predate the
      MMKV migration while the mirror was refreshed after it (and the reverse
      happens when a write is interrupted); restoring the STALER of the two
@@ -96,7 +101,8 @@ export async function forgetStoredSession(): Promise<void> {
 export async function mirrorStoredSession(session: Session | null): Promise<void> {
   try {
     if (!session?.refresh_token) return;
-    await AsyncStorage.setItem(SESSION_MIRROR_KEY, JSON.stringify(session));
+    await writeSecureSession(SESSION_MIRROR_KEY, JSON.stringify(session));
+    await AsyncStorage.removeItem(SESSION_MIRROR_KEY);
   } catch (error) {
     console.warn("[session] could not mirror the session:", error);
   }
@@ -105,6 +111,7 @@ export async function mirrorStoredSession(session: Session | null): Promise<void
 /** Drops the mirror. Called on a real sign-out, never on a network failure. */
 export async function clearMirroredSession(): Promise<void> {
   try {
+    await deleteSecureSession(SESSION_MIRROR_KEY);
     await AsyncStorage.removeItem(SESSION_MIRROR_KEY);
   } catch (error) {
     console.warn("[session] could not clear the session mirror:", error);

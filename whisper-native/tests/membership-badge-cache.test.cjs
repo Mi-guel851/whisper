@@ -26,7 +26,7 @@ test('a boolean-only verified cache still resolves an approved white badge and n
     return new Map(ids.map(id => [id, { type: 'white', expiresAt: '2999-01-01T00:00:00Z' }]));
   } };
   const verified = load('lib/verified.ts', {
-    react: {}, './supabase': { supabase: {} }, './verification': verification, './verifiedCore': core,
+    './stableCollections':load('lib/stableCollections.ts'), react: {}, './supabase': { supabase: {} }, './verification': verification, './verifiedCore': core,
   });
   let notifications = 0;
   const unsubscribe = verified.subscribeVerified(() => notifications++);

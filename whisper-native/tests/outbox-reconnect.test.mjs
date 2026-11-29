@@ -8,7 +8,7 @@ function timers() {
   let now=0,id=0;const jobs=new Map();
   return { setTimeout(fn,delay){const key=++id;jobs.set(key,{at:now+delay,fn});return key},clearTimeout(key){jobs.delete(key)},
     async tick(ms){const until=now+ms;await settle();for(;;){const next=[...jobs].sort((a,b)=>a[1].at-b[1].at)[0];if(!next||next[1].at>until)break;now=next[1].at;jobs.delete(next[0]);next[1].fn();await settle()}now=until;await settle()},
-    jobs };
+    jobs, get now(){return now} };
 }
 function appState() {
   const listeners=new Set();return {currentState:'active',addEventListener(_,fn){listeners.add(fn);return{remove(){listeners.delete(fn)}}},change(value){this.currentState=value;for(const fn of [...listeners])fn(value)}};
@@ -44,13 +44,16 @@ test('wrapped PostgREST transport errors do not falsely declare a live connectio
 const entry=(id,owner='me')=>({id,conversationId:'chat',senderId:owner,content:id,replyToId:null});
 function outbox({stored=[],read}={}) {
   const clock=timers(),app=appState(),reconnect=new Set(),resume=new Set();let online=true,checks=0;const writes=[];
+  let owner=null;const disk=new Map(),migrated=new Set();
+  const store={acknowledgeOutboxRow:async(_id,key)=>{disk.delete(key)},readOutboxRows:async id=>{if(!migrated.has(id)){let rows=stored;if(read)rows=JSON.parse(await read());for(const row of rows)if(row.senderId===id)disk.set(row.id,{...row});migrated.add(id)}return [...disk.values()].filter(row=>row.senderId===id)},writeOutboxRow:async(id,row)=>{disk.set(row.id,{...row});writes.push([...disk.values()])},deleteOutboxRow:async(_id,key)=>{disk.delete(key)}};
   const api=loadStripped(new URL('../lib/outbox.ts',import.meta.url),{
+    './localFirst/outboxStore':store, './localFirst/account':{localAccount:()=>owner,onLocalAccountChange:()=>()=>{}},
     './storage':{kvGetAsync:read??(async()=>JSON.stringify(stored)),kvSetAsync:async(_,data)=>{writes.push(JSON.parse(data))}},
     react:{},'react-native':{AppState:app},'./observeBridge':{beginObserveTiming:()=>0,recordObserveEvent(){}},
     './net':{beginSync(){},endSync(){},isOnline:()=>online,isTransportError:error=>/network|offline|timeout/i.test(String(error)),
       reportUnreachable(){online=false},checkConnectionNow(){checks++},onReconnect(fn){reconnect.add(fn);return()=>reconnect.delete(fn)},onForeground(fn){resume.add(fn);return()=>resume.delete(fn)}},
-  },['loadOutbox','setOutboxAccount','enqueue','flushOutbox','getOutbox','registerOutboxSender','startOutbox','kickOutbox','retryOutboxEntry'],{...clock,TypeError});
-  return {...api,clock,app,writes,get checks(){return checks},setOnline(value){online=value},reconnect(){online=true;for(const fn of reconnect)fn()}};
+  },['loadOutbox','setOutboxAccount','enqueue','flushOutbox','getOutbox','registerOutboxSender','startOutbox','kickOutbox','retryOutboxEntry'],{...clock,Date:class extends Date{static now(){return clock.now}},TypeError});
+  return {...api,setOutboxAccount:value=>{owner=value;api.setOutboxAccount(value)},clock,app,writes,get checks(){return checks},setOnline(value){online=value},reconnect(){online=true;for(const fn of reconnect)fn()}};
 }
 test('a queued message sends on reconnect while the user stays elsewhere in the app',async()=>{
   const q=outbox();q.setOutboxAccount('me');q.setOnline(false);const sent=[];
@@ -61,7 +64,7 @@ test('a transport failure schedules another check and retries after recovery, pr
   const q=outbox();q.setOutboxAccount('me');let broken=true;const sent=[];
   q.registerOutboxSender(async row=>{if(broken)return{ok:false,error:'Network request failed'};sent.push(row.id);return{ok:true,messageId:row.id}});
   const stop=q.startOutbox();await q.enqueue(entry('a'));await q.enqueue(entry('b'));await settle();assert.equal(q.getOutbox().length,2);
-  await q.clock.tick(2000);assert.ok(q.checks>0);broken=false;q.reconnect();await settle();assert.deepEqual(sent,['a','b']);assert.equal(q.getOutbox().length,0);stop();
+  await q.clock.tick(3000);assert.equal(q.getOutbox()[0].state,"waiting");broken=false;q.reconnect();await settle();assert.deepEqual(sent,['a','b']);assert.equal(q.getOutbox().length,0);stop();
 });
 test('concurrent hydration/drains send once and do not overwrite a newly enqueued message',async()=>{
   let resolve;const waiting=new Promise(r=>{resolve=r});const q=outbox({read:()=>waiting});q.setOutboxAccount('me');let sends=0;
@@ -73,15 +76,15 @@ test('concurrent hydration/drains send once and do not overwrite a newly enqueue
 test('thrown network failures remain pending; policy refusals wait for explicit Retry',async()=>{
   const q=outbox();q.setOutboxAccount('me');await q.enqueue(entry('a'));
   await q.flushOutbox(async()=>{throw new TypeError('Network request failed')});assert.equal(q.getOutbox()[0].error,null);
-  q.setOnline(true);await q.flushOutbox(async()=>({ok:false,error:'Permission denied'}));assert.equal(q.getOutbox()[0].error,'Permission denied');let tries=0;
+  await q.clock.tick(3000);q.setOnline(true);await q.flushOutbox(async()=>({ok:false,error:'Permission denied'}));assert.equal(q.getOutbox()[0].error,'Permission denied');let tries=0;
   await q.flushOutbox(async()=>{tries++;return{ok:true,messageId:'a'}});assert.equal(tries,0);await q.retryOutboxEntry('a');await q.flushOutbox(async()=>{tries++;return{ok:true,messageId:'a'}});assert.equal(tries,1);
 });
 test('retry work pauses in background and resumes on foreground without sending another account’s messages',async()=>{
   const q=outbox();q.setOutboxAccount('me');q.setOnline(false);const sent=[];q.registerOutboxSender(async row=>{sent.push(row.senderId);return{ok:true,messageId:row.id}});const stop=q.startOutbox();
-  await q.enqueue(entry('a'));await q.enqueue(entry('foreign','other'));q.app.change('background');const count=q.checks;await q.clock.tick(8000);assert.equal(q.checks,count);
-  q.setOnline(true);q.app.change('active');await settle();assert.deepEqual(sent,['me']);assert.equal(q.getOutbox()[0].senderId,'other');stop();
+  await q.enqueue(entry('a'));await assert.rejects(q.enqueue(entry('foreign','other')),/Sign in/);q.app.change('background');const count=q.checks;await q.clock.tick(8000);assert.equal(q.checks,count);
+  q.setOnline(true);q.app.change('active');await settle();assert.deepEqual(sent,['me']);assert.equal(q.getOutbox().length,0);stop();
 });
 test('pending bubbles show only a clock and transfer ownership to the durable queue',()=>{
   const screen=readFileSync(new URL('../app/conversation.tsx',import.meta.url),'utf8');assert.match(screen,/accessibilityLabel="Waiting to send"/);assert.doesNotMatch(screen,/isSending \? "Sending" : "Queued"|showToast\("Queued/);
-  assert.match(screen,/current\.filter\(message => message\.id !== optimisticId\)/);assert.match(screen,/confirmedClientIds\.has\(entry.id\)/);
+  assert.match(screen,/map\(pendingMessage\)/);assert.match(screen,/confirmedClientIds\.has\(entry.id\)/);
 });

@@ -18,6 +18,7 @@ function setup(){
     'react-native-reanimated':{__esModule:true,default:{View:'AnimatedView'},Easing:easing,useSharedValue:shared,useAnimatedStyle:fn=>fn(),withTiming:x=>x,withSequence:x=>x,withRepeat:x=>x},
     'react-native-safe-area-context':{useSafeAreaInsets:()=>({top:30,bottom:0})},
     'expo-linear-gradient':{LinearGradient:'Gradient'},
+    '@/components/MorphSheet':{MorphSheet:'MorphSheet'},
     '@/components/KeyboardShift':{KeyboardShift:'KeyboardShift'},
     '@/components/ui/SparkTextInput':{SparkTextInput:'Input'},
     '@/components/BrandIcon':{BrandIonicons:'Icon'},
@@ -54,11 +55,11 @@ test('keyboard-aware AI layout keeps one viewport and explicit message separator
     await Renderer.act(async()=>tree=Renderer.create(React.createElement(h.WhispersAi,{open:true,showLauncher:false})));
     assert.ok(tree.root.findAllByType('Text').some(node=>node.props.children==='Your anonymous companion'));
     const list=tree.root.findByType('List');assert.equal(typeof list.props.ItemSeparatorComponent,'function');assert.equal(list.props.contentContainerStyle.gap,undefined);
-    const panel=()=>tree.root.findAllByType('AnimatedView').find(node=>Array.isArray(node.props.style)&&node.props.style.some(style=>style&&typeof style.height==='number'));
-    assert.equal(panel().props.style.at(-1).height,680);
+    const panel=()=>tree.root.findByType('MorphSheet');
+    assert.equal(panel().props.style.height,680);
     await Renderer.act(async()=>h.keyboardListeners.get('keyboardDidShow')({endCoordinates:{screenY:510,height:334}}));
-    assert.equal(panel().props.style.at(-1).height,456);assert.equal(tree.root.findAllByType('KeyboardShift').length,0);
-    await Renderer.act(async()=>h.keyboardListeners.get('keyboardDidHide')());assert.equal(panel().props.style.at(-1).height,680);
+    assert.equal(panel().props.style.height,456);assert.equal(tree.root.findAllByType('KeyboardShift').length,0);
+    await Renderer.act(async()=>h.keyboardListeners.get('keyboardDidHide')());assert.equal(panel().props.style.height,680);
   }finally{if(tree)await Renderer.act(async()=>tree.unmount());console.error=saved;assert.equal(h.keyboardListeners.size,0)}
 });
 test('native author cards show three references initially and expand without growing the answer bubble',async()=>{

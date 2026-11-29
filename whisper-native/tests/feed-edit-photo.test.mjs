@@ -192,7 +192,7 @@ test("an ordinary photo is rendered plainly; a view-once photo keeps its lock", 
   /* A row still in its own send inherits the local file it is uploading and
      only falls back to the derived public address once it is settled. */
   assert.match(card, /ordinaryUri=\{isOrdinaryFeedPhoto\(post\) \? \(post\.send_state && post\.image_url \? post\.image_url : publicFeedPhotoUrl\(post\.id\)\) : null\}/);
-  assert.match(source("lib/feed.ts"), /export function publicFeedPhotoUrl\(postId: string, photoIndex = 0, variant\?: "feed"\): string \{/);
+  assert.match(source("lib/feed.ts"), /export function publicFeedPhotoUrl\(postId: string, photoIndex = 0, variant\?: "feed" \| "grid"\): string \{/);
 
   const whisper = source("components/feed/PhotoWhisper.tsx");
   /* The ordinary branch returns before the lock overlay and the claim state. */

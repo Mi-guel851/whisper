@@ -10,11 +10,11 @@ export function loadStripped(url, mocks, names, globals = {}) {
 export function loadStrippedSource(input, mocks, names, globals = {}, filename = "source.ts") {
   let source = stripTypeScriptTypes(input);
   source = source.replace(/import\s+([\s\S]*?)\s+from\s+["']([^"']+)["'];/g, (_, binding, name) => {
-    if (binding.trim().startsWith("{")) return `const ${binding.replace(/\bas\b/g, ":")} = mocks[${JSON.stringify(name)}];`;
-    if (binding.trim().startsWith("* as ")) return `const ${binding.trim().slice(5)} = mocks[${JSON.stringify(name)}];`;
+    if (binding.trim().startsWith("{")) return `const ${binding.replace(/\bas\b/g, ":")} = (mocks[${JSON.stringify(name)}] ?? {});`;
+    if (binding.trim().startsWith("* as ")) return `const ${binding.trim().slice(5)} = (mocks[${JSON.stringify(name)}] ?? {});`;
     return `const ${binding} = mocks[${JSON.stringify(name)}]?.default ?? mocks[${JSON.stringify(name)}];`;
   }).replace(/\bexport\s+(?=(?:async\s+)?(?:function|const|let|class))/g, "");
-  source = source.replace(/export\s*\{([\s\S]*?)\}\s*from\s*["']([^"']+)["'];?/g, (_, binding, name) => `const {${binding}} = mocks[${JSON.stringify(name)}];`);
+  source = source.replace(/export\s*\{([\s\S]*?)\}\s*from\s*["']([^"']+)["'];?/g, (_, binding, name) => `const {${binding}} = (mocks[${JSON.stringify(name)}] ?? {});`);
   const context = vm.createContext({ mocks, console, setTimeout, clearTimeout, ...globals });
   vm.runInContext(source + `\nglobalThis.api = { ${names.join(", ")} };`, context, { filename });
   return context.api;

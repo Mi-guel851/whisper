@@ -1,3 +1,4 @@
+import { PopupTextInput } from "@/components/PopupTextInput";
 import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { MotionPresence } from "@/components/SpringModal";
 import { PopupBackdrop } from "@/components/PopupBackdrop";
@@ -168,7 +169,7 @@ export function CountryPickerSheet({
 
           <View style={borderlessPopupStyle(styles.search)}>
             <Ionicons name="search-outline" size={15} color={AUTH.iconOnAuth} />
-            <TextInput
+            <PopupTextInput
               value={search}
               onChangeText={setSearch}
               placeholder="Search a country or code"

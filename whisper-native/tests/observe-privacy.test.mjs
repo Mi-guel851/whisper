@@ -107,15 +107,9 @@ test("readiness is staged on the actual welcome, login, home, inbox, conversatio
   assert.match(read("../components/StagedObserveRoot.tsx"), /getObserveSdk\(\)\?\.ObserveRoot/);
 });
 
-test("optimistic scheduling is distinguished from server acknowledgement and offline queue", () => {
-  const conversation = read("../app/conversation.tsx");
-  const send = conversation.slice(conversation.indexOf("const send = useCallback("));
-  const optimistic = send.indexOf('recordObserveEvent("whisper.message", "optimistic"');
-  const network = send.indexOf("await sendMessage(");
-  const queued = send.indexOf('recordObserveEvent("whisper.message", "queued"');
-  const acknowledged = send.indexOf('recordObserveEvent("whisper.message", "acknowledged"');
-  assert.ok(optimistic >= 0 && network > optimistic);
-  assert.ok(queued > network && acknowledged > network);
+test('durable enqueue and server acknowledgement emit distinct coarse events',async()=>{
+ const fs=await import('node:fs');const readNative=path=>fs.readFileSync(new URL('../'+path,import.meta.url),'utf8');
+ const source=readNative('app/conversation.tsx');for(const state of ['queued','optimistic','acknowledged'])assert.ok(source.includes(`"whisper.message","${state}"`));assert.match(readNative('lib/outbox.ts'),/recordObserveEvent\(/);
 });
 
 test("feed, upload, sync and call events stay coarse and pass no workflow data", () => {

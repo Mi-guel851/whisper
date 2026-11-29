@@ -1,3 +1,4 @@
+import { withAccountDb } from "./localFirst/database";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { chatDraftKey, sanitizeChatDraft } from "./chatDraftCore";
@@ -17,7 +18,12 @@ export async function loadChatDraft(
 ): Promise<string> {
   if (!userId || !conversationId) return "";
   try {
-    return sanitizeChatDraft(await AsyncStorage.getItem(chatDraftKey(userId, conversationId)));
+    return await withAccountDb(userId,async db=>{
+      const row=await db.getFirstAsync<{body:string}>("SELECT body FROM drafts WHERE conversation_id=?",[conversationId]);
+      if(row)return sanitizeChatDraft(row.body);
+      const old=sanitizeChatDraft(await AsyncStorage.getItem(chatDraftKey(userId,conversationId)));
+      if(old)await db.runAsync("INSERT OR REPLACE INTO drafts(conversation_id,body,updated_at) VALUES(?,?,?)",[conversationId,old,Date.now()]);return old;
+    });
   } catch {
     return "";
   }
@@ -30,13 +36,10 @@ export async function saveChatDraft(
 ): Promise<void> {
   if (!userId || !conversationId) return;
   try {
-    const key = chatDraftKey(userId, conversationId);
-    const value = sanitizeChatDraft(text);
-    if (!value) {
-      await AsyncStorage.removeItem(key);
-      return;
-    }
-    await AsyncStorage.setItem(key, value);
+    const value=sanitizeChatDraft(text);
+    await withAccountDb(userId,async db=>{
+      await db.runAsync("INSERT OR REPLACE INTO drafts(conversation_id,body,updated_at) VALUES(?,?,?)",[conversationId,value,Date.now()]);
+    });
   } catch {
     /* The in-memory draft is still correct for this visit. */
   }

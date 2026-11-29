@@ -61,7 +61,7 @@ test("a repeat render crash shows recovery and copies only the filtered diagnost
       rendered = Renderer.create(React.createElement(Boundary, { label: "conversation-uuid-secret" }, React.createElement(ConversationScreen)));
     });
     await Renderer.act(async () => { await tick(20); }); // the boundary's one silent retry
-    assert.equal(rendered.root.findAllByProps({ accessibilityLabel: "Try opening this screen again" }).length, 1);
+    assert.equal(rendered.root.findAllByType("Pressable").filter(node => node.props.accessibilityLabel === "Try opening this screen again").length, 1);
     const copy = rendered.root.findByProps({ accessibilityLabel: "Copy privacy-filtered error details" });
     await Renderer.act(async () => { copy.props.onPress(); await tick(); });
     assert.equal(copied.length, 1);

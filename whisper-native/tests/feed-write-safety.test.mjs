@@ -100,5 +100,5 @@ test("every duplicate-prone action in the composer still has its own lock", () =
      body to send. Photo and voice: explicit in-flight locks. */
   assert.match(conversation, /draftRef\.current = "";/);
   assert.match(conversation, /if \(!pendingPhoto \|\| !userId \|\| !session\?\.access_token \|\| photoSendLockRef\.current\) return;/);
-  assert.match(conversation, /if \(!recording \|\| !userId \|\| voiceSendLockRef\.current\) return;/);
+  assert.match(conversation, /if\s*\(!userId\|\|!pendingVoice\|\|voiceSendLockRef\.current\)return;/);
 });

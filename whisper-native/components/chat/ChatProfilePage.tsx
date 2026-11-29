@@ -1,3 +1,4 @@
+import { PopupTextInput } from "@/components/PopupTextInput";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useIsFocused, useLocalSearchParams } from "expo-router";
@@ -312,7 +313,7 @@ export function ChatProfilePage() {
                 {USER_REPORT_REASONS.map((entry) => <Pressable key={entry.key} onPress={() => setReason(entry.key)} accessibilityRole="radio" accessibilityState={{ checked: reason === entry.key }} accessibilityLabel={entry.label} style={[styles.reason, reason === entry.key && styles.reasonSelected]}><Text style={styles.reasonText}>{entry.label}</Text></Pressable>)}
               </View>
               <Text style={styles.detailsLabel}>{reason === "other" ? "What happened? (optional)" : "Anything else? (optional)"}</Text>
-              <TextInput value={details} onChangeText={(text) => setDetails(text.slice(0, 400))} maxLength={400} multiline placeholder="Add context for moderators" placeholderTextColor={COLORS.subtle} accessibilityLabel="Additional report details" style={styles.details} />
+              <PopupTextInput value={details} onChangeText={(text) => setDetails(text.slice(0, 400))} maxLength={400} multiline placeholder="Add context for moderators" placeholderTextColor={COLORS.subtle} accessibilityLabel="Additional report details" style={styles.details} />
               <View style={styles.actions}><Action label="Cancel" disabled={reportBusy} onPress={() => setReportOpen(false)} /><Action label={reportBusy ? "Sending…" : "Submit report"} primary disabled={!reason || reportBusy} onPress={() => void sendReport()} /></View>
             </View> : null}
             <Tool icon={blockedByMe ? "shield-checkmark-outline" : "ban-outline"} label={blockedByMe ? "Unblock user" : "Block user"} detail={blockedByMe ? "Resume messages and calls" : "Pause messages and calls"} danger={!blockedByMe} disabled={blockedByMe === null || blockBusy} onPress={confirmBlock} />

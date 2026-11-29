@@ -12,7 +12,7 @@ test('voice playback is lazy, autoplays a tapped claim, supports speed and relea
   const Context = React.createContext(scope);
   const { VoiceNotePlayer } = load(path.resolve(__dirname, '../components/VoiceNotePlayer.tsx'), {
     './chat/MediaScope': { ChatMediaScopeContext: Context },
-    '@/components/BrandIcon': { BrandIonicons: 'Icon' }, '@/components/ViewOnceMark': { ViewOnceMark: 'Once' }, '@/components/ViewOnceContent': { ViewOnceContent: 'OnceContent' },
+    '@/lib/localFirst/media':{localMedia:async()=>null,currentMediaOwner:()=>null},'@/lib/voiceNoteProximity':{useVoiceNoteProximity(){}},'@/components/BrandIcon': { BrandIonicons: 'Icon' }, '@/components/ViewOnceMark': { ViewOnceMark: 'Once' }, '@/components/ViewOnceContent': { ViewOnceContent: 'OnceContent' },
     '@/components/Spinner': { Spinner: 'Spinner' }, './Waveform': { Waveform: 'Waveform' },
     '@/lib/format': { formatDuration: String },
     '@/lib/theme': { COLORS: { background: '#ffffff', purple: '#7c3aed', text: '#111', muted: '#888' }, GLASS: {}, useStyles: make => make() },
@@ -29,7 +29,7 @@ test('voice playback is lazy, autoplays a tapped claim, supports speed and relea
   try {
     await Renderer.act(async () => { a = Renderer.create(React.createElement(VoiceNotePlayer, props)); });
     assert.equal(players.length, 0, 'scrolling/mounting never creates a native player');
-    const playStyle = a.root.findAllByType('Pressable')[0].props.style.flat().filter(Boolean);
+    const playStyle = [a.root.findAllByType('Pressable')[0].props.style({pressed:false})].flat(Infinity).filter(Boolean);
     assert.ok(playStyle.some(s => s.backgroundColor === '#D8F3E8'), 'the control uses the actual bubble colour');
     await Renderer.act(async () => { await a.root.findAllByType('Pressable')[0].props.onPress(); });
     assert.equal(players[0].plays, 1);

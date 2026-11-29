@@ -1,3 +1,4 @@
+import { markLocalRevocation } from "./localFirst/account";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { subscribeToAuthChanges, supabase, withAuthTimeout } from "./supabase";
@@ -65,11 +66,13 @@ export function useBanStatus(): BanStatus & { checking: boolean; recheck: () => 
         | null;
 
       if (!row || row.banned !== true) {
+        markLocalRevocation(sessionData.session.user.id,false);
         setStatus(NOT_BANNED);
         setChecking(false);
         return;
       }
 
+      markLocalRevocation(sessionData.session.user.id,true);
       setStatus({
         banned: true,
         reason: row.reason ?? null,

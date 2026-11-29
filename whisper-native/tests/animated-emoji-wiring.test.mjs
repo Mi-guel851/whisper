@@ -148,6 +148,6 @@ test("the native player is pinned and uses a separate runtime for the rebuild", 
   const pkg=JSON.parse(read(nativeRoot,"package.json"));
   const config=JSON.parse(read(nativeRoot,"app.json")).expo;
   assert.equal(pkg.dependencies["lottie-react-native"],"7.3.8");
-  assert.equal(config.version,"1.3.6");
+  assert.equal(config.version,"1.4.0");
   assert.equal(config.runtimeVersion.policy,"appVersion");
 });

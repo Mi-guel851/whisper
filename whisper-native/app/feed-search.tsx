@@ -1,3 +1,4 @@
+import { PopupTextInput } from "@/components/PopupTextInput";
 import { FittedEmoji } from "@/components/ui/FittedEmoji";
 import { emojiSafeLineHeight } from "@/lib/emojiFit";
 import { useFeedImpressions } from "@/lib/useFeedImpressions";
@@ -408,7 +409,7 @@ export default function FeedSearchScreen() {
         <BackButton onPress={() => router.back()} />
         <FrostPanel variant="regular" style={styles.searchField}>
           <Ionicons name="search-outline" size={17} color={COLORS.subtle} />
-          <TextInput
+          <PopupTextInput
             accessibilityLabel="Search posts or anonymous people"
             value={input}
             onChangeText={setInput}

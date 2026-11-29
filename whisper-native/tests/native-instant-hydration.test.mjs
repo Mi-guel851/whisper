@@ -55,7 +55,7 @@ test("the drawer opens on today's question, never an empty card", () => {
 });
 
 test("public feed seeds cached rows and keeps them readable offline", () => {
-  assert.match(feed, /cacheKey\("public-feed:v4", userId \?\? "guest", "for_you", "all"\)/);
+  assert.match(feed, /cacheKey\("public-feed:v4", userId \?\? "guest", "for_you", "all",\s*localeFeedKey\)/);
   assert.match(feed, /peekCacheSync<FeedPost\[\]>\(publicFeedCacheKey\)/);
   assert.match(feed, /const \[loading, setLoading\] = useState\(!seeded\);/);
   assert.match(feed, /writeFeedHistory\(feedCacheKey, historyOwner, historyRows, historyAt\)/);

@@ -1,5 +1,5 @@
 import { usePopupChrome } from "@/lib/popupChrome";
-import { BottomSheetTextInput, useBottomSheetInternal } from "@gorhom/bottom-sheet";
+import { PopupTextInput } from "@/components/PopupTextInput";
 import Animated, { cancelAnimation, interpolateColor, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { useEffect } from "react";
 import { SPRINGS, MOTION_DISTANCE } from "@/lib/springs";
@@ -119,8 +119,7 @@ export function GlowInput({
   ...rest
 }: GlowInputProps) {
   const popupChrome=usePopupChrome();
-  const sheet = useBottomSheetInternal(true);
-  const InputComponent = sheet ? BottomSheetTextInput : TextInput;
+  const InputComponent = PopupTextInput;
   const styles = useStyles(makeStyles);
   const reduced = useReducedMotion();
   const focusProgress = useSharedValue(0);

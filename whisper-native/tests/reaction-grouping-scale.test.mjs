@@ -105,24 +105,19 @@ test("realtime replays do not change the grouping", () => {
 });
 
 test("cost grows with the rows, not with messages × reactions", () => {
-  /* Ten times the messages, same reactions per message: a linear pass should
-     cost about ten times as much; the old loop cost about a hundred times.
-     The bound is deliberately loose (30×) so this measures the algorithm
-     rather than the machine. */
-  const time = (rows) => {
-    const started = process.hrtime.bigint();
-    for (let run = 0; run < 5; run += 1) groupReactionsByMessage(rows, "u1");
-    return Number(process.hrtime.bigint() - started) / 5;
-  };
-
-  const small = rowsFor(200, 3, 40);
-  const large = rowsFor(2_000, 3, 40);
-  time(small); // warm up the JIT
-  time(large);
-
-  const ratio = time(large) / Math.max(1, time(small));
-  assert.ok(
-    ratio < 30,
-    `10× the messages should cost far less than the 100× a per-message rescan implies (measured ${ratio.toFixed(1)}×)`
-  );
+  // Count row reads, not wall time: scheduling and GC on shared CI hosts
+  // cannot establish algorithmic complexity. Repeated property reads expose
+  // the old per-message rescan deterministically.
+  function work(messageCount) {
+    let reads = 0;
+    const rows = rowsFor(messageCount, 3, 40).map(row => new Proxy(row, {
+      get(target, key) { if (key === "message_id") reads++; return target[key]; }
+    }));
+    const result = groupReactionsByMessage(rows, "u1");
+    assert.equal(result.size, messageCount);
+    return reads;
+  }
+  const small = work(200), large = work(2000);
+  assert.ok(small > 0);
+  assert.ok(large <= small * 12, `row visits must scale linearly (${small} → ${large})`);
 });

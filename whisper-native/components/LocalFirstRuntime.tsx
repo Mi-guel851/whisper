@@ -1,0 +1,103 @@
+import { dataPreferences } from "@/lib/localFirst/media";
+import { useEffect, useState } from "react";
+import { Text, View, StyleSheet } from "react-native";
+import { router, usePathname } from "expo-router";
+import { useSession } from "@/lib/session";
+import {
+  startPrivateSync,
+  startRestoration,
+  getRestoreState,
+  deferRestoration,
+  EMPTY_RESTORE,
+  type RestoreState,
+} from "@/lib/localFirst/sync";
+import { subscribeLocal } from "@/lib/localFirst/database";
+import { Sheet } from "./Sheet";
+import { GradientButton } from "./GradientButton";
+import { COLORS, useStyles } from "@/lib/theme";
+import { useCallPriority } from "@/lib/useCallPriority";
+/** One root-owned sync lifecycle; prompts never interrupt a conversation/call. */
+export function LocalFirstRuntime() {
+  const { userId } = useSession(),
+    path = usePathname(),
+    call = useCallPriority(),
+    styles = useStyles(makeStyles);
+  const [restore, setRestore] = useState<RestoreState>(EMPTY_RESTORE);
+  useEffect(() => {
+    if (!userId) {
+      setRestore(EMPTY_RESTORE);
+      return;
+    }
+    let alive = true;
+    const refresh = () => {
+      void getRestoreState(userId)
+        .then((value) => {
+          if (alive) setRestore(value);
+        })
+        .catch(() => {});
+    };
+    refresh();
+    const unsubscribe = subscribeLocal(userId, refresh);
+    const stop = startPrivateSync(userId);
+    return () => {
+      alive = false;
+      unsubscribe();
+      stop();
+    };
+  }, [userId]);
+  const offer =
+    !!userId &&
+    restore.phase === "offered" &&
+    !call &&
+    !/conversation|chat|create|auth|login|complete-profile/.test(path);
+  return (
+    <Sheet
+      visible={offer}
+      onClose={() => {
+        if (userId) void deferRestoration(userId);
+      }}
+      title="Restore your Whispers"
+      variant="center"
+    >
+      <View style={styles.body}>
+        <Text style={styles.copy}>
+          Your conversations and memories are waiting for you. Restore your data
+          securely and continue where you left off.
+        </Text>
+        <Text style={styles.note}>
+          Only history still available to your account can be restored. Unsent
+          messages from another installation cannot be recovered.
+        </Text>
+        <GradientButton
+          label="Restore my data"
+          onPress={() => {
+            if (userId) {
+              void dataPreferences(userId)
+                .then((p) =>
+                  startRestoration(userId, {
+                    wifiOnly: p.wifiOnly,
+                    media: p.restoreMedia,
+                  })
+                )
+                .catch(() => {});
+              router.push("/storage-data");
+            }
+          }}
+        />
+        <GradientButton
+          label="Restore later"
+          variant="ghost"
+          onPress={() => {
+            if (userId) void deferRestoration(userId);
+          }}
+        />
+      </View>
+    </Sheet>
+  );
+}
+const makeStyles = () =>
+  StyleSheet.create({
+    body: { gap: 16 },
+    copy: { color: COLORS.text, fontSize: 16, lineHeight: 24 },
+    note: { color: COLORS.muted, fontSize: 13, lineHeight: 20 },
+  });

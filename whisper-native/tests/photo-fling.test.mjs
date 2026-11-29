@@ -22,6 +22,7 @@ function routeHarness({post=true,once=false,expired=false,blocked=false,refuseVa
   class NextResponse extends Response{static json(value,options){return new NextResponse(JSON.stringify(value),{...options,headers:{'content-type':'application/json'}})}}
   const supabase={auth:{getUser:async()=>({data:{user:{id:'viewer'}}})},from:()=>({select(){return this},or(){return this},limit:async()=>({data:blocked?[{user_id:'viewer'}]:[],error:null})})};
   const api=loadStripped(root('app/api/feed/photo/route.ts'),{
+    '@/lib/feedThumbnail': {makeFeedThumbnail:async bytes=>({bytes,contentType:'image/webp'})},
     'next/server':{NextResponse},'@supabase/supabase-js':{createClient:()=>supabase},'@/lib/feedPhotoVariants':variants,
     '@/lib/cloudinary.server':{fetchCloudinaryImage:async url=>{fetched.push(url);return refuseVariant&&url!==original?null:{bytes:new Uint8Array([1,2,3]).buffer,contentType:'image/webp'}}},
     '@/lib/apiGuard':{clientIp:()=>'',consumeLocal:()=>null,consume:async()=>null,rateLimitedResponse:()=>new NextResponse('',{status:429})},

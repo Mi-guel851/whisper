@@ -1,3 +1,5 @@
+import { kvSet,kvGetAsync } from "./storage";
+import { setLocalAccount } from "./localFirst/account";
 import { isDefinitiveAuthFailure } from "./authFailureCore";
 import type { Session, User } from "@supabase/supabase-js";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -99,7 +101,11 @@ export type SessionContextValue = {
 const SessionContext = createContext<SessionContextValue | null>(null);
 
 export function SessionProvider({ children }: { children: React.ReactNode }) {
-  const [session, setSession] = useState<Session | null>(null);
+  const [session, setSessionState] = useState<Session | null>(null);
+  const setSession = useCallback((next: Session | null) => {
+    setLocalAccount(next?.user?.id ?? null);
+    setSessionState(next);
+  }, []);
   const [loading, setLoading] = useState(true);
   const explicitSignOut = useRef(false);
   const authGeneration = useRef(0);
@@ -141,7 +147,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       if (event === "SIGNED_OUT") void forgetStoredSession();
-      if (event === "SIGNED_IN") { explicitSignOut.current = false; authGeneration.current += 1; }
+      if (event === "SIGNED_IN") { kvSet("whisper-explicit-logout","0"); explicitSignOut.current = false; authGeneration.current += 1; }
 
       if (event === "TOKEN_REFRESHED") {
         setSession(next ?? null);
@@ -167,6 +173,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
        * every cached screen can open while the radio is down.             *
        * ---------------------------------------------------------------- */
       let stored: Session | null = null;
+      if(await kvGetAsync("whisper-explicit-logout")==="1"){explicitSignOut.current=true;initializing=false;setSession(null);setLoading(false);return;}
       try {
         stored = await readStoredSession();
       } catch (error) {
@@ -207,6 +214,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         if (cancelled || authGeneration.current !== restoreGeneration) return;
         explicitSignOut.current = true;
         authGeneration.current += 1;
+        setLocalAccount(null);
+        kvSet("whisper-explicit-logout","1");
         console.warn("[session] server rejected the stored session — signing out cleanly", verdict);
         await withAuthTimeout("signOut", () => supabase.auth.signOut({ scope: "local" })).catch(() => null);
         await forgetStoredSession();
@@ -419,6 +428,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const signOut = useCallback(async () => {
     explicitSignOut.current = true;
     authGeneration.current += 1;
+    setSession(null);
+    kvSet("whisper-explicit-logout","1");
     /* The device lets go of the account before the session is cleared: the
        token revocation below needs the session, and nothing may be shown for
        this account once it has started to leave. */

@@ -1,3 +1,6 @@
+import { localAccount } from "./localFirst/account";
+import { withAccountDb } from "./localFirst/database";
+import { isOnline } from "./net";
 /** Anonymous handles come ONLY from profiles.anon_name. The loading label is
  * intentionally generic; local UUID hashes collide and are not identities. */
 import { useEffect, useState } from "react";
@@ -107,7 +110,7 @@ export function anonNameFor(userId?: string | null): string {
  * Coalesced into one request per chunk and safe to call from every card: a
  * screen with forty posts asks for forty ids and makes one round trip.
  */
-export async function ensureAnonNames(userIds: (string | null | undefined)[]): Promise<void> {
+export async function networkEnsureAnonNames(userIds: (string | null | undefined)[]): Promise<void> {
   for (const id of userIds) {
     if (id && !storedNames.has(id) && !resolvedEmpty.has(id) && !requestingNames.has(id)) pendingNames.add(id);
   }
@@ -199,3 +202,9 @@ export function useAnonNames(userIds: (string | null | undefined)[]): string[] {
   return names;
 }
 
+
+export async function ensureAnonNames(userIds: readonly string[]):Promise<void>{
+ const owner=localAccount();if(owner){try{const rows=await withAccountDb(owner,db=>db.getAllAsync<{id:string;body:string}>("SELECT id,body FROM profiles"));let changed=false;for(const row of rows){const value=JSON.parse(row.body);if(typeof value.anon_name==="string"&&!storedNames.has(row.id)){storedNames.set(row.id,value.anon_name);changed=true;}}if(changed)notify()}catch{}}
+ if(!isOnline())return;await networkEnsureAnonNames(userIds as string[]);
+ if(owner)await withAccountDb(owner,async db=>{await db.withTransactionAsync(async()=>{for(const id of userIds){const name=storedNames.get(id);if(name)await db.runAsync("INSERT OR REPLACE INTO profiles(id,body,updated_at) VALUES(?,?,?)",[id,JSON.stringify({anon_name:name}),Date.now()]);}})}).catch(()=>{});
+}

@@ -54,8 +54,8 @@ test('reset fields submit the existing recovery request and Back returns to logi
 test('both complete-profile steps retain consent, country selection, recovery acknowledgement and finish routing',async()=>{
  const h=harness('complete-profile.tsx'),original=globalThis.fetch,requests=[];globalThis.fetch=async(url,options)=>{requests.push({url,body:JSON.parse(options.body)});return new Response('{}',{status:200})};await h.mount();
  try{
-  assert.equal(h.button('Continue').props.disabled,true);await h.input('Username','person');await h.input('Password','secret123');await h.input('Confirm password','secret123');
-  await Renderer.act(async()=>h.view.root.findByType('TextInput').props.onChangeText('8012345678'));await h.press(h.view.root.findByProps({accessibilityRole:'checkbox'}));assert.equal(h.button('Continue').props.disabled,false);await h.press(h.button('Continue'));assert.equal(h.view.root.findByType('AuthHeading').props.title,'Set a recovery phrase');
+  assert.equal(Boolean(h.button('Continue').props.disabled),false);await h.input('Username','person');await h.input('Password','secret123');await h.input('Confirm password','secret123');
+  await h.press(h.button('Continue')); await Renderer.act(async()=>h.view.root.findByType('TextInput').props.onChangeText('8012345678'));await h.press(h.view.root.findByProps({accessibilityRole:'checkbox'}));assert.equal(h.button('Continue').props.disabled,false);await h.press(h.button('Continue'));assert.equal(h.view.root.findByType('AuthHeading').props.title,'Set a recovery phrase');
   await h.input('Recovery phrase','safe-recovery-phrase');await h.press(h.button('Finish Setup'));assert.equal(requests.length,0,'acknowledgement remains required');await h.press(h.view.root.findByProps({accessibilityRole:'checkbox'}));await h.press(h.button('Finish Setup'));assert.equal(requests[0].body.phrase,'safe-recovery-phrase');assert.ok(h.calls.some(c=>c[0]==='consent'));assert.deepEqual(h.routes.at(-1),['replace','/(tabs)/feed']);assert.ok(h.calls.some(c=>c[0]==='completed'&&c[1]===true));
  }finally{globalThis.fetch=original;await h.close()}
 });

@@ -24,34 +24,19 @@ const outbox = read("../lib/outbox.ts");
 const conversation = read("../app/conversation.tsx");
 const types = read("../lib/types.ts");
 
-test("a refusal is recorded on the entry instead of deleting it", () => {
-  const start = outbox.indexOf("A real refusal");
-  assert.ok(start > 0, "the refusal branch is still identifiable");
-  const tail = outbox.slice(start, start + 900);
-
-  assert.match(tail, /error: result\.error/, "the server's reason is stored on the entry");
-  assert.match(tail, /await persist\(\)/, "it survives a restart");
-  assert.doesNotMatch(tail, /await dequeue\(entry\.id\)/, "the entry is not removed");
+test('a server refusal remains a durable failed outbox row',async()=>{
+ const fs=await import('node:fs');const readNative=path=>fs.readFileSync(new URL('../'+path,import.meta.url),'utf8');
+ const source=readNative('lib/outbox.ts');assert.match(source,/state: "failed"/);assert.match(source,/error: result.error/);assert.match(source,/await writeOutboxRow\(row.senderId, row\)/);
 });
 
-test("the queue never retries a refusal by itself", () => {
-  assert.match(outbox, /if \(entry\.error\) continue;/, "a failed entry is skipped by every flush");
-  assert.match(outbox, /export async function retryOutboxEntry\(id: string\)/);
-  const retry = outbox.slice(outbox.indexOf("export async function retryOutboxEntry"));
-  assert.match(retry.slice(0, 600), /error: null/, "Retry clears the refusal");
-  assert.match(retry.slice(0, 600), /await persist\(\)/, "and persists the cleared state");
+test('terminal refusals wait for an explicit persisted retry',async()=>{
+ const fs=await import('node:fs');const readNative=path=>fs.readFileSync(new URL('../'+path,import.meta.url),'utf8');
+ const source=readNative('lib/outbox.ts');assert.match(source,/if \(entry.error\) continue/);const start=source.indexOf('export async function retryOutboxEntry');const body=source.slice(start,source.indexOf('export function retryDelay',start));assert.match(body,/error: null/);assert.match(body,/await update/);
 });
 
-test("the bubble has a real failed state, not a second 'Queued'", () => {
-  assert.match(types, /send_state\?: "sending" \| "failed"/);
-  assert.match(conversation, /send_state: entry\.error \? "failed" as const : "sending" as const/);
-  assert.match(conversation, /const sendFailed = pending && message\.send_state === "failed";/);
-  assert.match(conversation, />Not sent</);
-  assert.match(conversation, /accessibilityLabel="Retry sending this message"/);
-  /* The clock is not shown for a refusal: a clock promises it will go. */
-  const failedAt = conversation.indexOf("{sendFailed ? (");
-  const pendingAt = conversation.indexOf(") : pending ? (");
-  assert.ok(failedAt > 0 && pendingAt > failedAt, "the failed branch is tested before the clock branch");
+test('failed local messages keep Retry and never claim delivery',async()=>{
+ const fs=await import('node:fs');const readNative=path=>fs.readFileSync(new URL('../'+path,import.meta.url),'utf8');
+ assert.match(readNative('lib/localFirst/pendingMessage.ts'),/entry.error \? "failed" : "sending"/);const source=readNative('app/conversation.tsx');assert.match(source,/sendFailed = pending/);assert.match(source,/Retry sending this message/);assert.match(source,/>Not sent</);
 });
 
 test("Retry goes back through the queue, not around it", () => {

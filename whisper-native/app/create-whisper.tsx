@@ -13,7 +13,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { router, useLocalSearchParams } from "expo-router";
 import { LoadingImage } from "@/components/LoadingImage";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, KeyboardAvoidingView, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -96,6 +96,8 @@ const REPLY_BODY_LIMIT = 280;
 export default function CreateWhisper() {
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
+  const { width: windowWidth, fontScale } = useWindowDimensions();
+  const narrowToolbar = windowWidth < 360 || fontScale > 1.2;
   /* The toolbar's small-screen plan: below ~360dp the send button takes its
      own full-width row under the tools instead of elbowing the Anonymous chip
      and the character count for the same line. A 320dp phone with the system
@@ -1019,7 +1021,7 @@ export default function CreateWhisper() {
               </Pressable>
             </View>
 
-            <View style={styles.toolsRight}>
+            <View style={[styles.toolsRight, narrowToolbar && styles.toolsRightFull]}>
               {remaining !== null ? (
                 <Text style={[styles.count, remaining === 0 && styles.countOver]} numberOfLines={1} maxFontSizeMultiplier={1.15}>{remaining}</Text>
               ) : null}
@@ -1028,13 +1030,13 @@ export default function CreateWhisper() {
                 accessibilityLabel={postLabel}
                 disabled={postDisabled}
                 onPress={() => void submit()}
-                style={[styles.postHit, postDisabled && styles.disabled]}
+                style={[styles.postHit, narrowToolbar && styles.postHitFull, postDisabled && styles.disabled]}
               >
                 <LinearGradient
                   colors={GRADIENT_COLORS}
                   start={{ x: 0, y: 0.5 }}
                   end={{ x: 1, y: 0.5 }}
-                  style={styles.postBtn}
+                  style={[styles.postBtn, narrowToolbar && styles.postBtnFull]}
                 >
                   <Ionicons name="paper-plane" size={15} color={COLORS.contrast} />
                   <Text style={styles.postText} numberOfLines={1} maxFontSizeMultiplier={1.15}>{postLabel}</Text>
@@ -1250,7 +1252,7 @@ const makeStyles = () =>
        stack the old layout produced:
          - the lifetime tip is no longer a child of this row (it sits above the
            writing, as it does on the web), and
-         - the tool group does not wrap; it shrinks, and the identity pill is the
+         - the tool group wraps when needed; the identity pill is the
            one child allowed to give up width before anything overlaps. */
     toolbar: {
       marginTop: 16,
@@ -1258,11 +1260,16 @@ const makeStyles = () =>
       borderTopWidth: StyleSheet.hairlineWidth,
       borderTopColor: GLASS.border,
       flexDirection: "row",
+      flexWrap: "wrap",
+      rowGap: 10,
       alignItems: "center",
       justifyContent: "space-between",
       gap: 8,
     },
-    tools: { flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1, minWidth: 0 },
+    tools: { flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1, flexGrow: 1, flexWrap: "wrap", minWidth: 0 },
+    toolsRightFull: { flexBasis: "100%", justifyContent: "flex-end" },
+    postHitFull: { flexGrow: 1 },
+    postBtnFull: { width: "100%" },
     toolsRight: { flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 0 },
     tool: {
       width: 34,

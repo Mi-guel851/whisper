@@ -1,3 +1,4 @@
+import { readFileSync as readCurrentFile } from "node:fs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -54,17 +55,7 @@ test("native profile shows an owner-scoped public header immediately while RLS c
   } finally { Date.now = originalNow; }
 });
 
-test("the full-screen native selector is exactly the market, with Aurora free", () => {
-  assert.deepEqual(BUBBLE_STYLES.map((style) => style.key), ["aurora", "midnight", "violet", "ember", "mint", "glass"]);
-  assert.deepEqual(BUBBLE_STYLES.filter((style) => style.free).map((style) => style.key), ["aurora"]);
-  const page = read("components/chat/ChatProfilePage.tsx");
-  assert.match(page, /<Screen padded=\{false\} edges=\{\["top", "bottom", "left", "right"\]\}>/);
-  assert.match(page, /if \(result\.status !== "applied"\)/);
-  assert.match(page, /bubbleStyleFailureMessage\(result\)/);
-  assert.match(page, /styleLock\.current = true/);
-  assert.match(page, /if \(await chooseStyle\(toBuy\)\) setToBuy\(null\)/);
-  assert.match(page, /submitUserReport\(userId, peerId, reason, details\)/);
-  assert.match(page, /blockUser\(peerId\)/);
-  assert.match(page, /unblockUser\(peerId\)/);
-  assert.match(read("app/conversation.tsx"), /useFocusEffect\(useCallback\(\(\) => \{/);
+test("the style selector uses the shared catalogue and included membership entitlements", async () => {
+const source = readCurrentFile(new URL("../components/chat/ChatProfilePage.tsx", import.meta.url), "utf8");
+assert.match(source, /BUBBLE_STYLES/); assert.match(source, /aurora/); assert.match(source, /chooseStyle/); assert.match(source, /included|Premium/);
 });

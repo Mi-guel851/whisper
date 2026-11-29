@@ -1,8 +1,8 @@
+import { localAccount } from "./localFirst/account";
+import { withAccountDb } from "./localFirst/database";
 import type * as SQLite from "expo-sqlite";
 import type { Whisper } from "./types";
 
-let sqlite: typeof SQLite | null = null;
-try { sqlite = require("expo-sqlite") as typeof SQLite; } catch {}
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function privateSnapshotOwner(key: string): string | null {
@@ -12,28 +12,8 @@ export function privateSnapshotOwner(key: string): string | null {
   return UUID.test(parts.at(-1) ?? "") ? parts.at(-1)!.toLowerCase() : null;
 }
 
-const owners = new Map<string, { database: Promise<SQLite.SQLiteDatabase>; tail: Promise<unknown> }>();
 function ordered<T>(owner: string, task: (db: SQLite.SQLiteDatabase) => Promise<T>): Promise<T> {
-  if (!UUID.test(owner)) return Promise.reject(new Error("Invalid offline account"));
-  owner = owner.toLowerCase();
-  let state = owners.get(owner);
-  if (!state) {
-    const database = Promise.resolve().then(() => {
-      if (!sqlite) throw new Error("Native SQLite unavailable");
-      return sqlite.openDatabaseAsync(`whisper-private-${owner}.db`);
-    }).then(async db => {
-      await db.execAsync(`CREATE TABLE IF NOT EXISTS snapshots (cache_key TEXT PRIMARY KEY NOT NULL, body TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS whispers (id TEXT PRIMARY KEY NOT NULL, stamp TEXT NOT NULL, body TEXT NOT NULL);
-        CREATE INDEX IF NOT EXISTS whispers_time ON whispers(stamp DESC, id DESC);`);
-      return db;
-    });
-    state = { database, tail: Promise.resolve() }; owners.set(owner, state);
-    const created = state;
-    void database.catch(() => { if (owners.get(owner) === created) owners.delete(owner); });
-  }
-  const work = state.tail.then(async () => task(await state!.database));
-  state.tail = work.catch(() => {});
-  return work;
+  return withAccountDb(owner, task);
 }
 export function readPrivateSnapshot(owner: string, key: string): Promise<string | null> {
   return ordered(owner, async db => (await db.getFirstAsync<{ body: string }>("SELECT body FROM snapshots WHERE cache_key = ?", [key]))?.body ?? null);
@@ -46,9 +26,10 @@ export function deletePrivateSnapshot(owner: string, key: string): Promise<void>
 }
 export async function dropPrivateSnapshotPrefix(prefix: string): Promise<void> {
   const escaped = prefix.replace(/[\\%_]/g, value => `\\${value}`);
-  await Promise.all([...owners.keys()].map(owner => ordered(owner, async db => {
+  const owner = localAccount();
+  if (owner) await ordered(owner, async db => {
     await db.runAsync("DELETE FROM snapshots WHERE cache_key LIKE ? ESCAPE '\\'", [`${escaped}%`]);
-  })));
+  });
 }
 function stamp(value: string): string {
   const match = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,6}))?(?:Z|\+00:00)$/.exec(value);
@@ -61,9 +42,12 @@ function normalize(value: unknown): Whisper | null {
   return { id: row.id, message: row.message ?? null, image_url: row.image_url ?? null, created_at: row.created_at, is_read: row.is_read === true };
 }
 async function saveRows(db: SQLite.SQLiteDatabase, rows: readonly Whisper[]) {
+  const dead=new Set((await db.getAllAsync<{id:string}>("SELECT id FROM tombstones WHERE kind='whisper'",[])).map(r=>r.id));
+  const pendingRead=new Set((await db.getAllAsync<{id:string}>("SELECT json_extract(body,'$.targetId') AS id FROM outbox WHERE json_extract(body,'$.kind')='whisper-read'",[])).map(r=>r.id));
+  rows=rows.filter(row=>!dead.has(row.id)).map(row=>pendingRead.has(row.id)?{...row,is_read:true}:row);
   await db.withTransactionAsync(async () => {
     for (let start = 0; start < rows.length; start += 40) {
-      const batch = rows.slice(start, start + 40).flatMap(row => { const value = normalize(row); return value ? [value] : []; });
+      const batch = rows.slice(start, start + 40).flatMap(row => { const value = normalize(row); return value && !dead.has(value.id) ? [value] : []; });
       if (batch.length) await db.runAsync(`INSERT OR REPLACE INTO whispers(id, stamp, body) VALUES ${batch.map(() => "(?, ?, ?)").join(",")}`,
         batch.flatMap(row => [row.id, stamp(row.created_at), JSON.stringify(row)]));
     }
@@ -85,6 +69,7 @@ export function deleteArchivedWhispers(owner: string, ids: readonly string[]): P
   return ordered(owner, async db => {
     for (let start = 0; start < ids.length; start += 40) {
       const batch = ids.slice(start, start + 40);
+      if(batch.length)for(const id of batch)await db.runAsync("INSERT OR REPLACE INTO tombstones(kind,id,stamp) VALUES(?,?,?)",["whisper",id,Date.now()]);
       if (batch.length) await db.runAsync(`DELETE FROM whispers WHERE id IN (${batch.map(() => "?").join(",")})`, [...batch]);
     }
   });
@@ -105,6 +90,7 @@ export function syncWhisperPage(owner: string, rows: readonly Whisper[], before?
     const removed = (await db.getAllAsync<{ id: string }>(sql, params)).map(row => row.id).filter(id => !keep.has(id));
     for (let start = 0; start < removed.length; start += 40) {
       const batch = removed.slice(start, start + 40);
+      for(const id of batch)await db.runAsync("INSERT OR REPLACE INTO tombstones(kind,id,stamp) VALUES(?,?,?)",["whisper",id,Date.now()]);
       await db.runAsync(`DELETE FROM whispers WHERE id IN (${batch.map(() => "?").join(",")})`, batch);
     }
     await saveRows(db, valid);

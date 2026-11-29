@@ -1,3 +1,8 @@
+import { coordinated } from "./localFirst/coordinator";
+import { saveConversations, localConversation, revokeConversation } from "./localFirst/repository";
+import { saveTranscript,readStoredMessages } from "./messageStore";
+import { resolveMedia, localMedia, retainMedia } from "./localFirst/media";
+import { localAccount,assertLocalAccount,accountGeneration } from "./localFirst/account";
 import * as FileSystem from "expo-file-system/legacy";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
@@ -77,7 +82,7 @@ const MESSAGE_COLUMNS =
  * one that went quiet last week. The table query stays as the deploy-order
  * fallback so an unmigrated project still opens the inbox.
  */
-export async function fetchConversations(userId: string): Promise<ConversationRow[]> {
+async function networkfetchConversations(userId: string): Promise<ConversationRow[]> {
   /* `inbox_conversations` and the `conversations` table behind the fallback
      are both authenticated-only. The session gate awaits Supabase's restore
      (the account store can know the userId before the client has a token),
@@ -86,10 +91,9 @@ export async function fetchConversations(userId: string): Promise<ConversationRo
   try {
     restored = await withAuthTimeout("getSession for inbox", () => supabase.auth.getSession());
   } catch {
-    /* A hung session read leaves the inbox to its own retry/cache path. */
-    return [];
+    throw new Error("Session validation is temporarily unavailable.");
   }
-  if (!restored.data.session) return [];
+  if (!restored.data.session) throw new Error("Session validation is temporarily unavailable.");
 
   const { data: exact, error: exactError } = await supabase.rpc("inbox_conversations");
 
@@ -239,7 +243,7 @@ export function readColumnFor(
  * One conversation
  * ------------------------------------------------------------------------ */
 
-export async function fetchConversation(conversationId: string): Promise<ConversationRow | null> {
+async function networkfetchConversation(conversationId: string): Promise<ConversationRow | null> {
   const { data, error } = await supabase
     .from("conversations")
     .select(CONVERSATION_COLUMNS)
@@ -248,7 +252,7 @@ export async function fetchConversation(conversationId: string): Promise<Convers
 
   if (error) {
     if (error.code !== "PGRST116") console.warn("[dms] conversation fetch failed:", error.message);
-    return null;
+    throw error;
   }
   return (data as ConversationRow) ?? null;
 }
@@ -261,7 +265,7 @@ export async function fetchConversation(conversationId: string): Promise<Convers
  * loads more by asking for the slice before the oldest it holds.
  */
 let messageEditColumnAvailable = true;
-export async function fetchMessages(
+async function networkfetchMessages(
   conversationId: string,
   limit = 60,
   before?: MessageCursor | null
@@ -328,7 +332,12 @@ export async function sendMessage(input: {
     reply_to_id: input.replyToId ?? null,
   };
   const clientId = typeof input.clientId === "string" ? input.clientId.slice(0, 64) : null;
-  if (clientId) row.client_id = clientId;
+  if (clientId) {
+    row.client_id = clientId;
+    const Crypto = require("expo-crypto") as typeof import("expo-crypto");
+    const hex = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, `${input.senderId}:${clientId}`);
+    row.id = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(clientId)?clientId:`${hex.slice(0,8)}-${hex.slice(8,12)}-5${hex.slice(13,16)}-a${hex.slice(17,20)}-${hex.slice(20,32)}`;
+  }
 
   const insert = (payload: Record<string, unknown>) =>
     withReachability(() => supabase.from("direct_messages").insert(payload).select(MESSAGE_COLUMNS).single());
@@ -347,12 +356,8 @@ export async function sendMessage(input: {
     /* The server already has this message: the first attempt committed and the
        answer was lost. Reading it back is how the caller learns the id and stops
        the outbox from sending anything else for this entry. */
-    const existing = await supabase
-      .from("direct_messages")
-      .select(MESSAGE_COLUMNS)
-      .eq("conversation_id", input.conversationId)
-      .eq("client_id", clientId)
-      .maybeSingle();
+    const existing = await supabase.from("direct_messages").select(MESSAGE_COLUMNS)
+      .eq("conversation_id", input.conversationId).eq("sender_id",input.senderId).eq("id",row.id as string).maybeSingle();
     if (existing.data) {
       const message = { ...(existing.data as unknown as Record<string, unknown>), client_id: clientId } as unknown as DirectMessage;
       publishCommittedMessage(input.senderId, message);
@@ -411,8 +416,15 @@ export async function sendPhotoMessage(input: {
   quality?: PhotoQuality;
   /** Stable across retries of the same picked photo; server-side idempotency. */
   clientId?: string;
+  uploadedAsset?: UploadedAsset;
+  onUploaded?: (asset: UploadedAsset)=>Promise<void>;
 }): Promise<{ ok: true; message: DirectMessage } | { ok: false; error: string }> {
+  const version=accountGeneration();
+  const guard=()=>assertLocalAccount(input.senderId,version);
+  guard();
   let uploaded: UploadedAsset;
+  if(input.uploadedAsset) uploaded=input.uploadedAsset;
+  else {
 
   /* The editor's quality toggle lands here: standard keeps the historical
      fast view-once tier (1280px, 0.65); HD keeps up to 2048px at 0.88 for
@@ -433,6 +445,9 @@ export async function sendPhotoMessage(input: {
     }
   }
 
+  }
+  guard();
+  await input.onUploaded?.(uploaded);
   /* One atomic server transaction: permanent chat receipt, membership photo
      allowance or 10-coin Free charge, message row and ledger. The client id
      makes a lost-response retry replay the same message instead of charging or
@@ -446,7 +461,7 @@ export async function sendPhotoMessage(input: {
   });
 
   if (error) {
-    await discardUpload(uploaded.url, input.accessToken);
+    if(!isTransportError(error)) await discardUpload(uploaded.url, input.accessToken);
     return { ok: false, error: safeErrorMessage(error, "Couldn't send that photo.") };
   }
   const result = data as { success?: boolean; message?: DirectMessage; error?: string } | null;
@@ -462,28 +477,19 @@ export async function sendMediaMessage(input: {
   conversationId: string;
   senderId: string;
   kind: "gif" | "sticker";
+  clientId?: string;
   url: string;
   width?: number | null;
   height?: number | null;
   replyToId?: string | null;
 }): Promise<{ ok: true; message: DirectMessage | null } | { ok: false; error: string }> {
-  const { data, error } = await supabase
-    .from("direct_messages")
-    .insert({
-      conversation_id: input.conversationId,
-      sender_id: input.senderId,
-      content: null,
-      reply_to_id: input.replyToId ?? null,
-      media_url: input.url,
-      media_kind: input.kind,
-      media_width: input.width ?? null,
-      media_height: input.height ?? null,
-    })
-    .select("*")
-    .maybeSingle();
-
-  if (error) return { ok: false, error: safeErrorMessage(error, "Couldn't send that.") };
-  return { ok: true, message: (data as unknown as DirectMessage | null) ?? null };
+  const row={...(input.clientId?{id:input.clientId,client_id:input.clientId}:{}),conversation_id:input.conversationId,sender_id:input.senderId,content:null,reply_to_id:input.replyToId??null,media_url:input.url,media_kind:input.kind,media_width:input.width??null,media_height:input.height??null};
+  const insert=(value:Record<string,unknown>)=>supabase.from("direct_messages").insert(value).select("*").single();
+  let {data,error}=await insert(row);
+  if(error&&input.clientId&&columnMissing(error)){const legacy={...row};delete legacy.client_id;({data,error}=await insert(legacy));}
+  if(error&&input.clientId&&isDuplicate(error)){const old=await supabase.from("direct_messages").select(MESSAGE_COLUMNS).eq("id",input.clientId).eq("sender_id",input.senderId).maybeSingle();if(old.data)return{ok:true,message:old.data as unknown as DirectMessage};}
+  if(error)return{ok:false,error:safeErrorMessage(error,"Couldn't send that.")};
+  return {ok:true,message:(data as unknown as DirectMessage|null)??null};
 }
 
 /**
@@ -505,9 +511,16 @@ export async function sendMediaMessage(input: {
 export async function sendVoiceNote(input: {
   conversationId: string;
   recording: VoiceRecording;
+  storagePath?: string;
+  senderId?: string;
+  beforeCommit?: () => Promise<void>;
+  onDefinitiveRefusal?: () => Promise<void>;
   caption?: string | null;
   replyToId?: string | null;
 }): Promise<{ ok: true; message: DirectMessage | null } | { ok: false; error: string }> {
+  const version=accountGeneration();
+  const assertSender=()=>{if(input.senderId)assertLocalAccount(input.senderId,version)};
+  assertSender();
   const durationMs = Math.round(input.recording.durationMs);
   if (!input.conversationId || !input.recording.uri) {
     return { ok: false, error: "That recording is no longer available. Please record it again." };
@@ -517,7 +530,13 @@ export async function sendVoiceNote(input: {
   }
 
   const extension = input.recording.extension.replace(/[^a-z0-9]/gi, "").toLowerCase() || "m4a";
-  const path = `${input.conversationId}/${randomId()}.${extension}`;
+  const path = input.storagePath ?? `${input.conversationId}/${randomId()}.${extension}`;
+  if (!path.startsWith(`${input.conversationId}/`) || !/^[a-zA-Z0-9_./-]+$/.test(path)) return {ok:false,error:"Invalid saved recording path."};
+  if (input.storagePath) {
+    const existing = await supabase.from("direct_messages").select(MESSAGE_COLUMNS).eq("conversation_id",input.conversationId).eq("audio_path",path).maybeSingle();
+    if(existing.error) return {ok:false,error:existing.error.message};
+    if(existing.data)return {ok:true,message:existing.data as unknown as DirectMessage};
+  }
   let uploaded = false;
   let committed = false;
 
@@ -527,6 +546,7 @@ export async function sendVoiceNote(input: {
        reliable on Android or iOS. Read the file as base64 and hand Storage an
        ArrayBuffer, which is one of its explicitly supported upload bodies. */
     const body = input.recording.blob ?? (await uriToArrayBuffer(input.recording.uri));
+    assertSender();
     const { error: uploadError } = await supabase.storage
       .from("voice-messages")
       .upload(path, body, {
@@ -534,7 +554,7 @@ export async function sendVoiceNote(input: {
         upsert: false,
       });
 
-    if (uploadError) {
+    if (uploadError && !(input.storagePath && /already exists|duplicate|409/i.test(uploadError.message))) {
       if (isTransportError(uploadError)) reportUnreachable(uploadError);
       else reportReachable();
       return { ok: false, error: describeVoiceFailure(uploadError.message) };
@@ -542,6 +562,9 @@ export async function sendVoiceNote(input: {
     reportReachable();
     uploaded = true;
 
+    assertSender();
+    await input.beforeCommit?.();
+    assertSender();
     const { data: sent, error: sendError } = await supabase.rpc("send_voice_note", {
       target_conversation_id: input.conversationId,
       storage_path: path,
@@ -555,6 +578,7 @@ export async function sendVoiceNote(input: {
     });
 
     if (sendError) {
+      if (!isTransportError(sendError)) await input.onDefinitiveRefusal?.();
       if (isTransportError(sendError)) reportUnreachable(sendError);
       else reportReachable();
       return { ok: false, error: describeVoiceFailure(sendError.message) };
@@ -568,11 +592,11 @@ export async function sendVoiceNote(input: {
     if (isTransportError(cause)) reportUnreachable(cause);
     else reportReachable();
     const message = cause instanceof Error ? cause.message : String(cause);
-    return { ok: false, error: describeVoiceFailure(message) };
+    return { ok: false, error: message.startsWith("Delivery confirmation is pending") ? message : describeVoiceFailure(message) };
   } finally {
     /* Upload and RPC are one client-side unit. If either fails, do not leave a
        private object that can never be referenced by a message row. */
-    if (uploaded && !committed) {
+    if (uploaded && !committed && !input.storagePath) {
       try {
         await supabase.storage.from("voice-messages").remove([path]);
       } catch {
@@ -998,12 +1022,20 @@ export async function claimPhoto(
 /** Claims a voice note's audio bytes. Same route rules as the photo. */
 export async function claimAudio(
   message: DirectMessage,
-  accessToken: string
+  accessToken: string,
+  options?:{wifiOnly?:boolean},
 ): Promise<{ uri: string } | { error: string }> {
   if (!message.audio_path && !message.media_url) {
     return { error: "That voice note is no longer available." };
   }
-  return claimViewOnce("/api/audio/view", { messageId: message.id }, accessToken, "voice note");
+  const owner=localAccount();
+  if (message.is_view_once !== false || !owner) return claimViewOnce("/api/audio/view", { messageId: message.id }, accessToken, "voice note");
+  try {
+    const uri=await resolveMedia({owner,id:`voice:${message.id}`,kind:"voice",conversationId:message.conversation_id,messageId:message.id,durationMs:message.audio_duration_ms??undefined,extension:"m4a",wifiOnly:options?.wifiOnly,source:async(signal)=>{
+      const claimed=await claimViewOnce("/api/audio/view",{messageId:message.id},accessToken,"voice note",signal);
+      if("error" in claimed)throw new Error(claimed.error);return claimed.uri;
+    }});return {uri};
+  }catch(error){return {error:error instanceof Error?error.message:"Couldn't load this voice note."};}
 }
 
 /**
@@ -1018,11 +1050,15 @@ async function claimViewOnce(
   path: string,
   body: Record<string, unknown>,
   accessToken: string,
-  label: string
+  label: string,
+  signal?:AbortSignal,
 ): Promise<{ uri: string } | { error: string }> {
+  const controller=new AbortController();
+  const abort=()=>controller.abort();signal?.addEventListener("abort",abort,{once:true});if(signal?.aborted)controller.abort();
+  const timer=setTimeout(()=>controller.abort(),20_000);
   try {
     const res = await fetch(`${apiBase()}${path}`, {
-      method: "POST",
+      method: "POST", signal: controller.signal,
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
       body: JSON.stringify(body),
     });
@@ -1063,8 +1099,8 @@ async function claimViewOnce(
       return { uri: await blobToDataUri(blob, contentType || undefined) };
     }
   } catch {
-    return { error: "Couldn't open that. Check your connection." };
-  }
+    return { error: controller.signal.aborted ? "This download took too long. Tap to retry." : "Couldn't open that. Check your connection." };
+  } finally { clearTimeout(timer);signal?.removeEventListener("abort",abort); }
 }
 
 /** A `data:` URI fallback for a blob when a cached file cannot be written. */
@@ -1122,4 +1158,19 @@ export async function hideMessageForMe(userId: string, messageId: string): Promi
        next launch; the in-memory hide for this session still stands. */
   }
   return new Set(next);
+}
+
+export async function fetchConversations(userId:string):Promise<ConversationRow[]> {
+ return coordinated(`conversations:${userId}`,async()=>{const rows=await networkfetchConversations(userId);await saveConversations(userId,rows).catch(()=>{});return rows;});
+}
+
+export async function fetchConversation(conversationId:string):Promise<ConversationRow|null> {
+ const owner=localAccount();if(!isOnline())return owner?localConversation(owner,conversationId):null;
+ return coordinated(`conversation:${owner}:${conversationId}`,async()=>{const row=await networkfetchConversation(conversationId);if(owner){if(row)await saveConversations(owner,[row]);else await revokeConversation(owner,conversationId);}return row;});
+}
+
+export async function fetchMessages(conversationId:string,limit=60,before?:MessageCursor|null):Promise<DirectMessage[]> {
+ const owner=localAccount();return coordinated(`messages:${owner}:${conversationId}:${limit}:${before?.created_at??''}:${before?.id??''}`,async()=>{
+ const rows=await networkfetchMessages(conversationId,limit,before);if(owner){await saveTranscript(owner,conversationId,rows);const saved=await readStoredMessages(owner,conversationId,rows.map(row=>row.id));if(saved.length||!rows.length)return saved;}return rows;
+ });
 }

@@ -26,7 +26,7 @@ test('native Discover renders the web sections and hero palettes in both themes'
     const html = h.render(Discover, {}, appearance);
     const text = html.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ');
     let position = -1;
-    for (const label of ['Discover', 'Friends', 'Whisper Games', 'Public Feed', 'People You May Know', 'Support', 'Legal']) {
+    for (const label of ['Discover', 'Public Feed', 'Friends', 'Whisper Games', 'People You May Know', 'Support', 'Legal']) {
       const next = text.indexOf(label, position + 1); assert.ok(next > position, label); position = next;
     }
     assert.ok(!text.includes('Hot right now'));

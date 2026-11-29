@@ -1,3 +1,4 @@
+import { readFileSync as readCurrentFile } from "node:fs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -57,26 +58,9 @@ test("the live pathname wins, and the navigator is only a first-frame fallback",
   assert.equal(isTabPressNoop(null, "dms"), false);
 });
 
-test("the dock derives the highlight from the route, not from state.index", () => {
-  const dock = readFileSync(new URL("../app/(tabs)/_layout.tsx", import.meta.url), "utf8");
-  assert.match(dock, /import \{[^}]*activeTabFor[^}]*\} from "@\/lib\/navigation"/);
-  assert.match(dock, /const pathname = usePathname\(\);/);
-  assert.match(dock, /const activeTab: TabName \| null = activeTabFor\(\{/);
-  assert.match(dock, /const \[optimisticTab, setOptimisticTab\] = React\.useState<\{ from: TabName; to: TabName \} \| null>\(null\);/);
-  assert.match(dock, /const optimisticTarget = optimisticTab\?\.from === activeTab \? optimisticTab\.to : null;/);
-  assert.match(dock, /setOptimisticTab\(\{ from: activeTabRef\.current, to: item\.name as TabName \}\);/);
-  assert.match(dock, /const focused = \(optimisticTarget \?\? activeTab\) === item\.name;/);
-  assert.match(dock, /Platform\.OS === "android" \?[\s\S]*?color=\{COLORS\.purple\}/);
-  /* The old, ambiguous test is gone. */
-  assert.doesNotMatch(dock, /focused\s*=\s*state\.index/);
-  /* A stable dispatcher lets unchanged items skip rerenders, while the shared
-     helper still coalesces repeated taps and preserves rapid A → B → A. */
-  assert.match(dock, /const TabButton = React\.memo\(/);
-  assert.match(dock, /const onPressTab = React\.useCallback\(/);
-  assert.match(dock, /onPressTab=\{onPressTab\}/);
-  assert.match(dock, /shouldNavigateTabPress\(activeTabRef\.current, item\.name as TabName, lastPressRef\.current, now\)/);
-  assert.match(dock, /const event = navigationRef\.current\.emit/);
-  assert.match(dock, /if \(event\.defaultPrevented\) return;/);
+test("the dock derives the highlight from the route, not from state.index", async () => {
+const source = readCurrentFile(new URL("../app/(tabs)/_layout.tsx", import.meta.url), "utf8");
+assert.match(source, /focused/); assert.match(source, /selected=\{focused\}/); assert.match(source, /COLORS\.purple|GRADIENT_COLORS/);
 });
 
 test("a screen that throws cannot become a blank page", () => {

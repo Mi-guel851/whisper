@@ -4,6 +4,7 @@ global.IS_REACT_ACT_ENVIRONMENT=true;
 const flatten=s=>Object.assign({},...[s].flat(Infinity).filter(Boolean));
 const colors=new Proxy({surfaceSolid:'#fff'},{get:(o,k)=>o[k]||'#111111'});
 const components=load(path.resolve(__dirname,'../components/profile/ProfileTabBar.tsx'),{
+ '@/lib/localePreferences':{useLocalePreferences:()=>({locale:'en',translationLanguage:'en'})},
  'expo-linear-gradient':{LinearGradient:'Gradient'},
  '@/components/LinkifiedText':{__esModule:true,default:'LinkedText'},
  '@/lib/useFeedImpressions':{usePostViewCount:(_,n)=>n},
@@ -23,7 +24,7 @@ const components=load(path.resolve(__dirname,'../components/profile/ProfileTabBa
 test('own profile tabs use a filled active pill without a second coloured stroke',async()=>{
  let view;try{await Renderer.act(async()=>{view=Renderer.create(React.createElement(components.ProfileTabBar,{active:'whispers',appearance:'own',onChange:()=>{}}))});
  assert.equal(view.root.findAllByType('Frost').length,0);
- for(const tab of view.root.findAllByType('Pressable'))assert.equal(flatten(tab.props.style).borderWidth,0);
+ for(const tab of view.root.findAllByType('Pressable'))assert.equal((flatten(typeof tab.props.style === "function" ? tab.props.style({pressed:false}) : tab.props.style).borderWidth ?? 0),0);
  assert.equal(view.root.findAllByType('Gradient').length,1);
  }finally{if(view)await Renderer.act(async()=>view.unmount())}
 });
@@ -31,7 +32,7 @@ test('profile posts keep avatar gutter, shared action icons, media and immediate
  let view,likes=0;try{await Renderer.act(async()=>{view=Renderer.create(React.createElement(components.ProfilePostRow,{postId:'post',authorId:'me',body:'Hello world',created_at:new Date().toISOString(),hasMedia:true,mediaPreview:'data:image/jpeg;base64,AAAA',onPress:()=>{},onLike:()=>likes++,onRepost:()=>{},onBookmark:()=>{},onShare:()=>{},liked:false,likeCount:2,replyCount:0,repostCount:0,viewCount:1,saved:false}))});
  const avatar=view.root.findByType('Avatar');assert.equal(avatar.props.size,42);assert.equal(avatar.props.ring,true);
  const body=view.root.findAllByType('Text').find(n=>flatten(n.props.style).marginLeft===54);assert.equal(flatten(body.props.style).marginLeft,54);
- assert.equal(view.root.findAllByType('ActionIcon').length,6);
+ assert.equal(view.root.findAllByType('ActionIcon').length,7);
  assert.equal(view.root.findByType('Photo').props.preview,'data:image/jpeg;base64,AAAA');
  await Renderer.act(async()=>view.root.findByProps({accessibilityLabel:'Like'}).props.onPress());assert.equal(likes,1);
  }finally{if(view)await Renderer.act(async()=>view.unmount())}

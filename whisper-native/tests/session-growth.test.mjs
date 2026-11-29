@@ -116,7 +116,7 @@ const voiceEffects = [];
 const voiceContext = vm.createContext({
   useRef: current => ({ current }), useCallback: fn => fn,
   useState: initial => [initial, () => {}], useEffect: fn => voiceEffects.push(fn),
-  useContext: () => null, ChatMediaScopeContext: {},
+  useContext: () => null, ChatMediaScopeContext: {}, useVoiceNoteProximity: () => {}, releaseVoicePlayback: () => {}, useVoiceNoteRegistry: () => {}, localAccount: () => null, currentMediaOwner: () => null, isVoicePlaybackCallActive: () => false, localMedia: async () => null,
   useStyles: () => ({}), makeStyles() {},
   setAudioModeAsync: () => new Promise(resolve => { releaseAudioMode = resolve; }),
   createAudioPlayer: () => { createdPlayers++; return { addListener: () => ({ remove() {} }), remove() { removedPlayers++; } }; },
@@ -126,8 +126,9 @@ vm.runInContext(voiceSource + '\nglobalThis.start = VoiceNotePlayer;', voiceCont
 const voiceApi = voiceContext.start({ uri: 'test://voice', durationMs: 1000, peaks: null });
 const voiceCleanups = voiceEffects.map(fn => fn()).filter(fn => typeof fn === 'function');
 const pendingVoice = voiceApi.ensureLoaded();
+await Promise.resolve(); await Promise.resolve();
 voiceCleanups.forEach(fn => fn());
-releaseAudioMode();
+releaseAudioMode?.();
 await pendingVoice;
 assert.equal(createdPlayers, 0);
 assert.equal(removedPlayers, 0);

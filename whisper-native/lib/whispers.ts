@@ -1,3 +1,7 @@
+import { coordinated } from "./localFirst/coordinator";
+import { localAccount } from "./localFirst/account";
+import { enqueue } from "./outbox";
+import { withAccountDb,notifyLocal } from "./localFirst/database";
 import { Platform } from "react-native";
 import { apiBase } from "./feed";
 import { safeErrorMessage } from "./errors";
@@ -8,21 +12,23 @@ import type { Whisper, WhisperHint } from "./types";
  * Only /api/whispers/send observes context on the SEND request and writes the
  * private metadata table; clients cannot submit a paid fact or an account id. */
 /** The inbox query: everything sent to me, newest first. */
-export async function fetchWhispers(recipientId: string): Promise<Whisper[]> {
+async function networkWhispers(recipientId: string): Promise<Whisper[]> {
   const { data, error } = await supabase
     .from("messages")
     .select("id,message,image_url,created_at,is_read")
     .eq("recipient_id", recipientId)
-    .order("created_at", { ascending: false });
+    .order("created_at", { ascending: false }).order("id",{ascending:false}).limit(300);
 
   if (error) throw error;
   return (data || []) as Whisper[];
 }
 
 /** Marks one whisper read. RLS allows the recipient to update their own row. */
-export async function markWhisperRead(messageId: string): Promise<void> {
-  const { error } = await supabase.from("messages").update({ is_read: true }).eq("id", messageId);
-  if (error) throw error;
+export async function markWhisperRead(messageId:string):Promise<void>{
+ const owner=localAccount();if(!owner)return;
+ const exists=await withAccountDb(owner,async db=>{const row=await db.getFirstAsync<{body:string}>("SELECT body FROM whispers WHERE id=?",[messageId]);if(!row)return false;const value=JSON.parse(row.body);await db.runAsync("UPDATE whispers SET body=? WHERE id=?",[JSON.stringify({...value,is_read:true}),messageId]);return true});
+ if(!exists)return;notifyLocal(owner);
+ await enqueue({id:`whisper-read-${messageId}-${Date.now()}`,conversationId:owner,senderId:owner,content:"",replyToId:null,kind:"whisper-read",targetId:messageId});
 }
 
 /* ---------------------------------------------------------------------------
@@ -188,11 +194,7 @@ export async function unlockHint(messageId: string): Promise<{ balance: number }
 }
 
 /** Marks every unread whisper read in one request. */
-export async function markAllWhispersRead(messageIds: string[]): Promise<void> {
-  if (messageIds.length === 0) return;
-  const { error } = await supabase.from("messages").update({ is_read: true }).in("id", messageIds);
-  if (error) throw error;
-}
+export async function markAllWhispersRead(messageIds:string[]):Promise<void>{for(const id of messageIds)await markWhisperRead(id)}
 
 /** Stable keyset pagination with validated PostgREST filter values. */
 export async function fetchOlderWhispers(owner: string, before: { created_at: string; id: string }, limit = 100): Promise<Whisper[]> {
@@ -204,3 +206,5 @@ export async function fetchOlderWhispers(owner: string, before: { created_at: st
   if (error) throw error;
   return (data ?? []) as Whisper[];
 }
+
+export const fetchWhispers=(owner:string)=>coordinated(`whispers:${owner}`,()=>networkWhispers(owner));

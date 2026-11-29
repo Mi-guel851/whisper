@@ -14,7 +14,7 @@ test("the encryption highlight shows once at the start of a chat, not pinned ove
   assert.match(screen, /\{brandNewChat \? \([\s\S]*?<ChatPrivacyNotice recipientName=\{name\} \/>/);
   const footer = screen.slice(screen.indexOf("ListFooterComponent={"));
   assert.match(footer, /atThreadStart && !brandNewChat \? \([\s\S]*?<ChatPrivacyNotice recipientName=\{name\} \/>/);
-  assert.match(notice, /End-to-end encrypted/);
+  assert.match(notice, /Private conversation/); assert.match(notice, /does not currently provide end-to-end encryption/);
   assert.match(notice, /Tap to learn more/);
   assert.match(notice, /#FFD700/);
   assert.match(notice, /#1a1a1a/);
@@ -27,7 +27,7 @@ test("the encryption highlight shows once at the start of a chat, not pinned ove
 
 test("the like fountain is measured from the icon, and a 0×0 host cannot place it", () => {
   const burst = read("../components/feed/LikeBurst.tsx");
-  assert.match(burst, /anchor\.measureLayout\(/);
+  assert.match(burst, /anchor\.measureInWindow\(/);
   assert.match(burst, /hw < 1 \|\| hh < 1/);
   assert.match(burst, /LIKE_BURST_HEARTS/);
   assert.match(burst, /sample\(t, y \* 0\.06, y \* 0\.38, y\)/);

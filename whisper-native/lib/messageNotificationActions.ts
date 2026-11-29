@@ -1,3 +1,4 @@
+import { localConversation } from "./localFirst/repository";
 import { isOnline, isTransportError } from "./net";
 import { markOwnedNotificationRead } from "./notifications";
 import {
@@ -50,6 +51,10 @@ export async function handleMessageNotificationAction(input: {
   }
 
   try {
+    if(action==="reply"&&!isOnline()) {
+      if(!await localConversation(userId,conversationId))return {status:"failed",message:GONE_CONVERSATION_MESSAGE};
+      return replyFromNotification(conversationId,userId,input.text,input.clientId);
+    }
     const readColumn = await ownedReadColumn(conversationId, userId);
     if (!readColumn) return { status: "failed", message: GONE_CONVERSATION_MESSAGE };
 

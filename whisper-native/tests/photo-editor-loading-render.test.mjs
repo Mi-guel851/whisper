@@ -24,7 +24,10 @@ function harness() {
   const Image = "ExpoImage";
   const { PhotoSendPreview } = loadTsx(fileURLToPath(new URL("../components/chat/PhotoSendPreview.tsx", import.meta.url)), {
     "@/components/BrandIcon": { BrandIonicons: "Icon" },
+    "expo-blur": { BlurView: "BlurView", BlurTargetView: "BlurTargetView" },
+    "expo-file-system/legacy": { cacheDirectory: "file:///cache/", deleteAsync: async () => {} },
     "expo-image": { Image },
+    "@/components/SpringModal": { SpringModal: "Modal", MotionPresence: ({ children }) => children },
     "expo-image-manipulator": { SaveFormat: { JPEG: "jpeg" }, FlipType: { Horizontal: "horizontal" }, manipulateAsync: async () => { state.manipulations++; return { uri: `rotated-${state.manipulations}`, width: 2048, height: 1536 }; } },
     "react-native": native,
     "react-native-gesture-handler": { Gesture: gesture, GestureDetector: "GestureDetector", GestureHandlerRootView: "GestureRoot" },

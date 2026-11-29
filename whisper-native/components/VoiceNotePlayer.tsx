@@ -1,3 +1,4 @@
+import { localMedia,currentMediaOwner } from "@/lib/localFirst/media";
 import { useVoiceNoteProximity } from "@/lib/voiceNoteProximity";
 import { readableBubble } from "@/lib/bubbleContrast";
 import { takeVoicePlayback, releaseVoicePlayback, consumeVoiceAutoplay, isVoicePlaybackCallActive } from "@/lib/voicePlaybackFocus";
@@ -44,7 +45,9 @@ export function VoiceNotePlayer({
   tone = "incoming",
   foreground,
   controlColor,
+  messageId,
 }: {
+  messageId?: string;
   /** Null while the note is still being claimed. */
   uri: string | null;
   durationMs: number | null;
@@ -184,6 +187,9 @@ export function VoiceNotePlayer({
     const current = () => mountedRef.current && generationRef.current === generation && (!mediaScope || mediaScope.isActive());
     if (!current()) return null;
     let target = uri ?? source;
+    const owner=currentMediaOwner();
+    if(!viewOnce&&owner&&messageId){const saved=await localMedia(owner,`voice:${messageId}`);if(saved)target=saved;}
+    if(!current())return null;
 
     /* A view-once note is claimed exactly once, when the user first plays it. */
     if (!target && onClaim && !claimed.current) {

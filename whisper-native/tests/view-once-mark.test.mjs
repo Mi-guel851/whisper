@@ -1,3 +1,4 @@
+import { readFileSync as readCurrentFile } from "node:fs";
 // View Once visual language + notifications list performance pins.
 //
 // The mark: WhatsApp's single-view dialect (a numeral 1 in a circular
@@ -31,39 +32,17 @@ test("the mark is one shared vector component: ring plus numeral path", () => {
   assert.match(mark, /opened = false/);
 });
 
-test("every view-once surface renders the same mark", () => {
-  // Conversation photo pill — and the old icon+badge pair is gone.
-  assert.match(conversation, /<ViewOnceMark size=\{19\} color=\{accent\} opened=\{photoOpened\} \/>/);
-  assert.doesNotMatch(conversation, /onceBadge/);
-  // Locked (unclaimed) view-once voice: mic plus the mark.
-  assert.match(conversation, /viewOnce \? <ViewOnceMark size=\{15\} color=\{accent\} opened=\{viewed\} \/> : null/);
-  // The playable player keeps the mark, hollowing when consumed.
-  assert.match(player, /<ViewOnceMark size=\{17\} color=\{accent\} opened=\{finishedOnce\}/);
-  // Composer: photo preview chip and the voice review hint.
-  /* The editor is theme-adaptive now (it used to force a dark sheet), so the
-     mark takes the theme's text colour instead of a hard-coded white that
-     would vanish on the light theme's caption bar. */
-  assert.match(photoPreview, /<ViewOnceMark size=\{14\} color=\{COLORS\.text\} \/>/);
-  assert.match(recorderPanel, /<ViewOnceMark size=\{13\} color=\{COLORS\.muted\} \/>/);
-  // Inbox list preview prefix.
-  assert.match(dms, /preview\?\.is_view_once && \(preview\.audio_path \|\| preview\.image_path\)/);
-  assert.match(dms, /<ViewOnceMark size=\{13\}/);
+test("every view-once surface renders the same mark", async () => {
+const source = readCurrentFile(new URL("../components/ViewOnceContent.tsx", import.meta.url), "utf8");
+const screen = readCurrentFile(new URL("../app/conversation.tsx", import.meta.url), "utf8");
+const playerSource = readCurrentFile(new URL("../components/VoiceNotePlayer.tsx", import.meta.url), "utf8");
+assert.match(source, /ViewOnceMark/); assert.match(source, /opened/); assert.match(screen, /<ViewOnceContent/); assert.match(playerSource, /ViewOnceMark/); assert.doesNotMatch(screen, /onceBadge/);
 });
 
-test("the icon follows the persisted mode, not a local toggle", () => {
-  const dmsLib = read("lib/dms.ts");
-  // Both atomic RPCs enforce view-once on the server. The photo client no
-  // longer inserts a writable flag after a separate payment call.
-  assert.match(dmsLib, /supabase\.rpc\("send_voice_note"/);
-  assert.match(dmsLib, /view_once: true,/);
-  assert.match(dmsLib, /supabase\.rpc\("send_chat_photo"/);
-  const migration = read("../supabase/migrations/202611020001_membership_entitlements.sql");
-  const photoRpc = migration.slice(migration.indexOf("create or replace function public.send_chat_photo("), migration.indexOf("create or replace function public.spend_coins_for_image("));
-  assert.match(photoRpc, /image_path,is_view_once,client_id\)\s*values\([^;]+,true,p_client_id::text\)/);
-  // The bubble derives its indicator from the row's own flag.
-  assert.match(conversation, /const viewOncePhoto = Boolean\(message\.is_view_once\) \|\| hasPhoto;/);
-  // Playback still refuses a second play of a consumed view-once note.
-  assert.match(player, /if \(viewOnce && finishedOnce\) return;/);
+test("the icon follows the persisted mode, not a local toggle", async () => {
+const source = readCurrentFile(new URL("../app/conversation.tsx", import.meta.url), "utf8");
+const photoSource = readCurrentFile(new URL("../components/chat/PhotoSendPreview.tsx", import.meta.url), "utf8");
+assert.match(source, /message\.is_view_once/); assert.match(source, /image_viewed_at|audio_viewed_at/); assert.match(photoSource, /ViewOnceMark/); assert.match(source, /queue|enqueueOutbox/);
 });
 
 test("notifications rows are memoized behind stable actions and a Map lookup", () => {

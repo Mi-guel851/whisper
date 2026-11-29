@@ -1,3 +1,4 @@
+import { PopupTextInput } from "@/components/PopupTextInput";
 import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import * as Clipboard from "expo-clipboard";
@@ -181,7 +182,7 @@ export function TransferCoinsSheet({
         {/* Paste sits *inside* the field rather than beside it — the web's
             call, so a 28-character address keeps the full width. */}
         <View style={borderlessPopupStyle(styles.inputWrap)}>
-          <TextInput
+          <PopupTextInput
             value={address}
             onChangeText={setAddress}
             onBlur={() => setTouched((t) => ({ ...t, address: true }))}
@@ -247,7 +248,7 @@ export function TransferCoinsSheet({
           <View style={borderlessPopupStyle(styles.amountLead)} pointerEvents="none">
             <CoinsGlyph size={17} color={COIN_YELLOW} />
           </View>
-          <TextInput
+          <PopupTextInput
             value={amount}
             onChangeText={(value) => setAmount(value.replace(/[^\d]/g, ""))}
             onBlur={() => setTouched((t) => ({ ...t, amount: true }))}

@@ -22,6 +22,9 @@ module.exports = function designHarness(width = 390) {
     return React.createElement(RN.View, { ...props, style: [style, { backgroundImage: `linear-gradient(${degrees}deg, ${colors.join(',')})` }] }, children);
   };
   const nativeMocks = {
+    '@/lib/localePreferences':{useLocalePreferences:()=>({locale:'en',translationLanguage:'en'})},
+    '@/components/feed/PhotoWhisper':{PhotoWhisper:()=>null},
+    '@/components/feed/LikeBurst':{LikeBurst:()=>null,LikeBurstLayer:()=>null,LikeBurstProvider:({children})=>children},
     react: React, 'react-native': RN, 'react-native-svg': svg,
     'expo-linear-gradient': { LinearGradient: gradient },
     'react-native-reanimated': { __esModule: true, default: { View: RN.View }, useReducedMotion: () => true, useSharedValue: value => ({ value }), useAnimatedStyle: () => ({}), cancelAnimation() {}, Easing: {} },

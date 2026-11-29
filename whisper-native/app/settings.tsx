@@ -1,3 +1,4 @@
+import { PopupTextInput } from "@/components/PopupTextInput";
 import { useTheme } from "@/lib/ThemeProvider";
 import { settingsSectionMatch, SETTINGS_SEARCH_INDEX } from "../../shared/settingsSearch";
 import { createContext, useContext } from "react";
@@ -300,13 +301,15 @@ export default function Settings() {
 
       <View style={styles.searchBar}>
         <Ionicons name="search-outline" size={19} color={COLORS.muted} />
-        <TextInput value={search} onChangeText={setSearch} placeholder="Search settings" placeholderTextColor={COLORS.muted} accessibilityLabel="Search settings" autoCapitalize="none" autoCorrect={false} returnKeyType="search" style={styles.searchInput} />
+        <PopupTextInput value={search} onChangeText={setSearch} placeholder="Search settings" placeholderTextColor={COLORS.muted} accessibilityLabel="Search settings" autoCapitalize="none" autoCorrect={false} returnKeyType="search" style={styles.searchInput} />
         {search ? <Pressable onPress={() => setSearch("")} hitSlop={10} accessibilityLabel="Clear settings search"><Ionicons name="close-circle" size={19} color={COLORS.muted} /></Pressable> : null}
       </View>
       <SettingsQuery.Provider value={search}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll}>
-        {search.trim() && !Object.keys(SETTINGS_SEARCH_INDEX).some(title => settingsSectionMatch(search, title)) ? <Text accessibilityRole="text" style={styles.searchEmpty}>No settings found. Try “privacy”, “theme” or “notifications”.</Text> : null}
+        {search.trim() && ![...Object.keys(SETTINGS_SEARCH_INDEX), "Storage and Data"].some(title => settingsSectionMatch(search, title, title === "Storage and Data" ? "offline messages downloads media restoration sync" : "")) ? <Text accessibilityRole="text" style={styles.searchEmpty}>No settings found. Try “privacy”, “theme” or “notifications”.</Text> : null}
         <Section title="Appearance"><SheetRow icon="color-palette-outline" label="Appearance" detail={appearanceLabel} onPress={() => router.push("/appearance")} /></Section>
+        <Section title="Storage and Data"><SheetRow icon="server-outline" label="Storage and Data" detail="Offline messages, downloads, restoration and sync" onPress={() => router.push("/storage-data")} /></Section>
+
         <Section title="Notifications">
           {rows.map((row) => (
             <SettingRow
@@ -622,7 +625,7 @@ export default function Settings() {
       >
         <View style={borderlessPopupStyle(styles.usernameField)}>
           <Text style={styles.usernamePrefix}>@</Text>
-          <TextInput
+          <PopupTextInput
             value={usernameDraft}
             onChangeText={(text) =>
               setUsernameDraft(text.replace(/[^a-zA-Z0-9_.]/g, "").toLowerCase())
@@ -673,7 +676,7 @@ function Section({
 }) {
   const styles = useStyles(makeStyles);
   const query = useContext(SettingsQuery);
-  if (!settingsSectionMatch(query, title, subtitle)) return null;
+  if (!settingsSectionMatch(query, title, subtitle, title === "Storage and Data" ? "offline messages downloads media restoration sync" : "")) return null;
   return (
     <View style={styles.section}>
       <View style={styles.sectionHead}>
@@ -896,5 +899,6 @@ const makeStyles = () =>
 
     footer: { color: COLORS.subtle, fontSize: 11, textAlign: "center", lineHeight: 16, paddingHorizontal: 12, marginTop: 8 },
   });
+
 
 

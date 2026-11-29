@@ -298,8 +298,8 @@ test("a pin cannot extend a whisper's life, and dies with it", () => {
   assert.match(migration, /if post_expiry <= now\(\) then raise exception 'That whisper has expired\.'/);
   /* Deleting the whisper deletes the pin: the cascade above, plus the copy on
      screen (`nextPinAfterDelete`). */
-  assert.match(profile, /postIds: current\.postIds\.filter\(\(id\) => id !== deleteTarget\.id\)/);
-  assert.match(feed, /postId: nextPinAfterDelete\(current\.postId, menuPost\.id\)/);
+  assert.match(profile, /postIds: current\.postIds\.filter\(id => id !== target\.id\)/);
+  assert.match(feed, /postId: nextPinAfterDelete\(current\.postId, target\.id\)/);
   assert.match(detail, /postId: nextPinAfterDelete\(current\.postId, target\.id\)/);
 });
 
