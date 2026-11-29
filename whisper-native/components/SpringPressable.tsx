@@ -1,5 +1,5 @@
 import React, { forwardRef, useEffect, useRef } from "react";
-import { Pressable, type PressableProps, type PressableStateCallbackType, type StyleProp, type ViewStyle, type View, StyleSheet } from "react-native";
+import { Pressable, type PressableProps, type PressableStateCallbackType, type StyleProp, type ViewStyle, type View, StyleSheet, Platform } from "react-native";
 import Animated, { cancelAnimation, measure, runOnUI, useAnimatedRef, useAnimatedStyle, useSharedValue, withSequence, withSpring } from "react-native-reanimated";
 import { SPRINGS, MOTION_DISTANCE } from "@/lib/springs";
 import { getReducedMotion } from "@/lib/reducedMotion";
@@ -37,11 +37,11 @@ export const SpringPressable = forwardRef<View, SpringPressableProps>(function S
  const baseTransform = Array.isArray(originalTransform) ? originalTransform : [];
  const movement = useAnimatedStyle(() => ({ transform: [...baseTransform, { scale: scale.value }, { rotate: `${rotation.value}deg` }] }));
  useEffect(() => () => { cancelAnimation(scale); cancelAnimation(rotation); }, [scale, rotation]);
- return <AnimatedPressable {...props} disabled={disabled} ref={(node: View | null) => {
+ return <AnimatedPressable {...props} android_ripple={props.android_ripple ?? (Platform?.OS === "android" ? { color: "rgba(34,211,238,0.13)", foreground: true } : undefined)} disabled={disabled} ref={(node: View | null) => {
   host(node); if (typeof ref === "function") ref(node); else if (ref) ref.current = node;
  }} sourceStyle={typeof style === "function" ? style : undefined} style={typeof style === "function" ? movement : [style, movement]}
  onPressIn={event => {
-  if (!disabled) {
+  if (!disabled && !tab && (onPress || props.onLongPress)) {
   runOnUI(() => { "worklet"; const rect = measure(host); if (rect && rect.width > 0 && rect.height > 0) pressedOrigin.value = { x: rect.pageX, y: rect.pageY, width: rect.width, height: rect.height, at: Date.now() }; })();
   }
   if (!disabled && springEnabled && !getReducedMotion()) scale.value = withSpring(tab ? MOTION_DISTANCE.tabPress : pressScale, SPRINGS.snappy);

@@ -73,3 +73,11 @@ test('every public-feed AI action has visible sparkle geometry',async()=>{
  try{assert.ok(view.root.findAllByType('Path').length>0,'the action must not be an empty SVG')}finally{await unmount(view)}
 });
 
+
+test('Android tabs give native touch feedback without measuring a popup origin',async()=>{
+ const h=platform();const {SpringPressable}=load(file('components/SpringPressable.tsx'),h.mocks);
+ const view=await mount(React.createElement(SpringPressable,{accessibilityRole:'tab',onPress:()=>{}},'Inbox'));
+ try{const target=view.root.findByType('Pressable');assert.equal(target.props.android_ripple.foreground,true);
+ target.props.onPressIn({});assert.equal(h.origin.value,null);assert.ok(h.springs.length>0);
+ }finally{await unmount(view)}
+});

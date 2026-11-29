@@ -56,6 +56,8 @@ test("welcome restores the exact original art and a compact complete fallback; t
   assert.equal(assetHash("welcome-orbit.webp"), "f6f91b8f06856a05a9760826b887953c12b4cafc0bd368b3910e894a2b5eb77c");
   // The fallback is a 61° composite of those same layers, not the old ghost design.
   assert.equal(assetHash("welcome-fallback.jpg"), "55e9532ad21fc6eab934fbe114b3fccadcf6856108f435c053e5b72c648649ae");
+  assert.deepEqual(imageSize("welcome-dark.webp"), [872, 1804]);
+  assert.ok(statSync(new URL("../assets/welcome-dark.webp", import.meta.url)).size < 150_000);
   assert.deepEqual(imageSize("welcome-base.webp"), [1576, 3264]);
   assert.deepEqual(imageSize("welcome-orbit.webp"), [1576, 1576]);
   assert.deepEqual(imageSize("welcome-fallback.jpg"), [1024, 2121]);
@@ -192,7 +194,7 @@ test("the dash completes only for a painted screen, and signed-out opens welcome
   assert.doesNotMatch(boot, /requestAnimationFrame\(\(\) => \{\s*void SplashScreen\.hideAsync/);
 
   assert.match(welcome, /router\.replace\(ROUTES\.SIGNUP\)/);
-  assert.match(welcome, /!visible/);
+  assert.match(welcome, /mode === "artwork"/);
   assert.match(welcome, /accessibilityRole="button"/);
   assert.match(welcome, /void markOnboarded\(\)/);
 });
@@ -215,7 +217,7 @@ test("the launch scene is drawn from the comp's own measurements, not from a pic
      not the ghost-sticker redesign. Expo-image can downscale it to the view;
      a bounded fallback keeps a failed decoder from blocking startup. */
   const welcome = readFileSync(new URL("../app/(auth)/onboarding.tsx", import.meta.url), "utf8");
-  for (const name of ["welcome-base.webp", "welcome-orbit.webp", "welcome-fallback.jpg"]) {
+  for (const name of ["welcome-dark.webp"]) {
     assert.ok(welcome.includes(`require("../../assets/${name}")`));
   }
   assert.doesNotMatch(welcome, /assets\/stickers\/whisp\//);
@@ -224,11 +226,10 @@ test("the launch scene is drawn from the comp's own measurements, not from a pic
   assert.match(welcome, /contentFit="contain"/);
   assert.match(welcome, /allowDownscaling/);
   assert.match(welcome, /enforceEarlyResizing/);
-  assert.equal((welcome.match(/onDisplay=/g) ?? []).length, 3, "both layers and the fallback must display before reveal");
+  assert.equal((welcome.match(/onDisplay=/g) ?? []).length, 1, "dark artwork must display before reveal");
   assert.match(welcome, /LAYER_TIMEOUT_MS/);
-  assert.match(welcome, /FALLBACK_TIMEOUT_MS/);
-  assert.match(welcome, /WELCOME_ORBIT_START_DEG/);
-  assert.match(welcome, /WELCOME_ORBIT_TURN_MS/);
+  assert.doesNotMatch(welcome, /withRepeat/);
+  assert.match(welcome, /<StatusBar style="light"/);
   assert.match(welcome, /WELCOME_BUTTON/);
 
   /* The wordmark in the scene and the wordmark in the OS frame are the same
