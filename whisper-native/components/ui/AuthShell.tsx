@@ -22,7 +22,7 @@ export function AuthShell({ children, accessory }: { children: ReactNode; access
     const hide = Keyboard.addListener("keyboardDidHide", () => setKeyboard(false));
     return () => { show.remove(); hide.remove(); };
   }, []);
-  const available = Math.max(1, (viewportHeight || dimensions.height) - insets.top - insets.bottom - AUTH_RIM_INSET * 2);
+  const available = Math.max(1, (viewportHeight || dimensions.height));
   const fit = authViewportLayout(available, contentHeight, keyboard, dimensions.fontScale);
 
   return (
@@ -30,22 +30,22 @@ export function AuthShell({ children, accessory }: { children: ReactNode; access
       <View style={styles.root} testID="auth-shell">
         <StatusBar style="light" />
         <AuthBackground />
-        <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+        <KeyboardAvoidingView style={[styles.flex, { paddingTop: insets.top + AUTH_RIM_INSET, paddingBottom: insets.bottom + AUTH_RIM_INSET, overflow: "hidden" }]} behavior={Platform.OS === "ios" ? "padding" : undefined}>
           <ScrollView
+            style={{ flex: 1 }}
             onLayout={event => setViewportHeight(event.nativeEvent.layout.height)}
             scrollEnabled={fit.scrollEnabled}
             overScrollMode="never"
             alwaysBounceVertical={false}
             contentContainerStyle={[styles.scroll, {
-              paddingTop: insets.top + AUTH_RIM_INSET,
-              paddingBottom: insets.bottom + AUTH_RIM_INSET,
-              ...(!fit.scrollEnabled ? { height: viewportHeight || dimensions.height } : {}),
+              paddingVertical: 4,
+              ...(!fit.scrollEnabled ? { height: Math.max(1, viewportHeight || dimensions.height - insets.top - insets.bottom - AUTH_RIM_INSET * 2) } : {}),
             }]}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
             bounces={false}
           >
-            <View onLayout={event => setContentHeight(event.nativeEvent.layout.height)} style={[styles.column, { paddingHorizontal: layout.columnPaddingX, paddingVertical: layout.columnPaddingY, flexShrink: 0, transform: [{ scale: fit.scale }] }]} testID="auth-column">{children}</View>
+            <View onLayout={event => setContentHeight(event.nativeEvent.layout.height)} style={[styles.column, { paddingHorizontal: layout.columnPaddingX, paddingVertical: layout.columnPaddingY, flexShrink: 0, transform: [] }]} testID="auth-column">{children}</View>
           </ScrollView>
         </KeyboardAvoidingView>
         {accessory}

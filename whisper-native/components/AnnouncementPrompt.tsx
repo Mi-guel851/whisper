@@ -1,8 +1,9 @@
+import { MorphSheet } from "@/components/MorphSheet";
 import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { MotionPresence } from "@/components/SpringModal";
 import { PopupBackdrop } from "@/components/PopupBackdrop";
 import { useCallPriority } from "@/lib/useCallPriority";
-import { Linking, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Linking, useWindowDimensions, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import { SpringModal as Modal } from "@/components/SpringModal";
 import { LoadingImage } from "@/components/LoadingImage";
@@ -50,6 +51,7 @@ const KIND_META: Record<
 export default function AnnouncementPrompt() {
   const callBusy = useCallPriority();
   const styles = useStyles(makeStyles);
+  const viewport = useWindowDimensions();
   const pathname = usePathname();
   const { current: queued, voting, dismiss, vote } = useAnnouncements();
   const [voteError, setVoteError] = useState<{ id: string; text: string } | null>(null);
@@ -65,7 +67,7 @@ export default function AnnouncementPrompt() {
     setAnnouncementPromptOpen(fadeVisible);
     return () => setAnnouncementPromptOpen(false);
   }, [fadeVisible]);
-  const { mounted, backdropStyle, popStyle } = usePopupFade(fadeVisible);
+  const { mounted, backdropStyle, finishExit } = usePopupFade(fadeVisible, true);
   /* The 90ms fade-out renders after the queue has already moved on — hold
      the last announcement so the closing frame never goes blank. */
   const staleRef = useRef<Announcement | null>(null);
@@ -105,7 +107,8 @@ export default function AnnouncementPrompt() {
 
           <Pressable style={borderlessPopupStyle(StyleSheet.absoluteFill)} onPress={() => dismiss(shown.id)} accessibilityRole="button" accessibilityLabel="Dismiss announcement" />
         </Animated.View>
-        <Animated.View style={borderlessPopupStyle([styles.card, popStyle])}>
+        <MorphSheet visible={fadeVisible} onExitComplete={finishExit} style={{ width: "100%", maxWidth: 440 }}>
+        <View style={borderlessPopupStyle([styles.card, { maxHeight: viewport.height * .8 }])}>
 
           <ScrollView contentContainerStyle={styles.cardContent} showsVerticalScrollIndicator={false} bounces={false}>
           {shown.image_url ? (
@@ -215,7 +218,7 @@ export default function AnnouncementPrompt() {
             </Pressable>
           )}
           </ScrollView>
-        </Animated.View>
+        </View></MorphSheet>
       </View>
     </Modal>
   )}</MotionPresence>;

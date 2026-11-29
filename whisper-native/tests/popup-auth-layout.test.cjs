@@ -10,7 +10,7 @@ test('popup chrome overrides every directional border without changing icon geom
 });
 test('resting phone forms are immovable when they fit, keyboard and accessibility overflow stay reachable',()=>{
  assert.deepEqual(authViewportLayout(720,680,false,1),{scale:1,scrollEnabled:false});
- assert.deepEqual(authViewportLayout(720,780,false,1),{scale:720/780,scrollEnabled:false});
+ assert.deepEqual(authViewportLayout(720,780,false,1),{scale:1,scrollEnabled:true});
  assert.equal(authViewportLayout(480,780,false,1).scrollEnabled,true);
  assert.equal(authViewportLayout(720,780,false,1.5).scale,1);
  assert.equal(authViewportLayout(720,680,true,1).scrollEnabled,true);

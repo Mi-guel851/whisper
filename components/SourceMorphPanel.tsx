@@ -2,7 +2,7 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { motion, useAnimationControls, useIsPresent, type HTMLMotionProps } from "framer-motion";
 import { latestSpringOrigin } from "@/lib/springOrigin";
-import { SPRING_VARIANTS, MOTION_DISTANCE } from "@/lib/springs";
+import { SPRING_VARIANTS, MOTION_DISTANCE, MOTION_OPACITY, MORPH_VISIBILITY } from "@/lib/springs";
 import { useSafeReducedMotion } from "@/lib/useSafeReducedMotion";
 
 type RectPose = { x: number; y: number; scaleX: number; scaleY: number };
@@ -25,7 +25,7 @@ export default function SourceMorphPanel(props: HTMLMotionProps<"section">) {
   setOrigin(pose);
   controls.set({ x: 0, y: 0, scale: reduced || pose ? 1 : MOTION_DISTANCE.modal, scaleX: 1, scaleY: 1, ...pose, opacity: 0 });
   void controls.start({ x: 0, y: 0, scale: 1, scaleX: 1, scaleY: 1, opacity: 1,
-   transition: reduced ? { duration: .09 } : SPRING_VARIANTS.morph });
+   transition: reduced ? { ...MOTION_OPACITY } : { ...SPRING_VARIANTS.morph, opacity: MORPH_VISIBILITY.enter } });
  }, [controls, reduced]);
  const latest = useRef(prepare);
  useLayoutEffect(() => { latest.current = prepare; }, [prepare]);
@@ -36,6 +36,6 @@ export default function SourceMorphPanel(props: HTMLMotionProps<"section">) {
  useLayoutEffect(() => { if (reduced && present) controls.set({ x: 0, y: 0, scale: 1, scaleX: 1, scaleY: 1, opacity: 1 }); }, [reduced, present, controls]);
  const exit = reduced ? { opacity: 0 } : origin ? { ...origin, scale: 1, opacity: 0 } : { scale: MOTION_DISTANCE.modal, opacity: 0 };
  return <motion.section {...props} ref={attach} initial={{ opacity: 0 }} animate={controls}
-  exit={{ ...exit, transition: reduced ? { duration: .09 } : SPRING_VARIANTS.morph }}
+  exit={{ ...exit, transition: reduced ? { ...MOTION_OPACITY } : { ...SPRING_VARIANTS.morph, opacity: MORPH_VISIBILITY.exit } }}
   aria-hidden={!present} inert={!present} style={{ ...props.style, transformOrigin: "center" }} />;
 }

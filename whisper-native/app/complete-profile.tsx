@@ -57,6 +57,7 @@ export default function CompleteProfile() {
   const { showToast } = useToast();
 
   const [step, setStep] = useState<1 | 2>(1);
+  const [detailsPage, setDetailsPage] = useState<"credentials" | "contact">("credentials");
   const [checking, setChecking] = useState(true);
 
   const [username, setUsername] = useState("");
@@ -144,6 +145,7 @@ export default function CompleteProfile() {
       return;
     }
     if (usernameError || !username) {
+      setDetailsPage("credentials");
       showToast(usernameError || "Username must be 3-20 characters: letters, numbers, underscores only.", { variant: "warning" });
       return;
     }
@@ -175,6 +177,7 @@ export default function CompleteProfile() {
         .maybeSingle();
 
       if (taken) {
+        setDetailsPage("credentials");
         showToast("That username is taken — try another.", { variant: "error" });
         return;
       }
@@ -296,9 +299,9 @@ export default function CompleteProfile() {
     }>
 <AuthBrand compact />
                 <AuthHeading
-                  title={step === 1 ? "One last step" : "Set a recovery phrase"}
+                  title={step === 1 ? (detailsPage === "credentials" ? "Finish your profile" : "Your account details") : "Set a recovery phrase"}
                   subtitle={step === 1
-                    ? "Pick a username, set a password, and tell us where you're based so payments land in the right currency."
+                    ? (detailsPage === "credentials" ? "Choose a username and a secure password." : "Set your country and phone number, then review your privacy choices.")
                     : "Whisper doesn't use email to reset passwords, so this phrase is the only way back into your account. Store it somewhere safe."}
                   size={AUTH.titleSizeLarge}
                   align="center"
@@ -306,6 +309,8 @@ export default function CompleteProfile() {
 
                 {step === 1 ? (
                   <View style={styles.cardBody}>
+                    <Text style={styles.stepLabel}>Step {detailsPage === "credentials" ? "1" : "2"} of 2</Text>
+                    {detailsPage === "credentials" ? <>
                     <GlowInput
                       label="Username"
                       hideLabel
@@ -324,6 +329,13 @@ export default function CompleteProfile() {
                     <PasswordStrength password={password} />
                     <GlowInput label="Confirm password" hideLabel icon="lock-closed-outline" value={confirmPassword} onChangeText={setConfirmPassword} placeholder="Repeat your password" secureTextEntry autoComplete="new-password" editable={!savingStep1} />
 
+                    <AuthButton label="Continue" icon="arrow-forward" onPress={() => {
+                      const invalid = validateUsername(username);
+                      if (invalid) { showToast(invalid, { variant: "warning" }); return; }
+                      if (!checkPassword(password).valid || password !== confirmPassword) { showToast("Use a strong password and make sure both passwords match.", { variant: "warning" }); return; }
+                      Keyboard.dismiss(); setDetailsPage("contact");
+                    }} disabled={savingStep1} />
+                    </> : <>
                     <View style={styles.phoneCard}>
                       <Text style={styles.phoneLabel}>Country</Text>
                       <Pressable
@@ -399,6 +411,8 @@ export default function CompleteProfile() {
                       onPress={() => void saveStep1()}
                       style={styles.cta}
                     />
+                    <Pressable onPress={() => { Keyboard.dismiss(); setDetailsPage("credentials"); }} disabled={savingStep1} accessibilityRole="button" accessibilityLabel="Back to username and password" style={styles.stepBack}><Text style={styles.stepBackText}>Back to account details</Text></Pressable>
+                    </>}
                   </View>
                 ) : (
                   <View style={styles.cardBody}>
@@ -460,7 +474,10 @@ export default function CompleteProfile() {
 const makeStyles = () => {
   return StyleSheet.create({
 
-    cardBody: { gap: 16, marginTop: 28 },
+    cardBody: { gap: 12, marginTop: 18 },
+    stepLabel: { color: AUTH.subtitleOnAuth, fontSize: 12, textAlign: "center" },
+    stepBack: { alignItems: "center", paddingVertical: 10 },
+    stepBackText: { color: AUTH.link, fontSize: 13, fontWeight: "600" },
     phoneCard: {
       borderRadius: 16,
       borderWidth: 1,

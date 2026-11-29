@@ -3,7 +3,7 @@
 import { forwardRef, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence, useAnimationControls, useIsPresent, type HTMLMotionProps } from "framer-motion";
-import { SPRING_VARIANTS, MOTION_DISTANCE } from "@/lib/springs";
+import { SPRING_VARIANTS, MOTION_DISTANCE, MOTION_OPACITY, MORPH_VISIBILITY } from "@/lib/springs";
 import { latestSpringOrigin } from "@/lib/springOrigin";
 import { useSafeReducedMotion } from "@/lib/useSafeReducedMotion";
 import { X } from "lucide-react";
@@ -17,6 +17,7 @@ const AccessiblePanel = forwardRef<HTMLDivElement, HTMLMotionProps<"div">>(funct
 type ModalProps = {
   open: boolean;
   onClose: () => void;
+  onExitComplete?: () => void;
   children: React.ReactNode;
   title?: string;
   description?: string;
@@ -91,6 +92,7 @@ const FOCUSABLE =
 export default function Modal({
   open,
   onClose,
+  onExitComplete,
   children,
   title,
   description,
@@ -134,7 +136,7 @@ export default function Modal({
     }
     void controls.start({ x: 0, y: 0, scale: 1, scaleX: 1, scaleY: 1, opacity: 1,
       borderRadius: variant === "page" || variant === "fullscreen" ? "0px" : "24px",
-      transition: reduced ? { duration: .12 } : source ? SPRING_VARIANTS.morph : SPRING_VARIANTS.sheet });
+      transition: reduced ? { ...MOTION_OPACITY } : source ? { ...SPRING_VARIANTS.morph, opacity: MORPH_VISIBILITY.enter } : SPRING_VARIANTS.sheet });
 
   }, [controls, reduced, variant]);
   const entrance = useRef(prepareEntrance);
@@ -231,7 +233,7 @@ export default function Modal({
   const isFullscreen = variant === "fullscreen" || variant === "page";
 
   return createPortal(
-    <AnimatePresence propagate>
+    <AnimatePresence propagate onExitComplete={onExitComplete}>
       {open && (
         <div
           className={`fixed inset-0 z-[999] flex ${
@@ -258,7 +260,7 @@ export default function Modal({
             aria-modal="true"
             aria-label={title}
             tabIndex={-1}
-            variants={reduced ? { hidden: { opacity: 0 }, visible: { opacity: 1 }, exit: { opacity: 0 } } : morph ? { hidden: { ...morph, scale: 1, opacity: 0, borderRadius: "999px" }, visible: { x: 0, y: 0, scale: 1, scaleX: 1, scaleY: 1, opacity: 1, borderRadius: isFullscreen ? "0px" : "24px", transition: SPRING_VARIANTS.morph }, exit: { ...morph, scale: 1, opacity: 0, borderRadius: "999px", transition: SPRING_VARIANTS.morph } } : variant === "page" ? pageSpringUp : isFullscreen ? sheetUp : modalIn}
+            variants={reduced ? { hidden: { opacity: 0 }, visible: { opacity: 1 }, exit: { opacity: 0 } } : morph ? { hidden: { ...morph, scale: 1, opacity: 0, borderRadius: "999px" }, visible: { x: 0, y: 0, scale: 1, scaleX: 1, scaleY: 1, opacity: 1, borderRadius: isFullscreen ? "0px" : "24px", transition: { ...SPRING_VARIANTS.morph, opacity: MORPH_VISIBILITY.enter } }, exit: { ...morph, scale: 1, opacity: 0, borderRadius: "999px", transition: { ...SPRING_VARIANTS.morph, opacity: MORPH_VISIBILITY.exit } } } : variant === "page" ? pageSpringUp : isFullscreen ? sheetUp : modalIn}
             initial="hidden"
             animate={controls}
             exit="exit"
