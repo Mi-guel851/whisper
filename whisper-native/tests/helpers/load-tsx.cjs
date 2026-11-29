@@ -17,16 +17,34 @@ if (typeof globalThis.__DEV__ === "undefined") globalThis.__DEV__ = false;
 const compiled = new Map();
 const nativeRoot = path.resolve(__dirname, "../..");
 const originalResolveFilename = Module._resolveFilename;
-Module._resolveFilename = function resolveWithTypeScript(request, parent, isMain, options) {
+Module._resolveFilename = function resolveWithTypeScript(
+  request,
+  parent,
+  isMain,
+  options
+) {
   let candidate = request;
-  if (candidate.startsWith("@/")) candidate = path.join(nativeRoot, candidate.slice(2));
+  if (candidate.startsWith("@/"))
+    candidate = path.join(nativeRoot, candidate.slice(2));
   try {
-    return originalResolveFilename.call(this, candidate, parent, isMain, options);
+    return originalResolveFilename.call(
+      this,
+      candidate,
+      parent,
+      isMain,
+      options
+    );
   } catch (error) {
     if (!path.extname(candidate)) {
       for (const extension of [".ts", ".tsx"]) {
         try {
-          return originalResolveFilename.call(this, `${candidate}${extension}`, parent, isMain, options);
+          return originalResolveFilename.call(
+            this,
+            `${candidate}${extension}`,
+            parent,
+            isMain,
+            options
+          );
         } catch {}
       }
     }
@@ -51,6 +69,93 @@ require.extensions[".ts"] = compileTypeScript;
 require.extensions[".tsx"] = compileTypeScript;
 
 module.exports = function loadTsx(filename, mocks) {
+  // Platform compatibility defaults only. Explicit per-test animation callbacks
+  // remain authoritative; business modules are never replaced here.
+  mocks = { ...mocks };
+  const animation =
+    mocks["react-native-reanimated"] ?? (mocks["react-native"] ? {} : null);
+  if (animation) {
+    const React = require("react");
+    const host = mocks["react-native"] ?? {};
+    const animated = animation.default ?? {};
+    mocks["react-native-reanimated"] = {
+      ReduceMotion: { System: "system", Always: "always", Never: "never" },
+      __esModule: true,
+      Easing: {
+        linear: (value) => value,
+        cubic: (value) => value ** 3,
+        quad: (value) => value * value,
+        bezier: () => (value) => value,
+        out: (fn) => fn,
+        in: (fn) => fn,
+        inOut: (fn) => fn,
+      },
+      useSharedValue: (value) => React.useRef({ value }).current,
+      useAnimatedStyle: (fn) => fn(),
+      withTiming: (value) => value,
+      withDelay: (_delay, value) => value,
+      withRepeat: (value) => value,
+      interpolate: (value, input, output) =>
+        output[0] +
+        ((value - input[0]) / (input.at(-1) - input[0])) *
+          (output.at(-1) - output[0]),
+      Extrapolation: { CLAMP: "clamp" },
+      makeMutable: (value) => ({ value }),
+      runOnUI: (callback) => callback,
+      runOnJS: (callback) => callback,
+      measure: () => null,
+      useAnimatedRef: () => {
+        const ref = React.useRef(null);
+        const assign = React.useCallback((value) => {
+          ref.current = value;
+        }, []);
+        return assign;
+      },
+      useAnimatedReaction: () => {},
+      interpolateColor: (_progress, _stops, colors) => colors.at(-1),
+      useReducedMotion: () => false,
+      withSpring: (value) => value,
+      withSequence: (...values) => values.at(-1),
+      cancelAnimation: () => {},
+      ...animation,
+      default: {
+        View: host.View ?? "AnimatedView",
+        createAnimatedComponent: (component) => component,
+        ...animated,
+      },
+    };
+  }
+  const host = mocks["react-native"];
+  if (host && !mocks["@gorhom/bottom-sheet"])
+    mocks["@gorhom/bottom-sheet"] = {
+      BottomSheetTextInput: host.TextInput ?? "TextInput",
+      useBottomSheetInternal: () => null,
+    };
+  if (host)
+    mocks["react-native"] = {
+      AccessibilityInfo: {
+        addEventListener: () => ({ remove() {} }),
+        isReduceMotionEnabled: async () => false,
+      },
+      AppState: {
+        currentState: "active",
+        addEventListener: () => ({ remove() {} }),
+      },
+      ...host,
+      StyleSheet: {
+        flatten: (value) =>
+          Array.isArray(value)
+            ? Object.assign(
+                {},
+                ...value
+                  .filter(Boolean)
+                  .map((v) => (Array.isArray(v) ? Object.assign({}, ...v) : v))
+              )
+            : value,
+        ...host.StyleSheet,
+      },
+    };
+
   let code = compiled.get(filename);
   if (!code) {
     const source = fs.readFileSync(filename, "utf8");
@@ -68,10 +173,21 @@ module.exports = function loadTsx(filename, mocks) {
   const loaded = new Module(filename, module);
   loaded.filename = filename;
   loaded.paths = Module._nodeModulePaths(path.dirname(filename));
+  const resolvedMocks = new Map();
+  for (const [key, value] of Object.entries(mocks)) {
+    if (!key.startsWith("@/") && !key.startsWith(".")) continue;
+    try {
+      resolvedMocks.set(Module._resolveFilename(key, loaded), value);
+    } catch {}
+  }
   const original = Module._load;
   try {
     Module._load = function (request, parent, isMain) {
       if (Object.hasOwn(mocks, request)) return mocks[request];
+      try {
+        const resolved = Module._resolveFilename(request, parent);
+        if (resolvedMocks.has(resolved)) return resolvedMocks.get(resolved);
+      } catch {}
       if (typeof mocks.__fallback === "function") {
         const fallback = mocks.__fallback(request);
         if (fallback !== undefined) return fallback;

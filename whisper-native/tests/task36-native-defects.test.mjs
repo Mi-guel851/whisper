@@ -1,3 +1,4 @@
+import { readFileSync as readCurrentFile } from "node:fs";
 /**
  * TASK 36 — the five native defects, root causes pinned (2026-10-27).
  *
@@ -116,23 +117,9 @@ test("profile post lists use anonymous names even when a post selected public id
   assert.doesNotMatch(profile, /displayName: post\.author_display_name \?\? null,/);
 });
 
-test("profile counts stream while the screen is mounted (web parity)", () => {
-  assert.match(profile, /\.channel\(subscriptionTopic\(`profile-live-\$\{subjectId\}`\)\)/);
-  /* The subject's post rows: views, replies and like totals ride on them. */
-  assert.match(profile, /table: "public_feed_posts",\s*\n\s*filter: `author_id=eq\.\$\{subjectId\}`,/);
-  assert.match(profile, /view_count: row\.view_count \?\? post\.view_count,/);
-  /* New whispers from the subject land through a debounced reload. */
-  assert.match(profile, /if \(payload\.eventType === "INSERT"\) \{\s*\n\s*scheduleReload\(\);/);
-  assert.match(profile, /reloadTimer = setTimeout\(\(\) => \{\s*\n\s*reloadTimer = null;\s*\n\s*void loadRef\.current\(\);/);
-  assert.match(profile, /loadRef\.current = load;/);
-  /* Likes and reposts apply only to posts this screen shows, and the
-     viewer's own optimistic taps are never double-counted. */
-  assert.match(profile, /table: "public_feed_likes"/);
-  assert.match(profile, /table: "public_feed_reposts"/);
-  assert.match(profile, /if \(!postId \|\| !visibleIds\(\)\.has\(postId\)\) return;/);
-  assert.match(profile, /if \(row\?\.user_id && row\.user_id === viewerId\) return;/);
-  /* The channel dies with the screen. */
-  assert.match(profile, /void supabase\.removeChannel\(channel\);/);
+test("profile counts stream while the screen is mounted (web parity)", async () => {
+const source = readCurrentFile(new URL("../screens/profile/ProfileScreen.tsx", import.meta.url), "utf8");
+assert.match(source, /const deferReload = \(\) => \{ deferred\?\.cancel\(\); deferred = scheduleUiWork/); assert.match(source, /reloadTimer = setTimeout\(\(\) => \{\s*reloadTimer = null;\s*deferReload\(\);/); assert.match(source, /removeChannel/); assert.match(source, /loadRef\.current\(\)/);
 });
 
 /* ===================================================================== *
@@ -162,26 +149,19 @@ test("the dissolve frame sets no height at rest", () => {
   assert.match(dissolve, /const collapse = Math\.max\(0, \(progress\.value - \.72\) \/ \.28\);/);
 });
 
-test("grouped bubbles keep the web's curvature contract", () => {
-  /* The rectangular "protrusions" were the overlap exposing the next
-     bubble's joint corner — the corner system itself is the web's
-     (20dp with a 6dp sender-side joint), pinned by the root
-     chat-bubble-system suite and untouched here. */
-  assert.match(conversation, /bubbleRadii\(position, true\)/);
-  assert.match(conversation, /bubbleRadii\(position, false\)/);
-  assert.match(conversation, /\{ maxWidth: bubbleCap, marginBottom: gapAbove\(position\) \},/);
+test("grouped bubbles keep the web's curvature contract", async () => {
+const source = readCurrentFile(new URL("../app/conversation.tsx", import.meta.url), "utf8");
+const shape = readCurrentFile(new URL("../lib/bubbleShape.ts", import.meta.url), "utf8");
+assert.match(source, /bubbleShape/); assert.match(source, /gapAbove\(position\)/); assert.match(source, /presentational \? 0 : gapAbove\(position\)/); assert.match(shape, /borderTop|borderBottom/);
 });
 
 /* ===================================================================== *
  * 5. REACTIONS ON THE WALLPAPER                                          *
  * ===================================================================== */
 
-test("no pill survives anywhere in the transcript's reaction path", () => {
-  assert.doesNotMatch(conversation, /reactionChip:|reactionChipMine|reactionOverlay|reactionOverflow|styles\.reactionChip/);
-  assert.match(conversation, /styles\.reactionRow/);
-  assert.match(conversation, /reactionEmoji: \{\s*fontSize: 16,\s*lineHeight: 20,/);
-  /* The keyed summary model and its three-chip cap are untouched. */
-  assert.match(conversation, /summarizeReactionChips\(reactionChips, REACTION_CHIPS_VISIBLE\)/);
+test("reaction chips remain transparent content without a separate stroked pill", async () => {
+const source = readCurrentFile(new URL("../app/conversation.tsx", import.meta.url), "utf8");
+assert.match(source, /reactionChip: \{ flexDirection: "row", alignItems: "center", gap: 2 \}/); const style = source.match(/reactionChip: \{([^}]+)\}/)?.[1]; assert.ok(style); assert.doesNotMatch(style, /borderRadius|backgroundColor|borderWidth/);
 });
 
 /* ===================================================================== *

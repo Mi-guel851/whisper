@@ -73,6 +73,7 @@ class SharedPreferences {
   fun getLong(key: String, fallback: Long): Long = fallback
 }
 class Context {
+  var presentedRing = false
   fun getSharedPreferences(name: String, mode: Int) = SharedPreferences()
   val packageName = "com.whisper.app"; val packageManager = PackageManager(); val applicationInfo = ApplicationInfo()
   val resources = Resources(); val manager = NotificationManager()
@@ -130,6 +131,7 @@ object NotificationCompat {
     fun setSubText(value: CharSequence?) = this
     fun setStyle(value: Any): Builder { if (value is CallStyle) { output.callStyle = true; output.actions = 2 }; return this }
     fun clearActions(): Builder { output.actions = 0; return this }
+    fun setChannelId(value: String): Builder { output.channelId = value; return this }
     fun setOnlyAlertOnce(value: Boolean): Builder { output.onlyAlertOnce = value; return this }
     fun setNumber(value: Int) = this; fun addAction(action: Action): Builder { output.actions++; return this }
     fun setExtras(value: Bundle) = this; fun addExtras(value: Bundle) = this
@@ -224,7 +226,7 @@ import android.content.Context
 import androidx.core.app.NotificationCompat
 object WhisperSoundChannels {
   fun forPush(context: Context, data: Map<String,String>, requested: String?) = resolve(context, requested ?: "messages_chime_v3")
-  fun resolve(context: Context, id: String): String = if (context.manager.getNotificationChannel(id + "_soundfix1") != null) id + "_soundfix1" else id
+  fun resolve(context: Context, id: String): String = if (android.os.Build.VERSION.SDK_INT >= 26 && context.manager.getNotificationChannel(id + "_soundfix1") != null) id + "_soundfix1" else id
   fun legacySoundKey(id: String?): String? = when (id) {
     "messages_ring_burst_v3" -> "ring_burst"; "messages_silent_v3" -> "silent"
     "messages_chime_v3" -> "whisper_chime"; "calls_ring_burst_v3" -> "ring_burst"; else -> null
@@ -233,6 +235,8 @@ object WhisperSoundChannels {
 object WhisperIncomingCall {
   const val RING_WINDOW_MS = 30000L
   fun ensureChannel(context: Context) {}
+  fun hasPresentedRing(context: Context, id: String) = context.presentedRing
+  fun resolveChannel(context: Context) = "whisper_incoming_calls_v2"
   fun isRingingCall(data: Map<String, String>) = data["type"] == "call" && (data["action"] == null || data["action"] == "ring")
 }
 object WhisperIncomingCallActivity {
@@ -242,6 +246,7 @@ object WhisperIncomingCallActivity {
 }
 object WhisperNotificationPolicy {
   const val RENDERER_VERSION = "${rendererVersion}"
+  fun badgedAvatar(context: Context, bitmap: android.graphics.Bitmap) = bitmap
   fun fallbackAvatar(data: Map<String,String>) = android.graphics.Bitmap()
   fun applyContent(context: Context, id: String, category: String?, title: String?, text: String?, builder: NotificationCompat.Builder, data: Map<String,String> = emptyMap(), avatar: android.graphics.Bitmap? = null) = false
   fun hidesSender(context: Context, category: String?) = false
@@ -310,7 +315,10 @@ fun main() {
   val ringing = build("calls_ring_burst_v3", type = "call", categoryId = "whisper-call")
   check(ringing.sound.toString() == "content://settings/ringtone")
   check(ringing.flags and android.app.Notification.FLAG_INSISTENT != 0)
-  check(ringing.callStyle && ringing.onlyAlertOnce && ringing.actions == 2)
+  check(ringing.callStyle && !ringing.onlyAlertOnce && ringing.actions == 2)
+  context.presentedRing = true
+  val repeated = build("calls_ring_burst_v3", type = "call", categoryId = "whisper-call")
+  check(repeated.onlyAlertOnce)
   println("PASS: stubbed JVM patched Expo builders: repaired/missing channels, Android 7 sounds and vibration, foreground mute, actions and ringing")
 }
 `,

@@ -513,6 +513,8 @@ export async function sendVoiceNote(input: {
   recording: VoiceRecording;
   storagePath?: string;
   senderId?: string;
+  beforeCommit?: () => Promise<void>;
+  onDefinitiveRefusal?: () => Promise<void>;
   caption?: string | null;
   replyToId?: string | null;
 }): Promise<{ ok: true; message: DirectMessage | null } | { ok: false; error: string }> {
@@ -561,6 +563,8 @@ export async function sendVoiceNote(input: {
     uploaded = true;
 
     assertSender();
+    await input.beforeCommit?.();
+    assertSender();
     const { data: sent, error: sendError } = await supabase.rpc("send_voice_note", {
       target_conversation_id: input.conversationId,
       storage_path: path,
@@ -574,6 +578,7 @@ export async function sendVoiceNote(input: {
     });
 
     if (sendError) {
+      if (!isTransportError(sendError)) await input.onDefinitiveRefusal?.();
       if (isTransportError(sendError)) reportUnreachable(sendError);
       else reportReachable();
       return { ok: false, error: describeVoiceFailure(sendError.message) };
@@ -587,7 +592,7 @@ export async function sendVoiceNote(input: {
     if (isTransportError(cause)) reportUnreachable(cause);
     else reportReachable();
     const message = cause instanceof Error ? cause.message : String(cause);
-    return { ok: false, error: describeVoiceFailure(message) };
+    return { ok: false, error: message.startsWith("Delivery confirmation is pending") ? message : describeVoiceFailure(message) };
   } finally {
     /* Upload and RPC are one client-side unit. If either fails, do not leave a
        private object that can never be referenced by a message row. */

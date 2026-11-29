@@ -25,11 +25,17 @@ if (!javaHome || !kotlinHome) {
 const java = path.join(javaHome, "bin", "java");
 const kotlinc = path.join(kotlinHome, "bin", "kotlinc");
 const stdlib = path.join(kotlinHome, "lib", "kotlin-stdlib.jar");
+// Android ships org.json; a plain host JVM needs its compatible JSON library.
+const androidJson = process.env.ANDROID_JSON_JAR;
+if (!androidJson || !fs.existsSync(androidJson)) throw new Error("Set ANDROID_JSON_JAR to an org.json JSON-java jar for the host-JVM checks.");
 for (const required of [java, kotlinc, stdlib]) {
   if (!fs.existsSync(required)) throw new Error(`Missing test prerequisite: ${required}`);
 }
 
 const files = {
+  "CallService.kt": `package expo.modules.notifications.whisper
+object WhisperIncomingCallService { const val RING_NOTIFICATION_ID = 61423; const val ID_EXTRA = "call_id" }
+`,
   "Uri.kt": `package android.net
 import java.net.URI
 class Uri(private val value: String) {
@@ -111,8 +117,12 @@ class NotificationChannel(val id: String, val name: CharSequence, val importance
     it.bypass = bypass; it.badge = badge; it.vibrate = vibrate; it.lights = lights
   }
 }
-object Notification { const val VISIBILITY_PRIVATE = 0; const val VISIBILITY_PUBLIC = 1 }
+object Notification { const val VISIBILITY_PRIVATE = 0; const val VISIBILITY_PUBLIC = 1; const val CATEGORY_CALL = "call" }
+class Extras { fun getString(key: String): String? = null }
+class NotificationInfo(val category: String? = null, val channelId: String? = null, val extras: Extras = Extras())
+class ActiveNotification(val tag: String? = null, val id: Int = 0, val notification: NotificationInfo = NotificationInfo())
 class NotificationManager {
+  val activeNotifications: Array<ActiveNotification> = emptyArray()
   val channels = mutableMapOf<String, NotificationChannel>()
   val isNotificationPolicyAccessGranted = false
   fun getNotificationChannel(id: String): NotificationChannel? = channels[id]?.copy()
@@ -312,14 +322,14 @@ try {
     return target;
   });
   const classes = path.join(work, "classes");
-  const compile = spawnSync(kotlinc, [...sources, "-d", classes], {
+  const compile = spawnSync(kotlinc, [...sources, "-cp", androidJson, "-d", classes], {
     env: { ...process.env, JAVA_HOME: javaHome }, encoding: "utf8", timeout: 120_000,
   });
   if (compile.error || compile.status !== 0) {
     process.stderr.write(compile.stderr || String(compile.error));
     process.exitCode = 1;
   } else {
-    const cp = [classes, stdlib].join(path.delimiter);
+    const cp = [classes, stdlib, androidJson].join(path.delimiter);
     const run = spawnSync(java, ["-cp", cp, "test.MainKt", work], { encoding: "utf8", timeout: 20_000 });
     if (run.stdout) process.stdout.write(run.stdout);
     if (run.stderr) process.stderr.write(run.stderr);
@@ -329,7 +339,7 @@ try {
     const legacyClasses = path.join(work, "pre-o-classes");
     fs.cpSync(classes, legacyClasses, { recursive: true });
     fs.rmSync(path.join(legacyClasses, "android/app/NotificationChannel.class"));
-    const legacy = spawnSync(java, ["-cp", [legacyClasses, stdlib].join(path.delimiter), "test.LegacyOnlyKt", work], { encoding: "utf8", timeout: 20_000 });
+    const legacy = spawnSync(java, ["-cp", [legacyClasses, stdlib, androidJson].join(path.delimiter), "test.LegacyOnlyKt", work], { encoding: "utf8", timeout: 20_000 });
     if (legacy.stdout) process.stdout.write(legacy.stdout);
     if (legacy.stderr) process.stderr.write(legacy.stderr);
     if (legacy.error || legacy.status !== 0) process.exitCode = 1;

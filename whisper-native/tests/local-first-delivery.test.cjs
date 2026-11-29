@@ -260,6 +260,54 @@ test("delivery retries preserve stable identities, uploads and server charging a
       }
     );
     await t.test(
+      "an uncertain consumed view-once recording cannot repeat its paid commit",
+      async () => {
+        messages.clear();
+        rpcs = 0;
+        voiceLost = true;
+        let attempted = false;
+        const input = {
+          conversationId: C,
+          senderId: A,
+          storagePath: `${C}/once.m4a`,
+          recording: {
+            uri: "file:///once.m4a",
+            blob: new Uint8Array([1, 2, 3]),
+            durationMs: 1000,
+            waveform: [20],
+            mimeType: "audio/mp4",
+            extension: "m4a",
+            viewOnce: true,
+          },
+          beforeCommit: async () => {
+            if (attempted) throw Error("Delivery confirmation is pending");
+            attempted = true;
+          },
+          onDefinitiveRefusal: async () => {
+            attempted = false;
+          },
+        };
+        assert.equal((await dms.sendVoiceNote(input)).ok, false);
+        assert.equal(attempted, true);
+        assert.equal(rpcs, 1);
+        const sent = messages.get("voice-server");
+        messages.set("voice-server", {
+          ...sent,
+          is_view_once: true,
+          audio_path: null,
+          audio_viewed_at: "2026-11-29T12:01:00Z",
+        });
+        const retry = await dms.sendVoiceNote(input);
+        assert.equal(retry.ok, false);
+        assert.equal(
+          rpcs,
+          1,
+          "a lost acknowledgement and consumed path must not create a second debit"
+        );
+        assert.match(retry.error, /confirmation/i);
+      }
+    );
+    await t.test(
       "an account switch prevents the previous account from starting a paid send",
       async () => {
         account.setLocalAccount(B);

@@ -1,3 +1,4 @@
+import { readFileSync as readCurrentFile } from "node:fs";
 /**
  * PHASE D — THE NATIVE HALF, INCLUDING THE GRAMMAR ITSELF.
  *
@@ -174,7 +175,7 @@ test("an unanswered profile check never routes to the app", () => {
   /* The root guard keeps containment for pushed surfaces only, on the
      device-local answer only — never the home tabs, never a bare server
      answer at launch. */
-  assert.match(layout, /const PRE_APP_SEGMENTS = new Set\(\["\(auth\)", "complete-profile", "onboarding", "legal", "banned"\]\)/);
+  assert.match(layout, /const PRE_APP_SEGMENTS = new Set\(\["\(auth\)", "complete-profile", "setup", "onboarding", "legal", "banned"\]\)/);
   assert.match(layout, /if \(firstSegment === "\(tabs\)"\) return;/);
   assert.match(layout, /if \(local === false\) router\.replace\("\/complete-profile"\);/);
   assert.doesNotMatch(layout, /if \(fresh === false\) router\.replace\("\/complete-profile"\)/);
@@ -279,13 +280,7 @@ test("the coin page carries the web's controls in the web's order", () => {
   }
 });
 
-test("the bubble-style shelf follows the web's purchase rules", () => {
-  assert.match(bubbleShelf, /applyBubbleStyle\(style\.key, userId\)/);
-  assert.match(bubbleShelf, /fetchBubbleStyleState\(userId\)/);
-  assert.match(bubbleShelf, /result\.status === "applied"/);
-  assert.match(bubbleShelf, /if \(current === style\.key\) return;/, "the active style is never re-charged");
-  assert.match(bubbleShelf, /BUBBLE_STYLE_COST/);
-  /* Nothing is marked owned or active optimistically, and the shelf is retired from the wallet screen. */
-  assert.doesNotMatch(bubbleShelf, /setState\(\{[^}]*owned:/, "ownership comes back from the server, never from a tap");
-  assert.doesNotMatch(coins, /<BubbleStyleShelf/);
+test("bubble customization uses membership authorization without a second coin purchase", async () => {
+const source = readCurrentFile(new URL("../lib/bubbleStyle.ts", import.meta.url), "utf8");
+assert.match(source, /p_expected_price: 0/); assert.match(source, /WH203/); assert.match(source, /Premium and Gold/); assert.match(source, /included: data\.included === true/);
 });

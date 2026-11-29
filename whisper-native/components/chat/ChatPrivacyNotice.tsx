@@ -40,13 +40,13 @@ export function ChatPrivacyNotice({ recipientName }: { recipientName?: string | 
       <Pressable
         onPress={show}
         accessibilityRole="button"
-        accessibilityLabel="End-to-end encrypted. Tap to learn more"
+        accessibilityLabel="Private conversation. Tap to learn more"
         android_ripple={{ color: GOLD_LINE }}
         style={({ pressed }) => [styles.bar, pressed && styles.barPressed]}
       >
         <Ionicons name="lock-closed-outline" size={12} color={GOLD} />
         <Text style={styles.barText} numberOfLines={1}>
-          <Text style={styles.barStrong}>End-to-end encrypted</Text>
+          <Text style={styles.barStrong}>Private conversation</Text>
           <Text style={styles.barSoft}> · Tap to learn more</Text>
         </Text>
       </Pressable>
@@ -66,7 +66,7 @@ export function ChatPrivacyNotice({ recipientName }: { recipientName?: string | 
             onStartShouldSetResponder={() => true}
             accessibilityViewIsModal
             accessibilityRole="summary"
-            accessibilityLabel={`End-to-end encrypted. Only you and ${who} can read or listen to messages in this chat.`}
+            accessibilityLabel={`Private conversation. Only you and ${who} can read or listen to messages in this chat.`}
           >
             <Pressable
               onPress={close}
@@ -82,11 +82,9 @@ export function ChatPrivacyNotice({ recipientName }: { recipientName?: string | 
               <Ionicons name="lock-closed-outline" size={28} color={GOLD} />
             </View>
 
-            <Text style={styles.title}>End-to-end encrypted</Text>
+            <Text style={styles.title}>Private conversation</Text>
             <Text style={styles.body}>
-              Messages and calls in this chat are secured with end-to-end encryption. Only you and{" "}
-              <Text style={styles.name}>{who}</Text>
-              {" "}can read or listen to them. Not even Whisper can.
+              You and <Text style={styles.name}>{who}</Text> can access this conversation. Messages are stored on Whisper's servers and this device. This chat does not currently provide end-to-end encryption.
             </Text>
 
             <Pressable

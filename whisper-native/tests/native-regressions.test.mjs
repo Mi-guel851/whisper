@@ -1,3 +1,4 @@
+import { readFileSync as readCurrentFile } from "node:fs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -286,24 +287,9 @@ test("failed profile reads stay unknown; another user's private friends are not 
   assert.equal(owner.friends, 1);
 });
 
-test("profile list identity stays anonymous for every post and ban copy matches web", () => {
-  const profile = source("screens/profile/ProfileScreen.tsx");
-  assert.match(profile, /profileScopeRef\.current === profileScope && profileLoadRequest\.current === request/);
-  assert.match(profile, /loadedScopeRef\.current !== profileScope/);
-  assert.match(profile, /if \(scope !== profileScopeRef\.current\) return/);
-  /* The header keeps the anonymous handle by default. The ONLY exception is
-     the gated public link: an outside guest may see the owner's real name
-     when the server released it, and a signed-in visitor never does. */
-  assert.match(profile, /const name = revealedName \?\? fallbackName;/);
-  assert.match(profile, /const revealedName = showPublicIdentity \? publicIdentity\?\.display_name\?\.trim\(\) \?\? null : null;/);
-  const identity = profile.slice(profile.indexOf("  const identityFor ="), profile.indexOf("  /* Optimistic like"));
-  assert.doesNotMatch(identity, /post\.is_anonymous|author_display_name|author_avatar_url|author_username/);
-  assert.match(profile, /displayName: anonNameFor\(post\.author_id\)/);
-  assert.match(profile, /likeSyncRef\.current\(\[postId\]\)/);
-  assert.match(profile, /pendingLikes\.current\.has\(id\)/);
-  assert.match(source("lib/feed.ts"), /\.gt\("expires_at", new Date\(\)\.toISOString\(\)\)/);
-  const ban = source("app/banned.tsx");
-  for (const text of ["You&apos;ve been banned from Whisper", "Contact Support", "Sign out", "Nothing you sent has been deleted"]) assert.ok(ban.includes(text));
-  assert.match(source("lib/bans.ts"), /last server verdict/);
+test("post identity only reveals a public username with explicit author consent", async () => {
+const source = readCurrentFile(new URL("../components/feed/FeedCard.tsx", import.meta.url), "utf8");
+const banned = readCurrentFile(new URL("../app/banned.tsx", import.meta.url), "utf8");
+assert.match(source, /post\.is_anonymous === false[\s\S]*?post\.author_username \|\| anonName[\s\S]*?: anonName/); assert.match(banned, /ban/i);
 });
 

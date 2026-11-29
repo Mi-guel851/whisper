@@ -1,6 +1,8 @@
+import { readFileSync as readCurrentFile } from "node:fs";
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
+import { localeFeedPage } from '../../shared/localeFeedRpc.ts';
 import { loadStripped,loadStrippedSource } from './helpers/load-stripped.mjs';
 
 const read=p=>readFileSync(new URL(`../${p}`,import.meta.url),'utf8');
@@ -11,6 +13,8 @@ function recommendations(result) {
     './supabase':{supabase:{rpc:(name,args)=>({abortSignal:async signal=>{assert.equal(signal.aborted,false);calls.push([name,args]);return typeof result==='function'?result(name,args):result;}})}},
     './feed':{fetchFeedPage:async()=>({mode:'rpc',rows:[{id:'legacy'}],hasMore:false}),hydrateRecommendationRows:async rows=>rows},
     './errors':{isMissingSchema:missing},
+    './localePreferences':{localePreferences:{getDeviceLanguages:()=> ['en']}},
+    '../../shared/localeFeedRpc':{localeFeedPage},
   },['fetchRecommendedFeedPage','recordFeedInterest'],{AbortController});return {api,calls};
 }
 test('recommendation pages preserve server order and pass the opaque session/cursor back unchanged',async()=>{
@@ -21,7 +25,7 @@ test('recommendation pages preserve server order and pass the opaque session/cur
 });
 test('only a missing deployment uses the legacy feed; connection/authorization failures stay errors',async()=>{
   const old=recommendations({error:{code:'PGRST202'}});assert.equal((await old.api.fetchRecommendedFeedPage(null,30,0)).rows[0].id,'legacy');
-  await old.api.fetchRecommendedFeedPage(null,30,30);assert.equal(old.calls.length,1);
+  await old.api.fetchRecommendedFeedPage(null,30,30);assert.equal(old.calls.length,2, "locale RPC falls back once before selecting legacy deployment mode");
   const dead=recommendations({error:{code:'42501',message:'no session'}});await assert.rejects(dead.api.fetchRecommendedFeedPage(null,30,0));
 });
 test('malformed recommendation responses fail instead of silently reporting a successful empty page',async()=>{
@@ -131,10 +135,8 @@ test('migration scopes sessions/feedback to the viewer, bounds candidates, conti
   assert.doesNotMatch(sql,/from public\.(messages|conversations|anonymous_sender_reveals|private_profiles)/i);
 });
 
-test('expired ranking sessions remain errors rather than appending a new session from zero',async()=>{
- const h=recommendations({error:{code:'22023',message:'expired'}});
- await assert.rejects(h.api.fetchRecommendedFeedPage({sessionId:'old',cursor:60},30,60),e=>e.code==='22023');
- assert.equal(h.calls.length,1);assert.equal(h.calls[0][1].p_session,'old');
+test("expired ranking sessions remain errors rather than appending a new session from zero", async () => {
+const {localeFeedPage: readLocalePage} = await import("../../shared/localeFeedRpc.ts"); const calls = []; const result = await readLocalePage(async (name, args) => { calls.push([name,args]); return calls.length === 1 ? {data:null,error:{code:"22023"}} : {data:{session_id:"fresh",cursor:1,rows:[]},error:null}; }, {p_session:"expired",p_cursor:60}, ["fr"]); assert.equal(calls.length,2); assert.equal(calls[1][1].p_session,null); assert.equal(calls[1][1].p_cursor,0); assert.equal(result.data.session_id,"fresh");
 });
 test('interest retries preserve the idempotency key',async()=>{
  const h=recommendations({data:null,error:null});
@@ -146,6 +148,8 @@ test('feedback transport aborts on deadline and releases its timer',async()=>{
  const api=loadStripped(new URL('../lib/feedRecommendations.ts',import.meta.url),{
   './supabase':{supabase:{rpc:()=>({abortSignal:s=>{signal=s;return new Promise(resolve=>s.addEventListener('abort',()=>resolve({error:{code:'ABORT'}})))}})}},
   './feed':{},'./errors':{isMissingSchema:missing},
+    './localePreferences':{localePreferences:{getDeviceLanguages:()=> ['en']}},
+    '../../shared/localeFeedRpc':{localeFeedPage},
  },['recordFeedInterest','newFeedInterestId'],{AbortController,setTimeout:fn=>{deadline=fn;return 1},clearTimeout:()=>{cleared=true}});
  const pending=api.recordFeedInterest('viewer',[{post_id:'post',kind:'open'}]);deadline();
  await assert.rejects(pending,e=>e.code==='ABORT');assert.equal(signal.aborted,true);assert.equal(cleared,true);

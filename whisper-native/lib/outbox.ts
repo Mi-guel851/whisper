@@ -35,6 +35,7 @@ export type OutboxEntry = {
   mediaWidth?: number | null;
   mediaHeight?: number | null;
   viewOnce?: boolean;
+  voiceCommitAttempted?: boolean;
   targetId?: string;
   emoji?: string | null;
   stagingId?: string;
@@ -160,7 +161,7 @@ async function update(row: OutboxEntry) {
   entries = entries.map((e) => (e.id === row.id ? row : e));
   emit();
 }
-export async function patchOutboxEntry(id:string,patch:Partial<OutboxEntry>){const row=getOutbox().find(entry=>entry.id===id);if(row)await update({...row,...patch,id:row.id,senderId:row.senderId,conversationId:row.conversationId})}
+export async function patchOutboxEntry(id:string,patch:Partial<OutboxEntry>){const row=getOutbox().find(entry=>entry.id===id);if(!row)return false;await update({...row,...patch,id:row.id,senderId:row.senderId,conversationId:row.conversationId});return true}
 export async function retryOutboxEntry(id: string) {
   await loadOutbox();
   const row = getOutbox().find((e) => e.id === id);

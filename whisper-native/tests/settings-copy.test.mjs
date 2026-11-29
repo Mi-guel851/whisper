@@ -27,7 +27,8 @@ test("sections are headings only — no subtitle repeats the title", () => {
 
 test("the sections and controls are unchanged", () => {
   for (const title of [
-    "Wallet",
+    "Appearance",
+    "Storage and Data",
     "Notifications",
     "Message previews",
     "Conversation notifications",
@@ -54,12 +55,12 @@ test("the sections and controls are unchanged", () => {
     "Open Android notification settings",
     "Appear in Find a Match",
     "Haptics",
-    "Analytics",
+
     "Activity log",
     "Blocked accounts",
     "Username",
     "Your whisper link",
-    "Public Feed",
+
     "Privacy policy",
     "Terms of service",
     "Community guidelines",
@@ -129,7 +130,7 @@ test("material facts and warnings survive the cleanup", () => {
 
 test("removed descriptions did not remove accessibility or feedback", () => {
   assert.match(settings, /accessibilityLabel="Go back"/);
-  assert.match(settings, /accessibilityLabel="Copy your wallet address"/);
+  assert.match(settings, /accessibilityLabel="Search settings"/);
   assert.match(settings, /accessibilityLabel="Save username"/);
   assert.match(settings, /accessibilityState=\{\{ disabled: !canSaveUsername, busy: usernameSaving \}\}/);
   assert.match(settings, /showToast\([\s\S]{0,80}"That username is already taken\."/);

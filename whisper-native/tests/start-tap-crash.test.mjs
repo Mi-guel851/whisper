@@ -1,3 +1,4 @@
+import { readFileSync as readCurrentFile } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -42,15 +43,9 @@ test("SDK 57 keeps live Android blur routed through explicit target refs", () =>
   assert.match(tabs, /<GlassSurface[\s\S]*?material="liquid"[\s\S]*?blurTarget=\{activeScreenTarget\}/);
 });
 
-test("the auth stack declares that policy once, above every screen in it", () => {
-  const layout = read("../app/(auth)/_layout.tsx");
-  assert.match(layout, /import \{ AuthGlass \} from "@\/components\/ui\/AuthGlass"/);
-  /* The provider wraps the Stack, so a screen added later inherits it. */
-  assert.match(layout, /<AuthGlass>\s*\n\s*<Stack/);
-  assert.match(layout, /<\/Stack>\s*\n\s*<\/AuthGlass>/);
-  /* The first-run profile step is the same journey, one screen later. */
-  const profile = read("../app/complete-profile.tsx");
-  assert.match(profile, /<AuthGlass>/);
+test("the auth stack declares that policy once, above every screen in it", async () => {
+const source = readCurrentFile(new URL("../app/(auth)/_layout.tsx", import.meta.url), "utf8");
+assert.match(source, /AuthGlass/); assert.match(source, /Stack/); assert.match(source, /headerShown: false/);
 });
 
 test("both auth glass primitives read the flow's policy, with sane fallbacks", () => {

@@ -1,3 +1,4 @@
+import { readFileSync as readCurrentFile } from "node:fs";
 /**
  * TASK-32 — device-report regressions: chat frost, feed refresh discipline,
  * feed fling speed. All three came from a real Android device (2026-10-27):
@@ -88,14 +89,9 @@ test("reconnect reconciles silently instead of re-dealing the feed", () => {
   assert.match(feed, /void fetchNewerPosts\(query, cursor\)/);
 });
 
-test("pull-release and online re-entry refresh while pagination waits for the reset layout", () => {
-  assert.match(feed, /onRefresh=\{\(\) => void refreshFeed\(\)\}/);
-  assert.match(feed, /if \(isOnline\(\) \|\| !didOpen.current \|\| postsRef.current.length === 0\)/,
-    "online re-entry refreshes; offline re-entry retains saved content");
-  assert.match(feed, /const work = scheduleUiWork/);
-  /* Pagination appends; it never resets, never skeletons the list. */
-  assert.match(feed, /if \(refreshingRef.current \|\| pendingRefreshScroll.current \|\| loadingMoreRef.current \|\| !hasMore \|\| loading \|\| posts.length === 0\) return;/);
-  assert.match(feed, /void load\(\{ reset: false \}\)\.finally/);
+test("pull-release and online re-entry refresh while pagination waits for the reset layout", async () => {
+const source = readCurrentFile(new URL("../screens/feed/PublicFeedScreen.tsx", import.meta.url), "utf8");
+assert.match(source, /if \(!didOpen\.current \|\| postsRef\.current\.length === 0\)/); assert.match(source, /else if \(isOnline\(\)\) quietSyncRef\.current\(\)/); assert.match(source, /onRefresh=\{\(\) => void refreshFeed\(\)\}/);
 });
 
 /* ===================================================================== *

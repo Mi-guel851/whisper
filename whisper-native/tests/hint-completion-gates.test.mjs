@@ -8,7 +8,7 @@ function animationHarness(reduced=false){
   const effects=[],animations=[],shares=[],changes=[];let appChange,prepared=0,revealed=0;
   const app={currentState:'active',addEventListener:(_,cb)=>{appChange=cb;return{remove(){}}}};
   const shared=initial=>{let current=initial,animation=null;const value={get value(){return current},set value(next){if(next?.done){animation=next;animations.push({value,animation:next})}else current=next},cancel(){const a=animation;animation=null;a?.done(false)},complete(){const a=animation;animation=null;if(a){current=a.target;a.done(true)}}};shares.push(value);return value};
-  const start=ceremony.indexOf('export function HintUnlockCeremony');const end=ceremony.indexOf('  return (\n    <Modal',start);
+  const start=ceremony.indexOf('export function HintUnlockCeremony');const end=ceremony.indexOf('  return <MotionPresence>',start);
   const code=ceremony.slice(start,end)+'return { backendRef, progress, burst, generation, preparationComplete, openingComplete };\n}';
   const {HintUnlockCeremony:component}=loadStrippedSource(code,{},['HintUnlockCeremony'],{
     React:{},useEffect:fn=>effects.push(fn),useMemo:fn=>fn(),useRef:value=>({current:value}),useState:value=>[value,next=>changes.push(next)],useReducedMotion:()=>reduced,useSharedValue:shared,

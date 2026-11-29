@@ -74,7 +74,7 @@ test('native view-once audio never renders a waveform and stays consumed after p
   '@/lib/bubbleContrast':{readableBubble:()=>({ink:'#fff'})},
   '@/lib/voicePlaybackFocus':{takeVoicePlayback(){},releaseVoicePlayback(){},consumeVoiceAutoplay:()=>false,isVoicePlaybackCallActive:()=>false},
   './chat/MediaScope':{ChatMediaScopeContext:Context},
-  '@/components/BrandIcon':{BrandIonicons:'Icon'},'@/components/ViewOnceMark':{ViewOnceMark:'OnceMark'},
+  '@/lib/localFirst/media':{localMedia:async()=>null,currentMediaOwner:()=>null},'@/lib/voiceNoteProximity':{useVoiceNoteProximity(){}},'@/components/BrandIcon':{BrandIonicons:'Icon'},'@/components/ViewOnceMark':{ViewOnceMark:'OnceMark'},
   '@/components/ViewOnceContent':{ViewOnceContent:'OnceContent'},
   'react-native':{View:'View',Text:'Text',Pressable:'Pressable',StyleSheet:{create:x=>x}},
   '@/components/Spinner':{Spinner:'Spinner'},'./Waveform':{Waveform:'Waveform'},

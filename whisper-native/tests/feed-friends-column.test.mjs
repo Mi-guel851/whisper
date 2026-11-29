@@ -90,7 +90,7 @@ test("an empty Friends column explains itself", () => {
 test("the like row has one branch, not two that do the same thing", () => {
   /* Counts are unconditional: a like's +1 must be visible on the same frame
      the heart flips, and a zero reads as zero rather than as a missing UI. */
-  assert.match(card, /\{<Text style=\{styles\.actionLabel\}>\{formatCount\(likeCount\)\}<\/Text>\}/);
+  assert.match(card, /<Text style=\{\[styles\.actionLabel, liked && \{ color: COLORS\.info \}\]\}>\{formatCount\(likeCount\)\}<\/Text>/);
   assert.ok(!/liked \? \(\s*\n\s*<Text style=\{styles\.actionLabel\}>\{formatCount\(likeCount\)\}<\/Text>\s*\n\s*\) : \(/.test(card),
     "the duplicated liked/unliked branch is dead code, not a decision");
 });

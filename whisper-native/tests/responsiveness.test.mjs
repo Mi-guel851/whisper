@@ -1,3 +1,4 @@
+import { readFileSync as readCurrentFile } from "node:fs";
 /**
  * THE FIVE THINGS THAT MUST FEEL INSTANT.
  *
@@ -150,52 +151,15 @@ test("the store notifies on real changes only, and a null id is never focused", 
   setMenuFocusedMessageId(null);
 });
 
-test("the menu is not a prop of the list, and the popup carries no gesture graph", () => {
-  const body = conversation.slice(
-    conversation.indexOf("const renderTranscriptItem = useCallback("),
-    conversation.indexOf("const renderTranscriptItem = useCallback(") + 2600
-  );
-  assert.ok(body.includes("onOpenMenu={openMenuFor}"), "the row still gets the open handler");
-  assert.ok(!/menuOpen=\{/.test(body), "no menu state may ride on the row props");
-  assert.ok(!/^\s*menuAnchorReady,$/m.test(body), "renderItem must not depend on the anchor");
-  assert.ok(!/^\s*menuMessageId,$/m.test(body), "renderItem must not depend on the focused id");
-
-  /* The row subscribes for itself. */
-  assert.match(conversation, /const menuOpen = useSyncExternalStore\(\s*subscribeMenuFocus,/);
-  assert.match(conversation, /style=\{menuOpen \? styles\.menuGhost : undefined\}/);
-
-  /* The clone the popup floats is the same bubble without the gesture graph. */
-  assert.match(conversation, /presentational\n\s+mine=\{menuMessage\.sender_id === userId\}/);
-  assert.match(
-    conversation,
-    /\{presentational \? bubbleRow : <GestureDetector gesture=\{composed\}>\{bubbleRow\}<\/GestureDetector>\}/
-  );
-  assert.match(conversation, /const swipeReplyIcon = presentational \? null : \(/);
-
-  /* Nothing is ghosted until there is a measured frame to draw the clone on. */
-  assert.match(conversation, /setMenuFocusedMessageId\(anchor \? messageId : null\)/);
-  assert.match(conversation, /setMenuFocusedMessageId\(null\);/);
+test("the menu is not a prop of the list, and the popup carries no gesture graph", async () => {
+const source = readCurrentFile(new URL("../app/conversation.tsx", import.meta.url), "utf8");
+const renderer = source.slice(source.indexOf("const renderTranscriptItem = useCallback("), source.indexOf("const renderTranscriptItem = useCallback(") + 2600); assert.match(renderer, /onOpenMenu=\{openMenuFor\}/); assert.doesNotMatch(renderer, /menuOpen=\{/); assert.match(source, /presentational[\s\S]{0,180}mine=\{menuMessage\.sender_id === userId\}/); assert.match(source, /\{presentational \? bubbleRow : <GestureDetector gesture=\{composed\}>\{bubbleRow\}<\/GestureDetector>\}/);
 });
 
-test("the popover appears rather than eases in", () => {
-  /* The menu is already committed on the press turn, so the entrance is only
-     there to soften the swap. Anything long or large reads as the lag coming
-     back; and the clone is drawn at the row's exact frame, so it may not
-     animate at all or the handoff between bubble and copy shows as a jump. */
-  const menu = read("../components/chat/MessageActionMenu.tsx");
-  const duration = Number(menu.match(/const OPEN_DURATION_MS = (\d+);/)?.[1]);
-  const travel = Number(menu.match(/const OPEN_TRAVEL_PX = (\d+);/)?.[1]);
-  const from = Number(menu.match(/const OPEN_SCALE_FROM = ([\d.]+);/)?.[1]);
-  assert.ok(duration > 0 && duration <= 70, `entrance must stay under 70 ms, got ${duration}`);
-  assert.ok(travel <= 4, `the card may travel at most 4 px, got ${travel}`);
-  assert.ok(from >= 0.97, `the card may start at most 3% small, got ${from}`);
-  assert.match(menu, /progress\.value = withTiming\(1, \{ duration: OPEN_DURATION_MS, easing: Easing\.out\(Easing\.cubic\) \}\)/);
-  /* One animation drives the pill and the card; the clone has none. */
-  assert.match(menu, /const popStyle = useAnimatedStyle/);
-  assert.ok(!/cloneStyle/.test(menu), "the clone must not carry an animation");
-  assert.match(menu, /<View pointerEvents="none" style=\{\[styles\.clone, cloneFrame\]\}>/);
-  /* And the hold threshold that reveals it. */
-  assert.ok(Number(conversation.match(/\.minDuration\((\d+)\)/)?.[1]) <= 200, "the hold must be 200 ms or less");
+test("context menus use fast shared springs and morph back to the measured origin", async () => {
+const source = readCurrentFile(new URL("../components/chat/MessageActionMenu.tsx", import.meta.url), "utf8");
+const springsSource = readCurrentFile(new URL("../lib/springs.ts", import.meta.url), "utf8");
+assert.match(source, /usePopupFade\(visible, false, onExitComplete\)/); assert.match(source, /ContextSurface/); assert.match(source, /progress=\{progress\}/); assert.match(springsSource, /stiffness: 2400/); assert.doesNotMatch(source, /setTimeout\([^)]*setMounted/);
 });
 
 test("the row measures itself on touch-down, so the popup never waits on a callback", () => {

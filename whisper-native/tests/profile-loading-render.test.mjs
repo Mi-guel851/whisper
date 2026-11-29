@@ -49,6 +49,7 @@ function harness({ cached = null, loadProfile, loadPosts }) {
     "@shopify/flash-list": { FlashList: FlatList },
     "@/screens/profile/AccountOptionsSheet": { AccountOptionsSheet: sheet("AccountOptionsSheet") },
     "@/screens/profile/VerificationSheet": { VerificationSheet: sheet("VerificationSheet") },
+    "@/components/SpringPressable": { SpringPressable: "Pressable" },
     "@/components/BrandIcon": { BrandIonicons: "Icon" },
     "@/components/profile/ProfileTabBar": { MediaCell: Component("MediaCell"), ProfilePostRow: Component("ProfilePostRow"), ProfileTabBar: Component("ProfileTabBar"), PROFILE_TABS: [{ key: "whispers" }, { key: "replies" }, { key: "saved" }, { key: "media" }] },
     "@/components/Screen": { Screen: Component("Screen"), EmptyState: Component("EmptyState"), LoadingScreen: Component("LoadingScreen"), SkeletonRow: Component("SkeletonRow") },

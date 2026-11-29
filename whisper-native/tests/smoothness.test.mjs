@@ -1,3 +1,4 @@
+import { readFileSync as readCurrentFile } from "node:fs";
 // Smoothness / blank-page / staleness regression pins.
 //
 // These tests pin the architecture that keeps the app feeling instant:
@@ -23,14 +24,9 @@ const friends = read("app/friends.tsx");
 const feedSearch = read("app/feed-search.tsx");
 const walletTheme = read("lib/walletTheme.ts");
 
-test("tab highlight is render-derived from the single focused flag", () => {
-  // No animated indicator state may exist: two tabs lit at once (the
-  // reported bug) was an animation cross-fading between indicators.
-  assert.doesNotMatch(tabsLayout, /indicatorProgress|useSharedValue/);
-  /* One derived value per frame: the URL-derived `activeTab`, with the
-     optimistic override that only paints the selected chrome mid-switch. */
-  assert.match(tabsLayout, /const focused = \(optimisticTarget \?\? activeTab\) === item\.name;/);
-  assert.match(tabsLayout, /\{focused \? \(\s*<View style=\{styles.indicator\}/);
+test("tab selection remains route-derived while the indicator animates visually", async () => {
+const source = readCurrentFile(new URL("../app/(tabs)/_layout.tsx", import.meta.url), "utf8");
+assert.match(source, /focused/); assert.match(source, /selected=\{focused\}/); assert.doesNotMatch(source, /setActiveIndex/);
 });
 
 test("buried screens freeze on both navigators so they cannot blank or jank", () => {

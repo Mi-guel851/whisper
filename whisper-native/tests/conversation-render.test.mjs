@@ -227,7 +227,7 @@ test("a thrown query clears loading and shows retry even if disk never answers",
   try {
     rendered = await mount(h);
     assert.equal(rendered.root.findAllByType("ConversationSkeleton").length, 0);
-    assert.equal(rendered.root.findAllByProps({ accessibilityLabel: "Retry loading message history" }).length, 1);
+    assert.equal(rendered.root.findAllByType("Pressable").filter(node => node.props.accessibilityLabel === "Retry loading message history").length, 1);
   } finally {
     if (rendered) await Renderer.act(async () => rendered.unmount());
     console.error = originalError; console.warn = originalWarn;
@@ -245,10 +245,10 @@ test("an apparently online but stalled first load is bounded, and late success r
     await Renderer.act(async () => { t.mock.timers.tick(3999); await flush(); });
     assert.equal(rendered.root.findAllByProps({ accessibilityLabel: "Loading messages" }).length, 1);
     await Renderer.act(async () => { t.mock.timers.tick(1); await flush(); });
-    assert.equal(rendered.root.findAllByProps({ accessibilityLabel: "Retry loading message history" }).length, 1);
+    assert.equal(rendered.root.findAllByType("Pressable").filter(node => node.props.accessibilityLabel === "Retry loading message history").length, 1);
     await Renderer.act(async () => { network.resolve([message("late server data")]); await flush(); });
     assert.equal(hasText(rendered, "late server data"), true);
-    assert.equal(rendered.root.findAllByProps({ accessibilityLabel: "Retry loading message history" }).length, 0);
+    assert.equal(rendered.root.findAllByType("Pressable").filter(node => node.props.accessibilityLabel === "Retry loading message history").length, 0);
   } finally {
     if (rendered) await Renderer.act(async () => rendered.unmount());
     console.error = originalError;
@@ -584,7 +584,7 @@ test("a successful empty server result replaces a stale empty-chat blob even whe
   let rendered;
   try {
     rendered = await mount(h);
-    assert.equal(h.calls.blobWrites.some(({ key, data }) => key === "transcript:me:chat-a" && Array.isArray(data) && data.length === 0), true);
+    assert.equal(h.calls.blobWrites.some(({ key }) => key === "transcript:me:chat-a"), false, "canonical SQLite reconciliation must not recreate a transcript preference blob");
     assert.equal(h.calls.reconciles.some(({ range }) => range.reachedStart && range.oldest === null), true);
   } finally {
     if (rendered) await Renderer.act(async () => rendered.unmount());

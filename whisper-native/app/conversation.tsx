@@ -1138,7 +1138,7 @@ function ConversationScreen() {
       const result = await sendQueuedEntry(entry);
       if (!result.ok) {
         if(entry.conversationId===conversationId&&/daily_chat_limit|monthly_chat_limit|free_text_limit|WH200/i.test(result.error)&&!unlockedRef.current){setLocked(true);showToast(`Today's new chats are used. Unlock this one for ${UNLOCK_CHAT_COST} coins, or come back tomorrow.`,{variant:"warning"});}
-        return {ok:false as const,error:result.error};
+        return {ok:false as const,error:result.error,retryable:result.retryable};
       }
       if(entry.kind!=="reaction"&&entry.kind!=="read"&&entry.kind!=="whisper-read"&&entry.conversationId===conversationId){unlockedRef.current=true;setLocked(false)}
       if (entry.kind !== "reaction" && entry.kind !== "read" && entry.kind !== "whisper-read" && entry.conversationId === conversationId && activeConversationRef.current === conversationId) {
@@ -1260,7 +1260,8 @@ function ConversationScreen() {
     /* Known-offline: the cache hydration above is the transcript. Do not spend
        a radio request, a wallet read or a gate query on a dead connection. */
     if (!isOnline()) {
-      await hydration?.promise.catch(()=>[]);
+      if (stillCurrent()) setLoading(false);
+      await withReadDeadline(() => hydration?.promise ?? Promise.resolve([]), 1500).catch(() => []);
       if(stillCurrent()){setLoading(false);if(!messagesRef.current.length)setHistoryError("latest");}
       return;
     }
@@ -1289,7 +1290,6 @@ function ConversationScreen() {
       ]);
 
       if (!stillCurrent()) return;
-      if(hydration?.conversationId===conversationId)await withReadDeadline(()=>hydration.promise,300).catch(()=>{});
       if(!stillCurrent())return;
       serverAnswered = transcript !== null;
       // If the server beat the cache, unseen realtime updates/deletes still

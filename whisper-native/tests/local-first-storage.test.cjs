@@ -165,6 +165,7 @@ test("SQLite local-first data, cursor ordering, restart, tombstones, isolation a
           conversationId: C,
           senderId: A,
           content: "Offline message",
+          voiceCommitAttempted: true,
           replyToId: null,
         });
         assert.equal(outbox.getOutbox().length, 1);
@@ -172,11 +173,17 @@ test("SQLite local-first data, cursor ordering, restart, tombstones, isolation a
         cold.setOutboxAccount(A);
         await cold.loadOutbox();
         assert.equal(cold.getOutbox()[0].content, "Offline message");
+        assert.equal(
+          cold.getOutbox()[0].voiceCommitAttempted,
+          true,
+          "uncertain paid-attempt guard survives restart"
+        );
         await cold.enqueue({
           id: "durable-one",
           conversationId: C,
           senderId: A,
           content: "Offline message",
+          voiceCommitAttempted: true,
           replyToId: null,
         });
         assert.equal(cold.getOutbox().length, 1);

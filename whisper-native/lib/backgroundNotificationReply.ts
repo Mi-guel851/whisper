@@ -42,7 +42,7 @@ export async function sendBackgroundNotificationReply(task: ReplyTask): Promise<
   await loadOutbox();
   const unregister = registerOutboxSender(async entry => {
     const result=await sendQueuedEntry(entry);
-    return result.ok ? { ok: true, messageId: result.message.id } : { ok: false, error: result.error };
+    return result.ok ? { ok: true, messageId: result.message.id } : { ok: false, error: result.error, retryable: result.retryable };
   }, {allowBackground:true});
   try {
     // Persist before any network ownership query; sendMessage still uses the

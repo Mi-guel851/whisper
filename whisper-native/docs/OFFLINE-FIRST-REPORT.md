@@ -4,7 +4,7 @@ Implementation date: 2026-11-29. Development branch: `codex/native-offline-first
 
 ## Delivery status
 
-This is a review implementation, **not a production release certification**. The native source is integrated and host regression tests exercise real SQLite and real persistent files. No production update, backend migration, payment modification or destructive data reset was performed. The Next.js application is untouched by this change. Current-main popup/settings improvements were incorporated rather than reverted.
+This is a review implementation with a passing complete automated native suite, **not a production release certification**. The native source is integrated and host regression tests exercise real SQLite and real persistent files. No production update, backend migration, payment modification or destructive data reset was performed. The Next.js application is untouched by this change. Current-main popup/settings improvements were incorporated rather than reverted.
 
 A **new APK is mandatory**: SQLCipher configuration, SecureStore, Crypto and Network native inputs differ from the previous runtime. App/runtime version is now `1.4.0`; the production channel is unchanged. Do not distribute this bundle to an older binary or bypass the repository's native-input OTA gate.
 
@@ -50,7 +50,7 @@ View-once media is excluded from reusable caching and restoration. Unsent view-o
 
 ## Validation
 
-Final machine results and full changed-file inventory appear below. Host tests use actual Node SQLite/filesystem operations and fake authorized server/native adapters; **SQLCipher and SecureStore are intercepted in that harness**, so these results cannot validate native encryption or Android keystore behavior.
+Final machine results and full changed-file inventory appear below. The previous red-suite report is superseded by the regression repair in `PRODUCTION-READINESS.md`. Host tests use actual Node SQLite/filesystem operations and fake authorized server/native adapters; **SQLCipher and SecureStore are intercepted in that harness**, so these results cannot validate native encryption or Android keystore behavior.
 
 No native lint script/config exists in this project. Root lint excludes native. Native TypeScript, executable regression suites, static runtime checks and Android Metro release-mode JS bundling were used; a Metro bundle is not an APK build.
 
@@ -79,89 +79,34 @@ Prebuild regenerates native projects and must run in a clean/reviewed checkout. 
 
 Do not run `npm run ota` until those tests pass and the installed binary's runtime/native inputs match. No force restart during conversations, recording, uploads or calls is introduced.
 
-## Final executed results
+## Final executed results (after regression repair)
 
 | Check | Result |
 | --- | --- |
+| Standard native `npm test` (MJS + CJS) | **1,501 passed, zero failed, zero skipped** |
 | Native `npx tsc --noEmit` | Passed; zero diagnostics |
-| New local-first tests | 26 Node tests passed, including 22 scenarios and four parent suites |
-| Full existing native `.mjs` suites, each executed directly | 1,373 tests: 1,225 passed, 147 failed, one skipped; 49 failing files |
-| Same full suites on current-main source | 1,373 tests: 1,219 passed, 153 failed, one skipped; 50 failing files |
-| Comparison of failing test descriptions | No newly failing test cases against current-main baseline |
-| Current-main popup/auth/spring `.cjs` suites | All three files passed |
-| Static local-first runtime/native-input check | Passed |
-| Existing `check:ota` | Passed for runtime 1.4.0; this does not approve deployment |
-| Resolved Expo public config | Passed with version 1.4.0 and 27 plugins |
-| Android release-mode Metro JS bundle | Passed, `BUNDLE_COMPLETE`; not an APK or device run |
-| Native APK build, SQLCipher device execution, physical acceptance tests | Not executed; release gates |
+| Offline-only regression scenarios | Included in the full passing suite, including persistent media, real SQLite, restoration, account isolation and ambiguous paid-delivery protection |
+| Full Android Expo export with Hermes | Passed; generated 12 MB HBC bundle and assets in `/workspace/readiness-export` |
+| Export environment qualification | Structural build validation only; this workspace lacks production public environment values, so this export must not be released |
+| Expo public config, local-first runtime check, existing `check:ota` | Passed for runtime 1.4.0; not deployment approval |
+| Notification reliability, sound-channel and patched-builder Kotlin/JVM checks | Passed against explicit Android/Firebase stubs; not an Android SDK build |
+| Production `check:env` | Blocked: required public Supabase URL/key and Paystack public key are absent here |
+| APK build and physical acceptance tests | Not executed: no Android SDK/device or production build environment available |
 
-The complete existing suite remains red and must not be presented as passing. Several existing checks pin older UI/source shapes or use incomplete native mocks; remaining failures were reproduced on current main. This comparison does not certify that failures are harmless. Existing failures and device validation still block a production-ready claim.
+The initial 147 inherited test failures have been resolved in this branch. `npm test` now includes 28 previously omitted CJS files. No failing tests were skipped or deleted. Legacy assertions were updated for current product behavior, native test boundaries were repaired, and real app defects were corrected. See `PRODUCTION-READINESS.md` for the classification and JVM results.
 
-Host performance sample from the final real-SQLite test (Node, concurrent test load, **not Android**): `{"host":"Node SQLite (not Android)","messages":10000,"writeMs":974,"twoIndexedPagesMs":8}`. No physical-device before/after measurements were possible.
-
-### Full-suite failing files
-
-| File | Failed tests |
-| --- | --- |
-| `tests/account-identity.test.mjs` | 1 |
-| `tests/ai-context-interaction.test.mjs` | 3 |
-| `tests/animated-emoji-wiring.test.mjs` | 1 |
-| `tests/apk-alignment.test.mjs` | 11 |
-| `tests/auth-screen-actions.test.mjs` | 6 |
-| `tests/auth-web-parity.test.mjs` | 5 |
-| `tests/call-continuity.test.mjs` | 1 |
-| `tests/call-log-cards.test.mjs` | 1 |
-| `tests/call-provider-actions-render.test.mjs` | 6 |
-| `tests/chat-polish.test.mjs` | 7 |
-| `tests/chat-privacy-and-like-burst.test.mjs` | 1 |
-| `tests/chat-profile-page.test.mjs` | 1 |
-| `tests/conversation-render.test.mjs` | 25 |
-| `tests/dock-responsive-render.test.mjs` | 1 |
-| `tests/feed-drawer-motion.test.mjs` | 1 |
-| `tests/feed-edit-photo.test.mjs` | 1 |
-| `tests/feed-friends-column.test.mjs` | 1 |
-| `tests/feed-offline-history.test.mjs` | 1 |
-| `tests/feed-profile-pin.test.mjs` | 1 |
-| `tests/feed-ranking.test.mjs` | 1 |
-| `tests/glass-coverage.test.mjs` | 1 |
-| `tests/hint-completion-gates.test.mjs` | 3 |
-| `tests/home-people-rail-render.test.mjs` | 2 |
-| `tests/launch-speed-and-small-fit.test.mjs` | 2 |
-| `tests/message-menu-layout.test.mjs` | 5 |
-| `tests/native-instant-hydration.test.mjs` | 1 |
-| `tests/native-regressions.test.mjs` | 1 |
-| `tests/navigation-highlight.test.mjs` | 1 |
-| `tests/navigation-timing.test.mjs` | 1 |
-| `tests/phase-d-native.test.mjs` | 2 |
-| `tests/photo-editor-loading-render.test.mjs` | 2 |
-| `tests/photo-fling.test.mjs` | 1 |
-| `tests/popup-opacity.test.mjs` | 1 |
-| `tests/premium-personalization.test.mjs` | 2 |
-| `tests/profile-loading-render.test.mjs` | 1 |
-| `tests/reaction-grouping-scale.test.mjs` | 1 |
-| `tests/responsiveness.test.mjs` | 2 |
-| `tests/screen-error-boundary-render.test.mjs` | 2 |
-| `tests/session-growth.test.mjs` | 0 |
-| `tests/settings-copy.test.mjs` | 2 |
-| `tests/smoothness.test.mjs` | 1 |
-| `tests/social-feed-experience.test.mjs` | 4 |
-| `tests/start-tap-crash.test.mjs` | 1 |
-| `tests/task32-feed-frost-scroll.test.mjs` | 1 |
-| `tests/task36-native-defects.test.mjs` | 3 |
-| `tests/ui-transition-work.test.mjs` | 4 |
-| `tests/view-once-mark.test.mjs` | 2 |
-| `tests/voice-recorder-startup.test.mjs` | 14 |
-| `tests/welcome-render.test.mjs` | 8 |
+SQLCipher, Android keystore behavior, device audio/background delivery and actual frame times still require the new APK and physical-device validation. Backend cursor/receipt limitations remain documented. An uncertain view-once voice send now pauses before it can debit twice; this protects funds without fabricating a successful delivery.
 
 ## Changed-file inventory
 
-All paths are relative to the repository. Upstream-main files are excluded from this change inventory.
+All paths are relative to the repository. Only native paths differ from current main.
 
 - `whisper-native/app.json`
 - `whisper-native/app/(tabs)/dms.tsx`
 - `whisper-native/app/(tabs)/notifications.tsx`
 - `whisper-native/app/_layout.tsx`
 - `whisper-native/app/conversation.tsx`
+- `whisper-native/app/create-whisper.tsx`
 - `whisper-native/app/settings.tsx`
 - `whisper-native/app/storage-data.tsx`
 - `whisper-native/components/Avatar.tsx`
@@ -169,9 +114,12 @@ All paths are relative to the repository. Upstream-main files are excluded from 
 - `whisper-native/components/LocalWhisperImage.tsx`
 - `whisper-native/components/MessagingStatus.tsx`
 - `whisper-native/components/VoiceNotePlayer.tsx`
+- `whisper-native/components/chat/ChatPrivacyNotice.tsx`
+- `whisper-native/components/navigation/TabPressTarget.tsx`
 - `whisper-native/docs/GLASS-COVERAGE.md`
 - `whisper-native/docs/OFFLINE-FIRST-AUDIT.md`
 - `whisper-native/docs/OFFLINE-FIRST-REPORT.md`
+- `whisper-native/docs/PRODUCTION-READINESS.md`
 - `whisper-native/docs/backend/OFFLINE-SYNC-REQUIREMENTS.md`
 - `whisper-native/lib/backgroundNotificationReply.ts`
 - `whisper-native/lib/bans.ts`
@@ -204,27 +152,88 @@ All paths are relative to the repository. Upstream-main files are excluded from 
 - `whisper-native/lib/whispers.ts`
 - `whisper-native/package-lock.json`
 - `whisper-native/package.json`
+- `whisper-native/plugins/android/WhisperSoundChannels.kt`
+- `whisper-native/plugins/withWhisperIncomingCall.js`
 - `whisper-native/scripts/check-local-first-runtime.mjs`
+- `whisper-native/scripts/test-notification-jvm.mjs`
+- `whisper-native/scripts/test-sound-builders-jvm.mjs`
+- `whisper-native/scripts/test-sound-channels-jvm.mjs`
+- `whisper-native/tests/account-identity.test.mjs`
+- `whisper-native/tests/ai-context-interaction.test.mjs`
+- `whisper-native/tests/android-reply-proximity.test.cjs`
+- `whisper-native/tests/animated-emoji-wiring.test.mjs`
+- `whisper-native/tests/auth-screen-actions.test.mjs`
+- `whisper-native/tests/auth-web-parity.test.mjs`
+- `whisper-native/tests/bottom-tab-input.test.cjs`
+- `whisper-native/tests/call-continuity.test.mjs`
+- `whisper-native/tests/call-log-cards.test.mjs`
 - `whisper-native/tests/chat-polish.test.mjs`
+- `whisper-native/tests/chat-privacy-and-like-burst.test.mjs`
+- `whisper-native/tests/chat-profile-page.test.mjs`
+- `whisper-native/tests/conversation-render.test.mjs`
+- `whisper-native/tests/feed-drawer-motion.test.mjs`
+- `whisper-native/tests/feed-edit-photo.test.mjs`
+- `whisper-native/tests/feed-friends-column.test.mjs`
+- `whisper-native/tests/feed-offline-history.test.mjs`
+- `whisper-native/tests/feed-profile-pin.test.mjs`
+- `whisper-native/tests/feed-ranking.test.mjs`
 - `whisper-native/tests/feed-write-safety.test.mjs`
+- `whisper-native/tests/helpers/chat-harness.cjs`
 - `whisper-native/tests/helpers/load-stripped.mjs`
+- `whisper-native/tests/helpers/load-tsx.cjs`
 - `whisper-native/tests/helpers/local-first-host.cjs`
+- `whisper-native/tests/helpers/native-design-harness.cjs`
+- `whisper-native/tests/hint-completion-gates.test.mjs`
+- `whisper-native/tests/home-people-rail-render.test.mjs`
 - `whisper-native/tests/identity-presentation.test.mjs`
+- `whisper-native/tests/identity-session-work.test.cjs`
+- `whisper-native/tests/launch-speed-and-small-fit.test.mjs`
 - `whisper-native/tests/local-first-delivery.test.cjs`
 - `whisper-native/tests/local-first-media.test.cjs`
 - `whisper-native/tests/local-first-storage.test.cjs`
 - `whisper-native/tests/local-first-sync.test.cjs`
+- `whisper-native/tests/membership-badge-cache.test.cjs`
+- `whisper-native/tests/message-menu-layout.test.mjs`
+- `whisper-native/tests/native-instant-hydration.test.mjs`
+- `whisper-native/tests/native-regressions.test.mjs`
 - `whisper-native/tests/native-stack.test.mjs`
+- `whisper-native/tests/navigation-highlight.test.mjs`
+- `whisper-native/tests/navigation-timing.test.mjs`
 - `whisper-native/tests/notification-flow.test.mjs`
 - `whisper-native/tests/observe-privacy.test.mjs`
+- `whisper-native/tests/offline-account-store.test.cjs`
 - `whisper-native/tests/offline-cold-start.test.mjs`
 - `whisper-native/tests/optimistic-first.test.mjs`
 - `whisper-native/tests/outbox-failed-retention.test.mjs`
 - `whisper-native/tests/outbox-reconnect.test.mjs`
 - `whisper-native/tests/persistent-preferences-session.test.mjs`
+- `whisper-native/tests/phase-d-native.test.mjs`
+- `whisper-native/tests/photo-editor-loading-render.test.mjs`
 - `whisper-native/tests/photo-editor.test.mjs`
+- `whisper-native/tests/photo-fling.test.mjs`
+- `whisper-native/tests/popup-opacity.test.mjs`
+- `whisper-native/tests/premium-personalization.test.mjs`
+- `whisper-native/tests/production-regressions.test.cjs`
+- `whisper-native/tests/profile-loading-render.test.mjs`
+- `whisper-native/tests/profile-web-layout.test.cjs`
+- `whisper-native/tests/reaction-grouping-scale.test.mjs`
 - `whisper-native/tests/responsiveness.test.mjs`
+- `whisper-native/tests/screen-error-boundary-render.test.mjs`
 - `whisper-native/tests/session-ghost.test.mjs`
+- `whisper-native/tests/session-growth.test.mjs`
+- `whisper-native/tests/settings-copy.test.mjs`
+- `whisper-native/tests/smoothness.test.mjs`
+- `whisper-native/tests/social-feed-experience.test.mjs`
+- `whisper-native/tests/start-tap-crash.test.mjs`
+- `whisper-native/tests/task32-feed-frost-scroll.test.mjs`
+- `whisper-native/tests/task36-native-defects.test.mjs`
+- `whisper-native/tests/ui-transition-work.test.mjs`
+- `whisper-native/tests/view-once-mark.test.mjs`
+- `whisper-native/tests/view-once-presentation.test.cjs`
+- `whisper-native/tests/voice-playback-parity.test.cjs`
+- `whisper-native/tests/voice-recorder-startup.test.mjs`
+- `whisper-native/tests/web-page-design.test.cjs`
+- `whisper-native/tests/welcome-render.test.mjs`
 
 ## Commit references
 

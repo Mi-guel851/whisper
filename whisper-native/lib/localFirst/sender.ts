@@ -35,6 +35,28 @@ export async function sendQueuedEntry(
     result = await sendVoiceNote({
       conversationId: entry.conversationId,
       recording: entry.recording,
+      beforeCommit:
+        entry.recording.viewOnce !== false
+          ? async () => {
+              if (entry.voiceCommitAttempted)
+                throw new Error(
+                  "Delivery confirmation is pending. This recording will not be charged again."
+                );
+              if (
+                !(await patchOutboxEntry(entry.id, {
+                  voiceCommitAttempted: true,
+                }))
+              )
+                throw new Error("This saved message is no longer queued.");
+              entry.voiceCommitAttempted = true;
+            }
+          : undefined,
+      onDefinitiveRefusal: async () => {
+        if (entry.voiceCommitAttempted) {
+          await patchOutboxEntry(entry.id, { voiceCommitAttempted: false });
+          entry.voiceCommitAttempted = false;
+        }
+      },
       caption: entry.content,
       replyToId: entry.replyToId,
       senderId: entry.senderId,
@@ -72,16 +94,14 @@ export async function sendQueuedEntry(
     });
   else if (entry.kind === "reaction") {
     const request = entry.emoji
-      ? supabase
-          .from("message_reactions")
-          .upsert(
-            {
-              message_id: entry.targetId,
-              user_id: entry.senderId,
-              emoji: entry.emoji,
-            },
-            { onConflict: "message_id,user_id" }
-          )
+      ? supabase.from("message_reactions").upsert(
+          {
+            message_id: entry.targetId,
+            user_id: entry.senderId,
+            emoji: entry.emoji,
+          },
+          { onConflict: "message_id,user_id" }
+        )
       : supabase
           .from("message_reactions")
           .delete()
@@ -135,13 +155,21 @@ export async function sendQueuedEntry(
       replyToId: entry.replyToId,
       clientId: entry.id,
     });
-  if (!result.ok) return result;
+  if (!result.ok)
+    return entry.voiceCommitAttempted
+      ? {
+          ok: false,
+          retryable: false,
+          error:
+            "Delivery confirmation is pending. This recording will not be charged again. Reopen the conversation when connected to check delivery.",
+        }
+      : result;
   if (!result.message)
     return {
       ok: false,
       error:
         "Message delivery was not confirmed. Retry with the same saved message.",
-      retryable: true,
+      retryable: !entry.voiceCommitAttempted,
     };
   assertLocalAccount(entry.senderId);
   result.message = {

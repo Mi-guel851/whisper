@@ -1,3 +1,4 @@
+import { readFileSync as readCurrentFile } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -46,7 +47,7 @@ test("noncritical tab focus refreshes wait behind the tab-press idle-work hold",
   assert.match(profileTab, /const task = scheduleUiWork\(\(\) => \{[\s\S]*?void load\(\)/);
 });
 
-test("popup sheets stay at their 110/90ms floor", () => {
-  assert.match(popupAnim, /export const POPUP_OPEN_MS = 110;/);
-  assert.match(popupAnim, /export const POPUP_CLOSE_MS = 90;/);
+test("popups use shared fast springs and guarded finite reduced-motion exits", async () => {
+const source = readCurrentFile(new URL("../lib/popupAnim.ts", import.meta.url), "utf8");
+assert.match(source, /withSpring\(visible \? 1 : 0, SPRINGS\.sheet, done\)/); assert.match(source, /withTiming\(visible \? 1 : 0, \{ duration: MOTION_OPACITY_MS \}, done\)/); assert.match(source, /ticket === generation\.current && !desired\.current/);
 });

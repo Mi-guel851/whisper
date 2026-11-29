@@ -8,7 +8,7 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "test": "node --experimental-strip-types --test --test-concurrency=4 tests/*.test.mjs tests/*.test.cjs",
     "test:push-jvm": "node scripts/test-notification-jvm.mjs",
     "test:sounds-jvm": "node scripts/test-sound-channels-jvm.mjs && node scripts/test-sound-builders-jvm.mjs",
     "check:env": "node scripts/check-env.mjs",

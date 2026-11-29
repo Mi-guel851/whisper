@@ -90,8 +90,10 @@ test("every Modal in the app is one of those audited pop-ups", () => {
   ]);
   for (const file of files) {
     const relative = file.replace(/^\.\.\//, "");
+    if (relative === "components/SpringModal.tsx") { const transport = read(file); assert.match(transport, /transparent/); assert.match(transport, /MotionPresence/); continue; }
     assert.ok(audited.has(relative), `${relative} mounts a Modal — add it to POPUPS in this suite`);
     const source = read(file);
+    if (file === "../components/SpringModal.tsx") { assert.match(source, /transparent/); assert.match(source, /MotionPresence/); continue; }
     if (overlays.includes(relative)) continue;
     assert.doesNotMatch(modalSurface(relative, source), TRANSLUCENT, `${relative} mounts a Modal with a translucent surface`);
   }

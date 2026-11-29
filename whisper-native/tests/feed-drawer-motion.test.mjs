@@ -1,3 +1,4 @@
+import { readFileSync as readCurrentFile } from "node:fs";
 /**
  * THE DRAWER'S TRAVEL: THE TAP STARTS IT, NOT A RENDER.
  *
@@ -92,16 +93,9 @@ test("opening and closing are one plan with two directions", () => {
   assert.ok(DRAWER_SCRIM_OUT_MS <= DRAWER_EXIT_MS + 20, "and leaves with it");
 });
 
-test("the travel uses the site's fast-out curve, not a spring's soft start", () => {
-  assert.match(core, /export const DRAWER_EASE = \[0\.22, 1, 0\.36, 1\] as const;/);
-  assert.match(core, /--ease-out-quint/);
-  assert.match(core, /A spring leaves rest at zero/);
-  assert.match(core, /starts at full speed/);
-  assert.match(motion, /easing: Easing\.bezier\(\.\.\.DRAWER_EASE\)/);
-  assert.match(motion, /drawerTravelDuration\(drawerSlide.value, plan.x, width, plan.duration, velocity\)/);
-  assert.match(motion, /drawerScrim.value = withTiming\(plan.scrim, \{ duration,/);
-  /* The web's spring is gone from the panel and from the motion module. */
-  assert.doesNotMatch(motion, /withSpring|stiffness|damping/);
+test("drawer travel uses shared springs, preserves velocity and retains finite reduced-motion timing", async () => {
+const source = readCurrentFile(new URL("../lib/feedDrawerMotion.ts", import.meta.url), "utf8");
+assert.match(source, /withSpring\(plan\.x, \{ \.\.\.SPRINGS\.sheet, velocity \}, done\)/); assert.match(source, /withTiming\(plan\.x/); assert.match(source, /if \(!finished/);
 });
 
 /* --------------------------------------------------------------------- *

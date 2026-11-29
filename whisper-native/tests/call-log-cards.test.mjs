@@ -49,7 +49,7 @@ test("the native timeline loads the same call row the web timeline does", () => 
 
 test("the card states the type, the outcome, the time and the real duration", () => {
   assert.match(conversation, /view\.kind === "video" \? "videocam"/, "a native video glyph for a video call");
-  assert.match(conversation, /const meta = \[view\.status, view\.duration, time\]/, "status, duration, then time");
+  assert.match(conversation, /const statusLine = \[view\.status, view\.duration\]/); assert.match(conversation, /const meta = \[statusLine, time\]/, "status and duration precede time");
   assert.match(conversation, /<Text style=\{styles\.callLabel\} numberOfLines=\{1\}>\s*\{view\.title\}/, "the heading is the type");
   assert.match(conversation, /accessibilityLabel=\{`\$\{view\.label\}, \$\{meta\}/, "the whole card is described for a screen reader");
   assert.match(conversation, /entry=\{item\.call\}/, "the details panel reads the server row");

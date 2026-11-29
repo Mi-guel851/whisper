@@ -175,11 +175,11 @@ test("Start covers the entire painted pill, gives feedback and cannot stack navi
     assert.equal(start.props.accessibilityRole, "button");
     assert.equal(start.props.accessibilityLabel, "Start");
     const art = geometry.containArtwork(360, 746, 1576, 3264);
-    const actual = Object.assign({}, ...start.props.style({ pressed: false }).filter(Boolean));
+    const actual = Object.assign({}, ...start.props.style({ pressed: false }).flat(Infinity).filter(Boolean));
     const painted = geometry.imageRegion(art, { x: 246, y: 2671, width: 1087, height: 218 });
     assert.ok(actual.left <= painted.left && actual.left + actual.width >= painted.left + painted.width);
     assert.ok(actual.top <= painted.top && actual.top + actual.height >= painted.top + painted.height);
-    assert.ok(start.props.style({ pressed: true }).some((style) => style?.backgroundColor), "press visibly highlights the button");
+    assert.ok(start.props.style({ pressed: true }).flat(Infinity).some((style) => style?.backgroundColor), "press visibly highlights the button");
     await Renderer.act(async () => { start.props.onPress(); start.props.onPress(); });
     assert.deepEqual(h.env.replacements, ["/signup"]);
     assert.deepEqual(h.env.pushes, []);

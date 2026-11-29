@@ -47,7 +47,7 @@ test("returning to Home keeps the loaded people rail visible without repeated qu
     await Renderer.act(async () => { view = Renderer.create(React.createElement(h.HomePeopleRail)); await tick(); });
     assert.equal(h.state.calls, 1);
     assert.equal(view.root.findAllByType("Skeleton").length, 0);
-    assert.equal(view.root.findAllByProps({ accessibilityLabel: "friend" }).length, 1);
+    assert.equal(view.root.findAllByType("Pressable").filter(node => node.props.accessibilityLabel === "friend").length, 1);
     h.state.focused = false;
     await Renderer.act(async () => view.update(React.createElement(h.HomePeopleRail)));
     h.state.focused = true;
@@ -64,8 +64,8 @@ test("a late people result cannot cross an account switch", async () => {
     h.state.userId = "b";
     await Renderer.act(async () => { view.update(React.createElement(h.HomePeopleRail)); await tick(); });
     await Renderer.act(async () => { a.resolve({ candidates: [{ profile_id: "old-person" }] }); await tick(); });
-    assert.equal(view.root.findAllByProps({ accessibilityLabel: "old-person" }).length, 0);
+    assert.equal(view.root.findAllByType("Pressable").filter(node => node.props.accessibilityLabel === "old-person").length, 0);
     await Renderer.act(async () => { b.resolve({ candidates: [{ profile_id: "new-person" }] }); await tick(); });
-    assert.equal(view.root.findAllByProps({ accessibilityLabel: "new-person" }).length, 1);
+    assert.equal(view.root.findAllByType("Pressable").filter(node => node.props.accessibilityLabel === "new-person").length, 1);
   } finally { if (view) await Renderer.act(async () => view.unmount()); }
 });

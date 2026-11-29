@@ -238,6 +238,7 @@ private object WhisperSoundChannelsApi30 {
     // copied to the alias, so PRIVATE visibility or a vibration/light choice
     // must not strand an app-created channel on the system fallback forever.
     return !channel.hasUserSetSound() &&
+      !channel.hasUserSetImportance() &&
       channel.importance != NotificationManager.IMPORTANCE_NONE
   }
 }

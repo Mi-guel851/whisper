@@ -164,7 +164,7 @@ test("Settings reads identity from the store and never invents a balance", () =>
   assert.doesNotMatch(load, /wallet\?\.balance \?\? 0/);
   assert.doesNotMatch(settings, /\?\? 0\)/);
   assert.match(settings, /const account = useAccount\(userId\);/);
-  assert.match(settings, /const balance = account\.balance;/);
+  assert.doesNotMatch(settings, /fetchWallet\(/);
   /* The username edit goes through the same writer as every other edit. */
   assert.match(settings, /patchAccountProfile\(userId, \{ username: clean \}\)/);
 });

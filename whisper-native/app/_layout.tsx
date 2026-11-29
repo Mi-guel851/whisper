@@ -679,7 +679,7 @@ function RootShell() {
     void syncNativeNotificationPolicy();
     const unregister = registerOutboxSender(async (entry) => {
       const result = await sendQueuedEntry(entry);
-      return result.ok ? { ok: true as const, messageId: result.message.id } : { ok: false as const, error: result.error };
+      return result.ok ? { ok: true as const, messageId: result.message.id } : { ok: false as const, error: result.error, retryable: result.retryable };
     });
     const stop = startOutbox();
     /* The other deferred job: this app's own scratch files in the cache

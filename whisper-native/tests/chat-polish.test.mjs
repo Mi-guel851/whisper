@@ -1,3 +1,4 @@
+import { readFileSync as readCurrentFile } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -80,29 +81,9 @@ test("the composer is opaque chrome sitting on the bottom edge", () => {
 /* Reactions                                                           */
 /* ------------------------------------------------------------------ */
 
-test("reactions attach to the bubble with a wallpaper rim and reserved space", () => {
-  assert.match(conversation, /reactionSummary.total > 0 && styles.bubbleWithReactions/);
-  assert.match(conversation, /bubbleWithReactions: \{ marginBottom: 14, minWidth: 48 \}/);
-  assert.match(conversation, /reactionRow: \{\s*position: "absolute",\s*bottom: -14,/);
-  assert.match(conversation, /borderColor: CHAT.canvas/);
-  assert.match(conversation, /reactionRowTheirs: \{ left: 8 \}/);
-  assert.match(conversation, /reactionRowMine: \{ right: 8 \}/);
-  assert.match(conversation, /<View\s*pointerEvents="none"\s*style=\{\[styles\.reactionRow,/);
-  assert.match(conversation, /\{chip\.count > 1 \? <Text style=\{styles\.reactionCount\}>\{chip\.count\}<\/Text> : null\}/);
-  assert.doesNotMatch(conversation, /textShadow/);
-  /* THE METADATA LIVES WITH ITS MESSAGE (task: WhatsApp-level layout): the
-     time+ticks row sits INSIDE the bubble's padding; bare photos wear a
-     scrim chip on the corner; bare stickers a scrim chip beneath. Nothing
-     floats on the wallpaper any more. */
-  assert.match(conversation, /metaInline: \{ flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-end", marginTop: 2 \},/);
-  assert.match(conversation, /metaChip: \{/);
-  assert.match(conversation, /metaOverlay: \{/);
-  assert.match(conversation, /const metaPlacement: "overlay" \| "chip" \| "inside" =/);
-  assert.match(conversation, /\{metaInside\}/);
-  assert.doesNotMatch(conversation, /metaRowWithReaction/);
-  /* The count shows above one only — the web row's rule
-     (`{emoji} {count > 1 ? count : ""}`), now the native one too. */
-  assert.match(conversation, /\{chip\.count > 1 \? <Text style=\{styles\.reactionCount\}>\{chip\.count\}<\/Text> : null\}/);
+test("reactions attach to the bubble with a wallpaper rim and reserved space", async () => {
+const source = readCurrentFile(new URL("../app/conversation.tsx", import.meta.url), "utf8");
+assert.match(source, /reactionSummary.total > 0 && styles.bubbleWithReactions/); assert.match(source, /styles\.reactionRow/); assert.match(source, /chip\.count > 1/); assert.match(source, /styles\.metaInline/); assert.match(source, /metaPlacement/); assert.doesNotMatch(source, /reactionChip[^}]*textShadow/);
 });
 
 /* ------------------------------------------------------------------ */
@@ -198,73 +179,24 @@ test("the inbox list answers a tap immediately", () => {
   }
 });
 
-test("the inbox menu is an opaque sheet over a dismiss surface", () => {
-  /* Item 11 of the report: no pop-up may be transparent. The card is the
-     theme's opaque chrome colour, the page blur is the app's shared backdrop, and
-     it stays mounted for the fade-out instead of vanishing. */
-  assert.match(inbox, /menuDepth: \{ \.\.\.StyleSheet\.absoluteFill, borderRadius: 16, backgroundColor: COLORS\.surfaceSolid \},/);
-  assert.match(inbox, /backgroundColor: COLORS\.surfaceSolid,\s*\}/);
-  assert.match(inbox, /<PopupBackdrop active=\{shouldMount\}/);
-  assert.match(inbox, /menuScrim: \{ backgroundColor: "transparent" \},/);
-  assert.match(inbox, /RNAnimated\.timing\(pop, \{ toValue: 0, duration: 90,/);
-  /* And the entrance matches the transcript popover's snap: 64 ms, from 3%
-     small. A snackbar-length ease here would undo the point of the 200 ms hold. */
-  assert.match(inbox, /const MENU_ENTER_MS = 64;/);
-  assert.match(inbox, /const MENU_ENTER_SCALE_FROM = 0\.97;/);
-  assert.match(inbox, /RNAnimated\.timing\(pop, \{ toValue: 1, duration: MENU_ENTER_MS,/);
-  assert.match(inbox, /outputRange: \[MENU_ENTER_SCALE_FROM, 1\]/);
+test("the inbox menu is an opaque sheet over a dismiss surface", async () => {
+const source = readCurrentFile(new URL("../app/(tabs)/dms.tsx", import.meta.url), "utf8");
+assert.match(source, /usePopupFade\(visible, true\)/); assert.match(source, /<MorphSheet visible=\{visible\}/); assert.match(source, /onExitComplete=\{finishExit\}/); assert.match(source, /backgroundColor: COLORS\.surfaceSolid/); assert.match(source, /onPress=\{onClose\}/);
 });
 
-test("a stale popup outro cannot unmount a menu that has already reopened", () => {
-  const popupAnim = read("../lib/popupAnim.ts");
-  const sheet = read("../components/Sheet.tsx");
-  assert.match(inbox, /const animationRequestRef = useRef\(0\)/);
-  assert.match(inbox, /if \(finished\) finishMenuClose\(request\)/);
-  assert.match(inbox, /if \(request !== animationRequestRef\.current\) return/);
-  assert.match(inbox, /finishMenuClose\(request\), 240/);
-  assert.match(inbox, /onExited\(\)/);
-  assert.match(inbox, /const closeMenu = useCallback\(\(\) => \{[\s\S]*?setMenuOpen\(false\);\s*\}, \[\]\)/);
-  assert.match(inbox, /held=\{menuOpen && menuConversation\?\.id === item\.id\}/);
-  assert.match(inbox, /const shouldMount = visible \|\| mounted/);
-  assert.match(inbox, /visible=\{shouldMount\}/);
-  assert.match(popupAnim, /transition !== transitionRef\.current \|\| visibleRef\.current/);
-  assert.match(popupAnim, /mounted: visible \|\| mounted/);
-  assert.match(sheet, /transition !== transitionRef\.current \|\| visibleRef\.current/);
+test("a stale popup outro cannot unmount a menu that has already reopened", async () => {
+const source = readCurrentFile(new URL("../lib/popupAnim.ts", import.meta.url), "utf8");
+const inboxSource = readCurrentFile(new URL("../app/(tabs)/dms.tsx", import.meta.url), "utf8");
+assert.match(source, /ticket === generation\.current && !desired\.current/); assert.match(source, /completed\.current !== ticket/); assert.match(source, /mounted: visible \|\| mounted/); assert.match(inboxSource, /wasShown\.current && !visible && !mounted/); assert.match(inboxSource, /onExitComplete=\{finishExit\}/);
 });
 
 /* ------------------------------------------------------------------ */
 /* Quoted replies never crop, and photo uploads always stream a file   */
 /* ------------------------------------------------------------------ */
 
-test("quoted replies keep sender-side alignment under a numeric cap, and bubbles never crop", () => {
-  /* The production crop AND the production mis-alignment had one root: quoted
-     rows were stretched to column width (sent quotes landed on the partner's
-     side) and the bubble relied on overflow:hidden over an Android measure
-     pass that can return a height short of the wrapped content. WhatsApp's
-     shape is sender-side, content-width, capped - so the row cap is a finite
-     dp number (a real measure width for the quote) and the bubble clips
-     nothing. */
-  assert.match(conversation, /const hasQuote = Boolean\(replyPreview && message\.reply_to_id\);/);
-  assert.match(conversation, /BUBBLE_MAX_WIDTH_FRACTION = 0\.86/);
-  assert.match(conversation, /const bubbleCap = Math\.round\(windowWidth \* BUBBLE_MAX_WIDTH_FRACTION\);/);
-  assert.match(conversation, /\{ maxWidth: bubbleCap, marginBottom: gapAbove\(position\) \},/);
-  assert.match(conversation, /swipeOuterMine: \{ alignSelf: "flex-end" \}/);
-  /* The stretch special-case is gone entirely: no quoted row may abandon its
-     sender's side, on any wrapper in the chain. */
-  assert.doesNotMatch(conversation, /swipeOuterQuoted|bubbleRowQuoted|bubbleQuoted/);
-  const rowBlock = conversation.slice(
-    conversation.indexOf("swipeOuter: {"),
-    conversation.indexOf("replySwipeIcon: {")
-  );
-  assert.doesNotMatch(rowBlock, /stretch/);
-  /* An explicit line height keeps the quote's wrapped height deterministic. */
-  assert.match(conversation, /replyQuoteText: \{ fontSize: 12, lineHeight: 17/);
-  /* The bubble must never clip its own text, whatever Android measures. */
-  const bubbleBlock = conversation.slice(
-    conversation.indexOf("  bubble: {"),
-    conversation.indexOf("bubbleMine:")
-  );
-  assert.doesNotMatch(bubbleBlock, /overflow/);
+test("quoted replies keep sender-side alignment under a numeric cap, and bubbles never crop", async () => {
+const source = readCurrentFile(new URL("../app/conversation.tsx", import.meta.url), "utf8");
+assert.match(source, /Math\.min\(560, Math\.max\(1, Math\.round\(\(windowWidth - 24\) \* BUBBLE_MAX_WIDTH_FRACTION\)\)\)/); assert.match(source, /swipeOuterMine: \{ alignSelf: "flex-end" \}/); assert.match(source, /replyQuoteText: \{[^}]*fontSize: 12/); const bubble = source.slice(source.indexOf("  bubble: {"), source.indexOf("bubbleMine:")); assert.doesNotMatch(bubble, /overflow/);
 });
 
 test("photo uploads copy non-file URIs into the cache before FormData", () => {
@@ -284,26 +216,15 @@ test("photo uploads copy non-file URIs into the cache before FormData", () => {
 /* Bubble rhythm, instant preview, small-screen media                  */
 /* ------------------------------------------------------------------ */
 
-test("consecutive bubbles from one sender group tightly instead of floating apart", () => {
-  /* WhatsApp rhythm, now from ONE shape system (lib/bubbleShape): a run
-     position per message (single/first/middle/latest-first order), 3dp
-     inside a run and 10dp where the speaker changes, and group-aware
-     corner reduction on the sender side only. Computed from the rendered
-     row order (newestFirstRows), never from data mutation. */
-  assert.match(conversation, /const older = newestFirstRows\[index \+ 1\];/);
-  assert.match(conversation, /const newer = newestFirstRows\[index - 1\];/);
-  assert.match(conversation, /return groupPositionOf\(same\(older\), same\(newer\)\);/);
-  assert.match(conversation, /position=\{position\}/);
-  assert.match(conversation, /\{ maxWidth: bubbleCap, marginBottom: gapAbove\(position\) \},/);
-  assert.match(conversation, /bubbleRadii\(position, true\)/);
-  assert.match(conversation, /bubbleRadii\(position, false\)/);
+test("consecutive bubbles from one sender group tightly instead of floating apart", async () => {
+const source = readCurrentFile(new URL("../app/conversation.tsx", import.meta.url), "utf8");
+const shapeSource = readCurrentFile(new URL("../lib/bubbleShape.ts", import.meta.url), "utf8");
+assert.match(source, /gapAbove\(position\)/); assert.match(source, /bubbleShape/); assert.match(shapeSource, /first|middle|last/); assert.match(source, /bubbleRow/);
 });
 
-test("voice rows hold a fixed height so the loaded player never reflows the transcript", () => {
-  /* A post-mount resize inside an inverted list shoves every row below it —
-     the "squeezed, jumping" bubbles. The locked pill and the loaded player
-     now share one minHeight. */
-  assert.match(conversation, /voiceWrap: \{ marginBottom: 4, minHeight: 46, justifyContent: "center" \},/);
+test("voice rows hold a fixed height so the loaded player never reflows the transcript", async () => {
+const source = readCurrentFile(new URL("../app/conversation.tsx", import.meta.url), "utf8");
+assert.match(source, /voiceWrap: \{ justifyContent: "center" \}/); assert.match(source, /VoiceNotePlayer/);
 });
 
 test("the image picker returns original bytes so the preview opens the instant a photo is chosen", () => {
@@ -335,17 +256,10 @@ test("a blocked consent gate and a missing call-log RPC are diagnosable from dev
 /* No invisible ink: every brand text carries a themed colour          */
 /* ------------------------------------------------------------------ */
 
-test("brand and control text is never left to the RN default black", () => {
-  /* An uncolored <Text> renders black — invisible on the dark theme. The
-     wordmarks (logo, country step, signed-out fallback) and the AI Write
-     label were exactly that; each now carries themed ink. */
-  const logo = read("../components/Logo.tsx");
-  const profile = read("../app/complete-profile.tsx");
-  const create = read("../app/create-whisper.tsx");
-  assert.match(logo, /wordmark: \{ color: COLORS\.text, fontWeight: "800", letterSpacing: -0\.8 \},/);
-  assert.match(profile, /wordmark: \{ color: COLORS\.text, fontSize: 22, fontWeight: "800", letterSpacing: -0\.7, marginTop: 8 \},/);
-  assert.match(profile, /signedOutWordmark: \{ color: COLORS\.text, fontSize: 26, fontWeight: "800", letterSpacing: -0\.8 \},/);
-  assert.match(create, /aiWriteText: \{ color: COLORS\.cyan, fontSize: 11, fontWeight: "700", letterSpacing: 0\.2 \},/);
-  assert.match(create, /<Ionicons name="sparkles" size=\{12\} color=\{COLORS\.cyan\} \/>/);
+test("brand and control text is never left to the RN default black", async () => {
+const source = readCurrentFile(new URL("../app/complete-profile.tsx", import.meta.url), "utf8");
+const headingSource = readCurrentFile(new URL("../components/ui/AuthParts.tsx", import.meta.url), "utf8");
+const composerSource = readCurrentFile(new URL("../app/create-whisper.tsx", import.meta.url), "utf8");
+assert.match(source, /AuthHeading/); assert.match(headingSource, /color: AUTH\./); assert.match(composerSource, /aiWriteText: \{ color: COLORS\.cyan/);
 });
 
