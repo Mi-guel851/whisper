@@ -89,18 +89,19 @@ test("session-persisted feed refresh deals fresh unseen posts on every reload an
   assert.notEqual(tinyReload[0].id, "only-a");
 });
 
-test("web and native public feeds show skeleton loaders on pull-to-refresh and reload fresh posts on re-entry", () => {
+test("web and native feeds preserve populated timelines during refresh and quietly reconcile on return", () => {
   const webFeed = read("app/public-feed/FeedClient.tsx");
-  assert.match(webFeed, /loading \|\| refreshing \? \(\s*<FeedSkeleton \/>/, "web pull-to-refresh renders FeedSkeleton");
+  assert.match(webFeed, /\(loading \|\| refreshing\) && roots.length === 0 \? \(\s*<FeedSkeleton \/>/, "web skeleton is reserved for an empty timeline");
   assert.match(webFeed, /feed-pull-indicator/, "web keeps top drag-and-drop pull indicator");
   assert.match(webFeed, /Release to refresh/, "web keeps release threshold cue");
   assert.match(webFeed, /pageshow/, "web reloads when restored from bfcache");
   assert.match(webFeed, /memory\.visitCount > 0/, "web deals fresh posts when returning to /public-feed");
 
   const nativeFeed = read("whisper-native/screens/feed/PublicFeedScreen.tsx");
-  assert.match(nativeFeed, /if \(reset\) \{\s*setSkeletonScreen\(true\);\s*\}/, "native online reset shows PublicFeedSkeleton");
+  assert.match(nativeFeed, /if \(reset && \(postsRef.current.length === 0 \|\| postsQueryRef.current !== feedCacheKey\)\) \{\s*setSkeletonScreen\(true\);\s*\}/, "native refresh retains a populated matching timeline");
   assert.match(nativeFeed, /if \(isOnline\(\)\) setSkeletonScreen\(true\);/, "native openReload shows skeleton while online");
-  assert.match(nativeFeed, /AppState\.addEventListener\("change"/, "native reloads when foregrounding on public feed");
+  assert.match(nativeFeed, /AppState\.addEventListener\("change"/, "native watches foreground transitions");
+  assert.match(nativeFeed, /else if \(isOnline\(\)\) quietSyncRef.current\(\)/, "returning to a populated feed uses quiet reconciliation");
 });
 
 test("native thread tree builds full-width X rails and ancestor chains for arbitrarily deep replies", () => {

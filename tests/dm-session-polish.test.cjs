@@ -31,7 +31,7 @@ function session(route) {
     InCallManager:{setForceSpeakerphoneOn:value=>calls.push(['force',value]),setSpeakerphoneOn:value=>calls.push(['legacy',value])},
     setCallSpeaker:async value=>{calls.push(['native',value]);return route(value);},
   });
-  const instance=new Class();instance.state={callId:'one',status:'in_call',speakerOn:false};instance.publish=()=>calls.push(['publish',instance.state.speakerOn]);
+  const instance=new Class();instance.state={callId:'one',status:'in_call',speakerOn:false};instance.notice=message=>{instance.lastNotice=message;};instance.publish=()=>calls.push(['publish',instance.state.speakerOn]);
   return {instance,calls};
 }
 test('speaker updates manager force state before final native routing and UI confirmation',async()=>{
@@ -41,7 +41,7 @@ test('speaker updates manager force state before final native routing and UI con
 });
 test('a rejected route restores the old route and never claims loudspeaker is active',async()=>{
   const {instance,calls}=session(()=>false);await instance.toggleSpeaker();
-  assert.equal(instance.state.speakerOn,false);assert.equal(calls.some(c=>c[0]==='publish'),false);
+  assert.match(instance.lastNotice,/Couldn't change the call audio/);assert.equal(instance.state.speakerOn,false);assert.equal(calls.some(c=>c[0]==='publish'),false);
   assert.deepEqual(calls.slice(-4),[['force',false],['legacy',false],['telecom',false],['native',false]]);
 });
 test('route completion after hangup cannot update or restore an ended audio session',async()=>{
@@ -56,7 +56,7 @@ test('transport failures preserve last confirmed badge, successful empty respons
   const supabase={rpc:async()=>answer instanceof Error?{error:answer,data:null}:{error:null,data:answer}};
   const verification=load('whisper-native/lib/verification.ts',{'@/lib/supabase':{supabase},'../../shared/membership':{newRequestKey:()=>''},'../../shared/member-verification':{publicBadge:value=>['blue','white'].includes(value)?value:null}});
   const core=load('whisper-native/lib/verifiedCore.ts');
-  const store=load('whisper-native/lib/verified.ts',{'react':{},'./supabase':{supabase},'./verification':verification,'./verifiedCore':core});
+  const store=load('whisper-native/lib/verified.ts',{'react':{},'./supabase':{supabase},'./verification':verification,'./verifiedCore':core,'./localFirst/account':{localAccount:()=>null},'./net':{isOnline:()=>true},'./verifiedSnapshot':{loadVerifiedSnapshot:async()=>new Map(),saveVerifiedSnapshot:async()=>{}},'./stableCollections':load('whisper-native/lib/stableCollections.ts')});
   await store.ensureVerified(['a']); assert.equal(store.verifiedBadgeType('a'),'white');
   // Clear only the boolean TTL using the core clock; the badge record is still live.
   const actualNow=Date.now;Date.now=()=>actualNow()+core.VERIFIED_TTL_MS+1;

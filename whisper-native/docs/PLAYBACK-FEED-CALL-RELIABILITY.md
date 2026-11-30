@@ -16,11 +16,12 @@ The conversation's network claim also records user intent before awaiting media.
 
 The Android routing implementation changed, so this release is **1.4.1, Android versionCode 23**, using runtime policy `appVersion`. A **new APK is required** for the complete fix. An installed 1.4.0 binary cannot receive native Kotlin changes through OTA. Install the new binary as an update to preserve existing app data; no schema migration or data reset is introduced.
 
-No new dependency, backend migration, web change or permanent foreground/polling service is added. The call monitor is event-driven and registered only while call audio is active. Existing private-message broadcast/WAL delivery, notification, call signaling and feed counter subscriptions remain enabled.
+No new dependency, backend migration, web application change or permanent foreground/polling service is added. Three root cross-client test fixtures were updated for current native dependencies and timeline-preservation behaviour. The call monitor is event-driven and registered only while call audio is active. Existing private-message broadcast/WAL delivery, notification, call signaling and feed counter subscriptions remain enabled.
 
 ## Validation
 
 - Final full native suite: **1,538 passed, zero failed/cancelled/skipped**.
+- Cross-client interaction/DM/feed regressions: **37 passed, zero failed/cancelled/skipped**.
 - TypeScript, glass coverage, Android Metro/Hermes export and OTA readiness checks pass.
 - Expo Android prebuild succeeds and emits the exact tested routing source with version 1.4.1 (23).
 - Seven new behavioural tests exercise exclusive playback, delayed-load ordering, resume position, player-free seeking, safe named exports, in-place post reconciliation, the actual stale feed-load callback and delayed claim autoplay. Related lifecycle tests cover native route acknowledgement/refusal and late confirmation after hang-up.
@@ -68,3 +69,9 @@ Before production, verify on a 3–4 GB Android phone: save a card and inspect i
 - `tests/playback-feed-export.test.cjs`
 - `tests/view-once-presentation.test.cjs`
 - `tests/voice-playback-parity.test.cjs`
+
+Root test fixtures (web application source remains untouched):
+
+- `tests/client-interactions.test.cjs`
+- `tests/dm-session-polish.test.cjs`
+- `tests/x-feed-and-photo-parity.test.mjs`

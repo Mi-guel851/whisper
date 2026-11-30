@@ -82,7 +82,7 @@ test('native Paste accepts a bounded file handoff and opens the protected photo 
 test('native post paints local ordinary photo and closes before upload resolves',async()=>{
  const upload=deferred(),events=[],requests=[];
  const submit=handler('whisper-native/app/create-whisper.tsx','submit',{
-  userId:'me',submitting:false,canPost:true,affordable:true,session:{access_token:'token'},body:'Hello',parentPostIdString:null,isQuote:false,quotePostId:null,isReply:false,topic:'thoughts',pollOptions:null,filledPoll:[],featured:false,isAnonymous:true,photoModeOffered:true,additionalImages:[],viewOncePhoto:false,image:{uri:'file:///cache/bounded.jpg'},ownLink:'https://app/u/me',PUBLIC_FEED_TTL_MS:604800000,draftEligible:false,
+  optimisticFeedIdentity:library('whisper-native/lib/feedIdentity.ts').optimisticFeedIdentity,ownProfile:null,userId:'me',submitting:false,canPost:true,affordable:true,session:{access_token:'token'},body:'Hello',parentPostIdString:null,isQuote:false,quotePostId:null,isReply:false,topic:'thoughts',pollOptions:null,filledPoll:[],featured:false,isAnonymous:true,photoModeOffered:true,additionalImages:[],viewOncePhoto:false,image:{uri:'file:///cache/bounded.jpg'},ownLink:'https://app/u/me',PUBLIC_FEED_TTL_MS:604800000,draftEligible:false,
   pendingPostId:()=> 'pending-photo',registerPostRetry(){},clearPostRetry(){},emitOwnPostEvent:e=>events.push(e),vibrate(){},router:{back:()=>events.push({kind:'back'})},uploadPendingImages:()=>upload.promise,createFeedPost:async payload=>{requests.push(payload);return{post:{id:'real'}}},sanitizePost:p=>p,fetchWallet:async()=>({balance:1}),setBalance(){},showToast(){},safeErrorMessage:()=> 'error',clearComposerDraft(){},
  });
  await submit();assert.equal(events[0].kind,'optimistic');assert.equal(events[0].post.image_url,'file:///cache/bounded.jpg');assert.equal(events[1].kind,'back');assert.equal(requests.length,0);
@@ -99,7 +99,7 @@ test('web photo send drops a view-once placeholder before session/upload work an
 test('native speaker UI changes only after successful routing, and refusal preserves state',async()=>{
  const routing=deferred(),session={state:{status:'in_call',speakerOn:false},speakerSwitching:false,publish(){this.published=true}};
  const toggle=handler('whisper-native/lib/calls/callSession.ts','toggleSpeaker',{setForcedSpeaker(){},routeOSCallSpeaker:async()=>{},setCallSpeaker:()=>routing.promise,InCallManager:{setForceSpeakerphoneOn(){},setSpeakerphoneOn(){}}},session);const task=toggle();assert.equal(session.state.speakerOn,false);routing.resolve(true);await task;assert.equal(session.state.speakerOn,true);assert.equal(session.published,true);
- const refused={state:{status:'in_call',speakerOn:false},speakerSwitching:false,publish(){throw Error('must not publish')}};await handler('whisper-native/lib/calls/callSession.ts','toggleSpeaker',{setForcedSpeaker(){},routeOSCallSpeaker:async()=>{},setCallSpeaker:async()=>false,InCallManager:{setForceSpeakerphoneOn(){},setSpeakerphoneOn(){}}},refused)();assert.equal(refused.state.speakerOn,false);
+ let refusalNotice;const refused={notice:message=>refusalNotice=message,state:{status:'in_call',speakerOn:false},speakerSwitching:false,publish(){throw Error('must not publish')}};await handler('whisper-native/lib/calls/callSession.ts','toggleSpeaker',{setForcedSpeaker(){},routeOSCallSpeaker:async()=>{},setCallSpeaker:async()=>false,InCallManager:{setForceSpeakerphoneOn(){},setSpeakerphoneOn(){}}},refused)();assert.equal(refused.state.speakerOn,false);assert.match(refusalNotice,/Couldn't change the call audio/);
 });
 
 test('browser output control selects an actual speaker and can return to default',async()=>{
@@ -109,18 +109,18 @@ test('browser output control selects an actual speaker and can return to default
 });
 
 test('Android caret spark uses returned caret geometry and ignores obsolete measurements',async()=>{
- let frame,resolve,emitted=[];const input={};const module=library('whisper-native/lib/typingCaret.ts',{requestAnimationFrame:fn=>frame=fn,require:id=>id==='react-native'?{Platform:{OS:'android'},findNodeHandle:()=>17,NativeModules:{WhisperCallService:{measureTypingCaret:()=>new Promise(done=>resolve=done)}}}:{emitTypingSpark:event=>emitted.push(event)}});
- module.emitSparkAtCaret(input,'purple');frame();resolve({x:83,y:142,height:18});await flush();assert.equal(emitted[0].x,83);assert.equal(emitted[0].y,142);
- module.emitSparkAtCaret(input);frame();const obsolete=resolve;module.emitSparkAtCaret(input);obsolete({x:999,y:999,height:18});await flush();assert.equal(emitted.length,1);
+ let frame,resolve,emitted=[];const input={isFocused:()=>true,measureInWindow:done=>done(0,0,400,400)};const module=library('whisper-native/lib/typingCaret.ts',{requestAnimationFrame:fn=>frame=fn,require:id=>id==='react-native'?{Platform:{OS:'android'},findNodeHandle:()=>17,NativeModules:{WhisperCallService:{measureTypingCaret:()=>new Promise(done=>resolve=done)}}}:{emitTypingSpark:event=>emitted.push(event)}});
+ module.emitSparkAtCaret(input,'purple');frame();resolve({x:83,y:142,localX:83,localY:142,height:18});await flush();assert.equal(emitted[0].x,83);assert.equal(emitted[0].y,142);
+ module.emitSparkAtCaret(input);frame();const obsolete=resolve;module.emitSparkAtCaret(input);obsolete({x:999,y:999,localX:999,localY:999,height:18});await flush();assert.equal(emitted.length,1);
 });
 
 test('image preparation resolves dimensions and never upscales a portrait during compression',async()=>{
  let measured=false,compressedWidth=null;
- const prepare=handler('whisper-native/lib/uploads.ts','prepareImage',{COMPRESS_MAX_DIM:1600,COMPRESS_QUALITY:.82,NativeImage:{getSize(uri,done){measured=true;done(3000,6000)}},prepareEditorImage:async()=>({uri:'file:///cache/bounded.jpg',width:800,height:1600}),tryCompress:async(uri,mime,width)=>{compressedWidth=width;return{uri,width,height:1600}},FileSystem:{},UploadError:Error});
+ const prepare=handler('whisper-native/lib/uploads.ts','prepareImageCore',{COMPRESS_MAX_DIM:1600,COMPRESS_QUALITY:.82,NativeImage:{getSize(uri,done){measured=true;done(3000,6000)}},prepareEditorImage:async()=>({uri:'file:///cache/bounded.jpg',width:800,height:1600}),tryCompress:async(uri,mime,width)=>{compressedWidth=width;return{uri,width,height:1600}},FileSystem:{},UploadError:Error});
  const result=await prepare({uri:'file:///source.jpg',mimeType:'image/jpeg',fileName:'source.jpg'});assert.equal(measured,true);assert.equal(compressedWidth,800);assert.equal(result.height,1600);
 });
 test('unsafe photo preparation fails closed instead of uploading the original file',async()=>{
- const prepare=handler('whisper-native/lib/uploads.ts','prepareImage',{COMPRESS_MAX_DIM:1600,COMPRESS_QUALITY:.82,prepareEditorImage:async()=>{throw Error('decoder refused')},NativeImage:{},tryCompress:async()=>null,FileSystem:{},UploadError:Error});
+ const prepare=handler('whisper-native/lib/uploads.ts','prepareImageCore',{COMPRESS_MAX_DIM:1600,COMPRESS_QUALITY:.82,prepareEditorImage:async()=>{throw Error('decoder refused')},NativeImage:{},tryCompress:async()=>null,FileSystem:{},UploadError:Error});
  await assert.rejects(prepare({uri:'file:///huge.jpg',width:12000,height:10000,mimeType:'image/jpeg'}));
 });
 test('additional schema/native failure shapes are sanitized without masking ordinary messages',()=>{
@@ -133,15 +133,15 @@ test('native signup consent gate prevents OAuth, and a successful click routes b
  await handler('whisper-native/app/(auth)/signup.tsx','signupWithGoogle',{...common,agreed:false})();assert.equal(invoked,0);
  await handler('whisper-native/app/(auth)/signup.tsx','signupWithGoogle',{...common,agreed:true})();assert.equal(invoked,1);assert.equal(destination,'/complete-profile');assert.equal(busy.at(-1),false);
 });
-test('native password change guards offline/mismatch and keeps the authenticated change flow',async()=>{
- let updated=null,back=0;const errors=[],common={userId:'me',locked:{current:false},isOnline:()=>true,next:'newPassword1',confirm:'newPassword1',current:'oldPassword1',setError:m=>errors.push(m),setBusy(){},changeSignedInPassword:async(...args)=>updated=args,setCurrent(){},setNext(){},setConfirm(){},showToast(){},router:{back:()=>back++},safeErrorMessage:()=> 'standard'};
- await handler('whisper-native/app/change-password.tsx','save',{...common,confirm:'different'})();assert.equal(updated,null);
- await handler('whisper-native/app/change-password.tsx','save',{...common,isOnline:()=>false})();assert.equal(updated,null);
- await handler('whisper-native/app/change-password.tsx','save',common)();assert.equal(updated[0],'me');assert.equal(updated[1],'oldPassword1');assert.equal(back,1);
+test('native forced password change validates confirmation and retries finishing without resetting the password',async()=>{
+ let updated=0,finished=0;const common={busy:false,passwordUpdated:false,check:{valid:true},password:'Password123',confirm:'Password123',setError(){},showToast(){},FORCED_PASSWORD_RULE_MESSAGE:'Password invalid',setBusy(){},withAuthTimeout:async(_,work)=>work(),supabase:{auth:{updateUser:async()=>{updated++;return{error:null}}}},setPasswordUpdated(){},clearFlagAndFinish:async()=>finished++,safeErrorMessage:()=> 'error'};
+ await handler('whisper-native/app/change-password.tsx','save',{...common,confirm:'different'})();assert.equal(updated,0);
+ await handler('whisper-native/app/change-password.tsx','save',common)();assert.equal(updated,1);assert.equal(finished,1);
+ await handler('whisper-native/app/change-password.tsx','save',{...common,passwordUpdated:true})();assert.equal(updated,1);assert.equal(finished,2);
 });
 test('iOS caret bridge is used when available without guessing text widths',async()=>{
- let frame,point=null;const module=library('whisper-native/lib/typingCaret.ts',{requestAnimationFrame:fn=>frame=fn,require:id=>id==='react-native'?{Platform:{OS:'ios'},findNodeHandle:()=>8,NativeModules:{WhisperTypingCaret:{measureTypingCaret:async()=>({x:41,y:83,height:20})}}}:{emitTypingSpark:e=>point=e}});
- module.emitSparkAtCaret({});frame();await flush();assert.equal(point.x,41);assert.equal(point.y,83);
+ let frame,point=null;const module=library('whisper-native/lib/typingCaret.ts',{requestAnimationFrame:fn=>frame=fn,require:id=>id==='react-native'?{Platform:{OS:'ios'},findNodeHandle:()=>8,NativeModules:{WhisperTypingCaret:{measureTypingCaret:async()=>({x:41,y:83,localX:41,localY:83,height:20})}}}:{emitTypingSpark:e=>point=e}});
+ module.emitSparkAtCaret({isFocused:()=>true,measureInWindow:done=>done(0,0,400,400)});frame();await flush();assert.equal(point.x,41);assert.equal(point.y,83);
 });
 test('iOS caret plugin writes and registers the module in the app build target',()=>{
  const os=require('node:os');const directory=fs.mkdtempSync(path.join(os.tmpdir(),'whisper-caret-'));const linked=[];
@@ -160,7 +160,7 @@ test('Android Paste decodes the bounded native file without copying image bytes 
 
 test('profile completion can retry after the password was already saved',async()=>{
  let step=null;const notices=[];const chain={select(){return this},eq(){return this},neq(){return this},maybeSingle:async()=>({data:null,error:null}),update(){return{eq:async()=>({error:null})}}};
- const save=handler('whisper-native/app/complete-profile.tsx','saveStep1',{userId:'me',step1Valid:true,savingStep1:false,setSavingStep1(){},username:'person',password:'Password123',countryCode:'NG',country:{dialCode:'+234'},phone:'1234567890',countryNameFromCode:()=> 'Nigeria',supabase:{from:()=>chain,auth:{updateUser:async()=>({error:{code:'same_password'}})}},grantConsent:async()=>true,setStep:value=>step=value,showToast:m=>notices.push(m),safeErrorMessage:()=> 'error',rawErrorText:String});
+ const save=handler('whisper-native/app/complete-profile.tsx','saveStep1',{consented:true,usernameError:null,confirmPassword:'Password123',checkPassword:()=>({valid:true}),setDetailsPage(){},userId:'me',step1Valid:true,savingStep1:false,setSavingStep1(){},username:'person',password:'Password123',countryCode:'NG',country:{dialCode:'+234'},phone:'1234567890',countryNameFromCode:()=> 'Nigeria',supabase:{from:()=>chain,auth:{updateUser:async()=>({error:{code:'same_password'}})}},grantConsent:async()=>true,setStep:value=>step=value,showToast:m=>notices.push(m),safeErrorMessage:()=> 'error',rawErrorText:String});
  await save();assert.equal(step,2);assert.equal(notices.length,0);
 });
 
