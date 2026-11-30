@@ -18,8 +18,16 @@ const GOLD_LINE = "rgba(255,215,0,0.12)";
  * The trust chip shown once, at the start of a chat — not pinned over the thread.
  *
  * Same words, gold, and sheet as the web `ChatPrivacyNotice` and
- * `EncryptionInfoModal`: an opaque bar, then a centred lock card with the
- * other person's name, Learn More, and Got it.
+ * `ChatPrivacyModal`: an opaque bar, then a centred lock card with the other
+ * person's name, Learn More, and Got it.
+ *
+ * WHAT IT MAY AND MAY NOT SAY
+ *
+ * Chats are stored on Whisper's servers under access control, protected in
+ * transit and at rest. They are not end-to-end encrypted, and this sheet used to
+ * say so only here while the web sheet claimed the opposite — so the honest,
+ * identical sentence now runs on both platforms, and neither disclaims nor
+ * advertises E2EE.
  */
 export function ChatPrivacyNotice({ recipientName }: { recipientName?: string | null }) {
   const [open, setOpen] = useState(false);
@@ -60,13 +68,13 @@ export function ChatPrivacyNotice({ recipientName }: { recipientName?: string | 
         presentationStyle="overFullScreen"
       >
         <PopupBackdrop active={open} />
-        <Pressable style={borderlessPopupStyle(styles.scrim)} onPress={close} accessibilityLabel="Dismiss encryption info">
+        <Pressable style={borderlessPopupStyle(styles.scrim)} onPress={close} accessibilityLabel="Dismiss privacy info">
           <View
             style={borderlessPopupStyle(styles.card)}
             onStartShouldSetResponder={() => true}
             accessibilityViewIsModal
             accessibilityRole="summary"
-            accessibilityLabel={`Private conversation. Only you and ${who} can read or listen to messages in this chat.`}
+            accessibilityLabel={`Private conversation. You and ${who} can access this conversation. Messages are stored securely on Whisper's servers and on this device.`}
           >
             <Pressable
               onPress={close}
@@ -84,7 +92,7 @@ export function ChatPrivacyNotice({ recipientName }: { recipientName?: string | 
 
             <Text style={styles.title}>Private conversation</Text>
             <Text style={styles.body}>
-              You and <Text style={styles.name}>{who}</Text> can access this conversation. Messages are stored on Whisper's servers and this device. This chat does not currently provide end-to-end encryption.
+              You and <Text style={styles.name}>{who}</Text> can access this conversation. Messages are stored securely on Whisper&apos;s servers and on this device, protected in transit and at rest.
             </Text>
 
             <Pressable

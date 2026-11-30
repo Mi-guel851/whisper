@@ -40,7 +40,7 @@ const FAQS = [
   },
   {
     q: "Is my data secure?",
-    a: "Yes. All data in transit is encrypted with TLS. Passwords are hashed and never stored in plain text. See our Privacy Policy for full details on data handling and retention.",
+    a: "Yes. Messages are stored securely on Whisper's servers, and all data in transit is encrypted with TLS. Passwords are hashed and never stored in plain text. See our Privacy Policy for full details on data handling and retention.",
   },
 ];
 

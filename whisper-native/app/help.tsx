@@ -30,7 +30,7 @@ const FAQS = [
   { q: "Someone is harassing me. What can I do?", a: "Open Contact Support and choose Report Abuse. Include as much detail as you can. You can also delete a whisper from the Whispers tab." },
   { q: "What are Whisper Coins?", a: "Whisper Coins are virtual currency used to unlock premium features and profile enhancements. Visit the Coin Store to purchase coins or check your balance on the dashboard." },
   { q: "How do I delete my account?", a: "Go to Settings and scroll to the bottom. Logging out signs you out of the current session. For full account deletion, please contact support through the Contact Support page." },
-  { q: "Is my data secure?", a: "Yes. All data in transit is encrypted with TLS. Passwords are hashed and never stored in plain text. See our Privacy Policy for full details on data handling and retention." },
+  { q: "Is my data secure?", a: "Yes. Messages are stored securely on Whisper's servers, and all data in transit is encrypted with TLS. Passwords are hashed and never stored in plain text. See our Privacy Policy for full details on data handling and retention." },
 ];
 
 /**

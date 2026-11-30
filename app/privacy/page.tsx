@@ -17,7 +17,7 @@ export default function PrivacyPage() {
             <ShieldCheck size={30} className="text-purple-300" />
           </div>
           <h1 className="page-title">Privacy Policy</h1>
-          <p className="page-subtitle mt-3 text-gray-400">Last updated: October 21, 2026</p>
+          <p className="page-subtitle mt-3 text-gray-400">Last updated: November 30, 2026</p>
         </GlassPanel>
 
         <div className="mt-6 space-y-5">
@@ -78,11 +78,12 @@ export default function PrivacyPage() {
             title="Storage & Security"
             body={
               <>
-                Your messages and account data are stored on encrypted, access-controlled servers.
-                We apply industry-standard safeguards — including encryption in transit and at rest,
-                least-privilege access, and regular monitoring — to protect your information. No
-                method of transmission or storage is completely secure, but we work continuously to
-                keep your data safe.
+                Your messages and account data are stored securely on Whisper&apos;s servers —
+                encrypted and access-controlled, so your conversations stay available across your
+                devices. We apply industry-standard safeguards, including encryption in transit and
+                at rest, least-privilege access, and regular monitoring, to protect your information.
+                No method of transmission or storage is completely secure, but we work continuously
+                to keep your data safe.
               </>
             }
           />

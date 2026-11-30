@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), "utf8");
 
-test("the encryption highlight shows once at the start of a chat, not pinned over the thread", () => {
+test("the privacy highlight shows once at the start of a chat, not pinned over the thread", () => {
   const screen = read("../app/conversation.tsx");
   const notice = read("../components/chat/ChatPrivacyNotice.tsx");
   const listAt = screen.indexOf("<FlatList");
@@ -14,7 +14,16 @@ test("the encryption highlight shows once at the start of a chat, not pinned ove
   assert.match(screen, /\{brandNewChat \? \([\s\S]*?<ChatPrivacyNotice recipientName=\{name\} \/>/);
   const footer = screen.slice(screen.indexOf("ListFooterComponent={"));
   assert.match(footer, /atThreadStart && !brandNewChat \? \([\s\S]*?<ChatPrivacyNotice recipientName=\{name\} \/>/);
-  assert.match(notice, /Private conversation/); assert.match(notice, /does not currently provide end-to-end encryption/);
+  assert.match(notice, /Private conversation/);
+  /* The sheet says what is true and stays positive: chats live on our servers
+     under access control. It must never disclaim E2EE ("does not currently
+     provide...") and must never claim it either. Comments explain the history;
+     only the rendered copy is asserted on. */
+  const copy = notice.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\{\/\*[\s\S]*?\*\/\}/g, "");
+  assert.match(copy, /stored securely on Whisper&apos;s servers and on this device/);
+  assert.doesNotMatch(copy, /does not currently provide/);
+  assert.doesNotMatch(copy, /end-to-end/i);
+  assert.doesNotMatch(copy, /Not even Whisper/);
   assert.match(notice, /Tap to learn more/);
   assert.match(notice, /#FFD700/);
   assert.match(notice, /#1a1a1a/);

@@ -81,7 +81,7 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
   },
   {
     title: "Storage & Security",
-    body: `Your messages and account data are stored on encrypted, access-controlled servers. We apply industry-standard safeguards — including encryption in transit and at rest, least-privilege access, and regular monitoring — to protect your information. No method of transmission or storage is completely secure, but we work continuously to keep your data safe.`,
+    body: `Your messages and account data are stored securely on Whisper's servers — encrypted and access-controlled, so your conversations stay available across your devices. We apply industry-standard safeguards, including encryption in transit and at rest, least-privilege access, and regular monitoring, to protect your information. No method of transmission or storage is completely secure, but we work continuously to keep your data safe.`,
   },
   {
     title: "Data Retention",
