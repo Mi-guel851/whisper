@@ -1384,15 +1384,17 @@ export default function ChatPage() {
         // Include the boundary timestamp: several messages can share it.
         const latest = messagesRef.current.filter(row => /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(row.id)).at(-1)?.created_at;
         try {
-          let offset = 0;
+          let after: { created_at: string; id: string } | null = null;
           while (!cancelled) {
             let query = supabase.from("direct_messages").select("*").eq("conversation_id", conversationId);
-            if (latest) query = query.gte("created_at", latest);
-            const { data, error } = await query.order("created_at", { ascending: Boolean(latest) }).order("id", { ascending: Boolean(latest) }).range(offset, offset + MESSAGES_PAGE_SIZE - 1);
+            if (after) query = query.or(`created_at.gt.${after.created_at},and(created_at.eq.${after.created_at},id.gt.${after.id})`);
+            else if (latest) query = query.gte("created_at", latest);
+            const { data, error } = await query.order("created_at", { ascending: Boolean(latest) }).order("id", { ascending: Boolean(latest) }).range(0, MESSAGES_PAGE_SIZE - 1);
             if (cancelled || error || !data) return;
             setMessages(previous => mergeChatCatchup(previous, data as Message[]));
             if (!latest || data.length < MESSAGES_PAGE_SIZE) return;
-            offset += data.length;
+            const last = data[data.length - 1] as Message;
+            after = { created_at: last.created_at, id: last.id };
           }
         } catch { /* Keep rendered history; the next recovery event retries. */ }
         finally { recovering = false; }

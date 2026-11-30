@@ -53,13 +53,15 @@ test('recovery merge retains older history and pending sends while deduplicating
 test('actual chat recovery pages missed messages without overlapping requests or applying errors',async()=>{
  const source=fs.readFileSync('app/chat/[conversationId]/page.tsx','utf8'),ast=ts.createSourceFile('chat.tsx',source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);let body;
  function visit(n){if(ts.isFunctionDeclaration(n)&&n.name?.text==='recoverMessages')body=n.getText(ast);ts.forEachChild(n,visit)}visit(ast);assert.ok(body);
- let rows=[{id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',created_at:'2026-11-30T10:00:00Z'}],resolve,calls=0;
- const chain={select(){return this},eq(){return this},gte(){return this},order(){return this},range(){calls++;return new Promise(r=>resolve=r)}};
+ let rows=[{id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',created_at:'2026-11-30T10:00:00Z'}],resolve,calls=0,cursor=null;
+ const chain={select(){return this},eq(){return this},gte(){return this},or(value){cursor=value;return this},order(){return this},range(){calls++;return new Promise(r=>resolve=r)}};
  const context={cancelled:false,recovering:false,document:{visibilityState:'visible'},messagesRef:{current:rows},supabase:{from:()=>chain},conversationId:'chat',MESSAGES_PAGE_SIZE:2,setMessages:fn=>rows=fn(rows),mergeChatCatchup:(old,incoming)=>{const m=new Map(old.map(r=>[r.id,r]));incoming.forEach(r=>m.set(r.id,r));return [...m.values()]}};
  const code=ts.transpileModule(body,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
  const run=vm.runInNewContext(code+';recoverMessages',context);
  const first=run();await run();assert.equal(calls,1);
- resolve({data:[{id:'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',created_at:'2026-11-30T11:00:00Z'}],error:null});await first;assert.equal(rows.length,2);
- const failed=run();resolve({data:null,error:new Error('offline')});await failed;assert.equal(rows.length,2);assert.equal(context.recovering,false);
- context.cancelled=true;await run();assert.equal(calls,2);
+ resolve({data:[{id:'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',created_at:'2026-11-30T11:00:00Z'},{id:'cccccccc-cccc-cccc-cccc-cccccccccccc',created_at:'2026-11-30T11:00:00Z'}],error:null});
+ await new Promise(done=>setImmediate(done));assert.equal(calls,2);assert.match(cursor,/id.gt.cccccccc-cccc-cccc-cccc-cccccccccccc/);
+ resolve({data:[{id:'dddddddd-dddd-dddd-dddd-dddddddddddd',created_at:'2026-11-30T12:00:00Z'}],error:null});await first;assert.equal(rows.length,4);
+ const failed=run();resolve({data:null,error:new Error('offline')});await failed;assert.equal(rows.length,4);assert.equal(context.recovering,false);
+ context.cancelled=true;await run();assert.equal(calls,3);
 });
