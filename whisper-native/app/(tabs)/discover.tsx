@@ -217,6 +217,9 @@ export default function Discover() {
   const [railError, setRailError] = useState(false);
   const [requested, setRequested] = useState<Set<string>>(new Set());
   const [busyId, setBusyId] = useState<string | null>(null);
+  const requestWrites = useRef(new Set<string>());
+  const requestOwner = useRef(userId); requestOwner.current = userId;
+  useEffect(() => { setRequested(new Set()); requestWrites.current.clear(); }, [userId]);
   const [onlineFriends, setOnlineFriends] = useState(0);
   const friendsRef = useRef<{ friend_id: string }[]>([]);
   const loadedOnce = useRef(false);
@@ -329,16 +332,21 @@ export default function Discover() {
   );
 
   const addPerson = async (personId: string) => {
-    if (busyId) return;
+    if (!userId || requested.has(personId) || requestWrites.current.has(personId)) return;
+    requestWrites.current.add(personId);
     vibrate("tap");
+    setRequested(current => new Set(current).add(personId));
     setBusyId(personId);
-    const result = await sendFriendRequest(userId ?? "", personId);
-    setBusyId(null);
+    const result = await sendFriendRequest(userId, personId);
+    requestWrites.current.delete(personId);
+    if (requestOwner.current !== userId) return;
+    setBusyId(current => current === personId ? null : current);
     if (result.ok) {
       setRequested((current) => new Set(current).add(personId));
       showToast("Friend request sent.", { variant: "success" });
       return;
     }
+    if (result.rateLimited || !result.duplicate) setRequested(current => { const next = new Set(current); next.delete(personId); return next; });
     if (result.rateLimited) {
       showToast("Slow down! You're sending friend requests too quickly. Try again shortly.", {
         variant: "error",

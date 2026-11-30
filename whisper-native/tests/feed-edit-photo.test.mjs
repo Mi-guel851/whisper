@@ -198,7 +198,7 @@ test("an ordinary photo is rendered plainly; a view-once photo keeps its lock", 
   /* The ordinary branch returns before the lock overlay and the claim state. */
   const ordinary = whisper.indexOf("if (isOrdinary)");
   assert.ok(ordinary > -1);
-  assert.ok(ordinary < whisper.indexOf("accessibilityRole={state === \"locked\" && onOpen ? \"button\" : \"image\"}"));
+  assert.ok(ordinary < whisper.indexOf("accessibilityRole={(state === \"locked\" || authorCanOpen) && onOpen ? \"button\" : \"image\"}"));
   assert.match(whisper, /const isOrdinary = Boolean\(ordinaryUri\)/);
 
   /* The share sheet now hands out only text and the post permalink; neither

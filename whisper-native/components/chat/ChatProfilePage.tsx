@@ -1,5 +1,8 @@
+import { localConversation } from "@/lib/localFirst/repository";
+import { getLocalValue, setLocalValue, subscribeLocal } from "@/lib/localFirst/database";
+import { fetchConversation } from "@/lib/dms";
+import { isOnline, onReconnect } from "@/lib/net";
 import { PopupTextInput } from "@/components/PopupTextInput";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useIsFocused, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState, type ComponentProps } from "react";
@@ -10,7 +13,6 @@ import { Avatar } from "@/components/Avatar";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { Screen } from "@/components/Screen";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
-import { BUBBLE_STYLE_KEY } from "@/components/chat/MessageActionMenu";
 import { BackButton } from "@/components/ui/BackButton";
 import { applyBubbleStyle, bubbleStyleFailureMessage, BUBBLE_STYLES, fetchBubbleStyleState, watchBubbleStyleState, type BubbleStyleKey, type BubbleStyleState } from "@/lib/bubbleStyle";
 import { blockUser, unblockUser } from "@/lib/blocks";
@@ -24,7 +26,6 @@ import { supabase } from "@/lib/supabase";
 import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 import { useToast } from "@/lib/toast";
 import { useVerified } from "@/lib/verified";
-import { subscriptionTopic } from "@/lib/realtime";
 
 type Icon = ComponentProps<typeof Ionicons>["name"];
 
@@ -97,18 +98,33 @@ export function ChatProfilePage() {
       setStyleState(null);
       try {
         if (!conversationId) { setFailure({ conversationId, userId, message: "This conversation isn't available." }); return; }
-        const { data: row, error } = await supabase.from("conversations")
-          .select("user_a,user_b").eq("id", conversationId).maybeSingle();
+        const cached = await localConversation(userId, conversationId);
         if (!alive) return;
-        if (error || !row || (row.user_a !== userId && row.user_b !== userId)) {
+        if (cached) {
+          setMember({ conversationId, userId, peerId: cached.user_a === userId ? cached.user_b : cached.user_a });
+          const details = await getLocalValue<{ friend: boolean; blockedByMe: boolean | null; blockedEither: boolean | null; pins: number } | null>(userId, `chat-profile:${conversationId}`, null);
+          if (!alive) return;
+          if (details) { setFriend(details.friend); setBlockedByMe(details.blockedByMe); setBlockedEither(details.blockedEither); setPinCount(details.pins); }
+          setLoading(false);
+        }
+        if (!isOnline()) {
+          if (!cached) setFailure({ conversationId, userId, message: "This chat hasn't been saved on this device yet. Connect once to download it." });
+          return;
+        }
+        let row;
+        try { row = await fetchConversation(conversationId); }
+        catch (error) { if (cached) return; throw error; }
+        if (!alive) return;
+        if (!row || (row.user_a !== userId && row.user_b !== userId)) {
           setFailure({ conversationId, userId,
-            message: error ? "Couldn't open this chat profile. Please retry." : "This conversation isn't available to you." });
+            message: "This conversation isn't available to you." });
           return;
         }
         const other = row.user_a === userId ? row.user_b : row.user_a;
         // Show the confirmed participant without waiting for the independent
         // friendship, block, pin or bubble-style reads to finish.
         setMember({ conversationId, userId, peerId: other });
+        setLoading(false);
         const [friends, blocks, pins] = await Promise.all([
           supabase.from("friends").select("id").or(`and(user_id.eq.${userId},friend_id.eq.${other}),and(user_id.eq.${other},friend_id.eq.${userId})`).limit(1),
           supabase.from("blocked_users").select("user_id,blocked_user_id").or(`and(user_id.eq.${userId},blocked_user_id.eq.${other}),and(user_id.eq.${other},blocked_user_id.eq.${userId})`),
@@ -119,6 +135,10 @@ export function ChatProfilePage() {
         setPinCount(pins.error ? 0 : pins.data?.length ?? 0);
         setBlockedByMe(blocks.error ? null : Boolean(blocks.data?.some((entry) => entry.user_id === userId)));
         setBlockedEither(blocks.error ? null : Boolean(blocks.data?.length));
+        if (!friends.error && !blocks.error && !pins.error) void setLocalValue(userId, `chat-profile:${conversationId}`, {
+          friend: Boolean(friends.data?.length), blockedByMe: Boolean(blocks.data?.some(entry => entry.user_id === userId)),
+          blockedEither: Boolean(blocks.data?.length), pins: pins.data?.length ?? 0,
+        }).catch(() => {});
       } catch {
         if (alive) setFailure({ conversationId, userId, message: "Couldn't open this chat profile. Please retry." });
       } finally {
@@ -128,6 +148,21 @@ export function ChatProfilePage() {
     void load();
     return () => { alive = false; };
   }, [conversationId, userId, sessionLoading, isFocused, retry]);
+
+  useEffect(() => {
+    if (!userId || !isFocused) return;
+    return onReconnect(() => setRetry(value => value + 1));
+  }, [userId, isFocused]);
+  useEffect(() => {
+    if (!userId || !isFocused || !conversationId) return;
+    let alive = true;
+    const unsubscribe = subscribeLocal(userId, () => {
+      void localConversation(userId, conversationId).then(row => {
+        if (alive && !row) { setMember(null); setFailure({ conversationId, userId, message: "This conversation isn't available to you." }); }
+      }).catch(() => {});
+    });
+    return () => { alive = false; unsubscribe(); };
+  }, [userId, isFocused, conversationId]);
 
   const refreshStyles = useCallback(async () => {
     if (!userId) return;
@@ -143,19 +178,11 @@ export function ChatProfilePage() {
   }, [userId, peerId, isFocused]);
 
   useEffect(() => {
-    if (!userId || !peerId) return;
+    if (!userId || !peerId || !isOnline()) return;
     const unsubscribe = presenceManager.subscribe((users) => setOnline(users.some((user) => user.id === peerId)));
     void presenceManager.connect(userId);
     return unsubscribe;
   }, [peerId, userId]);
-
-  useEffect(() => {
-    if (!userId || !peerId) return;
-    const channel = supabase.channel(subscriptionTopic(`chat-profile-style-${userId}`))
-      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "user_preferences", filter: `user_id=eq.${userId}` }, () => { void refreshStyles().catch(() => {}); })
-      .subscribe();
-    return () => { void supabase.removeChannel(channel); };
-  }, [peerId, refreshStyles, userId]);
 
   const returnToChat = (action?: ChatProfileIntent) => {
     if (action && userId) queueChatProfileIntent(conversationId, userId, action);
@@ -168,11 +195,11 @@ export function ChatProfilePage() {
     styleLock.current = true;
     setStyleBusy(true);
     try {
-      const result = await applyBubbleStyle(style);
+      const result = await applyBubbleStyle(style, userId);
       if (result.status !== "applied") { showToast(bubbleStyleFailureMessage(result), { variant: "error" }); return false; }
-      // Only a confirmed RPC may update this account's ownership/selection.
+      // The service accepts only confirmed, unexpired account grants offline.
       setStyleState((previous) => previous ? { ...previous, current: style, owned: new Set([...previous.owned, style]) } : previous);
-      void AsyncStorage.setItem(BUBBLE_STYLE_KEY, style).catch(() => {});
+
       try { await refreshStyles(); }
       catch { showToast("Style applied, but it couldn't refresh. Reopen this page to see it.", { variant: "warning" }); return true; }
       showToast("Chat style updated.", { variant: "success" });

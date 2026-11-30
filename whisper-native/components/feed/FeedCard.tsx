@@ -174,7 +174,7 @@ export const FeedCard = React.memo(function FeedCard({
   const reducedMotion = useReducedMotion();
   const anonName = useAnonName(post.author_id);
   const name = post.is_anonymous === false
-    ? post.author_username || anonName
+    ? post.author_username || post.author_display_name || (post.author_id === myId ? "You" : anonName)
     : anonName;
   const parentAnonName = useAnonName(parentPost?.author_id);
   const rootAnonName = useAnonName(rootPost?.author_id);

@@ -4,6 +4,7 @@ import { MotionPresence } from "@/components/SpringModal";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { ZoomablePhoto } from "./ZoomablePhoto";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
+import { Image as ExpoImage } from "expo-image";
 import { TimelineImage } from "@/components/TimelineImage";
 import { PhotoContextMenu } from "./PhotoContextMenu";
 import { LoadingImage } from "@/components/LoadingImage";
@@ -230,8 +231,12 @@ return () => { cancelAnimation(overlay); };
     </Animated.View>
   ) : null;
 
+  const authorCanOpen = isAuthor && state !== "loading";
   const showPhoto = !isOrdinary && state === "spent" && Boolean(openUri);
   const protection = useProtectedImage(!isOrdinary && (state === "loading" || showPhoto));
+  React.useEffect(() => {
+    if (isAuthor && !isOrdinary && state === "spent" && openUri) setGallery(previous => ({ postId, index: previous.postId === postId ? previous.index : 0, open: true }));
+  }, [isAuthor, isOrdinary, state, openUri, postId]);
 
   React.useEffect(() => {
     tapRef.current = null; holdingPreview.current = false;
@@ -258,6 +263,7 @@ return () => { cancelAnimation(overlay); };
             accessibilityHint={onDoubleTapLike ? "Tap twice quickly to like this whisper" : undefined}
             delayLongPress={280}
             onLongPress={() => { if (currentPost.current !== postId) return; cancelPendingOpen(); tapRef.current = null; suppressTapUntil.current=Date.now()+500; setContextOwner(photoOwnerKey); }}
+            onPressIn={() => { if (online && !viewerOpen && /^https?:/.test(image)) void ExpoImage.prefetch(image, { cachePolicy: "memory-disk" }).catch(() => {}); }}
             onPress={(event) => { if (Date.now()>=suppressTapUntil.current) handleTap(event, () => setViewerOpen(true)); }}
             style={StyleSheet.absoluteFill}
           >
@@ -286,7 +292,7 @@ return () => { cancelAnimation(overlay); };
           <GestureHandlerRootView style={styles.viewer}>
             <StatusBar hidden />
             <ZoomablePhoto key={image} onClose={() => setViewerOpen(false)}>
-              <LoadingImage key={`${image}:${online}`} uri={image} style={styles.viewerImage} contentFit="contain" cachePolicy="memory-disk" />
+              <TimelineImage uri={image} preview={thumbnail} style={styles.viewerImage} contentFit="contain" cachePolicy="memory-disk" />
             </ZoomablePhoto>
             {ordinaryGallery.length > 1 ? (
               <>
@@ -309,18 +315,19 @@ return () => { cancelAnimation(overlay); };
   }
 
   return (
+    <>
     <Pressable
       /* A locked plate's tap spends a look, so it goes through the same window:
          two quick taps like the whisper WITHOUT paying for the picture. */
       onPress={
-        state === "locked" && onOpen
-          ? (event) => handleTap(event, onOpen)
+        (state === "locked" || authorCanOpen) && onOpen
+          ? (event) => handleTap(event, isAuthor && openUri ? () => setViewerOpen(true) : onOpen)
           : undefined
       }
-      disabled={state !== "locked" || !onOpen}
+      disabled={(!authorCanOpen && state !== "locked") || !onOpen}
       style={styles.wrap}
       accessibilityHint={onDoubleTapLike ? "Tap twice quickly to like this whisper" : undefined}
-      accessibilityRole={state === "locked" && onOpen ? "button" : "image"}
+      accessibilityRole={(state === "locked" || authorCanOpen) && onOpen ? "button" : "image"}
       accessibilityLabel={
         state === "locked"
           ? isAuthor
@@ -369,6 +376,17 @@ return () => { cancelAnimation(overlay); };
 
       {likeBurst}
     </Pressable>
+      <MotionPresence>{isAuthor && viewerOpen && openUri && protection.ready ? <Modal visible transparent animationType="fade" onRequestClose={() => setViewerOpen(false)} statusBarTranslucent>
+        <GestureHandlerRootView style={styles.viewer}>
+          <ZoomablePhoto onClose={() => setViewerOpen(false)}>
+            <TimelineImage uri={openUri} style={styles.viewerImage} contentFit="contain" cachePolicy="memory" />
+          </ZoomablePhoto>
+          <Pressable onPress={() => setViewerOpen(false)} style={borderlessPopupStyle(styles.viewerClose)} accessibilityLabel="Close photo" accessibilityRole="button">
+            <Ionicons name="close" size={24} color="#fff" />
+          </Pressable>
+        </GestureHandlerRootView>
+      </Modal> : null}</MotionPresence>
+    </>
   );
 }
 

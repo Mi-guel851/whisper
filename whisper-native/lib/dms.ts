@@ -1029,7 +1029,7 @@ export async function claimAudio(
     return { error: "That voice note is no longer available." };
   }
   const owner=localAccount();
-  if (message.is_view_once !== false || !owner) return claimViewOnce("/api/audio/view", { messageId: message.id }, accessToken, "voice note");
+  if (message.is_view_once || message.audio_viewed_at || !owner) return claimViewOnce("/api/audio/view", { messageId: message.id }, accessToken, "voice note");
   try {
     const uri=await resolveMedia({owner,id:`voice:${message.id}`,kind:"voice",conversationId:message.conversation_id,messageId:message.id,durationMs:message.audio_duration_ms??undefined,extension:"m4a",wifiOnly:options?.wifiOnly,source:async(signal)=>{
       const claimed=await claimViewOnce("/api/audio/view",{messageId:message.id},accessToken,"voice note",signal);

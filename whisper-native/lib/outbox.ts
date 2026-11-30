@@ -25,6 +25,7 @@ export type OutboxEntry = {
   attempts: number;
   error?: string | null;
   nextAttemptAt?: number;
+  retryOnReconnect?: boolean;
   state?: "pending" | "waiting" | "uploading" | "sending" | "failed";
   kind?: "text" | "voice" | "photo" | "sticker" | "reaction" | "read" | "whisper-read";
   recording?: VoiceRecording;
@@ -44,10 +45,16 @@ export type OutboxSender = (
   entry: OutboxEntry
 ) => Promise<{ ok: true; messageId: string } | { ok: false; error: string; retryable?: boolean }>;
 let entries: OutboxEntry[] = [];
+// Visible immediately, but never eligible to transmit until the durable write succeeds.
+const enqueuing = new Map<string, { row: OutboxEntry; task: Promise<void> }>();
+const deleting = new Map<string, Promise<void>>();
+const deleteKey = (row: Pick<OutboxEntry, "senderId" | "id">) => `${row.senderId}:${row.id}`;
 let outboxAccount: string | null = null;
 let loadedFor: string | null = null;
 let loading: Promise<void> | null = null;
 let flushing = false;
+let resuming = false;
+let reconnectRequested = false;
 let running = false;
 let timer: ReturnType<typeof setTimeout> | null = null;
 let lastError: string | null = null;
@@ -65,6 +72,7 @@ export function setOutboxAccount(owner: string | null) {
   if (owner === outboxAccount) return;
   outboxAccount = owner;
   entries = [];
+  enqueuing.clear();
   loadedFor = null;
   loading = null;
   emit();
@@ -87,7 +95,9 @@ export async function loadOutbox() {
   if (loading) return loading;
   const task = readOutboxRows(owner).then((rows) => {
     if (currentOwner() !== owner) return;
-    entries = rows;
+    const merged = new Map(rows.map(row => [row.id, row]));
+    for (const pending of enqueuing.values()) if (pending.row.senderId === owner && !merged.has(pending.row.id)) merged.set(pending.row.id, pending.row);
+    entries = [...merged.values()].sort((a, b) => a.createdAt - b.createdAt);
     loadedFor = owner;
     emit();
   });
@@ -118,34 +128,46 @@ export function useOutbox() {
   void version;
   return getOutbox();
 }
-export async function enqueue(
+export function enqueue(
   entry: Omit<OutboxEntry, "attempts" | "createdAt"> & { createdAt?: number }
-) {
-  await loadOutbox();
-  if (entry.senderId !== currentOwner()) throw new Error("Sign in to queue this message.");
-  const row: OutboxEntry = {
-    ...entry,
-    createdAt: entry.createdAt ?? Date.now(),
-    attempts: 0,
-    error: null,
-    state: "pending",
-    nextAttemptAt: 0,
-  };
-  // A duplicate Android notification action reuses the existing durable entry.
-  if (entries.some((old) => old.id === row.id)) return;
-  await writeOutboxRow(row.senderId, row);
-  if (currentOwner() !== row.senderId) return;
+): Promise<void> {
+  if (entry.senderId !== currentOwner()) return Promise.reject(new Error("Sign in to queue this message."));
+  const existing = enqueuing.get(entry.id);
+  if (existing) return existing.task;
+  if (entries.some(old => old.id === entry.id)) return Promise.resolve();
+  const row: OutboxEntry = { ...entry, createdAt: entry.createdAt ?? Date.now(), attempts: 0, error: null, state: "pending", nextAttemptAt: 0 };
+  const pending = { row, task: Promise.resolve() };
+  pending.task = Promise.resolve().then(async () => {
+    await loadOutbox();
+    if (currentOwner() !== row.senderId || enqueuing.get(row.id) !== pending) throw new Error("Account changed before saving this message.");
+    if (entries.find(item => item.id === row.id) !== row) return;
+    await writeOutboxRow(row.senderId, row);
+  }).catch(error => {
+    if (currentOwner() === row.senderId && enqueuing.get(row.id) === pending) { entries = entries.filter(item => item !== row); emit(); }
+    throw error;
+  }).finally(() => {
+    if (enqueuing.get(row.id) === pending) { enqueuing.delete(row.id); kickOutbox(); }
+  });
+  enqueuing.set(row.id, pending);
   entries = [...entries, row].sort((a, b) => a.createdAt - b.createdAt);
   emit();
-  kickOutbox();
+  return pending.task;
 }
 export async function dequeue(id: string) {
-  const row = entries.find((e) => e.id === id);
-  if (!row || row.senderId !== currentOwner()) return;
-  await deleteOutboxRow(row.senderId, id);
-  if (currentOwner() !== row.senderId) return;
-  entries = entries.filter((e) => e.id !== id);
-  emit();
+  const owner = currentOwner(); if (!owner) return;
+  const key = `${owner}:${id}`;
+  const existing = deleting.get(key); if (existing) return existing;
+  const task = Promise.resolve().then(async () => {
+    // A user may remove the immediately visible bubble before its write finishes.
+    await enqueuing.get(id)?.task.catch(() => {});
+    if (currentOwner() !== owner) return;
+    const row = entries.find(e => e.id === id); if (!row) return;
+    await deleteOutboxRow(owner, id);
+    if (currentOwner() !== owner) return;
+    entries = entries.filter(e => e.id !== id); emit();
+  }).finally(() => { if (deleting.get(key) === task) deleting.delete(key); kickOutbox(); });
+  deleting.set(key, task);
+  return task;
 }
 export async function clearConversationOutbox(id: string) {
   await loadOutbox();
@@ -177,7 +199,7 @@ function schedule() {
   if (!running || timer || !currentOwner() || !isOnline() || AppState.currentState !== "active")
     return;
   const next = getOutbox()
-    .filter((e) => !e.error)
+    .filter((e) => !e.error && !enqueuing.has(e.id) && !deleting.has(deleteKey(e)))
     .reduce((time, e) => Math.min(time, e.nextAttemptAt ?? 0), Infinity);
   if (!Number.isFinite(next)) return;
   timer = setTimeout(() => {
@@ -187,7 +209,7 @@ function schedule() {
 }
 export async function flushOutbox(send: OutboxSender) {
   if (
-    flushing ||
+    flushing || resuming ||
     !isOnline() ||
     !currentOwner() ||
     (AppState.currentState !== "active" && !backgroundSenders.has(send))
@@ -206,6 +228,7 @@ export async function flushOutbox(send: OutboxSender) {
     for (const entry of [...getOutbox()]) {
       if (currentOwner() !== owner || !isOnline()) break;
       if (entry.error) continue;
+      if (enqueuing.has(entry.id) || deleting.has(deleteKey(entry))) { waitingConversations.add(entry.conversationId); continue; }
       if(waitingConversations.has(entry.conversationId))continue;
       if ((entry.nextAttemptAt ?? 0) > Date.now()) {waitingConversations.add(entry.conversationId);continue;}
       await update({
@@ -246,6 +269,7 @@ export async function flushOutbox(send: OutboxSender) {
           ...entry,
           attempts,
           state: "waiting",
+          retryOnReconnect: !isOnline() || isTransportError(result.error),
           nextAttemptAt: Date.now() + retryDelay(attempts),
           error: null,
         });
@@ -264,7 +288,8 @@ export async function flushOutbox(send: OutboxSender) {
       failed ? "rejected" : lastError ? "interrupted" : "completed",
       observed
     );
-    schedule();
+    if (reconnectRequested) void resumeWaitingOutbox().catch(() => {});
+    else schedule();
   }
   return { sent, failed };
 }
@@ -292,6 +317,20 @@ export function kickOutbox() {
       lastError = "Could not access your pending messages. Please retry.";
     });
 }
+export async function resumeWaitingOutbox() {
+  if (!isOnline()) return;
+  if (flushing || resuming) { reconnectRequested = true; return; }
+  resuming = true;
+  reconnectRequested = false;
+  try {
+    await loadOutbox();
+    const owner = currentOwner();
+    for (const row of getOutbox()) {
+      if (currentOwner() !== owner) return;
+      if (!row.error && row.state === "waiting" && row.retryOnReconnect !== false && !enqueuing.has(row.id)) await update({ ...row, nextAttemptAt: 0 });
+    }
+  } finally { resuming = false; kickOutbox(); }
+}
 export function startOutbox() {
   if (running) return () => {};
   running = true;
@@ -300,17 +339,18 @@ export function startOutbox() {
       clearTimeout(timer);
       timer = null;
     }
-    kickOutbox();
+    // Connectivity is new evidence; an old transport backoff must not delay it.
+    void resumeWaitingOutbox().catch(() => { lastError = "Could not resume your pending messages."; });
   };
   const stops = [
     onReconnect(reconnect),
     onForeground(() => {
-      kickOutbox();
+      void resumeWaitingOutbox().catch(() => {});
       void checkConnectionNow();
     }),
   ];
   const app = AppState.addEventListener("change", (state) => {
-    if (state === "active") kickOutbox();
+    if (state === "active") void resumeWaitingOutbox().catch(() => {});
   });
   kickOutbox();
   return () => {

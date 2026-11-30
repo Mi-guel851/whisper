@@ -165,6 +165,7 @@ test("Settings reads identity from the store and never invents a balance", () =>
   assert.doesNotMatch(settings, /\?\? 0\)/);
   assert.match(settings, /const account = useAccount\(userId\);/);
   assert.doesNotMatch(settings, /fetchWallet\(/);
-  /* The username edit goes through the same writer as every other edit. */
-  assert.match(settings, /patchAccountProfile\(userId, \{ username: clean \}\)/);
+  /* Edit Profile owns username editing; Settings must not duplicate it. */
+  assert.doesNotMatch(settings, /openUsernameEditor|usernameOpen|saveUsername/);
+  assert.match(read("../screens/profile/ProfileScreen.tsx"), /username: trimmedUsername/);
 });

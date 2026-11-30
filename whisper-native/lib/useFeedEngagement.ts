@@ -50,6 +50,8 @@ export function useFeedEngagement(viewerId: string | null) {
   const [reposted, setReposted] = useState<Record<string, boolean>>({});
   const [repostCounts, setRepostCounts] = useState<Record<string, number>>({});
   const [imageStates, setImageStates] = useState<Record<string, FeedImageState>>({});
+  const photoRequests = useRef(new Set<string>());
+  const photoScope = useRef(viewerId); photoScope.current = viewerId;
   const [imageUris, setImageUris] = useState<Record<string, string>>({});
   const [pollCounts, setPollCounts] = useState<Record<string, number[]>>({});
   const [pollChoices, setPollChoices] = useState<Record<string, number>>({});
@@ -145,7 +147,7 @@ export function useFeedEngagement(viewerId: string | null) {
       const merged = { ...value };
       for (const row of rows) {
         if (row.has_image && !merged[row.id]) {
-          merged[row.id] = row.author_id === viewer || row.viewer_image_viewed ? "spent" : "locked";
+          merged[row.id] = row.author_id !== viewer && row.viewer_image_viewed ? "spent" : "locked";
         }
       }
       return reuseRecord(value, merged);
@@ -406,13 +408,14 @@ export function useFeedEngagement(viewerId: string | null) {
     async (post: FeedPost) => {
       if (!session?.access_token) return;
       if (!isOnline()) { showToast("Connect to open a view-once photo.", { variant: "subtle" }); return; }
-      if (post.author_id === viewerId) {
-        showToast("This is your own photo whisper.", { variant: "subtle" });
-        return;
-      }
+      // The existing authenticated route exempts authors from consuming a view.
+      if (post.send_state || photoRequests.current.has(post.id)) return;
+      const owner = viewerId;
+      photoRequests.current.add(post.id);
 
       setImageStates((value) => ({ ...value, [post.id]: "loading" }));
-      const result = await claimFeedPhoto(post.id, session.access_token);
+      const result = await claimFeedPhoto(post.id, session.access_token).finally(() => photoRequests.current.delete(post.id));
+      if (photoScope.current !== owner || !isActive()) return;
 
       if ("error" in result) {
         setImageStates((value) => ({ ...value, [post.id]: "unavailable" }));
@@ -423,7 +426,7 @@ export function useFeedEngagement(viewerId: string | null) {
       setImageUris((value) => ({ ...value, [post.id]: result.uri }));
       setImageStates((value) => ({ ...value, [post.id]: "spent" }));
     },
-    [session?.access_token, showToast, viewerId]
+    [session?.access_token, showToast, viewerId, isActive]
   );
 
   const toggleSaved = useCallback(

@@ -1,3 +1,6 @@
+import { localAccount } from "./localFirst/account";
+import { isOnline } from "./net";
+import { loadVerifiedSnapshot, saveVerifiedSnapshot } from "./verifiedSnapshot";
 import { reuseSet } from "./stableCollections";
 /**
  * VERIFICATION — the side-effect half: one shared store, one request per batch.
@@ -46,6 +49,27 @@ const cache = createVerifiedCache(undefined, VERIFIED_CACHE_LIMIT, id => watched
 const badgeRecords = new Map<string, VerifiedBadgeRecord>();
 const listeners = new Set<() => void>();
 
+let snapshotOwner: string | null = null;
+let snapshotTask: Promise<void> | null = null;
+async function hydrateVerifiedSnapshot() {
+ const owner = localAccount();
+ if (snapshotOwner !== owner) { snapshotOwner = owner; snapshotTask = null; badgeRecords.clear(); cache.forget(); }
+ if (!owner) return;
+ if (!snapshotTask) {
+  const task = loadVerifiedSnapshot(owner).then(records => {
+   if (localAccount() !== owner || snapshotOwner !== owner) return;
+   for (const [id, record] of records) if (!badgeRecords.has(id)) { badgeRecords.set(id, record); cache.set(id, true); }
+   notify();
+  }).catch(() => { if (snapshotTask === task) snapshotTask = null; });
+  snapshotTask = task;
+ }
+ await snapshotTask;
+}
+function persistVerifiedSnapshot() {
+ const owner = localAccount();
+ if (owner && owner === snapshotOwner) void saveVerifiedSnapshot(owner, badgeRecords).catch(() => {});
+}
+
 /** Ids waiting for the next batch. */
 let pending = new Set<string>();
 /** The batch currently running, shared by every caller that joined it. */
@@ -68,7 +92,7 @@ function expireBadgeRecords() {
       changed = true;
     }
   }
-  if (changed) notify();
+  if (changed) { persistVerifiedSnapshot(); notify(); }
 }
 export function subscribeVerified(listener: () => void): () => void {
   listeners.add(listener);
@@ -103,6 +127,7 @@ function watchVerified(ids: readonly string[], listener: () => void): () => void
 export function invalidateVerifiedUser(userId: string): void {
   cache.forget(userId);
   badgeRecords.delete(userId);
+  persistVerifiedSnapshot();
   pending.add(userId);
   notify();
   void ensureVerified([userId]);
@@ -126,7 +151,7 @@ export function rememberVerified(userId: string | null | undefined, verified: bo
   if (!userId) return;
   const changed = cache.set(userId, verified);
   const badgeRemoved = !verified && badgeRecords.delete(userId);
-  if (changed || badgeRemoved) notify();
+  if (changed || badgeRemoved) { persistVerifiedSnapshot(); notify(); }
 }
 
 /** Clears one id, or everything on sign-out. */
@@ -134,11 +159,11 @@ export function forgetVerified(userId?: string): void {
   cache.forget(userId);
   if (userId === undefined) {
     pending = new Set<string>();
-    badgeRecords.clear();
+    badgeRecords.clear(); snapshotOwner = null; snapshotTask = null;
     notify();
   } else {
     badgeRecords.delete(userId);
-    notify();
+    persistVerifiedSnapshot(); notify();
   }
 }
 
@@ -147,8 +172,10 @@ async function runBatch(): Promise<void> {
   for (const id of batch) pending.delete(id);
   if (batch.length === 0) return;
   for (const chunk of chunkIds(batch)) {
+    const owner = localAccount();
     let records = new Map<string, VerifiedBadgeRecord>();
     try { records = await fetchVerifiedAuthorBadgeRecords(chunk); } catch { continue; }
+    if (localAccount() !== owner) continue;
     const now = Date.now();
     const verified = new Set<string>();
     let badgeChanged = false;
@@ -161,7 +188,7 @@ async function runBatch(): Promise<void> {
     for (const id of chunk) if (!records.has(id) && badgeRecords.delete(id)) badgeChanged = true;
     const cacheChanged = cache.apply(chunk, verified);
     trimVerifiedEntries(badgeRecords, VERIFIED_CACHE_LIMIT, id => watchedIds.has(id), id => cache.forget(id));
-    if (cacheChanged || badgeChanged) notify();
+    if (cacheChanged || badgeChanged) { persistVerifiedSnapshot(); notify(); }
   }
 }
 
@@ -172,7 +199,9 @@ async function runBatch(): Promise<void> {
  * tick share one request, and a call that arrives while a batch is running
  * joins it. Resolves when the store has been updated; it never throws.
  */
-export function ensureVerified(ids: readonly (string | null | undefined)[]): Promise<void> {
+export async function ensureVerified(ids: readonly (string | null | undefined)[]): Promise<void> {
+  await hydrateVerifiedSnapshot();
+  if (!isOnline()) return;
   const missing = [...new Set([...idsNeedingVerification(ids, cache), ...ids.filter((id): id is string => Boolean(id && cache.read(id) === true && !badgeRecords.has(id)))])];
   for (const id of missing) pending.add(id);
   if (pending.size === 0) return inFlight ?? Promise.resolve();

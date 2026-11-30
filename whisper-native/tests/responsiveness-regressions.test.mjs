@@ -20,7 +20,7 @@ test('ten thousand rapid requests allocate one frame; latest wins and disposal c
  task.schedule(()=>runs++);task.cancel();assert.equal(frames.size,0);assert.equal(runs,1);
 });
 test('unrelated verification notifications do not commit a list render, but a real badge removal does',async()=>{
- const verified=load(file('lib/verified.ts'),{'./supabase':{supabase:{}},'./verification':{fetchVerifiedAuthorBadgeRecords:async ids=>new Map(ids.filter(id=>id==='peer').map(id=>[id,{type:'blue',expiresAt:new Date(Date.now()+86400000).toISOString()}]))}});
+ const verified=load(file('lib/verified.ts'),{'./localFirst/account':{localAccount:()=>null},'./net':{isOnline:()=>true},'./verifiedSnapshot':{loadVerifiedSnapshot:async()=>new Map(),saveVerifiedSnapshot:async()=>{}},'./supabase':{supabase:{}},'./verification':{fetchVerifiedAuthorBadgeRecords:async ids=>new Map(ids.filter(id=>id==='peer').map(id=>[id,{type:'blue',expiresAt:new Date(Date.now()+86400000).toISOString()}]))}});
  verified.rememberVerified('peer',true);let latest,commits=0,view;
  function Probe(){latest=verified.useVerifiedSet(['peer']);React.useLayoutEffect(()=>{commits++});return null;}
  try{

@@ -113,7 +113,8 @@ test("the locked plate likes WITHOUT spending the look", () => {
   /* The one that matters: `onOpen` on a locked view-once plate spends the
      viewer's single look. It goes through the same window, so two quick taps
      like the whisper and pay nothing. */
-  assert.match(photo, /onPress=\{\s*\n\s*state === "locked" && onOpen\s*\n\s*\? \(event\) => handleTap\(event, onOpen\)\s*\n\s*: undefined\s*\n\s*\}/);
+  assert.match(photo, /\(state === "locked" \|\| authorCanOpen\) && onOpen/);
+  assert.match(photo, /handleTap\(event, isAuthor && openUri \? \(\) => setViewerOpen\(true\) : onOpen\)/);
   assert.match(photo, /two quick taps like the whisper WITHOUT paying for the picture/);
   /* The ordinary photo keeps its gallery, through the same handler. */
   assert.match(photo, /onPress=\{\(event\) => \{ if \(Date\.now\(\)>=suppressTapUntil\.current\) handleTap\(event, \(\) => setViewerOpen\(true\)\); \}\}/);

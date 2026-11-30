@@ -1,5 +1,5 @@
+import { localAccount, onLocalAccountChange } from "@/lib/localFirst/account";
 import { PopupTextInput } from "@/components/PopupTextInput";
-import { MessagingStatus } from "@/components/MessagingStatus";
 import { localInbox, saveInbox } from "@/lib/localFirst/repository";
 import { subscribeLocal } from "@/lib/localFirst/database";
 import { borderlessPopupStyle } from "@/lib/popupChrome";
@@ -222,9 +222,18 @@ function Dms() {
       if(!saved.rows.length&&inboxKey){const legacy=await readCache<InboxCache>(inboxKey);if(legacy?.data?.rows?.length){await saveInbox(userId,legacy.data);saved=await localInbox(userId);}}
       apply(saved);
     };
-    const refresh=()=>{void hydrate().catch(()=>{if(alive){localReady.current=true;setLocalError("Your saved chats could not be opened. Unlock your phone and retry, or restore from the cloud when connected.");setLoading(false)}})};localRefresh.current=refresh;refresh();
-    const stop=subscribeLocal(userId,()=>{void localInbox(userId).then(apply).catch(()=>{})});
-    return()=>{alive=false;stop()};
+    let pending = false, again = false;
+    const refresh = () => {
+      if (!alive || localAccount() !== userId) return;
+      if (pending) { again = true; return; }
+      pending = true;
+      void hydrate().catch(() => { if (alive) { localReady.current = true; setLocalError("Your saved chats could not be opened. Unlock your phone and retry, or restore from the cloud when connected."); setLoading(false); } })
+        .finally(() => { pending = false; if (again && alive) { again = false; refresh(); } });
+    };
+    localRefresh.current = refresh; refresh();
+    const stop = subscribeLocal(userId, refresh);
+    const account = onLocalAccountChange(refresh);
+    return () => { alive = false; stop(); account(); };
   }, [userId,inboxKey]);
 
   const load = useCallback(async () => {
@@ -303,7 +312,7 @@ function Dms() {
       }
     } finally {
       if (request === loadRequestRef.current && inboxOwner.current === userId) {
-        if(localReady.current||inboxSnapshotRef.current.rows.length)setLoading(false);
+        if(localReady.current||inboxSnapshotRef.current.rows.length||!isOnline())setLoading(false);
         setRefreshing(false);
       }
     }

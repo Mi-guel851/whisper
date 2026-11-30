@@ -1,3 +1,5 @@
+import { useAccount } from "@/lib/account";
+import { optimisticFeedIdentity } from "@/lib/feedIdentity";
 import { FittedEmoji } from "@/components/ui/FittedEmoji";
 import { emojiSafeLineHeight } from "@/lib/emojiFit";
 import { FEED_LIFETIME_TIP } from "../../shared/feedPresentation";
@@ -103,6 +105,7 @@ export default function CreateWhisper() {
      and the character count for the same line. A 320dp phone with the system
      font at 1.3x was where the labels used to collide. */
   const { userId, session } = useSession();
+  const ownProfile = useAccount(userId).profile;
   const { showToast } = useToast();
 
   const params = useLocalSearchParams();
@@ -562,6 +565,7 @@ export default function CreateWhisper() {
         photo_view_once: imagePaths.length > 1 ? false : photoModeOffered ? payload.isViewOnce === true : undefined,
         poll_options: payload.pollOptions,
         is_anonymous: payload.isAnonymous,
+        ...optimisticFeedIdentity(payload.isAnonymous, ownProfile),
         like_count: 0,
         reply_count: 0,
         view_count: 0,

@@ -1,3 +1,7 @@
+import { isOrdinaryFeedPhoto } from "@/lib/feedRules";
+import { publicFeedPhotoUrl } from "@/lib/feed";
+import { useAccount } from "@/lib/account";
+import { optimisticFeedIdentity } from "@/lib/feedIdentity";
 import { FEED_BUDGET } from "@/lib/feedPerformance";
 import { reuseArray } from "@/lib/stableCollections";
 import { useLocalePreferences } from "@/lib/localePreferences";
@@ -251,6 +255,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
   const feedBlurTarget = useRef<View>(null);
   const [feedHeaderHeight, setFeedHeaderHeight] = useState(insets.top + 102);
   const { userId, session } = useSession();
+  const ownProfile = useAccount(userId).profile;
   useOpenedActivity(userId, undefined, true);
   const recommendationCursor = useRef<RecommendationCursor | null>(null);
   const feedback = useRef(new Map<string, { kind: string; dwell_ms?: number; event_id?: string }>());
@@ -792,7 +797,8 @@ return () => { cancelAnimation(fabHidden); };
     if (reset && isOnline()) {
       const warm = fresh
         .slice(0, 8)
-        .flatMap((p) => [p.image_preview, ...(p.additional_image_previews ?? [])])
+        .filter(isOrdinaryFeedPhoto)
+        .flatMap((p) => [publicFeedPhotoUrl(p.id, 0, "feed"), ...(p.additional_image_previews ?? []).map((_, index) => publicFeedPhotoUrl(p.id, index + 1, "feed"))])
         .filter((u): u is string => typeof u === "string" && u.startsWith("http"))
         .slice(0, FEED_BUDGET.prefetch);
       if (warm.length) void ExpoImage.prefetch(warm, { cachePolicy: "disk" }).catch(() => {});
@@ -1506,12 +1512,13 @@ return () => { cancelAnimation(fabHidden); };
       has_image: false,
       poll_options: null,
       is_anonymous: anonymous,
+      ...optimisticFeedIdentity(anonymous, ownProfile),
       like_count: 0,
       reply_count: 0,
       view_count: 0,
       send_state: "sending",
     }),
-    [ownLink, userId]
+    [ownLink, userId, ownProfile]
   );
 
   const publishReply = useCallback(

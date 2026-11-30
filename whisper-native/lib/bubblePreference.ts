@@ -64,7 +64,7 @@ export async function hydrateBubblePreference(owner: string): Promise<BubbleStyl
   } catch {}
   return readBubblePreferenceSync(owner);
 }
-/** Called only after a confirmed server selection or successful purchase. */
+/** A server-confirmed selection or a choice covered by a saved account grant. */
 export function saveBubblePreference(owner: string, style: BubbleStyleKey): Promise<void> {
   if (!owner || !isBubbleStyleKey(style)) return Promise.resolve();
   revisions.set(owner, bubblePreferenceRevision(owner) + 1);

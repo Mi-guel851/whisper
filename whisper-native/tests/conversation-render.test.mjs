@@ -211,7 +211,8 @@ test("offline loads do not wait on a stalled cache or strand the screen on a ske
     rendered = await mount(h);
     assert.equal(rendered.root.findAllByType("ConversationSkeleton").length, 0);
     assert.equal(rendered.root.findAllByProps({ accessibilityLabel: "Loading messages" }).length, 0);
-    assert.ok(rendered.root.findAllByProps({ title: "You're offline" }).length >= 1);
+    assert.equal(rendered.root.findAllByProps({ title: "You're offline" }).length, 0);
+    assert.equal(h.calls.network.length, 0);
   } finally {
     if (rendered) await Renderer.act(async () => rendered.unmount());
     console.error = originalError;
@@ -613,4 +614,47 @@ test("an empty cache keeps journaling realtime changes until the server answers"
     if (rendered) await Renderer.act(async () => rendered.unmount());
     console.error = originalError;
   }
+});
+
+
+test("a saved ordinary voice note resolves offline without autoplay, including legacy null view-once flags", async () => {
+  const voice = { ...message("", "saved-voice"), audio_path: "private/voice.m4a", audio_duration_ms: 1000 };
+  const h = createHarness(pure, { online: false, mediaOwner: "me", loadCache: async () => [voice],
+    localMedia: async (owner, id) => { assert.equal(owner, "me"); assert.equal(id, "voice:saved-voice"); return "file:///documents/saved-voice.m4a"; } });
+  const original = console.error; console.error = () => {};
+  let rendered;
+  try {
+    rendered = await mount(h);
+    await Renderer.act(async () => { await flush(); });
+    assert.equal(rendered.root.findAllByType("VoiceNotePlayer").length, 1, JSON.stringify(rendered.root.findByType("FlatList").props.data));
+    const player = rendered.root.findByType("VoiceNotePlayer");
+    assert.equal(player.props.uri, "file:///documents/saved-voice.m4a");
+    assert.equal(player.props.autoPlay, false);
+    assert.equal(player.props.viewOnce, false);
+    assert.equal(h.calls.network.length, 0);
+    assert.equal(rendered.root.findAllByProps({ title: "You're offline" }).length, 0);
+  } finally { if (rendered) await Renderer.act(async () => rendered.unmount()); console.error = original; }
+});
+
+
+test("offline history can traverse beyond the retained window in both directions and revisit evicted rows", async () => {
+  const rows = Array.from({ length: 2400 }, (_, index) => ({ ...message(`cached ${index}`, `history-${index}`), created_at: new Date(Date.UTC(2026, 0, 1) + index * 60000).toISOString() }));
+  const options = { online: false, renderLimit: 8, loadCache: async () => rows.slice(-60),
+    loadOlderCache: async (_owner, _chat, before, limit) => rows.filter(row => row.created_at < before.created_at).slice(-limit),
+    loadNewerCache: async (_owner, _chat, after, limit) => rows.filter(row => row.created_at > after.created_at).slice(0, limit) };
+  const h = createHarness(pure, options); let rendered;
+  const original = console.error; console.error = () => {};
+  const visible = () => rendered.root.findByType("FlatList").props.data.filter(row => row.kind === "message").map(row => row.message);
+  const edge = async (key) => { await Renderer.act(async () => { rendered.root.findByType("FlatList").props[key](); await flush(); }); };
+  try {
+    rendered = await mount(h);
+    for (let page = 0; page < 42; page++) { await edge("onEndReached"); assert.ok(visible().length <= 1200); }
+    assert.ok(visible().some(row => row.id === "history-0"));
+    for (let page = 0; page < 24; page++) { await edge("onStartReached"); assert.ok(visible().length <= 1200); }
+    assert.ok(visible().some(row => row.id === "history-2399"));
+    for (let page = 0; page < 24; page++) await edge("onEndReached");
+    assert.ok(visible().some(row => row.id === "history-0"), "newer paging must re-enable older local paging after its window eviction");
+    assert.equal(h.calls.network.length, 0);
+    assert.equal(rendered.root.findAllByProps({ title: "You're offline" }).length, 0);
+  } finally { if (rendered) await Renderer.act(async () => rendered.unmount()); console.error = original; }
 });

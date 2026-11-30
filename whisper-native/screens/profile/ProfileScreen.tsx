@@ -1305,8 +1305,9 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     [viewerId, resolvedId, showToast, loadFriendState]
   );
 
+  const friendRequestLock = useRef<string | null>(null);
   const onBellPress = async () => {
-    if (!viewerId || !resolvedId) return;
+    if (!viewerId || !resolvedId || friendRequestLock.current === profileScope) return;
     vibrate("tap");
 
     if (friendState === "friends") {
@@ -1318,7 +1319,14 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
       return;
     }
 
+    const requestScope = profileScope;
+    friendRequestLock.current = requestScope;
+    const previous = friendState;
+    setFriendState("pending");
     const result = await sendFriendRequest(viewerId, resolvedId);
+    if (friendRequestLock.current === requestScope) friendRequestLock.current = null;
+    if (profileScopeRef.current !== requestScope) return;
+    if (!result.ok && (result.rateLimited || !result.duplicate)) setFriendState(previous);
     if (result.ok) {
       setFriendState("pending");
       showToast("Friend request sent", { variant: "success" });
@@ -1463,6 +1471,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
 
   // Batch anonymous-name resolution and exact like state for every visible row,
   // including saved posts and older/pinned items.
+  const listRows = useMemo(() => profileListRows(tabRows, activeTab === "media"), [tabRows, activeTab]);
   const visibleIdsKey = tabRows.map((row) => row.post.id).join("|");
   const authorIdsKey = [...new Set(tabRows.map((row) => row.post.author_id).filter(Boolean))].join("|");
   useSyncExternalStore(subscribeAnonNames, anonNamesVersion, anonNamesVersion);
@@ -1487,7 +1496,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     }).catch((error) => console.warn("[profile] likes sync failed:", error));
   }, [viewerId]);
   likeSyncRef.current = syncLikes;
-  useEffect(() => { if (visibleIdsKey) syncLikes(visibleIdsKey.split("|")); }, [visibleIdsKey, syncLikes]);
+  useEffect(() => { const work = scheduleUiWork(() => { if (visibleIdsKey) void syncLikes(visibleIdsKey.split("|")); }); return () => work.cancel(); }, [visibleIdsKey, syncLikes]);
 
   useEffect(() => {
     if (!viewerId) return;
@@ -2217,7 +2226,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
 
         <FlashList
           key={profileScope}
-          data={profileListRows(tabRows, activeTab === "media")}
+          data={listRows}
           onViewableItemsChanged={trackVisible}
           viewabilityConfig={viewabilityConfig}
           numColumns={1}

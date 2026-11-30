@@ -11,7 +11,7 @@ import { useSession } from "@/lib/session";
 import { publicFeedPhotoUrl } from "@/lib/feed";
 import { LinearGradient } from "expo-linear-gradient";
 import { usePostViewCount } from "@/lib/useFeedImpressions";
-import React from "react";
+import React, { useState, useTransition } from "react";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { LikeBurst, LikeBurstLayer, LikeBurstProvider } from "@/components/feed/LikeBurst";
 import { Avatar } from "@/components/Avatar";
@@ -71,19 +71,23 @@ export function ProfileTabBar({
   onChange: (key: ProfileTabKey) => void;
 }) {
   const styles = useStyles(makeStyles);
+  const [pending, startTransition] = useTransition();
+  const [pressedTab, setPressedTab] = useState(active);
+  const selected = pending ? pressedTab : active;
 
   return (
     <ProfileSurface radius={18} enabled={appearance === "own"}>
     <View style={[styles.wrap, appearance === "own" && { borderRadius: 18, borderWidth: 0, backgroundColor: COLORS.surfaceSolid }]}>
       {appearance !== "own" ? <FrostPanel variant="subtle" pointerEvents="none" style={StyleSheet.absoluteFill} /> : null}
       {tabs.map((tab) => {
-        const isActive = tab.key === active;
+        const isActive = tab.key === selected;
         return (
           <Pressable
             key={tab.key}
             onPress={() => {
               vibrate("tap");
-              onChange(tab.key);
+              setPressedTab(tab.key);
+              startTransition(() => onChange(tab.key));
             }}
             style={[styles.tab, isActive && appearance !== "own" && styles.tabActive, appearance === "own" && { minHeight: 40, borderRadius: 18, borderWidth: 0, backgroundColor: "transparent", overflow: "hidden" }]}
             accessibilityRole="tab"
@@ -345,7 +349,8 @@ export const ProfilePostRow = React.memo(function ProfilePostRow({
         {hasMedia && postId ? <View style={styles.postMedia}>
           <PhotoWhisper postId={postId} preview={mediaPreview} state="locked"
             isAuthor={viewerId === authorId} onOpen={onPress} onDoubleTapLike={onLike && !liked ? onLike : undefined}
-            ordinaryUri={ordinaryPhoto ? publicFeedPhotoUrl(postId, 0, "feed") : null} />
+            timelineUri={ordinaryPhoto ? publicFeedPhotoUrl(postId, 0, "feed") : null}
+            ordinaryUri={ordinaryPhoto ? publicFeedPhotoUrl(postId) : null} />
         </View> : null}
       </Animated.View>
       </Pressable>

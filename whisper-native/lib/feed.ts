@@ -944,7 +944,7 @@ export function publicFeedPhotoUrl(postId: string, photoIndex = 0, variant?: "fe
  *
  * Through `/api/feed/photo` with the caller's JWT, never by building a URL out
  * of `image_path`. The route is where the rules live: an expired post answers
- * 410, the author is refused (they cannot spend their own photo), a viewer who
+ * 410, the author is exempt from spending a view, a viewer who
  * has already looked gets 410 too, and the view is recorded in the same request
  * that returns the bytes. A direct link would bypass every one of those.
  *

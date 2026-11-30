@@ -1,3 +1,4 @@
+import { syncBubbleStyle } from "../bubbleStyle";
 import { addNotificationReceivedListener } from "../safeNotifications";
 import { subscriptionTopic } from "../realtime";
 import {
@@ -98,6 +99,7 @@ export async function syncPrivateData(owner: string, reason = "refresh") {
     update({ state: "offline" });
     return;
   }
+  void syncBubbleStyle(owner);
   if (pending) {
     queuedAgain = reason === "event";
     return pending;
@@ -183,7 +185,7 @@ export async function syncPrivateData(owner: string, reason = "refresh") {
         );
         if (session.data.session)
           for (const message of Object.values(previews)
-            .filter((m) => m.audio_path && m.is_view_once === false)
+            .filter((m) => m.audio_path && !m.is_view_once && !m.audio_viewed_at)
             .slice(0, 8))
             void claimAudio(message, session.data.session.access_token).catch(
               () => {}
@@ -673,7 +675,7 @@ export async function resumeRestoration(owner: string) {
             await current();
             const message = JSON.parse(saved.body) as DirectMessage;
             if (
-              message.is_view_once === false &&
+              !message.is_view_once &&
               !message.audio_viewed_at &&
               !message.image_viewed_at
             ) {

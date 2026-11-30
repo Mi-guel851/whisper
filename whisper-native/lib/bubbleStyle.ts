@@ -1,3 +1,6 @@
+import { isOnline, onReconnect, isTransportError } from "./net";
+import { localAccount } from "./localFirst/account";
+import { readBubbleGrant, saveBubbleGrant, pendingBubbleStyle, queuePendingBubbleStyle, clearPendingBubbleStyle } from "./bubbleEntitlements";
 import { AppState } from "react-native";
 import { supabase } from "./supabase";
 import { safeErrorMessage } from "./errors";
@@ -29,6 +32,13 @@ export type BubbleStyleState = {
 };
 
 export async function fetchBubbleStyleState(userId: string): Promise<BubbleStyleState> {
+  if (!isOnline()) {
+    const saved = await readBubbleGrant(userId);
+    if (!saved) throw new Error("Connect once to load your available chat styles.");
+    const pending = await pendingBubbleStyle(userId);
+    const local = readBubblePreferenceSync(userId);
+    return { ...saved, current: pending && saved.owned.has(pending) ? pending : local && saved.owned.has(local) ? local : saved.current };
+  }
   const revision = bubblePreferenceRevision(userId);
   const { data, error } = await supabase.rpc("my_bubble_style_state");
   if (error || !data || !Array.isArray(data.available_styles)) {
@@ -40,9 +50,17 @@ export async function fetchBubbleStyleState(userId: string): Promise<BubbleStyle
   if (revision !== bubblePreferenceRevision(userId)) {
     const local = readBubblePreferenceSync(userId);
     if (local && owned.has(local)) current = local;
-  } else await saveBubblePreference(userId, current).catch(() => {});
-  return { current, owned, included: data.included === true,
+  }
+  const pending = await pendingBubbleStyle(userId);
+  if (pending && owned.has(pending)) current = pending;
+  else if (pending) await clearPendingBubbleStyle(userId, pending);
+  const latest = readBubblePreferenceSync(userId);
+  if (revision !== bubblePreferenceRevision(userId) && latest && owned.has(latest)) current = latest;
+  await saveBubblePreference(userId, current).catch(() => {});
+  const state = { current, owned, included: data.included === true,
     expiresAt: typeof data.expires_at === "string" ? data.expires_at : null };
+  await saveBubbleGrant(userId, state).catch(() => {});
+  return state;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -64,6 +82,19 @@ export function bubbleStyleFailureMessage(result: Exclude<ApplyStyleResult, { st
 
 /** The expected zero price also prevents new clients buying from an older server. */
 export async function applyBubbleStyle(style: BubbleStyleKey, owner?: string | null): Promise<ApplyStyleResult> {
+  if (owner && localAccount() === owner) {
+    const grant = await readBubbleGrant(owner);
+    if (style === "aurora" || grant?.owned.has(style)) {
+      await queuePendingBubbleStyle(owner, style);
+      await saveBubblePreference(owner, style);
+      if (isOnline()) void syncBubbleStyle(owner);
+      return { status: "applied", style, charged: 0, balance: null };
+    }
+  }
+  if (!isOnline()) return { status: "error", message: "Connect once to confirm which chat styles are available to your account." };
+  return applyRemoteBubbleStyle(style, owner);
+}
+async function applyRemoteBubbleStyle(style: BubbleStyleKey, owner?: string | null): Promise<ApplyStyleResult> {
   const { data, error } = await supabase.rpc("apply_bubble_style", {
     p_style: style,
     p_expected_price: 0,
@@ -95,19 +126,24 @@ export async function applyBubbleStyle(style: BubbleStyleKey, owner?: string | n
 export function watchBubbleStyleState(userId: string, receive: (state: BubbleStyleState | null) => void): () => void {
   let alive = true;
   let generation = 0;
+  let settled = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const refresh = async () => {
     const request = ++generation;
     try {
       const state = await fetchBubbleStyleState(userId);
       if (!alive || request !== generation) return;
+      settled = true;
       receive(state);
       clearTimeout(timer);
       const expiry = state.expiresAt ? Date.parse(state.expiresAt) : NaN;
       if (Number.isFinite(expiry) && expiry > Date.now()) {
         timer = setTimeout(() => void refresh(), Math.min(2147000000, expiry - Date.now() + 100));
       }
-    } catch { if (alive && request === generation) receive(null); }
+    } catch {
+      const saved = await readBubbleGrant(userId).catch(() => null);
+      if (alive && request === generation) { settled = true; receive(saved); }
+    }
   };
   let channel = supabase.channel(`bubble-entitlements-${userId}-${Math.random()}`);
   for (const table of ["user_preferences", "membership_accounts", "membership_subscriptions"]) {
@@ -115,6 +151,29 @@ export function watchBubbleStyleState(userId: string, receive: (state: BubbleSty
   }
   channel.subscribe();
   const appState = AppState.addEventListener("change", status => { if (status === "active") void refresh(); });
+  const reconnect = onReconnect(() => { void syncBubbleStyle(userId).then(() => refresh()); });
+  void readBubbleGrant(userId).then(saved => { if (alive && !settled && saved) receive(saved); }).catch(() => {});
   void refresh();
-  return () => { alive = false; generation++; clearTimeout(timer); appState.remove(); void supabase.removeChannel(channel); };
+  return () => { alive = false; generation++; clearTimeout(timer); reconnect(); appState.remove(); void supabase.removeChannel(channel); };
+}
+
+const syncingStyles = new Map<string, Promise<void>>();
+/** Latest-choice preference outbox. A server rejection reconciles appearance;
+ * it can never charge coins or grant membership locally. */
+export function syncBubbleStyle(owner: string): Promise<void> {
+ const existing = syncingStyles.get(owner); if (existing) return existing;
+ const task = (async () => {
+  while (isOnline() && localAccount() === owner) {
+   const style = await pendingBubbleStyle(owner); if (!style) return;
+   try {
+    const result = await applyRemoteBubbleStyle(style);
+    if (localAccount() !== owner) return;
+    if (result.status === "error" && isTransportError({ message: result.message })) return;
+    if (!await clearPendingBubbleStyle(owner, style)) continue;
+    if (result.status === "applied") await saveBubblePreference(owner, style);
+    else await fetchBubbleStyleState(owner).catch(() => {});
+   } catch { return; }
+  }
+ })().finally(() => { if (syncingStyles.get(owner) === task) syncingStyles.delete(owner); });
+ syncingStyles.set(owner, task); return task;
 }

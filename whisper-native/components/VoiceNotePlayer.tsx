@@ -1,3 +1,4 @@
+import { isOnline } from "@/lib/net";
 import { localMedia,currentMediaOwner } from "@/lib/localFirst/media";
 import { useVoiceNoteProximity } from "@/lib/voiceNoteProximity";
 import { readableBubble } from "@/lib/bubbleContrast";
@@ -188,8 +189,11 @@ export function VoiceNotePlayer({
     if (!current()) return null;
     let target = uri ?? source;
     const owner=currentMediaOwner();
-    if(!viewOnce&&owner&&messageId){const saved=await localMedia(owner,`voice:${messageId}`);if(saved)target=saved;}
+    if(!viewOnce&&owner&&messageId&&(!target||!/^file:/i.test(target))){const saved=await localMedia(owner,`voice:${messageId}`);if(saved)target=saved;}
     if(!current())return null;
+    if (!isOnline() && (!target || /^https?:/i.test(target))) {
+      setStatus("error"); setError("This voice note isn’t saved on this phone yet. Download it when connected."); return null;
+    }
 
     /* A view-once note is claimed exactly once, when the user first plays it. */
     if (!target && onClaim && !claimed.current) {
