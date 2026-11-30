@@ -19,7 +19,7 @@ import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "
 import { Screen } from "@/components/Screen";
 import { Sheet, SheetRow } from "@/components/Sheet";
 import { Toggle } from "@/components/Toggle";
-import { patchAccountProfile, useAccount } from "@/lib/account";
+import { useAccount } from "@/lib/account";
 import { SkeletonBox, SkeletonRegion } from "@/components/skeleton/primitives";
 import { hapticsEnabled, setHapticsEnabled, vibrate } from "@/lib/haptics";
 import { animatedEmojisEnabled, loadAnimatedEmojiPreference, setAnimatedEmojisEnabled } from "@/lib/animatedEmojiPreference";
@@ -48,7 +48,6 @@ import {
 import {
   DEFAULT_PREFS,
   fetchNotificationPrefs,
-  primeProfileCache,
   saveNotificationPref,
   whisperLink,
   type NotificationPrefs,
@@ -212,68 +211,6 @@ export default function Settings() {
       { variant: "subtle" }
     );
   };
-
-  /* USERNAME — the same edit the website's profile sheet performs
-     (components/EditProfileModal.tsx): 3–24 characters of [a-z0-9_.], saved
-     straight to `profiles.username` under the signed-in user's id. The
-     database's unique index is the referee; 23505 is the one failure with a
-     message a person can act on. Until now this row only toasted "changed on
-     the website" — the link, the share card and every @mention read this
-     field, so native needed the edit too. */
-  const [usernameOpen, setUsernameOpen] = useState(false);
-  const [usernameDraft, setUsernameDraft] = useState("");
-  const [usernameSaving, setUsernameSaving] = useState(false);
-
-  const openUsernameEditor = useCallback(() => {
-    setUsernameDraft(profile?.username ?? "");
-    setUsernameOpen(true);
-  }, [profile?.username]);
-
-  const usernameError = useMemo(() => {
-    if (!usernameDraft) return "Username is required";
-    if (usernameDraft.length < 3) return "At least 3 characters";
-    return null;
-  }, [usernameDraft]);
-
-  const usernameDirty = usernameDraft !== (profile?.username ?? "");
-  const canSaveUsername = usernameOpen && usernameDirty && !usernameError && !usernameSaving;
-
-  const saveUsername = useCallback(async () => {
-    if (!userId || !canSaveUsername) return;
-    setUsernameSaving(true);
-    const clean = usernameDraft.trim();
-    const { error } = await supabase
-      .from("profiles")
-      .update({ username: clean })
-      .eq("id", userId);
-    setUsernameSaving(false);
-
-    if (error) {
-      // 23505 is Postgres' unique_violation — the username is taken.
-      const duplicate = error.code === "23505" || /duplicate|unique/i.test(error.message);
-      showToast(
-        duplicate ? "That username is already taken." : safeErrorMessage(error, "Couldn't save that username."),
-        { variant: "error" }
-      );
-      return;
-    }
-
-    /* One writer for identity: the shared store, which also persists it, so
-       the feed hero and the drawer show the new handle without a refetch. */
-    if (userId) patchAccountProfile(userId, { username: clean });
-    /* The profile row is cached app-wide (`fetchProfile`), and the share card
-       resolves this account's whisper link through that cache — without this
-       prime, a card shared right after the edit would still carry the old
-       username until the cache aged out. This is the helper's documented
-       purpose: optimistic edit support. Skipped when the row never loaded,
-       so a half-empty Profile is never written into the cache. */
-    if (profile) {
-      await primeProfileCache(userId, { ...profile, username: clean });
-    }
-    vibrate("success");
-    showToast("Username updated", { variant: "success" });
-    setUsernameOpen(false);
-  }, [canSaveUsername, profile, showToast, userId, usernameDraft]);
 
   const rows: { key: keyof NotificationPrefs; label: string; detail?: string; icon: keyof typeof Ionicons.glyphMap }[] = [
     {
@@ -508,12 +445,6 @@ export default function Settings() {
           {identityKnown ? (
             <>
           <SheetRow
-            icon="at-outline"
-            label="Username"
-            detail={profile?.username ? `@${profile.username}` : "Not set"}
-            onPress={openUsernameEditor}
-          />
-          <SheetRow
             icon="link-outline"
             label="Your whisper link"
             detail={whisperLink(profile?.username)}
@@ -614,53 +545,8 @@ export default function Settings() {
       <Sheet visible={languageOpen} onClose={() => setLanguageOpen(false)} title="Language & region" subtitle="Whisper follows your device automatically. Change these only if you prefer something different." scroll><LanguageRegionSettings /></Sheet>
 
       {/* Username editor — the native twin of the website's EditProfileModal
-          username field, one field at a time. */}
-      <Sheet
-        visible={usernameOpen}
-        onClose={() => {
-          if (!usernameSaving) setUsernameOpen(false);
-        }}
-        title="Username"
-        subtitle="3–24 characters: letters, numbers, dots and underscores"
-      >
-        <View style={borderlessPopupStyle(styles.usernameField)}>
-          <Text style={styles.usernamePrefix}>@</Text>
-          <PopupTextInput
-            value={usernameDraft}
-            onChangeText={(text) =>
-              setUsernameDraft(text.replace(/[^a-zA-Z0-9_.]/g, "").toLowerCase())
-            }
-            maxLength={24}
-            autoCapitalize="none"
-            autoCorrect={false}
-            autoFocus
-            placeholder="username"
-            placeholderTextColor={COLORS.subtle}
-            style={styles.usernameInput}
-            editable={!usernameSaving}
-          />
-        </View>
-        <Text style={styles.usernamePreview} numberOfLines={1}>
-          {whisperLink(usernameDraft || "username")}
-        </Text>
-        {usernameError ? <Text style={styles.usernameError}>{usernameError}</Text> : null}
-        <Pressable
-          onPress={() => void saveUsername()}
-          disabled={!canSaveUsername}
-          style={borderlessPopupStyle(({ pressed }) => [
-            styles.usernameSave,
-            !canSaveUsername && styles.usernameSaveDisabled,
-            pressed && canSaveUsername && styles.usernameSavePressed,
-          ])}
-          accessibilityRole="button"
-          accessibilityLabel="Save username"
-          accessibilityState={{ disabled: !canSaveUsername, busy: usernameSaving }}
-        >
-          <Text style={styles.usernameSaveText}>
-            {usernameSaving ? "Saving…" : "Save username"}
-          </Text>
-        </Pressable>
-      </Sheet>
+          input, one field at a time. */}
+
     </Screen>
   );
 }
@@ -826,33 +712,6 @@ const makeStyles = () =>
       overflow: "hidden",
     },
     sectionInner: { paddingHorizontal: 14, paddingVertical: 4 },
-
-    usernameField: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 2,
-      borderWidth: 1,
-      borderColor: GLASS.input.border,
-      borderRadius: GLASS.input.radius,
-      backgroundColor: GLASS.input.bg,
-      paddingHorizontal: 14,
-      paddingVertical: 12,
-    },
-    usernamePrefix: { color: COLORS.muted, fontSize: 16, fontWeight: "800" },
-    usernameInput: { flex: 1, color: COLORS.text, fontSize: 16, fontWeight: "700", paddingVertical: 0 },
-    usernamePreview: { color: COLORS.subtle, fontSize: 12, marginTop: 8 },
-    usernameError: { color: COLORS.danger, fontSize: 12, marginTop: 8, fontWeight: "700" },
-    usernameSave: {
-      minHeight: 50,
-      borderRadius: RADIUS.lg,
-      backgroundColor: COLORS.cyan,
-      alignItems: "center",
-      justifyContent: "center",
-      marginTop: 16,
-    },
-    usernameSaveDisabled: { opacity: 0.45 },
-    usernameSavePressed: { opacity: 0.85 },
-    usernameSaveText: { color: COLORS.contrast, fontSize: 14.5, fontWeight: "900" },
 
     walletRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12 },
     addressRow: {

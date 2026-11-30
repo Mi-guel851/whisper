@@ -203,8 +203,38 @@ export function useAnonNames(userIds: (string | null | undefined)[]): string[] {
 }
 
 
-export async function ensureAnonNames(userIds: readonly string[]):Promise<void>{
- const owner=localAccount();if(owner){try{const rows=await withAccountDb(owner,db=>db.getAllAsync<{id:string;body:string}>("SELECT id,body FROM profiles"));let changed=false;for(const row of rows){const value=JSON.parse(row.body);if(typeof value.anon_name==="string"&&!storedNames.has(row.id)){storedNames.set(row.id,value.anon_name);changed=true;}}if(changed)notify()}catch{}}
- if(!isOnline())return;await networkEnsureAnonNames(userIds as string[]);
- if(owner)await withAccountDb(owner,async db=>{await db.withTransactionAsync(async()=>{for(const id of userIds){const name=storedNames.get(id);if(name)await db.runAsync("INSERT OR REPLACE INTO profiles(id,body,updated_at) VALUES(?,?,?)",[id,JSON.stringify({anon_name:name}),Date.now()]);}})}).catch(()=>{});
+let namesDiskOwner: string | null = null;
+let namesDiskTask: Promise<void> | null = null;
+const persistedNames = new Map<string, string>();
+async function hydrateSavedNames(owner: string) {
+ if (namesDiskOwner !== owner) { namesDiskOwner = owner; namesDiskTask = null; persistedNames.clear(); }
+ if (!namesDiskTask) {
+  const task = withAccountDb(owner, db => db.getAllAsync<{ id: string; body: string }>("SELECT id,body FROM profiles ORDER BY updated_at DESC LIMIT 8192")).then(rows => {
+   if (localAccount() !== owner || namesDiskOwner !== owner) return;
+   let changed = false;
+   for (const row of rows) {
+    try { const value = JSON.parse(row.body); if (typeof value.anon_name === "string") {
+     persistedNames.set(row.id, value.anon_name);
+     if (!storedNames.has(row.id)) { storedNames.set(row.id, value.anon_name); changed = true; }
+    } } catch {}
+   }
+   trimNameCaches(); if (changed) notify();
+  }).catch(() => { if (namesDiskTask === task) namesDiskTask = null; });
+  namesDiskTask = task;
+ }
+ await namesDiskTask;
+}
+export async function ensureAnonNames(userIds: readonly string[]): Promise<void> {
+ const owner = localAccount();
+ if (owner) await hydrateSavedNames(owner);
+ if (!isOnline()) return;
+ await networkEnsureAnonNames(userIds as string[]);
+ if (!owner || localAccount() !== owner) return;
+ const changed = [...new Set(userIds)].flatMap(id => {
+  const name = storedNames.get(id); return name && persistedNames.get(id) !== name ? [{ id, name }] : [];
+ });
+ if (!changed.length) return;
+ await withAccountDb(owner, async db => { await db.withTransactionAsync(async () => {
+  for (const { id, name } of changed) await db.runAsync("INSERT OR REPLACE INTO profiles(id,body,updated_at) VALUES(?,?,?)", [id, JSON.stringify({ anon_name: name }), Date.now()]);
+ }); }).then(() => { if (localAccount() === owner) for (const { id, name } of changed) persistedNames.set(id, name); }).catch(() => {});
 }

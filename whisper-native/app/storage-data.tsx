@@ -62,7 +62,7 @@ export default function StorageAndData() {
         getRestoreState(userId),
         withAccountDb(userId, (db) =>
           db.getAllAsync<MediaRecord>(
-            "SELECT * FROM media WHERE protected=0 AND kind<>'staging' ORDER BY bytes DESC LIMIT 40"
+            "SELECT * FROM media WHERE protected=0 AND kind NOT IN ('staging','avatar') ORDER BY bytes DESC LIMIT 40"
           )
         ),
       ]);
@@ -344,7 +344,7 @@ export default function StorageAndData() {
         ) : null}
         {media.length ? (
           <GlassSurface style={styles.card}>
-            <Text style={styles.heading}>Largest downloads</Text>
+            <Text style={styles.heading}>Downloaded chat media</Text>
             {media.map((item) => (
               <Pressable
                 key={item.id}

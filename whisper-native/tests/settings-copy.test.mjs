@@ -16,6 +16,7 @@ import { test } from "node:test";
 
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), "utf8");
 const settings = read("../app/settings.tsx");
+const profile = read("../screens/profile/ProfileScreen.tsx");
 
 test("sections are headings only — no subtitle repeats the title", () => {
   assert.doesNotMatch(settings, /subtitle="What reaches your phone"/);
@@ -58,7 +59,6 @@ test("the sections and controls are unchanged", () => {
 
     "Activity log",
     "Blocked accounts",
-    "Username",
     "Your whisper link",
 
     "Privacy policy",
@@ -77,7 +77,8 @@ test("the sections and controls are unchanged", () => {
   assert.match(settings, /saveNotificationPref\(userId, key, value\)/);
   assert.match(settings, /syncDeviceMessagePreview\(mode\)/);
   assert.match(settings, /setBubblesEnabled\(value\)/);
-  assert.match(settings, /\.update\(\{ username: clean \}\)\s*\.eq\("id", userId\)/);
+  assert.doesNotMatch(settings, /openUsernameEditor|usernameOpen/);
+  assert.match(profile, /saveProfile\(viewerId/);
   assert.match(settings, /signOut\(\)/);
 });
 
@@ -125,15 +126,14 @@ test("material facts and warnings survive the cleanup", () => {
   const policyCopy = read("../lib/notificationPolicyCore.ts");
   assert.match(policyCopy, /Bubbles must be allowed for Whisper in Android settings\./);
   /* The username editor keeps its validation hint, which is not obvious. */
-  assert.match(settings, /3–24 characters: letters, numbers, dots and underscores/);
+  assert.match(profile, /validateUsername\(trimmedUsername\)/);
 });
 
 test("removed descriptions did not remove accessibility or feedback", () => {
   assert.match(settings, /accessibilityLabel="Go back"/);
   assert.match(settings, /accessibilityLabel="Search settings"/);
-  assert.match(settings, /accessibilityLabel="Save username"/);
-  assert.match(settings, /accessibilityState=\{\{ disabled: !canSaveUsername, busy: usernameSaving \}\}/);
-  assert.match(settings, /showToast\([\s\S]{0,80}"That username is already taken\."/);
+  assert.match(profile, /error=\{usernameFieldError\}/);
+  assert.match(profile, /showToast\("That username is already taken\."/);
   assert.match(settings, /Couldn't save that setting\. Try again\./);
   /* The optional description is rendered only when it exists, and the row's
      accessible text remains the label. */

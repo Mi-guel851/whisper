@@ -211,7 +211,8 @@ test("offline loads do not wait on a stalled cache or strand the screen on a ske
     rendered = await mount(h);
     assert.equal(rendered.root.findAllByType("ConversationSkeleton").length, 0);
     assert.equal(rendered.root.findAllByProps({ accessibilityLabel: "Loading messages" }).length, 0);
-    assert.ok(rendered.root.findAllByProps({ title: "You're offline" }).length >= 1);
+    assert.equal(rendered.root.findAllByProps({ title: "You're offline" }).length, 0);
+    assert.equal(h.calls.network.length, 0);
   } finally {
     if (rendered) await Renderer.act(async () => rendered.unmount());
     console.error = originalError;
@@ -613,4 +614,24 @@ test("an empty cache keeps journaling realtime changes until the server answers"
     if (rendered) await Renderer.act(async () => rendered.unmount());
     console.error = originalError;
   }
+});
+
+
+test("a saved ordinary voice note resolves offline without autoplay, including legacy null view-once flags", async () => {
+  const voice = { ...message("", "saved-voice"), audio_path: "private/voice.m4a", audio_duration_ms: 1000 };
+  const h = createHarness(pure, { online: false, mediaOwner: "me", loadCache: async () => [voice],
+    localMedia: async (owner, id) => { assert.equal(owner, "me"); assert.equal(id, "voice:saved-voice"); return "file:///documents/saved-voice.m4a"; } });
+  const original = console.error; console.error = () => {};
+  let rendered;
+  try {
+    rendered = await mount(h);
+    await Renderer.act(async () => { await flush(); });
+    assert.equal(rendered.root.findAllByType("VoiceNotePlayer").length, 1, JSON.stringify(rendered.root.findByType("FlatList").props.data));
+    const player = rendered.root.findByType("VoiceNotePlayer");
+    assert.equal(player.props.uri, "file:///documents/saved-voice.m4a");
+    assert.equal(player.props.autoPlay, false);
+    assert.equal(player.props.viewOnce, false);
+    assert.equal(h.calls.network.length, 0);
+    assert.equal(rendered.root.findAllByProps({ title: "You're offline" }).length, 0);
+  } finally { if (rendered) await Renderer.act(async () => rendered.unmount()); console.error = original; }
 });

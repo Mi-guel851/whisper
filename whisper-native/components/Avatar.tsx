@@ -32,6 +32,7 @@ export function Avatar({
   official = false,
   imageUrl,
   ring = true,
+  persistent = false,
 }: {
   authorId?: string | null;
   size?: number;
@@ -39,6 +40,7 @@ export function Avatar({
   /** A real avatar (the signed-in user's own profile picture). */
   imageUrl?: string | null;
   ring?: boolean;
+  persistent?: boolean;
   /** Lean native recycling for dense timelines; capture surfaces keep their decode gate. */
   timeline?: boolean;
 }) {
@@ -46,7 +48,7 @@ export function Avatar({
   const rounded = size / 2;
   const ImageView = TimelineImage;
   const [offlineAvatar,setOfflineAvatar]=useState<string|null>(null);
-  useEffect(()=>{let alive=true;setOfflineAvatar(null);const owner=localAccount();if(owner&&authorId)void(async()=>{const reference=imageUrl?imageUrl.split("?")[0]:generatedAvatarUrl(authorId);const id=imageUrl?`avatar:${authorId}:${reference}`:`avatar:${authorId}`;let uri=await localMedia(owner,id);if(!uri&&reference&&await autoDownloadAllowed(owner))uri=await resolveMedia({owner,id,kind:"avatar",source:async()=>imageUrl??generatedAvatarUrl(authorId),extension:"png"});if(alive)setOfflineAvatar(uri)})().catch(()=>{});return()=>{alive=false}},[authorId,imageUrl]);
+  useEffect(()=>{let alive=true;setOfflineAvatar(null);const owner=localAccount();if(owner&&authorId)void(async()=>{const reference=imageUrl?imageUrl.split("?")[0]:generatedAvatarUrl(authorId);const id=imageUrl?`avatar:${authorId}:${reference}`:`avatar:${authorId}`;let uri=await localMedia(owner,id);if(!uri&&reference&&(persistent||authorId===owner)&&await autoDownloadAllowed(owner))uri=await resolveMedia({owner,id,kind:"avatar",source:async()=>imageUrl??generatedAvatarUrl(authorId),extension:"png"});if(alive)setOfflineAvatar(uri)})().catch(()=>{});return()=>{alive=false}},[authorId,imageUrl,persistent]);
 
   const inner = official ? (
     <View

@@ -1,11 +1,10 @@
 import { PopupTextInput } from "@/components/PopupTextInput";
 import { withReadDeadline } from "@/lib/readDeadline";
 import { pendingMessage } from "@/lib/localFirst/pendingMessage";
-import { MessagingStatus } from "@/components/MessagingStatus";
 import { getLocalValue,setLocalValue } from "@/lib/localFirst/database";
 import { localConversation, localReactions, saveReactions, saveConversations, tombstoneMessage } from "@/lib/localFirst/repository";
 import { sendQueuedEntry } from "@/lib/localFirst/sender";
-import { retainMedia, localMedia, releaseStaging } from "@/lib/localFirst/media";
+import { retainMedia, localMedia, releaseStaging, currentMediaOwner } from "@/lib/localFirst/media";
 import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { MotionPresence } from "@/components/SpringModal";
 import { SPRINGS } from "@/lib/springs";
@@ -1254,6 +1253,7 @@ function ConversationScreen() {
           const rows = mergeCachedWithLive(cachedRows, current.rows, changes);
           return { ...current, rows, hydration: { conversationId, rows: cachedRows } };
         });
+        setHistoryError(null);
         setLoading(false);
       });
     }
@@ -1262,8 +1262,9 @@ function ConversationScreen() {
        a radio request, a wallet read or a gate query on a dead connection. */
     if (!isOnline()) {
       if (stillCurrent()) setLoading(false);
-      await withReadDeadline(() => hydration?.promise ?? Promise.resolve([]), 1500).catch(() => []);
-      if(stillCurrent()){setLoading(false);if(!messagesRef.current.length)setHistoryError("latest");}
+      // Disk hydration owns the result; a network deadline must not label a
+      // slower encrypted local read as a missing offline transcript.
+      void hydration?.promise.then(rows => { if (stillCurrent() && !rows.length) setHistoryError("latest"); });
       return;
     }
 
@@ -1445,10 +1446,9 @@ function ConversationScreen() {
     setLoadingOlder(true);
     const snapshot = new Map(messagesRef.current.map((message) => [message.id, message]));
     try {
-      let fromCache = !isOnline();
-      let older: DirectMessage[];
-      if (fromCache) older = await loadTranscriptBefore(userId, conversationId, before, MESSAGE_PAGE_SIZE);
-      else {
+      let older = await loadTranscriptBefore(userId, conversationId, before, MESSAGE_PAGE_SIZE);
+      let fromCache = older.length > 0 || !isOnline();
+      if (!fromCache) {
         try { older = await fetchMessages(conversationId, MESSAGE_PAGE_SIZE, before); }
         catch (error) {
           older = await loadTranscriptBefore(userId, conversationId, before, MESSAGE_PAGE_SIZE);
@@ -1456,7 +1456,7 @@ function ConversationScreen() {
           fromCache = true;
         }
       }
-      if (fromCache && !older.length) throw new Error("Connect to load messages that aren't saved on this phone.");
+      if (fromCache && !older.length) { setHasMoreHistory(false); setHistoryError(null); return; }
       if (activeConversationRef.current !== conversationId) return;
       if (older.length) oldestLoadedRef.current = older[0];
       setHistoryError((current) => current === "older" ? null : current);
@@ -2984,7 +2984,7 @@ function ConversationScreen() {
           }
           ListFooterComponent={
             <>
-              {loading || openSkeleton ? (
+              {(loading || openSkeleton) && messages.length === 0 ? (
                 <View style={styles.loadingOlder} accessibilityLabel="Loading messages">
                   <ActivityIndicator color={COLORS.subtle} />
                   <Text style={styles.loadingOlderText}>Loading messages…</Text>
@@ -2996,7 +2996,7 @@ function ConversationScreen() {
                 </View>
               ) : hasMoreHistory || historyError ? (
                 !online ? (
-                  <EmptyState icon="cloud-offline-outline" title="You're offline" body="Connect to the internet to load this content." />
+                  null
                 ) : (
                   <Pressable
                     onPress={() => { if (historyError === "latest" || !oldestLoadedRef.current) void load(); else void loadOlder(); }}
@@ -3004,7 +3004,7 @@ function ConversationScreen() {
                     accessibilityLabel={historyError ? "Retry loading message history" : "Load older messages"}
                     style={styles.loadingOlder}
                   >
-                    <Text style={styles.loadingOlderText}>{historyError ? "Couldn't sync messages. Tap to retry." : "Load older messages"}</Text>
+                    <Text style={styles.loadingOlderText}>{historyError ? "Couldn't load earlier messages. Tap to retry." : "Load older messages"}</Text>
                   </Pressable>
                 )
               ) : null}
@@ -3114,7 +3114,6 @@ function ConversationScreen() {
              is typing into. */
           <View style={[styles.composer, { paddingBottom: composerBottomInset }]}>
             <View style={styles.composerInner}>
-              <MessagingStatus />
               {recorder.isRecording || pendingVoice ? (
                 <VoiceRecorderPanel
                   normalEnabled
@@ -3957,6 +3956,16 @@ function MessageBubble({
   const bareEmoji = emojiCount === 1;
   const bubblePaint = useMemo(() => readableBubble(bubbleColors ?? [GRADIENT_COLORS[0], GRADIENT_COLORS[1]], CHAT.canvas), [bubbleColors, styles]);
   const hasVoice = Boolean(message.audio_path) || Boolean(message.audio_viewed_at);
+  const mediaOwner = currentMediaOwner();
+  const [savedVoice, setSavedVoice] = useState<{ owner: string; id: string; uri: string } | null>(null);
+  const reusableVoice = hasVoice && !message.is_view_once && !message.audio_viewed_at;
+  useEffect(() => {
+    if (presentational || !mediaOwner || !reusableVoice || claimedAudioUri) return;
+    let alive = true;
+    void localMedia(mediaOwner, `voice:${message.id}`).then(uri => { if (alive && uri) setSavedVoice({ owner: mediaOwner, id: message.id, uri }); }).catch(() => {});
+    return () => { alive = false; };
+  }, [mediaOwner, message.id, reusableVoice, claimedAudioUri, presentational]);
+  const localVoiceUri = savedVoice?.owner === mediaOwner && savedVoice.id === message.id ? savedVoice.uri : undefined;
   const isSendingVoice = message.media_kind === "sending-voice";
   const sendingPhoto = message.media_kind === "sending-view-once" ? message.media_url ?? undefined : undefined;
   const hasPhoto = Boolean(message.image_path) || Boolean(message.image_viewed_at) || Boolean(sendingPhoto);
@@ -4046,9 +4055,8 @@ function MessageBubble({
       : bareEmoji || (isSticker && !message.content)
         ? "chip"
         : "inside";
-  // Inline native Text lets the receipt flow onto the last line naturally,
-  // without onTextLayout measurements, JS sizing loops or a forced footer row.
-  const inlineTextMeta = Boolean(message.content) && emojiCount === 0 && !isSticker && !sendFailed;
+  // Keep the receipt independent of text wrapping, anchored inside the bubble.
+  const inlineTextMeta = false; // Receipts stay in the bottom-right footer for every text length.
   const compactMedia = !hasQuote && !message.content && ((hasPhoto && !photoVisible) || (hasVoice && (message.is_view_once || message.audio_viewed_at)));
   const metaInside =
     metaPlacement === "inside" && !inlineTextMeta ? (
@@ -4072,7 +4080,8 @@ function MessageBubble({
       claiming={claiming}
       photoUri={showPhoto}
       photoPersistent={Boolean(showPhoto && showPhoto === lastingPhoto && !viewed)}
-      audioUri={isSendingVoice ? message.media_url ?? undefined : claimedAudioUri}
+      audioUri={isSendingVoice ? message.media_url ?? undefined : claimedAudioUri ?? localVoiceUri}
+      audioAutoplay={Boolean(claimedAudioUri) && !presentational}
       audioConsumed={audioConsumed}
       viewOnce={!isSendingVoice && (hasVoice ? Boolean(message.is_view_once || message.audio_viewed_at) : viewOncePhoto)}
       replyPreview={replyPreview}
@@ -4299,6 +4308,7 @@ function BubbleBody({
   photoUri,
   photoPersistent = false,
   audioUri,
+  audioAutoplay = false,
   audioConsumed,
   viewOnce,
   replyPreview,
@@ -4323,6 +4333,7 @@ function BubbleBody({
   photoUri?: string;
   photoPersistent?: boolean;
   audioUri?: string;
+  audioAutoplay?: boolean;
   audioConsumed: boolean;
   viewOnce: boolean;
   replyPreview?: string | null;
@@ -4375,7 +4386,7 @@ function BubbleBody({
             <VoiceNotePlayer
               messageId={message.id}
               uri={audioUri}
-              autoPlay={animateEmoji && !message.id.startsWith("sending-")}
+              autoPlay={audioAutoplay && animateEmoji && !message.id.startsWith("sending-")}
               durationMs={message.audio_duration_ms}
               peaks={message.audio_waveform}
               viewOnce={viewOnce}

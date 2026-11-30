@@ -116,7 +116,7 @@ const voiceEffects = [];
 const voiceContext = vm.createContext({
   useRef: current => ({ current }), useCallback: fn => fn,
   useState: initial => [initial, () => {}], useEffect: fn => voiceEffects.push(fn),
-  useContext: () => null, ChatMediaScopeContext: {}, useVoiceNoteProximity: () => {}, releaseVoicePlayback: () => {}, useVoiceNoteRegistry: () => {}, localAccount: () => null, currentMediaOwner: () => null, isVoicePlaybackCallActive: () => false, localMedia: async () => null,
+  useContext: () => null, ChatMediaScopeContext: {}, useVoiceNoteProximity: () => {}, releaseVoicePlayback: () => {}, useVoiceNoteRegistry: () => {}, localAccount: () => null, currentMediaOwner: () => null, isOnline: () => true, isVoicePlaybackCallActive: () => false, localMedia: async () => null,
   useStyles: () => ({}), makeStyles() {},
   setAudioModeAsync: () => new Promise(resolve => { releaseAudioMode = resolve; }),
   createAudioPlayer: () => { createdPlayers++; return { addListener: () => ({ remove() {} }), remove() { removedPlayers++; } }; },

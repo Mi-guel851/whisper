@@ -56,30 +56,21 @@ test("the ceremony honours reduced motion and dismisses itself", () => {
 /* 2. Usernames change on native, not only on the website              */
 /* ------------------------------------------------------------------ */
 
-test("settings offers a real username editor, not a website deflection", () => {
-  /* This row used to toast "Usernames are changed on the website for
-     now." — the one place the profile's public handle could not be edited. */
-  assert.doesNotMatch(settings, /Usernames are changed on the website/);
-  assert.match(settings, /onPress=\{openUsernameEditor\}/);
-  assert.match(settings, /<Sheet\s+visible=\{usernameOpen\}/);
+const profile = read("../screens/profile/ProfileScreen.tsx");
+test("Edit Profile is the single native username editor", () => {
+  assert.doesNotMatch(settings, /openUsernameEditor|usernameOpen|saveUsername/);
+  assert.match(profile, /onChangeText=\{\(value\) => setUsername\(sanitizeUsername\(value\)\.slice\(0, USERNAME_MAX\)\)\}/);
+  assert.match(profile, /validateUsername\(trimmedUsername\)/);
+  assert.match(profile, /error=\{usernameFieldError\}/);
 });
 
-test("the username editor saves to profiles under the same rules as the web", () => {
-  /* The website's EditProfileModal: [a-z0-9_.] lowercased, 24 max, at least
-     3, saved to profiles.username for the signed-in user, 23505 answered in
-     plain words. Native matches it field for field. */
-  assert.match(settings, /setUsernameDraft\(text\.replace\(\/\[\^a-zA-Z0-9_\.\]\/g, ""\)\.toLowerCase\(\)\)/);
-  assert.match(settings, /maxLength=\{24\}/);
-  assert.match(settings, /if \(usernameDraft\.length < 3\) return "At least 3 characters";/);
-  assert.match(settings, /\.update\(\{ username: clean \}\)\s*\.eq\("id", userId\)/);
-  assert.match(settings, /error\.code === "23505" \|\| \/duplicate|unique\/i\.test\(error\.message\)/);
-  assert.match(settings, /"That username is already taken\."/);
-  /* The editor previews the link people will actually visit. */
-  assert.match(settings, /whisperLink\(usernameDraft \|\| "username"\)/);
-  /* The profile row is cached app-wide (the share card resolves the whisper
-     link through it), so a save must prime the cache — or a card shared right
-     after the edit still carries the old username. */
-  assert.match(settings, /await primeProfileCache\(userId, \{ \.\.\.profile, username: clean \}\);/);
+test("the canonical username editor saves and updates shared identity", () => {
+  assert.match(profile, /await saveProfile\(viewerId, \{/);
+  assert.match(profile, /usernameChanged \? \{ username: trimmedUsername \} : \{\}/);
+  assert.match(profile, /patchAccountProfile\(viewerId, \{/);
+  assert.match(profile, /code === "23505"/);
+  assert.match(profile, /"That username is already taken\."/);
+  assert.match(profile, /whisperLinkLabel\(trimmedUsername \|\| profile\?\.username\)/);
 });
 
 /* ------------------------------------------------------------------ */
