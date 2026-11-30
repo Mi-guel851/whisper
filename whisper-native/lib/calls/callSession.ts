@@ -1897,6 +1897,7 @@ class CallSession {
         InCallManager.setSpeakerphoneOn(previous);
         void routeOSCallSpeaker(previous);
         void setCallSpeaker(previous);
+        this.notice("Couldn't change the call audio. Please try again.");
         return;
       }
       this.state.speakerOn = next;
@@ -1905,6 +1906,9 @@ class CallSession {
       if (this.state.callId === callId && ["outgoing", "connecting", "reconnecting", "in_call"].includes(this.state.status)) {
         setForcedSpeaker(previous);
         InCallManager.setSpeakerphoneOn(previous);
+        void routeOSCallSpeaker(previous);
+        void setCallSpeaker(previous);
+        this.notice("Couldn't change the call audio. Please try again.");
       }
     } finally { this.requestedSpeaker = null; this.speakerSwitching = false; }
   };

@@ -1,3 +1,4 @@
+import { withWhisperImageName } from "@/lib/namedWhisperExport";
 import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { AppState } from "react-native";
 import { SPRINGS } from "@/lib/springs";
@@ -177,6 +178,7 @@ export default function ShareMessageCard({
       format: "jpg",
       quality: 0.9,
       result: "tmpfile",
+      fileName: `Whispers-${Date.now()}`,
       width: STORY_WIDTH,
       height: STORY_HEIGHT,
     });
@@ -188,7 +190,7 @@ export default function ShareMessageCard({
       if (!permission.granted) {
         throw new Error("Photo access is off. Turn it on in your settings to save this image.");
       }
-      await Asset.create(uri);
+      await withWhisperImageName(uri, namedUri => Asset.create(namedUri));
       setStatus(successMessage);
       showToast(successMessage, { variant: "success" });
     },

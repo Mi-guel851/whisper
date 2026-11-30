@@ -2,7 +2,7 @@ import { isOnline } from "@/lib/net";
 import { localMedia,currentMediaOwner } from "@/lib/localFirst/media";
 import { useVoiceNoteProximity } from "@/lib/voiceNoteProximity";
 import { readableBubble } from "@/lib/bubbleContrast";
-import { takeVoicePlayback, releaseVoicePlayback, consumeVoiceAutoplay, isVoicePlaybackCallActive } from "@/lib/voicePlaybackFocus";
+import { takeVoicePlayback, ownsVoicePlayback, releaseVoicePlayback, consumeVoiceAutoplay, isVoicePlaybackCallActive } from "@/lib/voicePlaybackFocus";
 import { ChatMediaScopeContext } from "./chat/MediaScope";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { ViewOnceMark } from "@/components/ViewOnceMark";
@@ -75,6 +75,7 @@ export function VoiceNotePlayer({
   const setupRef = useRef<Promise<AudioPlayer | null> | null>(null);
   const [status, setStatus] = useState<"idle" | "loading" | "playing" | "paused" | "error">("idle");
   const [position, setPosition] = useState(0);
+  const resumePosition = useRef(0);
   const [measuredDuration, setMeasuredDuration] = useState<number | null>(null);
   const [rate, setRate] = useState(1);
   const rateRef = useRef(1);
@@ -105,11 +106,15 @@ export function VoiceNotePlayer({
     removeSubscription();
     const hadSource = Boolean(playerUriRef.current || sourceUriRef.current);
     const player = playerRef.current;
+    if (!viewOnceRef.current && player) {
+      try { if (player.isLoaded) resumePosition.current = Math.max(0, Math.round(player.currentTime * 1000)); } catch {}
+    }
+    try { player?.pause(); } catch {}
     playerRef.current = null;
     playerUriRef.current = null;
     releaseAudioPlayer(player);
-    setStatus("idle");
-    setPosition(0);
+    setStatus(viewOnceRef.current ? "idle" : "paused");
+    setPosition(viewOnceRef.current ? 0 : resumePosition.current);
     if (viewOnceRef.current && hadSource && !finishedOnceRef.current) {
       finishedOnceRef.current = true;
       setFinishedOnce(true);
@@ -127,6 +132,7 @@ export function VoiceNotePlayer({
     releaseAudioPlayer(playerRef.current); playerRef.current = null;
     playerUriRef.current = null; loadingRef.current = null; setupRef.current = null;
     setSource(uri);
+    resumePosition.current = 0; setPosition(0);
     setMeasuredDuration(null);
   }, [uri]);
   useEffect(() => {
@@ -139,7 +145,10 @@ export function VoiceNotePlayer({
   const onPlaybackStatus = useCallback((update: AudioStatus) => {
     if (!mountedRef.current || !update.isLoaded || (mediaScope && !mediaScope.isActive())) return;
     if (Number.isFinite(update.duration) && update.duration > 0) setMeasuredDuration(Math.round(update.duration * 1000));
-    if (!viewOnceRef.current && (update.playing || update.didJustFinish)) setPosition(Math.max(0, Math.round(update.currentTime * 1000)));
+    if (!viewOnceRef.current && (update.playing || update.didJustFinish)) {
+      resumePosition.current = Math.max(0, Math.round(update.currentTime * 1000));
+      setPosition(resumePosition.current);
+    }
 
     if (update.didJustFinish && !finishHandledRef.current) {
       finishHandledRef.current = true;
@@ -152,7 +161,7 @@ export function VoiceNotePlayer({
       playerUriRef.current = null;
       releaseAudioPlayer(completed);
       setStatus("idle");
-      setPosition(0);
+      resumePosition.current = 0; setPosition(0);
       if (viewOnceRef.current) {
         finishedOnceRef.current = true;
         setFinishedOnce(true);
@@ -230,14 +239,16 @@ export function VoiceNotePlayer({
       playsInSilentMode: true,
       shouldPlayInBackground: false,
       shouldRouteThroughEarpiece: false,
-      interruptionMode: "duckOthers",
+      interruptionMode: "doNotMix",
     });
 
     if (!current()) return null;
     const player = createAudioPlayer({ uri: target }, { updateInterval: 100, downloadFirst: false });
     playerRef.current = player;
     playerUriRef.current = target;
-    playerSubscriptionRef.current = player.addListener("playbackStatusUpdate", onPlaybackStatus);
+    playerSubscriptionRef.current = player.addListener("playbackStatusUpdate", update => {
+      if (current() && playerRef.current === player) onPlaybackStatus(update);
+    });
 
     const pending = waitForAudioPlayerLoad(player)
       .then(() => {
@@ -287,26 +298,35 @@ export function VoiceNotePlayer({
     }
 
     if (isVoicePlaybackCallActive()) { setError("Finish the call before playing a voice note."); return; }
+    const ticket = takeVoicePlayback(stopPlayback);
+    const owns = () => mountedRef.current && generation === generationRef.current && ownsVoicePlayback(stopPlayback, ticket) && (!mediaScope || mediaScope.isActive());
     setError(null);
     setStatus("loading");
     try {
       const player = await ensureLoaded();
-      if (!player || !mountedRef.current || generation !== generationRef.current) return;
+      if (!player || !owns()) return;
 
       if (player.currentStatus.didJustFinish || (player.duration > 0 && player.currentTime >= player.duration)) {
+        resumePosition.current = 0;
         await player.seekTo(0);
+      } else if (!viewOnce && resumePosition.current > 0 && Math.abs(player.currentTime * 1000 - resumePosition.current) > 100) {
+        await player.seekTo(resumePosition.current / 1000);
       }
+      if (!owns()) return;
       finishHandledRef.current = false;
-      takeVoicePlayback(stopPlayback);
       player.setPlaybackRate(rateRef.current);
       player.play();
       setStatus("playing");
     } catch {
       if (!mountedRef.current || generation !== generationRef.current || (mediaScope && !mediaScope.isActive())) return;
+      releaseVoicePlayback(stopPlayback);
+      removeSubscription();
+      const failed = playerRef.current; playerRef.current = null; playerUriRef.current = null;
+      releaseAudioPlayer(failed);
       setStatus("error");
       setError("Couldn't play that voice note.");
     }
-  }, [ensureLoaded, finishedOnce, status, viewOnce, mediaScope, stopPlayback]);
+  }, [ensureLoaded, finishedOnce, status, viewOnce, mediaScope, stopPlayback, removeSubscription]);
 
   /* Only a user-tapped claim can request autoplay; a recycled row cannot. */
   useEffect(() => {
@@ -324,14 +344,16 @@ export function VoiceNotePlayer({
   const seek = useCallback(async (x: number) => {
     if (viewOnce || (mediaScope && !mediaScope.isActive())) return;
     const generation = generationRef.current;
+    const duration = playerRef.current?.duration ?? (measuredDuration ?? durationMs ?? 0) / 1000;
+    const seconds = Math.max(0, Math.min(1, x / Math.max(1, trackWidth.current))) * duration;
+    // Seeking an idle row must not allocate another player or change audio mode.
+    resumePosition.current = Math.round(seconds * 1000); setPosition(resumePosition.current);
     try {
-      const player = await ensureLoaded();
-      if (!player || !mountedRef.current || generation !== generationRef.current) return;
-      const seconds = Math.max(0, Math.min(1, x / Math.max(1, trackWidth.current))) * player.duration;
-      await player.seekTo(seconds);
-      if (mountedRef.current && generation === generationRef.current) setPosition(Math.round(seconds * 1000));
+      const player = playerRef.current;
+      if (player?.isLoaded) await player.seekTo(seconds);
+      if (mountedRef.current && generation === generationRef.current) setPosition(resumePosition.current);
     } catch { /* The play control provides the retry/error state. */ }
-  }, [ensureLoaded, mediaScope, viewOnce]);
+  }, [durationMs, measuredDuration, mediaScope, viewOnce]);
   const total = (measuredDuration ?? durationMs ?? 0) / 1000;
   const progress = total > 0 ? Math.min(1, position / 1000 / total) : 0;
   const accent = foreground ?? (tone === "outgoing" ? "#FFFFFF" : COLORS.text);

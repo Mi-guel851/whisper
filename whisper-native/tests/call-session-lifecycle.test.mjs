@@ -87,7 +87,8 @@ function harness(options = {}) {
     "./signaling": { callSignaling: signaling },
     "./callPermissions": { ensureCallBluetoothPermission: async () => true },
     "./iceServers": { getIceServers: async () => [{ urls: "turn:relay" }] },
-    "./callAudio": { setCallAudioActive: noop },
+    "./callAudio": { setCallAudioActive: noop, setCallSpeaker: options.setSpeaker ?? (async () => true) },
+    "./callKeep": { routeOSCallSpeaker: async () => {} },
     "./ringTone": {
       startRingTone(deadline) { calls.sound = true; calls.starts.push(deadline); return true; },
       stopRingTone() { if (calls.sound) { calls.sound = false; calls.stops++; } },
@@ -369,3 +370,24 @@ test("accept before the deadline wins during slow media setup; a late accept is 
   assert.ok(late.calls.dismiss.includes("call-1"));
 });
 
+
+
+test("speaker state waits for confirmed native routing and rolls back a refusal", async (t) => {
+  clock(t); let pendingRoute = null;
+  const h = harness({ setSpeaker: async () => pendingRoute ? pendingRoute.promise : true });
+  await dial(h); assert.equal(h.session.getSnapshot().speakerOn, false);
+  pendingRoute = deferred(); const switching = h.session.toggleSpeaker(); await tickMicrotasks();
+  assert.equal(h.session.getSnapshot().speakerOn, false);
+  pendingRoute.resolve(true); await switching; assert.equal(h.session.getSnapshot().speakerOn, true);
+  pendingRoute = deferred(); const refused = h.session.toggleSpeaker(); await tickMicrotasks();
+  pendingRoute.resolve(false); await refused; assert.equal(h.session.getSnapshot().speakerOn, true);
+  assert.ok(h.calls.notices.some(value => value.includes("Couldn't change the call audio")));
+  h.session.hangUp();
+});
+test("late speaker confirmation cannot change a call that has already ended", async (t) => {
+  clock(t); let pendingRoute = null;
+  const h = harness({ setSpeaker: async () => pendingRoute ? pendingRoute.promise : true });
+  await dial(h); pendingRoute = deferred(); const switching = h.session.toggleSpeaker(); await tickMicrotasks();
+  h.session.hangUp(); pendingRoute.resolve(true); await switching;
+  assert.equal(h.session.getSnapshot().status, "idle"); assert.equal(h.session.getSnapshot().speakerOn, false);
+});

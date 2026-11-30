@@ -7,6 +7,8 @@ const pendingLoads = new WeakMap<AudioPlayer, Set<(error: Error) => void>>();
 export function releaseAudioPlayer(player: AudioPlayer | null): void {
   if (!player || releasedPlayers.has(player)) return;
   releasedPlayers.add(player);
+  // Native removal can be asynchronous. Silence first, then release resources.
+  try { player.pause(); } catch { /* The player may already be unavailable. */ }
   for (const cancel of pendingLoads.get(player) ?? []) {
     cancel(new Error("Audio player was released."));
   }

@@ -72,7 +72,7 @@ test('native view-once audio never renders a waveform and stays consumed after p
  const {VoiceNotePlayer}=load(path.join(root,'whisper-native/components/VoiceNotePlayer.tsx'),{
   '@/lib/voiceNoteProximity':{useVoiceNoteProximity(){}},
   '@/lib/bubbleContrast':{readableBubble:()=>({ink:'#fff'})},
-  '@/lib/voicePlaybackFocus':{takeVoicePlayback(){},releaseVoicePlayback(){},consumeVoiceAutoplay:()=>false,isVoicePlaybackCallActive:()=>false},
+  '@/lib/voicePlaybackFocus':load(path.join(root,'whisper-native/lib/voicePlaybackFocus.ts'),{}),
   './chat/MediaScope':{ChatMediaScopeContext:Context},
   '@/lib/localFirst/media':{localMedia:async()=>null,currentMediaOwner:()=>null},'@/lib/voiceNoteProximity':{useVoiceNoteProximity(){}},'@/components/BrandIcon':{BrandIonicons:'Icon'},'@/components/ViewOnceMark':{ViewOnceMark:'OnceMark'},
   '@/components/ViewOnceContent':{ViewOnceContent:'OnceContent'},
