@@ -290,6 +290,6 @@ test("failed profile reads stay unknown; another user's private friends are not 
 test("post identity only reveals a public username with explicit author consent", async () => {
 const source = readCurrentFile(new URL("../components/feed/FeedCard.tsx", import.meta.url), "utf8");
 const banned = readCurrentFile(new URL("../app/banned.tsx", import.meta.url), "utf8");
-assert.match(source, /post\.is_anonymous === false[\s\S]*?post\.author_username \|\| anonName[\s\S]*?: anonName/); assert.match(banned, /ban/i);
+assert.match(source, /post\.is_anonymous === false[\s\S]*?post\.author_username \|\| post\.author_display_name \|\| \(post\.author_id === myId \? "You" : anonName\)[\s\S]*?: anonName/); assert.match(banned, /ban/i);
 });
 

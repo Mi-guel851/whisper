@@ -1414,7 +1414,7 @@ function ConversationScreen() {
   }, [conversationId, otherId, userId, loadReactionsFor]);
 
   // Reconcile after a lost socket or returning from the background.
-  useReconnect(useCallback(() => { if (isScreenActive()) void load(); }, [load, isScreenActive]));
+  useReconnect(useCallback(() => { setHasMoreHistory(true); if (isScreenActive()) void load(); }, [load, isScreenActive]));
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {
       if (state === "active" && isScreenActive()) void load();
@@ -1434,7 +1434,7 @@ function ConversationScreen() {
     const after=messagesRef.current.at(-1);if(!after)return;loadingNewer.current=true;
     try{const newer=await loadTranscriptAfter(userId,conversationId,after,MESSAGE_PAGE_SIZE);if(activeConversationRef.current!==conversationId)return;
       if(!newer.length){historicalWindow.current=false;return;}
-      setMessages(current=>{const merged=mergeCachedWithLive(current,newer,new Map());const rows=merged.slice(-1200);for(const row of merged.slice(0,-1200))windowEvictions.current.add(row.id);oldestLoadedRef.current=rows[0];latestLoadedRef.current=rows.at(-1)!;return rows});
+      setMessages(current=>{const merged=mergeCachedWithLive(current,newer,new Map());const rows=merged.slice(-1200);if(merged.length>rows.length)setHasMoreHistory(true);for(const row of merged.slice(0,-1200))windowEvictions.current.add(row.id);oldestLoadedRef.current=rows[0];latestLoadedRef.current=rows.at(-1)!;return rows});
     }finally{loadingNewer.current=false}
   },[userId,conversationId]);
 
@@ -5075,7 +5075,7 @@ const makeStyles = () => StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    alignSelf: "flex-start",
+    alignSelf: "flex-end",
     marginTop: 8,
     paddingHorizontal: 7,
     paddingVertical: 2,

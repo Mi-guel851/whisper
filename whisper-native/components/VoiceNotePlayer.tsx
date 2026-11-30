@@ -189,7 +189,7 @@ export function VoiceNotePlayer({
     if (!current()) return null;
     let target = uri ?? source;
     const owner=currentMediaOwner();
-    if(!viewOnce&&owner&&messageId){const saved=await localMedia(owner,`voice:${messageId}`);if(saved)target=saved;}
+    if(!viewOnce&&owner&&messageId&&(!target||!/^file:/i.test(target))){const saved=await localMedia(owner,`voice:${messageId}`);if(saved)target=saved;}
     if(!current())return null;
     if (!isOnline() && (!target || /^https?:/i.test(target))) {
       setStatus("error"); setError("This voice note isn’t saved on this phone yet. Download it when connected."); return null;

@@ -47,7 +47,7 @@ module.exports = function createChatHarness(pure, options = {}) {
     React.useImperativeHandle(ref, () => ({ scrollToOffset: noop, scrollToIndex: noop }));
     const header = typeof props.ListHeaderComponent === "function" ? React.createElement(props.ListHeaderComponent) : props.ListHeaderComponent;
     const footer = typeof props.ListFooterComponent === "function" ? React.createElement(props.ListFooterComponent) : props.ListFooterComponent;
-    return React.createElement("FlatList", props, header, ...(props.data ?? []).map((item, index) =>
+    return React.createElement("FlatList", props, header, ...(props.data ?? []).slice(0, options.renderLimit ?? Infinity).map((item, index) =>
       React.createElement(React.Fragment, { key: props.keyExtractor?.(item, index) ?? index }, props.renderItem({ item, index }))
     ), footer);
   });
@@ -216,6 +216,7 @@ module.exports = function createChatHarness(pure, options = {}) {
        conversation second (lib/messageStore.ts). */
     "@/lib/messageStore": { loadTranscript: (_owner, id) => { calls.cache.push(id); return loadCache(id); },
       loadTranscriptBefore: options.loadOlderCache ?? (async () => []),
+      loadTranscriptAfter: options.loadNewerCache ?? (async () => []),
       saveTranscript: async (_owner, id, rows) => { calls.saves.push({ id, rows }); },
       removeTranscriptMessages: async (_owner, id, rows) => { calls.removes.push({ id, rows }); },
       reconcileCachedRange: async (_owner, id, range) => { calls.reconciles.push({ id, range }); } },

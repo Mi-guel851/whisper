@@ -305,9 +305,17 @@ export default function Friends() {
     ];
   }, [liveRequests, loading, online, searchQuery, anonVersion]);
   const friendIdSet = useMemo(() => new Set(friends.map((row) => row.friend_id)), [friends]);
+  const [requestedNow, setRequestedNow] = useState<Set<string>>(new Set());
+  const friendRequestWrites = useRef(new Set<string>());
+  const requestOwner = useRef(userId); requestOwner.current = userId;
+  useEffect(() => { setRequestedNow(new Set()); friendRequestWrites.current.clear(); }, [userId]);
+  useEffect(() => {
+    const confirmed = new Set(outgoing.map(row => row.receiver_id));
+    setRequestedNow(current => { if (![...current].some(id => confirmed.has(id))) return current; return new Set([...current].filter(id => !confirmed.has(id))); });
+  }, [outgoing]);
   const pendingIdSet = useMemo(
-    () => new Set([...incoming.map((row) => row.sender_id), ...outgoing.map((row) => row.receiver_id)]),
-    [incoming, outgoing]
+    () => new Set([...requestedNow, ...incoming.map((row) => row.sender_id), ...outgoing.map((row) => row.receiver_id)]),
+    [incoming, outgoing, requestedNow]
   );
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -525,10 +533,14 @@ export default function Friends() {
 
   const addFriend = useCallback(
     async (profileId: string) => {
-      if (!userId) return;
+      if (!userId || pendingIdSet.has(profileId) || friendRequestWrites.current.has(profileId)) return;
+      friendRequestWrites.current.add(profileId);
+      setRequestedNow(current => new Set(current).add(profileId));
       setBusyId(profileId);
       try {
         const result = await sendFriendRequest(userId, profileId);
+        if (requestOwner.current !== userId) return;
+        if (!result.ok && (result.rateLimited || !result.duplicate)) setRequestedNow(current => { const next = new Set(current); next.delete(profileId); return next; });
         if (result.ok) {
           showToast("Friend request sent.", { variant: "success" });
         } else if (result.rateLimited) {
@@ -536,12 +548,13 @@ export default function Friends() {
         } else {
           showToast(safeErrorMessage(result.error), { variant: result.duplicate ? "subtle" : "error" });
         }
-        await refreshAll();
+        void refreshAll().catch(() => {});
       } finally {
-        setBusyId(null);
+        friendRequestWrites.current.delete(profileId);
+        if (requestOwner.current === userId) setBusyId(current => current === profileId ? null : current);
       }
     },
-    [refreshAll, showToast, userId]
+    [refreshAll, showToast, userId, pendingIdSet]
   );
 
   const accept = useCallback(
@@ -1396,6 +1409,7 @@ export default function Friends() {
                     }}
                     onAddFriend={addFriend}
                     busyId={busyId}
+                    requestedIds={pendingIdSet}
                     onlineIds={onlineIds}
                     myCountryCode={myCountryCode}
                     verifiedIds={verifiedIds}
@@ -1470,10 +1484,10 @@ export default function Friends() {
                 <View style={styles.discoverRowActions}>
                   <Pressable
                     onPress={() => void addFriend(item.id)}
-                    disabled={busyId === item.id}
+                    disabled={pendingIdSet.has(item.id) || busyId === item.id}
                     style={styles.discoverAddButton}
                     accessibilityRole="button"
-                    accessibilityLabel={`Add ${anonNameFor(item.id)} as a friend`}
+                    accessibilityLabel={pendingIdSet.has(item.id) ? `Request pending for ${anonNameFor(item.id)}` : `Add ${anonNameFor(item.id)} as a friend`}
                   >
                     <LinearGradient
                       colors={GRADIENT_COLORS}
@@ -1481,7 +1495,9 @@ export default function Friends() {
                       end={{ x: 1, y: 0.5 }}
                       style={StyleSheet.absoluteFill}
                     />
-                    {busyId === item.id ? (
+                    {pendingIdSet.has(item.id) ? (
+                      <Ionicons name="checkmark" size={18} color={COLORS.contrast} />
+                    ) : busyId === item.id ? (
                       <Spinner color={COLORS.contrast} size="small" />
                     ) : (
                       <Ionicons name="person-add-outline" size={18} color={COLORS.contrast} />
@@ -1799,6 +1815,7 @@ function FindMatchSection({
   onClose,
   onAddFriend,
   busyId,
+  requestedIds,
   onlineIds,
   myCountryCode,
   verifiedIds,
@@ -1811,6 +1828,7 @@ function FindMatchSection({
   onClose: () => void;
   onAddFriend: (id: string) => void;
   busyId: string | null;
+  requestedIds: ReadonlySet<string>;
   onlineIds: Set<string>;
   myCountryCode: string | null;
   verifiedIds: ReadonlySet<string>;
@@ -1888,7 +1906,8 @@ function FindMatchSection({
                 </Text>
                 {c.active_recent ? <Text style={styles.resultActive}>Active recently</Text> : null}
                 <GradientButton
-                  label={busyId === c.profile_id ? "…" : "Add"}
+                  label={requestedIds.has(c.profile_id) ? "Requested" : busyId === c.profile_id ? "…" : "Add"}
+                  disabled={requestedIds.has(c.profile_id)}
                   icon={busyId === c.profile_id ? undefined : "person-add-outline"}
                   size="sm"
                   onPress={() => onAddFriend(c.profile_id)}

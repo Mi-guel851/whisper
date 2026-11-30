@@ -349,7 +349,8 @@ export const ProfilePostRow = React.memo(function ProfilePostRow({
         {hasMedia && postId ? <View style={styles.postMedia}>
           <PhotoWhisper postId={postId} preview={mediaPreview} state="locked"
             isAuthor={viewerId === authorId} onOpen={onPress} onDoubleTapLike={onLike && !liked ? onLike : undefined}
-            ordinaryUri={ordinaryPhoto ? publicFeedPhotoUrl(postId, 0, "feed") : null} />
+            timelineUri={ordinaryPhoto ? publicFeedPhotoUrl(postId, 0, "feed") : null}
+            ordinaryUri={ordinaryPhoto ? publicFeedPhotoUrl(postId) : null} />
         </View> : null}
       </Animated.View>
       </Pressable>

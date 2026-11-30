@@ -26,7 +26,7 @@ Totals: gap 12, n/a 45, covered 9, partial 9.
 | `/(auth)/signup` | n/a | 0 | 0 | 2 | 155 |
 | `/(auth)/signup-email` | n/a | 0 | 0 | 0 | 280 |
 | `/(tabs)/_layout` | covered | 4 | 0 | 4 | 551 |
-| `/(tabs)/discover` | gap | 0 | 0 | 29 | 1036 |
+| `/(tabs)/discover` | gap | 0 | 0 | 29 | 1044 |
 | `/(tabs)/dms` | gap | 0 | 0 | 16 | 1492 |
 | `/(tabs)/feed` | gap | 0 | 0 | 6 | 689 |
 | `/(tabs)/notifications` | gap | 0 | 0 | 30 | 1866 |
@@ -52,7 +52,7 @@ Totals: gap 12, n/a 45, covered 9, partial 9.
 | `/complete-profile` | gap | 0 | 0 | 5 | 556 |
 | `/contact-support` | n/a | 0 | 0 | 0 | 6 |
 | `/conversation` | partial | 0 | 6 | 36 | 5215 |
-| `/create-whisper` | gap | 0 | 0 | 19 | 1357 |
+| `/create-whisper` | gap | 0 | 0 | 19 | 1361 |
 | `/creator` | covered | 4 | 2 | 5 | 447 |
 | `/dashboard` | n/a | 0 | 0 | 0 | 6 |
 | `/discover` | n/a | 0 | 0 | 0 | 13 |
@@ -60,7 +60,7 @@ Totals: gap 12, n/a 45, covered 9, partial 9.
 | `/feed-search` | covered | 4 | 0 | 7 | 784 |
 | `/feedback` | partial | 0 | 3 | 3 | 185 |
 | `/forgot-password` | n/a | 0 | 0 | 0 | 237 |
-| `/friends` | gap | 0 | 0 | 48 | 2470 |
+| `/friends` | gap | 0 | 0 | 48 | 2489 |
 | `/games` | partial | 0 | 2 | 4 | 262 |
 | `/help` | partial | 0 | 3 | 4 | 169 |
 | `/help-center` | n/a | 0 | 0 | 0 | 6 |
@@ -92,7 +92,7 @@ Totals: gap 12, n/a 45, covered 9, partial 9.
 | `/u/[username]/following` | n/a | 0 | 0 | 0 | 8 |
 | `/verification` | n/a | 0 | 0 | 0 | 15 |
 | `/whisper` | n/a | 0 | 0 | 0 | 7 |
-| `/whisper-detail` | partial | 0 | 3 | 3 | 1152 |
+| `/whisper-detail` | partial | 0 | 3 | 3 | 1163 |
 
 ## Open gaps and device limits
 

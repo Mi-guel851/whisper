@@ -42,17 +42,17 @@ test('wrapped PostgREST transport errors do not falsely declare a live connectio
   await n.withReachability(async()=>({error:{message:'Permission denied',code:'42501'}}));assert.equal(n.isOnline(),true);
 });
 const entry=(id,owner='me')=>({id,conversationId:'chat',senderId:owner,content:id,replyToId:null});
-function outbox({stored=[],read}={}) {
+function outbox({stored=[],read,write}={}) {
   const clock=timers(),app=appState(),reconnect=new Set(),resume=new Set();let online=true,checks=0;const writes=[];
   let owner=null;const disk=new Map(),migrated=new Set();
-  const store={acknowledgeOutboxRow:async(_id,key)=>{disk.delete(key)},readOutboxRows:async id=>{if(!migrated.has(id)){let rows=stored;if(read)rows=JSON.parse(await read());for(const row of rows)if(row.senderId===id)disk.set(row.id,{...row});migrated.add(id)}return [...disk.values()].filter(row=>row.senderId===id)},writeOutboxRow:async(id,row)=>{disk.set(row.id,{...row});writes.push([...disk.values()])},deleteOutboxRow:async(_id,key)=>{disk.delete(key)}};
+  const store={acknowledgeOutboxRow:async(_id,key)=>{disk.delete(key)},readOutboxRows:async id=>{if(!migrated.has(id)){let rows=stored;if(read)rows=JSON.parse(await read());for(const row of rows)if(row.senderId===id)disk.set(row.id,{...row});migrated.add(id)}return [...disk.values()].filter(row=>row.senderId===id)},writeOutboxRow:async(id,row)=>{if(write)await write(id,row);disk.set(row.id,{...row});writes.push([...disk.values()])},deleteOutboxRow:async(_id,key)=>{disk.delete(key)}};
   const api=loadStripped(new URL('../lib/outbox.ts',import.meta.url),{
     './localFirst/outboxStore':store, './localFirst/account':{localAccount:()=>owner,onLocalAccountChange:()=>()=>{}},
     './storage':{kvGetAsync:read??(async()=>JSON.stringify(stored)),kvSetAsync:async(_,data)=>{writes.push(JSON.parse(data))}},
     react:{},'react-native':{AppState:app},'./observeBridge':{beginObserveTiming:()=>0,recordObserveEvent(){}},
     './net':{beginSync(){},endSync(){},isOnline:()=>online,isTransportError:error=>/network|offline|timeout/i.test(String(error)),
       reportUnreachable(){online=false},checkConnectionNow(){checks++},onReconnect(fn){reconnect.add(fn);return()=>reconnect.delete(fn)},onForeground(fn){resume.add(fn);return()=>resume.delete(fn)}},
-  },['loadOutbox','setOutboxAccount','enqueue','flushOutbox','getOutbox','registerOutboxSender','startOutbox','kickOutbox','retryOutboxEntry'],{...clock,Date:class extends Date{static now(){return clock.now}},TypeError});
+  },['dequeue','loadOutbox','setOutboxAccount','enqueue','flushOutbox','getOutbox','registerOutboxSender','startOutbox','kickOutbox','retryOutboxEntry'],{...clock,Date:class extends Date{static now(){return clock.now}},TypeError});
   return {...api,setOutboxAccount:value=>{owner=value;api.setOutboxAccount(value)},clock,app,writes,get checks(){return checks},setOnline(value){online=value},reconnect(){online=true;for(const fn of reconnect)fn()}};
 }
 test('a queued message sends on reconnect while the user stays elsewhere in the app',async()=>{
@@ -87,4 +87,51 @@ test('retry work pauses in background and resumes on foreground without sending 
 test('pending bubbles show only a clock and transfer ownership to the durable queue',()=>{
   const screen=readFileSync(new URL('../app/conversation.tsx',import.meta.url),'utf8');assert.match(screen,/accessibilityLabel="Waiting to send"/);assert.doesNotMatch(screen,/isSending \? "Sending" : "Queued"|showToast\("Queued/);
   assert.match(screen,/map\(pendingMessage\)/);assert.match(screen,/confirmedClientIds\.has\(entry.id\)/);
+});
+
+
+test('pending bubbles appear synchronously but cannot transmit before persistence completes',async()=>{
+  let release; const held=new Promise(resolve=>{release=resolve});let writes=0,sends=0;
+  const q=outbox({write:async()=>{writes++;await held}});q.setOutboxAccount('me');await q.loadOutbox();
+  const first=q.enqueue(entry('instant')),duplicate=q.enqueue(entry('instant'));
+  assert.equal(q.getOutbox().length,1);assert.equal(q.getOutbox()[0].state,'pending');
+  await settle();await q.flushOutbox(async()=>{sends++;return{ok:true,messageId:'server'}});
+  assert.equal(writes,1);assert.equal(sends,0);
+  release();await Promise.all([first,duplicate]);await q.flushOutbox(async()=>{sends++;return{ok:true,messageId:'server'}});
+  assert.equal(sends,1);assert.equal(q.getOutbox().length,0);
+});
+test('a failed durable write removes the optimistic bubble and rejects for composer recovery',async()=>{
+  const q=outbox({write:async()=>{throw Error('Disk full')}});q.setOutboxAccount('me');
+  const queued=q.enqueue(entry('no-disk'));assert.equal(q.getOutbox().length,1);
+  await assert.rejects(queued,/Disk full/);assert.equal(q.getOutbox().length,0);
+});
+test('notification duplicates after cold hydration retain an existing failed operation',async()=>{
+  const existing={...entry('same'),createdAt:1,attempts:8,state:'failed',error:'Permission denied'};
+  const q=outbox({stored:[existing]});q.setOutboxAccount('me');await q.enqueue(entry('same'));
+  assert.equal(q.getOutbox().length,1);assert.equal(q.getOutbox()[0].error,'Permission denied');assert.equal(q.writes.length,0);
+});
+test('a validated reconnect skips old transport delay without retrying a permanent refusal',async()=>{
+  const q=outbox({stored:[{...entry('waiting'),createdAt:1,attempts:2,state:'waiting',nextAttemptAt:60000},
+    {...entry('denied'),createdAt:2,attempts:1,state:'failed',error:'Permission denied'}]});q.setOutboxAccount('me');q.setOnline(false);
+  const sent=[];q.registerOutboxSender(async row=>{sent.push(row.id);return{ok:true,messageId:row.id}});const stop=q.startOutbox();
+  q.reconnect();await settle();assert.deepEqual(sent,['waiting']);assert.equal(q.clock.now,0);assert.equal(q.getOutbox()[0].id,'denied');stop();
+});
+
+test('reconnect preserves server backoff and cannot resurrect an operation acknowledged during recovery',async()=>{
+  const q=outbox({stored:[{...entry('rate-limited'),createdAt:1,attempts:2,state:'waiting',retryOnReconnect:false,nextAttemptAt:60000}]});
+  q.setOutboxAccount('me');const sent=[];q.registerOutboxSender(async row=>{sent.push(row.id);return{ok:true,messageId:row.id}});const stop=q.startOutbox();
+  q.reconnect();await settle();assert.equal(sent.length,0);assert.equal(q.getOutbox()[0].nextAttemptAt,60000);stop();
+  const active=outbox();active.setOutboxAccount('me');await active.enqueue(entry('in-flight'));
+  let release;const held=new Promise(resolve=>{release=resolve});let sends=0;
+  active.registerOutboxSender(async()=>{sends++;await held;return{ok:true,messageId:'ack'}});const stopActive=active.startOutbox();await settle();
+  active.reconnect();release();await settle();assert.equal(sends,1);assert.equal(active.getOutbox().length,0);stopActive();
+});
+
+test('deleting an instantly visible pending bubble waits for disk and cannot accidentally transmit it',async()=>{
+  let release;const held=new Promise(resolve=>{release=resolve});let sent=0;
+  const q=outbox({write:async()=>held});q.setOutboxAccount('me');await q.loadOutbox();
+  q.registerOutboxSender(async()=>{sent++;return{ok:true,messageId:'server'}});const stop=q.startOutbox();
+  const queued=q.enqueue(entry('cancel-before-save')),removed=q.dequeue('cancel-before-save');
+  release();await Promise.all([queued,removed]);await settle();
+  assert.equal(sent,0);assert.equal(q.getOutbox().length,0);stop();
 });

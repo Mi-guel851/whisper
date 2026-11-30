@@ -65,7 +65,7 @@ test('short drag, blur and background release scroll holds and pending timers',(
   assert.match(source,/if \(drawerVisible\) scrollWork.release\(\)/);assert.match(source,/const showDrawer = useCallback\(\(\) => \{\s*scrollWork.release\(\)/);
 });
 test('timeline uses thumbnails, full-screen originals mount only when opened, and protected bytes remain memory-only',()=>{
-  const photo=read('components/feed/PhotoWhisper.tsx');assert.match(photo,/<TimelineImage key=\{`retry-/);assert.match(photo,/\{viewerOpen \? <Modal visible/);assert.match(photo,/<LoadingImage key=\{`\$\{image\}:\$\{online\}`\} uri=\{image\} style=\{styles.viewerImage\}/);
+  const photo=read('components/feed/PhotoWhisper.tsx');assert.match(photo,/<TimelineImage key=\{`retry-/);assert.match(photo,/\{viewerOpen \? <Modal visible/);assert.match(photo,/<TimelineImage uri=\{image\} preview=\{thumbnail\} style=\{styles.viewerImage\}/);
   assert.match(photo,/showPhoto && protection.ready/);assert.match(photo,/uri=\{openUri!\}[^\n]*cachePolicy="memory"/);
   const route=readFileSync(root('app/api/feed/photo/route.ts'),'utf8');assert.match(route,/readImageBytes\(supabaseAdmin, post.image_path, post.author_id\)/);
 });

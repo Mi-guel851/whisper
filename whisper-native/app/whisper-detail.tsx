@@ -1,3 +1,5 @@
+import { useAccount } from "@/lib/account";
+import { optimisticFeedIdentity } from "@/lib/feedIdentity";
 import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { useFeedImpressionTracker } from "@/lib/useFeedImpressions";
 import { FlashList } from "@shopify/flash-list";
@@ -78,6 +80,7 @@ export default function WhisperDetail() {
 
   const insets = useSafeAreaInsets();
   const { userId, session } = useSession();
+  const ownProfile = useAccount(userId).profile;
   /* Pinning is a verified-badge privilege: the menu hides the pin row for
      everyone else, and the database refuses them either way. */
   const myVerified = useVerified(userId);
@@ -120,6 +123,8 @@ export default function WhisperDetail() {
   useEffect(() => { likeCountsRef.current = likeCounts; }, [likeCounts]);
   const likesInFlight = useRef<Set<string>>(new Set());
   const [replyCounts, setReplyCounts] = useState<Record<string, number>>({});
+  const photoRequests = useRef(new Set<string>());
+  const photoScope = useRef(""); photoScope.current = JSON.stringify([userId, postId]);
   const [claimedPhoto, setClaimedPhoto] = useState<Record<string, string>>({});
   const [imageState, setImageState] = useState<Record<string, "locked" | "loading" | "spent" | "unavailable">>({});
   const [balance, setBalance] = useState<number | null>(null);
@@ -295,7 +300,7 @@ export default function WhisperDetail() {
       const next = { ...current };
       for (const row of all) {
         if (row.has_image && !next[row.id]) {
-          next[row.id] = row.author_id === userId || row.viewer_image_viewed ? "spent" : "locked";
+          next[row.id] = row.author_id !== userId && row.viewer_image_viewed ? "spent" : "locked";
         }
       }
       return next;
@@ -419,10 +424,15 @@ export default function WhisperDetail() {
   const openPhoto = useCallback(
     async (post: FeedPost) => {
       if (!session?.access_token) return;
-      if (post.author_id === userId) return;
+      if (!isOnline()) { showToast("Connect to open a view-once photo.", { variant: "subtle" }); return; }
+      const scope = JSON.stringify([userId, postId]);
+      const key = `${scope}:${post.id}`;
+      if (post.send_state || photoRequests.current.has(key)) return;
+      photoRequests.current.add(key);
 
       setImageState((current) => ({ ...current, [post.id]: "loading" }));
-      const result = await claimFeedPhoto(post.id, session.access_token);
+      const result = await claimFeedPhoto(post.id, session.access_token).finally(() => photoRequests.current.delete(key));
+      if (!loadAliveRef.current || photoScope.current !== scope) return;
 
       if ("error" in result) {
         setImageState((current) => ({ ...current, [post.id]: "unavailable" }));
@@ -433,7 +443,7 @@ export default function WhisperDetail() {
       setClaimedPhoto((current) => ({ ...current, [post.id]: result.uri }));
       setImageState((current) => ({ ...current, [post.id]: "spent" }));
     },
-    [session?.access_token, showToast, userId]
+    [session?.access_token, showToast, userId, postId]
   );
 
   const reply = useCallback(async () => {
@@ -465,6 +475,7 @@ export default function WhisperDetail() {
       expires_at: new Date(Date.now() + PUBLIC_FEED_TTL_MS).toISOString(),
       parent_post_id: replyParent,
       is_anonymous: isAnonymous,
+      ...optimisticFeedIdentity(isAnonymous, ownProfile),
       like_count: 0,
       reply_count: 0,
       send_state: "sending" as const,
@@ -568,7 +579,7 @@ export default function WhisperDetail() {
       });
       setImageState(current => {
         const next = { ...current };
-        for (const row of rows) if (row.has_image && !next[row.id]) next[row.id] = row.author_id === userId || row.viewer_image_viewed ? "spent" : "locked";
+        for (const row of rows) if (row.has_image && !next[row.id]) next[row.id] = row.author_id !== userId && row.viewer_image_viewed ? "spent" : "locked";
         return next;
       });
       setPollChoices(current => ({ ...current, ...Object.fromEntries(rows.filter(row => typeof row.viewer_vote === "number").map(row => [row.id, row.viewer_vote!])) }));

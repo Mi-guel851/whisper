@@ -1305,8 +1305,9 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     [viewerId, resolvedId, showToast, loadFriendState]
   );
 
+  const friendRequestLock = useRef<string | null>(null);
   const onBellPress = async () => {
-    if (!viewerId || !resolvedId) return;
+    if (!viewerId || !resolvedId || friendRequestLock.current === profileScope) return;
     vibrate("tap");
 
     if (friendState === "friends") {
@@ -1318,7 +1319,14 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
       return;
     }
 
+    const requestScope = profileScope;
+    friendRequestLock.current = requestScope;
+    const previous = friendState;
+    setFriendState("pending");
     const result = await sendFriendRequest(viewerId, resolvedId);
+    if (friendRequestLock.current === requestScope) friendRequestLock.current = null;
+    if (profileScopeRef.current !== requestScope) return;
+    if (!result.ok && (result.rateLimited || !result.duplicate)) setFriendState(previous);
     if (result.ok) {
       setFriendState("pending");
       showToast("Friend request sent", { variant: "success" });
