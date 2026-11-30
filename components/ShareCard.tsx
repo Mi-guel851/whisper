@@ -1,7 +1,7 @@
 "use client";
 
 export default function ShareCard() {
-  const link = "https://whisper.app/u/yourname";
+  const link = "https://whi-sper.me/u/yourname";
 
   function copy() {
     navigator.clipboard.writeText(link);

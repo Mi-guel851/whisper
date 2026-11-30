@@ -92,7 +92,7 @@ for (const copy of [
   "Tap to reveal",
   "YOUR WHISPER LINK",
   "A little curiosity starts here.",
-  "whisper.app/u/fonzie",
+  "whi-sper.me/u/fonzie",
 ]) {
   ok(`inbox copy: “${copy}”`, html.includes(copy));
 }

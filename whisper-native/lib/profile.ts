@@ -2,6 +2,7 @@ import { forgetAnonName } from "./identity";
 import { getMyDisplayName, setMyDisplayName } from "./chatNames";
 import { cached, readCache, writeCache } from "./offlineCache";
 import { authRequest, supabase } from "./supabase";
+import { publicProfileLabel, publicProfileUrl, siteUrl } from "./publicUrls";
 import type { Profile } from "./types";
 
 /**
@@ -380,19 +381,20 @@ export async function isUsernameTaken(value: string, exceptUserId: string): Prom
 /**
  * The user's public Whisper link — where anonymous messages are sent to them.
  *
- * `whisper.app/u/<username>` in the product's own copy (the landing page, the
- * link card, the AI assistant's answer), and the URL the web deployment
- * actually serves. Built from the deployment base so a self-hosted install
- * produces its own link rather than a Whisper one.
+ * `whi-sper.me/u/<username>` in the product's own copy (the landing page, the
+ * link card, the AI assistant's answer), and the URL the deployment actually
+ * serves. Built from `lib/publicUrls.ts` (canonical https://whi-sper.me,
+ * EXPO_PUBLIC_SITE_URL override) so a self-hosted install produces its own link
+ * rather than a Whisper one, and so no screen can mint a link on the retired
+ * Vercel host.
  */
 export function whisperLink(username: string | null | undefined): string {
-  const base = (process.env.EXPO_PUBLIC_SITE_URL || "https://whisper-anonymous.vercel.app").replace(/\/$/, "");
-  return username ? `${base}/u/${username}` : `${base}/setup`;
+  return publicProfileUrl(username) ?? `${siteUrl()}/setup`;
 }
 
-/** The display form used in the UI: `whisper.app/u/name`. */
+/** The display form used in the UI: `whi-sper.me/u/name`. */
 export function whisperLinkLabel(username: string | null | undefined): string {
-  return username ? `whisper.app/u/${username}` : "Set a username to get your link";
+  return publicProfileLabel(username);
 }
 
 /** Clears the cached anonymous name after an edit, so the next render re-reads. */

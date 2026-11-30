@@ -630,7 +630,7 @@ export function WhisperLinkRow({ username, appearance = "default" }: WhisperLink
           color: "var(--profile-brand-blue-ink)",
         }}
       >
-        whisper.app/u/{username}
+        whi-sper.me/u/{username}
       </span>
       <button
         type="button"

@@ -1,4 +1,5 @@
 import { authRequest, supabase } from "@/lib/supabase";
+import { apiUrl } from "@/lib/publicUrls";
 
 /**
  * ICE servers for the call's RTCPeerConnection.
@@ -30,7 +31,7 @@ const REFRESH_HEADROOM_MS = 5 * 60_000;
 const FETCH_TIMEOUT_MS = 4_000;
 
 function apiBase(): string {
-  return (process.env.EXPO_PUBLIC_API_BASE_URL || "https://whisper-anonymous.vercel.app").replace(/\/$/, "");
+  return apiUrl();
 }
 
 let cached: { servers: NativeIceServer[]; expiresAt: number } | null = null;

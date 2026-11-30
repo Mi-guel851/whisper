@@ -17,6 +17,7 @@ import {
 import { isMissingSchema, safeErrorMessage } from "@/lib/errors";
 import { markOnboarded } from "@/lib/firstRun";
 import { vibrate } from "@/lib/haptics";
+import { siteUrl } from "@/lib/publicUrls";
 import { completeProfile, fetchProfile, validateUsername } from "@/lib/profile";
 import { hasSupabaseConfig, supabase, withAuthTimeout } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
@@ -115,7 +116,10 @@ export default function SignupEmail() {
           password,
           options: {
             data: { username: trimmedUsername },
-            emailRedirectTo: process.env.EXPO_PUBLIC_SITE_URL ? `${process.env.EXPO_PUBLIC_SITE_URL}/dashboard` : undefined,
+            /* Supabase validates this against its redirect allowlist. Canonical
+               https://whi-sper.me/dashboard unless EXPO_PUBLIC_SITE_URL says
+               otherwise (lib/publicUrls.ts). */
+            emailRedirectTo: `${siteUrl()}/dashboard`,
           },
         })
       );

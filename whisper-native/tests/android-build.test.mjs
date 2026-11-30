@@ -686,6 +686,13 @@ test("check-env reads the environment the way the bundler does", () => {
   assert.equal(placeholders.problems.length, 0);
   assert.ok(placeholders.warnings.some((text) => /placeholder/.test(text)));
 
+  // A build that still carries the retired hostname is called out, and the
+  // canonical origin is not.
+  const retired = inspect({ EXPO_PUBLIC_SITE_URL: "https://whisper-anonymous.vercel.app" });
+  assert.ok(retired.warnings.some((text) => /retired whisper-anonymous\.vercel\.app/.test(text)));
+  const canonical = inspect({ EXPO_PUBLIC_SITE_URL: "https://whi-sper.me" });
+  assert.equal(canonical.warnings.length, 0);
+
   // `.env`/`.env.local` are read in that order, and the shell wins over both.
   const { values } = audit(process.cwd(), {});
   assert.ok("EXPO_PUBLIC_SUPABASE_URL" in values || true, "audit returns a values map");

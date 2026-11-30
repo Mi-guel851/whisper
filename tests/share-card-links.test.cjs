@@ -10,10 +10,10 @@ function compile(source,bindings={}){
 }
 function declaration(file,name){const source=read(file),ast=ts.createSourceFile(file,source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);let result;function visit(node){if((ts.isFunctionDeclaration(node)||ts.isVariableDeclaration(node))&&node.name?.getText(ast)===name)result=ts.isFunctionDeclaration(node)?node.getText(ast):`const ${node.getText(ast)};`;ts.forEachChild(node,visit);}visit(ast);assert.ok(result,name);return result;}
 const payload=compile(read('shared/sharePayload.ts'));
-const url='https://whisper-anonymous.vercel.app/u/mfoniso';
+const url='https://whi-sper.me/u/mfoniso';
 test('shares require an individual link and exclude credentials, search tokens and fragments',()=>{
  assert.equal(payload.userShareUrl(url+'?token=private#secret'),url);
- for(const value of ['',undefined,'https://whisper-anonymous.vercel.app','javascript:alert(1)','https://user:password@example.com/u/name','https://example.com/dashboard'])assert.equal(payload.userShareUrl(value),null);
+ for(const value of ['',undefined,'https://whi-sper.me','javascript:alert(1)','https://user:password@example.com/u/name','https://example.com/dashboard'])assert.equal(payload.userShareUrl(value),null);
  assert.equal(payload.cardShareCaption('Question',url),'Question\n\n'+url);
  assert.equal(payload.cardShareCaption('Question\n\n'+url,url),'Question\n\n'+url);
  assert.throws(()=>payload.cardShareCaption('Question',''),/link is not ready/);

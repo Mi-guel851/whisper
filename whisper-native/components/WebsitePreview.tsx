@@ -5,8 +5,9 @@ import { firstTextLink, webLink } from '../../shared/textLinks';
 import { requestWebsitePreview, type WebsitePreview as Preview } from '../../shared/websitePreview';
 import { supabase, withAuthTimeout } from '@/lib/supabase';
 import { COLORS } from '@/lib/theme';
+import { apiUrl } from '@/lib/publicUrls';
 // Keep the chat's lightweight preview control independent of feed ranking/data code.
-const previewEndpoint = () => `${(process.env.EXPO_PUBLIC_API_BASE_URL || "https://whisper-anonymous.vercel.app").replace(/\/$/, "")}/api/link-preview`;
+const previewEndpoint = () => `${apiUrl()}/api/link-preview`;
 export default memo(function WebsitePreview({text,color=COLORS.text}:{text:string;color?:string}) {
   const url=useMemo(()=>firstTextLink(text),[text]);
   return url ? <PreviewButton key={url} url={url} color={color} /> : null;

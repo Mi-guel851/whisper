@@ -46,6 +46,12 @@ const INTERNAL_ROUTES = new Set([
 
 /** Hosts the app already links to. A CTA anywhere else needs a code change. */
 const ALLOWED_HOSTS = new Set([
+  /* Canonical public origin (shared/publicOrigins.ts). The legacy Vercel
+     hostname stays listed while it still permanently redirects into it: an
+     announcement drafted before the migration must keep validating, and its
+     button lands on the canonical site through the 308. */
+  "whi-sper.me",
+  "www.whi-sper.me",
   "whisper-anonymous.vercel.app",
   "twitter.com",
   "x.com",

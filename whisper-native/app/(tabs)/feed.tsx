@@ -59,7 +59,7 @@ import { subscriptionTopic } from "@/lib/realtime";
  *
  *   hero        "Good evening," · the daily streak · "{name} ⚡" ·
  *               "Share your link — get anonymous messages from anyone" ·
- *               `whisper.app/ask/<name>` with Copy · "Share link" / "QR code"
+ *               `whi-sper.me/ask/<name>` with Copy · "Share link" / "QR code"
  *   stats       "Messages received" · "Link visits" · "Whispers sent", each
  *               tile live off Supabase with its green trend line
  *   feed        "Public feed" + "Your feed ▾", the anonymous compose bar, then

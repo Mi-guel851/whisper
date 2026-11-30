@@ -21,11 +21,36 @@ import LanguagePreferenceSync from "@/components/LanguagePreferenceSync";
 /* metadataBase resolves every relative OG/Twitter image path in the app. Left
    unset, Next falls back to http://localhost:3000 — so a profile link shared
    from production pointed the scraper at localhost and rendered no preview at
-   all. Same env-var-with-fallback shape as app/u/[username]/layout.tsx. */
+   all. The origin (canonical https://whi-sper.me, NEXT_PUBLIC_SITE_URL
+   override) is defined once in lib/siteUrl.ts; this file only consumes it. */
 export const metadata: Metadata = {
   metadataBase: new URL(siteOrigin()),
-  title: "Whisper",
-  description: "Anonymous Messaging App",
+  applicationName: "Whisper",
+  /* A plain string, deliberately not a `template`. Segment metadata in this
+     app already spells its own suffix ("… — Whisper", "Whisper | @name"), and
+     a template would append a second brand to every shared card title. */
+  title: "Whisper — Anonymous Messaging",
+  description:
+    "Whisper is anonymous messaging, honestly. Get your own whisper link, receive anonymous messages, and talk to people without phone numbers or profile photos.",
+  alternates: { canonical: "/" },
+  openGraph: {
+    type: "website",
+    url: "/",
+    siteName: "Whisper",
+    title: "Whisper — Anonymous Messaging",
+    description: "Anonymous messages, honestly. Get your whisper link and see what people really think.",
+    images: [{ url: "/og-image.png", width: 1200, height: 630, alt: "Whisper" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Whisper — Anonymous Messaging",
+    description: "Anonymous messages, honestly. Get your whisper link and see what people really think.",
+    images: ["/og-image.png"],
+  },
+  /* The signed-in product is not a search result: individual screens have no
+     standalone value and some carry a username. The public landing page,
+     profiles and shared posts declare their own policy explicitly. */
+  robots: { index: true, follow: true },
 };
 
 /* Next reads viewport only from its own export; a `viewport` key inside
@@ -33,6 +58,35 @@ export const metadata: Metadata = {
    warned about once per route. The values are unchanged — viewportFit "cover" is
    what lets the shell paint into the iOS safe areas, and the scale locks are what
    stop Android zooming the page when the chat input takes focus. */
+/* Structured data: who this site is, in the form crawlers read. Kept to two
+   nodes — the site and the brand — because everything else on Whisper is
+   per-person and `noindex`. Absolute URLs come from the same canonical origin
+   as metadataBase, so the new domain is described, never the retired one. */
+function structuredData(origin: string) {
+  return JSON.stringify({
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "@id": `${origin}/#website`,
+        url: `${origin}/`,
+        name: "Whisper",
+        alternateName: "whi-sper.me",
+        inLanguage: "en",
+        description:
+          "Anonymous messages, honestly. Get your whisper link and see what people really think.",
+      },
+      {
+        "@type": "Organization",
+        "@id": `${origin}/#organization`,
+        name: "Whisper",
+        url: `${origin}/`,
+        logo: `${origin}/icon.png`,
+      },
+    ],
+  });
+}
+
 export const viewport: Viewport = {
   themeColor: "#000000",
   width: "device-width",
@@ -56,6 +110,11 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <body>
+        <script
+          type="application/ld+json"
+          // Static, server-built JSON (no user input) — safe to inject as-is.
+          dangerouslySetInnerHTML={{ __html: structuredData(siteOrigin()) }}
+        />
         <GlobalSpringMotion>
         {/* Runs before first paint, which is the whole point: the stored
             preference has to be on <html> before the browser paints, or a

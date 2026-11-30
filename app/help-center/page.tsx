@@ -8,7 +8,7 @@ import { LifeBuoy, ChevronDown, Send, User, Bell, MessageSquare } from "lucide-r
 const FAQS = [
   {
     q: "How do I create my anonymous link?",
-    a: "After registering, go to your Profile page and set a username. Your shareable link will be generated automatically in the format whisper.app/u/yourusername. Share it anywhere to start receiving anonymous messages.",
+    a: "After registering, go to your Profile page and set a username. Your shareable link will be generated automatically in the format whi-sper.me/u/yourusername. Share it anywhere to start receiving anonymous messages.",
   },
   {
     q: "Does sending a whisper reveal who I am?",

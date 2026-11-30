@@ -1,5 +1,7 @@
 import { ImageResponse } from "next/og";
 
+import { siteOrigin } from "@/lib/siteUrl";
+
 export const runtime = "edge";
 
 export const size = {
@@ -10,8 +12,7 @@ export const size = {
 export const contentType = "image/png";
 
 export default async function Image() {
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://whisper-anonymous.vercel.app";
-  const imageUrl = new URL("/og-image.png", baseUrl).toString();
+  const imageUrl = new URL("/og-image.png", siteOrigin()).toString();
 
   return new ImageResponse(
     (

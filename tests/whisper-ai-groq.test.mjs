@@ -71,6 +71,10 @@ function client(native,{status=200,body={ok:true,reply:'Answer'},reject=false,in
     '../../shared/aiContext':extras,
     './supabase':{authRequest:(_,run)=>run(),supabase:{auth:{getSession:async()=>({data:{session:{access_token:'user-session'}}})}}},
     '@/lib/supabase/session':{getCachedSession:async()=>({access_token:'user-session'})},
+    /* The native client resolves its API host through lib/publicUrls.ts (the
+       migration's single source of truth), so the harness stubs that module
+       instead of relying on an inlined EXPO_PUBLIC_* value. */
+    './publicUrls':{apiUrl:()=>'https://whisper.test',siteUrl:()=>'https://whisper.test'},
   },['askWhispersAi'],{process:{env:{EXPO_PUBLIC_API_URL:'https://whisper.test/'}},AbortController,fetch:async(url,init)=>{calls.push({url,init});if(reject)throw Error('network');return{ok:status===200,status,json:async()=>{if(invalid)throw Error('gateway');return body}}}});
   return{...api,calls};
 }

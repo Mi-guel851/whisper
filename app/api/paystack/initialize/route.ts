@@ -4,6 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import { clientIp, consumeMulti, rateLimitedResponse } from "@/lib/apiGuard";
 import { initializeHostedCheckout, paystackConfigured } from "@/lib/paystack/server";
 import { MASKED_EMAIL } from "@/lib/paystack/shared";
+import { siteOrigin } from "@/lib/siteUrl";
 import {
   PurchaseError,
   createCoinPurchase,
@@ -131,12 +132,16 @@ export async function POST(req: NextRequest) {
 
     let authorizationUrl: string | undefined;
     if (body.hosted === true) {
-      const site = new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://whisper-anonymous.vercel.app");
-      if (site.protocol !== "https:") return noStore({ error: "Payments are temporarily unavailable." }, 503);
+      /* The hosted-checkout callback returns to the canonical public origin
+         (https://whi-sper.me in production — see lib/siteUrl.ts). The path is
+         unchanged, so a Paystack dashboard entry already pointing at
+         /api/paystack/return stays valid; only the host moves. */
+      const site = siteOrigin();
+      if (!site.startsWith("https://")) return noStore({ error: "Payments are temporarily unavailable." }, 503);
       authorizationUrl = await initializeHostedCheckout({ reference: purchase.reference,
         amount: purchase.amount_minor_units, currency: purchase.currency, email: MASKED_EMAIL,
         userId: user.id, coins: purchase.coins, region: purchase.region,
-        callbackUrl: new URL("/api/paystack/return", site.origin).href });
+        callbackUrl: new URL("/api/paystack/return", site).href });
     }
     return noStore({
       ...(authorizationUrl ? { authorizationUrl } : {}),

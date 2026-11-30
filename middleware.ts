@@ -1,5 +1,55 @@
 import { NextResponse, type NextRequest } from "next/server";
 
+import {
+  CANONICAL_PUBLIC_ORIGIN,
+  shouldRedirectToCanonical,
+} from "@/shared/publicOrigins";
+
+/* ------------------------------------------------------------------------- *
+ * CANONICAL HOST REDIRECT
+ *
+ * `https://whi-sper.me` is the public identity; the Vercel hostname the app
+ * shipped on is legacy. Two spellings are permanently redirected here:
+ *
+ *   whisper-anonymous.vercel.app   the old production hostname
+ *   www.whi-sper.me                only if the operator adds the www domain
+ *
+ * WHAT IS DELIBERATELY NOT REDIRECTED
+ *
+ *   - `/api/*`. Older installed APKs have `EXPO_PUBLIC_API_BASE_URL` baked to
+ *     the legacy host (the value is inlined at build time — it cannot be
+ *     updated over the air for anyone who has not rebuilt) and the Paystack
+ *     webhook may still be registered there. Redirecting a POST would either
+ *     drop the body or turn a webhook delivery into a 308 Paystack does not
+ *     follow. Those clients keep talking to the host they were built for.
+ *   - anything that is not GET/HEAD, for the same reason: a permanent redirect
+ *     of a POST is a lost request.
+ *   - every other host. Vercel previews
+ *     (`whisper-anonymous-git-<branch>.vercel.app`), localhost, E2B/Arena
+ *     previews and staging must serve where they are.
+ *
+ * The pathname and query string are preserved exactly; 308 is the permanent
+ * code that also keeps the method for the GET/HEAD traffic that is redirected.
+ * `next.config.ts` intentionally declares no competing rule — one place owns
+ * this decision.
+ * ------------------------------------------------------------------------- */
+function canonicalHostRedirect(req: NextRequest): NextResponse | null {
+  const method = req.method.toUpperCase();
+  if (method !== "GET" && method !== "HEAD") return null;
+
+  /* Behind Vercel/proxies the Host header is the address the visitor typed;
+     `nextUrl.hostname` is derived from it. Trim the port and compare the bare
+     host so `:443` cannot slip past. */
+  const host = req.headers.get("host") ?? req.nextUrl.hostname;
+  if (!shouldRedirectToCanonical(host)) return null;
+
+  const { pathname, search } = req.nextUrl;
+  if (pathname === "/api" || pathname.startsWith("/api/")) return null;
+
+  const target = new URL(`${pathname}${search}`, CANONICAL_PUBLIC_ORIGIN);
+  return NextResponse.redirect(target, 308);
+}
+
 /**
  * CSP measurement pass — Report-Only, on purpose.
  *
@@ -29,6 +79,9 @@ export const config = {
 const PAYSTACK = "https://js.paystack.co https://*.paystackimgs.com";
 
 export function middleware(req: NextRequest) {
+  const canonical = canonicalHostRedirect(req);
+  if (canonical) return canonical;
+
   const nonce =
     typeof crypto.randomUUID === "function"
       ? btoa(crypto.randomUUID()).replace(/=+$/g, "")

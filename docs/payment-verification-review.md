@@ -75,8 +75,8 @@ these are not production concurrency or load tests.
 2. Set `PAYSTACK_SECRET_KEY` and the Supabase service-role key on the server.
    Web/native public keys must match that Paystack account and its test/live mode.
 3. Configure Paystack's webhook to
-   `https://whisper-anonymous.vercel.app/api/paystack/webhook`, using that
-   account's secret for signature verification.
+   `https://whi-sper.me/api/paystack/webhook`, using that account's secret for
+   signature verification.
 4. In Paystack test mode, run the checklist in
    [`paystack-production-recovery.md`](./paystack-production-recovery.md) §10,
    then review the reconciliation report before recovering any historical

@@ -5,6 +5,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { LinearGradient } from "expo-linear-gradient";
 import { scheduleUiWork, type IdleTaskHandle } from "@/lib/uiWork";
 import { safeErrorMessage } from "@/lib/errors";
+import { siteUrl } from "@/lib/publicUrls";
 import { useLocalSearchParams, router, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -735,7 +736,7 @@ export default function Friends() {
   const invite = async () => {
     try {
       await RNShare.share({
-        message: "I'm on Whisper — you get an anonymous name, no numbers, no profile photos. Pull up a ghost and message me. https://whisper-anonymous.vercel.app",
+        message: `I'm on Whisper — you get an anonymous name, no numbers, no profile photos. Pull up a ghost and message me. ${siteUrl()}`,
       });
     } catch (error) {
       showToast("Could not open share menu.", { variant: "error" });

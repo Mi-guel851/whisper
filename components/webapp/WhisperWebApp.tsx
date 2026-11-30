@@ -204,7 +204,7 @@ function WwaIcon({
 /* --- Sample content -------------------------------------------------------- */
 
 const WALLET_ADDRESS = "WHISPERS – 7YSK – EA2V – DVB1 – QCEP";
-const WHISPER_LINK = "whisper.app/u/fonzie";
+const WHISPER_LINK = "whi-sper.me/u/fonzie";
 const COIN_BALANCE = "1,279,935";
 
 type FeedPost = {

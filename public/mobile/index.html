@@ -978,7 +978,7 @@ input { font-family: inherit; }
         <article class="link-card">
           <span class="s-label" style="color:#a78bfa">YOUR WHISPER LINK</span>
           <p class="link-tagline">A little curiosity starts here.</p>
-          <div class="link-box mono" id="whisper-link">whisper.app/u/fonzie</div>
+          <div class="link-box mono" id="whisper-link">whi-sper.me/u/fonzie</div>
           <div class="link-actions">
             <button class="btn btn-ghost" id="copy-link">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15H4.5A2.5 2.5 0 0 1 2 12.5v-8A2.5 2.5 0 0 1 4.5 2h8A2.5 2.5 0 0 1 15 4.5V5"/></svg>
@@ -1411,7 +1411,7 @@ input { font-family: inherit; }
   }
 
   var WALLET_ADDRESS = "WHISPERS – 7YSK – EA2V – DVB1 – QCEP";
-  var WHISPER_LINK = "https://whisper.app/u/fonzie";
+  var WHISPER_LINK = "https://whi-sper.me/u/fonzie";
 
   /* Copy address — label flips to "Copied!" for 1.5s */
   var copyAddress = $("#copy-address");
@@ -1431,12 +1431,12 @@ input { font-family: inherit; }
       navigator.share({ title: "Whisper", text: "Send me an anonymous whisper ✦", url: WHISPER_LINK }).catch(function () {});
     } else {
       copyText(WHISPER_LINK);
-      toast("Link copied — whisper.app/u/fonzie");
+      toast("Link copied — whi-sper.me/u/fonzie");
     }
   });
   $("#hero-share").addEventListener("click", function () {
     copyText(WHISPER_LINK);
-    toast("Link copied — whisper.app/u/fonzie");
+    toast("Link copied — whi-sper.me/u/fonzie");
   });
 
   /* ---------------- Buy coins — "Added!" confirmation ---------------- */

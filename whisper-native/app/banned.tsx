@@ -6,6 +6,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { Background } from "@/components/Background";
+import { siteUrl } from "@/lib/publicUrls";
 import { GradientButton } from "@/components/GradientButton";
 import { ROUTES } from "@/constants/routes";
 import { formatBanExpiry, useBanStatus } from "@/lib/bans";
@@ -27,7 +28,7 @@ export default function Banned() {
   }, [checking, session, sessionLoading]);
 
   const support = () => {
-    const base = (process.env.EXPO_PUBLIC_SITE_URL || "https://whisper-anonymous.vercel.app").replace(/\/$/, "");
+    const base = siteUrl();
     void Linking.openURL(`${base}/contact-support`).catch(() =>
       showToast("Couldn't open support. Visit the website for help.", { variant: "error" }));
   };

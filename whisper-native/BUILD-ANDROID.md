@@ -375,7 +375,7 @@ npx eas-cli env:create --environment production --visibility plaintext \
 npx eas-cli env:create --environment production --visibility plaintext \
   --name EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME --value "<cloud name>"
 npx eas-cli env:create --environment production --visibility plaintext \
-  --name EXPO_PUBLIC_API_BASE_URL --value "https://whisper-anonymous.vercel.app"
+  --name EXPO_PUBLIC_API_BASE_URL --value "https://whi-sper.me"
 npx eas-cli env:list --environment production
 ```
 

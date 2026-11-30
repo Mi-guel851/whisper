@@ -22,7 +22,7 @@ const GUIDES = [
 ] as const;
 
 const FAQS = [
-  { q: "How do I create my anonymous link?", a: "After registering, go to your Profile page and set a username. Your shareable link will be generated automatically in the format whisper.app/u/yourusername. Share it anywhere to start receiving anonymous messages." },
+  { q: "How do I create my anonymous link?", a: "After registering, go to your Profile page and set a username. Your shareable link will be generated automatically in the format whi-sper.me/u/yourusername. Share it anywhere to start receiving anonymous messages." },
   { q: "Does sending a whisper reveal who I am?", a: "Unlock a hint on the whisper to find out more about who sent it." },
   { q: "Who can see my display name?", a: "Your display name is never shown in normal chats. Everyone in a chat stays anonymous, and there is no setting to change that. Your real name can only appear where you deliberately publish it: on a public feed post you choose not to post anonymously, or on your own public link if you turn on \"Show my name on my public link\" in Settings. Even then, people who are signed in to the app still see your anonymous name when they open your link. Public profiles, links and attributed posts may show your @username; choose a username that does not identify you if you want to stay pseudonymous." },
   { q: "Can I pin a message?", a: "Yes, inside a chat. Open the conversation, press and hold the message you want to pin, and choose Pin — you'll be asked how long it should stay pinned. Pinned messages appear in a bar at the top of that chat. Anonymous whispers on the Whispers tab can't be pinned or favorited." },
