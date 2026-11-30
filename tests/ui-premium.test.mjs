@@ -25,6 +25,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 const require = createRequire(import.meta.url);
 const Module = require("node:module");
+Module._extensions[".css"] = module => { module.exports = new Proxy({}, { get: (_, key) => String(key) }); };
 const root = fileURLToPath(new URL("../", import.meta.url));
 const resolve = Module._resolveFilename;
 Module._resolveFilename = function (id, ...args) {
@@ -59,6 +60,8 @@ if (typeof globalThis.document === "undefined") {
 }
 require("react-dom").createPortal = (node) => node;
 
+const verificationStore = require("../lib/useVerifiedUsers.ts");
+verificationStore.useVerifiedBadgeType = id => id === "q1" ? "blue" : null;
 const VerifiedBadge = require("../components/verification/VerifiedBadge.tsx").default;
 const FeedPostCard = require("../components/feed/FeedPostCard.tsx").default;
 const FeedQuoteCard = require("../components/feed/FeedQuoteCard.tsx").default;
@@ -72,7 +75,7 @@ function ok(name, check) {
 
 console.log("the verified mark is a scalloped seal, not a tick in a circle");
 
-const badge = renderToStaticMarkup(React.createElement(VerifiedBadge, { size: "compact" }));
+const badge = renderToStaticMarkup(React.createElement(VerifiedBadge, { size: "compact", type: "blue" }));
 ok("the rosette path is the seal silhouette", /A2\.419 2\.419 0 0 1 15\.827 2\.761/.test(badge));
 ok("sixteen scallops close the ring", (badge.match(/A2\.419/g) || []).length === 16);
 ok("the check is a white stroke over the seal", /stroke="#fff"/.test(badge));

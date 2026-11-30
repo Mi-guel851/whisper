@@ -1,4 +1,5 @@
 "use client";
+import { mergeChatCatchup } from "@/lib/chatCatchup";
 import { SPRING_VARIANTS } from "@/lib/springs";
 
 import { viewOnceCorners } from "@/shared/viewOncePresentation";
@@ -1240,6 +1241,7 @@ export default function ChatPage() {
     let msgChannel: ReturnType<typeof supabase.channel> | null = null;
     let reactionChannel: ReturnType<typeof supabase.channel> | null = null;
     let relationshipChannel: ReturnType<typeof supabase.channel> | null = null;
+    let readTimer: ReturnType<typeof setTimeout> | undefined;
     let unsubscribeTyping: (() => void) | undefined;
     let unsubscribePresence: (() => void) | undefined;
 
@@ -1375,6 +1377,27 @@ export default function ChatPage() {
       messagesRef.current = fetchedMsgs;
       setLoading(false);
 
+      let recovering = false;
+      async function recoverMessages() {
+        if (cancelled || recovering || document.visibilityState === "hidden") return;
+        recovering = true;
+        // Include the boundary timestamp: several messages can share it.
+        const latest = messagesRef.current.filter(row => /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(row.id)).at(-1)?.created_at;
+        try {
+          let offset = 0;
+          while (!cancelled) {
+            let query = supabase.from("direct_messages").select("*").eq("conversation_id", conversationId);
+            if (latest) query = query.gte("created_at", latest);
+            const { data, error } = await query.order("created_at", { ascending: Boolean(latest) }).order("id", { ascending: Boolean(latest) }).range(offset, offset + MESSAGES_PAGE_SIZE - 1);
+            if (cancelled || error || !data) return;
+            setMessages(previous => mergeChatCatchup(previous, data as Message[]));
+            if (!latest || data.length < MESSAGES_PAGE_SIZE) return;
+            offset += data.length;
+          }
+        } catch { /* Keep rendered history; the next recovery event retries. */ }
+        finally { recovering = false; }
+      }
+
       /* Phase 3: everything that decorates what is now already on screen. Not
          awaited by anything the user is looking at. */
       void (async () => {
@@ -1410,12 +1433,13 @@ export default function ChatPage() {
         .map((m) => m.id);
       if (undeliveredIds.length > 0) {
         const { error: deliverError } = await supabase.from("direct_messages").update({ delivered_at: now }).in("id", undeliveredIds);
-        if (!deliverError) {
+        if (!deliverError && !cancelled) {
           setMessages((prev) => prev.map((m) => undeliveredIds.includes(m.id) ? { ...m, delivered_at: now } : m));
         }
       }
 
-      setTimeout(() => { markMessagesRead(messagesRef.current, session.user.id); }, 1200);
+      if (cancelled) return;
+      readTimer = setTimeout(() => { if (!cancelled) markMessagesRead(messagesRef.current, session.user.id); }, 1200);
 
       msgChannel = supabase
         .channel(`chat-msgs-${conversationId}-${Date.now()}`)
@@ -1507,7 +1531,7 @@ export default function ChatPage() {
             });
           }
         )
-        .subscribe();
+        .subscribe(status => { if (status === "SUBSCRIBED") void recoverMessages(); });
 
       reactionChannel = supabase
         .channel(`chat-reactions-${conversationId}-${Date.now()}`)
@@ -1550,17 +1574,20 @@ export default function ChatPage() {
       function handleVisibilityChange() {
         if (document.visibilityState !== "visible") return;
         markMessagesRead(messagesRef.current, myIdRef.current);
+        void recoverMessages();
       }
+      window.addEventListener("online", recoverMessages);
       document.addEventListener("visibilitychange", handleVisibilityChange);
-      return () => { document.removeEventListener("visibilitychange", handleVisibilityChange); };
+      return () => { window.removeEventListener("online", recoverMessages); document.removeEventListener("visibilitychange", handleVisibilityChange); };
     }
 
     let cleanupVisibility: (() => void) | undefined;
-    init().then((cleanup) => { cleanupVisibility = cleanup; });
+    init().then((cleanup) => { if (cancelled) cleanup?.(); else cleanupVisibility = cleanup; });
 
     return () => {
       cancelled = true;
       cleanupVisibility?.();
+      if (readTimer) clearTimeout(readTimer);
       unsubscribePresence?.();
       unsubscribeTyping?.();
       void typingManager.setTyping(conversationId, myIdRef.current, false);
