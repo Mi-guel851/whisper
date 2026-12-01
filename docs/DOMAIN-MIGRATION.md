@@ -277,19 +277,40 @@ then check Paystack → **Transactions → (reference) → Webhook attempts** sh
 `200` from `whi-sper.me`, and the wallet credited exactly once. Re-send the same
 event from the dashboard and confirm the balance does not change.
 
-### 4.6 Firebase
+### 4.6 Firebase — nothing to do
 
-Console → **Authentication → Settings → Authorized domains**: add
-`whi-sper.me` (keep `whisper-anonymous.vercel.app` while it serves, plus the
-`<project>.firebaseapp.com` / `<project>.web.app` entries).
+**Corrected 2026-11-30.** This section previously told the operator to add
+`whi-sper.me` under *Firebase → Authentication → Settings → Authorized
+domains*. That was wrong for this product, and the setting is not even visible
+on a project with Authentication disabled.
 
-Nothing else changes: the Firebase project, `google-services.json`, FCM
-service-account secret, tokens, channels and notification actions are all
-untouched. There is no FCM “callback URL” to edit.
+Whisper does **not** use Firebase Authentication:
 
-Verify: trigger a message with the app backgrounded on an installed build; the
-push must arrive and open the chat. (Unchanged payloads, but confirm after the
-domain switch that links inside the app still resolve.)
+* no `firebase` package is installed in either app (`package.json`,
+  `whisper-native/package.json`);
+* nothing calls `getAuth`, `signInWithPopup`, `signInWithRedirect` or any other
+  Firebase Auth API;
+* sign-in is Supabase (`signInWithOAuth` in `app/login/page.tsx` /
+  `app/signup/page.tsx`, `signInWithIdToken` in the native
+  `whisper-native/lib/googleAuth.ts`), and the Google identity comes from native
+  Google Sign-In.
+
+Firebase's “Authorized domains” list only governs **Firebase Auth's** own
+OAuth/handler domains. Adding `whi-sper.me` there would change nothing, and its
+absence cannot break the new domain. The domain allowlist that actually matters
+is Supabase's (§4.3) and the Google OAuth client + consent screen (§4.4).
+
+Firebase is used for **FCM push only**. Payloads carry relative app routes, so
+the project, `google-services.json`, the service-account key, tokens, channels
+and notification actions are all host-independent. There is no FCM callback URL
+to edit.
+
+If Firebase Auth is ever introduced (phone auth, Firebase-provider OAuth, etc.),
+*then* add `whi-sper.me` to its authorized domains as part of that work.
+
+Verify anyway, because the switch touches shared links inside notifications:
+trigger a message with the app backgrounded on an installed build; the push must
+arrive, open the chat, and any link it carries must resolve on `whi-sper.me`.
 
 ### 4.7 Expo / EAS
 
@@ -354,7 +375,7 @@ platform — correct behaviour, just not “app-first”.
 3. Verify §4.1 and §4.2 checks pass (DNS, cert, 308s, `/api/*` unaffected).
 4. Supabase + Google (§4.3, §4.4). Run the sign-in/recovery checks.
 5. Paystack (§4.5). Run a real low-value purchase and confirm the webhook.
-6. Firebase (§4.6) and EAS (§4.7).
+6. Firebase: nothing to do (§4.6). EAS (§4.7).
 7. Publish the native update: `npm run check:ota` then `eas update --channel
    production --platform android`. This carries the **JS** changes (links,
    fallbacks, support URLs).
