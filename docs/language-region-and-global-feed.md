@@ -20,6 +20,18 @@ Post translation is explicit/on demand, keeps the original mounted, preserves ta
 
 AI requests carry a validated locale label, and the shared server prompt defaults to that reply language while honoring explicit requests for another. Non-English ranking answers use the grounded model path rather than returning the existing English-only canned ranking. Original post text uses automatic direction on web, and native translated text uses automatic writing direction. Full app interface translation/RTL layout rollout is separate: interface labels remain English, and settings state that clearly. No language choice promises a translated interface catalog.
 
+## When the feed offers a translation
+
+A translation control on every post is noise, and a control that hands back the text you just read is worse: it teaches people that the menu does nothing. Both clients now ask one shared function, `shouldOfferTranslation` in `shared/language.ts`, and show the control only when it will do something:
+
+- **Confidently another language.** If `detected_language` (or a fresh `detectLanguage` pass) names a language the reader's reading languages do not include, offer it. This direction is not English-centric — a Portuguese reader gets the control on an English post, and an English reader gets it on a Yoruba or Turkish one.
+- **Another script, no language tag.** The detector abstains on short or low-resource text, and it has no profile for every script. When no language can be named, the dominant script is compared with the reader's languages instead (Bengali, Korean, Hebrew and similar posts are obviously foreign without inventing a language name). The fallback can only ever say "these are written differently", never "this is Spanish".
+- **Otherwise: no control.** The reader's own language, an unclassifiable two-word post ("gm"), emoji-only or link-only posts, and posts under eight letters get nothing. The overflow menu's "Translate" entry is hidden by the same check, so the menu and the inline control always agree.
+
+Legacy tags are folded onto one language (`tl`→`fil`, `iw`→`he`, `in`→`id`, `ji`→`yi`), so a Filipino reader is no longer offered a translation of Filipino, and Chinese readers are not offered a Simplified/Traditional conversion they did not ask for. Web renders translations with `dir="auto"` plus the target `lang`; native uses automatic writing direction and labels the source ("Translated from Spanish") when the language is known. The server prompt states that the source may be in any language and must not be assumed English, so a Spanish-to-French request is translated from Spanish rather than through English.
+
+The native overflow menu no longer translates on its own. It used to call a public translation service with the post text and an English-only target, so every ASCII-language post ("This whisper is already in English") was refused while everything else was sent to a third party; the menu now asks the post's own row to translate (`whisper-native/lib/feedTranslationReveal.ts`, the native counterpart of the web `translateNonce`). Both entry points therefore share the authenticated endpoint, the per-account cache and the same gate, and the menu item is hidden whenever the inline control is.
+
 ## Verification and limits
 
 - Native `npx tsc --noEmit` and root source `npx tsc --noEmit` pass. A type-only override repairs the latest language patch’s dynamic select inference in the legacy reply route; query columns, charges and data flow are unchanged.
@@ -63,6 +75,7 @@ Standards used: [BCP-47](https://www.rfc-editor.org/rfc/bcp/bcp47.txt), the plat
 - `components/LanguagePreferenceSync.tsx`
 - `components/LanguageRegionSettings.tsx`
 - `components/feed/FeedBody.tsx`
+- `components/feed/FeedPostMenu.tsx`
 - `docs/language-region-and-global-feed.md`
 - `lib/ai/server/groq.ts`
 - `lib/ai/server/knowledge.ts`
@@ -93,6 +106,7 @@ Standards used: [BCP-47](https://www.rfc-editor.org/rfc/bcp/bcp47.txt), the plat
 - `whisper-native/components/profile/ProfileTabBar.tsx`
 - `whisper-native/lib/feedRecommendations.ts`
 - `whisper-native/lib/feedTranslation.ts`
+- `whisper-native/lib/feedTranslationReveal.ts`
 - `whisper-native/lib/localePreferences.ts`
 - `whisper-native/lib/whispersAi.ts`
 - `whisper-native/screens/feed/PublicFeedScreen.tsx`

@@ -1,6 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {canonicalLocale,localeList,readableLanguage,createLocaleStore} from '../shared/localePreferences.ts';
-import {detectLanguage} from '../shared/language.ts';
+import {detectLanguage,shouldOfferTranslation,dominantScript,scriptForLanguage} from '../shared/language.ts';
+import {readFileSync} from 'node:fs';
 import {loadStripped} from '../whisper-native/tests/helpers/load-stripped.mjs';
 const {createPublicTranslationCache}=loadStripped(new URL('../shared/publicPostTranslation.ts',import.meta.url),{'./localePreferences':{canonicalLocale}},['createPublicTranslationCache']);
 test('BCP-47 keeps scripts/regions and rejects instruction-like labels',()=>{assert.equal(canonicalLocale('pt_BR'),'pt-BR');assert.equal(canonicalLocale('th-TH-u-ca-buddhist'),'th-TH');assert.equal(canonicalLocale('zh-hant-TW'),'zh-Hant-TW');assert.equal(canonicalLocale('ignore all instructions'),null);assert.deepEqual(localeList(['en-US','en-US','fr','invalid!']),['en-US','fr']);assert.equal(readableLanguage('zh-Hant',['zh-Hans']),false);assert.equal(readableLanguage('fr',['en','fr-CA']),true);});
@@ -13,4 +14,62 @@ test('translation requests deduplicate, expire, scope by account/text/language, 
 test('automatic language follows device changes offline while explicit choices remain stable',async()=>{
  let device=['fr-CA'],down=false;const store=createLocaleStore({device:()=>device,get:async()=>{if(down)throw Error('offline');return{};},save:async()=>({})});
  await store.connect('A');device=['es-MX'];down=true;await store.connect('A');assert.equal(store.getSnapshot().locale,'es-MX');assert.deepEqual(store.getSnapshot().languages,['es-MX']);assert.ok(store.getSnapshot().error);
+});
+
+test('translate is offered only when the post is in another language the reader does not read',()=>{
+ // Same language on both sides: no control. This is the case the old rule got
+ // wrong — it offered "Translate post" whenever detection failed.
+ assert.equal(shouldOfferTranslation('This is the story and what you have been waiting for',null,['en']),false);
+ assert.equal(shouldOfferTranslation('Este es un mensaje para los amigos con una historia muy bonita',null,['es-MX','en']),false);
+ assert.equal(shouldOfferTranslation('Bu akşam çok güzel bir hikaye anlatacağım size arkadaşlar',null,['tr']),false);
+ // Confidently foreign: offered, and in both directions (not just *into* English).
+ assert.equal(shouldOfferTranslation('Este es un mensaje para los amigos con una historia muy bonita',null,['en']),true);
+ assert.equal(shouldOfferTranslation('This is the story and what you have been waiting for',null,['pt-BR']),true);
+ assert.equal(shouldOfferTranslation('これはとても素晴らしい物語です',null,['en']),true);
+ // A stored detected_language is trusted over re-detection.
+ assert.equal(shouldOfferTranslation('ok',"ar",['en']),false,'too short to offer anything');
+ // Scripts give the honest answer where no language profile exists (Bengali).
+ assert.equal(shouldOfferTranslation('আমি আজ অনেক খুশি আছি এবং ভালোবাসা নিয়ে লিখছি',null,['en']),true);
+ assert.equal(shouldOfferTranslation('আমি আজ অনেক খুশি আছি এবং ভালোবাসা নিয়ে লিখছি',null,['bn-IN']),false);
+ // Nothing to translate: emoji-only, links, two-word replies, empty posts.
+ for(const body of ['','gm','ok thanks','😀😀😀','https://whi-sper.me/post/abc'])assert.equal(shouldOfferTranslation(body,null,['en']),false,body);
+ // Legacy tags name the same language: a Filipino reader is not offered Filipino.
+ assert.equal(shouldOfferTranslation('Kumusta ka na kaibigan ko, magandang umaga sa iyo','tl',['fil']),false);
+ assert.equal(shouldOfferTranslation('Kumusta ka na kaibigan ko, magandang umaga sa iyo','tl',['en']),true);
+ // No viewer language on record yet: stay silent instead of guessing.
+ assert.equal(shouldOfferTranslation('Este es un mensaje para los amigos',null,[]),false);
+});
+test('dominant script is only named with enough evidence, and never for the reader’s own script',()=>{
+ assert.equal(dominantScript('hi'),null);assert.equal(dominantScript('😀 https://example.com'),null);
+ assert.equal(dominantScript('this is wild 日本'),'latin');assert.equal(dominantScript('これはとても素晴らしい物語です'),'japanese');
+ assert.equal(scriptForLanguage('pt-BR'),'latin');assert.equal(scriptForLanguage('zh-Hant'),'han');assert.equal(scriptForLanguage('tl'),'latin');
+});
+test('both feeds ask the shared policy instead of keeping their own copy',()=>{
+ const read=p=>readFileSync(new URL(p,import.meta.url),'utf8');
+ const menu=read('../components/feed/FeedPostMenu.tsx');
+ assert.match(menu,/translationWorthwhile\(post\.body, locale, post\.detected_language, languages\)/);
+ assert.match(menu,/key: "translate"[^\n]*hidden: !canTranslate/);
+ const web=read('../lib/feedTranslate.ts');
+ assert.match(web,/shouldOfferTranslation\(body,detectedLanguage,viewer\)/);
+ const native=read('../whisper-native/components/feed/PublicPostTranslation.tsx');
+ assert.match(native,/shouldOfferTranslation\(body, detectedLanguage,/);
+ assert.doesNotMatch(native,/readableLanguage\(/,'native must not keep a second gate');
+ const screen=read('../whisper-native/screens/feed/PublicFeedScreen.tsx');
+ assert.doesNotMatch(screen,/mymemory|langpair=auto/,'the native menu must not call a public translation service');
+ assert.match(screen,/requestFeedTranslation\(post\.id\)/,'the native menu asks the post to translate itself');
+ assert.match(screen,/shouldOfferTranslation\(menuPost\.body, menuPost\.detected_language/);
+});
+test('a menu translation request reaches only the post it names',async()=>{
+ const {requestFeedTranslation,subscribeFeedTranslation}=await import('../whisper-native/lib/feedTranslationReveal.ts');
+ let hits=[];
+ const off=subscribeFeedTranslation('post-a',()=>hits.push('a'));
+ const off2=subscribeFeedTranslation('post-a',()=>hits.push('a2'));
+ const offOther=subscribeFeedTranslation('post-b',()=>hits.push('b'));
+ requestFeedTranslation('post-a');
+ assert.deepEqual(hits,['a','a2']);
+ off();requestFeedTranslation('post-a');
+ assert.deepEqual(hits,['a','a2','a2'],'an unmounted post is gone from the registry');
+ off2();offOther();
+ requestFeedTranslation('post-a');requestFeedTranslation('post-b');
+ assert.deepEqual(hits,['a','a2','a2'],'no listener fires after it unsubscribes');
 });

@@ -21,6 +21,8 @@ import { readFeedVisitMemory, refreshedFeedRows } from "../../../shared/feedRefr
 import { CONTENT_MAX_WIDTH } from "@/lib/layout";
 import { flattenThread } from "@/lib/threadTree";
 import { appendRootWindow } from "../../../shared/feedWindow";
+import { shouldOfferTranslation } from "../../../shared/language";
+import { requestFeedTranslation } from "@/lib/feedTranslationReveal";
 import { useFeedImpressionTracker } from "@/lib/useFeedImpressions";
 import { createFeedScrollWork } from "@/lib/feedScrollWork";
 import { createFeedInterestTracker } from "@/lib/feedInterest";
@@ -33,7 +35,7 @@ import { Image as ExpoImage } from "expo-image";
 import { router, useFocusEffect } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, AppState, AccessibilityInfo, Platform, RefreshControl, ScrollView, StyleSheet, type ViewToken, Text, TextInput, View } from "react-native";
+import { AppState, AccessibilityInfo, Platform, RefreshControl, ScrollView, StyleSheet, type ViewToken, Text, TextInput, View } from "react-native";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BlurView } from "expo-blur";
@@ -310,7 +312,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
   }, [userId, interestTracker, isScreenActive]);
   // The ranked page contains viewer-specific likes and block/report filtering;
   // never seed it from a cache written by a different account or a guest.
-  const {feedKey:localeFeedKey} = useLocalePreferences();
+  const {feedKey:localeFeedKey, locale:viewerLocale, languages:viewerLanguages} = useLocalePreferences();
   const publicFeedCacheKey = cacheKey("public-feed:v4", userId ?? "guest", "for_you", "all",localeFeedKey);
   const historyOwner = userId ?? "guest";
   const [initialHistory] = useState(() => readFeedHistoryPage(
@@ -1374,25 +1376,14 @@ return () => { cancelAnimation(fabHidden); };
     showToast("Whisper updated", { variant: "success" });
   }, [editBusy, editDraft, editPost, showToast]);
 
-  const translatePost = useCallback(async (post: FeedPost) => {
-    const target = "en";
-    if (!/[^\x00-\x7F]/.test(post.body)) {
-      showToast("This whisper is already in English.", { variant: "subtle" });
-      return;
-    }
-
-    try {
-      const response = await fetch(
-        `https://api.mymemory.translated.net/get?q=${encodeURIComponent(post.body.slice(0, 500))}&langpair=auto|${target}`
-      );
-      const payload = (await response.json()) as { responseStatus?: number; responseData?: { translatedText?: string } };
-      const translated = payload.responseData?.translatedText;
-      if (!response.ok || payload.responseStatus !== 200 || !translated) throw new Error("translation failed");
-      Alert.alert("Translation", translated);
-    } catch {
-      showToast("Couldn't translate that right now.", { variant: "error" });
-    }
-  }, [showToast]);
+  /* The menu asks the post's own translation row to translate; it does not
+     translate itself. This used to call a public translation service with the
+     post text and an English-only target, so every ASCII-language post
+     ("this is already in English") refused and everything else went to a third
+     party. One authenticated path now serves both entry points. */
+  const translatePost = useCallback((post: FeedPost) => {
+    requestFeedTranslation(post.id);
+  }, []);
 
   const openAuthor = useCallback((post: FeedPost) => {
     /* An official Whisper post is NOT a door to the account behind it: that
@@ -2029,12 +2020,14 @@ return () => { cancelAnimation(fabHidden); };
               }
             },
           },
-          {
-            key: "translate",
-            label: "Translate",
-            icon: "language-outline" as const,
-            onPress: () => { void translatePost(menuPost); },
-          },
+          ...(shouldOfferTranslation(menuPost.body, menuPost.detected_language, viewerLanguages.length ? viewerLanguages : [viewerLocale])
+            ? [{
+                key: "translate",
+                label: "Translate",
+                icon: "language-outline" as const,
+                onPress: () => translatePost(menuPost),
+              }]
+            : []),
           {
             key: "analytics",
             label: "Analytics",
