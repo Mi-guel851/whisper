@@ -1018,7 +1018,9 @@ export default function CoinsPage() {
       </div>
 
       {/* The rail's fourth slot: everything that belongs to a wallet but not to
-          a purchase. Rows, not a menu — three destinations never earned a popup. */}
+          a purchase. Rows, not a menu — three destinations never earned a popup.
+          Sending lives in the rail and ONLY in the rail: a second "Send Coins"
+          row here made the same action look like two different features. */}
       <Modal open={moreOpen} onClose={() => setMoreOpen(false)} title="Wallet" variant="center" size="sm">
         <div className="coins-more">
           <div className="coins-more-row" aria-label="Wallet Address">
@@ -1029,10 +1031,6 @@ export default function CoinsPage() {
           <button type="button" className="coins-more-row" aria-label="Copy Address" onClick={() => { setMoreOpen(false); void copyAddress(); }}>
             <span className="coins-more-icon">{copied ? <Check size={16} /> : <Copy size={16} />}</span>
             <span className="coins-more-copy"><strong>Copy Address</strong><small>{walletAddress ? maskWalletAddress(walletAddress) : "Loading address…"}</small></span>
-          </button>
-          <button type="button" className="coins-more-row" aria-label="Transfer" disabled={!walletAddress} onClick={() => { setMoreOpen(false); setTransferOpen(true); }}>
-            <span className="coins-more-icon"><Send size={16} /></span>
-            <span className="coins-more-copy"><strong>Send Coins</strong><small>Transfer</small></span>
           </button>
           <button type="button" className="coins-more-row" onClick={() => { setMoreOpen(false); void handleRefresh(); }}>
             <span className="coins-more-icon"><RefreshCw size={16} /></span>
