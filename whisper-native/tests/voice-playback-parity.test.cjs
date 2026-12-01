@@ -8,9 +8,11 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 test('voice playback is lazy, autoplays a tapped claim, supports speed and releases on background', async () => {
   const players = [], stops = new Set();
+  const focus = load(path.resolve(__dirname, "../lib/voicePlaybackFocus.ts"), {});
   const scope = { isActive: () => true, subscribe: fn => { stops.add(fn); return () => stops.delete(fn); } };
   const Context = React.createContext(scope);
   const { VoiceNotePlayer } = load(path.resolve(__dirname, '../components/VoiceNotePlayer.tsx'), {
+    '@/lib/voicePlaybackFocus': focus,
     './chat/MediaScope': { ChatMediaScopeContext: Context },
     '@/lib/localFirst/media':{localMedia:async()=>null,currentMediaOwner:()=>null},'@/lib/voiceNoteProximity':{useVoiceNoteProximity(){}},'@/components/BrandIcon': { BrandIonicons: 'Icon' }, '@/components/ViewOnceMark': { ViewOnceMark: 'Once' }, '@/components/ViewOnceContent': { ViewOnceContent: 'OnceContent' },
     '@/components/Spinner': { Spinner: 'Spinner' }, './Waveform': { Waveform: 'Waveform' },
@@ -39,7 +41,7 @@ test('voice playback is lazy, autoplays a tapped claim, supports speed and relea
     const track = a.root.findAllByType('Pressable').find(n => n.props.accessibilityLabel === 'Seek voice note');
     await Renderer.act(async () => { track.props.onLayout({ nativeEvent: { layout: { width: 100 } } }); track.props.onPress({ nativeEvent: { locationX: 50 } }); });
     assert.equal(players[0].seek, 7, 'waveform taps seek to the measured audio duration');
-    await Renderer.act(async () => { b = Renderer.create(React.createElement(VoiceNotePlayer, { ...props, uri: 'file://claimed', autoPlay: true })); });
+    await Renderer.act(async () => { const ticket = focus.beginVoiceClaim(); focus.rememberVoiceClaim('file://claimed', ticket); b = Renderer.create(React.createElement(VoiceNotePlayer, { ...props, uri: 'file://claimed', autoPlay: true })); });
     assert.equal(players.length, 2);
     assert.equal(players[1].plays, 1, 'the claimed source plays without a second tap');
     assert.equal(players[0].releases, 1, 'only one voice note may play at once');

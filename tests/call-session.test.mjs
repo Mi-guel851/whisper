@@ -100,7 +100,7 @@ console.log("one call engine, owned by the app");
 /* ------------------------------------------------------------------------- */
 
 ok("the engine is a singleton, not a hook", /export const callSession = new CallSession\(\);/.test(engine) && !/from "react"/.test(engine));
-ok("the root layout mounts it", /<CallSessionProvider \/>/.test(layout) && !/GlobalCallListener/.test(layout));
+ok("the root layout mounts it", /<AppExperienceBoundary[ >]/.test(layout) && /<CallSessionProvider \/>/.test(await read("components/AppExperienceBoundary.tsx")) && !/GlobalCallListener/.test(layout));
 ok("the chat page no longer owns the call or its surfaces", !/useVoiceCall|IncomingCallOverlay|InCallSheet/.test(chat));
 ok("the chat page registers the thread so it can ring live", /call\.attachThread\(\{/.test(chat) && /enabled: Boolean\(isFriendConversation\) &&/.test(chat.replace(/\s+/g, " ")));
 ok("the chat page places calls through the shared engine", /call\.startCall\(\{ conversationId, peerId: otherUserId \}\)/.test(chat));
@@ -222,7 +222,7 @@ const callTextAlphas = `${sheet}`
   .split("\n")
   .filter((line) => /text-white\/\d+/.test(line) && !line.includes("aria-hidden"))
   .flatMap((line) => [...line.matchAll(/text-white\/(\d+)/g)].map((match) => Number(match[1])));
-ok("no call text sits below 60% white", callTextAlphas.length > 0 && callTextAlphas.every((alpha) => alpha >= 60));
+ok("no call text sits below 60% white", callTextAlphas.every((alpha) => alpha >= 60) && /text-\[var\(--theme-text\)\]/.test(sheet) && /text-\[var\(--theme-text-secondary\)\]/.test(sheet));
 
 /* ------------------------------------------------------------------------- */
 console.log("the ring reaches an app that is already open");

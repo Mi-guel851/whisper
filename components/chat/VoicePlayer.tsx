@@ -3,6 +3,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Play, Pause, Loader2, Mic } from "lucide-react";
 import { ViewOnceContent } from "./ViewOnceContent";
+import { takeVoicePlayback, ownsVoicePlayback, releaseVoicePlayback } from "@/lib/voicePlaybackFocus";
 import { supabase } from "@/lib/supabase/client";
 
 /**
@@ -117,9 +118,15 @@ function VoicePlayerBase({
   const objectUrlRef = useRef<string | null>(null);
   const trackRef = useRef<HTMLDivElement>(null);
   const wasPlayingRef = useRef(false);
+  const mounted = useRef(true);
+  const loadingRef = useRef(false);
+  const stopPlayback = useCallback(() => { wasPlayingRef.current = false; audioRef.current?.pause(); }, []);
 
   useEffect(() => {
+    mounted.current = true;
     return () => {
+      mounted.current = false;
+      releaseVoicePlayback(stopPlayback);
       audioRef.current?.pause();
       audioRef.current = null;
       /* Revoking matters more here than for a normal note: this URL is the only
@@ -127,7 +134,7 @@ function VoicePlayerBase({
       if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
       objectUrlRef.current = null;
     };
-  }, []);
+  }, [stopPlayback]);
 
   /**
    * Destroy the in-memory copy of a view-once note.
@@ -182,11 +189,13 @@ function VoicePlayerBase({
   const ensureAudio = useCallback(async (): Promise<HTMLAudioElement | null> => {
     if (audioRef.current) return audioRef.current;
 
+    loadingRef.current = true;
     setLoading(true);
     try {
       if (isViewOnce) {
         const url = await onRequestViewOnce();
         if (!url) { setSpent(true); return null; }
+        if (!mounted.current) { URL.revokeObjectURL(url); return null; }
         objectUrlRef.current = url;
         setUnlocked(true);
         /* Destroy the bytes the moment playback ends. A mid-playback page
@@ -211,21 +220,25 @@ function VoicePlayerBase({
       }
       if (!url) return null;
 
+      if (!mounted.current) return null;
       return attach(new Audio(url));
     } finally {
-      setLoading(false);
+      loadingRef.current = false;
+      if (mounted.current) setLoading(false);
     }
   }, [attach, audioPath, isViewOnce, onRequestViewOnce, terminateViewOnce]);
 
   const togglePlayback = useCallback(async () => {
-    const element = await ensureAudio();
-    if (!element) return;
-    if (element.paused) {
-      try { await element.play(); } catch { setPlaying(false); }
-    } else {
-      element.pause();
-    }
-  }, [ensureAudio]);
+    if (loadingRef.current) return;
+    if (audioRef.current && !audioRef.current.paused) { stopPlayback(); return; }
+    const ticket = takeVoicePlayback(stopPlayback);
+    try {
+      const element = await ensureAudio();
+      if (!element || !mounted.current || !ownsVoicePlayback(stopPlayback, ticket)) return;
+      await element.play();
+      if (!mounted.current || !ownsVoicePlayback(stopPlayback, ticket)) element.pause();
+    } catch { if (mounted.current) setPlaying(false); }
+  }, [ensureAudio, stopPlayback]);
 
   const seekFromPointer = useCallback((clientX: number) => {
     const track = trackRef.current;
@@ -331,7 +344,7 @@ function VoicePlayerBase({
             event.currentTarget.releasePointerCapture(event.pointerId);
             /* Resume only if the scrub interrupted playback. Scrubbing a paused
                note should leave it paused where you put it. */
-            if (wasPlayingRef.current) void audioRef.current?.play().catch(() => {});
+            if (wasPlayingRef.current) void togglePlayback();
             wasPlayingRef.current = false;
           }}
           onKeyDown={(event) => {

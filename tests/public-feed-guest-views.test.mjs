@@ -37,6 +37,7 @@ test('guest reading stays public; only real exposed cards are observed',()=>{
 test('impression transport refactoring preserves feed reader availability and search RPC execution',async()=>{
  const calls=[];
  const api=loadStripped(new URL('../lib/feedApi.ts',import.meta.url),{
+  '../shared/boundedReadCache':loadStripped(new URL('../shared/boundedReadCache.ts',import.meta.url),{},['createBoundedReadCache'],{Date}),
   '@/lib/supabase/client':{supabase:{rpc:async(name,args)=>{calls.push({name,args});return{data:[],error:null};}}},
   '@/lib/offline':{isOnline:()=>true},'@/lib/feedVisibilityCore':{visiblePostsForViewer:rows=>rows},
   '@/lib/verification':{fetchPublicFeedVerifiedAuthors:async()=>new Set()},

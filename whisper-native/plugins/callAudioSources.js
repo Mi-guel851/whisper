@@ -83,6 +83,85 @@ object WhisperCallAudio {
     if (!sensors.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_NORMAL)) stopVoiceProximity()
   } }
 
+  private var requestedSpeaker: Boolean? = null
+  private var routeGeneration = 0
+  private var stopRouteMonitor: (() -> Unit)? = null
+  private var routeRepair: Runnable? = null
+
+  private fun externalDevice(device: AudioDeviceInfo): Boolean = device.type in setOf(
+    AudioDeviceInfo.TYPE_BLUETOOTH_SCO, AudioDeviceInfo.TYPE_BLE_HEADSET,
+    AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_USB_HEADSET)
+
+  @android.annotation.TargetApi(31)
+  private fun desiredDevice(audio: AudioManager, speaker: Boolean): AudioDeviceInfo? {
+    val devices = audio.availableCommunicationDevices
+    if (speaker) return devices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+    val current = audio.communicationDevice
+    return devices.firstOrNull { it.id == current?.id && externalDevice(it) }
+      ?: devices.firstOrNull { externalDevice(it) }
+      ?: devices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE }
+      ?: devices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+  }
+
+  private fun requestRoute(audio: AudioManager, speaker: Boolean): Boolean {
+    if (!active || audio.mode == AudioManager.MODE_IN_CALL) return false
+    audio.mode = AudioManager.MODE_IN_COMMUNICATION
+    return if (Build.VERSION.SDK_INT >= 31) {
+      val target = desiredDevice(audio, speaker)
+      target != null && (audio.communicationDevice?.id == target.id || audio.setCommunicationDevice(target))
+    } else {
+      @Suppress("DEPRECATION")
+      audio.isSpeakerphoneOn = speaker
+      @Suppress("DEPRECATION")
+      audio.isSpeakerphoneOn == speaker
+    }
+  }
+
+  private fun routeMatches(audio: AudioManager, speaker: Boolean): Boolean {
+    if (!active || audio.mode != AudioManager.MODE_IN_COMMUNICATION) return false
+    return if (Build.VERSION.SDK_INT >= 31) {
+      val target = desiredDevice(audio, speaker)
+      target != null && audio.communicationDevice?.id == target.id
+    } else {
+      @Suppress("DEPRECATION")
+      audio.isSpeakerphoneOn == speaker
+    }
+  }
+
+  private fun monitorRoute(audio: AudioManager) {
+    stopRouteMonitor?.invoke()
+    if (Build.VERSION.SDK_INT < 31) return
+    val repair = {
+      if (active && requestedSpeaker != null && routeRepair == null) {
+        val work = Runnable {
+          routeRepair = null
+          val requested = requestedSpeaker
+          if (active && requested != null) runCatching { if (!routeMatches(audio, requested)) requestRoute(audio, requested) }
+        }
+        routeRepair = work
+        handler.post(work)
+      }
+    }
+    val executor = java.util.concurrent.Executor { work -> handler.post(work) }
+    val deviceListener = AudioManager.OnCommunicationDeviceChangedListener { repair() }
+    val modeListener = AudioManager.OnModeChangedListener { repair() }
+    val devices = object : AudioDeviceCallback() {
+      override fun onAudioDevicesAdded(added: Array<AudioDeviceInfo>) { repair() }
+      override fun onAudioDevicesRemoved(removed: Array<AudioDeviceInfo>) { repair() }
+    }
+    val stop: () -> Unit = {
+      runCatching { audio.removeOnCommunicationDeviceChangedListener(deviceListener) }
+      runCatching { audio.removeOnModeChangedListener(modeListener) }
+      runCatching { audio.unregisterAudioDeviceCallback(devices) }
+    }
+    try {
+      audio.addOnCommunicationDeviceChangedListener(executor, deviceListener)
+      audio.addOnModeChangedListener(executor, modeListener)
+      audio.registerAudioDeviceCallback(devices, handler)
+      stopRouteMonitor = stop
+    } catch (error: RuntimeException) { stop(); throw error }
+  }
+
   private var previousMode = AudioManager.MODE_NORMAL
   private var previousStream = AudioManager.USE_DEFAULT_STREAM_TYPE
   private var activity: Activity? = null
@@ -106,6 +185,8 @@ object WhisperCallAudio {
         if (!active) {
           previousMode = if (voiceOwned && audio.mode == AudioManager.MODE_IN_COMMUNICATION) AudioManager.MODE_NORMAL else audio.mode
           active = true
+          requestedSpeaker = false
+          monitorRoute(audio)
         }
         audio.mode = AudioManager.MODE_IN_COMMUNICATION
         attachActivity(foreground)
@@ -113,8 +194,11 @@ object WhisperCallAudio {
         stopVoiceProximity()
         stopToneNow()
         if (active) {
-          if (Build.VERSION.SDK_INT >= 31) audio.clearCommunicationDevice()
           active = false
+          requestedSpeaker = null; routeGeneration++
+          routeRepair?.let { handler.removeCallbacks(it) }; routeRepair = null
+          stopRouteMonitor?.let { runCatching { it() } }; stopRouteMonitor = null
+          if (Build.VERSION.SDK_INT >= 31) audio.clearCommunicationDevice()
           activity?.setVolumeControlStream(previousStream)
           activity = null
           // Do not undo a cellular call taking over the audio manager.
@@ -144,19 +228,22 @@ object WhisperCallAudio {
     handler.post {
       try {
         val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        if (active) audio.mode = AudioManager.MODE_IN_COMMUNICATION
-        if (Build.VERSION.SDK_INT >= 31) {
-          val devices = audio.availableCommunicationDevices
-          val target = if (speaker) devices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
-            else devices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO || it.type == AudioDeviceInfo.TYPE_BLE_HEADSET || it.type == AudioDeviceInfo.TYPE_WIRED_HEADSET || it.type == AudioDeviceInfo.TYPE_USB_HEADSET }
-              ?: devices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE }
-          complete(target != null && audio.setCommunicationDevice(target))
-        } else {
-          @Suppress("DEPRECATION")
-          audio.isSpeakerphoneOn = speaker
-          @Suppress("DEPRECATION")
-          complete(audio.isSpeakerphoneOn == speaker)
+        if (!active) { complete(false); return@post }
+        if (requestedSpeaker != speaker) routeGeneration++
+        requestedSpeaker = speaker
+        val generation = routeGeneration
+        if (!requestRoute(audio, speaker)) { complete(false); return@post }
+        // Acceptance of setCommunicationDevice is not proof the hardware switched.
+        // Verify a bounded number of times; no permanent timer or volume forcing.
+        fun verify(attempt: Int) {
+          try {
+            if (!active || generation != routeGeneration) { complete(false); return }
+            if (routeMatches(audio, speaker)) { complete(true); return }
+            if (attempt >= 6) { complete(false); return }
+            handler.postDelayed({ verify(attempt + 1) }, 80L)
+          } catch (_: RuntimeException) { complete(false) }
         }
+        verify(0)
       } catch (_: RuntimeException) { complete(false) }
     }
   }

@@ -3,6 +3,7 @@
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { Pause, Play, Send, Trash2 } from "lucide-react";
+import { takeVoicePlayback, ownsVoicePlayback, releaseVoicePlayback } from "@/lib/voicePlaybackFocus";
 import { spring, tween } from "@/lib/motion";
 import { vibrate, HAPTIC } from "@/lib/haptics";
 import type { VoiceRecording } from "@/lib/useVoiceRecorder";
@@ -76,7 +77,6 @@ function VoiceNotePreviewBase({
   onModeChange,
   recording,
   sending,
-  cost,
   onSend,
   onDiscard,
 }: VoiceNotePreviewProps) {
@@ -84,6 +84,8 @@ function VoiceNotePreviewBase({
   const [playing, setPlaying] = useState(false);
   /** 0-1 through the clip, for the played/unplayed split on the waveform. */
   const [progress, setProgress] = useState(0);
+
+  const stopPlayback = useCallback(() => { audioRef.current?.pause(); setPlaying(false); }, []);
 
   const bars = resample(recording.waveform, BARS);
 
@@ -126,11 +128,12 @@ function VoiceNotePreviewBase({
     return () => {
       audio.removeEventListener("ended", onEnded);
       audio.removeEventListener("timeupdate", onTime);
+      releaseVoicePlayback(stopPlayback);
       audio.pause();
       audioRef.current = null;
       URL.revokeObjectURL(url);
     };
-  }, [recording.blob, recording.durationMs]);
+  }, [recording.blob, recording.durationMs, stopPlayback]);
 
   const toggle = useCallback(() => {
     const audio = audioRef.current;
@@ -138,7 +141,11 @@ function VoiceNotePreviewBase({
     vibrate(HAPTIC.tap);
 
     if (audio.paused) {
-      void audio.play().then(() => setPlaying(true)).catch(() => {
+      const ticket = takeVoicePlayback(stopPlayback);
+      void audio.play().then(() => {
+        if (audioRef.current !== audio || !ownsVoicePlayback(stopPlayback, ticket)) { audio.pause(); return; }
+        setPlaying(true);
+      }).catch(() => {
         /* Autoplay policy, or a codec the WebView cannot decode. Nothing to say
            that the user can act on — the send path is unaffected. */
         setPlaying(false);
@@ -147,7 +154,7 @@ function VoiceNotePreviewBase({
       audio.pause();
       setPlaying(false);
     }
-  }, []);
+  }, [stopPlayback]);
 
   const played = Math.round(progress * BARS);
 

@@ -3,6 +3,9 @@ import { useEffect } from "react";
 import { AppState, NativeEventEmitter, NativeModules, Platform } from "react-native";
 import { setAudioModeAsync } from "expo-audio";
 
+let proximityGeneration = 0;
+let pendingRoute: Promise<void> = Promise.resolve();
+
 /** Only the active voice player owns the sensor; there are no polling timers. */
 export function useVoiceNoteProximity(playing: boolean) {
   useEffect(() => {
@@ -10,10 +13,10 @@ export function useVoiceNoteProximity(playing: boolean) {
     const bridge = NativeModules?.WhisperCallService;
     if (!bridge?.setVoiceNoteProximityActive) return;
     let active = true;
-    let route = Promise.resolve();
+    const generation = ++proximityGeneration;
     const setRoute = (near: boolean) => {
-      route = route.catch(() => {}).then(async () => {
-        if (isVoicePlaybackCallActive() || (near && !active)) return;
+      pendingRoute = pendingRoute.catch(() => {}).then(async () => {
+        if (generation !== proximityGeneration || isVoicePlaybackCallActive() || (near && !active)) return;
         await setAudioModeAsync({ shouldRouteThroughEarpiece: near, playsInSilentMode: true,
           allowsRecording: false, interruptionMode: "doNotMix" });
       });

@@ -1,3 +1,4 @@
+import { beginVoiceClaim, rememberVoiceClaim } from "@/lib/voicePlaybackFocus";
 import { PopupTextInput } from "@/components/PopupTextInput";
 import { withReadDeadline } from "@/lib/readDeadline";
 import { pendingMessage } from "@/lib/localFirst/pendingMessage";
@@ -2125,6 +2126,7 @@ function ConversationScreen() {
     async (message: DirectMessage) => {
       if (!session?.access_token || claiming[message.id]) return;
 
+      const voiceTicket = message.audio_path ? beginVoiceClaim() : null;
       setClaiming((current) => ({ ...current, [message.id]: true }));
 
       const result = message.audio_path
@@ -2145,6 +2147,7 @@ function ConversationScreen() {
       if (!mountedRef.current || activeConversationRef.current !== conversationId || !isScreenActive()) { releaseClaimedFile(result.uri); return; }
       if (FileSystem.cacheDirectory && result.uri.startsWith(`${FileSystem.cacheDirectory}viewonce-`)) claimedFiles.current.add(result.uri);
       if (message.audio_path) {
+        if (voiceTicket !== null) rememberVoiceClaim(result.uri, voiceTicket);
         setClaimedAudio((current) => ({ ...current, [message.id]: result.uri }));
         setMessages((current) =>
           current.map((row) =>

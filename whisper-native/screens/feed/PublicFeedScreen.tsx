@@ -1,3 +1,4 @@
+import { canApplyFeedReset, confirmPublishedPost } from "@/lib/feedPublishCore";
 import { isOrdinaryFeedPhoto } from "@/lib/feedRules";
 import { publicFeedPhotoUrl } from "@/lib/feed";
 import { useAccount } from "@/lib/account";
@@ -687,6 +688,7 @@ return () => { cancelAnimation(fabHidden); };
     dismissed: false,
   });
   const postsRef = useRef<FeedPost[]>(seeded ?? []);
+  const publishRevision = useRef(0);
   const pendingViewUpdates = useRef<Map<string, number>>(new Map());
   const viewFlushTimer = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -903,7 +905,7 @@ return () => { cancelAnimation(fabHidden); };
      No scroll on any of them — the web leaves the reader where they are.
      -------------------------------------------------------------------- */
   const reconcilePost = useCallback((tempId: string, post: FeedPost) => {
-    const next = postsRef.current.map((row) => (row.id === tempId ? post : row));
+    const next = confirmPublishedPost(postsRef.current, tempId, post, MAX_FEED_POSTS);
     postsRef.current = next;
     setPosts(next);
     seed([post], userId ?? "");
@@ -931,6 +933,7 @@ return () => { cancelAnimation(fabHidden); };
   useEffect(
     () =>
       subscribeOwnPosts((event) => {
+        publishRevision.current++;
         if (event.post.parent_post_id) return;
         switch (event.kind) {
           case "optimistic":
@@ -1003,6 +1006,7 @@ return () => { cancelAnimation(fabHidden); };
   const load = useCallback(async (options: { reset?: boolean; refresh?: { previousTop: string[]; newer: Promise<FeedPost[]> } } = {}) => {
     const observeStartedAt = beginObserveTiming();
     const request = ++feedRequest.current;
+    const startedAtPublishRevision = publishRevision.current;
     const current = () => feedRequest.current === request && queryKeyRef.current === feedCacheKey;
     const reset = options.reset ?? true;
     const nextOffset = reset ? 0 : offset;
@@ -1027,7 +1031,7 @@ return () => { cancelAnimation(fabHidden); };
       if (!current()) return;
       const savedRows = saved && Date.now() - saved.at <= OFFLINE_FEED_MAX_AGE_MS
         ? offlineFeedRows(history?.rows ?? ("data" in saved ? saved.data : [])) : [];
-      if (savedRows.length > 0) {
+      if (savedRows.length > 0 && canApplyFeedReset(startedAtPublishRevision, publishRevision.current)) {
         postsRef.current = savedRows;
         postsQueryRef.current = feedCacheKey;
         setPostsQueryKey(feedCacheKey);
@@ -1070,6 +1074,7 @@ return () => { cancelAnimation(fabHidden); };
         options.refresh?.newer ?? Promise.resolve([] as FeedPost[]),
       ]);
       if (!current()) return;
+      if (reset && !canApplyFeedReset(startedAtPublishRevision, publishRevision.current)) return;
       if ("recommendation" in page) recommendationCursor.current = page.recommendation as RecommendationCursor | null;
       const pageRows = (page.mode === "rpc" ? page.rows : sliceFallback(page.rows, nextOffset)).filter(
         (row) => !row.parent_post_id
@@ -1138,7 +1143,7 @@ return () => { cancelAnimation(fabHidden); };
     }
   }, [applyRows, feedCacheKey, historyOwner, markSaved, offset, query, search, seed, showToast, topic, userId]);
 
-  /** Opening or returning to the public feed reloads with the skeleton and fresh posts. */
+  /** Explicit reset for a cold open, query change or user-requested refresh. */
   const openReload = useCallback((reentering = false) => {
     if (refreshingRef.current) return Promise.resolve();
     const request = ++reloadRequest.current;

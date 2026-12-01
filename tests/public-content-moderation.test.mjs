@@ -115,7 +115,7 @@ function routeHarness({check=allow,approval=true,local=allow}={}) {
     const q={select(){return q},eq(){return q},maybeSingle:async()=>result(),single:async()=>result(),insert(){inserted=true;calls.push(`insert:${table}`);return q},then(resolve,reject){return Promise.resolve(result()).then(resolve,reject)}};return q;
   }};
   const publicApi={MODERATION_UNAVAILABLE_MESSAGE:'Check unavailable.',moderatePublicContent:async()=>{calls.push('moderate');return check},approvePublicContent:async()=>{calls.push('approve');return approval},blockedPublicContentResponse:async()=>{calls.push('strike');return Response.json({error:'Blocked',strikes:1},{status:400})}};
-  const mocks={'next/server':{NextResponse},'@supabase/supabase-js':{createClient:()=>db},'@/lib/coins':{feedPostCost:n=>n?20:0},
+  const mocks={'@/shared/language':loadStripped(new URL('../shared/language.ts',import.meta.url),{},['detectLanguage']), 'next/server':{NextResponse},'@supabase/supabase-js':{createClient:()=>db},'@/lib/coins':{feedPostCost:n=>n?20:0},
     '@/lib/cloudinary':{CLOUDINARY_FOLDERS:{feedPhotos:'feed'},cloudinaryPublicId:path=>path},'@/lib/cloudinary.server':{cloudinaryImageExists:async()=>true,destroyCloudinaryUrl:async()=>({ok:true})},
     '@/lib/errorTextFor':{errorTextFor:(_,__,fallback)=>fallback},'@/lib/admin/auth':{BANNED_MESSAGE:'Restricted'},
     '@/lib/serverRateLimit':{checkActionCooldown:async()=>({allowed:true})},'@/lib/apiGuard':{consume:async()=>null},
