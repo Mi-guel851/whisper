@@ -6993,6 +6993,15 @@ html.is-native-app [data-download-app] {
   color: var(--theme-text-muted);
 }
 
+/* A refused draft: the one message the author needs to read, above the
+   housekeeping note about the attached link. */
+.feed-composer-guard {
+  margin-top: 0.625rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--theme-error, #f87171);
+}
+
 /* --- Photo whisper: the locked chip ------------------------------------- */
 
 /*

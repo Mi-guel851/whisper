@@ -16,6 +16,7 @@ import { emitOwnPost } from "@/lib/ownPosts";
 import { supabase } from "@/lib/supabase";
 import { COLORS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, useStyles } from "@/lib/theme";
 import { useToast } from "@/lib/toast";
+import { abuseMessage, analyzeFeedDraft } from "../../../shared/feedAbusePolicy";
 
 /**
  * SECTION 3 — PUBLIC FEED HEADER + COMPOSE BAR.
@@ -39,10 +40,19 @@ export function PublicFeedComposeBar() {
   const [body, setBody] = useState("");
   const [sending, setSending] = useState(false);
 
+  /* The server refuses these drafts; say so before a round trip. Same shared
+     rules as web and as /api/coins/feed-post (shared/feedAbusePolicy.ts). */
+  const guard = React.useMemo(() => analyzeFeedDraft(body, { kind: "post" }), [body]);
+  const blocked = guard.verdict === "reject";
+
   const submit = () =>
     gate("To share a thought", () => {
       const text = body.trim();
       if (!text || sending) return;
+      if (blocked) {
+        showToast(abuseMessage(guard), { variant: "error" });
+        return;
+      }
       vibrate("tap");
       setSending(true);
       void (async () => {
@@ -102,9 +112,9 @@ export function PublicFeedComposeBar() {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Post anonymously"
-          disabled={sending || body.trim().length === 0}
+          disabled={sending || body.trim().length === 0 || blocked}
           onPress={submit}
-          style={({ pressed }) => [styles.send, pressed && styles.pressed, (sending || !body.trim()) && styles.sendIdle]}
+          style={({ pressed }) => [styles.send, pressed && styles.pressed, (sending || !body.trim() || blocked) && styles.sendIdle]}
         >
           <LinearGradient
             colors={GRADIENT_COLORS}
@@ -115,6 +125,7 @@ export function PublicFeedComposeBar() {
           <Ionicons name="send" size={16} color={COLORS.contrast} />
         </Pressable>
       </FrostPanel>
+      {blocked && <Text style={styles.guard} accessibilityLiveRegion="polite">{abuseMessage(guard)}</Text>}
       {prompt}
     </View>
   );
@@ -155,4 +166,5 @@ const makeStyles = () =>
     },
     sendIdle: { opacity: 0.5 },
     pressed: { opacity: 0.85 },
+    guard: { marginTop: 8, paddingHorizontal: 4, fontSize: 12, fontWeight: "600", color: COLORS.danger },
   });

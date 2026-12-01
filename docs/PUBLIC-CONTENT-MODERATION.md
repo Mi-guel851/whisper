@@ -47,6 +47,82 @@ disclosures to explain that submitted public text/photos are sent for automated
 moderation. Do not submit known/suspected CSAM to this API; dedicated child-safety
 handling is outside this integration.
 
+## Structural abuse guard — counts, repetition and hidden characters
+
+Keywords and the provider classifier read a body as language. Neither notices a
+post that is five hundred mentions, one unbroken wall of characters, a phone
+number, or the same paragraph published eight times in ten minutes — because all
+of those can be written with perfectly ordinary words. A second, deterministic
+layer closes that gap, and it runs on both clients and on the server.
+
+The rules live in `shared/feedAbusePolicy.ts` (pure, no word lists, no network)
+and are the same in the web composer, the native compose bar, the full native
+composer and both publishing routes (`/api/coins/feed-post`, `/api/coins/reply`).
+The server half, `lib/moderation/feedAbuse.ts`, adds the two facts only a server
+has: this account's own recent posts (duplicate and near-duplicate detection) and
+the account's age from GoTrue — never `profiles.created_at`, which its owner can
+edit.
+
+| Rule | Surface limit | Verdict |
+|---|---|---|
+| `@mentions` | post 5, reply 3, quote 3, profile 1 | **refused** |
+| the same handle repeated | post 2, reply 1 | **refused** |
+| links | post 3, reply 1, quote 2, profile 1 | **refused** |
+| links from an account under 24h old | 0 | **refused** |
+| hashtags | post 8, reply 4, quote 4, profile 2 | **refused** |
+| one character repeated 12+ times, one word 8+ times | — | **refused** |
+| a body with no whitespace over 80 characters | — | **refused** |
+| zero-width / bidi control characters | — | **refused** |
+| the same text, or 85% the same words, already published in 24h | — | **refused** |
+| mostly capitals (≥70% of ≥30 letters) | — | flagged, published |
+| more than 24 emoji | — | flagged, published |
+| a phone number or an email address | — | flagged, published |
+| a post that is only a link | — | flagged, published |
+
+**A refused draft is not a strike.** Every refusal in this table is something the
+author can fix in five seconds, and the message says exactly what to fix
+("Too many mentions — up to 5 per post"). The three-strike system in the next
+section exists for prohibited *content*; turning a duplicate post into a step
+toward a permanent ban would be indefensible. Refusals are still recorded in
+`moderation_events` (action `blocked`, category `abuse:<code>`) so the same queue
+shows them next to keyword verdicts, and reviews are recorded as `flagged`.
+
+Ordering matters and is enforced by a test: the structural guard runs **before**
+the keyword/OpenAI layer, so a refused draft never costs a provider call or a
+coin, and before any debit. Both composers run the identical rules while the
+author types and disable the submit button with the same sentence, which is the
+courtesy; the routes are the authority, and a client that skips them still meets
+the guard.
+
+## Report bombing
+
+`202612010001_strict_report_rate_limit.sql` caps a reporter at 40 reports per
+rolling hour. Reporting the same post twice was already impossible (primary key
+on `post_id` + `reporter_id`) and self-reporting was already refused by the
+insert policy, but neither stopped one account filing hundreds of reports across
+the feed to bury somebody. The ceiling is in the database, so a client that never
+calls the app's API cannot avoid it.
+
+Deliberately absent: any "hide after N reports" rule. Counting reports is not
+evidence, and an automatic threshold hands every coordinated group a censor
+button. Reports go to the admin queue; a human decides. The limit exists to keep
+that queue readable.
+
+## Not covered yet
+
+Stated plainly so nobody assumes otherwise:
+
+- **Likes, reposts, follows and blocks** are written by clients directly through
+  row-level security, with no server route to rate-limit. They are cheap and
+  reversible, so they carry no limit today; moving them behind a route is the
+  prerequisite for pacing them.
+- **Profile fields** (display name, bio, username) are not yet run through this
+  layer; only feed text is.
+- **Appeals.** A refused draft is fixable, but a three-strike restriction still
+  reaches a human only through the Bans page, not through an in-app appeal flow.
+- **Detection is structural, not semantic.** A patient spammer who varies every
+  word is left to the keyword list, the provider classifier and human reports.
+
 ## Three strikes and admin review
 
 Only a blocked publishing submission adds a strike; an AI/service/network error,
