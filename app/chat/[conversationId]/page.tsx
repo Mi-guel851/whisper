@@ -49,7 +49,7 @@ import ChatSkeleton from "@/components/chat/ChatSkeleton";
 import MediaPicker, { type MediaTab } from "@/components/chat/MediaPicker";
 import MediaMessage from "@/components/chat/MediaMessage";
 import ChatPrivacyNotice from "@/components/chat/ChatPrivacyNotice";
-import EncryptionInfoModal from "@/components/chat/EncryptionInfoModal";
+import ChatPrivacyModal from "@/components/chat/ChatPrivacyModal";
 import { useMediaQuery } from "@/lib/useMediaQuery";
 import {
   pushRecentEmoji,
@@ -683,7 +683,7 @@ export default function ChatPage() {
      allowance on the first message, so the composer must stay open and let the
      server answer. The paywall appears after that refusal, never in advance. */
   const [dailyLimitHit, setDailyLimitHit] = useState(false);
-  const [showEncryptionModal, setShowEncryptionModal] = useState(false);
+  const [showPrivacyModal, setShowPrivacyModal] = useState(false);
   /* The gate reads (friendship, unlock, pending request) FAILED — as opposed
      to answering "locked". A failed check must never masquerade as a paywall:
      while this is set the composer shows a retry instead of a dead input
@@ -2525,7 +2525,7 @@ export default function ChatPage() {
     void Promise.resolve().then(() => {
       if (!active) return;
       if (profileTool === "search") { if (consume()) setSearchOpen(true); return; }
-      if (profileTool === "privacy") { if (consume()) setShowEncryptionModal(true); return; }
+      if (profileTool === "privacy") { if (consume()) setShowPrivacyModal(true); return; }
       if (profileTool === "call") {
         if (!consume()) return;
         if (isFriendConversation && !blockState.either && !gateError) startVoiceCall();
@@ -2800,12 +2800,14 @@ export default function ChatPage() {
         >
           <div ref={messagesContentRef} className="relative min-h-full px-3 py-4 md:px-6">
             <ChatDoodleBackground />
-            {/* The WhatsApp-style trust chip, worded for what Whisper actually
-                does (TLS + RLS, not E2EE) — see the component for the audit. */}
+            {/* The WhatsApp-style trust chip. It opens the privacy card and
+                says only what is true on both platforms: chats are private,
+                stored securely on Whisper's servers, protected in transit and
+                at rest. No end-to-end claim. */}
             {!loading && (
               <ChatPrivacyNotice
                 recipientName={shownOtherLabel || undefined}
-                onClick={() => setShowEncryptionModal(true)}
+                onClick={() => setShowPrivacyModal(true)}
               />
             )}
             {/* The pending-request banner: shown to the RECEIVER of a pending
@@ -3179,9 +3181,9 @@ export default function ChatPage() {
           while the plane was still in the air. */}
       <PaperPlaneFlight flightId={flightId} origin={flightOrigin} />
 
-      <EncryptionInfoModal
-        open={showEncryptionModal}
-        onClose={() => setShowEncryptionModal(false)}
+      <ChatPrivacyModal
+        open={showPrivacyModal}
+        onClose={() => setShowPrivacyModal(false)}
         recipientName={shownOtherLabel || undefined}
       />
 

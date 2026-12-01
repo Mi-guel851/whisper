@@ -17,9 +17,11 @@ another supported model. There are no automatic provider/model retry ladders.
 
 - Server: `GROQ_API_KEY` in Vercel Production/Preview and local development.
   The owner has already configured this; redeploy after merging.
-- Expo: `EXPO_PUBLIC_API_URL=https://whisper-anonymous.vercel.app` (trailing slash
-  accepted). This value is read in `whisper-native/lib/whispersAi.ts`. Expo inlines
-  public environment values, so ship a compatible OTA/new build to change it.
+- Expo: `EXPO_PUBLIC_API_BASE_URL=https://whi-sper.me` (the canonical origin;
+  `EXPO_PUBLIC_API_URL` is the accepted legacy alias). `whisper-native/lib/
+  publicUrls.ts` resolves both and falls back to `https://whi-sper.me`. Expo
+  inlines public environment values, so ship a compatible OTA/new build to change
+  it.
 - No Groq key belongs in a `NEXT_PUBLIC_` or `EXPO_PUBLIC_` variable. The device
   sends its existing Supabase access token to the Next.js route; it never calls
   Groq directly. Existing auth verification, history validation, per-user limits

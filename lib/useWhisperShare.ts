@@ -7,6 +7,7 @@ import { copyText as writeToClipboard } from "@/lib/clipboard";
 import { supabase } from "@/lib/supabase/client";
 import { getCachedSession } from "@/lib/supabase/session";
 import { HAPTIC, vibrate } from "@/lib/haptics";
+import { shareProfileUrl } from "@/lib/siteUrl";
 
 /**
  * The one place a Whisper link gets shared.
@@ -41,7 +42,10 @@ export function useWhisperShare(initialUsername?: string) {
 
     async function load() {
       if (initialUsername) {
-        setLink(`${window.location.origin}/u/${initialUsername}`);
+        /* One link builder for the whole app: it uses the current origin on a
+           preview/dev host, and the canonical https://whi-sper.me when the page
+           is being served from the legacy Vercel hostname. See lib/siteUrl.ts. */
+        setLink(shareProfileUrl(initialUsername));
         setUsername(initialUsername);
         setLoading(false);
         return;
@@ -63,12 +67,12 @@ export function useWhisperShare(initialUsername?: string) {
 
       if (cancelled) return;
 
-      /* `window.location.origin` rather than a hardcoded domain: this has to be
-         right on the Vercel deployment, on a preview URL, and inside the
-         Capacitor WebView, which loads the live origin. */
+      /* A derived origin rather than a hardcoded domain: this has to be right
+         on the canonical domain, on a preview URL and inside the Capacitor
+         WebView — but a link minted on the retired Vercel host must not be. */
       if (data?.username) {
         setAvatarUrl(data.avatar_url ?? null);
-        setLink(`${window.location.origin}/u/${data.username}`);
+        setLink(shareProfileUrl(data.username));
         /* Kept alongside the link because the share card prints the handle, not
            the URL — a full link set at story-card size wraps across three lines
            and reads as a paste, where "@name" reads as an invitation. */

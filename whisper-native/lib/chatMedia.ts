@@ -2,6 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { ImageSourcePropType } from "react-native";
 
 import { CLOUDINARY_CLOUD_NAME } from "@/lib/uploads";
+import { siteUrl } from "./publicUrls";
 
 /**
  * Chat media — the native port of the web repo's `lib/chatMedia.ts`.
@@ -119,7 +120,7 @@ export const STICKER_PACKS: StickerPack[] = [
 export const BUNDLED_STICKER_SIZE = 512;
 
 function webOrigin(): string {
-  return (process.env.EXPO_PUBLIC_SITE_URL || process.env.EXPO_PUBLIC_API_BASE_URL || "https://whisper-anonymous.vercel.app").replace(/\/$/, "");
+  return siteUrl();
 }
 
 /** Where a rendered media URL may point. Mirrors the DB constraint. */

@@ -36,6 +36,16 @@ The easiest way to deploy your Next.js app is to use the [Vercel Platform](https
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
 "" 
 
+## Canonical domain
+
+Whisper's public origin is **https://whi-sper.me**. The original Vercel
+hostname keeps serving and permanently redirects browser navigation to the
+canonical domain; `/api/*` stays reachable there for older installs. Every
+origin in the code comes from `shared/publicOrigins.ts` (web: `lib/siteUrl.ts`,
+native: `whisper-native/lib/publicUrls.ts`). The migration, the dashboard
+checklist and the rollback plan are in
+[docs/DOMAIN-MIGRATION.md](docs/DOMAIN-MIGRATION.md).
+
 ## Shared anonymous identity and paid hints
 
 Web, Expo and Supabase share one identity/consent/entitlement backend. The coordinated

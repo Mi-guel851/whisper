@@ -12,13 +12,20 @@ import { settleGatewayPayment, type CreditResult } from "../credit";
  *
  * THIS IS THE ENDPOINT THE PAYSTACK DASHBOARD MUST POINT AT
  *
- *   https://<the-production-host>/api/paystack/webhook
+ *   https://<the-canonical-public-host>/api/paystack/webhook
  *
- * For the Whisper deployment that host is https://whisper-anonymous.vercel.app
- * (the same origin `capacitor.config.ts` and the native API base use), so the
- * URL to paste into Settings → API Keys & Webhooks → Live Webhook URL is:
+ * Whisper's canonical public origin is https://whi-sper.me (see
+ * `lib/siteUrl.ts` / `shared/publicOrigins.ts`), so the URL to paste into
+ * Settings → API Keys & Webhooks → Live Webhook URL is:
  *
- *   https://whisper-anonymous.vercel.app/api/paystack/webhook
+ *   https://whi-sper.me/api/paystack/webhook
+ *
+ * The path is unchanged and the route is still served by the legacy Vercel
+ * hostname during the transition, so an existing registration there keeps
+ * delivering. Point the dashboard at the canonical host and keep the old
+ * endpoint live until the new one has a day of successful deliveries; the
+ * redirect in `middleware.ts` deliberately never touches `/api/*` for exactly
+ * this reason.
  *
  * WHY THIS ROUTE EXISTS
  *

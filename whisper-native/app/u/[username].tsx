@@ -2,12 +2,12 @@ import { useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { Linking, Text, View } from "react-native";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
-import { apiBase } from "@/lib/feed";
+import { publicProfileUrl } from "@/lib/publicUrls";
 /** Shared links compose exclusively on the website, never inside a native profile. */
 export default function SharedWhisperLinkRoute() {
   const { username } = useLocalSearchParams<{ username?: string }>();
   const [failed, setFailed] = useState(false);
-  const url = typeof username === "string" ? `${apiBase()}/u/${encodeURIComponent(username)}` : null;
+  const url = typeof username === "string" ? publicProfileUrl(username) : null;
   useEffect(() => { if (url) void Linking.openURL(url).catch(() => setFailed(true)); }, [url]);
   return <View style={{ flex: 1, padding: 24, justifyContent: "center", backgroundColor: "#111124" }}>
     <Text style={{ color: "white", fontSize: 20 }}>Open the anonymous message link</Text>

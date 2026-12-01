@@ -1,19 +1,31 @@
 "use client";
 import { SPRING_VARIANTS } from "@/lib/springs";
-
-
 import { motion, AnimatePresence } from "framer-motion";
 import { Lock, X, ExternalLink } from "lucide-react";
 import { useEffect } from "react";
 import Link from "next/link";
 
+/**
+ * The chat privacy card — the sheet the "Private conversation" bar opens.
+ *
+ * The copy is deliberately the same sentence on web and on the phone
+ * (whisper-native/components/chat/ChatPrivacyNotice.tsx): who can open the
+ * conversation, and that messages are stored securely on Whisper's servers and
+ * this device, protected in transit and at rest.
+ *
+ * It used to be titled "End-to-end encrypted" and claimed "Not even Whisper
+ * can" read the messages. That was not true — chats are stored on our servers
+ * under access control, not E2EE — and it disagreed with the native sheet. A
+ * privacy promise is the last place in the product where a flattering sentence
+ * is allowed to stand in for a fact.
+ */
 type Props = {
   open: boolean;
   onClose: () => void;
   recipientName?: string;
 };
 
-export default function EncryptionInfoModal({ open, onClose, recipientName }: Props) {
+export default function ChatPrivacyModal({ open, onClose, recipientName }: Props) {
   useEffect(() => {
     if (!open) return;
     const prev = document.body.style.overflow;
@@ -74,14 +86,14 @@ export default function EncryptionInfoModal({ open, onClose, recipientName }: Pr
 
               {/* Title */}
               <h2 className="text-center text-[18px] font-bold tracking-tight text-white">
-                End-to-end encrypted
+                Private conversation
               </h2>
 
-              {/* Body */}
+              {/* Body — identical wording on web and native. */}
               <p className="mt-3 text-center text-[14px] leading-[1.5] text-white/80">
-                Messages and calls in this chat are secured with end-to-end encryption. Only you and{" "}
-                <span className="font-semibold text-white">{recipientName || "this person"}</span> can read or listen to
-                them. Not even Whisper can.
+                You and <span className="font-semibold text-white">{recipientName || "this person"}</span> can access
+                this conversation. Messages are stored securely on Whisper&apos;s servers and on this device, protected
+                in transit and at rest.
               </p>
 
               {/* Learn More */}

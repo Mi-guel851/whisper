@@ -98,7 +98,7 @@ On a physical mid-range release device, exercise press-and-hold recording, swipe
 - `components/calls/InCallSheet.tsx`
 - `components/chat/AnimatedEmoji.tsx`
 - `components/chat/ConnectionCeremony.tsx`
-- `components/chat/EncryptionInfoModal.tsx`
+- `components/chat/ChatPrivacyModal.tsx`
 - `components/chat/MediaPicker.tsx`
 - `components/chat/MyStickersPanel.tsx`
 - `components/chat/VoiceNotePreview.tsx`

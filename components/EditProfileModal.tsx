@@ -200,7 +200,7 @@ function ProfileEditForm({
         >
           <div className="flex min-w-0 items-center text-lg">
             <span className="shrink-0" style={{ color: "var(--theme-text-muted)" }}>
-              whisper.app/u/
+              whi-sper.me/u/
             </span>
             <input
               value={fields.username}

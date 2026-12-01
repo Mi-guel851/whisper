@@ -7,6 +7,7 @@ import { localConversation, localReactions, saveReactions, saveConversations, to
 import { sendQueuedEntry } from "@/lib/localFirst/sender";
 import { retainMedia, localMedia, releaseStaging, currentMediaOwner } from "@/lib/localFirst/media";
 import { borderlessPopupStyle } from "@/lib/popupChrome";
+import { apiUrl } from "@/lib/publicUrls";
 import { MotionPresence } from "@/components/SpringModal";
 import { SPRINGS } from "@/lib/springs";
 import { viewOnceCorners } from "../../shared/viewOncePresentation";
@@ -3386,7 +3387,7 @@ function ConversationScreen() {
 
           if (!removals.begin(target.id, messagesRef.current)) return;
           setMessages(current => current.filter(message => message.id !== target.id));
-          const base = (process.env.EXPO_PUBLIC_API_BASE_URL || "https://whisper-anonymous.vercel.app").replace(/\/$/, "");
+          const base = apiUrl();
           void withOperationDeadline(signal => fetch(`${base}/api/chat/delete-message`, {
             signal,
             method: "POST",

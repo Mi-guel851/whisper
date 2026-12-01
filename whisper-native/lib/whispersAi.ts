@@ -1,6 +1,7 @@
 import { localePreferences } from "@/lib/localePreferences";
 import { readAiExtras, type AiAction, type AiSource } from "../../shared/aiContext";
 import { authRequest, supabase } from "./supabase";
+import { apiUrl } from "./publicUrls";
 
 /**
  * The native half of Whispers AI.
@@ -201,7 +202,7 @@ export async function askWhispersAi(input: {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 30_000);
     try {
-      const response = await fetch(`${(process.env.EXPO_PUBLIC_API_BASE_URL || process.env.EXPO_PUBLIC_API_URL || "https://whisper-anonymous.vercel.app").replace(/\/$/, "")}/api/whisper-ai`, {
+      const response = await fetch(`${apiUrl()}/api/whisper-ai`, {
         method: "POST",
         signal: controller.signal,
         headers: {

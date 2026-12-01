@@ -52,7 +52,7 @@ export default function WhisperPhoneMockup({ username }: { username: string }) {
         <EyeOff size={16} /><strong>No names</strong>
       </div>
       <div className="dashboard-float-chip dashboard-float-link" aria-hidden>
-        <Link2 size={14} /><span className="truncate">whisper.app/u/{username}</span>
+        <Link2 size={14} /><span className="truncate">whi-sper.me/u/{username}</span>
       </div>
     </div>
   );

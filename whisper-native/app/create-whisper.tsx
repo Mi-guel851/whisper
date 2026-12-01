@@ -5,6 +5,7 @@ import { emojiSafeLineHeight } from "@/lib/emojiFit";
 import { FEED_LIFETIME_TIP } from "../../shared/feedPresentation";
 import { scheduleUiWork } from "@/lib/uiWork";
 import { safeErrorMessage } from "@/lib/errors";
+import { publicProfileUrl } from "@/lib/publicUrls";
 import { downloadPublicFeedPhoto } from "@/lib/feedPhotoActions";
 import { useVerified } from "@/lib/verified";
 import { useMembership } from "@/lib/membership";
@@ -195,7 +196,7 @@ export default function CreateWhisper() {
   const verified = useVerified(userId);
   const { state: membership } = useMembership();
   const feedPhotoLimit = feedPhotoLimitFor(membership?.tier ?? "free");
-  const [linkLabel, setLinkLabel] = useState("whisper.app/u/…");
+  const [linkLabel, setLinkLabel] = useState("whi-sper.me/u/…");
   const [pendingAiText, setPendingAiText] = useState<string | null>(null);
   const [showReplaceConfirm, setShowReplaceConfirm] = useState(false);
   const lastAiRef = useRef<string | null>(null);
@@ -213,8 +214,8 @@ export default function CreateWhisper() {
       void fetchProfile(userId).then(profile => {
         if (!active) return;
         const name = profile?.username;
-        setLinkLabel(name ? `whisper.app/u/${name}` : "Set a username to get your link");
-        setOwnLink(name ? `https://whisper-anonymous.vercel.app/u/${name}` : null);
+        setLinkLabel(name ? `whi-sper.me/u/${name}` : "Set a username to get your link");
+        setOwnLink(publicProfileUrl(name));
       }).catch(() => {});
     });
     return () => { active = false; work.cancel(); };

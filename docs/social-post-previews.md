@@ -56,7 +56,7 @@ image MIME type and a bounded size. Fetches reject redirects and have deadlines.
    visibility first; the server key reads only the already-authorized path and
    legacy private bucket object. Do not move the server key into a public env.
 3. Set `NEXT_PUBLIC_SITE_URL` to the **HTTPS canonical web origin** if it differs
-   from the established `https://whisper-anonymous.vercel.app` fallback. Shares,
+   from the canonical `https://whi-sper.me` fallback in `lib/siteUrl.ts`. Shares,
    `metadataBase`, `og:url` and canonical links must use the same origin. Allow
    Facebook, X, WhatsApp and Telegram to GET `/post/*`, `/api/og/post/*`, and
    `/api/feed/photo` (no login or challenge on these public URLs).

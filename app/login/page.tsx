@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase/client";
+import { authRedirectOrigin } from "@/lib/siteUrl";
 import { safeErrorMessage } from "@/lib/safeErrorMessage";
 import { useToast } from "@/components/ToastProvider";
 import AuthShell, { AuthBrand } from "@/components/auth/AuthShell";
@@ -150,7 +151,9 @@ export default function LoginPage() {
       return;
     }
 
-    const redirectTo = `${window.location.origin}/complete-profile`;
+    /* Canonical origin on the retired host, this origin on preview/localhost
+       (lib/siteUrl.ts) — never a token in a query string. */
+    const redirectTo = `${authRedirectOrigin()}/complete-profile`;
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: {

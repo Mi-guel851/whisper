@@ -156,7 +156,7 @@ test("search, privacy, pins, voice and public-profile navigation are real", () =
   assert.match(web, /goToThread\("search"\)/);
   assert.match(web, /goToThread\("privacy"\)/);
   assert.match(chat, /setSearchOpen\(true\)/);
-  assert.match(chat, /setShowEncryptionModal\(true\)/);
+  assert.match(chat, /setShowPrivacyModal\(true\)/);
   assert.match(chat, /startVoiceCall\(\)/);
   assert.match(native, /queueChatProfileIntent\(conversationId, userId, action\)/);
   assert.match(native, /pathname: "\/legal", params: \{ slug: "privacy" \}/);

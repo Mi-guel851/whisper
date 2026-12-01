@@ -66,8 +66,8 @@ The app is code-complete; everything below is **your infrastructure**, the same 
 ```
 EXPO_PUBLIC_SUPABASE_URL=https://<your-project>.supabase.co      # same project the site uses
 EXPO_PUBLIC_SUPABASE_ANON_KEY=eyJ...                            # same anon key (Settings → API in Supabase)
-EXPO_PUBLIC_API_BASE_URL=https://whisper-anonymous.vercel.app    # your deployed site (Paystack verify, creator posts, reset-with-phrase)
-EXPO_PUBLIC_SITE_URL=https://whisper-anonymous.vercel.app        # legal links + support links open this
+EXPO_PUBLIC_API_BASE_URL=https://whi-sper.me    # canonical site (Paystack verify, creator posts, reset-with-phrase)
+EXPO_PUBLIC_SITE_URL=https://whi-sper.me        # legal links + support links open this
 EXPO_PUBLIC_PAYSTACK_PUBLIC_KEY=pk_live_...                      # the SAME live key the site uses
 EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME=<your cloud name>
 EXPO_PUBLIC_CLOUDINARY_UPLOAD_PRESET=<your unsigned preset>      # the one the site already uses
@@ -105,7 +105,7 @@ After the first build, `npx expo start` and press `a` / `i` is fine (Metro rebun
 - Keep both admin emails in `EXPO_PUBLIC_ADMIN_EMAILS` (or rely on the defaults). The admin surface appears on the Profile screen only for those emails, and opens with the **same PIN the site's admin uses** (`x-admin-pin`).
 
 ### 7. Email links (only if you use email OTP flows)
-- Supabase → Auth → URL configuration: add `https://whisper-anonymous.vercel.app/**` and `whisper://**` as redirect targets so confirmation links land correctly on web and app.
+- Supabase → Auth → URL configuration: add `https://whi-sper.me/**` and `whisper://**` as redirect targets so confirmation links land correctly on web and app. Keep `https://whisper-anonymous.vercel.app/**` until the old host is retired (see `docs/DOMAIN-MIGRATION.md`).
 
 ### Then run it
 ```

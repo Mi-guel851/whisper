@@ -770,7 +770,7 @@ export default function FeedComposer({
           Your Whisper link is attached automatically.{" "}
           {ownLink && (
             <Link href={ownLink} className="theme-accent-text">
-              whisper.app{ownLink}
+              whi-sper.me{ownLink}
             </Link>
           )}
         </p>

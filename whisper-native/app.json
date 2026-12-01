@@ -31,6 +31,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.whisper.app",
+      "associatedDomains": ["applinks:whi-sper.me"],
       "infoPlist": {
         "UIBackgroundModes": [
           "remote-notification",
@@ -153,6 +154,7 @@
         }
       ],
       "./plugins/withWhisperCallService",
+      "./plugins/withWhisperAppLinks",
       "./plugins/withWhisperCallKeep",
       "./plugins/withWhisperNotifications",
       "./plugins/withWhisperPushRecovery",

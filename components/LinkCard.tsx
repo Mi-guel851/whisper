@@ -5,6 +5,7 @@ import { Check, Copy, Share2, Link2, Sparkles } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
 import { copyText } from "@/lib/clipboard";
 import { useToast } from "@/components/ToastProvider";
+import { shareProfileUrl, siteHost } from "@/lib/siteUrl";
 import SectionLoadingBar from "./SectionLoadingBar";
 import EdgeLitCard from "./EdgeLitCard";
 import Button from "./Button";
@@ -26,8 +27,8 @@ export default function LinkCard({ username }: { username?: string } = {}) {
   useEffect(() => {
     async function load() {
       if (username) {
-        setLink(`${window.location.origin}/u/${username}`);
-        setDisplayPath(`whisper.app/u/${username}`);
+        setLink(shareProfileUrl(username));
+        setDisplayPath(`${siteHost()}/u/${username}`);
         setLoading(false);
         return;
       }
@@ -48,8 +49,8 @@ export default function LinkCard({ username }: { username?: string } = {}) {
         .single();
 
       if (data) {
-        setLink(`${window.location.origin}/u/${data.username}`);
-        setDisplayPath(`whisper.app/u/${data.username}`);
+        setLink(shareProfileUrl(data.username));
+        setDisplayPath(`${siteHost()}/u/${data.username}`);
       }
       setLoading(false);
     }

@@ -166,7 +166,7 @@ for (const copy of [
   "Someone sent you a whisper",
   "Tap to reveal",
   "A little curiosity starts here.",
-  "whisper.app/u/fonzie",
+  "whi-sper.me/u/fonzie",
   "Anonymous whisper",
   "Unlock hint −40 coins",
   "Reply",
