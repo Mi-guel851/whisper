@@ -4,6 +4,7 @@ import { checkActionCooldown, rateLimitedJson } from "@/lib/serverRateLimit";
 import { errorTextFor } from "@/lib/errorTextFor";
 import { feedPostCost } from "@/lib/coins";
 import { blockedPublicContentResponse, approvePublicContent, moderatePublicContent, MODERATION_UNAVAILABLE_MESSAGE } from "@/lib/moderation/publicContent";
+import { abuseMessage, checkFeedAbuse, logFeedAbuse } from "@/lib/moderation/feedAbuse";
 import { detectLanguage } from "@/shared/language";
 
 export const maxDuration = 120;
@@ -48,6 +49,18 @@ export async function POST(req: NextRequest) {
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
       process.env.SUPABASE_SERVICE_ROLE_KEY!
     );
+
+    /* Structural abuse first: free, no provider, and a refused draft must not
+       cost a coin or a strike. Replies are held to tighter mention/link caps. */
+    const abuse = await checkFeedAbuse({ userId: user.id, body: text, kind: "reply" });
+    if (abuse.verdict === "reject") {
+      void logFeedAbuse(abuse, { userId: user.id, contentType: "reply" });
+      return NextResponse.json(
+        { error: abuseMessage(abuse), code: abuse.rejections[0]?.code ?? "abuse" },
+        { status: 422 }
+      );
+    }
+    if (abuse.verdict === "review") void logFeedAbuse(abuse, { userId: user.id, contentType: "reply" });
 
     // Moderation — server-side, case-insensitive, substring anywhere
     const moderation = await moderatePublicContent(text);

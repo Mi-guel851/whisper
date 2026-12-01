@@ -105,7 +105,7 @@ test('three-strike DB transaction serializes per user, deduplicates retries and 
   const route=readFileSync(new URL('../app/api/admin/bans/[userId]/route.ts',import.meta.url),'utf8');assert.match(route,/await requireAdmin\(req\)/);
 });
 
-function routeHarness({check=allow,approval=true,local=allow}={}) {
+function routeHarness({check=allow,approval=true,local=allow,abuse=null}={}) {
   const calls=[],user={id:'11111111-1111-4111-8111-111111111111'};
   const post={id:'22222222-2222-4222-8222-222222222222',author_id:user.id,body:'hello',created_at:new Date().toISOString(),image_path:null,image_preview:null,poll_options:null};
   class NextResponse extends Response {static json(value,options){return Response.json(value,options)}}
@@ -115,11 +115,18 @@ function routeHarness({check=allow,approval=true,local=allow}={}) {
     const q={select(){return q},eq(){return q},maybeSingle:async()=>result(),single:async()=>result(),insert(){inserted=true;calls.push(`insert:${table}`);return q},then(resolve,reject){return Promise.resolve(result()).then(resolve,reject)}};return q;
   }};
   const publicApi={MODERATION_UNAVAILABLE_MESSAGE:'Check unavailable.',moderatePublicContent:async()=>{calls.push('moderate');return check},approvePublicContent:async()=>{calls.push('approve');return approval},blockedPublicContentResponse:async()=>{calls.push('strike');return Response.json({error:'Blocked',strikes:1},{status:400})}};
-  const mocks={'@/shared/language':loadStripped(new URL('../shared/language.ts',import.meta.url),{},['detectLanguage']), 'next/server':{NextResponse},'@supabase/supabase-js':{createClient:()=>db},'@/lib/coins':{feedPostCost:n=>n?20:0},
+  const mocks={'next/server':{NextResponse},'@supabase/supabase-js':{createClient:()=>db},'@/lib/coins':{feedPostCost:n=>n?20:0},
     '@/lib/cloudinary':{CLOUDINARY_FOLDERS:{feedPhotos:'feed'},cloudinaryPublicId:path=>path},'@/lib/cloudinary.server':{cloudinaryImageExists:async()=>true,destroyCloudinaryUrl:async()=>({ok:true})},
     '@/lib/errorTextFor':{errorTextFor:(_,__,fallback)=>fallback},'@/lib/admin/auth':{BANNED_MESSAGE:'Restricted'},
     '@/lib/serverRateLimit':{checkActionCooldown:async()=>({allowed:true})},'@/lib/apiGuard':{consume:async()=>null},
-    '@/lib/moderation/engine':{moderateText:async()=>local},'@/lib/moderation/publicContent':publicApi,'@/lib/supabase/admin':{getSupabaseAdmin:()=>db}};
+    '@/lib/moderation/engine':{moderateText:async()=>local},'@/lib/moderation/publicContent':publicApi,'@/lib/supabase/admin':{getSupabaseAdmin:()=>db},
+    /* Structural abuse: allow by default, so these tests exercise the semantic
+       layer. The refusal path is asserted on its own below. */
+    '@/lib/moderation/feedAbuse':{
+      checkFeedAbuse:async()=>abuse??{verdict:'allow',rejections:[],reviews:[],accountAgeHours:null,contextIncomplete:false},
+      abuseMessage:verdict=>verdict.rejections?.[0]?.message??'This can\'t be published as written.',
+      logFeedAbuse:async()=>{calls.push('abuse-log')},
+    }};
   const run=async(path,body)=>{
     const api=loadStripped(new URL(`../${path}`,import.meta.url),mocks,['POST'],{process:{env:{NEXT_PUBLIC_SUPABASE_URL:'url',NEXT_PUBLIC_SUPABASE_ANON_KEY:'anon',SUPABASE_SERVICE_ROLE_KEY:'server'}},Response});
     return api.POST({headers:new Headers({authorization:'Bearer session'}),json:async()=>body});
@@ -139,4 +146,18 @@ test('photo ownership is checked before AI; safe photo moderation/approval happe
 });
 test('legacy replies, official creator posts and native edits all reject AI flags before writing',async()=>{
   for(const path of ['app/api/coins/reply/route.ts','app/api/creator/post/route.ts','app/api/feed/edit/route.ts']){const h=routeHarness({check:block});const r=await h.run(path,{message:'hello',postId:h.post.id});assert.equal(r.status,400,path);assert.equal(h.calls.includes('strike'),true,path);assert.equal(h.calls.includes('insert:public_feed_posts'),false);assert.equal(h.calls.includes('create_whisper_creator_post'),false);assert.equal(h.calls.includes('edit_own_feed_post'),false)}
+});
+
+test('a structurally abusive draft is refused before the provider, the debit and the insert',async()=>{
+  const rejection={verdict:'reject',reviews:[],rejections:[{code:'mention_spam',severity:'reject',category:'mention_spam',message:'Too many mentions — up to 5 per post.'}]};
+  for(const path of ['app/api/coins/feed-post/route.ts','app/api/coins/reply/route.ts']){
+    const h=routeHarness({abuse:rejection});
+    const response=await h.run(path,{message:'@a @b @c @d @e @f hi'});
+    assert.equal(response.status,422,path);
+    assert.equal((await response.json()).code,'mention_spam',path);
+    assert.equal(h.calls.includes('moderate'),false,`${path} never reaches the provider`);
+    assert.equal(h.calls.includes('debit_whisper_coins'),false,`${path} never charges`);
+    assert.equal(h.calls.includes('insert:public_feed_posts'),false,`${path} never writes`);
+    assert.equal(h.calls.filter(c=>c==='strike').length,0,`${path} does not add a strike for a fixable draft`);
+  }
 });

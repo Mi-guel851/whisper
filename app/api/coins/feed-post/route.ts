@@ -8,6 +8,7 @@ import { errorTextFor } from "@/lib/errorTextFor";
 import { BANNED_MESSAGE } from "@/lib/admin/auth";
 import { checkActionCooldown, rateLimitedJson } from "@/lib/serverRateLimit";
 import { moderateText } from "@/lib/moderation/engine";
+import { abuseMessage, checkFeedAbuse, logFeedAbuse } from "@/lib/moderation/feedAbuse";
 import { blockedPublicContentResponse, approvePublicContent, moderatePublicContent, MODERATION_UNAVAILABLE_MESSAGE } from "@/lib/moderation/publicContent";
 import { detectLanguage } from "@/shared/language";
 
@@ -349,6 +350,28 @@ export async function POST(req: NextRequest) {
       console.error("[coins/feed-post] ban check unavailable:", banError.message);
     } else if (banned) {
       return NextResponse.json({ error: BANNED_MESSAGE, banned: true }, { status: 403 });
+    }
+
+    /* ------------------------------------------------------------------
+       Structural abuse — cost-free, provider-free, and before anything is
+       charged. Counts, repetition, hidden characters and this account's own
+       recent posts. A refusal here is fixable in seconds, so it never costs a
+       strike (see lib/moderation/feedAbuse.ts). Verified users are not exempt.
+       ------------------------------------------------------------------ */
+    const abuse = await checkFeedAbuse({
+      userId: user.id,
+      body: text,
+      kind: isReply ? "reply" : quotePostId ? "quote" : "post",
+    });
+    if (abuse.verdict === "reject") {
+      void logFeedAbuse(abuse, { userId: user.id, contentType: isReply ? "reply" : "post" });
+      return NextResponse.json(
+        { error: abuseMessage(abuse), code: abuse.rejections[0]?.code ?? "abuse" },
+        { status: 422 }
+      );
+    }
+    if (abuse.verdict === "review") {
+      void logFeedAbuse(abuse, { userId: user.id, contentType: isReply ? "reply" : "post" });
     }
 
     /* ------------------------------------------------------------------

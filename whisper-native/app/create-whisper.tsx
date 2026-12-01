@@ -3,6 +3,7 @@ import { optimisticFeedIdentity } from "@/lib/feedIdentity";
 import { FittedEmoji } from "@/components/ui/FittedEmoji";
 import { emojiSafeLineHeight } from "@/lib/emojiFit";
 import { FEED_LIFETIME_TIP } from "../../shared/feedPresentation";
+import { abuseMessage, analyzeFeedDraft } from "../../shared/feedAbusePolicy";
 import { scheduleUiWork } from "@/lib/uiWork";
 import { safeErrorMessage } from "@/lib/errors";
 import { publicProfileUrl } from "@/lib/publicUrls";
@@ -15,7 +16,7 @@ import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useLocalSearchParams } from "expo-router";
 import { LoadingImage } from "@/components/LoadingImage";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, KeyboardAvoidingView, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -263,6 +264,15 @@ export default function CreateWhisper() {
   /* `null` = no ceiling (Premium and Gold), which the counter and the
      truncation both have to respect rather than pretending it is 0. */
   const maxChars = isReply ? REPLY_BODY_LIMIT : feedTextLimitFor(membership?.tier ?? "free");
+
+  /* Same structural rules the publishing route runs (shared/feedAbusePolicy.ts).
+     Saying it here saves a round trip, a spinner and — on a paid post — a coin
+     movement that would have to be reversed. The server remains the authority. */
+  const guard = useMemo(
+    () => analyzeFeedDraft(body, { kind: isQuote ? "quote" : isReply ? "reply" : "post" }),
+    [body, isQuote, isReply],
+  );
+  const guardBlocked = guard.verdict === "reject";
   const remaining = maxChars === null ? null : Math.max(0, maxChars - body.length);
 
   /* What THIS draft costs: text is free, so the price appears the moment a photo
@@ -458,6 +468,10 @@ export default function CreateWhisper() {
    */
   const submit = async () => {
     if (!userId || submitting || !canPost) return;
+    if (guardBlocked) {
+      showToast(abuseMessage(guard), { variant: "error" });
+      return;
+    }
     if (!affordable) {
       showToast(
         attachedPhotoCount > 0
@@ -685,7 +699,7 @@ export default function CreateWhisper() {
     applyAiSuggestion(next);
   };
 
-  const postDisabled = !canPost || submitting || uploading || !affordable || !pollReady;
+  const postDisabled = !canPost || submitting || uploading || !affordable || !pollReady || guardBlocked;
   /* The label only ever says "Posting" for the paths that actually wait — a
      reply, or a post whose photo is still uploading. A text post closes the
      screen on the tap, so a "Posting" label would flash for one frame and be
@@ -1051,6 +1065,10 @@ export default function CreateWhisper() {
             </View>
           </View>
 
+          {guardBlocked ? (
+            <Text style={styles.guard} accessibilityLiveRegion="polite">{abuseMessage(guard)}</Text>
+          ) : null}
+
           <Text style={styles.foot}>
             Your Whisper link is attached automatically.{" "}
             <Text style={styles.footLink}>{linkLabel}</Text>
@@ -1308,6 +1326,7 @@ const makeStyles = () =>
       backgroundColor: "rgba(168,85,247,0.09)",
     },
     identityToggleText: { color: COLORS.text, fontSize: 10, fontWeight: "700", flexShrink: 1 },
+    guard: { marginTop: 8, fontSize: 12, fontWeight: "600", color: COLORS.danger },
     count: {
       marginLeft: 4,
       minWidth: 28,

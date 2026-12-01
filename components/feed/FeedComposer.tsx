@@ -1,7 +1,7 @@
 "use client";
 import { FEED_LIFETIME_TIP } from "@/shared/feedPresentation";
 
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import Link from "next/link";
 import { EyeOff, Image as ImageIcon, ListOrdered, Loader2, Plus, Send, Sparkles, UserRound, X } from "lucide-react";
 import GlassPanel from "@/components/GlassPanel";
@@ -27,6 +27,7 @@ import {
   feedGalleriesSupported,
 } from "@/lib/feedGallerySupport";
 import FeedAvatar from "./FeedAvatar";
+import { abuseMessage, analyzeFeedDraft } from "@/shared/feedAbusePolicy";
 
 /**
  * The composer — premium, human, no generic AI filler.
@@ -379,6 +380,17 @@ export default function FeedComposer({
 
   const filledPollOptions = (pollOptions ?? []).map((option) => option.trim()).filter(Boolean);
   const pollReady = !pollOptions || filledPollOptions.length >= 2;
+
+  /* The server refuses these drafts (lib/moderation/feedAbuse.ts), so say it
+     here, while the author is still typing, instead of after a submit and a
+     round trip. The same shared rules run on both sides; this is the courtesy,
+     the server is the authority. */
+  const abuse = useMemo(
+    () => analyzeFeedDraft(body, { kind: quote ? "quote" : "post" }),
+    [body, quote],
+  );
+  const abuseBlocked = abuse.verdict === "reject";
+
   const canSubmit =
     Boolean(cleanBody) &&
     Boolean(ownLink) &&
@@ -386,7 +398,8 @@ export default function FeedComposer({
     !overLimit &&
     !submitting &&
     !preparingImage &&
-    !coolingDown;
+    !coolingDown &&
+    !abuseBlocked;
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -765,6 +778,12 @@ export default function FeedComposer({
             {!submitting && effectiveCost > 0 && <WhisperCoinIcon size={14} />}
           </button>
         </div>
+
+        {abuseBlocked && (
+          <p className="feed-composer-foot feed-composer-guard" role="status" aria-live="polite">
+            {abuseMessage(abuse)}
+          </p>
+        )}
 
         <p className="feed-composer-foot">
           Your Whisper link is attached automatically.{" "}
