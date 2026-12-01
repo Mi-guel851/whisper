@@ -145,8 +145,8 @@ without at least the first two values.
 | --- | --- | --- |
 | `EXPO_PUBLIC_SUPABASE_URL` | everything | Supabase → Project Settings → API |
 | `EXPO_PUBLIC_SUPABASE_ANON_KEY` | everything | same page, the `anon` key |
-| `EXPO_PUBLIC_API_BASE_URL` | posting, photo claims, payments | the Vercel deployment (defaults to production) |
-| `EXPO_PUBLIC_SITE_URL` | share links | the same deployment |
+| `EXPO_PUBLIC_API_BASE_URL` | posting, photo claims, payments | the deployment serving `/api/*` — canonical `https://whi-sper.me` (the code falls back to it) |
+| `EXPO_PUBLIC_SITE_URL` | share/legal/support links | canonical `https://whi-sper.me` (the code falls back to it) |
 | `EXPO_PUBLIC_PAYSTACK_PUBLIC_KEY` | the coin store | Paystack → Settings → API Keys (`pk_live_…`) |
 | `EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME` | photo uploads | Cloudinary dashboard |
 | `EXPO_PUBLIC_CLOUDINARY_UPLOAD_PRESET` | photo uploads when signing is unavailable | Cloudinary → Settings → Upload |

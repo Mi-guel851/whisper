@@ -55,7 +55,7 @@ const RULES = `Hard rules:
 const FEATURE_INDEX = `Whisper's screens (bottom tab bar): Home (dashboard), Discover, Inbox (chats), Whispers (received anonymous messages), Profile, Coins (Coin Store).
 
 What Whisper actually does:
-- Whisper link: every user gets whisper.app/u/<username>. Copy or share it from the "Your Whisper Link" card on Home.
+- Whisper link: every user gets whi-sper.me/u/<username>. Copy or share it from the "Your Whisper Link" card on Home.
 - Send anonymously: open someone's Whisper link, type a message, optionally attach one image, send. The recipient can unlock a hint on that whisper.
 - Receive: anonymous whispers land on the Whispers tab. Unread ones are bright with a red dot; opened ones dim.
 - Sender hints: on the Whispers tab, tap Hint, then Unlock hint. Included monthly allowance (Premium 30, Gold 90), then 40 coins. Do not describe what the hint contains.
@@ -101,13 +101,13 @@ type Topic = { keywords: string[]; text: string };
 
 const TOPICS: Record<string, Topic> = {
   link: {
-    keywords: ["link", "url", "share", "copy", "username", "whisper.app", "profile link", "qr"],
-    text: `Whisper link: Home tab → the "Your Whisper Link" card shows whisper.app/u/<username> with Copy and Share buttons. Share opens the phone's share sheet where available, otherwise it copies. The username in the link comes from Profile → Username (minimum 3 characters); changing it changes the link.`,
+    keywords: ["link", "url", "share", "copy", "username", "whi-sper.me", "profile link", "qr"],
+    text: `Whisper link: Home tab → the "Your Whisper Link" card shows whi-sper.me/u/<username> with Copy and Share buttons. Share opens the phone's share sheet where available, otherwise it copies. The username in the link comes from Profile → Username (minimum 3 characters); changing it changes the link.`,
   },
 
   sending: {
     keywords: ["send", "sending", "anonymous message", "message someone", "attach", "image", "photo to someone", "reply to a whisper"],
-    text: `Sending an anonymous whisper: open the person's Whisper link (whisper.app/u/<username>), type in the message box, optionally attach one image (image files only, under 5MB), then tap Send Message. It's free. The recipient can unlock a hint on that whisper. You don't need an account to send. After sending you can send another or create your own link.`,
+    text: `Sending an anonymous whisper: open the person's Whisper link (whi-sper.me/u/<username>), type in the message box, optionally attach one image (image files only, under 5MB), then tap Send Message. It's free. The recipient can unlock a hint on that whisper. You don't need an account to send. After sending you can send another or create your own link.`,
   },
 
   receiving: {

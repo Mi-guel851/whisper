@@ -7,6 +7,7 @@ import { filterRowsLocally, hasActiveFilters, parseSearchQuery, searchRpcArgs } 
 import { orderFeedRows } from "./feedRanking";
 import { renderableFeedRows } from "./feedRows";
 import { authRequest, supabase } from "./supabase";
+import { apiUrl } from "./publicUrls";
 import { writeFeedLike } from "./feedLikes";
 import { visiblePostsForViewer } from "./feedVisibilityCore";
 import { ensureVerified, isVerified } from "./verified";
@@ -912,7 +913,7 @@ export { recordFeedImpressions, recordImpressionEvents } from "./feedViewRecordi
  * the exact bug that route exists to prevent.
  */
 export function apiBase(): string {
-  return (process.env.EXPO_PUBLIC_API_BASE_URL || "https://whisper-anonymous.vercel.app").replace(/\/$/, "");
+  return apiUrl();
 }
 
 /**

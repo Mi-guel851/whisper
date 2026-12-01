@@ -7,6 +7,7 @@ import * as FileSystem from "expo-file-system/legacy";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { safeErrorMessage } from "./errors";
+import { apiUrl } from "./publicUrls";
 import { isOnline, isTransportError, reportReachable, reportUnreachable, withReachability } from "./net";
 import { cached, dropCachePrefix, readCache, writeCache } from "./offlineCache";
 import { authRequest, supabase } from "./supabase";
@@ -56,10 +57,7 @@ function warnFallbackOnce(key: string, ...args: unknown[]): void {
 
 /** The deployment serving `/api/*`, same default as the web client's own base. */
 function apiBase(): string {
-  return (process.env.EXPO_PUBLIC_API_BASE_URL || "https://whisper-anonymous.vercel.app").replace(
-    /\/$/,
-    ""
-  );
+  return apiUrl();
 }
 
 /** The message columns every read shares. */

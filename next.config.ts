@@ -51,6 +51,14 @@ const FRAME_ANCESTORS = IS_PRODUCTION
    security suite's assertion keeps testing the shipped value, not a branch. */
 const BASE_CSP = `${FRAME_ANCESTORS}; object-src 'none'; base-uri 'self'; form-action 'self'`;
 
+/* ------------------------------------------------------------------------- *
+ * CANONICAL HOST
+ *
+ * The permanent redirect from the legacy Vercel hostname (and from
+ * `www.whi-sper.me` when configured) to `https://whi-sper.me` lives in
+ * `middleware.ts`, not here, because it has to skip `/api/*` and non-GET
+ * requests. Do not add a competing `redirects()` rule for the same hosts.
+ * ------------------------------------------------------------------------- */
 const nextConfig: NextConfig = {
   /* Social scrapers (including Telegram and lesser-known clients) do not run
      JS or wait for streamed metadata in the body. Keep generateMetadata's tags

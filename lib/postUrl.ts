@@ -1,26 +1,18 @@
-/** The deployed web origin (also used by the native shell). Never derive a public
- * share link from window.location: preview hosts and local WebViews are not
- * stable addresses, and the page's canonical URL must match the shared URL. */
-const PRODUCTION_ORIGIN = "https://whisper-anonymous.vercel.app";
+/**
+ * PUBLIC POST URLS.
+ *
+ * The origin lives in `lib/siteUrl.ts` (canonical `https://whi-sper.me`,
+ * `NEXT_PUBLIC_SITE_URL` override). These helpers only add the path shapes the
+ * share cards, canonical tags and Open Graph tags need, so a post's shared URL
+ * and its `<link rel="canonical">` are the same string by construction.
+ *
+ * Never derive a public share link from `window.location`: preview hosts and
+ * local WebViews are not stable addresses, and the page's canonical URL must
+ * match the shared URL.
+ */
+import { siteOrigin } from "./siteUrl";
 
-export function siteOrigin(): string {
-  const configured = process.env.NEXT_PUBLIC_SITE_URL;
-  if (configured) {
-    try {
-      const url = new URL(configured);
-      if (
-        url.protocol === "https:" &&
-        url.hostname &&
-        !url.username && !url.password &&
-        (!url.port || url.port === "443") &&
-        url.pathname === "/" && !url.search && !url.hash
-      ) return url.origin;
-    } catch {
-      // An invalid configuration must not emit a javascript: or relative OG URL.
-    }
-  }
-  return PRODUCTION_ORIGIN;
-}
+export { siteOrigin };
 
 export function publicPostUrl(id: string): string {
   return `${siteOrigin()}/post/${encodeURIComponent(id)}`;

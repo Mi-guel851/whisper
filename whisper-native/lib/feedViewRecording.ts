@@ -1,4 +1,5 @@
 import { authRequest, supabase } from "./supabase";
+import { apiUrl } from "./publicUrls";
 import { impressionEventId, parseImpressionReceipt, publishViewCounts, type ImpressionEvent } from "../../shared/feedImpressions";
 
 let chain: Promise<unknown> = Promise.resolve();
@@ -9,7 +10,7 @@ export function recordImpressionEvents(events: ImpressionEvent[]) {
       const { data, error } = await authRequest("getSession/feed-views", () => supabase.auth.getSession());
       if (error) throw error;
       const token = data.session?.access_token;
-      const base = (process.env.EXPO_PUBLIC_API_BASE_URL || process.env.EXPO_PUBLIC_API_URL || "https://whisper-anonymous.vercel.app").replace(/\/$/, "");
+      const base = apiUrl();
       const response = await fetch(`${base}/api/feed/view`, { method: "POST", credentials: "include",
         headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({ events }), signal: controller.signal });

@@ -26,7 +26,10 @@ const config: CapacitorConfig = {
     backgroundColor: "#050508",
   },
   server: {
-    url: 'https://whisper-anonymous.vercel.app',
+    /* The canonical public origin. The WebView loads the live site, so this
+       must follow the permanent redirect target rather than the retired
+       Vercel hostname (see shared/publicOrigins.ts). */
+    url: 'https://whi-sper.me',
     cleartext: false,
     errorPath: 'offline.html',
     androidScheme: "https"

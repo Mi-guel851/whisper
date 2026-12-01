@@ -64,6 +64,31 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="whisperapp" android:host="complete-profile" />
             </intent-filter>
+            <!-- Verified Android App Links for the canonical public origin.
+
+                 https://whi-sper.me/u/<name>, /post/<id>, /public-feed,
+                 /chat/, /call/ and /notifications open in the app; every other
+                 path stays in the browser. Verification fetches
+                 https://whi-sper.me/.well-known/assetlinks.json, which must
+                 list this package (com.whisper.app) with the SHA-256 of the
+                 certificate THIS apk is signed with — see
+                 docs/DOMAIN-MIGRATION.md. Without a match Android simply opens
+                 the website, so an unverified build degrades instead of
+                 breaking.
+
+                 The whisper:// custom-scheme filters above are intentionally
+                 untouched: links already distributed keep working. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="whi-sper.me" android:pathPrefix="/u/" />
+                <data android:scheme="https" android:host="whi-sper.me" android:pathPrefix="/post/" />
+                <data android:scheme="https" android:host="whi-sper.me" android:path="/public-feed" />
+                <data android:scheme="https" android:host="whi-sper.me" android:pathPrefix="/chat/" />
+                <data android:scheme="https" android:host="whi-sper.me" android:pathPrefix="/call/" />
+                <data android:scheme="https" android:host="whi-sper.me" android:path="/notifications" />
+            </intent-filter>
             <!-- FCM action button intents — each notification channel's affordances
                  route through MainActivity via explicit action strings so the
                  system can deliver them even when the app is not running. -->

@@ -41,8 +41,9 @@ prove the amount, fee, successful state, currency and purchase reference.
    `NEXT_PUBLIC_SITE_URL` for this deployment. Never put secret keys in
    `EXPO_PUBLIC_*` variables or in the app.
 4. In Paystack Live Settings → API Keys & Webhooks, set the direct public webhook
-   endpoint to `https://whisper-anonymous.vercel.app/api/paystack/webhook` (or the
-   equivalent direct deployment URL if the production domain differs). It must
+   endpoint to `https://whi-sper.me/api/paystack/webhook` (the canonical public
+   origin — see `docs/DOMAIN-MIGRATION.md`; the legacy Vercel hostname still
+   answers the same path during the transition). It must
    accept Paystack POST requests without a browser login/challenge. The route
    authenticates the raw body with Paystack's signature.
 5. Release the native JS update. This checkout change introduces no native

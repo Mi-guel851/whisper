@@ -91,7 +91,7 @@ test("every section keeps the redesign's own words", () => {
     "Different minds. Same world.",
     "Your anonymous space",
     "Preparing your anonymous link",
-    "whisper.app/ask/",
+    "publicProfileLabel",
     "Copied!",
     "Copy Anonymous Link",
     "Share Link",
@@ -100,6 +100,7 @@ test("every section keeps the redesign's own words", () => {
   ]) {
     assert.ok(hero.includes(copy), `the hero keeps “${copy}”`);
   }
+  assert.ok(!hero.includes("whisper.app"), "the hero does not hardcode a vanity origin");
   assert.match(qr, /react-native-qrcode-svg/);
   assert.match(qr, /Your QR code/);
   for (const copy of ["Messages received", "Link visits", "Whispers sent"]) {

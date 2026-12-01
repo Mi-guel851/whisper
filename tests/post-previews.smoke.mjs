@@ -40,8 +40,8 @@ function expectPost(id, result) {
   assert.equal(result.status, 200);
   assert.ok(result.head, "tags are in the initial HTML <head>, before <body>");
   assert.equal(result.html.match(/<meta property="og:image"/g)?.length, 1, "one OG image, no inherited promo duplicate");
-  assert.equal(meta(result.head, "og:url"), `https://whisper-anonymous.vercel.app/post/${id}`);
-  assert.match(result.head, new RegExp(`rel="canonical" href="https://whisper-anonymous.vercel.app/post/${id}"`));
+  assert.equal(meta(result.head, "og:url"), `https://whi-sper.me/post/${id}`);
+  assert.match(result.head, new RegExp(`rel="canonical" href="https://whi-sper.me/post/${id}"`));
   assert.equal(meta(result.head, "og:title"), meta(result.head, "twitter:title"));
   assert.equal(meta(result.head, "og:description"), meta(result.head, "twitter:description"));
   assert.equal(meta(result.head, "og:image"), meta(result.head, "twitter:image"));

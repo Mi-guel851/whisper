@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 
+import { publicProfileUrl } from "@/lib/siteUrl";
+
 type Props = {
   params: Promise<{ username: string }>;
   children: React.ReactNode;
@@ -16,15 +18,18 @@ export async function generateMetadata({
   const title = `Whisper | @${username}`;
   const description = `Send @${username} an anonymous message on Whisper 👻`;
 
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://whisper-anonymous.vercel.app";
-  const profileUrl = `${baseUrl}/u/${username}`;
+  /* Canonical https://whi-sper.me/u/<username> (NEXT_PUBLIC_SITE_URL wins when
+     it is a valid https origin — see lib/siteUrl.ts). The username is the
+     public identifier; it is never rewritten. */
+  const profileUrl = publicProfileUrl(username);
   // Use the API-based OG route to avoid filename conflicts with page files
-  const ogImage = `${baseUrl}/api/og/u/${username}`;
+  const ogImage = `${new URL(profileUrl).origin}/api/og/u/${encodeURIComponent(username)}`;
 
   return {
     referrer: "no-referrer",
     title,
     description,
+    alternates: { canonical: profileUrl },
     robots: {
       index: false,
       follow: false,

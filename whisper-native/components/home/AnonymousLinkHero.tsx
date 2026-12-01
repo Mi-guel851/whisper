@@ -10,7 +10,7 @@ import { Image, Platform, StyleSheet, Text, View } from "react-native";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
 
 import { FrostPanel } from "@/components/glass/FrostPanel";
-import { apiBase } from "@/lib/feed";
+import { publicProfileLabel, publicProfileUrl } from "@/lib/publicUrls";
 import { vibrate } from "@/lib/haptics";
 import { COLORS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, useStyles } from "@/lib/theme";
 import { useToast } from "@/lib/toast";
@@ -92,8 +92,8 @@ export function AnonymousLinkHero({
   );
 
   const name = (displayName || username || "friend").split(/\s+/)[0];
-  const link = username ? `${apiBase()}/u/${username}` : null;
-  const displayPath = username ? `whisper.app/ask/${username}` : null;
+  const link = publicProfileUrl(username);
+  const displayPath = username ? publicProfileLabel(username) : null;
 
   const copyLink = useCallback(async () => {
     if (!link) return;

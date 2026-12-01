@@ -23,7 +23,7 @@ for (const ext of [".ts", ".tsx"]) {
   };
 }
 
-process.env.NEXT_PUBLIC_SITE_URL = "https://whisper-anonymous.vercel.app";
+process.env.NEXT_PUBLIC_SITE_URL = "https://whi-sper.me";
 process.env.NEXT_PUBLIC_SUPABASE_URL = "https://db.whisper.test";
 process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon-fixture";
 process.env.SUPABASE_SERVICE_ROLE_KEY = "service-fixture";
@@ -93,8 +93,8 @@ try {
   const { getPublicPost, postSocialImage, captionExcerpt, feedPhotoSource, getPublicGalleryIndexes, postPreviewVersion } = require("../lib/postPreview.ts");
   assert.equal(publicPostUrl(ids.first), `${siteOrigin()}/post/${ids.first}`);
   process.env.NEXT_PUBLIC_SITE_URL = "javascript:alert(1)";
-  assert.equal(siteOrigin(), "https://whisper-anonymous.vercel.app", "unsafe domain configuration fails closed");
-  process.env.NEXT_PUBLIC_SITE_URL = "https://whisper-anonymous.vercel.app";
+  assert.equal(siteOrigin(), "https://whi-sper.me", "unsafe domain configuration fails closed to the canonical origin");
+  process.env.NEXT_PUBLIC_SITE_URL = "https://whi-sper.me";
   assert.equal(captionExcerpt("  Hi\r\n  there\u202e  "), "Hi there", "controls and spoofing marks removed");
   assert.ok(captionExcerpt("🚀".repeat(220)).endsWith("…"), "long Unicode captions truncated cleanly");
 

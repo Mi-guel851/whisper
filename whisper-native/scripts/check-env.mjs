@@ -46,6 +46,9 @@ export const REQUIRED = [
   "EXPO_PUBLIC_PAYSTACK_PUBLIC_KEY",
 ];
 
+/** The hostname this app shipped on before https://whi-sper.me. */
+const RETIRED_PUBLIC_HOST = "whisper-anonymous.vercel.app";
+
 /** Values that look like they were never filled in. */
 const PLACEHOLDERS = [
   "your-project",
@@ -168,6 +171,28 @@ export function inspect(values) {
       problems.push("EXPO_PUBLIC_PAYSTACK_PUBLIC_KEY is a secret key (sk_…) — use the public key (pk_…).");
     } else if (!/^pk_/.test(paystack)) {
       warnings.push("EXPO_PUBLIC_PAYSTACK_PUBLIC_KEY does not start with pk_ — check it.");
+    }
+  }
+
+  /* A build that still points at the retired hostname will keep minting old
+     links for its whole life: EXPO_PUBLIC_* values are inlined into the bundle
+     and cannot be corrected by a server-side change. Warn loudly; do not block,
+     because the API base may legitimately stay on the legacy host while older
+     installs are in the field. */
+  for (const name of ["EXPO_PUBLIC_SITE_URL", "EXPO_PUBLIC_API_BASE_URL", "EXPO_PUBLIC_API_URL"]) {
+    const value = (values[name] || "").trim();
+    if (!value) continue;
+    let host = "";
+    try {
+      host = new URL(value).hostname.toLowerCase();
+    } catch {
+      warnings.push(`${name} is not a URL: ${value}`);
+      continue;
+    }
+    if (host === RETIRED_PUBLIC_HOST) {
+      warnings.push(
+        `${name} still points at the retired ${RETIRED_PUBLIC_HOST} — this build would mint old-domain links. Use https://whi-sper.me.`
+      );
     }
   }
 

@@ -9,7 +9,7 @@ import { StyleSheet, Text, View } from "react-native";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import ShareMessageCard from "@/components/ShareMessageCard";
 
-import { apiBase } from "@/lib/feed";
+import { publicProfileLabel, publicProfileUrl } from "@/lib/publicUrls";
 import { vibrate } from "@/lib/haptics";
 import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
@@ -22,7 +22,7 @@ import { COLORS, GLASS, GRADIENT_COLORS, useStyles } from "@/lib/theme";
  *
  *   eyebrow  "YOUR WHISPER LINK" in cyan, with the link glyph
  *   title    "A little curiosity starts here."
- *   field    `whisper.app/u/<name>` — the vanity form (the brand, not the
+ *   field    `whi-sper.me/u/<name>` — the vanity form (the brand, not the
  *            deployment host). The clipboard and the share sheet carry the
  *            real URL.
  *   actions  Copy (settles into "Copied" with a check) and Share (brand ramp)
@@ -60,8 +60,8 @@ export function WhisperLinkCard({ username: usernameProp }: { username?: string 
     };
   }, [userId, usernameProp]);
 
-  const link = username ? `${apiBase()}/u/${username}` : null;
-  const displayPath = username ? `whisper.app/u/${username}` : null;
+  const link = publicProfileUrl(username);
+  const displayPath = username ? publicProfileLabel(username) : null;
 
   const copyLink = useCallback(async () => {
     if (!link) return;

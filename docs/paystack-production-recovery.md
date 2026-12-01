@@ -251,15 +251,20 @@ See §10.
 
 ## 7. The exact Paystack URLs
 
-Production host, taken from the repository's own deployment configuration
-(`capacitor.config.ts` → `server.url`, `whisper-native/lib/feed.ts` → `apiBase()`,
-`app/opengraph-image.tsx` → `NEXT_PUBLIC_SITE_URL` fallback):
-**`https://whisper-anonymous.vercel.app`**
+Canonical public host, taken from the repository's own deployment configuration
+(`shared/publicOrigins.ts`, `lib/siteUrl.ts`, `whisper-native/lib/publicUrls.ts`,
+`capacitor.config.ts` → `server.url`):
+**`https://whi-sper.me`**
+
+The legacy Vercel hostname keeps answering the same paths while older APKs and
+existing Paystack registrations are still in the field — browser navigation on
+it permanently redirects, but `/api/*` is served as before. See
+`docs/DOMAIN-MIGRATION.md`.
 
 ### Webhook (required)
 
 ```
-https://whisper-anonymous.vercel.app/api/paystack/webhook
+https://whi-sper.me/api/paystack/webhook
 ```
 
 * Method: `POST`. Events: `charge.success` (required), `charge.failed`
@@ -278,7 +283,7 @@ The web flows use Paystack **Inline** with an in-page `callback` function, and t
 native flows use the Paystack React Native WebView — neither uses a redirect
 callback. There is therefore **no Callback URL to configure**, and setting one
 does not credit coins. If you use a Paystack Payment Page or Payment Link
-anywhere, set its callback to `https://whisper-anonymous.vercel.app/coins`; the
+anywhere, set its callback to `https://whi-sper.me/coins`; the
 coins will be credited by the webhook, not by the redirect.
 
 ---

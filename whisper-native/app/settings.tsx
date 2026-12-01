@@ -6,6 +6,7 @@ import { LanguageRegionSettings } from "@/components/LanguageRegionSettings";
 import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { cancelAnimation } from "react-native-reanimated";
 import { safeErrorMessage } from "@/lib/errors";
+import { siteUrl } from "@/lib/publicUrls";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { BlurView } from "expo-blur";
 import { BLUR_METHOD } from "@/lib/blur";
@@ -534,7 +535,7 @@ export default function Settings() {
             icon="globe-outline"
             label="Open the website"
             onPress={() => {
-              void Linking.openURL(process.env.EXPO_PUBLIC_SITE_URL || "https://whisper-anonymous.vercel.app");
+              void Linking.openURL(siteUrl());
             }}
           />
         </Section>
