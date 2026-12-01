@@ -81,7 +81,7 @@ TURN-credential fetch, link previews and the AI proxy.
 * Android: `whisper-native/plugins/withWhisperAppLinks.js` +
   `plugins/appLinkFilters.js` add a verified `https` filter for `whi-sper.me`
   on every prebuild, scoped to the routes the native app actually renders:
-  `/public-feed` (exact), `/chat/*`, `/call/*`.
+  `/public-feed` (exact), `/post/*`, `/chat/*`, `/call/*`.
   The committed Capacitor shell’s
   `android/app/src/main/AndroidManifest.xml` claims a wider set
   (`/u/`, `/post/`, `/public-feed`, `/chat/`, `/call/`, `/notifications`)
@@ -91,13 +91,19 @@ TURN-credential fetch, link previews and the AI proxy.
   document. The iOS build needs the **Associated Domains** capability in its
   provisioning profile; EAS adds it from `app.json` on the next build, but a
   manually managed profile must be regenerated.
-* **`/u/<username>` and `/post/<id>` are deliberately not claimed by the Expo
-  app.** The anonymous-message page is a website-only surface — the app has no
+* **`/post/<id>` opens in the app; `/u/<username>` stays on the website.**
+  A shared public post resolves natively: `app/post/[id].tsx` forwards to
+  `whisper-detail`, the screen a notification tap already opens, and
+  `app/+native-intent.ts` turns the delivered https URL into that route
+  (`expo-router` ships `prefixes: []`, so an https URL is not a path it can
+  match unaided — a claim without that mapping would open the app and leave the
+  reader on whatever screen was mounted). Without the app installed, the same
+  URL is the website's own post page: app when installed, web when not, which
+  is exactly what a verified link is for.
+  The anonymous-message page stays website-only on purpose — the app has no
   username compose screen, and its `/u/[username]` route hands the URL to the
   browser, so a verified claim would open the app and then ask the system to
-  open the same verified link again. `/post/<id>` has no native route at all.
-  Both keep working, in the browser, exactly as today. The shell can claim
-  `/u/` because it *is* the website. If app-first whisper links are wanted
+  open the same verified link again. If app-first whisper links are wanted
   later, the fix is a native `/u/<username>` screen that composes in-app (not a
   redirect), and then adding `/u/` to both declarations.
 * Documents served by the site:
@@ -359,8 +365,9 @@ job; keep it.
 
 * **Apple Team ID.** Apple Developer → **Membership** → Team ID (10 chars).
 
-Until both are set, `/u/<name>` links open the website on the respective
-platform — correct behaviour, just not “app-first”.
+Until both are set, every claimed link (including `/post/<id>`) opens the
+website on the respective platform — correct behaviour, just not “app-first”.
+Clients already installed keep their OTA channel either way.
 
 ---
 

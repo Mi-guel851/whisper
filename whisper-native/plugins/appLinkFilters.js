@@ -20,23 +20,30 @@ const APP_LINK_HOST = "whi-sper.me";
  * in the browser — a host-wide filter would hijack the marketing page, the help
  * centre, the legal pages and every future web route.
  *
- * WHY `/u/<username>` AND `/post/<id>` ARE NOT CLAIMED
+ * WHY `/post/<id>` IS CLAIMED
  *
- *   `/u/<username>`  the anonymous-message page is a website-only surface by
- *                    design (guests compose and send there; the app has no
- *                    username compose screen). The app's `/u/[username]` route
- *                    is a bridge that hands the URL to the browser — claiming
- *                    the link would open the app, and the app would then ask the
- *                    system to open the same verified link again.
- *   `/post/<id>`     there is no native route for it. A verified claim would
- *                    land the reader on +not-found instead of the shared post.
+ *   A shared post used to open the website even on a phone with the app
+ *   installed. The app does have a screen for it — `app/whisper-detail.tsx`,
+ *   the same one a notification tap opens — so the link now resolves to
+ *   `app/post/[id].tsx`, which forwards there. Claiming it without a route
+ *   would have been the bug this file used to guard against; the route and
+ *   `app/+native-intent.ts` (which turns the https URL into a router path) are
+ *   what make the claim true.
  *
- * Both stay on the website, which is where they already work. The committed
- * Capacitor shell (android/app/src/main/AndroidManifest.xml) can claim them
- * because it renders the website itself in a WebView.
+ * WHY `/u/<username>` IS STILL NOT CLAIMED
+ *
+ *   The anonymous-message page is a website-only surface by design: guests
+ *   compose and send there, and the app has no username compose screen. The
+ *   app's `/u/[username]` route is a bridge that hands the URL to the browser —
+ *   claiming the link would open the app, and the app would then ask the system
+ *   to open the same verified link again.
+ *
+ * The committed Capacitor shell (android/app/src/main/AndroidManifest.xml) can
+ * also claim `/u/` because it renders the website itself in a WebView.
  */
 const APP_LINK_PATHS = [
   { value: "/public-feed", exact: true },
+  { value: "/post/", exact: false },
   { value: "/chat/", exact: false },
   { value: "/call/", exact: false },
 ];

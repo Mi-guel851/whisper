@@ -14,7 +14,7 @@ Status:
 - `n/a`: no card-like containers (text, forms or mostly redirects)
 - `redirect`: a short route that forwards to another screen
 
-Totals: gap 12, n/a 45, covered 9, partial 9.
+Totals: gap 12, n/a 46, covered 9, partial 9.
 
 | Route | Status | Primitives | Direct BlurView | Rounded containers | Lines |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -71,6 +71,7 @@ Totals: gap 12, n/a 45, covered 9, partial 9.
 | `/official` | n/a | 0 | 0 | 0 | 7 |
 | `/picker-test` | n/a | 0 | 0 | 0 | 13 |
 | `/pinned-messages` | n/a | 0 | 0 | 0 | 6 |
+| `/post/[id]` | n/a | 0 | 0 | 0 | 68 |
 | `/premium` | n/a | 0 | 0 | 0 | 2 |
 | `/privacy` | n/a | 0 | 0 | 0 | 6 |
 | `/profile` | n/a | 0 | 0 | 0 | 6 |
