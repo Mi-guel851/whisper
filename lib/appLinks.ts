@@ -33,15 +33,19 @@ const TEAM_ID = /^[A-Z0-9]{10}$/;
  * `whisper-native/plugins/appLinkFilters.js` (Android) — a link is only
  * verifiable when the binary declares the same shape the document publishes.
  *
- * `/u/<username>` (the anonymous-message page) and `/post/<id>` (a shared post)
- * are deliberately absent: both are website-only surfaces for the app shipped
- * today. `/u/` would bounce from the app back into the browser, and `/post/`
- * has no native route at all. They keep working — in the browser, where they
- * are rendered.
+ * `/post/*` is a shared public post. It resolves natively through
+ * `whisper-native/app/post/[id].tsx` → `whisper-detail`, so a phone with the
+ * app opens the post and a phone (or desktop) without it gets the website,
+ * which is the whole point of a verified link.
+ *
+ * `/u/<username>` (the anonymous-message page) stays absent on purpose: it is
+ * a website-only surface, and claiming it would bounce the reader from the app
+ * straight back into the browser.
  */
 export const APP_LINK_PATHS = [
   "/public-feed",
   "/public-feed/*",
+  "/post/*",
   "/chat/*",
   "/call/*",
 ] as const;

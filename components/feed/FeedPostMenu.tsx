@@ -2,7 +2,7 @@
 import { SPRING_VARIANTS } from "@/lib/springs";
 
 
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Ban,
@@ -20,6 +20,8 @@ import {
   PinOff,
 } from "lucide-react";
 import { PIN_MENU_LABEL, UNPIN_MENU_LABEL } from "@/lib/profilePins";
+import { useLocalePreferences } from "@/lib/localePreferences";
+import { translationWorthwhile } from "@/lib/feedTranslate";
 import type { FeedPost } from "@/lib/feed";
 import { vibrate, HAPTIC } from "@/lib/haptics";
 
@@ -72,6 +74,16 @@ export default function FeedPostMenu({
   pinned = false,
   onTogglePin,
 }: FeedPostMenuProps) {
+  /* "Translate" is offered only when there is something to translate — the
+     same rule as the inline control under the post (lib/feedTranslate.ts →
+     shared/language.ts). A menu item that returns the post unchanged trains
+     people to ignore the menu. */
+  const { locale, languages } = useLocalePreferences();
+  const canTranslate = useMemo(
+    () => (post ? translationWorthwhile(post.body, locale, post.detected_language, languages) : false),
+    [post, locale, languages],
+  );
+
   // Lock body scroll when open
   useEffect(() => {
     if (!post) return;
@@ -122,7 +134,7 @@ export default function FeedPostMenu({
     { key: "share", label: "Share", icon: Share2, action: onShare },
     { key: "copyLink", label: "Copy Link", icon: Link2, action: onCopyLink },
     { key: "copyText", label: "Copy Text", icon: FileText, action: onCopyText },
-    { key: "translate", label: "Translate", icon: Languages, action: onTranslate },
+    { key: "translate", label: "Translate", icon: Languages, hidden: !canTranslate, action: onTranslate },
     { key: "analytics", label: "Analytics", icon: BarChart3, action: onOpenAnalytics },
     {
       key: "notInterested",

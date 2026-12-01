@@ -190,6 +190,7 @@ assert.equal(appLinks.appleAppSiteAssociation({ APPLE_TEAM_ID: "short" }), null)
 const aasa = appLinks.appleAppSiteAssociation({ APPLE_TEAM_ID: "ab12cd34ef" });
 assert.equal(aasa.applinks.details[0].appID, "AB12CD34EF.com.whisper.app");
 assert.ok(aasa.applinks.details[0].paths.includes("/chat/*"), "native chat is a universal link path");
+assert.ok(aasa.applinks.details[0].paths.includes("/post/*"), "a shared post opens in the app, not the browser");
 assert.ok(!aasa.applinks.details[0].paths.some((value) => value.startsWith("/u/")), "the whisper page is a website surface, not a universal link");
 
 /* --------------------------------------------------------------------------- *

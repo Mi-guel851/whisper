@@ -1,13 +1,25 @@
 import { getCachedSession } from "@/lib/supabase/session";
 import { localePreferences } from "@/lib/localePreferences";
-import { detectLanguage } from "@/shared/language";
-import { readableLanguage } from "@/shared/localePreferences";
+import { shouldOfferTranslation } from "@/shared/language";
 import { createPublicTranslationCache } from "@/shared/publicPostTranslation";
 export type TranslateResult={ok:boolean;text:string;detected:string|null};
 export const translateTargetLang=()=>localePreferences.getSnapshot().locale;
-/** ASCII is not a language detector: Spanish/French can be entirely ASCII. */
-export function translationWorthwhile(body:string,target=translateTargetLang(),detectedLanguage?:string|null){
- if(!body.trim())return false;const detected=detectedLanguage||detectLanguage(body);return !detected||!readableLanguage(detected,[target]);
+/**
+ * Should the feed offer a translation here?
+ *
+ * X-style: only when the post is confidently in a language the reader does not
+ * read, or written in a script their languages do not use. The old rule
+ * returned `true` whenever detection failed, which put a "Translate post"
+ * control under every short English post — the button that made translation
+ * feel like noise instead of a feature.
+ *
+ * The policy itself lives in `shared/language.ts` so the native feed applies
+ * the identical rule (whisper-native/components/feed/PublicPostTranslation.tsx).
+ */
+export function translationWorthwhile(body:string,target=translateTargetLang(),detectedLanguage?:string|null,languages?:readonly string[]|null){
+ const snapshot=localePreferences.getSnapshot();
+ const viewer=languages&&languages.length?languages:snapshot.languages.length?snapshot.languages:[target];
+ return shouldOfferTranslation(body,detectedLanguage,viewer);
 }
 const translate=createPublicTranslationCache(async(postId,language)=>{
  const session=await getCachedSession();if(!session)throw new Error('Sign in to translate posts.');
