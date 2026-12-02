@@ -175,3 +175,22 @@ test('wallet controls remain wired to live flows', () => {
   assert.match(web, /scrollIntoView/);
   assert.match(native, /scrollRef.current\?\.scrollTo/);
 });
+
+test('sending coins has exactly one button on each client — the rail slot, not the More sheet', () => {
+  /* One action, one control. The "More" sheet used to repeat "Send Coins" under
+     the rail's own Send slot, which read as two different features doing the
+     same thing (and the sheet's copy — "Transfer" — named it a third). */
+  const webMore = web.slice(web.indexOf('className="coins-more"'), web.indexOf("</Modal>", web.indexOf('className="coins-more"')));
+  assert.ok(webMore.length > 0, "the web More sheet is still rendered");
+  assert.doesNotMatch(webMore, /setTransferOpen/, "the web More sheet must not open the transfer dialog");
+  assert.doesNotMatch(webMore, /Send Coins/, "the web More sheet must not repeat the Send row");
+
+  const nativeMore = native.slice(native.indexOf("visible={moreOpen}"), native.indexOf("</Sheet>", native.indexOf("visible={moreOpen}")));
+  assert.ok(nativeMore.length > 0, "the native Wallet sheet is still rendered");
+  assert.doesNotMatch(nativeMore, /Send Coins/, "the native Wallet sheet must not repeat the Send row");
+  assert.doesNotMatch(nativeMore, /setTransferOpen/, "the native Wallet sheet must not open the transfer sheet");
+
+  /* And the one that stays is the rail slot, on both clients. */
+  assert.match(web, /<span className="coins-action-label">Send Coins<\/span>/);
+  assert.match(native, /label: "Send Coins"/);
+});

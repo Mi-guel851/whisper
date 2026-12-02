@@ -660,23 +660,15 @@ export default function CoinsScreen() {
           handleExplorePlan(badge);
         }}
       />
-      {/* THE RAIL'S FOURTH SLOT — the web's `coins-more` modal, same three
-          rows and the same copy. It is a sheet of destinations, not a page:
-          two of the three are actions on the wallet you are already looking at,
-          and sending someone to a separate history screen to reach "refresh"
-          was the one place the two clients disagreed about what "More" means. */}
+      {/* THE RAIL'S FOURTH SLOT — the web's `coins-more` modal, same rows and
+          the same copy. It is a sheet of destinations, not a page: two of the
+          three are actions on the wallet you are already looking at, and sending
+          someone to a separate history screen to reach "refresh" was the one
+          place the two clients disagreed about what "More" means. Send Coins is
+          deliberately NOT one of them: it already has its own slot in the rail,
+          and a second one here made one action look like two features. */}
       <Sheet visible={moreOpen} onClose={() => setMoreOpen(false)} title="Wallet" variant="center">
         <CoinPill balance={wallet?.balance ?? null} />
-        <SheetRow
-          icon="send-outline"
-          label="Send Coins"
-          detail="Transfer"
-          onPress={() => {
-            setMoreOpen(false);
-            setTransferOpen(true);
-          }}
-          showChevron={false}
-        />
         <SheetRow
           icon="wallet-outline"
           label="Copy Address"
