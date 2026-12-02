@@ -9,7 +9,7 @@ import { motion } from "framer-motion";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Loader2, ShieldCheck, Gift, ChevronRight, ChevronLeft, Copy, Send, Check, History, MoreHorizontal, RefreshCw, SendHorizontal, ShoppingBag, Wallet, CreditCard, Coins, Link2 } from "lucide-react";
+import { Loader2, ShieldCheck, Gift, ChevronRight, ChevronLeft, Copy, Check, History, MoreHorizontal, RefreshCw, SendHorizontal, ShoppingBag, Wallet, CreditCard, Coins, Link2 } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
 import { COIN_UNIT, HARD_CAP_COIN_PURCHASE, MIN_COIN_PURCHASE, NGN_PER_100_COINS, USD_PER_100_COINS, isPurchasableCoinAmount, parseCoinAmountInput } from "@/lib/coins";
 import { fetchMyVerificationStatus, isLiveExpiry, type VerificationStatus } from "@/lib/verification";
@@ -859,11 +859,13 @@ export default function CoinsPage() {
             </button>
           </nav>
         </section>
+        {/* The address strip: the address and one way to copy it. The paper-plane
+            transfer button that used to sit beside the copy icon duplicated the
+            rail's Send slot — sending lives in the rail, copying lives here. */}
         <section className="coins-address" aria-label="Wallet Address">
           <span className="coins-link" aria-hidden="true"><Link2 size={15} /></span>
           <div className="coins-address-copy"><p>Wallet Address</p><strong title={walletAddress ?? undefined}>{walletAddress?.replaceAll("-", " · ") ?? "Loading address…"}</strong></div>
           <button disabled={!walletAddress} onClick={() => void copyAddress()} aria-label="Copy Address" aria-live="polite" title={copied ? "Copied" : "Copy Address"}><span className="coins-inline-icon">{copied ? <Check size={17} /> : <Copy size={17} />}</span></button>
-          <button className="coins-gradient" disabled={!walletAddress} onClick={() => setTransferOpen(true)} aria-label="Transfer" title="Transfer"><span className="coins-inline-icon"><Send size={17} /></span></button>
         </section>
         <CoinMembershipStatus
           part="hero"

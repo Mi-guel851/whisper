@@ -432,11 +432,13 @@ export default function CoinsScreen() {
             ]}
           />
         </View>
+        {/* Address strip: the address, and ONE way to copy it. It used to carry
+            a paper-plane transfer button too, which duplicated the rail's Send
+            slot a third time. Sending lives in the rail; copying lives here. */}
         <View style={styles.addressCard} accessibilityLabel="Wallet Address">
           <View style={styles.linkWell}><Ionicons name="link-outline" size={15} color={walletMuted()} /></View>
           <View style={{ flex: 1, minWidth: 0 }}><Text numberOfLines={1} style={styles.addressValue}>{address?.replaceAll("-", " · ") ?? "Loading address…"}</Text></View>
           <Pressable onPress={() => void copyAddress()} disabled={!address} style={styles.smallCopy} accessibilityRole="button" accessibilityLabel="Copy Address" accessibilityState={{ disabled: !address }}><Ionicons name={copied ? "checkmark" : "copy-outline"} size={17} color={sectionAccent()} /></Pressable>
-          <Pressable onPress={() => { vibrate("tap"); setTransferOpen(true); }} disabled={!address} style={[styles.miniTransfer, !address && styles.disabled]} accessibilityRole="button" accessibilityLabel="Transfer"><LinearGradient colors={WALLET_ACTION_GRADIENT} start={WALLET_DIAGONAL_START} end={WALLET_DIAGONAL_END} style={StyleSheet.absoluteFill} /><Ionicons name="send-outline" size={17} color={WALLET_ON_GRADIENT} /></Pressable>
         </View>
         <CoinMembershipStatus
           part="hero"
@@ -755,7 +757,6 @@ const makeStyles = () =>
     /* `.coins-address button.coins-gradient` — size and gradient only. Its
        `box-shadow` is not reproduced: view shadows on controls are banned app
        wide (`native-flat-controls`), and a 38dp pill does not need one. */
-    miniTransfer: { width: 38, height: 38, flexShrink: 0, borderRadius: 19, alignItems: "center", justifyContent: "center", overflow: "hidden" },
     /* `.coins-history-toolbar { display: flex; flex-wrap: wrap; gap: 8px;
        margin-bottom: 10px }` with `.coins-filter-tabs { flex: 1 0 100% }`:
        the four tabs always own a full row, and Refresh wraps under them, pushed

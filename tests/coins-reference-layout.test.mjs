@@ -190,6 +190,23 @@ test('sending coins has exactly one button on each client — the rail slot, not
   assert.doesNotMatch(nativeMore, /Send Coins/, "the native Wallet sheet must not repeat the Send row");
   assert.doesNotMatch(nativeMore, /setTransferOpen/, "the native Wallet sheet must not open the transfer sheet");
 
+  /* The address strip is the other place it used to hide: a paper-plane
+     "Transfer" button beside Copy, a third control for the same action. */
+  const webAddress = web.slice(web.indexOf('className="coins-address"'), web.indexOf("</section>", web.indexOf('className="coins-address"')));
+  assert.ok(webAddress.length > 0, "the web address strip is still rendered");
+  assert.doesNotMatch(webAddress, /setTransferOpen/, "the web address strip must not open the transfer dialog");
+  assert.match(webAddress, /copyAddress\(\)/, "the address strip still copies");
+
+  const nativeAddressStart = native.indexOf("styles.addressCard");
+  const nativeAddress = native.slice(nativeAddressStart, native.indexOf("<CoinMembershipStatus", nativeAddressStart));
+  assert.ok(nativeAddress.length > 0, "the native address strip is still rendered");
+  assert.doesNotMatch(nativeAddress, /setTransferOpen/, "the native address strip must not open the transfer sheet");
+  assert.match(nativeAddress, /copyAddress\(\)/, "the address strip still copies");
+
+  /* Neither client names a control "Transfer" outside the flows themselves. */
+  assert.doesNotMatch(web, /aria-label="Transfer"/);
+  assert.doesNotMatch(native, /accessibilityLabel="Transfer"/);
+
   /* And the one that stays is the rail slot, on both clients. */
   assert.match(web, /<span className="coins-action-label">Send Coins<\/span>/);
   assert.match(native, /label: "Send Coins"/);
