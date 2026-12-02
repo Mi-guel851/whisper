@@ -91,3 +91,38 @@ test('the two clients agree on the stamp wording', () => {
   }
   assert.match(nativeFormat, /export function shortDate/);
 });
+
+test('the app keeps the stamp in the same place, for the same reason', () => {
+  const detail = read('whisper-native/app/whisper-detail.tsx');
+  // The screen that a share link and a notification tap open marks its post focal.
+  assert.match(detail, /^\s+isFocal$/m);
+
+  const cardSource = nativeCard;
+  const stampStart = cardSource.indexOf('{isFocal ? (');
+  const actionsStart = cardSource.indexOf('{!readOnlyActions ? (');
+  assert.ok(stampStart > 0 && actionsStart > stampStart, 'stamp sits above the action row');
+  // …after the body and poll, so it reads as the post's footnote rather than
+  // as part of the header line.
+  assert.ok(cardSource.indexOf('style={[styles.body, isFocal && styles.focalBody]}') < stampStart);
+  assert.ok(cardSource.indexOf('<FeedPoll') < stampStart);
+
+  const stamp = cardSource.slice(stampStart, actionsStart);
+  assert.doesNotMatch(stamp, /showFeedTimestamp/);
+
+  // Same hairline treatment as the web's `.feed-focal-time`.
+  const style = cardSource.slice(
+    cardSource.indexOf('focalTimestamp: {'),
+    cardSource.indexOf('quoteCard: {'),
+  );
+  assert.match(style, /borderTopWidth: StyleSheet\.hairlineWidth/);
+  assert.match(style, /borderTopColor: COLORS\.border/);
+});
+
+test('the web mirrors the app\'s placement, too', () => {
+  const stamp = card.indexOf('{isFocal && (');
+  assert.ok(card.indexOf('<FeedPoll') < stamp, 'the stamp follows the post body/poll');
+  assert.ok(stamp < card.indexOf('<FeedActionBar'), 'and precedes the action row');
+  // The compact "5h" stays a header detail on both clients, so a focal reply
+  // never prints its relative age twice.
+  assert.match(card, /showFeedTimestamp\(node\.created_at\) \? \(<time/);
+});
