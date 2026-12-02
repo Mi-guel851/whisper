@@ -49,7 +49,7 @@ export function MorphSheet({ visible, originRef, children, style, onExitComplete
    opacity: reduced ? Math.max(0, Math.min(1, p)) : Math.max(0, Math.min(1, p / .12)),
    borderRadius: reduced ? radius : 999 * (1 - Math.max(0, Math.min(1, p))) + radius * Math.max(0, Math.min(1, p)),
    overflow: "hidden",
-   transform: reduced ? [] : [{ translateX: dx * (1 - p) }, { translateY: dy * (1 - p) }, { scaleX: (s ? Math.max(.04, s.width / t.width) : MOTION_DISTANCE.modal) * (1 - p) + p }, { scaleY: (s ? Math.max(.04, s.height / t.height) : MOTION_DISTANCE.modal) * (1 - p) + p }],
+   transform: reduced ? [] : [{ translateX: dx * (1 - p) }, { translateY: dy * (1 - p) }, { scaleX: (s ? s.width / t.width : MOTION_DISTANCE.modal) * (1 - p) + p }, { scaleY: (s ? s.height / t.height : MOTION_DISTANCE.modal) * (1 - p) + p }],
   };
  });
  return <View ref={host} collapsable={false} onLayout={layout} style={style}><Animated.View style={[StyleSheet.absoluteFill, { pointerEvents: "none" }]} /><Animated.View style={[fill && { flex: 1 }, movement]} pointerEvents={visible ? "auto" : "none"} accessibilityElementsHidden={!visible} importantForAccessibility={visible ? "auto" : "no-hide-descendants"}>{children}</Animated.View></View>;

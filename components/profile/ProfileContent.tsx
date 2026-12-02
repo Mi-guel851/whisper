@@ -119,6 +119,7 @@ function OwnerProfileContent({ profileId, myId, isOwn }: ProfileContentProps) {
   const [rows, setRows] = useState<(PostRow & { author_id?: string })[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  const loadingMoreRef = useRef(false);
   const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState(false);
 
@@ -492,23 +493,28 @@ function OwnerProfileContent({ profileId, myId, isOwn }: ProfileContentProps) {
 
   /* ── pagination: button + sentinel, no scroll reset, no flash ───────── */
   const loadMore = useCallback(async () => {
-    if (loadingMore || !hasMore) return;
+    if (loadingMoreRef.current || !hasMore) return;
+    loadingMoreRef.current = true;
     setLoadingMore(true);
-    const result =
-      tab === "saved" ? await loadSavedPage(profileId, rows.length) : await loadRpcPage(tab, profileId, rows.length);
-    if (!result.error) {
-      /* Id-dedupe: a realtime insert or a retried page can otherwise hand the
-         timeline a row it already has. */
-      setRows((current) => {
-        const seen = new Set(current.map((row) => row.id));
-        return [...current, ...result.rows.filter((row) => !seen.has(row.id))];
-      });
-      setHasMore(result.hasMore);
-    } else {
-      showToast("Couldn't load more whispers.");
+    try {
+      const result =
+        tab === "saved" ? await loadSavedPage(profileId, rows.length) : await loadRpcPage(tab, profileId, rows.length);
+      if (!result.error) {
+        /* Id-dedupe: a realtime insert or a retried page can otherwise hand the
+           timeline a row it already has. */
+        setRows((current) => {
+          const seen = new Set(current.map((row) => row.id));
+          return [...current, ...result.rows.filter((row) => !seen.has(row.id))];
+        });
+        setHasMore(result.hasMore);
+      } else {
+        showToast("Couldn't load more whispers.");
+      }
+    } finally {
+      loadingMoreRef.current = false;
+      setLoadingMore(false);
     }
-    setLoadingMore(false);
-  }, [loadingMore, hasMore, tab, profileId, rows.length, showToast]);
+  }, [hasMore, tab, profileId, rows.length, showToast]);
 
   useEffect(() => {
     const node = sentinelRef.current;

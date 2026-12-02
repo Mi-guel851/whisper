@@ -21,16 +21,28 @@ export default function GlobalSpringMotion({ children }: { children: ReactNode }
   const active = new Map<HTMLElement, Animation>();
   const iconAnimations = new Set<Animation>();
   const baselines = new WeakMap<HTMLElement, number>();
+  const inlineBaselines = new WeakMap<HTMLElement, { value: string; priority: string }>();
   let pressed: HTMLElement | null = null;
+  const restoreScale = (el: HTMLElement) => {
+   const baseline = inlineBaselines.get(el);
+   if (baseline?.value) el.style.setProperty("scale", baseline.value, baseline.priority);
+   else el.style.removeProperty("scale");
+   inlineBaselines.delete(el);
+   baselines.delete(el);
+  };
   const pick = (target: EventTarget | null) => target instanceof Element ? target.closest<HTMLElement>(SELECTOR) : null;
   const enabled = (el: HTMLElement) => !media.matches && !el.closest('[inert], [aria-disabled="true"], [data-spring-disabled]') && !(el instanceof HTMLButtonElement && el.disabled);
   const play = (el: HTMLElement, to: number) => {
    if (!enabled(el) || !el.animate) return;
    const from = parseFloat(getComputedStyle(el).scale) || 1;
-   active.get(el)?.cancel();
+   if (!inlineBaselines.has(el)) inlineBaselines.set(el, { value: el.style.getPropertyValue("scale"), priority: el.style.getPropertyPriority("scale") });
+   const previous = active.get(el);
+   el.style.setProperty("scale", String(from));
+   active.delete(el);
+   previous?.cancel();
    const animation = el.animate({ scale: frames(from, to).map(String) }, { duration: 300, fill: "forwards" });
    active.set(el, animation);
-   animation.onfinish = () => { if (active.get(el) !== animation) return; active.delete(el); animation.cancel(); if (pressed === el) el.style.scale = String(to); else el.style.removeProperty("scale"); };
+   animation.onfinish = () => { if (active.get(el) !== animation) return; active.delete(el); animation.cancel(); if (pressed === el) el.style.scale = String(to); else restoreScale(el); };
   };
   const down = (event: PointerEvent | KeyboardEvent) => {
    if (event.target instanceof Element && event.target.closest("input, textarea, select, [contenteditable=true]")) return;
@@ -42,14 +54,14 @@ export default function GlobalSpringMotion({ children }: { children: ReactNode }
    const base = parseFloat(getComputedStyle(el).scale) || 1; baselines.set(el, base);
    play(el, base * ((el.getAttribute("role") === "tab" || el.classList.contains("app-tabbar-item")) ? MOTION_DISTANCE.tabPress : MOTION_DISTANCE.press));
   };
-  const release = () => { const el = pressed; pressed = null; if (el) { el.style.removeProperty("scale"); play(el, baselines.get(el) ?? 1); } };
+  const release = () => { const el = pressed; pressed = null; if (el) play(el, baselines.get(el) ?? 1); };
   const focus = (event: FocusEvent) => {
    const input = event.target; if (!(input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement) || media.matches) return;
    const frame = input.closest<HTMLElement>('.auth-input-wrap, [data-spring-field]');
    if (frame) play(frame, MOTION_DISTANCE.focus);
   };
   const blur = (event: FocusEvent) => { if (event.target instanceof Element) { const frame = event.target.closest<HTMLElement>('.auth-input-wrap, [data-spring-field]'); if (frame) play(frame, 1); } };
-  const reset = () => { pressed = null; for (const animation of iconAnimations) animation.cancel(); iconAnimations.clear(); for (const [el, a] of active) { a.cancel(); el.style.removeProperty("scale"); } active.clear(); };
+  const reset = () => { pressed = null; for (const animation of iconAnimations) animation.cancel(); iconAnimations.clear(); for (const [el, a] of active) { a.cancel(); restoreScale(el); } active.clear(); };
   const reactions = new MutationObserver(records => {
    if (media.matches) return;
    for (const record of records) {

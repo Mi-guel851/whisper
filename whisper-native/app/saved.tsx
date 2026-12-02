@@ -83,6 +83,7 @@ export default function Saved() {
   const loadedRef = useRef(false);
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  const loadingMoreRef = useRef(false);
   const [hasMore, setHasMore] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
   const [menuPost, setMenuPost] = useState<FeedPost | null>(null);
@@ -213,9 +214,12 @@ export default function Saved() {
   );
 
   const loadMore = () => {
-    if (!hasMore || loadingMore || loading) return;
+    if (!hasMore || loadingMoreRef.current || loading) return;
+    loadingMoreRef.current = true;
     setLoadingMore(true);
-    void load({ reset: false, offset: rowsRef.current.length });
+    void load({ reset: false, offset: rowsRef.current.length }).finally(() => {
+      loadingMoreRef.current = false;
+    });
   };
 
   const openAuthor = useCallback((post: FeedPost) => {
