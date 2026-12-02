@@ -164,6 +164,7 @@ export default function CoinsPage() {
   const [visibleCount, setVisibleCount] = useState(HISTORY_PAGE_SIZE);
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  const loadingMoreRef = useRef(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -347,6 +348,7 @@ export default function CoinsPage() {
    * realtime between pages can't be inserted twice.
    */
   const handleShowMore = useCallback(async () => {
+    if (loadingMoreRef.current) return;
     const next = visibleCount + HISTORY_PAGE_SIZE;
 
     if (next <= transactions.length || !hasMore) {
@@ -354,6 +356,7 @@ export default function CoinsPage() {
       return;
     }
 
+    loadingMoreRef.current = true;
     setLoadingMore(true);
     try {
       const page = await fetchTransactions(userId, transactions.length);
@@ -366,6 +369,7 @@ export default function CoinsPage() {
     } catch {
       showToast("Couldn't load more transactions.", { variant: "error" });
     } finally {
+      loadingMoreRef.current = false;
       setLoadingMore(false);
     }
   }, [visibleCount, transactions.length, hasMore, userId, fetchTransactions, showToast]);

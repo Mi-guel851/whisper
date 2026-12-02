@@ -68,6 +68,7 @@ export default function CoinsScreen() {
   const [visibleCount, setVisibleCount] = useState(HISTORY_PAGE_SIZE);
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  const loadingMoreRef = useRef(false);
   /* THE CUSTOM COIN AMOUNT — no packages any more. The raw field text lives
      in `coinAmountInput`; everything derived (parsed quantity, validity, the
      charge, the local total) comes from the central constants in lib/coins.ts
@@ -262,11 +263,13 @@ export default function CoinsScreen() {
 
   /** Web handleShowMore: reveal the next batch, fetching only when empty. */
   const showMore = useCallback(async () => {
+    if (loadingMoreRef.current) return;
     const next = visibleCount + HISTORY_PAGE_SIZE;
     if (next <= transactions.length || !hasMore || !userId) {
       setVisibleCount(Math.min(next, transactions.length));
       return;
     }
+    loadingMoreRef.current = true;
     setLoadingMore(true);
     try {
       const page = await fetchTransactions(userId, FETCH_SIZE, transactions.length);
@@ -277,6 +280,7 @@ export default function CoinsScreen() {
       setHasMore(page.length === FETCH_SIZE);
       setVisibleCount(next);
     } finally {
+      loadingMoreRef.current = false;
       setLoadingMore(false);
     }
   }, [visibleCount, transactions.length, hasMore, userId]);

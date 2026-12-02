@@ -51,6 +51,21 @@ test('thread cache deduplicates, isolates owners, expires and bounds retained ro
  await cache.read('other',async()=> 'c');await cache.read('owner-a:post',async()=>{calls++;return 'new'});assert.equal(calls,2);
  now=200;assert.equal(await cache.read('owner-a:post',async()=> 'expired'),'expired');
 });
+test('feed, profile and saved-history pagination lock duplicate requests before React rerenders',()=>{
+ const webFeed=fs.readFileSync(path.join(root,'app/public-feed/FeedClient.tsx'),'utf8');
+ const profile=fs.readFileSync(path.join(root,'components/profile/ProfileContent.tsx'),'utf8');
+ const webCoins=fs.readFileSync(path.join(root,'app/coins/page.tsx'),'utf8');
+ const nativeSaved=fs.readFileSync(path.join(root,'whisper-native/app/saved.tsx'),'utf8');
+ const nativeCoins=fs.readFileSync(path.join(root,'whisper-native/app/coins.tsx'),'utf8');
+ for(const source of [webFeed,profile,webCoins,nativeSaved,nativeCoins]){
+  assert.match(source,/const loadingMoreRef = useRef\(false\)/);
+  assert.match(source,/loadingMoreRef\.current = true/);
+  assert.match(source,/loadingMoreRef\.current = false/);
+ }
+ assert.match(webFeed,/loadingMoreRef\.current \|\| !moreAvailable/);
+ assert.match(profile,/loadingMoreRef\.current \|\| !hasMore/);
+ assert.match(nativeSaved,/loadingMoreRef\.current \|\| loading/);
+});
 test('cache invalidation rejects late stale writes and failed reads retry',async()=>{
  const cache=library('shared/boundedReadCache.ts').createBoundedReadCache(),slow=deferred();
  const stale=cache.read('p',()=>slow.promise);cache.invalidate();await cache.read('p',async()=> 'fresh');slow.resolve('old');await stale;

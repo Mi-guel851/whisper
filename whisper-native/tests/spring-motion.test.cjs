@@ -38,6 +38,26 @@ test('an old close completion cannot dismiss a rapidly reopened modal',async()=>
 test('modal reduce-motion uses opacity without scale or travel',async()=>{
  const h=platform(true);const {SpringModal}=load(file('components/SpringModal.tsx'),h.mocks);const view=await mount(React.createElement(SpringModal,{visible:true}));try{assert.equal(h.springs.length,0);assert.equal(h.timings[0].config.duration,70);assert.deepEqual(h.mocks['react-native'].StyleSheet.flatten(view.root.findByType('AnimatedView').props.style).transform,[])}finally{await unmount(view)}
 });
+test('native morph returns to the measured source dimensions without a minimum-scale clamp',async()=>{
+ const h=platform(),NativeView=React.forwardRef((props,ref)=>{React.useImperativeHandle(ref,()=>({measureInWindow:callback=>callback(50,100,100,100)}));return React.createElement('View',props,props.children)});
+ let originMeasurements=0;const originRef={current:{measureInWindow:callback=>{originMeasurements++;callback(10,20,2,2)}}};
+ const mocks={...h.mocks,'react-native':{...h.native,View:NativeView}};
+ const {MorphSheet}=load(file('components/MorphSheet.tsx'),mocks);
+ const view=await mount(React.createElement(MorphSheet,{visible:true,originRef},'Popup'));
+ try{
+  const host=view.root.findAllByType('View').find(node=>typeof node.props.onLayout==='function');
+  await Renderer.act(async()=>host.props.onLayout({}));
+  await Renderer.act(async()=>view.update(React.createElement(MorphSheet,{visible:true,originRef},'Popup')));
+  await Renderer.act(async()=>view.update(React.createElement(MorphSheet,{visible:false,originRef},'Popup')));
+  await Renderer.act(async()=>view.update(React.createElement(MorphSheet,{visible:false,originRef},'Popup')));
+  const animated=view.root.findAllByType('AnimatedView').find(node=>h.native.StyleSheet.flatten(node.props.style).transform);
+  const style=h.native.StyleSheet.flatten(animated.props.style),transform=style.transform;
+  assert.equal(transform.find(item=>'scaleX'in item).scaleX,.02,JSON.stringify({transform,springs:h.springs,originMeasurements}));
+  assert.equal(transform.find(item=>'scaleY'in item).scaleY,.02);
+  assert.equal(transform.find(item=>'translateX'in item).translateX,-89);
+  assert.equal(transform.find(item=>'translateY'in item).translateY,-129);
+ }finally{await unmount(view)}
+});
 test('one accessibility listener serves many consumers and cleans up after the last',async()=>{
  let added=0,removed=0,queried=0,change;const {useReducedMotion}=load(file('lib/reducedMotion.ts'),{'react-native':{AccessibilityInfo:{addEventListener:(_name,fn)=>{added++;change=fn;return{remove:()=>removed++}},isReduceMotionEnabled:async()=>{queried++;return false}}}});
  function Consumer(){return React.createElement('Preference',{reduced:useReducedMotion()})}

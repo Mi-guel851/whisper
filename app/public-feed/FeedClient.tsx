@@ -264,6 +264,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
   const [feedLoadError, setFeedLoadError] = useState(false);
   const [feedRetry, setFeedRetry] = useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
+  const loadingMoreRef = useRef(false);
   const [refreshing, setRefreshing] = useState(false);
   const [pullDistance, setPullDistance] = useState(0);
   const pullStart = useRef<number | null>(null);
@@ -1329,22 +1330,24 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
      --------------------------------------------------------------------- */
 
   const loadMore = useCallback(async () => {
-    if (refreshingRef.current || loadingMore || !moreAvailable) return;
+    if (refreshingRef.current || loadingMoreRef.current || !moreAvailable) return;
 
     if (modeRef.current === "fallback") {
       setVisibleCount((current) => current + FEED_PAGE_SIZE);
       return;
     }
 
+   loadingMoreRef.current = true;
     setLoadingMore(true);
     try {
       await loadPage(pageOffset.current, false);
     } catch {
       showToast("Couldn't load more posts. Please retry.");
     } finally {
+      loadingMoreRef.current = false;
       setLoadingMore(false);
     }
-  }, [loadingMore, moreAvailable, loadPage, rootOrder.length]);
+  }, [moreAvailable, loadPage, rootOrder.length]);
 
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const loadMoreRef = useRef(loadMore);
