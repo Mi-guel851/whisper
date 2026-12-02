@@ -2801,6 +2801,8 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
           ) : (
             <>
               {roots.map((post) => (
+                /* Only a permalink dates a post in full — the timeline is
+                   scanned, so it keeps the compact "5h". */
                 <FeedPostCard
                   key={post.id}
                   node={post}
@@ -2808,6 +2810,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
                   controller={controller}
                   depth={0}
                   highlightId={highlight}
+                  focalId={isConversation ? focusId : null}
                 />
               ))}
 
