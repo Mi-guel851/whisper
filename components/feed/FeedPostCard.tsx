@@ -73,6 +73,21 @@ type FeedPostCardProps = {
    * mark roots would scroll to the right post and then highlight nothing.
    */
   highlightId?: string | null;
+  /**
+   * The post the reader actually opened, on a permalink.
+   *
+   * X prints the *full* stamp — "7:42 PM · Sep 16, 2026" — on a post's detail
+   * view, because that view is read slowly and "5h" is not what it is for. The
+   * web had only a `title=` tooltip carrying that string, which a phone can
+   * never show, so a conversation opened from a share link looked like it had no
+   * date at all. The app has always printed it (FeedCard's `isFocal` branch), and
+   * the two clients are supposed to be indistinguishable.
+   *
+   * An id rather than a boolean, threaded through the recursion, for the same
+   * reason `highlightId` is: a share link usually points at a reply, and a page
+   * that could only mark roots would date the wrong card.
+   */
+  focalId?: string | null;
 };
 
 function FeedPostCardBase({
@@ -92,12 +107,17 @@ function FeedPostCardBase({
   separateAbove = false,
   impressionRef,
   highlightId = null,
+  focalId = null,
 }: FeedPostCardProps) {
   const entrance = useFirstFeedEntrance(node.id, firstEntranceIds);
   const automaticImpressionRef = usePostImpressionRef();
   const viewCount = usePostViewCount(node.id, node.view_count ?? 0);
   const isRoot = depth === 0;
   const highlighted = highlightId === node.id;
+  /* Deliberately *not* gated on `showFeedTimestamp`: a feed card drops its
+     compact "5h" after a day, but a permalink is the permanent record of when
+     something was said and keeps its date for as long as the post exists. */
+  const isFocal = focalId === node.id;
   const isMine = node.author_id === controller.myId;
   /* Decided from `author_role` as returned by the database, which refuses to
      store the creator value for anyone not on the server-side allowlist. Nothing
@@ -451,6 +471,18 @@ function FeedPostCardBase({
             </div>
           )}
 
+          {/* X's detail-view stamp, sitting where the app puts it too: under the
+              post, above the action row, on its own hairline. Not a tooltip —
+              the phone this was reported from cannot hover. */}
+          {isFocal && (
+            <time
+              dateTime={node.created_at}
+              className="feed-focal-time"
+            >
+              {fullPostDate(node.created_at)}
+            </time>
+          )}
+
           <FeedActionBar
             replyCount={replyCount}
             repostCount={repostCount}
@@ -520,6 +552,7 @@ function FeedPostCardBase({
               connectFromAbove={childIndex === 0}
               separateAbove={childIndex > 0}
               highlightId={highlightId}
+              focalId={focalId}
             />
           ))}
 

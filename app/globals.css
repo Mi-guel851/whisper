@@ -4722,6 +4722,24 @@ html.is-native-app [data-download-app] {
 .feed-author { color: var(--theme-text); }
 .feed-dot,
 .feed-time { color: var(--theme-text-muted); }
+
+/*
+   The permalink's full stamp — "7:42 PM · Sep 16, 2026" — printed under the post
+   on its own hairline, the way X's detail view and the app's `focalTimestamp`
+   do it. A permalink is read slowly and outlives the feed, so it never collapses
+   to "5h" and never disappears after a day the way a feed card's stamp does.
+*/
+.feed-focal-time {
+  display: block;
+  margin-top: 0.75rem;
+  border-top: 1px solid var(--theme-border);
+  padding-top: 0.5rem;
+  color: var(--theme-text-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
 .feed-body { color: var(--theme-text); }
 .feed-replying-to { color: var(--theme-text-muted); }
 .feed-replying-to-name { color: var(--theme-accent-purple); }
