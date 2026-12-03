@@ -104,7 +104,7 @@ for (const [who, source] of [
 }
 ok(
   "the dialog is driven by that reward object, not by the tap",
-  /open=\{reward !== null\}/.test(webChip) && /reward=\{reward\}/.test(nativeChip)
+  /open=\{reward !== null\}/.test(webChip) && /reward=\{callBusy \? null : reward\}/.test(nativeChip)
 );
 ok(
   "nothing announces a reward the wallet did not receive",

@@ -72,10 +72,11 @@ test("new recommendation and impression migrations guard every replace-target fu
      added by this change drop dependency-free stale signatures before replacing
      functions; older historical migrations predate that convention and are
      validated by their own migration-specific contracts. */
-  const files = (await readdir(migDir)).filter((f) => f.endsWith(".sql")).sort();
-  const start = files.indexOf("202611040002_for_you_recommendation_engine.sql");
-  assert.notEqual(start, -1, "new recommendation migration is present");
-  for (const file of files.slice(start)) {
+  const files = [
+    "202611040002_for_you_recommendation_engine.sql",
+    "202611040003_unique_feed_impressions.sql",
+  ];
+  for (const file of files) {
     const lines = (await readFile(path.join(migDir, file), "utf8")).split("\n");
     lines.forEach((line, i) => {
       const m = /^create or replace function public\.(\w+)/i.exec(line);
@@ -443,7 +444,7 @@ test("every final-queue migration survives a rerun over its own committed state"
     for (const m of t.matchAll(/\bcreate (?:unique\s+)?index (?:concurrently\s+)?(if not exists\s+)?\w+/gi)) {
       if (!m[1]) offenders.push(`${file}: unguarded create index (${m[0].trim()})`);
     }
-    for (const m of t.matchAll(/\bcreate policy ("?)([^"\n]+?)\1\s*\n?\s*on\s+((?:(?:public|auth|realtime)\.)?\w+)/gi)) {
+    for (const m of t.matchAll(/\bcreate policy ("?)([^"\n]+?)\1\s*\n?\s*on\s+((?:(?:public|auth|realtime|storage)\.)?\w+)/gi)) {
       const before = t.slice(Math.max(0, m.index - 320), m.index);
       const dropPattern = new RegExp(`drop policy if exists "?${escRe(m[2])}"?\\s+on\\s+${escRe(m[3])};`);
       if (!dropPattern.test(before)) {

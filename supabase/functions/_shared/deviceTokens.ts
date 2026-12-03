@@ -4,7 +4,17 @@ export type PushDeviceToken = {
   fcm_token: string; platform?: string | null; client_kind?: string | null;
   notification_sounds?: unknown; custom_sound_version?: number | null; direct_boot_ready?: boolean;
 };
-export async function readPushDeviceTokens(db: any, userId: string): Promise<PushDeviceToken[]> {
+type DeviceTokenQuery = {
+  select(columns: string): {
+    eq(column: string, value: string): PromiseLike<{
+      data: PushDeviceToken[] | null;
+      error: { code: string; message?: string } | null;
+    }>;
+  };
+};
+type DeviceTokenDatabase = { from(table: "device_tokens"): DeviceTokenQuery };
+
+export async function readPushDeviceTokens(db: DeviceTokenDatabase, userId: string): Promise<PushDeviceToken[]> {
   const optional = ['client_kind','notification_sounds','custom_sound_version','direct_boot_ready'];
   for (let attempt = 0; attempt <= 4; attempt++) {
     const result = await db.from('device_tokens').select(['fcm_token','platform',...optional].join(', ')).eq('user_id',userId);

@@ -5474,10 +5474,7 @@ html.is-native-app [data-download-app] {
   width: 2.75rem;
   margin-inline-start: -0.375rem;
   border-radius: var(--radius-full);
-  transition: transform var(--dur-fast) var(--ease-out-quint);
 }
-
-.feed-topbar-account:active { }
 
 /* The badge anchor. Sized to the avatar rather than the button so the glyph and
    the dot ride the avatar's own corners. */

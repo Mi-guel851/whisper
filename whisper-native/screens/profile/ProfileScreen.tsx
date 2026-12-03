@@ -2606,7 +2606,7 @@ const makeProfileStyles = () => StyleSheet.create({
      the text) plus `borderRadius: 999`, which is what read as a long red
      smear across the profile instead of the word "Blocked". */
   ctaBlockedFill: {
-    height: 48,
+    height: 38,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",

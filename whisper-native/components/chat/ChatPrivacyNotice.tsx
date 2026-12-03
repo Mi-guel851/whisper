@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Keyboard, StyleSheet, Text, View } from "react-native";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import { SpringModal as Modal } from "@/components/SpringModal";
+import { popupShadow } from "@/lib/theme";
 
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 
@@ -156,11 +157,7 @@ const styles = StyleSheet.create({
     paddingTop: 28,
     paddingBottom: 22,
     alignItems: "center",
-    shadowColor: "#000",
-    shadowOpacity: 0.6,
-    shadowRadius: 24,
-    shadowOffset: { width: 0, height: 16 },
-    elevation: 16,
+    ...popupShadow(),
   },
   close: {
     position: "absolute",

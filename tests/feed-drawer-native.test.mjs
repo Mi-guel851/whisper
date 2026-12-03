@@ -47,7 +47,7 @@ const css = read("app/globals.css");
 const webDrawer = read("components/feed/FeedDrawer.tsx");
 const webDiscovery = read("components/feed/FeedDiscovery.tsx");
 const webSparks = read("components/feed/FeedQuestionSparks.tsx");
-const webMotion = read("lib/motion.ts");
+const webSpring = read("components/GlobalSpringMotion.tsx");
 const nativeDrawer = read("whisper-native/components/feed/FeedDrawer.tsx");
 const nativeDiscovery = read("whisper-native/components/feed/FeedDiscovery.tsx");
 const nativeSparks = read("whisper-native/components/feed/FeedQuestionSparks.tsx");
@@ -309,20 +309,13 @@ for (const name of glyphNames) {
 /* ------------------------------------------------------------------------ */
 console.log("the motion");
 
-// `transition={reducedMotion ? { duration: 0.14 } : spring.gentle}` on the web's
-// `motion.aside`. Native diverges on the TYPE of that travel, deliberately: a
-// spring leaves rest at zero velocity, so even a perfectly timed entrance reads
-// as the panel being dragged out — the panel moves on the site's own ease
-// instead. What it keeps is the important part: started on the tap's own turn
-// (the store retargets the shared value before React is told anything), on a
-// panel that is already mounted, with no Modal in the way.
-const gentle = webMotion.match(/gentle: \{ type: "spring", stiffness: (\d+), damping: (\d+), mass: ([\d.]+) \}/);
-ok("entry is retargeted on the opening tap, on the site's ease, with no Modal in the way",
-  gentle &&
-    /export const DRAWER_EASE = \[0\.22, 1, 0\.36, 1\] as const;/.test(nativeDrawerMotionCore) &&
-    /easing: Easing\.bezier\(\.\.\.DRAWER_EASE\)/.test(nativeDrawerMotion) &&
-    /drawerSlide\.value = withTiming\(plan\.x, \{/.test(nativeDrawerMotion) &&
-    /retargetMotion\(true\);\s*\n\s*emit\(\);/.test(nativeDrawerStore) &&
+// The native drawer retargets a velocity-aware spring from the opening tap;
+// reduced motion keeps the short timing transition, and the panel is mounted
+// at the root rather than inside a Modal.
+ok("entry is retargeted on the opening tap with a native spring and no Modal",
+  /drawerSlide\.value = reduced[\s\S]{0,80}withTiming\(plan\.x/.test(nativeDrawerMotion) &&
+    /withSpring\(plan\.x, \{ \.\.\.SPRINGS\.sheet, velocity \}/.test(nativeDrawerMotion) &&
+    /if \(opening\) retargetMotion\(true\);\s*\n\s*emit\(\);/.test(nativeDrawerStore) &&
     /const \{ visible, payload, openCount \} = useFeedDrawer\(\);/.test(read("whisper-native/app/_layout.tsx")) &&
     /* Task 36: the per-open key remount is gone — rebuilding the card's
        subtree mid-slide is what made it blink before appearing. The cycle
@@ -459,7 +452,12 @@ ok(
   /height: 2\.75rem;/.test(account) && /width: 2\.75rem;/.test(account) && /margin-inline-start: -0\.375rem;/.test(account) &&
     /width: 44,\s*height: 44,\s*marginLeft: -6,/.test(nativeButton),
 );
-ok("pressed, it shrinks to 0.92", /\.feed-topbar-account:active \{ transform: scale\(0\.92\); \}/.test(css) && /pressedScale=\{0\.92\}/.test(nativeButton));
+ok(
+  "pressed feedback uses the shared web spring and native press scale",
+  /document\.addEventListener\("pointerdown", down, true\)/.test(webSpring) &&
+    /MOTION_DISTANCE\.press/.test(webSpring) &&
+    /pressedScale=\{0\.92\}/.test(nativeButton)
+);
 ok(
   "the same 32px generated avatar the drawer opens on, never an uploaded picture",
   /<FeedAvatar authorId=\{authorId\} size=\{32\} \/>/.test(webTopBar) && /<FeedAvatar userId=\{userId\} size=\{32\}/.test(nativeButton) &&

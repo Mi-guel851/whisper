@@ -29,9 +29,5 @@ export const supabase = createClient(url, key, {
     autoRefreshToken: true,
     detectSessionInUrl: true,
     flowType: "pkce",
-    // storage defaults to localStorage; stating it makes the TTL in
-    // SessionKeepAlive obvious: we keep localStorage, so the session survives
-    // a tab close for up to 6h, not just while the page is held in memory.
-    storage: (typeof window !== "undefined" ? window.localStorage : undefined) as any,
   },
 });

@@ -11,7 +11,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Loader2, ShieldCheck, Gift, ChevronRight, ChevronLeft, Copy, Send, Check, History, MoreHorizontal, RefreshCw, SendHorizontal, ShoppingBag, Wallet, CreditCard, Coins, Link2 } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
-import { COIN_UNIT, HARD_CAP_COIN_PURCHASE, MIN_COIN_PURCHASE, NGN_PER_100_COINS, USD_PER_100_COINS, isPurchasableCoinAmount, parseCoinAmountInput } from "@/lib/coins";
+import { COIN_UNIT, HARD_CAP_COIN_PURCHASE, MIN_COIN_PURCHASE, isPurchasableCoinAmount, parseCoinAmountInput } from "@/lib/coins";
 import { fetchMyVerificationStatus, isLiveExpiry, type VerificationStatus } from "@/lib/verification";
 import { canApplyForAnyVerification } from "@/shared/member-verification";
 import { useMembership } from "@/lib/membership";
@@ -200,7 +200,15 @@ export default function CoinsPage() {
   const [historyFilter, setHistoryFilter] = useState<HistoryFilter>("all");
   const [moreOpen, setMoreOpen] = useState(false);
   const [verificationOpen, setVerificationOpen] = useState(false);
-  const [verification, setVerification] = useState<VerificationStatus | null>(null);
+  const [verificationState, setVerificationState] = useState<{
+    userId: string | null;
+    status: VerificationStatus | null;
+  }>(() => ({ userId, status: null }));
+  const verification = verificationState.userId === userId ? verificationState.status : null;
+  const setVerification = useCallback(
+    (status: VerificationStatus | null) => setVerificationState({ userId, status }),
+    [userId],
+  );
   const [refreshing, setRefreshing] = useState(false);
   const {
     state: membershipState,
@@ -528,7 +536,9 @@ export default function CoinsPage() {
   }
 
   const currentWalletUser = useRef(userId);
-  currentWalletUser.current = userId;
+  useEffect(() => {
+    currentWalletUser.current = userId;
+  }, [userId]);
   const checkoutOpen = useRef(false);
 
   /**
@@ -573,7 +583,7 @@ export default function CoinsPage() {
     };
   }
 
-  async function buyCoins(coins: number, _eventTimeStamp: number) {
+  async function buyCoins(coins: number) {
     if (!userId || checkoutOpen.current) return;
     if (!isPurchasableCoinAmount(coins) || coins > HARD_CAP_COIN_PURCHASE) {
       showToast(`Enter between ${MIN_COIN_PURCHASE.toLocaleString()} and ${HARD_CAP_COIN_PURCHASE.toLocaleString()} whole coins per payment.`);
@@ -751,7 +761,6 @@ export default function CoinsPage() {
      rather than re-implementing the application. */
   useEffect(() => {
     if (!userId) {
-      setVerification(null);
       return;
     }
     let active = true;
@@ -759,7 +768,7 @@ export default function CoinsPage() {
       .then((status) => { if (active) setVerification(status); })
       .catch(() => { if (active) setVerification(null); });
     return () => { active = false; };
-  }, [userId, balance]);
+  }, [userId, balance, setVerification]);
 
   useEffect(() => {
     if (!userId) return;
@@ -925,7 +934,7 @@ export default function CoinsPage() {
             <span className="coins-add-icon" aria-hidden="true"><Coins size={18} /></span>
             <div>
               <h2>Add Coins</h2>
-              <p>Choose how many coins you'd like to add.</p>
+              <p>Choose how many coins you&apos;d like to add.</p>
             </div>
           </div>
           <div className="coins-amount-card">
@@ -964,7 +973,7 @@ export default function CoinsPage() {
               type="button"
               className="coins-gradient coins-buy-button"
               disabled={!coinAmountValid || ratesLoading || busy !== null}
-              onClick={(event) => { if (coinAmountValid) void buyCoins(coinAmount, event.timeStamp); }}
+              onClick={() => { if (coinAmountValid) void buyCoins(coinAmount); }}
               aria-label="Continue to payment"
             >
               <CreditCard size={16} aria-hidden="true" />

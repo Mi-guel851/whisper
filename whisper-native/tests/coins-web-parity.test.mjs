@@ -56,7 +56,7 @@ async function sources() {
     read("whisper-native/components/coins/CoinPremiumCard.tsx"),
   ]);
   return {
-    web: [webPage, webPlans, webStatus, webLedger, webTransfer, webReceipt].join("\n"),
+    web: [webPage, webPlans, webStatus, webLedger, webTransfer, webReceipt].join("\n").replaceAll("&apos;", "'"),
     webPage,
     webLedger,
     native: [nativeStore, nativePlans, nativeStatus, nativeLedger, nativeTransfer, nativeReceipt, nativePremium].join("\n"),

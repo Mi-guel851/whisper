@@ -52,15 +52,17 @@ export function parseImpressionReceipt(raw: unknown, events: ImpressionEvent[]):
   const posts = new Set(events.map((event) => event.postId));
   return {
     accepted: body.accepted.filter((id): id is string => typeof id === "string" && requested.has(id)),
-    counts: body.counts.flatMap((row: any) =>
-      row &&
-      posts.has(row.post_id) &&
-      typeof row.view_count === "number" &&
-      Number.isFinite(row.view_count) &&
-      row.view_count >= 0
+    counts: body.counts.flatMap((value) => {
+      if (!value || typeof value !== "object") return [];
+      const row = value as { post_id?: unknown; view_count?: unknown };
+      return typeof row.post_id === "string" &&
+        posts.has(row.post_id) &&
+        typeof row.view_count === "number" &&
+        Number.isFinite(row.view_count) &&
+        row.view_count >= 0
         ? [{ post_id: row.post_id, view_count: row.view_count }]
-        : [],
-    ),
+        : [];
+    }),
   };
 }
 

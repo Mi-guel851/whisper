@@ -23,15 +23,17 @@ function Glyph({ emoji, identity, size }: { emoji: string; identity: string; siz
     let player: AnimationItem | undefined;
     let closed = false;
     let release: (() => void) | null = null;
-    let timer: ReturnType<typeof setTimeout> | undefined;
     const stop = () => {
       if (closed) return;
       closed = true; clearTimeout(timer); abort.abort();
       player?.destroy(); setReady(false); release?.();
     };
+    const timer = setTimeout(stop, artwork.durationMs + 3000);
     release = emojiPlaybackBudget.claim(identity, stop);
-    if (!release) return;
-    timer = setTimeout(stop, artwork.durationMs + 3000);
+    if (!release) {
+      clearTimeout(timer);
+      return;
+    }
     // Player code and vector JSON are both lazy. No animation frame updates React.
     void Promise.all([import("lottie-web"), loadEmojiArtwork(artwork.id, abort.signal)]).then(([module, data]) => {
       if (closed) return;

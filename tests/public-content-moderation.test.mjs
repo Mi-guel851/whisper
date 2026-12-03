@@ -120,6 +120,7 @@ function routeHarness({check=allow,approval=true,local=allow,abuse=null}={}) {
     '@/lib/errorTextFor':{errorTextFor:(_,__,fallback)=>fallback},'@/lib/admin/auth':{BANNED_MESSAGE:'Restricted'},
     '@/lib/serverRateLimit':{checkActionCooldown:async()=>({allowed:true})},'@/lib/apiGuard':{consume:async()=>null},
     '@/lib/moderation/engine':{moderateText:async()=>local},'@/lib/moderation/publicContent':publicApi,'@/lib/supabase/admin':{getSupabaseAdmin:()=>db},
+    '@/shared/language':{detectLanguage:()=> 'en'},
     /* Structural abuse: allow by default, so these tests exercise the semantic
        layer. The refusal path is asserted on its own below. */
     '@/lib/moderation/feedAbuse':{

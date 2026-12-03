@@ -30,6 +30,16 @@ const SUPABASE_SERVICE_ROLE_KEY =
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
+type NotificationPayload = {
+  id: string;
+  user_id: string;
+  type?: string;
+  metadata?: Record<string, unknown> | null;
+  source_id?: string | null;
+  title?: string | null;
+  body?: string | null;
+};
+
 function logIncoming(payload: unknown): void {
   console.log(incomingLogLine("[notify-on-notification]", payload));
 }
@@ -50,6 +60,7 @@ function buildActions(route: string, meta: Record<string, unknown>, notification
   const conversationId = String(meta.conversation_id ?? meta.conversationId ?? "");
   const callId = String(meta.call_id ?? meta.callId ?? "");
   if (route === "friend_request") {
+    if (meta.event === "accepted") return null;
     return [
       { title: "Accept", action: "whisperapp://friends?action=accept&id=" + sourceId, intent: "ACCEPT_FRIEND_REQUEST" },
       { title: "Decline", action: "whisperapp://friends?action=decline&id=" + sourceId, intent: "DECLINE_FRIEND_REQUEST" },
@@ -157,7 +168,7 @@ Deno.serve(async (req) => {
         { status: 400, headers: { "Content-Type": "application/json" } }
       );
     }
-    const body = (payload ?? {}) as { action?: string; record?: any };
+    const body = (payload ?? {}) as { action?: string; record?: NotificationPayload };
     /* LOG THE IDENTITY OF THE EVENT, NEVER ITS CONTENT.
        This line used to print the first 200 characters of the whole payload,
        which for a direct message is the message body — private text, sitting in

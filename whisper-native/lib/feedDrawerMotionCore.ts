@@ -13,14 +13,9 @@
  *     turn (`lib/feedDrawerMotion.ts`), so nothing about the travel waits for a
  *     render.
  *
- *  2. The travel was the web's `spring.gentle`. A spring leaves rest at zero
- *     velocity — its first 50 ms move a few pixels of a 352pt panel — which is
- *     the other half of "it drags before it slides out". `--ease-out-quint` is
- *     already the site's ease and starts at full speed, so the panel is a third
- *     of the way out in the first frame instead of a tenth of the way out after
- *     five. This is a deliberate divergence from the web drawer's spring, and
- *     the only one: the drag-release springs stay springs, because a finger let
- *     go mid-swipe should carry its own momentum.
+ *  2. The opening and closing travel use an interruptible spring, with release
+ *     velocity carried through a drag. Retargeting starts from the live shared
+ *     value, so a reversal never waits for a preset easing curve to finish.
  */
 
 /** `--ease-out-quint`, the site's standard ease: fast out, no overshoot. */

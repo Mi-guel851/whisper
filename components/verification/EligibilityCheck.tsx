@@ -54,7 +54,9 @@ export default function EligibilityCheck({
   /* The callback is held in a ref so a re-render of the parent (a toast, a
      status refresh) can never restart the timer or double-fire the submit. */
   const doneRef = useRef(onDone);
-  doneRef.current = onDone;
+  useEffect(() => {
+    doneRef.current = onDone;
+  }, [onDone]);
   const firedRef = useRef(false);
 
   useEffect(() => {

@@ -25,7 +25,7 @@ const read = (rel) => readFileSync(new URL(rel, import.meta.url), "utf8");
 const code = (source) => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
 const exists = (rel) => existsSync(new URL(rel, import.meta.url));
 
-const { IOS_DEFAULT_SOUND, iosAlertNode, iosSoundFor } = await import(
+const { IOS_DEFAULT_SOUND, actorIdFrom, categoryForRoute, iosAlertNode, iosSoundFor } = await import(
   "../../supabase/functions/_shared/pushPayload.ts"
 );
 const { describeIncoming, incomingLogLine } = await import(
@@ -129,6 +129,20 @@ test("a friend request's iOS buttons come from the request, not from the route a
   assert.doesNotMatch(sender, /categoryForRoute\(route\)/);
 });
 
+test("an accepted request routes to friends without offering Accept or Decline again", () => {
+  assert.equal(
+    categoryForRoute("friend_request", { sender_id: "requester-id", event: "requested" }),
+    "whisper-friend-request"
+  );
+  assert.equal(
+    categoryForRoute("friend_request", { receiver_id: "accepter-id", event: "accepted" }),
+    null
+  );
+  assert.equal(actorIdFrom({ receiver_id: "accepter-id" }, "requester-id"), "accepter-id");
+  const source = read("../../supabase/functions/notify-on-notification/index.ts");
+  assert.match(source, /if \(meta\.event === "accepted"\) return null;/);
+});
+
 test("the legacy message sender gives iOS the same thread and the same sound", () => {
   assert.match(legacyDm, /sound: soundForRoute\("message", parseSoundPrefs\(t\.notification_sounds\)\)/);
   assert.match(legacyDm, /threadId: conversationId \? String\(conversationId\) : null/);
@@ -162,7 +176,12 @@ test("a legacy sender stays silent when the unified path already recorded the al
       /from\("notifications"\)\s*\n?\s*\.select\("id"\)\s*\n?\s*\.eq\("user_id", receiverId\)/,
       `${name} must scope the lookup to the recipient`
     );
-    assert.match(source, new RegExp(`\\.eq\\("type", "${type}"\\)`), `${name} must ask for its own type`);
+    if (name === "notify-friend-request") {
+      assert.match(source, /\.eq\("type", accepted \? "friend_request_accepted" : "friend_request"\)/,
+        "the fallback must distinguish request and acceptance events");
+    } else {
+      assert.match(source, new RegExp(`\\.eq\\("type", "${type}"\\)`), `${name} must ask for its own type`);
+    }
     assert.match(source, new RegExp(`\\.eq\\("source_id", ${idField.replace(".", "\\.")}\\)`), `${name} must ask for this event`);
     assert.match(source, /already delivered by notify-on-notification/);
   }

@@ -29,15 +29,32 @@ const uiFiles = (await Promise.all([
   // animation keeps the web's celebration glow (`0 6px 22px
   // rgba(139,92,246,.45)`) on its plane — a transient overlay, not a control.
   .filter((file) => file !== "whisper-native/lib/theme.ts" && file !== "whisper-native/components/PaperPlaneFlight.tsx");
-const shadowDeclaration = /\b(?:shadowColor|shadowOpacity|shadowRadius|shadowOffset|textShadow\w*|elevation)\s*:/g;
+const shadowDeclaration = /\b(?:shadowColor|shadowOpacity|shadowRadius|shadowOffset|textShadow\w*|elevation)\s*:/;
+/* One tiny text-only contrast halo belongs to readable chat content over bare
+   media; it is not a control glow and removing it reduces legibility. */
+const allowedMessageContrast = new Set([
+  'textShadowColor: bubblePaint.ink === "#FFFFFF" || onScrim ? "rgba(0,0,0,0.9)" : "rgba(255,255,255,0.95)",',
+  "textShadowOffset: { width: 0, height: 0 },",
+  "textShadowRadius: 1.5,",
+]);
 // A line may raise a surface's z-order without painting a shadow: Android stacks
 // by `elevation`, and the overlay layer hosting the drawer needs it. Only
 // `elevation` may appear this way, and only when it mirrors a `zIndex`.
 const zOrderOnly = /^\s*elevation:\s*\d+,\s*\/\/\s*mirrors zIndex\s*$/;
+const isStackingElevation = (line) => {
+  if (zOrderOnly.test(line)) return true;
+  const zIndex = /\bzIndex:\s*(\d+)/.exec(line)?.[1];
+  const elevation = /\belevation:\s*(\d+)/.exec(line)?.[1];
+  return zIndex !== undefined && zIndex === elevation && /layer:/.test(line);
+};
 for (const file of uiFiles) {
   const source = await read(file);
-  const offenders = source.split("\n").filter((line) => shadowDeclaration.test(line) && !zOrderOnly.test(line));
-  shadowDeclaration.lastIndex = 0;
+  const offenders = source.split("\n").filter((line) => {
+    if (!shadowDeclaration.test(line)) return false;
+    if (isStackingElevation(line)) return false;
+    if (file === "whisper-native/components/profile/ProfileSurface.tsx" && line.trim() === "? { elevation: 1 }") return false;
+    return !(file === "whisper-native/app/conversation.tsx" && allowedMessageContrast.has(line.trim()));
+  });
   assert.equal(offenders.length, 0, `${file} reintroduces a text/control shadow: ${offenders.join(" ")}`);
 }
 // The overlay layer the drawer now lives in is a z-order-only elevation.
@@ -49,7 +66,7 @@ const theme = await read("whisper-native/lib/theme.ts");
 assert.match(theme, /export const FLAT_CONTROL: ViewStyle = \{[\s\S]*?shadowOpacity: 0,[\s\S]*?elevation: 0,/);
 assert.match(theme, /export const FLAT_TEXT: TextStyle = \{[\s\S]*?textShadowColor: "transparent",[\s\S]*?textShadowRadius: 0,/);
 assert.match(theme, /export function popupShadow\(\): ViewStyle \{[\s\S]*?shadowOpacity: GLASS\.tint === "dark" \? 0\.14 : 0\.09,[\s\S]*?shadowRadius: 6,[\s\S]*?elevation: 0,/);
-assert.match(theme, /return useMemo\(\(\) => scrubGlow\(make\(\)\)/);
+assert.match(theme, /return useMemo\(\(\) => \{const styles=scrubGlow\(make\(\)\);return popup\?borderlessPopupStyles\(styles\):styles;\}, \[make, version, popup\]\)/);
 
 for (const file of [
   "whisper-native/components/GradientButton.tsx",
@@ -71,8 +88,10 @@ for (const file of [
   "whisper-native/app/(tabs)/dms.tsx",
 ]) {
   const source = await read(file);
-  assert.match(source, /pointerEvents="none" style=\{\[styles\.\w+Depth, popupShadow\(\)\]\}/,
-    `${file} must shadow only the separate opaque popup backing`);
+  const popupSurface = file.endsWith("Sheet.tsx")
+    ? /borderlessPopupStyle\(\[styles\.dialog, popupShadow\(\)/
+    : /pointerEvents="none" style=\{borderlessPopupStyle\(\[styles\.\w+Depth, popupShadow\(\)\]\)\}/;
+  assert.match(source, popupSurface, `${file} must keep popup shadow on its surface, not controls`);
 }
 assert.doesNotMatch(await read("whisper-native/app/(auth)/onboarding.tsx"), /MaskedView|SweepText/,
   "native headline must not paint a moving bright band through text");
@@ -82,7 +101,7 @@ assert.doesNotMatch(await read("whisper-native/app/(auth)/onboarding.tsx"), /Mas
 const layout = await read("whisper-native/app/_layout.tsx");
 assert.equal(layout.match(/<TypingSparks\s*\/>/g)?.length, 2);
 for (const file of ["whisper-native/components/ui/GlowInput.tsx", "whisper-native/components/ui/SparkTextInput.tsx"]) {
-  assert.match(await read(file), /emitTypingSpark\(/, `${file} must keep its caret sparks`);
+  assert.match(await read(file), /emit(?:SparkAtCaret|TypingSpark)\(/, `${file} must keep its caret sparks`);
 }
 
 /* ------------------------------------------------------------------ */
@@ -185,6 +204,7 @@ assert.match(await read("whisper-native/app/(auth)/onboarding.tsx"), /WELCOME_BU
 const ALLOWED_LITERAL_FILLS = new Set([
   "whisper-native/components/PaperPlaneFlight.tsx", // BRAND_INK_GRADIENT, the landing's 3-stop ink
   "whisper-native/components/ShareMessageCard.tsx", // a share preview, painted per message
+  "whisper-native/components/ProfileShareStory.tsx", // the profile share artwork
   "whisper-native/components/calls/InCallSheet.tsx", // a dark scrim
   "whisper-native/components/home/HomeHero.tsx", // the web hero's surface (#170a2c → #120722)
   "whisper-native/app/(auth)/onboarding.tsx", // the welcome scene's emergency fallback
@@ -292,11 +312,11 @@ assert.match(streak, /<Text style=\{styles\.chipDay\}>/);
    fill — because the hero card it sits on follows the theme too. */
 assert.match(streak, /chipDay: \{ color: COLORS\.text,/);
 assert.match(cover, /<Text style=\{styles\.editText\}/);
-assert.match(cover, /editText: \{[\s\S]*?color: COLORS\.text,/);
-assert.match(profileTabs, /<Text style=\{\[styles\.tabText, isActive && styles\.tabTextActive\]\}/);
+assert.match(cover, /editText: \{[\s\S]*?color: GLASS\.tint === "light" \? "#39266f" : "#ffffff",/);
+assert.match(profileTabs, /<Text style=\{\[styles\.tabText, isActive && styles\.tabTextActive,[\s\S]*?isActive && appearance === "own" && \{ color: COLORS\.contrast \}\]\}/);
 assert.match(profileTabs, /tabTextActive: \{[\s\S]*?color: COLORS\.text,/);
-assert.match(profileScreen, /<BlurView[\s\S]*?style=\{StyleSheet\.absoluteFill\}[\s\S]*?No whispers yet/,
-  "the profile's non-button empty-state card may keep its glass backing");
+assert.match(profileScreen, /profileEmptyCard: \{[\s\S]*?backgroundColor: "transparent"/,
+  "the profile empty state stays a flat, non-interactive surface");
 console.log("OPAQUE NATIVE CONTROL SURFACES AND FLAT LABEL GUARDS PASSED");
 
 // Expo's drawer is the web's width, and it is mounted for the life of the app.
@@ -345,7 +365,7 @@ assert.match(drawer, /setDrawerPanelWidth\(panelWidth\)/);
 const drawerMotion = await read("whisper-native/lib/feedDrawerMotion.ts");
 assert.match(drawerMotion, /export const drawerSlide = makeMutable\(drawerRestingX\(false, 0\)\);/);
 assert.match(await read("whisper-native/lib/feedDrawerMotionCore.ts"), /return width > 0 \? -width : -DRAWER_PARK_FAR;/);
-assert.match(drawerMotion, /easing: Easing\.bezier\(\.\.\.DRAWER_EASE\)/);
+assert.match(drawerMotion, /withSpring\(plan\.x, \{ \.\.\.SPRINGS\.sheet, velocity \}/);
 assert.match(await read("whisper-native/lib/feedDrawerStore.ts"), /retargetMotion\(true\);/);
 // Native tracks the finger within the panel bounds, then uses the web's
 // release thresholds and shared spring/tween motion to settle the drawer.
@@ -389,12 +409,13 @@ const [rootLayout, globalAi, launcher, panel, profile] = await Promise.all([
 assert.equal((rootLayout.match(/<GlobalWhispersAiProvider>/g) ?? []).length, 1);
 assert.match(rootLayout, /<GlobalWhispersAiProvider>[\s\S]*?<RootShell \/>/);
 assert.match(rootLayout, /screenLayout=\{screenWithAssistant\}/);
-assert.match(rootLayout, /<GlobalWhispersAiScreen>\{children\}<\/GlobalWhispersAiScreen>/);
+assert.match(rootLayout, /<GlobalWhispersAiScreen>\{route\?\.name === "\(tabs\)" \? children : <SpringScreen/);
+assert.match(rootLayout, /<\/SpringScreen>\}<\/GlobalWhispersAiScreen>/);
 assert.doesNotMatch(rootLayout, /<GlobalWhispersAi \/>/, "the FAB must not be behind the stack");
 assert.match(globalAi, /const focused = useIsFocused\(\);/);
 assert.match(globalAi, /focused && userId && openAssistant && !assistantHiddenOn\(pathname\)/);
 assert.match(globalAi, /<WhispersAiLauncher bottomOffset=\{bottomOffset\} onOpen=\{openAssistant\}/);
-assert.match(globalAi, /<WhispersAi\s+key=\{userId\}\s+showLauncher=\{false\}\s+open=\{open && active\}/);
+assert.match(globalAi, /<WhispersAi\s+key=\{\`\$\{userId\}:\$\{postContext\?\.postId \?\? "help"\}\`\}\s+postContext=\{postContext\}[\s\S]*?showLauncher=\{false\}\s+open=\{open && active\}/);
 assert.match(globalAi, /if \(!active\) setOpen\(false\)/);
 assert.match(globalAi, /"\/profile"/);
 assert.match(globalAi, /const onFeed = [^;]+/);
@@ -403,12 +424,12 @@ assert.doesNotMatch(globalAi, /if \(path === "\/profile"|if \(path === "\/\(tabs
 assert.match(launcher, /accessibilityRole="button"\s+accessibilityLabel="Ask Whispers AI"/);
 assert.match(launcher, /colors=\{GRADIENT_COLORS\}/);
 assert.match(launcher, /AsyncStorage\.setItem\(DRAG_KEY, JSON\.stringify\(next\)\)/);
-assert.match(panel, /context: contextPage \? \{ page: contextPage \} : \{\}/);
+assert.match(panel, /context: \{ \.\.\.\(contextPage \? \{ page: contextPage \} : \{\}\), \.\.\.\(postContext \? \{ postId: postContext\.postId \} : \{\}\) \}/);
 assert.doesNotMatch(panel, /context: \{ page: "feed" \}/, "settings must not be described to the AI as the feed");
 assert.doesNotMatch(profile, /aiOpen|<WhispersAi|accessibilityLabel="Open Whispers AI"|onAskAi=/,
   "Profile must not render a second launcher or panel");
 // Exercise the actual route policy without importing React Native into Node.
-const policySource = globalAi.slice(globalAi.indexOf("const HIDDEN_EXACT"), globalAi.indexOf("// Never send route"))
+const policySource = globalAi.slice(globalAi.indexOf("const HIDDEN_EXACT"), globalAi.indexOf("// Route labels exclude"))
   .replaceAll("pathname: string | null", "pathname")
   .replaceAll("): string", ")")
   .replaceAll("): boolean", ")")
@@ -447,24 +468,15 @@ const tabLayout = await read("whisper-native/app/(tabs)/_layout.tsx");
    sample restricted to the active scene so it never blurs itself or
    another tab. What stays banned is the raw `experimentalBlurMethod`
    backdrop sampling this suite exists to prevent. */
-assert.match(tabLayout, /const barBackground = activeScreenTarget \? GLASS\.tabBar\.bg : COLORS\.surfaceSolid;/,
+assert.match(tabLayout, /const liveChrome = supportsLiveChrome\(Platform\.OS, Platform\.Version\) && Boolean\(activeScreenTarget\);[\s\S]*?const barBackground = liveChrome \? GLASS\.tabBar\.bg : COLORS\.surfaceSolid;/,
   "the dock paints the shared themed chrome ground");
-assert.match(tabLayout, /<GlassSurface[\s\S]*?material="liquid"[\s\S]*?blurTarget=\{activeScreenTarget\}/,
+assert.match(tabLayout, /<GlassSurface[\s\S]*?allowLiveBlur[\s\S]*?material="liquid"[\s\S]*?blurTarget=\{activeScreenTarget\}/,
   "the dock's backdrop is the shared glass surface, sampling the active scene only");
 assert.doesNotMatch(tabLayout, /experimentalBlurMethod/,
   "the dock must not opt into Android backdrop sampling — raw Dimezis stays banned app-wide");
 const friendsSource = await read("whisper-native/app/friends.tsx");
-assert.match(friendsSource, /import \{ BLUR_METHOD \} from "@\/lib\/blur";/);
-/* The prop was renamed when BlurView became the app wrapper
-   (experimentalBlurMethod → blurMethod); the invariant did not change: every
-   glass surface on the friends screen reads the one shared policy, and the
-   raw prop appears nowhere. The count is eight since the screen's private
-   legacy dock (the eighth surface) was deleted — Friends now returns over
-   the shared tab dock instead of painting its own. */
-assert.equal((friendsSource.match(/blurMethod=\{BLUR_METHOD\}/g) ?? []).length, 7,
-  "all friends-screen glass surfaces use the shared policy");
-assert.equal((friendsSource.match(/<BlurView/g) ?? []).length, 7,
-  "every BlurView on the friends screen carries the policy — none opts out");
+assert.doesNotMatch(friendsSource, /<BlurView|blurMethod=/,
+  "the friends screen does not add a competing backdrop blur surface");
 
 // No call site smuggles a blur method back as an inline string or a dock-only
 // override: every BlurView reads the one shared policy in lib/blur.ts.

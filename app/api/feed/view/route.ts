@@ -67,15 +67,18 @@ export async function POST(req: NextRequest) {
   let viewer: Viewer | null = null;
   try {
     const body = await req.json().catch(() => null);
-    const raw = Array.isArray(body?.events) ? body.events : Array.isArray(body?.postIds)
-      ? body.postIds.map((postId: unknown) => ({ postId, eventId: randomUUID() })) : null;
+    const bodyRecord = body && typeof body === "object" ? body as Record<string, unknown> : null;
+    const raw: unknown[] | null = Array.isArray(bodyRecord?.events) ? bodyRecord.events : Array.isArray(bodyRecord?.postIds)
+      ? bodyRecord.postIds.map((postId) => ({ postId, eventId: randomUUID() })) : null;
     if (!raw) return NextResponse.json({ error: "events or postIds must be an array" }, { status: 400 });
     const seen = new Set<string>();
-    const events = raw.slice(0, MAX_IDS).flatMap((event: any) => {
-      if (!event || !UUID_RE.test(event.postId ?? "") || !UUID_RE.test(event.eventId ?? "")) return [];
-      const key = `${event.postId}:${event.eventId}`;
+    const events = raw.slice(0, MAX_IDS).flatMap((event) => {
+      if (!event || typeof event !== "object") return [];
+      const { postId, eventId } = event as { postId?: unknown; eventId?: unknown };
+      if (typeof postId !== "string" || typeof eventId !== "string" || !UUID_RE.test(postId) || !UUID_RE.test(eventId)) return [];
+      const key = `${postId}:${eventId}`;
       if (seen.has(key)) return []; seen.add(key);
-      return [{ postId: event.postId, eventId: event.eventId }];
+      return [{ postId, eventId }];
     }).slice(0, MAX_IDS);
     if (!events.length) return NextResponse.json({ counts: [], accepted: [] });
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL, service = process.env.SUPABASE_SERVICE_ROLE_KEY;

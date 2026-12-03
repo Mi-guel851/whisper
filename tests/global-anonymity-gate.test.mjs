@@ -85,16 +85,21 @@ assert.doesNotMatch(chat, /useChatIdentities/);
 
 /* -- Web: the public link is the one gated surface ---------------------- */
 
-const publicProfile = await read('app/u/[username]/ClientPage.tsx');
-assert.match(publicProfile, /supabase\.rpc\("public_link_identity_for"/,
-  'the public link reads the gated identity, not a raw column');
-assert.match(publicProfile, /const revealedLabel = publicIdentity\?\.display_name \?\? null;/);
-assert.match(publicProfile, /const profileLabel = revealedLabel \?\? anonymousLabel;/,
-  'the anonymous handle is the fallback, never a fallback to a real name');
-assert.match(publicProfile, /const anonymousMode = forceAnonymous \|\| Boolean\(myId\);/,
-  'a signed-in visitor is always on the anonymous surface');
+const publicProfile = await read('app/u/[username]/page.tsx');
+const publicProfileClient = await read('app/u/[username]/ClientPage.tsx');
+const publicRecipient = await read('lib/publicWhisperRecipient.ts');
+assert.match(publicRecipient, /\.select\("id, username, avatar_url"\)/,
+  'the public link server lookup selects only the required recipient fields');
+assert.doesNotMatch(publicRecipient, /display_name|anon_name|bio/,
+  'private profile identity is never serialized to the public link');
+assert.match(publicProfile, /<ClientPage username=\{recipient\.username\} hasAvatar=\{Boolean\(recipient\.avatar_url\)\} badge=\{badge\} \/>/);
+assert.doesNotMatch(publicProfile, /display_name|anon_name|recipient\.id/,
+  'the page passes no private identity data to its client');
+assert.match(publicProfileClient, /<PublicWhisperForm username=\{username\} hasAvatar=\{hasAvatar\} badge=\{badge\} \/>/);
+assert.doesNotMatch(publicProfileClient, /display_name|anon_name|bio/,
+  'the public page is an anonymous composer, not a profile identity surface');
 
-/* -- The reveal UI is gone; a public-link opt-in replaced it ------------ */
+/* -- Public links disclose only the registered recipient identity -------- */
 
 const settings = await read('app/settings/page.tsx');
 assert.match(settings, /PublicLinkIdentitySettingRow/);
@@ -102,9 +107,9 @@ assert.doesNotMatch(settings, /NameRevealSettingRow/,
   'the chat name-reveal switch is retired');
 
 const settingRow = await read('components/PublicLinkIdentitySettingRow.tsx');
-assert.match(settingRow, /Show my name on my public link/);
-assert.match(settingRow, /getPublicLinkIdentityReveal/);
-assert.match(settingRow, /setPublicLinkIdentityReveal/);
+assert.match(settingRow, /Your shared message link shows your registered username and picture/);
+assert.doesNotMatch(settingRow, /getPublicLinkIdentityReveal|setPublicLinkIdentityReveal|checkbox|switch/,
+  'public-link settings describe the anonymous composer without a dead identity toggle');
 
 const chatProfile = await read('components/chat/ChatProfilePage.tsx');
 assert.match(chatProfile, /const name = displayPeerId \? nameOf\(displayPeerId\) : "Chat participant";/,
@@ -148,23 +153,17 @@ assert.doesNotMatch(nativeChatNames, /export async function setChatNameVisibilit
 assert.match(nativeChatNames, /export async function setPublicLinkIdentityReveal/);
 
 const nativeSettings = await read('whisper-native/app/settings.tsx');
-assert.match(nativeSettings, /Show my name on my public link/);
-assert.match(nativeSettings, /getPublicLinkIdentityReveal/);
+assert.match(nativeSettings, /Your shared message link shows your registered username and picture/);
+assert.doesNotMatch(nativeSettings, /getPublicLinkIdentityReveal|setPublicLinkIdentityReveal/,
+  'native settings do not expose a retired public-name toggle');
 
 /* -- Native: the public link is gated the same way ---------------------- */
 
 const nativeProfile = await read('whisper-native/screens/profile/ProfileScreen.tsx');
-assert.match(nativeProfile, /fetchPublicLinkIdentity/);
-assert.match(nativeProfile, /const name = revealedName \?\? fallbackName;/);
-assert.match(nativeProfile, /const revealedName = showPublicIdentity \? publicIdentity\?\.display_name/,
-  'the native reveal only applies to an outside guest');
-assert.match(nativeProfile, /const showPublicIdentity = mode === "user" && publicLinkIdentity && !sessionLoading && !viewerId;/,
-  'a signed-in native visitor keeps the anonymous handle');
-
-const nativeSendCard = await read('whisper-native/components/SendWhisperCard.tsx');
-assert.match(nativeSendCard, /fetchPublicLinkIdentity/);
-assert.match(nativeSendCard, /showPublicIdentity && subject\.display_name\?\.trim\(\)/,
-  'the native send sheet shows the real name only for an outside guest');
+assert.match(nativeProfile, /const name = mode === "own" \? \(profile\?\.display_name\?\.trim\(\) \|\| profile\?\.username \|\| fallbackName\) : fallbackName;/,
+  'only the account owner sees a real display name on the native profile');
+assert.doesNotMatch(nativeProfile, /fetchPublicLinkIdentity|publicIdentity\?\.display_name/,
+  'viewing another profile never opens the public identity gate');
 
 /* -- The offline cache cannot resurrect a revealed name ------------------ */
 

@@ -11,7 +11,7 @@ import { SIGNUPS_CLOSED } from "@/lib/signupGate";
 import { grantConsent, markConsentPending } from "@/lib/consent";
 import { Capacitor } from "@capacitor/core";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { Loader2, ChevronLeft, ShieldCheck } from "lucide-react";
 import { shouldShowPlatformChoice } from "@/lib/platformChoice";
@@ -26,22 +26,22 @@ export default function SignupPage() {
      complete an account with no consent row), so this state is friction, not
      enforcement. */
   const [agreed, setAgreed] = useState(false);
-  const [gateChecked, setGateChecked] = useState(false);
+  const gateChecked = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
 
   // Enforce the "Continue on site or Download app" choice before the Google step.
   // Native shell never sees the gate; web sees it exactly once (stored in localStorage).
   useEffect(() => {
-    if (SIGNUPS_CLOSED) {
-      setGateChecked(true);
-      return;
-    }
+    if (SIGNUPS_CLOSED) return;
     let isNative = false;
     try { isNative = Capacitor.isNativePlatform(); } catch {}
     if (shouldShowPlatformChoice(isNative)) {
       router.replace("/choose-platform");
       return;
     }
-    setGateChecked(true);
   }, [router]);
 
   /* Return before any of the Google machinery is reachable.

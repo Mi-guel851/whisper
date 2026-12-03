@@ -41,6 +41,16 @@ export type MessageAlert = {
   image: string | null;
 };
 
+type PreviewModeQuery = {
+  select(columns: "fcm_token, message_preview"): {
+    eq(column: "user_id", value: string): PromiseLike<{
+      data: Array<{ fcm_token: string; message_preview: unknown }> | null;
+      error: unknown;
+    }>;
+  };
+};
+type PreviewModeClient = { from(table: "device_tokens"): PreviewModeQuery };
+
 /**
  * The title, body and face a message push may carry for a device in `mode`.
  *
@@ -108,7 +118,7 @@ export function missedCallAlertFor(
  * module stays free of Deno imports.
  */
 export async function previewModesByToken(
-  client: { from: (table: string) => any },
+  client: PreviewModeClient,
   userId: string,
 ): Promise<Map<string, PreviewMode>> {
   const modes = new Map<string, PreviewMode>();

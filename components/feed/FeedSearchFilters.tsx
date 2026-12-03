@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useEffect, useState, useSyncExternalStore } from "react";
+import { memo, useState, useSyncExternalStore } from "react";
 import { CalendarDays, Check, Heart, Image as ImageIcon, Link2, SlidersHorizontal, Sparkles, BarChart3, X } from "lucide-react";
 
 import { vibrate, HAPTIC } from "@/lib/haptics";
@@ -52,6 +52,17 @@ type Props = {
   onChange: (next: string) => void;
 };
 
+type FilterDraft = { handle: string; likes: string; since: string; until: string };
+
+function draftFromFilters(filters: ReturnType<typeof parseSearchQuery>): FilterDraft {
+  return {
+    handle: filters.author ?? "",
+    likes: filters.minLikes === null ? "" : String(filters.minLikes),
+    since: filters.since ? filters.since.slice(0, 10) : "",
+    until: filters.until ? new Date(Date.parse(filters.until) - 1).toISOString().slice(0, 10) : "",
+  };
+}
+
 function FeedSearchFiltersBase({ value, onChange }: Props) {
   const filters = parseSearchQuery(value);
   const chips = activeFilterChips(filters);
@@ -59,20 +70,14 @@ function FeedSearchFiltersBase({ value, onChange }: Props) {
      a server it has not asked yet would be wrong most of the time. */
   const serverFiltering = useSyncExternalStore(subscribeSearchFiltering, isSearchFilteringServerSide, () => true);
   const [panelOpen, setPanelOpen] = useState(false);
-  const [handle, setHandle] = useState(filters.author ?? "");
-  const [likes, setLikes] = useState(filters.minLikes === null ? "" : String(filters.minLikes));
-  const [since, setSince] = useState(filters.since ? filters.since.slice(0, 10) : "");
-  const [until, setUntil] = useState(filters.until ? new Date(Date.parse(filters.until) - 1).toISOString().slice(0, 10) : "");
-
-  /* The panel is a form over the same string, so a token removed from a chip
-     above has to disappear from the fields below it. */
-  useEffect(() => {
-    setHandle(filters.author ?? "");
-    setLikes(filters.minLikes === null ? "" : String(filters.minLikes));
-    setSince(filters.since ? filters.since.slice(0, 10) : "");
-    setUntil(filters.until ? new Date(Date.parse(filters.until) - 1).toISOString().slice(0, 10) : "");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [value]);
+  const [draftState, setDraftState] = useState(() => ({ value, fields: draftFromFilters(filters) }));
+  /* External chip edits derive directly from the committed query. Local field
+     edits remain draft-only until the corresponding control is applied. */
+  const draft = draftState.value === value ? draftState.fields : draftFromFilters(filters);
+  const { handle, likes, since, until } = draft;
+  const updateDraft = (field: keyof FilterDraft, next: string) => {
+    setDraftState({ value, fields: { ...draft, [field]: next } });
+  };
 
   const commit = (next: string) => {
     vibrate(HAPTIC.tap);
@@ -174,7 +179,7 @@ function FeedSearchFiltersBase({ value, onChange }: Props) {
           exist. Detected from the first failed call, hence the subscription. */}
       {chips.length > 0 && !serverFiltering && (
         <p className="feed-filter-note" role="status">
-          Filters cover the posts loaded so far — this server hasn't had the search update applied.
+          Filters cover the posts loaded so far — this server hasn&apos;t had the search update applied.
         </p>
       )}
 
@@ -189,7 +194,7 @@ function FeedSearchFiltersBase({ value, onChange }: Props) {
               autoComplete="off"
               autoCorrect="off"
               spellCheck={false}
-              onChange={(event) => setHandle(event.target.value.replace(/^@/, "").replace(/\s+/g, ""))}
+              onChange={(event) => updateDraft("handle", event.target.value.replace(/^@/, "").replace(/\s+/g, ""))}
               onBlur={() => applyField("author", handle ? `from:${handle}` : null)}
               onKeyDown={(event) => {
                 if (event.key === "Enter") {
@@ -209,7 +214,7 @@ function FeedSearchFiltersBase({ value, onChange }: Props) {
               min={0}
               value={likes}
               placeholder="0"
-              onChange={(event) => setLikes(event.target.value.replace(/[^\d]/g, ""))}
+              onChange={(event) => updateDraft("likes", event.target.value.replace(/[^\d]/g, ""))}
               onBlur={() => applyField("minLikes", likes ? `min_likes:${likes}` : null)}
               onKeyDown={(event) => {
                 if (event.key === "Enter") {
@@ -228,7 +233,7 @@ function FeedSearchFiltersBase({ value, onChange }: Props) {
               value={since}
               max={until || undefined}
               onChange={(event) => {
-                setSince(event.target.value);
+                updateDraft("since", event.target.value);
                 applyField("since", event.target.value ? `since:${event.target.value}` : null);
               }}
               aria-label="Posts on or after this date"
@@ -242,7 +247,7 @@ function FeedSearchFiltersBase({ value, onChange }: Props) {
               value={until}
               min={since || undefined}
               onChange={(event) => {
-                setUntil(event.target.value);
+                updateDraft("until", event.target.value);
                 applyField("until", event.target.value ? `until:${event.target.value}` : null);
               }}
               aria-label="Posts on or before this date"

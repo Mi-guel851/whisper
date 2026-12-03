@@ -373,9 +373,11 @@ assert.ok(membershipCss.includes("var(--theme-text)") || membershipCss.includes(
 console.log("  ok   verification panel is theme-token coloured (light theme legible)");
 
 const feedCard = await read("components/feed/FeedPostCard.tsx");
-assert.ok(feedCard.includes("author_verified === true"), "badge renders from server state only");
+assert.ok(feedCard.includes("<VerifiedBadge size=\"compact\" userId={node.author_id} />"), "feed badge resolves from the author id");
+const verifiedBadge = await read("components/verification/VerifiedBadge.tsx");
+assert.ok(verifiedBadge.includes("useVerifiedBadgeType(userId)"), "badge type comes from the server-backed verified-user cache");
 assert.ok(feedCard.includes("friend_states_for") || feedCard.includes("friendStates"), "friend state server-supplied");
-console.log("  ok   feed card: badge from server state, friend state from the server");
+console.log("  ok   feed card: badge resolves through server-backed verification state");
 
 const clientLib = await read("lib/verification.ts");
 assert.ok(clientLib.includes("isLiveExpiry"), "client re-checks expiry too");

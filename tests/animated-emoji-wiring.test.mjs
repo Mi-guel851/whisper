@@ -135,7 +135,7 @@ test("both reconciliation paths carry the client key across the id swap", () => 
 test("the settings screen offers the switch, and the stylesheet keeps it off-screen cheap", () => {
   const settings = read("app/settings/page.tsx");
   assert.match(settings, /import AnimatedEmojisSettingRow from "@\/components\/AnimatedEmojisSettingRow";/);
-  assert.match(settings, /<AnimatedEmojisSettingRow \/>/);
+  assert.match(settings, /<AnimatedEmojisSettingRow\s*\/>/);
   const row = read("components/AnimatedEmojisSettingRow.tsx");
   assert.match(row, /setAnimatedEmojisEnabled\(next\)/);
   assert.match(row, /animatedEmojiController\.setEnabled\(next\)/, "turning it off mid-burst stops what is running");

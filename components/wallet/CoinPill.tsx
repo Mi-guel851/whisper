@@ -33,11 +33,12 @@ import WhisperCoinIcon from "@/components/WhisperCoinIcon";
  * separated, never abbreviated — `1.2K` is a follow count, not a bank balance.
  */
 export function useCoinBalance(userId: string | null | undefined) {
-  const [balance, setBalance] = useState<number | null>(null);
+  const [snapshot, setSnapshot] = useState<{ userId: string | null | undefined; balance: number | null }>(
+    () => ({ userId, balance: null }),
+  );
 
   useEffect(() => {
     if (!userId) {
-      setBalance(null);
       return;
     }
     let alive = true;
@@ -47,7 +48,7 @@ export function useCoinBalance(userId: string | null | undefined) {
         .select("balance")
         .eq("user_id", userId)
         .maybeSingle<{ balance: number }>();
-      if (alive && typeof data?.balance === "number") setBalance(data.balance);
+      if (alive && typeof data?.balance === "number") setSnapshot({ userId, balance: data.balance });
     };
     void read();
     /* Live, not a snapshot: the same `wallet:${userId}` channel the coin store
@@ -67,7 +68,7 @@ export function useCoinBalance(userId: string | null | undefined) {
     };
   }, [userId]);
 
-  return balance;
+  return snapshot.userId === userId ? snapshot.balance : null;
 }
 
 export default function CoinPill({

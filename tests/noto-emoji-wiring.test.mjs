@@ -37,7 +37,7 @@ test("the overlay is mounted exactly once per screen, on both platforms", () => 
 
 test("a sent message is the only 'new' message the composer can fire", () => {
   assert.match(webChat, /playScreenEffectForMessage\(content, \{ isNew: true \}\);/);
-  assert.match(nativeChat, /playScreenEffectForMessage\(body, \{ isNew: true \}\);/);
+  assert.match(nativeChat, /playScreenEffectForMessage\(body,\s*\{isNew:true\}\);/);
 });
 
 test("an incoming message fires for the other side only — never my own echo", () => {
