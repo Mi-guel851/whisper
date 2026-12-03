@@ -34,6 +34,7 @@ Deno.serve(async (req) => {
     let receiverId: string;
     let title: string;
     let body: string;
+    let accepted = false;
 
     let actorId = "";
     if (type === "INSERT") {
@@ -44,6 +45,7 @@ Deno.serve(async (req) => {
       body = "Someone wants to connect with you on Whisper!";
     } else if (type === "UPDATE" && event.status === "accepted") {
       // Accepted Friend Request (Notify the sender — the face is the accepter)
+      accepted = true;
       receiverId = event.sender_id;
       actorId = String(event.receiver_id ?? "");
       title = "Request Accepted! ✨";
@@ -63,7 +65,7 @@ Deno.serve(async (req) => {
       .from("notifications")
       .select("id")
       .eq("user_id", receiverId)
-      .eq("type", "friend_request")
+      .eq("type", accepted ? "friend_request_accepted" : "friend_request")
       .eq("source_id", event.id)
       .limit(1)
       .maybeSingle();
@@ -88,19 +90,21 @@ Deno.serve(async (req) => {
     }
 
     // Get tokens
-    let { data: tokens, error: tokenError } = await supabase
+    const { data: initialTokens, error: tokenError } = await supabase
       .from("device_tokens")
       .select("fcm_token, platform, notification_sounds, custom_sound_version,direct_boot_ready")
       .eq("user_id", receiverId);
+    let tokens = initialTokens;
     if (tokenError) {
       /* A database without the notification_sounds column must not stop pushes:
          retry on the columns that have always existed. Every device then uses
          its default channel. */
       console.warn("[push] sound choices unavailable; using the default channel");
-      ({ data: tokens } = await supabase
+      const fallback = await supabase
         .from("device_tokens")
         .select("fcm_token, platform")
-        .eq("user_id", receiverId));
+        .eq("user_id", receiverId);
+      tokens = fallback.data;
     }
 
     if (!tokens || tokens.length === 0) {
@@ -133,6 +137,7 @@ Deno.serve(async (req) => {
                   image: actorId ? generatedAvatarUrl(actorId) : null,
                   extra: {
                     type: "friend_request",
+                    event: accepted ? "accepted" : "requested",
                     requestId: String(event.id ?? ""),
                     ...(actorId ? { senderId: actorId } : {}),
                   },

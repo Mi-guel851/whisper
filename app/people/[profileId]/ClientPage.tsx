@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import {
@@ -83,28 +83,31 @@ export default function PublicProfile() {
   const [chatBusy, setChatBusy] = useState(false);
   const chatInFlight = useRef<string | null>(null);
   const chatScope = useRef("");
-  chatScope.current = `${myId}:${subjectId}`;
+  const scope = `${myId}:${subjectId}`;
+  useEffect(() => {
+    chatScope.current = scope;
+  }, [scope]);
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const chatIntentOpened = useRef<string | null>(null);
   const openChat = useCallback(async () => {
-    if (!profile || profile.id !== subjectId || chatInFlight.current === chatScope.current) return;
+    if (!profile || profile.id !== subjectId || chatInFlight.current === scope) return;
     if (!myId) { router.push("/login"); return; }
     if (myId === profile.id) { router.push("/inbox"); return; }
     if (relation === "blocked") { setOptionsOpen(true); return; }
-    const scope = chatScope.current;
     chatInFlight.current = scope;
     setChatBusy(true);
     try { const id = await openDirectConversation(myId, profile.id); if (chatScope.current === scope) router.push(`/chat/${id}`); }
     catch (error) { showToast(error instanceof Error ? error.message : "Couldn't open this chat."); }
     finally { if (chatInFlight.current === scope) chatInFlight.current = null; if (chatScope.current === scope) setChatBusy(false); }
-  }, [profile, subjectId, myId, relation, router, showToast]);
+  }, [profile, subjectId, myId, relation, router, showToast, scope]);
+  const openChatFromIntent = useEffectEvent(() => void openChat());
   useEffect(() => {
     if (!profile || !myId || relation === null || chatIntentOpened.current === profile.id) return;
     const query = new URLSearchParams(window.location.search);
     if (query.get("chat") !== "1" && query.get("send") !== "1") return;
     chatIntentOpened.current = profile.id;
-    void openChat();
-  }, [profile, myId, relation, openChat]);
-  const [optionsOpen, setOptionsOpen] = useState(false);
+    queueMicrotask(openChatFromIntent);
+  }, [profile, myId, relation]);
 
   const itemVariants = useMemo(() => respectMotion(fadeUp, reduced), [reduced]);
 

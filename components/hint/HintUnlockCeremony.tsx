@@ -11,7 +11,6 @@ import {
   CEREMONY_CELEBRATE_AT_MS,
   CEREMONY_HOLD_AT_MS,
   CEREMONY_REDUCED_MS,
-  CEREMONY_REVEAL_AT_MS,
   CEREMONY_TOTAL_MS,
   ceremonyMessageAt,
   ceremonyPhaseAt,
@@ -81,8 +80,12 @@ export function HintUnlockCeremony({
   const [elapsed, setElapsed] = useState(0);
   const [revealing, setRevealing] = useState(false);
   const [finished, setFinished] = useState(false);
-  const backendRef = useRef(backend); backendRef.current = backend;
-  const callbacks = useRef({ onPrepared, onReveal }); callbacks.current = { onPrepared, onReveal };
+  const backendRef = useRef(backend);
+  const callbacks = useRef({ onPrepared, onReveal });
+  useEffect(() => {
+    backendRef.current = backend;
+    callbacks.current = { onPrepared, onReveal };
+  }, [backend, onPrepared, onReveal]);
   useEffect(() => {
     const gate = createRevealClock(reduced ? CEREMONY_REDUCED_MS : CEREMONY_TOTAL_MS, reduced ? 200 : 1800);
     let frame: number, previous = performance.now(), lastPhase = "", lastTick = 0;

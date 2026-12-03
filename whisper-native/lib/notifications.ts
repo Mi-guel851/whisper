@@ -125,6 +125,7 @@ export function notificationTarget(row: NotificationRow): NotificationTarget {
     case "reply":
       return { kind: "feed", postId };
     case "friend_request":
+    case "friend_request_accepted":
       return { kind: "friends" };
     case "coins":
     case "coin_transfer":
@@ -184,6 +185,7 @@ export function notificationVisual(type: string): {
     case "reply":
       return { icon: "sparkles-outline", accent: COLORS.purple };
     case "friend_request":
+    case "friend_request_accepted":
       return { icon: "person-add-outline", accent: COLORS.purple };
     case "coin_transfer":
     case "coins":

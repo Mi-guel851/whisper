@@ -206,8 +206,16 @@ export async function sendFcm(accessToken: string, message: unknown): Promise<Fc
 }
 
 /** Removes the tokens FCM reported as gone. Service-role client required. */
+type TokenPruneClient = {
+  from(table: "device_tokens"): {
+    delete(): {
+      in(column: "fcm_token", tokens: string[]): PromiseLike<unknown>;
+    };
+  };
+};
+
 export async function pruneTokens(
-  client: { from: (table: string) => any },
+  client: TokenPruneClient,
   tokens: Array<{ fcm_token: string }>,
   outcomes: FcmOutcome[]
 ): Promise<number> {

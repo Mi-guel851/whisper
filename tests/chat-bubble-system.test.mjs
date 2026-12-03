@@ -70,10 +70,11 @@ describe("PART 1 — bubbleShape.ts BEHAVIOR (real import)", () => {
       "my last bubble joins the one above at its top-right");
     assert.equal(bubbleRadii("last", true).borderBottomRightRadius, BUBBLE_RADIUS,
       "the FREE end of my run stays fully curved");
-    // Incoming: no tight joints; all four corners stay round in every group.
-    for (const p of ["first", "middle", "last"]) {
-      for (const radius of Object.values(bubbleRadii(p, false))) assert.equal(radius, BUBBLE_RADIUS);
-    }
+    // Incoming joins mirror outgoing joins on the sender's left side.
+    assert.equal(bubbleRadii("first", false).borderBottomLeftRadius, BUBBLE_GROUP_RADIUS);
+    assert.equal(bubbleRadii("middle", false).borderTopLeftRadius, BUBBLE_GROUP_RADIUS);
+    assert.equal(bubbleRadii("middle", false).borderBottomLeftRadius, BUBBLE_GROUP_RADIUS);
+    assert.equal(bubbleRadii("last", false).borderTopLeftRadius, BUBBLE_GROUP_RADIUS);
     // The opposite (non-sender) side NEVER tightens — no squared-off corners.
     for (const p of ["first", "middle", "last"]) {
       assert.equal(bubbleRadii(p, true).borderTopLeftRadius, BUBBLE_RADIUS);
@@ -92,12 +93,13 @@ describe("PART 1 — bubbleShape.ts BEHAVIOR (real import)", () => {
 });
 
 describe("PART 2 — NATIVE WIRING (app/conversation.tsx + sheets)", () => {
-  let conversation, sheet, accountSheet, verificationSheet;
+  let conversation, sheet, accountSheet, verificationSheet, morphSheet;
   before(() => {
     conversation = readFileSync("whisper-native/app/conversation.tsx", "utf8");
     sheet = readFileSync("whisper-native/components/Sheet.tsx", "utf8");
     accountSheet = readFileSync("whisper-native/screens/profile/AccountOptionsSheet.tsx", "utf8");
     verificationSheet = readFileSync("whisper-native/screens/profile/VerificationSheet.tsx", "utf8");
+    morphSheet = readFileSync("whisper-native/components/MorphSheet.tsx", "utf8");
   });
 
   it("computes the position from both neighbours in render order", () => {
@@ -116,13 +118,13 @@ describe("PART 2 — NATIVE WIRING (app/conversation.tsx + sheets)", () => {
     assert.match(conversation, /bubbleRadii\(position, false\)/, "their bubbles");
     assert.doesNotMatch(conversation, /borderTopLeftRadius: RADIUS\.xl,\s*\n\s*borderBottomRightRadius/,
       "the static two-corner look is gone");
-    assert.match(conversation, /\{ maxWidth: bubbleCap, marginBottom: gapAbove\(position\) \}/);
+    assert.match(conversation, /marginBottom: presentational \? 0 : gapAbove\(position\)/);
     assert.doesNotMatch(conversation, /marginBottom: tight \? 3 : 10/, "the old tight-gap prop is gone");
   });
 
   it("keeps timestamps INSIDE the bubble with a scrim chip on media", () => {
-    assert.match(conversation, /const metaPlacement: "overlay" \| "chip" \| "inside" =\s*\n\s*photoVisible && !message\.content && !hasVoice\s*\n\s*\? "overlay"\s*\n\s*: isSticker && !message\.content\s*\n\s*\? "chip"\s*\n\s*: "inside";/);
-    assert.match(conversation, /const metaInside =\s*\n\s*metaPlacement === "inside" \? \(/);
+    assert.match(conversation, /const metaPlacement: "overlay" \| "chip" \| "inside" =\s*\n\s*photoVisible && !message\.content && !hasVoice\s*\n\s*\? "overlay"\s*\n\s*: bareEmoji \|\| \(isSticker && !message\.content\)\s*\n\s*\? "chip"\s*\n\s*: "inside";/);
+    assert.match(conversation, /const metaInside =\s*\n\s*metaPlacement === "inside" && !inlineTextMeta \? \(/);
     assert.match(conversation, /const metaOverlay =\s*\n\s*metaPlacement === "overlay" \? \(/);
     assert.match(conversation, /styles\.metaChip\b/);
     assert.match(conversation, /rgba\(0,0,0,0\.45\)/, "the media chip rides its own scrim");
@@ -138,15 +140,13 @@ describe("PART 2 — NATIVE WIRING (app/conversation.tsx + sheets)", () => {
       "the quote is contained by the bubble, never overflowing it");
   });
 
-  it("account options + verification are FULL-SCREEN SPRINGED PAGES", () => {
+  it("account options use a center sheet; verification pages use an interruptible spring", () => {
     assert.match(sheet, /variant\?: "center" \| "sheet" \| "page"/);
-    assert.match(sheet, /withSpring\(1, \{ damping: 22, stiffness: 190, mass: 0\.95 \}\)/,
-      "the page arrives on a spring, not a timing curve");
-    assert.match(sheet, /translateY: \(1 - pageSpring\.value\) \* \(windowHeight \+ 80\)/);
-    assert.match(sheet, /bottom: -80/, "the container overhangs so the spring overshoot shows no gap");
-    assert.match(sheet, /paddingTop: insets\.top \+ 8/);
-    assert.match(sheet, /<ScrollView\n\s+style=\{styles\.pageBody\}/);
-    assert.match(accountSheet, /variant="page"/);
+    assert.match(sheet, /<MorphSheet fill=\{variant === "page"\}/);
+    assert.match(morphSheet, /withSpring\(visible \? 1 : 0, SPRINGS\.morph, done\)/,
+      "the page transform uses the shared spring and can be retargeted");
+    assert.match(morphSheet, /const reduced = useReducedMotion\(\)/);
+    assert.match(accountSheet, /variant="center"/);
     assert.match(verificationSheet, /variant="page"/);
   });
 });
@@ -192,19 +192,20 @@ describe("PART 3 — WEB PARITY (chat page + modals)", () => {
     assert.match(page, /chat-meta float-right ml-2 mt-1\.5/, "text meta floats inside the bubble");
     assert.match(page, /chat-meta flex items-center justify-end gap-1 px-2 py-1/,
       "gif/media meta sits inside the media bubble");
-    assert.match(page, /chat-day-chip mt-1 flex items-center gap-1 rounded-full px-2 py-0\.5/,
-      "sticker meta is its own scrim chip below the transparent sticker");
+    assert.match(page, /chat-meta mt-1 flex items-center justify-end gap-1 text-\[10px\] leading-none/,
+      "media receipts stay inside the media bubble");
     assert.doesNotMatch(page, /chat-meta mt-1 text-left\b/, "no bare left meta under bubbles");
   });
 
-  it("account options + verification are full springed pages on the web too", () => {
-    assert.match(motion, /export const pageSpringUp: Variants/);
-    assert.match(motion, /type: "spring", stiffness: 190, damping: 22, mass: 0\.95/);
+  it("verification pages spring; account options remain a centered modal", () => {
+    assert.match(motion, /export const pageSpringUp = sheetUp;/);
+    assert.match(motion, /visible: \{ y: 0, opacity: 1, transition: SPRING_VARIANTS\.sheet \}/);
+    assert.match(motion, /exit: \{ y: "100%", opacity: 0, transition: SPRING_VARIANTS\.sheet \}/);
     assert.match(modal, /variant\?: "center" \| "sheet" \| "fullscreen" \| "page"/);
     assert.match(modal, /variant === "page" \? pageSpringUp/);
     assert.match(modal, /variant === "fullscreen" \|\| variant === "page"/);
     assert.match(globals, /\.modal-page-body \{[\s\S]*?overflow-y: auto/, "page bodies scroll");
-    assert.match(optionsSheet, /variant=\{mode === "own" \? "page" : "sheet"\}/);
+    assert.match(optionsSheet, /variant=\{mode === "own" \? "center" : "sheet"\}/);
     assert.match(optionsSheet, /modal-page-body/);
     assert.match(verification, /variant="page"/);
     assert.match(verification, /verification-panel modal-page-body/);

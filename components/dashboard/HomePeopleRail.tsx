@@ -116,7 +116,7 @@ export default function HomePeopleRail({ userId }: { userId: string }) {
            whose migrations lag (the heartbeat column arrived in
            202609090003) fall back to registration order instead of erroring
            the whole row blank. */
-        let topUpQuery = supabase
+        const topUpQuery = supabase
           .from("profiles")
           .select("id")
           .neq("id", userId)

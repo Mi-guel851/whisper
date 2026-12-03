@@ -232,7 +232,11 @@ export function categoryForRoute(route: string, extra: Record<string, unknown> =
   if (route === "message") return MESSAGE_CATEGORY_ID;
   if (route === "call") return CALL_CATEGORY_ID;
   if (route === "missed_call") return MISSED_CALL_CATEGORY_ID;
-  if (route === "friend_request" && (extra.sender_id != null || extra.senderId != null)) {
+  if (
+    route === "friend_request" &&
+    extra.event !== "accepted" &&
+    (extra.sender_id != null || extra.senderId != null)
+  ) {
     return FRIEND_REQUEST_CATEGORY_ID;
   }
   return null;
@@ -261,6 +265,7 @@ export function usesAndroidRenderer(platform?: string | null): boolean {
 export function actorIdFrom(meta: Record<string, unknown>, recipientId?: string | null): string | null {
   const keys = [
     "sender_id", "senderId",
+    "receiver_id", "receiverId",
     "author_id", "authorId",
     "actor_id", "actorId",
     "requester_id", "requesterId",

@@ -21,7 +21,7 @@ import test from "node:test";
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
-const feedPage = read("app/public-feed/page.tsx");
+const feedPage = read("app/public-feed/FeedClient.tsx");
 const feedApi = read("lib/feedApi.ts");
 const filterLib = read("lib/feedSearchFilters.ts");
 const filterBar = read("components/feed/FeedSearchFilters.tsx");
@@ -156,7 +156,7 @@ test("signup is still gated on web and only on web", () => {
   assert.doesNotMatch(nativeAuthCode, /EXPO_PUBLIC_SIGNUPS/);
   assert.doesNotMatch(nativeSignup, /SIGNUPS_CLOSED/, "the signup screen cannot refuse an account");
   /* The Google door is the primary gradient pill (googleMark), not a gated-off control. */
-  assert.match(nativeSignup, /<AuthButton\s*\n\s*label="Continue with Google"\s*\n\s*googleMark/);
+  assert.match(nativeSignup, /<AuthButton[\s\S]*?label="Continue with Google"[\s\S]*?googleMark/);
 });
 
 /* ---------------------------------------------------------------------------
@@ -206,7 +206,7 @@ test("a filtered window says it is a window when the server cannot filter", () =
   const row = read("components/feed/FeedSearchFilters.tsx");
   assert.match(row, /useSyncExternalStore\(subscribeSearchFiltering, isSearchFilteringServerSide, \(\) => true\)/);
   assert.match(row, /chips\.length > 0 && !serverFiltering/);
-  assert.match(row, /this server hasn't had the search update applied/);
+  assert.match(row, /this server hasn&apos;t had the search update applied/);
   assert.match(read("app/globals.css"), /\.feed-filter-note \{/);
 
   const native = read("whisper-native/lib/feed.ts");

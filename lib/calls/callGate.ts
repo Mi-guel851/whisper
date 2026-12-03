@@ -95,7 +95,10 @@ export function useCallGate(
   /** Both call buttons only exist for accepted friendships. */
   enabled: boolean
 ): UseCallGate {
-  const [gate, setGate] = useState<CallGate | null>(null);
+  const [gateState, setGateState] = useState<{ conversationId: string | null | undefined; gate: CallGate | null }>(
+    () => ({ conversationId, gate: null }),
+  );
+  const gate = gateState.conversationId === conversationId ? gateState.gate : null;
   const [justUnlocked, setJustUnlocked] = useState(false);
   /* The first read is not a ceremony — someone opening an unlocked
      conversation sees the unlocked state, not a replay of the day it
@@ -106,18 +109,16 @@ export function useCallGate(
     if (!conversationId) return;
     const next = await fetchGate(conversationId);
     if (!next) return;
-    setGate((prev) => {
-      if (prev && !prev.eligible && next.eligible) setJustUnlocked(true);
-      return next;
+    setGateState((prev) => {
+      const current = prev.conversationId === conversationId ? prev.gate : null;
+      if (current && !current.eligible && next.eligible) setJustUnlocked(true);
+      return { conversationId, gate: next };
     });
     if (wasEligibleRef.current === null) wasEligibleRef.current = next.eligible;
   }, [conversationId]);
 
   useEffect(() => {
-    if (!conversationId || !enabled) {
-      setGate(null);
-      return;
-    }
+    if (!conversationId || !enabled) return;
     let active = true;
     wasEligibleRef.current = null;
 
@@ -125,7 +126,7 @@ export function useCallGate(
       const first = await fetchGate(conversationId);
       if (!active || !first) return;
       wasEligibleRef.current = first.eligible;
-      setGate(first);
+      setGateState({ conversationId, gate: first });
     })();
 
     const refresh = () => {

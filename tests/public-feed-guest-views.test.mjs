@@ -11,7 +11,7 @@ for(const native of [false,true]) {
   const dependency=native?'./supabase':'@/lib/supabase/client',path=native?'../whisper-native/lib/feedViewRecording.ts':'../lib/feedViewRecording.ts';
   const sharedPath=native?'../../shared/feedImpressions':'../shared/feedImpressions';
   const name=native?'recordFeedImpressions':'recordImpressions';
-  const api=loadStripped(new URL(path,import.meta.url),{[dependency]:{supabase,authRequest:(_,run)=>run()},[sharedPath]:shared},[name],{
+  const api=loadStripped(new URL(path,import.meta.url),{[dependency]:{supabase,authRequest:(_,run)=>run()},[sharedPath]:shared,...(native?{'./publicUrls':{apiUrl:()=>'https://whisper.test'}}:{})},[name],{
     AbortController,process:{env:{}},fetch:async(url,options)=>{const body=JSON.parse(options.body);calls.push({url,options,body});return{ok:true,json:async()=> ++n===1 ? {} : {accepted:body.events.map(e=>e.eventId),counts:[{post_id:post,view_count:8}]}};}
   });
   const first=await api[name]([post]);assert.equal(first.failed.length,1);const second=await api[name]([post]);assert.equal(second.failed.length,0);assert.equal(second.counts[0].view_count,8);

@@ -54,7 +54,7 @@ for (const path of [
 }
 for (const path of [
   "components/profile/SendWhisperSheet.tsx",
-  "whisper-native/components/SendWhisperCard.tsx",
+  "whisper-native/app/create-whisper.tsx",
   "components/Features.tsx",
   "components/ClosingCTA.tsx",
   "whisper-native/components/ui/BeforeYouWhisperModal.tsx",

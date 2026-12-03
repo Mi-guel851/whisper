@@ -77,11 +77,6 @@ function AnimatedEmojiImpl({
 
   /* A new emoji in the same recycled box starts over: the previous artwork must
      never be left showing under the new glyph. */
-  useEffect(() => {
-    setFailed(hex ? failedHexes.has(hex) : true);
-    setLoaded(false);
-  }, [hex]);
-
   const stop = useCallback(() => {
     if (endTimer.current) {
       clearTimeout(endTimer.current);
@@ -108,8 +103,12 @@ function AnimatedEmojiImpl({
 
   useEffect(() => {
     if (!autoPlay) return;
-    start();
+    let active = true;
+    queueMicrotask(() => {
+      if (active) start();
+    });
     return () => {
+      active = false;
       if (endTimer.current) {
         clearTimeout(endTimer.current);
         endTimer.current = null;
@@ -173,7 +172,11 @@ function AnimatedEmojiImpl({
  * every keystroke in the composer, and an emoji whose props did not change has
  * no business being reconciled — let alone restarting its artwork.
  */
-const AnimatedEmoji = memo(AnimatedEmojiImpl, (prev, next) => (
+function AnimatedEmojiWithKey(props: AnimatedEmojiProps) {
+  return <AnimatedEmojiImpl key={props.emoji} {...props} />;
+}
+
+const AnimatedEmoji = memo(AnimatedEmojiWithKey, (prev, next) => (
   prev.emoji === next.emoji
   && prev.size === next.size
   && prev.autoPlay === next.autoPlay

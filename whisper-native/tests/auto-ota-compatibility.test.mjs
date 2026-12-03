@@ -35,21 +35,22 @@ test('real Git audit accepts committed UI changes and rejects native plugin chan
  const { audit } = await import('../scripts/auto-ota-compatibility.mjs');
  const root = mkdtempSync(join(tmpdir(), 'whisper-ota-'));
  const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
+ const commit = (message) => git('-c', 'commit.gpgsign=false', 'commit', '-qm', message);
  const write = (path, text) => writeFileSync(join(root, path), text);
  try {
   mkdirSync(join(root, 'whisper-native/plugins'), { recursive: true });
   try { git('init', '-q'); } catch (error) { if (error.code === 'EPERM' && !process.env.CI) { t.skip('This execution environment blocks Git subprocesses; CI runs the integration test.'); return; } throw error; }
-  git('config', 'user.email', 'ota-test@example.invalid'); git('config', 'user.name', 'OTA Test');
+  git('config', 'user.email', 'ota-test@example.invalid'); git('config', 'user.name', 'OTA Test'); git('config', 'commit.gpgsign', 'false');
   write('whisper-native/app.json', JSON.stringify({ expo: { version: '1.3.6', runtimeVersion: { policy: 'appVersion' } } }));
   write('whisper-native/eas.json', JSON.stringify({ build: { production: { channel: 'production' } } }));
   write('whisper-native/plugins/service.js', 'native version one');
-  git('add', '.'); git('commit', '-qm', 'Production APK');
+  git('add', '.'); commit('Production APK');
   const built = git('rev-parse', 'HEAD');
   const buildsFile = join(root, 'builds.json');
   writeFileSync(buildsFile, JSON.stringify([{ ...base, gitCommitHash: built }]));
-  write('whisper-native/screen.tsx', 'UI change'); git('add', 'whisper-native/screen.tsx'); git('commit', '-qm', 'UI');
+  write('whisper-native/screen.tsx', 'UI change'); git('add', 'whisper-native/screen.tsx'); commit('UI');
   assert.doesNotThrow(() => audit(buildsFile, { root }));
-  write('whisper-native/plugins/service.js', 'native version two'); git('add', 'whisper-native/plugins/service.js'); git('commit', '-qm', 'Native');
+  write('whisper-native/plugins/service.js', 'native version two'); git('add', 'whisper-native/plugins/service.js'); commit('Native');
   assert.throws(() => audit(buildsFile, { root }), /Native build inputs changed/);
  } finally { rmSync(root, { recursive: true, force: true }); }
 });

@@ -232,7 +232,9 @@ console.log("\nnative derives its cover from the shared ramp");
 
 const nativeTheme = read("whisper-native/lib/theme.ts");
 const nativeCover = read("whisper-native/components/profile/CoverBanner.tsx");
+const nativeCoverArtwork = read("whisper-native/components/profile/ProfileCoverArtwork.tsx");
 const nativeProfile = read("whisper-native/screens/profile/ProfileScreen.tsx");
+const nativeBadge = read("whisper-native/components/VerifiedBadge.tsx");
 const nativeTabs = read("whisper-native/components/profile/ProfileTabBar.tsx");
 const nativeStats = read("whisper-native/components/profile/StatRow.tsx");
 
@@ -247,25 +249,29 @@ ok(
   /export function withAlpha\(color: string, alpha: number\): string/.test(nativeTheme)
 );
 ok(
-  "the cover brushes BRAND_GRADIENT over the night canvas",
-  /BRAND_GRADIENT\.map\(\(stop\) => withAlpha\(stop, /.test(nativeCover) &&
-    /const BANNER_NIGHT = "#0a0814";/.test(nativeCover)
+  "the cover artwork uses the shared brand ramp and adapts to the palette",
+  /<ProfileCoverArtwork \/>/.test(nativeCover) &&
+    /BRAND_GRADIENT\[2\]/.test(nativeCoverArtwork) &&
+    /const light = GLASS\.tint === "light";/.test(nativeCoverArtwork) &&
+    /const mono = PALETTE_ID === "mono";/.test(nativeCoverArtwork)
 );
 ok(
   "the cover keeps no violet stops of its own",
-  !/#0f0a2e|#1a0a3e|#0a1428/.test(code(nativeCover))
+  !/#0f0a2e|#1a0a3e|#0a1428/.test(code(nativeCoverArtwork))
 );
 ok(
-  "the cover's base plate is the night constant, not a second colour",
-  /const COVER_BASE = \[BANNER_NIGHT, BANNER_NIGHT\]/.test(nativeCover)
+  "the cover's base plate adapts for light, dark and monochrome themes",
+  /const colors = mono \? \[[\s\S]*?light \? \[[\s\S]*?: \[/.test(nativeCoverArtwork)
 );
 ok(
   "the profile's type accents read the brand cyan, not the legacy violet",
   !/COLORS\.violet/.test(code(nativeProfile)) && !/COLORS\.violet/.test(code(nativeTabs))
 );
 ok(
-  "the verified mark beside the name is the ramp disc + white check",
-  /style=\{styles\.verifiedMark\}[\s\S]{0,120}color=\{COLORS\.brandInk\}/.test(nativeProfile)
+  "the verified mark beside the name uses the shared seal with a legible check",
+  /verifiedBadge \? <VerifiedBadge size=\{18\} official=\{officialIdentity\} userId=\{resolvedId\} \/>/.test(nativeProfile) &&
+    /<Path d=\{SEAL_PATH\} fill=\{`url\(#\$\{gradientId\}\)`\} \/>/.test(nativeBadge) &&
+    /stroke=\{badgeType === "white" \? "#172033" : "#ffffff"\}/.test(nativeBadge)
 );
 ok(
   "the selected profile tab is a brand wash with the theme's own ink",

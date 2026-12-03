@@ -203,9 +203,9 @@ export default function AppUrlHandler() {
             if (callId) {
               // Best-effort RPC; if the session isn't ready the callSession
               // will also handle it when the overlay mounts.
-              void supabase.rpc("end_call_log", { p_call_id: callId, p_outcome: "declined" } as any).then(() => {}, () => {});
+              void supabase.rpc("end_call_log", { p_call_id: callId, p_outcome: "declined" }).then(() => {}, () => {});
               // Also force-clear any phantom ringing rows for this user
-              void (supabase.rpc("force_clear_my_calls", { p_user_id: null } as any) as unknown as Promise<void>).then(() => {}, () => {});
+              void supabase.rpc("force_clear_my_calls", { p_user_id: null }).then(() => {}, () => {});
             }
           }
           // Call Answer action: the JS callSession will handle the explicit

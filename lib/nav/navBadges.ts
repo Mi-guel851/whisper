@@ -123,12 +123,12 @@ async function loadChats(uid: string) {
     return;
   }
 
-  const convoIds = convos.map((c) => (c as any).id as string);
+  const convoIds = convos.map((conversation) => conversation.id);
 
   // Prefer RPC unread_message_counts if available (single GROUP BY)
   // Fallback to distinct count query
   try {
-    const { data: unread, error: unreadError } = await supabase.rpc("unread_message_counts" as any, {
+    const { data: unread, error: unreadError } = await supabase.rpc("unread_message_counts", {
       conversation_ids: convoIds,
     });
 
@@ -271,7 +271,7 @@ async function arm(uid: string) {
       "postgres_changes",
       { event: "INSERT", schema: "public", table: "direct_messages" },
       (payload) => {
-        const row = payload.new as any;
+        const row = payload.new as { sender_id?: string | null };
         // Only care if this message is FOR me (sender != me) — recipient is implied by conversation membership
         // We can't know conversation membership from row alone without query, but we can optimistically
         // recount only if sender != uid (otherwise it's my own message, not unread for me)
@@ -285,8 +285,8 @@ async function arm(uid: string) {
       "postgres_changes",
       { event: "UPDATE", schema: "public", table: "direct_messages" },
       (payload) => {
-        const newRow = payload.new as any;
-        const oldRow = payload.old as any;
+        const newRow = payload.new as { read_at?: string | null };
+        const oldRow = payload.old as { read_at?: string | null };
         // If read_at went from null to set, this could clear a badge
         // If read_at changed, recount
         if (newRow?.read_at && !oldRow?.read_at) {

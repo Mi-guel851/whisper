@@ -17,9 +17,8 @@
  *      true sentence — "friends again" — from the server's own answer;
  *   5. the chat composer and the call button die while a block stands, and a
  *      block of mine is named with its Unblock button where the fingers are;
- *   6. the anonymous-send pop-up is the screenshot's template on both clients:
- *      one centred glass container, identity first, and its blocked face is
- *      the same glass;
+ *   6. profile controls expose the same block/unblock action, while shared
+ *      anonymous-message links use the supported web-only composition flow;
  *   7. the push-trigger repair that the 2026-09-19 screenshot's toast
  *      ("function net.http_post(text, jsonb, jsonb, integer) does not exist")
  *      demands is present and re-runnable.
@@ -96,11 +95,8 @@ ok("my own block is named with its Unblock button", /You blocked \{shownOtherLab
 ok("the other half stays neutral (no disclosure)", /This conversation is blocked\. Messages and calls are off\./.test(chat));
 ok("a block moving on another device re-checks live", /table: "blocked_users"/.test(chat));
 
-const sheet = read("components/profile/SendWhisperSheet.tsx");
-ok("the pop-up wears the blocked face in the same glass", /SendWhisperBlockedPanel/.test(sheet) && /panelStyle=\{LIQUID_GLASS_PANEL\}/.test(sheet));
-const profile = read("app/u/[username]/ClientPage.tsx");
-ok("the profile's CTA shows Blocked while the block stands", /ShieldOff size=\{14\} aria-hidden \/> Blocked/.test(profile.replace(/\s+/g, " ")));
-ok("the profile hands the sheet its block state", /blocked=\{relation === "blocked"\}/.test(profile));
+const profileOptions = read("components/profile/ProfileOptionsSheet.tsx");
+ok("web profile options expose the server-backed block and unblock actions", /blockUser/.test(profileOptions) && /unblockUser/.test(profileOptions) && /blocked \? "Unblock" : "Block"/.test(profileOptions));
 
 /* ------------------------------------------------------------------------ */
 console.log("the pause, on the native app");
@@ -108,10 +104,8 @@ console.log("the pause, on the native app");
 const nativeBlocks = read("whisper-native/lib/blocks.ts");
 ok("the native block client reads the same payload", /friendshipRestored/.test(nativeBlocks) && /suspendedFriendships/.test(nativeBlocks));
 
-const nativeProfile = read("whisper-native/screens/profile/ProfileScreen.tsx");
-ok("the native CTA opens the glass pop-up, not a route", /setSendSheet\(true\)/.test(nativeProfile) && /SendWhisperSheet/.test(nativeProfile));
-ok("the native CTA shows Blocked while the block stands", /ctaBlockedText}>Blocked</.test(nativeProfile));
-ok("the native sheet carries the unblock", /onUnblock=\{\(\) => applyBlockToggle\(true\)\}/.test(nativeProfile));
+const nativeChatProfile = read("whisper-native/components/chat/ChatProfilePage.tsx");
+ok("the native profile exposes the same server-backed block and unblock actions", /blockUser/.test(nativeChatProfile) && /unblockUser/.test(nativeChatProfile) && /Unblock user/.test(nativeChatProfile));
 
 const nativeFriends = read("whisper-native/app/friends.tsx");
 ok("the native hub hides paused friendships", /liveFriends/.test(nativeFriends) && /blockedIds\.has\(row\.friend_id\)/.test(nativeFriends));
@@ -122,14 +116,12 @@ ok("the native composer dies while a block stands", /blockState\.either/.test(na
 ok("the native call button dies while a block stands", /isFriend && !blockState\.either/.test(nativeChat));
 
 /* ------------------------------------------------------------------------ */
-console.log("the glass template, on both clients");
+console.log("the anonymous-link composition route");
 
-ok("web: centred glass card, identity first", /variant="center"/.test(sheet) && /Send an anonymous message/.test(sheet) && /receiver\.bio/.test(sheet));
-ok("web: dashed attach row and gradient pill", /1px dashed var\(--hairline\)/.test(sheet) && /rounded-full p-4 font-bold/.test(sheet));
-const nativeCard = read("whisper-native/components/SendWhisperCard.tsx");
-ok("native: the same card, one implementation", /Send an anonymous message/.test(nativeCard) && /Attach an image \(optional\)/.test(nativeCard) && /Send Message/.test(nativeCard));
-ok("native: centred over a blurred veil", /justifyContent: "center"/.test(nativeCard) && /BlurView/.test(nativeCard));
-ok("native: the /whisper route hosts the same card", /SendWhisperScreen/.test(nativeCard) && /SendWhisperScreen/.test(read("whisper-native/app/whisper.tsx")));
+const publicForm = read("components/profile/SendWhisperSheet.tsx");
+ok("web shared links render the public anonymous-message form", /function PublicWhisperForm/.test(publicForm) && /username: string/.test(publicForm));
+const nativePublicLink = read("whisper-native/app/u/[username].tsx");
+ok("native shared links open the supported web composition route", /publicProfileUrl/.test(nativePublicLink) && /Linking\.openURL\(url\)/.test(nativePublicLink) && /sent on the website/.test(nativePublicLink));
 
-console.log(failures === 0 ? "BLOCK-PAUSE AND GLASS-TEMPLATE GUARDS PASSED" : `${failures} GUARD(S) FAILED`);
+console.log(failures === 0 ? "BLOCK-PAUSE AND PUBLIC-LINK GUARDS PASSED" : `${failures} GUARD(S) FAILED`);
 if (failures > 0) process.exit(1);

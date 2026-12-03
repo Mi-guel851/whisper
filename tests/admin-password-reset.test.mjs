@@ -349,10 +349,12 @@ assert.match(listRoute, /temp_password_expired/);
 /* --- The gate and the page ------------------------------------------------ */
 
 const layout = await read("app/layout.tsx");
-assert.match(layout, /import PasswordChangeGate from "@\/components\/PasswordChangeGate"/);
-assert.ok(layout.includes("<PasswordChangeGate />"), "the gate must be mounted in the root layout");
+assert.match(layout, /import AppExperienceBoundary from "@\/components\/AppExperienceBoundary"/);
+const experienceBoundary = await read("components/AppExperienceBoundary.tsx");
+assert.match(experienceBoundary, /import PasswordChangeGate from "@\/components\/PasswordChangeGate"/);
+assert.ok(experienceBoundary.includes("<PasswordChangeGate />"), "the gate must be mounted in the shared app boundary");
 assert.ok(
-  layout.indexOf("<PasswordChangeGate />") < layout.indexOf("<BanGate />"),
+  experienceBoundary.indexOf("<PasswordChangeGate />") < experienceBoundary.indexOf("<BanGate />"),
   "the ban notice must render above the password notice"
 );
 

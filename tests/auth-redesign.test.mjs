@@ -196,7 +196,8 @@ assert.match(read("whisper-native/app/change-password.tsx"), /Change Your Passwo
 assert.match(read("whisper-native/app/change-password.tsx"), /You must set a new password before continuing/, "native change-password uses the web subtitle");
 assert.match(read("whisper-native/app/change-password.tsx"), /Contact support/, "native change-password keeps the support escape");
 assert.match(read("whisper-native/app/change-password.tsx"), /Sign out/, "native change-password keeps the sign-out escape");
-assert.match(read("whisper-native/app/complete-profile.tsx"), /Pick a username, set a password, and tell us where you're based so payments land in the right currency\./, "native complete-profile uses the web subtitle");
+assert.match(read("whisper-native/app/complete-profile.tsx"), /detailsPage === "credentials" \? "Choose a username and a secure password\." : "Set your country and phone number, then review your privacy choices\."/,
+  "native complete-profile gives each setup page its current instructions");
 assert.match(read("whisper-native/app/complete-profile.tsx"), /Finish Setup/, "native recovery step uses the web button");
 assert.match(read("whisper-native/app/forgot-password.tsx"), /life-buoy/, "native reset's support link carries the web life-buoy");
 

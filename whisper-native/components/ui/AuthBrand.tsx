@@ -5,7 +5,7 @@ import { LinearGradient } from "expo-linear-gradient";
 
 import { GhostMark } from "@/components/Logo";
 import { AUTH } from "./tokens";
-import { COLORS, GLASS, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, GRADIENT_COLORS, useStyles } from "@/lib/theme";
 import { useOnAuthSurface } from "./AuthGlass";
 import { useReducedMotion } from "./useReducedMotion";
 
@@ -75,7 +75,7 @@ export function AuthBrand({
     return (
       <Animated.View style={[styles.compactHost, { opacity, transform: [{ translateY }] }, style]}>
         <LinearGradient
-          colors={["#22d3ee", "#3b82f6", "#a855f7"]}
+          colors={GRADIENT_COLORS}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={styles.compactMark}
@@ -87,7 +87,7 @@ export function AuthBrand({
         <View style={styles.wordmarkRow} accessible accessibilityLabel="Whisper">
           <Text style={[styles.compactWordmark, onAuth && styles.compactWordmarkOnAuth]} accessibilityElementsHidden>Whis</Text>
           <MaskedView maskElement={<Text style={styles.compactWordmark}>per</Text>} importantForAccessibility="no-hide-descendants">
-            <LinearGradient colors={["#22d3ee", "#3b82f6", "#a855f7"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
+            <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
               <Text style={[styles.compactWordmark, { opacity: 0 }]}>per</Text>
             </LinearGradient>
           </MaskedView>

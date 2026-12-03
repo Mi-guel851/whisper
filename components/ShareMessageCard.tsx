@@ -173,7 +173,6 @@ function StoryFrame({
   accent,
   light,
   variant = "export",
-  destination,
   template = "message",
   portrait,
   background,
@@ -198,7 +197,6 @@ function StoryFrame({
    * export has to keep the plate while the preview drops it. See the render.
    */
   variant?: "preview" | "export";
-  destination: string | null;
   template?: "message" | "profile";
   portrait?: string | null;
   background?: string | null;
@@ -1057,7 +1055,7 @@ export default function ShareMessageCard({
     }
 
     const deepLinks: Record<string, string> = { instagram: "instagram://story-camera", snapchat: "snapchat://", tiktok: "tiktok://" };
-    window.location.href = deepLinks[platform];
+    window.location.assign(deepLinks[platform]);
   }
 
   async function handlePlatformShare(platform: Platform) {
@@ -1184,7 +1182,6 @@ export default function ShareMessageCard({
                 template={template}
                 portrait={sharePortrait?.portrait}
                 background={sharePortrait?.background}
-                destination={shareDestination}
               />
             )}
           </div>
@@ -1286,7 +1283,6 @@ export default function ShareMessageCard({
             accent={accent}
             light={light}
             variant="export"
-            destination={shareDestination}
             template={template}
             portrait={sharePortrait?.portrait}
             background={sharePortrait?.background}

@@ -41,6 +41,7 @@ const ICONS: Record<string, typeof Coins> = {
   public_feed: Sparkles,
   reply: MessageCircle,
   friend_request: UserPlus,
+  friend_request_accepted: UserPlus,
   coin_transfer: Coins,
   call: Phone,
   whisper: Sparkles,

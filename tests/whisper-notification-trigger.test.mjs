@@ -97,3 +97,18 @@ test("the trigger wiring still points at the function", () => {
   /* The repair replaces the function only — the trigger object is untouched. */
   assert.doesNotMatch(read("202610270003_restore_whisper_notification_trigger.sql"), /create trigger|drop trigger/);
 });
+
+test("friend request acceptance has a distinct durable notification identity", () => {
+  const files = readdirSync(MIGRATIONS).filter((name) => name.endsWith(".sql")).sort();
+  const latest = [...files].reverse().find((file) =>
+    /create or replace function public\.notify_friend_request_events\(\)/.test(read(file))
+  );
+  assert.equal(latest, "202612020001_friend_request_acceptance_notifications.sql");
+  const sql = read(latest);
+  const accepted = sql.slice(sql.indexOf("old.status = 'pending'"));
+  assert.match(accepted, /'friend_request_accepted'/);
+  assert.match(accepted, /'event', 'accepted'/);
+  assert.match(accepted, /'type', 'friend_request'/, "push routing stays on the friend-request channel");
+  assert.match(accepted, /new\.id,\s*jsonb_build_object/);
+  assert.match(sql, /'friend_request',\s*'New Friend Request/);
+});

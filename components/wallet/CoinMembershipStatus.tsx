@@ -33,10 +33,18 @@ function dateLabel(value?: string | null) {
     : "—";
 }
 
-function tierIcon(tier: MembershipTier) {
-  if (tier === "gold") return Crown;
-  if (tier === "premium") return Diamond;
-  return User;
+function MembershipTierIcon({
+  tier,
+  size,
+  className,
+}: {
+  tier: MembershipTier;
+  size?: number;
+  className?: string;
+}) {
+  if (tier === "gold") return <Crown size={size} className={className} aria-hidden="true" />;
+  if (tier === "premium") return <Diamond size={size} className={className} aria-hidden="true" />;
+  return <User size={size} className={className} aria-hidden="true" />;
 }
 
 export default function CoinMembershipStatus({
@@ -59,7 +67,6 @@ export default function CoinMembershipStatus({
   const tier = previewTier ?? state?.tier ?? "free";
   const usage = state?.usage;
   const plan = policy.plans[tier];
-  const TierIcon = tierIcon(tier);
   const active = Boolean(state?.subscription && state.subscription.status === "active");
   const chatsUsed = usage?.chat_unlocks ?? 0;
   const chatsLimit = usage?.chat_limit ?? plan.chat_unlocks;
@@ -79,10 +86,10 @@ export default function CoinMembershipStatus({
 
   const hero = (
     <section className={`coins-member-slab coins-tier-${tier}`} aria-label="Your membership">
-      <TierIcon className="coins-member-watermark" aria-hidden="true" />
+      <MembershipTierIcon tier={tier} className="coins-member-watermark" />
       <div className="coins-member-top">
         <span className="coins-member-mark" aria-hidden="true">
-          <TierIcon size={20} />
+          <MembershipTierIcon tier={tier} size={20} />
         </span>
         <div className="coins-member-id">
           <h2>{plan.name}</h2>

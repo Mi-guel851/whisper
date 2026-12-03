@@ -854,7 +854,7 @@ class CallSession {
     if (!uid) return;
     if (this.state.status !== "idle") return;
     try {
-      await supabase.rpc("force_clear_my_calls", { p_user_id: uid } as any);
+      await supabase.rpc("force_clear_my_calls", { p_user_id: uid });
     } catch {}
   };
 
@@ -1644,9 +1644,8 @@ class CallSession {
       }
 
       case "decline": {
-        /* Declined ≠ missed. The callee's own `declined` (0005) writes the
-           row when it can; this caller-side call covers legacy peers, and is
-           ignored when the row is already final either way. */
+        /* The callee owns the authoritative `declined` transition. Reporting
+           `canceled` here races that write and can win before the callee's RPC. */
         const declineCallId = typeof signal.payload?.callId === "string" ? signal.payload.callId : null;
         /* A decline only means something to a caller who is still ringing —
            an answered call cannot be declined, and a decline that raced the
@@ -1656,7 +1655,6 @@ class CallSession {
           return;
         }
         this.debug("decline: peer declined");
-        this.settleCall("canceled");
         this.endLocalCall(true);
         this.notice("Call declined.");
         return;
@@ -2005,7 +2003,7 @@ class CallSession {
         p_call_id: callId,
         p_conversation_id: conversationId,
         p_force_clear_stale: true,
-      } as any);
+      });
       if (error) {
         legacyInsert =
           error.code === "PGRST202" ||

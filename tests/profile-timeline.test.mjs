@@ -46,17 +46,19 @@ describe("1 — the two-column gallery is gone from the reading tabs", () => {
     assert.match(web, /<FeedPostCard node=\{node\} controller=\{controller\} depth=\{0\} \/>/);
   });
 
-  it("native renders one column everywhere except the media grid", () => {
-    assert.match(nativeScreen, /numColumns=\{activeTab === "media" \? 3 : 1\}/);
-    assert.match(nativeScreen, /getItemType=\{\(item\) => activeTab === "media" \? "media" : "post"\}/);
+  it("native keeps one virtualized list and packs media into three-cell rows", () => {
+    assert.match(nativeScreen, /numColumns=\{1\}/);
+    assert.match(nativeScreen, /getItemType=\{\(item\) => item\.mediaCells \? "media" : "post"\}/);
     assert.match(read("../whisper-native/components/profile/ProfileTabBar.tsx"), /style=\{styles\.mediaCell\}/);
+    assert.match(nativeScreen, /width: "33\.333333%"/);
+    assert.match(read("../whisper-native/lib/profileListRows.ts"), /FlashList's numColumns requires a remount when it changes/);
     assert.doesNotMatch(nativeRow, /export function ProfileGridCard/, "the gallery card is deleted");
     assert.match(nativeRow, /export const ProfilePostRow = React\.memo\(function ProfilePostRow/);
   });
 
   it("media keeps a dense grid on both platforms (media is scanned, not read)", () => {
     assert.match(web, /className="mt-3 grid grid-cols-3 gap-1\.5"/);
-    assert.match(nativeScreen, /numColumns=\{activeTab === "media" \? 3 : 1\}/);
+    assert.match(nativeScreen, /const listRows = useMemo\(\(\) => profileListRows\(tabRows, activeTab === "media"\)/);
   });
 });
 
@@ -82,7 +84,7 @@ describe("2 — every row has the full post anatomy", () => {
     assert.match(body, /whitespace-pre-wrap break-words/);
     assert.doesNotMatch(body, /line-clamp|maxHeight/);
     const card = read("../components/feed/FeedPostCard.tsx");
-    assert.match(card, /<VerifiedBadge size="compact" userId=\{node\.author_id\} type="blue" \/>/);
+    assert.match(card, /<VerifiedBadge size="compact" userId=\{node\.author_id\} \/>/);
   });
 
   it("counts on screen are hydrated from real rows, never invented", () => {

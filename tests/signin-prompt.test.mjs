@@ -125,8 +125,8 @@ ok(
 );
 ok(
   "the streak panel and the payout sheet need a real streak",
-  /\{streak \? \(\s*<Sheet visible=\{open\}/.test(chip) &&
-    /<StreakRewardSheet[\s\S]*?\) : null\}/.test(chip)
+  /\{streak \? \(\s*<Sheet visible=\{open && !callBusy\}/.test(chip) &&
+    /<StreakRewardSheet[\s\S]*?cycleLength=\{streak\.cycleLength\}[\s\S]*?\) : null\}/.test(chip)
 );
 
 console.log("\nthe profile sheet mirrors the web exactly");

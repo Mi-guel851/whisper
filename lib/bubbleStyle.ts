@@ -107,7 +107,7 @@ export async function fetchBubbleStyleState(userId: string): Promise<BubbleStyle
   }
   const owned = new Set<BubbleStyleKey>(["aurora"]);
   for (const style of data.available_styles) if (isBubbleStyleKey(style)) owned.add(style);
-  let current: BubbleStyleKey = isBubbleStyleKey(data.style) && owned.has(data.style) ? data.style : "aurora";
+  const current: BubbleStyleKey = isBubbleStyleKey(data.style) && owned.has(data.style) ? data.style : "aurora";
   
   return { current, owned, included: data.included === true,
     expiresAt: typeof data.expires_at === "string" ? data.expires_at : null };
