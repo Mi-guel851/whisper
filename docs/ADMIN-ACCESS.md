@@ -127,6 +127,27 @@ gate closes and those routes require a console session instead. The legacy
 routes still exist and still enforce a permission; they are reachable from the
 console pages that have not yet moved to a function of their own.
 
+### Pages that still call `/api/admin/*`
+
+These read and write through the Next.js routes rather than an Edge Function.
+They are gated by the same session and the same permissions, so a role that
+cannot use them still cannot reach them. What they lack is a per-action
+budget: they share one coarse `admin-panel` limit (400 requests per ten
+minutes per address) where the functions each have their own.
+
+| Page | Legacy calls |
+| --- | --- |
+| `/admin/announcements` | list, create, edit, delete |
+| `/admin/memberships` | list, activity review |
+| `/admin/moderation` | ban list, user search, unban, keyword blocklist (the Ban dialog itself uses `admin-ban-user`) |
+| `/admin/payments` | reconciliation |
+| `/admin/system` | legacy audit log |
+| `/admin/verifications` | list, approve, reject, suspension, violations |
+| `/admin/coins` | coin ledger (granting and the account search use the console) |
+
+`admin-create-announcement` is deployed and allowlisted, but the announcements
+page still posts to the legacy route; switching it over is a small change.
+
 ## Adding and removing admins
 
 From `/admin/team` (superadmin only):
@@ -172,9 +193,15 @@ worth understanding.
    (HMAC-SHA256, with a separate derived key). Losing it means every admin has
    to re-enrol. The Supabase URL, anon key and service-role key are already
    present for the other functions.
+   Also set `ADMIN_GRANT_PIN` to the same value the Next.js deployment uses:
+   `supabase secrets set ADMIN_GRANT_PIN=<that value>`. `admin-reset-password`
+   keeps its older direct-call path (an allowlisted admin's own Supabase
+   session), and that path only asks for the PIN when the secret exists.
 4. **The app** — the proxy (`app/api/admin/console/[fn]`) and the middleware
-   need `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` on the server. The
-   service-role key must never be a `NEXT_PUBLIC_` variable.
+   need `NEXT_PUBLIC_SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` on the
+   server; without them every console call answers 503
+   `configuration_error`. The service-role key must never be a
+   `NEXT_PUBLIC_` variable.
 5. **First admin** — insert the row above, sign in, enrol.
 
 ## What each function is for
