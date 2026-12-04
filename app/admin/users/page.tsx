@@ -1,13 +1,15 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useState } from "react";
 import Link from "next/link";
 import { ExternalLink, KeyRound, SearchX } from "lucide-react";
 
-import { withQuery, type AdminUserList, type AdminUserRow } from "@/lib/admin/client";
-import { useAdminData, useDebounced } from "@/lib/admin/useAdminData";
+import type { AdminUserList, AdminUserRow } from "@/lib/admin/client";
+import { useConsoleData } from "@/lib/admin/consoleClient";
+import { useDebounced } from "@/lib/admin/useAdminData";
 import ResetPasswordDialog from "@/components/admin/ResetPasswordDialog";
 import TempPasswordDialog from "@/components/admin/TempPasswordDialog";
+import { useAdmin } from "@/components/admin/AdminShell";
 import type { ResetPasswordResult } from "@/lib/admin/resetPassword";
 import {
   AdminBadge,
@@ -50,6 +52,13 @@ const FILTERS = [
 const PAGE_SIZE = 25;
 
 export default function AdminUsersPage() {
+  /* Reading accounts and resetting their passwords are two permissions. A
+     moderator can open this table and has no business issuing a temporary
+     password, so the control is not rendered for them — the function refuses
+     it either way, and a button that can only fail is worse than no button. */
+  const { can } = useAdmin();
+  const canReset = can("users.reset_password");
+
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<string>("all");
 
@@ -85,21 +94,15 @@ export default function AdminUsersPage() {
     setStack([null]);
   }, []);
 
-  /* Memoized so an unchanged query is referentially stable and the fetch effect
-     does not re-run on every keystroke of an unrelated field. */
-  const path = useMemo(
-    () =>
-      withQuery("/api/admin/users", {
-        q: debouncedSearch,
-        status,
-        limit: PAGE_SIZE,
-        afterTs: cursor?.afterTs,
-        afterId: cursor?.afterId,
-      }),
-    [debouncedSearch, status, cursor]
-  );
-
-  const { data, loading, error, reload } = useAdminData<AdminUserList>(path);
+  const { data, loading, error, reload } = useConsoleData<AdminUserList>("admin-get-users", {
+    query: {
+      q: debouncedSearch.trim(),
+      status,
+      limit: PAGE_SIZE,
+      afterTs: cursor?.afterTs,
+      afterId: cursor?.afterId,
+    },
+  });
 
   const goNext = () => {
     const next = data?.nextCursor;
@@ -215,6 +218,7 @@ export default function AdminUsersPage() {
                   key={user.id}
                   user={user}
                   index={index}
+                  canReset={canReset}
                   onReset={() => setResetTarget({ id: user.id, username: user.username })}
                 />
               ))}
@@ -232,7 +236,7 @@ export default function AdminUsersPage() {
 
       {/* Keyed by the account, so moving from one row to another is a fresh
           mount rather than a form that kept the last one's error. */}
-      {resetTarget && (
+      {canReset && resetTarget && (
         <ResetPasswordDialog
           key={resetTarget.id}
           userId={resetTarget.id}
@@ -248,7 +252,7 @@ export default function AdminUsersPage() {
         />
       )}
 
-      {issued && (
+      {canReset && issued && (
         <TempPasswordDialog
           username={issued.username}
           result={issued.result}
@@ -262,10 +266,12 @@ export default function AdminUsersPage() {
 function UserRow({
   user,
   index,
+  canReset,
   onReset,
 }: {
   user: AdminUserRow;
   index: number;
+  canReset: boolean;
   onReset: () => void;
 }) {
   return (
@@ -326,17 +332,19 @@ function UserRow({
 
       <AdminTd className="text-right">
         <div className="flex items-center justify-end gap-1">
-          <button
-            type="button"
-            onClick={onReset}
-            /* An inline button rather than a link into the detail page: the
-               reset is the thing an admin came here to do, and making them open
-               the account first is a tap that teaches them nothing. */
-            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-bold text-amber-300 transition hover:bg-[var(--admin-hover)]"
-          >
-            <KeyRound size={12} />
-            Reset Password
-          </button>
+          {canReset && (
+            <button
+              type="button"
+              onClick={onReset}
+              /* An inline button rather than a link into the detail page: the
+                 reset is the thing an admin came here to do, and making them open
+                 the account first is a tap that teaches them nothing. */
+              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-bold text-amber-300 transition hover:bg-[var(--admin-hover)]"
+            >
+              <KeyRound size={12} />
+              Reset Password
+            </button>
+          )}
           <Link
             href={`/admin/users/${user.id}`}
             className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-bold text-purple-300 transition hover:bg-[var(--admin-hover)]"

@@ -7,7 +7,7 @@ const TYPES = new Set(["blue", "white", "legacy_blue"]);
 export async function POST(req: NextRequest) {
   try {
     const body = (await req.json()) as Record<string, unknown>;
-    const { db, adminId } = await requireAdmin(req, body);
+    const { db, adminId } = await requireAdmin(req, body, "verifications.manage");
     const user = typeof body.user_id === "string" ? body.user_id : "";
     const type = typeof body.badge_type === "string" ? body.badge_type : "";
     const reason = typeof body.reason === "string" ? body.reason.trim() : "";

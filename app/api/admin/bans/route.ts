@@ -52,7 +52,7 @@ const DURATIONS: Record<string, { label: string; go: string }> = {
  */
 export async function GET(req: NextRequest) {
   try {
-    const admin = await requireAdmin(req);
+    const admin = await requireAdmin(req, undefined, "users.ban");
     const scopeParam = new URL(req.url).searchParams.get("scope") ?? "active";
     const scope = scopeParam === "all" ? "all" : "active";
 
@@ -83,7 +83,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => null);
-    const admin = await requireAdmin(req, body);
+    const admin = await requireAdmin(req, body, "users.ban");
 
     const userId = typeof body?.userId === "string" ? body.userId.trim() : "";
     if (!UUID_PATTERN.test(userId)) {

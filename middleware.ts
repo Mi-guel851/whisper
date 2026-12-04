@@ -4,6 +4,82 @@ import {
   CANONICAL_PUBLIC_ORIGIN,
   shouldRedirectToCanonical,
 } from "@/shared/publicOrigins";
+import {
+  IDENTITY_HEADER,
+  SESSION_IDLE_SECONDS,
+  clearSessionCookieHeader,
+  identityHeaderValue,
+  readSessionCookie,
+  sessionCookieHeader,
+  verifyAdminSession,
+} from "@/lib/admin/session";
+import { ADMIN_LOGIN_PATH, mayOpen } from "@/lib/admin/routes";
+
+/* ------------------------------------------------------------------------- *
+ * THE /admin GATE
+ *
+ * Every /admin page except the login screen requires a live admin session.
+ * The check is one call to the `admin-verify-session` Edge Function, which is
+ * the only thing in this product that knows what a session is — the session
+ * table, the role matrix and the audit trail all live there, and a second
+ * opinion here would be a second thing to get wrong.
+ *
+ * WHAT THIS DOES AND DOES NOT SECURE
+ *
+ * It keeps an unauthenticated visitor off every admin page, and a role out of
+ * the pages it does not own. It does not secure any data: every request the
+ * console makes goes back through the proxy to an Edge Function that checks
+ * the session and the permission again. A page that renders is a page whose
+ * session was valid a moment ago — nothing more.
+ *
+ * The identity is passed to the app in `x-admin-identity` so the layout can
+ * render the sidebar for the right role without another round trip. The header
+ * is deleted on every request before it is set, so a client cannot supply one.
+ * ------------------------------------------------------------------------- */
+type AdminGate =
+  | { kind: "pass" }
+  | { kind: "redirect"; location: string; clearCookie?: boolean }
+  | { kind: "identity"; value: string; refreshCookie?: string };
+
+async function adminGate(req: NextRequest): Promise<AdminGate> {
+  const { pathname, search } = req.nextUrl;
+  if (pathname !== "/admin" && !pathname.startsWith("/admin/")) return { kind: "pass" };
+  if (pathname === ADMIN_LOGIN_PATH) return { kind: "pass" };
+
+  const token = readSessionCookie(req.headers);
+  const verified = await verifyAdminSession(token, req.headers);
+
+  if (!verified.ok) {
+    const login = new URL(ADMIN_LOGIN_PATH, req.url);
+    /* `next` is a path, never a URL: an open redirect here would be a login
+       page that sends an admin somewhere else afterwards. */
+    if (pathname !== "/admin") login.searchParams.set("next", `${pathname}${search}`);
+    /* A server-side failure is not the same as being signed out, and saying so
+       is the difference between "log in again" and "try again in a minute". */
+    if (verified.status >= 500) login.searchParams.set("error", "unavailable");
+    return { kind: "redirect", location: `${login.pathname}${login.search}`, clearCookie: verified.status === 401 };
+  }
+
+  const { admin, session } = verified.data;
+  if (!mayOpen(pathname, admin.permissions)) {
+    const home = new URL("/admin", req.url);
+    home.searchParams.set("denied", pathname);
+    return { kind: "redirect", location: `${home.pathname}${home.search}` };
+  }
+
+  /* `admin_touch_session` moved the expiry forward. The cookie's own Max-Age
+     was set at the last touch, so without this an admin who has been working
+     for hours would be signed out by the browser mid-session. Only refreshed
+     when the remaining life is visibly shorter than a fresh idle window, which
+     keeps the common request from carrying a Set-Cookie. */
+  const remainingSeconds = (new Date(session.expires_at).getTime() - Date.now()) / 1000;
+  const refreshCookie =
+    token && remainingSeconds < SESSION_IDLE_SECONDS - 90
+      ? sessionCookieHeader(token, session.expires_at)
+      : undefined;
+
+  return { kind: "identity", value: identityHeaderValue(admin), refreshCookie };
+}
 
 /* ------------------------------------------------------------------------- *
  * CANONICAL HOST REDIRECT
@@ -78,9 +154,16 @@ export const config = {
 
 const PAYSTACK = "https://js.paystack.co https://*.paystackimgs.com";
 
-export function middleware(req: NextRequest) {
+export async function middleware(req: NextRequest) {
   const canonical = canonicalHostRedirect(req);
   if (canonical) return canonical;
+
+  const gate = await adminGate(req);
+  if (gate.kind === "redirect") {
+    const response = NextResponse.redirect(new URL(gate.location, req.url), 307);
+    if (gate.clearCookie) response.headers.append("Set-Cookie", clearSessionCookieHeader());
+    return response;
+  }
 
   const nonce =
     typeof crypto.randomUUID === "function"
@@ -113,8 +196,22 @@ export function middleware(req: NextRequest) {
 
   const requestHeaders = new Headers(req.headers);
   requestHeaders.set("x-nonce", nonce);
+  /* Stripped on every route, not just /admin: a header a client can set on one
+     path is a header some future reader on another path might trust. */
+  requestHeaders.delete(IDENTITY_HEADER);
+  if (gate.kind === "identity") requestHeaders.set(IDENTITY_HEADER, gate.value);
 
   const response = NextResponse.next({ request: { headers: requestHeaders } });
   response.headers.set("Content-Security-Policy-Report-Only", policy);
+  if (gate.kind === "identity" && gate.refreshCookie) {
+    response.headers.append("Set-Cookie", gate.refreshCookie);
+  }
+  /* Admin pages are per-role and per-session. A shared cache must never hold
+     one, and `private` keeps it out of intermediaries even when the response
+     happens to look cacheable. */
+  if (req.nextUrl.pathname.startsWith("/admin")) {
+    response.headers.set("Cache-Control", "private, no-store");
+    response.headers.set("X-Robots-Tag", "noindex, nofollow");
+  }
   return response;
 }

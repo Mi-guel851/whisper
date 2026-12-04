@@ -14,8 +14,11 @@ import {
   Users,
 } from "lucide-react";
 
-import { AdminRequestError, adminFetch, type AdminStats } from "@/lib/admin/client";
-import { useAdminData } from "@/lib/admin/useAdminData";
+import type { AdminStats } from "@/lib/admin/client";
+import { useConsoleData } from "@/lib/admin/consoleClient";
+import { visibleRoutes } from "@/lib/admin/routes";
+import { ROLE_LABELS, ROLE_SUMMARIES, type AdminRole } from "@/lib/admin/roles";
+import { useAdmin } from "@/components/admin/AdminShell";
 import {
   AdminButton,
   AdminErrorState,
@@ -50,11 +53,20 @@ import {
  */
 
 export default function AdminOverviewPage() {
-  const { data, loading, error, reload } = useAdminData<AdminStats>("/api/admin/stats");
+  const { admin, permissions, can } = useAdmin();
+  /* The overview is the one page every role may open, but the numbers on it are
+     `analytics.view` — superadmin, finance and analyst. A moderator or a
+     content admin gets the landing below instead of a page of 403s, and never
+     receives the aggregate. */
+  const canSeeStats = can("analytics.view");
+  const { data, loading, error, reload } = useConsoleData<{ platform: AdminStats }>("admin-get-analytics", {
+    query: { range: "30d" },
+    skip: !canSeeStats,
+  });
 
-  const totals = data?.totals;
-  const today = data?.today;
-  const registrations = data?.registrations ?? [];
+  const totals = data?.platform?.totals;
+  const today = data?.platform?.today;
+  const registrations = data?.platform?.registrations ?? [];
 
   /* Newest first for the list, oldest first for the chart. Computed once. */
   const recentDays = useMemo(() => [...registrations].reverse(), [registrations]);
@@ -62,6 +74,8 @@ export default function AdminOverviewPage() {
     () => registrations.reduce((max, day) => Math.max(max, day.count), 0),
     [registrations]
   );
+
+  if (!canSeeStats) return <RoleLanding role={admin.role} permissions={permissions} />;
 
   if (error) {
     return (
@@ -77,24 +91,14 @@ export default function AdminOverviewPage() {
         title="Overview"
         subtitle={
           data
-            ? `Totals cached ${new Date(data.computed_at).toLocaleTimeString()} · live counts as of ${new Date(
-                data.generated_at
+            ? `Totals cached ${new Date(data.platform.computed_at).toLocaleTimeString()} · live counts as of ${new Date(
+                data.platform.generated_at
               ).toLocaleTimeString()}`
             : "Platform health at a glance"
         }
         action={
-          <AdminButton
-            variant="ghost"
-            onClick={async () => {
-              try {
-                await adminFetch("/api/admin/stats?refresh=1");
-                reload();
-              } catch (err) {
-                if (err instanceof AdminRequestError) reload();
-              }
-            }}
-          >
-            Recompute totals
+          <AdminButton variant="ghost" onClick={reload}>
+            Refresh
           </AdminButton>
         }
       />
@@ -278,6 +282,55 @@ export default function AdminOverviewPage() {
 }
 
 /* -------------------------------------------------------------------------- */
+
+/**
+ * What the overview shows a role that may not read platform aggregates.
+ *
+ * The sections that role can open, and nothing else. It is deliberately not a
+ * stripped-down dashboard: a role that cannot see the numbers should not be
+ * shown a page that looks like it is missing them.
+ */
+function RoleLanding({ role, permissions }: { role: AdminRole; permissions: readonly string[] }) {
+  const routes = visibleRoutes(permissions).filter(
+    (route) => route.href !== "/admin" && route.href !== "/admin/settings"
+  );
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <h1 className="text-xl font-black text-[var(--admin-text)] sm:text-2xl">Overview</h1>
+        <p className="mt-1 max-w-2xl text-[12.5px] leading-relaxed text-[var(--admin-muted)]">
+          Signed in as {ROLE_LABELS[role]}. {ROLE_SUMMARIES[role]}
+        </p>
+      </div>
+
+      <AdminPanel
+        title="Your sections"
+        subtitle="Platform figures are limited to superadmin, finance and analyst."
+      >
+        {routes.length === 0 ? (
+          <p className="px-4 py-10 text-center text-[13px] text-[var(--admin-muted)] sm:px-5">
+            Your role has no sections yet. A superadmin assigns them from Team.
+          </p>
+        ) : (
+          <ul className="grid gap-2 p-4 sm:grid-cols-2 sm:p-5">
+            {routes.map((route) => (
+              <li key={route.href}>
+                <Link
+                  href={route.href}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-[var(--admin-line)] px-3.5 py-3 text-[13px] font-semibold text-[var(--admin-text)] transition hover:bg-[var(--admin-hover)]"
+                >
+                  {route.label}
+                  <ArrowUpRight size={14} className="text-[var(--admin-muted)]" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </AdminPanel>
+    </div>
+  );
+}
 
 function PageHeader({ title, subtitle, action }: { title: string; subtitle: string; action?: React.ReactNode }) {
   return (

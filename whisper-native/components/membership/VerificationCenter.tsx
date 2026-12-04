@@ -103,7 +103,7 @@ export function VerificationCenter({ onMembershipNeeded, compact = false }: {
   </>;
   const action = <View style={styles.gateActions}>
     {pending ? <View style={styles.notice}><Ionicons name="time-outline" size={20} color={COLORS.cyan} /><View style={styles.flex}>
-      <Text style={styles.requirement}>Pending Approval</Text><Text style={styles.fine}>Your {pending.badge_type === "white" ? "White" : "Blue"} application is under review. Payment never approves a badge; the Whisper Team must approve it separately. Your badge is not active yet.</Text>
+      <Text style={styles.requirement}>Pending Approval</Text><Text style={styles.fine}>{pending.badge_type === "white" ? "White" : "Blue"} badge requested. Application submitted for Whisper Team review. Payment never approves a badge, and your badge is not active yet.</Text>
     </View></View> : alreadyVerified ? <View style={styles.notice}><Ionicons name="shield-checkmark-outline" size={20} color={COLORS.success} /><View style={styles.flex}>
       <Text style={styles.requirement}>Active Verification</Text><Text style={styles.fine}>Your badge depends on continued membership eligibility.</Text>
     </View></View> : null}
@@ -129,8 +129,8 @@ export function VerificationCenter({ onMembershipNeeded, compact = false }: {
       <Text style={[styles.segmentText, badge === type && styles.segmentTextActive]}>{type === "blue" ? "Blue · Premium" : "White · Gold"}</Text>
     </Pressable>)}
   </View>;
-  const blueCopy = "Have an active Premium or Gold plan and a clean seven-day conduct check? Request a review. An authorized Whisper administrator must approve your application before the blue badge appears.";
-  const renewalCopy = "If membership expires, the blue badge becomes inactive. Renewing afterward—even automatically—does not restore it. A new eligible application and explicit administrator approval are required. An uninterrupted, already-paid renewal keeps an active badge.";
+  const blueCopy = "Have an active Premium or Gold plan and a clean seven-day conduct check? Request a review. The Whisper Team must approve your application before the blue badge appears.";
+  const renewalCopy = "If membership expires, the blue badge becomes inactive. Renewing afterward—even automatically—does not restore it. A new eligible application and explicit Whisper Team approval are required. An uninterrupted, already-paid renewal keeps an active badge.";
 
   if (compact) return <View>
     {segment}{requirements}{action}
@@ -153,7 +153,7 @@ export function VerificationCenter({ onMembershipNeeded, compact = false }: {
       <Pressable accessibilityRole="button" onPress={() => void refresh()} style={styles.refresh}><Ionicons name="refresh" size={14} color={COLORS.muted} /><Text style={styles.fine}>Refresh checks</Text></Pressable>
     </View>
     {requirements}
-    {isBlue && <Text style={styles.fine}>Both checks are rechecked securely when you apply and again during admin review. Applying is free.</Text>}
+    {isBlue && <Text style={styles.fine}>Both checks are rechecked securely when you apply and again when your application is under review. Applying is free.</Text>}
     {action}
     {isBlue && latest?.status === "rejected" && !pending && !alreadyVerified && <View style={styles.notice}><Text style={styles.body}>Application rejected. Your badge was not activated. Submit a new request when both checks pass.</Text></View>}
     <Text style={styles.fine}>{isBlue ? renewalCopy : "Unconfirmed reports do not disqualify you. Blue and White need separate approvals. White eligibility ends when Gold ends; your content and chats stay."}</Text>

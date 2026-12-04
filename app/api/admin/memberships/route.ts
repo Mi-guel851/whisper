@@ -8,7 +8,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
  * service key; requireAdmin re-validates JWT + allowlist + PIN per request. */
 export async function GET(req: NextRequest) {
   try {
-    const { db, adminId } = await requireAdmin(req);
+    const { db, adminId } = await requireAdmin(req, undefined, "memberships.view");
     const view = req.nextUrl.searchParams.get("view") ?? "members";
     if (!VIEWS.has(view)) return Response.json({ error: "Unknown membership view." }, { status: 400 });
     const user = req.nextUrl.searchParams.get("user");

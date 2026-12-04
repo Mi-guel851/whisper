@@ -9,7 +9,7 @@
  * account the admin actually opened, and that call is audited.
  */
 
-/** `08031234567` → `0803•••4567`. Recognisable, not usable. */
+/** `08031234567` → `0803•••567`. Recognisable, not usable. */
 export function maskPhone(phone: string | null | undefined): string | null {
   if (!phone) return null;
   const digits = phone.replace(/\D/g, "");

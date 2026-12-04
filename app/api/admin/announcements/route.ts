@@ -13,7 +13,7 @@ import { validateAnnouncement } from "@/lib/admin/announcements";
 
 export async function GET(req: NextRequest) {
   try {
-    const admin = await requireAdmin(req);
+    const admin = await requireAdmin(req, undefined, "announcements.create");
     const state = new URL(req.url).searchParams.get("state") ?? "all";
 
     const { data, error } = await admin.db.rpc("admin_announcements_page", {
@@ -44,7 +44,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => null);
-    const admin = await requireAdmin(req, body);
+    const admin = await requireAdmin(req, body, "announcements.create");
 
     const validation = validateAnnouncement(body);
     if (!validation.ok) {

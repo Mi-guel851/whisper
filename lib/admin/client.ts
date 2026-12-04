@@ -1,13 +1,25 @@
 "use client";
 
 import { supabase } from "@/lib/supabase/client";
+import { hasConsoleSession } from "@/lib/admin/cookie";
 
 /**
  * The client half of the admin panel's data layer.
  *
- * EVERY request carries two things: the caller's Supabase access token, and the
- * admin PIN. Both are checked server-side in lib/admin/auth.ts before any data is
- * touched, and neither is sufficient alone.
+ * TWO CREDENTIALS, ONE FUNCTION
+ *
+ * The routes under `/api/admin/*` accept either of the two admin credentials,
+ * and `adminFetch` picks whichever this browser holds:
+ *
+ *   • A console session (the httpOnly `whisper_admin_session` cookie). The
+ *     cookie rides along on a same-origin request; nothing is attached by hand.
+ *     `lib/admin/auth.ts` verifies it and checks the role's permission.
+ *   • The older pair: the caller's Supabase access token and the admin PIN.
+ *     Both are checked server-side in lib/admin/auth.ts before any data is
+ *     touched, and neither is sufficient alone.
+ *
+ * Which one is in use never changes what the caller may do — the server decides
+ * that in both cases. It only changes which headers are sent.
  *
  * WHAT THE PIN IS AND IS NOT
  *
@@ -50,6 +62,13 @@ export function clearStoredPin() {
   }
 }
 
+/**
+ * Fired when a request comes back 401 while a console session was in use, so
+ * the shell can send the admin back to the login screen instead of leaving a
+ * dead page on screen.
+ */
+export const SIGNED_OUT_EVENT = "whisper:admin-signed-out";
+
 export class AdminRequestError extends Error {
   constructor(
     message: string,
@@ -78,6 +97,34 @@ type AdminFetchOptions = {
  * retrying with the same one cannot help.
  */
 export async function adminFetch<T>(path: string, options: AdminFetchOptions = {}): Promise<T> {
+  if (hasConsoleSession()) {
+    /* Console session: the cookie is httpOnly, so there is nothing to attach.
+       `SameSite=Lax` is what keeps it off cross-site writes; the server still
+       verifies the session and the role on every request. */
+    const response = await fetch(path, {
+      method: options.method ?? "GET",
+      headers: { "Content-Type": "application/json" },
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      signal: options.signal,
+      cache: "no-store",
+      credentials: "same-origin",
+    });
+
+    const payload = await readJson(response);
+    if (!response.ok) {
+      const body = (payload ?? {}) as { error?: string; misconfigured?: boolean };
+      if (response.status === 401 && typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent(SIGNED_OUT_EVENT));
+      }
+      throw new AdminRequestError(
+        body.error ?? `Request failed (${response.status}).`,
+        response.status,
+        body.misconfigured === true
+      );
+    }
+    return payload as T;
+  }
+
   const {
     data: { session },
   } = await supabase.auth.getSession();
@@ -101,12 +148,7 @@ export async function adminFetch<T>(path: string, options: AdminFetchOptions = {
     cache: "no-store",
   });
 
-  let payload: unknown = null;
-  try {
-    payload = await response.json();
-  } catch {
-    /* A non-JSON body from a proxy or an error page. Handled below. */
-  }
+  const payload = await readJson(response);
 
   if (!response.ok) {
     const body = (payload ?? {}) as { error?: string; misconfigured?: boolean };
@@ -119,6 +161,15 @@ export async function adminFetch<T>(path: string, options: AdminFetchOptions = {
   }
 
   return payload as T;
+}
+
+async function readJson(response: Response): Promise<unknown> {
+  try {
+    return await response.json();
+  } catch {
+    /* A non-JSON body from a proxy or an error page. Handled by the caller. */
+    return null;
+  }
 }
 
 /** Builds `/api/admin/users?q=…&status=…` without hand-escaping anything. */
@@ -289,6 +340,9 @@ export type AdminReport = {
   author_username: string | null;
   reporter_username: string | null;
   author_banned: boolean;
+  /** Added by `admin-get-reports`: whether the reported post has been removed. */
+  post_hidden?: boolean;
+  post_deleted_at?: string | null;
 };
 
 export type AdminReportsPage = {

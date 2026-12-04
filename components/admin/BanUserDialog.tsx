@@ -7,7 +7,7 @@ import { Loader2, ShieldOff } from "lucide-react";
 
 import Modal from "@/components/Modal";
 import { AdminButton, AdminField, adminInputClass } from "@/components/admin/primitives";
-import { adminFetch } from "@/lib/admin/client";
+import { consoleFetch } from "@/lib/admin/consoleClient";
 import { runAdminAction } from "@/lib/admin/useAdminData";
 
 /**
@@ -21,11 +21,11 @@ import { runAdminAction } from "@/lib/admin/useAdminData";
  *
  * WHAT "BAN" DOES
  *
- * POST /api/admin/bans writes a `user_bans` row and asks GoTrue to set
+ * `admin-ban-user` writes a `user_bans` row and asks GoTrue to set
  * `banned_until`. The row is what actually stops the account: before-insert
  * triggers on messages, direct_messages, public_feed_posts, likes, reactions and
  * coin_transactions refuse it (202609080001 §B2). Nothing is deleted, and
- * `DELETE /api/admin/bans/:id` puts it all back.
+ * unbanning from the same function puts it all back.
  */
 
 const DURATIONS = [
@@ -70,9 +70,9 @@ export default function BanUserDialog({
     setError(null);
 
     const result = await runAdminAction(() =>
-      adminFetch<{ sessionsRevoked: boolean; revokeError?: string | null }>("/api/admin/bans", {
+      consoleFetch<{ sessionsRevoked: boolean; revokeError?: string | null }>("admin-ban-user", {
         method: "POST",
-        body: { userId, reason: trimmed, duration },
+        body: { user_id: userId, action: "ban", reason: trimmed, duration },
       })
     );
 

@@ -6,9 +6,10 @@ import Link from "next/link";
 import { ArrowLeft, Ban, CheckCircle2, Copy, KeyRound, ShieldOff } from "lucide-react";
 
 import type { AdminUserDetail } from "@/lib/admin/client";
-import { adminFetch } from "@/lib/admin/client";
-import { runAdminAction, useAdminData } from "@/lib/admin/useAdminData";
+import { consoleFetch, useConsoleData } from "@/lib/admin/consoleClient";
+import { runAdminAction } from "@/lib/admin/useAdminData";
 import BanUserDialog from "@/components/admin/BanUserDialog";
+import { useAdmin } from "@/components/admin/AdminShell";
 import ResetPasswordDialog from "@/components/admin/ResetPasswordDialog";
 import TempPasswordDialog from "@/components/admin/TempPasswordDialog";
 import type { ResetPasswordResult } from "@/lib/admin/resetPassword";
@@ -43,8 +44,27 @@ export default function AdminUserDetailPage() {
   const params = useParams<{ id: string }>();
   const userId = params.id;
   const { showToast } = useToast();
+  const { can } = useAdmin();
 
-  const { data, loading, error, reload } = useAdminData<AdminUserDetail>(`/api/admin/users/${userId}`);
+  /* `reveal` is one-way. The first request is the only one that carries an
+     unmasked email and phone number, and it is the one that writes `user.viewed`.
+     After that every refresh — after a ban, after a reset — is `masked=1`, so
+     reloading the page cannot quietly become a second, unlogged look at the
+     same private details. Reloading the browser starts over, which is the
+     correct boundary: a new page view is a new view to audit. */
+  const [reveal, setReveal] = useState(true);
+  const { data, loading, error, reload } = useConsoleData<AdminUserDetail>("admin-get-user-detail", {
+    query: { id: userId, masked: reveal ? undefined : 1 },
+  });
+  const refresh = useCallback(() => {
+    setReveal(false);
+    reload();
+  }, [reload]);
+
+  /* Rendering a control a role cannot use is a trap, not a convenience. The
+     function refuses either way; this is so the page does not offer it. */
+  const canBan = can("users.ban");
+  const canReset = can("users.reset_password");
   const [banOpen, setBanOpen] = useState(false);
   const [unbanning, setUnbanning] = useState(false);
   /* The same pair of dialogs the Users table mounts, and the same rule: only
@@ -60,10 +80,10 @@ export default function AdminUserDetailPage() {
   const unban = useCallback(async () => {
     setUnbanning(true);
     const result = await runAdminAction(() =>
-      adminFetch<{ cleared: boolean; sessionsRestored: boolean; restoreError: string | null }>(
-        `/api/admin/bans/${userId}`,
-        { method: "DELETE" }
-      )
+      consoleFetch<{ cleared: boolean; sessionsRestored: boolean; restoreError: string | null }>("admin-ban-user", {
+        method: "POST",
+        body: { user_id: userId, action: "unban", reason: "Ban lifted by an administrator." },
+      })
     );
     setUnbanning(false);
 
@@ -72,8 +92,8 @@ export default function AdminUserDetailPage() {
       return;
     }
     showToast("Ban lifted.", { variant: "success" });
-    reload();
-  }, [userId, reload, showToast]);
+    refresh();
+  }, [userId, refresh, showToast]);
 
   const copy = useCallback(
     async (value: string, label: string) => {
@@ -92,7 +112,7 @@ export default function AdminUserDetailPage() {
   if (error) {
     return (
       <AdminPanel>
-        <AdminErrorState message={error.message} onRetry={reload} misconfigured={error.misconfigured} />
+        <AdminErrorState message={error.message} onRetry={refresh} misconfigured={error.misconfigured} />
       </AdminPanel>
     );
   }
@@ -108,23 +128,26 @@ export default function AdminUserDetailPage() {
           All users
         </Link>
 
-        {data && (
+        {data && (canReset || canBan) && (
           <div className="flex items-center gap-2">
-            <AdminButton variant="ghost" onClick={() => setResetOpen(true)}>
-              <KeyRound size={14} />
-              Reset Password
-            </AdminButton>
-            {isBanned ? (
-              <AdminButton variant="ghost" onClick={unban} disabled={unbanning}>
-                <CheckCircle2 size={14} />
-                {unbanning ? "Lifting…" : "Unban"}
-              </AdminButton>
-            ) : (
-              <AdminButton variant="danger" onClick={() => setBanOpen(true)}>
-                <Ban size={14} />
-                Ban user
+            {canReset && (
+              <AdminButton variant="ghost" onClick={() => setResetOpen(true)}>
+                <KeyRound size={14} />
+                Reset Password
               </AdminButton>
             )}
+            {canBan &&
+              (isBanned ? (
+                <AdminButton variant="ghost" onClick={unban} disabled={unbanning}>
+                  <CheckCircle2 size={14} />
+                  {unbanning ? "Lifting…" : "Unban"}
+                </AdminButton>
+              ) : (
+                <AdminButton variant="danger" onClick={() => setBanOpen(true)}>
+                  <Ban size={14} />
+                  Ban user
+                </AdminButton>
+              ))}
           </div>
         )}
       </div>
@@ -350,7 +373,7 @@ export default function AdminUserDetailPage() {
         </>
       ) : null}
 
-      {banOpen && (
+      {canBan && banOpen && (
       <BanUserDialog
         key={userId}
         userId={userId}
@@ -364,12 +387,12 @@ export default function AdminUserDetailPage() {
               : "User banned. Their session could not be revoked, but the database is enforcing it.",
             { variant: "success" }
           );
-          reload();
+          refresh();
         }}
       />
       )}
 
-      {resetOpen && data && (
+      {canReset && resetOpen && data && (
         <ResetPasswordDialog
           userId={data.profile.id}
           username={data.profile.username}
@@ -377,12 +400,12 @@ export default function AdminUserDetailPage() {
           onDone={(result) => {
             setResetOpen(false);
             setIssued(result);
-            reload();
+            refresh();
           }}
         />
       )}
 
-      {issued && data && (
+      {canReset && issued && data && (
         <TempPasswordDialog
           username={data.profile.username}
           result={issued}

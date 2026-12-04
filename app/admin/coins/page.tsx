@@ -4,8 +4,10 @@ import { useCallback, useState } from "react";
 import Link from "next/link";
 import { Coins as CoinsIcon, Gift, Loader2, SearchX } from "lucide-react";
 
-import { adminFetch, withQuery, type AdminLedgerRow, type AdminUserList, type AdminUserRow } from "@/lib/admin/client";
+import { withQuery, type AdminLedgerRow, type AdminUserList, type AdminUserRow } from "@/lib/admin/client";
+import { consoleFetch, useConsoleData } from "@/lib/admin/consoleClient";
 import { runAdminAction, useAdminData, useDebounced } from "@/lib/admin/useAdminData";
+import { useAdmin } from "@/components/admin/AdminShell";
 import { useToast } from "@/components/ToastProvider";
 import {
   AdminBadge,
@@ -17,7 +19,6 @@ import {
   AdminRow,
   AdminSearchInput,
   AdminSkeletonRows,
-  AdminStatCard,
   AdminTable,
   AdminTableScroll,
   AdminTd,
@@ -31,40 +32,47 @@ import {
  * app/admin/grant-coins still resolves — it redirects to this page — so nothing
  * that linked to it breaks.
  *
- * WHAT DID NOT CHANGE
+ * WHAT AUTHORISES A GRANT
  *
- * The grant still posts to /api/admin/grant-coins with the PIN in the request. It
- * has to: unlocking this section is a React boolean, and a boolean cannot
- * authorize anything. The route re-verifies the PIN on every request and calls
- * `admin_grant_coins`, which 202608190004 made callable only with the service role
- * key. There is no client-side path to a balance change, and adding the search and
- * ledger views below did not create one — they are reads.
+ * `admin-adjust-coins` with `coins.adjust`, over the console session. There is
+ * no client-side path to a balance change: the function checks the role, takes
+ * a note, charges the `coins` budget (ten an hour per admin) and writes the
+ * audit row. The balance is read back from the database after the write rather
+ * than trusted from the request.
  *
  * WHAT WAS ADDED
  *
  * A balance lookup before the grant, so an admin can see what they are about to
  * change, and the ledger, so "who granted what, when, and why" is answerable
- * without leaving the section. The grant is now audited too.
+ * without leaving the section.
+ *
+ * FINANCE CANNOT SEARCH
+ *
+ * Searching accounts needs `users.view`, which finance does not hold, and the
+ * grant itself must not depend on a permission it does not need. So a role
+ * without `users.view` types the username instead: no balance is shown first,
+ * and the function is the one that decides whether that username exists.
  */
 
 const PRESETS = [50, 100, 250, 500, 1000];
 
 export default function AdminCoinsPage() {
   const { showToast } = useToast();
+  const { can } = useAdmin();
+  const canSearch = can("users.view");
 
   const [search, setSearch] = useState("");
+  const [manualUsername, setManualUsername] = useState("");
   const debouncedSearch = useDebounced(search, 350);
   const {
     data: results,
     loading: searching,
     error: searchError,
     reload: reloadSearch,
-  } = useAdminData<AdminUserList>(
-    debouncedSearch.trim().length >= 2
-      ? withQuery("/api/admin/users", { q: debouncedSearch.trim(), status: "all", limit: 8 })
-      : "",
-    { skip: debouncedSearch.trim().length < 2 }
-  );
+  } = useConsoleData<AdminUserList>("admin-get-users", {
+    query: { q: debouncedSearch.trim(), status: "all", limit: 8 },
+    skip: !canSearch || debouncedSearch.trim().length < 2,
+  });
 
   const [selected, setSelected] = useState<AdminUserRow | null>(null);
   const [amount, setAmount] = useState("");
@@ -81,7 +89,11 @@ export default function AdminCoinsPage() {
   );
 
   const grant = useCallback(async () => {
-    if (!selected) return;
+    const username = selected?.username ?? manualUsername.trim();
+    if (!username) {
+      showToast("Enter the username to credit.", { variant: "error" });
+      return;
+    }
     const value = Number.parseInt(amount, 10);
     if (!Number.isFinite(value) || value <= 0) {
       showToast("Enter a coin amount greater than zero.", { variant: "error" });
@@ -90,11 +102,12 @@ export default function AdminCoinsPage() {
 
     setBusy(true);
     const result = await runAdminAction(() =>
-      adminFetch<{ balance: number }>("/api/admin/grant-coins", {
+      consoleFetch<{ balance: number }>("admin-adjust-coins", {
         method: "POST",
         body: {
-          username: selected.username,
+          username,
           amount: value,
+          direction: "credit",
           note: note.trim() || "Premium Grant",
         },
       })
@@ -106,22 +119,63 @@ export default function AdminCoinsPage() {
       return;
     }
 
-    showToast(`Granted ${value.toLocaleString()} coins to @${selected.username}. New balance: ${result.value.balance.toLocaleString()}.`, {
+    showToast(`Granted ${value.toLocaleString()} coins to @${username}. New balance: ${result.value.balance.toLocaleString()}.`, {
       variant: "success",
     });
     setSelected(null);
+    setManualUsername("");
     setAmount("");
     setSearch("");
     reloadLedger();
-  }, [selected, amount, note, showToast, reloadLedger]);
+  }, [selected, manualUsername, amount, note, showToast, reloadLedger]);
+
+  /* Amount and note are the same in both modes; only the way the account is
+     chosen differs. */
+  const amountAndNote = (
+    <>
+      <AdminField label="Amount">
+        <input
+          type="number"
+          min={1}
+          value={amount}
+          onChange={(event) => setAmount(event.target.value)}
+          placeholder="500"
+          className={adminInputClass}
+        />
+      </AdminField>
+
+      <div className="flex flex-wrap gap-2">
+        {PRESETS.map((preset) => (
+          <button
+            key={preset}
+            type="button"
+            onClick={() => setAmount(String(preset))}
+            className="admin-numeric rounded-full border border-[var(--admin-line)] px-3 py-1.5 text-[12px] font-bold text-[var(--admin-muted)] transition hover:border-purple-400/40 hover:text-[var(--admin-text)]"
+          >
+            {preset}
+          </button>
+        ))}
+      </div>
+
+      <AdminField label="Note" hint="Shown in their wallet history.">
+        <input
+          value={note}
+          onChange={(event) => setNote(event.target.value)}
+          placeholder="Premium Grant"
+          maxLength={200}
+          className={adminInputClass}
+        />
+      </AdminField>
+    </>
+  );
 
   return (
     <div className="space-y-5">
       <div>
         <h1 className="text-xl font-black text-[var(--admin-text)] sm:text-2xl">Coins</h1>
         <p className="mt-1 max-w-2xl text-[12.5px] leading-relaxed text-[var(--admin-muted)]">
-          Grant coins and read the ledger. Every grant is verified against the admin
-          PIN on the server and recorded in the audit log.
+          Grant coins and read the ledger. Every grant is checked against your role on
+          the server, rate-limited, and recorded in the audit log.
         </p>
       </div>
 
@@ -129,21 +183,40 @@ export default function AdminCoinsPage() {
         {/* ---------------------------------------------------------- */}
         {/* Grant                                                      */}
         {/* ---------------------------------------------------------- */}
-        <AdminPanel title="Grant coins" subtitle="Search first — the balance is shown before anything is sent.">
+        <AdminPanel
+          title="Grant coins"
+          subtitle={
+            canSearch
+              ? "Search first — the balance is shown before anything is sent."
+              : "Type the username. Your role cannot look accounts up, so no balance is shown first."
+          }
+        >
           <div className="space-y-4 p-4">
-            <AdminField label="Find the account">
-              <AdminSearchInput
-                value={search}
-                onChange={(value) => {
-                  setSearch(value);
-                  setSelected(null);
-                }}
-                placeholder="username, email or id"
-                label="Search for an account to grant coins to"
-              />
-            </AdminField>
+            {canSearch ? (
+              <AdminField label="Find the account">
+                <AdminSearchInput
+                  value={search}
+                  onChange={(value) => {
+                    setSearch(value);
+                    setSelected(null);
+                  }}
+                  placeholder="username, email or id"
+                  label="Search for an account to grant coins to"
+                />
+              </AdminField>
+            ) : (
+              <AdminField label="Username" hint="The grant is refused if this username does not exist.">
+                <input
+                  value={manualUsername}
+                  onChange={(event) => setManualUsername(event.target.value)}
+                  placeholder="exact username"
+                  autoComplete="off"
+                  className={adminInputClass}
+                />
+              </AdminField>
+            )}
 
-            {searchError ? (
+            {canSearch && (searchError ? (
               <AdminErrorState message={searchError.message} onRetry={reloadSearch} misconfigured={searchError.misconfigured} />
             ) : searching && !results ? (
               <AdminSkeletonRows rows={3} columns={3} />
@@ -182,7 +255,7 @@ export default function AdminCoinsPage() {
                   </AdminButton>
                 }
               />
-            ) : null}
+            ) : null)}
 
             {selected ? (
               <div className="space-y-4 rounded-xl border border-purple-500/25 bg-purple-500/8 p-4">
@@ -210,39 +283,7 @@ export default function AdminCoinsPage() {
                   </span>
                 </div>
 
-                <AdminField label="Amount">
-                  <input
-                    type="number"
-                    min={1}
-                    value={amount}
-                    onChange={(event) => setAmount(event.target.value)}
-                    placeholder="500"
-                    className={adminInputClass}
-                  />
-                </AdminField>
-
-                <div className="flex flex-wrap gap-2">
-                  {PRESETS.map((preset) => (
-                    <button
-                      key={preset}
-                      type="button"
-                      onClick={() => setAmount(String(preset))}
-                      className="admin-numeric rounded-full border border-[var(--admin-line)] px-3 py-1.5 text-[12px] font-bold text-[var(--admin-muted)] transition hover:border-purple-400/40 hover:text-[var(--admin-text)]"
-                    >
-                      {preset}
-                    </button>
-                  ))}
-                </div>
-
-                <AdminField label="Note" hint="Shown in their wallet history.">
-                  <input
-                    value={note}
-                    onChange={(event) => setNote(event.target.value)}
-                    placeholder="Premium Grant"
-                    maxLength={200}
-                    className={adminInputClass}
-                  />
-                </AdminField>
+                {amountAndNote}
 
                 {amount && Number.parseInt(amount, 10) > 0 && (
                   <p className="admin-numeric text-[12px] text-[var(--admin-muted)]">
@@ -263,11 +304,24 @@ export default function AdminCoinsPage() {
                   {busy ? "Granting…" : "Grant coins"}
                 </AdminButton>
               </div>
-            ) : (
+            ) : canSearch ? (
               <p className="rounded-xl border border-[var(--admin-line)] p-4 text-[12.5px] leading-relaxed text-[var(--admin-muted)]">
                 A grant is capped at 1,000,000 coins per request and is written to the
                 ledger with your account recorded as the granter.
               </p>
+            ) : (
+              <div className="space-y-4 rounded-xl border border-[var(--admin-line)] p-4">
+                {amountAndNote}
+                <AdminButton
+                  variant="primary"
+                  className="w-full"
+                  disabled={busy || !manualUsername.trim() || !amount || Number.parseInt(amount, 10) <= 0}
+                  onClick={grant}
+                >
+                  {busy ? <Loader2 size={14} className="animate-spin" /> : <Gift size={14} />}
+                  {busy ? "Granting…" : "Grant coins"}
+                </AdminButton>
+              </div>
             )}
           </div>
         </AdminPanel>

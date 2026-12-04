@@ -35,7 +35,7 @@ const MAX_PAGE_SIZE = 50;
 
 export async function GET(req: NextRequest) {
   try {
-    const admin = await requireAdmin(req);
+    const admin = await requireAdmin(req, undefined, "users.view");
     const params = new URL(req.url).searchParams;
 
     const search = (params.get("q") ?? "").trim().slice(0, 120) || null;

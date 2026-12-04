@@ -117,7 +117,7 @@ export async function POST(req: NextRequest) {
     /* Rate limiting, the authenticated-account check and the constant-time PIN
        comparison all happen inside. It throws before a client is created, so a
        failed attempt never touches the service role key. */
-    const admin = await requireAdmin(req, body);
+    const admin = await requireAdmin(req, body, "coins.adjust");
 
     const cleanUsername =
       typeof body?.username === "string" ? body.username.trim().toLowerCase() : "";

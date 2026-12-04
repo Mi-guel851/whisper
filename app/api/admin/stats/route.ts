@@ -18,7 +18,7 @@ import { handleAdminError, requireAdmin } from "@/lib/admin/auth";
  */
 export async function GET(req: NextRequest) {
   try {
-    const admin = await requireAdmin(req);
+    const admin = await requireAdmin(req, undefined, "analytics.view");
 
     /* `?refresh=1` forces a recompute. Deliberately not the default: the point
        of the cache is that opening the panel twice in a minute is one

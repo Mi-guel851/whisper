@@ -19,7 +19,7 @@ const CATEGORIES = new Set(["slur", "harassment", "threat", "sexual", "spam", "a
 
 export async function GET(req: NextRequest) {
   try {
-    const { db } = await requireAdmin(req);
+    const { db } = await requireAdmin(req, undefined, "keywords.manage");
 
     const { data, error } = await db
       .from("blocked_keywords")
@@ -47,7 +47,7 @@ export async function POST(req: NextRequest) {
       body = {};
     }
 
-    const { db, adminId } = await requireAdmin(req, body);
+    const { db, adminId } = await requireAdmin(req, body, "keywords.manage");
 
     const keyword = String((body as { keyword?: unknown })?.keyword ?? "")
       .replace(/<[^>]*>/g, "")

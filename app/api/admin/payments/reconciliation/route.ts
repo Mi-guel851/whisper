@@ -72,7 +72,7 @@ function parseWindow(fromParam: string | null, toParam: string | null) {
 
 export async function GET(req: NextRequest) {
   try {
-    await requireAdmin(req);
+    await requireAdmin(req, undefined, "payments.reconcile");
 
     const url = new URL(req.url);
     const window = parseWindow(url.searchParams.get("from"), url.searchParams.get("to"));
@@ -167,7 +167,7 @@ export async function POST(req: NextRequest) {
     const body = (await req.json().catch(() => null)) as
       | { references?: unknown; confirm?: unknown; reason?: unknown }
       | null;
-    const admin = await requireAdmin(req, body);
+    const admin = await requireAdmin(req, body, "payments.reconcile");
 
     if (!paystackConfigured()) {
       return NextResponse.json(

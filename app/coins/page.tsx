@@ -5,11 +5,9 @@ import { AnimatePresence } from "framer-motion";
 import "../premium/coins.css";
 import { copyText } from "@/lib/clipboard";
 import Script from "next/script";
-import { motion } from "framer-motion";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
-import { Loader2, ShieldCheck, Gift, ChevronRight, ChevronLeft, Copy, Check, History, MoreHorizontal, RefreshCw, SendHorizontal, ShoppingBag, Wallet, CreditCard, Coins, Link2 } from "lucide-react";
+import { Loader2, ShieldCheck, ChevronLeft, Copy, Check, History, MoreHorizontal, RefreshCw, SendHorizontal, ShoppingBag, Wallet, CreditCard, Coins, Link2 } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
 import { COIN_UNIT, HARD_CAP_COIN_PURCHASE, MIN_COIN_PURCHASE, isPurchasableCoinAmount, parseCoinAmountInput } from "@/lib/coins";
 import { fetchMyVerificationStatus, isLiveExpiry, type VerificationStatus } from "@/lib/verification";
@@ -18,7 +16,6 @@ import { useMembership } from "@/lib/membership";
 import type { BadgeType, MembershipTier } from "@/shared/membership";
 import CoinPill from "@/components/wallet/CoinPill";
 import VerificationModal from "@/components/verification/VerificationModal";
-import { isAdminEmail } from "@/lib/admin/emails";
 import { CountryInfo, getCountryInfo, localPriceForCoins } from "@/lib/currency";
 import {
   CoinTransaction,
@@ -32,7 +29,6 @@ import {
 } from "@/lib/wallet";
 import Modal from "@/components/Modal";
 import BottomNavigation from "@/components/BottomNavigation";
-import GlassPanel from "@/components/GlassPanel";
 import { useToast } from "@/components/ToastProvider";
 import { checkoutCallbacks, paymentVerification, type PaymentVerification } from "@/shared/paymentVerification";
 import { MASKED_EMAIL } from "@/lib/paystack/shared";
@@ -63,15 +59,6 @@ declare global {
   }
 }
 
-
-/* Accounts allowed to grant coins. This list only decides whether the "Grant
-   Coins" shortcut is even visible on the wallet page, so it is not a security
-   boundary, just a convenience + access control for the UI — the grant itself
-   checks the account and the admin PIN server-side on every request.
-
-   It is the same list the admin panel enforces, imported rather than copied:
-   see lib/admin/emails.ts. The server side is the boundary; this is the door
-   that matches it. */
 
 /* The store's ledger vocabulary is `lib/wallet.ts`'s — imported at the top of this
    file, not restated here. A second declaration of a type two files must agree on
@@ -157,7 +144,6 @@ export default function CoinsPage() {
   const router = useRouter();
   const { showToast } = useToast();
   const [userId, setUserId] = useState("");
-  const [isAdmin, setIsAdmin] = useState(false);
   const [balance, setBalance] = useState(0);
   const [walletAddress, setWalletAddress] = useState<string | null>(null);
   const [transactions, setTransactions] = useState<CoinTransaction[]>([]);
@@ -281,9 +267,6 @@ export default function CoinsPage() {
         return;
       }
       setUserId(session.user.id);
-
-      // Admin grant shortcut is only surfaced to the two allowed accounts.
-      setIsAdmin(isAdminEmail(session.user.email, "client"));
 
       // Pricing is based on the country the user already gave us at signup
       // (profiles.country_code) — no IP guessing, no picker.
@@ -846,11 +829,10 @@ export default function CoinsPage() {
             <CoinPill balance={balance} />
           </span>
         </header>
-        {/* Desktop: hero + address form the left column of `.coins-top` and the
-            admin grant card sits beside them, so the wallet stretches across a
-            laptop instead of staying a phone column. The wrapper is inert on
-            phones — the grid only opens at ≥48rem in coins.css. */}
-        <div className={`coins-top${isAdmin ? " coins-top--with-grant" : ""}`}>
+        {/* Desktop: hero + address form the left column of `.coins-top`. The
+            wrapper is inert on phones — the grid only opens at ≥48rem in
+            coins.css. Admin actions live in /admin, not on the wallet. */}
+        <div className="coins-top">
         <div className="coins-top-main">
         <section className="coins-hero" aria-label="Premium Wallet">
           <nav className="coins-actions" aria-label="Wallet actions">
@@ -889,33 +871,6 @@ export default function CoinsPage() {
         />
         </div>
 
-        {/* Admin-only shortcut to grant coins. Hidden from everyone else. */}
-        {isAdmin && (
-          <motion.section
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.1 }}
-            className="coins-grant"
-          >
-            <Link href="/admin/grant-coins" className="block">
-              <GlassPanel strong interactive className="flex items-center gap-4 overflow-hidden rounded-3xl p-5">
-                <div className="coins-gradient flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-white">
-                  <Gift size={22} />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="flex items-center gap-2 text-sm font-black text-white">
-                    Grant Coins
-                    <span className="coins-inline-icon"><ShieldCheck size={14} /></span>
-                  </p>
-                  <p className="mt-0.5 text-xs text-[var(--wallet-muted)]">
-                    Admin only — credit Whisper Coins to any user by username.
-                  </p>
-                </div>
-                <span className="coins-inline-icon"><ChevronRight size={18} className="text-[var(--wallet-muted)]" /></span>
-              </GlassPanel>
-            </Link>
-          </motion.section>
-        )}
         </div>
 
         <CoinMembershipPlans
@@ -934,7 +889,10 @@ export default function CoinsPage() {
         <section id="coin-packages" className="coins-buy" aria-label="Buy Coins">
           <div className="coins-add-head">
             <span className="coins-add-icon" aria-hidden="true"><Coins size={18} /></span>
-            <div>
+            {/* `.coins-section-head` is the tight heading + subheading stack (2px
+                gap) shared with the other sections; the row above owns the
+                bottom margin, so the override in coins.css zeroes this one. */}
+            <div className="coins-section-head">
               <h2>Add Coins</h2>
               <p>Choose how many coins you&apos;d like to add.</p>
             </div>

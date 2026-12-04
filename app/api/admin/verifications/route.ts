@@ -8,7 +8,7 @@ const STATUSES = new Set(["pending", "approved", "rejected", "expired"]);
 
 export async function GET(req: NextRequest) {
   try {
-    const { db, adminId } = await requireAdmin(req);
+    const { db, adminId } = await requireAdmin(req, undefined, "verifications.manage");
     sweepExpiredVerificationsSoon();
     const status = req.nextUrl.searchParams.get("status");
     const limit = Number(req.nextUrl.searchParams.get("limit") ?? 50);

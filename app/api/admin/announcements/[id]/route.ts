@@ -25,7 +25,7 @@ export async function PATCH(
 ) {
   try {
     const body = await req.json().catch(() => null);
-    const admin = await requireAdmin(req, body);
+    const admin = await requireAdmin(req, body, "announcements.create");
     const { id } = await params;
 
     if (!UUID_PATTERN.test(id)) {
@@ -97,7 +97,7 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const admin = await requireAdmin(req);
+    const admin = await requireAdmin(req, undefined, "announcements.create");
     const { id } = await params;
 
     if (!UUID_PATTERN.test(id)) {

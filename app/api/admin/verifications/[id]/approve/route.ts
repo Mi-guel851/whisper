@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { handleAdminError, requireAdmin } from "@/lib/admin/auth";
+import { handleAdminError, requireAdmin, requirePermission } from "@/lib/admin/auth";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -9,7 +9,11 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
   try {
     let body: Record<string, unknown> = {};
     try { body = (await req.json()) as Record<string, unknown>; } catch { /* empty */ }
-    const { db, adminId } = await requireAdmin(req, body);
+    /* The gate first, then the role: `requirePermission` is what makes this a
+       console action rather than "any admin". */
+    const admin = await requireAdmin(req, body);
+    requirePermission(admin, "verifications.manage");
+    const { db, adminId } = admin;
     const { id } = await ctx.params;
     if (!UUID_RE.test(id)) return Response.json({ error: "Invalid application id." }, { status: 400 });
     const { data, error } = await db.rpc("admin_review_verification", {
