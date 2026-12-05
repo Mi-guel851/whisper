@@ -5,7 +5,6 @@ import { clientIp, consumeMulti, rateLimitedResponse, type Guard } from "@/lib/a
 import { isAdminEmail } from "@/lib/admin/emails";
 import { readSessionCookie, verifyAdminSession } from "@/lib/admin/session";
 import type { AdminRole, Permission } from "@/lib/admin/roles";
-import { ADMIN_LOGIN_PATH } from "@/lib/admin/routes";
 
 /**
  * The one authorization boundary for every admin operation.
@@ -306,8 +305,11 @@ export async function requireAdmin(
   /* ---- 2. The legacy gate ------------------------------------------------ */
   const db = serviceClient();
   if (!(await legacyGateOpen(db))) {
+    /* The message names no address. This is the answer to an anonymous
+       request, and the sign-in page's address is not something the console
+       hands out to anyone who asks. */
     throw new AdminAuthError(
-      `The legacy admin gate is closed. Sign in at ${ADMIN_LOGIN_PATH}.`,
+      "The legacy admin gate is closed. Sign in to the admin console.",
       403
     );
   }

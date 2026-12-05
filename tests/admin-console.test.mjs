@@ -67,6 +67,7 @@ const {
   ADMIN_ROUTES,
   ADMIN_LOGIN_PATH,
   ADMIN_LOGIN_LEGACY_PATH,
+  ADMIN_GATE_FALLBACK_PATH,
   requiredPermissions,
   mayOpen,
   visibleRoutes,
@@ -281,6 +282,15 @@ assert.ok(
 assert.ok(
   !(await exists(`app${ADMIN_LOGIN_LEGACY_PATH}/page.tsx`)),
   `the sign-in page has moved, but ${ADMIN_LOGIN_LEGACY_PATH} still has a page — the old address is not a redirect, it is a second sign-in page`
+);
+
+/* The sign-in page is not advertised. The gate sends a visitor it cannot admit
+   somewhere neutral, and nothing that answers an anonymous request names the
+   address — otherwise "where do I sign in" is one request away. */
+assert.notEqual(ADMIN_GATE_FALLBACK_PATH, ADMIN_LOGIN_PATH);
+assert.ok(
+  !ADMIN_GATE_FALLBACK_PATH.startsWith("/admin"),
+  "the gate's fallback must not be an admin path: a role without a session would be redirected in a circle"
 );
 
 for (const file of pages) {
@@ -606,6 +616,16 @@ assert.match(
 );
 assert.match(
   middleware,
+  /location: ADMIN_GATE_FALLBACK_PATH/,
+  "a visitor the gate cannot admit is sent to a neutral page"
+);
+assert.doesNotMatch(
+  middleware,
+  /new URL\(ADMIN_LOGIN_PATH/,
+  "the gate builds a redirect to the sign-in page — that publishes its address to everyone who opens /admin"
+);
+assert.match(
+  middleware,
   /isAdminPath\(req\.nextUrl\.pathname\)/,
   "the no-store and noindex headers cover the sign-in page as well as /admin"
 );
@@ -620,7 +640,21 @@ const shell = await read("components/admin/AdminShell.tsx");
 assert.match(shell, /SIGNED_OUT_EVENT/, "a 401 anywhere sends the admin back to sign in");
 assert.match(shell, /admin-logout/, "signing out revokes the session on the server");
 assert.match(shell, /visibleRoutes/, "the sidebar is filtered by role");
-console.log("PASS the middleware gate: identity stripped and set, login exempt, no-store, noindex");
+assert.doesNotMatch(
+  shell,
+  /href=\{ADMIN_LOGIN_PATH\}/,
+  "the shell links to the sign-in page — its 'no identity' card is the one screen a visitor the gate did not vet could see"
+);
+
+/* A legacy route answers anonymous callers. Its 403 must not name the sign-in
+   address either. */
+const legacyAuth = await read("lib/admin/auth.ts");
+assert.doesNotMatch(
+  legacyAuth,
+  /ADMIN_LOGIN_PATH/,
+  "lib/admin/auth.ts names the sign-in address in a response an anonymous caller can read"
+);
+console.log("PASS the middleware gate: identity stripped and set, sign-in unadvertised, no-store, noindex");
 
 /* ========================================================================== */
 /* 7. The legacy routes still carry a permission                               */

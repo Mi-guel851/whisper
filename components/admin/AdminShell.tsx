@@ -168,7 +168,12 @@ export default function AdminShell({
   /* The middleware redirects an unauthenticated request before it gets here.
      Reaching this branch means the layout was rendered without the middleware
      (a misconfigured matcher, a stale build) — say so instead of rendering an
-     empty console that looks like a bug in the data. */
+     empty console that looks like a bug in the data.
+
+     The card offers a reload, not a link to the sign-in page. This is the one
+     screen that could ever be shown to someone the gate did not vet, and a
+     link here would tell them where the way in is. Reloading puts the request
+     back through the middleware, which is the thing that was missing. */
   if (!admin) {
     return (
       <main className="grid min-h-screen place-items-center px-5 theme-bg-gradient text-[var(--admin-text)]">
@@ -177,12 +182,13 @@ export default function AdminShell({
           <p className="mt-1.5 text-[13px] leading-relaxed text-[var(--admin-muted)]">
             The admin console could not confirm your session.
           </p>
-          <Link
-            href={ADMIN_LOGIN_PATH}
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
             className="mt-5 inline-block rounded-xl bg-purple-500/20 px-4 py-2.5 text-[13px] font-bold text-[var(--admin-text)]"
           >
-            Go to sign in
-          </Link>
+            Reload
+          </button>
         </div>
       </main>
     );

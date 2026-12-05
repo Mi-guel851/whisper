@@ -69,7 +69,6 @@ function AdminLoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const next = useMemo(() => safeNext(searchParams.get("next")), [searchParams]);
-  const unavailable = searchParams.get("error") === "unavailable";
 
   const [step, setStep] = useState<Step>("password");
   const [email, setEmail] = useState("");
@@ -79,9 +78,7 @@ function AdminLoginForm() {
   const [setup, setSetup] = useState<SetupResponse | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(
-    unavailable ? "The console could not be reached a moment ago. Try again." : null
-  );
+  const [notice, setNotice] = useState<string | null>(null);
 
   const finish = useCallback(
     (result: SessionResponse) => {

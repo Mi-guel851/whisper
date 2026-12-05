@@ -82,14 +82,31 @@ export const ADMIN_ROUTES: AdminRoute[] = [
  * sees the request, answers `no-store` and `noindex`, and nothing about the
  * console is rendered.
  *
- * This address is not a secret and is not meant to be one. Signing in still
- * takes an admin account's password and an authenticator code, and any
- * `/admin` URL sends a signed-out visitor here anyway.
+ * Nothing links to it, nothing redirects to it, and it is not in `robots.txt`.
+ * An admin who needs it types it. That is a quieter front door, not a lock:
+ * signing in still takes an admin account's password and an authenticator
+ * code, and an address that is not advertised protects nothing by itself.
  */
 export const ADMIN_LOGIN_PATH = "/a-d-m-i-n/login";
 
-/** Where that page used to live. Old bookmarks are redirected, not broken. */
+/**
+ * Where that page used to live. Old bookmarks are not left on a dead end: a
+ * signed-in admin is sent to the console, and everyone else to
+ * `ADMIN_GATE_FALLBACK_PATH`.
+ */
 export const ADMIN_LOGIN_LEGACY_PATH = "/admin/login";
+
+/**
+ * Where the gate sends a visitor it cannot admit.
+ *
+ * Not the sign-in page. An `/admin` address that redirects to the sign-in page
+ * publishes that page's address to everyone who types `/admin`, and the point
+ * of giving sign-in an address of its own is that it is not advertised. A
+ * signed-in admin whose session expired mid-task is sent here by the shell
+ * instead (see `SIGNED_OUT_EVENT`), so the one case that needs the sign-in
+ * page still reaches it without the server naming it.
+ */
+export const ADMIN_GATE_FALLBACK_PATH = "/";
 
 /**
  * The permissions that open `pathname`, or null when the page needs none.

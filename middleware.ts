@@ -13,7 +13,12 @@ import {
   sessionCookieHeader,
   verifyAdminSession,
 } from "@/lib/admin/session";
-import { ADMIN_LOGIN_LEGACY_PATH, ADMIN_LOGIN_PATH, mayOpen } from "@/lib/admin/routes";
+import {
+  ADMIN_GATE_FALLBACK_PATH,
+  ADMIN_LOGIN_LEGACY_PATH,
+  ADMIN_LOGIN_PATH,
+  mayOpen,
+} from "@/lib/admin/routes";
 
 /* ------------------------------------------------------------------------- *
  * THE /admin GATE
@@ -34,6 +39,11 @@ import { ADMIN_LOGIN_LEGACY_PATH, ADMIN_LOGIN_PATH, mayOpen } from "@/lib/admin/
  * the session and the permission again. A page that renders is a page whose
  * session was valid a moment ago — nothing more.
  *
+ * A visitor it cannot admit is sent to ADMIN_GATE_FALLBACK_PATH, never to the
+ * sign-in page: the console does not advertise where to sign in. `/admin`
+ * itself still answers (with that redirect), so the existence of an admin
+ * area is not a secret. What is not advertised is the way in.
+ *
  * The identity is passed to the app in `x-admin-identity` so the layout can
  * render the sidebar for the right role without another round trip. The header
  * is deleted on every request before it is set, so a client cannot supply one.
@@ -49,7 +59,7 @@ function isAdminPath(pathname: string): boolean {
 }
 
 async function adminGate(req: NextRequest): Promise<AdminGate> {
-  const { pathname, search } = req.nextUrl;
+  const { pathname } = req.nextUrl;
   /* The sign-in page needs no session, so it sits outside `/admin` and the
      gate has no exception to make for it. Nothing else is public. */
   if (!isAdminPath(pathname) || pathname === ADMIN_LOGIN_PATH) return { kind: "pass" };
@@ -58,20 +68,18 @@ async function adminGate(req: NextRequest): Promise<AdminGate> {
   const verified = await verifyAdminSession(token, req.headers);
 
   if (!verified.ok) {
-    const login = new URL(ADMIN_LOGIN_PATH, req.url);
-    /* `next` is a path, never a URL: an open redirect here would be a login
-       page that sends an admin somewhere else afterwards. */
-    if (pathname !== "/admin") login.searchParams.set("next", `${pathname}${search}`);
-    /* A server-side failure is not the same as being signed out, and saying so
-       is the difference between "log in again" and "try again in a minute". */
-    if (verified.status >= 500) login.searchParams.set("error", "unavailable");
-    return { kind: "redirect", location: `${login.pathname}${login.search}`, clearCookie: verified.status === 401 };
+    /* A neutral page, never the sign-in page: a redirect to the sign-in page
+       would publish its address to everyone who types `/admin`. An admin who
+       lands here knows where to sign in. Nothing about the console rides along
+       — no `next`, no error code — because there is no page left to show it
+       on, and a query string would only be something to read. */
+    return { kind: "redirect", location: ADMIN_GATE_FALLBACK_PATH, clearCookie: verified.status === 401 };
   }
 
   const { admin, session } = verified.data;
   /* The sign-in page's old address. Signed in, there is nothing to sign in
-     to, so the console is where they meant to be. A signed-out visitor took
-     the branch above and is already on the page's new home. */
+     to, so the console is where they meant to be. Everyone else took the
+     branch above and is on the neutral page. */
   if (pathname === ADMIN_LOGIN_LEGACY_PATH) return { kind: "redirect", location: "/admin" };
   if (!mayOpen(pathname, admin.permissions)) {
     const home = new URL("/admin", req.url);

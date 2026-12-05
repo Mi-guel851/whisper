@@ -87,20 +87,30 @@ to every signed-in admin.
 | `/admin/system` | `audit.view` |
 | `/admin/team` | `team.manage` |
 | `/admin/settings` | a session |
-| `/a-d-m-i-n/login` (sign in) | nothing |
+| `/a-d-m-i-n/login` (sign in, not under `/admin`) | nothing |
 
 ## Signing in
 
 1. Open `/a-d-m-i-n/login` and enter the email and password of a Whisper
    account that is listed in `admin_users`. The sign-in page is the only admin
    page that is not under `/admin`, because it is the one page that cannot
-   require a session. `/admin/login`, where it used to live, redirects here for
-   a signed-out visitor and to `/admin` for a signed-in one.
+   require a session.
 2. If the account has no authenticator yet, the next screen shows a QR code.
    Scan it, enter the six-digit code, and enrolment is complete. Until then the
    account holds `totp.setup` only.
 3. If it does, enter the six-digit code. The session lasts eight hours from the
    last request and twenty-four hours from sign-in, whichever comes first.
+
+The address is not advertised: nothing links to it, nothing redirects to it,
+and it is not in `robots.txt`. Opening `/admin` while signed out lands on `/`,
+not on the sign-in page, so a new admin has to be told the address. If you
+forget it, it is `ADMIN_LOGIN_PATH` in `lib/admin/routes.ts`. `/admin/login`,
+where the page used to live, sends a signed-in admin to `/admin` and everyone
+else to `/`.
+
+This is a quieter front door, not a stronger lock. Signing in still takes an
+admin account's password and an authenticator code, and `/admin` itself still
+answers, so the existence of an admin console is not a secret.
 
 Five wrong codes lock the account for fifteen minutes. Five wrong passwords in
 fifteen minutes block sign-in attempts for thirty minutes.
@@ -157,7 +167,8 @@ From `/admin/team` (superadmin only):
 
 - **Add** — an email that already belongs to a Whisper account, and a role. No
   email is sent and no account is created; the person signs in at
-  `/a-d-m-i-n/login` and enrols an authenticator on their first visit.
+  `/a-d-m-i-n/login` and enrols an authenticator on their first visit. Tell
+  them the address — nothing in the app links to it.
 - **Change role** — takes effect on their next request. Their sessions are
   revoked, so a downgrade cannot be outlived by an old session.
 - **Deactivate / reactivate** — revokes every session the admin holds.
