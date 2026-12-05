@@ -22,7 +22,11 @@
     "ota:rollback": "eas update:rollback --channel production",
     "check:ota": "node scripts/check-ota.mjs",
     "eas-build-on-success": "node scripts/verify-notification-build.mjs",
-    "test:local-first": "node --test tests/local-first*.test.cjs"
+    "test:local-first": "node --test tests/local-first*.test.cjs",
+    "native:check": "node scripts/native-check/kotlin.mjs",
+    "verify": "npm run typecheck && npm run native:check && npm test",
+    "measure:android": "node scripts/measure-android.mjs",
+    "measure:compare": "node scripts/measure-android.mjs --compare"
   },
   "dependencies": {
     "@config-plugins/react-native-webrtc": "^15.0.2",

@@ -319,3 +319,72 @@ section states exactly what the code now does and what the device protocol in
 - On a device that has never seen a photo, its blurhash is unknown and the card
   shows the same solid plate as before. Propagating hashes across devices would
   need a server-side column, which is out of scope for this migration.
+
+## 12. Tier 1–4 pass (2026-12-05): battery, timers, popup backdrop, gates
+
+### The EAS build failed first — and that is now impossible to repeat
+
+The first cloud build of the migration failed with:
+
+```
+NativeBlurView.kt:136:3 'addView' overrides nothing.
+NativeBlurView.kt:142:3 'onRemoveView' overrides nothing.
+```
+
+Both are my bugs, both the same shape: an `override` that does not match a real
+framework signature.
+
+- `ViewGroup.addView(View, int, LayoutParams)` declares the **parent** type.
+  Inside a `FrameLayout` subclass the bare name `LayoutParams` resolves to
+  `FrameLayout.LayoutParams`, so the short form overloads nothing.
+- `onRemoveView` does not exist on `ViewGroup` at all — it is a
+  `ViewGroupManager` hook (the RN side). The `ViewGroup` equivalents are
+  `removeViewAt` / `removeAllViews`.
+
+Fixed. More importantly: `npm run native:check` now compiles the app's Kotlin
+against faithful Android SDK stubs, and a test **mutates the source back to the
+broken form** to prove the gate fails. `npm run verify` = typecheck + Kotlin +
+full suite, so this class of error cannot reach a cloud build again.
+
+### Tier 1 — the battery rule is now structural
+
+`lib/foregroundInterval.ts` is the only sanctioned repeating timer, in two
+flavours: `useForegroundInterval` (hooks) and `armForegroundInterval`
+(services). It disarms on `background`, ignores iOS's transient `inactive`,
+re-arms with **one** catch-up read on return, and swallows task failures.
+
+Moved onto it: ban status, feed view counts, Paystack reconciliation, the terms
+gate, the greeting clock, the in-call clock, and the hourly session heartbeat.
+`bans.ts` was the worst case — a 60-second poll with **no `AppState` guard at
+all**.
+
+`tests/foreground-timers.test.mjs` executes the helper against a fake `AppState`
+and fake timers, then audits every remaining `setInterval(` in `app/` and `lib/`
+against an allow-list where each entry states why it is safe to keep ticking.
+
+### Tier 2 — the leftovers
+
+- `PopupBackdropHost`: core `Animated` + `setTimeout` watchdog → Reanimated with
+  a UI-thread completion callback. No timer owns the fade any more.
+- `KeyboardAvoidingView` (create-whisper, creator, whisper-detail, AuthShell) →
+  `KeyboardShift`. KAV's Android `height` mode double-shrinks the composer and
+  `undefined` leaves the caret under the keys on edge-to-edge devices;
+  KeyboardShift measures the real overlap.
+
+### Tier 4 — measurement, so the next claim is a number
+
+- `npm run measure:android -- --label before` runs the §6 protocol on a
+  connected phone: cold start ×N (`am start -W` with force-stop between runs),
+  PSS after start and after a scripted scroll, janky-frame % and p90 from
+  `dumpsys gfxinfo framestats`, and battery mAh over a 5-minute **foreground**
+  window and a 5-minute **background** window — that second window is where an
+  unguarded timer shows up.
+- `npm run measure:compare -- before.json after.json` prints the deltas with a
+  ±3% noise floor, so a single-phone difference cannot be mistaken for a result.
+- With no device attached it exits 2 and says so. It never invents a number.
+
+### Still not done, and still stated plainly
+
+No FPS, cold-start, memory or battery figure exists for this branch. The
+tooling to produce them is committed and tested; producing them requires a
+phone, and no phone exists in this environment.
