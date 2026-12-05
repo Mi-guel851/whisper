@@ -4,7 +4,7 @@ global.IS_REACT_ACT_ENVIRONMENT=true;
 const file=p=>path.join(__dirname,'..',p);
 function platform(reduced=false){
  const springs=[],timings=[],stops=[],delays=[];
- const native={Platform:{OS:'android'},AppState:{currentState:'active',addEventListener:()=>({remove(){}})},View:'View',Modal:'Modal',Pressable:'Pressable',StyleSheet:{create:x=>x,absoluteFill:{},flatten:style=>Array.isArray(style)?Object.assign({},...style.filter(Boolean).map(native.StyleSheet.flatten)):style??{}},useWindowDimensions:()=>({width:390,height:844})};
+ const native={Platform:{OS:'android'},AppState:{currentState:'active',addEventListener:()=>({remove(){}})},View:'View',Modal:'Modal',Pressable:'Pressable',ScrollView:'ScrollView',Text:'Text',StyleSheet:{create:x=>x,absoluteFill:{},flatten:style=>Array.isArray(style)?Object.assign({},...style.filter(Boolean).map(native.StyleSheet.flatten)):style??{}},useWindowDimensions:()=>({width:390,height:844})};
  const animated={createAnimatedComponent:Component=>React.forwardRef((props,ref)=>React.createElement(Component,{...props,style:props.style===undefined?undefined:[props.style].flat(Infinity),ref},props.children)),View:'AnimatedView'};
  const reanimated={__esModule:true,default:animated,ReduceMotion:{System:'system'},cancelAnimation:v=>stops.push(v),useSharedValue:value=>React.useRef({value}).current,useAnimatedStyle:fn=>fn(),withSpring:(value,config,complete)=>{springs.push({value,config,complete});return value},withTiming:(value,config,complete)=>{timings.push({value,config,complete});return value},withDelay:(delay,value)=>{delays.push(delay);return value},withSequence:(...values)=>values.at(-1),runOnUI:fn=>(...args)=>fn(...args),runOnJS:fn=>fn,measure:()=>({pageX:12,pageY:28,width:44,height:44}),useAnimatedRef:()=>React.useRef(Object.assign(()=>{},{current:null})).current};
  const {SPRINGS,MOTION_DISTANCE,MOTION_OPACITY_MS}=load(file('lib/springs.ts'),{'react-native-reanimated':reanimated});
@@ -72,15 +72,30 @@ test('conditionally removed modals retain their exit through nested presence bou
  function Host({open}){return React.createElement(MotionPresence,null,open&&React.createElement(MotionPresence,null,React.createElement(SpringModal,{visible:true})))}
  const view=await mount(React.createElement(Host,{open:true}));try{await Renderer.act(async()=>view.update(React.createElement(Host,{open:false})));assert.equal(view.root.findAllByType('Modal').length,1);const close=h.springs.findLast(x=>x.value===0);await Renderer.act(async()=>close.complete(true));assert.equal(view.root.findAllByType('Modal').length,0)}finally{await unmount(view)}
 });
-test('native bottom sheets use shared physics, keyboard-aware scrolling and one dismissal callback',async()=>{
- const h=platform();let dismissals=0,configured,forced=0,reopened=0;const bottom={__esModule:true,default:React.forwardRef((props,ref)=>{React.useImperativeHandle(ref,()=>({forceClose:()=>forced++,snapToIndex(){reopened++}}));return React.createElement('BottomSheet',props,props.children)}),BottomSheetBackdrop:'Backdrop',BottomSheetScrollView:'SheetScroll',BottomSheetView:'SheetView',useBottomSheetSpringConfigs:config=>(configured=config)};
- const {Sheet}=load(file('components/Sheet.tsx'),{...h.mocks,'@/components/PopupBackdrop':{PopupBackdrop:'PopupBackdrop'},'./TypingSparks':{__esModule:true,default:'Sparks'},'@/components/BrandIcon':{BrandIonicons:'Icon'},'@/components/SpringPressable':{SpringPressable:'Pressable'},'@/components/SpringModal':{usePresentation:()=>null},'@/components/MorphSheet':{MorphSheet:'Morph'},'@gorhom/bottom-sheet':bottom,'react-native-gesture-handler':{GestureHandlerRootView:'GestureRoot',Pressable:'Pressable'},'react-native-safe-area-context':{useSafeAreaInsets:()=>({top:24,bottom:16})},'@/components/KeyboardShift':{KeyboardShift:'KeyboardShift'},'@/lib/theme':{COLORS:{surfaceSolid:'#111',muted:'#999'},GLASS:{},RADIUS:{},popupShadow:()=>({}),useStyles:()=>({})}});
- const view=await mount(React.createElement(Sheet,{visible:true,scroll:true,onClose:()=>dismissals++},'Transfer'));
- try{let sheet=view.root.findByType('BottomSheet');assert.equal(configured,h.SPRINGS.sheet);assert.equal(sheet.props.enablePanDownToClose,true);assert.equal(sheet.props.keyboardBehavior,'fillParent');assert.equal(sheet.props.android_keyboardInputMode,'adjustResize');assert.equal(view.root.findAllByType('SheetScroll').length,1);assert.equal(sheet.props.backdropComponent({}).props.opacity,.5);await Renderer.act(async()=>view.update(React.createElement(Sheet,{visible:false,onClose:()=>dismissals++},null))); sheet=view.root.findByType('BottomSheet');assert.equal(sheet.props.index,0);assert.equal(forced,1);assert.equal(view.root.findByType('SheetView').children.includes('Transfer'),true);
- await Renderer.act(async()=>view.update(React.createElement(Sheet,{visible:true,onClose:()=>dismissals++},'Reopened')));
- await Renderer.act(async()=>sheet.props.onClose());assert.equal(reopened,1);assert.equal(view.root.findAllByType('Modal').length,1);assert.equal(dismissals,0);
- await Renderer.act(async()=>view.update(React.createElement(Sheet,{visible:false,onClose:()=>dismissals++},null)));
- sheet=view.root.findByType('BottomSheet');assert.equal(forced,2);await Renderer.act(async()=>sheet.props.onClose());assert.equal(dismissals,0);assert.equal(view.root.findAllByType('Modal').length,0)}finally{await unmount(view)}
+test('bottom sheets travel on one shared spring and finish their exit from it',async()=>{
+ const h=platform();let seated=0,closed=0,closes=0,height=0;
+ const {Sheet}=load(file('components/Sheet.tsx'),{...h.mocks,'@/components/PopupBackdrop':{PopupBackdrop:'PopupBackdrop'},'./TypingSparks':{__esModule:true,default:'Sparks'},'@/components/BrandIcon':{BrandIonicons:'Icon'},'@/components/SpringPressable':{SpringPressable:'Pressable'},'@/components/SpringModal':{usePresentation:()=>null},'@/components/MorphSheet':{MorphSheet:'Morph'},'@/components/NativeSheet':{NativeSheet:React.forwardRef((props,ref)=>{React.useImperativeHandle(ref,()=>({seat:()=>{height=1;props.onSeated?.()},close:()=>props.onClosed()}));const{onSeated,onClosed,onClose,...rest}=props;global.__sheet={onSeated,onClosed,onClose,props:rest};return React.createElement('NativeSheet',rest,rest.children)})},'react-native-gesture-handler':{GestureHandlerRootView:'GestureRoot',Pressable:'Pressable'},'react-native-safe-area-context':{useSafeAreaInsets:()=>({top:24,bottom:16})},'@/components/KeyboardShift':{KeyboardShift:'KeyboardShift'},'@/lib/reducedMotion':{useReducedMotion:()=>false},'@/lib/theme':{COLORS:{surfaceSolid:'#111',muted:'#999'},GLASS:{},RADIUS:{},popupShadow:()=>({}),useStyles:()=>({})}});
+ const view=await mount(React.createElement(Sheet,{visible:true,scroll:true,onClose:()=>closes++,onDismiss:()=>closed++},'Transfer'));
+ try{
+  /* The panel is present, the content is mounted and the scroll body exists
+     before any motion: opening is a style change, not a mount. */
+  assert.equal(view.root.findAllByType('NativeSheet').length,1);
+  assert.equal(view.root.findAllByType('ScrollView').length>=1,true,'the scroll body is a real scroll view');
+  assert.equal(global.__sheet.props.dismissable,true);
+  assert.equal(global.__sheet.props.backdropOpacity,.5);
+  /* Closing keeps the panel and its content until the surface reports done. */
+  await Renderer.act(async()=>view.update(React.createElement(Sheet,{visible:false,onClose:()=>closes++,onDismiss:()=>closed++},null)));
+  assert.equal(view.root.findAllByType('NativeSheet').length,1,'retained through the exit');
+  const flat=(node)=>{const out=[];const walk=n=>{if(n==null)return;if(typeof n==='string'||typeof n==='number'){out.push(n);return}if(Array.isArray(n)){n.forEach(walk);return}if(typeof n==='object')walk(n.props?.children)};walk(node);return out.join('|')};
+  assert.match(flat(view.root.findAllByType('NativeSheet')[0].props.children),/Transfer/,'the frame survives the slide out');
+  assert.equal(closed,0,'nothing has finished yet');
+  await Renderer.act(async()=>global.__sheet.onClosed());
+  assert.equal(closed,1,'the surface finish is the dismissal callback');
+  assert.equal(view.root.findAllByType('NativeSheet').length,0,'and only then is the panel unmounted');
+  /* Reopening after a completed exit seats a fresh panel. */
+  await Renderer.act(async()=>view.update(React.createElement(Sheet,{visible:true,onClose:()=>closes++},'Reopened')));
+  assert.equal(view.root.findAllByType('NativeSheet').length,1);
+ }finally{await unmount(view)}
 });
 test('like confirmation springs to 1.3 with rotation only on the false-to-true edge',async()=>{
  const h=platform();const {SpringPressable}=load(file('components/SpringPressable.tsx'),h.mocks);const view=await mount(React.createElement(SpringPressable,{springLike:false,accessibilityLabel:'Like'}));

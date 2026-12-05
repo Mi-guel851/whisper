@@ -4,7 +4,7 @@ test('popup autofocus waits for a visible sheet frame, registers its input and c
  let focused=0,ready=false;const frames=new Map();let serial=0;const oldRequest=global.requestAnimationFrame,oldCancel=global.cancelAnimationFrame;
  global.requestAnimationFrame=fn=>{frames.set(++serial,fn);return serial;};global.cancelAnimationFrame=id=>frames.delete(id);
  const Input=React.forwardRef((props,ref)=>{React.useImperativeHandle(ref,()=>({focus:()=>focused++}));return React.createElement('SheetInput',props);});
- const {PopupTextInput}=load(path.resolve(__dirname,'../components/PopupTextInput.tsx'),{'react-native':{TextInput:Input},'@gorhom/bottom-sheet':{BottomSheetTextInput:Input,useBottomSheetInternal:()=>({})},'@/lib/sheetPresentation':{useSheetPresented:()=>ready}});
+ const {PopupTextInput}=load(path.resolve(__dirname,'../components/PopupTextInput.tsx'),{'react-native':{TextInput:Input},'@/lib/sheetPresentation':{useSheetPresented:()=>ready}});
  let view;try{
   await Renderer.act(async()=>{view=Renderer.create(React.createElement(PopupTextInput,{autoFocus:true}))});assert.equal(frames.size,0);assert.equal(focused,0);assert.equal(view.root.findByType('SheetInput').props.autoFocus,false);
   ready=true;await Renderer.act(async()=>view.update(React.createElement(PopupTextInput,{autoFocus:true})));assert.equal(frames.size,1);for(const[id,fn]of frames){frames.delete(id);fn()}assert.equal(focused,1);
