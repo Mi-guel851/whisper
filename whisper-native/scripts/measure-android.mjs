@@ -203,6 +203,14 @@ execFileSync("sleep", ["3"]);
 const frames = frameStats();
 const afterScrollMb = memoryMb();
 
+/* Screen TTI is a JS-side event: `lib/screenTiming.ts` publishes a bounded,
+   release-only ring on `globalThis.__WHISPER_SCREEN_TIMINGS__`, keyed by route
+   (see docs/PERFORMANCE.md §6.1). There is no adb surface for it, so the
+   protocol below states exactly which navigation loop to drive and what to
+   read back; the symbol is named here so the operator does not have to grep
+   for it, and so a future harness has one place to collect from. */
+const SCREEN_TIMING_SYMBOL = "__WHISPER_SCREEN_TIMINGS__";
+
 const report = {
   label,
   package: PACKAGE,
@@ -215,6 +223,13 @@ const report = {
     p90: starts.length ? percentile(starts, 90) : null,
   },
   memory: { afterStartMb, afterScrollMb },
+  screenTiming: {
+    /* Not collected by adb. Drive feed → conversation → back → notifications,
+       then read `medianMs`/`p90Ms` per route from the symbol below. */
+    symbol: SCREEN_TIMING_SYMBOL,
+    protocol: "docs/PERFORMANCE.md §6.1",
+    collected: false,
+  },
   frames,
   battery: {
     /* 5 minutes foreground with the feed on screen, then 5 minutes with the app

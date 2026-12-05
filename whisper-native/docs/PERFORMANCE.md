@@ -142,6 +142,55 @@ Not yet executed — requires hardware this environment does not have:
    consumed/unconsumed) with screenshots at 100% for ring/numeral
    alignment against the reference proportions.
 
+### 6.1 Screen time-to-interactive (the number JS alone knows)
+
+Cold start (§6.2) ends when the *process* paints. It says nothing about whether
+the screen the user asked for is usable, which is the only latency they feel:
+a conversation that opens in 180ms and hydrates its history for another 700ms
+is a stalled app, not a fast one.
+
+Since this pass the app records that itself. `lib/useObserveScreenReady.ts`
+already had the correct readiness gate for the observability SDK — session
+restored, theme ready, splash faded, screen focused, its own content usable —
+and it already marked on the *frame after* the commit rather than at the
+commit. Tier 4 wires that same mark into `lib/screenTiming.ts`, a release-only,
+bounded ring (40 routes × 20 samples) published on `globalThis`.
+
+**How to read it off a phone**
+
+```
+# 1. install the release APK, open it, let the splash finish
+# 2. drive one navigation loop, e.g.
+adb shell am start -W -n com.whisper.app/.MainActivity   # cold
+#    tap through: feed → conversation → back → notifications → back
+# 3. read the table (Metro inspector / a dev-menu JS console, or the harness)
+__WHISPER_SCREEN_TIMINGS__
+```
+
+Each row is `{ route, samples, medianMs, p90Ms, lastMs }`. `medianMs` is the
+number to quote — a single open is noise. `p90Ms` is the number that decides
+whether the screen "feels" fast on a slow phone. A route with `samples: 0` was
+mounted but never reached readiness, which is itself a finding.
+
+**What "ready" excludes, deliberately**
+
+It is not "the first render" and not "the data arrived". A cached, offline or
+error state counts as usable (that is what the user sees and can act on), while
+a skeleton does not. Both the SDK mark and the ring share the gate, so the two
+can never disagree about the same open.
+
+**Targets, once measured**
+
+| Screen | median | p90 |
+| --- | --- | --- |
+| Feed, warm start | ≤ 400 ms | ≤ 800 ms |
+| Conversation (cached history) | ≤ 300 ms | ≤ 700 ms |
+| Notifications | ≤ 400 ms | ≤ 900 ms |
+| Any pushed settings-style page | ≤ 250 ms | ≤ 600 ms |
+
+These are targets, not results. No number in this table has been observed on
+hardware yet.
+
 ## 7. Regression status
 
 - `npx tsc --noEmit`: clean.
@@ -383,8 +432,95 @@ against an allow-list where each entry states why it is safe to keep ticking.
   ±3% noise floor, so a single-phone difference cannot be mistaken for a result.
 - With no device attached it exits 2 and says so. It never invents a number.
 
-### Still not done, and still stated plainly
+## 13. Tier 1–4 completed (2026-12-05, second pass)
 
-No FPS, cold-start, memory or battery figure exists for this branch. The
-tooling to produce them is committed and tested; producing them requires a
-phone, and no phone exists in this environment.
+The first pass left five items unmeasured. This one finished them, and each
+entry below names the cost that was actually removed rather than the API that
+was adopted.
+
+### Tier 1 · sheets — the JS engine is gone
+
+`@gorhom/bottom-sheet` (and its `@gorhom/portal` dependency) is **removed from
+`package.json` and the lockfile**, not merely unused. Every `<Sheet>` in the app
+now animates one `translateY` spring on the UI thread
+(`components/NativeSheet.tsx`):
+
+| removed | why it cost the user |
+| --- | --- |
+| snap-point sort after mount | ran in the frame after the tap |
+| `enableDynamicSizing` re-measure | a second layout pass once content measured |
+| `forceClose` + JS callback | exit start and end both waited on JS |
+| second gesture root | an extra tree around every sheet |
+| `BottomSheetTextInput` registration | an input that could not focus until the JS sheet said so |
+
+What is **kept, deliberately**: the modal window. A sheet is raised from inside
+a screen, and the tab bar is drawn *over* every scene in the tab stack, so an
+in-tree panel on a tab would slide up underneath the dock. The web's answer is
+`createPortal(…, document.body)`; the native equivalent is a window.
+
+What is **not** used, and why: `FormSheet` from `react-native-screens/experimental`
+is a real `BottomSheetBehavior` dialog on Android and `UISheetPresentationController`
+on iOS, and it is the right destination — but it is only compiled when RNScreens
+is built with `RNS_GAMMA_ENABLED=1`, which Expo prebuild does not set. Rendering
+it today would resolve a `codegenNativeComponent` with no view manager and throw
+on the first tap. `lib/nativeSheet.ts` holds that verdict as a single boolean
+with the reason next to it, and `tests/native-sheet.test.mjs` fails if someone
+flips it without doing the build work first.
+
+Centred dialogs (`variant="center"`, 5 sites) stay on the measured FLIP path: a
+centred card that scales in from the pressed point is what the web draws, and a
+bottom sheet would be a different control.
+
+### Tier 2 · lists and images
+
+- `notifications.tsx` — both panes (whispers, alerts) recycle. FlashList 2 has
+  **no `sections` prop**, so `lib/sectionRows.ts` flattens sections into typed
+  heading/item rows; empty sections contribute nothing at all.
+- `chat/EmojiPanel.tsx` — same flattening. Sticky headings are row indices now
+  (`stickyHeaderIndices`), and a category jump is an exact `scrollToIndex`, so
+  the estimated jump and its 80ms settle timer are deleted.
+- `conversation.tsx` — **still a FlatList, on purpose.** It positions each row
+  from a measured height, and a row that grew after measurement (voice duration,
+  quote wrap) left its neighbours on stale offsets and bubbles overlapped. A
+  test asserts that reason is still written down, so a future "finish the
+  migration" cannot silently reintroduce the defect.
+- `LoadingImage` — `recyclingKey` (the native view is reused across recycled
+  cells), `allowDownscaling` (a 4000px photo is never decoded in full to fill a
+  56px avatar), and no skeleton pulse on a memory hit, because a pulse exists to
+  cover a fetch and a memory hit has no fetch.
+
+### Tier 3 · bundle splitting
+
+`app.json` sets `extra.router.asyncRoutes` to `{ android: true, ios: true,
+default: false }`. The router context is then generated with `importMode:
+'lazy'`, so each route module becomes its own async require instead of being
+linked into the 12 MB initial bundle. Verified against Expo's own resolution
+function (`getAsyncRoutesFromExpoConfig`), not against the presence of a key.
+
+**Honest limit:** this controls *whether route modules are split*, not how the
+0.1 MB-per-route chunks are grouped. On native there is no `splitChunks` — the
+export path hard-codes `splitChunks: false` for native — so the win is "routes
+load on demand", not "a smaller Hermes bytecode file". The bytecode size will
+only move once `expo export` emits per-route `.hbc`, which it does not yet.
+
+### Tier 4 · screen TTI
+
+`lib/screenTiming.ts`: a release-only, bounded ring (40 routes × 20 samples)
+fed by the same readiness gate the observability SDK already used — session
+restored, theme ready, splash done, screen focused, its own content usable —
+and marked on the **frame after** the commit, not at the commit. It is published
+on `globalThis.__WHISPER_SCREEN_TIMINGS__` as `{ route, samples, medianMs,
+p90Ms, lastMs }` per route and is specified end to end in §6.1 below.
+
+Cost per screen open: one Map read and one object write. No timer, no listener,
+no subscription. Dev builds record nothing.
+
+### What is still unmeasured, and why
+
+Everything in §6 that needs a device: cold start, FPS, memory trend, battery
+mAh, and the TTI numbers themselves. The tooling is committed and tested
+(`npm run measure:android`, `npm run measure:compare`, §6.1). No phone exists in
+this environment, so no number is claimed.
+
+The 7 `createContext` sites also stay as they are until a measurement says the
+provider re-renders are visible; merging contexts without evidence is churn.

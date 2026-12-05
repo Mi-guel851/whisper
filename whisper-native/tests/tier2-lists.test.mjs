@@ -78,6 +78,23 @@ test("the transcript is intentionally still a FlatList, with the reason kept", (
   assert.match(transcript, /Normal flow\s*\n?\s*cannot overlap|bubbles physically collided/, "including what went wrong the last time");
 });
 
+test("route-level code splitting is on for native, off for the web baseline", async () => {
+  /* `expo-router` reads `extra.router.asyncRoutes` per platform; when it is
+     true for a platform the router context is generated with `importMode:
+     'lazy'`, so each route module is a separate async require instead of
+     being linked into the initial bundle. The helper below is Expo's own
+     resolution function, so this asserts the setting is wired, not that the
+     key exists in a file. */
+  const { createRequire } = await import("node:module");
+  const require = createRequire(import.meta.url);
+  const { getAsyncRoutesFromExpoConfig } = require("../node_modules/expo/node_modules/@expo/cli/build/src/start/server/middleware/metroOptions.js");
+  const exp = JSON.parse(read("../app.json")).expo;
+  assert.equal(getAsyncRoutesFromExpoConfig(exp, "production", "android"), true);
+  assert.equal(getAsyncRoutesFromExpoConfig(exp, "production", "ios"), true);
+  assert.equal(getAsyncRoutesFromExpoConfig(exp, "production", "web"), false, "web output keeps its sync baseline");
+  assert.equal(exp.extra.router.root, "./app", "the setting lives beside the router root it applies to");
+});
+
 test("images decode natively, reuse their view and skip the skeleton on a memory hit", () => {
   const image = code("../components/LoadingImage.tsx");
   assert.match(image, /recyclingKey=\{uri\}/, "the native view is reused across recycled cells");
