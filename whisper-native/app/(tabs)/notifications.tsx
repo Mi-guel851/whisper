@@ -19,7 +19,9 @@ import { Asset, requestPermissionsAsync } from "expo-media-library";
 import { router, useFocusEffect, usePathname } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, RefreshControl, SectionList, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, RefreshControl, StyleSheet, Text, View } from "react-native";
+import { FlashList } from "@shopify/flash-list";
+import { flattenSections, sectionRowType, type SectionRow } from "@/lib/sectionRows";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -484,6 +486,14 @@ function Notifications() {
       { key: "earlier" as const, title: "Earlier", count: 0, data: earlier },
     ].filter((section) => section.data.length > 0);
   }, [visibleWhispers]);
+
+  /* FlashList has no `sections` prop, so the two headings become rows. The
+     recycle pool then holds exactly one row shape per kind, which is what
+     keeps a long activity history cheap to scroll. */
+  const whisperRows = useMemo(
+    () => flattenSections<Whisper, (typeof sections)[number]>(sections, (whisper) => whisper.id, (section) => `header:${section.key}`),
+    [sections],
+  );
 
   const filteredEmpty = !loading && whispers.length > 0 && visibleWhispers.length === 0;
 
@@ -998,23 +1008,21 @@ function Notifications() {
   }, [userId, activityKey]);
 
   const whispersPane = useMemo(() => (
-        <SectionList
-          sections={sections}
-          keyExtractor={rowKey}
+        <FlashList
+          data={whisperRows}
+          keyExtractor={(row) => row.key}
+          getItemType={sectionRowType}
           onEndReached={() => void loadOlderWhispers()}
           onEndReachedThreshold={0.3}
           ListFooterComponent={olderLoading ? <ActivityIndicator style={{ padding: 16 }} color={COLORS.purple} /> : null}
-          windowSize={9}
-          initialNumToRender={8}
-          maxToRenderPerBatch={6}
-          updateCellsBatchingPeriod={50}
           style={styles.flex}
-          stickySectionHeadersEnabled={false}
           contentContainerStyle={[styles.list, { paddingBottom: TAB_BAR_SPACE + 54 }]}
           ListHeaderComponent={selectionMode ? null : filters}
-          renderSectionHeader={({ section }) => sectionHeader(section as typeof sections[number])}
+          /* FlashList recycles rows, so a heading is drawn by the renderer that
+             owns the row kind rather than by `renderSectionHeader`. */
+          renderItem={({ item: row }: { item: SectionRow<Whisper, (typeof sections)[number]> }) =>
+            row.kind === "header" ? sectionHeader(row.section) : renderWhisperItem({ item: row.item })}
           refreshControl={<RefreshControl refreshing={refreshing} tintColor={COLORS.purple} onRefresh={refreshActivity} />}
-          renderItem={renderWhisperItem}
           ListEmptyComponent={
             loading ? (
               /* Skeleton rows in the shape of the real list — web: three
@@ -1050,17 +1058,12 @@ function Notifications() {
             )
           }
         />
-  ), [sections, styles, refreshing, refreshActivity, selectionMode, filters, sectionHeader, renderWhisperItem, loading, loadError, filteredEmpty, filter, load, loadOlderWhispers, olderLoading]);
+  ), [whisperRows, sections, styles, refreshing, refreshActivity, selectionMode, filters, sectionHeader, renderWhisperItem, loading, loadError, filteredEmpty, filter, load, loadOlderWhispers, olderLoading]);
   const alertsPane = useMemo(() => (
-        <SectionList
-          sections={alerts.length > 0 ? [{ key: "alerts" as const, title: "Alerts", count: 0, data: alerts }] : []}
+        <FlashList
+          data={alerts}
           keyExtractor={rowKey}
-          windowSize={9}
-          initialNumToRender={8}
-          maxToRenderPerBatch={6}
-          updateCellsBatchingPeriod={50}
           style={styles.flex}
-          stickySectionHeadersEnabled={false}
           contentContainerStyle={[styles.alertList, { paddingBottom: TAB_BAR_SPACE + 54 }]}
           ListHeaderComponent={selectionMode ? null : <View style={{ paddingHorizontal: 18 }}>{alertsHeader}</View>}
           refreshControl={<RefreshControl refreshing={refreshing} tintColor={COLORS.purple} onRefresh={refreshActivity} />}

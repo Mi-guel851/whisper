@@ -55,7 +55,10 @@ test('notification segments retain separate measured lists and tab-only switches
   const source=read('app/(tabs)/notifications.tsx');assert.match(source,/<ActivityPane active=\{tab === "whispers"\}[^>]*>\{whispersPane\}/);assert.match(source,/<ActivityPane active=\{tab === "alerts"\}[^>]*>\{alertsPane\}/);
   const whispers=source.slice(source.indexOf('  const whispersPane = useMemo'),source.indexOf('  const alertsPane = useMemo'));
   const alerts=source.slice(source.indexOf('  const alertsPane = useMemo'),source.indexOf('\n\n  return (',source.indexOf('  const alertsPane = useMemo')));
-  for(const pane of [whispers,alerts]){assert.match(pane,/<SectionList/);assert.doesNotMatch(pane,/\btab\b/);assert.match(pane,/windowSize=\{9\}/)}
+  /* Both panes recycle: a headline list and an activity history are separate
+     measured lists, each with its own pool. FlashList has no window size, so
+     the old `windowSize={9}` marker is a negative assertion now. */
+  for(const pane of [whispers,alerts]){assert.match(pane,/<FlashList/);assert.doesNotMatch(pane,/\btab\b/);assert.doesNotMatch(pane,/windowSize=/)}
   assert.doesNotMatch(source,/enteredIds|FadeInDown|<BlurView/);
   assert.match(source,/useFocusEffect\(useCallback\(\(\) => \{\s*if \(!userId\) return;\s*let active = true/);
   assert.match(source,/return \(\) => task.cancel\(\)/);
