@@ -72,8 +72,24 @@ export const ADMIN_ROUTES: AdminRoute[] = [
   { href: "/admin/settings", label: "Settings", icon: "settings", permissions: [], group: "Overview" },
 ];
 
-/** The one /admin page that does not need a session. */
-export const ADMIN_LOGIN_PATH = "/admin/login";
+/**
+ * Where the admin signs in.
+ *
+ * Deliberately not under `/admin`. It is the one page that cannot require a
+ * session, and living outside that prefix means the gate never has to carry an
+ * exception for it: there is no path under `/admin` that an unauthenticated
+ * visitor can render. It is an ordinary page in every other way — the server
+ * sees the request, answers `no-store` and `noindex`, and nothing about the
+ * console is rendered.
+ *
+ * This address is not a secret and is not meant to be one. Signing in still
+ * takes an admin account's password and an authenticator code, and any
+ * `/admin` URL sends a signed-out visitor here anyway.
+ */
+export const ADMIN_LOGIN_PATH = "/a-d-m-i-n/login";
+
+/** Where that page used to live. Old bookmarks are redirected, not broken. */
+export const ADMIN_LOGIN_LEGACY_PATH = "/admin/login";
 
 /**
  * The permissions that open `pathname`, or null when the page needs none.

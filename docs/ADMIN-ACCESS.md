@@ -87,12 +87,15 @@ to every signed-in admin.
 | `/admin/system` | `audit.view` |
 | `/admin/team` | `team.manage` |
 | `/admin/settings` | a session |
-| `/admin/login` | nothing |
+| `/a-d-m-i-n/login` (sign in) | nothing |
 
 ## Signing in
 
-1. Open `/admin/login` and enter the email and password of a Whisper account
-   that is listed in `admin_users`.
+1. Open `/a-d-m-i-n/login` and enter the email and password of a Whisper
+   account that is listed in `admin_users`. The sign-in page is the only admin
+   page that is not under `/admin`, because it is the one page that cannot
+   require a session. `/admin/login`, where it used to live, redirects here for
+   a signed-out visitor and to `/admin` for a signed-in one.
 2. If the account has no authenticator yet, the next screen shows a QR code.
    Scan it, enter the six-digit code, and enrolment is complete. Until then the
    account holds `totp.setup` only.
@@ -154,7 +157,7 @@ From `/admin/team` (superadmin only):
 
 - **Add** — an email that already belongs to a Whisper account, and a role. No
   email is sent and no account is created; the person signs in at
-  `/admin/login` and enrols an authenticator on their first visit.
+  `/a-d-m-i-n/login` and enrols an authenticator on their first visit.
 - **Change role** — takes effect on their next request. Their sessions are
   revoked, so a downgrade cannot be outlived by an old session.
 - **Deactivate / reactivate** — revokes every session the admin holds.

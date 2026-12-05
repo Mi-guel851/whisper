@@ -78,16 +78,17 @@ question the trail exists to answer.
 
 On the way in, the middleware (`middleware.ts`) does the same for pages:
 
-- `/admin` and everything under it requires a live session, except
-  `/admin/login`.
+- `/admin` and everything under it requires a live session. The sign-in page
+  is at `/a-d-m-i-n/login`, outside that prefix, so there is no page under
+  `/admin` that a signed-out visitor can render.
 - The route's permissions are applied, so a role that cannot open a page is
   redirected rather than shown a page of errors.
 - The `x-admin-identity` header is **deleted from every incoming request**
   before the middleware sets its own, so a client cannot name itself. The
   layout renders from that header, which is why the identity in the sidebar is
   the server's, not the browser's.
-- Admin responses are `Cache-Control: private, no-store` and
-  `X-Robots-Tag: noindex, nofollow`.
+- Admin responses, the sign-in page included, are
+  `Cache-Control: private, no-store` and `X-Robots-Tag: noindex, nofollow`.
 
 ### CSRF
 

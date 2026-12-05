@@ -29,7 +29,7 @@ import {
  *
  * Superadmin only. Adding an admin binds an existing Whisper account to a role;
  * no email is sent and no account is created. The person signs in at
- * /admin/login with their own password and enrols an authenticator on their
+ * /a-d-m-i-n/login with their own password and enrols an authenticator on their
  * first visit, which is why a new admin shows "No authenticator" until they do.
  *
  * WHAT THE GUARD RAILS ARE, AND WHY THEY ARE HERE RATHER THAN ONLY ON THE SERVER

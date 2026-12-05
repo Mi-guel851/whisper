@@ -18,7 +18,7 @@
  *
  * No email is sent and no account is created. `email` must already belong to a
  * Whisper account; the row binds that account to a role. The person then signs
- * in at /admin/login with their own password and enrols an authenticator on
+ * in at /a-d-m-i-n/login with their own password and enrols an authenticator on
  * their first visit — which is why a new admin is created with `totp_enabled`
  * false and can do nothing until they have.
  *

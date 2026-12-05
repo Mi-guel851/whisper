@@ -63,8 +63,14 @@ const {
   isPermission,
 } = await import("../supabase/functions/_shared/adminRoles.ts");
 const appRoles = await import("@/lib/admin/roles");
-const { ADMIN_ROUTES, ADMIN_LOGIN_PATH, requiredPermissions, mayOpen, visibleRoutes } =
-  await import("@/lib/admin/routes");
+const {
+  ADMIN_ROUTES,
+  ADMIN_LOGIN_PATH,
+  ADMIN_LOGIN_LEGACY_PATH,
+  requiredPermissions,
+  mayOpen,
+  visibleRoutes,
+} = await import("@/lib/admin/routes");
 const appMask = await import("@/lib/admin/mask");
 const fnMask = await import("../supabase/functions/_shared/adminMask.ts");
 const appTemp = await import("@/lib/admin/tempPassword");
@@ -257,10 +263,25 @@ async function pagesUnder(dir) {
 const pages = (await pagesUnder("app/admin")).sort();
 const pagePath = (file) => `/${file.replace(/^app\//, "").replace(/\/page\.tsx$/, "")}`;
 
-/* Two pages are deliberately outside the table: the sign-in screen, which is
-   the one page that cannot require a session, and the old /admin/grant-coins
-   URL, which only redirects to /admin/coins. */
-const UNLISTED = new Set([ADMIN_LOGIN_PATH, "/admin/grant-coins"]);
+/* One page under app/admin is deliberately outside the table: the old
+   /admin/grant-coins URL, which only redirects to /admin/coins. The sign-in
+   screen is not under app/admin at all — it is the one page that cannot
+   require a session, so it has its own address and the gate has no exception
+   to carry. */
+const UNLISTED = new Set(["/admin/grant-coins"]);
+
+assert.ok(
+  !ADMIN_LOGIN_PATH.startsWith("/admin"),
+  "the sign-in page must live outside the gated prefix, or the gate needs an exception for it"
+);
+assert.ok(
+  await exists(`app${ADMIN_LOGIN_PATH}/page.tsx`),
+  `ADMIN_LOGIN_PATH is ${ADMIN_LOGIN_PATH} but app${ADMIN_LOGIN_PATH}/page.tsx does not exist`
+);
+assert.ok(
+  !(await exists(`app${ADMIN_LOGIN_LEGACY_PATH}/page.tsx`)),
+  `the sign-in page has moved, but ${ADMIN_LOGIN_LEGACY_PATH} still has a page — the old address is not a redirect, it is a second sign-in page`
+);
 
 for (const file of pages) {
   const pathname = pagePath(file);
@@ -282,7 +303,7 @@ for (const route of ADMIN_ROUTES) {
 
 assert.equal(new Set(ADMIN_ROUTES.map((r) => r.href)).size, ADMIN_ROUTES.length, "no route is listed twice");
 assert.ok(
-  !ADMIN_ROUTES.some((route) => route.href === ADMIN_LOGIN_PATH),
+  !ADMIN_ROUTES.some((route) => route.href === ADMIN_LOGIN_PATH || route.href === ADMIN_LOGIN_LEGACY_PATH),
   "the sign-in page must not be a routed section"
 );
 
@@ -466,6 +487,20 @@ for (const [pathname, guards] of Object.entries(GUARDED)) {
 }
 console.log(`PASS every role that can open a page can use everything the page shows (${checkedCalls} role/call pairs)`);
 
+/* The sign-in page is the one page a visitor with no session can render, so
+   every function it reaches for must be one that asks for nothing. */
+const signInSource = await read(`app${ADMIN_LOGIN_PATH}/page.tsx`);
+const signInCalls = new Set([...signInSource.matchAll(CONSOLE_CALL)].map((match) => match[1]));
+assert.ok(signInCalls.size > 0, "the sign-in page makes no console call — has the call pattern changed?");
+for (const fn of signInCalls) {
+  assert.deepEqual(
+    await functionPermissions(fn),
+    [],
+    `the sign-in page calls ${fn}, which demands a permission a visitor signing in cannot hold`
+  );
+}
+console.log(`PASS the sign-in page calls only functions that need no session (${[...signInCalls].join(", ")})`);
+
 /* ========================================================================== */
 /* 5. The proxy: what a browser may reach, and what it may see                 */
 /* ========================================================================== */
@@ -530,6 +565,7 @@ assert.match(session, /from "@\/lib\/admin\/cookie"/, "the server half imports t
 /* No browser-side code may hold the session token. */
 const browserSources = [
   ...(await pagesUnder("app/admin")),
+  ...(await pagesUnder("app/a-d-m-i-n")),
   ...(await readdir(path.join(ROOT, "components/admin"))).map((name) => `components/admin/${name}`),
   "lib/admin/consoleClient.ts",
   "lib/admin/client.ts",
@@ -558,7 +594,21 @@ assert.match(
   "an incoming identity header is stripped before the middleware sets its own — otherwise a client could name itself"
 );
 assert.match(middleware, /requestHeaders\.set\(IDENTITY_HEADER, gate\.value\)/);
-assert.match(middleware, /ADMIN_LOGIN_PATH/, "the sign-in page is exempt from the gate");
+assert.match(
+  middleware,
+  /isAdminPath\(pathname\) \|\| pathname === ADMIN_LOGIN_PATH/,
+  "the gate lets the sign-in page through without a session, and nothing else"
+);
+assert.match(
+  middleware,
+  /ADMIN_LOGIN_LEGACY_PATH/,
+  "the sign-in page's old address is redirected rather than left as a dead end"
+);
+assert.match(
+  middleware,
+  /isAdminPath\(req\.nextUrl\.pathname\)/,
+  "the no-store and noindex headers cover the sign-in page as well as /admin"
+);
 assert.match(middleware, /verifyAdminSession/, "the gate verifies the session");
 assert.match(middleware, /mayOpen/, "the gate applies the route's permissions");
 assert.match(middleware, /no-store/, "admin pages are never cached");
@@ -617,7 +667,7 @@ console.log(`
 STILL REQUIRES A LIVE PROJECT (not covered here):
   1. supabase db push — migrations 202612030001…202612030007
   2. supabase functions deploy <each admin-* function>   (18 functions)
-  3. Insert the first superadmin into admin_users, then sign in at /admin/login
+  3. Insert the first superadmin into admin_users, then sign in at /a-d-m-i-n/login
      and enrol an authenticator. Until one admin exists, admin_legacy_gate_open()
      keeps the old PIN panel working; after that it closes.
   4. Sign in as each role and confirm the sidebar, the pages and the buttons

@@ -54,8 +54,10 @@ import type { AdminIdentity } from "@/lib/admin/session";
  * page and the Edge Function behind every button refuses the action. A role
  * that edits this component's `visibleRoutes` call gains nothing.
  *
- * The login screen renders inside this layout (Next.js has no per-page layout)
- * and is the one path that renders bare, with no sidebar and no identity.
+ * The sign-in page is not in here. It has its own address outside `/admin`
+ * (`ADMIN_LOGIN_PATH`), so it renders in the root layout, with no sidebar and
+ * no identity, and the middleware never lets an unauthenticated request
+ * reach this component.
  */
 
 const ICONS: Record<AdminIcon, typeof Users> = {
@@ -162,9 +164,6 @@ export default function AdminShell({
     () => routes.find((route) => isActive(pathname, route))?.label ?? "Admin",
     [routes, pathname]
   );
-
-  /* The login screen. No sidebar, no identity, nothing that needs a session. */
-  if (pathname === ADMIN_LOGIN_PATH) return <>{children}</>;
 
   /* The middleware redirects an unauthenticated request before it gets here.
      Reaching this branch means the layout was rendered without the middleware

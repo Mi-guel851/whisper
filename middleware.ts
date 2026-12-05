@@ -13,12 +13,14 @@ import {
   sessionCookieHeader,
   verifyAdminSession,
 } from "@/lib/admin/session";
-import { ADMIN_LOGIN_PATH, mayOpen } from "@/lib/admin/routes";
+import { ADMIN_LOGIN_LEGACY_PATH, ADMIN_LOGIN_PATH, mayOpen } from "@/lib/admin/routes";
 
 /* ------------------------------------------------------------------------- *
  * THE /admin GATE
  *
- * Every /admin page except the login screen requires a live admin session.
+ * Every /admin page requires a live admin session. The sign-in page is not
+ * under /admin — it has its own address (ADMIN_LOGIN_PATH) — so there is no
+ * page in the gated prefix that an unauthenticated visitor can render.
  * The check is one call to the `admin-verify-session` Edge Function, which is
  * the only thing in this product that knows what a session is — the session
  * table, the role matrix and the audit trail all live there, and a second
@@ -41,10 +43,16 @@ type AdminGate =
   | { kind: "redirect"; location: string; clearCookie?: boolean }
   | { kind: "identity"; value: string; refreshCookie?: string };
 
+/** Every path the console owns: the `/admin` pages and the sign-in page. */
+function isAdminPath(pathname: string): boolean {
+  return pathname === "/admin" || pathname.startsWith("/admin/") || pathname === ADMIN_LOGIN_PATH;
+}
+
 async function adminGate(req: NextRequest): Promise<AdminGate> {
   const { pathname, search } = req.nextUrl;
-  if (pathname !== "/admin" && !pathname.startsWith("/admin/")) return { kind: "pass" };
-  if (pathname === ADMIN_LOGIN_PATH) return { kind: "pass" };
+  /* The sign-in page needs no session, so it sits outside `/admin` and the
+     gate has no exception to make for it. Nothing else is public. */
+  if (!isAdminPath(pathname) || pathname === ADMIN_LOGIN_PATH) return { kind: "pass" };
 
   const token = readSessionCookie(req.headers);
   const verified = await verifyAdminSession(token, req.headers);
@@ -61,6 +69,10 @@ async function adminGate(req: NextRequest): Promise<AdminGate> {
   }
 
   const { admin, session } = verified.data;
+  /* The sign-in page's old address. Signed in, there is nothing to sign in
+     to, so the console is where they meant to be. A signed-out visitor took
+     the branch above and is already on the page's new home. */
+  if (pathname === ADMIN_LOGIN_LEGACY_PATH) return { kind: "redirect", location: "/admin" };
   if (!mayOpen(pathname, admin.permissions)) {
     const home = new URL("/admin", req.url);
     home.searchParams.set("denied", pathname);
@@ -208,8 +220,9 @@ export async function middleware(req: NextRequest) {
   }
   /* Admin pages are per-role and per-session. A shared cache must never hold
      one, and `private` keeps it out of intermediaries even when the response
-     happens to look cacheable. */
-  if (req.nextUrl.pathname.startsWith("/admin")) {
+     happens to look cacheable. The sign-in page gets the same treatment: it is
+     not per-session, but it is not a page to cache or index either. */
+  if (isAdminPath(req.nextUrl.pathname)) {
     response.headers.set("Cache-Control", "private, no-store");
     response.headers.set("X-Robots-Tag", "noindex, nofollow");
   }

@@ -8,6 +8,7 @@ import { KeyRound, Loader2, ShieldCheck, Smartphone } from "lucide-react";
 
 import { AdminButton, adminInputClass } from "@/components/admin/primitives";
 import { AdminRequestError, consoleFetch } from "@/lib/admin/consoleClient";
+import { ADMIN_LOGIN_LEGACY_PATH, ADMIN_LOGIN_PATH } from "@/lib/admin/routes";
 
 /**
  * Signing in to the admin console.
@@ -23,6 +24,9 @@ import { AdminRequestError, consoleFetch } from "@/lib/admin/consoleClient";
  *
  * A password alone never opens the console, and the browser never holds a
  * credential: there is no token in state, in storage, or in the URL.
+ *
+ * The page lives outside `/admin` (see `ADMIN_LOGIN_PATH`). It renders in the
+ * root layout, not the admin one, so nothing here depends on an identity.
  */
 
 type Step = "password" | "totp" | "setup";
@@ -35,7 +39,13 @@ type SessionResponse = { new_country?: boolean };
 function safeNext(value: string | null): string {
   if (!value) return "/admin";
   const path = value.startsWith("/") && !value.startsWith("//") ? value : "/admin";
-  return path === "/admin/login" || path.startsWith("/admin/login?") ? "/admin" : path;
+  /* The gate can hand back this page's own address (the old one, as `next`,
+     when a bookmark pointed there). Signing in and landing on the sign-in
+     form again is not what anyone meant. */
+  const backToSignIn = [ADMIN_LOGIN_PATH, ADMIN_LOGIN_LEGACY_PATH].some(
+    (signIn) => path === signIn || path.startsWith(`${signIn}?`)
+  );
+  return backToSignIn ? "/admin" : path;
 }
 
 function errorText(err: unknown): string {
@@ -45,8 +55,9 @@ function errorText(err: unknown): string {
 
 export default function AdminLoginPage() {
   /* `useSearchParams` opts a statically rendered page into client rendering, and
-     Next.js requires a boundary for it. The admin layout is dynamic anyway
-     (it reads headers), so this is belt and braces rather than a workaround. */
+     Next.js requires a boundary for it. This segment is rendered on demand
+     (see `layout.tsx`), so the boundary is belt and braces rather than a
+     workaround. */
   return (
     <Suspense fallback={<main className="min-h-screen theme-bg-gradient" />}>
       <AdminLoginForm />

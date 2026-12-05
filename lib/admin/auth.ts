@@ -5,6 +5,7 @@ import { clientIp, consumeMulti, rateLimitedResponse, type Guard } from "@/lib/a
 import { isAdminEmail } from "@/lib/admin/emails";
 import { readSessionCookie, verifyAdminSession } from "@/lib/admin/session";
 import type { AdminRole, Permission } from "@/lib/admin/roles";
+import { ADMIN_LOGIN_PATH } from "@/lib/admin/routes";
 
 /**
  * The one authorization boundary for every admin operation.
@@ -306,7 +307,7 @@ export async function requireAdmin(
   const db = serviceClient();
   if (!(await legacyGateOpen(db))) {
     throw new AdminAuthError(
-      "The legacy admin gate is closed. Sign in at /admin/login.",
+      `The legacy admin gate is closed. Sign in at ${ADMIN_LOGIN_PATH}.`,
       403
     );
   }
