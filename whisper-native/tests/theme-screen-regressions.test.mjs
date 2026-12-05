@@ -35,18 +35,24 @@ test("the legal ink tokens provide dark and light contrast", () => {
 });
 
 test("Activity and the navigation chrome share the live frosted-glass policy", () => {
-  /* SDK 55 introduced the valid Android BlurTargetView; SDK 57 keeps it. The tab dock targets
-     the active scene while other surfaces use the isolated ambient backdrop.
-     Real Dimezis blur remains enabled, with downsampling for scroll surfaces. */
+  /* One policy, two consumers: the scrollable Activity screen and the dock.
+   *
+   * The scroll surfaces keep the shared live-blur tiers (chrome 4, list 8) —
+   * now executed by the app's own `NativeBlurView` (RenderEffect on Android
+   * 12+, a UIKit material on iOS). The dock has left this policy entirely: it
+   * is the platform's tab bar, so its "frost" is the OS material and there is no
+   * JS blur behind it. */
   assert.match(blur, /export const BLUR_METHOD: BlurMethod = "dimezisBlurView"/);
   assert.match(blur, /export const BLUR_REDUCTION = 4/);
   assert.match(blur, /export const BLUR_REDUCTION_LIST = 8/);
   assert.match(activity, /scheduleUiWork/);
   assert.match(activity, /writeCacheDeferred/);
   assert.doesNotMatch(activity, /BlurView|blurReductionFactor/);
-  /* Neither screen mounts a private BlurView any more; the chrome is the one
-     place that owns live blur, and it reads the shared policy constants. */
+  /* Neither screen mounts a private BlurView any more. */
   assert.doesNotMatch(friends, /BlurView|blurReductionFactor/);
+  /* The dock is native chrome: a platform material, no sampled backdrop. */
   const tabs = read("../app/(tabs)/_layout.tsx");
-  assert.match(tabs, /<GlassSurface[\s\S]*?blurTarget=\{activeScreenTarget\}[\s\S]*?blurMethod=\{CHROME_BLUR_METHOD\}[\s\S]*?intensity=\{CHROME_BLUR_INTENSITY\}/);
+  assert.match(tabs, /<NativeTabs/);
+  assert.doesNotMatch(tabs, /GlassSurface|blurTarget|CHROME_BLUR_METHOD|CHROME_BLUR_INTENSITY/);
+  assert.match(read("../lib/nativeTabBar.ts"), /blurEffect: translucent \? "systemChromeMaterial" : "none"/);
 });

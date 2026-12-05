@@ -1,95 +1,122 @@
+/**
+ * THE DOCK IS A NATIVE CONTROL — this suite pins the contract that replaced
+ * the JS tab bar.
+ *
+ * The old suite rendered `GlassTabBar` through a fake `expo-router/js-tabs`
+ * navigator and asserted its optimistic highlight, its press coalescing and its
+ * frame-scheduled navigation. All of that machinery existed because a tab
+ * switch waited for JS. It is gone: `NativeTabs` hands the bar to
+ * UITabBarController / BottomNavigationView, the OS selects the tab and swaps
+ * the scene, and JS is told afterwards so it can render the screen.
+ *
+ * What still needs guarding is the part that is *ours*: the tab list, its
+ * order, its labels, its badges, and the fact that the layout describes that
+ * data rather than hiding behaviour in a hand-written copy. Those are checked
+ * against the real `lib/nativeTabBar.ts` (see helpers/load-tab-policy.mjs) and
+ * the real layout source.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+
 import * as navigation from "../lib/navigation.ts";
-const require = createRequire(import.meta.url);
-const React = require("react");
-const Renderer = require("react-test-renderer");
-const loadTsx = require("./helpers/load-tsx.cjs");
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-const frames = new Map(); let frameId = 0;
-globalThis.requestAnimationFrame = callback => { const id=++frameId;frames.set(id,callback);return id; };
-globalThis.cancelAnimationFrame = id => frames.delete(id);
-function frame() { const callbacks=[...frames.values()];frames.clear();for(const callback of callbacks)callback(0); }
+import { loadTabPolicy } from "./helpers/load-tab-policy.mjs";
 
-function harness() {
-  const routes = navigation.TAB_NAMES.map((name) => ({ name, key: `key-${name}` }));
-  const calls = [], prevented = new Set();
-  let pathname = "/feed";
-  const nav = {
-    emit: ({ target }) => ({ defaultPrevented: prevented.has(target) }),
-    navigate: (name) => calls.push(name),
-  };
-  function Tabs(props) { return props.tabBar({ state: { routes, index: 0 }, navigation: nav }); }
-  Tabs.Screen = () => null;
-  const style = new Proxy({}, { get: () => ({}) });
-  const colors = new Proxy({}, { get: () => "#111" });
-  const { default: Layout } = loadTsx(fileURLToPath(new URL("../app/(tabs)/_layout.tsx", import.meta.url)), {
-    "expo-router": { router: { push() {} }, usePathname: () => pathname },
-    "expo-router/js-tabs": { Tabs },
-    "expo-linear-gradient": { LinearGradient: "LinearGradient" },
-    "@react-native-masked-view/masked-view": { __esModule: true, default: "MaskedView" },
-    "react-native": { Platform: { OS: "android" }, View: "View", Text: "Text", Pressable: "Pressable", StyleSheet: { create: (value) => value, absoluteFill: {} } },
-    "react-native-safe-area-context": { useSafeAreaInsets: () => ({ bottom: 0 }) },
-    "@/lib/safeBlur": { BlurTargetView: "BlurTarget" },
-    "@/components/glass/GlassSurface": { GlassSurface: "GlassSurface" },
-    "@/lib/blur": { BLUR_REDUCTION: 1 },
-    "@/components/BrandIcon": { BrandIonicons: "Icon" },
-    "@/lib/badges": { useBadges: () => ({ unreadMessages: 0, unreadWhispers: 0, unreadAlerts: 0 }) },
-    "@/lib/crashGuard": { noteStage() {} },
-    "@/constants/routes": { isAppRoute: () => false },
-    "@/lib/navigation": navigation,
-    "@/components/RouteErrorBoundary": { __esModule: true, default: ({ children }) => children },
-    "@/lib/haptics": { vibrate() {} },
-    "@/components/Logo": { GhostMark: "Ghost" },
-    /* The press target is a native gesture wrapper (RectButton on Android). It
-       is a platform boundary, so the dock's own press logic is driven through a
-       plain host that keeps its accessible contract. */
-    "@/components/navigation/TabPressTarget": {
-      TabPressTarget: ({ onPress, label, selected, children }) =>
-        React.createElement("TabPressTarget", {
-          onPress,
-          accessibilityLabel: label,
-          accessibilityRole: "tab",
-          accessibilityState: { selected },
-        }, children),
-    },
-    "@/lib/theme": { COLORS: colors, GRADIENT_COLORS: ["#000", "#fff"], useStyles: () => style, GLASS: { tint: "dark", tabBar: {} } },
-  });
-  return { Layout, calls, prevented, setPath: value => {pathname=value;} };
-}
+const root = fileURLToPath(new URL("../", import.meta.url));
+const dock = loadTabPolicy(root);
 
-const originalError = console.error;
-console.error = (...args) => { if (!String(args[0]).includes("react-test-renderer is deprecated")) originalError(...args); };
-
-test("the real dock honors prevented taps, coalesces repeats and dispatches a rapid A → B → A", async () => {
-  const h = harness(); let view;
-  try {
-    await Renderer.act(async () => { view = Renderer.create(React.createElement(h.Layout)); });
-    const press = (label) => view.root.findByProps({ accessibilityLabel: label }).props.onPress();
-    h.prevented.add("key-discover");
-    await Renderer.act(async () => press("Discover"));
-    assert.deepEqual(h.calls, []);
-    h.prevented.clear();
-    await Renderer.act(async () => { press("Discover"); press("Discover"); press("Home"); });
-    assert.deepEqual(h.calls, [], "no destination mounts before press feedback commits");
-    await Renderer.act(async () => frame());
-    assert.deepEqual(h.calls, [], "returning to the source cancels the intermediate mount");
-    await Renderer.act(async () => { press("Inbox"); press("Profile"); });
-    assert.equal(view.root.findByProps({accessibilityLabel:"Profile"}).props.accessibilityState.selected,true);
-    assert.deepEqual(h.calls, []);
-    await Renderer.act(async () => frame());
-    assert.deepEqual(h.calls, ["profile"], "only the latest accepted destination mounts");
-    h.setPath("/profile");
-    await Renderer.act(async () => view.update(React.createElement(h.Layout,{revision:1})));
-    h.setPath("/feed");
-    await Renderer.act(async () => view.update(React.createElement(h.Layout,{revision:2})));
-    assert.equal(view.root.findByProps({accessibilityLabel:"Home"}).props.accessibilityState.selected,true,"external navigation cannot revive stale optimistic highlighting");
-  } finally { if (view) await Renderer.act(async () => view.unmount()); }
+test("the dock declares the five reference tabs, in order, with native icons", () => {
+  assert.equal(
+    dock.NATIVE_TABS.map((item) => item.name).join(","),
+    "feed,discover,dms,notifications,profile"
+  );
+  /* Order is the OS draw order, and muscle memory depends on it. The names are
+     the app's single tab vocabulary (`lib/navigation.ts`). */
+  /* `deepEqual` here compares values across a `vm` realm, where arrays are not
+     reference-equal — join to a plain string before comparing. */
+  assert.equal([...dock.NATIVE_TAB_NAMES].join(","), [...navigation.TAB_NAMES].join(","));
+  for (const item of dock.NATIVE_TABS) {
+    assert.ok(item.label.length > 0, `${item.name} has a label`);
+    /* Both platforms' icon vocabularies are filled, so neither can fall back to
+       a blank tab item. */
+    assert.ok(item.sfSymbol.default && item.sfSymbol.selected, `${item.name} has SF Symbols`);
+    assert.ok(item.materialIcon.default, `${item.name} has a Material Symbol`);
+  }
+  /* The one tab with a product-mandated resting dot. */
+  assert.equal(dock.NATIVE_TABS.filter((item) => item.persistentDot).length, 1);
+  assert.equal(dock.NATIVE_TAB_BY_NAME.dms.label, "Inbox");
 });
 
-test("tab decisions are correct across time reversal and after the coalescing window", () => {
+test("the dock's route list cannot drift from the router's", () => {
+  for (const item of dock.NATIVE_TABS) {
+    assert.ok(navigation.TAB_NAMES.includes(item.name), `${item.name} is a TAB_NAMES entry`);
+  }
+  assert.equal(dock.missingRoutes([...navigation.TAB_NAMES]).join(","), "");
+  assert.equal(dock.missingRoutes(["feed"]).join(","), "discover,dms,notifications,profile");
+});
+
+test("badge text is capped, summed per tab and absent when there is nothing to show", () => {
+  /* No badge means `undefined` — the OS draws nothing, which is cheaper than an
+     empty chip. */
+  assert.equal(dock.badgeValueFor("feed", { unreadMessages: 9, unreadWhispers: 9, unreadAlerts: 9 }), undefined);
+  assert.equal(dock.badgeValueFor("dms", { unreadMessages: 3, unreadWhispers: 0, unreadAlerts: 0 }), "3");
+  assert.equal(dock.badgeValueFor("dms", { unreadMessages: 12, unreadWhispers: 0, unreadAlerts: 0 }), "9+");
+  /* Whispers is whispers + alerts, exactly as the JS dock summed them. */
+  assert.equal(dock.badgeValueFor("notifications", { unreadMessages: 0, unreadWhispers: 2, unreadAlerts: 3 }), "5");
+  assert.equal(dock.badgeValueFor("profile", { unreadMessages: 4, unreadWhispers: 4, unreadAlerts: 4 }), undefined);
+  assert.equal(dock.badgeValueFor("dms", { unreadMessages: Number.NaN, unreadWhispers: 0, unreadAlerts: 0 }), undefined);
+});
+
+test("translucency follows the platform: iOS always, Android 12+ only", () => {
+  assert.equal(dock.supportsTranslucentTabBar("ios", 15), true);
+  assert.equal(dock.supportsTranslucentTabBar("android", 36), true);
+  assert.equal(dock.supportsTranslucentTabBar("android", 31), true);
+  assert.equal(dock.supportsTranslucentTabBar("android", 30), false);
+});
+
+test("each platform is sent only the appearance props it understands", () => {
+  const ios = dock.tabBarPlatformProps("ios", true);
+  assert.equal(ios.blurEffect, "systemChromeMaterial");
+  assert.equal(ios.backgroundColor, "transparent");
+  assert.ok(!("rippleColor" in ios), "iOS is never sent an Android-only prop");
+
+  const iosOpaque = dock.tabBarPlatformProps("ios", false);
+  assert.equal(iosOpaque.blurEffect, "none");
+  assert.equal(iosOpaque.disableTransparentOnScrollEdge, true);
+
+  const android = dock.tabBarPlatformProps("android", true);
+  assert.equal(android.disableIndicator, false);
+  assert.equal(android.labelVisibilityMode, "labeled");
+  assert.equal(android.backBehavior, "initialRoute");
+  assert.ok(!("blurEffect" in android), "Android is never sent an iOS-only prop");
+
+  /* Below API 31 the bar is the theme's opaque surface, not a translucent plate
+     with nothing behind it. */
+  assert.notEqual(dock.tabBarPlatformProps("android", false).backgroundColor, android.backgroundColor);
+});
+
+test("the layout is a description of the tab data, not a second copy of it", () => {
+  const source = readFileSync(new URL("../app/(tabs)/_layout.tsx", import.meta.url), "utf8");
+  /* The native navigator, not a JS one. */
+  assert.match(source, /import \{ NativeTabs \} from "expo-router\/unstable-native-tabs";/);
+  assert.doesNotMatch(source, /expo-router\/js-tabs/);
+  /* One source of tab truth. */
+  assert.match(source, /\{NATIVE_TABS\.map\(\(item\) => \{/);
+  /* Badges come from the single root store, read once for the whole dock. */
+  assert.match(source, /const badges = useBadges\(\);/);
+  assert.match(source, /badgeValueFor\(item\.name, badges\)/);
+  /* The crash recorder's last stage still fires when the dock mounts. */
+  assert.match(source, /noteStage\("app"\)/);
+  /* No JS blur behind a bar the OS draws. */
+  assert.doesNotMatch(source, /GlassSurface|BlurView|MaskedView|LinearGradient/);
+});
+
+test("tab decisions are still correct across time reversal and after the coalescing window", () => {
+  /* `shouldNavigateTabPress` no longer gates the dock — the OS cannot fire two
+     selections for one tap — but it still guards programmatic `openTab` callers
+     (notification taps, deep links, drawer links) and its edge cases stay
+     pinned. */
   const decide = navigation.shouldNavigateTabPress;
   assert.equal(decide("feed", "feed", { tab: null, at: 0 }, 1000), false);
   assert.equal(decide("feed", "discover", { tab: null, at: 0 }, 1000), true);
@@ -97,4 +124,17 @@ test("tab decisions are correct across time reversal and after the coalescing wi
   assert.equal(decide("feed", "discover", { tab: "discover", at: 1000 }, 1050), false);
   assert.equal(decide("feed", "feed", { tab: "discover", at: 1000 }, 2000), false);
   assert.equal(decide("feed", "discover", { tab: "discover", at: 1000 }, 999), true);
+});
+
+test("the tab vocabulary has exactly one pure mapping from route to tab", () => {
+  assert.equal(navigation.tabFromPathname("/feed"), "feed");
+  assert.equal(navigation.tabFromPathname("/inbox"), "dms");
+  assert.equal(navigation.tabFromPathname("/(tabs)/notifications"), "notifications");
+  assert.equal(navigation.tabFromPathname("/chat/123"), null);
+  assert.equal(navigation.activeTabFor({ pathname: "/profile", navigatorTab: "feed" }), "profile");
+  assert.equal(navigation.isTabPressNoop("feed", "feed"), true);
+  assert.equal(navigation.isTabPressNoop("feed", "dms"), false);
+  /* A URL that is not a tab never falls back to the navigator's remembered one:
+     that is what used to leave the inbox looking selected behind a chat. */
+  assert.equal(navigation.activeTabFor({ pathname: "/chat/123", navigatorTab: "dms" }), null);
 });

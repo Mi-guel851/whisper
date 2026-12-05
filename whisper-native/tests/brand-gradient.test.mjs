@@ -68,8 +68,12 @@ test("the ramp is reserved for controls, and icons stay flat", async () => {
   const theme = await source("lib/theme.ts");
   assert.match(theme, /export function isGradientIconColor\(_color: unknown\): boolean \{\s*return false;\s*\}/);
 
-  // A focused tab item is the one place a glyph may take the ramp.
-  assert.match(tabBar, /colors=\{GRADIENT_COLORS\}/);
+  /* A focused tab item is the one place a glyph may take the accent — but it
+     is drawn by the OS now (SF Symbol / Material Symbol), so the accent comes
+     from the theme's palette rather than from a MaskedView ramp over a font
+     glyph. Flat colour, native control, same rule. */
+  assert.match(tabBar, /selectedColor=\{palette\.selected\}/);
+  assert.doesNotMatch(tabBar, /MaskedView|LinearGradient/);
 });
 
 test("native screens cannot bypass the shared Ionicons treatment", async () => {

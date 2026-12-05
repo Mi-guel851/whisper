@@ -262,10 +262,15 @@ test("no home surface is permanently dark", () => {
   /* The top bar is the page (`--theme-bg`) over a `--theme-border` hairline. */
   assert.match(home, /header: \{[\s\S]*?borderBottomWidth: 1,[\s\S]*?backgroundColor: COLORS\.surfaceSolid/);
   assert.match(home, /wordmark: \{ fontSize: 19, fontWeight: "900"/);
-  /* The dock — the app's bottom navbar — is the theme's own chrome on both
-     platforms: a themed tint film over a real expo blur (the shared
-     `GlassSurface` primitive), never a written-by-hand slab. */
-  assert.match(read("../app/(tabs)/_layout.tsx"), /<GlassSurface[\s\S]*?material="liquid"[\s\S]*?blurTarget=\{activeScreenTarget\}/);
+  /* The dock — the app's bottom navbar — is the platform's own tab bar on both
+     platforms, themed through the native appearance API from a palette derived
+     from the theme, never a written-by-hand slab and never a JS backdrop. */
+  const dock = read("../app/(tabs)/_layout.tsx");
+  const tabPolicy = read("../lib/nativeTabBar.ts");
+  assert.match(dock, /<NativeTabs/);
+  assert.doesNotMatch(dock, /GlassSurface/);
+  assert.match(tabPolicy, /export function tabBarPalette\(\)/);
+  assert.match(tabPolicy, /background: dark \? "rgba\(8,8,12,0\.72\)" : "rgba\(255,255,255,0\.78\)"/);
   /* The hero card is glass now — the theme's own tint through FrostPanel —
      and the upgrade card keeps its fixed dark gradient with white ink, as the
      web paints it. */

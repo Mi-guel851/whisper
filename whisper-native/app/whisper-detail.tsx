@@ -8,7 +8,7 @@ import { safeErrorMessage } from "@/lib/errors";
 import { SparkTextInput } from "@/components/ui/SparkTextInput";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { router, useLocalSearchParams } from "expo-router";
-import { BlurView } from "expo-blur";
+import { BlurView } from "@/lib/safeBlur";
 import { BLUR_METHOD } from "@/lib/blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";

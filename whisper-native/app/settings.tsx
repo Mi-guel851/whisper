@@ -8,7 +8,7 @@ import { cancelAnimation } from "react-native-reanimated";
 import { safeErrorMessage } from "@/lib/errors";
 import { siteUrl } from "@/lib/publicUrls";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
-import { BlurView } from "expo-blur";
+import { BlurView } from "@/lib/safeBlur";
 import { BLUR_METHOD } from "@/lib/blur";
 import * as Clipboard from "expo-clipboard";
 import { router, useFocusEffect } from "expo-router";

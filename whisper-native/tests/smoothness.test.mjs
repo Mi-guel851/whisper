@@ -2,7 +2,7 @@ import { readFileSync as readCurrentFile } from "node:fs";
 // Smoothness / blank-page / staleness regression pins.
 //
 // These tests pin the architecture that keeps the app feeling instant:
-// exactly-one tab highlight derived at render, react-native-screens
+// exactly-one tab selection owned by the native tab bar, react-native-screens
 // freezing so buried screens cannot blank or steal frames, memoized
 // feed rows with one stable actions object, a drawer that republishes
 // and re-reads at open instead of snapshotting at tap, a Friends screen
@@ -24,16 +24,28 @@ const friends = read("app/friends.tsx");
 const feedSearch = read("app/feed-search.tsx");
 const walletTheme = read("lib/walletTheme.ts");
 
-test("tab selection remains route-derived while the indicator animates visually", async () => {
-const source = readCurrentFile(new URL("../app/(tabs)/_layout.tsx", import.meta.url), "utf8");
-assert.match(source, /focused/); assert.match(source, /selected=\{focused\}/); assert.doesNotMatch(source, /setActiveIndex/);
+test("tab selection is owned by the native bar, with no JS index to disagree with it", () => {
+  /* THE POINT OF THE NATIVE DOCK: "exactly one tab is selected" is no longer a
+   * theorem about render-time state — it is a property of the OS control. There
+   * is no JS index, no optimistic value and no indicator to fall out of step, so
+   * the old failure ("two tabs lit during a slow frame") cannot be expressed. */
+  const source = readCurrentFile(new URL("../app/(tabs)/_layout.tsx", import.meta.url), "utf8");
+  assert.match(source, /<NativeTabs/);
+  assert.doesNotMatch(source, /setActiveIndex|optimisticTab|selected=\{focused\}/);
+  assert.doesNotMatch(source, /TabIndicator/);
+  /* The tabs themselves are still one list, in one place. */
+  assert.match(source, /\{NATIVE_TABS\.map\(\(item\) => \{/);
 });
 
 test("buried screens freeze on both navigators so they cannot blank or jank", () => {
   assert.match(rootLayout, /import \{ enableFreeze \} from "react-native-screens"/);
   assert.match(rootLayout, /enableFreeze\(true\)/);
   assert.match(rootLayout, /freezeOnBlur: true,/);
-  assert.match(tabsLayout, /freezeOnBlur: true/);
+  /* The native tab host keeps every scene mounted and frozen while it is
+     buried — Expo Router's `NativeTabs` does not expose `freezeOnBlur`, and
+     `enableFreeze(true)` below is what suspends a hidden scene's reconciler. */
+  assert.match(rootLayout, /enableFreeze\(true\)/);
+  assert.match(tabsLayout, /NativeTabs/);
 });
 
 test("feed rows are memoized behind one stable actions object", () => {

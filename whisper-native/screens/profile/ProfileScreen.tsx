@@ -18,7 +18,7 @@ import { fetchWallet } from "@/lib/coins";
 import type { Wallet } from "@/lib/types";
 import * as Clipboard from "expo-clipboard";
 import * as ImagePicker from "expo-image-picker";
-import { BlurView } from "expo-blur";
+import { BlurView } from "@/lib/safeBlur";
 import { BLUR_METHOD } from "@/lib/blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";

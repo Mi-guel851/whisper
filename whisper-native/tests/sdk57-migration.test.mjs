@@ -18,18 +18,23 @@ test("SDK 57 enables its New Architecture runtime and Expo-matched worklets", ()
      config-schema validation (expo doctor) fail. Its absence IS the
      enablement now. */
   assert.equal(config.newArchEnabled, undefined);
-  assert.equal(pkg.dependencies["expo-blur"], "~57.0.3");
+  /* Glass is the app's own native view now (RenderEffect / UIVisualEffectView),
+     so the managed blur package is deliberately not a dependency. */
+  assert.equal(pkg.dependencies["expo-blur"], undefined);
   assert.equal(pkg.dependencies["expo-router"], "~57.0.25");
   assert.equal(pkg.dependencies["expo-glass-effect"], "~57.0.4");
   assert.equal(pkg.dependencies["react-native-gesture-handler"], "~2.32.0");
   assert.equal(pkg.devDependencies["babel-preset-expo"], "~57.0.14");
   assert.equal(pkg.devDependencies.typescript, "~6.0.3");
 
+  /* The dock is SDK 57's native tab bar: react-native-screens' bottom tabs
+     (UITabBarController / BottomNavigationView) through Expo Router. */
   const tabs = read("../app/(tabs)/_layout.tsx");
-  assert.match(tabs, /from "expo-router\/js-tabs"/);
+  assert.match(tabs, /from "expo-router\/unstable-native-tabs"/);
+  assert.doesNotMatch(tabs, /from "expo-router\/js-tabs"/);
   assert.doesNotMatch(tabs, /from "@react-navigation\//);
-  assert.match(tabs, /<Tabs\.Screen name="feed" \/>/);
-  assert.match(tabs, /screenLayout=\{screenLayout\}/);
+  assert.match(tabs, /<NativeTabs/);
+  assert.match(read("../lib/nativeTabBar.ts"), /name: "feed"/);
   assert.equal(pkg.dependencies["@react-navigation/native"], undefined);
   assert.equal(pkg.dependencies["@react-navigation/bottom-tabs"], undefined);
   assert.equal(pkg.dependencies["@react-navigation/native-stack"], undefined);

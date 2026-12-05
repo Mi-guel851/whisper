@@ -36,8 +36,6 @@ import { isCreatorPost, topicMeta } from "@/lib/feed";
 import type { FeedPost } from "@/lib/types";
 import { useAnonName } from "@/lib/identity";
 import { COLORS, FILLS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, useStyles } from "@/lib/theme";
-import { BlurView } from "expo-blur";
-import { BLUR_METHOD, BLUR_REDUCTION_LIST } from "@/lib/blur";
 
 /**
  * One public-feed row, copied from the web timeline: a hairline, not a card.
@@ -390,15 +388,14 @@ export const FeedCard = React.memo(function FeedCard({
               accessibilityLabel="Open quoted whisper"
               style={styles.quoteCard}
             >
-              {/* Quoted cards are glass like every other card: live frost over
-                  the post behind them, list-tier downsampling for scroll. */}
-              <BlurView
-                intensity={GLASS.blurIntensity}
-                tint={GLASS.tint}
-                blurMethod={BLUR_METHOD}
-                blurReductionFactor={BLUR_REDUCTION_LIST}
-                style={StyleSheet.absoluteFill}
-              />
+              {/* NO BLUR INSIDE A LIST ROW.
+                  A quoted card used to mount a live frost over the post behind
+                  it. That is one GPU blur per quoted post, per recycled row, in
+                  the one place the user is scrolling fastest — the single
+                  clearest "per-card blur" in the audit. A quoted card is a
+                  *surface*, not a window: it sits on the post's own opaque
+                  plate, so there is nothing behind it worth sampling. */}
+              <View style={[StyleSheet.absoluteFill, styles.quotePlate]} pointerEvents="none" />
               <View style={styles.quoteHead}>
                 <Ionicons name="repeat-outline" size={13} color={COLORS.info} />
                 <Text style={styles.quoteAuthor} numberOfLines={1}>
@@ -656,6 +653,12 @@ const makeStyles = () =>
       borderWidth: 1,
       borderColor: COLORS.border,
       backgroundColor: FILLS[1],
+    },
+    /* The quoted card's own plate: the same translucent fill the card itself
+       uses, so it reads as a nested surface rather than a hole. */
+    quotePlate: {
+      borderRadius: 16,
+      backgroundColor: COLORS.background,
     },
     quoteHead: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 6 },
     quoteAuthor: { color: COLORS.info, fontSize: 12, fontWeight: "800", flexShrink: 1 },

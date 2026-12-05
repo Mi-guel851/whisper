@@ -172,6 +172,7 @@
       "./plugins/withWhisperTypingCaret",
       "./plugins/withWhisperShareCaption",
       "./plugins/withWhisperComposerPaste",
+      "./plugins/withWhisperNativeChrome",
       [
         "expo-sqlite",
         {

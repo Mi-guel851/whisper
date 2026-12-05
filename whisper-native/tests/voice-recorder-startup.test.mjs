@@ -92,7 +92,7 @@ test('permission waits release their foreground listener on unmount',async()=>{
 test('the starting panel explains setup, disables pause/stop, and keeps cancellation available',async()=>{
  const styles=new Proxy({},{get:()=>({})});let cancel=0,view;
  const {VoiceRecorderPanel}=load(path.resolve(import.meta.dirname,'../components/VoiceRecorderPanel.tsx'),{
-  '@/components/BrandIcon':{BrandIonicons:'Icon'},'expo-blur':{BlurView:'Blur'},'@/lib/blur':{BLUR_METHOD:'none'},'expo-linear-gradient':{LinearGradient:'Gradient'},
+  '@/components/BrandIcon':{BrandIonicons:'Icon'},'@/lib/safeBlur':{BlurView:'Blur'},'@/lib/blur':{BLUR_METHOD:'none'},'expo-linear-gradient':{LinearGradient:'Gradient'},
   'react-native':{View:'View',Text:'Text',Pressable:'Pressable',StyleSheet:{create:value=>value}},
   'react-native-reanimated':{__esModule:true,default:{View:'AnimatedView'},useSharedValue:value=>React.useRef({value}).current,useAnimatedStyle:fn=>fn(),withTiming:value=>value,Easing:{},withRepeat:value=>value},
   './VoiceNotePlayer':{VoiceNotePlayer:()=>null},'@/components/ViewOnceMark':{ViewOnceMark:()=>null},'./LiveWaveform':{LiveWaveform:()=>null},'./Waveform':{Waveform:()=>null},

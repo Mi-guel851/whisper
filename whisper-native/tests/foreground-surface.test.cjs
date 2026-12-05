@@ -51,9 +51,7 @@ test('suspending blur replaces only decoration and keeps the child mounted', asy
     '@/lib/blur': { BLUR_METHOD: 'dimezisBlurViewSdk31Plus' },
     '@/lib/blurTargetContext': { BlurTargetContext: React.createContext({ current: {} }) },
     'react-native': { Platform: { OS: 'android' }, View: 'View', StyleSheet: { flatten: x => x, absoluteFill: {} } },
-    '../node_modules/expo-blur/build/BlurView': { __esModule: true, default: 'NativeBlur' },
-    '../node_modules/expo-blur/build/BlurTargetView': { __esModule: true, default: 'NativeTarget' },
-    '../node_modules/expo-blur/build/BlurView.types': {},
+    '@/components/native/NativeBlurView': { NativeBlurView: 'NativeBlur' },
   });
   function Child() { React.useEffect(() => { mounts++; }, []); return React.createElement('Child'); }
   const element = () => React.createElement(BlurView, { allowLiveBlur: true, style: { borderRadius: 20 } }, React.createElement(Child));

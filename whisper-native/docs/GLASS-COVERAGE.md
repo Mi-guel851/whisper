@@ -14,7 +14,7 @@ Status:
 - `n/a`: no card-like containers (text, forms or mostly redirects)
 - `redirect`: a short route that forwards to another screen
 
-Totals: gap 12, n/a 46, covered 9, partial 9.
+Totals: gap 12, n/a 47, covered 8, partial 9.
 
 | Route | Status | Primitives | Direct BlurView | Rounded containers | Lines |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -25,7 +25,7 @@ Totals: gap 12, n/a 46, covered 9, partial 9.
 | `/(auth)/onboarding` | n/a | 0 | 0 | 2 | 161 |
 | `/(auth)/signup` | n/a | 0 | 0 | 2 | 155 |
 | `/(auth)/signup-email` | n/a | 0 | 0 | 0 | 284 |
-| `/(tabs)/_layout` | covered | 4 | 0 | 4 | 551 |
+| `/(tabs)/_layout` | n/a | 0 | 0 | 0 | 114 |
 | `/(tabs)/discover` | gap | 0 | 0 | 29 | 1044 |
 | `/(tabs)/dms` | gap | 0 | 0 | 16 | 1492 |
 | `/(tabs)/feed` | gap | 0 | 0 | 6 | 689 |
@@ -47,7 +47,7 @@ Totals: gap 12, n/a 46, covered 9, partial 9.
 | `/chat/[conversationId]` | n/a | 0 | 0 | 0 | 7 |
 | `/choose-platform` | n/a | 0 | 0 | 0 | 7 |
 | `/coin-history` | n/a | 0 | 0 | 2 | 217 |
-| `/coins` | gap | 0 | 0 | 13 | 893 |
+| `/coins` | gap | 0 | 0 | 12 | 886 |
 | `/community-guidelines` | n/a | 0 | 0 | 0 | 6 |
 | `/complete-profile` | gap | 0 | 0 | 5 | 556 |
 | `/contact-support` | n/a | 0 | 0 | 0 | 6 |

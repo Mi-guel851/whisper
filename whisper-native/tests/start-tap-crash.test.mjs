@@ -26,21 +26,49 @@ import { readFileSync } from "node:fs";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 
-test("SDK 57 keeps live Android blur routed through explicit target refs", () => {
+test("blur is the platform's own GPU effect, with no sampled-snapshot backend left", () => {
+  /* THE CRASH THIS FILE WAS WRITTEN FOR IS STRUCTURALLY GONE.
+   *
+   * The SDK 53 crash came from expo-blur's Android Dimezis view: it captured
+   * the activity root into a bitmap, and during a transition that root was not
+   * there yet. expo-blur 15 fixed the capture timing; the native tab bar
+   * migration then removed the library altogether.
+   *
+   * `lib/safeBlur.tsx` now fronts the app's own view — RenderEffect on API 31+
+   * (render thread, the window behind the view, no bitmap, no target) and a
+   * translucent material below it — so there is no snapshot to take and no
+   * target ref that can be stale. The assertions below pin that shape. */
   const blur = read("../lib/blur.ts");
   assert.match(blur, /export const AUTH_BLUR_METHOD: BlurMethod = BLUR_METHOD/);
   assert.match(blur, /export const BLUR_METHOD: BlurMethod = "dimezisBlurView"/);
-  assert.match(blur, /expo-blur 15\.0\.8/);
-  assert.match(blur, /expo\/expo#37904/);
-  assert.match(blur, /SDK 55 makes the Android sampling source explicit/);
+  /* The policy document names the backend it replaced, so the next reader knows
+     what the method string means. */
+  assert.match(blur, /RenderEffect\.createBlurEffect\(\)/);
+  assert.match(blur, /never a software blur/);
 
+  const shim = read("../lib/safeBlur.tsx");
+  assert.match(shim, /import \{ NativeBlurView as NativeBlur \} from "@\/components\/native\/NativeBlurView"/);
+  assert.doesNotMatch(shim, /expo-blur/);
+  assert.doesNotMatch(shim, /BlurTargetContext/);
+
+  const native = read("../components/native/NativeBlurView.tsx");
+  assert.match(native, /requireNativeComponent<NativeProps>/);
+  assert.match(native, /const NATIVE_NAME = "NativeBlurView"/);
+
+  /* The Android view: the GPU effect on 31+, a material plate below it. */
+  const kotlin = read("../plugins/android/NativeBlurView.kt");
+  assert.match(kotlin, /RenderEffect\.createBlurEffect\(effectiveRadius\(\), effectiveRadius\(\), Shader\.TileMode\.CLAMP\)/);
+  assert.match(kotlin, /Build\.VERSION_CODES\.S/);
+  assert.match(kotlin, /Deliberately no software blur|software blur is exactly the cost/);
+
+  /* The iOS view: a UIKit material, not a JS-rendered imitation. */
+  const swift = read("../plugins/ios/NativeBlurView.m");
+  assert.match(swift, /UIBlurEffect \*effect = \[UIBlurEffect effectWithStyle:\[self effectStyle\]\]/);
+
+  /* The ambient canvas is still a View the background paints into; it simply no
+     longer marks a snapshot region. */
   const root = read("../app/_layout.tsx");
   assert.match(root, /<BlurTargetView[\s\S]*?<Background \/>[\s\S]*?<\/BlurTargetView>/);
-  assert.match(root, /<BlurTargetContext\.Provider value=\{appBlurTarget\}>/);
-
-  const tabs = read("../app/(tabs)/_layout.tsx");
-  assert.match(tabs, /<BlurTargetView ref=\{target\} style=\{styles\.screenTarget\}/);
-  assert.match(tabs, /<GlassSurface[\s\S]*?material="liquid"[\s\S]*?blurTarget=\{activeScreenTarget\}/);
 });
 
 test("the auth stack declares that policy once, above every screen in it", async () => {
@@ -70,20 +98,25 @@ test("both auth glass primitives read the flow's policy, with sane fallbacks", (
 });
 
 test("an explicit no-blur policy never constructs the native view", () => {
-  /* The SDK 55+ shim resolves the explicit target and stable blurMethod prop.
-     Missing Android targets safely take the existing translucent fallback. */
+  /* The Babel alias that redirected the third-party specifier is gone with the
+     package: every surface imports the app's own shim directly. */
   const babel = read("../babel.config.js");
-  assert.match(babel, /"expo-blur": "\.\/lib\/safeBlur"/);
+  assert.doesNotMatch(babel, /"expo-blur": "\.\/lib\/safeBlur"/);
   assert.match(babel, /"react-native-worklets\/plugin"/);
+  const pkg = JSON.parse(read("../package.json"));
+  assert.equal(pkg.dependencies["expo-blur"], undefined, "the managed blur package is not a dependency");
+
   const shim = read("../lib/safeBlur.tsx");
-  assert.match(shim, /const blurTarget = explicitTarget \?\? ambientTarget/);
   assert.match(shim, /const requested = requestedMethod \?\? legacyMethod \?\? BLUR_METHOD/);
-  assert.match(shim, /Platform\.OS === "android" && requested !== "none" && !blurTarget/);
-  assert.match(shim, /allowed && method !== "none" \? <NativeBlurView/);
-  assert.match(shim, /export const BlurTargetView = NativeBlurTargetView/);
-  /* Both native components are imported by file path so the alias cannot recurse. */
-  assert.match(shim, /from "\.\.\/node_modules\/expo-blur\/build\/BlurView"/);
-  assert.match(shim, /from "\.\.\/node_modules\/expo-blur\/build\/BlurTargetView"/);
+  assert.match(shim, /Platform\.OS === "android" && Number\(Platform\.Version\) < 31/);
+  assert.match(shim, /allowed && method !== "none" \? \(/);
+  /* A suspended or "none" surface keeps its themed fill and never mounts the
+     native layer — that is what stops an older Android paying for a blur it
+     cannot run. */
+  assert.match(shim, /suspended && \{ backgroundColor: COLORS\.surfaceSolid \}/);
+  /* `BlurTargetView` survives as a plain View so the twenty-odd existing call
+     sites (and their refs) keep working; it is no longer a native target. */
+  assert.match(shim, /export const BlurTargetView = React\.forwardRef<View/);
 });
 
 test("the Start handler still cannot crash a release build", () => {

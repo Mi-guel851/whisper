@@ -15,6 +15,16 @@
 module.exports = function (api) {
   api.cache(true);
 
+  /* Production bundles ship no narration: `console.log/debug/info` are stripped
+   * at build time rather than left for the engine to filter at runtime. `error`
+   * and `warn` are kept on purpose — `lib/globalErrorHandler.ts` forwards them
+   * into the crash recorder, so they are diagnostics, not chatter.
+   *
+   * `api.cache(true)` above is what makes this safe: Metro re-evaluates this
+   * config per build, and the branch is a constant for the whole build. */
+  const isProduction =
+    process.env.BABEL_ENV === "production" || process.env.NODE_ENV === "production";
+
   return {
     presets: ["babel-preset-expo"],
     plugins: [
@@ -24,11 +34,10 @@ module.exports = function (api) {
           root: ["./"],
           alias: {
             "@": "./",
-            /* Explicit `"none"` policies resolve to a plain View, and SDK 57
-               surfaces receive their BlurTargetView ref through safeBlur.tsx.
-               Keep this alias so policy stays uniform without changing each
-               import site. */
-            "expo-blur": "./lib/safeBlur",
+            /* Glass surfaces no longer import a managed blur package: every
+               one of them reads `@/lib/safeBlur`, which fronts the app's own
+               native view. The old `expo-blur` alias existed to redirect a
+               third-party import that no longer exists. */
             /* Expo Go preview boundaries: prevent eager top-level native throws
                for Android push removal (`expo-notifications`), absent
                `ExpoMediaLibraryNext` in Expo Go (`expo-media-library`),
@@ -42,6 +51,9 @@ module.exports = function (api) {
           },
         },
       ],
+      ...(isProduction
+        ? [["transform-remove-console", { exclude: ["error", "warn"] }]]
+        : []),
       "react-native-worklets/plugin", // ← must stay last
     ],
   };

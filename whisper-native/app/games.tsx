@@ -3,7 +3,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import * as Clipboard from "expo-clipboard";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { BlurView } from "expo-blur";
+import { BlurView } from "@/lib/safeBlur";
 import { scheduleIdleTask } from "@/lib/idleTask";
 import { BLUR_METHOD } from "@/lib/blur";
 import { ScrollView, StyleSheet, Text, View } from "react-native";

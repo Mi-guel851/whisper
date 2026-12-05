@@ -34,12 +34,21 @@ test("navigation uses the centralized native transition timings", () => {
 });
 
 test("noncritical tab focus refreshes wait behind the tab-press idle-work hold", () => {
-  /* The hold lives in the tab work gate now: the dock begins it on press and
-     releases it on the next committed frame, instead of pausing for a fixed
-     250ms from the layout. Same 250ms fallback, tied to a frame. */
-  assert.match(tabsLayout, /createTabWorkGate\(\)/);
-  assert.match(tabsLayout, /workGate\.current\?\.begin\(\)/);
-  assert.match(tabsLayout, /workGate\.current\?\.committed\(\)/);
+  /* THE HOLD MOVED OUT OF THE PRESS PATH.
+   *
+   * It used to live in the dock: `createTabWorkGate` paused idle work the
+   * instant a tab was pressed, and released it on the next committed frame —
+   * because the switch itself waited for JS, so background work could steal the
+   * frame the user was staring at.
+   *
+   * The native tab bar removed that window: the OS swaps the scene before JS is
+   * involved, so there is no press-triggered pause to begin. Each tab still
+   * defers its own noncritical refreshes through `scheduleUiWork` (asserted
+   * below), and the gate itself — with its 250ms frame-tied fallback — stays in
+   * `lib/tabWorkGate.ts` for `openTab` callers that move between tabs
+   * programmatically. */
+  assert.doesNotMatch(tabsLayout, /createTabWorkGate\(\)/);
+  assert.match(tabsLayout, /<NativeTabs/);
   assert.match(read("../lib/tabWorkGate.ts"), /pauseUiWork\("tab-press", 250\)/);
   assert.match(feedTab, /const task = scheduleUiWork\(\(\) => \{[\s\S]*?previewRefreshRef\.current\(\)[\s\S]*?fetchSpotlight\(\)/);
   assert.match(feedTab, /const task = scheduleUiWork\(\(\) => \{[\s\S]*?fetchUnreadCount\(userId\)/);

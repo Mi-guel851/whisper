@@ -2,11 +2,12 @@ import { MotionPresence } from "@/components/SpringModal";
 import { WhisperPresenceMark } from "@/components/WhisperPresenceMark";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { useSignInGate } from "@/components/SignInPrompt";
+import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Clipboard from "expo-clipboard";
 import ShareMessageCard from "@/components/ShareMessageCard";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Image, Platform, StyleSheet, Text, View } from "react-native";
+import { Platform, StyleSheet, Text, View } from "react-native";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
 
 import { FrostPanel } from "@/components/glass/FrostPanel";
@@ -132,10 +133,16 @@ export function AnonymousLinkHero({
             loved, in dark theme only. */}
         {GLASS.tint === "dark" ? (
           <>
+            {/* expo-image, not core `Image`: this is a full-bleed photographic
+                backdrop. The core component decodes it on the JS thread at the
+                size the layout asks for, on every mount, and keeps no memory
+                cache — it re-decoded each time the home tab was re-entered. */}
             <Image
               source={require("../../assets/hero-backdrop.jpg")}
               style={StyleSheet.absoluteFill}
-              resizeMode="cover"
+              contentFit="cover"
+              cachePolicy="memory-disk"
+              transition={0}
               accessibilityElementsHidden
               importantForAccessibility="no-hide-descendants"
             />

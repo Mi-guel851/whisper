@@ -37,16 +37,18 @@ test("babel aliases route Expo Go restricted packages through safe shims without
       'import { Asset, requestPermissionsAsync } from "expo-media-library";',
       'import { Directory, File, Paths } from "expo-file-system";',
       'import * as LegacyFs from "expo-file-system/legacy";',
-      'import { BlurView } from "expo-blur";',
       'import InCallManager from "react-native-incall-manager";',
-      "export default [Notifications, Asset, requestPermissionsAsync, Directory, File, Paths, LegacyFs, BlurView, InCallManager];",
+      "export default [Notifications, Asset, requestPermissionsAsync, Directory, File, Paths, LegacyFs, InCallManager];",
     ].join("\n")
   );
 
   assert.match(compiled, /safeNotifications/);
   assert.match(compiled, /safeMediaLibrary/);
   assert.match(compiled, /safeFileSystem/);
-  assert.match(compiled, /safeBlur/);
+  /* Glass is no longer a third-party package: every surface imports
+     `@/lib/safeBlur`, which fronts the app's own native view, so there is no
+     "expo-blur" specifier left for the Babel alias to redirect. */
+  assert.doesNotMatch(compiled, /expo-blur/);
   assert.match(compiled, /safeInCallManager/);
   /* Legacy subpath must still resolve to expo-file-system/legacy rather than safeFileSystem/legacy. */
   assert.match(compiled, /expo-file-system\/legacy/);
