@@ -1,6 +1,6 @@
 import { cancelAnimation } from "react-native-reanimated";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
-import { BlurView } from "expo-blur";
+import { BlurView } from "@/lib/safeBlur";
 import { BLUR_METHOD } from "@/lib/blur";
 import { LinearGradient } from "expo-linear-gradient";
 import React from "react";

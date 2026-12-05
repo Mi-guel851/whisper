@@ -5,7 +5,7 @@ import { useEffect } from "react";
 import { SPRINGS, MOTION_DISTANCE } from "@/lib/springs";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { AuthIcon, authIconForIon } from "./AuthIcons";
-import { BlurView } from "expo-blur";
+import { BlurView } from "@/lib/safeBlur";
 import { BLUR_METHOD, BLUR_REDUCTION_LIST } from "@/lib/blur";
 import React, { useRef, useState } from "react";
 import { StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from "react-native";

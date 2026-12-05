@@ -35,7 +35,7 @@ import { canEditDM } from "../../shared/dmPolicy";
 import { SparkTextInput } from "@/components/ui/SparkTextInput";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
-import { BlurView, BlurTargetView } from "expo-blur";
+import { BlurView, BlurTargetView } from "@/lib/safeBlur";
 import { enterConversation } from "@/lib/activeConversation";
 import { loadChatDraft, saveChatDraft } from "@/lib/chatDraft";
 import { dismissDeviceNotification } from "@/lib/push";

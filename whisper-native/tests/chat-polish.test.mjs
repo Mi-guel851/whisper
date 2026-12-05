@@ -107,21 +107,29 @@ test("every shared card is headed by the invitation, in bold", () => {
 /* ------------------------------------------------------------------ */
 
 test("the navigation dock wears the theme instead of a permanent dark slab", () => {
-  /* Live native chrome (iOS Liquid Glass, Android 12+ RenderEffect) sits over
-     the brand tint; where that cannot run — an older Android, or no scene
-     target registered yet — the dock falls back to the opaque theme surface
-     rather than a permanent dark slab. */
-  assert.match(dock, /const liveChrome = supportsLiveChrome\(Platform\.OS, Platform\.Version\) && Boolean\(activeScreenTarget\);/);
-  assert.match(dock, /const barBackground = liveChrome \? GLASS\.tabBar\.bg : COLORS\.surfaceSolid;/);
-  assert.match(dock, /const tint = GLASS\.tint;/);
-  assert.doesNotMatch(dock, /barBackground = "#0a0814"/);
-  assert.match(dock, /backgroundColor: barBackground/);
-  assert.doesNotMatch(dock, /experimentalBlurMethod/);
-  assert.match(dock, /liveChrome \? \(\s*<GlassSurface[\s\S]*?material="liquid"[\s\S]*?blurTarget=\{activeScreenTarget\}[\s\S]*?\) : null/);
-  assert.match(dock, /intensity=\{CHROME_BLUR_INTENSITY\}/);
-  assert.match(dock, /borderTopWidth: StyleSheet\.hairlineWidth/);
-  assert.match(dock, /rgba\(255,255,255,0\.08\)/);
-  assert.match(dock, /rgba\(22,23,44,0\.08\)/);
+  /* THE DOCK IS THE PLATFORM'S CONTROL NOW (native tab bar migration).
+   *
+   * It used to be a JS view with a `GlassSurface` over the active scene's blur
+   * target. It is now `NativeTabs` — UITabBarController on iOS, Material
+   * BottomNavigationView on Android — so the theme reaches it through the
+   * native appearance API instead of a React backdrop: `tabBarPalette()` for
+   * the colours and `tabBarPlatformProps()` for the per-platform surface, both
+   * in `lib/nativeTabBar.ts`. The assertions below pin the two things that
+   * migration must not lose: the bar is themed from the palette (never a
+   * hand-written dark slab) and no JS blur layer is painted behind it. */
+  const policy = read("../lib/nativeTabBar.ts");
+  assert.match(dock, /const palette = tabBarPalette\(\);/);
+  assert.match(dock, /const platformProps = tabBarPlatformProps\(Platform\.OS, translucent\);/);
+  assert.match(dock, /<NativeTabs/);
+  assert.match(dock, /from "expo-router\/unstable-native-tabs"/);
+  assert.doesNotMatch(dock, /GlassSurface|BlurView|experimentalBlurMethod|activeScreenTarget/);
+  assert.doesNotMatch(dock, /#0a0814/);
+  /* The palette itself: the translucent material is theme-derived, and the
+     opaque fallback is the theme surface, not a written literal. */
+  assert.match(policy, /export function tabBarPalette\(\)/);
+  assert.match(policy, /background: dark \? "rgba\(8,8,12,0\.72\)" : "rgba\(255,255,255,0\.78\)"/);
+  assert.match(policy, /function opaqueBackground\(\): string \{\s*return GLASS\.tint === "dark" \? "#0B0B0C" : "#FFFFFF";/);
+  assert.doesNotMatch(policy, /#0a0814/);
 });
 
 /* ------------------------------------------------------------------ */

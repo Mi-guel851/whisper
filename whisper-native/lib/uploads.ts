@@ -3,6 +3,8 @@ import { FEED_IMAGE_ATTEMPTS, FEED_IMAGE_MAX_BYTES } from "../../shared/feedImag
 import { prepareEditorImage } from "./prepareEditorImage";
 import * as FileSystem from "expo-file-system/legacy";
 
+import { blurhashForLocalImage } from "./blurhashUpload";
+import { rememberBlurhash, trimBlurhashStore } from "./blurhashStore";
 import { apiBase } from "./feed";
 import { beginObserveTiming, recordObserveEvent, reportObserveError } from "./observeBridge";
 import { supabase } from "./supabase";
@@ -92,6 +94,12 @@ export type UploadedAsset = {
   width: number;
   height: number;
   bytes: number;
+  /**
+   * The photo's blurhash, when the device could compute one. Present so an
+   * optimistic row can render its placeholder before the server echoes the
+   * post back; `lib/blurhashStore` is what the card reads later.
+   */
+  blurhash?: string | null;
 };
 
 export type LocalImage = {
@@ -473,12 +481,40 @@ function extractOwnerId(folder: string): string {
   return parts[parts.length - 1] ?? "";
 }
 
+/**
+ * Publish a photo, and give it the placeholder it will be seen with.
+ *
+ * The blurhash is computed from the *prepared* file — the exact bytes that were
+ * uploaded, after resize/recompress — because a hash of the original would
+ * describe a slightly different image than the one the card will load. It is
+ * computed AFTER the bytes are on the server and OUTSIDE the try/finally that
+ * deletes the prepared copy, and it is fully optional: `blurhashForLocalImage`
+ * returns null rather than throwing, and a null simply means the card keeps the
+ * solid plate it has always had.
+ */
 export async function uploadImage(
   image: LocalImage,
   folder: string,
   accessToken: string,
   opts?: UploadOptions
 ): Promise<UploadedAsset> {
+  const { asset } = await uploadImageWithoutPlaceholder(image, folder, accessToken, opts);
+  return asset;
+}
+
+/**
+ * The upload itself. Returns the prepared file's URI alongside the asset so the
+ * caller can sample the placeholder from the bytes that actually shipped —
+ * passed back explicitly rather than through shared state, because a gallery
+ * upload may eventually run photo N+1's upload while photo N's placeholder is
+ * still being computed.
+ */
+async function uploadImageWithoutPlaceholder(
+  image: LocalImage,
+  folder: string,
+  accessToken: string,
+  opts?: UploadOptions
+): Promise<{ asset: UploadedAsset; preparedUri: string | null }> {
   const observeStartedAt = beginObserveTiming();
   const check = validateImage(image, { maxBytes: 30 * 1024 * 1024 });
   if (!check.ok) throw new UploadError(check.error, "VALIDATION");
@@ -494,7 +530,16 @@ export async function uploadImage(
     try {
       const asset = await uploadOnce(prepared, folder, accessToken, { ...opts, prepared: true });
       recordObserveEvent("whisper.upload", "completed", observeStartedAt);
-      return asset;
+      /* Sample the placeholder HERE, while the prepared file still exists:
+         the `finally` below deletes it on the way out, and the hash must
+         describe the bytes that were uploaded, not the picker's original. */
+      const hash = await blurhashForLocalImage(prepared.uri);
+      if (hash) {
+        asset.blurhash = hash;
+        rememberBlurhash(asset.publicId, hash);
+        trimBlurhashStore();
+      }
+      return { asset, preparedUri: prepared.uri };
     } catch (err) {
       last = err;
       if (err instanceof UploadError && ["VALIDATION", "ABORTED", "FORBIDDEN", "UNAUTHORIZED", "BACKGROUND_REMOVAL_UNAVAILABLE"].includes(err.code ?? "")) {

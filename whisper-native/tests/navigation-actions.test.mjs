@@ -78,12 +78,24 @@ test("no screen pushes a tab destination any more", () => {
   }
 });
 
-test("the dock itself is unchanged, and still derives its highlight from the route", () => {
+test("the dock hands selection to the platform, and programmatic tab moves stay centralized", () => {
+  /* The dock no longer derives a highlight at all: the native control *is* the
+     selection (UITabBarController / BottomNavigationView). What this app still
+     owns is every *programmatic* move into a tab — a notification tap, a deep
+     link, a drawer row — and those must keep going through `openTab`, which
+     uses `dismissTo` instead of pushing a second copy of the tab group. */
   const layout = read("../app/(tabs)/_layout.tsx");
-  assert.match(layout, /const activeTab: TabName \| null = activeTabFor\(/);
-  assert.match(layout, /const focused = \(optimisticTarget \?\? activeTab\) === item\.name;/);
-  assert.match(layout, /navigationRef\.current\.navigate\(route\.name\)/);
-  /* Active presses are coalesced unless they reverse a pending transition. */
-  assert.match(layout, /shouldNavigateTabPress\(activeTabRef\.current, item\.name as TabName, lastPressRef\.current, now\)/);
-  assert.match(layout, /if \(event\.defaultPrevented\) return;/);
+  assert.match(layout, /<NativeTabs/);
+  assert.match(layout, /\{NATIVE_TABS\.map\(\(item\) => \{/);
+  /* No hand-rolled selection bookkeeping survives in the layout: no optimistic
+     tab index, no press ref, no frame-scheduled navigation task. (The module
+     comment names the removed machinery on purpose; asserting on code shapes
+     avoids matching that prose.) */
+  assert.doesNotMatch(layout, /useState<\{ from: TabName|lastPressRef\.current|navigationTask\.current\?\.schedule|activeTabFor\(\{/);
+
+  const policy = read("../lib/nativeTabBar.ts");
+  assert.match(policy, /export const NATIVE_TABS: readonly NativeTabItem\[\] = \[/);
+
+  const actions = read("../lib/navigationActions.ts");
+  assert.match(actions, /router\.dismissTo\(href as never\)/);
 });

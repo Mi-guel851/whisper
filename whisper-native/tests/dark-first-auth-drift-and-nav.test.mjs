@@ -57,10 +57,14 @@ test("appearance offers Dark, Black & White, Light and System", () => {
 
 test("coins left the dock; the five reference tabs remain", () => {
   const dock = read("../app/(tabs)/_layout.tsx");
-  assert.doesNotMatch(dock, /\{ name: "coins"/);
+  const tabs = read("../lib/nativeTabBar.ts");
+  assert.doesNotMatch(tabs, /name: "coins"/);
   for (const name of ["feed", "discover", "dms", "notifications", "profile"]) {
-    assert.ok(dock.includes(`{ name: "${name}"`), `${name} remains in the dock`);
+    assert.ok(tabs.includes(`name: "${name}"`), `${name} remains in the dock`);
   }
+  /* The layout renders exactly the tab list the policy declares — no second
+     hand-written copy that could drift. */
+  assert.match(dock, /\{NATIVE_TABS\.map\(\(item\) => \{/);
   /* The coins screen itself stays mounted in the root stack and reachable. */
   const appjson = read("../app.json");
   assert.ok(appjson.includes("expo-router"), "the router keeps /coins alive");

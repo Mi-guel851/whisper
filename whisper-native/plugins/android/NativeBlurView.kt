@@ -1,0 +1,173 @@
+/**
+ * WHISPER'S OWN BLUR VIEW — Android.
+ *
+ * WHY THIS FILE EXISTS
+ *
+ * `expo-blur` on Android is the Dimezis `BlurView` library: it copies the window
+ * into a bitmap, scales it down, runs a blur over *that snapshot* and repaints
+ * the result. Every glass surface therefore costs a capture and a bitmap per
+ * re-blur, which is why the dock, the header and a sheet on screen together
+ * were the most expensive thing the app did, and why scrolling under a frozen
+ * bar stuttered on mid-range phones.
+ *
+ * Android has had the blur built in since API 31: `View.setRenderEffect()` with
+ * `RenderEffect.createBlurEffect(...)`. It runs on the render thread, it blurs
+ * the *actual* pixels behind the view every frame, and it never touches JS, the
+ * bitmap allocator or the snapshot path. That is the effect this view uses.
+ *
+ * Below API 31 there is no such API, and a software blur is exactly the cost we
+ * are removing — so those devices get the solid translucent material the design
+ * already falls back to. The fallback looks almost identical and costs nothing.
+ *
+ * The material is drawn by this view (`dispatchDraw`), so React's children are
+ * the only subviews and child management stays the stock `ViewGroupManager`
+ * behaviour — no hidden bookkeeping view a `removeAllViews` could delete.
+ *
+ * GENERATED INTO android/ BY plugins/withWhisperNativeChrome.js — do not edit
+ * the generated copy.
+ */
+
+package com.whisper.app.nativechrome
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RenderEffect
+import android.graphics.Shader
+import android.os.Build
+import android.util.AttributeSet
+import android.widget.FrameLayout
+
+/**
+ * A material plate: a tinted, optionally GPU-blurred surface that lays out its
+ * children on top of the blur.
+ */
+class NativeBlurView @JvmOverloads constructor(
+  context: Context,
+  attrs: AttributeSet? = null,
+) : FrameLayout(context, attrs) {
+
+  /** Requested radius, 0–100 (expo-blur's scale). */
+  private var requestedRadius: Float = 20f
+
+  /**
+   * Divides [requestedRadius] before it reaches the GPU. Surfaces that repeat
+   * inside a scroll lower it so a long list does not pay chrome prices.
+   */
+  private var reductionFactor: Float = 1f
+
+  /** `"dark"`, `"light"`, `"default"` or any expo-blur material name. */
+  private var tintName: String = "dark"
+
+  /** `"none"` disables the GPU effect and keeps the material. */
+  private var method: String = "dimezisBlurViewSdk31Plus"
+
+  /** Wash painted over the blur, inside this view, before its children. */
+  private var overlayColor: Int = Color.TRANSPARENT
+
+  private val washPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+  init {
+    setWillNotDraw(false)
+    clipChildren = true
+    setBackgroundColor(materialBase(tintName))
+  }
+
+  fun setIntensity(value: Float) {
+    requestedRadius = value.coerceAtLeast(0f)
+    applyEffect()
+  }
+
+  fun setReduction(value: Float) {
+    reductionFactor = if (value <= 0f) 1f else value
+    applyEffect()
+  }
+
+  fun setTintRaw(value: String?) {
+    tintName = value ?: "dark"
+    setBackgroundColor(materialBase(tintName))
+    applyEffect()
+  }
+
+  fun setMethodRaw(value: String?) {
+    method = value ?: "dimezisBlurViewSdk31Plus"
+    applyEffect()
+  }
+
+  fun setOverlayColor(value: Int) {
+    overlayColor = value
+    applyEffect()
+  }
+
+  /** The radius the render effect is actually asked for. */
+  private fun effectiveRadius(): Float = requestedRadius / reductionFactor
+
+  private fun blurEnabled(): Boolean =
+    method != "none" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && effectiveRadius() > 0f
+
+  /**
+   * Applies (or clears) the GPU blur.
+   *
+   * THE ONE RULE: a view's `RenderEffect` blurs everything that view draws —
+   * *including its children*. Applying the effect to this container while it
+   * holds React's children therefore blurs the text and icons too, which is not
+   * glass, it is a smudge. So the effect is applied only when this view is a
+   * pure plate (`childCount == 0`), which is how `components/native/
+   * NativeBlurView` renders it: an absolute-fill material layer with the
+   * content in a sibling above it, never nested inside it.
+   *
+   * When children *are* present, the material is the whole surface: no effect,
+   * and no child is ever touched. That asymmetry is deliberate — a slightly
+   * flatter plate is always better than illegible copy.
+   */
+  private fun applyEffect() {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      val effect = if (blurEnabled() && childCount == 0) {
+        RenderEffect.createBlurEffect(effectiveRadius(), effectiveRadius(), Shader.TileMode.CLAMP)
+      } else {
+        null
+      }
+      setRenderEffect(effect)
+    }
+    invalidate()
+  }
+
+  override fun addView(child: android.view.View?, index: Int, params: LayoutParams?) {
+    super.addView(child, index, params)
+    /* Adding a child invalidates the "pure plate" assumption above. */
+    applyEffect()
+  }
+
+  override fun onRemoveView(child: android.view.View?, index: Int) {
+    super.onRemoveView(child, index)
+    applyEffect()
+  }
+
+  override fun onAttachedToWindow() {
+    super.onAttachedToWindow()
+    applyEffect()
+  }
+
+  override fun dispatchDraw(canvas: Canvas) {
+    /* The wash rides above the (blurred) backdrop and below the children, so
+       text and icons never lose contrast to whatever scrolls beneath. */
+    washPaint.color = if (overlayColor != Color.TRANSPARENT) overlayColor else materialWash(tintName)
+    canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), washPaint)
+    super.dispatchDraw(canvas)
+  }
+
+  companion object {
+    /** The material plate colour — what the surfaces already fall back to. */
+    @JvmStatic
+    fun materialBase(tint: String): Int =
+      if (tint.startsWith("light")) Color.argb(0x66, 0xFF, 0xFF, 0xFF)
+      else Color.argb(0x4D, 0x08, 0x08, 0x0C)
+
+    /** The wash that rides on top of the blur (never the blur alone). */
+    @JvmStatic
+    fun materialWash(tint: String): Int =
+      if (tint.startsWith("light")) Color.argb(0x40, 0xFF, 0xFF, 0xFF)
+      else Color.argb(0x38, 0x00, 0x00, 0x00)
+  }
+}

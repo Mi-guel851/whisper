@@ -54,7 +54,7 @@ function photoHarness() {
   const component = load(file('components/feed/PhotoWhisper.tsx'), {
     react: React, 'react-native': { View, Text, StatusBar: View, StyleSheet: { absoluteFill: {}, create: v => v } },
     'expo-image': { Image: { prefetch: async (uri, options) => { warms.push({ uri, options }); } } },
-    'react-native-gesture-handler': { GestureHandlerRootView: View },
+    'react-native-gesture-handler': { GestureHandlerRootView: View, Pressable: View },
     '@/components/SpringPressable': { SpringPressable: host('Pressable') },
     '@/components/SpringModal': { SpringModal: host('Modal'), MotionPresence: View },
     '@/components/TimelineImage': { TimelineImage: host('TimelineImage') },

@@ -1,7 +1,7 @@
 import { SparkTextInput } from "@/components/ui/SparkTextInput";
 import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
-import { BlurView } from "expo-blur";
+import { BlurView } from "@/lib/safeBlur";
 import { scheduleIdleTask } from "@/lib/idleTask";
 import { BLUR_METHOD } from "@/lib/blur";
 import { useCallback, useEffect, useState } from "react";

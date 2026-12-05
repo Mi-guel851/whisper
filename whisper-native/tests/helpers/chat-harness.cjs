@@ -142,8 +142,12 @@ module.exports = function createChatHarness(pure, options = {}) {
     "react-native-gesture-handler": { Gesture: { Pan: gesture, LongPress: gesture, Race: gesture }, GestureDetector: passthrough },
     "react-native-safe-area-context": { useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) },
     "expo-router": { router: { prefetch: noop, push: noop, replace: noop, back: noop }, useLocalSearchParams: () => params,
+      usePathname: () => "/conversation", useSegments: () => ["conversation"],
       useFocusEffect: (effect) => React.useEffect(effect, [effect]) },
-    "expo-blur": { BlurView: "BlurView", BlurTargetView: "BlurTargetView" },
+    /* Glass renders the app's own native blur view. The harness mounts it as a
+       host element so a screen's tree (and its child identity) is still
+       observable — see lib/safeBlur.tsx. */
+    "@/lib/safeBlur": { BlurView: "BlurView", BlurTargetView: "BlurTargetView", BlurTargetContext: React.createContext(null) },
     "expo-image": { Image: "Image" },
     "expo-linear-gradient": { LinearGradient: "LinearGradient" },
     "expo-clipboard": { setStringAsync: async () => true },

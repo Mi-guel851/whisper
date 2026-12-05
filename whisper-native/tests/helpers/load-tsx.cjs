@@ -125,7 +125,53 @@ module.exports = function loadTsx(filename, mocks) {
       },
     };
   }
+  /* RNGH IS A PLATFORM BOUNDARY.
+   *
+   * `components/SpringPressable` — the app's shared press target — imports
+   * `Pressable` from react-native-gesture-handler, because press feedback must
+   * run on the UI thread. Loading the real package in a test renderer reaches
+   * for `TurboModuleRegistry.getEnforcing('RNGestureHandlerModule')`, which does
+   * not exist outside a native host, and the whole screen dies at import time.
+   *
+   * So the boundary is substituted once here: RNGH's `Pressable` becomes the RN
+   * host `Pressable` the test already stubbed (same props, same ref, same
+   * `onPress`/`onPressIn`/`onPressOut` callbacks), and the gesture classes stay
+   * as inert leaves. A suite that wants to inspect RNGH itself still passes its
+   * own explicit `"react-native-gesture-handler"` mock, which wins below.
+   */
   const host = mocks["react-native"];
+  if (host && !mocks["react-native-gesture-handler"]) {
+    const inert = () => null;
+    const gesture = Object.assign(() => gesture, {
+      onBegin: () => gesture,
+      onStart: () => gesture,
+      onUpdate: () => gesture,
+      onEnd: () => gesture,
+      onFinalize: () => gesture,
+      enabled: () => gesture,
+      runOnJS: () => gesture,
+      simultaneousWithExternalGesture: () => gesture,
+      requireExternalGestureToFail: () => gesture,
+      blocksExternalGesture: () => gesture,
+    });
+    mocks["react-native-gesture-handler"] = {
+      __esModule: true,
+      Pressable: host.Pressable ?? "Pressable",
+      RectButton: host.Pressable ?? "Pressable",
+      BaseButton: host.Pressable ?? "Pressable",
+      BorderlessButton: host.Pressable ?? "Pressable",
+      TouchableOpacity: host.Pressable ?? "Pressable",
+      TouchableHighlight: host.Pressable ?? "Pressable",
+      TouchableWithoutFeedback: host.Pressable ?? "Pressable",
+      GestureHandlerRootView: host.View ?? "View",
+      GestureDetector: inert,
+      Gesture: { Pan: gesture, Tap: gesture, LongPress: gesture, Race: gesture, Simultaneous: gesture },
+      Directions: {},
+      State: {},
+      ScrollView: host.ScrollView ?? "ScrollView",
+      FlatList: host.FlatList ?? inert,
+    };
+  }
   if (host && !mocks["@gorhom/bottom-sheet"])
     mocks["@gorhom/bottom-sheet"] = {
       BottomSheetTextInput: host.TextInput ?? "TextInput",

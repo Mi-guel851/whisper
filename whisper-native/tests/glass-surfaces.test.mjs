@@ -36,14 +36,20 @@ test("medium cards and rows use expo-blur frost on Android, tint on iOS; strong 
   assert.doesNotMatch(row, /material="liquid"|<BlurView/);
 });
 
-test("the dock keeps live native chrome and an opaque theme surface where it cannot run", () => {
+test("the dock is the platform's native bar, not a JS backdrop", () => {
+  /* The dock used to be a `GlassSurface` over the active scene's blur target.
+     It is now the OS control (UITabBarController / BottomNavigationView)
+     reached through `NativeTabs`, so the "live chrome vs opaque fallback"
+     decision moved into the tab policy — and there is no JS blur to mount. */
   const tabs = read("../app/(tabs)/_layout.tsx");
-  assert.match(tabs, /const liveChrome = supportsLiveChrome\(Platform\.OS, Platform\.Version\) && Boolean\(activeScreenTarget\);/);
-  assert.match(tabs, /liveChrome \? \(\s*<GlassSurface[\s\S]*?material="liquid"[\s\S]*?blurTarget=\{activeScreenTarget\}[\s\S]*?\) : null/);
-  assert.match(tabs, /if \(!supportsLiveChrome\(Platform\.OS, Platform\.Version\)\) return content;/);
-  assert.match(tabs, /const barBackground = liveChrome \? GLASS\.tabBar\.bg : COLORS\.surfaceSolid;/);
-  assert.match(tabs, /intensity=\{CHROME_BLUR_INTENSITY\}/);
-  assert.match(tabs, /paddingBottom: insets\.bottom/);
+  const policy = read("../lib/nativeTabBar.ts");
+  assert.match(tabs, /<NativeTabs/);
+  assert.match(tabs, /import \{ NativeTabs \} from "expo-router\/unstable-native-tabs";/);
+  assert.doesNotMatch(tabs, /GlassSurface|BlurView|blurTarget|CHROME_BLUR/);
+  /* Translucency is a platform capability, and the opaque fallback is the
+     theme's own surface. */
+  assert.match(policy, /export function supportsTranslucentTabBar\(platform: string, version: number \| string\): boolean \{\s*if \(platform === "ios"\) return true;\s*return Number\(version\) >= 31;/);
+  assert.match(policy, /blurEffect: translucent \? "systemChromeMaterial" : "none"/);
 });
 
 test("auth uses one panel material and avoids nested live blur in its fields", () => {

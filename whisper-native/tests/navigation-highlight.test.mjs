@@ -58,9 +58,18 @@ test("the live pathname wins, and the navigator is only a first-frame fallback",
   assert.equal(isTabPressNoop(null, "dms"), false);
 });
 
-test("the dock derives the highlight from the route, not from state.index", async () => {
-const source = readCurrentFile(new URL("../app/(tabs)/_layout.tsx", import.meta.url), "utf8");
-assert.match(source, /focused/); assert.match(source, /selected=\{focused\}/); assert.match(source, /COLORS\.purple|GRADIENT_COLORS/);
+test("the dock's highlight is the platform's selection, themed from one palette", async () => {
+  /* There is no JS `focused` flag any more: `NativeTabs` draws the selected
+     state itself, so a second lit item is impossible by construction — the OS
+     owns exactly one selection. What must survive is (a) the accent it uses
+     coming from the theme palette, and (b) every tab being declared once in the
+     policy module, from which the layout renders. */
+  const source = readCurrentFile(new URL("../app/(tabs)/_layout.tsx", import.meta.url), "utf8");
+  const policy = readCurrentFile(new URL("../lib/nativeTabBar.ts", import.meta.url), "utf8");
+  assert.match(source, /selectedColor=\{palette\.selected\}/);
+  assert.match(source, /tintColor=\{palette\.selected\}/);
+  assert.doesNotMatch(source, /accessibilityState=\{\{ selected/);
+  assert.match(policy, /selected: COLORS\.purple/);
 });
 
 test("a screen that throws cannot become a blank page", () => {
@@ -68,7 +77,14 @@ test("a screen that throws cannot become a blank page", () => {
   const root = readFileSync(new URL("../app/_layout.tsx", import.meta.url), "utf8");
   const boundary = readFileSync(new URL("../components/RouteErrorBoundary.tsx", import.meta.url), "utf8");
 
-  assert.match(dock, /<RouteErrorBoundary label=\{`tab:\$\{routeKey\}`\}>/);
+  /* A tab that throws is contained by the native host's own error boundary
+     (`NativeTabs`' `unstable_screenErrorBoundary` is not set, so Expo Router's
+     default `Try` boundary wraps every tab screen) and by the root layout's
+     per-route boundary below. The JS dock used to need a per-scene boundary of
+     its own because it mounted scenes itself; that responsibility moved to the
+     navigator, and the assertion that a tab cannot become a blank page is now
+     the root's. */
+  assert.match(dock, /<NativeTabs/);
   assert.match(root, /<RouteErrorBoundary key=\{route\?\.key\} label=\{route\?\.key\}>/);
   assert.match(boundary, /Try again/);
   assert.match(boundary, /Go home/);

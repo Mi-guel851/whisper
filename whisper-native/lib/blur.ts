@@ -1,52 +1,44 @@
 import type { StyleProp, ViewStyle } from "react-native";
 
 /**
- * Native blur policy — REAL FROSTED GLASS, EVERYWHERE (user directive,
- * 2026-10-06: "no card should be plain; the navbar must frost what scrolls
- * under it; scrolling must stay seamless and fast even with the thick blur").
+ * BLUR POLICY — the knobs every glass surface reads, and the only place that
+ * decides how expensive a surface is allowed to be.
  *
- * This deliberately reverses the 2026-09-28 ban recorded below. The ban was
- * written against the RenderScript backend; on Android 12+ expo-blur's native
- * view (`ExpoBlurView.kt`) uses `RenderEffectBlur` — the GPU-accelerated
- * `RenderEffect` pipeline — which is what makes live full-window frost
- * affordable on the phones this app targets. Android <12 still falls back to
- * RenderScript, so the radius knobs below limit repeated blur work. PopupBackdropHost separately
- * avoids blur on Android <12.
+ * THE BACKEND IS THE PLATFORM'S NOW
  *
- * THE TWO KNOBS THAT KEEP SCROLLING FAST
+ * This module used to document a choice between expo-blur's two Android
+ * implementations (Dimezis snapshot blur, and the RenderScript path it replaced
+ * the use of). There is no such choice any more: `lib/safeBlur.tsx` renders the
+ * app's own `NativeBlurView`, which is `RenderEffect.createBlurEffect()` on
+ * Android 12+ — the GPU pipeline, on the render thread, no snapshot — and a
+ * `UIVisualEffectView` material on iOS. Below Android 12 those devices get a
+ * solid translucent plate, never a software blur.
+ *
+ * WHAT THE KNOBS MEAN NOW
  *
  *   `blurReductionFactor` — the native view divides the requested radius by
- *     this before blurring, reducing the native radius (not snapshot size). 4 (chrome
- *     tier) is the expo default and reads thick; 8 (list tier) is the price
- *     we pay for surfaces that repeat inside a scroll — chat bubbles, inbox
- *     rows, cards in a list — where N visible BlurViews each re-sample the
- *     window on every frame.
- *   `intensity` — the requested radius. Chrome surfaces keep their 46–80
- *     brief values; repeating list surfaces stay ≤ the GLASS card intensity.
+ *     this before handing it to the GPU. 4 (chrome tier) is the expo default and
+ *     reads thick; 8 (list tier) is the price we pay for surfaces that repeat
+ *     inside a scroll — chat bubbles, inbox rows, cards in a list — where N
+ *     visible blurred plates would otherwise all run at chrome radius.
+ *   `intensity` — the requested radius. Chrome surfaces keep their 46–80 brief
+ *     values; repeating list surfaces stay <= the GLASS card intensity.
  *
- * iOS ignores `blurMethod` entirely (UIVisualEffectView), so one constant
- * serves both platforms.
- *
- * KNOWN DIMEZIS MANNERS: the engine samples the nearest screen root (or the
- * app content root when no react-native-screens Screen exists). Native dialog
- * backdrops now use PopupBackdropHost in the main window, targeting the live
- * page outside the target tree. They do not sample this ambient canvas. Sampling is additive over what
- * covers the window, so every glass surface keeps its themed fill + border
- * under the blur instead of relying on the blur alone for opacity.
+ * Every glass surface still keeps its themed fill + border under the blur
+ * instead of relying on the blur alone for opacity, so a suspended surface
+ * (backgrounded app, older Android, reduce transparency) is still legible.
  */
 
-/** Both Android backends; the policy below picks the live one. */
+/** The live-blur method name every call site and theme token passes. */
 export type BlurMethod = "none" | "dimezisBlurView" | "dimezisBlurViewSdk31Plus";
 
 /**
  * Live blur policy.
  *
- * SDK 54's expo-blur 15.0.8 fixed expo/expo#37904 by configuring after
- * attachment, removing the transition-time root capture that caused the SDK 53
- * launch crash. SDK 55 makes the Android sampling source explicit: every real
- * BlurView receives a valid BlurTargetView through `safeBlur`, while the tab
- * dock targets the active tab scene so scrolling content continues to frost
- * beneath it. iOS continues to use UIVisualEffectView.
+ * `dimezisBlurView` is the name the app has always used for "a live blur";
+ * `NativeBlurView` interprets it as "use the GPU effect on API 31+, the
+ * material below it". The name is kept because it is what every call site,
+ * theme token and test already passes.
  */
 export const BLUR_METHOD: BlurMethod = "dimezisBlurView";
 export const SHEET_BLUR_METHOD = BLUR_METHOD;

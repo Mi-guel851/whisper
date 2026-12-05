@@ -42,7 +42,7 @@ function harness({ cached = null, loadProfile, loadPosts }) {
   const sheet = (name) => function Sheet(props) { React.useEffect(() => { state.sheetMounts++; }, []); return React.createElement(name, props); };
   const mocks = {
     "expo-router": { router: { push: (route) => state.navigations.push(route), replace: noop, back: noop, canGoBack: () => false }, useFocusEffect: (callback) => React.useEffect(() => state.focused ? callback() : undefined, [callback, state.focused]) },
-    "expo-clipboard": { setStringAsync: asyncNoop }, "expo-image-picker": {}, "expo-blur": { BlurView: "BlurView" },
+    "expo-clipboard": { setStringAsync: asyncNoop }, "expo-image-picker": {}, "@/lib/safeBlur": { BlurView: "BlurView", BlurTargetView: "BlurTargetView" },
     "@/lib/blur": { BLUR_METHOD: "none" },
     "expo-linear-gradient": { LinearGradient: "LinearGradient" }, "@react-native-async-storage/async-storage": { __esModule: true, default: { getItem: asyncNoop, setItem: asyncNoop } },
     "react-native": native, "react-native-safe-area-context": { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },

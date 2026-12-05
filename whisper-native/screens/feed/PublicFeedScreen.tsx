@@ -8,7 +8,7 @@ import { reuseArray } from "@/lib/stableCollections";
 import { useLocalePreferences } from "@/lib/localePreferences";
 import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { cancelAnimation } from "react-native-reanimated";
-import { useFirstFeedEntrance, type FeedEntranceScope } from "@/components/FirstFeedEntrance";
+import { STAGGER_LIMIT, useFirstFeedEntrance, type FeedEntranceScope } from "@/components/FirstFeedEntrance";
 import { SPRINGS } from "@/lib/springs";
 import { nextHeaderOffset } from "@/lib/feedHeaderMotion";
 import { withOperationDeadline } from "../../../shared/operationDeadline";
@@ -39,7 +39,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { AppState, AccessibilityInfo, Platform, RefreshControl, ScrollView, StyleSheet, type ViewToken, Text, TextInput, View } from "react-native";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { BlurView } from "expo-blur";
+import { BlurView } from "@/lib/safeBlur";
 import { BLUR_METHOD } from "@/lib/blur";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import Animated, {
@@ -641,7 +641,7 @@ return () => { cancelAnimation(fabHidden); };
   // the order already shown; no per-render client shuffle or global sort.
   const rankedPosts = visiblePosts;
   const entranceIdsRef = useRef<string[]>([]);
-  const firstEntranceIds = entranceIdsRef.current = reuseArray(entranceIdsRef.current, rankedPosts.slice(0, 8).map(post => post.id));
+  const firstEntranceIds = entranceIdsRef.current = reuseArray(entranceIdsRef.current, rankedPosts.slice(0, STAGGER_LIMIT).map(post => post.id));
   const postIndex = useMemo(() => new Map(posts.map(post => [post.id, post])), [posts]);
   const postIndexRef = useRef(postIndex); postIndexRef.current = postIndex;
 
