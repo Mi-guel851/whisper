@@ -440,6 +440,16 @@ was adopted.
 
 ### Tier 1 · sheets — the JS engine is gone
 
+**Every pop-up now has a written verdict**, and `tests/popup-surface-verdicts.test.mjs`
+fails on any new bare `<Modal>` that has not been classified as a sheet, card,
+viewer, banner, side panel or third-party window. The reason is that "still a
+`Modal`" reads like an unfinished item, and the tidiest-looking fix is to turn
+a working centred dialog into a bottom sheet — which is a different control, not
+a faster one. Five centred cards, two finger-anchored menus, one side panel and
+seven immersive viewers stay where they are on purpose; the test makes that
+decision visible instead of leaving it to whoever opens the file next.
+
+
 `@gorhom/bottom-sheet` (and its `@gorhom/portal` dependency) is **removed from
 `package.json` and the lockfile**, not merely unused. Every `<Sheet>` in the app
 now animates one `translateY` spring on the UI thread
