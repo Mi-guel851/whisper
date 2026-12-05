@@ -247,6 +247,53 @@ test("press targets go through RNGH's Pressable, not the JS responder", () => {
 });
 
 /* ---------------------------------------------------------------------------
+ * 6. expo-image is the image surface
+ * ------------------------------------------------------------------------ */
+
+test("photographic surfaces use expo-image; core Image keeps only the bundled mark", () => {
+  /* Core `Image` decodes on the JS thread, keeps no memory cache and re-decodes
+     on every mount. That is invisible for a 24px wordmark and very visible for
+     a full-screen photo or an avatar. So: any core `Image` that renders a REMOTE
+     uri, or a bundled asset bigger than a mark, is a bug — and the two launch
+     surfaces that legitimately keep it (the splash logo, which must paint
+     before any extra native module is guaranteed) are named here. */
+  const allowed = new Set([
+    "components/BootSplash.tsx", // paints before expo-image's module is guaranteed
+    "components/Logo.tsx", // the bundled wordmark, 24–48px
+    "components/Avatar.tsx", // the bundled ghost mark inside the official badge
+    "components/ShareMessageCard.tsx", // the static share-card watermark
+  ]);
+  const offenders = [];
+  for (const { file, text } of sources) {
+    if (allowed.has(file)) continue;
+    if (!/from "react-native"/.test(text)) continue;
+    const coreImageImport = /import \{[^}]*\bImage\b[^}]*\} from "react-native"/.test(text);
+    if (!coreImageImport) continue;
+    /* A core Image whose source is a URI (not `require(...)`) is the offender. */
+    if (/<Image[\s\S]{0,400}?source=\{[\s\S]{0,120}?\b(uri|Url|url)\b/.test(text)) {
+      offenders.push(file);
+    }
+  }
+  assert.deepEqual(offenders, [], "remote images render through expo-image");
+});
+
+/* ---------------------------------------------------------------------------
+ * 7. FlashList
+ * ------------------------------------------------------------------------ */
+
+test("the feed's main list is FlashList, with a memoized row and no inline array", () => {
+  const feed = read("screens/feed/PublicFeedScreen.tsx");
+  assert.match(feed, /import \{ FlashList[^}]*\} from "@shopify\/flash-list"/);
+  assert.match(feed, /<AnimatedFeedList|<FlashList/);
+  /* A row component wrapped in React.memo, with a comparator: without one, a
+     new `actions` object per render remounts every visible card. */
+  assert.match(feed, /React\.memo\(function FeedRow|const FeedRow = React\.memo/);
+  /* Rows are recycled natively; animating them on mount reintroduces the cost
+     FlashList exists to remove. */
+  assert.match(feed, /entering=\{false\}/);
+});
+
+/* ---------------------------------------------------------------------------
  * 8. Hermes / New Architecture
  * ------------------------------------------------------------------------ */
 

@@ -271,3 +271,51 @@ and UI frame times, memory and Android version/device model, and compare before
 and after using the protocol in section 6. Tests with mocked native modules and
 local SQLite do not prove actual GPU behavior, APK compatibility or backend
 synchronization.
+
+## 11. Bare workflow migration (2026-12-05): managed abstractions replaced
+
+The app is still built by EAS with the same `eas.json`; what changed is which
+layer executes each of the heavy abstractions. Nothing here is measured on a
+phone — the sandbox has no Android device, emulator or CocoaPods — so this
+section states exactly what the code now does and what the device protocol in
+§6 must confirm.
+
+### Replaced
+
+| Managed abstraction | Now | Why |
+| --- | --- | --- |
+| `expo-blur` (`BlurView`, Dimezis snapshot blur) | the app's own `NativeBlurView` (`RenderEffect.createBlurEffect` on API 31+, `UIVisualEffectView` material on iOS, solid plate below 31) | a snapshot blur copies the window and blurs the copy on every re-blur. `RenderEffect` runs on the render thread over the live backdrop and never touches JS or bitmaps. |
+| Expo Router JS tab bar (`<Tabs>`, JS highlight, `GlassSurface` backdrop) | `expo-router`'s `NativeTabs` → `UITabBarController` / `BottomNavigationView` | the OS control does the swap without JS, keeps one selection by construction, and its material is the platform's own. |
+| core `Image` for remote photos | `expo-image` (`TimelineImage`, `LoadingImage`) | memory+disk cache, background decode, recycling keys. |
+| core `Image` for the home hero backdrop | `expo-image` | same reason: a full-bleed JPEG re-decoded per mount. |
+| core `TouchableOpacity` (none remained) / JS-responder `Pressable` | RNGH `Pressable` inside `components/SpringPressable` | press feedback on the UI thread; one primitive, one import. |
+| `console.log` narration in release | stripped by `transform-remove-console` (production Babel env) | a release APK should not pay for log formatting; `console.error`/`warn` are kept because the crash recorder forwards them. |
+| quoted-card frosted glass | an opaque nested plate | it was one GPU blur *per quoted post, per recycled row* — the single clearest per-card blur in the audit. |
+| `setTimeout` re-targeting the screen-rescue animation | `withSequence(withDelay(...))` on the UI thread | the rescue now shares the animation's timeline instead of the JS queue's. |
+
+### Added
+
+- `lib/blurhash.ts` — the reference blurhash encoder over raw RGBA, plus
+  `lib/blurhashPng.ts`, a 120-line 8-bit PNG decoder (pako + no Node builtins).
+  Both are pure and unit-tested against reference vectors.
+- `lib/blurhashUpload.ts` / `lib/blurhashStore.ts` — the hash is computed from
+  the exact prepared bytes that were uploaded, and cached per Cloudinary public
+  id in MMKV, so the photo's placeholder exists on the uploader's own device
+  immediately. `PhotoWhisper` feeds it to `TimelineImage` when there is no
+  server thumbnail.
+- `plugins/withWhisperNativeChrome.js` — writes the Kotlin and Objective-C
+  views into the generated projects at prebuild (they cannot be checked into
+  `android/`/`ios/`: those folders are `.easignore`d and rebuilt from scratch).
+
+### Budgeted
+
+- First-paint entrance stagger: 5 cards (`STAGGER_LIMIT`), not 8. Everything
+  past the fifth card paints at rest.
+
+### Still open, and honest about it
+
+- §6's device protocol (cold start, scroll FPS, tab-switch latency, memory)
+  has **not** been run against these changes.
+- On a device that has never seen a photo, its blurhash is unknown and the card
+  shows the same solid plate as before. Propagating hashes across devices would
+  need a server-side column, which is out of scope for this migration.
