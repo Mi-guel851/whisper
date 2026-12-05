@@ -142,6 +142,55 @@ Not yet executed — requires hardware this environment does not have:
    consumed/unconsumed) with screenshots at 100% for ring/numeral
    alignment against the reference proportions.
 
+### 6.1 Screen time-to-interactive (the number JS alone knows)
+
+Cold start (§6.2) ends when the *process* paints. It says nothing about whether
+the screen the user asked for is usable, which is the only latency they feel:
+a conversation that opens in 180ms and hydrates its history for another 700ms
+is a stalled app, not a fast one.
+
+Since this pass the app records that itself. `lib/useObserveScreenReady.ts`
+already had the correct readiness gate for the observability SDK — session
+restored, theme ready, splash faded, screen focused, its own content usable —
+and it already marked on the *frame after* the commit rather than at the
+commit. Tier 4 wires that same mark into `lib/screenTiming.ts`, a release-only,
+bounded ring (40 routes × 20 samples) published on `globalThis`.
+
+**How to read it off a phone**
+
+```
+# 1. install the release APK, open it, let the splash finish
+# 2. drive one navigation loop, e.g.
+adb shell am start -W -n com.whisper.app/.MainActivity   # cold
+#    tap through: feed → conversation → back → notifications → back
+# 3. read the table (Metro inspector / a dev-menu JS console, or the harness)
+__WHISPER_SCREEN_TIMINGS__
+```
+
+Each row is `{ route, samples, medianMs, p90Ms, lastMs }`. `medianMs` is the
+number to quote — a single open is noise. `p90Ms` is the number that decides
+whether the screen "feels" fast on a slow phone. A route with `samples: 0` was
+mounted but never reached readiness, which is itself a finding.
+
+**What "ready" excludes, deliberately**
+
+It is not "the first render" and not "the data arrived". A cached, offline or
+error state counts as usable (that is what the user sees and can act on), while
+a skeleton does not. Both the SDK mark and the ring share the gate, so the two
+can never disagree about the same open.
+
+**Targets, once measured**
+
+| Screen | median | p90 |
+| --- | --- | --- |
+| Feed, warm start | ≤ 400 ms | ≤ 800 ms |
+| Conversation (cached history) | ≤ 300 ms | ≤ 700 ms |
+| Notifications | ≤ 400 ms | ≤ 900 ms |
+| Any pushed settings-style page | ≤ 250 ms | ≤ 600 ms |
+
+These are targets, not results. No number in this table has been observed on
+hardware yet.
+
 ## 7. Regression status
 
 - `npx tsc --noEmit`: clean.
@@ -319,3 +368,169 @@ section states exactly what the code now does and what the device protocol in
 - On a device that has never seen a photo, its blurhash is unknown and the card
   shows the same solid plate as before. Propagating hashes across devices would
   need a server-side column, which is out of scope for this migration.
+
+## 12. Tier 1–4 pass (2026-12-05): battery, timers, popup backdrop, gates
+
+### The EAS build failed first — and that is now impossible to repeat
+
+The first cloud build of the migration failed with:
+
+```
+NativeBlurView.kt:136:3 'addView' overrides nothing.
+NativeBlurView.kt:142:3 'onRemoveView' overrides nothing.
+```
+
+Both are my bugs, both the same shape: an `override` that does not match a real
+framework signature.
+
+- `ViewGroup.addView(View, int, LayoutParams)` declares the **parent** type.
+  Inside a `FrameLayout` subclass the bare name `LayoutParams` resolves to
+  `FrameLayout.LayoutParams`, so the short form overloads nothing.
+- `onRemoveView` does not exist on `ViewGroup` at all — it is a
+  `ViewGroupManager` hook (the RN side). The `ViewGroup` equivalents are
+  `removeViewAt` / `removeAllViews`.
+
+Fixed. More importantly: `npm run native:check` now compiles the app's Kotlin
+against faithful Android SDK stubs, and a test **mutates the source back to the
+broken form** to prove the gate fails. `npm run verify` = typecheck + Kotlin +
+full suite, so this class of error cannot reach a cloud build again.
+
+### Tier 1 — the battery rule is now structural
+
+`lib/foregroundInterval.ts` is the only sanctioned repeating timer, in two
+flavours: `useForegroundInterval` (hooks) and `armForegroundInterval`
+(services). It disarms on `background`, ignores iOS's transient `inactive`,
+re-arms with **one** catch-up read on return, and swallows task failures.
+
+Moved onto it: ban status, feed view counts, Paystack reconciliation, the terms
+gate, the greeting clock, the in-call clock, and the hourly session heartbeat.
+`bans.ts` was the worst case — a 60-second poll with **no `AppState` guard at
+all**.
+
+`tests/foreground-timers.test.mjs` executes the helper against a fake `AppState`
+and fake timers, then audits every remaining `setInterval(` in `app/` and `lib/`
+against an allow-list where each entry states why it is safe to keep ticking.
+
+### Tier 2 — the leftovers
+
+- `PopupBackdropHost`: core `Animated` + `setTimeout` watchdog → Reanimated with
+  a UI-thread completion callback. No timer owns the fade any more.
+- `KeyboardAvoidingView` (create-whisper, creator, whisper-detail, AuthShell) →
+  `KeyboardShift`. KAV's Android `height` mode double-shrinks the composer and
+  `undefined` leaves the caret under the keys on edge-to-edge devices;
+  KeyboardShift measures the real overlap.
+
+### Tier 4 — measurement, so the next claim is a number
+
+- `npm run measure:android -- --label before` runs the §6 protocol on a
+  connected phone: cold start ×N (`am start -W` with force-stop between runs),
+  PSS after start and after a scripted scroll, janky-frame % and p90 from
+  `dumpsys gfxinfo framestats`, and battery mAh over a 5-minute **foreground**
+  window and a 5-minute **background** window — that second window is where an
+  unguarded timer shows up.
+- `npm run measure:compare -- before.json after.json` prints the deltas with a
+  ±3% noise floor, so a single-phone difference cannot be mistaken for a result.
+- With no device attached it exits 2 and says so. It never invents a number.
+
+## 13. Tier 1–4 completed (2026-12-05, second pass)
+
+The first pass left five items unmeasured. This one finished them, and each
+entry below names the cost that was actually removed rather than the API that
+was adopted.
+
+### Tier 1 · sheets — the JS engine is gone
+
+**Every pop-up now has a written verdict**, and `tests/popup-surface-verdicts.test.mjs`
+fails on any new bare `<Modal>` that has not been classified as a sheet, card,
+viewer, banner, side panel or third-party window. The reason is that "still a
+`Modal`" reads like an unfinished item, and the tidiest-looking fix is to turn
+a working centred dialog into a bottom sheet — which is a different control, not
+a faster one. Five centred cards, two finger-anchored menus, one side panel and
+seven immersive viewers stay where they are on purpose; the test makes that
+decision visible instead of leaving it to whoever opens the file next.
+
+
+`@gorhom/bottom-sheet` (and its `@gorhom/portal` dependency) is **removed from
+`package.json` and the lockfile**, not merely unused. Every `<Sheet>` in the app
+now animates one `translateY` spring on the UI thread
+(`components/NativeSheet.tsx`):
+
+| removed | why it cost the user |
+| --- | --- |
+| snap-point sort after mount | ran in the frame after the tap |
+| `enableDynamicSizing` re-measure | a second layout pass once content measured |
+| `forceClose` + JS callback | exit start and end both waited on JS |
+| second gesture root | an extra tree around every sheet |
+| `BottomSheetTextInput` registration | an input that could not focus until the JS sheet said so |
+
+What is **kept, deliberately**: the modal window. A sheet is raised from inside
+a screen, and the tab bar is drawn *over* every scene in the tab stack, so an
+in-tree panel on a tab would slide up underneath the dock. The web's answer is
+`createPortal(…, document.body)`; the native equivalent is a window.
+
+What is **not** used, and why: `FormSheet` from `react-native-screens/experimental`
+is a real `BottomSheetBehavior` dialog on Android and `UISheetPresentationController`
+on iOS, and it is the right destination — but it is only compiled when RNScreens
+is built with `RNS_GAMMA_ENABLED=1`, which Expo prebuild does not set. Rendering
+it today would resolve a `codegenNativeComponent` with no view manager and throw
+on the first tap. `lib/nativeSheet.ts` holds that verdict as a single boolean
+with the reason next to it, and `tests/native-sheet.test.mjs` fails if someone
+flips it without doing the build work first.
+
+Centred dialogs (`variant="center"`, 5 sites) stay on the measured FLIP path: a
+centred card that scales in from the pressed point is what the web draws, and a
+bottom sheet would be a different control.
+
+### Tier 2 · lists and images
+
+- `notifications.tsx` — both panes (whispers, alerts) recycle. FlashList 2 has
+  **no `sections` prop**, so `lib/sectionRows.ts` flattens sections into typed
+  heading/item rows; empty sections contribute nothing at all.
+- `chat/EmojiPanel.tsx` — same flattening. Sticky headings are row indices now
+  (`stickyHeaderIndices`), and a category jump is an exact `scrollToIndex`, so
+  the estimated jump and its 80ms settle timer are deleted.
+- `conversation.tsx` — **still a FlatList, on purpose.** It positions each row
+  from a measured height, and a row that grew after measurement (voice duration,
+  quote wrap) left its neighbours on stale offsets and bubbles overlapped. A
+  test asserts that reason is still written down, so a future "finish the
+  migration" cannot silently reintroduce the defect.
+- `LoadingImage` — `recyclingKey` (the native view is reused across recycled
+  cells), `allowDownscaling` (a 4000px photo is never decoded in full to fill a
+  56px avatar), and no skeleton pulse on a memory hit, because a pulse exists to
+  cover a fetch and a memory hit has no fetch.
+
+### Tier 3 · bundle splitting
+
+`app.json` sets `extra.router.asyncRoutes` to `{ android: true, ios: true,
+default: false }`. The router context is then generated with `importMode:
+'lazy'`, so each route module becomes its own async require instead of being
+linked into the 12 MB initial bundle. Verified against Expo's own resolution
+function (`getAsyncRoutesFromExpoConfig`), not against the presence of a key.
+
+**Honest limit:** this controls *whether route modules are split*, not how the
+0.1 MB-per-route chunks are grouped. On native there is no `splitChunks` — the
+export path hard-codes `splitChunks: false` for native — so the win is "routes
+load on demand", not "a smaller Hermes bytecode file". The bytecode size will
+only move once `expo export` emits per-route `.hbc`, which it does not yet.
+
+### Tier 4 · screen TTI
+
+`lib/screenTiming.ts`: a release-only, bounded ring (40 routes × 20 samples)
+fed by the same readiness gate the observability SDK already used — session
+restored, theme ready, splash done, screen focused, its own content usable —
+and marked on the **frame after** the commit, not at the commit. It is published
+on `globalThis.__WHISPER_SCREEN_TIMINGS__` as `{ route, samples, medianMs,
+p90Ms, lastMs }` per route and is specified end to end in §6.1 below.
+
+Cost per screen open: one Map read and one object write. No timer, no listener,
+no subscription. Dev builds record nothing.
+
+### What is still unmeasured, and why
+
+Everything in §6 that needs a device: cold start, FPS, memory trend, battery
+mAh, and the TTI numbers themselves. The tooling is committed and tested
+(`npm run measure:android`, `npm run measure:compare`, §6.1). No phone exists in
+this environment, so no number is claimed.
+
+The 7 `createContext` sites also stay as they are until a measurement says the
+provider re-renders are visible; merging contexts without evidence is churn.

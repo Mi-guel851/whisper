@@ -1,4 +1,5 @@
 import { cancelAnimation } from "react-native-reanimated";
+import { armForegroundInterval } from "@/lib/foregroundInterval";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useEffect, useState, type ReactNode } from "react";
@@ -210,8 +211,12 @@ export default function InCallSheet({
 
   useEffect(() => {
     if (startedAt === null) return;
-    const timer = setInterval(() => setNow(Date.now()), 1_000);
-    return () => clearInterval(timer);
+    /* The call clock only needs to advance while the call is on screen. It is
+       derived from `Date.now()`, so returning to the foreground recomputes the
+       correct elapsed time in one tick — a background second is not a second
+       anybody saw. */
+    const disarm = armForegroundInterval(() => setNow(Date.now()), 1_000);
+    return () => disarm();
   }, [startedAt]);
 
   const label = callStatusCopy(status, startedAt, now, remoteRinging);

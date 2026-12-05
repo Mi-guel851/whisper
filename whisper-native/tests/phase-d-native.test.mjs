@@ -240,9 +240,15 @@ test("the reply field has a box on both surfaces", () => {
   assert.match(feedScreen, /listRef\.current\?\.scrollToIndex\(\{ index, viewPosition: 1, animated: true \}\)/);
   assert.doesNotMatch(feedScreen, /replyInput: \{\s*flex: 1,/);
 
-  /* Android already resizes the window; a second `height` avoidance shrinks the
-     composer twice, and `overflow: hidden` then clips it out. */
-  assert.match(detail, /behavior=\{Platform\.OS === "ios" \? "padding" : undefined\}/);
+  /* The composer is wrapped by `KeyboardShift`, not by `KeyboardAvoidingView`.
+     KAV's Android `height` mode shrank the composer twice (the window already
+     resizes on non-edge-to-edge, and `overflow: hidden` then clipped it out);
+     `undefined` avoided that but left the caret under the keys on edge-to-edge
+     devices, where the window does NOT resize. KeyboardShift measures the
+     focused field and lifts by the real overlap on both platforms, so the KAV
+     wrapper — and the `behavior` prop — are gone entirely. */
+  assert.match(detail, /<KeyboardShift style=\{styles\.flex\}>/);
+  assert.doesNotMatch(detail, /KeyboardAvoidingView/);
   assert.doesNotMatch(detail, /behavior=\{Platform\.OS === "ios" \? "padding" : "height"\}/);
 });
 

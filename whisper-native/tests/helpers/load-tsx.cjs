@@ -172,11 +172,6 @@ module.exports = function loadTsx(filename, mocks) {
       FlatList: host.FlatList ?? inert,
     };
   }
-  if (host && !mocks["@gorhom/bottom-sheet"])
-    mocks["@gorhom/bottom-sheet"] = {
-      BottomSheetTextInput: host.TextInput ?? "TextInput",
-      useBottomSheetInternal: () => null,
-    };
   if (host)
     mocks["react-native"] = {
       AccessibilityInfo: {

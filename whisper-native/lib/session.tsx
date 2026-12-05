@@ -1,3 +1,4 @@
+import { armForegroundInterval } from "./foregroundInterval";
 import { kvSet,kvGetAsync } from "./storage";
 import { setLocalAccount } from "./localFirst/account";
 import { isDefinitiveAuthFailure } from "./authFailureCore";
@@ -369,11 +370,14 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         );
       }
     });
-    const heartbeat = setInterval(() => void updateActivity(), 60 * 60 * 1000);
+    /* Hourly activity heartbeat, foreground-only. A background hour that still
+       stamped activity was also a background hour that told the server "this
+       user is here" — wrong, and it woke the radio to say it. */
+    const disarmHeartbeat = armForegroundInterval(() => updateActivity(), 60 * 60 * 1000);
     return () => {
       disposed = true;
       listener.remove();
-      clearInterval(heartbeat);
+      disarmHeartbeat();
     };
   }, [userId]);
 

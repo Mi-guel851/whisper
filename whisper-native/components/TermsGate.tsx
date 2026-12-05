@@ -1,5 +1,6 @@
 import { useCallPriority } from "@/lib/useCallPriority";
 import { useEffect, useState } from "react";
+import { armForegroundInterval } from "@/lib/foregroundInterval";
 import { usePathname } from "expo-router";
 
 import TermsModal from "@/components/TermsModal";
@@ -86,10 +87,12 @@ export default function TermsGate() {
     };
 
     void checkTerms();
-    const refreshTimer = setInterval(() => void checkTerms(), 60_000);
+    /* Foreground-only: a terms re-check for a screen nobody can see is a
+       wake-up with no possible outcome. One catch-up read happens on return. */
+    const disarm = armForegroundInterval(() => checkTerms(), 60_000);
 
     return () => {
-      clearInterval(refreshTimer);
+      disarm();
       alive = false;
     };
   }, [pathname, userId]);

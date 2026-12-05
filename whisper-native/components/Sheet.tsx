@@ -1,5 +1,4 @@
-import { SheetPresentedContext } from "@/lib/sheetPresentation";
-import { Platform } from "react-native";
+import { SheetPresentedContext, SheetSurfaceContext } from "@/lib/sheetPresentation";
 import { PopupChromeProvider, borderlessPopupStyle } from "@/lib/popupChrome";
 import { claimKeyboardLift } from "@/lib/keyboardLift";
 import { PopupBackdrop } from "@/components/PopupBackdrop";
@@ -8,16 +7,47 @@ import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Modal, ScrollView, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type TextStyle } from "react-native";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
-import BottomSheet, { BottomSheetBackdrop, BottomSheetScrollView, BottomSheetView, useBottomSheetSpringConfigs, type BottomSheetBackdropProps } from "@gorhom/bottom-sheet";
-import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { KeyboardShift } from "@/components/KeyboardShift";
 import { usePresentation } from "@/components/SpringModal";
 import { MorphSheet } from "@/components/MorphSheet";
+import { NativeSheet } from "@/components/NativeSheet";
 import { COLORS, GLASS, RADIUS, popupShadow, useStyles } from "@/lib/theme";
-import { SPRINGS } from "@/lib/springs";
 import { useReducedMotion } from "@/lib/reducedMotion";
 
+/**
+ * THE SHARED SHEET — one component, three shapes, one window each.
+ *
+ * WHAT IT USED TO BE
+ *
+ * `@gorhom/bottom-sheet` inside a React Native `Modal`: two windows' worth of
+ * setup (the Modal's own Window/DecorView, then the sheet's JS pan + snap-point
+ * bookkeeping), an `enableDynamicSizing` re-measure after the content's first
+ * layout, and a `forceClose` on a timer-ish callback to start the exit. Every
+ * one of those is a step the user waits for between the tap and pixels.
+ *
+ * WHAT IT IS NOW
+ *
+ *   variant="sheet"  → `NativeSheet`: one `translateY` spring on the UI thread,
+ *                      driven by a recogniser that only covers the header
+ *                      strip. No snap-point array, no dynamic-sizing
+ *                      re-measure, no `forceClose`; dismissal completes on the
+ *                      spring's own UI-thread callback instead of a JS timer.
+ *                      The panel still lives in a modal window — see
+ *                      `lib/nativeSheet.ts` for why that window is
+ *                      load-bearing (the dock is drawn over every scene).
+ *   variant="center" → the measured FLIP dialog (`MorphSheet`). A centred card
+ *                      is a different control from a bottom sheet; the web
+ *                      scales it in from the pressed point and so does this.
+ *   variant="page"   → the same card, filling the viewport.
+ *
+ * THE FRAME REF IS NOT A CACHE
+ *
+ * `frame` keeps the last populated children/footer while the panel slides out.
+ * Callers clear their selection in `onClose`, and a sheet that emptied itself
+ * mid-exit would visibly collapse to nothing halfway down. It is written only
+ * while `visible`, so a closed sheet never resurrects stale content.
+ */
 export function Sheet({ visible, onClose, onDismiss, title, subtitle, titleStyle, subtitleStyle, children,
  dismissable = true, showClose = dismissable, variant = "sheet", scroll = false, footer,
  maxHeightRatio = .9, showHandle = true, originRef,
@@ -32,64 +62,79 @@ export function Sheet({ visible, onClose, onDismiss, title, subtitle, titleStyle
  visible = visible && !presentation?.leaving;
  const styles = useStyles(makeStyles), insets = useSafeAreaInsets();
  const { height } = useWindowDimensions();
+ const reduced = useReducedMotion();
+ /* `retained` keeps the panel mounted through its exit; `inputReady` is set by
+    the surface once the panel has actually seated, which is what releases the
+    deferred keyboard focus (see PopupTextInput). */
  const [retained, setRetained] = useState(visible);
  const [inputReady, setInputReady] = useState(false);
- useEffect(() => { if (!visible) setInputReady(false); }, [visible]);
- const ref = useRef<BottomSheet>(null);
- const reduced = useReducedMotion();
- const config = useBottomSheetSpringConfigs(SPRINGS.sheet);
- useEffect(() => { if (visible) setRetained(true); }, [visible]);
- // Keep the last populated frame while the caller clears its selection on close.
- // Dynamic sizing must not recalculate a smaller snap point halfway through exit.
+ const presented = useRef(visible);
+ const latest = useRef({ visible, dismissable, onClose, onDismiss, complete: presentation?.complete });
+ latest.current = { visible, dismissable, onClose, onDismiss, complete: presentation?.complete };
+ /* Keep the last populated frame while the caller clears its selection on
+    close; a sheet that emptied itself would collapse mid-exit. */
  const frame = useRef({ children, footer, title, subtitle });
  if (visible) frame.current = { children, footer, title, subtitle };
  ({ children, footer, title, subtitle } = frame.current);
- const latest = useRef({ visible, dismissable, onClose, onDismiss, complete: presentation?.complete });
- latest.current = { visible, dismissable, onClose, onDismiss, complete: presentation?.complete };
- const closing = useRef(false);
- const presented = useRef(visible);
- useEffect(() => { if (visible) presented.current = true; }, [visible]);
+ useEffect(() => { if (visible) { presented.current = true; setRetained(true); } }, [visible]);
+ useEffect(() => { if (!visible) setInputReady(false); }, [visible]);
+
  const finish = useCallback(() => {
-  if (!presented.current || latest.current.visible) return;
+  if (!presented.current) return;
   presented.current = false;
-  setRetained(false); latest.current.complete?.(); latest.current.onDismiss?.();
+  setRetained(false);
+  setInputReady(false);
+  latest.current.complete?.();
+  latest.current.onDismiss?.();
  }, []);
- const sheetClosed = useCallback(() => {
-  const wasClosing = closing.current;
-  closing.current = false;
-  // forceClose cannot be interrupted. Honour a reopen after its completion.
-  if (wasClosing && latest.current.visible) { ref.current?.snapToIndex(0); return; }
-  if (latest.current.visible && latest.current.dismissable) { latest.current.onClose(); setRetained(false); latest.current.complete?.(); presented.current = false; latest.current.onDismiss?.(); }
-  else finish();
- }, [finish]);
- useEffect(() => {
-  if (variant !== "sheet" || visible || !retained || closing.current) return;
-  closing.current = true;
-  ref.current?.forceClose(config);
- }, [visible, retained, variant, config]);
- const backdrop = useCallback((props: BottomSheetBackdropProps) => <BottomSheetBackdrop {...props} opacity={.5} appearsOnIndex={0} disappearsOnIndex={-1} pressBehavior="none" onPress={dismissable ? () => latest.current.onClose() : undefined} />, [dismissable]);
+
  useEffect(() => { if (variant === "sheet" && visible) return claimKeyboardLift(); }, [variant, visible]);
+
  const cap = Math.round((height - insets.top - insets.bottom) * Math.min(.95, Math.max(.4, maxHeightRatio)));
  const heading = title || subtitle || showClose ? <View style={styles.headerBlock}>
   <View style={styles.header}>{title ? <Text style={[styles.title, titleStyle]}>{title}</Text> : <View style={styles.headerSpacer}/>}
    {showClose ? <Pressable onPress={onClose} hitSlop={12} accessibilityLabel="Close" style={borderlessPopupStyle(styles.closeBtn)}><Ionicons name="close" size={16} color={COLORS.muted}/></Pressable> : null}
   </View>{subtitle ? <Text style={[styles.subtitleText, subtitleStyle]}>{subtitle}</Text> : null}
  </View> : null;
+
  if (!visible && !retained) return null;
+
+ /* THE SHEET — the only popup path in the app that is not a `Modal`.
+  *
+  * It animates one `translateY` on the UI thread from a panel that is already
+  * mounted and already measured, so the first frame after the tap is a style
+  * change, not a window attach plus a layout plus a snap-point sort. The panel
+  * is mounted at all times (`anchor` sits at the bottom edge) and hidden by
+  * pointer-events and by its own travel, which is what makes an open a pure
+  * UI-thread change.
+  *
+  * `PopupBackdrop` still retains the single page-level frost, and the panel
+  * paints its own dim in the same shared value as its travel, so the dim and
+  * the panel can never disagree mid-slide. */
  if (variant === "sheet") return <Modal transparent visible animationType="none" statusBarTranslucent onRequestClose={dismissable ? onClose : () => {}}>
-  <PopupChromeProvider><SheetPresentedContext.Provider value={visible && inputReady}><GestureHandlerRootView style={{ flex: 1 }}><PopupBackdrop/>
-   <BottomSheet ref={ref} index={0} animationConfigs={config} animateOnMount={!reduced}
-    enableDynamicSizing maxDynamicContentSize={cap} topInset={insets.top} bottomInset={insets.bottom}
-    enablePanDownToClose={dismissable} enableHandlePanningGesture={dismissable} enableContentPanningGesture={dismissable}
-    backdropComponent={backdrop} onClose={sheetClosed} onChange={index => setInputReady(index >= 0)} keyboardBehavior={Platform.OS === "android" ? "fillParent" : "interactive"} keyboardBlurBehavior="restore" android_keyboardInputMode="adjustResize"
-    backgroundStyle={{ backgroundColor: COLORS.surfaceSolid, borderRadius: 20 }}
-    handleIndicatorStyle={{ backgroundColor: COLORS.muted, opacity: .45 }} handleComponent={showHandle ? undefined : null}>
-    {scroll ? <BottomSheetScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 18, paddingBottom: Math.max(18, insets.bottom) }}>
-     {heading}{children}{footer}
-    </BottomSheetScrollView> : <BottomSheetView style={borderlessPopupStyle({ padding: 18, paddingBottom: Math.max(18, insets.bottom) })}>{heading}{children}{footer}</BottomSheetView>}
-   </BottomSheet>{visible ? <TypingSparks/> : null}
-  </GestureHandlerRootView></SheetPresentedContext.Provider></PopupChromeProvider>
+  <PopupChromeProvider><PopupBackdrop/><KeyboardShift ownsModal active={visible} style={styles.sheetLift}>
+   <SheetSurfaceContext.Provider value>
+    <SheetPresentedContext.Provider value={visible && inputReady}>
+     <NativeSheet
+      visible={visible}
+      dismissable={dismissable}
+      reduced={reduced}
+      onSeated={() => setInputReady(true)}
+      onClose={() => { setInputReady(false); latest.current.onClose(); }}
+      onClosed={finish}
+      backdropOpacity={.5}
+      style={{ backgroundColor: COLORS.surfaceSolid, borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingBottom: Math.max(18, insets.bottom), maxHeight: cap }}
+      header={showHandle ? <View style={styles.grabber}><View style={styles.dragHandle}/></View> : <View style={styles.grabberBare}/>}
+     >
+      {scroll ? <ScrollView keyboardShouldPersistTaps="handled" style={styles.bodyScroll} contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 2 }}>
+       {heading}{children}{footer}
+      </ScrollView> : <View style={{ paddingHorizontal: 18 }}>{heading}{children}{footer}</View>}
+     </NativeSheet>
+    </SheetPresentedContext.Provider>
+   </SheetSurfaceContext.Provider>
+  </KeyboardShift>{visible ? <TypingSparks/> : null}</PopupChromeProvider>
  </Modal>;
+
  return <Modal transparent visible animationType="none" statusBarTranslucent onRequestClose={dismissable ? onClose : () => {}}>
   <PopupChromeProvider><View style={borderlessPopupStyle(variant === "page" ? { flex: 1, paddingTop: insets.top, paddingBottom: insets.bottom } : styles.root)}>
    <PopupBackdrop/>
@@ -217,6 +262,19 @@ const makeStyles = () =>
       // the children that actually need it (the scroll body below).
     },
     backdrop: { ...StyleSheet.absoluteFill },
+    /* The panel: the only animated view in the sheet path. Its height is the
+       content's own, so a short sheet is short and a long one clamps to `cap`
+       — no snap-point array, no dynamic-sizing re-measure. */
+    /* The modal lift sizes to content by default; a bottom sheet needs the
+       whole window so its panel can sit on the bottom edge. */
+    sheetLift: { flex: 1, width: "100%", alignItems: "stretch" },
+    panel: { width: "100%" },
+    /* The gesture strip. It carries the drag recogniser, so it must not be
+       inside the scroll body: a pan there would compete with list scrolling. */
+    grabber: { alignItems: "center", paddingTop: 8, paddingBottom: 4, minHeight: 28 },
+    /* `showHandle={false}` still needs a grab strip: it is the drag region. */
+    grabberBare: { minHeight: 14 },
+    bodyScroll: { flexGrow: 0 },
     dragHandle: { width: 36, height: 4, borderRadius: 2, alignSelf: "center", marginTop: -6, marginBottom: 12 },
     header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", zIndex: 1, gap: 10 },
     headerBlock: { paddingBottom: 10, zIndex: 1 },
@@ -268,4 +326,3 @@ const makeStyles = () =>
     rowLabel: { color: COLORS.text, fontSize: 13.5, fontWeight: "600" },
     rowDetail: { color: COLORS.subtle, fontSize: 11, fontWeight: "500" },
   });
-

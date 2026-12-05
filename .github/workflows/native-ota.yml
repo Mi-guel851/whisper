@@ -83,11 +83,34 @@ jobs:
         run: eas env:pull --environment production --path .env.local --non-interactive
       - if: steps.current.outputs.publish == 'true'
         run: npm run check:env
+      # A blocked OTA is a *decision*, not a broken pipeline: the commit changed
+      # a native input (plugin, package.json/-lock, app.json, eas.json…) or the
+      # production APK predates it. That branch used to fail this job red on
+      # every commit, which is how a real failure gets ignored. The script still
+      # exits non-zero for those reasons; this step names the reason, marks the
+      # outcome `blocked`, and only a genuinely unexpected error stays red.
       - name: Check the production APK's native inputs
+        id: native
         if: steps.current.outputs.publish == 'true'
         run: |
           eas build:list --platform android --channel production --status finished --limit 50 --json --non-interactive > "$RUNNER_TEMP/whisper-android-builds.json"
-          node scripts/auto-ota-compatibility.mjs "$RUNNER_TEMP/whisper-android-builds.json"
+          set +e
+          message="$(node scripts/auto-ota-compatibility.mjs "$RUNNER_TEMP/whisper-android-builds.json" 2>&1)"
+          status=$?
+          set -e
+          printf '%s\n' "$message"
+          if [ $status -eq 0 ]; then
+            exit 0
+          fi
+          case "$message" in
+            *"Native build inputs changed"*|*"No successful production Android APK"*|*"source commit is unavailable"*|*"has no source commit"*)
+              echo "::notice title=Automatic OTA blocked::$message"
+              echo 'publish=false' >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              exit $status
+              ;;
+          esac
       - name: Publish Android production OTA
-        if: steps.current.outputs.publish == 'true'
+        if: steps.current.outputs.publish == 'true' && steps.native.outputs.publish != 'false'
         run: eas update --channel production --platform android --environment production --upload-source-maps --non-interactive --message "Automatic Android OTA ${GITHUB_SHA:0:7}"

@@ -47,7 +47,7 @@ assert.match(source, /message\.is_view_once/); assert.match(source, /image_viewe
 
 test("notifications rows are memoized behind stable actions and a Map lookup", () => {
   assert.match(notifications, /const rowKey = \(item: \{ id: string \}\) => item\.id;/);
-  assert.match(notifications, /keyExtractor=\{rowKey\}/);
+  assert.match(notifications, /keyExtractor=\{\(row\) => row\.key\}/);
   assert.match(notifications, /const hintByMessageId = useMemo\(/);
   assert.doesNotMatch(notifications, /hints\.find\(\(hint\) => hint\.message_id === item\.id\)/);
   assert.match(notifications, /const WhisperRow = React\.memo\(function WhisperRow/);
@@ -55,5 +55,7 @@ test("notifications rows are memoized behind stable actions and a Map lookup", (
   assert.match(notifications, /const rowActions = useMemo<NotificationRowActions>/);
   // Rows have no index-driven entrance replay; switching tabs preserves their memoized cells.
   assert.doesNotMatch(notifications, /enteredIds|FadeInDown\.delay\(Math\.min\(index, 8\)/);
-  assert.match(notifications, /windowSize=\{9\}/);
+  /* FlashList recycles a fixed pool and sizes it from `drawDistance`; the
+     FlatList windowing knobs it replaced are gone, not merely unused. */
+  assert.doesNotMatch(notifications, /windowSize=|maxToRenderPerBatch=|updateCellsBatchingPeriod=/);
 });

@@ -1,9 +1,9 @@
 import { PopupTextInput } from "@/components/PopupTextInput";
 import { cancelAnimation } from "react-native-reanimated";
-import { FlashList } from "@shopify/flash-list";
+import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { Platform, ScrollView, SectionList, StyleSheet, Text, TextInput, View, useWindowDimensions, type ViewToken } from "react-native";
+import { Platform, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type ViewToken } from "react-native";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import Animated, {
   Easing,
@@ -23,6 +23,7 @@ import {
 } from "@/lib/emoji/index";
 import { FittedEmoji } from "@/components/ui/FittedEmoji";
 import { emojiFrame, emojiSafeLineHeight } from "@/lib/emojiFit";
+import { flattenSections, sectionRowType, type SectionRow } from "@/lib/sectionRows";
 import { CHAT, COLORS, GLASS, useStyles } from "@/lib/theme";
 
 /**
@@ -32,10 +33,19 @@ import { CHAT, COLORS, GLASS, useStyles } from "@/lib/theme";
  * from the device's own emoji font.
  *
  * The web version renders ~1,900 buttons and leans on `content-visibility`
- * to stay cheap; the equivalent here is a `SectionList` with the rows
- * pre-chunked, sticky section headers included. Category tracking is the
- * list's first viewable row, the equivalent of the web's
- * IntersectionObserver with a huge bottom margin.
+ * to stay cheap; the equivalent here is a recycling list over pre-chunked
+ * rows, sticky section headers included. Category tracking is the list's
+ * first viewable row, the equivalent of the web's IntersectionObserver with a
+ * huge bottom margin.
+ *
+ * WHY FLASHLIST AND A FLATTENED ROW MODEL
+ *
+ * `SectionList` is a `FlatList` with a wrapper component that re-slices its
+ * data on every section change. FlashList 2 has no `sections` prop, so the
+ * headings become rows of their own (`lib/sectionRows.ts`) and each recycled
+ * cell is either a heading or a grid row. That is the whole migration: the
+ * recycle pool stays uniform, and the sticky heading is drawn by the row
+ * renderer with `stickyHeaderIndices` instead of by `renderSectionHeader`.
  */
 
 const RECENT_ID = "recent";
@@ -56,23 +66,14 @@ type Section = {
   data: EmojiEntry[][];
 };
 
+type GridRow = SectionRow<EmojiEntry[], Section>;
+
 function chunk(entries: EmojiEntry[], size: number): EmojiEntry[][] {
   const rows: EmojiEntry[][] = [];
   for (let index = 0; index < entries.length; index += size) {
     rows.push(entries.slice(index, index + size));
   }
   return rows;
-}
-
-/**
- * Row keys. VirtualizedSectionList also runs the key extractor over section
- * headers/footers when it reports viewability, and for those the "item" is
- * undefined — `row.map` on it was the "row.map is not a function" red screen
- * that fired as soon as the grid was scrolled. Guard it.
- */
-function rowKey(row: EmojiEntry[] | undefined | null, index: number): string {
-  if (!Array.isArray(row)) return `row-${index}`;
-  return `${index}-${row.map((entry) => entry[0]).join("")}`;
 }
 
 function hexSoft(hex: string, alpha: number): string {
@@ -93,7 +94,7 @@ export default function EmojiPanel({ onPick }: { onPick: (emoji: string) => void
   const [recents, setRecents] = useState<string[]>([]);
   const [activeCategory, setActiveCategory] = useState<string>(RECENT_ID);
   const [layout, setLayout] = useState({ width: 0, height: 0 });
-  const listRef = useRef<SectionList<EmojiEntry[], Section> | null>(null);
+  const listRef = useRef<FlashListRef<GridRow> | null>(null);
   const pendingJumpRef = useRef<number | null>(null);
 
   /* The web reads recents from localStorage in a lazy initializer; storage
@@ -160,6 +161,19 @@ export default function EmojiPanel({ onPick }: { onPick: (emoji: string) => void
     return output;
   }, [categories, cols, recents]);
 
+  /* The flattened model FlashList renders: a heading row per category (its
+     key doubles as the strip's target) and a grid row per chunk. */
+  const rows = useMemo(
+    () => flattenSections<EmojiEntry[], Section>(sections, (row) => row.map((entry) => entry[0]).join(""), (section) => `head:${section.key}`),
+    [sections],
+  );
+  /* A sticky heading is a row index, not a prop: the first row of every
+     section sticks, which is what `stickySectionHeadersEnabled` used to do. */
+  const stickyIndices = useMemo(
+    () => rows.reduce<number[]>((all, row, index) => (row.kind === "header" ? [...all, index] : all), []),
+    [rows],
+  );
+
   function pick(emoji: string) {
     onPick(emoji);
     /* Local echo so the Recents row updates without a re-read — the web's
@@ -167,20 +181,26 @@ export default function EmojiPanel({ onPick }: { onPick: (emoji: string) => void
     setRecents((prev) => [emoji, ...prev.filter((entry) => entry !== emoji)].slice(0, RECENT_CAP));
   }
 
+  /* The strip jumps to a category's HEADING row. With the sections flattened
+     there is no `scrollToLocation`, so the target is the row index the heading
+     already has — one lookup, no estimated jump and no settle timer. */
   function jumpTo(key: string) {
     setActiveCategory(key);
-    const index = sections.findIndex((section) => section.key === key);
-    if (index >= 0) {
-      pendingJumpRef.current = index;
-      listRef.current?.scrollToLocation({ sectionIndex: index, itemIndex: 0, animated: false });
-    }
+    const index = rows.findIndex((row) => row.kind === "header" && row.section.key === key);
+    if (index < 0) return;
+    pendingJumpRef.current = index;
+    listRef.current?.scrollToIndex({ index, animated: false });
   }
 
   /* First fully-visible row owns the strip's active indicator. */
   const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 1 }).current;
-  const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
-    const first = viewableItems.find((token) => token.isViewable && token.section);
-    const key = (first?.section as Section | undefined)?.key;
+  /* The first visible row names the active category. A heading row carries its
+     section directly; a grid row carries none, so the last heading seen above
+     it wins — tracked here because a recycled list reports only what is on
+     screen, while `activeCategory` already holds the previous answer. */
+  const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: ViewToken<GridRow>[] }) => {
+    const first = viewableItems.find((token) => token.isViewable && token.item?.kind === "header");
+    const key = first?.item?.kind === "header" ? first.item.section.key : undefined;
     if (key) setActiveCategory(key);
   }).current;
 
@@ -248,10 +268,9 @@ export default function EmojiPanel({ onPick }: { onPick: (emoji: string) => void
 
       {hits ? (
         <FlashList
-
           drawDistance={600}
           data={hitRows}
-          keyExtractor={rowKey}
+          keyExtractor={(row, index) => `${index}-${row.map((entry) => entry[0]).join("")}`}
           contentContainerStyle={styles.gridPad}
           keyboardShouldPersistTaps="always"
           renderItem={({ item }) => <EmojiRow entries={item} cols={cols} tile={tile} fontScale={fontScale} onPick={pick} />}
@@ -261,36 +280,23 @@ export default function EmojiPanel({ onPick }: { onPick: (emoji: string) => void
         />
       ) : (
         <View style={styles.main}>
-          <SectionList
+          <FlashList
             ref={listRef}
-            sections={sections}
-            stickySectionHeadersEnabled
-            keyExtractor={rowKey}
+            data={rows}
+            getItemType={sectionRowType}
+            stickyHeaderIndices={stickyIndices}
+            keyExtractor={(row) => row.key}
             onViewableItemsChanged={onViewableItemsChanged}
             viewabilityConfig={viewabilityConfig}
-            /* A jump to a category that hasn't been rendered yet can't be
-               measured; land near it by estimate, then settle exactly. */
-            onScrollToIndexFailed={(info) => {
-              const pending = pendingJumpRef.current;
-              listRef.current
-                ?.getScrollResponder()
-                ?.scrollTo?.({ y: info.averageItemLength * info.index, animated: false });
-              if (pending === null) return;
-              setTimeout(() => {
-                if (pendingJumpRef.current !== pending) return;
-                pendingJumpRef.current = null;
-                listRef.current?.scrollToLocation({ sectionIndex: pending, itemIndex: 0, animated: false });
-              }, 80);
-            }}
+            /* Rows are pre-chunked to `cols` cells, so a recycled cell is one
+               grid row whatever the window size — no measurement pass. */
+            drawDistance={600}
             contentContainerStyle={styles.gridPad}
             keyboardShouldPersistTaps="always"
-            initialNumToRender={24}
-            maxToRenderPerBatch={16}
-            windowSize={11}
-            renderSectionHeader={({ section }) => (
-              <Text style={styles.sectionTitle}>{section.title}</Text>
-            )}
-            renderItem={({ item }) => <EmojiRow entries={item} cols={cols} tile={tile} fontScale={fontScale} onPick={pick} />}
+            renderItem={({ item: row }) =>
+              row.kind === "header"
+                ? <Text style={styles.sectionTitle}>{row.section.title}</Text>
+                : <EmojiRow entries={row.item} cols={cols} tile={tile} fontScale={fontScale} onPick={pick} />}
           />
 
           {/* Category strip — web: the border-t row under the grid. */}

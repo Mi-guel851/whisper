@@ -5,9 +5,10 @@ import { BlurView } from "@/lib/safeBlur";
 import { scheduleIdleTask } from "@/lib/idleTask";
 import { BLUR_METHOD } from "@/lib/blur";
 import { useCallback, useEffect, useState } from "react";
-import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, View, TextInput } from "react-native";
+import { ScrollView, StyleSheet, Text, View, TextInput } from "react-native";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { KeyboardShift } from "@/components/KeyboardShift";
 import Animated, { FadeInDown, FadeInUp } from "react-native-reanimated";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 
@@ -179,7 +180,9 @@ export default function CreatorConsole() {
   return (
     <View style={styles.root}>
       <Background />
-      <KeyboardAvoidingView style={styles.flex} behavior="padding">
+      {/* Same reason as create-whisper: edge-to-edge Android never resizes the
+          window, so KeyboardShift measures the real overlap instead. */}
+      <KeyboardShift style={styles.flex}>
         <ScrollView
           contentContainerStyle={[
             styles.scroll,
@@ -327,7 +330,7 @@ export default function CreatorConsole() {
             </Animated.View>
           )}
         </ScrollView>
-      </KeyboardAvoidingView>
+      </KeyboardShift>
     </View>
   );
 }

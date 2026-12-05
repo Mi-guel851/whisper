@@ -28,6 +28,9 @@ export const TimelineImage = React.memo(function TimelineImage({ uri, preview, b
   return <Image {...props} source={source} placeholder={placeholder} recyclingKey={uri}
     contentFit={props.contentFit ?? "cover"} placeholderContentFit={props.contentFit ?? "cover"}
     cachePolicy={props.cachePolicy ?? "disk"} allowDownscaling autoplay={false} transition={0}
+    /* Avatars and timeline photos are drawn at a fraction of their source
+       size; downscaling is what keeps a 4000px portrait from being decoded
+       in full for a 56px circle. */
     onError={onError ? handleError : undefined}
     onLoad={onLoad ? handleLoad : undefined} />;
 });

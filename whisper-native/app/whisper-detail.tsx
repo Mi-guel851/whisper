@@ -12,10 +12,11 @@ import { BlurView } from "@/lib/safeBlur";
 import { BLUR_METHOD } from "@/lib/blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { KeyboardAvoidingView, Platform, StyleSheet, Text, View, ScrollView, type TextInput } from "react-native";
+import { Platform, StyleSheet, Text, View, ScrollView, type TextInput } from "react-native";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import * as Clipboard from "expo-clipboard";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { KeyboardShift } from "@/components/KeyboardShift";
 
 import { CoinTipSheet } from "@/components/CoinTipSheet";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
@@ -808,10 +809,9 @@ export default function WhisperDetail() {
           finished the job: the field and its caret were clipped out while still
           focused and still receiving characters. That is the "I can type but
           can't see it" report. iOS keeps `padding`, where nothing resizes. */}
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-      >
+      {/* iOS keeps its `padding` window behaviour through KeyboardShift's own
+          iOS branch; Android gets the measured lift it never had. */}
+      <KeyboardShift style={styles.flex}>
         <FlashList
 
           drawDistance={600}
@@ -946,7 +946,7 @@ export default function WhisperDetail() {
             {formatCoins(balance ?? 0)} coins in your wallet
           </Text>
         </View>
-      </KeyboardAvoidingView>
+      </KeyboardShift>
 
       <FeedShareSheet
         post={shareTarget}

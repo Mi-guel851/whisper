@@ -1,34 +1,76 @@
-import { useFocusEffect, useNavigation } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useFocusEffect, useNavigation } from "expo-router";
 
 import { getObserveSdk } from "./observeBridge";
 import { canMarkObserveInteractive } from "./observePolicy";
 import { useSession } from "./session";
 import { useSplashPhase } from "./startup";
 import { useTheme } from "./ThemeProvider";
+import { recordScreenReady, screenFirstFrame, type ScreenTiming } from "./screenTiming";
 
 const sdk = getObserveSdk();
 
 /**
- * Route-scoped TTI, staged only. Call this inside a real destination screen,
- * not its layout or the redirect at /index. Its screenReady input represents
- * usable screen content, including a usable cached/offline or error state.
+ * ROUTE-SCOPED TTI — one hook, two consumers.
  *
- * The official SDK uses the screen's route context to attach navigation
- * metadata. We also wait for auth and theme, the *end* of the existing splash
- * fade, focus, and a frame after the ready commit. None of these waits changes
- * the app's own splash or navigation timing.
+ * `screenReady` is the screen's own verdict that its content is usable
+ * (including a usable cached/offline/error state). The hook then waits for the
+ * four things a screen cannot be interactive without: a finished session
+ * restore, a theme, the end of the splash fade, and focus. The commit that
+ * follows is *not* the answer — a React commit can be followed by a frame that
+ * paints nothing — so the mark is taken on the next requested frame, and only
+ * if the screen is still focused by then.
+ *
+ * WHAT IS NEW (Tier 4)
+ *
+ * The same mount/focus/first-frame conversation now also feeds
+ * `lib/screenTiming.ts`: a route-keyed, static-readable record with the sample
+ * count, the median and the p90. That record is what `scripts/measure-android.mjs`
+ * reads through hermes' `global`, and what `docs/PERFORMANCE.md` §6.1 specifies
+ * how to collect. It costs one object write per screen open — there is no
+ * listener, no timer and no listener subscription to unsubscribe from.
+ *
+ * Both consumers are opt-in and independent: the observability SDK (privacy
+ * lock, third-party) and the timing ring (release builds only). Neither ever
+ * changes the app's splash, navigation or work scheduling.
  */
+/** The focused route's name, or a stable placeholder when it cannot be read. */
+function routeName(navigation: { getState?: () => unknown }): string {
+  try {
+    const state = navigation.getState?.() as { index?: number; routes?: { name?: string }[] } | undefined;
+    return String(state?.routes?.[state?.index ?? 0]?.name ?? "route");
+  } catch {
+    return "route";
+  }
+}
+
 function useEnabledObserveScreenReady(screenReady: boolean): void {
   // This function is selected only when the module-level SDK is present, and
   // the selection cannot change during a component's lifetime.
   const { markInteractive } = sdk!.useObserve();
+  useScreenTiming(screenReady, markInteractive);
+}
+
+function useNoopObserveScreenReady(screenReady: boolean): void {
+  useScreenTiming(screenReady, null);
+}
+
+/**
+ * The shared half: focus tracking, the readiness gate, and the first-frame
+ * mark. `markInteractive` is the SDK's async call or `null`.
+ */
+function useScreenTiming(screenReady: boolean, markInteractive: (() => void) | null): void {
   const navigation = useNavigation();
   const { loading } = useSession();
   const { ready: themeReady } = useTheme();
   const splashPhase = useSplashPhase();
   const [focused, setFocused] = useState(false);
   const marked = useRef(false);
+  /* The route's own name, read defensively: a navigator that has not mounted
+     yet (or a test double) must not crash the screen over a diagnostic. */
+  const routeKey = routeName(navigation);
+  const timing = useRef<ScreenTiming | null>(null);
+  if (timing.current === null) timing.current = screenFirstFrame(routeKey);
 
   useFocusEffect(useCallback(() => {
     setFocused(true);
@@ -48,6 +90,9 @@ function useEnabledObserveScreenReady(screenReady: boolean): void {
       // The screen can blur between the commit and the requested frame.
       if (marked.current || !navigation.isFocused()) return;
       marked.current = true;
+      /* The timing ring first: it is local and cannot fail. */
+      recordScreenReady(timing.current!);
+      if (!markInteractive) return;
       try {
         // SDK 57's router implementation is async even though the public
         // AppMetrics signature is void; safely consume any rejection.
@@ -57,10 +102,8 @@ function useEnabledObserveScreenReady(screenReady: boolean): void {
       }
     });
     return () => cancelAnimationFrame(frame);
-  }, [focused, screenReady, loading, themeReady, splashPhase, navigation, markInteractive]);
+  }, [focused, screenReady, loading, themeReady, splashPhase, navigation, markInteractive, routeKey]);
 }
-
-function useNoopObserveScreenReady(_screenReady: boolean): void {}
 
 // Under the privacy lock, no SDK hooks, focus subscriptions or timers run.
 export const useObserveScreenReady = sdk ? useEnabledObserveScreenReady : useNoopObserveScreenReady;

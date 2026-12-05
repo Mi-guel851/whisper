@@ -15,6 +15,21 @@ import { COLORS } from "@/lib/theme";
  * unobtrusive fallback. When reduced motion is enabled the initial pulse is
  * skipped, while the decode gate remains in place.
  *
+ * THE DECODE PATH IS THE NATIVE ONE
+ *
+ * Decoding happens in the image pipeline (SDWebImage / Glide), never in JS:
+ * nothing here reads a pixel, and `allowDownscaling` keeps a 4000px photo from
+ * being decoded at full size to fill a 56px avatar. Two details are what make
+ * a recycled cell cheap:
+ *
+ *   - `recyclingKey={uri}`. Expo Image can hand the *same* native view to the
+ *     next row instead of tearing down and rebuilding it, which is the
+ *     difference between a fling that keeps its frame budget and one that
+ *     allocates a bitmap view per row.
+ *   - a cache hit skips the skeleton pulse. The pulse exists to cover a fetch;
+ *     on an image already in memory it is 180ms of grey in front of a picture
+ *     that is already there — pure added latency on every scroll back.
+ *
  * Recycling a cell for a different URI masks the previous image synchronously,
  * before React's effects run. Callers handling sensitive media must keep their
  * existing access/protection gates and pass cachePolicy="memory". This component
@@ -57,7 +72,10 @@ export function LoadingImage({
   }, []);
 
   const imageGeneration = generation.current;
-  const result = settled?.generation === imageGeneration ? settled.state : "loading";
+  /* A memory hit is ready the moment `onLoad` fires: there is no fetch to
+     cover, so the pulse would only delay a picture that already exists. */
+  const cachedGeneration = useRef(-1);
+  const result = settled?.generation === imageGeneration ? settled.state : cachedGeneration.current === imageGeneration ? "ready" : "loading";
   const status = result === "error" ? "error" : result === "ready" && completedPulse === imageGeneration ? "ready" : "loading";
   const onReadyRef = useRef(onReady);
   onReadyRef.current = onReady;
@@ -66,6 +84,12 @@ export function LoadingImage({
   }, [imageGeneration, status]);
   const handleLoad: NonNullable<ImageProps["onLoad"]> = (event) => {
     if (!mounted.current || generation.current !== imageGeneration) return;
+    /* `cacheType` is the pipeline telling us it served this from memory; there
+       is nothing to wait for, so the decode gate opens on the next render. */
+    if (event.cacheType === "memory" && cachedGeneration.current !== imageGeneration) {
+      cachedGeneration.current = imageGeneration;
+      setSettled({ generation: imageGeneration, state: "ready" });
+    }
     onLoad?.(event);
   };
   // onLoad means the fetch succeeded; onDisplay means expo-image has also
@@ -86,6 +110,10 @@ export function LoadingImage({
       <Image
         key={`image-${imageGeneration}`}
         {...props}
+        /* Native view reuse across recycled rows, keyed by the source. */
+        recyclingKey={uri}
+        /* Never decode a photo larger than the box it is drawn in. */
+        allowDownscaling
         source={{ uri }}
         style={[StyleSheet.absoluteFill, { opacity: status === "ready" ? 1 : 0 }]}
         onLoad={handleLoad}

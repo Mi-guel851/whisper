@@ -17,9 +17,10 @@ import { LinearGradient } from "expo-linear-gradient";
 import { router, useLocalSearchParams } from "expo-router";
 import { LoadingImage } from "@/components/LoadingImage";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, KeyboardAvoidingView, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Alert, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { KeyboardShift } from "@/components/KeyboardShift";
 
 import { Avatar } from "@/components/Avatar";
 import { Screen } from "@/components/Screen";
@@ -713,7 +714,11 @@ export default function CreateWhisper() {
 
   return (
     <Screen padded={false}>
-      <KeyboardAvoidingView style={styles.flex} behavior="padding">
+      {/* KeyboardShift instead of KeyboardAvoidingView: on edge-to-edge Android
+          the window does not resize for the keyboard, and `behavior="padding"`
+          then pads nothing — the composer stayed under the keys. KeyboardShift
+          measures the focused field and lifts by the real overlap. */}
+      <KeyboardShift style={styles.flex}>
         <View style={styles.header}>
           <Text style={styles.headerTitle}>{isReply ? "Reply" : isQuote ? "Quote whisper" : "New whisper"}</Text>
           <Pressable
@@ -1074,7 +1079,7 @@ export default function CreateWhisper() {
             <Text style={styles.footLink}>{linkLabel}</Text>
           </Text>
         </ScrollView>
-      </KeyboardAvoidingView>
+      </KeyboardShift>
     </Screen>
   );
 }

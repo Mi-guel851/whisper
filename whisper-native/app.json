@@ -191,7 +191,12 @@
         "projectId": "3da60b01-d9c1-4966-ac16-456dbf0d7d7c"
       },
       "router": {
-        "root": "./app"
+        "root": "./app",
+        "asyncRoutes": {
+          "android": true,
+          "ios": true,
+          "default": false
+        }
       }
     },
     "owner": "mike851"

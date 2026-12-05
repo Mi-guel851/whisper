@@ -22,12 +22,15 @@
     "ota:rollback": "eas update:rollback --channel production",
     "check:ota": "node scripts/check-ota.mjs",
     "eas-build-on-success": "node scripts/verify-notification-build.mjs",
-    "test:local-first": "node --test tests/local-first*.test.cjs"
+    "test:local-first": "node --test tests/local-first*.test.cjs",
+    "native:check": "node scripts/native-check/kotlin.mjs",
+    "verify": "npm run typecheck && npm run native:check && npm test",
+    "measure:android": "node scripts/measure-android.mjs",
+    "measure:compare": "node scripts/measure-android.mjs --compare"
   },
   "dependencies": {
     "@config-plugins/react-native-webrtc": "^15.0.2",
     "@expo/vector-icons": "^15.0.3",
-    "@gorhom/bottom-sheet": "^5.2.14",
     "@jacobjmc/react-native-background-remover": "^1.0.2",
     "@react-native-async-storage/async-storage": "2.2.0",
     "@react-native-google-signin/google-signin": "^16.1.5",
