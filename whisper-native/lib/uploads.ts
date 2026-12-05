@@ -4,6 +4,11 @@ import { prepareEditorImage } from "./prepareEditorImage";
 import * as FileSystem from "expo-file-system/legacy";
 
 import { blurhashForLocalImage } from "./blurhashUpload";
+import { cloudinaryPublicId } from "./cloudinaryUrl";
+
+/* Re-exported: every existing caller imports it from here, and the ownership
+   check below is the reason this file is its home for them. */
+export { cloudinaryPublicId };
 import { rememberBlurhash, trimBlurhashStore } from "./blurhashStore";
 import { apiBase } from "./feed";
 import { beginObserveTiming, recordObserveEvent, reportObserveError } from "./observeBridge";
@@ -705,38 +710,6 @@ export async function discardUpload(url: string, accessToken: string): Promise<v
     /* Best-effort housekeeping: failing to clean up must never surface as a
        second error on top of the one the user is already looking at. */
   }
-}
-
-/**
- * Extracts the public id from a Cloudinary delivery URL.
- * `.../<cloud>/image/upload[/<transforms>][/v<version>]/<folder>/<name>.<ext>`
- */
-export function cloudinaryPublicId(value: string | null | undefined): string | null {
-  if (!value) return null;
-
-  const uploadIndex = value.indexOf("/image/upload/");
-  if (uploadIndex === -1) return null;
-
-  let rest = value.slice(uploadIndex + "/image/upload/".length);
-  if (!rest) return null;
-
-  const versionMatch = /(?:^|\/)v\d+\//.exec(rest);
-  if (versionMatch) {
-    rest = rest.slice(versionMatch.index + versionMatch[0].length);
-  } else if (!rest.startsWith("whisper/")) {
-    const folderIndex = rest.indexOf("whisper/");
-    if (folderIndex === -1) return null;
-    rest = rest.slice(folderIndex);
-  }
-
-  const queryIndex = rest.search(/[?#]/);
-  if (queryIndex !== -1) rest = rest.slice(0, queryIndex);
-
-  const lastDot = rest.lastIndexOf(".");
-  const lastSlash = rest.lastIndexOf("/");
-  if (lastDot > lastSlash) rest = rest.slice(0, lastDot);
-
-  return rest || null;
 }
 
 /**

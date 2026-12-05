@@ -4,11 +4,22 @@ import { Image, type ImageProps } from "expo-image";
 /** Recycle the native drawable instead of remounting it. No JS decode gate,
  * per-image pulse or display callback runs for a rapidly passing timeline row.
  * Capture/view-once reveal surfaces continue to use LoadingImage. */
-export const TimelineImage = React.memo(function TimelineImage({ uri, preview, onError, onLoad, ...props }: Omit<ImageProps, "source" | "placeholder"> & {
-  uri: string; preview?: string | null;
+export const TimelineImage = React.memo(function TimelineImage({ uri, preview, blurhash, onError, onLoad, ...props }: Omit<ImageProps, "source" | "placeholder"> & {
+  uri: string;
+  preview?: string | null;
+  /**
+   * A blurhash for this photo, when the device knows one (see
+   * `lib/blurhashStore`). It is used only when there is no server thumbnail:
+   * a real preview is a sharper placeholder than a colour field, so the
+   * thumbnail always wins.
+   */
+  blurhash?: string | null;
 }) {
   const source = useMemo(() => ({ uri }), [uri]);
-  const placeholder = useMemo(() => preview ? { uri: preview } : undefined, [preview]);
+  const placeholder = useMemo(
+    () => (preview ? { uri: preview } : blurhash ? blurhash : undefined),
+    [preview, blurhash]
+  );
   const current = useRef({ uri, generation: 0 });
   if (current.current.uri !== uri) current.current = { uri, generation: current.current.generation + 1 };
   const generation = current.current.generation;

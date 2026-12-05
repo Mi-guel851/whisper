@@ -166,6 +166,11 @@ return () => { cancelAnimation(opacity); };
 
     const tick = () => {
       opacity.value = withTiming(0.04, { duration: 420, easing: Easing.out(Easing.quad) });
+      /* The timer is NOT the animation's clock — it is the word swap, which is
+         React state. The fade-in below re-targets the same shared value, so the
+         sequence survives a late timer. This is the allowed shape: a timeout
+         that decides *when content changes*, never one that decides how long a
+         curve runs. */
       swapTimer = setTimeout(() => {
         if (cancelled) return;
         setIndex((current) => (current + 1) % words.length);

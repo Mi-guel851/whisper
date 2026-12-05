@@ -6,6 +6,7 @@ import { ZoomablePhoto } from "./ZoomablePhoto";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { Image as ExpoImage } from "expo-image";
 import { TimelineImage } from "@/components/TimelineImage";
+import { photoBlurhashFor } from "@/lib/blurhashStore";
 import { PhotoContextMenu } from "./PhotoContextMenu";
 import { LoadingImage } from "@/components/LoadingImage";
 import React from "react";
@@ -126,6 +127,15 @@ export function PhotoWhisper({
   const ordinaryGallery = ordinaryUris?.length ? ordinaryUris : ordinaryUri ? [ordinaryUri] : [];
   const selectedOrdinaryUri = ordinaryGallery[Math.min(ordinaryIndex, Math.max(0, ordinaryGallery.length - 1))];
   const isOrdinary = Boolean(ordinaryUri);
+
+  /* The photo's blurhash, if this device has one for it (it uploads its own
+     photos, and caches hashes by Cloudinary public id). Read once per URI rather
+     than per render: the KV lookup is cheap but it is not free, and this
+     component re-renders on every like. */
+  const photoBlurhash = React.useMemo(
+    () => (ordinaryUri ? photoBlurhashFor(ordinaryUri) : null),
+    [ordinaryUri]
+  );
   const overlay = useSharedValue(state === "locked" && !isOrdinary ? 1 : 0);
 
   React.useEffect(() => {
@@ -267,7 +277,7 @@ return () => { cancelAnimation(overlay); };
             onPress={(event) => { if (Date.now()>=suppressTapUntil.current) handleTap(event, () => setViewerOpen(true)); }}
             style={StyleSheet.absoluteFill}
           >
-            <TimelineImage key={`retry-${retry}`} uri={thumbnail} preview={ordinaryIndex === 0 ? preview : null} style={styles.preview}
+            <TimelineImage key={`retry-${retry}`} uri={thumbnail} preview={ordinaryIndex === 0 ? preview : null} blurhash={ordinaryIndex === 0 ? photoBlurhash : null} style={styles.preview}
               onError={() => { if (currentPost.current === postId) setFailedPhoto(image); }}
               onLoad={failedPhoto === image ? () => { if (currentPost.current === postId) setFailedPhoto(null); } : undefined} />
             {!online && failedPhoto === image ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: "center", justifyContent: "center", padding: 20 }]}><Text style={{ color: COLORS.muted, textAlign: "center" }}>Connect to load this photo</Text></View> : null}

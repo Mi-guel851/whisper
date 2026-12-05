@@ -2,7 +2,7 @@ import { cancelAnimation } from "react-native-reanimated";
 import React, { useEffect } from "react";
 import { StyleSheet, View, type ViewProps } from "react-native";
 import Svg, { Defs, LinearGradient as SvgLinearGradient, RadialGradient, Rect, Stop } from "react-native-svg";
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from "react-native-reanimated";
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from "react-native-reanimated";
 
 import { COLORS, FILLS, MOTION, RADIUS, useStyles } from "@/lib/theme";
 import { useReducedMotion } from "./ui/useReducedMotion";
@@ -122,10 +122,17 @@ return () => { cancelAnimation(progress); };
      case too, without a listener. */
   useEffect(() => {
     if (reduced) return;
-    const timer = setTimeout(() => {
-      progress.value = withTiming(1, { duration, easing: Easing.out(Easing.cubic) });
-    }, delay + duration + 240);
-    return () => clearTimeout(timer);
+    /* The rescue used to be a `setTimeout` that re-targeted the shared value
+       from the JS thread shortly after the animation's nominal end. A timer is
+       the wrong instrument: it fires whenever the queue drains — possibly
+       during a scroll — and it says nothing about whether the animation it is
+       "rescuing" ever started. A Reanimated delay plus a one-shot re-target is
+       scheduled on the UI thread with the animation itself, so the rescue
+       arrives as part of the same timeline even when JS is busy. */
+    progress.value = withSequence(
+      withDelay(delay, withTiming(1, { duration, easing: Easing.out(Easing.cubic) })),
+      withDelay(240, withTiming(1, { duration: 0 }))
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reduced, delay, duration]);
 

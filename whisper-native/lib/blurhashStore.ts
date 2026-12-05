@@ -22,6 +22,7 @@
  * A hash is ~30 bytes, so a thousand of them is ~30 KB — the moment this needs
  * a real eviction policy is the moment it stops being a nicety.
  */
+import { cloudinaryPublicId } from "./cloudinaryUrl";
 import { kvDelete, kvGet, kvKeys, kvSet } from "./storage";
 
 const PREFIX = "blurhash:";
@@ -48,6 +49,21 @@ export function blurhashFor(publicId: string | null | undefined): string | null 
   } catch {
     return null;
   }
+}
+
+/**
+ * The hash for a Cloudinary DELIVERY URL, which is what a post actually carries.
+ *
+ * Upload URLs come back for the original (`.../whisper/feed-photos/<owner>/<id>`)
+ * but the feed asks for transformed variants (`...&variant=feed`,
+ * `f_auto,q_auto` segments and so on). Rather than teach every call site the
+ * URL grammar, the public id is extracted here with the same helper the upload
+ * path uses for ownership checks, so both sides agree on what "the same photo"
+ * means.
+ */
+export function photoBlurhashFor(url: string | null | undefined): string | null {
+  if (!url) return null;
+  return blurhashFor(cloudinaryPublicId(url));
 }
 
 /**
