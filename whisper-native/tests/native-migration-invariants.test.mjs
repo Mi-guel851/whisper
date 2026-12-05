@@ -185,12 +185,15 @@ test("no core Animated API is imported in app screens or components", () => {
    *
    *   `KeyboardShift` and `lib/toast` are chrome-level hosts mounted once.
    *
+   * `PopupBackdropHost` used to be on this list; it is now Reanimated (the
+   * `setTimeout` watchdog it carried is gone), so it is held to the same rule as
+   * everything else.
+   *
    * Everything on a scrolling or repeated path must be Reanimated. */
   const allowed = new Set([
     "lib/toast.tsx",
     "components/KeyboardShift.tsx",
     "components/TypingSparks.tsx",
-    "components/PopupBackdropHost.tsx",
     "components/ui/AuthBrand.tsx",
     "components/ui/AuthButton.tsx",
     "components/ui/EdgeGlow.tsx",

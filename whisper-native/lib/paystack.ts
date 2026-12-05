@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { armForegroundInterval } from "./foregroundInterval";
 import { AppState, Linking } from "react-native";
 import { isOnline, onReconnect } from "./net";
 import { paymentVerification } from "../../shared/paymentVerification";
@@ -245,10 +246,12 @@ export function useCoinPurchase(userId?: string | null) {
       finally { checking = false; }
     };
     void reconcile();
+    /* The foreground refresh and reconnect hook stay; the repeating timer is now
+       foreground-gated so a backgrounded app stops polling payment state. */
     const appState = AppState.addEventListener("change", state => { if (state === "active") void reconcile(true); });
     const network = onReconnect(() => void reconcile());
-    const timer = setInterval(() => void reconcile(), 60_000);
-    return () => { active = false; clearInterval(timer); appState.remove(); network(); };
+    const disarm = armForegroundInterval(() => reconcile(), 60_000);
+    return () => { active = false; disarm(); appState.remove(); network(); };
   }, [userId]);
 
   const purchase = useCallback(

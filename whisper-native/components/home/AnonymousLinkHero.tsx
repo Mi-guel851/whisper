@@ -14,6 +14,7 @@ import { FrostPanel } from "@/components/glass/FrostPanel";
 import { publicProfileLabel, publicProfileUrl } from "@/lib/publicUrls";
 import { vibrate } from "@/lib/haptics";
 import { COLORS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, useStyles } from "@/lib/theme";
+import { armForegroundInterval } from "@/lib/foregroundInterval";
 import { useToast } from "@/lib/toast";
 import { QRCodeSheet } from "./QRCodeSheet";
 import { StreakChip } from "./StreakChip";
@@ -81,8 +82,11 @@ export function AnonymousLinkHero({
   /* A Home tab left open across midnight should not greet the morning with
      "Good evening," — re-stamp on mount and every five minutes. */
   useEffect(() => {
-    const timer = setInterval(() => setGreeting(greetingFor(new Date())), 5 * 60_000);
-    return () => clearInterval(timer);
+    /* Foreground-only: "Good morning" is recomputed from the wall clock on the
+       way back anyway, so a background tick could only ever produce a stale
+       greeting for a screen that is not on. */
+    const disarm = armForegroundInterval(() => setGreeting(greetingFor(new Date())), 5 * 60_000);
+    return () => disarm();
   }, []);
 
   useEffect(

@@ -37,6 +37,8 @@ import android.graphics.RenderEffect
 import android.graphics.Shader
 import android.os.Build
 import android.util.AttributeSet
+import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
 
 /**
@@ -133,14 +135,34 @@ class NativeBlurView @JvmOverloads constructor(
     invalidate()
   }
 
-  override fun addView(child: android.view.View?, index: Int, params: LayoutParams?) {
+  /**
+   * Child churn invalidates the "pure plate" assumption above, so the effect is
+   * re-evaluated whenever the subtree changes.
+   *
+   * The parameter type MUST be written as `ViewGroup.LayoutParams`.
+   * `ViewGroup.addView(View, int, LayoutParams)` declares the parent type, and
+   * *inside a FrameLayout subclass the unqualified name `LayoutParams` resolves
+   * to `FrameLayout.LayoutParams`* — so writing the short name produces a
+   * method that overloads nothing and a compile error reading
+   * `'addView' overrides nothing`. The EAS build failed on exactly this line.
+   *
+   * There is also no `onRemoveView` on `ViewGroup` — that hook exists only on
+   * `ViewGroupManager`, which is the RN side (`NativeBlurViewManager`). The
+   * `ViewGroup` equivalents are `removeViewAt` and `removeAllViews`, both of
+   * which are open and overridden below.
+   */
+  override fun addView(child: View?, index: Int, params: ViewGroup.LayoutParams?) {
     super.addView(child, index, params)
-    /* Adding a child invalidates the "pure plate" assumption above. */
     applyEffect()
   }
 
-  override fun onRemoveView(child: android.view.View?, index: Int) {
-    super.onRemoveView(child, index)
+  override fun removeViewAt(index: Int) {
+    super.removeViewAt(index)
+    applyEffect()
+  }
+
+  override fun removeAllViews() {
+    super.removeAllViews()
     applyEffect()
   }
 

@@ -4,6 +4,7 @@ import { AppState, type ViewToken } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { supabase } from "./supabase";
 import { isOnline, onReconnect } from "./net";
+import { armForegroundInterval } from "./foregroundInterval";
 import { recordImpressionEvents } from "./feedViewRecording";
 import {
   createImpressionQueue,
@@ -99,6 +100,9 @@ export function useFeedImpressionTracker(getPostId = defaultPostId) {
   return onViewableItemsChanged;
 }
 
+/** How often a visible post's view count is refreshed while on screen. */
+const VIEW_COUNT_POLL_MS = 10_000;
+
 export function usePostViewCount(id: string, fallback = 0, refresh = false) {
   const subscribe = useCallback((listener: () => void) => subscribeViewCount(id, listener), [id]);
   const snapshot = useCallback(() => readViewCount(id), [id]);
@@ -124,12 +128,13 @@ export function usePostViewCount(id: string, fallback = 0, refresh = false) {
       }
     };
     void update().catch(() => {});
-    const timer = setInterval(() => {
-      void update().catch(() => {});
-    }, 10_000);
+    /* Foreground-only: a view count for a card nobody can see is not worth a
+       wake-up. `update` already bails when backgrounded, but the timer itself
+       still fired — that is the battery cost this removes. */
+    const disarm = armForegroundInterval(() => void update().catch(() => {}), VIEW_COUNT_POLL_MS);
     return () => {
       alive = false;
-      clearInterval(timer);
+      disarm();
     };
   }, [id, refresh]);
   return Math.max(count ?? 0, fallback);

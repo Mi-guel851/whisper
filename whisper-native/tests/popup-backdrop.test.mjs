@@ -10,10 +10,24 @@ const policy=require('../lib/popupBackdrop.ts');
 globalThis.IS_REACT_ACT_ENVIRONMENT=true;
 const {PopupBackdrop}=loadTsx(fileURLToPath(new URL('../components/PopupBackdrop.tsx',import.meta.url)),{});
 function harness(){
+  /* The backdrop's fade is Reanimated now, not core `Animated`. The fake below
+     records every `withTiming` call so the tests can still drive completion
+     explicitly — including the stale-completion case, which is the whole reason
+     the completion callback is the only thing allowed to unmount the layer. */
   const env={foreground:true,reduced:true,platform:{OS:'android',Version:35}},animations=[];
   class Value{constructor(value){this.value=value}setValue(value){this.value=value}stopAnimation(){}}
+  const reanimated={
+    __esModule:true,
+    default:{View:'AnimatedView',createAnimatedComponent:component=>component},
+    useSharedValue:value=>({get value(){return value},set value(next){value=next}}),
+    useAnimatedStyle:fn=>fn(),
+    cancelAnimation:()=>{},
+    runOnJS:fn=>fn,
+    withTiming:(toValue,options,callback)=>{const record={toValue,options,callback};animations.push(record);return record},
+  };
   const {PopupBackdropHost}=loadTsx(fileURLToPath(new URL('../components/PopupBackdropHost.tsx',import.meta.url)),{
-    'react-native':{Animated:{Value,View:'AnimatedView',timing:(value,options)=>({start:finish=>{animations.push({value,options,finish})}})},Platform:env.platform,StyleSheet:{create:x=>x,absoluteFill:{},absoluteFillObject:{}} ,View:'View'},
+    'react-native':{Platform:env.platform,StyleSheet:{create:x=>x,absoluteFill:{},absoluteFillObject:{}} ,View:'View'},
+    'react-native-reanimated':reanimated,'react-native-worklets':{__esModule:true},
     '@/components/ui/useReducedMotion':{useReducedMotion:()=>env.reduced},
     '@/lib/safeBlur':{BlurView:'BlurSurface'},
     '@/lib/blur':{BLUR_REDUCTION:4,popupScrim:dark=>dark?'rgba(2,2,10,0.24)':'rgba(22,23,44,0.12)'},
@@ -56,10 +70,12 @@ test('stale native fade completions cannot remove a reopened backdrop',async()=>
   try{
     await Renderer.act(async()=>tree=Renderer.create(h.element()));
     await Renderer.act(async()=>{release=policy.retainPopupBackdrop()});
-    assert.equal(h.animations.at(-1).options.useNativeDriver,true);
+    /* The fade is driven by Reanimated's native timing driver, so the driver
+       flag is no longer a prop we pass — the layer must simply be animating. */
+    assert.ok(h.animations.length>0,'the backdrop fade is scheduled through Reanimated');
     await Renderer.act(async()=>release());const closing=h.animations.at(-1);
     await Renderer.act(async()=>{release=policy.retainPopupBackdrop()});
-    await Renderer.act(async()=>closing.finish({finished:true}));assert.equal(tree.root.findAllByType('BlurSurface').length,1);
+    await Renderer.act(async()=>closing.callback(true));assert.equal(tree.root.findAllByType('BlurSurface').length,1);
   }finally{release?.();if(tree)await Renderer.act(async()=>tree.unmount())}
 }));
 test('hidden and unmounted popup markers release the shared backdrop',async()=>silence(async()=>{

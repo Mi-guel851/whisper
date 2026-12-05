@@ -2,6 +2,7 @@ import { markLocalRevocation } from "./localFirst/account";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { subscribeToAuthChanges, supabase, withAuthTimeout } from "./supabase";
+import { useForegroundInterval } from "./foregroundInterval";
 
 /**
  * Ban status — the native port of the web app's `lib/bans.ts`.
@@ -11,7 +12,10 @@ import { subscribeToAuthChanges, supabase, withAuthTimeout } from "./supabase";
  * migration has no function — treated as "not banned" rather than an error,
  * because the alternative blocks every signed-in user on a missing migration
  * (and the triggers, the real gate, would be missing too). The status
- * re-checks every 60 seconds while it has a subscriber.
+ * re-checks every 60 seconds — **while the app is in the foreground only**.
+ * A background app polling a ban endpoint is pure battery cost for a verdict
+ * nobody is looking at; the check re-runs on the way back to `active` and on
+ * every auth transition, which are the only moments the answer can matter.
  */
 
 export type BanStatus = {
@@ -89,9 +93,12 @@ export function useBanStatus(): BanStatus & { checking: boolean; recheck: () => 
     }
   }, []);
 
+  /* Foreground-only heartbeat (lib/foregroundInterval.ts). This used to be a
+     bare `setInterval`, which kept firing while the app sat in the background. */
+  useForegroundInterval(load, RECHECK_MS);
+
   useEffect(() => {
     void load();
-    const timer = setInterval(() => void load(), RECHECK_MS);
     const subscription = subscribeToAuthChanges((event) => {
       if (event === "SIGNED_OUT") {
         setStatus(NOT_BANNED);
@@ -103,7 +110,6 @@ export function useBanStatus(): BanStatus & { checking: boolean; recheck: () => 
       }
     });
     return () => {
-      clearInterval(timer);
       subscription.unsubscribe();
     };
   }, [load]);

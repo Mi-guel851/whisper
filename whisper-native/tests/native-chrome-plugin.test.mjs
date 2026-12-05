@@ -83,6 +83,44 @@ test("the Android view blurs on the render thread and says so honestly below API
   }
 });
 
+test("the Kotlin view only overrides methods that actually exist", () => {
+  /* THE BUILD-BREAKING ONE. `ViewGroup.addView(View, int, LayoutParams)`
+     declares the PARENT's LayoutParams type, and inside a `FrameLayout`
+     subclass the unqualified name `LayoutParams` resolves to
+     `FrameLayout.LayoutParams` — so the short form silently becomes an
+     overload of nothing and Kotlin fails with `'addView' overrides nothing`.
+     Pinned literally, because that is the exact text that must compile.
+     (This cost one EAS build.) */
+  const kotlin = read("plugins/android/NativeBlurView.kt");
+  assert.match(kotlin, /override fun addView\(child: View\?, index: Int, params: ViewGroup\.LayoutParams\?\)/);
+  assert.doesNotMatch(kotlin, /override fun addView\([^)]*params: LayoutParams\?\)/);
+
+  /* `onRemoveView` is a `ViewGroupManager` hook, not a `ViewGroup` one: writing
+     it on the view is the second half of the same failed build. */
+  assert.doesNotMatch(kotlin, /override fun onRemoveView/);
+  assert.match(kotlin, /override fun removeViewAt\(index: Int\)/);
+  assert.match(kotlin, /override fun removeAllViews\(\)/);
+});
+
+test("every Kotlin override names a real superclass method", () => {
+  /* A cheap structural guard for the whole file: each `override fun` must be on
+     the short allow-list below. Adding a genuinely new override means adding it
+     here deliberately. */
+  const kotlin = read("plugins/android/NativeBlurView.kt");
+  const known = new Set([
+    "addView",
+    "removeViewAt",
+    "removeAllViews",
+    "onAttachedToWindow",
+    "dispatchDraw",
+  ]);
+  const overrides = [...kotlin.matchAll(/override fun (\w+)\(/g)].map((match) => match[1]);
+  assert.ok(overrides.length >= 5, "the view overrides its lifecycle hooks");
+  for (const name of overrides) {
+    assert.ok(known.has(name), `${name} is a real ViewGroup/View method`);
+  }
+});
+
 test("the manager exports exactly the name the JS asks for", () => {
   const manager = read("plugins/android/NativeBlurViewManager.kt");
   const js = read("components/native/NativeBlurView.tsx");
