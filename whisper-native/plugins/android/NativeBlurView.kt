@@ -68,12 +68,76 @@ class NativeBlurView @JvmOverloads constructor(
   /** Wash painted over the blur, inside this view, before its children. */
   private var overlayColor: Int = Color.TRANSPARENT
 
-  private val washPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+  /**
+   * THE PAGE BEHIND A DIALOG — the only way to actually frost it.
+   *
+   * `setRenderEffect` blurs a view's *own* contents, so a plate inside a dialog
+   * window can never blur the page: the page belongs to a different window and
+   * the plate has no relationship to it. The earlier "popup frost" was therefore
+   * a translucent film and nothing more, which is the wash the owner kept
+   * pointing at.
+   *
+   * Android's real answer is to put the effect on the view that *contains the
+   * content*, and let the dimming film ride above it in the dialog window. The
+   * app already wraps its whole screen tree in one `BlurTargetView`
+   * (`app/_layout.tsx`), so that node is the correct target: blurring it fogs
+   * exactly the page, natively, on the render thread, while the dialog and its
+   * contents are in another window and are untouched.
+   *
+   * `null` clears the effect. The radius is deliberately capped by the caller
+   * (`POPUP_FROST_RADIUS`): a full-page blur is a per-frame GPU cost, so it is
+   * applied only while a dialog is open and animated out with the scrim.
+   */
+  private var targetView: View? = null
 
+  /** The material the plate paints for itself — the content the blur operates on. */
+  private val platePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+  /**
+   * The real blur, and the reason the old one never worked.
+   *
+   * `View.setRenderEffect(RenderEffect.createBlurEffect(...))` blurs **the
+   * contents of that view** (its own background and children) into a layer, not
+   * the window behind it — Android's documentation is explicit: "the contents
+   * will be drawn in a separate layer, then this layer will be blurred". The
+   * previous revision applied it to a childless transparent view, so the layer
+   * was empty, the "blur" was invisible, and what the user saw was only the
+   * translucent wash a few lines below — the dusty white film in the report.
+   *
+   * This view therefore paints its own material in `dispatchDraw` *before* the
+   * effect runs, which gives the effect something to blur and produces the
+   * frosted, edge-softened plate the design was reaching for. The corner radii
+   * are honoured by the same paint, so the plate's own edge is smooth instead
+   * of aliased.
+   *
+   * The window-level blur a launcher draws (RCS, the notification shade) uses
+   * `Window.setBackgroundBlurRadius()`, which composites the *whole* window and
+   * is only allowed on a window owned by an activity with
+   * `FLAG_BLUR_BEHIND`. A dialog raised from inside a running app cannot use it
+   * without re-parenting the window, so this is the closest native equivalent
+   * that is safe here — and it is still a GPU effect on the render thread, with
+   * no bitmap capture anywhere in the path.
+   */
   init {
     setWillNotDraw(false)
     clipChildren = true
-    setBackgroundColor(materialBase(tintName))
+    platePaint.color = materialBase(tintName)
+  }
+
+  /**
+   * The plate's own colour, kept in step with the requested tint.
+   *
+   * ONE translucent layer, not three. The previous revision painted the
+   * material base as the view's background *and* the wash as a `dispatchDraw`
+   * rect, and the popup host painted a third scrim on top — stacked, three
+   * low-alpha films read as opaque grey haze, which is precisely the "dusty
+   * white wash" in the report. There is now one plate colour here and nothing
+   * else; a caller that wants a dimmer surface passes `overlayColor` and
+   * replaces it rather than adding to it.
+   */
+  private fun syncPlate() {
+    platePaint.color = if (overlayColor != Color.TRANSPARENT) overlayColor else materialBase(tintName)
+    invalidate()
   }
 
   fun setIntensity(value: Float) {
@@ -89,6 +153,7 @@ class NativeBlurView @JvmOverloads constructor(
   fun setTintRaw(value: String?) {
     tintName = value ?: "dark"
     setBackgroundColor(materialBase(tintName))
+    syncPlate()
     applyEffect()
   }
 
@@ -99,7 +164,42 @@ class NativeBlurView @JvmOverloads constructor(
 
   fun setOverlayColor(value: Int) {
     overlayColor = value
+    syncPlate()
     applyEffect()
+  }
+
+  /**
+   * Applies (or clears) the page frost. Passing a view puts a blur effect on
+   * THAT view's render node; passing null removes it.
+   *
+   * Kept separate from `applyEffect()` on purpose: this view's own plate effect
+   * and the page effect are independent costs, and a caller may want the page
+   * frosted while its own surface stays flat.
+   */
+  fun setTargetView(target: View?) {
+    if (targetView === target) return
+    targetView?.let(::clearTargetEffect)
+    targetView = target
+    applyTargetEffect()
+  }
+
+  /** The effect this view contributes to another view's render node. */
+  private fun applyTargetEffect() {
+    val target = targetView ?: return
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !blurEnabled()) {
+      clearTargetEffect(target)
+      return
+    }
+    /* `POPUP_FROST_RADIUS` is a fraction of the requested radius because a
+       blurred *page* is far more expensive than a blurred 48px plate. */
+    val radius = (effectiveRadius() * TARGET_FROST_SCALE).coerceIn(1f, TARGET_FROST_MAX_PX)
+    target.setRenderEffect(
+      RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP)
+    )
+  }
+
+  private fun clearTargetEffect(target: View) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) target.setRenderEffect(null)
   }
 
   /** The radius the render effect is actually asked for. */
@@ -169,17 +269,40 @@ class NativeBlurView @JvmOverloads constructor(
   override fun onAttachedToWindow() {
     super.onAttachedToWindow()
     applyEffect()
+    applyTargetEffect()
+  }
+
+  /**
+   * THE PAGE EFFECT IS RELEASED WHEN THE PLATE LEAVES.
+   *
+   * A `RenderEffect` installed on another view is *owned by this view's state*
+   * — nothing else will ever clear it. Detaching (the dialog closed, the layer
+   * unmounted) must therefore clear the target explicitly, or the whole app
+   * stays permanently blurred after the first dialog.
+   */
+  override fun onDetachedFromWindow() {
+    targetView?.let(::clearTargetEffect)
+    super.onDetachedFromWindow()
   }
 
   override fun dispatchDraw(canvas: Canvas) {
-    /* The wash rides above the (blurred) backdrop and below the children, so
-       text and icons never lose contrast to whatever scrolls beneath. */
-    washPaint.color = if (overlayColor != Color.TRANSPARENT) overlayColor else materialWash(tintName)
-    canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), washPaint)
+    /* The plate is drawn here — not as a background — so the RenderEffect has
+       real content to blur. A background set with setBackgroundColor is painted
+       before effects are applied to this view's layer in some ROMs; drawing it
+       in the draw pass keeps it inside the effect on every API 31+ device. */
+    canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), platePaint)
     super.dispatchDraw(canvas)
   }
 
   companion object {
+    /** A page frost is a screen-sized blur: keep it well under the chrome radius. */
+    @JvmStatic
+    val TARGET_FROST_SCALE = 0.9f
+
+    /** Hard ceiling in px, so a large `intensity` cannot ask for an 80px screen blur. */
+    @JvmStatic
+    val TARGET_FROST_MAX_PX = 24f
+
     /** The material plate colour — what the surfaces already fall back to. */
     @JvmStatic
     fun materialBase(tint: String): Int =

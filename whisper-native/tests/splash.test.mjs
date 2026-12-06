@@ -226,9 +226,25 @@ test("the launch scene is drawn from the comp's own measurements, not from a pic
   assert.match(welcome, /contentFit="contain"/);
   assert.match(welcome, /allowDownscaling/);
   assert.match(welcome, /enforceEarlyResizing/);
-  assert.equal((welcome.match(/onDisplay=/g) ?? []).length, 1, "dark artwork must display before reveal");
+  /* BOTH layers must display before the reveal: the base plate and the orbit.
+     The orbit used to be deleted (see the next assertion's history), which is
+     why this counted exactly one handler; it is back, so two. */
+  assert.equal((welcome.match(/onDisplay=/g) ?? []).length, 2, "both artwork layers must display before reveal");
   assert.match(welcome, /LAYER_TIMEOUT_MS/);
-  assert.doesNotMatch(welcome, /withRepeat/);
+  /* THE ROTATION IS BACK, AND IT IS ONE TRANSFORM.
+     A previous revision dropped `withRepeat` entirely to avoid a "full-canvas
+     perpetual rotation", which left the circular portrait wall static. The
+     distinction that matters is WHAT turns: an earlier animation drove the whole
+     canvas, while this one turns a single pre-rasterised annulus inside a
+     circular clip. So the assertions are now about the shape of the animation,
+     not about its absence. */
+  assert.match(welcome, /withRepeat/, "the orbit turns");
+  assert.match(welcome, /WELCOME_ORBIT_TURN_MS/, "at the measured 64s rate");
+  assert.match(welcome, /easing: Easing\.linear/, "linear, so the turn never visibly steps");
+  /* The spinning square must be clipped by a circle sized to the annulus, or
+     its corners sweep outside the ring — the "not aligned in the circle" bug. */
+  assert.match(welcome, /borderRadius: orbit\.width \/ 2/, "the frame is the annulus's own circle");
+  assert.match(welcome, /orbitFrame: \{ overflow: "hidden" \}/);
   assert.match(welcome, /<StatusBar style="light"/);
   assert.match(welcome, /WELCOME_BUTTON/);
 

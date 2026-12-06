@@ -32,7 +32,8 @@
  */
 import { Platform } from "react-native";
 import type { ColorValue } from "react-native";
-import type { AndroidSymbol, SFSymbol } from "expo-symbols";
+import type { SFSymbol } from "expo-symbols";
+import type { Ionicons } from "@expo/vector-icons";
 
 import { COLORS, GLASS, PALETTE_ID } from "@/lib/theme";
 import { TAB_NAMES, type TabName } from "@/lib/navigation";
@@ -49,13 +50,20 @@ export type NativeTabItem = {
    */
   sfSymbol: { default: SFSymbol; selected: SFSymbol };
   /**
-   * Android Material Symbol name (the OS icon family Android 12+ ships).
-   * Rendered to an image by expo-symbols at first use, then drawn by
-   * BottomNavigationView like any other native tab icon.
+   * THE APP'S OWN ICON, for Android.
+   *
+   * This is the same Ionicons glyph pair the JS dock drew (filled when active,
+   * outline at rest) and the same pair the web dock draws, so phone and site
+   * now show one icon set instead of two vocabularies. `expo-router`'s
+   * `VectorIcon` rasterises the glyph to an image with the icon font before the
+   * tab bar mounts, and `BottomNavigationView` draws it like any other tab
+   * icon — so it is still native compositing, not a JS view inside the bar.
+   *
+   * Material Symbols were the previous answer because they are what Android
+   * "ships"; visually they are a different family from the app, and matching
+   * the web matters more than matching the platform's defaults.
    */
-  materialIcon: { default: AndroidSymbol; selected: AndroidSymbol };
-  /** The Whispers tab keeps the product's persistent activity dot. */
-  persistentDot?: boolean;
+  icon: { default: keyof typeof Ionicons.glyphMap; selected: keyof typeof Ionicons.glyphMap };
 };
 
 /**
@@ -70,32 +78,31 @@ export const NATIVE_TABS: readonly NativeTabItem[] = [
     name: "feed",
     label: "Home",
     sfSymbol: { default: "house", selected: "house.fill" },
-    materialIcon: { default: "home", selected: "home" },
+    icon: { default: "home", selected: "home" },
   },
   {
     name: "discover",
     label: "Discover",
     sfSymbol: { default: "safari", selected: "safari.fill" },
-    materialIcon: { default: "explore", selected: "explore" },
+    icon: { default: "compass", selected: "compass" },
   },
   {
     name: "dms",
     label: "Inbox",
     sfSymbol: { default: "bubble.left.and.bubble.right", selected: "bubble.left.and.bubble.right.fill" },
-    materialIcon: { default: "chat_bubble", selected: "chat_bubble" },
+    icon: { default: "chatbubble-ellipses", selected: "chatbubble-ellipses" },
   },
   {
     name: "notifications",
     label: "Whispers",
     sfSymbol: { default: "bell", selected: "bell.fill" },
-    materialIcon: { default: "notifications", selected: "notifications" },
-    persistentDot: true,
+    icon: { default: "notifications", selected: "notifications" },
   },
   {
     name: "profile",
     label: "Profile",
     sfSymbol: { default: "person", selected: "person.fill" },
-    materialIcon: { default: "person", selected: "person" },
+    icon: { default: "person", selected: "person" },
   },
 ] as const;
 

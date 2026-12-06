@@ -12,6 +12,8 @@ open class View(val context: Context) {
   fun setWillNotDraw(b: Boolean) {}
   fun invalidate() {}
   open fun onAttachedToWindow() {}
+  /* Real signature from android.view.View: `protected void onDetachedFromWindow()`. */
+  open fun onDetachedFromWindow() {}
   open fun dispatchDraw(canvas: Canvas) {}
   val width: Int get() = 0
   val height: Int get() = 0

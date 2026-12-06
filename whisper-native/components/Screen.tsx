@@ -252,10 +252,11 @@ export function GlassSkeletonCard({ height = 120 }: { height?: number }) {
 const makeStyles = () =>
   StyleSheet.create({
     root: { flex: 1, backgroundColor: COLORS.background },
-    /* Auth pages pass their own always-dark wash. A light theme background
-       showing through a gap in that wash is the white slab these screens used
-       to flash. */
-    authGround: { backgroundColor: "#050208" },
+    /* The backing behind a caller-supplied `ambient` layer. It used to be a
+       hardcoded near-black because the auth wash was always dark; the auth wash
+       follows the palette now, so this has to as well — otherwise a light theme
+       shows a black slab wherever the ambient layer has a gap. */
+    authGround: { backgroundColor: COLORS.background },
     flex: { flex: 1 },
     padded: { paddingHorizontal: 16 },
     loadingWrap: { flex: 1, alignItems: "center", justifyContent: "center", gap: 18 },

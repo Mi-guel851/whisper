@@ -112,6 +112,11 @@ test("every Kotlin override names a real superclass method", () => {
     "removeViewAt",
     "removeAllViews",
     "onAttachedToWindow",
+    /* Added with the page-frost: a RenderEffect installed on ANOTHER view is
+       owned by this view's lifetime, so detaching must clear it or the app stays
+       permanently blurred after the first dialog. `protected void
+       onDetachedFromWindow()` on android.view.View. */
+    "onDetachedFromWindow",
     "dispatchDraw",
   ]);
   const overrides = [...kotlin.matchAll(/override fun (\w+)\(/g)].map((match) => match[1]);

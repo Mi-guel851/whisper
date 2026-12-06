@@ -276,7 +276,7 @@ export default function CompleteProfile() {
     return (
       <AuthShell>
           <View style={styles.signedOut}>
-            <Spinner size="small" color="rgba(255,255,255,0.7)" />
+            <Spinner size="small" color={AUTH.subtitleOnAuth} />
             <Text style={styles.signedOutText}>Loading...</Text>
           </View>
         </AuthShell>
@@ -482,30 +482,30 @@ const makeStyles = () => {
     phoneCard: {
       borderRadius: 16,
       borderWidth: 1,
-      borderColor: "rgba(255,255,255,0.10)",
-      backgroundColor: "rgba(255,255,255,0.05)",
+      borderColor: AUTH.insetBorder,
+      backgroundColor: AUTH.inset,
       padding: 16,
       gap: 6,
     },
-    phoneLabel: { color: "#9ca3af", fontSize: 12, fontWeight: "500" },
+    phoneLabel: { color: AUTH.insetLabel, fontSize: 12, fontWeight: "500" },
     phoneLabelGap: { marginTop: 8 },
     phonePill: {
       minHeight: 44,
       borderRadius: 12,
       borderWidth: 1,
-      borderColor: "rgba(255,255,255,0.10)",
-      backgroundColor: "rgba(0,0,0,0.30)",
+      borderColor: AUTH.insetBorder,
+      backgroundColor: AUTH.well,
       paddingHorizontal: 12,
       flexDirection: "row",
       alignItems: "center",
       gap: 8,
     },
     phoneFlag: { fontSize: 16 },
-    phoneValue: { flex: 1, color: "#ffffff", fontSize: 14, fontWeight: "600" },
-    phonePlaceholder: { color: "#6b7280", fontWeight: "500" },
+    phoneValue: { flex: 1, color: AUTH.insetText, fontSize: 14, fontWeight: "600" },
+    phonePlaceholder: { color: AUTH.insetPlaceholder, fontWeight: "500" },
     dial: { color: "rgba(209,213,219,0.9)", fontSize: 14, fontWeight: "600" },
-    dialRule: { width: 1, height: 16, backgroundColor: "rgba(255,255,255,0.10)" },
-    phoneInput: { flex: 1, color: "#ffffff", fontSize: 14, paddingVertical: 10 },
+    dialRule: { width: 1, height: 16, backgroundColor: AUTH.insetBorder },
+    phoneInput: { flex: 1, color: AUTH.insetText, fontSize: 14, paddingVertical: 10 },
     note: {
       borderRadius: 20,
       borderWidth: 1,

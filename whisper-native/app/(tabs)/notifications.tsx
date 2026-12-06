@@ -1644,7 +1644,9 @@ const makeStyles = () =>
 
     flex: { flex: 1 },
     alertList: { paddingTop: 6 },
-    list: { paddingHorizontal: 16, paddingTop: 6, gap: 10 },
+    list: { paddingHorizontal: 16, paddingTop: 6 },
+    /* Per-cell spacing — measured with the cell, unlike a container `gap`. */
+    rowSpacing: { marginBottom: 10 },
     loading: { gap: 10, paddingTop: 10 },
 
     /* The whisper card. */
@@ -1833,9 +1835,16 @@ const WhisperRow = React.memo(function WhisperRow(props: {
   saving: boolean;
   actions: NotificationRowActions;
 }) {
+  const styles = useStyles(makeStyles);
   const { whisper, actions } = props;
+  /* The gap lives on the ROW, not in the list's `contentContainerStyle`.
+     FlashList sizes and recycles each cell from its own content, and a `gap`
+     declared on the content container is not part of any cell's measurement —
+     so the cards were laid out flush against each other and their rounded
+     corners overlapped into the unreadable stack in the screenshot. A margin
+     inside the cell is measured with the cell, which is what recycling needs. */
   return (
-    <View>
+    <View style={styles.rowSpacing}>
       <WhisperCardItem
         whisper={whisper}
         hint={props.hint}
@@ -1863,6 +1872,7 @@ const AlertRow = React.memo(function AlertRow(props: {
   row: NotificationRow;
   actions: NotificationRowActions;
 }) {
-  return <AlertCardItem row={props.row} onPress={() => props.actions.openAlert(props.row)} />;
+  const styles = useStyles(makeStyles);
+  return <View style={styles.rowSpacing}><AlertCardItem row={props.row} onPress={() => props.actions.openAlert(props.row)} /></View>;
 });
 

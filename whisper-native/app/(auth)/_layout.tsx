@@ -1,12 +1,11 @@
 import { Redirect, Stack, usePathname } from "expo-router";
 import { useEffect } from "react";
-import { StyleSheet } from "react-native";
 
 import { BootSplash } from "@/components/BootSplash";
 import { AuthGlass } from "@/components/ui/AuthGlass";
 import { noteStage } from "@/lib/crashGuard";
 import { useSession } from "@/lib/session";
-import { useStyles } from "@/lib/theme";
+import { useAuthChrome } from "@/lib/useAuthChrome";
 import { PUSH_TRANSITION, FADE_TRANSITION } from "@/lib/transitions";
 
 /**
@@ -26,7 +25,7 @@ import { PUSH_TRANSITION, FADE_TRANSITION } from "@/lib/transitions";
  *     See `lib/crashGuard.ts`.
  */
 export default function AuthLayout() {
-  const styles = useStyles(makeStyles);
+  const chrome = useAuthChrome();
   const { session, loading } = useSession();
   const pathname = usePathname();
 
@@ -49,7 +48,9 @@ export default function AuthLayout() {
       <Stack
         screenOptions={{
           headerShown: false,
-          contentStyle: styles.content,
+          /* The stack's own ground, so a push animation never flashes black
+             between two light auth screens. */
+          contentStyle: { backgroundColor: chrome.backgroundTop },
           ...PUSH_TRANSITION,
         }}
       >
@@ -62,8 +63,3 @@ export default function AuthLayout() {
     </AuthGlass>
   );
 }
-
-const makeStyles = () =>
-  StyleSheet.create({
-    content: { backgroundColor: "#050208" },
-  });

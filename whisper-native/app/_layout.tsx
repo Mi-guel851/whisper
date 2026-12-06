@@ -32,7 +32,7 @@ import {
   PROTECTED_TRANSITION,
 } from "@/lib/transitions";
 import { ThemeProvider, useTheme } from "@/lib/ThemeProvider";
-import { Stack, router, useGlobalSearchParams, usePathname, useSegments } from "expo-router";
+import { Stack, router, useGlobalSearchParams, usePathname, useRootNavigationState, useSegments } from "expo-router";
 import { PaystackProvider } from "react-native-paystack-webview";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
@@ -800,6 +800,9 @@ function RootShell() {
     return watchBadges(userId);
   }, [userId]);
 
+  const pendingNavigation = useRef<(() => void) | null>(null);
+  const rootNav = useRootNavigationState();
+
   useEffect(() => {
     if (!userId) return;
     return handleNotificationResponse((hint, action, messageAction, userText, friendAction) => {
@@ -914,9 +917,29 @@ function RootShell() {
           openTab("notifications");
         }
       };
-      setTimeout(navigate, 260);
+      /* NAVIGATE ON THE FIRST READY FRAME, NOT 260 ms LATER.
+         A push tap that lands while the navigator is still mounting cannot
+         push yet, and that was handled with a fixed 260 ms sleep. The sleep was
+         both too short (a cold start can take longer, and the push was lost) and
+         too long (a warm tap sat still for a quarter of a second under a user's
+         finger). `rootNav` is the navigator's own state: it is `undefined` until
+         the container is mounted, and concrete after. So the intent is stored
+         and released by the effect below — immediately when we are already
+         ready, on the first ready render otherwise. */
+      if (rootNav) { navigate(); return; }
+      pendingNavigation.current = navigate;
     });
-  }, [userId, showToast]);
+  }, [userId, showToast, rootNav]);
+
+  /* The release half of the gate above. Runs on every render where the
+     navigator is ready, and is a no-op when nothing is queued. */
+  useEffect(() => {
+    if (!rootNav) return;
+    const pending = pendingNavigation.current;
+    if (!pending) return;
+    pendingNavigation.current = null;
+    pending();
+  }, [rootNav]);
 
   const completeSplash = useCallback(() => {
     beginHide();

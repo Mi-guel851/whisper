@@ -4,6 +4,7 @@ import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import React, { useEffect, useRef, useState } from "react";
 import { StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
 
 import { ROUTES } from "@/constants/routes";
@@ -13,29 +14,54 @@ import {
   DARK_WELCOME_ART,
   DARK_WELCOME_BUTTON,
   WELCOME_BUTTON_RAMP,
+  WELCOME_ORBIT,
+  WELCOME_ORBIT_START_DEG,
+  WELCOME_ORBIT_TURN_MS,
   WELCOME_PAPER,
   WELCOME_TAGLINE_COPY,
   containArtwork,
   imageRegion,
 } from "@/lib/splashLayout";
 import { useWelcomeArtwork } from "@/lib/WelcomeArtworkReady";
+import { useAuthChrome } from "@/lib/useAuthChrome";
 import { useObserveScreenReady } from "@/lib/useObserveScreenReady";
 
 const BASE_ART = require("../../assets/welcome-dark.webp");
+const ORBIT_ART = require("../../assets/welcome-orbit.webp");
 const WELCOME_LABEL = `Whisper. Welcome to Whisper. ${WELCOME_TAGLINE_COPY}`;
 const LAYER_TIMEOUT_MS = 2_000;
 
 type ArtworkMode = "artwork" | "emergency";
 
 /** Dark welcome keeps the portrait composition and measured Start target.
- * One downsampled, compressed surface avoids a full-canvas perpetual rotation.
+ *
+ * THE ORBIT ROTATES AGAIN — and it is not a full-canvas repaint.
+ *
+ * A previous revision deleted the rotation to save work: it composited ONE flat
+ * image instead of a base plus a spinning layer. That flattened the welcome
+ * screen into a still, which is what it looks like when the circular portrait
+ * wall stops moving. The cost concern was real but the fix was wrong, because
+ * the two approaches are not the same price:
+ *
+ *   - the rotation is one `transform` on ONE view, driven by `withRepeat` on
+ *     the UI thread, so it is a matrix change per frame and JS never wakes up;
+ *   - the orbit is a 1576² annulus that expo-image has already downscaled to
+ *     its view, so the rasterised texture is made once and only re-composited.
+ *
+ * There is no re-decode and no layout pass per frame. What it does cost is one
+ * extra composited layer over the base, which is why it stays a single layer
+ * and why the frame is squared to the annulus (below) rather than being the
+ * whole canvas.
+ *
  * Decoder failure falls back to accessible native copy and the same CTA. */
 export default function Onboarding() {
+  const chrome = useAuthChrome();
   const window = useWindowDimensions();
   const [bounds, setBounds] = useState({ width: window.width, height: window.height });
   const [laidOut, setLaidOut] = useState(false);
   const [mode, setMode] = useState<ArtworkMode>("artwork");
   const [baseDisplayed, setBaseDisplayed] = useState(false);
+  const [orbitDisplayed, setOrbitDisplayed] = useState(false);
   const signalled = useRef(false);
   const navigating = useRef(false);
   const { reportReady: markWelcomeReady } = useWelcomeArtwork();
@@ -44,8 +70,26 @@ export default function Onboarding() {
   const scale = art.scale;
   // expo-image's onLoad can precede assignment to the native view; onDisplay
   // marks the actual rendered layer, so the splash does not reveal half a scene.
-  const artworkReady = mode === "emergency" || baseDisplayed;
+  const artworkReady = mode === "emergency" || (baseDisplayed && orbitDisplayed);
   useObserveScreenReady(laidOut && artworkReady);
+
+  /* THE TURN. Start at the angle the reference captured, then one linear repeat.
+     `withRepeat(…, -1)` runs entirely on the UI thread; the JS thread is woken
+     once to start it and never again. Resetting the shared value on unmount is
+     what stops a relaunch from resuming at a drifted angle. */
+  const angle = useSharedValue(WELCOME_ORBIT_START_DEG);
+  const orbit = imageRegion(art, WELCOME_ORBIT);
+  useEffect(() => {
+    if (mode === "emergency") return;
+    angle.value = WELCOME_ORBIT_START_DEG;
+    angle.value = withRepeat(
+      withTiming(WELCOME_ORBIT_START_DEG + 360, { duration: WELCOME_ORBIT_TURN_MS, easing: Easing.linear }),
+      -1,
+      false,
+    );
+    return () => cancelAnimation(angle);
+  }, [angle, mode]);
+  const orbitStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${angle.value}deg` }] }));
 
   // An onError is not the only failure mode: a decoder may never call back.
   // Switch to a usable native text screen rather
@@ -92,8 +136,12 @@ export default function Onboarding() {
         }
       }}
     >
+      {/* The artwork is a dark photographic plate, so its own status-bar ink
+          stays light — but the ground behind it follows the theme, and the
+          emergency fallback below uses themed ink. */}
       <StatusBar style="light" />
       {mode === "artwork" ? (
+        <>
           <Image
             source={BASE_ART}
             contentFit="contain"
@@ -107,6 +155,37 @@ export default function Onboarding() {
             onDisplay={() => setBaseDisplayed(true)}
             onError={() => setMode("emergency")}
           />
+          {/* THE ROTATING WALL.
+              The frame is SQUARE, exactly the annulus's box, and clipped — that
+              is what makes the turn read as a circle rather than a rotating
+              square. The previous implementation put the spinning square inside
+              the *canvas* frame (a tall, non-square box), so the corners swept
+              well outside the circular window and the cut edges showed: the
+              "not fully aligned in the circle" the report describes. Sizing the
+              frame to the annulus means the square's own edges never leave the
+              circle they are clipped by, at any angle.
+
+              One `transform` per frame on a texture that is already rasterised;
+              no re-decode, no layout, no JS. */}
+          <View pointerEvents="none" style={[styles.image, styles.orbitFrame, orbit, {
+            borderRadius: orbit.width / 2,
+          }]}>
+            <Animated.View style={[styles.orbitTurn, orbitStyle]}>
+              <Image
+                source={ORBIT_ART}
+                contentFit="fill"
+                allowDownscaling
+                enforceEarlyResizing
+                cachePolicy="memory-disk"
+                transition={0}
+                style={styles.fill}
+                accessible={false}
+                onDisplay={() => setOrbitDisplayed(true)}
+                onError={() => setMode("emergency")}
+              />
+            </Animated.View>
+          </View>
+        </>
       ) : (
         <>
           <View
@@ -116,8 +195,8 @@ export default function Onboarding() {
             style={[styles.emergencyCopy, { left: art.x, top: art.y + 1040 * scale, width: art.width }]}
           >
             <Text style={[styles.emergencyBrand, { fontSize: 94 * scale }]}>Whisper</Text>
-            <Text style={[styles.emergencyTitle, { fontSize: 54 * scale }]}>Welcome to Whisper</Text>
-            <Text style={[styles.emergencyTagline, { fontSize: 30 * scale, lineHeight: 39 * scale }]}>{WELCOME_TAGLINE_COPY}</Text>
+            <Text style={[styles.emergencyTitle, { fontSize: 54 * scale, color: chrome.textOnAuth }]}>Welcome to Whisper</Text>
+            <Text style={[styles.emergencyTagline, { fontSize: 30 * scale, lineHeight: 39 * scale, color: chrome.subtitleOnAuth }]}>{WELCOME_TAGLINE_COPY}</Text>
           </View>
           <LinearGradient
             pointerEvents="none"
@@ -126,6 +205,9 @@ export default function Onboarding() {
             end={{ x: 1, y: 0.5 }}
             style={[styles.emergencyButton, button, { borderRadius: button.height / 2 }]}
           >
+            {/* White on the brand ramp, in every theme: the ramp is saturated
+                violet-to-blue, so it is the one surface that does not follow the
+                palette's ink. The frame's own ink above does. */}
             <Text style={[styles.emergencyButtonText, { fontSize: 51 * scale }]}>Start ›</Text>
           </LinearGradient>
         </>
@@ -145,7 +227,15 @@ export default function Onboarding() {
 }
 
 const styles = StyleSheet.create({
+  /* `WELCOME_PAPER` is the artwork's own plate. When the artwork fails to
+     decode, `emergency*` paints instead, so its ink must come from the live
+     palette — a white title on a white room is the "invisible text" report. */
   root: { flex: 1, overflow: "hidden", backgroundColor: WELCOME_PAPER },
+  /* The circular window the annulus turns inside. `overflow: hidden` plus a
+     radius of half the width is what clips the rotating square to a disc. */
+  orbitFrame: { overflow: "hidden" },
+  /* Counter-sized to the frame so the square's corners always cover it. */
+  orbitTurn: { width: "100%", height: "100%" },
   image: { position: "absolute" },
   orbit: { width: "100%", height: "100%" },
   fill: { width: "100%", height: "100%" },

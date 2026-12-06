@@ -15,11 +15,13 @@
  *
  * These are deliberately separate from the app-wide design system in
  * `components/GlassCard.tsx` / `components/Input.tsx` / `lib/theme.ts`: the auth
- * shell is always dark — the website's `.auth-shell` is `#050208` in both themes
- * — so its material is specified in absolute values in `./tokens` rather than
- * read from the palette. `GlowInput` and `GlassCard` are the two exceptions that
- * do follow the theme, because they are also used by screens inside the app
- * (complete-profile, and every field in the app through `components/Input.tsx`).
+ * kit's values live in `./tokens` rather than being read from the palette at
+ * each call site. That is a storage decision, not a colour one — `lib/theme.ts`
+ * REBINDS the `AUTH` object from `lib/authTheme.ts` on every palette change, so
+ * the shell, card, fields, buttons and links follow the user's theme (dark,
+ * mono, light, or the device's) exactly as the rest of the app does. The
+ * shipped values in `./tokens` are the dark column, so an import before any
+ * palette is applied still yields the original design.
  */
 export { AuthGlass, useAuthGlassMethod, useOnAuthSurface } from "./AuthGlass";
 export { EdgeGlow } from "./EdgeGlow";

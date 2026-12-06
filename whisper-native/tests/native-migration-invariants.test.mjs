@@ -241,12 +241,22 @@ test("the app is wrapped in one gesture root, and no Touchable* survives", () =>
   }
 });
 
-test("press targets go through RNGH's Pressable, not the JS responder", () => {
+test("press targets keep the responder event that stopPropagation needs", () => {
   /* `components/SpringPressable` is the app's press primitive — every button,
-   * row, tab and card action renders through it. */
+   * row, tab and card action renders through it.
+   *
+   * This assertion used to demand RNGH's Pressable, on the theory that a
+   * UI-thread press is free. It is not free: RNGH's callback receives
+   * `{ nativeEvent }` and nothing else, so the nineteen call sites that call
+   * `event.stopPropagation()` threw `TypeError: undefined is not a function`
+   * on every tap. Buttons looked dead; the Hint pill crashed. The spring is
+   * Reanimated and still runs on the UI thread, so the perceived animation
+   * cost of core's Pressable is nil, while the API is the one the call sites
+   * were written against. The full reasoning lives in
+   * tests/press-event-contract.test.mjs. */
   const pressable = read("components/SpringPressable.tsx");
-  assert.match(pressable, /import \{ Pressable \} from "react-native-gesture-handler"/);
-  assert.doesNotMatch(pressable, /import \{[^}]*\bPressable\b[^}]*\} from "react-native"/);
+  assert.match(pressable, /import \{[^}]*\bPressable\b[^}]*\} from "react-native"/);
+  assert.doesNotMatch(pressable, /import \{[^}]*\bPressable\b[^}]*\} from "react-native-gesture-handler"/);
 });
 
 /* ---------------------------------------------------------------------------

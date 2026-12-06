@@ -3,14 +3,17 @@ import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View,
 import { StatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useAuthChrome } from "@/lib/useAuthChrome";
 import { AuthBackground } from "./AuthBackground";
 import { AuthGlass } from "./AuthGlass";
+import { AUTH } from "./tokens";
 import { AUTH_LAYOUT, AUTH_RIM_INSET, authLayoutForWidth, authViewportLayout } from "./authLayout";
 
 /** Native translation of web AuthShell: one frameless, centred form column.
  * Keep the decorative viewport independent of keyboard/scrolling content.
  * Insets belong to the native shell, not to each page's hand-tuned padding. */
 export function AuthShell({ children, accessory }: { children: ReactNode; accessory?: ReactNode }) {
+  const chrome = useAuthChrome();
   const insets = useSafeAreaInsets();
   const dimensions = useWindowDimensions();
   const layout = authLayoutForWidth(dimensions.width);
@@ -27,8 +30,12 @@ export function AuthShell({ children, accessory }: { children: ReactNode; access
 
   return (
     <AuthGlass>
-      <View style={styles.root} testID="auth-shell">
-        <StatusBar style="light" />
+      {/* THE SHELL IS THE THEME'S ROOM, not a fixed dark one.
+          The ground, the ink and the status-bar icons all come from the user's
+          palette, so choosing Luminous and then signing out no longer drops you
+          into a black screen with white type. */}
+      <View style={[styles.root, { backgroundColor: chrome.backgroundTop }]} testID="auth-shell">
+        <StatusBar style={chrome.isLight ? "dark" : "light"} />
         <AuthBackground />
         <KeyboardAvoidingView style={[styles.flex, { paddingTop: insets.top + AUTH_RIM_INSET, paddingBottom: insets.bottom + AUTH_RIM_INSET, overflow: "hidden" }]} behavior={Platform.OS === "ios" ? "padding" : undefined}>
           <ScrollView
@@ -55,7 +62,9 @@ export function AuthShell({ children, accessory }: { children: ReactNode; access
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#050208" },
+  /* The live colour is applied inline from the palette; this is the pre-theme
+     default for the frame before the first themed render. */
+  root: { flex: 1, backgroundColor: AUTH.backgroundTop },
   flex: { flex: 1 },
   scroll: { flexGrow: 1, justifyContent: "center", paddingHorizontal: AUTH_LAYOUT.shellPaddingX },
   column: {
