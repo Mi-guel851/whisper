@@ -1,8 +1,7 @@
 import { Platform, TurboModuleRegistry } from "react-native";
 
 import { supabase, withAuthTimeout } from "@/lib/supabase";
-import { isProfileComplete } from "@/lib/profile";
-import { mustChangePassword } from "@/lib/passwordFlag";
+import { fastDestinationAfterAuth } from "@/lib/profile";
 
 /**
  * Google sign-in for the native app only.
@@ -315,8 +314,5 @@ export async function signInWithGoogle(): Promise<GoogleSignInResult> {
  * direction — exactly as the `/index` fork does.
  */
 export async function destinationAfterAuth(userId: string): Promise<"/change-password" | "/complete-profile" | "/(tabs)/feed"> {
-  /* A temporary password outranks both destinations, the same order the web login uses. */
-  if (await mustChangePassword(userId)) return "/change-password";
-  const complete = await isProfileComplete(userId);
-  return complete === false ? "/complete-profile" : "/(tabs)/feed";
+  return fastDestinationAfterAuth(userId);
 }

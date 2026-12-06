@@ -147,7 +147,7 @@ Android fixes a channel's sound and importance at creation; users can override b
 
 - Taps keep the existing destinations (`/conversation`, `/whisper-detail`, `/friends`, `/coins`, `/discover`, `/public-feed`, `/profile`, `/notifications`).
 - New: ids from a payload are validated (UUID shape) before becoming a route parameter. A malformed id opens nothing rather than the wrong screen.
-- Not changed: the existing 260 ms timer before navigation. A formal "navigator ready" queue is a follow-up (§28).
+- **Changed (round 4):** the 260 ms timer before navigation is gone. It was too short for a cold start (the push was silently dropped) and too long for a warm tap (a quarter-second of nothing under the finger). `app/_layout.tsx` now reads `useRootNavigationState()`, navigates immediately when the container is already mounted, and otherwise parks the intent in a ref that an effect releases on the first ready render.
 
 ---
 
@@ -312,7 +312,7 @@ Everything in §25 that is marked Pass. In particular the 245 Node tests pass, a
 6. Offline mark-read / mute / accept / decline are not queued.
 7. Reply duplicates are possible after an ambiguous network failure (no client message id on the server).
 8. Read state does not propagate to other devices' notifications until they refresh.
-9. The 260 ms navigation delay remains; there is no formal navigation-ready queue.
+9. ~~The 260 ms navigation delay remains~~ — replaced by a readiness gate on `useRootNavigationState()` (see §150). The splash's own 260 ms hand-off is a fade, not a wait, and is unchanged.
 10. Avatars are awaited before posting; no timeout.
 11. Channel sound and importance cannot be changed after creation; calls use the chime, not a ringtone.
 12. Mentions, verification and payment notifications keep their server copy and generic routing; no new handling.

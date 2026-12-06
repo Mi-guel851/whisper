@@ -3,6 +3,7 @@ import { getMyDisplayName, setMyDisplayName } from "./chatNames";
 import { cached, readCache, writeCache } from "./offlineCache";
 import { authRequest, supabase } from "./supabase";
 import { publicProfileLabel, publicProfileUrl, siteUrl } from "./publicUrls";
+import { mustChangePassword } from "./passwordFlag";
 import type { Profile } from "./types";
 
 /**
@@ -333,6 +334,40 @@ export async function isProfileComplete(userId: string): Promise<boolean | null>
 export async function cachedProfileComplete(userId: string): Promise<boolean | undefined> {
   const entry = await readCache<boolean>(`profile-complete:${userId}`);
   return entry?.data;
+}
+
+/**
+ * The same routing decision, but it cannot cost a round-trip.
+ *
+ * WHY THIS EXISTS
+ *
+ * `isProfileComplete` is a server read. Calling it as the *last* thing before
+ * `router.replace` means the tap that finishes sign-in, the tap that puts a
+ * temporary password behind you, and the tap that saves the setup form all sit
+ * on a network round-trip before anything moves on screen. That is the wait
+ * the report describes: the button is released, the spinner stops, and then
+ * nothing happens for a second.
+ *
+ * This answers first and asks second. A cached "yes" is a fact about the
+ * account that no server round-trip is going to retract, so it routes
+ * immediately; only an account we have never seen waits, and then the answer is
+ * the same one `isProfileComplete` would have given. A read that fails still
+ * routes into the app rather than to onboarding, which is the recoverable
+ * direction the rest of this module already guarantees.
+ */
+export async function fastDestinationAfterAuth(
+  userId: string
+): Promise<"/change-password" | "/complete-profile" | "/(tabs)/feed"> {
+  /* A temporary password outranks every other destination, and it is a single
+     small column. It is awaited because routing past it would show the feed to
+     an account that is not allowed to see it yet. */
+  if (await mustChangePassword(userId)) return "/change-password";
+
+  const known = await cachedProfileComplete(userId);
+  if (known === true) return "/(tabs)/feed";
+
+  const complete = await isProfileComplete(userId);
+  return complete === false ? "/complete-profile" : "/(tabs)/feed";
 }
 
 /**
