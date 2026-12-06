@@ -12,8 +12,10 @@ import Animated, {
 } from "react-native-reanimated";
 import Svg, { Defs, LinearGradient as SvgGradient, Path, RadialGradient, Rect, Stop } from "react-native-svg";
 
+import { useAuthChrome } from "@/lib/useAuthChrome";
 import { useFocusedAnimation } from "@/lib/useFocusedAnimation";
 import { authWireGeometry } from "./authLayout";
+import { AUTH } from "./tokens";
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 
@@ -33,6 +35,33 @@ const AnimatedPath = Animated.createAnimatedComponent(Path);
 /** Web glint: dash 110, gap 1680, offsets 160 → -1680. Scaled with the wire. */
 const GLINT_DASH = 110;
 const GLINT_GAP = 1680;
+/* The shell wash, per theme. Dark is unchanged (these are the shipped stops). */
+const DARK_WASH = [
+  "rgba(88, 28, 176, 0.72)",
+  "rgba(26, 10, 48, 0.35)",
+  "rgba(5, 2, 8, 0)",
+  "rgba(5, 2, 8, 0)",
+  "rgba(8, 60, 82, 0.55)",
+  "rgba(14, 140, 168, 0.62)",
+] as const;
+const LIGHT_WASH = [
+  "rgba(139, 92, 246, 0.16)",
+  "rgba(139, 92, 246, 0.07)",
+  "rgba(255, 255, 255, 0)",
+  "rgba(255, 255, 255, 0)",
+  "rgba(34, 211, 238, 0.10)",
+  "rgba(34, 211, 238, 0.15)",
+] as const;
+/* Edge shading only. On white, darkening the edges would read as dirt; the
+   light room gets a faint violet fall-off instead. */
+const DARK_VIGNETTE = ["rgba(5,2,8,0.08)", "rgba(5,2,8,0)", "rgba(5,2,8,0)", "rgba(5,2,8,0.06)"] as const;
+const LIGHT_VIGNETTE = [
+  "rgba(99,75,255,0.05)",
+  "rgba(99,75,255,0)",
+  "rgba(99,75,255,0)",
+  "rgba(99,75,255,0.04)",
+] as const;
+
 const GLINT_FROM = 160;
 const GLINT_TO = -1680;
 
@@ -88,6 +117,7 @@ function TravelingWire({
 }
 
 export function AuthBackground({ vignette = true }: { vignette?: boolean }) {
+  const chrome = useAuthChrome();
   const insets = useSafeAreaInsets();
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
   const rimGradientId = `auth-rim-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
@@ -108,15 +138,15 @@ export function AuthBackground({ vignette = true }: { vignette?: boolean }) {
     >
       {/* `.auth-shell` wash, same stops, over #050208. Opaque hex bands were
           what made the native ground look striped instead of blended. */}
+      {/* THE WASH FOLLOWS THE THEME.
+          On the dark room these stops subtract light towards the middle, which
+          is what makes the form read. On a light room the same geometry is
+          meaningless — a purple film over white is mud — so the light column
+          paints a bright violet-to-cyan tint instead and lets the near-white
+          shell stay near-white. Same six stops, same locations, inverted role;
+          that is why switching themes no longer leaves this screen dark. */}
       <LinearGradient
-        colors={[
-          "rgba(88, 28, 176, 0.72)",
-          "rgba(26, 10, 48, 0.35)",
-          "rgba(5, 2, 8, 0)",
-          "rgba(5, 2, 8, 0)",
-          "rgba(8, 60, 82, 0.55)",
-          "rgba(14, 140, 168, 0.62)",
-        ]}
+        colors={chrome.isLight ? LIGHT_WASH : DARK_WASH}
         locations={[0, 0.22, 0.42, 0.58, 0.82, 1]}
         start={{ x: 0.5, y: 0 }}
         end={{ x: 0.5, y: 1 }}
@@ -125,11 +155,11 @@ export function AuthBackground({ vignette = true }: { vignette?: boolean }) {
       <Svg width="100%" height="100%" style={StyleSheet.absoluteFill} pointerEvents="none">
         <Defs>
           <RadialGradient id="auth-rad-top" cx="50%" cy="-4%" rx="39%" ry="42%">
-            <Stop offset="0" stopColor="#a855f7" stopOpacity={0.5} />
+            <Stop offset="0" stopColor="#a855f7" stopOpacity={chrome.isLight ? 0.22 : 0.5} />
             <Stop offset="0.68" stopColor="#a855f7" stopOpacity={0} />
           </RadialGradient>
           <RadialGradient id="auth-rad-bottom" cx="50%" cy="92%" rx="44%" ry="36%">
-            <Stop offset="0" stopColor="#22d3ee" stopOpacity={0.38} />
+            <Stop offset="0" stopColor="#22d3ee" stopOpacity={chrome.isLight ? 0.18 : 0.38} />
             <Stop offset="0.7" stopColor="#22d3ee" stopOpacity={0} />
           </RadialGradient>
         </Defs>
@@ -139,7 +169,7 @@ export function AuthBackground({ vignette = true }: { vignette?: boolean }) {
 
       {vignette ? (
         <LinearGradient
-          colors={["rgba(5,2,8,0.08)", "rgba(5,2,8,0)", "rgba(5,2,8,0)", "rgba(5,2,8,0.06)"]}
+          colors={chrome.isLight ? LIGHT_VIGNETTE : DARK_VIGNETTE}
           locations={[0, 0.18, 0.78, 1]}
           start={{ x: 0.5, y: 0 }}
           end={{ x: 0.5, y: 1 }}
@@ -251,7 +281,9 @@ export function AuthWaveAccent() {
 const styles = StyleSheet.create({
   root: {
     zIndex: 0,
-    backgroundColor: "#050208",
+    /* Overwritten inline by the themed shell; kept themed so a missing inline
+       colour can never flash black behind a light room. */
+    backgroundColor: AUTH.backgroundTop,
     overflow: "hidden",
   },
   /* The SVG fills only the measured safe content area. Both wires stay inside the safe viewport. */

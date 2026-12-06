@@ -1,6 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { authChromeFor, AUTH_CHROME_BY_ID } from "../lib/authTheme.ts";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const read = (relative) => fs.readFileSync(path.join(here, relative), "utf8");
 
 const DARK_CHROME = AUTH_CHROME_BY_ID.dark;
 const LIGHT_CHROME = AUTH_CHROME_BY_ID.light;
@@ -137,6 +143,43 @@ test("icons, placeholders and dividers are visible without shouting", () => {
   }
 });
 
+test("the inset panels take their ink with them, in every theme", () => {
+  /* The phone block and the note strip are drawn ON the card, so their ink is
+     measured against the inset's own composite — not against the card, which is
+     what made a white-on-white panel possible on the light column. */
+  for (const [id, chrome] of Object.entries(AUTH_CHROME_BY_ID)) {
+    const card = `rgb(${over(chrome.glass, chrome.backgroundTop).map(Math.round).join(",")})`;
+    const insetGround = `rgb(${over(chrome.inset, card).map(Math.round).join(",")})`;
+    for (const key of ["insetLabel", "insetText"]) {
+      const ratio = contrast(chrome[key], insetGround);
+      assert.ok(
+        ratio >= BODY_MIN,
+        `${id}.${key} is ${ratio.toFixed(2)}:1 on the inset (${insetGround}) — below ${BODY_MIN}:1`,
+      );
+    }
+    /* A placeholder is an affordance, not content: perceptible is enough. */
+    const placeholder = contrast(chrome.insetPlaceholder, insetGround);
+    assert.ok(placeholder >= 1.6, `${id}.insetPlaceholder is ${placeholder.toFixed(2)}:1`);
+
+    /* And the inset must be *visible as a panel* against the card it sits on.
+       This is the specific mistake the light theme invites: 5% white over a
+       white card is no panel at all. */
+    const edge = contrast(insetGround, card);
+    assert.ok(edge >= 1.06, `${id} inset panel is ${edge.toFixed(3)}:1 against the card — invisible`);
+
+    /* The recessed well has to read against the inset it is cut into. */
+    const wellGround = `rgb(${over(chrome.well, insetGround).map(Math.round).join(",")})`;
+    assert.ok(
+      contrast(wellGround, insetGround) >= 1.04,
+      `${id} well is indistinguishable from its inset`,
+    );
+    assert.ok(
+      contrast(chrome.insetText, wellGround) >= BODY_MIN,
+      `${id}.insetText fails on the well`,
+    );
+  }
+});
+
 test("the Google door's label is legible on the Google door's fill", () => {
   for (const [id, chrome] of Object.entries(AUTH_CHROME_BY_ID)) {
     const card = `rgb(${over(chrome.glass, chrome.backgroundTop).map(Math.round).join(",")})`;
@@ -208,4 +251,38 @@ test("a palette switch repaints the shared AUTH kit, and the shipped kit is the 
   } finally {
     applyPalette(DARK);
   }
+});
+
+test("the shell wash, the inset panels and the root are all in the same theme", () => {
+  /* A screen can only have ONE theme: if the shell follows the palette while
+     the wash behind it, or the panel inside it, stays dark, the result is the
+     "washed out / invisible" mix of the report. These read the components that
+     paint those layers and assert they take their colour from the live kit
+     rather than a literal. */
+  const wash = read("../components/ui/AuthBackground.tsx");
+  assert.match(wash, /chrome\.isLight \? LIGHT_WASH : DARK_WASH/, "the wash is chosen per theme");
+  assert.match(wash, /chrome\.isLight \? LIGHT_VIGNETTE : DARK_VIGNETTE/);
+  assert.match(wash, /stopOpacity=\{chrome\.isLight \?/, "the aurora is dimmer in a light room");
+  /* Dark stops are unchanged: the shipped dark look is the reference. */
+  assert.match(wash, /"rgba\(88, 28, 176, 0\.72\)"/);
+  assert.match(wash, /"rgba\(14, 140, 168, 0\.62\)"/);
+
+  const shell = read("../components/ui/AuthShell.tsx");
+  assert.match(shell, /backgroundColor: chrome\.backgroundTop/, "the shell ground is themed");
+  assert.match(shell, /chrome\.isLight \? "dark" : "light"/, "the status-bar ink flips");
+  assert.ok(
+    !/#050208/.test(shell),
+    "no hardcoded near-black may survive in the shell",
+  );
+
+  const profile = read("../app/complete-profile.tsx");
+  assert.match(profile, /backgroundColor: AUTH\.inset/, "the phone panel follows the theme");
+  assert.match(profile, /color: AUTH\.insetText/, "and so does the text on it");
+  assert.ok(
+    !/color: "#ffffff"/.test(profile),
+    "no literal white ink in a screen that must work on white",
+  );
+
+  const screen = read("../components/Screen.tsx");
+  assert.match(screen, /authGround: \{ backgroundColor: COLORS\.background \}/, "the ambient backing is themed");
 });

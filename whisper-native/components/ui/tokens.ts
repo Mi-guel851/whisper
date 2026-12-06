@@ -129,6 +129,20 @@ export const AUTH = {
   dividerLabel: "rgba(178, 170, 205, 0.75)",
   /** Consent copy, `.auth-check`. */
   consentText: "rgba(206, 199, 230, 0.9)",
+
+  /* ---- inset panels inside the card ----
+     The phone block and the note strip are a step away from the card, so they
+     need their own fill, edge and ink. On the dark kit these are ELEVATED (a
+     white film over the glass); on the light kit they are RECESSED (a dark film
+     over the card), which is why they are tokens rather than one alpha white.
+     Rebinding these is what stops the phone card from staying a white film on a
+     white theme — the "washed out" panel in the report. */
+  inset: "rgba(255,255,255,0.05)",
+  insetBorder: "rgba(255,255,255,0.10)",
+  insetLabel: "#9ca3af",
+  insetText: "#ffffff",
+  insetPlaceholder: "#6b7280",
+  well: "rgba(0,0,0,0.30)",
 } as const;
 
 /** The card's drop shadow — retired. No glow anywhere on native, so the one

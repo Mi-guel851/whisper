@@ -668,6 +668,12 @@ function rebindAuthKit(paletteId: string): void {
     consentText: chrome.consentText,
     link: chrome.link,
     backIcon: chrome.backIcon,
+    inset: chrome.inset,
+    insetBorder: chrome.insetBorder,
+    insetLabel: chrome.insetLabel,
+    insetText: chrome.insetText,
+    insetPlaceholder: chrome.insetPlaceholder,
+    well: chrome.well,
   });
 }
 

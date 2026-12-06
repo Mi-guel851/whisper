@@ -64,6 +64,16 @@ export type AuthChrome = {
   consentText: string;
   link: string;
   backIcon: string;
+  /** A neutral inset panel inside the card (the phone block, the note strip):
+      it is a step away from the card, so it cannot be pure white on glass. */
+  inset: string;
+  insetBorder: string;
+  /** Labels and values inside that inset. */
+  insetLabel: string;
+  insetText: string;
+  insetPlaceholder: string;
+  /** A recessed control on the inset (the dial-code pill). */
+  well: string;
   /** The aurora blobs, which must not glow a hole through a white shell. */
   bokeh: readonly [string, string, string, string, string];
 };
@@ -100,6 +110,12 @@ const DARK_CHROME: AuthChrome = {
   consentText: "rgba(206,199,230,0.9)",
   link: "#b69bff",
   backIcon: "rgba(230,226,248,0.9)",
+  inset: "rgba(255,255,255,0.05)",
+  insetBorder: "rgba(255,255,255,0.10)",
+  insetLabel: "#9ca3af",
+  insetText: "#ffffff",
+  insetPlaceholder: "#6b7280",
+  well: "rgba(0,0,0,0.30)",
   bokeh: [
     "rgba(139,92,246,0.15)",
     "rgba(124,58,237,0.26)",
@@ -168,6 +184,14 @@ const LIGHT_CHROME: AuthChrome = {
      holds contrast on white instead of washing out. */
   link: "#6d3fe0",
   backIcon: "rgba(24,25,50,0.85)",
+  /* The inverse of the dark inset: a step DARKER than the card, because a 5%
+     white panel on a white card is not a panel at all. */
+  inset: "rgba(22,23,44,0.045)",
+  insetBorder: "rgba(22,23,44,0.14)",
+  insetLabel: "rgba(35,36,62,0.78)",
+  insetText: "#12132a",
+  insetPlaceholder: "rgba(60,61,92,0.55)",
+  well: "rgba(22,23,44,0.06)",
   bokeh: [
     "rgba(139,92,246,0.10)",
     "rgba(124,58,237,0.12)",

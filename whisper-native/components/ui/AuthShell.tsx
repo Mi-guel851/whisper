@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuthChrome } from "@/lib/useAuthChrome";
 import { AuthBackground } from "./AuthBackground";
 import { AuthGlass } from "./AuthGlass";
+import { AUTH } from "./tokens";
 import { AUTH_LAYOUT, AUTH_RIM_INSET, authLayoutForWidth, authViewportLayout } from "./authLayout";
 
 /** Native translation of web AuthShell: one frameless, centred form column.
@@ -61,7 +62,9 @@ export function AuthShell({ children, accessory }: { children: ReactNode; access
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#050208" },
+  /* The live colour is applied inline from the palette; this is the pre-theme
+     default for the frame before the first themed render. */
+  root: { flex: 1, backgroundColor: AUTH.backgroundTop },
   flex: { flex: 1 },
   scroll: { flexGrow: 1, justifyContent: "center", paddingHorizontal: AUTH_LAYOUT.shellPaddingX },
   column: {
