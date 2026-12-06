@@ -51,6 +51,7 @@ import {
   Platform,
   requireNativeComponent,
   StyleSheet,
+  UIManager,
   View,
   type ColorValue,
   type StyleProp,
@@ -106,10 +107,38 @@ type NativeProps = {
  * directly. On web (and in the Jest renderer, where no native view manager
  * exists) it resolves to a plain `View`, so every test that mounts a glass
  * surface keeps rendering one opaque host instead of throwing.
+ *
+ * THE OTA RULE: ASK THE BINARY FIRST.
+ *
+ * `expo-updates` delivers JS to APKs that are already installed, and *the
+ * installed APK* decides which view managers exist. This view ships in
+ * `plugins/android/NativeBlurView.kt`, which was added in the same release the
+ * glass work started — so every 1.4.1 binary in the wild predates it. Calling
+ * `requireNativeComponent("NativeBlurView")` unconditionally on one of those
+ * throws `Invariant Violation: requireNativeComponent: "NativeBlurView" was
+ * not found in the UIManager` on the first screen that draws glass, which is
+ * every screen. That is an app-wide crash delivered over the air.
+ *
+ * So the host is resolved only when `UIManager` reports the view manager, and
+ * the component degrades to the themed plate it already specifies below API 31
+ * (and behind a `blurMethod="none"`). A missing blur is a flat surface; a
+ * missing view manager is a white screen.
  */
-const NativeBlurHost = Platform.OS === "web"
-  ? null
-  : requireNativeComponent<NativeProps>(NATIVE_NAME);
+function resolveNativeHost(): ReturnType<typeof requireNativeComponent<NativeProps>> | null {
+  if (Platform.OS === "web") return null;
+  const configs = (UIManager as { getViewManagerConfig?: (name: string) => unknown })
+    .getViewManagerConfig?.(NATIVE_NAME);
+  /* `NativeUIManager.hasViewManagerConfig` is the modern check; some builds only
+     expose `getViewManagerConfig`, so both are consulted and either is enough. */
+  const registered = typeof (UIManager as { hasViewManagerConfig?: (name: string) => boolean })
+    .hasViewManagerConfig === "function"
+    ? (UIManager as unknown as { hasViewManagerConfig: (name: string) => boolean }).hasViewManagerConfig(NATIVE_NAME)
+    : Boolean(configs);
+  if (!registered) return null;
+  return requireNativeComponent<NativeProps>(NATIVE_NAME);
+}
+
+let NativeBlurHost = resolveNativeHost();
 
 /** Where no native view manager exists, the surface keeps its themed fill. */
 const FALLBACK_TINT: Record<string, string> = {

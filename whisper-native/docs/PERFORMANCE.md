@@ -534,3 +534,57 @@ this environment, so no number is claimed.
 
 The 7 `createContext` sites also stay as they are until a measurement says the
 provider re-renders are visible; merging contexts without evidence is churn.
+
+## 14. What can and cannot go out over the air
+
+`expo-updates` ships JS to an **already installed** APK, and that APK decides
+which native view managers, modules and effects exist. So "is this OTA-safe?"
+has nothing to do with how big the diff is and everything to do with what the
+installed binary contains.
+
+Run the guard before believing any answer:
+
+```bash
+eas build:list --platform android --channel production --status finished --limit 50 --json > /tmp/builds.json
+node scripts/auto-ota-compatibility.mjs /tmp/builds.json
+```
+
+It compares the file manifest of the APK's source commit against `HEAD` and
+refuses the update if anything under `plugins/`, `modules/`, `android/`, `ios/`,
+`app.json`, `package.json`, `package-lock.json`, `eas.json` or
+`assets/sounds/` moved.
+
+### The three cases, as of this branch
+
+| Target binary | Verdict | Why |
+| --- | --- | --- |
+| 1.4.1 as installed today | **NO** | It was built before `plugins/withWhisperNativeChrome.js` existed, so it has no `NativeBlurView` view manager. The whole glass system is native here. |
+| A rebuild of `main` without the Kotlin fix | **NO** | `NativeBlurView.kt` changed, and a native input change always needs a new binary. |
+| A rebuild *with* the Kotlin fix, same version | **YES** | The only native-input delta on top of it is that Kotlin file, which is now inside the binary. The other 14 changed files are JS. |
+
+### What this means in practice
+
+The UI/behaviour fixes (dead buttons, square corners, the badge, the colliding
+cards, the icon set) are all JS and would fly on any correct binary — but the
+blur fix is Kotlin, and the guard is deliberately all-or-nothing on a commit
+range. So the honest sequence is:
+
+1. **Build `1.4.2`** (versionCode 24) from this branch. This picks up the blur
+   fix, the native chrome plugin and the JS.
+2. **OTA from that binary onward.** Anything after it that touches only the 14
+   JS files is publishable with `eas update`.
+
+### The rule that made case 1 survivable
+
+`components/native/NativeBlurView.tsx` used to call
+`requireNativeComponent("NativeBlurView")` unconditionally. On any binary that
+predates the plugin that throws
+`Invariant Violation: … was not found in the UIManager` on the first screen
+that draws glass — an app-wide crash delivered over the air. It now asks
+`UIManager` for the view manager first and falls back to the themed plate.
+`tests/ota-native-fallback.test.mjs` fails if that check is removed or moved
+after the require.
+
+**A missing blur is a flat surface. A missing view manager is a white screen.**
+Any future native module must degrade the same way, because the binary that
+receives a bundle is always older than the bundle.
