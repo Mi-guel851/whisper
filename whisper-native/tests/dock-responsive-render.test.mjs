@@ -41,10 +41,17 @@ test("the dock declares the five reference tabs, in order, with native icons", (
     /* Both platforms' icon vocabularies are filled, so neither can fall back to
        a blank tab item. */
     assert.ok(item.sfSymbol.default && item.sfSymbol.selected, `${item.name} has SF Symbols`);
-    assert.ok(item.materialIcon.default, `${item.name} has a Material Symbol`);
+    /* Android draws the app's own Ionicon — the same glyph pair the web dock
+       uses — so there is one icon vocabulary across phone and site instead of
+       the platform's Material Symbols next to the product's icons. */
+    assert.ok(item.icon.default, `${item.name} has an Ionicons resting glyph`);
+    assert.ok(item.icon.selected, `${item.name} has an Ionicons active glyph`);
+    assert.match(item.icon.default, /-outline$|^[a-z-]+$/, `${item.name} names a real glyph`);
   }
-  /* The one tab with a product-mandated resting dot. */
-  assert.equal(dock.NATIVE_TABS.filter((item) => item.persistentDot).length, 1);
+  /* No tab carries a resting dot. A badge is a count, and zero means the OS
+     draws nothing — a permanent dot on Whispers told the user they had
+     notifications they did not have, and it never cleared. */
+  assert.equal(dock.NATIVE_TABS.filter((item) => item.persistentDot).length, 0);
   assert.equal(dock.NATIVE_TAB_BY_NAME.dms.label, "Inbox");
 });
 

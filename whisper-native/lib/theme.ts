@@ -1,4 +1,5 @@
 import { usePopupChrome, borderlessPopupStyles } from "./popupChrome";
+import { withRoundedClip } from "./roundedClip";
 import { useMemo, useSyncExternalStore } from "react";
 import { StyleSheet, useWindowDimensions, type TextStyle, type ViewStyle } from "react-native";
 
@@ -652,7 +653,11 @@ function scrubGlow<T>(styles: T): T {
     if (value === null || typeof value !== "object" || Array.isArray(value)) return [name, value];
     const clean = { ...value } as Record<string, unknown>;
     for (const key of GLOW_STYLE_KEYS) delete clean[key];
-    return [name, clean];
+    /* A rounded, self-clipping surface needs border geometry or Android paints
+       its children into the square bounds — the square-cornered buttons and
+       cards in the report. One transparent border restores the clip and draws
+       nothing. Applied here because every `useStyles` sheet passes through. */
+    return [name, withRoundedClip(clean)];
   })) as T;
 }
 

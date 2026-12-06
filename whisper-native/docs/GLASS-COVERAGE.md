@@ -14,7 +14,7 @@ Status:
 - `n/a`: no card-like containers (text, forms or mostly redirects)
 - `redirect`: a short route that forwards to another screen
 
-Totals: gap 12, n/a 47, covered 8, partial 9.
+Totals: gap 11, n/a 47, covered 9, partial 9.
 
 | Route | Status | Primitives | Direct BlurView | Rounded containers | Lines |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -25,11 +25,11 @@ Totals: gap 12, n/a 47, covered 8, partial 9.
 | `/(auth)/onboarding` | n/a | 0 | 0 | 2 | 161 |
 | `/(auth)/signup` | n/a | 0 | 0 | 2 | 155 |
 | `/(auth)/signup-email` | n/a | 0 | 0 | 0 | 284 |
-| `/(tabs)/_layout` | n/a | 0 | 0 | 0 | 114 |
+| `/(tabs)/_layout` | n/a | 0 | 0 | 0 | 128 |
 | `/(tabs)/discover` | gap | 0 | 0 | 29 | 1044 |
 | `/(tabs)/dms` | gap | 0 | 0 | 16 | 1492 |
-| `/(tabs)/feed` | gap | 0 | 0 | 6 | 689 |
-| `/(tabs)/notifications` | gap | 0 | 0 | 30 | 1869 |
+| `/(tabs)/feed` | covered | 3 | 0 | 6 | 706 |
+| `/(tabs)/notifications` | gap | 0 | 0 | 30 | 1879 |
 | `/(tabs)/profile` | n/a | 0 | 0 | 0 | 8 |
 | `/+not-found` | n/a | 0 | 0 | 1 | 73 |
 | `/active` | n/a | 0 | 0 | 0 | 7 |

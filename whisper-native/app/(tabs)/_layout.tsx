@@ -37,7 +37,10 @@
  * badge text, translucent support) live in `lib/nativeTabBar.ts` so they are
  * pure and testable.
  */
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { NativeTabs } from "expo-router/unstable-native-tabs";
+
+const VectorIcon = NativeTabs.Trigger.VectorIcon;
 import React, { useEffect } from "react";
 import { Platform } from "react-native";
 
@@ -92,19 +95,30 @@ export default function TabLayout() {
             {icons ? (
               <NativeTabs.Trigger.Icon
                 sf={item.sfSymbol}
-                md={item.materialIcon}
+                /* iOS draws an SF Symbol; Android draws the app's own Ionicon,
+                   and one icon set is nameable once. The active state is the
+                   filled glyph and the resting state the outline — the same
+                   two-state contract the web dock and the old JS dock used, so
+                   the phone and the site show the same five shapes. Missing
+                   glyphs used to be caught at compile time by the old dock's
+                   `keyof typeof Ionicons.glyphMap` typing; `icon` carries that
+                   typing now, so a typo is still a `tsc` error. */
+                src={{
+                  default: <VectorIcon family={Ionicons} name={item.icon.default} />,
+                  selected: <VectorIcon family={Ionicons} name={item.icon.selected} />,
+                }}
                 selectedColor={palette.selected}
               />
             ) : null}
             <NativeTabs.Trigger.Label>{item.label}</NativeTabs.Trigger.Label>
-            {value ? (
-              <NativeTabs.Trigger.Badge>{value}</NativeTabs.Trigger.Badge>
-            ) : (
-              /* The Whispers tab keeps the product's persistent activity dot
-                 even with no unread count — that is what the old JS dock drew
-                 in its resting state. */
-              <NativeTabs.Trigger.Badge hidden={!item.persistentDot} />
-            )}
+            {/* A badge exists only when there is something to count.
+                This used to render `hidden={!item.persistentDot}`, which put a
+                permanent dot on Whispers with nothing behind it — an alert dot
+                that never goes away stops meaning "you have notifications" and
+                starts meaning "the app is broken". `badgeValueFor` already
+                returns `undefined` at zero, so the resting state is no badge at
+                all. */}
+            {value ? <NativeTabs.Trigger.Badge>{value}</NativeTabs.Trigger.Badge> : null}
           </NativeTabs.Trigger>
         );
       })}

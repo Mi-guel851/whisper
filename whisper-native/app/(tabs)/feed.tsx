@@ -48,6 +48,7 @@ import { COLORS, GLASS, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
 import { PublicFeedSkeleton } from "@/components/skeleton/presets";
 import type { FeedPost } from "@/lib/types";
 import { subscriptionTopic } from "@/lib/realtime";
+import { GlassSurface } from "@/components/glass/GlassSurface";
 
 /**
  * HOME — the web dashboard, ported screen-for-screen.
@@ -381,6 +382,17 @@ export default function Home() {
 
   const chrome = (
     <View style={[styles.header, { paddingTop: insets.top }]}>
+      {/* THE PUBLIC FEED'S FROSTED HEADER, back natively.
+          The bar is the page's own slab (the web's `--theme-bg` over a
+          hairline); the frost rides in a childless absolute layer *behind* the
+          row, so the native `RenderEffect` has a plate to blur and no child of
+          it is ever smudged. This is the same `NativeBlurView` the popups use,
+          not `expo-blur`: no bitmap capture, no snapshot, one GPU pass on the
+          render thread — and it detaches itself below Android 12 and while the
+          app is backgrounded, where the slab it sits on is already the honest
+          answer. `liveOnly` keeps it off the card-glass budget, which is for
+          surfaces that repeat inside a scroll. */}
+      <GlassSurface material="frost" allowLiveBlur level="medium" style={styles.headerFrost} />
       <View style={styles.headerTop}>
         <View style={styles.headerLeft}>
           <FeedDrawerButton userId={userId} hasDiscovery={discoveryDot} onPress={showDrawer} style={styles.drawerButton} />
@@ -587,7 +599,12 @@ const makeStyles = () =>
       borderBottomWidth: 1,
       borderBottomColor: COLORS.borderStrong,
       backgroundColor: COLORS.surfaceSolid,
+      position: "relative",
+      overflow: "hidden",
     },
+    /* Behind the lockup and the actions: an absolute plate, never a parent of
+       them, so the blur has nothing but its own material to work on. */
+    headerFrost: { ...StyleSheet.absoluteFill },
     headerTop: {
       height: 60,
       position: "relative",

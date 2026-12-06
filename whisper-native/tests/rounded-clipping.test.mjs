@@ -1,0 +1,83 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { clipsRounded, withRoundedClip, withRoundedClips } from "../lib/roundedClip.ts";
+
+/**
+ * The square-corner regression, pinned at the rule rather than at a screenshot.
+ *
+ * On Android a view only clips its children into a rounded shape when it has
+ * border geometry: the clip path React Native installs comes from the border
+ * insets. `borderRadius` + `overflow: "hidden"` with no border therefore paints
+ * children into the *square* bounds — rounded pill buttons and popup cards with
+ * square gradient corners, which is the bug the user reported.
+ */
+
+test("a rounded clipping surface without a border is recognised", () => {
+  assert.equal(clipsRounded({ borderRadius: 999, overflow: "hidden" }), true);
+  assert.equal(clipsRounded({ borderRadius: 24, overflow: "scroll" }), true);
+  assert.equal(clipsRounded({ borderTopLeftRadius: 20, borderBottomRightRadius: 20, overflow: "hidden" }), true);
+});
+
+test("surfaces that already have geometry, or no radius, are left alone", () => {
+  /* Existing hairlines are a design decision — never overwritten. */
+  assert.equal(clipsRounded({ borderRadius: 16, overflow: "hidden", borderWidth: 1 }), false);
+  assert.equal(clipsRounded({ borderRadius: 16, overflow: "hidden", borderLeftWidth: 3 }), false);
+  /* No radius, or no clipping: nothing to fix. */
+  assert.equal(clipsRounded({ borderRadius: 0, overflow: "hidden" }), false);
+  assert.equal(clipsRounded({ borderRadius: 16 }), false);
+  assert.equal(clipsRounded({ borderRadius: 16, overflow: "visible" }), false);
+});
+
+test("the fix adds exactly one transparent border and changes nothing else", () => {
+  const before = { borderRadius: 999, overflow: "hidden", backgroundColor: "#22d3ee", paddingVertical: 9 };
+  const after = withRoundedClip(before);
+  assert.equal(after.borderWidth, 1);
+  assert.equal(after.borderColor, "transparent");
+  /* Everything the design asked for survives. */
+  assert.equal(after.borderRadius, 999);
+  assert.equal(after.overflow, "hidden");
+  assert.equal(after.backgroundColor, "#22d3ee");
+  assert.equal(after.paddingVertical, 9);
+  assert.deepEqual(Object.keys(after).sort(), [...Object.keys(before), "borderWidth", "borderColor"].sort());
+});
+
+test("a declared border colour is kept, so a visible hairline still draws", () => {
+  const after = withRoundedClip({ borderRadius: 20, overflow: "hidden", borderColor: "rgba(255,255,255,0.16)" });
+  assert.equal(after.borderColor, "rgba(255,255,255,0.16)");
+  assert.equal(after.borderWidth, 1);
+});
+
+test("a style that needs nothing is returned by identity, not copied", () => {
+  const style = { backgroundColor: "red" };
+  assert.equal(withRoundedClip(style), style);
+});
+
+test("a whole style sheet is repaired without touching arrays or nulls", () => {
+  const sheet = {
+    pill: { borderRadius: 999, overflow: "hidden" },
+    card: { borderRadius: 16, overflow: "hidden", borderWidth: 1, borderColor: "#333" },
+    plain: { backgroundColor: "#fff" },
+    transform: [{ scale: 1 }],
+    nothing: null,
+  };
+  const fixed = withRoundedClips(sheet);
+  assert.equal(fixed.pill.borderWidth, 1);
+  /* The declared hairline keeps its exact width — not silently reset to 1. */
+  assert.equal(fixed.card.borderWidth, 1);
+  assert.equal(fixed.card.borderColor, "#333");
+  assert.equal(fixed.plain.backgroundColor, "#fff");
+  assert.ok(Array.isArray(fixed.transform));
+  assert.equal(fixed.nothing, null);
+});
+
+test("the app's own style sheets and popups actually route through the fix", async () => {
+  /* The rule is only worth having if it is applied. These are the two choke
+     points every surface passes through; if either import disappears, the
+     square corners come back with no other test noticing. */
+  const { readFileSync } = await import("node:fs");
+  const theme = readFileSync(new URL("../lib/theme.ts", import.meta.url), "utf8");
+  const chrome = readFileSync(new URL("../lib/popupChrome.tsx", import.meta.url), "utf8");
+  assert.match(theme, /withRoundedClip/, "useStyles must repair every style sheet");
+  assert.match(theme, /return \[name, withRoundedClip\(clean\)\]/);
+  assert.match(chrome, /withRoundedClip/, "popup chrome must repair every popup style");
+});

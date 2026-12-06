@@ -66,7 +66,14 @@ export function blurProps(reduction: number = BLUR_REDUCTION): {
  * transparent outside their opaque cards. Old Android devices use this wash
  * alone instead of the expensive RenderScript blur path. */
 export function popupScrim(isDark: boolean): string {
-  return isDark ? "rgba(2,2,10,0.24)" : "rgba(22,23,44,0.12)";
+  /* This rides on top of the native plate, which is already a low-alpha
+     material. It used to be a second 24% film over a 30% plate over a 40%
+     base — three translucent layers, which is the flat grey haze the report
+     calls "a white dusty wash". A scrim exists to separate the popup from the
+     page, and it cannot do that if the plate below it is already milky, so it
+     is now only a faint tint on the stronger (dark) theme and nothing at all
+     on the light one, where the plate + blur already read as glass. */
+  return isDark ? "rgba(2,2,10,0.10)" : "transparent";
 }
 
 /**
