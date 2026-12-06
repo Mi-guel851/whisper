@@ -14,15 +14,15 @@ Status:
 - `n/a`: no card-like containers (text, forms or mostly redirects)
 - `redirect`: a short route that forwards to another screen
 
-Totals: gap 11, n/a 47, covered 9, partial 9.
+Totals: gap 12, n/a 46, covered 9, partial 9.
 
 | Route | Status | Primitives | Direct BlurView | Rounded containers | Lines |
 | --- | --- | ---: | ---: | ---: | ---: |
 | `/_layout` | gap | 0 | 0 | 3 | 1124 |
-| `/(auth)/_layout` | n/a | 0 | 0 | 0 | 70 |
+| `/(auth)/_layout` | n/a | 0 | 0 | 0 | 66 |
 | `/(auth)/forgot-password` | n/a | 0 | 0 | 0 | 5 |
 | `/(auth)/login` | n/a | 0 | 0 | 0 | 236 |
-| `/(auth)/onboarding` | n/a | 0 | 0 | 2 | 161 |
+| `/(auth)/onboarding` | gap | 0 | 0 | 3 | 247 |
 | `/(auth)/signup` | n/a | 0 | 0 | 2 | 155 |
 | `/(auth)/signup-email` | n/a | 0 | 0 | 0 | 284 |
 | `/(tabs)/_layout` | n/a | 0 | 0 | 0 | 128 |

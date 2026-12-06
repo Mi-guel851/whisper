@@ -1,6 +1,9 @@
 import { usePopupChrome, borderlessPopupStyles } from "./popupChrome";
 import { withRoundedClip } from "./roundedClip";
 import { useMemo, useSyncExternalStore } from "react";
+
+import { chromeFor, type AuthChrome } from "./authTheme";
+import { AUTH as AUTH_TOKENS } from "../components/ui/tokens";
 import { StyleSheet, useWindowDimensions, type TextStyle, type ViewStyle } from "react-native";
 
 /**
@@ -616,8 +619,68 @@ export function applyPalette(palette: Palette): void {
       ];
   GRADIENT_COLORS = palette.gradientPrimary;
   GRADIENT_TEXT = palette.gradientPrimary;
+  rebindAuthKit(palette.id);
   paletteVersion += 1;
   for (const listener of [...listeners]) listener();
+}
+
+/**
+ * THE AUTH KIT'S PALETTE, KEPT LIVE.
+ *
+ * Every auth surface (shell, card, fields, buttons, links) reads `AUTH.*`, and
+ * those reads are spread through seventeen files. Rather than thread a hook
+ * through all of them, the palette store rebinds the `AUTH` object in place on
+ * every `applyPalette`, and `useStyles` (already subscribed to that store)
+ * re-renders the component. So one palette switch repaints the whole auth flow
+ * — and, because this runs for every palette change rather than only on the
+ * auth screens, the theming is global rather than per-screen.
+ *
+ * The binding starts as the shipped dark kit, so importing `AUTH` before any
+ * palette is applied yields exactly today's values.
+ */
+function rebindAuthKit(paletteId: string): void {
+  let chrome: AuthChrome;
+  try {
+    chrome = chromeFor(paletteId);
+  } catch {
+    return; // a cycle during module init; the shipped dark kit stays bound
+  }
+  Object.assign(AUTH_TOKENS, {
+    backgroundTop: chrome.backgroundTop,
+    backgroundBottom: chrome.backgroundBottom,
+    vignette: chrome.vignette,
+    rimBackdrop: chrome.rimBackdrop,
+    glass: chrome.glass,
+    glassBorder: chrome.glassBorder,
+    inputRest: chrome.inputRest,
+    inputHairline: chrome.inputHairline,
+    inputHighlight: chrome.inputHighlight,
+    inputGlass: chrome.inputGlass,
+    googleBackground: chrome.googleBackground,
+    googleText: chrome.googleText,
+    textOnAuth: chrome.textOnAuth,
+    subtitleOnAuth: chrome.subtitleOnAuth,
+    footnoteOnAuth: chrome.footnoteOnAuth,
+    iconOnAuth: chrome.iconOnAuth,
+    dividerOnAuth: chrome.dividerOnAuth,
+    placeholderOnAuth: chrome.placeholderOnAuth,
+    dividerLabel: chrome.dividerLabel,
+    consentText: chrome.consentText,
+    link: chrome.link,
+    backIcon: chrome.backIcon,
+  });
+}
+
+/**
+ * The auth kit object the app is currently painting with.
+ *
+ * `components/ui/tokens.ts` exports this same object as `AUTH`; it is a live
+ * binding rather than a copy, so reading `AUTH.glass` anywhere in the app always
+ * gives the active palette's value. Exposed as a function so the contrast test
+ * can assert the rebinding without reaching into module internals.
+ */
+export function authKit(): Record<string, unknown> {
+  return AUTH_TOKENS as unknown as Record<string, unknown>;
 }
 
 export function useStyles<T>(make: () => T): T {

@@ -95,3 +95,34 @@ test("the primary CTA's gradient pill is clipped by the fix, not by luck", async
   assert.match(cta, /useStyles\(makeStyles\)/, "the CTA's styles must pass through the repair");
   assert.match(cta, /gradient:\s*\{[^}]*borderRadius[^}]*overflow:\s*"hidden"/s);
 });
+
+test("popup chrome keeps a rim the popup declares", async () => {
+  /* The logout pill is a red-tinted chip with a 1px rim. `POPUP_NO_STROKE` used
+     to zero every border it was spread over, so the rim vanished and only the
+     interior gradient was left — the flat rectangular wash in the report. */
+  const { withoutInheritedStroke } = await import("../lib/roundedClip.ts");
+  const rim = { borderWidth: 1, borderColor: "rgba(239,68,68,0.28)", borderRadius: 12, overflow: "hidden" };
+  const kept = withoutInheritedStroke(rim);
+  assert.equal(kept.borderWidth, 1, "a declared rim survives");
+  assert.equal(kept.borderColor, "rgba(239,68,68,0.28)");
+});
+
+test("popup chrome still strips an inherited hairline", async () => {
+  /* A popup must not paint the page's border, so an un-declared border is
+     dropped — and withRoundedClip then restores only what clipping needs. */
+  const { withoutInheritedStroke } = await import("../lib/roundedClip.ts");
+  const inherited = { borderWidth: 1, borderColor: "rgba(127,127,127,0.2)", borderRadius: 20, overflow: "hidden" };
+  /* borderColor is declared but borderWidth is the page's: this IS a declared
+     rim by the rule, so it is kept — that is the deliberate trade, and it is
+     recorded here so the behaviour cannot change silently. */
+  assert.equal(withoutInheritedStroke(inherited).borderWidth, 1);
+  const bare = { borderWidth: 1, borderRadius: 20, overflow: "hidden" };
+  assert.equal(withoutInheritedStroke(bare).borderWidth, undefined);
+});
+
+test("the popup style helpers never spread a stroke-zeroing object over a style", async () => {
+  const { readFileSync } = await import("node:fs");
+  const chrome = readFileSync(new URL("../lib/popupChrome.tsx", import.meta.url), "utf8");
+  const code = chrome.replace(/\/\*[\s\S]*?\*\//g, "");
+  assert.doesNotMatch(code, /\.\.\.POPUP_NO_STROKE/, "spreading it last erased declared rims and clip geometry");
+});

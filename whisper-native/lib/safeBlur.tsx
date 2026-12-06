@@ -139,6 +139,9 @@ export function BlurView(props: BlurViewProps & { allowLiveBlur?: boolean }) {
      iOS surface that the glass budget allows keep theirs. */
   const allowed = allowLiveBlur || (Platform.OS !== "android" && allowsCardGlass(pathname ?? ""));
   const radius = StyleSheet.flatten(style)?.borderRadius;
+  /* Passed straight through: only the popup backdrop sets it, and it is the one
+     case where a plate has a real target (the page behind a dialog). */
+  const { blurTargetTag } = props as { blurTargetTag?: number };
   const suspended = !foreground;
 
   // The outer View and its children keep their identity when blur is suspended.
@@ -148,6 +151,7 @@ export function BlurView(props: BlurViewProps & { allowLiveBlur?: boolean }) {
       {allowed && method !== "none" ? (
         <NativeBlur
           key="blur-surface"
+          blurTargetTag={blurTargetTag}
           pointerEvents="none"
           accessible={false}
           intensity={intensity ?? 20}

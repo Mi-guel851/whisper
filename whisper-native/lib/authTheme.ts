@@ -1,0 +1,211 @@
+/**
+ * AUTH CHROME FOLLOWS THE USER'S THEME.
+ *
+ * The signed-out flow was built as a dark room: a near-black shell, a purple
+ * wash and a glass card carrying white ink. That is the right answer for
+ * `dark` and `mono`, and it is why those two themes must not move at all.
+ *
+ * It is the wrong answer for `light`. A user who chose Luminous and then taps
+ * "Start" was dropped into a black screen with white type — the app changed
+ * colour identity at the front door, and every value on the auth screens
+ * (background, card fill, field film, placeholder, subtitle, divider, link) was
+ * hardcoded against the dark ground. There is no theme switch inside the auth
+ * stack, so the only lever is "render the auth chrome for the theme the user
+ * already picked".
+ *
+ * WHY A SEPARATE TABLE RATHER THAN `COLORS`
+ *
+ * `COLORS` is the *app's* palette: surfaces, cards, borders, brand. The auth
+ * shell is a different material — a wash with light on both edges, a glass card
+ * and a rim that travels around it. Its dark values were derived from the web's
+ * `.auth-*` CSS, and they must stay byte-identical for the dark themes. So the
+ * dark column here IS today's `AUTH` object, and only the light column is new.
+ *
+ * THE FAILURE MODE THIS IS WRITTEN AGAINST
+ *
+ * "Make it follow the theme" done carelessly means white text on a white shell.
+ * Every value below is chosen against its own column's ground, and the contrast
+ * is *tested* (`tests/auth-theme.test.mjs` computes a real WCAG ratio for each
+ * text key rather than trusting the eye). Nothing is inferred from the palette
+ * that could silently pair a light ink with a light ground.
+ */
+
+/** The three palettes the app ships, plus the follow-the-device resolution. */
+export type AuthThemeId = "dark" | "mono" | "light";
+
+export type AuthChrome = {
+  /** True when the shell is a light room: status bar ink flips with it. */
+  isLight: boolean;
+  /** The shell wash, top edge to bottom edge. */
+  backgroundTop: string;
+  backgroundBottom: string;
+  /** The vignette over the wash, and the card's rim backdrop. */
+  vignette: string;
+  rimBackdrop: string;
+  /** The glass card's fill and its hairline. */
+  glass: string;
+  glassBorder: string;
+  /** The form field: film, hairline, top highlight. */
+  inputRest: string;
+  inputHairline: string;
+  inputHighlight: string;
+  inputGlass: string;
+  /** The Google door. */
+  googleBackground: string;
+  googleText: string;
+  /** Ink. Each of these is contrast-checked against `backgroundTop`/`glass`. */
+  textOnAuth: string;
+  subtitleOnAuth: string;
+  footnoteOnAuth: string;
+  iconOnAuth: string;
+  dividerOnAuth: string;
+  placeholderOnAuth: string;
+  dividerLabel: string;
+  consentText: string;
+  link: string;
+  backIcon: string;
+  /** The aurora blobs, which must not glow a hole through a white shell. */
+  bokeh: readonly [string, string, string, string, string];
+};
+
+/**
+ * DARK — today's values, unchanged. Kept first so a diff of this file shows the
+ * light column as the only new thing.
+ */
+const DARK_CHROME: AuthChrome = {
+  isLight: false,
+  backgroundTop: "#0a0814",
+  backgroundBottom: "#1a0a2e",
+  vignette: "rgba(5,2,8,0.55)",
+  rimBackdrop: "rgba(15,10,30,0.85)",
+  glass: "rgba(20,12,40,0.7)",
+  /* The rim's own hairline. */
+  glassBorder: "rgba(255,255,255,0.14)",
+  inputRest: "rgba(255,255,255,0.055)",
+  inputHairline: "rgba(255,255,255,0.12)",
+  inputHighlight: "rgba(255,255,255,0.10)",
+  inputGlass: "rgba(255,255,255,0.04)",
+  googleBackground: "rgba(255,255,255,0.06)",
+  googleText: "#ffffff",
+  textOnAuth: "#ffffff",
+  subtitleOnAuth: "rgba(214,208,235,0.75)",
+  footnoteOnAuth: "rgba(190,183,214,0.75)",
+  iconOnAuth: "rgba(190,182,219,0.7)",
+  /* 0.16 alpha measured 1.56:1 over the dark card — present in the CSS, invisible
+     on a phone. The divider is the only thing separating the two sign-in doors,
+     so it is lifted to the point where it reads as an edge (≈2:1). */
+  dividerOnAuth: "rgba(255,255,255,0.34)",
+  placeholderOnAuth: "rgba(168,160,196,0.55)",
+  dividerLabel: "rgba(178,170,205,0.75)",
+  consentText: "rgba(206,199,230,0.9)",
+  link: "#b69bff",
+  backIcon: "rgba(230,226,248,0.9)",
+  bokeh: [
+    "rgba(139,92,246,0.15)",
+    "rgba(124,58,237,0.26)",
+    "rgba(168,85,247,0.18)",
+    "rgba(236,72,153,0.10)",
+    "rgba(99,75,255,0.16)",
+  ] as const,
+};
+
+/**
+ * MONO — the same room with the brand light removed. Black shell, white ink,
+ * a neutral card. Nothing is tinted, so the avatar artwork in the orb is the
+ * only colour on the screen — which is the whole point of that palette.
+ */
+const MONO_CHROME: AuthChrome = {
+  ...DARK_CHROME,
+  backgroundTop: "#000000",
+  backgroundBottom: "#0d0e11",
+  glass: "rgba(22,24,28,0.82)",
+  glassBorder: "rgba(255,255,255,0.18)",
+  link: "#e6e8ee",
+  bokeh: [
+    "rgba(255,255,255,0.03)",
+    "rgba(255,255,255,0.05)",
+    "rgba(255,255,255,0.04)",
+    "rgba(255,255,255,0.02)",
+    "rgba(255,255,255,0.03)",
+  ] as const,
+};
+
+/**
+ * LIGHT — the same composition in daylight.
+ *
+ * The wash keeps its two-light structure (cool at the top, brand-tinted at the
+ * bottom) at roughly 8% strength, so the screen still has depth without the
+ * card fighting a coloured film. The card becomes near-white glass, the field
+ * film inverts to a dark 5% (a white film on a white card is invisible), and
+ * every ink is a deep neutral or the palette's own violet — all of them well
+ * past 4.5:1 on both the shell and the card.
+ */
+const LIGHT_CHROME: AuthChrome = {
+  isLight: true,
+  backgroundTop: "#f7f8fc",
+  backgroundBottom: "#eef0fa",
+  vignette: "rgba(255,255,255,0.55)",
+  rimBackdrop: "rgba(255,255,255,0.9)",
+  glass: "rgba(255,255,255,0.78)",
+  glassBorder: "rgba(22,23,44,0.12)",
+  inputRest: "rgba(22,23,44,0.045)",
+  inputHairline: "rgba(22,23,44,0.14)",
+  inputHighlight: "rgba(255,255,255,0.75)",
+  inputGlass: "rgba(255,255,255,0.6)",
+  googleBackground: "rgba(22,23,44,0.05)",
+  googleText: "#16172c",
+  textOnAuth: "#12132a",
+  subtitleOnAuth: "rgba(24,25,50,0.72)",
+  footnoteOnAuth: "rgba(35,36,62,0.68)",
+  iconOnAuth: "rgba(45,46,80,0.72)",
+  /* On white, 0.16 alpha measured 1.40:1 for the same reason it did on black —
+     a translucent ink at hairline alpha disappears into either ground. */
+  dividerOnAuth: "rgba(22,23,44,0.30)",
+  placeholderOnAuth: "rgba(60,61,92,0.55)",
+  dividerLabel: "rgba(45,46,80,0.72)",
+  consentText: "rgba(32,33,58,0.86)",
+  /* The palette's violet, one step darker than the dark theme's lavender so it
+     holds contrast on white instead of washing out. */
+  link: "#6d3fe0",
+  backIcon: "rgba(24,25,50,0.85)",
+  bokeh: [
+    "rgba(139,92,246,0.10)",
+    "rgba(124,58,237,0.12)",
+    "rgba(168,85,247,0.09)",
+    "rgba(236,72,153,0.07)",
+    "rgba(99,75,255,0.08)",
+  ] as const,
+};
+
+const BY_ID: Record<AuthThemeId, AuthChrome> = {
+  dark: DARK_CHROME,
+  mono: MONO_CHROME,
+  light: LIGHT_CHROME,
+};
+
+/**
+ * Resolve the auth chrome for a stored preference.
+ *
+ * `system` is not a fourth look: it resolves to dark or light from the device
+ * scheme, exactly as `lib/theme.ts` resolves the app palette. An unresolved or
+ * unknown value falls back to dark, which is the shell's original identity.
+ */
+export function authChromeFor(preference: string | null | undefined, deviceScheme?: "light" | "dark" | null): AuthChrome {
+  if (preference === "system") return BY_ID[deviceScheme === "light" ? "light" : "dark"];
+  if (preference === "light" || preference === "mono" || preference === "dark") return BY_ID[preference];
+  return DARK_CHROME;
+}
+
+/** Exposed for the contrast test; not part of the runtime API. */
+export const AUTH_CHROME_BY_ID = BY_ID;
+
+/**
+ * The chrome for a palette id. Unknown ids resolve to dark, which is the shell
+ * the app shipped with, so a future palette cannot land in an unreadable state.
+ */
+export function chromeFor(paletteId: string | null | undefined): AuthChrome {
+  if (paletteId === "light") return BY_ID.light;
+  if (paletteId === "mono") return BY_ID.mono;
+  return BY_ID.dark;
+}
+

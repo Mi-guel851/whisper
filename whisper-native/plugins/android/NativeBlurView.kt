@@ -68,6 +68,28 @@ class NativeBlurView @JvmOverloads constructor(
   /** Wash painted over the blur, inside this view, before its children. */
   private var overlayColor: Int = Color.TRANSPARENT
 
+  /**
+   * THE PAGE BEHIND A DIALOG — the only way to actually frost it.
+   *
+   * `setRenderEffect` blurs a view's *own* contents, so a plate inside a dialog
+   * window can never blur the page: the page belongs to a different window and
+   * the plate has no relationship to it. The earlier "popup frost" was therefore
+   * a translucent film and nothing more, which is the wash the owner kept
+   * pointing at.
+   *
+   * Android's real answer is to put the effect on the view that *contains the
+   * content*, and let the dimming film ride above it in the dialog window. The
+   * app already wraps its whole screen tree in one `BlurTargetView`
+   * (`app/_layout.tsx`), so that node is the correct target: blurring it fogs
+   * exactly the page, natively, on the render thread, while the dialog and its
+   * contents are in another window and are untouched.
+   *
+   * `null` clears the effect. The radius is deliberately capped by the caller
+   * (`POPUP_FROST_RADIUS`): a full-page blur is a per-frame GPU cost, so it is
+   * applied only while a dialog is open and animated out with the scrim.
+   */
+  private var targetView: View? = null
+
   /** The material the plate paints for itself — the content the blur operates on. */
   private val platePaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
@@ -146,6 +168,40 @@ class NativeBlurView @JvmOverloads constructor(
     applyEffect()
   }
 
+  /**
+   * Applies (or clears) the page frost. Passing a view puts a blur effect on
+   * THAT view's render node; passing null removes it.
+   *
+   * Kept separate from `applyEffect()` on purpose: this view's own plate effect
+   * and the page effect are independent costs, and a caller may want the page
+   * frosted while its own surface stays flat.
+   */
+  fun setTargetView(target: View?) {
+    if (targetView === target) return
+    targetView?.let(::clearTargetEffect)
+    targetView = target
+    applyTargetEffect()
+  }
+
+  /** The effect this view contributes to another view's render node. */
+  private fun applyTargetEffect() {
+    val target = targetView ?: return
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !blurEnabled()) {
+      clearTargetEffect(target)
+      return
+    }
+    /* `POPUP_FROST_RADIUS` is a fraction of the requested radius because a
+       blurred *page* is far more expensive than a blurred 48px plate. */
+    val radius = (effectiveRadius() * TARGET_FROST_SCALE).coerceIn(1f, TARGET_FROST_MAX_PX)
+    target.setRenderEffect(
+      RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP)
+    )
+  }
+
+  private fun clearTargetEffect(target: View) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) target.setRenderEffect(null)
+  }
+
   /** The radius the render effect is actually asked for. */
   private fun effectiveRadius(): Float = requestedRadius / reductionFactor
 
@@ -213,6 +269,20 @@ class NativeBlurView @JvmOverloads constructor(
   override fun onAttachedToWindow() {
     super.onAttachedToWindow()
     applyEffect()
+    applyTargetEffect()
+  }
+
+  /**
+   * THE PAGE EFFECT IS RELEASED WHEN THE PLATE LEAVES.
+   *
+   * A `RenderEffect` installed on another view is *owned by this view's state*
+   * — nothing else will ever clear it. Detaching (the dialog closed, the layer
+   * unmounted) must therefore clear the target explicitly, or the whole app
+   * stays permanently blurred after the first dialog.
+   */
+  override fun onDetachedFromWindow() {
+    targetView?.let(::clearTargetEffect)
+    super.onDetachedFromWindow()
   }
 
   override fun dispatchDraw(canvas: Canvas) {
@@ -225,6 +295,14 @@ class NativeBlurView @JvmOverloads constructor(
   }
 
   companion object {
+    /** A page frost is a screen-sized blur: keep it well under the chrome radius. */
+    @JvmStatic
+    val TARGET_FROST_SCALE = 0.9f
+
+    /** Hard ceiling in px, so a large `intensity` cannot ask for an 80px screen blur. */
+    @JvmStatic
+    val TARGET_FROST_MAX_PX = 24f
+
     /** The material plate colour — what the surfaces already fall back to. */
     @JvmStatic
     fun materialBase(tint: String): Int =

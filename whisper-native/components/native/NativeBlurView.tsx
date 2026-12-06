@@ -82,9 +82,19 @@ export type NativeBlurViewProps = ViewProps & {
   blurMethod?: NativeBlurMethod;
   /**
    * Accepted for source compatibility with expo-blur call sites. A
-   * `RenderEffect` samples the window behind the view, so it has no target.
+   * `RenderEffect` operates on a view's own render node, so there is nothing to
+   * sample — see `blurTargetTag` for the one case where a target is real.
    */
   blurTarget?: unknown;
+  /**
+   * The React tag of a view this plate should FROST — used only by the popup
+   * backdrop, where the thing that must be blurred is the page in the main
+   * window, not the plate inside the dialog.
+   *
+   * This is what makes a dialog frost the screen behind it natively instead of
+   * painting a film over it. `0`/absent leaves the plate to its own effect.
+   */
+  blurTargetTag?: number;
   style?: StyleProp<ViewStyle>;
   /** Optional material wash painted *over* the blur inside the native view. */
   overlayColor?: ColorValue;
@@ -93,6 +103,7 @@ export type NativeBlurViewProps = ViewProps & {
 };
 
 type NativeProps = {
+  blurTargetTag?: number;
   intensity?: number;
   tint?: NativeBlurTint;
   blurReductionFactor?: number;
@@ -153,6 +164,7 @@ export function NativeBlurView({
   blurReductionFactor = 1,
   blurMethod = "dimezisBlurViewSdk31Plus",
   overlayColor,
+  blurTargetTag,
   style,
   children,
   ...rest
@@ -180,6 +192,7 @@ export function NativeBlurView({
   return (
     <View {...rest} style={style}>
       <NativeBlurHost
+        blurTargetTag={blurTargetTag}
         intensity={intensity}
         tint={tint}
         blurReductionFactor={blurReductionFactor}

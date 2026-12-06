@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Platform, StyleSheet, View } from "react-native";
+import { findNodeHandle, Platform, StyleSheet, View } from "react-native";
 import Animated, { cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { useReducedMotion } from "@/components/ui/useReducedMotion";
 import { BlurView } from "@/lib/safeBlur";
@@ -56,10 +56,34 @@ export function PopupBackdropHost({ target }: { target: BlurTargetRef }) {
 
   const layerStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
 
+  /* THE TAG THIS PLATE FROSTS.
+   *
+   * `target` is the app's own `BlurTargetView` — the node wrapping every screen
+   * and overlay in the main window. Handing its React tag to the native view is
+   * what turns this from a film into a real blurred page: the native side puts a
+   * `RenderEffect` on *that* node's render node, so the frost is on the content
+   * the dialog is covering, not on a 48px plate inside the dialog's window
+   * (which can only ever blur itself).
+   *
+   * Re-resolved when the layer remounts, because a tag belongs to a specific
+   * node in a specific window. `0` means "no target" and the plate keeps its own
+   * fallback effect. */
+  const [targetTag, setTargetTag] = useState(0);
+  useEffect(() => {
+    if (!open) return;
+    try {
+      const tag = findNodeHandle(target.current);
+      setTargetTag(typeof tag === "number" ? tag : 0);
+    } catch {
+      setTargetTag(0);
+    }
+  }, [open, target]);
+
   if (!open && !mounted) return null;
   return <Animated.View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.layer, layerStyle]}>
     {foreground && supportsPopupBlur(Platform.OS, Platform.Version) ? <BlurView
       allowLiveBlur
+      blurTargetTag={targetTag}
       blurTarget={target}
       intensity={14}
       tint={Platform.OS === "android" && GLASS.tint === "dark" ? "systemUltraThinMaterialDark" : GLASS.tint}

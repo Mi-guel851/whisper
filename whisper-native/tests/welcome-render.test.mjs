@@ -48,9 +48,13 @@ function harness(options = {}) {
       push: (path) => { env.pushes.push(path); if (env.pushThrows) throw Error("push failed"); },
     } },
     "expo-status-bar": { StatusBar: "StatusBar" },
+    /* `Platform.select` is here because the screen reaches the design tokens
+       (via the theme module) and those resolve a shadow per platform at module
+       scope. A mock that omits it fails the *test's* own stub, not the app. */
     "react-native": {
       View: "View", Text: "Text", Pressable: "Pressable",
-      StyleSheet: { create: (styles) => styles },
+      StyleSheet: { create: (styles) => styles, flatten: (style) => style },
+      Platform: { OS: "android", select: (options) => options.android ?? options.default },
       useWindowDimensions: () => ({ width: 360, height: 746 }),
     },
     "react-native-reanimated": reanimated,
@@ -102,11 +106,20 @@ test("dark artwork waits for display and measured layout before revealing startu
   assert.equal(image.props.contentFit, "contain"); assert.equal(image.props.transition, 0);
   assert.equal(rendered.root.findByType("StatusBar").props.style, "light");
   assert.equal(rendered.root.findAllByType("View")[0].props.style.backgroundColor, "#050208");
-  assert.equal(rendered.root.findAllByType("Image").length, 1);
+  /* TWO layers: the base plate and the rotating annulus. */
+  assert.equal(rendered.root.findAllByType("Image").length, 2);
+  const orbitImage = h.image(rendered, "orbit");
+  assert.ok(orbitImage, "the orbit layer is mounted again");
+  /* The reveal waits for BOTH, so half a scene can never be shown. */
   await Renderer.act(async () => image.props.onDisplay()); assert.equal(h.env.ready, 0);
+  await Renderer.act(async () => orbitImage.props.onDisplay()); assert.equal(h.env.ready, 0);
   await Renderer.act(async () => h.onLayout(rendered)); assert.equal(h.env.ready, 1);
   await Renderer.act(async () => h.onLayout(rendered)); assert.equal(h.env.ready, 1);
-  assert.equal(h.env.timings.length, 0, "no full-canvas perpetual animation");
+  /* ONE timing, not a canvas-wide sweep: the turn is a single `withRepeat` on one
+     transform. A second timing here would mean something else started animating
+     the whole launch scene again. */
+  assert.equal(h.env.timings.length, 1, "only the orbit turns");
+  assert.equal(h.env.timings[0].config.duration, 64_000, "the measured 64s rate");
  });
 });
 test("Start covers the complete dark painted pill and prevents duplicate navigation", async () => {

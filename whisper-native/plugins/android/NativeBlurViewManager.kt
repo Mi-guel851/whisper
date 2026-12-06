@@ -49,4 +49,30 @@ class NativeBlurViewManager : ViewGroupManager<NativeBlurView>() {
   fun setOverlay(view: NativeBlurView, color: Int) {
     view.setOverlayColor(color)
   }
+
+  /**
+   * `blurTargetTag` — the React tag of the view this plate should FROST.
+   *
+   * The only honest way to blur the page behind a dialog: the effect has to be
+   * installed on the page's own render node, because a view can only blur its
+   * own contents. `0` clears it.
+   *
+   * Resolution walks up from this view to the root that owns the tag reaper,
+   * rather than trusting a `findViewById` from the plate's own window — a plate
+   * inside a dialog cannot see the page's window at all, which is the whole
+   * point. `ReactFindViewUtil` does that traversal for both architectures.
+   */
+  @ReactProp(name = "blurTargetTag", defaultInt = 0)
+  fun setBlurTarget(view: NativeBlurView, tag: Int) {
+    if (tag == 0) {
+      view.setTargetView(null)
+      return
+    }
+    val context = view.context
+    val reactContext = context as? com.facebook.react.bridge.ReactContext
+    val uiManager = reactContext?.getNativeModule(com.facebook.react.uimanager.UIManagerModule::class.java)
+    @Suppress("DEPRECATION")
+    val resolved = uiManager?.resolveView(tag)
+    view.setTargetView(resolved?.takeIf { it !== view })
+  }
 }

@@ -104,3 +104,45 @@ export function withRoundedClips<T>(styles: T): T {
     ]),
   ) as T;
 }
+
+/**
+ * Strips the page's box borders from a popup style — but only borders it did
+ * not ask for. See `lib/popupChrome.tsx` for why this is narrower than the old
+ * "zero every border" sweep.
+ *
+ * A style that declares a visible `borderColor` *and* a width is a rim, a
+ * hairline or a clip path. It is returned untouched, because the logout pill's
+ * red-tinted rim is a design decision and the Android clip path is a
+ * correctness one.
+ */
+export function withoutInheritedStroke<T>(style: T): T {
+  if (!style || typeof style !== "object" || Array.isArray(style)) return style;
+  const value = style as Record<string, unknown>;
+  const declaredRim =
+    typeof value.borderColor === "string" &&
+    value.borderColor !== "transparent" &&
+    (typeof value.borderWidth === "number" || typeof value.borderTopWidth === "number");
+  if (declaredRim) return style;
+  const stripped: Record<string, unknown> = { ...value, outlineWidth: 0 };
+  for (const key of [
+    "borderWidth",
+    "borderTopWidth",
+    "borderBottomWidth",
+    "borderLeftWidth",
+    "borderRightWidth",
+    "borderStartWidth",
+    "borderEndWidth",
+  ]) {
+    delete stripped[key];
+  }
+  return stripped as T;
+}
+
+/**
+ * The whole popup rule, in one place: drop an inherited hairline, then restore
+ * the geometry a rounded clip needs on Android.
+ */
+export function settlePopupStyle<T>(style: T): T {
+  if (!style || typeof style !== "object" || Array.isArray(style)) return style;
+  return withRoundedClip(withoutInheritedStroke(style as Record<string, unknown>)) as T;
+}
