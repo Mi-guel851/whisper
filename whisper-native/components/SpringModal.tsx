@@ -1,3 +1,4 @@
+import { retainPopupBackdrop } from "@/lib/popupBackdrop";
 import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { PopupChromeProvider } from "@/lib/popupChrome";
 import React, { createContext, useCallback, useContext, useMemo, useEffect, useRef, useState } from "react";
@@ -54,7 +55,21 @@ export function SpringModal({ visible = true, children, motion: requestedMotion,
   opacity: Math.max(0, Math.min(1, progress.value)),
   transform: reduced || motion === "none" ? [] : motion === "banner" ? [{ translateY: -height * (1 - progress.value) }] : motion === "page" ? [{ translateY: height * (1 - progress.value) }] : [{ scale: MOTION_DISTANCE.modal + (1 - MOTION_DISTANCE.modal) * progress.value }],
  }));
+ /* EVERY DIALOG GETS THE SUBTLE BLUR.
+    This is the shared primitive under every popup in the app, and it used to
+    present a dimming film over a sharp page — which is why "all the pop-ups"
+    read as the white dusty wash instead of frosted glass. The lease is taken
+    here rather than in each caller so a new dialog cannot be added without it;
+    `PopupBackdropHost` (in the root layout) turns the outstanding lease into a
+    real blur of the page behind this Modal. A caller that already retains its
+    own backdrop is unaffected: the leases are counted, not boolean. */
+ usePopupBackdropLease(shown);
  if (!shown && !retained) return null;
  return <Modal {...props} transparent presentationStyle={props.presentationStyle === "fullScreen" ? "overFullScreen" : props.presentationStyle} visible animationType="none"><PopupChromeProvider><Animated.View style={borderlessPopupStyle([styles.fill, style])} pointerEvents={shown ? "auto" : "none"} accessibilityElementsHidden={!shown} importantForAccessibility={shown ? "auto" : "no-hide-descendants"}>{children}</Animated.View></PopupChromeProvider></Modal>;
 }
+/** Keeps a backdrop lease for exactly as long as the dialog is presented. */
+function usePopupBackdropLease(shown: boolean) {
+ useEffect(() => (shown ? retainPopupBackdrop() : undefined), [shown]);
+}
+
 const styles = StyleSheet.create({ fill: { flex: 1 } });
