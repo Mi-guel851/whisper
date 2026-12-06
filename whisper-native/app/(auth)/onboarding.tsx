@@ -195,8 +195,8 @@ export default function Onboarding() {
             style={[styles.emergencyCopy, { left: art.x, top: art.y + 1040 * scale, width: art.width }]}
           >
             <Text style={[styles.emergencyBrand, { fontSize: 94 * scale }]}>Whisper</Text>
-            <Text style={[styles.emergencyTitle, { fontSize: 54 * scale }]}>Welcome to Whisper</Text>
-            <Text style={[styles.emergencyTagline, { fontSize: 30 * scale, lineHeight: 39 * scale }]}>{WELCOME_TAGLINE_COPY}</Text>
+            <Text style={[styles.emergencyTitle, { fontSize: 54 * scale, color: chrome.textOnAuth }]}>Welcome to Whisper</Text>
+            <Text style={[styles.emergencyTagline, { fontSize: 30 * scale, lineHeight: 39 * scale, color: chrome.subtitleOnAuth }]}>{WELCOME_TAGLINE_COPY}</Text>
           </View>
           <LinearGradient
             pointerEvents="none"
@@ -205,6 +205,9 @@ export default function Onboarding() {
             end={{ x: 1, y: 0.5 }}
             style={[styles.emergencyButton, button, { borderRadius: button.height / 2 }]}
           >
+            {/* White on the brand ramp, in every theme: the ramp is saturated
+                violet-to-blue, so it is the one surface that does not follow the
+                palette's ink. The frame's own ink above does. */}
             <Text style={[styles.emergencyButtonText, { fontSize: 51 * scale }]}>Start ›</Text>
           </LinearGradient>
         </>
@@ -224,8 +227,9 @@ export default function Onboarding() {
 }
 
 const styles = StyleSheet.create({
-  /* `WELCOME_PAPER` is the artwork's own plate; the theme only shows through
-     if the artwork fails to decode, which is what `emergency*` is for. */
+  /* `WELCOME_PAPER` is the artwork's own plate. When the artwork fails to
+     decode, `emergency*` paints instead, so its ink must come from the live
+     palette — a white title on a white room is the "invisible text" report. */
   root: { flex: 1, overflow: "hidden", backgroundColor: WELCOME_PAPER },
   /* The circular window the annulus turns inside. `overflow: hidden` plus a
      radius of half the width is what clips the rotating square to a disc. */
