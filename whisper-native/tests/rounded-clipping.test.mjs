@@ -81,3 +81,17 @@ test("the app's own style sheets and popups actually route through the fix", asy
   assert.match(theme, /return \[name, withRoundedClip\(clean\)\]/);
   assert.match(chrome, /withRoundedClip/, "popup chrome must repair every popup style");
 });
+
+test("the primary CTA's gradient pill is clipped by the fix, not by luck", async () => {
+  /* `GradientButton` is every primary action in the app — "I Agree", "Maybe
+     later", every sheet's confirm — and it paints a gradient child inside a
+     `borderRadius: 999` / `overflow: hidden` parent. That is the exact shape
+     that renders square on Android without border geometry, so it is the
+     control where a silent regression would be most visible. It builds its
+     styles through `useStyles`, which is where the repair runs; this pins that
+     the two facts stay true together. */
+  const { readFileSync } = await import("node:fs");
+  const cta = readFileSync(new URL("../components/GradientButton.tsx", import.meta.url), "utf8");
+  assert.match(cta, /useStyles\(makeStyles\)/, "the CTA's styles must pass through the repair");
+  assert.match(cta, /gradient:\s*\{[^}]*borderRadius[^}]*overflow:\s*"hidden"/s);
+});
