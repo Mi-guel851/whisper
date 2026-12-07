@@ -26,6 +26,9 @@ permission.
 | Finance | Coin grants and deductions, revenue, and payment reconciliation. |
 | Analyst | Platform and message figures. No accounts, no revenue. |
 
+A superadmin may review their own badge application in **Verifications**. Every
+other admin needs a second admin to review theirs.
+
 ## Permissions
 
 The first block is the brief's matrix. The second block covers console pages

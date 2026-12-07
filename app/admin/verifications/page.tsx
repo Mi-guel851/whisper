@@ -79,9 +79,11 @@ export default function AdminVerificationsPage() {
   const canApprove = target?.is_legacy ? legacyAck : blueReview
     ? Boolean(e?.eligible && e.active_membership && e.badge_type === "blue" && e.no_recent_violations)
     : Boolean(integrity && (target?.badge_type !== "white" || enhanced) && e?.eligible);
-  /* The database refuses to let an admin review their own application, and no
-     role setting changes that. Say so before the click instead of after it. */
+  /* The database lets a superadmin review their own application and refuses
+     everyone else. Say which case this is before the click, not after it. */
   const ownApplication = target !== null && target.user_id === admin.user_id;
+  const selfReviewAllowed = admin.role === "superadmin";
+  const blockedBySelfReview = ownApplication && !selfReviewAllowed;
   return <>
     <AdminPanel title="Verification queue" subtitle="Blue: active Premium/Gold + seven clean days, then human approval. White/Gold and legacy reviews keep their existing rules. Payment never grants a badge." actions={<AdminButton onClick={reload} disabled={loading}><RefreshCw size={14} className={loading ? "animate-spin" : ""} />Refresh</AdminButton>}>
       <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="Application status">{TABS.map(t => <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} onClick={() => setTab(t.key)} className={`rounded-full px-4 py-1.5 text-xs font-bold uppercase tracking-wide ${tab === t.key ? "bg-gradient-to-r from-cyan-400 to-purple-500 text-black" : "border border-white/10 bg-white/[0.04] text-white/60"}`}>{t.label}</button>)}</div>
@@ -122,9 +124,10 @@ export default function AdminVerificationsPage() {
         {target.rejection_reason && !blueReview && <p className="mt-4 rounded-xl border border-rose-400/20 bg-rose-500/10 p-3 text-xs text-rose-200">Previous rejection: {target.rejection_reason}</p>}
         {target.suspension_reason && <p className="mt-4 rounded-xl border border-amber-400/20 bg-amber-500/10 p-3 text-xs text-amber-200">Suspension: {target.suspension_reason}</p>}
 
-        {target.status === "pending" && (ownApplication
-          ? <p className="mt-5 rounded-xl border border-amber-400/20 bg-amber-500/10 p-4 text-xs leading-relaxed text-amber-200">This is your own application. An admin cannot approve or reject their own badge, so another admin has to review it. Sign in with a different admin account to review this one.</p>
-          : <>
+        {ownApplication && <p className="mt-5 rounded-xl border border-amber-400/20 bg-amber-500/10 p-4 text-xs leading-relaxed text-amber-200">{selfReviewAllowed
+          ? "This is your own application. A superadmin may review their own badge; the review is recorded as a self-review in the audit trail."
+          : "This is your own application. Only a superadmin can review their own badge, so another admin has to review this one. Sign in with a different admin account to do it."}</p>}
+        {target.status === "pending" && !blockedBySelfReview && <>
           <div className="mt-5 space-y-2 rounded-xl border border-white/10 p-4 text-xs text-white/70">
             {target.is_legacy ? <label className="flex items-start gap-2"><input type="checkbox" checked={legacyAck} onChange={ev => setLegacyAck(ev.target.checked)} className="mt-0.5" /><span>This is a legacy paid application. I acknowledge the original purchase and approve a legacy Blue badge for one month without removing the paid entitlement.</span></label> : blueReview ? <p className="text-emerald-200">Blue requires only the two eligibility checks above and your explicit approval. No activity or integrity-review prerequisite.</p> : <>
               <label className="flex items-center gap-2"><input type="checkbox" checked={integrity} onChange={ev => setIntegrity(ev.target.checked)} />Baseline account-integrity review passed</label>
@@ -133,7 +136,7 @@ export default function AdminVerificationsPage() {
           </div>
           {confirming === null ? <div className="mt-5 flex gap-2"><button type="button" disabled={!canApprove} onClick={() => setConfirming("approve")} className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-400 to-cyan-400 px-4 py-2.5 text-sm font-black text-black disabled:opacity-40"><ShieldCheck size={15} />Approve</button><button type="button" onClick={() => setConfirming("reject")} className="flex-1 rounded-xl border border-rose-400/30 bg-rose-500/10 px-4 py-2.5 text-sm font-black text-rose-200">Reject</button></div>
           : <div className="mt-5 rounded-xl border border-white/10 bg-white/[0.03] p-4"><p className="text-sm font-semibold text-white">{confirming === "approve" ? "Confirm approval?" : "Reason for rejection (optional)"}</p>{confirming === "reject" && <textarea value={reason} onChange={ev => setReason(ev.target.value.slice(0, 1000))} rows={2} className="mt-2 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-white" placeholder={blueReview ? "Internal review note — not shared with the applicant" : "Shown to the applicant."} />}<div className="mt-3 flex gap-2"><AdminButton onClick={() => setConfirming(null)} disabled={busy}>Cancel</AdminButton><button type="button" disabled={busy} onClick={() => void review(confirming === "approve")} className="flex-1 rounded-lg bg-white px-4 py-2 text-sm font-black text-black disabled:opacity-50">{busy ? "Saving…" : confirming === "approve" ? "Confirm approval" : "Confirm rejection"}</button></div></div>}
-        </>)}
+        </>}
 
         {target.badge_status && <div className="mt-5 rounded-xl border border-white/10 p-4"><p className="text-xs font-bold uppercase tracking-wide text-white/60">Badge state · {target.badge_status}</p><textarea value={badgeReason} onChange={ev => setBadgeReason(ev.target.value.slice(0, 1000))} rows={2} className="mt-2 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-white" placeholder="Reason for suspension or restoration" /><div className="mt-2 flex gap-2"><AdminButton disabled={busy} onClick={() => void setSuspension(true)}>Suspend badge</AdminButton><AdminButton disabled={busy || target.badge_status !== "suspended"} onClick={() => void setSuspension(false)}>Restore badge</AdminButton></div></div>}
 

@@ -184,6 +184,12 @@ required: a removal nobody can explain is a removal nobody can appeal.
 
 - Read private messages or view-once images.
 - Ban an admin account (deactivate it in Team instead) or an operator account.
+- Let anyone but a superadmin review their own badge application. The rule is
+  in `admin_review_verification`: a superadmin may approve or reject their own
+  application, every other admin is refused, and a self-review is written to the
+  audit trail as one. A badge is not an escalation for a role that already
+  holds every permission; it is for a moderator, which is why the check is
+  narrowed rather than removed.
 - Let an admin change their own role, deactivate themselves, or remove the last
   active superadmin.
 - Edit or delete the audit trail.
@@ -200,6 +206,10 @@ required: a removal nobody can explain is a removal nobody can appeal.
   that no browser code mentions the session token; that every legacy admin
   handler carries a permission.
 - `node tests/security-hardening.test.mjs` — the middleware and CSP contracts.
+- `node tests/superadmin-self-review-postgres.test.mjs` — runs the real
+  `admin_review_verification` on disposable PostgreSQL: a superadmin may review
+  their own application, a moderator, a deactivated superadmin and a legacy
+  caller may not, and a self-review is audited as one.
 - `node tests/admin-password-reset.test.mjs` — the reset path never logs the
   temporary password, and the allowlists agree.
 - `npm run test:sql` — migration-level checks, including that `admin_actions`

@@ -26,7 +26,11 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       p_legacy_ack: body.legacy_ack === true,
     });
     if (error) {
-      if (error.code === "42501") return Response.json({ error: "You cannot review your own application." }, { status: 403 });
+      /* 42501 is raised by the self-review rule and by the admin guard; the
+         message is what tells them apart. */
+      if (error.code === "42501" && /cannot review their own application/i.test(error.message)) {
+        return Response.json({ error: "Only a superadmin can review their own application." }, { status: 403 });
+      }
       console.error("[admin/verifications/approve] RPC failed:", error.message);
       return Response.json({ error: "The approval could not be completed." }, { status: 500 });
     }

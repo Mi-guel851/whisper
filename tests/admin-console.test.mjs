@@ -694,9 +694,10 @@ assert.match(middleware, /mayOpen/, "the gate applies the route's permissions");
 assert.match(middleware, /no-store/, "admin pages are never cached");
 assert.match(middleware, /noindex/, "admin pages are not indexable");
 
-/* An admin cannot review their own badge application. The database enforces it
-   (tests/blue-premium*.test.mjs pin the rule); the page has to say so before
-   the click, or every admin finds out by being refused. */
+/* A superadmin may review their own badge application; nobody else can. The
+   database enforces it (tests/superadmin-self-review-postgres.test.mjs runs the
+   real function), and the page has to say which case this is before the click
+   or an admin finds out by being refused. */
 const verificationsPage = await read("app/admin/verifications/page.tsx");
 assert.match(
   verificationsPage,
@@ -705,11 +706,24 @@ assert.match(
 );
 assert.match(
   verificationsPage,
-  /ownApplication\s*\?/,
-  "the page must replace the approve/reject buttons with an explanation for an admin's own application"
+  /admin\.role === "superadmin"/,
+  "the page must know that a superadmin may review their own application"
+);
+assert.match(
+  verificationsPage,
+  /blockedBySelfReview/,
+  "the page must withhold the approve/reject buttons from an admin who may not review their own application"
 );
 const approveRoute = await read("app/api/admin/verifications/[id]/approve/route.ts");
-assert.match(approveRoute, /cannot review your own application/, "the server still refuses a self-review");
+assert.match(approveRoute, /Only a superadmin can review their own application/, "approve names who may self-review");
+const rejectRoute = await read("app/api/admin/verifications/[id]/reject/route.ts");
+assert.match(rejectRoute, /Only a superadmin can review their own application/, "reject is the same rule as approve");
+
+const selfReview = await read("supabase/migrations/202612030008_superadmin_self_review.sql");
+assert.match(selfReview, /x\.role='superadmin' and x\.is_active/, "only an active superadmin may review their own application");
+assert.match(selfReview, /cannot review their own application/, "every other admin is still refused");
+assert.match(selfReview, /'self_review',v_self/, "a self-review is recorded as one in the audit trail");
+assert.match(selfReview, /security definer set search_path=''/, "the function keeps its hardened attributes");
 
 const layout = await read("app/admin/layout.tsx");
 assert.match(layout, /readIdentity/, "the layout takes the identity from the middleware's header");
