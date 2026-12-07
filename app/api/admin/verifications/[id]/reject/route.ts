@@ -20,6 +20,9 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       p_integrity: false, p_enhanced: false, p_legacy_ack: false,
     });
     if (error) {
+      if (error.code === "42501" && /cannot review their own application/i.test(error.message)) {
+        return Response.json({ error: "Only a superadmin can review their own application." }, { status: 403 });
+      }
       console.error("[admin/verifications/reject] RPC failed:", error.message);
       return Response.json({ error: "The rejection could not be completed." }, { status: 500 });
     }

@@ -22,12 +22,12 @@
  * which is why the functions can trust the client address it forwards.
  */
 
-import { SESSION_COOKIE } from "@/lib/admin/cookie";
+import { SESSION_COOKIE, SESSION_MARKER_COOKIE } from "@/lib/admin/cookie";
 import type { AdminRole, Permission } from "@/lib/admin/roles";
 
-/* Re-exported so existing importers keep working; the value lives in
-   lib/admin/cookie.ts because the browser half needs it too. */
-export { SESSION_COOKIE };
+/* Re-exported so existing importers keep working; the values live in
+   lib/admin/cookie.ts because the browser half needs them too. */
+export { SESSION_COOKIE, SESSION_MARKER_COOKIE };
 /** Idle lifetime, in seconds. Matches `admin_touch_session`'s window. */
 export const SESSION_IDLE_SECONDS = 8 * 60 * 60;
 /** The shortest Max-Age worth setting, so a stale cookie is dropped, not kept. */
@@ -99,10 +99,10 @@ export function readSessionCookie(headers: Headers): string | null {
   return null;
 }
 
-function cookieAttributes(maxAgeSeconds: number): string {
+function cookieAttributes(maxAgeSeconds: number, httpOnly: boolean): string {
   return [
     "Path=/",
-    "HttpOnly",
+    httpOnly ? "HttpOnly" : "",
     /* Secure is dropped only for a plain-http localhost request, where the
        browser would otherwise silently refuse to store the cookie at all and
        the console would be unusable in local development. */
@@ -114,11 +114,25 @@ function cookieAttributes(maxAgeSeconds: number): string {
     .join("; ");
 }
 
-/** A `Set-Cookie` value for a live session. */
-export function sessionCookieHeader(token: string, expiresAt: string | Date): string {
+function secondsUntil(expiresAt: string | Date): number {
   const expires = typeof expiresAt === "string" ? new Date(expiresAt).getTime() : expiresAt.getTime();
-  const seconds = Number.isFinite(expires) ? (expires - Date.now()) / 1000 : SESSION_IDLE_SECONDS;
-  return `${SESSION_COOKIE}=${token}; ${cookieAttributes(seconds)}`;
+  return Number.isFinite(expires) ? (expires - Date.now()) / 1000 : SESSION_IDLE_SECONDS;
+}
+
+/** A `Set-Cookie` value for a live session. httpOnly: no script can read it. */
+export function sessionCookieHeader(token: string, expiresAt: string | Date): string {
+  return `${SESSION_COOKIE}=${token}; ${cookieAttributes(secondsUntil(expiresAt), true)}`;
+}
+
+/**
+ * The readable companion, set and removed with the session cookie.
+ *
+ * `hasConsoleSession()` in lib/admin/cookie.ts looks for this one. It carries
+ * no credential — see the note there — and exists only so the page knows which
+ * credential to send.
+ */
+export function sessionMarkerCookieHeader(expiresAt: string | Date): string {
+  return `${SESSION_MARKER_COOKIE}=1; ${cookieAttributes(secondsUntil(expiresAt), false)}`;
 }
 
 /** A `Set-Cookie` value that removes the cookie. */
@@ -126,6 +140,19 @@ export function clearSessionCookieHeader(): string {
   return `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${
     process.env.NODE_ENV === "production" ? "; Secure" : ""
   }`;
+}
+
+/** A `Set-Cookie` value that removes the marker. */
+export function clearSessionMarkerCookieHeader(): string {
+  return `${SESSION_MARKER_COOKIE}=; Path=/; SameSite=Lax; Max-Age=0${
+    process.env.NODE_ENV === "production" ? "; Secure" : ""
+  }`;
+}
+
+/** Whether the request already carries the marker cookie. */
+export function hasSessionMarker(headers: Headers): boolean {
+  const cookie = headers.get("cookie") ?? "";
+  return cookie.split(";").some((part) => part.split("=")[0]?.trim() === SESSION_MARKER_COOKIE);
 }
 
 export type AdminCall<T> =

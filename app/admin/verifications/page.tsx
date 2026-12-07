@@ -5,6 +5,7 @@ import { RefreshCw, ShieldAlert, ShieldCheck } from "lucide-react";
 import { adminFetch, withQuery } from "@/lib/admin/client";
 import { runAdminAction, useAdminData } from "@/lib/admin/useAdminData";
 import { useToast } from "@/components/ToastProvider";
+import { useAdmin } from "@/components/admin/AdminShell";
 import { generatedAvatarUrl } from "@/lib/generatedAvatar";
 import { AdminBadge, AdminButton, AdminEmptyState, AdminErrorState, AdminPanel, AdminSkeletonRows, AdminTable, AdminTableScroll, AdminTd, AdminTh } from "@/components/admin/primitives";
 import type { VerificationEligibility } from "@/shared/member-verification";
@@ -28,6 +29,7 @@ const badgeLabel = (t: QueueRow["badge_type"]) => t === "white" ? "White" : t ==
 
 export default function AdminVerificationsPage() {
   const { showToast } = useToast();
+  const { admin } = useAdmin();
   const [tab, setTab] = useState<TabKey>("pending");
   const { data, loading, error, reload } = useAdminData<{ applications: QueueRow[] }>(withQuery("/api/admin/verifications", { status: tab, limit: 100 }));
   const applications = useMemo(() => data?.applications ?? [], [data]);
@@ -77,11 +79,16 @@ export default function AdminVerificationsPage() {
   const canApprove = target?.is_legacy ? legacyAck : blueReview
     ? Boolean(e?.eligible && e.active_membership && e.badge_type === "blue" && e.no_recent_violations)
     : Boolean(integrity && (target?.badge_type !== "white" || enhanced) && e?.eligible);
+  /* The database lets a superadmin review their own application and refuses
+     everyone else. Say which case this is before the click, not after it. */
+  const ownApplication = target !== null && target.user_id === admin.user_id;
+  const selfReviewAllowed = admin.role === "superadmin";
+  const blockedBySelfReview = ownApplication && !selfReviewAllowed;
   return <>
     <AdminPanel title="Verification queue" subtitle="Blue: active Premium/Gold + seven clean days, then human approval. White/Gold and legacy reviews keep their existing rules. Payment never grants a badge." actions={<AdminButton onClick={reload} disabled={loading}><RefreshCw size={14} className={loading ? "animate-spin" : ""} />Refresh</AdminButton>}>
       <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="Application status">{TABS.map(t => <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} onClick={() => setTab(t.key)} className={`rounded-full px-4 py-1.5 text-xs font-bold uppercase tracking-wide ${tab === t.key ? "bg-gradient-to-r from-cyan-400 to-purple-500 text-black" : "border border-white/10 bg-white/[0.04] text-white/60"}`}>{t.label}</button>)}</div>
       {loading ? <AdminSkeletonRows rows={5} columns={6} /> : error ? <AdminErrorState message={error.message} onRetry={reload} /> : applications.length === 0 ? <AdminEmptyState title="No applications" body="Nothing in this status right now." /> : <AdminTableScroll><AdminTable head={<tr><AdminTh>Applicant</AdminTh><AdminTh>Badge</AdminTh><AdminTh>Plan</AdminTh><AdminTh>Submitted</AdminTh><AdminTh>Status</AdminTh><AdminTh>Eligibility</AdminTh><AdminTh /></tr>}>{applications.map(a => <tr key={a.id}>
-          <AdminTd><div className="flex items-center gap-3"><img src={a.avatar_url || generatedAvatarUrl(a.user_id)} alt="" className="h-9 w-9 rounded-full object-cover" /><div className="min-w-0"><p className="truncate text-sm font-semibold text-white">{a.display_name || a.username || "Unknown"}</p><p className="truncate text-xs text-white/40">@{a.username || "—"}{a.is_legacy ? " · legacy paid" : ""}</p></div></div></AdminTd>
+          <AdminTd><div className="flex items-center gap-3"><img src={a.avatar_url || generatedAvatarUrl(a.user_id)} alt="" className="h-9 w-9 rounded-full object-cover" /><div className="min-w-0"><p className="truncate text-sm font-semibold text-white">{a.display_name || a.username || "Unknown"}</p><p className="truncate text-xs text-white/40">@{a.username || "—"}{a.is_legacy ? " · legacy paid" : ""}</p>{a.user_id === admin.user_id && <p className="text-[10px] font-bold uppercase tracking-wide text-amber-300">Your application</p>}</div></div></AdminTd>
           <AdminTd><AdminBadge tone={a.badge_type === "white" ? "neutral" : "success"}>{badgeLabel(a.badge_type)}</AdminBadge></AdminTd>
           <AdminTd><span className="text-xs capitalize text-white/70">{a.tier}</span></AdminTd>
           <AdminTd><span className="text-xs text-white/60">{fmt(a.submitted_at)}</span></AdminTd>
@@ -117,7 +124,10 @@ export default function AdminVerificationsPage() {
         {target.rejection_reason && !blueReview && <p className="mt-4 rounded-xl border border-rose-400/20 bg-rose-500/10 p-3 text-xs text-rose-200">Previous rejection: {target.rejection_reason}</p>}
         {target.suspension_reason && <p className="mt-4 rounded-xl border border-amber-400/20 bg-amber-500/10 p-3 text-xs text-amber-200">Suspension: {target.suspension_reason}</p>}
 
-        {target.status === "pending" && <>
+        {ownApplication && <p className="mt-5 rounded-xl border border-amber-400/20 bg-amber-500/10 p-4 text-xs leading-relaxed text-amber-200">{selfReviewAllowed
+          ? "This is your own application. A superadmin may review their own badge; the review is recorded as a self-review in the audit trail."
+          : "This is your own application. Only a superadmin can review their own badge, so another admin has to review this one. Sign in with a different admin account to do it."}</p>}
+        {target.status === "pending" && !blockedBySelfReview && <>
           <div className="mt-5 space-y-2 rounded-xl border border-white/10 p-4 text-xs text-white/70">
             {target.is_legacy ? <label className="flex items-start gap-2"><input type="checkbox" checked={legacyAck} onChange={ev => setLegacyAck(ev.target.checked)} className="mt-0.5" /><span>This is a legacy paid application. I acknowledge the original purchase and approve a legacy Blue badge for one month without removing the paid entitlement.</span></label> : blueReview ? <p className="text-emerald-200">Blue requires only the two eligibility checks above and your explicit approval. No activity or integrity-review prerequisite.</p> : <>
               <label className="flex items-center gap-2"><input type="checkbox" checked={integrity} onChange={ev => setIntegrity(ev.target.checked)} />Baseline account-integrity review passed</label>
