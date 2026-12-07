@@ -67,7 +67,7 @@ function harness(options = {}) {
       reportReady: report, visible: env.visible,
     }) },
     "@/lib/useObserveScreenReady": { useObserveScreenReady: () => {} },
-    "../../assets/welcome-dark.webp": "base",
+    "../../assets/welcome-base.webp": "base",
     "../../assets/welcome-orbit.webp": "orbit",
     "../../assets/welcome-fallback.jpg": "fallback",
   }).default;
@@ -106,8 +106,14 @@ test("dark artwork waits for display and measured layout before revealing startu
   assert.equal(image.props.contentFit, "contain"); assert.equal(image.props.transition, 0);
   assert.equal(rendered.root.findByType("StatusBar").props.style, "light");
   assert.equal(rendered.root.findAllByType("View")[0].props.style.backgroundColor, "#050208");
-  /* TWO layers: the base plate and the rotating annulus. */
+  /* TWO layers on ONE canvas: the base and the rotating annulus. */
   assert.equal(rendered.root.findAllByType("Image").length, 2);
+  /* The base must be the 1576×3264 scene plate, not the flattened 872×1804
+     `welcome-dark.webp`: that plate already contains this scene, so pairing it
+     with the orbit paints two ghosts and a 1.81× ring. */
+  assert.equal(h.image(rendered, "base").props.contentFit, "contain");
+  assert.equal(geometry.WELCOME_SCENE.base.width, 1576);
+  assert.equal(geometry.WELCOME_SCENE.orbit.width, 1576, "both layers share one canvas width");
   const orbitImage = h.image(rendered, "orbit");
   assert.ok(orbitImage, "the orbit layer is mounted again");
   /* The reveal waits for BOTH, so half a scene can never be shown. */
@@ -125,9 +131,11 @@ test("dark artwork waits for display and measured layout before revealing startu
 test("Start covers the complete dark painted pill and prevents duplicate navigation", async () => {
  const h = harness(); await withMounted(h, async rendered => {
   const button = rendered.root.findByType("Pressable");
-  const art = geometry.containArtwork(360, 746, 872, 1804);
+  /* The pill is measured in the SCENE canvas (1576×3264), not the old 872×1804
+     plate: the two-layer scene cannot be mapped through the plate's scale. */
+  const art = geometry.containArtwork(360, 746, 1576, 3264);
   const actual = Object.assign({}, ...button.props.style({pressed:false}).flat(Infinity).filter(Boolean));
-  const painted = geometry.imageRegion(art, {x:133,y:1476,width:605,height:120});
+  const painted = geometry.imageRegion(art, { x: 246, y: 2671, width: 1333 - 246, height: 2889 - 2671 });
   assert.ok(actual.left<=painted.left && actual.left+actual.width>=painted.left+painted.width);
   assert.ok(actual.top<=painted.top && actual.top+actual.height>=painted.top+painted.height);
   assert.equal(button.props.accessibilityLabel, "Start");
