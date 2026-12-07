@@ -182,6 +182,7 @@ export default function AnnouncementEditor({
 
   return <AnimatePresence propagate>{(
     <Modal
+      className="admin-modal"
       open
       onClose={busy ? () => undefined : onClose}
       title={announcement ? "Edit announcement" : "New announcement"}
@@ -204,11 +205,7 @@ export default function AnnouncementEditor({
                 type="button"
                 onClick={() => set("kind", kind.key)}
                 aria-pressed={draft.kind === kind.key}
-                className={`rounded-full px-3.5 py-1.5 text-[12px] font-bold transition ${
-                  draft.kind === kind.key
-                    ? "bg-purple-500/20 text-purple-200"
-                    : "border border-[var(--admin-line)] text-[var(--admin-muted)] hover:text-[var(--admin-text)]"
-                }`}
+                className="admin-chip"
               >
                 {kind.label}
               </button>
@@ -289,7 +286,7 @@ export default function AnnouncementEditor({
                       type="button"
                       onClick={() => set("pollOptions", draft.pollOptions.filter((_, i) => i !== index))}
                       aria-label={`Remove option ${index + 1}`}
-                      className="flex-none rounded-lg p-2 text-[var(--admin-muted)] transition hover:bg-[var(--admin-hover)] hover:text-red-300"
+                      className="flex-none rounded-lg p-2 text-[var(--admin-muted)] transition hover:bg-[var(--admin-hover)] hover:text-[var(--admin-danger)]"
                     >
                       <Trash2 size={14} />
                     </button>
@@ -317,7 +314,7 @@ export default function AnnouncementEditor({
             className={adminInputClass}
           >
             {AUDIENCES.map((audience) => (
-              <option key={audience.key} value={audience.key} className="bg-[#100b1e]">
+              <option key={audience.key} value={audience.key}>
                 {audience.label}
               </option>
             ))}
@@ -387,7 +384,7 @@ export default function AnnouncementEditor({
         </label>
 
         {error && (
-          <p role="alert" className="text-[12.5px] font-semibold text-red-300">
+          <p role="alert" className="text-[12.5px] font-semibold text-[var(--admin-danger)]">
             {error}
           </p>
         )}

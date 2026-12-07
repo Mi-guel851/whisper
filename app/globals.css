@@ -9018,25 +9018,60 @@ html.is-native-app [data-download-app] {
 :root {
   --admin-surface:       #100b1e;
   --admin-surface-2:     #16102a;
+  --admin-dialog:        #16102a;
   --admin-muted:         #9a93b8;
   --admin-text:          #f8f7ff;
   --admin-text-secondary:#ddd8ef;
   --admin-input:         rgba(0, 0, 0, 0.25);
   --admin-chrome:        rgba(7, 3, 15, 0.92);
   --admin-line:          rgba(255, 255, 255, 0.08);
+  --admin-line-strong:   rgba(255, 255, 255, 0.16);
   --admin-hover:         rgba(255, 255, 255, 0.04);
+  --admin-overlay:       rgba(3, 2, 8, 0.72);
+
+  /* Status ink and its tint. A pair per theme, because a `-300` shade that is
+     the right ink on #100b1e is invisible on #ffffff. */
+  --admin-success:       #6ee7b7;
+  --admin-success-bg:    rgba(16, 185, 129, 0.16);
+  --admin-danger:        #fca5a5;
+  --admin-danger-bg:     rgba(239, 68, 68, 0.16);
+  --admin-warning:       #fcd34d;
+  --admin-warning-bg:    rgba(245, 158, 11, 0.16);
+  --admin-accent:        #d8b4fe;
+  --admin-accent-bg:     rgba(168, 85, 247, 0.18);
+  --admin-accent-strong: #c084fc;
+
+  /* The Whisper ramp, and the ink that clears AA on every stop of it. White
+     does not: it is 1.9:1 on the cyan and 3.7:1 on the blue, which is fine for
+     the app's full-width primary button (the label sits on the purple half)
+     and not fine for a 12px chip whose label spans the whole ramp. */
+  --admin-brand-gradient: linear-gradient(135deg, #22d3ee, #3b82f6, #a855f7);
+  --admin-on-brand:       #0b0b13;
 }
 
 :root[data-theme="light"] {
   --admin-surface:       #ffffff;
   --admin-surface-2:     #f5f3fb;
+  --admin-dialog:        #ffffff;
   --admin-muted:         #6b6486;
   --admin-text:          #16172c;
   --admin-text-secondary:#403a5d;
   --admin-input:         #f5f3fb;
   --admin-chrome:        rgba(248, 249, 253, 0.96);
   --admin-line:          rgba(22, 23, 44, 0.08);
+  --admin-line-strong:   rgba(22, 23, 44, 0.18);
   --admin-hover:         rgba(22, 23, 44, 0.04);
+  --admin-overlay:       rgba(22, 23, 44, 0.38);
+
+  --admin-success:       #047857;
+  --admin-success-bg:    rgba(16, 185, 129, 0.14);
+  --admin-danger:        #b91c1c;
+  --admin-danger-bg:     rgba(239, 68, 68, 0.10);
+  --admin-warning:       #92400e;
+  --admin-warning-bg:    rgba(245, 158, 11, 0.14);
+  --admin-accent:        #6d28d9;
+  --admin-accent-bg:     rgba(124, 58, 237, 0.12);
+  --admin-accent-strong: #6d28d9;
 }
 
 /* Theme-isolated dark experiences. The global preference still applies everywhere
@@ -9103,16 +9138,58 @@ html.is-native-app [data-download-app] {
 .public-profile-theme { min-height: 100dvh; background: var(--theme-bg); }
 
 /* The admin surface uses semantic tokens even where legacy utility classes remain
-   in page-specific components. This is intentionally scoped to /admin. */
-.admin-shell .text-white { color: var(--admin-text); }
-.admin-shell .text-gray-200 { color: var(--admin-text-secondary); }
-.admin-shell .border-white\/5,
-.admin-shell .border-white\/8,
-.admin-shell .border-white\/10 { border-color: var(--admin-line); }
-.admin-shell .bg-white\/5,
-.admin-shell .bg-white\/6,
-.admin-shell .bg-white\/8,
-.admin-shell .bg-white\/10 { background-color: var(--admin-hover); }
+   in page-specific components. This is intentionally scoped to /admin, and to
+   `.admin-modal` for the admin dialogs that portal to <body> and would otherwise
+   sit outside the shell with their light-on-dark classes intact.
+
+   These rules are unlayered on purpose: Tailwind's utilities live in a cascade
+   layer, so a token mapping here wins over the utility it maps without a single
+   `!important`. */
+:is(.admin-shell, .admin-modal) .text-white { color: var(--admin-text); }
+:is(.admin-shell, .admin-modal) :is(.text-white\/80, .text-white\/70, .text-gray-200) { color: var(--admin-text-secondary); }
+:is(.admin-shell, .admin-modal) :is(.text-white\/60, .text-white\/50, .text-white\/40) { color: var(--admin-muted); }
+
+:is(.admin-shell, .admin-modal) :is(.text-emerald-300, .text-emerald-200) { color: var(--admin-success); }
+:is(.admin-shell, .admin-modal) :is(
+  .text-red-300, .text-red-200, .text-red-100, .text-rose-300, .text-rose-200,
+  .text-red-200\/70, .text-red-200\/60, .text-red-100\/90, .text-red-100\/80
+) { color: var(--admin-danger); }
+:is(.admin-shell, .admin-modal) :is(
+  .text-amber-300, .text-amber-200, .text-amber-100, .text-amber-100\/90, .text-amber-200\/80
+) { color: var(--admin-warning); }
+:is(.admin-shell, .admin-modal) :is(.text-purple-300, .text-purple-200) { color: var(--admin-accent); }
+
+:is(.admin-shell, .admin-modal) :is(
+  .border-white\/5, .border-white\/8, .border-white\/10, .border-white\/15, .border-white\/20
+) { border-color: var(--admin-line); }
+:is(.admin-shell, .admin-modal) :is(.divide-white\/5, .divide-white\/10) > :not([hidden]) ~ :not([hidden]) {
+  border-color: var(--admin-line);
+}
+:is(.admin-shell, .admin-modal) :is(
+  .border-red-500\/20, .border-red-500\/25, .border-rose-400\/20, .border-rose-400\/30
+) { border-color: color-mix(in srgb, var(--admin-danger) 38%, transparent); }
+:is(.admin-shell, .admin-modal) :is(.border-amber-500\/20, .border-amber-400\/20, .border-amber-400\/30) {
+  border-color: color-mix(in srgb, var(--admin-warning) 38%, transparent);
+}
+:is(.admin-shell, .admin-modal) :is(.border-purple-500\/25, .border-purple-500\/60, .border-purple-400\/40, .border-purple-400\/50) {
+  border-color: color-mix(in srgb, var(--admin-accent-strong) 45%, transparent);
+}
+
+:is(.admin-shell, .admin-modal) :is(
+  .bg-white\/5, .bg-white\/6, .bg-white\/8, .bg-white\/10,
+  .bg-white\/\[0.03\], .bg-white\/\[0.04\], .bg-white\/\[0.05\], .bg-white\/\[0.06\]
+) { background-color: var(--admin-hover); }
+:is(.admin-shell, .admin-modal) :is(.bg-emerald-500\/15, .bg-emerald-500\/10) { background-color: var(--admin-success-bg); }
+:is(.admin-shell, .admin-modal) :is(.bg-red-500\/15, .bg-red-500\/12, .bg-red-500\/10, .bg-red-500\/8, .bg-rose-500\/10) {
+  background-color: var(--admin-danger-bg);
+}
+:is(.admin-shell, .admin-modal) :is(.bg-amber-500\/15, .bg-amber-500\/10, .bg-amber-500\/8) { background-color: var(--admin-warning-bg); }
+:is(.admin-shell, .admin-modal) :is(.bg-purple-500\/15, .bg-purple-500\/20, .bg-purple-500\/8) { background-color: var(--admin-accent-bg); }
+
+/* A dialog is a surface, not a dark island. In a light theme it is white. */
+:is(.admin-shell, .admin-modal) :is(.bg-\[\#0d0b18\], .bg-\[\#100b1e\]) { background-color: var(--admin-dialog); }
+:is(.admin-shell, .admin-modal) .bg-black\/30 { background-color: var(--admin-input); }
+:is(.admin-shell, .admin-modal) .bg-black\/70 { background-color: var(--admin-overlay); }
 
 /* Navigation and action controls in the admin shell share the same hit-area,
    focus and active-state language as the main app without changing its routes. */
@@ -9142,9 +9219,9 @@ html.is-native-app [data-download-app] {
 }
 
 .admin-nav-link.is-active {
-  border-color: color-mix(in srgb, var(--theme-accent-purple) 24%, var(--admin-line));
+  border-color: color-mix(in srgb, var(--admin-accent-strong) 42%, var(--admin-line));
   color: var(--admin-text);
-  background: color-mix(in srgb, var(--theme-accent-purple) 12%, var(--admin-surface));
+  background: color-mix(in srgb, var(--admin-accent-strong) 15%, var(--admin-surface));
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--theme-text) 6%, transparent);
   font-weight: 750;
 }
@@ -9160,7 +9237,7 @@ html.is-native-app [data-download-app] {
   content: "";
 }
 
-.admin-nav-link.is-active svg { color: var(--theme-accent-purple); }
+.admin-nav-link.is-active svg { color: var(--admin-accent-strong); }
 
 .admin-sign-out {
   min-height: 2.75rem;
@@ -9199,6 +9276,225 @@ html.is-native-app [data-download-app] {
 .admin-numeric {
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum" 1;
+}
+
+/* ---------------------------------------------------------------------------
+   Controls.
+
+   One button, one chip, one pill, one dialog surface. A console has twenty
+   pages written at different times, and the reason it looked assembled rather
+   than designed is that each of them styled its own controls. These are the
+   only shapes; a page chooses a variant, never a colour.
+
+   Sizes are deliberately modest — 36px buttons, 32px chips. A table row of
+   44px buttons is a row that is mostly button, and the console is read for
+   hours at a time.
+   ------------------------------------------------------------------------ */
+
+.admin-btn {
+  display: inline-flex;
+  min-height: 2.25rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  padding: 0 0.875rem;
+  border: 1px solid var(--admin-line-strong);
+  border-radius: 0.75rem;
+  background: var(--admin-surface);
+  color: var(--admin-text);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease-out-quint),
+    border-color var(--dur-fast) var(--ease-out-quint),
+    color var(--dur-fast) var(--ease-out-quint),
+    filter var(--dur-fast) var(--ease-out-quint),
+    opacity var(--dur-fast) linear;
+}
+
+.admin-btn:disabled { cursor: not-allowed; opacity: 0.5; }
+
+.admin-btn:focus-visible,
+.admin-chip:focus-visible,
+.admin-row-action:focus-visible {
+  outline: 2px solid var(--admin-accent-strong);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .admin-btn:hover:not(:disabled) {
+    border-color: var(--admin-accent-strong);
+    background: var(--admin-surface-2);
+  }
+}
+
+.admin-btn-primary,
+.admin-btn-approve {
+  border-color: transparent;
+  background: var(--admin-brand-gradient);
+  color: var(--admin-on-brand);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .admin-btn-primary:hover:not(:disabled),
+  .admin-btn-approve:hover:not(:disabled) {
+    border-color: transparent;
+    background: var(--admin-brand-gradient);
+    filter: brightness(1.06) saturate(1.05);
+  }
+}
+
+.admin-btn-danger {
+  border-color: color-mix(in srgb, var(--admin-danger) 42%, transparent);
+  background: var(--admin-danger-bg);
+  color: var(--admin-danger);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .admin-btn-danger:hover:not(:disabled) {
+    border-color: var(--admin-danger);
+    background: color-mix(in srgb, var(--admin-danger) 24%, transparent);
+  }
+}
+
+.admin-btn-subtle {
+  border-color: transparent;
+  background: transparent;
+  color: var(--admin-text-secondary);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .admin-btn-subtle:hover:not(:disabled) {
+    border-color: transparent;
+    background: var(--admin-hover);
+    color: var(--admin-text);
+  }
+}
+
+/* Chips and tabs. The active one is the brand ramp: it is the one control on a
+   page that says "you are here", and a tinted rectangle at 12% opacity does
+   not say it. `aria-pressed` / `aria-selected` are what the pages already set,
+   so the state is the accessible state and cannot drift from the visual one. */
+.admin-chip {
+  display: inline-flex;
+  min-height: 2rem;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0 0.875rem;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-full);
+  background: var(--admin-surface);
+  color: var(--admin-text-secondary);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease-out-quint),
+    border-color var(--dur-fast) var(--ease-out-quint),
+    color var(--dur-fast) var(--ease-out-quint),
+    filter var(--dur-fast) var(--ease-out-quint);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .admin-chip:hover:not(:is(.is-active, [aria-pressed="true"], [aria-selected="true"])) {
+    border-color: var(--admin-accent-strong);
+    background: var(--admin-surface-2);
+    color: var(--admin-text);
+  }
+}
+
+.admin-chip:is(.is-active, [aria-pressed="true"], [aria-selected="true"]) {
+  border-color: transparent;
+  background: var(--admin-brand-gradient);
+  color: var(--admin-on-brand);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+/* The role pill under the email in the sidebar. */
+.admin-pill {
+  display: inline-block;
+  padding: 0.1875rem 0.4375rem;
+  border-radius: 0.5rem;
+  background: var(--admin-accent-bg);
+  color: var(--admin-accent);
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+/* A text action inside a table row: no box until it is hovered. */
+.admin-row-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.375rem 0.5rem;
+  border-radius: 0.5rem;
+  color: var(--admin-accent);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease-out-quint),
+    color var(--dur-fast) var(--ease-out-quint);
+}
+
+.admin-row-action.is-warning { color: var(--admin-warning); }
+.admin-row-action.is-danger { color: var(--admin-danger); }
+
+@media (hover: hover) and (pointer: fine) {
+  .admin-row-action:hover:not(:disabled) { background: var(--admin-hover); }
+}
+
+/* The inline dialogs (the verification and membership reviews). The shared
+   Modal has its own surface; these two do not, and a hardcoded #0d0b18 is what
+   made a light-theme page open a black box. */
+/* The container carries role="dialog", and the app styles every dialog with
+   `[role="dialog"] { background-color: var(--theme-surface-solid) }` — a white
+   sheet over the whole viewport in a light theme, which is what hid the page
+   behind a "dimmed" overlay that was not dimming anything. The attribute in
+   the selector is what outranks it; `box-shadow: none` removes the same rule's
+   elevation from an element that is the full screen. */
+.admin-dialog-overlay[role="dialog"] {
+  background: var(--admin-overlay);
+  box-shadow: none;
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+
+/* The app also strips every border inside a dialog (`border-width: 0
+   !important`), because its own dialogs are glass with a rim shadow. The
+   console's controls are outlined instead, and a button or an input with no
+   edge is a control nobody can find, so the width is put back for the console's
+   bordered elements. Elements that asked for one edge only (a header rule, a
+   sidebar edge) are left alone: giving those four edges would draw a box
+   around something that is meant to be a single line. */
+:is(.admin-shell, .admin-modal) :is(
+  .admin-btn, .admin-dialog, .admin-input,
+  .border-white\/10, .border-white\/15, .border-white\/20,
+  .border-red-500\/20, .border-red-500\/25, .border-rose-400\/20, .border-rose-400\/30,
+  .border-amber-500\/20, .border-amber-400\/20, .border-amber-400\/30,
+  .border-purple-500\/25, .border-purple-500\/60, .border-purple-400\/40, .border-purple-400\/50,
+  .border-\[var\(--admin-line\)\], .border-\[var\(--admin-line-strong\)\],
+  .border-\[var\(--admin-line\)\]\/50
+):not(.border-t):not(.border-b):not(.border-l):not(.border-r):not(.border-x):not(.border-y) {
+  border-width: 1px !important;
+}
+
+.admin-dialog {
+  border: 1px solid var(--admin-line-strong);
+  border-radius: 1.5rem;
+  background: var(--admin-dialog);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.32);
 }
 
 /* ===========================================================================

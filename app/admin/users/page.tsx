@@ -151,11 +151,7 @@ export default function AdminUsersPage() {
               type="button"
               onClick={() => changeStatus(filter.key)}
               aria-pressed={status === filter.key}
-              className={`flex-none whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12px] font-bold transition ${
-                status === filter.key
-                  ? "bg-purple-500/20 text-purple-200"
-                  : "border border-[var(--admin-line)] text-[var(--admin-muted)] hover:bg-[var(--admin-hover)] hover:text-[var(--admin-text)]"
-              }`}
+              className="admin-chip flex-none"
             >
               {filter.label}
             </button>
@@ -278,7 +274,7 @@ function UserRow({
     <AdminRow index={index}>
       <AdminTd>
         <div className="flex items-center gap-2.5">
-          <div className="grid h-8 w-8 flex-none place-items-center rounded-full bg-purple-500/15 text-[12px] font-black text-purple-200">
+          <div className="grid h-8 w-8 flex-none place-items-center rounded-full bg-[var(--admin-accent-bg)] text-[12px] font-black text-[var(--admin-accent)]">
             {(user.display_name || user.username || "?").slice(0, 1).toUpperCase()}
           </div>
           <div className="min-w-0">
@@ -339,7 +335,7 @@ function UserRow({
               /* An inline button rather than a link into the detail page: the
                  reset is the thing an admin came here to do, and making them open
                  the account first is a tap that teaches them nothing. */
-              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-bold text-amber-300 transition hover:bg-[var(--admin-hover)]"
+              className="admin-row-action is-warning"
             >
               <KeyRound size={12} />
               Reset Password
@@ -347,7 +343,7 @@ function UserRow({
           )}
           <Link
             href={`/admin/users/${user.id}`}
-            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-bold text-purple-300 transition hover:bg-[var(--admin-hover)]"
+            className="admin-row-action"
           >
             View
             <ExternalLink size={12} />

@@ -166,7 +166,7 @@ export default function AdminUserDetailPage() {
           {isBanned && activeBan && (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-500/25 bg-red-500/8 p-4">
               <div className="flex items-start gap-3">
-                <ShieldOff size={18} className="mt-0.5 flex-none text-red-300" />
+                <ShieldOff size={18} className="mt-0.5 flex-none text-[var(--admin-danger)]" />
                 <div>
                   <p className="text-[13px] font-bold text-red-100">
                     {activeBan.duration === "permanent" ? "Permanently banned" : "Temporarily banned"}

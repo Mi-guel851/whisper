@@ -162,11 +162,7 @@ export default function AdminSystemPage() {
                 setCursor(null);
               }}
               aria-pressed={scope === option.key}
-              className={`flex-none whitespace-nowrap rounded-lg px-3 py-1.5 text-[12px] font-bold transition ${
-                scope === option.key
-                  ? "bg-purple-500/20 text-purple-200"
-                  : "text-[var(--admin-muted)] hover:bg-[var(--admin-hover)] hover:text-[var(--admin-text)]"
-              }`}
+              className="admin-chip flex-none"
             >
               {option.label}
             </button>

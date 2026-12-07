@@ -116,7 +116,7 @@ export default function BlockedKeywordsManager() {
             placeholder="Add a keyword or phrase…"
             aria-label="New keyword"
             maxLength={100}
-            className="flex-1 rounded-xl border border-[var(--admin-line)] bg-[var(--admin-hover)] px-3.5 py-2.5 text-[13px] text-[var(--admin-text)] outline-none placeholder:text-[var(--admin-muted)] focus:border-purple-400/50"
+            className="flex-1 rounded-xl border border-[var(--admin-line)] bg-[var(--admin-hover)] px-3.5 py-2.5 text-[13px] text-[var(--admin-text)] outline-none placeholder:text-[var(--admin-muted)] focus:border-[var(--admin-accent-strong)]"
           />
           <select
             value={newCategory}
@@ -165,7 +165,7 @@ export default function BlockedKeywordsManager() {
               }
             >
               {keywords.map((row) => (
-                <tr key={row.id} className="border-t border-white/5">
+                <tr key={row.id} className="border-t border-[var(--admin-line)]">
                   <AdminTd>
                     <span className="text-[13px] font-semibold text-[var(--admin-text)]">
                       {row.keyword}

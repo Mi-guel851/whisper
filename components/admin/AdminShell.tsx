@@ -185,7 +185,7 @@ export default function AdminShell({
           <button
             type="button"
             onClick={() => window.location.reload()}
-            className="mt-5 inline-block rounded-xl bg-purple-500/20 px-4 py-2.5 text-[13px] font-bold text-[var(--admin-text)]"
+            className="admin-btn admin-btn-primary mt-5"
           >
             Reload
           </button>
@@ -336,9 +336,9 @@ function SidebarBody({
                         : "text-[var(--admin-muted)] hover:bg-[var(--admin-hover)] hover:text-[var(--admin-text)]"
                     }`}
                   >
-                    <Icon size={16} className={active ? "text-purple-300" : ""} />
+                    <Icon size={16} className={active ? "text-[var(--admin-accent-strong)]" : ""} />
                     <span className="truncate">{route.label}</span>
-                    {active && <span aria-hidden className="ml-auto h-1.5 w-1.5 rounded-full bg-purple-400" />}
+                    {active && <span aria-hidden className="ml-auto h-1.5 w-1.5 rounded-full bg-[var(--admin-accent-strong)]" />}
                   </Link>
                 );
               })}
@@ -352,7 +352,7 @@ function SidebarBody({
           <p className="truncate text-[11.5px] font-semibold" title={admin.email ?? undefined}>
             {admin.email ?? "Admin"}
           </p>
-          <p className="mt-0.5 inline-block rounded-md bg-purple-500/15 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-purple-200">
+          <p className="admin-pill mt-1">
             {ROLE_LABELS[admin.role] ?? admin.role}
           </p>
         </div>

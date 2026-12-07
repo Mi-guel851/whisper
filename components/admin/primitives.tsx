@@ -2,7 +2,6 @@
 
 import { motion } from "framer-motion";
 import { AlertTriangle, Inbox, RefreshCw, Search } from "lucide-react";
-import Button from "@/components/Button";
 
 /**
  * The building blocks the admin panel is made of.
@@ -15,7 +14,9 @@ import Button from "@/components/Button";
  *
  * Every surface is a token-coloured panel rather than a hardcoded hex, so the
  * panel follows app/globals.css themes instead of being a dark island in a
- * light-theme app.
+ * light-theme app. The controls are the `.admin-btn`, `.admin-chip` and
+ * `.admin-pill` classes in app/globals.css: one shape per control, with the
+ * colour chosen by a variant rather than by a page.
  */
 
 /* -------------------------------------------------------------------------- */
@@ -126,17 +127,17 @@ export function AdminTable({ head, children }: { head: React.ReactNode; children
           {head}
         </tr>
       </thead>
-      <tbody className="divide-y divide-white/5">{children}</tbody>
+      <tbody className="divide-y divide-[var(--admin-line)]">{children}</tbody>
     </table>
   );
 }
 
 export function AdminTh({ children, className = "" }: { children?: React.ReactNode; className?: string }) {
-  return <th scope="col" className={`whitespace-nowrap px-4 py-2.5 font-semibold ${className}`}>{children}</th>;
+  return <th scope="col" className={`whitespace-nowrap px-3.5 py-2.5 font-semibold ${className}`}>{children}</th>;
 }
 
 export function AdminTd({ children, className = "" }: { children?: React.ReactNode; className?: string }) {
-  return <td className={`px-4 py-3 align-middle ${className}`}>{children}</td>;
+  return <td className={`px-3.5 py-3 align-middle ${className}`}>{children}</td>;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -153,12 +154,15 @@ export function AdminBadge({
   /** Tooltip only — never the sole carrier of information, since touch has no hover. */
   title?: string;
 }) {
+  /* Ink and tint are a pair per theme (--admin-success is #6ee7b7 on the dark
+     surface and #047857 on the light one); a single `-300` shade cannot be
+     legible on both. */
   const palette: Record<string, string> = {
     neutral: "bg-[var(--admin-hover)] text-[var(--admin-muted)]",
-    success: "bg-emerald-500/15 text-emerald-300",
-    danger: "bg-red-500/15 text-red-300",
-    warning: "bg-amber-500/15 text-amber-300",
-    accent: "bg-purple-500/15 text-purple-300",
+    success: "bg-[var(--admin-success-bg)] text-[var(--admin-success)]",
+    danger: "bg-[var(--admin-danger-bg)] text-[var(--admin-danger)]",
+    warning: "bg-[var(--admin-warning-bg)] text-[var(--admin-warning)]",
+    accent: "bg-[var(--admin-accent-bg)] text-[var(--admin-accent)]",
   };
   return (
     <span
@@ -191,25 +195,16 @@ export function AdminButton({
   className?: string;
   title?: string;
 }) {
-  const buttonVariant = {
-    primary: "primary",
-    ghost: "outline",
-    danger: "danger",
-    subtle: "ghost",
-  } as const;
-
   return (
-    <Button
+    <button
       type={type}
       onClick={onClick}
       disabled={disabled}
       title={title}
-      variant={buttonVariant[variant]}
-      size="sm"
-      className={className}
+      className={`admin-btn admin-btn-${variant} ${className}`}
     >
       {children}
-    </Button>
+    </button>
   );
 }
 
@@ -218,7 +213,7 @@ export function AdminButton({
 /* -------------------------------------------------------------------------- */
 
 export const adminInputClass =
-  "w-full rounded-xl border border-[var(--admin-line)] bg-[var(--admin-input)] px-3.5 py-2.5 text-[13px] text-[var(--admin-text)] outline-none transition placeholder:text-[var(--admin-muted)] focus:border-purple-500/60";
+  "admin-input w-full rounded-xl border border-[var(--admin-line-strong)] bg-[var(--admin-input)] px-3.5 py-2.5 text-[13px] text-[var(--admin-text)] outline-none transition placeholder:text-[var(--admin-muted)] focus:border-[var(--admin-accent-strong)] focus:ring-2 focus:ring-[var(--admin-accent-bg)]";
 
 export function AdminField({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) {
   return (
@@ -343,8 +338,8 @@ export function AdminErrorState({
 }) {
   return (
     <div className="flex flex-col items-center px-6 py-10 text-center">
-      <div className="grid h-11 w-11 place-items-center rounded-2xl bg-red-500/12">
-        <AlertTriangle size={20} className="text-red-300" />
+      <div className="grid h-11 w-11 place-items-center rounded-2xl bg-[var(--admin-danger-bg)]">
+        <AlertTriangle size={20} className="text-[var(--admin-danger)]" />
       </div>
       <p className="mt-3 text-sm font-bold text-[var(--admin-text)]">
         {misconfigured ? "The server isn't configured for this" : "Couldn't load that"}

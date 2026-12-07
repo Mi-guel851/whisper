@@ -122,7 +122,7 @@ export default function AdminAnalyticsPage() {
                     <div
                       key={day.date}
                       title={`${day.date}: ${day.count}`}
-                      className="flex-1 rounded-t bg-purple-500/40"
+                      className="flex-1 rounded-t bg-[var(--admin-accent-strong)]"
                       style={{ height: `${Math.max(4, Math.round((day.count / peak) * 100))}%` }}
                     />
                   );
@@ -143,11 +143,7 @@ export default function AdminAnalyticsPage() {
                       type="button"
                       onClick={() => setRange(option.key)}
                       aria-pressed={range === option.key}
-                      className={`flex-none whitespace-nowrap rounded-lg px-3 py-1.5 text-[12px] font-bold transition ${
-                        range === option.key
-                          ? "bg-purple-500/20 text-purple-200"
-                          : "text-[var(--admin-muted)] hover:bg-[var(--admin-hover)] hover:text-[var(--admin-text)]"
-                      }`}
+                      className="admin-chip flex-none"
                     >
                       {option.label}
                     </button>

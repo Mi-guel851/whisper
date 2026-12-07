@@ -72,6 +72,7 @@ export default function ResetPasswordDialog({
 
   return <AnimatePresence propagate>{(
     <Modal
+      className="admin-modal"
       open
       onClose={busy ? () => undefined : onClose}
       title="Reset password"
@@ -82,7 +83,7 @@ export default function ResetPasswordDialog({
     >
       <div className="space-y-4 px-5 pb-5">
         <div className="flex items-start gap-3 rounded-xl border border-amber-500/20 bg-amber-500/8 p-3.5">
-          <ShieldAlert size={17} className="mt-0.5 flex-none text-amber-300" />
+          <ShieldAlert size={17} className="mt-0.5 flex-none text-[var(--admin-warning)]" />
           <p className="text-[12.5px] leading-relaxed text-amber-100/90">
             They will be signed out everywhere, and their current password stops
             working immediately. The temporary password is shown to you once and
@@ -92,7 +93,7 @@ export default function ResetPasswordDialog({
         </div>
 
         {error && (
-          <p role="alert" className="text-[12.5px] font-semibold text-red-300">
+          <p role="alert" className="text-[12.5px] font-semibold text-[var(--admin-danger)]">
             {error}
           </p>
         )}
