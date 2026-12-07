@@ -694,6 +694,23 @@ assert.match(middleware, /mayOpen/, "the gate applies the route's permissions");
 assert.match(middleware, /no-store/, "admin pages are never cached");
 assert.match(middleware, /noindex/, "admin pages are not indexable");
 
+/* An admin cannot review their own badge application. The database enforces it
+   (tests/blue-premium*.test.mjs pin the rule); the page has to say so before
+   the click, or every admin finds out by being refused. */
+const verificationsPage = await read("app/admin/verifications/page.tsx");
+assert.match(
+  verificationsPage,
+  /target\.user_id === admin\.user_id/,
+  "the verification queue must recognise the signed-in admin's own application"
+);
+assert.match(
+  verificationsPage,
+  /ownApplication\s*\?/,
+  "the page must replace the approve/reject buttons with an explanation for an admin's own application"
+);
+const approveRoute = await read("app/api/admin/verifications/[id]/approve/route.ts");
+assert.match(approveRoute, /cannot review your own application/, "the server still refuses a self-review");
+
 const layout = await read("app/admin/layout.tsx");
 assert.match(layout, /readIdentity/, "the layout takes the identity from the middleware's header");
 const shell = await read("components/admin/AdminShell.tsx");
