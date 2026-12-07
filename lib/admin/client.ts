@@ -14,6 +14,8 @@ import { hasConsoleSession } from "@/lib/admin/cookie";
  *   • A console session (the httpOnly `whisper_admin_session` cookie). The
  *     cookie rides along on a same-origin request; nothing is attached by hand.
  *     `lib/admin/auth.ts` verifies it and checks the role's permission.
+ *     `hasConsoleSession()` answers from the readable marker cookie set beside
+ *     it, because the page cannot see an httpOnly cookie.
  *   • The older pair: the caller's Supabase access token and the admin PIN.
  *     Both are checked server-side in lib/admin/auth.ts before any data is
  *     touched, and neither is sufficient alone.

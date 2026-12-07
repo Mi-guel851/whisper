@@ -556,6 +556,12 @@ assert.match(proxy, /CSRF_HEADER = "x-whisper-console"/);
 assert.match(proxy, /req\.headers\.get\(CSRF_HEADER\) !== "1"/, "a request without the custom header is refused");
 assert.match(proxy, /delete payload\.session_token/, "the session token is removed from the response body");
 assert.match(proxy, /sessionCookieHeader\(token, expiresAt\)/, "a new session goes into the cookie");
+assert.match(
+  proxy,
+  /sessionMarkerCookieHeader\(expiresAt\)/,
+  "a new session also sets the readable marker, or the page cannot tell it is signed in"
+);
+assert.match(proxy, /clearSessionMarkerCookieHeader\(\)/, "the proxy removes the marker with the session");
 console.log(`PASS the proxy exposes ${allowed.size} of ${functionsOnDisk.length} functions, each with a role check`);
 
 /* The cookie: httpOnly so script cannot read it, Lax so a cross-site POST does
@@ -571,6 +577,54 @@ assert.match(session, /Max-Age=0/, "signing out expires the cookie");
 const cookie = await read("lib/admin/cookie.ts");
 assert.match(cookie, /whisper_admin_session/, "the cookie name lives in one module both halves import");
 assert.match(session, /from "@\/lib\/admin\/cookie"/, "the server half imports the shared cookie name");
+
+/* The marker, and why it exists. `document.cookie` cannot see an httpOnly
+   cookie at all, so a `hasConsoleSession` that looked for the session cookie
+   would always answer "no": every page on the legacy routes would then ask for
+   an app sign-in the browser did not have. This is the regression that check
+   exists to stop, and it shipped once. */
+const sessionModule = await import("@/lib/admin/session");
+const cookieModule = await import("@/lib/admin/cookie");
+
+assert.notEqual(
+  cookieModule.SESSION_MARKER_COOKIE,
+  cookieModule.SESSION_COOKIE,
+  "the marker must be a different cookie from the session"
+);
+assert.match(
+  cookie,
+  /startsWith\(`\$\{SESSION_MARKER_COOKIE\}=\`\)/,
+  "hasConsoleSession must look for the marker; the session cookie is httpOnly and invisible to document.cookie"
+);
+
+const inAnHour = new Date(Date.now() + 3_600_000);
+const liveSession = sessionModule.sessionCookieHeader("a".repeat(128), inAnHour);
+const liveMarker = sessionModule.sessionMarkerCookieHeader(inAnHour);
+assert.match(liveSession, /^whisper_admin_session=a{128}; Path=\/; HttpOnly;/, "the session cookie is httpOnly");
+assert.match(liveMarker, /^whisper_admin_session_present=1; Path=\//, "the marker is set next to it");
+assert.doesNotMatch(liveMarker, /HttpOnly/, "the marker must be readable, or the page can never see a session");
+assert.match(liveMarker, /SameSite=Lax/);
+assert.match(liveSession, /Max-Age=3\d{3}/);
+assert.match(liveMarker, /Max-Age=3\d{3}/, "the marker lives exactly as long as the session");
+assert.match(sessionModule.clearSessionCookieHeader(), /^whisper_admin_session=; .*Max-Age=0/);
+assert.match(sessionModule.clearSessionMarkerCookieHeader(), /^whisper_admin_session_present=; .*Max-Age=0/);
+assert.equal(
+  sessionModule.hasSessionMarker(new Headers({ cookie: "whisper_admin_session_present=1; x=1" })),
+  true
+);
+assert.equal(sessionModule.hasSessionMarker(new Headers({ cookie: "whisper_admin_session=abc" })), false);
+
+/* What the browser sees. An httpOnly cookie is not in document.cookie, so the
+   only thing the page can ever find there is the marker. */
+const realDocument = globalThis.document;
+try {
+  globalThis.document = { cookie: "whisper_admin_session_present=1; theme=dark" };
+  assert.equal(cookieModule.hasConsoleSession(), true, "the marker means signed in");
+  globalThis.document = { cookie: "theme=dark" };
+  assert.equal(cookieModule.hasConsoleSession(), false, "no marker means no session to send");
+} finally {
+  globalThis.document = realDocument;
+}
 
 /* No browser-side code may hold the session token. */
 const browserSources = [
@@ -604,6 +658,12 @@ assert.match(
   "an incoming identity header is stripped before the middleware sets its own — otherwise a client could name itself"
 );
 assert.match(middleware, /requestHeaders\.set\(IDENTITY_HEADER, gate\.value\)/);
+assert.match(
+  middleware,
+  /sessionMarkerCookieHeader\(session\.expires_at\)/,
+  "the middleware sets the marker for a session that arrived without one"
+);
+assert.match(middleware, /clearSessionMarkerCookieHeader\(\)/, "the middleware removes the marker with the session");
 assert.match(
   middleware,
   /isAdminPath\(pathname\) \|\| pathname === ADMIN_LOGIN_PATH/,

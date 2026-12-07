@@ -3,8 +3,10 @@ import type { NextRequest } from "next/server";
 import {
   callAdminFunction,
   clearSessionCookieHeader,
+  clearSessionMarkerCookieHeader,
   readSessionCookie,
   sessionCookieHeader,
+  sessionMarkerCookieHeader,
 } from "@/lib/admin/session";
 
 /**
@@ -132,10 +134,10 @@ async function handle(req: NextRequest, fn: string): Promise<Response> {
        was doing. Clearing the cookie here means the next page load goes
        straight to the login screen instead of bouncing through the middleware. */
     if (result.status === 401) {
-      return Response.json({ error: result.message, code: result.code }, {
-        status: 401,
-        headers: { "Set-Cookie": clearSessionCookieHeader(), "Cache-Control": "no-store" },
-      });
+      const headers = new Headers({ "Cache-Control": "no-store" });
+      headers.append("Set-Cookie", clearSessionCookieHeader());
+      headers.append("Set-Cookie", clearSessionMarkerCookieHeader());
+      return Response.json({ error: result.message, code: result.code }, { status: 401, headers });
     }
     return Response.json(
       { error: result.message, code: result.code },
@@ -154,13 +156,18 @@ async function handle(req: NextRequest, fn: string): Promise<Response> {
 
   const headers = new Headers({ "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
   if (token && expiresAt) {
-    headers.set("Set-Cookie", sessionCookieHeader(token, expiresAt));
+    headers.append("Set-Cookie", sessionCookieHeader(token, expiresAt));
+    /* The marker goes out with the session, every time. Without it the page
+       cannot tell that a session exists (the session cookie is httpOnly), and
+       falls back to the older token-and-PIN transport. */
+    headers.append("Set-Cookie", sessionMarkerCookieHeader(expiresAt));
   }
 
   /* Signing out of this session removes the cookie. Revoking every *other*
      session does not, and the function says which happened. */
   if (fn === "admin-logout" && method === "POST" && payload.signed_out === true) {
-    headers.set("Set-Cookie", clearSessionCookieHeader());
+    headers.append("Set-Cookie", clearSessionCookieHeader());
+    headers.append("Set-Cookie", clearSessionMarkerCookieHeader());
   }
 
   return Response.json(payload, { status: result.status, headers });

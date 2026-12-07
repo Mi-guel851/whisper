@@ -61,6 +61,13 @@ Three properties fall out of that shape:
   nothing would hide the interesting case.
 - **Revocation is server-side.** Signing out revokes the row. A cookie dropped
   without revoking would leave a working token for the rest of its life.
+- **A second cookie says that a session exists.** `whisper_admin_session_present`
+  is set next to the token and removed with it. It is not a credential: `1` is
+  its only value, and every request is authorized by the token or refused. It
+  exists because `document.cookie` cannot see an httpOnly cookie, and the pages
+  still on `/api/admin/*` have to know which credential to send. A script on
+  this origin can learn from it that the browser is signed in to the console,
+  and nothing more.
 - **Role changes revoke sessions.** A downgrade cannot be outlived by a session
   created before it.
 

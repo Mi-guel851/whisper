@@ -8,9 +8,12 @@ import {
   IDENTITY_HEADER,
   SESSION_IDLE_SECONDS,
   clearSessionCookieHeader,
+  clearSessionMarkerCookieHeader,
+  hasSessionMarker,
   identityHeaderValue,
   readSessionCookie,
   sessionCookieHeader,
+  sessionMarkerCookieHeader,
   verifyAdminSession,
 } from "@/lib/admin/session";
 import {
@@ -51,7 +54,7 @@ import {
 type AdminGate =
   | { kind: "pass" }
   | { kind: "redirect"; location: string; clearCookie?: boolean }
-  | { kind: "identity"; value: string; refreshCookie?: string };
+  | { kind: "identity"; value: string; cookies?: string[] };
 
 /** Every path the console owns: the `/admin` pages and the sign-in page. */
 function isAdminPath(pathname: string): boolean {
@@ -93,12 +96,17 @@ async function adminGate(req: NextRequest): Promise<AdminGate> {
      when the remaining life is visibly shorter than a fresh idle window, which
      keeps the common request from carrying a Set-Cookie. */
   const remainingSeconds = (new Date(session.expires_at).getTime() - Date.now()) / 1000;
-  const refreshCookie =
-    token && remainingSeconds < SESSION_IDLE_SECONDS - 90
-      ? sessionCookieHeader(token, session.expires_at)
-      : undefined;
+  const refreshing = Boolean(token) && remainingSeconds < SESSION_IDLE_SECONDS - 90;
+  const cookies: string[] = [];
+  if (refreshing) cookies.push(sessionCookieHeader(token as string, session.expires_at));
+  /* The marker is the cookie the page can see. Set it when the request did not
+     carry one — a session that began before this existed, or a browser that
+     dropped it — and keep it in step whenever the session cookie is refreshed. */
+  if (refreshing || !hasSessionMarker(req.headers)) {
+    cookies.push(sessionMarkerCookieHeader(session.expires_at));
+  }
 
-  return { kind: "identity", value: identityHeaderValue(admin), refreshCookie };
+  return { kind: "identity", value: identityHeaderValue(admin), cookies: cookies.length ? cookies : undefined };
 }
 
 /* ------------------------------------------------------------------------- *
@@ -181,7 +189,10 @@ export async function middleware(req: NextRequest) {
   const gate = await adminGate(req);
   if (gate.kind === "redirect") {
     const response = NextResponse.redirect(new URL(gate.location, req.url), 307);
-    if (gate.clearCookie) response.headers.append("Set-Cookie", clearSessionCookieHeader());
+    if (gate.clearCookie) {
+      response.headers.append("Set-Cookie", clearSessionCookieHeader());
+      response.headers.append("Set-Cookie", clearSessionMarkerCookieHeader());
+    }
     return response;
   }
 
@@ -223,8 +234,8 @@ export async function middleware(req: NextRequest) {
 
   const response = NextResponse.next({ request: { headers: requestHeaders } });
   response.headers.set("Content-Security-Policy-Report-Only", policy);
-  if (gate.kind === "identity" && gate.refreshCookie) {
-    response.headers.append("Set-Cookie", gate.refreshCookie);
+  if (gate.kind === "identity" && gate.cookies) {
+    for (const cookie of gate.cookies) response.headers.append("Set-Cookie", cookie);
   }
   /* Admin pages are per-role and per-session. A shared cache must never hold
      one, and `private` keeps it out of intermediaries even when the response
