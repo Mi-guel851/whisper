@@ -60,6 +60,7 @@ export default function TempPasswordDialog({
 
   return <AnimatePresence propagate>{(
     <Modal
+      className="admin-modal"
       open
       onClose={onClose}
       title="Password Reset Successfully"
@@ -70,7 +71,7 @@ export default function TempPasswordDialog({
       <div className="space-y-4 px-5 pb-5">
         <div className="flex items-start gap-3">
           <span className="grid h-9 w-9 flex-none place-items-center rounded-xl bg-emerald-500/15">
-            <KeyRound size={17} className="text-emerald-300" />
+            <KeyRound size={17} className="text-[var(--admin-success)]" />
           </span>
           <p className="pt-1.5 text-[13px] text-[var(--admin-muted)]">
             Temporary password for{" "}
@@ -98,7 +99,7 @@ export default function TempPasswordDialog({
           </AdminButton>
 
           {copyFailed && (
-            <p className="text-[11.5px] font-semibold text-amber-300">
+            <p className="text-[11.5px] font-semibold text-[var(--admin-warning)]">
               Copying isn&apos;t available here — tap the password to select it.
             </p>
           )}
@@ -114,7 +115,7 @@ export default function TempPasswordDialog({
             the admin is the only person who can do anything about it. */}
         {!result.profile_flagged || !result.sessions_revoked ? (
           <div className="flex items-start gap-2.5 rounded-xl border border-amber-500/20 bg-amber-500/8 p-3">
-            <TriangleAlert size={15} className="mt-0.5 flex-none text-amber-300" />
+            <TriangleAlert size={15} className="mt-0.5 flex-none text-[var(--admin-warning)]" />
             <p className="text-[12px] leading-relaxed text-amber-100/90">
               {!result.profile_flagged
                 ? "The password was changed, but this account was not flagged to replace it on next login — a migration is missing. Ask them to change it themselves."

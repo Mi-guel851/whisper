@@ -165,11 +165,7 @@ export default function AdminAnnouncementsPage() {
                 type="button"
                 onClick={() => setTab(option.key)}
                 aria-pressed={tab === option.key}
-                className={`flex-none whitespace-nowrap rounded-lg px-3 py-1.5 text-[12px] font-bold transition ${
-                  tab === option.key
-                    ? "bg-purple-500/20 text-purple-200"
-                    : "text-[var(--admin-muted)] hover:bg-[var(--admin-hover)] hover:text-[var(--admin-text)]"
-                }`}
+                className="admin-chip flex-none"
               >
                 {option.label}
               </button>
@@ -199,7 +195,7 @@ export default function AdminAnnouncementsPage() {
             }
           />
         ) : (
-          <ul className="divide-y divide-white/5">
+          <ul className="divide-y divide-[var(--admin-line)]">
             {announcements.map((announcement) => {
               const busy = busyId === announcement.id;
               const total = announcement.total_votes ?? 0;
@@ -277,7 +273,7 @@ export default function AdminAnnouncementsPage() {
                                 <span className="w-40 flex-none truncate text-[12px] text-[var(--admin-text)]">{option}</span>
                                 <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-[var(--admin-hover)]">
                                   <div
-                                    className="h-full rounded-full bg-purple-500/70 transition-[width] duration-500"
+                                    className="h-full rounded-full bg-[var(--admin-accent-strong)] transition-[width] duration-500"
                                     style={{ width: `${pct}%` }}
                                   />
                                 </div>

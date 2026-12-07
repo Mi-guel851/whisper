@@ -172,7 +172,7 @@ export default function AdminSettingsPage() {
         ) : live.length === 0 ? (
           <AdminEmptyState title="No active sessions" body="Sign in again to start one." />
         ) : (
-          <ul className="divide-y divide-white/5">
+          <ul className="divide-y divide-[var(--admin-line)]">
             {live.map((session) => (
               <li key={session.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
                 <div className="flex min-w-0 items-start gap-3">
@@ -187,7 +187,7 @@ export default function AdminSettingsPage() {
                     <p className="truncate text-[13px] font-semibold">
                       {session.device || "Unknown device"}
                       {session.current && (
-                        <span className="ml-2 text-[11px] font-bold uppercase tracking-wide text-purple-300">
+                        <span className="ml-2 text-[11px] font-bold uppercase tracking-wide text-[var(--admin-accent)]">
                           this device
                         </span>
                       )}

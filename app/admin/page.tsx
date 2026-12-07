@@ -146,7 +146,7 @@ export default function AdminOverviewPage() {
         </AdminPanel>
 
         <AdminPanel title="Day by day" subtitle="Newest first">
-          <ul className="max-h-[19rem] divide-y divide-white/5 overflow-y-auto">
+          <ul className="max-h-[19rem] divide-y divide-[var(--admin-line)] overflow-y-auto">
             {(loading ? PLACEHOLDER_DAYS : recentDays).map((day) => (
               <li key={day.date} className="flex items-center justify-between gap-3 px-4 py-2.5">
                 <span className="text-[12.5px] text-[var(--admin-muted)]">{formatDayLabel(day.date)}</span>
@@ -244,8 +244,8 @@ export default function AdminOverviewPage() {
         <AdminPanel title="Announcements" subtitle="Live right now">
           <div className="flex items-center justify-between gap-4 p-4">
             <div className="flex items-center gap-3">
-              <span className="grid h-10 w-10 place-items-center rounded-xl bg-purple-500/15">
-                <Megaphone size={18} className="text-purple-300" />
+              <span className="grid h-10 w-10 place-items-center rounded-xl bg-[var(--admin-accent-bg)]">
+                <Megaphone size={18} className="text-[var(--admin-accent)]" />
               </span>
               <div>
                 <p className="admin-numeric text-xl font-black text-[var(--admin-text)]">

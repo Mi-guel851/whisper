@@ -138,7 +138,7 @@ export default function AdminTeamPage() {
               className={adminInputClass}
             >
               {ALL_ROLES.map((option) => (
-                <option key={option} value={option} className="bg-[#100b1e]">
+                <option key={option} value={option}>
                   {ROLE_LABELS[option]}
                 </option>
               ))}
@@ -158,7 +158,7 @@ export default function AdminTeamPage() {
 
           <div className="sm:col-span-3">
             {formError && (
-              <p role="alert" className="mb-2 text-[12.5px] font-semibold text-red-300">
+              <p role="alert" className="mb-2 text-[12.5px] font-semibold text-[var(--admin-danger)]">
                 {formError}
               </p>
             )}
@@ -202,7 +202,7 @@ export default function AdminTeamPage() {
                           {member.notes}
                         </p>
                       )}
-                      {isSelf && <p className="mt-0.5 text-[11px] text-purple-300">you</p>}
+                      {isSelf && <p className="mt-0.5 text-[11px] text-[var(--admin-accent)]">you</p>}
                     </AdminTd>
 
                     <AdminTd>
@@ -216,7 +216,7 @@ export default function AdminTeamPage() {
                         className={`${adminInputClass} max-w-[10rem] py-1.5`}
                       >
                         {ALL_ROLES.map((option) => (
-                          <option key={option} value={option} className="bg-[#100b1e]">
+                          <option key={option} value={option}>
                             {ROLE_LABELS[option]}
                           </option>
                         ))}
@@ -303,7 +303,7 @@ export default function AdminTeamPage() {
       </AdminPanel>
 
       <AdminPanel title="What each role can do">
-        <dl className="divide-y divide-white/5">
+        <dl className="divide-y divide-[var(--admin-line)]">
           {ALL_ROLES.map((option) => (
             <div key={option} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-4 py-3 sm:px-5">
               <dt className="w-28 flex-none text-[13px] font-bold">{ROLE_LABELS[option]}</dt>

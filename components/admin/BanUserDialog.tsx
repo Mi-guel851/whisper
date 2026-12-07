@@ -88,6 +88,7 @@ export default function BanUserDialog({
 
   return <AnimatePresence propagate>{(
     <Modal
+      className="admin-modal"
       open
       onClose={busy ? () => undefined : onClose}
       title="Ban user"
@@ -99,7 +100,7 @@ export default function BanUserDialog({
     >
       <div className="space-y-4 px-5 pb-5">
         <div className="flex items-start gap-3 rounded-xl border border-red-500/20 bg-red-500/8 p-3.5">
-          <ShieldOff size={17} className="mt-0.5 flex-none text-red-300" />
+          <ShieldOff size={17} className="mt-0.5 flex-none text-[var(--admin-danger)]" />
           <p className="text-[12.5px] leading-relaxed text-red-100/90">
             They will not be able to send whispers, messages or posts, react to
             anything, or move coins. Their data is not deleted, and this can be
@@ -126,7 +127,7 @@ export default function BanUserDialog({
             className={adminInputClass}
           >
             {DURATIONS.map((option) => (
-              <option key={option.key} value={option.key} className="bg-[#100b1e]">
+              <option key={option.key} value={option.key}>
                 {option.label}
               </option>
             ))}
@@ -134,7 +135,7 @@ export default function BanUserDialog({
         </AdminField>
 
         {error && (
-          <p role="alert" className="text-[12.5px] font-semibold text-red-300">
+          <p role="alert" className="text-[12.5px] font-semibold text-[var(--admin-danger)]">
             {error}
           </p>
         )}

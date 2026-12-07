@@ -308,7 +308,7 @@ export default function AdminPaymentsPage() {
                   />
                 </label>
                 <p className="flex items-start gap-2 text-[11.5px] leading-relaxed text-[var(--admin-muted)]">
-                  <AlertTriangle size={14} className="mt-0.5 flex-none text-amber-300" />
+                  <AlertTriangle size={14} className="mt-0.5 flex-none text-[var(--admin-warning)]" />
                   Each reference is re-verified with Paystack at the moment you approve. A charge that is
                   not successful, or whose owner or quantity cannot be established, is refused rather than
                   guessed. A payment already credited is reported as a replay and credits nothing.

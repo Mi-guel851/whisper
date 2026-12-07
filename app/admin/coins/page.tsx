@@ -150,7 +150,7 @@ export default function AdminCoinsPage() {
             key={preset}
             type="button"
             onClick={() => setAmount(String(preset))}
-            className="admin-numeric rounded-full border border-[var(--admin-line)] px-3 py-1.5 text-[12px] font-bold text-[var(--admin-muted)] transition hover:border-purple-400/40 hover:text-[var(--admin-text)]"
+            className="admin-chip admin-numeric"
           >
             {preset}
           </button>
@@ -221,7 +221,7 @@ export default function AdminCoinsPage() {
             ) : searching && !results ? (
               <AdminSkeletonRows rows={3} columns={3} />
             ) : results && results.users.length > 0 && !selected ? (
-              <ul className="divide-y divide-white/5 overflow-hidden rounded-xl border border-[var(--admin-line)]">
+              <ul className="divide-y divide-[var(--admin-line)] overflow-hidden rounded-xl border border-[var(--admin-line)]">
                 {results.users.map((user) => (
                   <li key={user.id}>
                     <button
@@ -276,7 +276,7 @@ export default function AdminCoinsPage() {
                 </div>
 
                 <div className="flex items-center gap-2 rounded-lg bg-[var(--admin-input)] px-3 py-2">
-                  <CoinsIcon size={15} className="text-purple-300" />
+                  <CoinsIcon size={15} className="text-[var(--admin-accent)]" />
                   <span className="text-[12.5px] text-[var(--admin-muted)]">Current balance</span>
                   <span className="admin-numeric ml-auto text-[13px] font-bold text-[var(--admin-text)]">
                     {selected.coin_balance.toLocaleString()}

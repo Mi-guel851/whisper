@@ -238,9 +238,7 @@ export default function AdminModerationPage() {
                 type="button"
                 onClick={() => setScope(option)}
                 aria-pressed={scope === option}
-                className={`rounded-lg px-3 py-1.5 text-[12px] font-bold transition ${
-                  scope === option ? "bg-purple-500/20 text-purple-200" : "text-[var(--admin-muted)] hover:text-[var(--admin-text)]"
-                }`}
+                className="admin-chip"
               >
                 {option === "active" ? "Active" : "All"}
               </button>
@@ -277,7 +275,7 @@ export default function AdminModerationPage() {
                   <AdminTd>
                     <Link
                       href={`/admin/users/${ban.user_id}`}
-                      className="inline-flex items-center gap-1 text-[13px] font-bold text-[var(--admin-text)] hover:text-purple-300"
+                      className="inline-flex items-center gap-1 text-[13px] font-bold text-[var(--admin-text)] hover:text-[var(--admin-accent)]"
                     >
                       @{ban.username ?? "unknown"}
                       <ExternalLink size={11} />
@@ -327,7 +325,7 @@ export default function AdminModerationPage() {
                     ) : (
                       <Link
                         href={`/admin/users/${ban.user_id}`}
-                        className="inline-flex items-center gap-1 text-[12px] font-bold text-purple-300 hover:text-[var(--admin-text)]"
+                        className="inline-flex items-center gap-1 text-[12px] font-bold text-[var(--admin-accent)] hover:text-[var(--admin-text)]"
                       >
                         <Flag size={12} />
                         Review

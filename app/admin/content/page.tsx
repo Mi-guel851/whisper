@@ -136,11 +136,7 @@ export default function AdminContentPage() {
                 type="button"
                 onClick={() => setStatus(tab.key)}
                 aria-pressed={status === tab.key}
-                className={`flex-none whitespace-nowrap rounded-lg px-3 py-1.5 text-[12px] font-bold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-400/70 ${
-                  status === tab.key
-                    ? "bg-purple-500/20 text-purple-200"
-                    : "text-[var(--admin-muted)] hover:bg-[var(--admin-hover)] hover:text-[var(--admin-text)]"
-                }`}
+                className="admin-chip flex-none"
               >
                 {tab.label}
               </button>
@@ -176,7 +172,7 @@ export default function AdminContentPage() {
                       {report.author_username ? (
                         <Link
                           href={`/admin/users/${report.author_id}`}
-                          className="inline-flex items-center gap-1 text-[13px] font-bold text-[var(--admin-text)] hover:text-purple-300"
+                          className="inline-flex items-center gap-1 text-[13px] font-bold text-[var(--admin-text)] hover:text-[var(--admin-accent)]"
                         >
                           @{report.author_username}
                           <ExternalLink size={11} />
@@ -262,7 +258,7 @@ export default function AdminContentPage() {
             />
 
             {error && (
-              <p role="alert" className="text-[12.5px] font-semibold text-red-300">
+              <p role="alert" className="text-[12.5px] font-semibold text-[var(--admin-danger)]">
                 {error}
               </p>
             )}
