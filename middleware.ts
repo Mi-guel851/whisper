@@ -4,6 +4,102 @@ import {
   CANONICAL_PUBLIC_ORIGIN,
   shouldRedirectToCanonical,
 } from "@/shared/publicOrigins";
+import {
+  IDENTITY_HEADER,
+  SESSION_IDLE_SECONDS,
+  clearSessionCookieHeader,
+  identityHeaderValue,
+  readSessionCookie,
+  sessionCookieHeader,
+  verifyAdminSession,
+} from "@/lib/admin/session";
+import {
+  ADMIN_GATE_FALLBACK_PATH,
+  ADMIN_LOGIN_LEGACY_PATH,
+  ADMIN_LOGIN_PATH,
+  mayOpen,
+} from "@/lib/admin/routes";
+
+/* ------------------------------------------------------------------------- *
+ * THE /admin GATE
+ *
+ * Every /admin page requires a live admin session. The sign-in page is not
+ * under /admin — it has its own address (ADMIN_LOGIN_PATH) — so there is no
+ * page in the gated prefix that an unauthenticated visitor can render.
+ * The check is one call to the `admin-verify-session` Edge Function, which is
+ * the only thing in this product that knows what a session is — the session
+ * table, the role matrix and the audit trail all live there, and a second
+ * opinion here would be a second thing to get wrong.
+ *
+ * WHAT THIS DOES AND DOES NOT SECURE
+ *
+ * It keeps an unauthenticated visitor off every admin page, and a role out of
+ * the pages it does not own. It does not secure any data: every request the
+ * console makes goes back through the proxy to an Edge Function that checks
+ * the session and the permission again. A page that renders is a page whose
+ * session was valid a moment ago — nothing more.
+ *
+ * A visitor it cannot admit is sent to ADMIN_GATE_FALLBACK_PATH, never to the
+ * sign-in page: the console does not advertise where to sign in. `/admin`
+ * itself still answers (with that redirect), so the existence of an admin
+ * area is not a secret. What is not advertised is the way in.
+ *
+ * The identity is passed to the app in `x-admin-identity` so the layout can
+ * render the sidebar for the right role without another round trip. The header
+ * is deleted on every request before it is set, so a client cannot supply one.
+ * ------------------------------------------------------------------------- */
+type AdminGate =
+  | { kind: "pass" }
+  | { kind: "redirect"; location: string; clearCookie?: boolean }
+  | { kind: "identity"; value: string; refreshCookie?: string };
+
+/** Every path the console owns: the `/admin` pages and the sign-in page. */
+function isAdminPath(pathname: string): boolean {
+  return pathname === "/admin" || pathname.startsWith("/admin/") || pathname === ADMIN_LOGIN_PATH;
+}
+
+async function adminGate(req: NextRequest): Promise<AdminGate> {
+  const { pathname } = req.nextUrl;
+  /* The sign-in page needs no session, so it sits outside `/admin` and the
+     gate has no exception to make for it. Nothing else is public. */
+  if (!isAdminPath(pathname) || pathname === ADMIN_LOGIN_PATH) return { kind: "pass" };
+
+  const token = readSessionCookie(req.headers);
+  const verified = await verifyAdminSession(token, req.headers);
+
+  if (!verified.ok) {
+    /* A neutral page, never the sign-in page: a redirect to the sign-in page
+       would publish its address to everyone who types `/admin`. An admin who
+       lands here knows where to sign in. Nothing about the console rides along
+       — no `next`, no error code — because there is no page left to show it
+       on, and a query string would only be something to read. */
+    return { kind: "redirect", location: ADMIN_GATE_FALLBACK_PATH, clearCookie: verified.status === 401 };
+  }
+
+  const { admin, session } = verified.data;
+  /* The sign-in page's old address. Signed in, there is nothing to sign in
+     to, so the console is where they meant to be. Everyone else took the
+     branch above and is on the neutral page. */
+  if (pathname === ADMIN_LOGIN_LEGACY_PATH) return { kind: "redirect", location: "/admin" };
+  if (!mayOpen(pathname, admin.permissions)) {
+    const home = new URL("/admin", req.url);
+    home.searchParams.set("denied", pathname);
+    return { kind: "redirect", location: `${home.pathname}${home.search}` };
+  }
+
+  /* `admin_touch_session` moved the expiry forward. The cookie's own Max-Age
+     was set at the last touch, so without this an admin who has been working
+     for hours would be signed out by the browser mid-session. Only refreshed
+     when the remaining life is visibly shorter than a fresh idle window, which
+     keeps the common request from carrying a Set-Cookie. */
+  const remainingSeconds = (new Date(session.expires_at).getTime() - Date.now()) / 1000;
+  const refreshCookie =
+    token && remainingSeconds < SESSION_IDLE_SECONDS - 90
+      ? sessionCookieHeader(token, session.expires_at)
+      : undefined;
+
+  return { kind: "identity", value: identityHeaderValue(admin), refreshCookie };
+}
 
 /* ------------------------------------------------------------------------- *
  * CANONICAL HOST REDIRECT
@@ -78,9 +174,16 @@ export const config = {
 
 const PAYSTACK = "https://js.paystack.co https://*.paystackimgs.com";
 
-export function middleware(req: NextRequest) {
+export async function middleware(req: NextRequest) {
   const canonical = canonicalHostRedirect(req);
   if (canonical) return canonical;
+
+  const gate = await adminGate(req);
+  if (gate.kind === "redirect") {
+    const response = NextResponse.redirect(new URL(gate.location, req.url), 307);
+    if (gate.clearCookie) response.headers.append("Set-Cookie", clearSessionCookieHeader());
+    return response;
+  }
 
   const nonce =
     typeof crypto.randomUUID === "function"
@@ -113,8 +216,23 @@ export function middleware(req: NextRequest) {
 
   const requestHeaders = new Headers(req.headers);
   requestHeaders.set("x-nonce", nonce);
+  /* Stripped on every route, not just /admin: a header a client can set on one
+     path is a header some future reader on another path might trust. */
+  requestHeaders.delete(IDENTITY_HEADER);
+  if (gate.kind === "identity") requestHeaders.set(IDENTITY_HEADER, gate.value);
 
   const response = NextResponse.next({ request: { headers: requestHeaders } });
   response.headers.set("Content-Security-Policy-Report-Only", policy);
+  if (gate.kind === "identity" && gate.refreshCookie) {
+    response.headers.append("Set-Cookie", gate.refreshCookie);
+  }
+  /* Admin pages are per-role and per-session. A shared cache must never hold
+     one, and `private` keeps it out of intermediaries even when the response
+     happens to look cacheable. The sign-in page gets the same treatment: it is
+     not per-session, but it is not a page to cache or index either. */
+  if (isAdminPath(req.nextUrl.pathname)) {
+    response.headers.set("Cache-Control", "private, no-store");
+    response.headers.set("X-Robots-Tag", "noindex, nofollow");
+  }
   return response;
 }

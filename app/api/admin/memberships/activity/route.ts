@@ -6,7 +6,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export async function POST(req: NextRequest) {
   try {
     const body = (await req.json()) as Record<string, unknown>;
-    const { db, adminId } = await requireAdmin(req, body);
+    const { db, adminId } = await requireAdmin(req, body, "memberships.view");
     const user = typeof body.user_id === "string" ? body.user_id : "";
     const day = typeof body.day === "string" ? body.day : "";
     const reason = typeof body.reason === "string" ? body.reason.trim() : "";

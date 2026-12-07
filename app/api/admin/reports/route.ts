@@ -20,7 +20,7 @@ const STATUSES = new Set(["all", "pending", "reviewing", "resolved", "dismissed"
 
 export async function GET(req: NextRequest) {
   try {
-    const admin = await requireAdmin(req);
+    const admin = await requireAdmin(req, undefined, "reports.view");
     const params = new URL(req.url).searchParams;
 
     const statusParam = params.get("status") ?? "pending";

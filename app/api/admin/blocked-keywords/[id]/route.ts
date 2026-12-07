@@ -24,7 +24,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
       body = {};
     }
 
-    const { db, adminId } = await requireAdmin(req, body);
+    const { db, adminId } = await requireAdmin(req, body, "keywords.manage");
     const { id } = await ctx.params;
     if (!UUID_RE.test(id)) {
       return Response.json({ error: "Invalid keyword id." }, { status: 400 });
@@ -57,7 +57,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
 
 export async function DELETE(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   try {
-    const { db, adminId } = await requireAdmin(req);
+    const { db, adminId } = await requireAdmin(req, undefined, "keywords.manage");
     const { id } = await ctx.params;
     if (!UUID_RE.test(id)) {
       return Response.json({ error: "Invalid keyword id." }, { status: 400 });

@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { handleAdminError, requireAdmin } from "@/lib/admin/auth";
+import { handleAdminError, requireAdmin, requirePermission } from "@/lib/admin/auth";
 
 /**
  * Lifting a ban.
@@ -18,6 +18,7 @@ export async function DELETE(
 ) {
   try {
     const admin = await requireAdmin(req);
+    requirePermission(admin, "users.ban");
     const { userId } = await params;
 
     if (!UUID_PATTERN.test(userId)) {

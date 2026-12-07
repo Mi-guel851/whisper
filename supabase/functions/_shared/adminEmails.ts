@@ -62,3 +62,13 @@ export function isAdminEmail(email: string | null | undefined): boolean {
   if (!email) return false;
   return adminEmails().has(email.trim().toLowerCase());
 }
+
+/**
+ * The two operator identities stay protected even if the panel allowlist
+ * changes. Mirrors `isProtectedAdminEmail` in lib/admin/emails.ts, which
+ * admin-ban-user uses so an operator account cannot be banned from the console.
+ */
+export function isProtectedAdminEmail(email: string | null | undefined): boolean {
+  const normalized = email?.trim().toLowerCase();
+  return Boolean(normalized && (DEFAULT_ADMIN_EMAILS as readonly string[]).includes(normalized));
+}

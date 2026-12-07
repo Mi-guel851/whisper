@@ -24,7 +24,7 @@ const SCOPES = new Set(["all", "user", "report", "announcement", "coin"]);
 
 export async function GET(req: NextRequest) {
   try {
-    const admin = await requireAdmin(req);
+    const admin = await requireAdmin(req, undefined, "audit.view");
     const params = new URL(req.url).searchParams;
 
     const scopeParam = params.get("scope") ?? "all";

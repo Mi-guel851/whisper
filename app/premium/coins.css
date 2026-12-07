@@ -363,6 +363,8 @@ main.coins-page::before {
 .coins-add-icon { display: grid; place-items: center; width: 36px; height: 36px; flex-shrink: 0; border-radius: 12px; background: color-mix(in srgb, var(--wallet-accent) 14%, transparent); color: var(--wallet-accent); }
 .coins-add-head h2 { margin: 0; font-size: 16px; line-height: 20px; font-weight: 800; letter-spacing: 0; text-transform: none; color: var(--wallet-ink); }
 .coins-add-head p { margin: 2px 0 0; font-size: 12px; line-height: 16px; color: var(--wallet-muted); }
+/* The row already owns the 10px below it; the stacked heading keeps only the gap. */
+.coins-add-head .coins-section-head { margin-bottom: 0; }
 .coins-buy-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 
 /* ── 9. PREMIUM / VERIFICATION CARD ──────────────────────────────────────

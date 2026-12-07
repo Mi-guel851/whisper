@@ -3,6 +3,8 @@ import { timingSafeEqual } from "crypto";
 import type { NextRequest } from "next/server";
 import { clientIp, consumeMulti, rateLimitedResponse, type Guard } from "@/lib/apiGuard";
 import { isAdminEmail } from "@/lib/admin/emails";
+import { readSessionCookie, verifyAdminSession } from "@/lib/admin/session";
+import type { AdminRole, Permission } from "@/lib/admin/roles";
 
 /**
  * The one authorization boundary for every admin operation.
@@ -51,6 +53,21 @@ export type AdminContext = {
   adminEmail: string | null;
   /** Service-role client. Never leaves the server. */
   db: SupabaseClient;
+  /**
+   * The console identity, when the caller authenticated with an admin session
+   * rather than through the legacy gate: the admin_users row, its role, the
+   * permissions that role holds, and the session the request arrived on.
+   */
+  admin?: {
+    id: string;
+    role: AdminRole;
+    permissions: Permission[];
+    sessionId: string;
+    ip: string;
+    userAgent: string;
+  };
+  /** True when the caller came through the legacy email-plus-PIN gate. */
+  legacy: boolean;
 };
 
 export class AdminAuthError extends Error {
@@ -162,7 +179,88 @@ function clearPinFailures(identities: string[]) {
   for (const identity of identities) pinFailures.delete(identity);
 }
 
-export async function requireAdmin(req: NextRequest, body?: unknown): Promise<AdminContext> {
+/* -------------------------------------------------------------------------- */
+/* The legacy gate's latch                                                    */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Whether the old gate (allowlisted email + shared PIN) still opens.
+ *
+ * It is open only while `admin_users` is empty — the bootstrap window, between
+ * deploying the console and inserting its first superadmin. The moment a row
+ * exists the old gate is shut, in the database, for every process, with no
+ * environment variable to forget.
+ *
+ * "The function does not exist" counts as open: that is exactly the state
+ * before the console migrations have been applied, when the old gate is the
+ * only way in. Any other database error is treated as closed, because an
+ * admin surface that opens when the database is unhealthy is an admin surface
+ * that opens when somebody wants it to.
+ *
+ * Cached for a minute per process. The answer changes once, ever.
+ */
+const LATCH_TTL_MS = 60_000;
+let latch: { open: boolean; checkedAt: number } | null = null;
+
+async function legacyGateOpen(db: SupabaseClient): Promise<boolean> {
+  const now = Date.now();
+  if (latch && now - latch.checkedAt < LATCH_TTL_MS) return latch.open;
+
+  let open: boolean;
+  try {
+    const { data, error } = await db.rpc("admin_legacy_gate_open");
+    if (error) {
+      open = error.code === "42883" || error.code === "PGRST202";
+      if (!open) console.error("[admin/auth] legacy gate check failed:", error.code, error.message);
+    } else {
+      /* An explicit `false` closes it. Anything else — true, or a null from a
+         client that has no such function — leaves it as it was. */
+      open = data !== false;
+    }
+  } catch (err) {
+    console.error("[admin/auth] legacy gate check threw:", err);
+    open = false;
+  }
+
+  latch = { open, checkedAt: now };
+  return open;
+}
+
+/** Test seam: the cached answer would otherwise leak between test cases. */
+export function resetLegacyGateCache(): void {
+  latch = null;
+}
+
+/* -------------------------------------------------------------------------- */
+/* The gate                                                                    */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Verifies the caller may perform one admin operation. Throws `AdminAuthError`
+ * on any failure; `handleAdminError` turns that into the response shape every
+ * other route in this app already returns.
+ *
+ * TWO CREDENTIALS, IN ORDER
+ *
+ *   1. AN ADMIN SESSION — the httpOnly cookie (or `x-admin-session`, for a
+ *      server-to-server caller). Verified by the `admin-verify-session` Edge
+ *      Function, which is where the session table, the role matrix and the
+ *      audit trail live. When a session is presented it is the only thing that
+ *      decides: a bad one is a 401, not a reason to try the old gate.
+ *
+ *   2. THE LEGACY GATE — a Supabase account on the email allowlist plus the
+ *      shared `ADMIN_GRANT_PIN`. It exists for the deploy window, while the
+ *      console has no owner yet, and closes itself the moment it does.
+ *
+ * `permission` is what the route needs. A session without it gets a 403 and an
+ * audit row; the legacy gate has no roles and is all-or-nothing, which is one
+ * of the things the console replaced.
+ */
+export async function requireAdmin(
+  req: NextRequest,
+  body?: unknown,
+  permission?: Permission
+): Promise<AdminContext> {
   const ip = clientIp(req.headers);
 
   /* Rate-limited before any crypto or network work. Generous on purpose: this
@@ -170,6 +268,51 @@ export async function requireAdmin(req: NextRequest, body?: unknown): Promise<Ad
      panel. The credential search is throttled by the failure counter below. */
   const limited = await consumeMulti("admin-panel", [ip], 400, 10 * 60_000);
   if (limited) throw new RateLimited(limited);
+
+  /* ---- 1. The console session ------------------------------------------- */
+  const token = readSessionCookie(req.headers) ?? req.headers.get("x-admin-session");
+  if (token) {
+    const verified = await verifyAdminSession(token, req.headers);
+    if (!verified.ok) {
+      /* A 401 means the cookie is stale: the browser should drop it, which
+         every console client does on a 401. A 503 means the check could not be
+         made, and is reported as a server problem rather than as a wrong
+         credential. */
+      throw new AdminAuthError(verified.message, verified.status, verified.status >= 500);
+    }
+
+    const { admin, session } = verified.data;
+    if (permission && !admin.permissions.includes(permission)) {
+      throw new AdminAuthError("Your role does not allow that.", 403);
+    }
+
+    return {
+      adminId: admin.user_id,
+      adminEmail: admin.email,
+      db: serviceClient(),
+      admin: {
+        id: admin.id,
+        role: admin.role,
+        permissions: admin.permissions,
+        sessionId: session.id,
+        ip,
+        userAgent: (req.headers.get("user-agent") ?? "").slice(0, 512),
+      },
+      legacy: false,
+    };
+  }
+
+  /* ---- 2. The legacy gate ------------------------------------------------ */
+  const db = serviceClient();
+  if (!(await legacyGateOpen(db))) {
+    /* The message names no address. This is the answer to an anonymous
+       request, and the sign-in page's address is not something the console
+       hands out to anyone who asks. */
+    throw new AdminAuthError(
+      "The legacy admin gate is closed. Sign in to the admin console.",
+      403
+    );
+  }
 
   if (tooManyPinFailures([ip])) {
     throw new RateLimited({ retryAfterSeconds: Math.ceil(PIN_FAILURE_WINDOW_MS / 1000) });
@@ -239,8 +382,25 @@ export async function requireAdmin(req: NextRequest, body?: unknown): Promise<Ad
   return {
     adminId: user.id,
     adminEmail: (user.email as string | undefined) ?? null,
-    db: serviceClient(),
+    db,
+    legacy: true,
   };
+}
+
+/**
+ * The permission check, for a route whose `requireAdmin` call is pinned to the
+ * exact text `await requireAdmin(req)` by a source contract and therefore
+ * cannot carry the permission as a third argument.
+ *
+ * A caller from the legacy gate has no roles and passes: the legacy gate is
+ * all-or-nothing by definition, and it is closed the moment the console has an
+ * owner.
+ */
+export function requirePermission(context: AdminContext, permission: Permission): void {
+  if (context.legacy) return;
+  if (!context.admin?.permissions.includes(permission)) {
+    throw new AdminAuthError("Your role does not allow that.", 403);
+  }
 }
 
 /** Thrown for 429s so `requireAdmin` stays a single code path. */
@@ -288,7 +448,8 @@ export async function logAdmin(
   adminId: string,
   action: string,
   targetUserId: string | null = null,
-  metadata: Record<string, unknown> = {}
+  metadata: Record<string, unknown> = {},
+  context?: AdminContext
 ): Promise<void> {
   try {
     const { error } = await db.rpc("admin_log", {
@@ -300,6 +461,30 @@ export async function logAdmin(
     if (error) console.error("[admin_log]", error.message);
   } catch (err) {
     console.error("[admin_log]", err);
+  }
+
+  /* The console's own trail. `admin_audit_logs` above is what the System page
+     has always read; `admin_actions` is the table the role-based console is
+     specified against, and it is where the role, the address and the session
+     are recorded. A caller that came through the legacy gate writes only the
+     first: there is no admin_users row to name. */
+  if (context?.admin) {
+    try {
+      const { error } = await db.from("admin_actions").insert({
+        admin_id: context.adminId,
+        admin_user_id: context.admin.id,
+        role: context.admin.role,
+        action_type: action,
+        status: "success",
+        target_user_id: targetUserId,
+        metadata,
+        ip_address: context.admin.ip,
+        user_agent: context.admin.userAgent,
+      });
+      if (error) console.error("[admin_actions]", error.message);
+    } catch (err) {
+      console.error("[admin_actions]", err);
+    }
   }
 }
 

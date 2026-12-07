@@ -3,13 +3,28 @@
 import { MessageSquare, MessageSquareOff, ShieldCheck } from "lucide-react";
 
 import type { AdminStats } from "@/lib/admin/client";
-import { useAdminData } from "@/lib/admin/useAdminData";
+
+import { useConsoleData } from "@/lib/admin/consoleClient";
 import {
   AdminErrorState,
   AdminPanel,
   AdminSkeletonCards,
   AdminStatCard,
 } from "@/components/admin/primitives";
+
+/**
+ * What `admin-get-volume` returns for this page's scope: the handful of counts
+ * the page shows, and none of the rest of the platform aggregate. A role with
+ * `media.view` or `messages.view` but not `analytics.view` gets exactly these
+ * keys and no others.
+ */
+type VolumeResponse = {
+  scope: string;
+  totals: Partial<AdminStats["totals"]>;
+  today: Partial<AdminStats["today"]>;
+  computed_at: string | null;
+  generated_at: string | null;
+};
 
 /**
  * Message volume.
@@ -35,7 +50,7 @@ import {
  * the report that references it.
  */
 export default function AdminMessagesPage() {
-  const { data, loading, error, reload } = useAdminData<AdminStats>("/api/admin/stats");
+  const { data, loading, error, reload } = useConsoleData<VolumeResponse>("admin-get-volume", { query: { scope: "messages" } });
 
   if (error) {
     return (

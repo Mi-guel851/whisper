@@ -2,44 +2,37 @@
 
 import { supabase } from "@/lib/supabase/client";
 import { AdminRequestError, clearStoredPin, getStoredPin } from "@/lib/admin/client";
+import { hasConsoleSession } from "@/lib/admin/cookie";
+import { consoleFetch } from "@/lib/admin/consoleClient";
 
 /**
  * The browser half of the admin password reset.
  *
- * WHY THIS ONE CALL DOES NOT GO THROUGH adminFetch
+ * ONE FUNCTION, TWO CALLERS
  *
- * Every other admin request in this app goes to `/api/admin/*` through
- * `lib/admin/client.ts`, which attaches the access token and the PIN and lets
- * `lib/admin/auth.ts` decide. This one goes straight to the Edge Function at
- * `supabase/functions/admin-reset-password`, because that is where the reset
- * lives: the function holds the service role key, writes the password into
- * GoTrue and returns the temporary value. Routing it through a Next.js handler
- * would mean a second server-side implementation of the same privileged write,
- * with its own copy of the password passing through it.
+ * `supabase/functions/admin-reset-password` is the only place a reset is
+ * implemented. It is reached two ways:
  *
- * So the authorization has to be established in the function itself, and it is:
- * the JWT is validated by `auth.getUser()`, the email GoTrue returns for it is
- * checked against the same allowlist `lib/admin/emails.ts` publishes, and the
- * admin PIN is required whenever `ADMIN_GRANT_PIN` is set as a function secret.
- * Read the header of that file for the full argument.
+ *   • From this console, through `/api/admin/console/admin-reset-password`. The
+ *     admin is signed in with a console session, the proxy adds the session
+ *     header, and the function authorises on the role (`users.reset_password`).
+ *     No PIN is involved, because the console session already carried a password
+ *     and a TOTP code.
  *
- * WHAT THIS MODULE ADDS
+ *   • From the older PIN-unlocked panel, straight from the browser with
+ *     `supabase.functions.invoke`. There the function authorises on the Supabase
+ *     JWT, the allowlist and the PIN.
  *
- * Three things `supabase.functions.invoke` does not do:
- *   1. Sends the PIN. The panel keeps it in sessionStorage; the function needs
- *      it in a header, because a credential in a request body ends up in
- *      proxies' request logs (the same reasoning as `x-admin-pin` in
- *      lib/admin/auth.ts).
- *   2. Turns the three supabase-js error classes into the one
- *      `AdminRequestError` every admin caller already handles.
- *   3. Maps the function's own status codes onto messages an operator can act
- *      on, and clears the stored PIN on a 401 for the same reason adminFetch
- *      does — the only 401 this returns for a valid session is a wrong PIN.
- *      A contentless response (bare 404, 500/501, or a 200 whose body is not
- *      the function's JSON) now names the deploy commands instead of reporting
- *      a bare `The reset failed (200).` — which in the field was an
- *      undeployed Edge Function on the live Supabase project, a config gap the
- *      app could see but never stated.
+ * Which one this call takes is decided by the cookie, not by this file: the
+ * proxy adds `x-admin-session` only when the console cookie is present, and
+ * the function treats "a console call with no session" as a refusal rather
+ * than falling back to the legacy check.
+ *
+ * WHAT THE CONSOLE PATH DOES NOT NEED
+ *
+ * The PIN. `getStoredPin()` is only read on the legacy path. On the console
+ * path the only credential is the httpOnly cookie, which JavaScript cannot
+ * read even if something else on the page goes wrong.
  *
  * THE TEMP PASSWORD
  *
@@ -60,7 +53,36 @@ export type ResetPasswordResult = {
   sessions_revoked: boolean;
 };
 
+function normalize(payload: Partial<ResetPasswordResult>, targetUserId: string): ResetPasswordResult {
+  /* A 200 without a password would leave the admin staring at an empty modal
+     and the user holding a password nobody knows. Fail loudly instead. */
+  if (!payload.temp_password) {
+    throw new AdminRequestError(
+      "The function returned no temporary password. Nothing was shown to you; ask the user to try signing in and reset again if it fails.",
+      200
+    );
+  }
+
+  return {
+    success: payload.success === true,
+    temp_password: payload.temp_password,
+    target_user_id: payload.target_user_id ?? targetUserId,
+    profile_flagged: payload.profile_flagged !== false,
+    sessions_revoked: payload.sessions_revoked === true,
+  };
+}
+
 export async function resetUserPassword(targetUserId: string): Promise<ResetPasswordResult> {
+  if (hasConsoleSession()) {
+    const payload = await consoleFetch<Partial<ResetPasswordResult>>("admin-reset-password", {
+      method: "POST",
+      body: { target_user_id: targetUserId },
+    });
+    return normalize(payload, targetUserId);
+  }
+
+  /* ---- Legacy panel: the Supabase session plus the shared PIN ------------ */
+
   const {
     data: { session },
   } = await supabase.auth.getSession();
@@ -153,22 +175,5 @@ export async function resetUserPassword(targetUserId: string): Promise<ResetPass
     );
   }
 
-  const payload = response as Partial<ResetPasswordResult>;
-
-  /* A 200 without a password would leave the admin staring at an empty modal
-     and the user holding a password nobody knows. Fail loudly instead. */
-  if (!payload.temp_password) {
-    throw new AdminRequestError(
-      "The function returned no temporary password. Nothing was shown to you; ask the user to try signing in and reset again if it fails.",
-      status
-    );
-  }
-
-  return {
-    success: payload.success === true,
-    temp_password: payload.temp_password,
-    target_user_id: payload.target_user_id ?? targetUserId,
-    profile_flagged: payload.profile_flagged !== false,
-    sessions_revoked: payload.sessions_revoked === true,
-  };
+  return normalize(response as Partial<ResetPasswordResult>, targetUserId);
 }

@@ -27,7 +27,31 @@ because `post_to_edge_function` swallows failures into warnings on purpose
 | `notify-on-notification` | DB trigger `deliver_notification_push_trigger` on `notifications` INSERT (pg_net) | EVERY push: whispers, chats, friend requests — anything that writes a notifications row |
 | `notify-new-feed-post` | DB trigger `deliver_feed_post_push_trigger` on `public_feed_posts` INSERT | new public-feed-post pushes (single call, fans out internally) |
 | `notify-new-whisper` | RETIRED no-op stub (202609100003) — no caller; whispers flow through `notify-on-notification` | keep deployed as a tombstone so any stray dial gets a harmless 200 |
-| `admin-reset-password` | web admin `supabase.functions.invoke` (lib/admin/resetPassword.ts) | admin password resets |
+| `admin-reset-password` | web admin `supabase.functions.invoke` (lib/admin/resetPassword.ts), and the console through `/api/admin/console/admin-reset-password` | admin password resets |
+
+### The admin console (`/admin`)
+
+These are not part of the push pipeline, but they are Edge Functions in this
+repository and they are as invisible from the code as the ones above: until
+they are deployed, `/admin` answers "the admin console is not available". They
+are called only by the app's own proxy with the service-role key — never by a
+browser — so they deploy with the default JWT verification. See
+[ADMIN-ACCESS.md](./ADMIN-ACCESS.md) for the full table and the secrets
+(`ADMIN_TOTP_ENCRYPTION_KEY`).
+
+| Function | Needed for |
+|---|---|
+| `admin-login`, `admin-verify-totp`, `admin-setup-totp` | signing in to `/admin`, and enrolling an authenticator |
+| `admin-verify-session` | every `/admin` page load — the middleware asks it whether the session is live. Server-to-server only. |
+| `admin-logout` | the session list, revocation and sign-out in `/admin/settings` |
+| `admin-get-users`, `admin-get-user-detail` | the Users pages |
+| `admin-ban-user` | banning and unbanning |
+| `admin-delete-content`, `admin-get-reports`, `admin-resolve-report` | the Content and Reports pages |
+| `admin-create-announcement` | publishing an announcement from the console |
+| `admin-adjust-coins` | granting and deducting coins |
+| `admin-get-analytics`, `admin-get-volume` | the Overview, Analytics, Media and Messages figures |
+| `admin-get-audit-log` | the audit trail |
+| `admin-manage-admins` | the Team page |
 
 Deploy (from the repo root, where `supabase/` lives):
 
@@ -38,6 +62,16 @@ supabase functions deploy notify-on-notification --no-verify-jwt
 supabase functions deploy notify-new-feed-post --no-verify-jwt
 supabase functions deploy notify-new-whisper --no-verify-jwt
 supabase functions deploy admin-reset-password --no-verify-jwt
+
+# The admin console. Default JWT verification: the only caller is the app's
+# proxy, which authenticates with the service-role key.
+for fn in admin-login admin-verify-totp admin-setup-totp admin-verify-session \
+          admin-logout admin-get-users admin-get-user-detail admin-ban-user \
+          admin-delete-content admin-get-reports admin-resolve-report \
+          admin-create-announcement admin-adjust-coins admin-get-analytics \
+          admin-get-volume admin-get-audit-log admin-manage-admins; do
+  supabase functions deploy "$fn"
+done
 ```
 
 No current callers (deploying is harmless, skipping is fine):
@@ -45,7 +79,8 @@ No current callers (deploying is harmless, skipping is fine):
 `notify-on-notification`, see 202608190003 §5), `notify-conversation-read`.
 Superseded by the Next route `/api/whispers-ai`: `whispers-ai` — do NOT deploy.
 
-Verify: `supabase functions list` must show the four above as deployed.
+Verify: `supabase functions list` must show the four above as deployed, plus
+every `admin-*` function for the console.
 
 ## 2. Secrets the functions need
 

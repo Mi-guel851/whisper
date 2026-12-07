@@ -22,7 +22,7 @@ export async function PATCH(
 ) {
   try {
     const body = await req.json().catch(() => null);
-    const admin = await requireAdmin(req, body);
+    const admin = await requireAdmin(req, body, "reports.resolve");
     const { id } = await params;
 
     if (!UUID_PATTERN.test(id)) {

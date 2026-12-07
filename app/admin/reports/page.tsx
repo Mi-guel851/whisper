@@ -4,9 +4,11 @@ import { useCallback, useState } from "react";
 import Link from "next/link";
 import { Ban, CheckCircle2, ExternalLink, Eye, XCircle } from "lucide-react";
 
-import { adminFetch, withQuery, type AdminReportsPage } from "@/lib/admin/client";
-import { runAdminAction, useAdminData } from "@/lib/admin/useAdminData";
+import type { AdminReportsPage } from "@/lib/admin/client";
+import { consoleFetch, useConsoleData } from "@/lib/admin/consoleClient";
+import { runAdminAction } from "@/lib/admin/useAdminData";
 import BanUserDialog from "@/components/admin/BanUserDialog";
+import { useAdmin } from "@/components/admin/AdminShell";
 import { useToast } from "@/components/ToastProvider";
 import {
   AdminBadge,
@@ -62,21 +64,27 @@ const REASON_LABELS: Record<string, string> = {
 
 export default function AdminReportsPage() {
   const { showToast } = useToast();
+  const { can } = useAdmin();
   const [status, setStatus] = useState<string>("pending");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [banTarget, setBanTarget] = useState<{ id: string; username: string } | null>(null);
 
-  const { data, loading, error, reload } = useAdminData<AdminReportsPage>(
-    withQuery("/api/admin/reports", { status, limit: 50 })
-  );
+  const { data, loading, error, reload } = useConsoleData<AdminReportsPage>("admin-get-reports", {
+    query: { status, limit: 50 },
+  });
+
+  /* Buttons a role cannot use are not rendered. The Edge Function refuses them
+     anyway — this is so the screen does not offer a control that always fails. */
+  const canResolve = can("reports.resolve");
+  const canBan = can("users.ban");
 
   const setStatusFor = useCallback(
     async (reportId: string, next: string) => {
       setBusyId(reportId);
       const result = await runAdminAction(() =>
-        adminFetch<{ ok: boolean }>(`/api/admin/reports/${reportId}`, {
-          method: "PATCH",
-          body: { status: next },
+        consoleFetch<{ ok: boolean }>("admin-resolve-report", {
+          method: "POST",
+          body: { report_id: reportId, status: next },
         })
       );
       setBusyId(null);
@@ -238,7 +246,7 @@ export default function AdminReportsPage() {
 
                     <AdminTd className="text-right">
                       <div className="flex flex-wrap items-center justify-end gap-1.5">
-                        {report.author_id && !report.author_banned && (
+                        {canBan && report.author_id && !report.author_banned && (
                           <AdminButton
                             variant="danger"
                             disabled={busy}
@@ -255,21 +263,21 @@ export default function AdminReportsPage() {
                           </AdminButton>
                         )}
 
-                        {report.status === "pending" && (
+                        {canResolve && report.status === "pending" && (
                           <AdminButton variant="ghost" disabled={busy} onClick={() => setStatusFor(report.id, "reviewing")}>
                             <Eye size={13} />
                             Review
                           </AdminButton>
                         )}
 
-                        {report.status !== "resolved" && (
+                        {canResolve && report.status !== "resolved" && (
                           <AdminButton variant="ghost" disabled={busy} onClick={() => setStatusFor(report.id, "resolved")}>
                             <CheckCircle2 size={13} />
                             Resolve
                           </AdminButton>
                         )}
 
-                        {report.status !== "dismissed" && (
+                        {canResolve && report.status !== "dismissed" && (
                           <AdminButton variant="subtle" disabled={busy} onClick={() => setStatusFor(report.id, "dismissed")}>
                             <XCircle size={13} />
                             Dismiss
@@ -285,7 +293,7 @@ export default function AdminReportsPage() {
         )}
       </AdminPanel>
 
-      {banTarget && (
+      {canBan && banTarget && (
       <BanUserDialog
         key={banTarget.id}
         userId={banTarget.id}

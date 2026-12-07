@@ -126,7 +126,7 @@ export default function VerificationCenter({ onMembershipNeeded, compact = false
   const action = <div className="verification-gate-actions">
     {pending ? <div className="membership-notice" role="status"><Clock3 size={18} /><div>
       <strong>Pending Approval</strong>
-      <p>{pending.badge_type === "white" ? "White" : "Blue"} application submitted {new Date(pending.submitted_at).toLocaleDateString()}. Your badge is not active yet.</p>
+      <p>{pending.badge_type === "white" ? "White" : "Blue"} application submitted {new Date(pending.submitted_at).toLocaleDateString()}. The Whisper Team will review it. Your badge is not active yet.</p>
     </div></div> : alreadyVerified ? <div className="membership-notice" role="status"><ShieldCheck size={18} /><div>
       <strong>Active Verification</strong><p>Your badge stays active only while its membership eligibility continues.</p>
     </div></div> : null}
@@ -142,7 +142,7 @@ export default function VerificationCenter({ onMembershipNeeded, compact = false
     {error && <p className="membership-error" role="alert">{error}</p>}
   </div>;
   const explanation = isBlue
-    ? "Have an active Premium or Gold plan and a clean seven-day conduct check? Request a review. An authorized Whisper administrator must approve your application before the blue badge appears."
+    ? "Have an active Premium or Gold plan and a clean seven-day conduct check? Request a review. The Whisper Team must approve your application before the blue badge appears."
     : "Membership opens the door. Genuine activity and Whisper Team approval earn the badge. Only genuine messages, meaningful posts and accepted friendships count once per UTC day.";
   const history = state.applications.length > 0 ? <details className="verification-history">
     <summary>Application history</summary>
@@ -182,7 +182,7 @@ export default function VerificationCenter({ onMembershipNeeded, compact = false
       <strong>Application rejected</strong><p>Your badge was not activated. You can submit a new request once both eligibility checks pass.</p>
     </div></div>}
     <p className="membership-fine">{isBlue
-      ? "If membership expires, the blue badge becomes inactive. Renewing afterward—even automatically—does not restore it. A new eligible application and explicit administrator approval are required. An uninterrupted, already-paid renewal keeps an active badge."
+      ? "If membership expires, the blue badge becomes inactive. Renewing afterward—even automatically—does not restore it. A new eligible application and explicit Whisper Team approval are required. An uninterrupted, already-paid renewal keeps an active badge."
       : "An unconfirmed report does not disqualify you. Blue and White require separate approvals. White eligibility ends when Gold ends; your content and conversations stay."}</p>
     {history}
     <Link className="membership-text-link" href="/community-guidelines">Read the community guidelines</Link>

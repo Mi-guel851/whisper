@@ -8,6 +8,7 @@ import { adminFetch, withQuery, type AdminUserList, type AdminUserRow } from "@/
 import { runAdminAction, useAdminData, useDebounced } from "@/lib/admin/useAdminData";
 import BanUserDialog from "@/components/admin/BanUserDialog";
 import BlockedKeywordsManager from "@/components/admin/BlockedKeywordsManager";
+import { useAdmin } from "@/components/admin/AdminShell";
 import { useToast } from "@/components/ToastProvider";
 import {
   AdminBadge,
@@ -36,6 +37,14 @@ import {
  * Every action here goes through the same two routes the detail page uses, so
  * there is exactly one implementation of "ban a user" and exactly one audit entry
  * per action, whichever screen it was issued from.
+ *
+ * TWO JOBS, TWO PERMISSIONS
+ *
+ * The page is open to anyone holding `users.ban` OR `keywords.manage`, so a
+ * content admin lands here to edit the blocklist and has no business reading the
+ * ban queue. Each half asks for its own data only when the role allows it, and
+ * says so when it does not — rather than firing a request that is certain to
+ * come back 403 and rendering the failure as "couldn't load that".
  */
 
 type BanRow = {
@@ -53,10 +62,15 @@ type BanRow = {
 
 export default function AdminModerationPage() {
   const { showToast } = useToast();
+  const { can } = useAdmin();
+  const canBan = can("users.ban");
+  const canSearch = can("users.view");
+  const canKeywords = can("keywords.manage");
 
   const [scope, setScope] = useState<"active" | "all">("active");
   const { data: bansData, loading: bansLoading, error: bansError, reload: reloadBans } = useAdminData<{ bans: BanRow[] }>(
-    withQuery("/api/admin/bans", { scope })
+    canBan ? withQuery("/api/admin/bans", { scope }) : "",
+    { skip: !canBan }
   );
 
   const [search, setSearch] = useState("");
@@ -67,10 +81,10 @@ export default function AdminModerationPage() {
     error: searchError,
     reload: reloadSearch,
   } = useAdminData<AdminUserList>(
-    debouncedSearch.trim().length >= 2
+    canSearch && debouncedSearch.trim().length >= 2
       ? withQuery("/api/admin/users", { q: debouncedSearch.trim(), status: "all", limit: 10 })
       : "",
-    { skip: debouncedSearch.trim().length < 2 }
+    { skip: !canSearch || debouncedSearch.trim().length < 2 }
   );
 
   const [banTarget, setBanTarget] = useState<{ id: string; username: string } | null>(null);
@@ -110,6 +124,15 @@ export default function AdminModerationPage() {
         </p>
       </div>
 
+      {!canBan && (
+        <AdminPanel>
+          <AdminEmptyState
+            title="The ban queue is not part of your role"
+            body="You can edit the keyword blocklist below. Bans are limited to superadmin and moderator."
+          />
+        </AdminPanel>
+      )}
+
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         <AdminStatCard
           label="Bans in force"
@@ -136,6 +159,7 @@ export default function AdminModerationPage() {
       {/* ------------------------------------------------------------ */}
       {/* Find a user to action                                        */}
       {/* ------------------------------------------------------------ */}
+      {canBan && canSearch && (
       <AdminPanel
         title="Find an account"
         subtitle="Search to ban or unban directly. Two characters or more."
@@ -197,10 +221,12 @@ export default function AdminModerationPage() {
           </div>
         </div>
       </AdminPanel>
+      )}
 
       {/* ------------------------------------------------------------ */}
       {/* Ban queue                                                    */}
       {/* ------------------------------------------------------------ */}
+      {canBan && (
       <AdminPanel
         title="Bans"
         subtitle={scope === "active" ? "Currently in force" : "Every ban event, newest first"}
@@ -314,13 +340,23 @@ export default function AdminModerationPage() {
           </AdminTableScroll>
         )}
       </AdminPanel>
+      )}
 
       {/* ------------------------------------------------------------ */}
       {/* Feed blocklist                                                */}
       {/* ------------------------------------------------------------ */}
-      <BlockedKeywordsManager />
+      {canKeywords ? (
+        <BlockedKeywordsManager />
+      ) : (
+        <AdminPanel title="Feed blocklist">
+          <AdminEmptyState
+            title="The keyword blocklist is not part of your role"
+            body="Editing keywords is limited to superadmin, moderator and content."
+          />
+        </AdminPanel>
+      )}
 
-      {banTarget && (
+      {canBan && banTarget && (
       <BanUserDialog
         key={banTarget.id}
         userId={banTarget.id}

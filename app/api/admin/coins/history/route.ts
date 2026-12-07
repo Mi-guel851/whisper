@@ -16,7 +16,7 @@ import { handleAdminError, requireAdmin } from "@/lib/admin/auth";
  */
 export async function GET(req: NextRequest) {
   try {
-    const admin = await requireAdmin(req);
+    const admin = await requireAdmin(req, undefined, "coins.adjust");
     const params = new URL(req.url).searchParams;
 
     const limit = Math.min(Math.max(Number.parseInt(params.get("limit") ?? "50", 10) || 50, 1), 200);
