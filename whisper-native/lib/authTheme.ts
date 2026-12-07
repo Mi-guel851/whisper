@@ -74,6 +74,9 @@ export type AuthChrome = {
   insetPlaceholder: string;
   /** A recessed control on the inset (the dial-code pill). */
   well: string;
+  /** A met password rule. Green reads as success only if it HOLDS on the room:
+      #22c55e measures ~2.1:1 on a white card, so the light column darkens it. */
+  successOnAuth: string;
   /** The aurora blobs, which must not glow a hole through a white shell. */
   bokeh: readonly [string, string, string, string, string];
 };
@@ -116,6 +119,7 @@ const DARK_CHROME: AuthChrome = {
   insetText: "#ffffff",
   insetPlaceholder: "#6b7280",
   well: "rgba(0,0,0,0.30)",
+  successOnAuth: "#22c55e",
   bokeh: [
     "rgba(139,92,246,0.15)",
     "rgba(124,58,237,0.26)",
@@ -192,6 +196,8 @@ const LIGHT_CHROME: AuthChrome = {
   insetText: "#12132a",
   insetPlaceholder: "rgba(60,61,92,0.55)",
   well: "rgba(22,23,44,0.06)",
+  /* Darkened until it passes 4.5:1 on the near-white card. */
+  successOnAuth: "#15803d",
   bokeh: [
     "rgba(139,92,246,0.10)",
     "rgba(124,58,237,0.12)",

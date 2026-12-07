@@ -18,14 +18,14 @@ Totals: gap 12, n/a 46, covered 9, partial 9.
 
 | Route | Status | Primitives | Direct BlurView | Rounded containers | Lines |
 | --- | --- | ---: | ---: | ---: | ---: |
-| `/_layout` | gap | 0 | 0 | 3 | 1147 |
+| `/_layout` | gap | 0 | 0 | 3 | 1151 |
 | `/(auth)/_layout` | n/a | 0 | 0 | 0 | 66 |
 | `/(auth)/forgot-password` | n/a | 0 | 0 | 0 | 5 |
 | `/(auth)/login` | n/a | 0 | 0 | 0 | 236 |
 | `/(auth)/onboarding` | gap | 0 | 0 | 3 | 265 |
 | `/(auth)/signup` | n/a | 0 | 0 | 2 | 155 |
 | `/(auth)/signup-email` | n/a | 0 | 0 | 0 | 284 |
-| `/(tabs)/_layout` | n/a | 0 | 0 | 0 | 128 |
+| `/(tabs)/_layout` | n/a | 0 | 0 | 0 | 138 |
 | `/(tabs)/discover` | gap | 0 | 0 | 29 | 1044 |
 | `/(tabs)/dms` | gap | 0 | 0 | 16 | 1492 |
 | `/(tabs)/feed` | covered | 3 | 0 | 6 | 706 |
@@ -42,7 +42,7 @@ Totals: gap 12, n/a 46, covered 9, partial 9.
 | `/blocklist` | covered | 8 | 0 | 9 | 438 |
 | `/call` | n/a | 0 | 0 | 0 | 35 |
 | `/call/[conversationId]` | n/a | 0 | 0 | 0 | 10 |
-| `/change-password` | n/a | 0 | 0 | 1 | 177 |
+| `/change-password` | n/a | 0 | 0 | 1 | 185 |
 | `/chat-profile` | n/a | 0 | 0 | 0 | 7 |
 | `/chat/[conversationId]` | n/a | 0 | 0 | 0 | 7 |
 | `/choose-platform` | n/a | 0 | 0 | 0 | 7 |

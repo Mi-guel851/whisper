@@ -54,9 +54,19 @@ import {
   tabBarPlatformProps,
   tabIconsAvailable,
 } from "@/lib/nativeTabBar";
+import { usePaletteSubscription } from "@/lib/theme";
 
 export default function TabLayout() {
   const badges = useBadges();
+  /* THE DOCK FOLLOWS THE THEME IMMEDIATELY.
+     `tabBarPalette()` reads the live palette, but this component never
+     subscribed to it — every screen gets a re-render from `useStyles` on a
+     palette change, and the tab bar did not, so it kept the colours it resolved
+     on its last render until something else forced a redraw (a badge count, a
+     tab switch, or a relaunch). That is the "the nav bar only changes after I
+     close and reopen the app" report. The values were never stale; the
+     component just was. */
+  usePaletteSubscription();
   const palette = tabBarPalette();
   const translucent = supportsTranslucentTabBar(Platform.OS, Platform.Version);
   const platformProps = tabBarPlatformProps(Platform.OS, translucent);

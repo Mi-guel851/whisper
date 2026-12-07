@@ -15,6 +15,7 @@ import Svg, { Defs, LinearGradient as SvgGradient, Path, RadialGradient, Rect, S
 import { useAuthChrome } from "@/lib/useAuthChrome";
 import { useFocusedAnimation } from "@/lib/useFocusedAnimation";
 import { authWireGeometry } from "./authLayout";
+import { useStyles } from "@/lib/theme";
 import { AUTH } from "./tokens";
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
@@ -118,6 +119,7 @@ function TravelingWire({
 
 export function AuthBackground({ vignette = true }: { vignette?: boolean }) {
   const chrome = useAuthChrome();
+  const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
   const rimGradientId = `auth-rim-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
@@ -278,7 +280,11 @@ export function AuthWaveAccent() {
   );
 }
 
-const styles = StyleSheet.create({
+/* A FACTORY, not a module constant: `AUTH.backgroundTop` is rebound on every
+   palette change, and a sheet built at import froze the first theme. These
+   components already re-render with the palette, so rebuilding here makes the
+   frame match the room on the same frame. */
+const makeStyles = () => StyleSheet.create({
   root: {
     zIndex: 0,
     /* Overwritten inline by the themed shell; kept themed so a missing inline

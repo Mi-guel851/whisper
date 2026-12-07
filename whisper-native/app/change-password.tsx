@@ -15,6 +15,7 @@ import { safeErrorMessage } from "@/lib/errors";
 import { useSession } from "@/lib/session";
 import { supabase, withAuthTimeout } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
+import { useStyles } from "@/lib/theme";
 
 /**
  * Replace the temporary password an admin set — the native twin of
@@ -22,6 +23,7 @@ import { useToast } from "@/lib/toast";
  * the three live rules, then Contact support and Sign out.
  */
 export default function ChangePassword() {
+  const styles = useStyles(makeStyles);
   const { userId, loading, signOut } = useSession();
   const { showToast } = useToast();
   const [password, setPassword] = useState("");
@@ -124,8 +126,8 @@ export default function ChangePassword() {
                   const ok = check.checks[rule.key];
                   return (
                     <View key={rule.key} style={styles.rule}>
-                      <AuthIcon name={ok ? "check" : "x"} size={12} strokeWidth={ok ? 3 : 2.5} color={ok ? "#22c55e" : "rgba(122,122,138,1)"} />
-                      <Text style={[styles.ruleText, { color: ok ? "#22c55e" : "rgba(122,122,138,1)" }]}>{rule.text}</Text>
+                      <AuthIcon name={ok ? "check" : "x"} size={12} strokeWidth={ok ? 3 : 2.5} color={ok ? AUTH.successOnAuth : AUTH.subtitleOnAuth} />
+                      <Text style={[styles.ruleText, { color: ok ? AUTH.successOnAuth : AUTH.subtitleOnAuth }]}>{rule.text}</Text>
                     </View>
                   );
                 })}
@@ -154,7 +156,13 @@ export default function ChangePassword() {
   );
 }
 
-const styles = StyleSheet.create({
+/* THEMED AT RENDER TIME, NOT AT IMPORT TIME.
+   This sheet read the live palette at module scope, so it froze the
+   colours of whichever theme was active on the first import and kept
+   them until the process restarted — a theme change showed the new
+   palette everywhere except here, or arrived only after a relaunch.
+   As a factory behind `useStyles` it is rebuilt on every palette change. */
+const makeStyles = () => StyleSheet.create({
   fields: { gap: 16, marginTop: 28 },
   rules: { gap: 4 },
   rule: { flexDirection: "row", alignItems: "center", gap: 6 },

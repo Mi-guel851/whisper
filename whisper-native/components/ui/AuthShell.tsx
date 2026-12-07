@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuthChrome } from "@/lib/useAuthChrome";
 import { AuthBackground } from "./AuthBackground";
 import { AuthGlass } from "./AuthGlass";
+import { useStyles } from "@/lib/theme";
 import { AUTH } from "./tokens";
 import { AUTH_LAYOUT, AUTH_RIM_INSET, authLayoutForWidth, authViewportLayout } from "./authLayout";
 
@@ -14,6 +15,7 @@ import { AUTH_LAYOUT, AUTH_RIM_INSET, authLayoutForWidth, authViewportLayout } f
  * Insets belong to the native shell, not to each page's hand-tuned padding. */
 export function AuthShell({ children, accessory }: { children: ReactNode; accessory?: ReactNode }) {
   const chrome = useAuthChrome();
+  const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const dimensions = useWindowDimensions();
   const layout = authLayoutForWidth(dimensions.width);
@@ -61,7 +63,11 @@ export function AuthShell({ children, accessory }: { children: ReactNode; access
   );
 }
 
-const styles = StyleSheet.create({
+/* A FACTORY, not a module constant: `AUTH.backgroundTop` is rebound on every
+   palette change, and a sheet built at import froze the first theme. These
+   components already re-render with the palette, so rebuilding here makes the
+   frame match the room on the same frame. */
+const makeStyles = () => StyleSheet.create({
   /* The live colour is applied inline from the palette; this is the pre-theme
      default for the frame before the first themed render. */
   root: { flex: 1, backgroundColor: AUTH.backgroundTop },

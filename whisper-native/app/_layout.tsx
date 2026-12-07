@@ -170,6 +170,7 @@ class RootErrorBoundary extends React.Component<{ children: React.ReactNode }, {
 function CrashWatch() {
   const incident = useIncident();
   const { showToast } = useToast();
+  const styles = useStyles(makeCrashStyles);
   const announced = useRef(false);
 
   useEffect(() => {
@@ -205,7 +206,7 @@ function CrashWatch() {
   if (!incident || incident.kind !== "js") return null;
 
   return (
-    <View style={crashStyles.layer} accessibilityViewIsModal>
+    <View style={styles.layer} accessibilityViewIsModal>
       <ErrorFallback
         message={safeErrorMessage(incident.message, "Something went wrong. Try reopening the app.")}
         detail={incident.stack ?? ""}
@@ -216,7 +217,10 @@ function CrashWatch() {
   );
 }
 
-const crashStyles = StyleSheet.create({
+/* Built per render, not at import: `COLORS.background` is rebound on a palette
+   change, and a crash card must not be the one surface still wearing the old
+   theme. */
+const makeCrashStyles = () => StyleSheet.create({
   layer: {
     ...StyleSheet.absoluteFill,
     zIndex: 2000, // above the launch overlay (1000) — a crash card outranks it

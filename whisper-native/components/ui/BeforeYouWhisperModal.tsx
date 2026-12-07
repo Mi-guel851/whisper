@@ -6,7 +6,7 @@ import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-n
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import { SpringModal as Modal } from "@/components/SpringModal";
 
-import { COLORS } from "@/lib/theme";
+import { COLORS, useStyles } from "@/lib/theme";
 
 const BRAND = ["#22d3ee", "#a855f7"] as const;
 
@@ -19,6 +19,7 @@ export function BeforeYouWhisperModal({
   onDismiss: () => void;
   onViewGuidelines: () => void;
 }) {
+  const styles = useStyles(makeStyles);
   const { height } = useWindowDimensions();
   return <MotionPresence>{(
     <Modal transparent animationType="fade" visible={visible} onRequestClose={onDismiss} statusBarTranslucent>
@@ -65,7 +66,13 @@ export function BeforeYouWhisperModal({
   )}</MotionPresence>;
 }
 
-const styles = StyleSheet.create({
+/* THEMED AT RENDER TIME, NOT AT IMPORT TIME.
+   This sheet read the live palette at module scope, so it froze the
+   colours of whichever theme was active on the first import and kept
+   them until the process restarted — a theme change showed the new
+   palette everywhere except here, or arrived only after a relaunch.
+   As a factory behind `useStyles` it is rebuilt on every palette change. */
+const makeStyles = () => StyleSheet.create({
   /* The dim every other popup paints, and an opaque card: the old pair was a
      fixed 70% black scrim under a hardcoded `#1a1025` card, so the light theme
      got a dark prompt and the card itself never matched the app's surfaces. */

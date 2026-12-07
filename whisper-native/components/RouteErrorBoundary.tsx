@@ -11,7 +11,7 @@ import { NotificationGhost } from "@/components/NotificationGhost";
 import { developerModeEnabled, safeErrorMessage } from "@/lib/errors";
 import { reportObserveError } from "@/lib/observeBridge";
 import { formatScreenCrashReport } from "@/lib/screenCrashReport";
-import { COLORS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, popupShadow } from "@/lib/theme";
+import { COLORS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, popupShadow, subscribePalette } from "@/lib/theme";
 
 /**
  * A PER-SCREEN RECOVERY BOUNDARY.
@@ -52,6 +52,16 @@ export default class RouteErrorBoundary extends React.Component<
    * twice still gets the contained recovery UI, exactly as before.
    */
   private autoRetried = false;
+  private unsubscribePalette: (() => void) | null = null;
+
+  /**
+   * A class component cannot call `useStyles`, but it can subscribe to the same
+   * store. Without this the crash card kept whatever theme was active on the
+   * first import, so a crash after a theme switch showed the old palette.
+   */
+  componentDidMount() {
+    this.unsubscribePalette = subscribePalette(() => this.forceUpdate());
+  }
 
   static getDerivedStateFromError(error: Error) {
     return { error, copyStatus: "idle" as const };
@@ -82,6 +92,8 @@ export default class RouteErrorBoundary extends React.Component<
 
   componentWillUnmount() {
     if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.unsubscribePalette?.();
+    this.unsubscribePalette = null;
   }
 
   private copyDiagnostic = async () => {
@@ -108,6 +120,9 @@ export default class RouteErrorBoundary extends React.Component<
   };
 
   render() {
+    /* Built here, not at module scope: the crash card must match the theme the
+       app is in NOW, not the one it was in when this module first loaded. */
+    const styles = makeStyles();
     const { error, copyStatus } = this.state;
     if (!error) return this.props.children;
 
@@ -193,7 +208,13 @@ export default class RouteErrorBoundary extends React.Component<
   }
 }
 
-const styles = StyleSheet.create({
+/* THEMED AT RENDER TIME, NOT AT IMPORT TIME.
+   This sheet read the live palette at module scope, so it froze the
+   colours of whichever theme was active on the first import and kept
+   them until the process restarted — a theme change showed the new
+   palette everywhere except here, or arrived only after a relaunch.
+   As a factory behind `useStyles` it is rebuilt on every palette change. */
+const makeStyles = () => StyleSheet.create({
   root: {
     flex: 1,
     alignItems: "center",
