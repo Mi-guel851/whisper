@@ -217,9 +217,20 @@ test("the launch scene is drawn from the comp's own measurements, not from a pic
      not the ghost-sticker redesign. Expo-image can downscale it to the view;
      a bounded fallback keeps a failed decoder from blocking startup. */
   const welcome = readFileSync(new URL("../app/(auth)/onboarding.tsx", import.meta.url), "utf8");
-  for (const name of ["welcome-dark.webp"]) {
-    assert.ok(welcome.includes(`require("../../assets/${name}")`));
+  /* THE WELCOME IS THE BASE PAIR, NOT THE FLATTENED PLATE.
+     `welcome-base.webp` (1576×3264) + `welcome-orbit.webp` (1576²) are the two
+     layers the artwork was drawn as, and they share one canvas so one scale fits
+     both. `welcome-dark.webp` (872×1804) is a single image of that same scene:
+     pairing it with the orbit paints two ghosts and two Start pills, and scales
+     the ring by 1576/872 = 1.81 so it fills the screen. It is not a runtime
+     layer at all — see tests/welcome-scene-geometry.test.mjs. */
+  for (const name of ["welcome-base.webp", "welcome-orbit.webp"]) {
+    assert.ok(welcome.includes(`require("../../assets/${name}")`), `${name} is a runtime layer`);
   }
+  assert.ok(
+    !welcome.includes('require("../../assets/welcome-dark.webp")'),
+    "the flattened plate must not be composited with the orbit"
+  );
   assert.doesNotMatch(welcome, /assets\/stickers\/whisp\//);
   assert.doesNotMatch(welcome, /import \{[^}]*\bImage\b[^}]*\} from "react-native"/);
   assert.match(welcome, /import \{ Image \} from "expo-image"/);

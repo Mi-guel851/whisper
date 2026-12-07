@@ -180,6 +180,22 @@ test("the inset panels take their ink with them, in every theme", () => {
   }
 });
 
+test("a met password rule is legible green on the card, in every theme", () => {
+  /* #22c55e is the obvious success green and it measures about 2.1:1 on a white
+     card — visible as a colour, unreadable as text. The light column darkens it. */
+  for (const [id, chrome] of Object.entries(AUTH_CHROME_BY_ID)) {
+    const card = `rgb(${over(chrome.glass, chrome.backgroundTop).map(Math.round).join(",")})`;
+    const ratio = contrast(chrome.successOnAuth, card);
+    assert.ok(
+      ratio >= BODY_MIN,
+      `${id}.successOnAuth is ${ratio.toFixed(2)}:1 on the card — below ${BODY_MIN}:1`,
+    );
+    /* It must still read as GREEN beside the unmet-rule ink, not as a slightly
+       different grey. */
+    assert.notEqual(chrome.successOnAuth.toLowerCase(), chrome.subtitleOnAuth.toLowerCase());
+  }
+});
+
 test("the Google door's label is legible on the Google door's fill", () => {
   for (const [id, chrome] of Object.entries(AUTH_CHROME_BY_ID)) {
     const card = `rgb(${over(chrome.glass, chrome.backgroundTop).map(Math.round).join(",")})`;

@@ -38,6 +38,9 @@ function harness(clipboard) {
       GRADIENT_START: { x: 0, y: 0.5 },
       GRADIENT_END: { x: 1, y: 0.5 },
       popupShadow: () => ({}),
+      /* The boundary subscribes so a crash card cannot wear the previous theme.
+         A stub without it fails the test's own mock, not the app. */
+      subscribePalette: () => () => {},
     },
   }).default;
   return { Boundary, replacements };

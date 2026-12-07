@@ -11,13 +11,13 @@ import { ROUTES } from "@/constants/routes";
 import { markOnboarded } from "@/lib/firstRun";
 import { vibrate } from "@/lib/haptics";
 import {
-  DARK_WELCOME_ART,
-  DARK_WELCOME_BUTTON,
   WELCOME_BUTTON_RAMP,
   WELCOME_ORBIT,
   WELCOME_ORBIT_START_DEG,
   WELCOME_ORBIT_TURN_MS,
   WELCOME_PAPER,
+  WELCOME_SCENE,
+  WELCOME_SCENE_BUTTON,
   WELCOME_TAGLINE_COPY,
   containArtwork,
   imageRegion,
@@ -26,7 +26,13 @@ import { useWelcomeArtwork } from "@/lib/WelcomeArtworkReady";
 import { useAuthChrome } from "@/lib/useAuthChrome";
 import { useObserveScreenReady } from "@/lib/useObserveScreenReady";
 
-const BASE_ART = require("../../assets/welcome-dark.webp");
+/* THE TWO-LAYER SCENE. `welcome-base.webp` paints everything that stands still —
+   background, ghost, wordmark, copy, Start pill, corner waves. `welcome-orbit.webp`
+   paints only the nine portraits, on the same 1576-wide canvas, and turns.
+   `welcome-dark.webp` is the flattened single-image composite of the same scene;
+   it is the EMERGENCY plate only, because pairing it with the orbit paints the
+   scene twice (two ghosts, two pills, a ring at the wrong size). */
+const BASE_ART = require("../../assets/welcome-base.webp");
 const ORBIT_ART = require("../../assets/welcome-orbit.webp");
 const WELCOME_LABEL = `Whisper. Welcome to Whisper. ${WELCOME_TAGLINE_COPY}`;
 const LAYER_TIMEOUT_MS = 2_000;
@@ -65,8 +71,13 @@ export default function Onboarding() {
   const signalled = useRef(false);
   const navigating = useRef(false);
   const { reportReady: markWelcomeReady } = useWelcomeArtwork();
-  const art = containArtwork(bounds.width, bounds.height, DARK_WELCOME_ART.width, DARK_WELCOME_ART.height);
-  const button = imageRegion(art, DARK_WELCOME_BUTTON);
+  /* ONE canvas, ONE scale, for both layers. The orbit is a 1576² square on the
+     base's 1576-wide canvas, so mapping it through the same `art` is what keeps
+     the ring the size the artwork drew it. Previously it was pushed through the
+     872-wide `welcome-dark` mapping, which multiplied it by 1576/872 = 1.81 —
+     the ring filled the screen. */
+  const art = containArtwork(bounds.width, bounds.height, WELCOME_SCENE.base.width, WELCOME_SCENE.base.height);
+  const button = imageRegion(art, WELCOME_SCENE_BUTTON);
   const scale = art.scale;
   // expo-image's onLoad can precede assignment to the native view; onDisplay
   // marks the actual rendered layer, so the splash does not reveal half a scene.
@@ -173,6 +184,9 @@ export default function Onboarding() {
             <Animated.View style={[styles.orbitTurn, orbitStyle]}>
               <Image
                 source={ORBIT_ART}
+                /* `fill`, not `contain`: the frame is squared to the annulus, and
+                   the source is square, so both are 1:1 and nothing is stretched —
+                   `contain` would have letterboxed the ring inside its own box. */
                 contentFit="fill"
                 allowDownscaling
                 enforceEarlyResizing

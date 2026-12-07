@@ -143,6 +143,7 @@ export const AUTH = {
   insetText: "#ffffff",
   insetPlaceholder: "#6b7280",
   well: "rgba(0,0,0,0.30)",
+  successOnAuth: "#22c55e",
 } as const;
 
 /** The card's drop shadow — retired. No glow anywhere on native, so the one

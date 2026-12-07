@@ -674,6 +674,7 @@ function rebindAuthKit(paletteId: string): void {
     insetText: chrome.insetText,
     insetPlaceholder: chrome.insetPlaceholder,
     well: chrome.well,
+    successOnAuth: chrome.successOnAuth,
   });
 }
 
@@ -687,6 +688,19 @@ function rebindAuthKit(paletteId: string): void {
  */
 export function authKit(): Record<string, unknown> {
   return AUTH_TOKENS as unknown as Record<string, unknown>;
+}
+
+/**
+ * Subscribes the calling component to the palette without building a style sheet.
+ *
+ * `useStyles` already does this, so screens are fine — but a component that only
+ * reads the exported getters (`COLORS`, `GLASS`, `PALETTE_ID`) or a helper built
+ * on them (`tabBarPalette`) had no reason to be subscribed, and was not. The
+ * values are live; the component was not, so it repainted only when something
+ * else forced a render. Use this where the palette is read WITHOUT a style sheet.
+ */
+export function usePaletteSubscription(): number {
+  return useSyncExternalStore(subscribePalette, getPaletteVersion, getPaletteVersion);
 }
 
 export function useStyles<T>(make: () => T): T {

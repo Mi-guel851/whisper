@@ -2,7 +2,7 @@ import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import React, { useEffect, useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
-import { COLORS } from "@/lib/theme";
+import { COLORS, useStyles } from "@/lib/theme";
 import { VERIFICATION_ELIGIBILITY_MS } from "@/lib/verification";
 
 /**
@@ -35,6 +35,7 @@ const STEPS = [
 ];
 
 export function EligibilityCheck({ onDone, cost }: { onDone: () => void; cost: number }) {
+  const styles = useStyles(makeStyles);
   const [elapsed, setElapsed] = useState(0);
   const doneRef = useRef(onDone);
   doneRef.current = onDone;
@@ -111,7 +112,13 @@ export function EligibilityCheck({ onDone, cost }: { onDone: () => void; cost: n
   );
 }
 
-const styles = StyleSheet.create({
+/* THEMED AT RENDER TIME, NOT AT IMPORT TIME.
+   This sheet read the live palette at module scope, so it froze the
+   colours of whichever theme was active on the first import and kept
+   them until the process restarted — a theme change showed the new
+   palette everywhere except here, or arrived only after a relaunch.
+   As a factory behind `useStyles` it is rebuilt on every palette change. */
+const makeStyles = () => StyleSheet.create({
   wrap: { alignItems: "center", justifyContent: "center", paddingVertical: 30, gap: 6 },
   iconPlate: {
     width: 48,

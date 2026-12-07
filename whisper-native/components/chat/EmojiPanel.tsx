@@ -335,12 +335,13 @@ function CategoryTab({
   active: boolean;
   onPress: () => void;
 }) {
+  const tabStyles = useStyles(makeTabStyles);
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
-      style={[stylesTab.tab, active && stylesTab.tabActive, !active && stylesTab.tabIdle]}
+      style={[tabStyles.tab, active && tabStyles.tabActive, !active && tabStyles.tabIdle]}
     >
       <FittedEmoji emoji={icon} size={18} maxBox={32} />
     </Pressable>
@@ -432,7 +433,9 @@ const stylesRow = StyleSheet.create({
   },
 });
 
-const stylesTab = StyleSheet.create({
+/* A factory: `COLORS.purple` is rebound per palette, so a sheet built at import
+   froze the accent of the first theme. */
+const makeTabStyles = () => StyleSheet.create({
   tab: {
     minHeight: 36,
     minWidth: 36,

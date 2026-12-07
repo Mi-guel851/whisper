@@ -13,8 +13,37 @@ export const SPLASH_DASH = { x: 117, y: 1107, width: 644, height: 5 } as const;
 // pixels (x 246..1333, y 2671..2889), with a small margin on every side.
 // The previous hit box started 116 px too high and missed the lower half.
 export const WELCOME_BUTTON = { x: 235, y: 2660, width: 1110, height: 240 } as const;
-// welcome-orbit.webp is a square annulus cut from the original photograph.
+/* welcome-orbit.webp is the transparent layer holding ONLY the nine portraits,
+ * on the SAME 1576-wide canvas as `welcome-base.webp`. Its canvas is 1576² and
+ * its top edge sits at y=232 of the base's 3264-tall canvas, which is the box
+ * below. It must be scaled by ITS OWN canvas width, never by the base's — that
+ * mistake is what blew the ring up to 1.8× the screen (see WELCOME_SCENE). */
 export const WELCOME_ORBIT = { x: 0, y: 232, width: 1576, height: 1576 } as const;
+
+/* ── THE COMPOSED WELCOME SCENE ──────────────────────────────────────────────
+ * The welcome is TWO layers on ONE canvas, and it has to be built that way:
+ *
+ *   welcome-base.webp   1576×3264  background, the stationary ghost, wordmark,
+ *                                   copy, Start pill, corner waves
+ *   welcome-orbit.webp  1576×1576  the nine portraits, transparent elsewhere
+ *
+ * The base carries the ghost and the type, the orbit carries only the people,
+ * and the orbit turns around the ghost. `welcome-dark.webp` is a SINGLE painted
+ * 872×1804 composite — the whole scene already flattened — so pairing it with
+ * the orbit doubles the artwork: two ghosts, two Start pills, ring at the wrong
+ * size. That is exactly what the 2026-12-06 screenshot shows.
+ *
+ * So the scene is built here, in one place, and the two layers can never be
+ * given different scales: everything below is the same 1576×3264 canvas.
+ */
+export const WELCOME_SCENE = {
+  base: WELCOME_ART,
+  orbit: WELCOME_ORBIT,
+} as const;
+
+/** The scene's Start pill, in the 1576×3264 canvas. The pin geometry is the same
+ *  measured region used for the splash, because it is the same painted pill. */
+export const WELCOME_SCENE_BUTTON = WELCOME_BUTTON;
 
 /* ── THE COMPOSED SCENE ──────────────────────────────────────────────────────
  * The launch art used to be one flat 878×1920 PNG. That made the lettering
@@ -176,6 +205,15 @@ export const WELCOME_ORBIT_START_DEG = 61;
 export const WELCOME_ORBIT_TURN_MS = 64_000;
 export const WELCOME_PAPER = "#050208";
 // Dark artwork pixels; the complete painted pill is covered by the native CTA.
+/* RETIRED AS A RUNTIME LAYER. `welcome-dark.webp` is a single 872×1804 image of
+ * the whole welcome scene, and it was being composited UNDER the orbit — so the
+ * scene appeared twice (two ghosts, two Start pills) and the orbit, mapped
+ * through this 872-wide canvas, scaled to 1576/872 = 1.81× the screen.
+ *
+ * The screen composites `welcome-base.webp` + `welcome-orbit.webp` instead, both
+ * on the 1576×3264 canvas. These constants are kept only because the splash
+ * fallback path and the asset tests still refer to that plate's geometry; nothing
+ * in the welcome scene may use `DARK_WELCOME_ART` as a mapping. */
 export const DARK_WELCOME_ART = { width: 872, height: 1804 } as const;
 export const DARK_WELCOME_BUTTON = { x: 128, y: 1470, width: 616, height: 136 } as const;
 export const WELCOME_BUTTON_RAMP = ["#12A5FD", "#457EFE", "#7656FA", "#9B40FA"] as const;
