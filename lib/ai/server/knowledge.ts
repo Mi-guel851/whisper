@@ -226,7 +226,7 @@ Find a Match: below the Friends tabs, tap the Find a Match panel and Scan. A sho
 
   feed: {
     keywords: ["feed", "public feed", "post", "posting", "like", "community", "1 week", "24 hours", "expire"],
-    text: `Public Feed: Discover → Public Feed. Write up to 500 characters and post — text is free, and pictures are included but count-limited by membership (Free 1, Premium 4, Gold 10 per post), and your Whisper link is attached automatically so readers can send you anonymous whispers. When you choose public attribution, readers see your @username and avatar, not your private chat display name. Posts clear after one week. The "AI Write" button generates a fresh post idea each time you tap it from a topic-balanced bank of more than 100 public-feed ideas. You can like posts, reply for free, share a post, and delete your own. New posts, likes and replies appear live, and the Discover tile shows a badge for unread feed activity.`,
+    text: `Public Feed: Discover → Public Feed. Write up to 500 characters and post — text is free, and pictures are included but count-limited by membership (Free 1, Premium 4, Gold 10 per post), and your Whisper link is attached automatically so readers can send you anonymous whispers. When you choose public attribution, readers see your full display name (including emoji, if set), @username and avatar; anonymous posts keep the anonymous identity. Posts clear after one week. The "AI Write" button generates a fresh post idea each time you tap it from a topic-balanced bank of more than 100 public-feed ideas. You can like posts, reply for free, share a post, and delete your own. New posts, likes and replies appear live, and the Discover tile shows a badge for unread feed activity.`,
   },
 
   profile: {

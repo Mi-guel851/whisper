@@ -147,7 +147,7 @@ export default function CompleteProfile() {
     }
     if (usernameError || !username) {
       setDetailsPage("credentials");
-      showToast(usernameError || "Username must be 3-20 characters: letters, numbers, underscores only.", { variant: "warning" });
+      showToast(usernameError || "Username must be 3-24 characters: letters, numbers, underscores and dots only.", { variant: "warning" });
       return;
     }
     if (!checkPassword(password).valid) {
@@ -317,11 +317,11 @@ export default function CompleteProfile() {
                       hideLabel
                       icon="at-outline"
                       value={username}
-                      onChangeText={(value) => setUsername(value.toLowerCase().replace(/[^a-z0-9_]/g, ""))}
+                      onChangeText={(value) => setUsername(value.toLowerCase().replace(/[^a-z0-9_.]/g, "").slice(0, 24))}
                       placeholder="yourname"
                       autoCapitalize="none"
                       autoComplete="username"
-                      maxLength={20}
+                      maxLength={24}
                       editable={!savingStep1}
                       error={usernameError}
                     />

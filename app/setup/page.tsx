@@ -47,17 +47,25 @@ export default function SetupPage() {
   async function saveProfile(e: React.FormEvent) {
     e.preventDefault();
 
+    const cleanUsername = username.trim().toLowerCase();
+    if (!/^[a-z0-9_.]{3,24}$/.test(cleanUsername)) {
+      showToast("Username must be 3-24 characters: letters, numbers, underscores and dots only.");
+      return;
+    }
+
     setLoading(true);
 
     const { error } = await supabase.from("profiles").upsert({
       id: userId,
-      username,
+      username: cleanUsername,
     });
 
     setLoading(false);
 
     if (error) {
-      showToast(safeErrorMessage(error));
+      showToast(error.code === "23505" || /duplicate|unique/i.test(error.message)
+        ? "That username is already taken."
+        : safeErrorMessage(error));
       return;
     }
 
@@ -76,7 +84,7 @@ export default function SetupPage() {
           label="Username"
           icon={AtSign}
           value={username}
-          onChange={setUsername}
+          onChange={(value) => setUsername(value.replace(/[^a-zA-Z0-9_.]/g, "").slice(0, 24).toLowerCase())}
           placeholder="yourname"
           autoComplete="username"
           required

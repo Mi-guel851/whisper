@@ -128,6 +128,8 @@ function FeedPostCardBase({
   const authorName = node.is_anonymous === false
     ? node.author_username || nameOf(node.author_id)
     : nameOf(node.author_id);
+  const publicDisplayName = node.is_anonymous === false ? node.author_display_name?.trim() : "";
+  const visibleAuthorName = publicDisplayName || authorName;
   const effectiveRootPostId = isRoot ? node.id : rootPostId;
   const effectiveRootAuthorId = isRoot ? node.author_id : rootAuthorId;
   const effectiveRootOfficial = isRoot ? official : rootOfficial;
@@ -257,7 +259,7 @@ function FeedPostCardBase({
               href={profileHref}
               className="feed-avatar-link"
               aria-label={`Open ${
-                official ? OFFICIAL_IDENTITY.name : authorName
+                official ? OFFICIAL_IDENTITY.name : visibleAuthorName
               }'s profile`}
             >
               <FeedAvatar
@@ -282,10 +284,10 @@ function FeedPostCardBase({
           <div className="feed-post-head">
             {controller.onOpenPost ? (
               <Link href={`/post/${encodeURIComponent(node.id)}`} className="feed-author truncate font-black hover:underline" aria-label="Open conversation">
-                {official ? OFFICIAL_IDENTITY.name : authorName}
+                {official ? OFFICIAL_IDENTITY.name : visibleAuthorName}
               </Link>
             ) : (
-              <span className="feed-author truncate font-black">{official ? OFFICIAL_IDENTITY.name : authorName}</span>
+              <span className="feed-author truncate font-black">{official ? OFFICIAL_IDENTITY.name : visibleAuthorName}</span>
             )}
             {official && <OfficialBadge />}
             {/* Moderator-approved verification, computed by the feed readers.
@@ -347,6 +349,9 @@ function FeedPostCardBase({
               </button>
             </span>
           </div>
+          {publicDisplayName && node.author_username && (
+            <div className="feed-author-handle">@{node.author_username.replace(/^@/, "")}</div>
+          )}
 
           {/* X-style orientation line on every reply: shows who is being
               answered directly, and on deeper nested replies also anchors where
