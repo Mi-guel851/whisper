@@ -105,6 +105,27 @@ export async function withFeedAuthorIdentity(rows: FeedPost[]): Promise<FeedPost
     }
   }
 
+  /* Real names are private profile data. The server returns one only through
+     this post-scoped RPC, and only when that exact post was published with
+     public attribution. A missing migration or failed read safely falls back
+     to the public @handle. */
+  const displayNames = new Map<string, string>();
+  const publicPostIds = rows
+    .filter((row) => (modes.get(row.id) ?? row.is_anonymous) === false)
+    .map((row) => row.id);
+  if (publicPostIds.length) {
+    const { data, error } = await supabase.rpc("public_feed_display_names", {
+      p_post_ids: publicPostIds.slice(0, 100),
+    });
+    if (!error) {
+      for (const row of (data ?? []) as Array<{ post_id: string; display_name: string | null }>) {
+        if (typeof row.display_name === "string" && row.display_name.trim()) {
+          displayNames.set(row.post_id, row.display_name.trim());
+        }
+      }
+    }
+  }
+
   const galleryPostIds = rows
     .filter((row) => row.has_image === true && row.photo_view_once === false)
     .map((row) => row.id);
@@ -133,7 +154,7 @@ export async function withFeedAuthorIdentity(rows: FeedPost[]): Promise<FeedPost
       ...row,
       ...(additional.length ? { additional_image_previews: additional } : {}),
       is_anonymous: isAnonymous,
-      author_display_name: null, // private: even explicit public-post authorship never discloses the chat name
+      author_display_name: isAnonymous ? null : displayNames.get(row.id) ?? null,
       author_username: isAnonymous ? null : profile?.username ?? row.author_username ?? null,
       author_avatar_url: isAnonymous ? null : profile?.avatar_url ?? row.author_avatar_url ?? null,
     };

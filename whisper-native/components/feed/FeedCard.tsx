@@ -171,8 +171,9 @@ export const FeedCard = React.memo(function FeedCard({
   const styles = useStyles(makeStyles);
   const reducedMotion = useReducedMotion();
   const anonName = useAnonName(post.author_id);
+  const publicDisplayName = post.is_anonymous === false ? post.author_display_name?.trim() : "";
   const name = post.is_anonymous === false
-    ? post.author_username || post.author_display_name || (post.author_id === myId ? "You" : anonName)
+    ? publicDisplayName || post.author_username || (post.author_id === myId ? "You" : anonName)
     : anonName;
   const parentAnonName = useAnonName(parentPost?.author_id);
   const rootAnonName = useAnonName(rootPost?.author_id);
@@ -187,7 +188,7 @@ export const FeedCard = React.memo(function FeedCard({
   const rootHandle = showOriginHandle && rootPost ? formatReplyHandle(rootPost, rootAnonName) : null;
   const quotedAnonName = useAnonName(quotedPost?.author_id);
   const quotedName = quotedPost?.is_anonymous === false
-    ? quotedPost.author_username || quotedAnonName
+    ? quotedPost.author_display_name?.trim() || quotedPost.author_username || quotedAnonName
     : quotedAnonName;
   const official = isCreatorPost(post);
   const verified = !official;
@@ -310,6 +311,11 @@ export const FeedCard = React.memo(function FeedCard({
               )}
             </View>
           </View>
+          {publicDisplayName && post.author_username ? (
+            <Text style={styles.authorHandle} numberOfLines={1}>
+              @{post.author_username.replace(/^@/, "")}
+            </Text>
+          ) : null}
 
           {!isRoot && parentHandle ? (
             <View style={styles.replyingToRow}>
@@ -615,6 +621,7 @@ const makeStyles = () =>
     friendBadge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999, borderWidth: StyleSheet.hairlineWidth, borderColor: "rgba(59,130,246,0.42)", backgroundColor: "rgba(59,130,246,0.10)" },
     friendBadgeText: { color: GLASS.tint === "light" ? "#2563EB" : "#60A5FA", fontSize: 11, fontWeight: "700", lineHeight: 15 },
     name: { color: COLORS.text, fontSize: 15, fontWeight: "700", flexShrink: 1 },
+    authorHandle: { color: COLORS.muted, fontSize: 11, lineHeight: 14, marginTop: -1 },
     featured: { color: COLORS.purple, fontSize: 11, fontWeight: "800", flexShrink: 0 },
     dot: { color: COLORS.muted, fontSize: 13, fontWeight: "700", flexShrink: 0 },
     time: { color: COLORS.muted, fontSize: 13, fontWeight: "500", flexShrink: 0 },

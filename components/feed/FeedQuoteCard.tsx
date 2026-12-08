@@ -46,7 +46,7 @@ function FeedQuoteCardBase({ quoted, onOpen }: FeedQuoteCardProps) {
   }
 
   const authorName = quoted.is_anonymous === false
-    ? quoted.author_username || nameOf(quoted.author_id)
+    ? quoted.author_display_name?.trim() || quoted.author_username || nameOf(quoted.author_id)
     : nameOf(quoted.author_id);
 
   return (

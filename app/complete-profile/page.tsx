@@ -162,8 +162,8 @@ export default function CompleteProfilePage() {
 
     const cleanUsername = username.trim().toLowerCase();
 
-    if (!/^[a-z0-9_]{3,20}$/.test(cleanUsername)) {
-      showToast("Username must be 3-20 characters: letters, numbers, underscores only.");
+    if (!/^[a-z0-9_.]{3,24}$/.test(cleanUsername)) {
+      showToast("Username must be 3-24 characters: letters, numbers, underscores and dots only.");
       return;
     }
 
@@ -227,7 +227,9 @@ export default function CompleteProfilePage() {
     setLoading(false);
 
     if (profileError) {
-      showToast(profileError.message);
+      showToast(profileError.code === "23505" || /duplicate|unique/i.test(profileError.message)
+        ? "That username is already taken."
+        : profileError.message);
       return;
     }
 
@@ -382,7 +384,7 @@ export default function CompleteProfilePage() {
           label="Username"
           icon={AtSign}
           value={username}
-          onChange={setUsername}
+          onChange={(value) => setUsername(value.replace(/[^a-zA-Z0-9_.]/g, "").slice(0, 24).toLowerCase())}
           placeholder="yourname"
           autoComplete="username"
           required

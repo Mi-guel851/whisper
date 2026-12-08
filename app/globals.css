@@ -6526,6 +6526,16 @@ html.is-native-app [data-download-app] {
   font-size: 0.875rem;
 }
 
+.feed-author-handle {
+  margin-top: -0.1rem;
+  color: var(--theme-text-muted);
+  font-size: 0.72rem;
+  line-height: 1.1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .feed-topic-tag {
   flex: none;
   display: inline-flex;

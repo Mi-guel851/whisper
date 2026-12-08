@@ -205,16 +205,16 @@ export default function SignupEmail() {
                     icon="at-outline"
                     value={username}
                     onChangeText={(value) => {
-                      setUsername(value);
+                      setUsername(value.toLowerCase().replace(/[^a-z0-9_.]/g, "").slice(0, 24));
                       if (error) setError(null);
                     }}
                     placeholder="yourwhispername"
                     autoComplete="username"
                     autoCapitalize="none"
-                    maxLength={20}
+                    maxLength={24}
                     returnKeyType="next"
                     editable={!busy}
-                    hint="Letters, numbers and underscores — this is your link."
+                    hint="Letters, numbers, underscores and dots — this is your link."
                   />
 
                   <GlowInput

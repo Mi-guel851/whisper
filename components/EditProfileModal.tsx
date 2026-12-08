@@ -46,6 +46,7 @@ import { PROSE_INPUT_PROPS } from "@/lib/textEntry";
 
 const BIO_LIMIT = 140;
 const USERNAME_MIN = 3;
+const USERNAME_MAX = 24;
 
 type ProfileFields = {
   displayName: string;
@@ -113,6 +114,8 @@ function ProfileEditForm({
     if (fields.username.length < USERNAME_MIN) {
       return `At least ${USERNAME_MIN} characters`;
     }
+    if (fields.username.length > USERNAME_MAX) return `Keep usernames under ${USERNAME_MAX} characters`;
+    if (!/^[a-z0-9_.]+$/.test(fields.username)) return "Use letters, numbers, underscores and dots only";
     return null;
   }, [fields.username]);
 
@@ -134,7 +137,7 @@ function ProfileEditForm({
     setSaving(true);
     const payload = {
       displayName: fields.displayName.trim(),
-      username: fields.username,
+      username: fields.username.trim().toLowerCase(),
       bio: fields.bio.trim(),
     };
     const { error } = await supabase
