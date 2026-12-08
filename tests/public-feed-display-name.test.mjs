@@ -25,9 +25,11 @@ test("both feed clients show the full opted-in display name and keep the @handle
   assert.match(webCard, /const publicDisplayName = node\.is_anonymous === false \? node\.author_display_name\?\.trim\(\) : ""/);
   assert.match(webCard, /visibleAuthorName = publicDisplayName \|\| authorName/);
   assert.match(webCard, /feed-author-handle/);
+  assert.match(read("app/globals.css"), /\.feed-author-handle \{[\s\S]*?margin-top: -0\.2rem;[\s\S]*?font-size: 0\.64rem;[\s\S]*?line-height: 1;/);
   assert.match(nativeCard, /const publicDisplayName = post\.is_anonymous === false \? post\.author_display_name\?\.trim\(\) : ""/);
   assert.match(nativeCard, /publicDisplayName \|\| post\.author_username/);
   assert.match(nativeCard, /styles\.authorHandle/);
+  assert.match(nativeCard, /authorHandle: \{ color: COLORS\.muted, fontSize: 10, fontWeight: "500", lineHeight: 11, marginTop: -2 \}/);
 });
 
 test("usernames reject emoji, are lowercase ASCII URL handles, and are unique case-insensitively", () => {
