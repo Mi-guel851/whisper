@@ -6527,10 +6527,11 @@ html.is-native-app [data-download-app] {
 }
 
 .feed-author-handle {
-  margin-top: -0.1rem;
+  margin-top: -0.2rem;
   color: var(--theme-text-muted);
-  font-size: 0.72rem;
-  line-height: 1.1;
+  font-size: 0.64rem;
+  font-weight: 500;
+  line-height: 1;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
