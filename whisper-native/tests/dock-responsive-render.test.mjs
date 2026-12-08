@@ -93,6 +93,9 @@ test("each platform is sent only the appearance props it understands", () => {
   assert.equal(iosOpaque.disableTransparentOnScrollEdge, true);
 
   const android = dock.tabBarPlatformProps("android", true);
+  const rebuiltAndroid = dock.tabBarPlatformProps("android", true, true);
+  assert.notEqual(rebuiltAndroid.backgroundColor, android.backgroundColor, "only rebuilt binaries use a lighter native blur tint");
+  assert.equal(dock.tabBarPlatformProps("android", false, true).backgroundColor, dock.tabBarPlatformProps("android", false).backgroundColor, "older Android keeps its fallback");
   assert.equal(android.disableIndicator, false);
   assert.equal(android.labelVisibilityMode, "labeled");
   assert.equal(android.backBehavior, "initialRoute");

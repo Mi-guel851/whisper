@@ -20,10 +20,10 @@ export function MotionPresence({ children }: { children: React.ReactNode }) {
  return <Presence.Provider value={value}>{present ? children : retained}</Presence.Provider>;
 }
 export const usePresentation = () => useContext(Presence);
-export type SpringModalProps = ModalProps & { motion?: "center" | "page" | "banner" | "none" };
+export type SpringModalProps = ModalProps & { motion?: "center" | "page" | "banner" | "none"; backdrop?: boolean };
 /** Native modal visibility is retained through spring completion, including
  * rapid close/reopen. Native callbacks and presentation flags pass through. */
-export function SpringModal({ visible = true, children, motion: requestedMotion, ...props }: SpringModalProps) {
+export function SpringModal({ visible = true, children, motion: requestedMotion, backdrop = true, ...props }: SpringModalProps) {
  const motion = requestedMotion ?? (props.presentationStyle ? "page" : "center");
  const presence = useContext(Presence);
  const shown = visible && !presence?.leaving;
@@ -63,7 +63,8 @@ export function SpringModal({ visible = true, children, motion: requestedMotion,
     `PopupBackdropHost` (in the root layout) turns the outstanding lease into a
     real blur of the page behind this Modal. A caller that already retains its
     own backdrop is unaffected: the leases are counted, not boolean. */
- usePopupBackdropLease(shown || retained);
+ // The backdrop must follow visibility, not an exit animation that may never finish.
+ usePopupBackdropLease(shown && backdrop);
  if (!shown && !retained) return null;
  return <Modal {...props} transparent statusBarTranslucent={props.statusBarTranslucent ?? true} presentationStyle={props.presentationStyle === "fullScreen" ? "overFullScreen" : props.presentationStyle} visible animationType="none"><PopupChromeProvider><Animated.View style={borderlessPopupStyle([styles.fill, style])} pointerEvents={shown ? "auto" : "none"} accessibilityElementsHidden={!shown} importantForAccessibility={shown ? "auto" : "no-hide-descendants"}>{children}</Animated.View></PopupChromeProvider></Modal>;
 }

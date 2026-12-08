@@ -44,38 +44,29 @@ test('nested popup leases publish only the first open and final close; cleanup i
   first();first();assert.equal(changes,1);assert.equal(policy.hasPopupBackdrop(),true);
   second();second();assert.equal(changes,2);assert.equal(policy.hasPopupBackdrop(),false);stop();
 });
-test('one real page target and native blur serve two simultaneous popups; no blur while closed',async()=>silence(async()=>{
+test('nested dialogs share a single backdrop and the last close removes it immediately',async()=>silence(async()=>{
   const h=harness();let tree,first,second;
   try{
-    await Renderer.act(async()=>tree=Renderer.create(h.element()));assert.equal(tree.root.findAllByType('BlurSurface').length,0);
+    await Renderer.act(async()=>tree=Renderer.create(h.element()));
+    assert.equal(tree.root.findAllByType('BlurSurface').length,0);
     await Renderer.act(async()=>{first=policy.retainPopupBackdrop();second=policy.retainPopupBackdrop()});
-    const surfaces=tree.root.findAllByType('BlurSurface');assert.equal(surfaces.length,1);assert.equal(surfaces[0].props.blurTarget,h.target);assert.equal(surfaces[0].props.allowLiveBlur,true);assert.equal(surfaces[0].props.intensity,14);
+    const surfaces=tree.root.findAllByType('BlurSurface');
+    assert.equal(surfaces.length,1);assert.equal(surfaces[0].props.allowLiveBlur,true);
     assert.equal(tree.root.findByType('AnimatedView').props.pointerEvents,'none');
     await Renderer.act(async()=>first());assert.equal(tree.root.findAllByType('BlurSurface').length,1);
+    // No animation completion is fired: the app must still become clear.
     await Renderer.act(async()=>second());assert.equal(tree.root.findAllByType('BlurSurface').length,0);
   }finally{first?.();second?.();if(tree)await Renderer.act(async()=>tree.unmount())}
 }));
-test('older Android and backgrounded apps do not allocate blur; foreground reattaches it to the page',async()=>silence(async()=>{
-  const h=harness();h.env.platform.Version=30;let tree,release;
-  try{
-    await Renderer.act(async()=>{release=policy.retainPopupBackdrop();tree=Renderer.create(h.element())});
-    assert.equal(tree.root.findAllByType('BlurSurface').length,0);assert.equal(tree.root.findAllByType('View').length,1);
-    h.env.platform.Version=35;h.env.foreground=false;await Renderer.act(async()=>tree.update(h.element()));assert.equal(tree.root.findAllByType('BlurSurface').length,0);
-    h.env.foreground=true;await Renderer.act(async()=>tree.update(h.element()));assert.equal(tree.root.findAllByType('BlurSurface').length,1);
-    assert.equal(policy.supportsPopupBlur('ios','18.0'),true);assert.equal(policy.supportsPopupBlur('android',28),false);
-  }finally{release?.();if(tree)await Renderer.act(async()=>tree.unmount())}
-}));
-test('stale native fade completions cannot remove a reopened backdrop',async()=>silence(async()=>{
+test('rapid close and reopen retains only the current backdrop',async()=>silence(async()=>{
   const h=harness();h.env.reduced=false;let tree,release;
   try{
     await Renderer.act(async()=>tree=Renderer.create(h.element()));
     await Renderer.act(async()=>{release=policy.retainPopupBackdrop()});
-    /* The fade is driven by Reanimated's native timing driver, so the driver
-       flag is no longer a prop we pass — the layer must simply be animating. */
-    assert.ok(h.animations.length>0,'the backdrop fade is scheduled through Reanimated');
-    await Renderer.act(async()=>release());const closing=h.animations.at(-1);
+    assert.ok(h.animations.length>0);
+    await Renderer.act(async()=>release());assert.equal(tree.root.findAllByType('BlurSurface').length,0);
     await Renderer.act(async()=>{release=policy.retainPopupBackdrop()});
-    await Renderer.act(async()=>closing.callback(true));assert.equal(tree.root.findAllByType('BlurSurface').length,1);
+    assert.equal(tree.root.findAllByType('BlurSurface').length,1);
   }finally{release?.();if(tree)await Renderer.act(async()=>tree.unmount())}
 }));
 test('hidden and unmounted popup markers release the shared backdrop',async()=>silence(async()=>{

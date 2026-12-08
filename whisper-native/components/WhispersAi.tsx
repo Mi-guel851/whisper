@@ -243,9 +243,9 @@ return () => { cancelAnimation(pulse); };
         <WhispersAiLauncher bottomOffset={bottomOffset} centered={centered} onOpen={() => setOpen(true)} />
       ) : null}
 
-      <Modal motion="none" transparent visible={mounted} animationType="none" onRequestClose={() => setOpen(false)} statusBarTranslucent>
+      <Modal motion="none" backdrop={false} transparent visible={mounted} animationType="none" onRequestClose={() => setOpen(false)} statusBarTranslucent>
         <View pointerEvents={open ? "auto" : "none"} accessibilityElementsHidden={!open} importantForAccessibility={open ? "auto" : "no-hide-descendants"} style={borderlessPopupStyle([styles.root, { paddingTop: viewport.paddingTop, paddingBottom: viewport.paddingBottom }])}>
-        <PopupBackdrop active={mounted} />
+        <PopupBackdrop active={open} />
           <Animated.View style={borderlessPopupStyle([styles.backdrop, backdropStyle])}>
             <Pressable style={borderlessPopupStyle(StyleSheet.absoluteFill)} onPress={() => setOpen(false)} accessibilityLabel="Close" />
           </Animated.View>

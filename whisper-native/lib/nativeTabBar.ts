@@ -190,7 +190,7 @@ export function tabBarPalette(): {
  * the right host; splitting them here keeps the layout free of `Platform.OS`
  * branches and makes the values testable.
  */
-export function tabBarPlatformProps(platform: string, translucent: boolean): TabBarPlatformProps {
+export function tabBarPlatformProps(platform: string, translucent: boolean, nativeBlur = false): TabBarPlatformProps {
   const palette = tabBarPalette();
   if (platform === "ios") {
     return {
@@ -203,11 +203,11 @@ export function tabBarPlatformProps(platform: string, translucent: boolean): Tab
     };
   }
   return {
-    /* BottomNavigationView has no blur; it has a translucent surface plus the
-       platform's own ripple and active indicator, both themed from the
-       palette. Everything returned here is Android-only, so iOS is never sent
-       a prop it would ignore. */
-    backgroundColor: translucent ? palette.background : opaqueBackground(),
+    /* The rebuilt Android host inserts a native sampled layer below the
+       control. Old APKs retain their previous readable background. */
+    backgroundColor: nativeBlur && translucent
+      ? GLASS.tint === "dark" ? "rgba(8,8,12,0.36)" : "rgba(255,255,255,0.42)"
+      : translucent ? palette.background : opaqueBackground(),
     rippleColor: palette.ripple,
     indicatorColor: palette.indicator,
     disableIndicator: false,

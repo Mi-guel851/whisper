@@ -23,7 +23,7 @@ test("the shared dialog primitive retains the backdrop blur for every popup", ()
   );
   assert.match(
     modal,
-    /usePopupBackdropLease\(shown \|\| retained\)/,
+    /usePopupBackdropLease\(shown && backdrop\)/,
     "the lease follows the dialog's presented state, not its mount"
   );
   /* Released when the dialog closes: a lease that outlives the popup blurs the
