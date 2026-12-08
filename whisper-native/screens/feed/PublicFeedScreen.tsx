@@ -2199,7 +2199,7 @@ const makeStyles = () => StyleSheet.create({
   stickyHeader: { position: "absolute", top: 0, left: 0, right: 0, zIndex: 10 },
   header: {
     borderBottomWidth: 0,
-    backgroundColor: GLASS.header.bg,
+    backgroundColor: "transparent",
   },
   frameHost: { flex: 1, alignSelf: "stretch" },
   frame: { flex: 1, width: "100%" },
@@ -2455,7 +2455,7 @@ const FeedCaptureTarget = supportsLiveChrome(Platform.OS, Platform.Version) ? Bl
 
 /** The fixed header is a sibling of its list target, never inside its own capture. */
 function FeedHeaderBackdrop({ children, style, ...props }: React.ComponentProps<typeof BlurView>) {
-  if (!supportsLiveChrome(Platform.OS, Platform.Version)) return <View style={[style, { backgroundColor: COLORS.background }]}>{children}</View>;
+  if (!supportsLiveChrome(Platform.OS, Platform.Version)) return <View style={[style, { backgroundColor: GLASS.tint === "dark" ? "rgba(10,8,20,0.88)" : "rgba(255,255,255,0.78)" }]}>{children}</View>;
   return <GlassSurface {...props} allowLiveBlur material="frost" blurMethod={CHROME_BLUR_METHOD} blurReductionFactor={CHROME_BLUR_REDUCTION} style={style}>{children}</GlassSurface>;
 }
 

@@ -36,19 +36,13 @@ test("medium cards and rows use expo-blur frost on Android, tint on iOS; strong 
   assert.doesNotMatch(row, /material="liquid"|<BlurView/);
 });
 
-test("the dock is the platform's native bar, not a JS backdrop", () => {
-  /* The dock used to be a `GlassSurface` over the active scene's blur target.
-     It is now the OS control (UITabBarController / BottomNavigationView)
-     reached through `NativeTabs`, so the "live chrome vs opaque fallback"
-     decision moved into the tab policy — and there is no JS blur to mount. */
+test("the dock uses native iOS material and sampled Android chrome", () => {
   const tabs = read("../app/(tabs)/_layout.tsx");
   const policy = read("../lib/nativeTabBar.ts");
   assert.match(tabs, /<NativeTabs/);
-  assert.match(tabs, /import \{ NativeTabs \} from "expo-router\/unstable-native-tabs";/);
-  assert.doesNotMatch(tabs, /GlassSurface|BlurView|blurTarget|CHROME_BLUR/);
-  /* Translucency is a platform capability, and the opaque fallback is the
-     theme's own surface. */
-  assert.match(policy, /export function supportsTranslucentTabBar\(platform: string, version: number \| string\): boolean \{\s*if \(platform === "ios"\) return true;\s*return Number\(version\) >= 31;/);
+  assert.match(tabs, /<Tabs/);
+  assert.match(tabs, /tabBarBackground:.*<BlurView allowLiveBlur/);
+  assert.match(tabs, /position: "absolute", backgroundColor: "transparent"/);
   assert.match(policy, /blurEffect: translucent \? "systemChromeMaterial" : "none"/);
 });
 

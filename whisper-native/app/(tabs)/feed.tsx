@@ -382,16 +382,7 @@ export default function Home() {
 
   const chrome = (
     <View style={[styles.header, { paddingTop: insets.top }]}>
-      {/* THE PUBLIC FEED'S FROSTED HEADER, back natively.
-          The bar is the page's own slab (the web's `--theme-bg` over a
-          hairline); the frost rides in a childless absolute layer *behind* the
-          row, so the native `RenderEffect` has a plate to blur and no child of
-          it is ever smudged. This is the same `NativeBlurView` the popups use,
-          not `expo-blur`: no bitmap capture, no snapshot, one GPU pass on the
-          render thread — and it detaches itself below Android 12 and while the
-          app is backgrounded, where the slab it sits on is already the honest
-          answer. `liveOnly` keeps it off the card-glass budget, which is for
-          surfaces that repeat inside a scroll. */}
+      {/* The list scrolls underneath this transparent, fixed chrome. */}
       <GlassSurface material="frost" allowLiveBlur level="medium" style={styles.headerFrost} />
       <View style={styles.headerTop}>
         <View style={styles.headerLeft}>
@@ -517,17 +508,15 @@ export default function Home() {
 
   return (
     <Screen padded={false} edges={["left", "right"]}>
-      {chrome}
-      <NetworkChip dashboard style={{ alignSelf: "flex-end", marginHorizontal: 16, marginVertical: 6 }} />
-      {/* One scroll owner: the hero and sections scroll away with the cards; the
-          compact, opaque app header remains above the list. */}
+
+      {/* One scroll owner; the fixed header samples the content beneath it. */}
       <FlashList
         ref={listRef}
         data={previewPosts}
         getItemType={(item) => (item.has_image ? "media" : "text")}
         keyExtractor={postKeyId}
-        ListHeaderComponent={homeSections}
-        contentContainerStyle={styles.listContent}
+        ListHeaderComponent={<><NetworkChip dashboard style={{ alignSelf: "flex-end", marginHorizontal: 16, marginVertical: 6 }} />{homeSections}</>}
+        contentContainerStyle={[styles.listContent, { paddingTop: insets.top + 60 }]}
         showsVerticalScrollIndicator={false}
         viewabilityConfig={viewabilityConfig}
         onViewableItemsChanged={impressions.onViewableItemsChanged}
@@ -580,30 +569,20 @@ export default function Home() {
           )
         }
       />
+      {chrome}
     </Screen>
   );
 }
 
 const makeStyles = () =>
   StyleSheet.create({
-    /* THE TOP BAR IS THE PAGE.
-       The web's `.dashboard-topbar` is `background: var(--theme-bg)` over a
-       `var(--theme-border)` hairline, so the site's bar simply *is* the page in
-       either theme. This one used to be a fixed near-black slab with a white
-       6% hairline: on the light theme the header stayed dark over a white
-       screen, which is the reported bug. */
-    /* HEAVIER HEADER, FLAT-CONTROL POLICY INTACT: weight comes from a solid
-       theme slab, a stronger hairline and a taller bar with a bolder lockup -
-       never from painted shadows (tests/native-flat-controls.test.mjs). */
     header: {
       borderBottomWidth: 1,
       borderBottomColor: COLORS.borderStrong,
-      backgroundColor: COLORS.surfaceSolid,
-      position: "relative",
-      overflow: "hidden",
+      backgroundColor: "transparent",
+      position: "absolute", top: 0, left: 0, right: 0, zIndex: 10,
     },
-    /* Behind the lockup and the actions: an absolute plate, never a parent of
-       them, so the blur has nothing but its own material to work on. */
+    /* The blur is behind the lockup and actions, not around their content. */
     headerFrost: { ...StyleSheet.absoluteFill },
     headerTop: {
       height: 60,

@@ -274,6 +274,7 @@ function MessageActionMenuContent({
 
   const pill = (
     <BlurView
+      allowLiveBlur
       intensity={80}
       tint={GLASS.tint}
       blurMethod={BLUR_METHOD}
@@ -307,6 +308,7 @@ function MessageActionMenuContent({
 
   const card = (
     <BlurView
+      allowLiveBlur
       intensity={80}
       tint={GLASS.tint}
       blurMethod={BLUR_METHOD}
@@ -478,7 +480,7 @@ const makeStyles = () =>
       overflow: "hidden",
       borderWidth: 1,
       borderColor: GLASS.tint === "dark" ? "rgba(255,255,255,0.14)" : "rgba(22,23,44,0.12)",
-      backgroundColor: COLORS.surfaceSolid,
+      backgroundColor: GLASS.tint === "dark" ? "rgba(20,20,30,0.65)" : "rgba(255,255,255,0.65)",
     },
     emojiRow: { paddingHorizontal: 12, paddingVertical: 8, gap: 4, alignItems: "center", flexGrow: 1 },
     /* No fixed box. The glyph sizes itself from the font scale; a 36dp hit
@@ -501,7 +503,7 @@ const makeStyles = () =>
       overflow: "hidden",
       borderWidth: 1,
       borderColor: GLASS.tint === "dark" ? "rgba(255,255,255,0.14)" : "rgba(22,23,44,0.12)",
-      backgroundColor: COLORS.surfaceSolid,
+      backgroundColor: GLASS.tint === "dark" ? "rgba(20,20,30,0.65)" : "rgba(255,255,255,0.65)",
     },
     actionList: { flexGrow: 0 },
     action: {

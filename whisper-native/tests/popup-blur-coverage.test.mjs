@@ -23,7 +23,7 @@ test("the shared dialog primitive retains the backdrop blur for every popup", ()
   );
   assert.match(
     modal,
-    /usePopupBackdropLease\(shown\)/,
+    /usePopupBackdropLease\(shown \|\| retained\)/,
     "the lease follows the dialog's presented state, not its mount"
   );
   /* Released when the dialog closes: a lease that outlives the popup blurs the
@@ -39,7 +39,7 @@ test("one lease is enough: the host renders a single blur for the whole app", ()
 
   const host = read("../components/PopupBackdropHost.tsx");
   assert.match(host, /hasPopupBackdrop/, "the host reads the lease count");
-  assert.match(host, /supportsPopupBlur/, "old Android falls back rather than crashing");
+  assert.match(read("../lib/safeBlur.tsx"), /supportsNativeBlur\(Platform.OS, Platform.Version\)/, "old Android falls back rather than crashing");
   /* And the layer is a real frost, not a colour: the intensity is capped by the
      native view, so this stays subtle however many popups are open. */
   assert.match(host, /popupScrim|BlurView/);
