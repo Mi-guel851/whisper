@@ -1,45 +1,13 @@
 import type { StyleProp, ViewStyle } from "react-native";
 
-/**
- * BLUR POLICY — the knobs every glass surface reads, and the only place that
- * decides how expensive a surface is allowed to be.
- *
- * THE BACKEND IS THE PLATFORM'S NOW
- *
- * This module used to document a choice between expo-blur's two Android
- * implementations (Dimezis snapshot blur, and the RenderScript path it replaced
- * the use of). There is no such choice any more: `lib/safeBlur.tsx` renders the
- * app's own `NativeBlurView`, which is `RenderEffect.createBlurEffect()` on
- * Android 12+ — the GPU pipeline, on the render thread, no snapshot — and a
- * `UIVisualEffectView` material on iOS. Below Android 12 those devices get a
- * solid translucent plate, never a software blur.
- *
- * WHAT THE KNOBS MEAN NOW
- *
- *   `blurReductionFactor` — the native view divides the requested radius by
- *     this before handing it to the GPU. 4 (chrome tier) is the expo default and
- *     reads thick; 8 (list tier) is the price we pay for surfaces that repeat
- *     inside a scroll — chat bubbles, inbox rows, cards in a list — where N
- *     visible blurred plates would otherwise all run at chrome radius.
- *   `intensity` — the requested radius. Chrome surfaces keep their 46–80 brief
- *     values; repeating list surfaces stay <= the GLASS card intensity.
- *
- * Every glass surface still keeps its themed fill + border under the blur
- * instead of relying on the blur alone for opacity, so a suspended surface
- * (backgrounded app, older Android, reduce transparency) is still legible.
- */
+/** Shared blur policy. `safeBlur` samples the activity/scene with the
+ * community native view. On Android below API 31 it uses a translucent
+ * fallback; repeated list cards are kept out of the live-blur budget. */
 
 /** The live-blur method name every call site and theme token passes. */
 export type BlurMethod = "none" | "dimezisBlurView" | "dimezisBlurViewSdk31Plus";
 
-/**
- * Live blur policy.
- *
- * `dimezisBlurView` is the name the app has always used for "a live blur";
- * `NativeBlurView` interprets it as "use the GPU effect on API 31+, the
- * material below it". The name is kept because it is what every call site,
- * theme token and test already passes.
- */
+/** Compatibility method names used by existing glass surfaces. */
 export const BLUR_METHOD: BlurMethod = "dimezisBlurView";
 export const SHEET_BLUR_METHOD = BLUR_METHOD;
 export const POPUP_BLUR_METHOD = BLUR_METHOD;

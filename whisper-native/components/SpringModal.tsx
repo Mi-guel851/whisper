@@ -63,9 +63,9 @@ export function SpringModal({ visible = true, children, motion: requestedMotion,
     `PopupBackdropHost` (in the root layout) turns the outstanding lease into a
     real blur of the page behind this Modal. A caller that already retains its
     own backdrop is unaffected: the leases are counted, not boolean. */
- usePopupBackdropLease(shown);
+ usePopupBackdropLease(shown || retained);
  if (!shown && !retained) return null;
- return <Modal {...props} transparent presentationStyle={props.presentationStyle === "fullScreen" ? "overFullScreen" : props.presentationStyle} visible animationType="none"><PopupChromeProvider><Animated.View style={borderlessPopupStyle([styles.fill, style])} pointerEvents={shown ? "auto" : "none"} accessibilityElementsHidden={!shown} importantForAccessibility={shown ? "auto" : "no-hide-descendants"}>{children}</Animated.View></PopupChromeProvider></Modal>;
+ return <Modal {...props} transparent statusBarTranslucent={props.statusBarTranslucent ?? true} presentationStyle={props.presentationStyle === "fullScreen" ? "overFullScreen" : props.presentationStyle} visible animationType="none"><PopupChromeProvider><Animated.View style={borderlessPopupStyle([styles.fill, style])} pointerEvents={shown ? "auto" : "none"} accessibilityElementsHidden={!shown} importantForAccessibility={shown ? "auto" : "no-hide-descendants"}>{children}</Animated.View></PopupChromeProvider></Modal>;
 }
 /** Keeps a backdrop lease for exactly as long as the dialog is presented. */
 function usePopupBackdropLease(shown: boolean) {

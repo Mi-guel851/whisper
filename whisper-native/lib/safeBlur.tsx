@@ -1,46 +1,23 @@
 /**
- * THE GLASS BOUNDARY.
- *
- * Every glass surface in the app imports from here — `components/glass/*`,
- * `components/PopupBackdropHost`, `components/chat/MessageActionMenu`, the tab
- * layouts — and this module is now a thin policy layer over the app's *own*
- * native blur view (`components/native/NativeBlurView`, backed by
- * `plugins/android/NativeBlurView.kt` and `plugins/ios/NativeBlurView.m`).
- *
- * WHY THE MANAGED BLUR PACKAGE IS GONE
- *
- * The package this module used to front drew its Android frost by capturing the
- * window into a bitmap, scaling it, blurring the bitmap and painting it. That
- * needed an explicit `BlurTargetView` per sampled surface so it knew what to
- * copy — which is why this module was a target registry — and it cost a capture
- * per surface per frame. Android 12+ has the blur built in:
- * `RenderEffect.createBlurEffect()` on the view itself, run by the render
- * thread, no snapshot and no JS. The native view in this repo uses that, and
- * falls back to a solid translucent plate below API 31 instead of paying for a
- * software blur.
- *
- * WHAT STILL LIVES HERE
- *
- * The policy, unchanged, because it is the part that made the app feel fast:
- *
- *   - below Android 12 (and whenever the app is in the background) glass is
- *     suspended and the surface keeps its themed fill;
- *   - a surface that did not opt into live blur (`allowLiveBlur`) renders a
- *     flat themed plate, so repeated list tiles never sample anything;
- *   - surfaces can ask for `blurMethod="none"` (reduce transparency, auth
- *     fields) and get the same plate.
- *
- * The suspension is a *render* decision, not a remount: the outer View and the
- * children keep their identity; only the decorative native layer detaches.
+ * Blur diagnosis: SpringModal already presents transparent native windows. Its
+ * backdrop is leased into the main window, because a modal window cannot sample
+ * the activity behind it on iOS. The previous Android plate applied RenderEffect
+ * to its own empty view, so chrome showed only its tint; it also depended on a
+ * separately resolved target tag for dialogs. Parent clipping and opaque header
+ * backgrounds further hide sampled content. Device API and native view mounting
+ * cannot be verified without a connected device; do not ship a red debug plate.
+ * Community BlurView samples the scene instead. Old Android and missing native
+ * binaries use a translucent dark fallback, not a white/grey wash. Repeated
+ * feed cards remain outside the live-blur budget.
  */
 import * as Router from "expo-router";
 import { allowsCardGlass } from "./glassBudget";
-import { COLORS } from "./theme";
 import { useForegroundSurface } from "./useForegroundSurface";
 import React from "react";
 import { Platform, StyleSheet, View, type ColorValue, type StyleProp, type ViewStyle } from "react-native";
 
-import { NativeBlurView as NativeBlur } from "@/components/native/NativeBlurView";
+import { BlurView as CommunityBlurView } from "@react-native-community/blur";
+import { UIManager } from "react-native";
 import { BLUR_METHOD } from "@/lib/blur";
 
 /** The blur tint vocabulary, kept so call sites and theme tokens type-check. */
@@ -70,10 +47,8 @@ export type BlurTint =
 export type BlurMethod = "none" | "dimezisBlurView" | "dimezisBlurViewSdk31Plus";
 
 /**
- * The old target handle. A `RenderEffect` samples whatever is behind the view
- * in the same window, so nothing has to be handed to it — but the type stays
- * exported and accepted so every existing call site (and every test that mounts
- * one) keeps working.
+ * Compatibility handle for existing callers. Community BlurView samples the
+ * activity content on Android and the containing view hierarchy on iOS.
  */
 export type BlurTargetRef = React.RefObject<View | null>;
 
@@ -94,7 +69,7 @@ export type BlurViewProps = {
 
 /** Android below 12 has no `RenderEffect`; iOS always has a material. */
 export function supportsNativeBlur(platform: string, version: number | string): boolean {
-  return platform === "ios" || Number(version) >= 31;
+  return platform === "ios" || (platform === "android" && Number(version) >= 31);
 }
 
 /**
@@ -118,66 +93,48 @@ export function BlurView(props: BlurViewProps & { allowLiveBlur?: boolean }) {
     allowLiveBlur = false,
     experimentalBlurMethod: legacyMethod,
     blurMethod: requestedMethod,
-    /* Accepted, deliberately unused: see the note on BlurTargetRef. */
     blurTarget: _target,
-    intensity,
+    blurTargetTag: _tag,
+    intensity = 20,
     tint = "dark",
-    blurReductionFactor,
+    blurReductionFactor = 1,
     overlayColor,
     children,
     style,
     ...viewProps
   } = props;
-
   const requested = requestedMethod ?? legacyMethod ?? BLUR_METHOD;
-  /* One policy decides whether an Android surface may blur at all: below API
-     31 there is no RenderEffect, so the material plate is the honest answer. */
-  const unsupportedAndroid = Platform.OS === "android" && Number(Platform.Version) < 31;
-  const method = !foreground || unsupportedAndroid ? "none" : requested;
-
-  /* Repeated Android cards go without a live blur; explicit chrome and every
-     iOS surface that the glass budget allows keep theirs. */
   const allowed = allowLiveBlur || (Platform.OS !== "android" && allowsCardGlass(pathname ?? ""));
-  const radius = StyleSheet.flatten(style)?.borderRadius;
-  /* Passed straight through: only the popup backdrop sets it, and it is the one
-     case where a plate has a real target (the page behind a dialog). */
-  const { blurTargetTag } = props as { blurTargetTag?: number };
-  const suspended = !foreground;
+  const dark = tint === "dark" || tint.toLowerCase().includes("dark") || tint === "default";
+  const fallback = dark ? "rgba(0,0,0,0.60)" : "rgba(255,255,255,0.35)";
+  // Older OTA binaries do not contain the community native view. Avoid a crash.
+  const nativeName = Platform.OS === "android" ? "AndroidBlurView" : "BlurView";
+  const registered = Platform.OS !== "web" && Boolean(UIManager.getViewManagerConfig?.(nativeName));
+  const live = foreground && allowed && requested !== "none" && registered &&
+    supportsNativeBlur(Platform.OS, Platform.Version);
+  const type = dark ? "dark" : "light";
 
-  // The outer View and its children keep their identity when blur is suspended.
-  // Only the decorative native surface is detached, avoiding a screen remount.
   return (
-    <View {...viewProps} style={[style, suspended && { backgroundColor: COLORS.surfaceSolid }]}>
-      {allowed && method !== "none" ? (
-        <NativeBlur
-          key="blur-surface"
-          blurTargetTag={blurTargetTag}
+    <View {...viewProps} style={style}>
+      {live ? (
+        <CommunityBlurView
           pointerEvents="none"
           accessible={false}
-          intensity={intensity ?? 20}
-          tint={tint}
-          blurMethod={method}
-          blurReductionFactor={blurReductionFactor ?? 1}
-          overlayColor={overlayColor}
-          style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: "hidden" }]}
+          style={StyleSheet.absoluteFill}
+          blurType={type}
+          blurAmount={Math.max(1, Math.min(32, Math.round(intensity / Math.max(1, blurReductionFactor))))}
+          {...(Platform.OS === "android" ? { overlayColor: typeof overlayColor === "string" ? overlayColor : dark ? "rgba(0,0,0,0.20)" : "rgba(255,255,255,0.10)" } : {})}
+          reducedTransparencyFallbackColor={fallback}
         />
+      ) : allowed && requested !== "none" ? (
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: fallback }]} />
       ) : null}
       {children}
     </View>
   );
 }
 
-/**
- * A layout handle, not a snapshot region.
- *
- * The old blur backend needed a `BlurTargetView` marking the region its Android
- * implementation should sample, and the app wrapped screens and the ambient
- * canvas in one. A `RenderEffect` blurs what is actually behind the view, so
- * there is nothing to mark. The wrapper stays as a plain `View` so the
- * twenty-odd call sites (and the layout plumbing that hands a ref around) keep
- * working — and so a screen still gets an extra layout handle if it wants one,
- * at no cost.
- */
+/** Layout handle retained for existing screen refs. */
 export const BlurTargetView = React.forwardRef<View, React.ComponentProps<typeof View>>(
   function BlurTargetView({ children, ...props }, ref) {
     return (

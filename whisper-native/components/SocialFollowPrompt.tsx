@@ -1,3 +1,4 @@
+import { GlassView } from "@/components/GlassView";
 import { MorphSheet } from "@/components/MorphSheet";
 import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { MotionPresence } from "@/components/SpringModal";
@@ -229,7 +230,7 @@ export default function SocialFollowPrompt() {
           <Pressable style={borderlessPopupStyle(StyleSheet.absoluteFill)} onPress={close} accessibilityRole="button" accessibilityLabel="Dismiss follow prompt" />
         </Animated.View>
         <MorphSheet visible={open} onExitComplete={finishExit} style={{ width: "100%", maxWidth: 380 }}>
-        <View style={borderlessPopupStyle(styles.card)}>
+        <GlassView borderRadius={RADIUS.xxxl} style={borderlessPopupStyle(styles.card)}>
           <View style={borderlessPopupStyle(styles.brandTile)}>
             <GhostMark size={34} />
           </View>
@@ -270,10 +271,10 @@ export default function SocialFollowPrompt() {
             <Text style={styles.laterText}>Maybe later</Text>
           </Pressable>
           <View style={borderlessPopupStyle(styles.footnote)}>
-            <Ionicons name="heart-outline" size={12} color={COLORS.subtle} />
+            <Ionicons name="heart-outline" size={12} color="#aeb0c0" />
             <Text style={styles.footnoteText}>One tap and we&apos;ll stop asking</Text>
           </View>
-        </View></MorphSheet>
+        </GlassView></MorphSheet>
       </View>
     </Modal>
   )}</MotionPresence>;
@@ -296,10 +297,7 @@ const makeStyles = () => StyleSheet.create({
     borderRadius: RADIUS.xxxl,
     overflow: "hidden",
     borderWidth: 1,
-    borderColor: GLASS.border,
-    /* Opaque on purpose: blur is off app-wide, so an 86% "glass" modal
-         is simply see-through. */
-      backgroundColor: COLORS.surfaceSolid,
+    borderColor: "rgba(255,255,255,0.15)",
     alignItems: "center",
     paddingHorizontal: 22,
     paddingTop: 24,
@@ -311,17 +309,17 @@ const makeStyles = () => StyleSheet.create({
     borderRadius: 22,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: COLORS.surface,
+    backgroundColor: "rgba(255,255,255,0.08)",
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: "rgba(255,255,255,0.12)",
   },
-  title: { color: COLORS.text, fontSize: 20, fontWeight: "900", textAlign: "center", marginTop: 16 },
-  body: { color: COLORS.muted, fontSize: 13, lineHeight: 19, textAlign: "center", marginTop: 7, maxWidth: 280 },
+  title: { color: "#ffffff", fontSize: 20, fontWeight: "900", textAlign: "center", marginTop: 16 },
+  body: { color: "#c4c5d3", fontSize: 13, lineHeight: 19, textAlign: "center", marginTop: 7, maxWidth: 280 },
   linksRow: { width: "100%", flexDirection: "row", flexWrap: "wrap", justifyContent: "center", alignItems: "flex-start", gap: 12, marginTop: 20 },
   linkItem: { width: 72, alignItems: "center", gap: 8, paddingVertical: 4 },
   linkItemPressed: { transform: [{ scale: 0.95 }], opacity: 0.9 },
   chipOpened: { opacity: 0.55 },
-  handle: { color: COLORS.muted, fontSize: 10.5, fontWeight: "700", maxWidth: 72, textAlign: "center" },
+  handle: { color: "#c4c5d3", fontSize: 10.5, fontWeight: "700", maxWidth: 72, textAlign: "center" },
   check: { position: "absolute", right: -5, bottom: -5, width: 18, height: 18, borderRadius: 9, backgroundColor: COLORS.success, alignItems: "center", justifyContent: "center", borderWidth: 1.5, borderColor: GLASS.border },
   later: {
     width: "100%",
@@ -334,5 +332,5 @@ const makeStyles = () => StyleSheet.create({
   },
   laterText: { color: COLORS.contrast, fontSize: 15, fontWeight: "800" },
   footnote: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 11 },
-  footnoteText: { color: COLORS.subtle, fontSize: 11 },
+  footnoteText: { color: "#aeb0c0", fontSize: 11 },
 });

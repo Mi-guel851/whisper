@@ -1,43 +1,10 @@
-/**
- * THE DOCK — a native tab bar.
- *
- * WHAT CHANGED AND WHY
- *
- * This file used to declare a JS tab bar: a `GlassTabBar` rendered by Expo
- * Router's JS tabs navigator, with its own optimistic highlight, a
- * `createTabWorkGate` that paused background work on press, a
- * `createLatestFrameTask` to coalesce rapid taps, a blur-target registry so the
- * dock could sample the active scene, and a spring indicator. Each of those
- * existed to hide the same thing: a tab switch went through JS before the
- * screen changed, so on a mid-range phone it took longer than a frame.
- *
- * The dock is now `NativeTabs` from `expo-router/unstable-native-tabs`, which
- * is `UITabBarController` on iOS and `BottomNavigationView` on Android (via
- * react-native-screens' bottom tabs). The OS owns selection, the scene swap and
- * the press feedback. JS renders the screens and nothing else:
- *
- *   - no optimistic highlight: the native control is the selection;
- *   - no work gate: there is no JS window to protect, because the switch does
- *     not wait for JS;
- *   - no blur target: the bar is a platform material, not a sampled snapshot;
- *   - no press-target wrapper: the OS item handles touch, ripple and a11y.
- *
- * WHAT IS KEPT
- *
- *   - `freezeOnBlur` (react-freeze, enabled in `app/_layout.tsx`): a tab you
- *     have left stops reconciling but keeps its state and scroll position. The
- *     native tab bar makes this cheap to *have* and it is what makes coming
- *     back to a tab feel instant.
- *   - the five reference tabs, their labels, their badges — unread DMs on
- *     Inbox, whispers + alerts on Whispers, and the persistent activity dot —
- *     read from `lib/badges.ts`, the root-level store that outlives any tab.
- *   - `noteStage("app")`, the crash recorder's last stage (see lib/crashGuard).
- *
- * The platform details (SF Symbols vs Material Symbols, the appearance API,
- * badge text, translucent support) live in `lib/nativeTabBar.ts` so they are
- * pure and testable.
- */
+/** iOS keeps UIKit's native translucent tabs. Android uses an absolute
+ * tab bar so a sampled blur can sit behind the controls and scrolling scene. */
 import Ionicons from "@expo/vector-icons/Ionicons";
+import { Tabs } from "expo-router";
+import { BlurView } from "@/lib/safeBlur";
+import { StyleSheet } from "react-native";
+import { GLASS } from "@/lib/theme";
 import { NativeTabs } from "expo-router/unstable-native-tabs";
 
 const VectorIcon = NativeTabs.Trigger.VectorIcon;
@@ -78,6 +45,27 @@ export default function TabLayout() {
   useEffect(() => {
     noteStage("app");
   }, []);
+
+  // Android's native BottomNavigationView cannot sample the scene under it.
+  // Use an absolute JS tab bar there; iOS retains its native translucent bar.
+  if (Platform.OS === "android") return (
+    <Tabs screenOptions={{
+      headerShown: false,
+      freezeOnBlur: true,
+      tabBarActiveTintColor: palette.selected,
+      tabBarInactiveTintColor: palette.idle,
+      tabBarLabelStyle: { fontSize: 10, fontWeight: "600" },
+      tabBarStyle: { position: "absolute", backgroundColor: "transparent", borderTopWidth: 0, elevation: 0 },
+      tabBarBackground: () => <BlurView allowLiveBlur intensity={15} tint={GLASS.tint} style={StyleSheet.absoluteFill} />,
+    }}>
+      {NATIVE_TABS.map(item => <Tabs.Screen key={item.name} name={item.name} options={{
+        title: item.label,
+        tabBarBadge: badgeValueFor(item.name, badges),
+        tabBarBadgeStyle: { backgroundColor: palette.badgeBackground, color: palette.badgeText },
+        tabBarIcon: ({ color, size, focused }) => <Ionicons name={focused ? item.icon.selected : item.icon.default} size={size} color={color} />,
+      }} />)}
+    </Tabs>
+  );
 
   return (
     <NativeTabs
