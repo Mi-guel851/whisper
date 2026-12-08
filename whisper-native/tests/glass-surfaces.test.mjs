@@ -36,13 +36,15 @@ test("medium cards and rows use expo-blur frost on Android, tint on iOS; strong 
   assert.doesNotMatch(row, /material="liquid"|<BlurView/);
 });
 
-test("the dock uses native iOS material and sampled Android chrome", () => {
+test("the dock uses native controls and the Android host owns its blur", () => {
   const tabs = read("../app/(tabs)/_layout.tsx");
   const policy = read("../lib/nativeTabBar.ts");
+  const patch = read("../scripts/patch-native-tabs.cjs");
   assert.match(tabs, /<NativeTabs/);
-  assert.match(tabs, /<Tabs/);
-  assert.match(tabs, /tabBarBackground:.*<BlurView allowLiveBlur/);
-  assert.match(tabs, /position: "absolute", backgroundColor: "transparent"/);
+  assert.doesNotMatch(tabs, /<Tabs\b|tabBarBackground/);
+  assert.match(tabs, /WhisperNativeTabBlur/);
+  assert.match(patch, /setupWith\(contentView\)/);
+  assert.match(patch, /isClickable = false/);
   assert.match(policy, /blurEffect: translucent \? "systemChromeMaterial" : "none"/);
 });
 

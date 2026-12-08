@@ -28,6 +28,14 @@ if (sharingRoot) {
   console.log("Applied image-and-caption sharing support for Android and iOS.");
 }
 
+let screensRoot;
+try { screensRoot = path.dirname(require.resolve("react-native-screens/package.json")); }
+catch (error) { if (error.code !== "MODULE_NOT_FOUND") throw error; }
+if (screensRoot) {
+  require("./patch-native-tabs.cjs").patchNativeTabs(screensRoot);
+  console.log("Applied native Android tab bar blur.");
+}
+
 const gradleFile = path.join(
   projectRoot,
   "node_modules",

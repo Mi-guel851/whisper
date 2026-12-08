@@ -222,9 +222,9 @@ export default function SocialFollowPrompt() {
   if (links.length === 0 || !mounted || callBusy) return <MotionPresence>{null}</MotionPresence>;
 
   return <MotionPresence>{(
-    <Modal motion="none" transparent visible={mounted} animationType="none" onRequestClose={close} statusBarTranslucent>
+    <Modal motion="none" backdrop={false} transparent visible={mounted} animationType="none" onRequestClose={close} statusBarTranslucent>
       <View style={borderlessPopupStyle(styles.scrim)}>
-        <PopupBackdrop active={mounted} />
+        <PopupBackdrop active={open} />
         <Animated.View style={borderlessPopupStyle([styles.backdrop, backdropStyle])}>
 
           <Pressable style={borderlessPopupStyle(StyleSheet.absoluteFill)} onPress={close} accessibilityRole="button" accessibilityLabel="Dismiss follow prompt" />

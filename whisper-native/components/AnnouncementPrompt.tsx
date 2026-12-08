@@ -100,9 +100,9 @@ export default function AnnouncementPrompt() {
   };
 
   return <MotionPresence>{(
-    <Modal motion="none" transparent visible={mounted} animationType="none" onRequestClose={() => dismiss(shown.id)}>
+    <Modal motion="none" backdrop={false} transparent visible={mounted} animationType="none" onRequestClose={() => dismiss(shown.id)}>
       <View style={borderlessPopupStyle(styles.scrim)}>
-        <PopupBackdrop active={mounted} />
+        <PopupBackdrop active={fadeVisible} />
         <Animated.View style={borderlessPopupStyle([styles.backdrop, backdropStyle])}>
 
           <Pressable style={borderlessPopupStyle(StyleSheet.absoluteFill)} onPress={() => dismiss(shown.id)} accessibilityRole="button" accessibilityLabel="Dismiss announcement" />

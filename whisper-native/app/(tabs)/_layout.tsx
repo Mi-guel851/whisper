@@ -1,15 +1,11 @@
-/** iOS keeps UIKit's native translucent tabs. Android uses an absolute
- * tab bar so a sampled blur can sit behind the controls and scrolling scene. */
+/** Native tabs on both platforms. Android's native host supplies its blur
+ * below BottomNavigationView; touches and tab selection remain native. */
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { Tabs } from "expo-router";
-import { BlurView } from "@/lib/safeBlur";
-import { StyleSheet } from "react-native";
-import { GLASS } from "@/lib/theme";
 import { NativeTabs } from "expo-router/unstable-native-tabs";
 
 const VectorIcon = NativeTabs.Trigger.VectorIcon;
 import React, { useEffect } from "react";
-import { Platform } from "react-native";
+import { NativeModules, Platform } from "react-native";
 
 import { useBadges } from "@/lib/badges";
 import { noteStage } from "@/lib/crashGuard";
@@ -36,36 +32,15 @@ export default function TabLayout() {
   usePaletteSubscription();
   const palette = tabBarPalette();
   const translucent = supportsTranslucentTabBar(Platform.OS, Platform.Version);
-  const platformProps = tabBarPlatformProps(Platform.OS, translucent);
+  const nativeBlur = Platform.OS === "android" && NativeModules.WhisperNativeTabBlur?.available === true;
+  const platformProps = tabBarPlatformProps(Platform.OS, translucent, nativeBlur);
   const icons = tabIconsAvailable(Platform.OS);
-
   /* The recorder's last stage: the app itself. Reaching this screen and staying
      on it is what tells the next launch "we got in, the crash was earlier" —
      see `lib/crashGuard.ts`. */
   useEffect(() => {
     noteStage("app");
   }, []);
-
-  // Android's native BottomNavigationView cannot sample the scene under it.
-  // Use an absolute JS tab bar there; iOS retains its native translucent bar.
-  if (Platform.OS === "android") return (
-    <Tabs screenOptions={{
-      headerShown: false,
-      freezeOnBlur: true,
-      tabBarActiveTintColor: palette.selected,
-      tabBarInactiveTintColor: palette.idle,
-      tabBarLabelStyle: { fontSize: 10, fontWeight: "600" },
-      tabBarStyle: { position: "absolute", backgroundColor: "transparent", borderTopWidth: 0, elevation: 0 },
-      tabBarBackground: () => <BlurView allowLiveBlur intensity={15} tint={GLASS.tint} style={StyleSheet.absoluteFill} />,
-    }}>
-      {NATIVE_TABS.map(item => <Tabs.Screen key={item.name} name={item.name} options={{
-        title: item.label,
-        tabBarBadge: badgeValueFor(item.name, badges),
-        tabBarBadgeStyle: { backgroundColor: palette.badgeBackground, color: palette.badgeText },
-        tabBarIcon: ({ color, size, focused }) => <Ionicons name={focused ? item.icon.selected : item.icon.default} size={size} color={color} />,
-      }} />)}
-    </Tabs>
-  );
 
   return (
     <NativeTabs

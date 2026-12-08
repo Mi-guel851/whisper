@@ -62,9 +62,9 @@ export function HomeWindow({
   if (!mounted) return <MotionPresence>{null}</MotionPresence>;
 
   return <MotionPresence>{(
-    <Modal motion="none" transparent visible={mounted} animationType="none" onRequestClose={onClose} statusBarTranslucent>
+    <Modal motion="none" backdrop={false} transparent visible={mounted} animationType="none" onRequestClose={onClose} statusBarTranslucent>
     <View style={borderlessPopupStyle(styles.root)} pointerEvents="box-none">
-      <PopupBackdrop active={mounted} />
+      <PopupBackdrop active={visible} />
       <Animated.View style={borderlessPopupStyle([styles.scrim, scrimStyle])}>
 
         <Pressable style={borderlessPopupStyle(StyleSheet.absoluteFill)} onPress={onClose} accessibilityLabel="Close home" />

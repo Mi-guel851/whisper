@@ -112,7 +112,7 @@ export function Sheet({ visible, onClose, onDismiss, title, subtitle, titleStyle
   * paints its own dim in the same shared value as its travel, so the dim and
   * the panel can never disagree mid-slide. */
  if (variant === "sheet") return <Modal transparent visible animationType="none" statusBarTranslucent onRequestClose={dismissable ? onClose : () => {}}>
-  <PopupChromeProvider><PopupBackdrop/><KeyboardShift ownsModal active={visible} style={styles.sheetLift}>
+  <PopupChromeProvider><PopupBackdrop active={visible}/><KeyboardShift ownsModal active={visible} style={styles.sheetLift}>
    <SheetSurfaceContext.Provider value>
     <SheetPresentedContext.Provider value={visible && inputReady}>
      <NativeSheet
@@ -137,7 +137,7 @@ export function Sheet({ visible, onClose, onDismiss, title, subtitle, titleStyle
 
  return <Modal transparent visible animationType="none" statusBarTranslucent onRequestClose={dismissable ? onClose : () => {}}>
   <PopupChromeProvider><View style={borderlessPopupStyle(variant === "page" ? { flex: 1, paddingTop: insets.top, paddingBottom: insets.bottom } : styles.root)}>
-   <PopupBackdrop/>
+   <PopupBackdrop active={visible}/>
    <Pressable style={borderlessPopupStyle(StyleSheet.absoluteFill)} onPress={dismissable ? onClose : undefined} accessibilityLabel="Close sheet" />
    <KeyboardShift ownsModal active={visible} style={variant === "page" ? { flex: 1, width: "100%" } : styles.dialogShift}>
     <MorphSheet fill={variant === "page"} radius={variant === "page" ? 0 : 20} visible={visible} originRef={originRef} onExitComplete={finish} style={variant === "page" ? { flex: 1, width: "100%" } : styles.dialogFrame}>
