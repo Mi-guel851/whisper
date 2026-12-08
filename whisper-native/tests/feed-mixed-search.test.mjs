@@ -140,12 +140,17 @@ test("only a handle-shaped query triggers the exact lookup", () => {
 test("the search screen carries Top/Latest/People/Media/Topics tabs, in X's order", () => {
   assert.equal(SEARCH_TABS.map((tab) => tab.key).join(","), "top,latest,people,media,topics");
   assert.match(screen, /const \[tab, setTab\] = useState<SearchTabKey>\("top"\);/);
-  assert.match(screen, /\{SEARCH_TABS\.map\(\(option\) => \{/);
+  assert.match(screen, /SEARCH_TABS\.filter\(\(option\) => option\.key === "top" \|\| option\.key === "latest"\)\.map\(\(option\) => \{/);
+  assert.match(screen, /SEARCH_TABS\.filter\(\(option\) => option\.key === "people" \|\| option\.key === "media" \|\| option\.key === "topics"\)\.map\(\(option\) => \{/);
   assert.match(screen, /accessibilityRole="tab"/);
   assert.match(screen, /accessibilityLabel=\{`\$\{option\.label\} results`\}/);
-  assert.match(screen, /style=\{\[styles\.tab, selected && styles\.tabOn\]\}/);
+  assert.match(screen, /style=\{\[styles\.sortTab, selected && styles\.sortTabOn\]\}/);
   /* The whisper-text search that already existed is the Top tab, untouched. */
   assert.match(screen, /\{postTab \? \(/);
+  assert.match(screen, /Search whispers/);
+  assert.match(screen, /Find your next conversation/);
+  assert.match(screen, /Explore topics/);
+  assert.match(screen, /const browsePosts = tab === "top" \|\| tab === "latest"/);
 });
 
 test("People search uses the server and ignores superseded replies", () => {

@@ -10,7 +10,8 @@ import { FlashList } from "@shopify/flash-list";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { router, useLocalSearchParams } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -32,7 +33,7 @@ import { Avatar } from "@/components/Avatar";
 import { SEARCH_TABS, matchTopics, type SearchTabKey } from "@/lib/searchCore";
 import { returnToTab } from "@/lib/navigationActions";
 import { useSession } from "@/lib/session";
-import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, GRADIENT_COLORS, useStyles } from "@/lib/theme";
 import type { FeedPost } from "@/lib/types";
 
 const PAGE = 20;
@@ -225,7 +226,12 @@ export default function FeedSearchScreen() {
   );
 
   useEffect(() => {
-    if (!active || !postTab) {
+    /* The search landing page doubles as a discovery feed: Top and Latest
+       browse public posts even before a query is entered, matching the web
+       search page's explore-first experience. Other result types still wait
+       for a meaningful search/filter. */
+    const browsePosts = tab === "top" || tab === "latest";
+    if ((!active && !browsePosts) || !postTab) {
       seq.current++;
       setResults([]); retainedPosts.current = [];
       paging.current = false;
@@ -281,6 +287,7 @@ export default function FeedSearchScreen() {
       { token: "filter:polls", label: "Polls", icon: "stats-chart-outline" as const },
       { token: "filter:links", label: "Links", icon: "link-outline" as const },
       { token: "filter:verified", label: "Verified", icon: "checkmark-circle-outline" as const },
+      { token: "min_likes:50", label: "50+ likes", icon: "heart-outline" as const },
     ],
     []
   );
@@ -347,11 +354,21 @@ export default function FeedSearchScreen() {
   }, [active, query, topic]);
 
   const renderIdle = () => (
-    <View style={styles.idle}>
+    <View style={styles.discovery}>
+      <View style={styles.intro}>
+        <View style={styles.introIcon}>
+          <Ionicons name="search-outline" size={22} color={COLORS.purple} />
+        </View>
+        <View style={styles.introCopy}>
+          <Text style={styles.introTitle}>Find your next conversation</Text>
+          <Text style={styles.introBody}>Search whispers, people and topics. Use the filters to narrow things down.</Text>
+        </View>
+      </View>
+
       {recent.length > 0 ? (
-        <>
+        <View style={styles.recentSection}>
           <View style={styles.rowBetween}>
-            <Text style={styles.sectionTitle}>Recent</Text>
+            <Text style={styles.sectionTitle}>Recent searches</Text>
             <Pressable accessibilityRole="button" accessibilityLabel="Clear recent searches" onPress={() => persistRecent([])} hitSlop={8}>
               <Text style={styles.linkText}>Clear all</Text>
             </Pressable>
@@ -377,10 +394,26 @@ export default function FeedSearchScreen() {
               </Pressable>
             </View>
           ))}
-        </>
-      ) : (
-        <Text style={styles.hint}>Search by words or anonymous name. Try “late night”, from:someone, filter:photos, or after:2026-10-01.</Text>
-      )}
+        </View>
+      ) : null}
+
+      <View style={styles.topicExplore}>
+        <Text style={styles.sectionTitle}>Explore topics</Text>
+        <View style={styles.topicChips}>
+          {FEED_TOPICS.map((item) => (
+            <Pressable
+              key={item.key}
+              accessibilityRole="button"
+              accessibilityLabel={`Explore ${item.label} whispers`}
+              onPress={() => setTopic(item.key)}
+              style={styles.topicChip}
+            >
+              <FittedEmoji emoji={item.emoji} size={17} maxBox={22} />
+              <Text style={styles.topicChipText}>{item.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      </View>
     </View>
   );
 
@@ -404,9 +437,9 @@ export default function FeedSearchScreen() {
     }
     return (
       <View style={styles.stateBox}>
-        <Text style={styles.stateTitle}>No whispers match</Text>
+        <Text style={styles.stateTitle}>{query || topic ? "No whispers match" : "Nothing here yet"}</Text>
         <Text style={styles.stateText}>
-          {query ? `Nothing public matches “${query}”${topic ? " in this topic" : ""}.` : "Nothing in this topic yet."}
+          {query ? `Nothing public matches “${query}”${topic ? " in this topic" : ""}.` : topic ? "Nothing in this topic yet." : "There are no public whispers to explore right now."}
         </Text>
       </View>
     );
@@ -414,15 +447,22 @@ export default function FeedSearchScreen() {
 
   return (
     <Screen edges={["top", "left", "right"]}>
-      <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
+      <View style={[styles.titleBar, { paddingTop: insets.top + 8 }]}>
         <BackButton onPress={() => router.back()} />
+        <View style={styles.titleCopy}>
+          <Text style={styles.pageTitle}>Search whispers</Text>
+          <Text style={styles.pageSubtitle}>Find posts and topics</Text>
+        </View>
+      </View>
+
+      <View style={styles.searchWrap}>
         <FrostPanel variant="regular" style={styles.searchField}>
-          <Ionicons name="search-outline" size={17} color={COLORS.subtle} />
+          <Ionicons name="search-outline" size={19} color={COLORS.subtle} />
           <PopupTextInput
             accessibilityLabel="Search posts or anonymous people"
             value={input}
             onChangeText={setInput}
-            placeholder="Search posts or anonymous people"
+            placeholder="Search whispers"
             placeholderTextColor={COLORS.subtle}
             style={styles.input}
             returnKeyType="search"
@@ -439,10 +479,81 @@ export default function FeedSearchScreen() {
         </FrostPanel>
       </View>
 
-      {/* Separate relevance, chronology, people and media without stacking sort controls. */}
-      <View style={styles.tabs} accessibilityRole="tablist">
-        {SEARCH_TABS.map((option) => {
+      {postTab ? (
+        <View style={styles.filterBlock}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+            {QUICK_FILTERS.map((item) => {
+              const on = filters.some((chip) => chip.token === item.token);
+              return (
+                <Pressable
+                  key={item.token}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${item.label} filter`}
+                  accessibilityState={{ selected: on }}
+                  onPress={() => toggleFilter(item.token)}
+                  style={[styles.chip, on && styles.chipOn]}
+                >
+                  <Ionicons name={item.icon} size={15} color={on ? COLORS.contrast : COLORS.subtle} />
+                  <Text style={[styles.chipText, on && styles.chipTextOn]}>{item.label}</Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+          {filters.length > 0 ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+              {filters.map((chip) => (
+                <Pressable
+                  key={chip.key}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Remove ${chip.label} filter`}
+                  onPress={() => setInput(clearFilterToken(input, chip.key))}
+                  style={styles.activeFilter}
+                >
+                  <Text style={styles.activeFilterText}>{chip.label}</Text>
+                  <Ionicons name="close" size={12} color={COLORS.purple} />
+                </Pressable>
+              ))}
+            </ScrollView>
+          ) : null}
+          {parsed.invalid.length > 0 ? (
+            <Text style={styles.filterError}>
+              {parsed.invalid.join(", ")} isn’t a filter we can read — use a date like 2026-10-01 or a whole number of likes.
+            </Text>
+          ) : null}
+          {filters.length > 0 && status === "ready" && !serverFiltering ? (
+            <Text style={styles.filterWindow}>
+              Basic matching is available. Advanced matching is temporarily unavailable.
+            </Text>
+          ) : null}
+          {headerNote ? <Text style={styles.note}>{headerNote}</Text> : null}
+        </View>
+      ) : null}
+
+      <View style={styles.sortWrap} accessibilityRole="tablist">
+        <View style={styles.sortSegment}>
+          {SEARCH_TABS.filter((option) => option.key === "top" || option.key === "latest").map((option) => {
+            const selected = option.key === tab;
+            return (
+              <Pressable
+                key={option.key}
+                accessibilityRole="tab"
+                accessibilityState={{ selected }}
+                accessibilityLabel={`${option.label} results`}
+                onPress={() => setTab(option.key)}
+                style={[styles.sortTab, selected && styles.sortTabOn]}
+              >
+                {selected ? <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={StyleSheet.absoluteFill} /> : null}
+                <Text style={[styles.sortText, selected && styles.sortTextOn]}>{option.label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryRow} accessibilityRole="tablist">
+        {SEARCH_TABS.filter((option) => option.key === "people" || option.key === "media" || option.key === "topics").map((option) => {
           const selected = option.key === tab;
+          const icon = option.key === "people" ? "people-outline" : option.key === "media" ? "images-outline" : "pricetag-outline";
           return (
             <Pressable
               key={option.key}
@@ -450,86 +561,14 @@ export default function FeedSearchScreen() {
               accessibilityState={{ selected }}
               accessibilityLabel={`${option.label} results`}
               onPress={() => setTab(option.key)}
-              style={[styles.tab, selected && styles.tabOn]}
+              style={[styles.categoryTab, selected && styles.categoryTabOn]}
             >
-              <Text style={[styles.tabText, selected && styles.tabTextOn]}>{option.label}</Text>
+              <Ionicons name={icon} size={14} color={selected ? COLORS.purple : COLORS.subtle} />
+              <Text style={[styles.categoryText, selected && styles.categoryTextOn]}>{option.label}</Text>
             </Pressable>
           );
         })}
-      </View>
-
-      {postTab ? (
-      <View style={styles.filterBlock}>
-        {/* ONE ROW, THREE GROUPS — the X pattern. Sort (Top/Latest), then
-            the content filters, then topics, separated by hairlines in a
-            single horizontally scrolling line at one chip height. This
-            replaces four stacked blocks (tabs, quick filters, a sort
-            segment, a wrapping topic grid) that pushed the first result
-            down the screen and read as scattered. Active query tokens keep
-            their removable-chip row underneath, only while they exist. */}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
-          {QUICK_FILTERS.map((item) => {
-            const on = filters.some((chip) => chip.token === item.token);
-            return (
-              <Pressable
-                key={item.token}
-                accessibilityRole="button"
-                accessibilityLabel={`${item.label} filter`}
-                accessibilityState={{ selected: on }}
-                onPress={() => toggleFilter(item.token)}
-                style={[styles.chip, on && styles.chipOn]}
-              >
-                <Ionicons name={item.icon} size={13} color={on ? COLORS.contrast : COLORS.subtle} />
-                <Text style={[styles.chipText, on && styles.chipTextOn]}>{item.label}</Text>
-              </Pressable>
-            );
-          })}
-          <View style={styles.filterDivider} />
-          {FEED_TOPICS.map((item) => {
-            const selected = item.key === topic;
-            return (
-              <Pressable
-                key={item.key}
-                accessibilityRole="button"
-                accessibilityLabel={`Topic ${item.label}`}
-                accessibilityState={{ selected }}
-                onPress={() => setTopic(selected ? null : item.key)}
-                style={[styles.chip, selected && styles.chipOn]}
-              >
-                <Text style={[styles.chipText, selected && styles.chipTextOn]}>{item.label}</Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-        {filters.length > 0 ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
-            {filters.map((chip) => (
-              <Pressable
-                key={chip.key}
-                accessibilityRole="button"
-                accessibilityLabel={`Remove ${chip.label} filter`}
-                onPress={() => setInput(clearFilterToken(input, chip.key))}
-                style={styles.activeFilter}
-              >
-                <Text style={styles.activeFilterText}>{chip.label}</Text>
-                <Ionicons name="close" size={12} color={COLORS.purple} />
-              </Pressable>
-            ))}
-          </ScrollView>
-        ) : null}
-        {parsed.invalid.length > 0 ? (
-          <Text style={styles.filterError}>
-            {parsed.invalid.join(", ")} isn’t a filter we can read — use a date like 2026-10-01 or a whole number of likes.
-          </Text>
-        ) : null}
-        {filters.length > 0 && status === "ready" && !serverFiltering ? (
-          <Text style={styles.filterWindow}>
-            Basic matching is available. Advanced matching is temporarily unavailable.
-          </Text>
-        ) : null}
-        {headerNote ? <Text style={styles.note}>{headerNote}</Text> : null}
-      </View>
-      ) : null}
+      </ScrollView>
 
       {tab === "people" ? (
         <FlashList
@@ -626,9 +665,7 @@ export default function FeedSearchScreen() {
         />
       ) : null}
 
-      {postTab ? (!active ? (
-        renderIdle()
-      ) : (
+      {postTab ? (
         <FlashList
           drawDistance={FEED_BUDGET.drawDistance}
           maxItemsInRecyclePool={FEED_BUDGET.recyclePool}
@@ -637,18 +674,29 @@ export default function FeedSearchScreen() {
           contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 24 }]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
-          ListHeaderComponent={query && peopleResults.length > 0 ? (
-            <View style={{ paddingHorizontal: 16, paddingVertical: 8 }}>
-              <Text style={styles.sectionTitle}>People</Text>
-              {peopleResults.slice(0, 3).map(person => <Pressable key={person.id} style={styles.personRow}
-                accessibilityRole="button" accessibilityLabel={`Open ${person.name}`}
-                onPress={() => router.push({ pathname: "/u", params: { userId: person.id } })}>
-                <Avatar authorId={person.id} size={32} />
-                <Text style={styles.personName}><SearchHighlight text={person.name} terms={highlightTerms} /></Text>
-              </Pressable>)}
-              <Pressable accessibilityRole="button" onPress={() => setTab("people")}><Text style={styles.linkText}>See people results</Text></Pressable>
+          ListHeaderComponent={(
+            <View>
+              {!active ? renderIdle() : null}
+              {query && peopleResults.length > 0 ? (
+                <View style={styles.peoplePreview}>
+                  <View style={styles.rowBetween}>
+                    <Text style={styles.sectionTitle}>People</Text>
+                    <Pressable accessibilityRole="button" onPress={() => setTab("people")}>
+                      <Text style={styles.linkText}>See all</Text>
+                    </Pressable>
+                  </View>
+                  {peopleResults.slice(0, 3).map(person => (
+                    <Pressable key={person.id} style={styles.personRow}
+                      accessibilityRole="button" accessibilityLabel={`Open ${person.name}`}
+                      onPress={() => router.push({ pathname: "/u", params: { userId: person.id } })}>
+                      <Avatar authorId={person.id} size={32} />
+                      <Text style={styles.personName}><SearchHighlight text={person.name} terms={highlightTerms} /></Text>
+                    </Pressable>
+                  ))}
+                </View>
+              ) : null}
             </View>
-          ) : null}
+          )}
           ListEmptyComponent={listEmpty}
           ListFooterComponent={loadingMore ? <Shimmer height={80} borderRadius={16} /> : errorText && results.length ? <Pressable accessibilityRole="button" style={styles.retry} onPress={() => void load(fetched.current)}><Text style={styles.retryText}>{errorText}</Text></Pressable> : !hasMore && results.length ? <Text style={styles.note}>You’ve reached the end of these results.</Text> : null}
           onViewableItemsChanged={impressions.onViewableItemsChanged}
@@ -659,20 +707,42 @@ export default function FeedSearchScreen() {
           }}
           renderItem={renderResultPost}
         />
-      )) : null}
+      ) : null}
     </Screen>
   );
 }
 
 function makeStyles() {
   return StyleSheet.create({
-    tabs: { flexDirection: "row", paddingHorizontal: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: GLASS.card.border },
-    tab: {
-      flex: 1, alignItems: "center", paddingHorizontal: 4, paddingVertical: 12, borderBottomWidth: 3, borderBottomColor: "transparent",
+    titleBar: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingBottom: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: GLASS.card.border },
+    titleCopy: { flex: 1, minWidth: 0, gap: 2 },
+    pageTitle: { color: COLORS.text, fontSize: 18, lineHeight: 23, fontWeight: "800" },
+    pageSubtitle: { color: COLORS.subtle, fontSize: 13, lineHeight: 18, fontWeight: "500" },
+    searchWrap: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 10 },
+    searchField: {
+      flex: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      height: 50,
+      borderRadius: 999,
+      paddingHorizontal: 16,
+      borderWidth: 1,
+      borderColor: "rgba(139,92,246,0.36)",
     },
-    tabOn: { borderBottomColor: COLORS.cyan },
-    tabText: { color: COLORS.textSoft, fontSize: 13, fontWeight: "700" },
-    tabTextOn: { color: COLORS.text },
+    input: { flex: 1, color: COLORS.text, fontSize: 16, paddingVertical: 0 },
+    sortWrap: { paddingHorizontal: 16, marginTop: 14, marginBottom: 8 },
+    sortSegment: { flexDirection: "row", gap: 6, padding: 4, borderRadius: 16, backgroundColor: GLASS.buttonSecondary.bg },
+    sortTab: { flex: 1, minHeight: 44, alignItems: "center", justifyContent: "center", borderRadius: 12, overflow: "hidden" },
+    sortTabOn: { elevation: 2 },
+    sortText: { color: COLORS.subtle, fontSize: 14, fontWeight: "700" },
+    sortTextOn: { color: COLORS.contrast },
+    categoryRow: { gap: 8, paddingHorizontal: 16, paddingBottom: 6 },
+    categoryTab: { minHeight: 36, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingHorizontal: 13, borderRadius: 999, borderWidth: 1, borderColor: GLASS.card.border, backgroundColor: GLASS.buttonSecondary.bg },
+    categoryTabOn: { borderColor: "rgba(139,92,246,0.48)", backgroundColor: "rgba(139,92,246,0.10)" },
+    categoryText: { color: COLORS.textSoft, fontSize: 12, fontWeight: "700" },
+    categoryTextOn: { color: COLORS.purple },
+    peoplePreview: { paddingHorizontal: 16, paddingVertical: 8 },
     personRow: {
       flexDirection: "row",
       alignItems: "center",
@@ -695,31 +765,12 @@ function makeStyles() {
     personHint: { color: COLORS.subtle, fontSize: 12, marginTop: 2 },
     topicRowItem: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12 },
     topicLabel: { color: COLORS.text, fontSize: 15, lineHeight: emojiSafeLineHeight(15), fontWeight: "600", flex: 1, minWidth: 0 },
-    header: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 16, paddingBottom: 8 },
-    searchField: {
-      flex: 1,
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 8,
-      height: 44,
-      borderRadius: RADIUS.lg,
-      paddingHorizontal: 12,
-    },
-    input: { flex: 1, color: COLORS.text, fontSize: 16, paddingVertical: 0 },
-    /* The hairline between chip groups in the one-row header. */
-    filterDivider: {
-      width: StyleSheet.hairlineWidth,
-      height: 20,
-      alignSelf: "center",
-      backgroundColor: GLASS.card.border,
-      marginHorizontal: 4,
-    },
     chip: {
       flexDirection: "row",
       alignItems: "center",
       gap: 5,
-      height: 34,
-      paddingHorizontal: 13,
+      height: 38,
+      paddingHorizontal: 14,
       borderRadius: 999,
       borderWidth: 1,
       borderColor: GLASS.card.border,
@@ -749,10 +800,20 @@ function makeStyles() {
     chipText: { color: COLORS.textSoft, fontSize: 12, fontWeight: "700" },
     chipTextOn: { color: COLORS.contrast },
     note: { color: COLORS.subtle, fontSize: 12 },
-    idle: { paddingHorizontal: 16, paddingTop: 12, gap: 6 },
+    discovery: { paddingHorizontal: 16, paddingTop: 18, paddingBottom: 16, gap: 20 },
+    intro: { flexDirection: "row", alignItems: "flex-start", gap: 12, padding: 16, borderRadius: 20, backgroundColor: GLASS.buttonSecondary.bg, borderWidth: StyleSheet.hairlineWidth, borderColor: GLASS.card.border },
+    introIcon: { width: 36, height: 36, alignItems: "center", justifyContent: "center", borderRadius: 18, backgroundColor: "rgba(139,92,246,0.10)" },
+    introCopy: { flex: 1, minWidth: 0, gap: 4, paddingTop: 1 },
+    introTitle: { color: COLORS.text, fontSize: 17, lineHeight: 22, fontWeight: "800" },
+    introBody: { color: COLORS.subtle, fontSize: 13, lineHeight: 19 },
+    topicExplore: { gap: 12 },
+    topicChips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+    topicChip: { minHeight: 42, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7, paddingHorizontal: 14, borderRadius: 999, backgroundColor: GLASS.buttonSecondary.bg },
+    topicChipText: { color: COLORS.text, fontSize: 14, fontWeight: "500" },
+    recentSection: { gap: 4 },
     rowBetween: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 4 },
     sectionTitle: { color: COLORS.text, fontSize: 15, fontWeight: "800" },
-    linkText: { color: COLORS.cyan, fontSize: 13, fontWeight: "700" },
+    linkText: { color: COLORS.purple, fontSize: 13, fontWeight: "700" },
     recentRow: {
       flexDirection: "row",
       alignItems: "center",
@@ -763,7 +824,6 @@ function makeStyles() {
     },
     recentMain: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10 },
     recentText: { color: COLORS.text, fontSize: 15, flexShrink: 1 },
-    hint: { color: COLORS.subtle, fontSize: 14, lineHeight: 20, paddingTop: 8 },
     list: { paddingHorizontal: 16, gap: 12, paddingTop: 8 },
     card: { marginBottom: 12 },
     skeleton: { gap: 12 },

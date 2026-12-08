@@ -83,13 +83,16 @@ test("friends carries no private dock and nothing stacks the tab navigator", () 
   }
 });
 
-test("feed search arranges filters in one X-style chip row", () => {
+test("feed search uses a premium discovery hierarchy without dropping search categories", () => {
+  assert.match(feedSearch, /styles\.pageTitle\}>Search whispers/);
   assert.match(feedSearch, /styles\.filterRow/);
-  assert.match(feedSearch, /filterDivider/);
-  assert.doesNotMatch(feedSearch, /label: "Following"|label: "From people you follow"|label: "Top accounts"/);
-  for (const filter of ["Photos", "Polls", "Links", "Verified"]) {
+  assert.match(feedSearch, /styles\.sortSegment/);
+  assert.match(feedSearch, /styles\.topicChips/);
+  assert.match(feedSearch, /SEARCH_TABS\.filter\(\(option\) => option\.key === "people" \|\| option\.key === "media" \|\| option\.key === "topics"\)/);
+  for (const filter of ["Photos", "Polls", "Links", "Verified", "50\\+ likes"]) {
     assert.match(feedSearch, new RegExp(`label: "${filter}"`));
   }
+  assert.doesNotMatch(feedSearch, /label: "Following"|label: "From people you follow"|label: "Top accounts"/);
 });
 
 test("wallet card tokens resolve against the live palette", () => {
