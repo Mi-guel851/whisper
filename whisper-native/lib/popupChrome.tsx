@@ -1,30 +1,9 @@
 import React, { createContext, useContext, type ReactNode } from "react";
 import type { PressableStateCallbackType, StyleProp, ViewStyle } from "react-native";
 import { settlePopupStyle, withRoundedClip } from "./roundedClip";
-/**
- * Presentation only. Keep icon strokes and normal-page borders intact.
- *
- * WHAT THIS MAY AND MAY NOT ERASE
- *
- * The original intent was sound: a native dialog must not inherit a hairline
- * from the page chrome, so every popup style is stripped of box borders and the
- * interior is painted by the card itself. Two things were caught in that sweep:
- *
- *   1. A rim the popup *declares on purpose*. The logout pill is a red-tinted
- *      chip with a 1px rim — the design's own hairline — and this zeroed it, so
- *      only the interior gradient remained: the flat rectangular wash in the
- *      report. A surface that asks for a border keeps it.
- *
- *   2. The clipping geometry. On Android a rounded view only clips its children
- *      when it has border geometry (see `lib/roundedClip.ts`), so zeroing the
- *      border also re-squares every rounded popup — which is why the corners
- *      came back inside dialogs even after the central fix.
- *
- * Only `outlineWidth` is forced to zero: an outline is chrome decoration that
- * never belongs inside a dialog and never affects clipping. `borderWidth` is
- * left to `withRoundedClip`, which adds it exactly where Android needs it and
- * leaves declared rims alone.
- */
+/** Popup surfaces have no visible strokes. Transparent border geometry is
+ * retained where Android needs it for rounded clipping; text/icon strokes and
+ * styles outside popup presentation are not changed. */
 export const POPUP_NO_STROKE: ViewStyle = Object.freeze({ outlineWidth: 0 });
 
 /* `withoutInheritedStroke` lives in `lib/roundedClip.ts` — a plain `.ts` module,

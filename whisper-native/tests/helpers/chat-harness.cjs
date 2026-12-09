@@ -91,12 +91,14 @@ module.exports = function createChatHarness(pure, options = {}) {
     Extrapolation: { CLAMP: "clamp", EXTEND: "extend", IDENTITY: "identity" },
   };
   const query = (table) => {
+    let range = [0, 119];
     const chain = {
-      then: (resolve, reject) => Promise.resolve({ data: [], count: 0, error: null }).then(resolve, reject),
+      then: (resolve, reject) => Promise.resolve(table === "call_logs" && options.callLogResponse ? options.callLogResponse(...range) : table === "friend_requests" ? (options.friendRequestResponse?.() ?? { data: null, error: null }) : { data: [], count: 0, error: null }).then(resolve, reject),
     };
     for (const key of ["select", "eq", "or", "order", "limit", "in", "neq", "is", "update", "delete", "insert", "maybeSingle"]) {
       chain[key] = () => chain;
     }
+    chain.range = (from, to) => { range = [from, to]; return chain; };
     return chain;
   };
   const supabase = {
@@ -193,7 +195,7 @@ module.exports = function createChatHarness(pure, options = {}) {
     "@/components/chat/MessageActionMenu": { BUBBLE_STYLES: [], BUBBLE_STYLE_KEY: "bubble-style", MessageActionMenu: passthrough },
     "@/components/VoiceNotePlayer": { VoiceNotePlayer: mockComponent("VoiceNotePlayer"), VoiceNotePreview: mockComponent("VoiceNotePreview") },
     "@/components/Sheet": { Sheet: passthrough, SheetRow: passthrough, ConfirmSheet: passthrough },
-    "@/lib/localFirst/database": { subscribeLocal: () => noop, withAccountDb: async () => null, getLocalValue: async (_owner,_key,fallback) => fallback, setLocalValue: asyncNoop },
+    "@/lib/localFirst/database": { subscribeLocal: () => noop, withAccountDb: async () => null, getLocalValue: options.getLocalValue ?? (async (_owner,_key,fallback) => fallback), setLocalValue: options.setLocalValue ?? asyncNoop },
     "@/lib/localFirst/repository": { localConversation: async (_owner, id) => ({ id, user_a: "me", user_b: "peer" }), saveConversations: asyncNoop, localReactions: async () => [], saveReactions: asyncNoop, tombstoneMessage: asyncNoop },
     "@/lib/localFirst/sender": { sendQueuedEntry: async () => ({ ok: true }) },
     "@/lib/localFirst/media": { retainMedia: async input => input.uri, releaseStaging: asyncNoop, currentMediaOwner: () => options.mediaOwner ?? null, localMedia: options.localMedia ?? (async () => null) },
@@ -235,8 +237,10 @@ module.exports = function createChatHarness(pure, options = {}) {
     "@/lib/calls/callGate": { useCallGate: () => ({ gate: null, justUnlocked: false, dismissCeremony: noop }) },
     "@/lib/dms": { fetchConversation: (id) => { calls.conversationCount = (calls.conversationCount ?? 0) + 1; return openConversation(id); }, fetchMessages: (id, limit, before) => { calls.network.push({ id, before }); return fetchMessages(id, limit, before); },
       randomId: () => "test-client-id", fetchHiddenMessageIds: async () => new Set(), fetchPinnedMessageIds: async () => new Set(),
-      otherParticipant: () => "peer", areFriends: async () => true, chatGate: async () => ({ unlocked: true, isFriend: true, canSendFree: true }),
+      otherParticipant: () => "peer", areFriends: async () => options.isFriend ?? true, chatGate: async () => ({ unlocked: true, isFriend: options.isFriend ?? true, canSendFree: true }),
       markDelivered: asyncNoop, markRead: asyncNoop, stampConversationRead: asyncNoop, sweepExpiredPins: asyncNoop, PIN_DURATIONS: [] },
+    "@/lib/friends": { acceptRequest: options.acceptRequest ?? (async () => ({ ok: true })), declineRequest: options.declineRequest ?? (async () => ({ ok: true })) },
+    "@/lib/emoji": { loadEmojiCategories: async () => [] },
     "@/lib/emoji/index": { pushRecentEmoji: asyncNoop },
     "@/lib/chatMedia": { BUNDLED_STICKER_SIZE: 1, pushRecentSticker: asyncNoop, stickerSource: () => null },
     "@/lib/stickerFavorites": { readStickerFavorites: async () => [] },

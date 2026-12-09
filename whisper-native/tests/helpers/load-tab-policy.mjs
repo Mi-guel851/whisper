@@ -64,7 +64,7 @@ export function loadTabPolicy(root = process.cwd()) {
 globalThis.api = {
   NATIVE_TABS, NATIVE_TAB_BY_NAME, NATIVE_TAB_NAMES,
   badgeValueFor, supportsTranslucentTabBar, tabBarPalette,
-  tabBarPlatformProps, tabIconsAvailable, missingRoutes, TAB_NAMES,
+  tabBarPlatformProps, missingRoutes, TAB_NAMES,
 };`,
     context,
     { filename: "lib/nativeTabBar.ts" }

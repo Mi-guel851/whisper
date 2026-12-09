@@ -138,11 +138,21 @@ export function withoutInheritedStroke<T>(style: T): T {
   return stripped as T;
 }
 
-/**
- * The whole popup rule, in one place: drop an inherited hairline, then restore
- * the geometry a rounded clip needs on Android.
- */
+/** Remove visible popup strokes while retaining transparent border geometry
+ * needed for Android rounded clipping. Arrays are handled recursively because
+ * most popup controls compose base, state and animated styles. */
 export function settlePopupStyle<T>(style: T): T {
-  if (!style || typeof style !== "object" || Array.isArray(style)) return style;
-  return withRoundedClip(withoutInheritedStroke(style as Record<string, unknown>)) as T;
+  if (Array.isArray(style)) return style.map((part) => settlePopupStyle(part)) as T;
+  if (!style || typeof style !== "object") return style;
+  const value = style as Record<string, unknown>;
+  const borderKeys = ["borderColor", "borderTopColor", "borderBottomColor", "borderLeftColor", "borderRightColor", "borderStartColor", "borderEndColor"];
+  const widthKeys = ["borderWidth", "borderTopWidth", "borderBottomWidth", "borderLeftWidth", "borderRightWidth", "borderStartWidth", "borderEndWidth"];
+  const hasBorder = borderKeys.some((key) => key in value) || widthKeys.some((key) => key in value);
+  if (!hasBorder && !("outlineWidth" in value)) return withRoundedClip(value) as T;
+  const result: Record<string, unknown> = { ...value, outlineWidth: 0 };
+  if (hasBorder) {
+    result.borderColor = "transparent";
+    for (const key of borderKeys) if (key in result) result[key] = "transparent";
+  }
+  return withRoundedClip(result) as T;
 }
