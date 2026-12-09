@@ -53,6 +53,7 @@ import { launchStartedAt, MIN_SPLASH_MS } from "@/lib/startup";
  */
 export default function Index() {
   const { session, userId, loading } = useSession();
+  const profileUserId = userId ?? session?.user?.id;
   const [profileCheck, setProfileCheck] = useState<"checking" | "complete" | "incomplete" | "unknown">("checking");
 
   useEffect(() => {
@@ -60,20 +61,25 @@ export default function Index() {
     let settled = false;
 
     async function check() {
-      if (!userId) {
-        setProfileCheck("checking");
+      if (!profileUserId) {
+        setProfileCheck(session ? "unknown" : "checking");
         return;
       }
 
       // 1. The local answer, immediately. This is the offline path: no network,
       //    no waiting, and a finished account never sees onboarding.
-      const local = await cachedProfileComplete(userId);
+      // Storage can stall on a cold start. Bound it by the same launch floor
+      // as the network check rather than leaving the index route blank forever.
+      const local = await Promise.race([
+        cachedProfileComplete(profileUserId).catch(() => undefined),
+        new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), Math.max(0, MIN_SPLASH_MS - (Date.now() - launchStartedAt())))),
+      ]);
       if (alive && local !== undefined) {
         setProfileCheck(local ? "complete" : "incomplete");
         settled = true;
         // Still refresh in the background — the row may have changed on another
         // device — but the route is already decided.
-        void isProfileComplete(userId).then((fresh) => {
+        void isProfileComplete(profileUserId).then((fresh) => {
           if (!alive || fresh === null) return;
           setProfileCheck(fresh ? "complete" : "incomplete");
         });
@@ -85,7 +91,7 @@ export default function Index() {
       //    session restore and the root shell have already used some of it.
       const remainingLaunchFloor = Math.max(0, MIN_SPLASH_MS - (Date.now() - launchStartedAt()));
       const fresh = await Promise.race([
-        isProfileComplete(userId),
+        isProfileComplete(profileUserId),
         new Promise<null>((resolve) => setTimeout(() => resolve(null), remainingLaunchFloor)),
       ]);
 
@@ -100,7 +106,7 @@ export default function Index() {
       alive = false;
       void settled;
     };
-  }, [userId]);
+  }, [profileUserId, Boolean(session)]);
 
   if (loading) {
     // The root's launch surface is still covering the frame; render nothing so

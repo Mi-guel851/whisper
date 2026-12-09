@@ -341,7 +341,7 @@ function MessageActionMenuContent({
                       : `${entry.label}, included with Premium and Gold`
                   }
                 >
-                  <View style={[styles.swatch, { backgroundColor: surface.colors[0], borderWidth: surface.rim ? 1 : 0, borderColor: surface.rim }]} />
+                  <View style={[styles.swatch, { backgroundColor: surface.colors[0], borderWidth: 0, borderColor: "transparent" }]} />
                   <Text style={styles.swatchLabel} numberOfLines={1}>{entry.label}</Text>
                   {owned === false ? (
                     <Text style={styles.swatchPrice}>{"Premium"}</Text>
@@ -479,7 +479,7 @@ const makeStyles = () =>
       borderRadius: RADIUS.pill,
       overflow: "hidden",
       borderWidth: 1,
-      borderColor: GLASS.tint === "dark" ? "rgba(255,255,255,0.14)" : "rgba(22,23,44,0.12)",
+      borderColor: "transparent",
       backgroundColor: GLASS.tint === "dark" ? "rgba(20,20,30,0.65)" : "rgba(255,255,255,0.65)",
     },
     emojiRow: { paddingHorizontal: 12, paddingVertical: 8, gap: 4, alignItems: "center", flexGrow: 1 },
@@ -502,7 +502,7 @@ const makeStyles = () =>
       borderRadius: 22,
       overflow: "hidden",
       borderWidth: 1,
-      borderColor: GLASS.tint === "dark" ? "rgba(255,255,255,0.14)" : "rgba(22,23,44,0.12)",
+      borderColor: "transparent",
       backgroundColor: GLASS.tint === "dark" ? "rgba(20,20,30,0.65)" : "rgba(255,255,255,0.65)",
     },
     actionList: { flexGrow: 0 },
@@ -513,12 +513,12 @@ const makeStyles = () =>
       gap: 14,
       paddingHorizontal: 16,
     },
-    actionRule: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: GLASS.border },
+    actionRule: {},
     actionLabel: { color: COLORS.text, fontSize: 16, fontWeight: "600" },
     danger: { color: COLORS.danger },
     paletteRow: { flexDirection: "row", gap: 12, paddingHorizontal: 16, paddingBottom: 16, paddingTop: 8, alignItems: "center" },
     swatchWrap: { padding: 3, borderRadius: 18, borderWidth: 2, borderColor: "transparent", alignItems: "center", gap: 4, minWidth: 48 },
-    swatchOn: { borderColor: COLORS.purple },
+    swatchOn: { backgroundColor: COLORS.cyanSoft },
     swatch: { width: 32, height: 32, borderRadius: 16 },
     swatchLabel: { color: COLORS.muted, fontSize: 10, fontWeight: "600", textAlign: "center", marginTop: 2 },
     /* The one-time price badge on an unowned style: a small coin-count chip,

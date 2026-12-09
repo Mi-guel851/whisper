@@ -4216,7 +4216,7 @@ function MessageBubble({
     >
           {/* Reactions belong to the visual message. Keep the receipt chip
               after the reaction lane so stickers never anchor to the time. */}
-          <View style={[styles.bubbleWrap, reactionSummary.total > 0 && styles.bubbleWithReactions]}>
+          <View style={[styles.bubbleWrap, presentational && previewWidth != null && { width: previewWidth }, reactionSummary.total > 0 && styles.bubbleWithReactions]}>
             {bareEmoji || (isSticker && !message.content) ? (
               <View style={styles.stickerBare}>{body}</View>
             ) : mine ? (
@@ -4246,13 +4246,14 @@ function MessageBubble({
               </View>
             )}
 
+            {metaPlacement === "chip" ? metaInside : null}
             {reactionSummary.total > 0 ? (
               /* Attach the compact badge to this bubble's lower edge. The
                  wallpaper-colored rim separates it from the message, and
                  reserved space keeps it clear of the following message. */
               <View
                 pointerEvents="none"
-                style={[styles.reactionRow, isSticker && !message.content && styles.reactionOnSticker, mine ? styles.reactionRowMine : styles.reactionRowTheirs]}
+                style={[styles.reactionRow, metaPlacement === "chip" && styles.reactionOnSticker, mine ? styles.reactionRowMine : styles.reactionRowTheirs]}
                 accessibilityLabel={`${reactionSummary.total} ${reactionSummary.total === 1 ? "reaction" : "reactions"}`}
               >
                 <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 3, maxWidth: bubbleCap }}>
@@ -4273,7 +4274,6 @@ function MessageBubble({
                 </View>
               </View>
             ) : null}
-            {metaPlacement === "chip" ? metaInside : null}
           </View>
 
     </Animated.View>
@@ -5033,7 +5033,7 @@ const makeStyles = () => StyleSheet.create({
     backgroundColor: CHAT.bubbleIn,
     maxWidth: "100%",
   },
-  reactionOnSticker: { marginTop: -10 },
+  reactionOnSticker: { marginTop: -3 },
   reactionRowTheirs: { alignSelf: "flex-start" },
   reactionRowMine: { alignSelf: "flex-end" },
   /* The badge chip: artwork plus its count, on one baseline. */
@@ -5084,7 +5084,7 @@ const makeStyles = () => StyleSheet.create({
     paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: RADIUS.pill,
-    backgroundColor: "rgba(0,0,0,0.45)",
+    backgroundColor: "#686B73",
   },
   metaChipMine: { alignSelf: "flex-end" },
   metaOverlay: {

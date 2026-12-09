@@ -1,9 +1,7 @@
 /** Native tabs on both platforms. Android's native host supplies its blur
  * below BottomNavigationView; touches and tab selection remain native. */
-import Ionicons from "@expo/vector-icons/Ionicons";
 import { NativeTabs } from "expo-router/unstable-native-tabs";
 
-const VectorIcon = NativeTabs.Trigger.VectorIcon;
 import React, { useEffect } from "react";
 import { NativeModules, Platform } from "react-native";
 
@@ -15,8 +13,8 @@ import {
   supportsTranslucentTabBar,
   tabBarPalette,
   tabBarPlatformProps,
-  tabIconsAvailable,
 } from "@/lib/nativeTabBar";
+import { NATIVE_TAB_ICONS } from "@/lib/nativeTabIcons";
 import { usePaletteSubscription } from "@/lib/theme";
 
 export default function TabLayout() {
@@ -34,7 +32,6 @@ export default function TabLayout() {
   const translucent = supportsTranslucentTabBar(Platform.OS, Platform.Version);
   const nativeBlur = Platform.OS === "android" && NativeModules.WhisperNativeTabBlur?.available === true;
   const platformProps = tabBarPlatformProps(Platform.OS, translucent, nativeBlur);
-  const icons = tabIconsAvailable(Platform.OS);
   /* The recorder's last stage: the app itself. Reaching this screen and staying
      on it is what tells the next launch "we got in, the crash was earlier" —
      see `lib/crashGuard.ts`. */
@@ -61,28 +58,11 @@ export default function TabLayout() {
         const value = badgeValueFor(item.name, badges);
         return (
           <NativeTabs.Trigger key={item.name} name={item.name}>
-            {/* iOS takes an SF Symbol; Android takes a Material Symbol it
-                renders natively. Where the icon module is missing (an OTA
-                bundle on an older binary) the tab keeps its label instead of
-                taking the dock down. */}
-            {icons ? (
-              <NativeTabs.Trigger.Icon
-                sf={item.sfSymbol}
-                /* iOS draws an SF Symbol; Android draws the app's own Ionicon,
-                   and one icon set is nameable once. The active state is the
-                   filled glyph and the resting state the outline — the same
-                   two-state contract the web dock and the old JS dock used, so
-                   the phone and the site show the same five shapes. Missing
-                   glyphs used to be caught at compile time by the old dock's
-                   `keyof typeof Ionicons.glyphMap` typing; `icon` carries that
-                   typing now, so a typo is still a `tsc` error. */
-                src={{
-                  default: <VectorIcon family={Ionicons} name={item.icon.default} />,
-                  selected: <VectorIcon family={Ionicons} name={item.icon.selected} />,
-                }}
-                selectedColor={palette.selected}
-              />
-            ) : null}
+            <NativeTabs.Trigger.Icon
+              src={NATIVE_TAB_ICONS[item.name]}
+              renderingMode="template"
+              selectedColor={palette.selected}
+            />
             <NativeTabs.Trigger.Label>{item.label}</NativeTabs.Trigger.Label>
             {/* A badge exists only when there is something to count.
                 This used to render `hidden={!item.persistentDot}`, which put a

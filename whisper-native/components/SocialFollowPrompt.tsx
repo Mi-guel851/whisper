@@ -1,4 +1,3 @@
-import { GlassView } from "@/components/GlassView";
 import { MorphSheet } from "@/components/MorphSheet";
 import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { MotionPresence } from "@/components/SpringModal";
@@ -230,7 +229,7 @@ export default function SocialFollowPrompt() {
           <Pressable style={borderlessPopupStyle(StyleSheet.absoluteFill)} onPress={close} accessibilityRole="button" accessibilityLabel="Dismiss follow prompt" />
         </Animated.View>
         <MorphSheet visible={open} onExitComplete={finishExit} style={{ width: "100%", maxWidth: 380 }}>
-        <GlassView borderRadius={RADIUS.xxxl} style={borderlessPopupStyle(styles.card)}>
+        <View style={borderlessPopupStyle(styles.card)}>
           <View style={borderlessPopupStyle(styles.brandTile)}>
             <GhostMark size={34} />
           </View>
@@ -274,7 +273,7 @@ export default function SocialFollowPrompt() {
             <Ionicons name="heart-outline" size={12} color="#aeb0c0" />
             <Text style={styles.footnoteText}>One tap and we&apos;ll stop asking</Text>
           </View>
-        </GlassView></MorphSheet>
+        </View></MorphSheet>
       </View>
     </Modal>
   )}</MotionPresence>;
@@ -294,6 +293,7 @@ const makeStyles = () => StyleSheet.create({
   card: {
     width: "100%",
     maxWidth: 380,
+    backgroundColor: COLORS.surfaceSolid,
     borderRadius: RADIUS.xxxl,
     overflow: "hidden",
     borderWidth: 1,

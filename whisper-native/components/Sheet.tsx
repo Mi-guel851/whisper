@@ -1,5 +1,5 @@
 import { SheetPresentedContext, SheetSurfaceContext } from "@/lib/sheetPresentation";
-import { PopupChromeProvider, borderlessPopupStyle } from "@/lib/popupChrome";
+import { PopupChromeProvider, borderlessPopupStyle, borderlessPopupStyles } from "@/lib/popupChrome";
 import { claimKeyboardLift } from "@/lib/keyboardLift";
 import { PopupBackdrop } from "@/components/PopupBackdrop";
 import TypingSparks from "./TypingSparks";
@@ -60,7 +60,7 @@ export function Sheet({ visible, onClose, onDismiss, title, subtitle, titleStyle
 }) {
  const presentation = usePresentation();
  visible = visible && !presentation?.leaving;
- const styles = useStyles(makeStyles), insets = useSafeAreaInsets();
+ const styles = borderlessPopupStyles(useStyles(makeStyles)), insets = useSafeAreaInsets();
  const { height } = useWindowDimensions();
  const reduced = useReducedMotion();
  /* `retained` keeps the panel mounted through its exit; `inputReady` is set by
@@ -171,7 +171,7 @@ export function ConfirmSheet({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
-  const styles = useStyles(makeStyles);
+  const styles = borderlessPopupStyles(useStyles(makeStyles));
   return (
     <Sheet visible={visible} onClose={onCancel} title={title} showClose={false} variant="center">
       {message ? <Text style={styles.message}>{message}</Text> : null}

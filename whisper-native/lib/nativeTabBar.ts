@@ -32,8 +32,6 @@
  */
 import { Platform } from "react-native";
 import type { ColorValue } from "react-native";
-import type { SFSymbol } from "expo-symbols";
-import type { Ionicons } from "@expo/vector-icons";
 
 import { COLORS, GLASS, PALETTE_ID } from "@/lib/theme";
 import { TAB_NAMES, type TabName } from "@/lib/navigation";
@@ -44,26 +42,7 @@ export type NativeTabItem = {
   name: TabName;
   /** Human label drawn by the OS control. */
   label: string;
-  /**
-   * iOS SF Symbol. This is what the platform tab bar can draw natively; the
-   * app's own Ionicons are a JS font and cannot be handed to UIKit.
-   */
-  sfSymbol: { default: SFSymbol; selected: SFSymbol };
-  /**
-   * THE APP'S OWN ICON, for Android.
-   *
-   * This is the same Ionicons glyph pair the JS dock drew (filled when active,
-   * outline at rest) and the same pair the web dock draws, so phone and site
-   * now show one icon set instead of two vocabularies. `expo-router`'s
-   * `VectorIcon` rasterises the glyph to an image with the icon font before the
-   * tab bar mounts, and `BottomNavigationView` draws it like any other tab
-   * icon — so it is still native compositing, not a JS view inside the bar.
-   *
-   * Material Symbols were the previous answer because they are what Android
-   * "ships"; visually they are a different family from the app, and matching
-   * the web matters more than matching the platform's defaults.
-   */
-  icon: { default: keyof typeof Ionicons.glyphMap; selected: keyof typeof Ionicons.glyphMap };
+
 };
 
 /**
@@ -77,32 +56,22 @@ export const NATIVE_TABS: readonly NativeTabItem[] = [
   {
     name: "feed",
     label: "Home",
-    sfSymbol: { default: "house", selected: "house.fill" },
-    icon: { default: "home", selected: "home" },
   },
   {
     name: "discover",
     label: "Discover",
-    sfSymbol: { default: "safari", selected: "safari.fill" },
-    icon: { default: "compass", selected: "compass" },
   },
   {
     name: "dms",
     label: "Inbox",
-    sfSymbol: { default: "bubble.left.and.bubble.right", selected: "bubble.left.and.bubble.right.fill" },
-    icon: { default: "chatbubble-ellipses", selected: "chatbubble-ellipses" },
   },
   {
     name: "notifications",
     label: "Whispers",
-    sfSymbol: { default: "bell", selected: "bell.fill" },
-    icon: { default: "notifications", selected: "notifications" },
   },
   {
     name: "profile",
     label: "Profile",
-    sfSymbol: { default: "person", selected: "person.fill" },
-    icon: { default: "person", selected: "person" },
   },
 ] as const;
 
@@ -239,26 +208,6 @@ function darkShadow(): ColorValue {
 
 function opaqueBackground(): string {
   return GLASS.tint === "dark" ? "#0B0B0C" : "#FFFFFF";
-}
-
-/**
- * Which tabs the current build can actually draw.
- *
- * Android's Material Symbols are fetched through `expo-symbols`; if that module
- * is missing (an OTA bundle landing on an older binary) the icon falls back to
- * the platform's text-only item rather than crashing the dock. The tab itself
- * stays — a tab bar with a missing glyph is still usable, a tab bar that throws
- * is not.
- */
-export function tabIconsAvailable(platform: string): boolean {
-  if (platform === "ios") return true;
-  try {
-    /* eslint-disable-next-line @typescript-eslint/no-require-imports */
-    require("expo-symbols");
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 /** Guard for the one place the dock's tab list and the router's must agree. */
