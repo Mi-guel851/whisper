@@ -13,3 +13,10 @@ test("Android conversation bubbles use the AndroidX NotificationCompat metadata 
   );
   assert.doesNotMatch(WHISPER_CONVERSATIONS_KOTLIN, /import androidx\.core\.app\.BubbleMetadata/);
 });
+
+test("ordinary photos do not inherit the view-once frame solely because they are photos", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const source = await readFile(new URL("../app/conversation.tsx", import.meta.url), "utf8");
+  assert.match(source, /const viewOncePhoto = Boolean\(message\.is_view_once \|\| message\.image_viewed_at\)/);
+  assert.doesNotMatch(source, /const viewOncePhoto = Boolean\(message\.is_view_once\) \|\| hasPhoto/);
+});

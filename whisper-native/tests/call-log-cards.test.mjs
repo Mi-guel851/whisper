@@ -37,14 +37,14 @@ const [conversation, engine, missed, migration, lifecycle, baseSchema, outcomes,
   readRepo("supabase/functions/notify-on-notification/index.ts"),
 ]);
 
-test("the native timeline loads the same call row the web timeline does", () => {
+test("native call timeline syncs paginated server rows and keeps an offline snapshot", () => {
   const select = '.select("id,caller_id,callee_id,started_at,answered_at,ended_at,status,call_type")';
-  assert.ok(conversation.includes(select), "call_type is part of the timeline query");
-  assert.equal(conversation.split(select).length - 1, 2, "both the first load and the realtime refetch");
-  assert.match(conversation, /\.order\("started_at", \{ ascending: false \}\)/, "newest calls are the ones kept");
-  assert.match(conversation, /filter: `conversation_id=eq\.\$\{conversationId\}`/, "realtime is scoped to this conversation");
-  assert.match(conversation, /next\[entry\.id\] = entry/, "rows are keyed by the server id, so an echo cannot duplicate a card");
-  assert.match(conversation, /limit\(CALL_LOG_LIMIT\)/, "a bounded window, not an unbounded history read");
+  assert.ok(conversation.includes(select));
+  assert.match(conversation, /\.order\("started_at", \{ ascending: false \}\)/);
+  assert.match(conversation, /filter: `conversation_id=eq\.\$\{conversationId\}`/);
+  assert.match(conversation, /collected\[entry\.id\] = entry/);
+  assert.match(conversation, /\.range\(offset, offset \+ CALL_LOG_LIMIT - 1\)/);
+  assert.match(conversation, /setLocalValue\(userId, key, Object\.values\(collected\)\)/);
 });
 
 test("the card states the type, the outcome, the time and the real duration", () => {

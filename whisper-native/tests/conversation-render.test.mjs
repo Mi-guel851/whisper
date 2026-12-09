@@ -33,7 +33,7 @@ async function mount(harness) {
   return rendered;
 }
 
-test("a chat opens without initializing the hidden emoji picker or photo editor", async () => {
+test("a chat warms the hidden emoji picker after loading without opening the photo editor", async () => {
   const h = createHarness(pure, { fetchMessages: async () => [message("server message")] });
   const originalError = console.error;
   console.error = () => {};
@@ -42,9 +42,9 @@ test("a chat opens without initializing the hidden emoji picker or photo editor"
     rendered = await mount(h);
     assert.equal(hasText(rendered, "server message"), true);
     assert.equal(rendered.root.findAllByType("ConversationSkeleton").length, 0);
-    assert.equal(h.calls.pickerMounts, 0);
+    assert.equal(h.calls.pickerMounts, 1);
     assert.equal(h.calls.editorMounts, 0);
-    assert.equal(rendered.root.findAllByType("MediaPicker").length, 0);
+    assert.equal(rendered.root.findAllByType("MediaPicker").length, 1);
     assert.equal(rendered.root.findAllByType("PhotoSendPreview").length, 0);
   } finally {
     if (rendered) await Renderer.act(async () => rendered.unmount());
@@ -52,7 +52,7 @@ test("a chat opens without initializing the hidden emoji picker or photo editor"
   }
 });
 
-test("picker mounts on first tap, keeps its state through close, and the photo editor unmounts on close", async () => {
+test("picker is prewarmed, keeps its state through close, and the photo editor unmounts on close", async () => {
   const photo = { uri: "file:///chosen.jpg", width: 1200, height: 800, mimeType: "image/jpeg" };
   const h = createHarness(pure, { pickPhoto: async () => ({ canceled: false, assets: [photo] }) });
   const originalError = console.error; console.error = () => {};
@@ -657,4 +657,82 @@ test("offline history can traverse beyond the retained window in both directions
     assert.equal(h.calls.network.length, 0);
     assert.equal(rendered.root.findAllByProps({ title: "You're offline" }).length, 0);
   } finally { if (rendered) await Renderer.act(async () => rendered.unmount()); console.error = original; }
+});
+
+test("offline cached call outcomes render alongside cached messages without a server fetch", async () => {
+  const log = { id: "cached-call", caller_id: "me", callee_id: "peer", started_at: "2026-01-01T00:00:02.000Z", ended_at: "2026-01-01T00:01:02.000Z", status: "completed", call_type: "voice" };
+  const h = createHarness(pure, { online: false, loadCache: async () => [message("offline message")], getLocalValue: async (_owner, key, fallback) => key === "call-logs:chat-a" ? [log] : fallback });
+  const originalError = console.error; console.error = () => {};
+  let rendered;
+  try {
+    rendered = await mount(h);
+    assert.equal(hasText(rendered, "offline message"), true);
+    const list = rendered.root.findAllByType("FlatList").find(node => node.props.data?.some(row => row.kind === "call"));
+    assert.equal(list.props.data.find(row => row.kind === "call").call.id, "cached-call");
+  } finally { if (rendered) await Renderer.act(async () => rendered.unmount()); console.error = originalError; }
+});
+
+test("a late cached call snapshot cannot overwrite a newer server result", async () => {
+  const disk = deferred();
+  const call = (id) => ({ id, caller_id: "me", callee_id: "peer", started_at: "2026-01-01T00:00:02.000Z", ended_at: "2026-01-01T00:01:02.000Z", status: "completed", call_type: "voice" });
+  const saved = [];
+  const h = createHarness(pure, { getLocalValue: async (_owner, key, fallback) => key === "call-logs:chat-a" ? disk.promise : fallback,
+    callLogResponse: () => ({ data: [call("new")], error: null }), setLocalValue: async (_owner, key, value) => { if (key.startsWith("call-logs:")) saved.push(value); } });
+  const originalError = console.error; console.error = () => {};
+  let rendered;
+  try {
+    rendered = await mount(h);
+    await Renderer.act(async () => { disk.resolve([call("stale")]); await flush(); });
+    assert.deepEqual(saved.at(-1).map(entry => entry.id), ["new"]);
+    const list = rendered.root.findAllByType("FlatList").find(node => node.props.data?.some(row => row.kind === "call"));
+    assert.deepEqual(list.props.data.filter(row => row.kind === "call").map(row => row.call.id), ["new"]);
+  } finally { if (rendered) await Renderer.act(async () => rendered.unmount()); console.error = originalError; }
+});
+
+test("call history pages beyond 120 and persists a complete offline snapshot", async () => {
+  const logs = Array.from({ length: 245 }, (_, index) => ({ id: `call-${index}`, caller_id: "me", callee_id: "peer", started_at: "2026-01-01T00:00:02.000Z", ended_at: "2026-01-01T00:01:02.000Z", status: "completed", call_type: "voice" }));
+  const ranges = [], saved = [];
+  const h = createHarness(pure, { callLogResponse: (from, to) => { ranges.push([from, to]); return { data: logs.slice(from, to + 1), error: null }; }, setLocalValue: async (_owner, key, value) => { if (key.startsWith("call-logs:")) saved.push(value); } });
+  const originalError = console.error; console.error = () => {};
+  let rendered;
+  try {
+    rendered = await mount(h);
+    assert.deepEqual(ranges, [[0,199],[200,399]]);
+    assert.equal(saved.at(-1).length, 245);
+    const list = rendered.root.findAllByType("FlatList").find(node => node.props.data?.some(row => row.kind === "call"));
+    assert.equal(list.props.data.filter(row => row.kind === "call").length, 245);
+  } finally { if (rendered) await Renderer.act(async () => rendered.unmount()); console.error = originalError; }
+});
+
+test("an interrupted call-history scan retains older cached entries and does not overwrite disk", async () => {
+  const saved = [];
+  const cached = { id: "older", caller_id: "me", callee_id: "peer", started_at: "2025-01-01T00:00:02.000Z", status: "completed", call_type: "voice" };
+  const page = Array.from({ length: 200 }, (_, index) => ({ ...cached, id: `new-${index}` }));
+  const h = createHarness(pure, { getLocalValue: async (_owner, key, fallback) => key === "call-logs:chat-a" ? [cached] : fallback,
+    callLogResponse: (from) => from ? { data: null, error: { message: "offline" } } : { data: page, error: null },
+    setLocalValue: async (_owner, key, value) => { if (key.startsWith("call-logs:")) saved.push(value); } });
+  const originalError = console.error; console.error = () => {};
+  let rendered;
+  try {
+    rendered = await mount(h);
+    const list = rendered.root.findAllByType("FlatList").find(node => node.props.data?.some(row => row.kind === "call"));
+    assert.ok(list.props.data.some(row => row.kind === "call" && row.call.id === "older"));
+    assert.equal(saved.length, 0);
+  } finally { if (rendered) await Renderer.act(async () => rendered.unmount()); console.error = originalError; }
+});
+
+test("incoming request shows accept and decline instead of the composer, and accept unlocks it", async () => {
+  const calls = [];
+  const h = createHarness(pure, { isFriend: false, friendRequestResponse: () => ({ data: { id: "request-1" }, error: null }), acceptRequest: async (...args) => { calls.push(args); return { ok: true }; } });
+  const originalError = console.error; console.error = () => {};
+  let rendered;
+  try {
+    rendered = await mount(h);
+    assert.equal(rendered.root.findAllByProps({ accessibilityLabel: "Accept friend request" }).length, 1);
+    assert.equal(rendered.root.findAllByProps({ accessibilityLabel: "Open emoji panel" }).length, 0);
+    await Renderer.act(async () => { rendered.root.findByProps({ accessibilityLabel: "Accept friend request" }).props.onPress(); await flush(); });
+    assert.deepEqual(calls, [["me", "request-1"]]);
+    assert.equal(rendered.root.findAllByProps({ accessibilityLabel: "Accept friend request" }).length, 0);
+    assert.equal(rendered.root.findAllByProps({ accessibilityLabel: "Open emoji panel" }).length, 1);
+  } finally { if (rendered) await Renderer.act(async () => rendered.unmount()); console.error = originalError; }
 });

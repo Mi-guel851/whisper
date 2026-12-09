@@ -89,6 +89,7 @@ import { BackButton } from "@/components/ui/BackButton";
 import ScreenEffectOverlay, { playScreenEffectForMessage } from "@/components/chat/ScreenEffectOverlay";
 import ConnectionCeremony from "@/components/ConnectionCeremony";
 import MediaPicker from "@/components/chat/MediaPicker";
+import { loadEmojiCategories } from "@/lib/emoji";
 import { PhotoSendPreview, type EditedPhoto, type PendingPhotoPreview } from "@/components/chat/PhotoSendPreview";
 import { ViewOnceContent } from "@/components/ViewOnceContent";
 import { PhotoViewer } from "@/components/chat/PhotoViewer";
@@ -187,6 +188,7 @@ import { useToast } from "@/lib/toast";
 import { useMediaScale, CHAT, COLORS, FILLS, GLASS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
 import { supabase } from "@/lib/supabase";
 import { unblockUser } from "@/lib/blocks";
+import { acceptRequest, declineRequest } from "@/lib/friends";
 import { useVoiceRecorder } from "@/lib/useVoiceRecorder";
 import { claimKeyboardLift } from "@/lib/keyboardLift";
 import { playSendTone } from "@/lib/sendTone";
@@ -739,9 +741,18 @@ function ConversationScreen() {
   /* Composer emoji panel: open state plus the keyboard swap the web's
      MediaPicker does (tapping the input closes it — see the input onFocus). */
   const [emojiOpen, setEmojiOpen] = useState(false);
-  // Preserve the picker's tab/search state after first use, but don't mount
-  // its full emoji list and effects in every chat that never opens it.
+  // Preserve picker state and prewarm it after the chat becomes interactive.
   const [emojiMounted, setEmojiMounted] = useState(false);
+  // Warm the picker only after the transcript is interactive. Its hidden
+  // frame has no pointer or accessibility surface and stays mounted on close.
+  useEffect(() => {
+    if (loading) return;
+    const task = scheduleUiWork(() => {
+      void loadEmojiCategories().catch(() => {});
+      setEmojiMounted(true);
+    });
+    return () => task.cancel();
+  }, [loading]);
   /* The send-plane celebration. The origin is measured in the send handler —
      clearing the composer swaps the send circle for the mic in the same
      frame, so a measurement taken afterwards would land on the top-left of
@@ -876,6 +887,44 @@ function ConversationScreen() {
     () => (conversation && userId ? otherParticipant(conversation, userId) : otherIdParam),
     [conversation, otherIdParam, userId]
   );
+
+  // Web parity: an incoming friend request has an explicit accept/decline
+  // state. Only the recipient can act, and a failed lookup is not a denial.
+  const [incomingRequest, setIncomingRequest] = useState<string | null>(null);
+  const [requestBusy, setRequestBusy] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    let sequence = 0;
+    setIncomingRequest(null);
+    if (!userId || !otherId || !conversationId) return;
+    const refresh = () => {
+      if (!isOnline()) return;
+      const current = ++sequence;
+      void supabase.from("friend_requests").select("id")
+        .eq("sender_id", otherId).eq("receiver_id", userId).eq("status", "pending").maybeSingle()
+        .then(({ data, error }) => {
+          if (alive && current === sequence && !error) setIncomingRequest(data?.id ?? null);
+        }, () => {});
+    };
+    refresh();
+    const channel = supabase.channel(subscriptionTopic(`chat-request-${conversationId}`))
+      .on("postgres_changes", { event: "*", schema: "public", table: "friend_requests", filter: `receiver_id=eq.${userId}` }, refresh).subscribe();
+    const unsubscribe = subscribeNetwork(() => { if (isOnline()) refresh(); });
+    return () => { alive = false; sequence++; unsubscribe(); void supabase.removeChannel(channel); };
+  }, [userId, otherId, conversationId]);
+  const requestLocked = Boolean(incomingRequest && !isFriend && !blockState.either);
+  const resolveRequest = useCallback(async (accept: boolean) => {
+    if (!userId || !incomingRequest || requestBusy) return;
+    setRequestBusy(true);
+    try {
+      const result = accept ? await acceptRequest(userId, incomingRequest) : await declineRequest(userId, incomingRequest);
+      if (!result.ok) { showToast(result.error ?? "Couldn't update this request.", { variant: "error" }); return; }
+      setIncomingRequest(null);
+      if (accept) { setIsFriend(true); showToast("Friend added.", { variant: "success" }); }
+      else router.replace("/(tabs)/dms");
+    } catch (error) { showToast(safeErrorMessage(error, "Couldn't update this request."), { variant: "error" }); }
+    finally { setRequestBusy(false); }
+  }, [incomingRequest, requestBusy, userId, showToast]);
 
   const anonymousName = useAnonName(otherId);
   /* Chat anonymity is global: the header shows the anonymous handle only.
@@ -1216,8 +1265,9 @@ function ConversationScreen() {
           const window=anchor?await loadTranscriptAround(userId,conversationId,anchor):[];
           const rows=window.length?window:latest;
           if(!serverAnswered&&window.length&&anchor){restoredAnchor.current=anchor;historicalWindow.current=latest?.at(-1)?.id!==window.at(-1)?.id;}
-          const reactions=await localReactions(userId,conversationId);
-          if(stillCurrent()){void getLocalValue<string[]>(userId,`pins:${conversationId}`,[]).then(ids=>{if(stillCurrent())setPinnedIds(new Set(ids))});setReactions(reactions);if(rows?.length){if(!isOnline())void enqueueOutbox({id:randomId(),conversationId,senderId:userId,content:"",replyToId:null,kind:"read"});oldestLoadedRef.current=rows[0];latestLoadedRef.current=rows.at(-1)!;}}
+          // Reactions and pins must not delay the first transcript paint.
+          void localReactions(userId,conversationId).then(reactions => { if(stillCurrent() && !serverAnswered) setReactions(reactions); }).catch(() => {});
+          if(stillCurrent()){void getLocalValue<string[]>(userId,`pins:${conversationId}`,[]).then(ids=>{if(stillCurrent())setPinnedIds(new Set(ids))});if(rows?.length){if(!isOnline())void enqueueOutbox({id:randomId(),conversationId,senderId:userId,content:"",replyToId:null,kind:"read"});oldestLoadedRef.current=rows[0];latestLoadedRef.current=rows.at(-1)!;}}
           return rows;
         },
         async () => {
@@ -1271,7 +1321,13 @@ function ConversationScreen() {
     }
 
     try {
-      const [row, transcript, wallet, blocks] = await Promise.all([
+      // Wallet and block queries run concurrently, but must not gate the
+      // transcript: they can resolve independently after messages are painted.
+      const walletTask = fetchWallet(userId).catch(() => null);
+      const blocksTask = supabase.from("blocked_users").select("user_id").or(
+        `and(user_id.eq.${userId},blocked_user_id.eq.${otherId}),and(user_id.eq.${otherId},blocked_user_id.eq.${userId})`
+      ).then(result => result);
+      const [row, transcript] = await Promise.all([
         fetchConversation(conversationId).then(row => {
           if (stillCurrent()) { setConversation(row); if(!row) setMessages([]); }
           return row;
@@ -1284,13 +1340,6 @@ function ConversationScreen() {
           console.warn("[dms] transcript sync failed:", error);
           return null;
         }),
-        fetchWallet(userId),
-        supabase
-          .from("blocked_users")
-          .select("user_id")
-          .or(
-            `and(user_id.eq.${userId},blocked_user_id.eq.${otherId}),and(user_id.eq.${otherId},blocked_user_id.eq.${userId})`
-          ),
       ]);
 
       if (!stillCurrent()) return;
@@ -1351,6 +1400,9 @@ function ConversationScreen() {
         }
         }
       }
+      // Do not keep the skeleton over a usable transcript while the separate
+      // permission and balance queries are still in flight.
+      if (transcript !== null) setLoading(false);
       /* THE GATE, MATCHED TO THE DATABASE'S OWN RULE (2026-11-18).
 
          A conversation opens on its first message: `membership_enforce_chat_access`
@@ -1363,7 +1415,7 @@ function ConversationScreen() {
          the calls button and the unlock card all read them. `canSendFree` is no
          longer consulted: locking in advance is what the retired free-text trial
          did, and it refused people a message the database would have accepted. */
-      const gate = await chatGate({ conversationId, userId, otherId });
+      const [gate, wallet, blocks] = await Promise.all([chatGate({ conversationId, userId, otherId }), walletTask, blocksTask]);
       if (!stillCurrent()) return;
       unlockedRef.current = gate.unlocked === true;
       setIsFriend(gate.isFriend === true);
@@ -1388,23 +1440,6 @@ function ConversationScreen() {
         .map((message) => message.id);
       if (incomingIds.length > 0) void markDelivered(incomingIds);
 
-      /* The timeline of call outcomes, fetched once with the thread and kept
-         exact by its own realtime channel below. */
-      const { data: logs } = await supabase
-        .from("call_logs")
-        .select("id,caller_id,callee_id,started_at,answered_at,ended_at,status,call_type")
-        .eq("conversation_id", conversationId)
-        .order("started_at", { ascending: false })
-        .limit(CALL_LOG_LIMIT);
-      if (logs && stillCurrent()) {
-        /* Newest N, not oldest N: ascending + limit silently dropped every
-           call after the 120th, so recent calls never reached the timeline. */
-        const next: Record<string, CallEntryInfo> = {};
-        for (const entry of logs as unknown as CallEntryInfo[]) {
-          next[entry.id] = entry;
-        }
-        setCallEntries(next);
-      }
     } catch (error) {
       // Unexpected query/gate failures must not strand the screen's skeleton.
       console.warn("[dms] conversation load failed:", error);
@@ -1498,38 +1533,58 @@ function ConversationScreen() {
     });
   }, [conversationId, isFriend, loading, otherId, userId]);
 
-  /* The call-log channel: a settled row re-renders its timeline entry (and
-     stands the ringing label down) without a refetch. */
+  /* Calls are cached per account and thread. Show local data immediately,
+     then fetch all pages independently of the message, wallet and gate reads.
+     A failed or interrupted scan must never erase older cached outcomes. */
   useEffect(() => {
-    if (!conversationId) return;
-    const channel = supabase
-      .channel(subscriptionTopic(`call-logs-screen-${conversationId}`))
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "call_logs", filter: `conversation_id=eq.${conversationId}` },
-        () => {
-          void supabase
-            .from("call_logs")
+    if (!conversationId || !userId) return;
+    let alive = true;
+    let serverComplete = false;
+    let request = 0;
+    setCallEntries({});
+    const key = `call-logs:${conversationId}`;
+    void (async () => {
+      const metadata = await localConversation(userId, conversationId);
+      if (!metadata || (metadata.user_a !== userId && metadata.user_b !== userId)) return;
+      const cached = await getLocalValue<CallEntryInfo[]>(userId, key, []);
+      if (alive && !serverComplete && Array.isArray(cached)) {
+        const saved = Object.fromEntries(cached.filter(entry => entry && typeof entry.id === "string").map(entry => [entry.id, entry]));
+        setCallEntries(current => ({ ...saved, ...current }));
+      }
+    })().catch(() => {});
+    const refresh = () => {
+      if (!isOnline()) return;
+      const current = ++request;
+      void (async () => {
+        const collected: Record<string, CallEntryInfo> = {};
+        for (let offset = 0; alive && current === request; offset += CALL_LOG_LIMIT) {
+          const { data, error } = await supabase.from("call_logs")
             .select("id,caller_id,callee_id,started_at,answered_at,ended_at,status,call_type")
             .eq("conversation_id", conversationId)
-            .order("started_at", { ascending: false })
-            .limit(CALL_LOG_LIMIT)
-            .then(({ data }) => {
-              if (!data) return;
-              const next: Record<string, CallEntryInfo> = {};
-              for (const entry of data as unknown as CallEntryInfo[]) {
-                next[entry.id] = entry;
-              }
-              setCallEntries(next);
-            });
+            .order("started_at", { ascending: false }).order("id", { ascending: false })
+            .range(offset, offset + CALL_LOG_LIMIT - 1);
+          if (!alive || current !== request || error || !data) return;
+          const page = data as unknown as CallEntryInfo[];
+          for (const entry of page) collected[entry.id] = entry;
+          // Paint each page, retaining cached older entries until the server
+          // confirms a complete snapshot (including deletions).
+          setCallEntries(previous => ({ ...previous, ...collected }));
+          if (page.length < CALL_LOG_LIMIT) {
+            serverComplete = true;
+            setCallEntries({ ...collected });
+            await setLocalValue(userId, key, Object.values(collected));
+            return;
+          }
         }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
+      })().catch(error => console.warn("[dms] call history sync failed:", error));
     };
-  }, [conversationId]);
+    refresh();
+    const channel = supabase.channel(subscriptionTopic(`call-logs-screen-${conversationId}`))
+      .on("postgres_changes", { event: "*", schema: "public", table: "call_logs", filter: `conversation_id=eq.${conversationId}` }, refresh).subscribe();
+    const appState = AppState.addEventListener("change", state => { if (state === "active") refresh(); });
+    const unsubscribeNetwork = subscribeNetwork(() => { if (isOnline()) refresh(); });
+    return () => { alive = false; request++; appState.remove(); unsubscribeNetwork(); void supabase.removeChannel(channel); };
+  }, [conversationId, userId]);
 
   /** Both palettes use server-authorized membership access.
    * The ref closes the gap between two taps before a state repaint. */
@@ -3017,7 +3072,7 @@ function ConversationScreen() {
               {atThreadStart && !brandNewChat ? (
                 <ChatPrivacyNotice recipientName={name} />
               ) : null}
-              {locked ? (
+              {locked && !requestLocked ? (
                 <LockedBanner
                   cost={UNLOCK_CHAT_COST}
                   balance={balance}
@@ -3055,7 +3110,7 @@ function ConversationScreen() {
             opening it shrinks the thread exactly the way the keyboard does,
             and the composer never moves. The keyboard swap lives in the two
             composer handlers (smile toggles, focusing the input closes). */}
-        <MotionPresence>{!locked && !blockState.either ? (
+        <MotionPresence>{!locked && !blockState.either && !requestLocked ? (
           <EmojiPanelSheet visible={emojiOpen}>
             {emojiMounted ? (
               <MediaPicker
@@ -3108,7 +3163,21 @@ function ConversationScreen() {
           </View>
         ) : null}
 
-        {!locked && !blockState.either && (
+        {requestLocked ? (
+          <View style={styles.requestCard}>
+            <Text style={styles.requestTitle}>Someone wants to be your friend</Text>
+            <Text style={styles.requestDescription}>Accept the request to reply. Your anonymity stays intact either way.</Text>
+            <View style={styles.requestActions}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Accept friend request" disabled={requestBusy} onPress={() => void resolveRequest(true)} style={styles.requestAccept}>
+                <Text style={styles.requestAcceptText}>{requestBusy ? "Please wait…" : "Accept"}</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel="Decline friend request" disabled={requestBusy} onPress={() => void resolveRequest(false)} style={styles.requestDecline}>
+                <Text style={styles.requestDeclineText}>Decline</Text>
+              </Pressable>
+            </View>
+          </View>
+        ) : null}
+        {!locked && !blockState.either && !requestLocked && (
           /* WHATSAPP GEOMETRY.
              The bar is the last thing on screen and it sits *on* the bottom
              edge rather than floating above it: the safe-area inset is trimmed
@@ -3133,18 +3202,18 @@ function ConversationScreen() {
                 />
               ) : (
                 <View>
-              {replyingTo ? (
-                <View style={styles.replyBar}>
-                  <View style={styles.replyBarText}>
-                    <Text style={styles.replyBarLabel}>Replying</Text>
-                    <Text style={styles.replyBarPreview} numberOfLines={1}>{messagePreview(replyingTo)}</Text>
-                  </View>
-                  <Pressable onPress={() => setReplyingTo(null)} hitSlop={10} accessibilityLabel="Cancel reply">
-                    <Ionicons name="close" size={16} color={COLORS.muted} />
-                  </Pressable>
-                </View>
-              ) : null}
                 <ComposerRow
+                  replyPreview={replyingTo ? (
+                    <View style={styles.replyBar}>
+                      <View style={styles.replyBarText}>
+                        <Text style={styles.replyBarLabel} numberOfLines={1}>{replyingTo.sender_id === userId ? "You" : name}</Text>
+                        <Text style={styles.replyBarPreview} numberOfLines={2}>{messagePreview(replyingTo)}</Text>
+                      </View>
+                      <Pressable onPress={() => setReplyingTo(null)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Cancel reply">
+                        <Ionicons name="close" size={18} color={COLORS.muted} />
+                      </Pressable>
+                    </View>
+                  ) : null}
                   composerInputRef={composerInputRef}
                   store={draftStore}
                   conversationId={conversationId}
@@ -3449,8 +3518,8 @@ function ConversationScreen() {
  * against a panel of `min(46vh, 340px)`; here the outer frame springs
  * between 0 and the same target while the inner pane keeps the panel at a
  * constant height, so the grid is revealed, not squished. The picker is not
- * mounted until its first open; thereafter it stays mounted through closing
- * so its tab/search state and recents survive, and the animation can finish.
+ * prewarmed after the chat settles and stays mounted through closing so its
+ * tab/search state and recents survive, and the animation can finish.
  */
 function EmojiPanelSheet({ visible, children }: { visible: boolean; children: ReactNode }) {
   const styles = useStyles(makeStyles);
@@ -3557,6 +3626,7 @@ function createDraftStore(mirror?: (value: string) => void): DraftStore {
  */
 type ComposerImagePaste = { target?: string; uri?: string; width?: number; height?: number; error?: boolean };
 const ComposerRow = memo(function ComposerRow({
+  replyPreview,
   composerInputRef,
   store,
   conversationId,
@@ -3573,6 +3643,7 @@ const ComposerRow = memo(function ComposerRow({
   onStartRecording,
   bubbleColors,
 }: {
+  replyPreview?: ReactNode;
   composerInputRef?: RefObject<TextInput | null>;
   store: DraftStore;
   conversationId?: string;
@@ -3661,6 +3732,8 @@ const ComposerRow = memo(function ComposerRow({
           style={StyleSheet.absoluteFill}
         />
         <View pointerEvents="none" style={styles.composerFieldHighlight} />
+        {replyPreview}
+        <View style={styles.composerInputRow}>
       <Pressable
         onPress={onToggleEmoji}
         style={styles.composerIcon}
@@ -3702,6 +3775,7 @@ const ComposerRow = memo(function ComposerRow({
       <Pressable onPress={onCapturePhoto} style={styles.composerIcon} accessibilityRole="button" accessibilityLabel="Take a photo" hitSlop={4}>
         <Ionicons name="camera-outline" size={21} color={COLORS.muted} />
       </Pressable>
+        </View>
       </View>
 
       {draft.trim().length > 0 ? (
@@ -3980,7 +4054,7 @@ function MessageBubble({
   /* A refused queued message. It is NOT pending any more: it is waiting for a
      decision, and the clock glyph would claim it still might go on its own. */
   const sendFailed = pending && message.send_state === "failed";
-  const viewOncePhoto = Boolean(message.is_view_once) || hasPhoto;
+  const viewOncePhoto = Boolean(message.is_view_once || message.image_viewed_at);
   const onceFrame = (hasPhoto && viewOncePhoto) || (hasVoice && Boolean(message.is_view_once || message.audio_viewed_at));
 
   const lastingPhoto = !message.is_view_once && !isSticker ? (message.media_url ?? undefined) : undefined;
@@ -4897,6 +4971,15 @@ const makeStyles = () => StyleSheet.create({
   },
   unreadDividerText: { color: COLORS.purple, fontSize: 12, fontWeight: "800" },
 
+  requestCard: { marginHorizontal: 12, marginBottom: 10, padding: 16, borderRadius: 18, backgroundColor: CHAT.chrome, borderLeftWidth: 4, borderLeftColor: COLORS.purple },
+  requestTitle: { color: COLORS.text, fontWeight: "800", fontSize: 16 },
+  requestDescription: { color: COLORS.muted, marginTop: 4, fontSize: 13, lineHeight: 19 },
+  requestActions: { flexDirection: "row", gap: 8, marginTop: 12 },
+  requestAccept: { borderRadius: 12, backgroundColor: COLORS.purple, paddingVertical: 9, paddingHorizontal: 18 },
+  requestAcceptText: { color: COLORS.contrast, fontWeight: "800" },
+  requestDecline: { borderRadius: 12, backgroundColor: CHAT.ctrl, paddingVertical: 9, paddingHorizontal: 18 },
+  requestDeclineText: { color: COLORS.text, fontWeight: "700" },
+
   intro: { alignItems: "center", gap: 8, paddingVertical: 24, paddingHorizontal: 24 },
   introNameRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   introName: { color: COLORS.text, fontSize: 18, fontWeight: "900" },
@@ -5049,18 +5132,14 @@ const makeStyles = () => StyleSheet.create({
      own colour. */
   reactionCount: { color: COLORS.subtle, fontSize: 11, lineHeight: emojiSafeLineHeight(11), fontWeight: "700" },
   replyBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    paddingHorizontal: 8,
-    paddingTop: 4,
-    paddingBottom: 8,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: GLASS.border,
+    flexDirection: "row", alignItems: "flex-start", gap: 8,
+    borderLeftWidth: 4, borderLeftColor: COLORS.purple,
+    borderRadius: 10, backgroundColor: GLASS.tint === "light" ? "#E9E9F2" : "#252632",
+    marginHorizontal: 3, marginTop: 3, paddingHorizontal: 10, paddingVertical: 7,
   },
   replyBarText: { flex: 1, minWidth: 0 },
-  replyBarLabel: { color: COLORS.purple, fontSize: 11, fontWeight: "800" },
-  replyBarPreview: { color: COLORS.muted, fontSize: 13, marginTop: 1 },
+  replyBarLabel: { color: COLORS.purple, fontSize: 12, fontWeight: "800" },
+  replyBarPreview: { color: COLORS.muted, fontSize: 13, marginTop: 2 },
   /* One height for the locked pill AND the loaded player, so a voice row
      never resizes after mount (a resize in an inverted list is exactly
      the jump readers feel as "squeezed"). */
@@ -5124,8 +5203,8 @@ const makeStyles = () => StyleSheet.create({
     flexBasis: 160,
     minWidth: 140,
     minHeight: 50,
-    flexDirection: "row",
-    alignItems: "flex-end",
+    flexDirection: "column",
+    alignItems: "stretch",
     borderRadius: 16,
     padding: 4,
     borderWidth: 1,
@@ -5143,6 +5222,7 @@ const makeStyles = () => StyleSheet.create({
     height: 1,
     backgroundColor: "rgba(255,255,255,0.10)",
   },
+  composerInputRow: { flexDirection: "row", alignItems: "flex-end" },
   composerIcon: { width: 36, height: 40, alignItems: "center", justifyContent: "center" },
   input: {
     flex: 1,

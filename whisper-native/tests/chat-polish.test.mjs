@@ -36,7 +36,7 @@ test("a conversation opens latest-first at offset zero without a post-open scrol
      and typing remains beside the newest message. */
   assert.match(conversation, /ListHeaderComponent=\{\s*otherTyping \|\| otherRecording \?/);
   assert.match(conversation, /ListFooterComponent=\{[\s\S]*?loadingOlder \?/);
-  assert.match(conversation, /\{locked \? \([\s\S]*?<LockedBanner/);
+  assert.match(conversation, /\{locked && !requestLocked \? \([\s\S]*?<LockedBanner/);
 });
 
 test("new content follows the reader only at latest and dividers do not inflate the badge", () => {
