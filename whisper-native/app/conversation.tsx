@@ -918,7 +918,7 @@ function ConversationScreen() {
     setRequestBusy(true);
     try {
       const result = accept ? await acceptRequest(userId, incomingRequest) : await declineRequest(userId, incomingRequest);
-      if (!result.ok) { showToast(result.error ?? "Couldn't update this request.", { variant: "error" }); return; }
+      if (!result.ok) { showToast(safeErrorMessage(result.error, "Couldn't update this request."), { variant: "error" }); return; }
       setIncomingRequest(null);
       if (accept) { setIsFriend(true); showToast("Friend added.", { variant: "success" }); }
       else router.replace("/(tabs)/dms");

@@ -38,7 +38,7 @@ export function MorphSheet({ visible, originRef, children, style, onExitComplete
    else runOnUI(() => { "worklet"; const rect = pressedOrigin.value; source.value = rect && Date.now() - rect.at < 1200 ? rect : null; })();
   }
   const done = (finished?: boolean) => { "worklet"; if (finished && !visible) runOnJS(complete)(id); };
-  progress.value = reduced ? withTiming(visible ? 1 : 0, { duration: MOTION_OPACITY_MS }, done) : withSpring(visible ? 1 : 0, SPRINGS.morph, done);
+  progress.value = reduced ? withTiming(visible ? 1 : 0, { duration: MOTION_OPACITY_MS }, done) : withSpring(visible ? 1 : 0, SPRINGS.popup, done);
  }, [visible, seated, reduced, originRef, source, progress, complete]);
  useEffect(() => () => cancelAnimation(progress), [progress]);
  const movement = useAnimatedStyle(() => {
@@ -47,7 +47,9 @@ export function MorphSheet({ visible, originRef, children, style, onExitComplete
   const dy = s ? s.y + s.height / 2 - t.y - t.height / 2 : 0;
   return {
    opacity: reduced ? Math.max(0, Math.min(1, p)) : Math.max(0, Math.min(1, p / .12)),
-   borderRadius: reduced ? radius : 999 * (1 - Math.max(0, Math.min(1, p))) + radius * Math.max(0, Math.min(1, p)),
+   /* The web morph scales the panel; it never animates a pill radius, which
+      made a rectangular card look like a circle on the way in and out. */
+   borderRadius: radius,
    overflow: "hidden",
    transform: reduced ? [] : [{ translateX: dx * (1 - p) }, { translateY: dy * (1 - p) }, { scaleX: (s ? s.width / t.width : MOTION_DISTANCE.modal) * (1 - p) + p }, { scaleY: (s ? s.height / t.height : MOTION_DISTANCE.modal) * (1 - p) + p }],
   };

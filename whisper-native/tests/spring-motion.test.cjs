@@ -15,7 +15,7 @@ function platform(reduced=false){
 async function mount(node){let view;await Renderer.act(async()=>{view=Renderer.create(node)});return view}
 async function unmount(view){await Renderer.act(async()=>view.unmount())}
 test('presets use the responsive physics and native accessibility policy',()=>{
- const h=platform();for(const [name,damping,stiffness]of[['snappy',60,2400],['sheet',60,2400],['gentle',52,1400],['morph',60,2400]]){const s=h.SPRINGS[name];assert.equal(s.damping,damping);assert.equal(s.stiffness,stiffness);assert.equal(s.mass,name==='gentle'?.8:.6);assert.equal(s.overshootClamping,false);assert.equal(s.reduceMotion,'system')}
+ const h=platform();for(const [name,damping,stiffness]of[['snappy',60,2400],['sheet',60,2400],['gentle',52,1400],['morph',60,2400],['popup',28,320]]){const s=h.SPRINGS[name];assert.equal(s.damping,damping);assert.equal(s.stiffness,stiffness);assert.equal(s.mass,name==='gentle'?.8:name==='popup'?1:.6);assert.equal(s.overshootClamping,false);assert.equal(s.reduceMotion,'system')}
  assert.equal(h.SPRINGS.morph.restDisplacementThreshold,.005);
 });
 test('presses preserve styles, long holds and callback order without another layout wrapper',async()=>{
@@ -115,4 +115,26 @@ test('Android tabs give native touch feedback without measuring a popup origin',
  try{const target=view.root.findByType('Pressable');assert.equal(target.props.android_ripple.foreground,true);
  target.props.onPressIn({});assert.equal(h.origin.value,null);assert.ok(h.springs.length>0);
  }finally{await unmount(view)}
+});
+
+test('a modal mounted closed rewinds before its first presentation spring', async () => {
+ const h=platform(),fs=require('node:fs');
+ const source=fs.readFileSync(path.join(__dirname,'..','components/SpringModal.tsx'),'utf8');
+ assert.match(source,/if \(shown && !everShown\.current\) \{ everShown\.current = true; progress\.value = 0; \}/);
+ assert.match(source,/motion === "page" \|\| motion === "banner" \? SPRINGS\.gentle : SPRINGS\.popup/);
+ const {SpringModal}=load(file('components/SpringModal.tsx'),h.mocks);
+ const view=await mount(React.createElement(SpringModal,{visible:false},React.createElement('Content')));
+ try{
+  await Renderer.act(async()=>view.update(React.createElement(SpringModal,{visible:true},React.createElement('Content'))));
+  const open=h.springs.findLast(x=>x.value===1);
+  assert.ok(open,'the first open must animate to 1');
+  assert.equal(open.config,h.SPRINGS.popup);
+ }finally{await unmount(view)}
+});
+
+test('morph, sheet and fade popups all use the dialog spring', () => {
+ const fs=require('node:fs'),source=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8');
+ assert.match(source('components/MorphSheet.tsx'),/withSpring\(visible \? 1 : 0, SPRINGS\.popup, done\)/);
+ assert.match(source('lib/popupAnim.ts'),/withSpring\(visible \? 1 : 0, SPRINGS\.popup, done\)/);
+ assert.match(source('components/NativeSheet.tsx'),/withSpring\(open \? 0 : 1, SPRINGS\.popup, \(done\) =>/);
 });

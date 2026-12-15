@@ -48,7 +48,6 @@ import { COLORS, GLASS, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
 import { PublicFeedSkeleton } from "@/components/skeleton/presets";
 import type { FeedPost } from "@/lib/types";
 import { subscriptionTopic } from "@/lib/realtime";
-import { GlassSurface } from "@/components/glass/GlassSurface";
 
 /**
  * HOME — the web dashboard, ported screen-for-screen.
@@ -382,8 +381,6 @@ export default function Home() {
 
   const chrome = (
     <View style={[styles.header, { paddingTop: insets.top }]}>
-      {/* The list scrolls underneath this transparent, fixed chrome. */}
-      <GlassSurface material="frost" allowLiveBlur level="medium" style={styles.headerFrost} />
       <View style={styles.headerTop}>
         <View style={styles.headerLeft}>
           <FeedDrawerButton userId={userId} hasDiscovery={discoveryDot} onPress={showDrawer} style={styles.drawerButton} />
@@ -429,6 +426,7 @@ export default function Home() {
      footer, so the screen keeps its single scroll owner. */
   const homeSections = (
     <View style={[styles.body, styles.homeSections]}>
+      <NetworkChip dashboard style={{ alignSelf: "flex-end", marginVertical: 6 }} />
       <ProfileNudgeCard userId={userId} />
       <AnonymousLinkHero displayName={profile?.display_name ?? null} username={profile?.username ?? null} />
 
@@ -509,13 +507,14 @@ export default function Home() {
   return (
     <Screen padded={false} edges={["left", "right"]}>
 
-      {/* One scroll owner; the fixed header samples the content beneath it. */}
+      {/* One scroll owner; the fixed header paints above it, not inside it. */}
+      {chrome}
       <FlashList
         ref={listRef}
         data={previewPosts}
         getItemType={(item) => (item.has_image ? "media" : "text")}
         keyExtractor={postKeyId}
-        ListHeaderComponent={<><NetworkChip dashboard style={{ alignSelf: "flex-end", marginHorizontal: 16, marginVertical: 6 }} />{homeSections}</>}
+        ListHeaderComponent={homeSections}
         contentContainerStyle={[styles.listContent, { paddingTop: insets.top + 60 }]}
         showsVerticalScrollIndicator={false}
         viewabilityConfig={viewabilityConfig}
@@ -569,7 +568,6 @@ export default function Home() {
           )
         }
       />
-      {chrome}
     </Screen>
   );
 }
@@ -579,11 +577,9 @@ const makeStyles = () =>
     header: {
       borderBottomWidth: 1,
       borderBottomColor: COLORS.borderStrong,
-      backgroundColor: "transparent",
+      backgroundColor: COLORS.surfaceSolid,
       position: "absolute", top: 0, left: 0, right: 0, zIndex: 10,
     },
-    /* The blur is behind the lockup and actions, not around their content. */
-    headerFrost: { ...StyleSheet.absoluteFill },
     headerTop: {
       height: 60,
       position: "relative",

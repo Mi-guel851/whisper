@@ -53,6 +53,7 @@ import { shouldRevalidate } from "@/lib/freshness";
 import {
   apiBase,
   fetchMyPosts,
+  readCachedMyPosts,
   fetchPost,
   fetchRepostStates,
   fetchSavedPosts,
@@ -608,19 +609,35 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     const stillCurrent = () => profileScopeRef.current === profileScope && profileLoadRequest.current === request;
     // Posts and the profile header settle independently. A slow profile query
     // must not keep an already-returned timeline behind a spinner (or vice versa).
-    const startPosts = (id: string) => (viewerId === id ? fetchMyPosts(id, 40) : Promise.resolve([])).then((rawMine) => {
-      if (!stillCurrent()) return;
-      const mine = renderableFeedRows(rawMine);
-      setPosts(mine);
-      likeSyncRef.current(mine.map((post) => post.id));
-      void ensureAnonNames(mine.map((post) => post.author_id));
-      setPostsUnavailable(false);
-      setPostsPending(false);
-    }).catch(() => {
-      if (!stillCurrent()) return;
-      setPostsUnavailable(true);
-      setPostsPending(false);
-    });
+    const startPosts = async (id: string) => {
+      /* WhatsApp's profile paints from disk first. Hydrating the last page
+         before the request means an offline open still reads whispers,
+         replies and media; the network read only reconciles what is shown. */
+      if (viewerId === id) {
+        const cached = await readCachedMyPosts(id, 40).catch(() => null);
+        if (!stillCurrent()) return;
+        if (cached?.length) {
+          setPosts(renderableFeedRows(cached));
+          likeSyncRef.current(cached.map((post) => post.id));
+          void ensureAnonNames(cached.map((post) => post.author_id));
+          setPostsPending(false);
+        }
+      }
+      try {
+        const rawMine = viewerId === id ? await fetchMyPosts(id, 40) : [];
+        if (!stillCurrent()) return;
+        const mine = renderableFeedRows(rawMine);
+        setPosts(mine);
+        likeSyncRef.current(mine.map((post) => post.id));
+        void ensureAnonNames(mine.map((post) => post.author_id));
+        setPostsUnavailable(false);
+        setPostsPending(false);
+      } catch {
+        if (!stillCurrent()) return;
+        setPostsUnavailable(true);
+        setPostsPending(false);
+      }
+    };
     try {
       if (mode === "own") {
         if (!viewerId) {

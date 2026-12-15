@@ -1,7 +1,7 @@
 import { retainPopupBackdrop } from "@/lib/popupBackdrop";
 import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { PopupChromeProvider } from "@/lib/popupChrome";
-import React, { createContext, useCallback, useContext, useMemo, useEffect, useRef, useState } from "react";
+import React, { createContext, useCallback, useContext, useMemo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AppState, Modal, View, type ModalProps, StyleSheet, useWindowDimensions } from "react-native";
 import Animated, { cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import { SPRINGS, MOTION_DISTANCE, MOTION_OPACITY_MS } from "@/lib/springs";
@@ -31,17 +31,26 @@ export function SpringModal({ visible = true, children, motion: requestedMotion,
  const progress = useSharedValue(shown ? 0 : 1);
  const reduced = useReducedMotion();
  const desired = useRef(shown); desired.current = shown;
+ const everShown = useRef(shown);
  const ticket = useRef(0);
  const { height } = useWindowDimensions();
  const complete = useCallback((id: number) => {
   if (ticket.current !== id || desired.current) return;
   setRetained(false); presence?.complete();
  }, [presence?.complete]);
- useEffect(() => {
+ /* Layout effect: the rewind to 0 must land before the newly visible native
+    window paints, or the first frame flashes the card at full size. */
+ useLayoutEffect(() => {
   const id = ++ticket.current;
   if (shown) setRetained(true);
+  /* A modal mounted while closed starts at 1 so its native window is fully
+     transparent, and its first effect settles that value toward 0. The first
+     real presentation must therefore start from 0, or it can inherit a
+     near-1 value and appear without its spring. Later opens keep the current
+     value, so a reopen mid-exit stays interruptible. */
+  if (shown && !everShown.current) { everShown.current = true; progress.value = 0; }
   const done = (finished?: boolean) => { "worklet"; if (finished && !shown) runOnJS(complete)(id); };
-  progress.value = reduced || motion === "none" ? withTiming(shown ? 1 : 0, { duration: motion === "none" ? 0 : MOTION_OPACITY_MS }, done) : withSpring(shown ? 1 : 0, motion === "page" ? SPRINGS.gentle : SPRINGS.sheet, done);
+  progress.value = reduced || motion === "none" ? withTiming(shown ? 1 : 0, { duration: motion === "none" ? 0 : MOTION_OPACITY_MS }, done) : withSpring(shown ? 1 : 0, motion === "page" || motion === "banner" ? SPRINGS.gentle : SPRINGS.popup, done);
  }, [shown, reduced, motion, progress, complete]);
  useEffect(() => () => cancelAnimation(progress), [progress]);
  useEffect(() => {

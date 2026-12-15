@@ -34,7 +34,9 @@ test("the router never bounces an offline user to the start page", () => {
   /* 1. The local answer comes first: offline, the route is decided without a
      single packet. 2. With no local answer, the fresh check is RACED against
      the launch floor and a timeout means "unknown". */
-  assert.match(index, /cachedProfileComplete\(userId\)/);
+  /* The session id is the fallback when the profile row has no id yet, so the
+     predicate takes the resolved id rather than only the session's. */
+  assert.match(index, /cachedProfileComplete\(profileUserId\)/);
   assert.match(index, /MIN_SPLASH_MS/);
   assert.match(index, /setProfileCheck\("unknown"\)/);
   /* HOME FIRST, ALWAYS — 2026-10-24, owner decision, reversing 2026-10-20.

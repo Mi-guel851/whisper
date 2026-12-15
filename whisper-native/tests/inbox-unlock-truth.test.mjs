@@ -74,7 +74,9 @@ test("the composer stays open until the SERVER refuses the day's allowance", () 
   assert.match(conversation, /const \[locked, setLocked\] = useState\(false\);/);
   /* The load path no longer decides "locked" from a client-side count. */
   assert.doesNotMatch(conversation, /setLocked\(\s*gate\.unlocked === true/);
-  assert.match(conversation, /const gate = await chatGate\(\{ conversationId, userId, otherId \}\);/);
+  /* The gate is still asked per conversation, but it is raced with the wallet
+     and block lists so the composer does not wait on three serial round-trips. */
+  assert.match(conversation, /Promise\.all\(\[chatGate\(\{ conversationId, userId, otherId \}\), walletTask, blocksTask\]\)/);
 });
 
 test("a refusal names the daily allowance and the coin alternative, in that order", () => {

@@ -27,7 +27,7 @@ import { ROUTES } from "@/constants/routes";
 import { scheduleIdleTask } from "@/lib/idleTask";
 import { FEED_TOPICS, isSearchFilteringServerSide, subscribeSearchFiltering } from "@/lib/feed";
 import { SEARCH_MAX_CHARS, normalizeSearchQuery, parseRecentSearches, pushRecentSearch, removeRecentSearch } from "@/lib/feedSearchCore";
-import { activeFilterChips, toggleFilterToken } from "@/lib/feedSearchFilters";
+import { activeFilterChips, calendarDate, setFilterField, toggleFilterToken } from "@/lib/feedSearchFilters";
 import { useFeedEngagement } from "@/lib/useFeedEngagement";
 import { Avatar } from "@/components/Avatar";
 import { SEARCH_TABS, matchTopics, type SearchTabKey } from "@/lib/searchCore";
@@ -45,6 +45,12 @@ const MAX_SEARCH_ROWS = FEED_BUDGET.rows;
 const clearFilterToken = clearPremiumFilter;
 const TOPIC_RESULT_LIMIT = 6;
 
+/** The web's date presets: one `since:` token, mutually exclusive. */
+const DAY_FILTERS = [
+  { days: 0, label: "Today" },
+  { days: 6, label: "This week" },
+  { days: 29, label: "This month" },
+] as const;
 
 function useDebounced<T>(value: T, ms: number): T {
   const [debounced, setDebounced] = useState(value);
@@ -79,9 +85,20 @@ export default function FeedSearchScreen() {
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [authorDraft, setAuthorDraft] = useState("");
+  const [likesDraft, setLikesDraft] = useState("");
+  const [sinceDraft, setSinceDraft] = useState("");
+  const [untilDraft, setUntilDraft] = useState("");
+  const [moreError, setMoreError] = useState<string | null>(null);
+  /* Pressing the keyboard's search key must not wait out the debounce. The
+     submitted text wins only while the field still holds it. */
+  const [submitted, setSubmitted] = useState<string | null>(null);
 
   const paging = useRef(false);
-  const query = useDebounced(normalizeSearchQuery(input), DEBOUNCE_MS);
+  const normalizedInput = normalizeSearchQuery(input);
+  const debouncedQuery = useDebounced(normalizedInput, DEBOUNCE_MS);
+  const query = submitted === normalizedInput ? submitted : debouncedQuery;
   const active = query.length > 0 || topic !== null || tab === "media";
   const recentKey = `${RECENT_KEY}:${userId ?? "guest"}`;
   const liveKey = useRef("");
@@ -301,6 +318,57 @@ export default function FeedSearchScreen() {
     setInput(next);
   }, [filters, input]);
 
+  const openMore = useCallback(() => {
+    if (!moreOpen) {
+      setAuthorDraft(parsed.author ?? "");
+      setLikesDraft(parsed.minLikes === null ? "" : String(parsed.minLikes));
+      setSinceDraft(parsed.since ? parsed.since.slice(0, 10) : "");
+      setUntilDraft(parsed.until ? new Date(Date.parse(parsed.until) - 1).toISOString().slice(0, 10) : "");
+      setMoreError(null);
+    }
+    setMoreOpen((open) => !open);
+  }, [moreOpen, parsed.author, parsed.minLikes, parsed.since, parsed.until]);
+
+  /* The web's "More" panel writes the same tokens the field parses, so the
+     chips and the text can never disagree. */
+  const applyMore = useCallback(() => {
+    const date = (value: string) => {
+      const text = value.trim();
+      if (!text) return null;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(text) || !Number.isFinite(Date.parse(text))) return "invalid";
+      return text;
+    };
+    const since = date(sinceDraft), until = date(untilDraft);
+    if (since === "invalid" || until === "invalid") {
+      setMoreError("Use a date like 2026-10-01.");
+      return;
+    }
+    const handle = authorDraft.trim().replace(/^@/, "");
+    const likes = likesDraft.trim();
+    if (likes && !/^\d+$/.test(likes)) {
+      setMoreError("Minimum likes must be a whole number.");
+      return;
+    }
+    let next = setFilterField(input, "author", handle ? `from:${handle}` : null);
+    next = setFilterField(next, "minLikes", likes ? `min_likes:${likes}` : null);
+    next = setFilterField(next, "since", since ? `since:${since}` : null);
+    next = setFilterField(next, "until", until ? `until:${until}` : null);
+    setInput(next);
+    setMoreOpen(false);
+    setMoreError(null);
+  }, [authorDraft, input, likesDraft, sinceDraft, untilDraft]);
+
+  const clearMore = useCallback(() => {
+    let next = setFilterField(input, "author", null);
+    next = setFilterField(next, "minLikes", null);
+    next = setFilterField(next, "since", null);
+    next = setFilterField(next, "until", null);
+    setInput(next);
+    setAuthorDraft(""); setLikesDraft(""); setSinceDraft(""); setUntilDraft("");
+    setMoreError(null);
+    setMoreOpen(false);
+  }, [input]);
+
   const openPost = useCallback((post: FeedPost) => {
     router.push({ pathname: ROUTES.POST_DETAIL, params: { postId: post.id } });
   }, []);
@@ -345,6 +413,11 @@ export default function FeedSearchScreen() {
   const clearInput = useCallback(() => {
     setInput("");
   }, []);
+
+  const visibleTopics = useMemo(
+    () => FEED_TOPICS.filter((item) => !query || `${item.label} ${item.key}`.toLowerCase().includes(query.toLowerCase())),
+    [query]
+  );
 
   const headerNote = useMemo(() => {
     if (!active) return null;
@@ -400,7 +473,7 @@ export default function FeedSearchScreen() {
       <View style={styles.topicExplore}>
         <Text style={styles.sectionTitle}>Explore topics</Text>
         <View style={styles.topicChips}>
-          {FEED_TOPICS.map((item) => (
+          {visibleTopics.map((item) => (
             <Pressable
               key={item.key}
               accessibilityRole="button"
@@ -466,9 +539,16 @@ export default function FeedSearchScreen() {
             placeholderTextColor={COLORS.subtle}
             style={styles.input}
             returnKeyType="search"
-            onSubmitEditing={() => { if (active && postTab) void load(0); }}
+            onSubmitEditing={() => {
+              const next = normalizeSearchQuery(input);
+              setSubmitted(next);
+              /* A changed query reloads through the effect; the same query
+                 still needs an explicit refresh. */
+              if (next === query && active && postTab) void load(0);
+            }}
             autoCorrect={false}
             autoCapitalize="none"
+            autoFocus
             maxLength={SEARCH_MAX_CHARS}
           />
           {input.length > 0 ? (
@@ -498,7 +578,100 @@ export default function FeedSearchScreen() {
                 </Pressable>
               );
             })}
+            {DAY_FILTERS.map((day) => {
+              const token = `since:${calendarDate(day.days)}`;
+              const on = parsed.since?.slice(0, 10) === calendarDate(day.days);
+              return (
+                <Pressable
+                  key={day.label}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${day.label} filter`}
+                  accessibilityState={{ selected: on }}
+                  onPress={() => toggleFilter(token)}
+                  style={[styles.chip, on && styles.chipOn]}
+                >
+                  <Ionicons name="calendar-outline" size={15} color={on ? COLORS.contrast : COLORS.subtle} />
+                  <Text style={[styles.chipText, on && styles.chipTextOn]}>{day.label}</Text>
+                </Pressable>
+              );
+            })}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="More search filters"
+              accessibilityState={{ expanded: moreOpen }}
+              onPress={openMore}
+              style={[styles.chip, moreOpen && styles.chipOn]}
+            >
+              <Ionicons name="options-outline" size={15} color={moreOpen ? COLORS.contrast : COLORS.subtle} />
+              <Text style={[styles.chipText, moreOpen && styles.chipTextOn]}>More</Text>
+            </Pressable>
           </ScrollView>
+          {moreOpen ? (
+            <View style={styles.morePanel}>
+              <View style={styles.moreGrid}>
+                <View style={styles.moreField}>
+                  <Text style={styles.moreLabel}>From</Text>
+                  <PopupTextInput
+                    accessibilityLabel="Filter by author username"
+                    value={authorDraft}
+                    onChangeText={setAuthorDraft}
+                    placeholder="username"
+                    placeholderTextColor={COLORS.subtle}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    style={styles.moreInput}
+                  />
+                </View>
+                <View style={styles.moreField}>
+                  <Text style={styles.moreLabel}>Min likes</Text>
+                  <PopupTextInput
+                    accessibilityLabel="Minimum likes"
+                    value={likesDraft}
+                    onChangeText={setLikesDraft}
+                    placeholder="0"
+                    placeholderTextColor={COLORS.subtle}
+                    keyboardType="number-pad"
+                    style={styles.moreInput}
+                  />
+                </View>
+                <View style={styles.moreField}>
+                  <Text style={styles.moreLabel}>Since</Text>
+                  <PopupTextInput
+                    accessibilityLabel="Since date"
+                    value={sinceDraft}
+                    onChangeText={setSinceDraft}
+                    placeholder="2026-10-01"
+                    placeholderTextColor={COLORS.subtle}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    style={styles.moreInput}
+                  />
+                </View>
+                <View style={styles.moreField}>
+                  <Text style={styles.moreLabel}>Until</Text>
+                  <PopupTextInput
+                    accessibilityLabel="Until date"
+                    value={untilDraft}
+                    onChangeText={setUntilDraft}
+                    placeholder="2026-10-07"
+                    placeholderTextColor={COLORS.subtle}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    style={styles.moreInput}
+                  />
+                </View>
+              </View>
+              {moreError ? <Text style={styles.filterError}>{moreError}</Text> : null}
+              <View style={styles.moreActions}>
+                <Pressable accessibilityRole="button" accessibilityLabel="Clear advanced filters" onPress={clearMore} style={styles.moreGhost}>
+                  <Text style={styles.moreGhostText}>Clear</Text>
+                </Pressable>
+                <Pressable accessibilityRole="button" accessibilityLabel="Apply advanced filters" onPress={applyMore} style={styles.moreApply}>
+                  <Text style={styles.moreApplyText}>Apply</Text>
+                </Pressable>
+              </View>
+            </View>
+          ) : null}
           {filters.length > 0 ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
               {filters.map((chip) => (
@@ -799,6 +972,35 @@ function makeStyles() {
     chipOn: { borderColor: COLORS.violet, backgroundColor: COLORS.violet },
     chipText: { color: COLORS.textSoft, fontSize: 12, fontWeight: "700" },
     chipTextOn: { color: COLORS.contrast },
+    /* The web's "More" panel, translated to a phone: a 2x2 field grid that
+       writes the same `from:` / `min_likes:` / `since:` / `until:` tokens. */
+    morePanel: {
+      marginHorizontal: 16,
+      padding: 12,
+      gap: 10,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: GLASS.card.border,
+      backgroundColor: COLORS.card,
+    },
+    moreGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+    moreField: { flexBasis: "48%", flexGrow: 1, gap: 4 },
+    moreLabel: { color: COLORS.subtle, fontSize: 11, fontWeight: "700", letterSpacing: 0.2 },
+    moreInput: {
+      height: 40,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: GLASS.card.border,
+      backgroundColor: GLASS.buttonSecondary.bg,
+      color: COLORS.text,
+      paddingHorizontal: 10,
+      fontSize: 13,
+    },
+    moreActions: { flexDirection: "row", justifyContent: "flex-end", gap: 8 },
+    moreGhost: { paddingHorizontal: 14, height: 36, justifyContent: "center", borderRadius: 10, borderWidth: 1, borderColor: GLASS.card.border },
+    moreGhostText: { color: COLORS.text, fontSize: 13, fontWeight: "700" },
+    moreApply: { paddingHorizontal: 16, height: 36, justifyContent: "center", borderRadius: 10, backgroundColor: COLORS.violet },
+    moreApplyText: { color: COLORS.contrast, fontSize: 13, fontWeight: "800" },
     note: { color: COLORS.subtle, fontSize: 12 },
     discovery: { paddingHorizontal: 16, paddingTop: 18, paddingBottom: 16, gap: 20 },
     intro: { flexDirection: "row", alignItems: "flex-start", gap: 12, padding: 16, borderRadius: 20, backgroundColor: GLASS.buttonSecondary.bg, borderWidth: StyleSheet.hairlineWidth, borderColor: GLASS.card.border },

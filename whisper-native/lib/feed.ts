@@ -1,4 +1,5 @@
 import { createBoundedReadCache } from "../../shared/boundedReadCache";
+import { cached, readCache } from "./offlineCache";
 import { withAuthTimeout } from "./authTimeout";
 import { isMissingSchema } from "./errors";
 import { isTransportError } from "./net";
@@ -606,8 +607,29 @@ export async function fetchPost(postId: string): Promise<FeedPost | null> {
   return (await withDirectFeedVerification([resolved]))[0];
 }
 
-/** The signed-in user's own posts, newest first — the profile's "Your whispers". */
+const myPostsCacheKey = (authorId: string, limit: number) => `profile:posts:v1:${authorId}:${limit}`;
+
+/** The last profile page this device saw, for an offline first paint. */
+export async function readCachedMyPosts(authorId: string, limit = 40): Promise<FeedPost[] | null> {
+  const entry = await readCache<FeedPost[]>(myPostsCacheKey(authorId, limit));
+  return entry?.data ?? null;
+}
+
+/** The signed-in user's own posts, newest first — the profile's "Your whispers".
+ *  Cache-first: an offline launch paints the last page instead of an empty
+ *  profile, and a failed refresh keeps it rather than blanking the tab. */
 export async function fetchMyPosts(authorId: string, limit = 60): Promise<FeedPost[]> {
+  const result = await cached<FeedPost[]>({
+    deduplicate: true,
+    key: myPostsCacheKey(authorId, limit),
+    loader: () => fetchMyPostsLive(authorId, limit),
+  });
+  if (result.data) return result.data;
+  if (result.error) throw result.error;
+  return [];
+}
+
+async function fetchMyPostsLive(authorId: string, limit = 60): Promise<FeedPost[]> {
   const { data: { session } } = await authRequest("profile history owner", () => supabase.auth.getSession());
   if (!session || session.user.id !== authorId) return [];
   const profile = await supabase.rpc("profile_feed_page", { p_author: authorId, p_limit: limit, p_offset: 0 });

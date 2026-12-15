@@ -14,7 +14,7 @@ Status:
 - `n/a`: no card-like containers (text, forms or mostly redirects)
 - `redirect`: a short route that forwards to another screen
 
-Totals: gap 12, n/a 46, covered 9, partial 9.
+Totals: gap 13, n/a 46, covered 8, partial 9.
 
 | Route | Status | Primitives | Direct BlurView | Rounded containers | Lines |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -28,7 +28,7 @@ Totals: gap 12, n/a 46, covered 9, partial 9.
 | `/(tabs)/_layout` | n/a | 0 | 0 | 0 | 81 |
 | `/(tabs)/discover` | gap | 0 | 0 | 29 | 1044 |
 | `/(tabs)/dms` | gap | 0 | 0 | 16 | 1492 |
-| `/(tabs)/feed` | covered | 3 | 0 | 6 | 685 |
+| `/(tabs)/feed` | gap | 0 | 0 | 6 | 681 |
 | `/(tabs)/notifications` | gap | 0 | 0 | 30 | 1879 |
 | `/(tabs)/profile` | n/a | 0 | 0 | 0 | 8 |
 | `/+not-found` | n/a | 0 | 0 | 1 | 73 |
@@ -51,13 +51,13 @@ Totals: gap 12, n/a 46, covered 9, partial 9.
 | `/community-guidelines` | n/a | 0 | 0 | 0 | 6 |
 | `/complete-profile` | gap | 0 | 0 | 5 | 556 |
 | `/contact-support` | n/a | 0 | 0 | 0 | 6 |
-| `/conversation` | partial | 0 | 6 | 36 | 5219 |
+| `/conversation` | partial | 0 | 6 | 40 | 5299 |
 | `/create-whisper` | gap | 0 | 0 | 19 | 1386 |
 | `/creator` | covered | 4 | 2 | 5 | 450 |
 | `/dashboard` | n/a | 0 | 0 | 0 | 6 |
 | `/discover` | n/a | 0 | 0 | 0 | 13 |
 | `/favorites` | partial | 0 | 2 | 3 | 93 |
-| `/feed-search` | covered | 4 | 0 | 7 | 784 |
+| `/feed-search` | covered | 4 | 0 | 17 | 1046 |
 | `/feedback` | partial | 0 | 3 | 3 | 185 |
 | `/forgot-password` | n/a | 0 | 0 | 0 | 237 |
 | `/friends` | gap | 0 | 0 | 48 | 2490 |
@@ -65,7 +65,7 @@ Totals: gap 12, n/a 46, covered 9, partial 9.
 | `/help` | partial | 0 | 3 | 4 | 169 |
 | `/help-center` | n/a | 0 | 0 | 0 | 6 |
 | `/inbox` | n/a | 0 | 0 | 0 | 6 |
-| `/index` | n/a | 0 | 0 | 0 | 133 |
+| `/index` | n/a | 0 | 0 | 0 | 139 |
 | `/legal` | partial | 0 | 2 | 3 | 150 |
 | `/notification-sounds` | covered | 16 | 0 | 6 | 652 |
 | `/official` | n/a | 0 | 0 | 0 | 7 |

@@ -274,6 +274,11 @@ function setToken(raw: string, key: FeedFilterKey, token: string | null): string
   return token ? `${without} ${token}`.trim() : without;
 }
 
+/** Replace one field of the query string with a token, or clear it. */
+export function setFilterField(raw: string, key: FeedFilterKey, token: string | null): string {
+  return setToken(raw, key, token);
+}
+
 /**
  * Adds a token unless it is already there, in which case it is removed.
  *

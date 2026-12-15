@@ -58,5 +58,5 @@ test("noncritical tab focus refreshes wait behind the tab-press idle-work hold",
 
 test("popups use shared fast springs and guarded finite reduced-motion exits", async () => {
 const source = readCurrentFile(new URL("../lib/popupAnim.ts", import.meta.url), "utf8");
-assert.match(source, /withSpring\(visible \? 1 : 0, SPRINGS\.sheet, done\)/); assert.match(source, /withTiming\(visible \? 1 : 0, \{ duration: MOTION_OPACITY_MS \}, done\)/); assert.match(source, /ticket === generation\.current && !desired\.current/);
+assert.match(source, /withSpring\(visible \? 1 : 0, SPRINGS\.popup, done\)/); assert.match(source, /withTiming\(visible \? 1 : 0, \{ duration: MOTION_OPACITY_MS \}, done\)/); assert.match(source, /ticket === generation\.current && !desired\.current/);
 });

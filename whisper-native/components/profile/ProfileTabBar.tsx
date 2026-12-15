@@ -11,7 +11,7 @@ import { useSession } from "@/lib/session";
 import { publicFeedPhotoUrl } from "@/lib/feed";
 import { LinearGradient } from "expo-linear-gradient";
 import { usePostViewCount } from "@/lib/useFeedImpressions";
-import React, { useState, useTransition } from "react";
+import React from "react";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { LikeBurst, LikeBurstLayer, LikeBurstProvider } from "@/components/feed/LikeBurst";
 import { Avatar } from "@/components/Avatar";
@@ -71,23 +71,22 @@ export function ProfileTabBar({
   onChange: (key: ProfileTabKey) => void;
 }) {
   const styles = useStyles(makeStyles);
-  const [pending, startTransition] = useTransition();
-  const [pressedTab, setPressedTab] = useState(active);
-  const selected = pending ? pressedTab : active;
 
   return (
     <ProfileSurface radius={18} enabled={appearance === "own"}>
     <View style={[styles.wrap, appearance === "own" && { borderRadius: 18, borderWidth: 0, backgroundColor: COLORS.surfaceSolid }]}>
       {appearance !== "own" ? <FrostPanel variant="subtle" pointerEvents="none" style={StyleSheet.absoluteFill} /> : null}
       {tabs.map((tab) => {
-        const isActive = tab.key === selected;
+        const isActive = tab.key === active;
         return (
           <Pressable
             key={tab.key}
             onPress={() => {
               vibrate("tap");
-              setPressedTab(tab.key);
-              startTransition(() => onChange(tab.key));
+              /* A tab is local content, not a navigation: swap it on the tap
+                 render. Deferring it through a transition kept the old tab's
+                 rows on screen while the chip already claimed the new one. */
+              onChange(tab.key);
             }}
             style={[styles.tab, isActive && appearance !== "own" && styles.tabActive, appearance === "own" && { minHeight: 40, borderRadius: 18, borderWidth: 0, backgroundColor: "transparent", overflow: "hidden" }]}
             accessibilityRole="tab"

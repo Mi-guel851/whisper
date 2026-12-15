@@ -55,6 +55,27 @@ const RADIUS_KEYS = [
 
 const BORDER_WIDTH_KEYS = ["borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth"] as const;
 
+const SIDES = ["Top", "Bottom", "Left", "Right", "Start", "End"] as const;
+
+/**
+ * True when the style declares its own stroke — a colour paired with a width,
+ * on the box or on one side. Those are rims and hairlines the design asked for,
+ * so popup chrome must not strip them.
+ */
+function declaresStroke(style: Record<string, unknown>): boolean {
+  const visible = (value: unknown) => typeof value === "string" && value !== "transparent";
+  if (
+    visible(style.borderColor) &&
+    (typeof style.borderWidth === "number" || SIDES.some((side) => typeof style[`border${side}Width`] === "number"))
+  ) {
+    return true;
+  }
+  return SIDES.some((side) => {
+    const sideWidth = style[`border${side}Width`];
+    return visible(style[`border${side}Color`]) && typeof sideWidth === "number" && sideWidth > 0;
+  });
+}
+
 /**
  * True when this style describes a surface that clips its children into a
  * rounded shape and would therefore lose that shape on Android without a
@@ -118,11 +139,7 @@ export function withRoundedClips<T>(styles: T): T {
 export function withoutInheritedStroke<T>(style: T): T {
   if (!style || typeof style !== "object" || Array.isArray(style)) return style;
   const value = style as Record<string, unknown>;
-  const declaredRim =
-    typeof value.borderColor === "string" &&
-    value.borderColor !== "transparent" &&
-    (typeof value.borderWidth === "number" || typeof value.borderTopWidth === "number");
-  if (declaredRim) return style;
+  if (declaresStroke(value)) return style;
   const stripped: Record<string, unknown> = { ...value, outlineWidth: 0 };
   for (const key of [
     "borderWidth",
@@ -139,20 +156,18 @@ export function withoutInheritedStroke<T>(style: T): T {
 }
 
 /** Remove visible popup strokes while retaining transparent border geometry
- * needed for Android rounded clipping. Arrays are handled recursively because
- * most popup controls compose base, state and animated styles. */
+ * needed for Android rounded clipping. A border the popup declared itself is a
+ * rim and survives. Arrays are handled recursively because most popup controls
+ * compose base, state and animated styles. */
 export function settlePopupStyle<T>(style: T): T {
   if (Array.isArray(style)) return style.map((part) => settlePopupStyle(part)) as T;
   if (!style || typeof style !== "object") return style;
   const value = style as Record<string, unknown>;
-  const borderKeys = ["borderColor", "borderTopColor", "borderBottomColor", "borderLeftColor", "borderRightColor", "borderStartColor", "borderEndColor"];
-  const widthKeys = ["borderWidth", "borderTopWidth", "borderBottomWidth", "borderLeftWidth", "borderRightWidth", "borderStartWidth", "borderEndWidth"];
-  const hasBorder = borderKeys.some((key) => key in value) || widthKeys.some((key) => key in value);
-  if (!hasBorder && !("outlineWidth" in value)) return withRoundedClip(value) as T;
-  const result: Record<string, unknown> = { ...value, outlineWidth: 0 };
-  if (hasBorder) {
-    result.borderColor = "transparent";
-    for (const key of borderKeys) if (key in result) result[key] = "transparent";
-  }
-  return withRoundedClip(result) as T;
+  const hasStroke =
+    "borderColor" in value ||
+    "outlineWidth" in value ||
+    BORDER_WIDTH_KEYS.some((key) => key in value);
+  if (!hasStroke) return withRoundedClip(value) as T;
+  if (declaresStroke(value)) return withRoundedClip({ ...value, outlineWidth: 0 }) as T;
+  return withRoundedClip(withoutInheritedStroke(value)) as T;
 }

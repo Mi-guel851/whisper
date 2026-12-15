@@ -127,7 +127,7 @@ test("the popup style helpers never spread a stroke-zeroing object over a style"
   assert.doesNotMatch(code, /\.\.\.POPUP_NO_STROKE/, "spreading it last erased declared rims and clip geometry");
 });
 
-test("popup styles hide declared and side strokes through composed arrays without losing rounded clipping", async () => {
+test("popup styles keep declared box and side strokes through composed arrays, and still add clip geometry", async () => {
   const { settlePopupStyle } = await import("../lib/roundedClip.ts");
   const animated = { opacity: 0.6, transform: [{ scale: 0.95 }] };
   const source = [
@@ -137,10 +137,10 @@ test("popup styles hide declared and side strokes through composed arrays withou
   ];
   const result = settlePopupStyle(source);
   assert.equal(result[0].borderWidth, 1);
-  assert.equal(result[0].borderColor, "transparent");
+  assert.equal(result[0].borderColor, "red", "a declared box rim is a design decision");
   assert.equal(result[0].borderRadius, 24);
   assert.equal(result[1][0].borderTopWidth, 2);
-  assert.equal(result[1][0].borderTopColor, "transparent");
+  assert.equal(result[1][0].borderTopColor, "blue", "a declared side stroke survives too");
   assert.equal(result[2], animated);
   assert.equal(source[0].borderColor, "red", "source styles are not mutated");
   const round = settlePopupStyle({ borderRadius: 20, overflow: "hidden" });

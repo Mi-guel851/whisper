@@ -16,7 +16,15 @@ if (typeof globalThis.__DEV__ === "undefined") globalThis.__DEV__ = false;
 // imports. This keeps screen lifecycle and hook tests runnable without a phone.
 const compiled = new Map();
 const nativeRoot = path.resolve(__dirname, "../..");
+const appModulePaths = [path.join(nativeRoot, "node_modules")];
 const originalResolveFilename = Module._resolveFilename;
+/** Node only derives `node_modules` from a parent inside the app tree; a parent
+ * in the repository root needs the app's paths handed to it explicitly. */
+const resolveFromApp = (request, parent, isMain, options) =>
+  originalResolveFilename.call(Module, request, parent, isMain, {
+    ...(options ?? {}),
+    paths: [...(options?.paths ?? []), ...appModulePaths],
+  });
 Module._resolveFilename = function resolveWithTypeScript(
   request,
   parent,
@@ -36,17 +44,24 @@ Module._resolveFilename = function resolveWithTypeScript(
     );
   } catch (error) {
     if (!path.extname(candidate)) {
-      for (const extension of [".ts", ".tsx"]) {
+      /* React Native resolves `.android.js` / `.ios.js` / `.native.js` at
+         bundle time; plain Node does not. Native packages (for example
+         `@react-native-community/blur`) rely on that, so a test that loads a
+         real component would otherwise stop at "Cannot find module". */
+      for (const extension of [".ts", ".tsx", ".android.js", ".ios.js", ".native.js", ".android.tsx", ".ios.tsx"]) {
         try {
-          return originalResolveFilename.call(
-            this,
-            `${candidate}${extension}`,
-            parent,
-            isMain,
-            options
-          );
+          return resolveFromApp(`${candidate}${extension}`, parent, isMain, options);
         } catch {}
       }
+    }
+    /* Some suites load a component from the repository root (`../components`)
+       while this app owns the installed packages. Resolve those bare
+       specifiers against this app's node_modules rather than the missing
+       root one. */
+    if (!candidate.startsWith(".") && !path.isAbsolute(candidate)) {
+      try {
+        return resolveFromApp(candidate, parent, isMain, options);
+      } catch {}
     }
     throw error;
   }

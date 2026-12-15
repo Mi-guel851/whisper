@@ -272,12 +272,17 @@ function MessageActionMenuContent({
         alignSelf: mine ? "flex-end" : "flex-start",
       };
 
+  /* The reaction strip and the action card are OPAQUE. A live blur behind
+     every glyph cost a second full-window pass on top of the backdrop and made
+     the menu's first frame wait for it; a solid surface is both faster and more
+     legible over the defocused chat. The blur layer is therefore disabled, not
+     merely covered. */
   const pill = (
     <BlurView
       allowLiveBlur
       intensity={80}
       tint={GLASS.tint}
-      blurMethod={BLUR_METHOD}
+      blurMethod="none"
       style={[styles.emojiPill, { width: layout?.pill.width ?? fallbackPillWidth }]}
     >
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.emojiRow} bounces={false}>
@@ -311,7 +316,7 @@ function MessageActionMenuContent({
       allowLiveBlur
       intensity={80}
       tint={GLASS.tint}
-      blurMethod={BLUR_METHOD}
+      blurMethod="none"
       style={[styles.card, cardMenuStyle]}
     >
       {paletteOpen ? (
@@ -480,7 +485,7 @@ const makeStyles = () =>
       overflow: "hidden",
       borderWidth: 1,
       borderColor: "transparent",
-      backgroundColor: GLASS.tint === "dark" ? "rgba(20,20,30,0.65)" : "rgba(255,255,255,0.65)",
+      backgroundColor: COLORS.surfaceSolid,
     },
     emojiRow: { paddingHorizontal: 12, paddingVertical: 8, gap: 4, alignItems: "center", flexGrow: 1 },
     /* No fixed box. The glyph sizes itself from the font scale; a 36dp hit
@@ -503,7 +508,7 @@ const makeStyles = () =>
       overflow: "hidden",
       borderWidth: 1,
       borderColor: "transparent",
-      backgroundColor: GLASS.tint === "dark" ? "rgba(20,20,30,0.65)" : "rgba(255,255,255,0.65)",
+      backgroundColor: COLORS.surfaceSolid,
     },
     actionList: { flexGrow: 0 },
     action: {
