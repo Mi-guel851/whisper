@@ -22,7 +22,9 @@ export function PopupBackdropHost({ target: _target }: { target: BlurTargetRef }
   if (!open) return null;
   return (
     <Animated.View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.layer, fade]}>
-      <BlurView allowLiveBlur intensity={12} tint="dark" style={StyleSheet.absoluteFill} />
+      {/* One capture is enough: the page is static while a dialog is up, and a
+          live-updating full-window blur would re-capture on every frame. */}
+      <BlurView allowLiveBlur autoUpdate={false} intensity={12} tint="dark" style={StyleSheet.absoluteFill} />
       <View style={[StyleSheet.absoluteFill, { backgroundColor: Platform.OS === "android" && Number(Platform.Version) < 31 ? "transparent" : "rgba(0,0,0,0.25)" }]} />
     </Animated.View>
   );

@@ -112,7 +112,7 @@ export function NativeSheet({
       });
       return;
     }
-    travel.value = withSpring(open ? 0 : 1, SPRINGS.sheet, (done) => {
+    travel.value = withSpring(open ? 0 : 1, SPRINGS.popup, (done) => {
       "worklet";
       if (!done) return;
       if (open) runOnJS(seat)();

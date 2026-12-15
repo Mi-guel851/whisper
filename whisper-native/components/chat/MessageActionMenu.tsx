@@ -5,7 +5,7 @@ import { readableBubble } from "@/lib/bubbleContrast";
 import { bubbleStyleForTheme } from "@/lib/bubbleStyleCore";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { BlurView } from "@/lib/safeBlur";
-import { BLUR_METHOD, BLUR_REDUCTION } from "@/lib/blur";
+import { BLUR_METHOD } from "@/lib/blur";
 import type { BlurTargetRef } from "@/lib/blurTargetContext";
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { BackHandler, Platform, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ViewStyle } from "react-native";
@@ -65,11 +65,11 @@ const OPEN_SCALE_FROM = MOTION_DISTANCE.modal;
 const OPEN_TRAVEL_PX = 4;
 
 /**
- * How hard the chat behind the menu is frosted. Deliberately gentle: the
- * iOS context-menu read is a soft defocus, not a privacy wall — the pill and
- * card carry their own opaque surfaces, and the scrim below carries the dim.
+ * How hard the chat behind the menu is frosted. Matches the shared popup
+ * backdrop so every overlay reads the same; the scrim carries the dim, and the
+ * pill and card stay opaque so there is no second blur pass.
  */
-const CONTEXT_BLUR_INTENSITY = 14;
+const CONTEXT_BLUR_INTENSITY = 12;
 
 /**
  * The chat's long-press context menu — the native take on the web chat's
@@ -272,12 +272,17 @@ function MessageActionMenuContent({
         alignSelf: mine ? "flex-end" : "flex-start",
       };
 
+  /* The reaction strip and the action card are OPAQUE. A live blur behind
+     every glyph cost a second full-window pass on top of the backdrop and made
+     the menu's first frame wait for it; a solid surface is both faster and more
+     legible over the defocused chat. The blur layer is therefore disabled, not
+     merely covered. */
   const pill = (
     <BlurView
       allowLiveBlur
       intensity={80}
       tint={GLASS.tint}
-      blurMethod={BLUR_METHOD}
+      blurMethod="none"
       style={[styles.emojiPill, { width: layout?.pill.width ?? fallbackPillWidth }]}
     >
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.emojiRow} bounces={false}>
@@ -311,7 +316,7 @@ function MessageActionMenuContent({
       allowLiveBlur
       intensity={80}
       tint={GLASS.tint}
-      blurMethod={BLUR_METHOD}
+      blurMethod="none"
       style={[styles.card, cardMenuStyle]}
     >
       {paletteOpen ? (
@@ -408,9 +413,12 @@ function MessageActionMenuContent({
                 : "default"
               : GLASS.tint
           }
+          /* The transcript is static while the menu is open. Re-capturing the
+             whole window on every frame (the looping emoji keeps drawing)
+             would turn the backdrop into a per-frame full-screen blur. */
           blurTarget={blurTarget}
           blurMethod={BLUR_METHOD}
-          blurReductionFactor={BLUR_REDUCTION}
+          autoUpdate={false}
           style={StyleSheet.absoluteFill}
         />
         <View style={[StyleSheet.absoluteFill, styles.scrimTint]} />
@@ -480,7 +488,7 @@ const makeStyles = () =>
       overflow: "hidden",
       borderWidth: 1,
       borderColor: "transparent",
-      backgroundColor: GLASS.tint === "dark" ? "rgba(20,20,30,0.65)" : "rgba(255,255,255,0.65)",
+      backgroundColor: COLORS.surfaceSolid,
     },
     emojiRow: { paddingHorizontal: 12, paddingVertical: 8, gap: 4, alignItems: "center", flexGrow: 1 },
     /* No fixed box. The glyph sizes itself from the font scale; a 36dp hit
@@ -503,7 +511,7 @@ const makeStyles = () =>
       overflow: "hidden",
       borderWidth: 1,
       borderColor: "transparent",
-      backgroundColor: GLASS.tint === "dark" ? "rgba(20,20,30,0.65)" : "rgba(255,255,255,0.65)",
+      backgroundColor: COLORS.surfaceSolid,
     },
     actionList: { flexGrow: 0 },
     action: {

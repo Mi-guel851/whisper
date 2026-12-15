@@ -40,7 +40,7 @@ test("no JavaScript bottom-sheet engine is installed or imported", () => {
 });
 
 test("the sheet commits through one UI-thread spring, not a snap-point list", () => {
-  assert.match(surface, /withSpring\(open \? 0 : 1, SPRINGS\.sheet/, "open and close are the same spring");
+  assert.match(surface, /withSpring\(open \? 0 : 1, SPRINGS\.popup/, "open and close are the same spring");
   assert.match(surface, /transform: \[\{ translateY: \(1 - travel\.value\) \* heightRef\.current \+ drag\.value \}\]/, "the panel travels on translateY alone");
   assert.doesNotMatch(surface, /snapToIndex|snapPoints|enableDynamicSizing/, "no snap points and no dynamic sizing pass");
   assert.match(surface, /onLayout=/, "height is reported once by the panel's own layout");
@@ -77,7 +77,7 @@ test("the sheet keeps its own window, and the module says why", () => {
   assert.match(verdicts, /RNS_GAMMA_ENABLED/, "with the reason recorded next to the flag");
   assert.match(verdicts, /the tab bar is drawn over every scene in the tab stack/, "and the reason the window is kept");
   assert.match(sheet, /<Modal transparent visible animationType="none" statusBarTranslucent/, "the sheet raises one window");
-  assert.match(sheet, /<PopupBackdrop\/>/, "and retains the one page-level frost while it is up");
+  assert.match(sheet, /<PopupBackdrop active=\{visible\}\/>/, "and retains the one page-level frost while it is up");
 });
 
 test("a centred card is not a bottom sheet", () => {

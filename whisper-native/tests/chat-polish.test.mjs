@@ -119,7 +119,7 @@ test("the navigation dock wears the theme instead of a permanent dark slab", () 
    * hand-written dark slab) and no JS blur layer is painted behind it. */
   const policy = read("../lib/nativeTabBar.ts");
   assert.match(dock, /const palette = tabBarPalette\(\);/);
-  assert.match(dock, /const platformProps = tabBarPlatformProps\(Platform\.OS, translucent\);/);
+  assert.match(dock, /const platformProps = tabBarPlatformProps\(Platform\.OS, translucent, nativeBlur\);/);
   assert.match(dock, /<NativeTabs/);
   assert.match(dock, /from "expo-router\/unstable-native-tabs"/);
   assert.doesNotMatch(dock, /GlassSurface|BlurView|experimentalBlurMethod|activeScreenTarget/);

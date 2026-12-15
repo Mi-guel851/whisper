@@ -50,8 +50,8 @@ test('suspending blur replaces only decoration and keeps the child mounted', asy
     './useForegroundSurface': { useForegroundSurface: () => live },
     '@/lib/blur': { BLUR_METHOD: 'dimezisBlurViewSdk31Plus' },
     '@/lib/blurTargetContext': { BlurTargetContext: React.createContext({ current: {} }) },
-    'react-native': { Platform: { OS: 'android' }, View: 'View', StyleSheet: { flatten: x => x, absoluteFill: {} } },
-    '@/components/native/NativeBlurView': { NativeBlurView: 'NativeBlur' },
+    'react-native': { Platform: { OS: 'android', Version: 36 }, View: 'View', StyleSheet: { flatten: x => x, absoluteFill: {} }, UIManager: { getViewManagerConfig: () => ({}) } },
+    '@react-native-community/blur': { BlurView: 'NativeBlur' },
   });
   function Child() { React.useEffect(() => { mounts++; }, []); return React.createElement('Child'); }
   const element = () => React.createElement(BlurView, { allowLiveBlur: true, style: { borderRadius: 20 } }, React.createElement(Child));

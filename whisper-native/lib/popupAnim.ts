@@ -17,7 +17,7 @@ export function usePopupFade(visible: boolean, waitForMorph = false, onExitCompl
   const ticket = ++generation.current;
   if (visible) { presented.current = true; setMounted(true); }
   const done = (finished?: boolean) => { "worklet"; if (finished && !visible && !waitForMorph) runOnJS(finish)(ticket); };
-  progress.value = reduced ? withTiming(visible ? 1 : 0, { duration: MOTION_OPACITY_MS }, done) : withSpring(visible ? 1 : 0, SPRINGS.sheet, done);
+  progress.value = reduced ? withTiming(visible ? 1 : 0, { duration: MOTION_OPACITY_MS }, done) : withSpring(visible ? 1 : 0, SPRINGS.popup, done);
   const app = AppState.addEventListener("change", state => { if (state !== "active" && !desired.current) finish(ticket); });
   return () => { app.remove(); };
  }, [visible, reduced, progress, finish, waitForMorph]);

@@ -61,7 +61,7 @@ function harness({ cached = null, loadProfile, loadPosts }) {
     "@/lib/verification": { fetchMyVerificationStatus: asyncNoop, formatVerifiedUntil: () => "" },
     "@/lib/account": { accountSnapshotFor: (id) => ({ profile: cached?.id === id ? cached : null }), patchAccountProfile: noop, setAccountBalance: noop, setAccountVerification: noop },
     "@/lib/freshness": { shouldRevalidate: (stamp) => !stamp },
-    "@/lib/feed": { publicFeedPhotoUrl: (id, _index, variant) => `https://api.test/photo?post=${id}&variant=${variant}`, fetchMyPosts: loadPosts, fetchPost: asyncNoop, fetchRepostStates: async () => ({ mine: new Set(), counts: {} }), fetchSavedPosts: async () => ({ mode: "ok", rows: [] }), isCreatorPost: () => false, areSavesAvailable: () => true },
+    "@/lib/feed": { publicFeedPhotoUrl: (id, _index, variant) => `https://api.test/photo?post=${id}&variant=${variant}`, fetchMyPosts: loadPosts, readCachedMyPosts: async () => null, fetchPost: asyncNoop, fetchRepostStates: async () => ({ mine: new Set(), counts: {} }), fetchSavedPosts: async () => ({ mode: "ok", rows: [] }), isCreatorPost: () => false, areSavesAvailable: () => true },
     "@/lib/feedRows": feedRows,
     "@/lib/reports": { USER_REPORT_REASONS: [] }, "@/lib/blocks": { fetchBlockedIds: async () => new Set() },
     "@/lib/friends": { startChatWithFriend: async (me, peer) => { state.chatCalls.push([me, peer]); return { ok: true, conversationId: "dm-thread" }; }, openPendingThread: asyncNoop, fetchProfileByUsername: asyncNoop, fetchRelatedUserIds: async () => new Set() },

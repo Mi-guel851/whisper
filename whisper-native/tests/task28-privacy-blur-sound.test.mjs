@@ -29,7 +29,8 @@ test("the chat long-press overlay frosts the real chat (in-tree, not a Modal win
   /* Live-sampling: the backdrop frosts the real chat through the screen's own
      BlurTargetView, which is the whole reason it is in-tree. */
   assert.match(menu, /<BlurView\s+allowLiveBlur\s+intensity=\{CONTEXT_BLUR_INTENSITY\}/);
-  assert.match(menu, /blurTarget=\{blurTarget\}\s+blurMethod=\{BLUR_METHOD\}\s+blurReductionFactor=\{BLUR_REDUCTION\}\s+style=\{StyleSheet\.absoluteFill\}/);
+  assert.match(menu, /blurTarget=\{blurTarget\}\s+blurMethod=\{BLUR_METHOD\}\s+autoUpdate=\{false\}\s+style=\{StyleSheet\.absoluteFill\}/);
+  assert.doesNotMatch(menu, /blurReductionFactor=\{BLUR_REDUCTION\}/, "a single backdrop is not a repeated card");
   assert.match(menu, /overlayZ: \{ zIndex: 900 \}/);
   /* the shared wash for in-tree frosted backdrops, both platforms */
   const blur = await read("lib/blur.ts");
