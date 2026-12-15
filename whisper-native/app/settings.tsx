@@ -175,7 +175,10 @@ export default function Settings() {
     try {
       await saveNotificationPref(userId, key, value);
       if (key === "push_notifications" && value && !(await refreshPush())) {
-        showToast("Setting saved, but this phone could not register for notifications. Check Android's notification permission for Whisper.", { variant: "error" });
+        showToast("Saved, but notifications couldn't be enabled.", {
+          variant: "error",
+          description: "Allow notifications for Whisper in Android settings, then try again.",
+        });
       }
       if (key === "push_notifications" && !value) await detachNotifications();
     } catch (error) {

@@ -19,7 +19,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { vibrate } from "./haptics";
-import { COLORS, GLASS, popupShadow } from "./theme";
+import { COLORS, GLASS, popupShadow, withAlpha } from "./theme";
 import { useStyles } from "@/lib/theme";
 
 /**
@@ -50,6 +50,7 @@ import { useStyles } from "@/lib/theme";
  */
 
 export type ToastVariant = "info" | "success" | "error" | "warning" | "subtle";
+export type ToastPlacement = "top" | "bottom";
 
 type ToastAction = { label: string; onPress: () => void };
 
@@ -61,6 +62,8 @@ type Toast = {
   /** One-tap remedy ("Retry"), shown at the card's trailing edge. */
   action?: ToastAction;
   variant: ToastVariant;
+  /** Top by default; bottom for confirmations tied to the composer/thumb. */
+  placement: ToastPlacement;
   duration: number;
 };
 
@@ -69,6 +72,7 @@ type ToastOptions = {
   duration?: number;
   description?: string;
   action?: ToastAction;
+  placement?: ToastPlacement;
 };
 
 type ToastContextValue = {
@@ -120,6 +124,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         description: options?.description ? displayMessage(options.description, debug) : undefined,
         action: options?.action,
         variant,
+        placement: options?.placement ?? "top",
         duration,
       };
 
@@ -165,18 +170,29 @@ function ToastStack({ toasts, onDismiss }: { toasts: Toast[]; onDismiss: (id: nu
   useLayoutEffect(() => { setRetained(current => [...toasts, ...current.filter(old => !toasts.some(next => next.id === old.id))].slice(0, MAX_VISIBLE)); }, [toasts]);
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const cardWidth = Math.min(Math.max(0, width - 32), MAX_CARD_WIDTH);
+  const cardWidth = Math.min(Math.max(0, width - 24), MAX_CARD_WIDTH);
+  const top = retained.filter((toast) => toast.placement !== "bottom");
+  const bottom = retained.filter((toast) => toast.placement === "bottom");
+  const render = (list: Toast[]) => list.map((toast) => (
+    <ToastCard
+      key={toast.id}
+      toast={toast}
+      visible={toasts.some(current => current.id === toast.id)}
+      onExit={() => setRetained(current => current.filter(item => item.id !== toast.id))}
+      width={cardWidth}
+      onDismiss={onDismiss}
+    />
+  ));
 
   return (
-    <View
-      pointerEvents="box-none"
-      style={[styles.stack, { top: insets.top + 12 }]}
-      accessibilityLiveRegion="polite"
-    >
-      {retained.map((toast) => (
-        <ToastCard key={toast.id} toast={toast} visible={toasts.some(current => current.id === toast.id)} onExit={() => setRetained(current => current.filter(item => item.id !== toast.id))} width={cardWidth} onDismiss={onDismiss} />
-      ))}
-    </View>
+    <>
+      <View pointerEvents="box-none" style={[styles.stack, { top: insets.top + 8 }]} accessibilityLiveRegion="polite">
+        {render(top)}
+      </View>
+      <View pointerEvents="box-none" style={[styles.stack, { bottom: insets.bottom + 16 }]} accessibilityLiveRegion="polite">
+        {render(bottom)}
+      </View>
+    </>
   );
 }
 
@@ -195,7 +211,7 @@ function ToastCard({
 }) {
   const styles = useStyles(makeStyles);
   const progress = useSharedValue(0);
-  const bar = useSharedValue(1), drag = useSharedValue(0), dismissing = useSharedValue(false);
+  const drag = useSharedValue(0), dismissing = useSharedValue(false);
   const reduced = useReducedMotion();
   const dismissed = useRef(false);
   const exit = useRef(onExit); exit.current = onExit;
@@ -210,26 +226,28 @@ function ToastCard({
     progress.value = reduced ? withTiming(visible ? 1 : 0, { duration: 120 }, done) : withSpring(visible ? 1 : 0, SPRINGS.sheet, done);
     return () => cancelAnimation(progress);
   }, [visible, reduced, progress, complete]);
-  useEffect(() => {
-    if (toast.duration > 0) bar.value = withTiming(0, { duration: toast.duration });
-    return () => { cancelAnimation(bar); cancelAnimation(drag); };
-  }, [toast.id, toast.duration, bar, drag]);
+  useEffect(() => () => { cancelAnimation(drag); }, [drag]);
   const swipe = Gesture.Pan().activeOffsetY([-8, 8]).onUpdate(event => { drag.value = Math.min(16, event.translationY); }).onEnd(event => {
     if (event.translationY < -40 || event.velocityY < -600) { dismissing.value = true; runOnJS(close)(); }
     else drag.value = withSpring(0, SPRINGS.snappy);
   }).onFinalize(() => { if (!dismissing.value) drag.value = withSpring(0, SPRINGS.snappy); });
-  const enter = useAnimatedStyle(() => ({ opacity: Math.max(0, Math.min(1, progress.value)), transform: reduced ? [] : [{ translateY: -60 * (1 - progress.value) + drag.value }] }));
-  const countdownStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: Math.max(0, bar.value) }], transformOrigin: "left center" }));
+  const enter = useAnimatedStyle(() => {
+    const from = toast.placement === "bottom" ? 60 : -60;
+    return {
+      opacity: Math.max(0, Math.min(1, progress.value)),
+      transform: reduced ? [] : [{ translateY: from * (1 - progress.value) + drag.value }],
+    };
+  });
 
   const visual = VISUALS[toast.variant];
 
-  /* The confirmation pill: no rail, no icon, no timer bar — the web draws the
-     same shape for the same reason. */
+  /* The confirmation pill: no rail, no icon, no timer bar — a short iOS
+     confirmation that hugs its words instead of stretching across the screen. */
   if (toast.variant === "subtle") {
     return (
-      <GestureDetector gesture={swipe}><Animated.View pointerEvents={visible ? "auto" : "none"} accessibilityElementsHidden={!visible} importantForAccessibility={visible ? "auto" : "no-hide-descendants"} style={[enter, { width, maxWidth: MAX_CARD_WIDTH }]}>
+      <GestureDetector gesture={swipe}><Animated.View pointerEvents={visible ? "auto" : "none"} accessibilityElementsHidden={!visible} importantForAccessibility={visible ? "auto" : "no-hide-descendants"} style={enter}>
         <Pressable accessibilityRole="alert" accessibilityLabel={toast.message} onPress={close}>
-          <View style={[styles.subtlePill, popupShadow()]}>
+          <View style={[styles.subtlePill, { maxWidth: width }, popupShadow()]}>
             <Text style={styles.subtleText} numberOfLines={2}>
               {toast.message}
             </Text>
@@ -240,7 +258,7 @@ function ToastCard({
   }
 
   return (
-    <GestureDetector gesture={swipe}><Animated.View pointerEvents={visible ? "auto" : "none"} accessibilityElementsHidden={!visible} importantForAccessibility={visible ? "auto" : "no-hide-descendants"} style={[enter, { width, maxWidth: MAX_CARD_WIDTH }]}>
+    <GestureDetector gesture={swipe}><Animated.View pointerEvents={visible ? "auto" : "none"} accessibilityElementsHidden={!visible} importantForAccessibility={visible ? "auto" : "no-hide-descendants"} style={enter}>
       <Pressable
         accessibilityRole={toast.variant === "error" ? "alert" : "text"}
         accessibilityLabel={toast.message}
@@ -248,58 +266,37 @@ function ToastCard({
         onPress={close}
         style={({ pressed }) => pressed && styles.pressed}
       >
-        <View style={[styles.card, popupShadow()]}>
-          {/* The accent rail carries the variant colour without tinting the
-              glass, exactly like the web card. */}
-          <View style={[styles.rail, { backgroundColor: visual.accent }]} />
+        <View style={[styles.card, { maxWidth: width, borderColor: withAlpha(visual.accent, 0.34) }, popupShadow()]}>
+          <View style={styles.iconWrap}>
+            <Ionicons name={visual.icon} size={16} color={visual.accent} />
+          </View>
 
-          <View style={styles.body}>
-            <View style={styles.iconWrap}>
-              <Ionicons name={visual.icon} size={18} color={visual.accent} />
-            </View>
-
-            <View style={styles.copy}>
-              <Text style={styles.message} numberOfLines={3}>
-                {toast.message}
+          <View style={styles.copy}>
+            <Text style={styles.message} numberOfLines={2}>
+              {toast.message}
+            </Text>
+            {toast.description ? (
+              <Text style={styles.description} numberOfLines={2}>
+                {toast.description}
               </Text>
-              {toast.description ? (
-                <Text style={styles.description} numberOfLines={3}>
-                  {toast.description}
-                </Text>
-              ) : null}
-            </View>
-
-            {toast.action ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={toast.action.label}
-                onPress={() => {
-                  toast.action?.onPress();
-                  close();
-                }}
-                hitSlop={8}
-                style={({ pressed }) => [styles.action, pressed && styles.pressed]}
-              >
-                <Text style={[styles.actionLabel, { color: visual.accent }]} numberOfLines={1}>
-                  {toast.action.label}
-                </Text>
-              </Pressable>
             ) : null}
           </View>
 
-          {toast.duration > 0 ? (
-            <View style={styles.barTrack}>
-              <Animated.View
-                style={[
-                  styles.barFill,
-                  countdownStyle,
-                  {
-                    backgroundColor: visual.accent,
-                    width: "100%",
-                  },
-                ]}
-              />
-            </View>
+          {toast.action ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={toast.action.label}
+              onPress={() => {
+                toast.action?.onPress();
+                close();
+              }}
+              hitSlop={8}
+              style={({ pressed }) => [styles.action, pressed && styles.pressed]}
+            >
+              <Text style={[styles.actionLabel, { color: visual.accent }]} numberOfLines={1}>
+                {toast.action.label}
+              </Text>
+            </Pressable>
           ) : null}
         </View>
       </Pressable>
@@ -316,51 +313,49 @@ export function useToast(): ToastContextValue {
 const styles = StyleSheet.create({
   stack: {
     position: "absolute",
-    left: 16,
-    right: 16,
+    left: 12,
+    right: 12,
     alignItems: "center",
-    gap: 8,
+    gap: 6,
     zIndex: 999,
   },
 });
 
 const makeStyles = () =>
   StyleSheet.create({
+    /* The width is the text's, up to the screen/`MAX_CARD_WIDTH` cap. The old
+       card forced `width: 100%`, so "Link copied!" was a full-width bar and a
+       real error became a paragraph. */
     card: {
-      width: "100%",
-      borderRadius: 18,
+      alignSelf: "center",
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: 8,
+      maxWidth: "100%",
+      borderRadius: 22,
       overflow: "hidden",
+      paddingVertical: 9,
+      paddingHorizontal: 12,
       backgroundColor: COLORS.surfaceSolid,
       borderWidth: 1,
       borderColor: GLASS.borderStrong,
     },
-    rail: { position: "absolute", left: 0, top: 0, bottom: 0, width: 3 },
-    body: {
-      flexDirection: "row",
-      alignItems: "flex-start",
-      gap: 11,
-      paddingVertical: 13,
-      paddingLeft: 15,
-      paddingRight: 13,
-    },
     iconWrap: { paddingTop: 1 },
-    copy: { flex: 1, minWidth: 0 },
-    message: { color: COLORS.text, fontSize: 14, fontWeight: "700", lineHeight: 19 },
-    description: { marginTop: 2, color: COLORS.muted, fontSize: 12.5, lineHeight: 17 },
-    action: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8, alignSelf: "center" },
+    copy: { flexShrink: 1, minWidth: 0 },
+    message: { color: COLORS.text, fontSize: 13.5, fontWeight: "700", lineHeight: 18 },
+    description: { marginTop: 1, color: COLORS.muted, fontSize: 12, lineHeight: 16 },
+    action: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8, alignSelf: "center" },
     actionLabel: { fontSize: 12.5, fontWeight: "800" },
-    barTrack: { height: 2, width: "100%", backgroundColor: "transparent" },
-    barFill: { height: 2, opacity: 0.55 },
     subtlePill: {
       alignSelf: "center",
       maxWidth: "100%",
       borderRadius: 999,
-      paddingHorizontal: 14,
-      paddingVertical: 8,
+      paddingHorizontal: 13,
+      paddingVertical: 7,
       backgroundColor: COLORS.surfaceSolid,
       borderWidth: 1,
       borderColor: GLASS.border,
     },
-    subtleText: { color: COLORS.text, fontSize: 12.5, fontWeight: "700", textAlign: "center" },
+    subtleText: { color: COLORS.text, fontSize: 12.5, fontWeight: "700", lineHeight: 17, textAlign: "center" },
     pressed: { opacity: 0.86 },
   });

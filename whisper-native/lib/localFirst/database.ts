@@ -152,6 +152,18 @@ export function withAccountDb<T>(
   state.tail = work.catch(() => {});
   return work;
 }
+/**
+ * Opens the encrypted database before a screen asks for it.
+ *
+ * The first `withAccountDb` call pays for SecureStore key lookup, SQLCipher
+ * open and migrations. That cost used to land on the inbox or the first chat a
+ * person opened after launch, which is exactly the "my chat is still loading"
+ * moment. Warming it at the root moves the work into the launch window.
+ */
+export async function prewarmLocalDatabase(owner: string): Promise<void> {
+  await withAccountDb(owner, async () => undefined).catch(() => {});
+}
+
 export async function getLocalValue<T>(
   owner: string,
   key: string,

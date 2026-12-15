@@ -33,7 +33,7 @@
 import { Platform } from "react-native";
 import type { ColorValue } from "react-native";
 
-import { COLORS, GLASS, PALETTE_ID } from "@/lib/theme";
+import { COLORS, GLASS, PALETTE_ID, withAlpha } from "@/lib/theme";
 import { TAB_NAMES, type TabName } from "@/lib/navigation";
 
 /** One destination in the native dock. */
@@ -148,7 +148,9 @@ export function tabBarPalette(): {
     badgeBackground: COLORS.pink,
     badgeText: COLORS.contrast,
     indicator: PALETTE_ID === "mono" ? "rgba(255,255,255,0.16)" : COLORS.cyanSoft,
-    ripple: COLORS.cyanSoft,
+    /* The dock's press is brand-tinted, not the generic cyan wash: the same
+       purple the selected icon and label use, at a touch strength. */
+    ripple: withAlpha(COLORS.purple, 0.18),
   };
 }
 

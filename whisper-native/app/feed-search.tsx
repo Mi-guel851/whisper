@@ -24,7 +24,7 @@ import { BackButton } from "@/components/ui/BackButton";
 import { Shimmer } from "@/components/ui/Shimmer";
 import { SearchResultsSkeleton } from "@/components/skeleton/presets";
 import { ROUTES } from "@/constants/routes";
-import { scheduleIdleTask } from "@/lib/idleTask";
+import { vibrate } from "@/lib/haptics";
 import { FEED_TOPICS, isSearchFilteringServerSide, subscribeSearchFiltering } from "@/lib/feed";
 import { SEARCH_MAX_CHARS, normalizeSearchQuery, parseRecentSearches, pushRecentSearch, removeRecentSearch } from "@/lib/feedSearchCore";
 import { activeFilterChips, calendarDate, setFilterField, toggleFilterToken } from "@/lib/feedSearchFilters";
@@ -257,12 +257,13 @@ export default function FeedSearchScreen() {
       return;
     }
     paging.current = false;
-    const task = scheduleIdleTask(() => {
-      void load(0);
-    });
+    /* Start on this tick, not when the runtime next reports idle. The landing
+       page is a browse feed; waiting for idle made the first search feel like
+       it had ignored the tap. */
+    void load(0);
     // Runs on the debounced query, sort and topic only.
     return () => {
-      task.cancel(); postController.current?.abort();
+      postController.current?.abort();
       seq.current++;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -310,6 +311,7 @@ export default function FeedSearchScreen() {
   );
 
   const toggleFilter = useCallback((token: string) => {
+    vibrate("tap");
     /* The two date presets are exclusive: two since-dates cannot both apply. */
     const base = token.startsWith("since:") ? clearFilterToken(input, "since") : input;
     const next = token.startsWith("since:") && !filters.some((chip) => chip.token === token)
@@ -319,6 +321,7 @@ export default function FeedSearchScreen() {
   }, [filters, input]);
 
   const openMore = useCallback(() => {
+    vibrate("tap");
     if (!moreOpen) {
       setAuthorDraft(parsed.author ?? "");
       setLikesDraft(parsed.minLikes === null ? "" : String(parsed.minLikes));
@@ -356,9 +359,11 @@ export default function FeedSearchScreen() {
     setInput(next);
     setMoreOpen(false);
     setMoreError(null);
+    vibrate("tap");
   }, [authorDraft, input, likesDraft, sinceDraft, untilDraft]);
 
   const clearMore = useCallback(() => {
+    vibrate("tap");
     let next = setFilterField(input, "author", null);
     next = setFilterField(next, "minLikes", null);
     next = setFilterField(next, "since", null);
@@ -407,10 +412,12 @@ export default function FeedSearchScreen() {
   );
 
   const runRecent = useCallback((term: string) => {
+    vibrate("tap");
     setInput(term);
   }, []);
 
   const clearInput = useCallback(() => {
+    vibrate("tap");
     setInput("");
   }, []);
 
@@ -478,7 +485,7 @@ export default function FeedSearchScreen() {
               key={item.key}
               accessibilityRole="button"
               accessibilityLabel={`Explore ${item.label} whispers`}
-              onPress={() => setTopic(item.key)}
+              onPress={() => { vibrate("tap"); setTopic(item.key); }}
               style={styles.topicChip}
             >
               <FittedEmoji emoji={item.emoji} size={17} maxBox={22} />
@@ -540,6 +547,7 @@ export default function FeedSearchScreen() {
             style={styles.input}
             returnKeyType="search"
             onSubmitEditing={() => {
+              vibrate("tap");
               const next = normalizeSearchQuery(input);
               setSubmitted(next);
               /* A changed query reloads through the effect; the same query
@@ -712,7 +720,7 @@ export default function FeedSearchScreen() {
                 accessibilityRole="tab"
                 accessibilityState={{ selected }}
                 accessibilityLabel={`${option.label} results`}
-                onPress={() => setTab(option.key)}
+                onPress={() => { vibrate("tap"); setTab(option.key); }}
                 style={[styles.sortTab, selected && styles.sortTabOn]}
               >
                 {selected ? <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={StyleSheet.absoluteFill} /> : null}
@@ -733,7 +741,7 @@ export default function FeedSearchScreen() {
               accessibilityRole="tab"
               accessibilityState={{ selected }}
               accessibilityLabel={`${option.label} results`}
-              onPress={() => setTab(option.key)}
+              onPress={() => { vibrate("tap"); setTab(option.key); }}
               style={[styles.categoryTab, selected && styles.categoryTabOn]}
             >
               <Ionicons name={icon} size={14} color={selected ? COLORS.purple : COLORS.subtle} />

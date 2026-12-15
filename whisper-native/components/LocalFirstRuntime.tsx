@@ -11,7 +11,7 @@ import {
   EMPTY_RESTORE,
   type RestoreState,
 } from "@/lib/localFirst/sync";
-import { subscribeLocal } from "@/lib/localFirst/database";
+import { prewarmLocalDatabase, subscribeLocal } from "@/lib/localFirst/database";
 import { Sheet } from "./Sheet";
 import { GradientButton } from "./GradientButton";
 import { COLORS, useStyles } from "@/lib/theme";
@@ -38,6 +38,10 @@ export function LocalFirstRuntime() {
     };
     refresh();
     const unsubscribe = subscribeLocal(userId, refresh);
+    /* The inbox and the first chat opened after launch share this one
+       encrypted database. Opening it here moves the SQLCipher/migration cost
+       into the launch window instead of the first chat tap. */
+    void prewarmLocalDatabase(userId);
     const stop = startPrivateSync(userId);
     return () => {
       alive = false;

@@ -1,6 +1,7 @@
 import { localAccount, onLocalAccountChange } from "@/lib/localFirst/account";
 import { PopupTextInput } from "@/components/PopupTextInput";
 import { localInbox, saveInbox } from "@/lib/localFirst/repository";
+import { prewarmConversation } from "@/lib/messageStore";
 import { subscribeLocal } from "@/lib/localFirst/database";
 import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { MorphSheet } from "@/components/MorphSheet";
@@ -526,6 +527,7 @@ function Dms() {
           showToast(safeErrorMessage(result.error, "Couldn't open that chat."), { variant: "error" });
           return;
         }
+        void prewarmConversation(userId, result.conversationId);
         router.push({
           pathname: "/conversation",
           params: { conversationId: result.conversationId },
@@ -544,6 +546,7 @@ function Dms() {
       unreadRevisions.current.set(conversation.id, (unreadRevisions.current.get(conversation.id) ?? 0) + 1);
       setUnread((current) => (current[conversation.id] ? { ...current, [conversation.id]: 0 } : current));
       const other = userId ? otherParticipant(conversation, userId) : null;
+      if (userId) void prewarmConversation(userId, conversation.id);
       router.push({
         pathname: "/conversation",
         params: { conversationId: conversation.id, ...(other ? { otherId: other } : {}) },

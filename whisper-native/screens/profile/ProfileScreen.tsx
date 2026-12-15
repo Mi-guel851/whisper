@@ -96,6 +96,8 @@ import {
   fetchProfile,
   invalidateIdentity,
   isUsernameTaken,
+  peekProfileCache,
+  readCachedProfile,
   sanitizeUsername,
   saveProfile,
   validateUsername,
@@ -227,7 +229,10 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   const anonymousOther = mode === "user";
 
   const [subjectId, setSubjectId] = useState("");
-  const [profile, setProfile] = useState<Profile | null>(() => mode === "own" && viewerId ? safeProfile(accountSnapshotFor(viewerId).profile, viewerId) : null);
+  const [profile, setProfile] = useState<Profile | null>(() => {
+    if (mode === "own") return viewerId ? safeProfile(accountSnapshotFor(viewerId).profile, viewerId) : null;
+    return subjectIdProp ? safeProfile(peekProfileCache(subjectIdProp), subjectIdProp) : null;
+  });
   const profileRef = useRef(profile);
   profileRef.current = profile;
   const removals = useMemo(() => createRemovalLedger<FeedPost>(), [profileScope]);
@@ -705,11 +710,27 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
 
       setSubjectId(id);
       const postsRequest = startPosts(id);
-      const row = safeProfile(await fetchProfile(id), id);
+      /* Paint the last known row from disk before the request. A profile
+         opened from the inbox or a post used to wait on the network (and show
+         "couldn't load profile" when it was slow) even though the same row was
+         already cached from the last visit. */
+      const cachedTask = readCachedProfile(id).catch(() => null);
+      const rowTask = fetchProfile(id).catch(() => null);
+      const cachedRow = safeProfile(await cachedTask, id);
+      if (!stillCurrent()) return;
+      if (cachedRow) {
+        loadedScopeRef.current = profileScope;
+        setProfile(cachedRow);
+        setLoadFailed(false);
+        setLoading(false);
+      }
+      const row = safeProfile(await rowTask, id);
       if (!stillCurrent()) return;
       loadedScopeRef.current = profileScope;
-      setLoadFailed(false);
-      setProfile(row);
+      const hasCurrentProfile = Boolean(cachedRow) || profileRef.current?.id === id;
+      setLoadFailed(!row && !hasCurrentProfile);
+      if (row) setProfile(row);
+      else if (!hasCurrentProfile) setProfile(null);
       setLoading(false);
       void ensureAnonNames([id]);
       void loadPin(id);

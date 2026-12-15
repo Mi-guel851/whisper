@@ -1,6 +1,6 @@
 import { forgetAnonName } from "./identity";
 import { getMyDisplayName, setMyDisplayName } from "./chatNames";
-import { cached, readCache, writeCache } from "./offlineCache";
+import { cached, peekCacheSync, readCache, writeCache } from "./offlineCache";
 import { authRequest, supabase } from "./supabase";
 import { publicProfileLabel, publicProfileUrl, siteUrl } from "./publicUrls";
 import { mustChangePassword } from "./passwordFlag";
@@ -68,6 +68,36 @@ export async function fetchProfile(userId: string): Promise<Profile | null> {
   if (session?.user.id !== userId) return { ...result.data, display_name: null };
   const displayName = await getMyDisplayName().catch(() => null);
   return { ...result.data, display_name: displayName };
+}
+
+const PROFILE_CACHE_KEYS = (userId: string) => [
+  `profile:safe:v2:${userId}`,
+  `profile:public:v2:${userId}`,
+];
+
+/**
+ * The last profile row already in this process — no disk, no network.
+ *
+ * A profile opened from the inbox, a post or a chat header should paint its
+ * name, face and bio on the first frame. `fetchProfile` is cache-first but
+ * still awaits the network before it resolves; this synchronous read is what
+ * lets the screen seed `useState` while that refresh is in flight.
+ */
+export function peekProfileCache(userId: string): Profile | null {
+  for (const key of PROFILE_CACHE_KEYS(userId)) {
+    const row = peekCacheSync<Profile | null>(key)?.data;
+    if (row) return row;
+  }
+  return null;
+}
+
+/** Disk-backed cache read for a cold process, before the network answers. */
+export async function readCachedProfile(userId: string): Promise<Profile | null> {
+  for (const key of PROFILE_CACHE_KEYS(userId)) {
+    const row = (await readCache<Profile | null>(key))?.data;
+    if (row) return row;
+  }
+  return null;
 }
 
 /** Writes a profile row straight into the cache — optimistic edit support. */

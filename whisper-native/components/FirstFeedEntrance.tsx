@@ -32,5 +32,5 @@ export function useFirstFeedEntrance(id: string, scope: FeedEntranceScope, first
   progress.value = withDelay(Math.max(0, candidate) * MOTION_DISTANCE.stagger, withSpring(1, SPRINGS.gentle));
   return () => cancelAnimation(progress);
  }, [id, scope, candidate, progress]);
- return useAnimatedStyle(() => ({ opacity: Math.max(.01, Math.min(1, progress.value)), transform: [{ translateY: (1 - progress.value) * MOTION_DISTANCE.rise }] }));
+ return useAnimatedStyle(() => ({ opacity: 0.92 + 0.08 * Math.max(0, Math.min(1, progress.value)), transform: [{ translateY: (1 - progress.value) * MOTION_DISTANCE.rise }] }));
 }
