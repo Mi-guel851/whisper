@@ -60,6 +60,9 @@ export type BlurViewProps = {
   blurReductionFactor?: number;
   /** Legacy prop name, still accepted. */
   experimentalBlurMethod?: string;
+  /** Android: keep re-capturing the window while mounted. Off for a one-shot
+      backdrop whose content cannot change under it. */
+  autoUpdate?: boolean;
   style?: StyleProp<ViewStyle>;
   children?: React.ReactNode;
   /** Optional material wash over the blur. */
@@ -95,6 +98,7 @@ export function BlurView(props: BlurViewProps & { allowLiveBlur?: boolean }) {
     blurMethod: requestedMethod,
     blurTarget: _target,
     blurTargetTag: _tag,
+    autoUpdate,
     intensity = 20,
     tint = "dark",
     blurReductionFactor = 1,
@@ -123,7 +127,10 @@ export function BlurView(props: BlurViewProps & { allowLiveBlur?: boolean }) {
           style={StyleSheet.absoluteFill}
           blurType={type}
           blurAmount={Math.max(1, Math.min(32, Math.round(intensity / Math.max(1, blurReductionFactor))))}
-          {...(Platform.OS === "android" ? { overlayColor: typeof overlayColor === "string" ? overlayColor : dark ? "rgba(0,0,0,0.20)" : "rgba(255,255,255,0.10)" } : {})}
+          {...(Platform.OS === "android" ? {
+            ...(autoUpdate === undefined ? {} : { autoUpdate }),
+            overlayColor: typeof overlayColor === "string" ? overlayColor : dark ? "rgba(0,0,0,0.20)" : "rgba(255,255,255,0.10)",
+          } : {})}
           reducedTransparencyFallbackColor={fallback}
         />
       ) : allowed && requested !== "none" ? (

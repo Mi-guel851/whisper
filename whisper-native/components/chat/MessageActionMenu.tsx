@@ -5,7 +5,7 @@ import { readableBubble } from "@/lib/bubbleContrast";
 import { bubbleStyleForTheme } from "@/lib/bubbleStyleCore";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { BlurView } from "@/lib/safeBlur";
-import { BLUR_METHOD, BLUR_REDUCTION } from "@/lib/blur";
+import { BLUR_METHOD } from "@/lib/blur";
 import type { BlurTargetRef } from "@/lib/blurTargetContext";
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { BackHandler, Platform, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ViewStyle } from "react-native";
@@ -65,11 +65,11 @@ const OPEN_SCALE_FROM = MOTION_DISTANCE.modal;
 const OPEN_TRAVEL_PX = 4;
 
 /**
- * How hard the chat behind the menu is frosted. Deliberately gentle: the
- * iOS context-menu read is a soft defocus, not a privacy wall — the pill and
- * card carry their own opaque surfaces, and the scrim below carries the dim.
+ * How hard the chat behind the menu is frosted. Matches the shared popup
+ * backdrop so every overlay reads the same; the scrim carries the dim, and the
+ * pill and card stay opaque so there is no second blur pass.
  */
-const CONTEXT_BLUR_INTENSITY = 14;
+const CONTEXT_BLUR_INTENSITY = 12;
 
 /**
  * The chat's long-press context menu — the native take on the web chat's
@@ -413,9 +413,12 @@ function MessageActionMenuContent({
                 : "default"
               : GLASS.tint
           }
+          /* The transcript is static while the menu is open. Re-capturing the
+             whole window on every frame (the looping emoji keeps drawing)
+             would turn the backdrop into a per-frame full-screen blur. */
           blurTarget={blurTarget}
           blurMethod={BLUR_METHOD}
-          blurReductionFactor={BLUR_REDUCTION}
+          autoUpdate={false}
           style={StyleSheet.absoluteFill}
         />
         <View style={[StyleSheet.absoluteFill, styles.scrimTint]} />

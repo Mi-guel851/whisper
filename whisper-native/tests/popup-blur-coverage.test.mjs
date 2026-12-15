@@ -43,6 +43,21 @@ test("one lease is enough: the host renders a single blur for the whole app", ()
   /* And the layer is a real frost, not a colour: the intensity is capped by the
      native view, so this stays subtle however many popups are open. */
   assert.match(host, /popupScrim|BlurView/);
+  /* A dialog is static underneath: one native capture, not one per frame. */
+  assert.match(host, /autoUpdate=\{false\}/);
+});
+
+test("the chat reaction menu keeps one native backdrop and opaque chrome", () => {
+  const menu = read("../components/chat/MessageActionMenu.tsx");
+  assert.match(menu, /<BlurView\s+allowLiveBlur\s+intensity=\{CONTEXT_BLUR_INTENSITY\}/);
+  assert.match(menu, /blurMethod=\{BLUR_METHOD\}\s+autoUpdate=\{false\}/);
+  const pill = menu.slice(menu.indexOf("const pill ="), menu.indexOf("const card ="));
+  const card = menu.slice(menu.indexOf("const card ="), menu.indexOf("if (!mounted)"));
+  for (const [name, source] of [["pill", pill], ["card", card]]) {
+    assert.match(source, /blurMethod="none"/, `${name} adds no second blur pass`);
+  }
+  assert.match(menu, /emojiPill:\s*\{[\s\S]*?backgroundColor: COLORS\.surfaceSolid/);
+  assert.match(menu, /card:\s*\{[\s\S]*?backgroundColor: COLORS\.surfaceSolid/);
 });
 
 test("popups keep their own lease where they present outside the primitive", () => {

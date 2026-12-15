@@ -42,6 +42,10 @@ test("the backdrop blur stays a defocus, not a privacy wall", () => {
   /* Gentle by design: the menu's scrim carries the dim, and the frost only has
      to be perceptible — 14 is the current, documented pass. */
   assert.ok(intensity >= 10, "and it must still read as frost, not as a dim");
+  /* One full-screen capture: the looping emoji inside the pill must not make
+     the native blur re-sample the whole window on every frame. */
+  assert.match(menu, /autoUpdate=\{false\}/);
+  assert.doesNotMatch(menu, /blurReductionFactor=\{BLUR_REDUCTION\}/);
 });
 
 test("Android's backdrop tint is a veil, not a wall", () => {
