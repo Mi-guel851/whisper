@@ -71,7 +71,7 @@ function harness({ cached = null, loadProfile, loadPosts }) {
     "@/lib/identity": { anonNameFor: (id) => id ? `user-${id}` : "Anonymous", useAnonName: (id) => id ? `user-${id}` : "Anonymous", ensureAnonNames: asyncNoop, subscribeAnonNames: () => noop, anonNamesVersion: () => 0 },
     "@/lib/profileMetrics": { fetchProfileMetrics: async () => ({ whispers: null, friends: null, reactions: null, views: null }), fetchProfileLikeSnapshots: async () => { state.likeReads++; return {}; } },
     "@/lib/net": { useReconnect: noop }, "@/lib/uploads": { saveAvatarUrl: asyncNoop, uploadAvatar: asyncNoop },
-    "@/lib/profile": { BIO_LIMIT: 140, USERNAME_MAX: 24, fetchProfile: loadProfile, validateUsername: () => null, whisperLink: () => "link", whisperLinkLabel: () => "link" },
+    "@/lib/profile": { BIO_LIMIT: 140, USERNAME_MAX: 24, fetchProfile: loadProfile, peekProfileCache: () => null, readCachedProfile: async () => null, validateUsername: () => null, whisperLink: () => "link", whisperLinkLabel: () => "link" },
     "@/constants/routes": { ROUTES: {} }, "@/lib/session": { useSession: () => ({ userId: state.userId, session: {}, loading: false }) },
     "@/lib/supabase": { supabase }, "@/lib/navigationActions": { openTab: noop }, "@/lib/toast": { useToast: () => ({ showToast: noop }) },
     "@/lib/theme": { useStyles: () => styles, COLORS: colors, GLASS: { tint: "dark", blurIntensity: 0 }, GRADIENT_COLORS: ["#000", "#fff"], GRADIENT_START: {}, GRADIENT_END: {}, TAB_BAR_SPACE: 80 },

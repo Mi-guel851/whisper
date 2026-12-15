@@ -398,10 +398,10 @@ export default function Home() {
           </Pressable>
         </View>
         <View style={styles.headerActions}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Search whispers" onPress={() => router.push(ROUTES.FEED_SEARCH)} style={({ pressed }) => [styles.headerIconButton, pressed && PRESSED_ICON]}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Search whispers" onPress={() => router.push(ROUTES.FEED_SEARCH)} onPressIn={() => vibrate("tap")} style={({ pressed }) => [styles.headerIconButton, pressed && PRESSED_ICON]}>
             <Ionicons name="search-outline" size={17} color={COLORS.textSoft} />
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="Open whispers" onPress={() => router.push(ROUTES.WHISPERS)} style={({ pressed }) => [styles.headerIconButton, pressed && PRESSED_ICON]}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Open whispers" onPress={() => { vibrate("tap"); router.push(ROUTES.WHISPERS); }} style={({ pressed }) => [styles.headerIconButton, pressed && PRESSED_ICON]}>
             <Ionicons name="notifications-outline" size={17} color={COLORS.textSoft} />
             {unread > 0 ? (
               <View style={styles.badge} pointerEvents="none">

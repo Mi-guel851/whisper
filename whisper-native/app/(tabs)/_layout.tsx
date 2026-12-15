@@ -7,6 +7,7 @@ import { NativeModules, Platform } from "react-native";
 
 import { useBadges } from "@/lib/badges";
 import { noteStage } from "@/lib/crashGuard";
+import { vibrate } from "@/lib/haptics";
 import {
   NATIVE_TABS,
   badgeValueFor,
@@ -46,9 +47,17 @@ export default function TabLayout() {
          translucent bar, `tabBarPlatformProps` returns the opaque colour. */
       tintColor={palette.selected}
       iconColor={{ default: palette.idle, selected: palette.selected }}
-      labelStyle={{ fontSize: 10, fontWeight: "600", color: palette.idle }}
+      labelStyle={{
+        default: { fontSize: 10, fontWeight: "600", color: palette.idle },
+        selected: { fontSize: 10, fontWeight: "700", color: palette.selected },
+      }}
       badgeBackgroundColor={palette.badgeBackground}
       badgeTextColor={palette.badgeText}
+      /* Native selection is immediate; the tick is the tactile half of that
+         acknowledgement, so a tab press feels received before the scene swap
+         finishes. `tabPress` also fires for a re-tap, which is exactly when a
+         light confirmation is most useful. */
+      screenListeners={{ tabPress: () => vibrate("tap") }}
       /* The native host keeps every scene mounted, so coming back to a tab
          restores its scroll position and state without a JS remount — the
          keep-alive half of "switching feels instant". */

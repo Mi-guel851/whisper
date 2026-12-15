@@ -1,7 +1,7 @@
 import { apiBase } from "./feed";
 import { authRequest, supabase } from "./supabase";
 import { safeErrorMessage } from "./errors";
-import { cacheKey, peekCacheSync } from "./offlineCache";
+import { cacheKey, cached, peekCacheSync } from "./offlineCache";
 import type { ConversationRow } from "./types";
 
 /**
@@ -513,13 +513,23 @@ export async function fetchProfileByUsername(
   const clean = username.trim().toLowerCase().replace(/^@/, "");
   if (!/^[a-z0-9_]{3,20}$/.test(clean)) return null;
 
-  const { data } = await supabase
-    .from("profiles")
-    .select("id")
-    .eq("username", clean)
-    .maybeSingle();
-
-  return (data as FriendProfile | null) ?? null;
+  /* A handle resolves to an id once, then stays useful offline. Profile
+     screens opened from a shared link used to show their error state while
+     this one-column lookup waited on a radio that was already down. */
+  const result = await cached<FriendProfile | null>({
+    deduplicate: true,
+    key: `profile:username:v1:${clean}`,
+    loader: async () => {
+      const { data } = await supabase
+        .from("profiles")
+        .select("id")
+        .eq("username", clean)
+        .maybeSingle();
+      return (data as FriendProfile | null) ?? null;
+    },
+    shouldWrite: (row) => Boolean(row),
+  });
+  return result.data;
 }
 
 export type MatchCandidate = {

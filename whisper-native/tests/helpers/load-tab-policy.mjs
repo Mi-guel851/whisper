@@ -27,6 +27,7 @@ export const THEME_STUB = {
   },
   GLASS: { tint: "dark" },
   PALETTE_ID: "dark",
+  withAlpha: (color) => color,
 };
 
 export function loadTabPolicy(root = process.cwd()) {

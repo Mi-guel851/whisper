@@ -34,6 +34,20 @@ export const loadTranscript=(owner:string|null,id:string,limit=120)=>run(owner,a
  if(!imported){const rows=await legacyPage(owner!,id,limit).catch(()=>[]);const dead=new Set((await db.getAllAsync<{id:string}>("SELECT id FROM tombstones WHERE kind='message'",[])).map(r=>r.id));await store.saveTranscript(id,rows.filter(r=>!dead.has(r.id)));await db.runAsync('INSERT OR REPLACE INTO sync_state(key,value) VALUES(?,?)',[`legacy:recent:${id}`,'true']);}
  return store.loadTranscript(id,limit);
 },null);
+/**
+ * Starts the exact reads a chat screen will make, before its route mounts.
+ *
+ * The inbox already has the conversation row in memory, but the thread still
+ * had to open SQLCipher and read its latest page after the push. Warming those
+ * pages on press makes the header and the last messages paint in the same
+ * interaction instead of a frame or two later.
+ */
+export const prewarmConversation=(owner:string|null,id:string)=>run(owner,async(_store,db)=>{
+ if(!await allowed(db,id))return;
+ await db.getFirstAsync('SELECT body FROM conversations WHERE id=? AND revoked=0',[id]);
+ await db.getAllAsync('SELECT body FROM messages WHERE conversation_id=? ORDER BY sent_at DESC,id DESC LIMIT 120',[id]);
+},undefined);
+
 export const loadTranscriptBefore=(owner:string|null,...args:Parameters<Store['loadTranscriptBefore']>)=>run(owner,async(store,db)=>{
  if(!await allowed(db,args[0]))return [];
  const rows=await store.loadTranscriptBefore(...args);if(rows.length>=(args[2]??60))return rows;
