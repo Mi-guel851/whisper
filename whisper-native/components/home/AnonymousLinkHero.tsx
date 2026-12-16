@@ -51,6 +51,76 @@ const HERO_LIGHT_SURFACE = ["#ffffff", "#f6f2ff"] as const;
 const HERO_LIGHT_ORB = "rgba(124, 58, 237, 0.10)";
 
 /**
+ * THE DOTTED STAR FIELD (2026-12-16: "restore the dotted star-like card on the
+ * first dashboard card in dark theme").
+ *
+ * The bundled twilight artwork carries its own specks, but under the night
+ * scrim they read as grain, not stars — the dark hero now paints its own field
+ * of small dots over the art:
+ *
+ *  - deterministic: one seeded layout at module scope, so the sky is the same
+ *    sky on every render, every mount, every device (never Math.random in
+ *    render — the stars must not shuffle when the greeting re-stamps);
+ *  - static: no twinkle loop. The card sits under the thumb on Home, and a
+ *    per-frame opacity dance there is a cost with no story to tell;
+ *  - dark-theme only: light theme owns clean paper, and the home-parity suite
+ *    forbids hardcoded night surfaces from leaking the other way.
+ */
+type PercentString = `${number}%`;
+type HeroStar = { left: PercentString; top: PercentString; size: number; opacity: number; color: string };
+
+function buildHeroStars(count: number): HeroStar[] {
+  /* Numerical Recipes LCG — tiny, seedable, and stable across JS engines. */
+  let seed = 0x5f3759df;
+  const next = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 0x100000000;
+  };
+  const percent = (value: number) => `${value.toFixed(2)}%` as PercentString;
+  const stars: HeroStar[] = [];
+  for (let index = 0; index < count; index += 1) {
+    const roll = next();
+    stars.push({
+      left: percent(next() * 100),
+      top: percent(next() * 100),
+      size: roll > 0.94 ? 4 : roll > 0.72 ? 3 : 2,
+      opacity: 0.35 + next() * 0.55,
+      color: roll > 0.86 ? "#C4B5FD" : "#FFFFFF",
+    });
+  }
+  return stars;
+}
+
+const HERO_STARS = buildHeroStars(64);
+
+function HeroStarField() {
+  return (
+    <View
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={StyleSheet.absoluteFill}
+    >
+      {HERO_STARS.map((star, index) => (
+        <View
+          key={index}
+          style={{
+            position: "absolute",
+            left: star.left,
+            top: star.top,
+            width: star.size,
+            height: star.size,
+            borderRadius: star.size / 2,
+            backgroundColor: star.color,
+            opacity: star.opacity,
+          }}
+        />
+      ))}
+    </View>
+  );
+}
+
+/**
  * The sparkling star beside the name: one brand-violet sparkles glyph turning
  * a full revolution every seven seconds. Reduce-motion users get the same
  * glyph standing still — the sparkle is decoration, never information.
@@ -154,6 +224,8 @@ export function AnonymousLinkHero({
               pointerEvents="none"
               style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(8, 4, 22, 0.42)" }]}
             />
+            {/* Above the scrim, below the copy: the card's own dotted sky. */}
+            <HeroStarField />
           </>
         ) : (
           <>
