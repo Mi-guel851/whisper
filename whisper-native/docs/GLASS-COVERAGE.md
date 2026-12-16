@@ -18,17 +18,17 @@ Totals: gap 13, n/a 46, covered 8, partial 9.
 
 | Route | Status | Primitives | Direct BlurView | Rounded containers | Lines |
 | --- | --- | ---: | ---: | ---: | ---: |
-| `/_layout` | gap | 0 | 0 | 3 | 1151 |
+| `/_layout` | gap | 0 | 0 | 3 | 1156 |
 | `/(auth)/_layout` | n/a | 0 | 0 | 0 | 66 |
 | `/(auth)/forgot-password` | n/a | 0 | 0 | 0 | 5 |
 | `/(auth)/login` | n/a | 0 | 0 | 0 | 236 |
 | `/(auth)/onboarding` | gap | 0 | 0 | 3 | 265 |
 | `/(auth)/signup` | n/a | 0 | 0 | 2 | 155 |
 | `/(auth)/signup-email` | n/a | 0 | 0 | 0 | 284 |
-| `/(tabs)/_layout` | n/a | 0 | 0 | 0 | 90 |
+| `/(tabs)/_layout` | n/a | 0 | 0 | 0 | 93 |
 | `/(tabs)/discover` | gap | 0 | 0 | 29 | 1044 |
 | `/(tabs)/dms` | gap | 0 | 0 | 16 | 1548 |
-| `/(tabs)/feed` | gap | 0 | 0 | 6 | 690 |
+| `/(tabs)/feed` | gap | 0 | 0 | 7 | 719 |
 | `/(tabs)/notifications` | gap | 0 | 0 | 30 | 1879 |
 | `/(tabs)/profile` | n/a | 0 | 0 | 0 | 8 |
 | `/+not-found` | n/a | 0 | 0 | 1 | 73 |

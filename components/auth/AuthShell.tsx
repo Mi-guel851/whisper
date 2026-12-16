@@ -18,12 +18,14 @@ type AuthShellProps = {
  * behind the form and made the entry points read as a poster rather than a
  * door. The form is a bare column on the glowing ground.
  *
- * `data-surface="dark"` is not decoration. It re-declares the full dark token
- * set on this subtree (`globals.css` §2), so every `--theme-*` read inside the
- * column resolves to dark-ground values even when the page's theme is light. Without it the shell painted #050208 while its own
- * children painted light-theme colours — a white veil over a black screen,
- * which is the fog that used to hang across this page after a logout from a
- * light-theme account.
+ * THE SHELL FOLLOWS THE USER'S THEME (2026-12-16), the way the native auth
+ * chrome does: no dark-surface pin on this element. The ground and every ink on it
+ * are one token set declared on this subtree (`.auth-*` tokens in
+ * globals.css), so a theme switch repaints the room and its contents
+ * together — the fog that used to hang here was a light veil over a shell
+ * that stayed black, and atomic tokens make that pairing impossible. Dark is
+ * byte-identical to the room this always was; light is the native
+ * LIGHT_CHROME column, contrast-checked there.
  */
 /**
  * The glowing ground and travelling wire rims. Fixed to the viewport, so a
@@ -64,7 +66,7 @@ export function AuthAtmosphere() {
 
 export default function AuthShell({ children, width = "max-w-md" }: AuthShellProps) {
   return (
-    <main className="auth-shell" data-surface="dark">
+    <main className="auth-shell">
       <AuthAtmosphere />
 
       <div className={`auth-card ${width}`}>

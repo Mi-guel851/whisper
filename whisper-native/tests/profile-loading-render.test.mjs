@@ -100,17 +100,41 @@ test("cached profile header appears independently of slow posts; hidden sheets a
   } finally { if (view) await Renderer.act(async () => view.unmount()); }
 });
 
-test("an initial profile failure produces inline retry and a subsequent successful load", async () => {
+test("a transient initial failure heals silently through one auto-retry", async (t) => {
+  /* 2026-12-16 — the reported defect: the error screen flashed, then the
+     profile "loaded on its own instantly". A first failure now holds the
+     skeleton for one silent retry instead of surfacing "Profile
+     unavailable"; the error only exists for failures that persist. */
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   let attempts = 0;
   const h = harness({ loadProfile: async (id) => { if (++attempts === 1) throw new Error("offline"); return profile(id); }, loadPosts: async () => [] });
   let view;
   try {
     await Renderer.act(async () => { view = Renderer.create(React.createElement(h.Profile)); await tick(); });
+    assert.equal(view.root.findAllByProps({ title: "Profile unavailable" }).length, 0, "the first failure is silent");
+    assert.equal(attempts, 1);
+    await Renderer.act(async () => { t.mock.timers.tick(900); await tick(); });
+    assert.equal(attempts, 2, "one silent auto-retry runs");
+    assert.equal(view.root.findAllByProps({ title: "Profile unavailable" }).length, 0, "the healed load never shows the error");
+    assert.equal(view.root.findAllByType("ProfileTabBar").length, 1, "the profile paints from the retry");
+  } finally { if (view) await Renderer.act(async () => view.unmount()); }
+});
+
+test("a persistent failure shows the inline error and the manual retry recovers", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let attempts = 0;
+  const h = harness({ loadProfile: async (id) => { if (++attempts <= 2) throw new Error("offline"); return profile(id); }, loadPosts: async () => [] });
+  let view;
+  try {
+    await Renderer.act(async () => { view = Renderer.create(React.createElement(h.Profile)); await tick(); });
+    assert.equal(view.root.findAllByProps({ title: "Profile unavailable" }).length, 0, "still silent while the auto-retry is pending");
+    await Renderer.act(async () => { t.mock.timers.tick(900); await tick(); });
+    assert.equal(attempts, 2, "the auto-retry ran and failed too");
     const error = view.root.findByProps({ title: "Profile unavailable" });
     await Renderer.act(async () => { error.props.onAction(); await tick(); });
     assert.equal(view.root.findAllByType("ProfileTabBar").length, 1);
     assert.equal(view.root.findAllByProps({ title: "Profile unavailable" }).length, 0);
-    assert.equal(attempts, 2);
+    assert.equal(attempts, 3, "the manual retry is unchanged");
   } finally { if (view) await Renderer.act(async () => view.unmount()); }
 });
 

@@ -121,7 +121,8 @@ export default function DownloadAndroidButton({
   };
 
   // When the store URL is not yet configured we still render the button but
-  // disable navigation and surface a helpful tooltip — the page never 404s.
+  // disable navigation — the page never 404s. The tooltip is for the user,
+  // not the deployer: configuration details stay in code (lib/appConfig.ts).
   if (!PLAY_STORE_READY) {
     return (
       <a
@@ -131,7 +132,7 @@ export default function DownloadAndroidButton({
           onClick?.();
         }}
         data-download-app="true"
-        title="Play Store link coming soon — add NEXT_PUBLIC_PLAY_STORE_URL"
+        title="Play Store link coming soon"
         className={`${base} ${sizeClasses} ${variants[variant]} opacity-70 ${className}`}
         aria-disabled="true"
         aria-label={isStore ? label : undefined}

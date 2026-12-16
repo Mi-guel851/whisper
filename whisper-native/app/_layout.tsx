@@ -73,6 +73,7 @@ import { beginHide, finish, markLaunch, useSplashPhase } from "@/lib/startup";
 import { splashDestinationReady, splashProgressLimit } from "@/lib/splashLayout";
 import { WelcomeArtworkReady } from "@/lib/WelcomeArtworkReady";
 import { startNetworkMonitor } from "@/lib/net";
+import { startAppPrefetch } from "@/lib/prefetch";
 import { loadHapticsPreference } from "@/lib/haptics";
 import { loadAnimatedEmojiPreference } from "@/lib/animatedEmojiPreference";
 import { loadIntents, startIntentQueue } from "@/lib/intentQueue";
@@ -605,6 +606,10 @@ function RootShell() {
   useEffect(() => {
     recordLoginLaunch(userId);
   }, [userId]);
+  /* BACKGROUND ROUTE PREFETCH — once the session is known, warm the pushed
+     route shells and the reads the screens hydrate from, so taps land on
+     content that is already there (lib/prefetch.ts). Cancelled on sign-out. */
+  useEffect(() => startAppPrefetch(loading ? null : userId), [userId, loading]);
   const { showToast } = useToast();
   const { ready: themeReady, resolvedTheme } = useTheme();
   const segments = useSegments();

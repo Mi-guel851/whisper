@@ -1,8 +1,10 @@
 /** Patch the installed RN Screens source, not generated android/. EAS runs this
- * from postinstall. Fail on upstream changes instead of silently losing blur. */
+ * from postinstall. Fail on upstream changes instead of silently losing blur —
+ * or, for the gradient icon pass, instead of silently losing the ramp. */
 const fs = require('node:fs');
 const path = require('node:path');
 const MARKER = '// WHISPER_NATIVE_TAB_BLUR';
+const GRADIENT_MARKER = 'WHISPER_TAB_GRADIENT_ICON';
 function replaceOnce(text, before, after, name) {
   if (!text.includes(before) || text.indexOf(before) !== text.lastIndexOf(before)) {
     throw new Error(`Unable to patch react-native-screens: ${name} changed`);
@@ -59,5 +61,79 @@ function patchNativeTabs(root) {
   }
   fs.writeFileSync(kt, source);
   fs.writeFileSync(gradle, build);
+  patchGradientTabIcons(root);
 }
+
+/**
+ * THE FOCUSED TAB ICON'S WHISPER RAMP.
+ *
+ * BottomNavigationView tints every icon through `itemIconTintList`, and a
+ * tint flattens any artwork to a single colour — the baked ramp in
+ * `*-on-gradient.png` would die under it. The applicator therefore stops
+ * installing the container tint and instead:
+ *
+ *   · tints the IDLE drawable directly with the same normal colour, so the
+ *     theme still drives unselected icons and a theme change re-tints every
+ *     registered target on the next appearance pass;
+ *   · leaves the SELECTED drawable carrying its own baked ramp.
+ *
+ * `updateTabAppearance` runs the shared pass before the menu items, so a
+ * freshly registered target always finds its tint already set. Guarded by
+ * its own marker: a second run is a no-op, an upstream rewrite fails loudly.
+ */
+function patchGradientTabIcons(screensRoot) {
+  const kt = path.join(screensRoot, 'android/src/main/java/com/swmansion/rnscreens/gamma/tabs/appearance/TabsAppearanceApplicator.kt');
+  let source = fs.readFileSync(kt, 'utf8');
+  if (source.includes(GRADIENT_MARKER)) return;
+  source = replaceOnce(
+    source,
+    '    fun updateSharedAppearance(',
+    `    /* ${GRADIENT_MARKER}: the focused icon's artwork carries the Whisper
+       ramp, so it must never pass through the container tint. The idle
+       drawable keeps the same theme colour, tinted directly per drawable. */
+    private var whisperIdleTint: ColorStateList? = null
+    private val whisperIdleTintTargets = mutableListOf<android.graphics.drawable.Drawable>()
+
+    fun updateSharedAppearance(`,
+    'gradient icon fields',
+  );
+  source = replaceOnce(
+    source,
+    '        val iconColors = intArrayOf(iconDisabledColor, iconSelectedColor, iconFocusedColor, iconNormalColor)\n        bottomNavigationView.itemIconTintList = ColorStateList(states, iconColors)',
+    `        val iconColors = intArrayOf(iconDisabledColor, iconSelectedColor, iconFocusedColor, iconNormalColor)
+        /* ${GRADIENT_MARKER}: a container tint would flatten the ramp on the
+           focused drawable to one colour, so the tint list is not installed.
+           The idle drawable is tinted directly with the same normal colour —
+           and every registered target is re-tinted here so a theme change
+           still lands. */
+        whisperIdleTint = ColorStateList.valueOf(iconNormalColor)
+        for (target in whisperIdleTintTargets) {
+            target.setTintList(whisperIdleTint)
+        }
+        bottomNavigationView.itemIconTintList = null`,
+    'gradient icon tint list',
+  );
+  source = replaceOnce(
+    source,
+    '        if (menuItem.icon != targetIcon) {\n            menuItem.icon = targetIcon\n        }\n    }',
+    `        if (menuItem.icon != targetIcon) {
+            menuItem.icon = targetIcon
+        }
+
+        /* ${GRADIENT_MARKER}: tint the idle drawable directly, register it for
+           future appearance passes, and leave the selected drawable carrying
+           its own baked ramp. */
+        tabsScreen.icon?.mutate()?.let { idle ->
+            if (!whisperIdleTintTargets.contains(idle)) {
+                whisperIdleTintTargets.add(idle)
+            }
+            whisperIdleTint?.let { tint -> idle.setTintList(tint) }
+        }
+        tabsScreen.selectedIcon?.mutate()?.setTintList(null)
+    }`,
+    'gradient icon menu item',
+  );
+  fs.writeFileSync(kt, source);
+}
+
 module.exports = { patchNativeTabs };

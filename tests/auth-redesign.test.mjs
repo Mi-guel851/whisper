@@ -8,7 +8,8 @@
  * centred footnote, and the consent card with a round check. The logo is
  * sized and minimal — never the large hero lockup. Colours stay Whisper's:
  * the one brand ramp (cyan → blue → purple) on every primary control, the
- * always-dark shell, no new palette.
+ * theme-following shell (dark byte-identical to the original room, light
+ * ported from the native LIGHT_CHROME), no new palette.
  *
  * This suite pins that arrangement on both clients without locking the
  * auth logic, which the older suites already cover.
@@ -139,7 +140,7 @@ assert.match(nativeTokens, /wordmarkSize: 22/, "the native wordmark is the web's
 
 assert.match(nativeBrand, /compactMark/, "the native brand is the small bordered square");
 assert.match(nativeBrand, /Whis/, "the native wordmark splits the reference ink");
-assert.match(nativeBrand, /AUTH\.textOnAuth/, "the native wordmark is white on the always-dark shell");
+assert.match(nativeBrand, /AUTH\.textOnAuth/, "the native wordmark rides the chrome's theme-aware ink");
 assert.match(nativeBrand, /MaskedView/, "the wordmark accent uses the actual brand gradient, not a flat approximation");
 assert.match(nativeButton, /googleSep/, "the native Google pill carries the divider");
 assert.match(nativeButton, /GRADIENT_COLORS/, "the native CTA still rides the brand ramp");

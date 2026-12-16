@@ -244,7 +244,7 @@ function Requirements({ check }: { check: ReturnType<typeof checkForcedPassword>
           <li
             key={rule.key}
             className="flex items-center gap-1.5 text-[12px]"
-            style={{ color: ok ? "#22c55e" : "var(--theme-text-muted, #7a7a8a)" }}
+            style={{ color: ok ? "var(--auth-success)" : "var(--theme-text-muted, #7a7a8a)" }}
           >
             {ok ? <Check size={12} strokeWidth={3} /> : <X size={12} strokeWidth={2.5} />}
             {rule.text}
