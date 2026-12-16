@@ -28,7 +28,10 @@ const uiFiles = (await Promise.all([
   // `lib/theme.ts` owns the scrubbing helpers themselves, and the one-shot send
   // animation keeps the web's celebration glow (`0 6px 22px
   // rgba(139,92,246,.45)`) on its plane — a transient overlay, not a control.
-  .filter((file) => file !== "whisper-native/lib/theme.ts" && file !== "whisper-native/components/PaperPlaneFlight.tsx");
+  // `lib/nativeTabBar.ts` passes `shadowColor` straight to UIKit's own tab host
+  // (the dock is drawn by the OS, not by a React view), so its declaration is
+  // platform chrome rather than an RN shadow this audit exists to catch.
+  .filter((file) => file !== "whisper-native/lib/theme.ts" && file !== "whisper-native/components/PaperPlaneFlight.tsx" && file !== "whisper-native/lib/nativeTabBar.ts");
 const shadowDeclaration = /\b(?:shadowColor|shadowOpacity|shadowRadius|shadowOffset|textShadow\w*|elevation)\s*:/;
 /* One tiny text-only contrast halo belongs to readable chat content over bare
    media; it is not a control glow and removing it reduces legibility. */
@@ -162,15 +165,20 @@ for (const palette of ["DARK", "LIGHT"]) {
   assert.match(block[1], /contrast: "#FFFFFF"/, `${palette} must keep the site's white ink on a brand ramp`);
 }
 // Shared controls read the ramp from the palette rather than re-declaring it.
+// The tab dock is not on this list: since the native-tabs redesign it hands the
+// OS control palette-selected/idle colours (tabBarPalette) instead of painting
+// a LinearGradient of its own — asserted in the dock section below.
 for (const file of [
   "whisper-native/components/GradientButton.tsx",
   "whisper-native/components/ui/AuthButton.tsx",
-  "whisper-native/app/(tabs)/_layout.tsx",
   "whisper-native/app/friends.tsx",
 ]) {
   assert.match(await read(file), /colors=\{GRADIENT_COLORS\}|colors=\{inactive \? [^\n]+ : GRADIENT_COLORS\}|colors=\{\.\.\.GRADIENT_COLORS\}/,
     `${file} must paint its controls with the brand ramp`);
 }
+const dockLayout = await read("whisper-native/app/(tabs)/_layout.tsx");
+assert.match(dockLayout, /const palette = tabBarPalette\(\);/,
+  "the dock's colours come from the shared themed palette");
 
 /* ------------------------------------------------------------------ */
 /* Flat ink: text is never painted with a ramp, on native             */
@@ -296,12 +304,16 @@ assert.match(dms, /<View style=\{styles\.card\}>/);
 assert.doesNotMatch(dms, /<BlurView/);
 /* The toast is the web's notification card (2026-11-18): one opaque card with a
    popup shadow, not a flat pill and not a blur. */
-assert.match(toast, /<View style=\{\[styles\.card, popupShadow\(\)\]\}>/);
+assert.match(toast, /<View style=\{\[styles\.card,[\s\S]{0,160}?popupShadow\(\)\]\}>/);
 assert.doesNotMatch(toast, /<BlurView|pillSheen/);
-// The reaction row and the menu shell are glass surfaces, not buttons; the
-// opaque controls *inside* them are the ones that must not be translucent.
-assert.match(reactions, /<BlurView[^>]*style=\{\s*(?:\[\s*)?styles\.emojiPill/);
-assert.match(reactions, /<BlurView[^>]*style=\{\s*(?:\[\s*)?styles\.card/);
+/* The reaction strip and the menu card are OPAQUE controls (the fast-popup
+   pass): a live blur behind every glyph cost a second full-window pass on top
+   of the backdrop, so the pill and the card are plain Views — the menu's only
+   BlurView is the backdrop layer, mounted behind them one frame late. */
+assert.match(reactions, /<View style=\{\[styles\.emojiPill/);
+assert.match(reactions, /<View style=\{\[styles\.card/);
+assert.doesNotMatch(reactions.slice(reactions.indexOf("const pill ="), reactions.indexOf("const card =")), /<BlurView/);
+assert.doesNotMatch(reactions.slice(reactions.indexOf("const card ="), reactions.indexOf("if (!mounted)")), /<BlurView/);
 assert.doesNotMatch(streak + cover + profileTabs, /<BlurView/);
 /* Labels that used to be painted with a ramp are the theme's own ink now. The
    daily-streak chip was rebuilt to the web dashboard's own (`StreakChip` +
@@ -462,16 +474,21 @@ assert.match(blurLib, /export const MODAL_BLUR_METHOD = BLUR_METHOD;/);
 assert.doesNotMatch(blurLib, /NAV_BLUR_METHOD/,
   "docks must not opt back into Android backdrop sampling");
 const tabLayout = await read("whisper-native/app/(tabs)/_layout.tsx");
-/* THE DOCK'S LIVE BACKDROP IS THE SHARED GLASS SURFACE (the 2026-10 perf
-   pass, then the liquid-glass pass). One shared chrome surface: native
-   Liquid Glass on supported iOS, targeted Dimezis blur on Android — its
-   sample restricted to the active scene so it never blurs itself or
-   another tab. What stays banned is the raw `experimentalBlurMethod`
-   backdrop sampling this suite exists to prevent. */
-assert.match(tabLayout, /const liveChrome = supportsLiveChrome\(Platform\.OS, Platform\.Version\) && Boolean\(activeScreenTarget\);[\s\S]*?const barBackground = liveChrome \? GLASS\.tabBar\.bg : COLORS\.surfaceSolid;/,
-  "the dock paints the shared themed chrome ground");
-assert.match(tabLayout, /<GlassSurface[\s\S]*?allowLiveBlur[\s\S]*?material="liquid"[\s\S]*?blurTarget=\{activeScreenTarget\}/,
-  "the dock's backdrop is the shared glass surface, sampling the active scene only");
+/* THE DOCK IS THE PLATFORM'S OWN CONTROL (the native-tabs redesign):
+   UITabBarController on iOS and BottomNavigationView on Android draw their own
+   material; JS supplies only the palette colours and the shared platform props
+   (`tabBarPlatformProps` — systemChromeMaterial on iOS, the opaque/native-host
+   colors on Android). The Android blur arrives through the native host module
+   (WhisperNativeTabBlur), never through a JS-side backdrop sampler. What stays
+   banned is the raw `experimentalBlurMethod` sampling this suite exists to
+   prevent — the old GlassSurface/activeScreenTarget dock is gone with the
+   JS-drawn bar. */
+assert.match(tabLayout, /const platformProps = tabBarPlatformProps\(Platform\.OS, translucent, nativeBlur\);/,
+  "the dock's chrome comes from the shared platform props");
+assert.match(tabLayout, /\{\.\.\.platformProps\}/,
+  "the dock hands the platform host its own material props");
+assert.match(tabLayout, /NativeModules\.WhisperNativeTabBlur/,
+  "the Android blur is the shared native host module, not a JS sampler");
 assert.doesNotMatch(tabLayout, /experimentalBlurMethod/,
   "the dock must not opt into Android backdrop sampling — raw Dimezis stays banned app-wide");
 const friendsSource = await read("whisper-native/app/friends.tsx");

@@ -143,7 +143,10 @@ describe("PART 2 — NATIVE WIRING (app/conversation.tsx + sheets)", () => {
   it("account options use a center sheet; verification pages use an interruptible spring", () => {
     assert.match(sheet, /variant\?: "center" \| "sheet" \| "page"/);
     assert.match(sheet, /<MorphSheet fill=\{variant === "page"\}/);
-    assert.match(morphSheet, /withSpring\(visible \? 1 : 0, SPRINGS\.morph, done\)/,
+    /* b009d92a unified every dialog onto the one iOS popup spring — morph,
+       sheet, modal and this page transform share SPRINGS.popup, so a retarget
+       mid-flight stays interruptible on the same physics. */
+    assert.match(morphSheet, /withSpring\(visible \? 1 : 0, SPRINGS\.popup, done\)/,
       "the page transform uses the shared spring and can be retargeted");
     assert.match(morphSheet, /const reduced = useReducedMotion\(\)/);
     assert.match(accountSheet, /variant="center"/);
