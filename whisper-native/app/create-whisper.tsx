@@ -5,6 +5,7 @@ import { emojiSafeLineHeight } from "@/lib/emojiFit";
 import { FEED_LIFETIME_TIP } from "../../shared/feedPresentation";
 import { abuseMessage, analyzeFeedDraft } from "../../shared/feedAbusePolicy";
 import { scheduleUiWork } from "@/lib/uiWork";
+import { trimImageMemory } from "@/lib/imageMemory";
 import { safeErrorMessage } from "@/lib/errors";
 import { publicProfileUrl } from "@/lib/publicUrls";
 import { downloadPublicFeedPhoto } from "@/lib/feedPhotoActions";
@@ -205,6 +206,11 @@ export default function CreateWhisper() {
   /* `null` means "no poll", an array means the builder is open. A photo and a
      poll cannot ride together — see `togglePoll` and `pickImage`. */
   const [pollOptions, setPollOptions] = useState<string[] | null>(() => (pollParam ? ["", ""] : null));
+
+  useEffect(() => {
+    const work = scheduleUiWork(trimImageMemory);
+    return () => work.cancel();
+  }, []);
 
   useEffect(() => {
     if (!userId) return;

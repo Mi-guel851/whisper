@@ -58,6 +58,18 @@ test('native morph returns to the measured source dimensions without a minimum-s
   assert.equal(transform.find(item=>'translateY'in item).translateY,-129);
  }finally{await unmount(view)}
 });
+test('a modal layout seats the morph panel even when window measurement returns zero',async()=>{
+ const h=platform(),NativeView=React.forwardRef((props,ref)=>{React.useImperativeHandle(ref,()=>({measureInWindow:callback=>callback(0,0,0,0)}));return React.createElement('View',props,props.children)});
+ const mocks={...h.mocks,'react-native':{...h.native,View:NativeView}};
+ const {MorphSheet}=load(file('components/MorphSheet.tsx'),mocks);
+ const view=await mount(React.createElement(MorphSheet,{visible:true},'Popup'));
+ try{
+  const host=view.root.findAllByType('View').find(node=>typeof node.props.onLayout==='function');
+  await Renderer.act(async()=>host.props.onLayout({nativeEvent:{layout:{width:320,height:480}}}));
+  assert.ok(h.springs.some(item=>item.value===1),'a real layout size starts the entrance spring');
+  assert.ok(view.root.findAllByType('AnimatedView').some(node=>String(node.props.children).includes('Popup')),'the panel content is present');
+ }finally{await unmount(view)}
+});
 test('one accessibility listener serves many consumers and cleans up after the last',async()=>{
  let added=0,removed=0,queried=0,change;const {useReducedMotion}=load(file('lib/reducedMotion.ts'),{'react-native':{AccessibilityInfo:{addEventListener:(_name,fn)=>{added++;change=fn;return{remove:()=>removed++}},isReduceMotionEnabled:async()=>{queried++;return false}}}});
  function Consumer(){return React.createElement('Preference',{reduced:useReducedMotion()})}

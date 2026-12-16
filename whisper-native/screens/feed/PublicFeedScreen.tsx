@@ -70,11 +70,13 @@ import {
   clearPostRetry,
   emitOwnPostEvent,
   pendingPostId,
+  hasRecentOwnPost,
   registerPostRetry,
   retryOwnPost,
   subscribeOwnPosts,
 } from "@/lib/ownPosts";
 import { cacheKey, dropCachePrefix, peekCacheSync, readCache, writeCache } from "@/lib/offlineCache";
+import { trimImageMemory } from "@/lib/imageMemory";
 import { scheduleIdleTask } from "@/lib/idleTask";
 import { OFFLINE_FEED_LIMIT, sameFeedHistoryRows, OFFLINE_FEED_MAX_AGE_MS, offlineFeedRows, readFeedHistoryPage, removeFeedHistory, writeFeedHistory } from "@/lib/feedOfflineStore";
 import { isOnline, isTransportError, reportReachable, reportUnreachable, subscribeNetwork, useReconnect } from "@/lib/net";
@@ -1089,12 +1091,25 @@ return () => { cancelAnimation(fabHidden); };
         : reset && !topic && !search.trim()
           ? refreshedFeedRows(all, [], [], { persistSession: true, recordOnly: true })
           : all;
+      /* A reset is a new server page, not permission to delete a row the author
+         just published. Keep local pending rows above the page until their
+         confirm/fail event replaces them, so a focus refresh cannot make a
+         post vanish under the person who wrote it. */
+      const sameQuery = postsQueryRef.current === feedCacheKey;
+      const pendingOwn = reset && sameQuery
+        ? postsRef.current.filter(
+            (row) => row.author_id === userId && (row.send_state === "sending" || row.send_state === "failed")
+          )
+        : [];
+      const nextRows = pendingOwn.length
+        ? [...pendingOwn, ...finalRows.filter((row) => !pendingOwn.some((pending) => pending.id === row.id))]
+        : finalRows;
       if (options.refresh) pendingRefreshScroll.current = true;
       if (reset) {
         postsQueryRef.current = feedCacheKey;
         setPostsQueryKey(feedCacheKey);
       }
-      applyRows(finalRows, reset);
+      applyRows(nextRows, reset);
       setPageError(false);
       reportReachable();
       setHistoryAt(Date.now());
@@ -1280,11 +1295,16 @@ return () => { cancelAnimation(fabHidden); };
       if (!alive) return;
       refreshQuestionDay();
       // Preserve the native list and reading position on return. Only an
-      // empty/cold feed needs a full recommendation-session rebuild.
-      if (!didOpen.current || postsRef.current.length === 0) {
+      // empty/cold feed needs a full recommendation-session rebuild. A just
+      // published row is already on screen; hold the automatic refresh so the
+      // author sees it instead of a server page that may not include it yet.
+      const recentOwnPost = hasRecentOwnPost();
+      const hasRows = postsRef.current.length > 0;
+      if (!didOpen.current || !hasRows) {
         didOpen.current = true;
-        void openReloadRef.current(false);
-      } else if (isOnline()) quietSyncRef.current();
+        if (!recentOwnPost || !hasRows) void openReloadRef.current(false);
+        else { setLoading(false); setSkeletonScreen(false); }
+      } else if (!recentOwnPost && isOnline()) quietSyncRef.current();
       if (userId) {
         void fetchWallet(userId).then((wallet) => {
           if (alive && wallet) setBalance(wallet.balance);
@@ -1321,6 +1341,19 @@ return () => { cancelAnimation(fabHidden); };
   const openShareCard = useCallback((post: FeedPost) => {
     vibrate("tap");
     setSharePost(post);
+  }, []);
+
+  /* One composer per tap. A second push while the first is still transitioning
+     stacks two full-screen composers over a retained feed; on a long session
+     that is exactly the extra allocation the process does not need. */
+  const composerNavAt = useRef(0);
+  const openComposer = useCallback(() => {
+    const now = Date.now();
+    if (now - composerNavAt.current < 600) return;
+    composerNavAt.current = now;
+    vibrate("tap");
+    trimImageMemory();
+    router.push("/create-whisper");
   }, []);
 
   const copyPostLink = useCallback(async (post: FeedPost) => {
@@ -1916,7 +1949,7 @@ return () => { cancelAnimation(fabHidden); };
             <FeedEmptyPanel
               filtering={filtering}
               friendsOnly={friendsOnly}
-              onWrite={() => router.push("/create-whisper")}
+              onWrite={openComposer}
               onClear={() => {
                 setFriendsOnly(false);
                 setTopic(null);
@@ -1959,7 +1992,7 @@ return () => { cancelAnimation(fabHidden); };
       <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, height: insets.top, zIndex: 11, backgroundColor: COLORS.background }} />
 
       <Animated.View style={[styles.fabContainer, fabStyle]} pointerEvents={drawerVisible ? "none" : "auto"}>
-        <Pressable onPress={() => router.push("/create-whisper")} style={styles.fabPrimary} accessibilityLabel="Write a post">
+        <Pressable onPress={openComposer} style={styles.fabPrimary} accessibilityLabel="Write a post">
           <LinearGradient colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={styles.fabIcon}>
             <Ionicons name="add" size={24} color={COLORS.contrast} />
           </LinearGradient>

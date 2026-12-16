@@ -54,7 +54,7 @@ test("the chat reaction menu keeps one native backdrop and opaque chrome", () =>
   const pill = menu.slice(menu.indexOf("const pill ="), menu.indexOf("const card ="));
   const card = menu.slice(menu.indexOf("const card ="), menu.indexOf("if (!mounted)"));
   for (const [name, source] of [["pill", pill], ["card", card]]) {
-    assert.match(source, /blurMethod="none"/, `${name} adds no second blur pass`);
+    assert.doesNotMatch(source, /<BlurView/, `${name} adds no second blur pass`);
   }
   assert.match(menu, /emojiPill:\s*\{[\s\S]*?backgroundColor: COLORS\.surfaceSolid/);
   assert.match(menu, /card:\s*\{[\s\S]*?backgroundColor: COLORS\.surfaceSolid/);
