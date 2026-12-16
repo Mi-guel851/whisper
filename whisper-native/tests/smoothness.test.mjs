@@ -88,7 +88,12 @@ test("feed search uses a premium discovery hierarchy without dropping search cat
   assert.match(feedSearch, /styles\.filterRow/);
   assert.match(feedSearch, /styles\.sortSegment/);
   assert.match(feedSearch, /styles\.topicChips/);
-  assert.match(feedSearch, /SEARCH_TABS\.filter\(\(option\) => option\.key === "people" \|\| option\.key === "media" \|\| option\.key === "topics"\)/);
+  /* 2026-12-16 — the People/Media/Topics pill row above the list is gone (the
+     web page has no such tabs; the pills were the screenshot's stretched
+     vertical blobs). People lives inline in the list header instead. */
+  assert.doesNotMatch(feedSearch, /option\.key === "people" \|\| option\.key === "media"/);
+  assert.match(feedSearch, /const peopleTerm = parsePremiumSearch\(query\)\.text;/);
+  assert.match(feedSearch, /peopleTerm && userId \? renderPeopleSection\(\) : null/);
   for (const filter of ["Photos", "Polls", "Links", "Verified", "50\\+ likes"]) {
     assert.match(feedSearch, new RegExp(`label: "${filter}"`));
   }
