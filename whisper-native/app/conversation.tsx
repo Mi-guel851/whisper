@@ -82,7 +82,7 @@ import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { useVerified } from "@/lib/verified";
 import ChatDoodleBackground from "@/components/ChatDoodleBackground";
 import { ChatPrivacyNotice } from "@/components/chat/ChatPrivacyNotice";
-import { BUBBLE_STYLES, MessageActionMenu, type MenuAnchor } from "@/components/chat/MessageActionMenu";
+import { BUBBLE_STYLES, MessageActionMenu, prefetchReactionEmojis, type MenuAnchor } from "@/components/chat/MessageActionMenu";
 import { useBubblePreference } from "@/lib/useBubblePreference";
 import { isMenuFocused, setMenuFocusedMessageId, subscribeMenuFocus } from "@/lib/messageMenuFocus";
 import { BackButton } from "@/components/ui/BackButton";
@@ -1652,9 +1652,14 @@ function ConversationScreen() {
     void callSession.startCall({ conversationId, peerId: otherId });
   }, [callGate, conversationId, otherId, callAccessReady, isFriend, blockState.either]);
 
+  /* THREADS OPEN INSTANTLY. Deferring load() into the idle window meant the
+     screen always painted a beat late: the call-log effect (its own local
+     cache) landed first and the newest messages arrived after — the "loads
+     timestamps first" feel. load() kicks off cache hydration and the network
+     request synchronously and never blocks the push transition, so start it
+     now and let the prewarmed store paint on the first frame. */
   useFocusEffect(useCallback(() => {
-    const task = scheduleUiWork(() => { void load(); });
-    return () => task.cancel();
+    void load();
   }, [load]));
 
   /* Read stamps: the per-message column and the conversation's own, so a tick
@@ -3883,6 +3888,11 @@ const TranscriptRow = memo(function TranscriptRow({
      turn instead of one measurement callback later. */
   const pressAnchorRef = useRef<MenuAnchor | null>(null);
   const measureForMenu = useCallback(() => {
+    /* TOUCH-DOWN IS THE WARM-UP MOMENT. The hold lasts ≥200 ms; spend it
+       fetching the reaction strip's ten loops into expo-image's disk cache so
+       the menu's own frame plays them from disk instead of waiting on the
+       network — the delay and the glitch on a cold cache both live there. */
+    prefetchReactionEmojis();
     measureTranscriptRow(nodeRef.current, (anchor) => {
       pressAnchorRef.current = anchor;
     });

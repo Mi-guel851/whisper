@@ -9,12 +9,14 @@ import { BLUR_METHOD } from "@/lib/blur";
 import type { BlurTargetRef } from "@/lib/blurTargetContext";
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { BackHandler, Platform, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ViewStyle } from "react-native";
+import { Image } from "expo-image";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
-import Animated, { type SharedValue, useAnimatedStyle } from "react-native-reanimated";
+import Animated, { type SharedValue, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { vibrate } from "@/lib/haptics";
 import AnimatedEmoji from "@/components/chat/AnimatedEmoji";
+import { notoEmojiGifUrl } from "../../../shared/notoEmoji";
 import { CHAT, COLORS, FILLS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 import { calculateMessageMenuLayout, PILL_HEIGHT, type MenuAnchor } from "@/lib/messageMenuLayout";
 import { BUBBLE_STYLES as MARKET_BUBBLE_STYLES, type BubbleStyleKey } from "@/lib/bubbleStyle";
@@ -23,6 +25,26 @@ export type { MenuAnchor } from "@/lib/messageMenuLayout";
 
 /** WhatsApp / TikTok-style reaction strip. Extra glyphs scroll off the right. */
 export const REACTION_EMOJIS = ["😂", "❤️", "😭", "👍", "😠", "🤔", "😮", "🙏", "😍", "🔥"];
+
+/* THE STRIP'S ARTWORK, WARMED BEFORE THE MENU EXISTS.
+   Ten animated WebPs fetched while the menu opens is what once delayed the
+   popup (and, on a cold cache, glitched it). The conversation screen calls
+   this the instant the finger lands — measureForMenu, on hold-begin — so the
+   ≥200 ms hold is spent downloading into expo-image's disk cache, and the
+   loops start from disk on the menu's own frame. Memoized: one prefetch per
+   session, not one per press; a failed attempt clears so the next press can
+   try again. */
+let reactionArtwork: Promise<unknown> | null = null;
+export function prefetchReactionEmojis(): void {
+  const urls = REACTION_EMOJIS
+    .map((emoji) => notoEmojiGifUrl(emoji, 256))
+    .filter((url): url is string => Boolean(url));
+  reactionArtwork ??= Image
+    .prefetch(urls, { cachePolicy: "disk" })
+    .catch(() => {
+      reactionArtwork = null;
+    });
+}
 
 /* The bubble-style market (202610180004): the catalogue lives in
    lib/bubbleStyle.ts with the server's own ids, so a purchase means the same
@@ -63,6 +85,25 @@ const BACKDROP_LONG_PRESS_GUARD_MS = 100;
  */
 const OPEN_SCALE_FROM = MOTION_DISTANCE.modal;
 const OPEN_TRAVEL_PX = 4;
+/**
+ * THE MENU'S PRESENTATION SPRING (2026-12-16: "come up immediately, like
+ * Google RCS"). The shared dialog spring settles over ~300 ms — correct for a
+ * sheet you summoned across the screen, but the chat menu is already committed
+ * on the press turn, so every visible layer easing for 300 ms after the hold
+ * was recognised just reads as waiting. Same family physics (energy-bounded
+ * settle, a whisper of overshoot), tuned to land in ~130 ms: ω ≈ 35.6 rad/s,
+ * ζ ≈ 0.84. Still a spring, so a re-open mid-flight retargets instead of
+ * restarting — a timed fade cannot do that.
+ */
+const MENU_PRESENT_SPRING = {
+  energyThreshold: 0.002,
+  mass: 0.6,
+  overshootClamping: false,
+  damping: 36,
+  stiffness: 760,
+  restDisplacementThreshold: 0.01,
+  restSpeedThreshold: 0.01,
+} as const;
 
 /**
  * How hard the chat behind the menu is frosted. Matches the shared popup
@@ -168,6 +209,14 @@ function MessageActionMenuContent({
   const insets = useSafeAreaInsets();
   const { width: screenW, height: screenH } = useWindowDimensions();
   const { progress, mounted } = usePopupFade(visible, false, onExitComplete);
+  /* The visible layers ride `present`, not `progress`: usePopupFade keeps the
+     mount/exit lifecycle (and its slow dialog spring), while `present` is the
+     fast spring above — backdrop, strip and card all land together in ~130 ms
+     of the hold being recognised. */
+  const present = useSharedValue(0);
+  useEffect(() => {
+    present.value = withSpring(visible ? 1 : 0, MENU_PRESENT_SPRING);
+  }, [visible, present]);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [previewHeight, setPreviewHeight] = useState(0);
   const [reactionsReady, setReactionsReady] = useState(false);
@@ -175,17 +224,16 @@ function MessageActionMenuContent({
   const ignoreBackdropUntilRef = useRef(0);
 
   /* The menu's first frame is the scrim, the sharp clone and the controls.
-     Starting ten looping image decoders or a full-window native capture in
-     that frame is what made the hold feel late; both join once the popup is
-     already on screen. */
+     The reaction loops join ON THAT FRAME: their ten files were prefetched the
+     moment the finger landed (prefetchReactionEmojis), so there is no network
+     or cache-cold work left to keep out of the opening — waiting another
+     140 ms only read as a delay. The full-window native capture still gets
+     one frame to itself. */
   useEffect(() => {
     if (!visible) { setReactionsReady(false); setBackdropReady(false); return; }
-    const reactions = setTimeout(() => setReactionsReady(true), 140);
+    setReactionsReady(true);
     const backdrop = setTimeout(() => setBackdropReady(true), 32);
-    return () => {
-      clearTimeout(reactions);
-      clearTimeout(backdrop);
-    };
+    return () => clearTimeout(backdrop);
   }, [visible]);
 
   useLayoutEffect(() => {
@@ -213,13 +261,13 @@ function MessageActionMenuContent({
     return () => subscription.remove();
   }, [visible, onClose]);
 
-  const backdropStyle = useAnimatedStyle(() => ({ opacity: progress.value }));
+  const backdropStyle = useAnimatedStyle(() => ({ opacity: present.value }));
 
   const popStyle = useAnimatedStyle(() => ({
-    opacity: progress.value,
+    opacity: present.value,
     transform: [
-      { scale: OPEN_SCALE_FROM + progress.value * (1 - OPEN_SCALE_FROM) },
-      { translateY: (1 - progress.value) * OPEN_TRAVEL_PX },
+      { scale: OPEN_SCALE_FROM + present.value * (1 - OPEN_SCALE_FROM) },
+      { translateY: (1 - present.value) * OPEN_TRAVEL_PX },
     ],
   }));
 
@@ -446,8 +494,8 @@ function MessageActionMenuContent({
                 <View pointerEvents="none" onLayout={event => { const next = event.nativeEvent.layout.height; setPreviewHeight(current => Math.abs(current - next) > .5 ? next : current); }} style={{ flexShrink: 0, width: layout.clone.width }}>{clone}</View>
               </ScrollView>
             </ContextSurface>
-            <ContextSurface testID="message-menu-reactions" frame={pillFrame} origin={anchor!} progress={progress}>{pill}</ContextSurface>
-            <ContextSurface testID="message-menu-actions" frame={cardFrame} origin={anchor!} progress={progress}>{card}</ContextSurface>
+            <ContextSurface testID="message-menu-reactions" frame={pillFrame} origin={anchor!} progress={present}>{pill}</ContextSurface>
+            <ContextSurface testID="message-menu-actions" frame={cardFrame} origin={anchor!} progress={present}>{card}</ContextSurface>
           </>
         ) : (
           /* No measurement (e.g. an off-screen pin-bar tap): the pre-anchor
