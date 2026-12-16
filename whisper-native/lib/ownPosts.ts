@@ -36,6 +36,13 @@ import type { FeedPost } from "./types";
 
 const listeners = new Set<(event: OwnPostEvent) => void>();
 
+/* A published row is already on screen. A focus-triggered feed refresh that
+   starts immediately afterwards can replace it with a server page that has not
+   caught up yet, so the surfaces that read this bus hold their automatic
+   refresh for a short window and let the author see the post they just made. */
+let lastOwnPostAt = 0;
+const OWN_POST_GRACE_MS = 20_000;
+
 export type OwnPostEvent =
   /** A confirmed row with no temporary row to replace (the retry path). */
   | { kind: "created"; post: FeedPost }
@@ -54,7 +61,19 @@ export function subscribeOwnPosts(listener: (event: OwnPostEvent) => void): () =
 }
 
 function emit(event: OwnPostEvent): void {
+  if (event.kind === "optimistic" || event.kind === "created" || event.kind === "confirmed") {
+    lastOwnPostAt = Date.now();
+  }
   for (const listener of [...listeners]) listener(event);
+}
+
+/** True while a just-published row deserves to stay put on its feed. */
+export function hasRecentOwnPost(maxAgeMs = OWN_POST_GRACE_MS): boolean {
+  return lastOwnPostAt > 0 && Date.now() - lastOwnPostAt < maxAgeMs;
+}
+
+export function resetOwnPostRecencyForTests(): void {
+  lastOwnPostAt = 0;
 }
 
 /**

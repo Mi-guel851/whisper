@@ -170,7 +170,23 @@ function MessageActionMenuContent({
   const { progress, mounted } = usePopupFade(visible, false, onExitComplete);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [previewHeight, setPreviewHeight] = useState(0);
+  const [reactionsReady, setReactionsReady] = useState(false);
+  const [backdropReady, setBackdropReady] = useState(false);
   const ignoreBackdropUntilRef = useRef(0);
+
+  /* The menu's first frame is the scrim, the sharp clone and the controls.
+     Starting ten looping image decoders or a full-window native capture in
+     that frame is what made the hold feel late; both join once the popup is
+     already on screen. */
+  useEffect(() => {
+    if (!visible) { setReactionsReady(false); setBackdropReady(false); return; }
+    const reactions = setTimeout(() => setReactionsReady(true), 140);
+    const backdrop = setTimeout(() => setBackdropReady(true), 32);
+    return () => {
+      clearTimeout(reactions);
+      clearTimeout(backdrop);
+    };
+  }, [visible]);
 
   useLayoutEffect(() => {
     /* Lock before the Modal receives a native touch; passive effects can run
@@ -278,13 +294,7 @@ function MessageActionMenuContent({
      legible over the defocused chat. The blur layer is therefore disabled, not
      merely covered. */
   const pill = (
-    <BlurView
-      allowLiveBlur
-      intensity={80}
-      tint={GLASS.tint}
-      blurMethod="none"
-      style={[styles.emojiPill, { width: layout?.pill.width ?? fallbackPillWidth }]}
-    >
+    <View style={[styles.emojiPill, { width: layout?.pill.width ?? fallbackPillWidth }]}>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.emojiRow} bounces={false}>
         {REACTION_EMOJIS.map((emoji) => {
           const selected = myEmoji === emoji;
@@ -303,22 +313,16 @@ function MessageActionMenuContent({
                   while the bar is open. It is a control, not a message, so the
                   loop is the point — and `expo-image` keeps it on the decoding
                   thread and in the disk cache (`components/chat/AnimatedEmoji`). */}
-              <AnimatedEmoji emoji={emoji} size={30} autoPlay loop enableTapToReplay={false} />
+              <AnimatedEmoji emoji={emoji} size={30} autoPlay={reactionsReady} loop enableTapToReplay={false} />
             </Pressable>
           );
         })}
       </ScrollView>
-    </BlurView>
+    </View>
   );
 
   const card = (
-    <BlurView
-      allowLiveBlur
-      intensity={80}
-      tint={GLASS.tint}
-      blurMethod="none"
-      style={[styles.card, cardMenuStyle]}
-    >
+    <View style={[styles.card, cardMenuStyle]}>
       {paletteOpen ? (
         <View>
           <Pressable onPress={() => setPaletteOpen(false)} style={styles.action} accessibilityRole="button">
@@ -382,7 +386,7 @@ function MessageActionMenuContent({
           ))}
         </ScrollView>
       )}
-    </BlurView>
+    </View>
   );
 
   if (!mounted) return null;
@@ -395,7 +399,7 @@ function MessageActionMenuContent({
           the blur engine can actually sample it) under a subtle themed dim.
           Everything underneath is inert until the menu closes. */}
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, backdropStyle]}>
-        <BlurView
+        {backdropReady ? <BlurView
           allowLiveBlur
           intensity={CONTEXT_BLUR_INTENSITY}
           /* The frost must show the CONVERSATION, so it samples the screen's
@@ -420,7 +424,7 @@ function MessageActionMenuContent({
           blurMethod={BLUR_METHOD}
           autoUpdate={false}
           style={StyleSheet.absoluteFill}
-        />
+        /> : null}
         <View style={[StyleSheet.absoluteFill, styles.scrimTint]} />
       </Animated.View>
         <Pressable

@@ -1,6 +1,6 @@
 import { dataPreferences } from "@/lib/localFirst/media";
-import { useEffect, useState } from "react";
-import { Text, View, StyleSheet } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { AppState, Text, View, StyleSheet } from "react-native";
 import { router, usePathname } from "expo-router";
 import { useSession } from "@/lib/session";
 import {
@@ -16,6 +16,7 @@ import { Sheet } from "./Sheet";
 import { GradientButton } from "./GradientButton";
 import { COLORS, useStyles } from "@/lib/theme";
 import { useCallPriority } from "@/lib/useCallPriority";
+import { trimImageMemory } from "@/lib/imageMemory";
 /** One root-owned sync lifecycle; prompts never interrupt a conversation/call. */
 export function LocalFirstRuntime() {
   const { userId } = useSession(),
@@ -23,6 +24,19 @@ export function LocalFirstRuntime() {
     call = useCallPriority(),
     styles = useStyles(makeStyles);
   const [restore, setRestore] = useState<RestoreState>(EMPTY_RESTORE);
+  const trimTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => {
+      if (trimTimer.current) { clearTimeout(trimTimer.current); trimTimer.current = null; }
+      /* A quick app switch should keep its images. A long background stay is
+         the safe moment to give the decoded bitmaps back. */
+      if (state === "background") trimTimer.current = setTimeout(trimImageMemory, 15_000);
+    });
+    return () => {
+      sub.remove();
+      if (trimTimer.current) clearTimeout(trimTimer.current);
+    };
+  }, []);
   useEffect(() => {
     if (!userId) {
       setRestore(EMPTY_RESTORE);

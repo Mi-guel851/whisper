@@ -22,7 +22,16 @@ export function MorphSheet({ visible, originRef, children, style, onExitComplete
  const needsOrigin = useRef(true);
  const exitCallback = useRef(onExitComplete); exitCallback.current = onExitComplete;
  const complete = useCallback((id: number) => { if (id === generation.current && !shown.current) { needsOrigin.current = true; exitCallback.current?.(); } }, []);
- const layout = useCallback((_event: LayoutChangeEvent) => {
+ const layout = useCallback((event: LayoutChangeEvent) => {
+  /* A Modal can report a zero-sized window frame before its native window is
+     ready. The layout event still knows the card's real size, so seat it
+     immediately; the window measurement below only corrects the origin. This
+     is what keeps a blurred backdrop from appearing with no panel on top. */
+  const box = event?.nativeEvent?.layout;
+  if (box && box.width > 0 && box.height > 0) {
+   target.value = { x: 0, y: 0, width: box.width, height: box.height };
+   setSeated(true);
+  }
   host.current?.measureInWindow((x, y, width, height) => {
    if (width <= 0 || height <= 0) return;
    target.value = { x, y, width, height };

@@ -80,7 +80,7 @@ const MESSAGE_COLUMNS =
  * one that went quiet last week. The table query stays as the deploy-order
  * fallback so an unmigrated project still opens the inbox.
  */
-async function networkfetchConversations(userId: string): Promise<ConversationRow[]> {
+async function networkfetchConversations(userId: string): Promise<{ rows: ConversationRow[]; authoritative: boolean }> {
   /* `inbox_conversations` and the `conversations` table behind the fallback
      are both authenticated-only. The session gate awaits Supabase's restore
      (the account store can know the userId before the client has a token),
@@ -95,7 +95,13 @@ async function networkfetchConversations(userId: string): Promise<ConversationRo
 
   const { data: exact, error: exactError } = await supabase.rpc("inbox_conversations");
 
-  if (!exactError && exact) return exact as ConversationRow[];
+  if (!exactError && exact) {
+    const rows = exact as ConversationRow[];
+    /* Both the RPC and its fallback cap at 300. A shorter answer is the whole
+       inbox, so the local index can revoke conversations the server omitted;
+       a full page cannot prove anything about row 301. */
+    return { rows, authoritative: rows.length < 300 };
+  }
 
   if (exactError) {
     warnFallbackOnce(
@@ -113,7 +119,8 @@ async function networkfetchConversations(userId: string): Promise<ConversationRo
     .limit(300);
 
   if (error) throw error;
-  return (data || []) as ConversationRow[];
+  const rows = (data || []) as ConversationRow[];
+  return { rows, authoritative: rows.length < 300 };
 }
 
 /**
@@ -1159,7 +1166,7 @@ export async function hideMessageForMe(userId: string, messageId: string): Promi
 }
 
 export async function fetchConversations(userId:string):Promise<ConversationRow[]> {
- return coordinated(`conversations:${userId}`,async()=>{const rows=await networkfetchConversations(userId);await saveConversations(userId,rows).catch(()=>{});return rows;});
+ return coordinated(`conversations:${userId}`,async()=>{const {rows,authoritative}=await networkfetchConversations(userId);await saveConversations(userId,rows,authoritative).catch(()=>{});return rows;});
 }
 
 export async function fetchConversation(conversationId:string):Promise<ConversationRow|null> {

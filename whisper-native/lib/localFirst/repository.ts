@@ -46,7 +46,7 @@ export async function saveConversations(
           [
             row.id,
             row.user_a === owner ? row.user_b : row.user_a,
-            row.last_message_at ?? "",
+            row.latest_message_at ?? row.last_message_at ?? "",
             JSON.stringify(row),
           ]
         );
@@ -91,6 +91,15 @@ export async function canReadConversation(owner: string, id: string) {
 export async function revokeConversation(owner: string, id: string) {
   await withAccountDb(owner, async (db) => {
     await db.runAsync("UPDATE conversations SET revoked=1 WHERE id=?", [id]);
+  });
+  notifyLocal(owner);
+}
+/** Opening a thread clears its badge on this device immediately. The next
+ * server refresh still owns the real count; this is what keeps an offline
+ * restart from resurrecting a badge the reader already cleared. */
+export async function clearConversationUnread(owner: string, id: string) {
+  await withAccountDb(owner, async (db) => {
+    await db.runAsync("UPDATE conversations SET unread=0 WHERE id=?", [id]);
   });
   notifyLocal(owner);
 }
@@ -198,6 +207,21 @@ export async function localInbox(owner: string): Promise<LocalInbox> {
       } catch {}
     }
     return result;
+  });
+}
+/** Cached message text, not only the latest preview. This is what makes the
+ * inbox search useful offline; the caller debounces it because the local
+ * database is encrypted and a scan is more expensive than filtering rows. */
+export async function searchConversationIds(owner: string, query: string, limit = 200) {
+  const term = query.trim();
+  if (!term) return new Set<string>();
+  const escaped = term.replace(/[\\%_]/g, (value) => `\\${value}`);
+  return withAccountDb(owner, async (db) => {
+    const rows = await db.getAllAsync<{ conversation_id: string }>(
+      `SELECT DISTINCT m.conversation_id FROM messages m JOIN conversations c ON c.id=m.conversation_id WHERE c.revoked=0 AND json_extract(m.body,'$.content') COLLATE NOCASE LIKE ? ESCAPE '\\' LIMIT ?`,
+      [`%${escaped}%`, limit]
+    );
+    return new Set(rows.map((row) => row.conversation_id));
   });
 }
 export async function saveReactions(

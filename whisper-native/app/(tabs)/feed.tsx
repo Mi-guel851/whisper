@@ -33,7 +33,7 @@ import { fetchFeedPage, fetchSpotlight, type FeedSort } from "@/lib/feed";
 import { renderableFeedRows } from "@/lib/feedRows";
 import { fetchUnreadCount } from "@/lib/notifications";
 import { openFeedDrawer, updateFeedDrawerPayload } from "@/lib/feedDrawerStore";
-import { subscribeOwnPosts } from "@/lib/ownPosts";
+import { hasRecentOwnPost, subscribeOwnPosts } from "@/lib/ownPosts";
 import { supabase } from "@/lib/supabase";
 import { dailyQuestionFor } from "@/lib/games";
 import { vibrate } from "@/lib/haptics";
@@ -186,12 +186,21 @@ export default function Home() {
 
   useEffect(() => {
     const rows = renderableFeedRows(preview.data);
-    postsRef.current = rows;
-    setPosts(rows);
+    /* A preview refresh must not erase a row the author just published and is
+       still waiting to see. Pending rows stay above the server page until the
+       own-post bus confirms or fails them. */
+    const pending = postsRef.current.filter(
+      (row) => row.author_id === userId && (row.send_state === "sending" || row.send_state === "failed")
+    );
+    const next = pending.length
+      ? [...pending, ...rows.filter((row) => !pending.some((waiting) => waiting.id === row.id))].slice(0, PREVIEW_COUNT * 2)
+      : rows;
+    postsRef.current = next;
+    setPosts(next);
     setPostsOwner(userId);
-    engagement.seed(rows, userId ?? "");
-    void engagement.markReposts(rows);
-    void engagement.markSaved(rows);
+    engagement.seed(next, userId ?? "");
+    void engagement.markReposts(next);
+    void engagement.markSaved(next);
   }, [preview.data, userId, engagement.seed, engagement.markReposts, engagement.markSaved]);
 
   useEffect(() => {
@@ -325,7 +334,7 @@ export default function Home() {
          first; scheduled work is automatically held for the first 250 ms. */
       const task = scheduleUiWork(() => {
         const cachedPreview = peekCache<FeedPost[]>(`home-preview:${userId}:${previewSort}`);
-        if (refreshPreview && isOnline() && (!cachedPreview || cachedPreview.age >= 30_000)) void previewRefreshRef.current();
+        if (refreshPreview && !hasRecentOwnPost() && isOnline() && (!cachedPreview || cachedPreview.age >= 30_000)) void previewRefreshRef.current();
         void refreshBadges(userId);
         if (shouldRevalidate(spotlightReadAt.current, 30_000)) {
           spotlightReadAt.current = Date.now();

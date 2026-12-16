@@ -100,6 +100,19 @@ test("one emoji press invokes exactly one reaction callback", () => {
   assert.equal((emojiActions.match(/onReact\(emoji\)/g) ?? []).length, 1);
 });
 
+test("the reaction strip paints still glyphs before starting its image decoders", () => {
+  assert.match(menu, /const \[reactionsReady, setReactionsReady\] = useState\(false\)/);
+  assert.match(menu, /setTimeout\(\(\) => setReactionsReady\(true\), 140\)/);
+  assert.match(menu, /autoPlay=\{reactionsReady\}/);
+  assert.match(menu, /const \[backdropReady, setBackdropReady\] = useState\(false\)/);
+  assert.match(menu, /setTimeout\(\(\) => setBackdropReady\(true\), 32\)/);
+  assert.match(menu, /backdropReady \? <BlurView/);
+  const pill = menu.slice(menu.indexOf("const pill ="), menu.indexOf("const card ="));
+  const card = menu.slice(menu.indexOf("const card ="), menu.indexOf("if (!mounted)"));
+  assert.doesNotMatch(pill, /<BlurView/, "the reaction strip is an opaque control, not a second blur pass");
+  assert.doesNotMatch(card, /<BlurView/, "the action card is an opaque control, not a second blur pass");
+});
+
 test("opening release is guarded and the native overlay is mounted only while visible", async () => {
 const source = readCurrentFile(new URL("../components/chat/MessageActionMenu.tsx", import.meta.url), "utf8");
 assert.match(source, /if \(!mounted\)/); assert.match(source, /usePopupFade\(visible, false, onExitComplete\)/); assert.match(source, /onRequestClose/); assert.match(source, /previewWidth|cloneScrollable/);

@@ -5,7 +5,8 @@ const test = require("node:test"),
 const createHost = require("./helpers/local-first-host.cjs");
 const A = "11111111-1111-4111-a111-111111111111",
   B = "22222222-2222-4222-a222-222222222222",
-  C = "33333333-3333-4333-a333-333333333333";
+  C = "33333333-3333-4333-a333-333333333333",
+  D = "44444444-4444-4444-a444-444444444444";
 const message = (i, extra = {}) => ({
   id: `00000000-0000-4000-a000-${String(i).padStart(12, "0")}`,
   conversation_id: C,
@@ -43,6 +44,46 @@ test("SQLite local-first data, cursor ordering, restart, tombstones, isolation a
     };
     await repo.saveConversations(A, [conversation]);
     await t.test(
+      "the inbox keeps exact activity order and clears unread durably",
+      async () => {
+        const exact = {
+          ...conversation,
+          id: D,
+          last_message_at: "2026-11-20T12:00:00Z",
+          latest_message_at: "2026-11-29T13:00:00Z",
+        };
+        await repo.saveConversations(A, [conversation, exact]);
+        let inbox = await repo.localInbox(A);
+        assert.equal(inbox.rows[0].id, D, "latest_message_at orders the offline inbox, not a stale last_message_at");
+        await repo.saveInbox(A, {
+          rows: [conversation, exact],
+          previews: {},
+          unread: { [C]: 2, [D]: 4 },
+          locked: [],
+          friendIds: [],
+        });
+        inbox = await repo.localInbox(A);
+        assert.equal(inbox.unread[D], 4);
+        await repo.clearConversationUnread(A, D);
+        await db.closeLocalDatabases();
+        inbox = await repo.localInbox(A);
+        assert.equal(inbox.unread[D], 0, "opening a thread survives an offline restart");
+        await repo.saveConversations(A, [conversation], true);
+        assert.equal(await repo.localConversation(A, D), null, "a complete server index revokes omitted chats");
+        const preview = message(1);
+        await repo.saveInbox(A, {
+          rows: [conversation],
+          previews: { [C]: preview },
+          unread: { [C]: 1 },
+          locked: [],
+          friendIds: [],
+        });
+        assert.equal((await repo.localInbox(A)).previews[C].id, preview.id);
+        await repo.tombstoneMessage(A, preview.id, C);
+        assert.equal((await repo.localInbox(A)).previews[C], undefined, "a deleted preview is not resurrected offline");
+      }
+    );
+    await t.test(
       "10,000 message indexed keyset history and microsecond tie ordering",
       async () => {
         const rows = Array.from({ length: 10000 }, (_, i) => message(i + 1));
@@ -64,6 +105,14 @@ test("SQLite local-first data, cursor ordering, restart, tombstones, isolation a
             twoIndexedPagesMs: Math.round(performance.now() - read),
           })
         );
+      }
+    );
+    await t.test(
+      "offline search reads cached message text, not only the latest preview",
+      async () => {
+        assert.ok((await repo.searchConversationIds(A, "Message 5000")).has(C));
+        assert.equal((await repo.searchConversationIds(A, "missing phrase")).size, 0);
+        assert.equal((await repo.searchConversationIds(A, "%")).size, 0, "LIKE wildcards are literal search text");
       }
     );
     await t.test(

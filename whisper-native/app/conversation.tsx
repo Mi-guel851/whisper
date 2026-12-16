@@ -3,7 +3,7 @@ import { PopupTextInput } from "@/components/PopupTextInput";
 import { withReadDeadline } from "@/lib/readDeadline";
 import { pendingMessage } from "@/lib/localFirst/pendingMessage";
 import { getLocalValue,setLocalValue } from "@/lib/localFirst/database";
-import { localConversation, localReactions, saveReactions, saveConversations, tombstoneMessage } from "@/lib/localFirst/repository";
+import { clearConversationUnread, localConversation, localReactions, saveReactions, saveConversations, tombstoneMessage } from "@/lib/localFirst/repository";
 import { sendQueuedEntry } from "@/lib/localFirst/sender";
 import { retainMedia, localMedia, releaseStaging, currentMediaOwner } from "@/lib/localFirst/media";
 import { borderlessPopupStyle } from "@/lib/popupChrome";
@@ -1666,7 +1666,10 @@ function ConversationScreen() {
       .filter((message) => message.sender_id !== userId && !message.read_at)
       .map((message) => message.id);
 
-    if (unread.length > 0) void markRead(unread);
+    if (unread.length > 0) {
+      void markRead(unread);
+      void clearConversationUnread(userId, conversationId).catch(() => {});
+    }
     void stampConversationRead(conversationId, userId, conversation);
     void refreshBadges(userId);
     /* Reading the thread settles its alerts on this device. Server read state is

@@ -54,8 +54,12 @@ test("Android's backdrop tint is a veil, not a wall", () => {
      white was the white one. Over a real capture the gentle members read
      as frost: ultra-thin dark material at night, `default` by day. */
   assert.match(menu, /GLASS\.tint === "dark"\s*\? "systemUltraThinMaterialDark"\s*: "default"/);
-  /* The pill and card keep the themed glass — material, not backdrop. */
-  assert.match(menu, /intensity=\{80\}\s*tint=\{GLASS\.tint\}/);
+  /* The pill and card are opaque controls, not a second backdrop pass. */
+  const pill = menu.slice(menu.indexOf("const pill ="), menu.indexOf("const card ="));
+  const card = menu.slice(menu.indexOf("const card ="), menu.indexOf("if (!mounted)"));
+  for (const [name, source] of [["pill", pill], ["card", card]]) {
+    assert.doesNotMatch(source, /<BlurView/, `${name} keeps no live blur`);
+  }
 });
 
 test("the backdrop frosts the REAL conversation, not the static canvas", async () => {
@@ -95,7 +99,7 @@ test("reconnect reconciles silently instead of re-dealing the feed", () => {
 
 test("pull-release and online re-entry refresh while pagination waits for the reset layout", async () => {
 const source = readCurrentFile(new URL("../screens/feed/PublicFeedScreen.tsx", import.meta.url), "utf8");
-assert.match(source, /if \(!didOpen\.current \|\| postsRef\.current\.length === 0\)/); assert.match(source, /else if \(isOnline\(\)\) quietSyncRef\.current\(\)/); assert.match(source, /onRefresh=\{\(\) => void refreshFeed\(\)\}/);
+assert.match(source, /const recentOwnPost = hasRecentOwnPost\(\)/); assert.match(source, /if \(!didOpen\.current \|\| !hasRows\)/); assert.match(source, /else if \(!recentOwnPost && isOnline\(\)\) quietSyncRef\.current\(\)/); assert.match(source, /onRefresh=\{\(\) => void refreshFeed\(\)\}/);
 });
 
 /* ===================================================================== *

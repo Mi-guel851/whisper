@@ -1,6 +1,6 @@
 import { localAccount, onLocalAccountChange } from "@/lib/localFirst/account";
 import { PopupTextInput } from "@/components/PopupTextInput";
-import { localInbox, saveInbox } from "@/lib/localFirst/repository";
+import { clearConversationUnread, localInbox, saveInbox, searchConversationIds, tombstoneMessage } from "@/lib/localFirst/repository";
 import { prewarmConversation } from "@/lib/messageStore";
 import { subscribeLocal } from "@/lib/localFirst/database";
 import { borderlessPopupStyle } from "@/lib/popupChrome";
@@ -22,7 +22,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { ViewOnceMark } from "@/components/ViewOnceMark";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AppState, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type GestureResponderEvent } from "react-native";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import { SpringModal as Modal } from "@/components/SpringModal";
@@ -154,6 +154,7 @@ function Dms() {
   const [friendIds, setFriendIds] = useState<string[]>([]);
   const [onlineIds, setOnlineIds] = useState<Set<string>>(new Set());
   const [search, setSearch] = useState("");
+  const [localSearchMatches, setLocalSearchMatches] = useState<ReadonlySet<string>>(() => new Set());
   const [showArchived,setShowArchived]=useState(false);
   const [loading, setLoading] = useState(true);
   const localReady=useRef(false);
@@ -175,6 +176,12 @@ function Dms() {
   const inboxSnapshotRef = useRef<InboxCache>({ rows: [], previews: {}, unread: {}, locked: [], friendIds: [] });
   const refreshReactionPreviewsRef = useRef<(() => void) | null>(null);
   const loadRequestRef = useRef(0);
+  /* Focus, channel readiness and a live event can all ask for the same refresh
+     in the same tick. Coalesce them into one network pass; the old code ran
+     two full inbox reads and repainted the list twice on a normal open. */
+  const loadInFlightRef = useRef(false);
+  const loadQueuedRef = useRef(false);
+  const loadStartedAtRef = useRef(0);
   const unreadRevisions = useRef(new Map<string, number>());
   const inboxOwner = useRef(userId); inboxOwner.current = userId;
   const unreadRefreshTimersRef = useRef(new Map<string, ReturnType<typeof setTimeout>>());
@@ -239,6 +246,9 @@ function Dms() {
 
   const load = useCallback(async () => {
     if (!userId) return;
+    if (loadInFlightRef.current) { loadQueuedRef.current = true; return; }
+    loadInFlightRef.current = true;
+    loadStartedAtRef.current = Date.now();
     const request = ++loadRequestRef.current;
     const unreadAtStart = new Map(unreadRevisions.current);
 
@@ -312,9 +322,16 @@ function Dms() {
         showToast("Couldn't load conversations.", { variant: "error" });
       }
     } finally {
-      if (request === loadRequestRef.current && inboxOwner.current === userId) {
+      const current = request === loadRequestRef.current && inboxOwner.current === userId;
+      if (current) {
         if(localReady.current||inboxSnapshotRef.current.rows.length||!isOnline())setLoading(false);
-        setRefreshing(false);
+        if (!loadQueuedRef.current) setRefreshing(false);
+      }
+      loadInFlightRef.current = false;
+      if (inboxOwner.current !== userId) loadQueuedRef.current = false;
+      else if (loadQueuedRef.current) {
+        loadQueuedRef.current = false;
+        void load();
       }
     }
   }, [inboxKey, showToast, userId]);
@@ -358,10 +375,21 @@ function Dms() {
       if (refreshTimer) return;
       refreshTimer = setTimeout(() => { refreshTimer = null; void load(); }, 80);
     };
+    /* Channel readiness is not a second reason to fetch the same inbox that a
+       focus refresh just started. Only a readiness signal after the opening
+       burst gets its own catch-up read. */
+    const readyReload = () => {
+      if (Date.now() - loadStartedAtRef.current < 750) return;
+      reload();
+    };
     const stop = subscribeInboxLive(userId, event => {
       if (disposed || inboxOwner.current !== userId || event.eventType === "typing") return;
       const message = event.new as DirectMessage;
       const cid = message.conversation_id ?? event.old.conversation_id;
+      /* A deleted latest message must not be resurrected from the local
+         messages table on the next offline hydration. */
+      if (event.eventType === "DELETE" && cid && (message.id ?? event.old.id))
+        void tombstoneMessage(userId, message.id ?? event.old.id!, cid).catch(() => {});
       if (!isScreenActive()) inboxLoadedAt.current = 0;
       const result = applyInboxEvent(inboxSnapshotRef.current, event, userId, AppState.currentState === "active" ? activeConversationId() : null);
       if (cid && (result.changed || (event.eventType === "UPDATE" && message.read_at))) {
@@ -398,7 +426,7 @@ function Dms() {
         }, 140));
       }
       if (result.reload) reload();
-    }, reload);
+    }, readyReload);
     return () => {
       disposed = true; stop(); if (refreshTimer) clearTimeout(refreshTimer);
       for (const timer of unreadRefreshTimersRef.current.values()) clearTimeout(timer);
@@ -487,17 +515,39 @@ function Dms() {
     };
   }, [inboxKey, isScreenActive, userId]));
 
-  const filtered = search.trim()
-    ? rows.filter((row) => {
-        const other = userId ? otherParticipant(row, userId) : null;
-        const preview = previews[row.id];
-        /* Chat anonymity is global: the search matches the anonymous handle
-           and the message text. A peer's real display name is not part of
-           the inbox and is never searched. */
-        const haystack = `${other ?? ""} ${preview?.content ?? ""}`.toLowerCase();
-        return haystack.includes(search.trim().toLowerCase());
-      })
-    : rows;
+  /* Keep the field ahead of the list: typing must not wait for a 1,000-row
+     filter. The deferred query settles into the same memoised pass, and the
+     needle is normalised once instead of once per row. */
+  const deferredSearch = useDeferredValue(search);
+  const searchNeedle = deferredSearch.trim().toLowerCase();
+  /* Search the encrypted transcript cache too, not only the latest preview.
+     This is the difference between "find this chat" and "find this message"
+     when the device is offline. */
+  useEffect(() => {
+    if (!userId || !searchNeedle) {
+      setLocalSearchMatches((current) => (current.size ? new Set() : current));
+      return;
+    }
+    let alive = true;
+    const timer = setTimeout(() => {
+      void searchConversationIds(userId, deferredSearch.trim())
+        .then((ids) => { if (alive) setLocalSearchMatches(ids); })
+        .catch(() => {});
+    }, 120);
+    return () => { alive = false; clearTimeout(timer); };
+  }, [deferredSearch, searchNeedle, userId]);
+  const filtered = useMemo(() => {
+    if (!searchNeedle) return rows;
+    return rows.filter((row) => {
+      const other = userId ? otherParticipant(row, userId) : null;
+      const preview = previews[row.id];
+      /* Chat anonymity is global: the search matches the anonymous handle
+         and the message text. A peer's real display name is not part of
+         the inbox and is never searched. */
+      const haystack = `${other ?? ""} ${preview?.content ?? ""}`.toLowerCase();
+      return haystack.includes(searchNeedle) || localSearchMatches.has(row.id);
+    });
+  }, [localSearchMatches, previews, rows, searchNeedle, userId]);
 
   /* Pinned chats stay above the rest of the inbox, while preserving the
      server's latest-message order inside each group. */
@@ -546,7 +596,10 @@ function Dms() {
       unreadRevisions.current.set(conversation.id, (unreadRevisions.current.get(conversation.id) ?? 0) + 1);
       setUnread((current) => (current[conversation.id] ? { ...current, [conversation.id]: 0 } : current));
       const other = userId ? otherParticipant(conversation, userId) : null;
-      if (userId) void prewarmConversation(userId, conversation.id);
+      if (userId) {
+        void clearConversationUnread(userId, conversation.id).catch(() => {});
+        void prewarmConversation(userId, conversation.id);
+      }
       router.push({
         pathname: "/conversation",
         params: { conversationId: conversation.id, ...(other ? { otherId: other } : {}) },
@@ -741,15 +794,15 @@ function Dms() {
             ) : (
               <View style={styles.emptyWrap}>
                 <EmptyState
-                  icon={search.trim() ? "search-outline" : "chatbubbles-outline"}
-                  title={localError?"Saved chats unavailable":search.trim() ? "No matches" : "No conversations yet"}
+                  icon={deferredSearch.trim() ? "search-outline" : "chatbubbles-outline"}
+                  title={localError?"Saved chats unavailable":deferredSearch.trim() ? "No matches" : "No conversations yet"}
                   body={
-                    search.trim()
-                      ? `Nothing here matches “${search.trim()}”.`
+                    deferredSearch.trim()
+                      ? `Nothing here matches “${deferredSearch.trim()}”.`
                       : "Anyone who whispers you shows up here. Find someone active in Friends and start the first one."
                   }
-                  actionLabel={localError?"Retry":search.trim() ? undefined : "Find people"}
-                  onAction={localError?()=>localRefresh.current?.():search.trim() ? undefined : () => router.push("/friends")}
+                  actionLabel={localError?"Retry":deferredSearch.trim() ? undefined : "Find people"}
+                  onAction={localError?()=>localRefresh.current?.():deferredSearch.trim() ? undefined : () => router.push("/friends")}
                 />
               </View>
             )
