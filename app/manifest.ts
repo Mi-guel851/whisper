@@ -31,11 +31,14 @@ export default function manifest(): MetadataRoute.Manifest {
     /* The native app's own launcher icon (the same 1024px art whisper-native
        ships as `assets/icon.png`), not the ghost mascot. Google's search
        result, the installed PWA and every browser tab read this icon — the
-       brand a searcher sees has to match the app they install. One entry
-       covers both purposes: the artwork is full-bleed, so it survives the
+       brand a searcher sees has to match the app they install. Two entries
+       over the same file: the spec would allow the combined purpose
+       "any maskable" in one entry, but the manifest route's types accept a
+       single purpose each, and the artwork is full-bleed — it survives the
        maskable safe-zone crop as well as an unmasked "any" use. */
     icons: [
-      { src: "/icon.png", sizes: "1024x1024", type: "image/png", purpose: "any maskable" },
+      { src: "/icon.png", sizes: "1024x1024", type: "image/png", purpose: "any" },
+      { src: "/icon.png", sizes: "1024x1024", type: "image/png", purpose: "maskable" },
     ],
   };
 }
