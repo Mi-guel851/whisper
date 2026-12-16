@@ -15,7 +15,7 @@ import {
   tabBarPalette,
   tabBarPlatformProps,
 } from "@/lib/nativeTabBar";
-import { NATIVE_TAB_ICONS } from "@/lib/nativeTabIcons";
+import { nativeTabIcons } from "@/lib/nativeTabIcons";
 import { usePaletteSubscription } from "@/lib/theme";
 
 export default function TabLayout() {
@@ -30,6 +30,9 @@ export default function TabLayout() {
      component just was. */
   usePaletteSubscription();
   const palette = tabBarPalette();
+  /* The focused icon's artwork follows the palette too: the baked Whisper
+     ramp everywhere except mono, which selects in white. */
+  const icons = nativeTabIcons();
   const translucent = supportsTranslucentTabBar(Platform.OS, Platform.Version);
   const nativeBlur = Platform.OS === "android" && NativeModules.WhisperNativeTabBlur?.available === true;
   const platformProps = tabBarPlatformProps(Platform.OS, translucent, nativeBlur);
@@ -68,7 +71,7 @@ export default function TabLayout() {
         return (
           <NativeTabs.Trigger key={item.name} name={item.name}>
             <NativeTabs.Trigger.Icon
-              src={NATIVE_TAB_ICONS[item.name]}
+              src={icons[item.name]}
               renderingMode="template"
               selectedColor={palette.selected}
             />

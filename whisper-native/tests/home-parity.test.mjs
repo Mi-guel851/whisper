@@ -18,8 +18,9 @@
  *             empty state through to the friends hub
  *   stats     "Messages received" · "Link visits" · "Whispers sent", each a
  *             ticker tile: value · crypto caret delta · seven-day week bars
- *   feed      "Community" · "Public feed" · "Fresh thoughts from real people
- *             across Whisper." · "View all" · exactly three roots, live
+ *   feed      "Community" · "Public feed" · the whisper-gradient "View all"
+ *             pill · exactly three roots, live — and offline, the reconnect
+ *             card instead of a saved copy
  *   details   "Activity & recent whispers" · "Need something to share?"
  *   rail      "Whisper Premium" — the redesign dropped the people card
  *
@@ -52,7 +53,7 @@ test("home uses one scroll owner with a fixed header and the redesigned section 
     "<ProfileNudgeCard",
     "<AnonymousLinkHero",
     "<HomePeopleRail",
-    "Fresh thoughts from real people across Whisper.",
+    ">Public feed<",
     "<AppHomeDetails",
     "<AppHomePremium",
   ];
@@ -69,9 +70,13 @@ test("home uses one scroll owner with a fixed header and the redesigned section 
      exactly its three roots. */
   assert.doesNotMatch(home, /<PublicFeedComposeBar/, "the dashboard has no composer");
   assert.doesNotMatch(home, /<AppHomePeople/, "the rail is the Premium card alone");
-  assert.match(home, /const PREVIEW_COUNT = 6;/);
+  /* The preview's count and query live with the prefetch that warms the same
+     envelope (lib/homePreview.ts); the screen still caps its list by it. */
+  const previewSource = read("../lib/homePreview.ts");
+  assert.match(previewSource, /export const HOME_PREVIEW_COUNT = 6;/);
+  assert.match(home, /const PREVIEW_COUNT = HOME_PREVIEW_COUNT;/);
   assert.match(home, /posts\.slice\(0, PREVIEW_COUNT\)/);
-  assert.ok(home.indexOf("<HomeStatsRow") > home.indexOf("Fresh thoughts from real people"), "the ticker sits after the feed preview");
+  assert.ok(home.indexOf("<HomeStatsRow") > home.indexOf(">Public feed<"), "the ticker sits after the feed preview");
   assert.ok(home.indexOf("<HomeStatsRow") < home.indexOf("<AppHomeDetails"), "and above the disclosures");
   /* The cards are the list items: rendered between the header sections and
      the footer, by the one FlashList — through the memoized cell since the
@@ -115,7 +120,6 @@ test("every section keeps the redesign's own words", () => {
   for (const copy of [
     "Community",
     "Public feed",
-    "Fresh thoughts from real people across Whisper.",
     "View all",
     "No public whispers here yet",
     "New anonymous conversations will appear here.",
@@ -123,6 +127,13 @@ test("every section keeps the redesign's own words", () => {
   ]) {
     assert.ok(home.includes(copy), `the feed section keeps “${copy}”`);
   }
+  /* 2026-12-16 — the heading is the web's: title + gradient pill, no
+     descriptive line under it, and never a "saved copy" note. Offline shows
+     the reconnect card instead of a stalled or cached list. */
+  assert.doesNotMatch(home, /Fresh thoughts from real people/);
+  assert.doesNotMatch(home, /Showing a saved copy/);
+  assert.match(home, /<OfflineReconnectCard/);
+  assert.match(home, /<LinearGradient\s+colors=\{GRADIENT_COLORS\}/);
   const nudge = read("../components/home/ProfileNudgeCard.tsx");
   for (const copy of ["Finish setting up your profile", "Complete profile"]) {
     assert.ok(nudge.includes(copy), `the nudge keeps “${copy}”`);

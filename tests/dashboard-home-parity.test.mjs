@@ -162,14 +162,15 @@ assert.match(web.preview, /DASHBOARD_POST_COUNT = 6/);
 assert.match(web.preview, /slice\(0, DASHBOARD_POST_COUNT\)/);
 assert.ok(!web.preview.includes("PublicFeedComposeBar"), "the web dashboard has no public-post composer");
 /* The native dashboard preview now matches: exactly three roots, the section
-   head's own words, the redesign's empty state — and no composer. */
-assert.match(native.home, /const PREVIEW_COUNT = 6;/);
+   head's own words, the redesign's empty state — and no composer. The count
+   lives with the loader the prefetch warms (whisper-native/lib/homePreview.ts). */
+assert.match(native.home, /const PREVIEW_COUNT = HOME_PREVIEW_COUNT;/);
 assert.match(native.home, /posts\.slice\(0, PREVIEW_COUNT\)/);
+assert.match(await read("whisper-native/lib/homePreview.ts"), /export const HOME_PREVIEW_COUNT = 6;/);
 assert.ok(!native.home.includes("<PublicFeedComposeBar"), "the native dashboard has no public-post composer");
 for (const phrase of [
   "Community",
   "Public feed",
-  "Fresh thoughts from real people across Whisper.",
   "New anonymous conversations will appear here.",
   "Open Public Feed",
 ]) {
@@ -235,7 +236,7 @@ ok("both rails are the Premium card alone, with no duplicate suggestions");
 /* The screenshot's page order, on both clients: cover hero → people rail →
    compose + feed; the live ticker closes the page above the disclosures. */
 for (const [label, source, markers] of [
-  ["native home", native.home, ["<AnonymousLinkHero", "<HomePeopleRail", "Fresh thoughts from real people", "<HomeStatsRow"]],
+  ["native home", native.home, ["<AnonymousLinkHero", "<HomePeopleRail", ">Public feed<", "<HomeStatsRow"]],
   ["web page", web.page, ["<AnonymousLinkHero", "<HomePeopleRail", "<PublicFeedPreview", "<HomeStatsRow"]],
 ]) {
   let previous = -1;

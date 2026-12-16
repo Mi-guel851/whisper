@@ -224,6 +224,9 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   profileScopeRef.current = profileScope;
   const previousScopeRef = useRef(profileScope);
   const loadedScopeRef = useRef(profileScope);
+  /* One silent auto-retry is allowed per scope before the error screen (see
+     the effect below); a new subject starts with a fresh allowance. */
+  const autoRetryRef = useRef(false);
   const profileLoadRequest = useRef(0);
   const profileFocused = useRef(false);
   const anonymousOther = mode === "user";
@@ -369,6 +372,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     setBlockedByMe(false);
     setChatBusy(false);
     setWallet(null);
+    autoRetryRef.current = false;
     setLoadFailed(false);
     setLoading(true);
   }, [profileScope]);
@@ -756,6 +760,28 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   }, [mode, viewerId, sessionLoading, subjectIdProp, usernameParam, profileScope, loadVerification, loadPin, loadStats, loadSaved, loadFriendState, loadBlockedState]);
   loadRef.current = load;
   useReconnect(useCallback(() => { if (profileFocused.current) void load(); }, [load]));
+  /* ONE SILENT RETRY BEFORE THE ERROR SCREEN. The reported failure was a
+     cold-cache timeout: the error screen appeared, then the profile "loaded
+     on its own instantly" — the late answer arriving behind a UI that had
+     already given up. A transient failure must not surface at all: while the
+     error would show with nothing on screen, hold the skeleton and re-run the
+     same load once, a beat later. If that answer also fails, the inline
+     "Profile unavailable" state owns the screen exactly as before, and the
+     manual retry is unchanged. The background route prefetch warms this same
+     read (lib/prefetch.ts), so the first attempt usually has nowhere to
+     fail in the first place. */
+  useEffect(() => {
+    if (autoRetryRef.current || !loadFailed || profile !== null) return;
+    const scope = profileScope;
+    const timer = setTimeout(() => {
+      if (autoRetryRef.current || profileScopeRef.current !== scope || profileRef.current) return;
+      autoRetryRef.current = true;
+      setLoadFailed(false);
+      setLoading(true);
+      void loadRef.current();
+    }, 900);
+    return () => clearTimeout(timer);
+  }, [loadFailed, profile, profileScope]);
   // A response body or native cache read can stall even after the transport's
   // header timeout. Offer an inline retry, but accept a late successful result.
   useEffect(() => {
@@ -2198,7 +2224,11 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   /* Render                                                             */
   /* ------------------------------------------------------------------ */
 
-  if (loading || loadedScopeRef.current !== profileScope) {
+  /* The grace window renders as the skeleton: a first failure (or a stalled
+     body) holds here while the auto-retry below runs, so "Profile
+     unavailable" can never flash ahead of a load that was about to heal. */
+  const inRetryGrace = loadFailed && !profile && !autoRetryRef.current;
+  if (loading || inRetryGrace || loadedScopeRef.current !== profileScope) {
     return (
       <Screen>
         <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>

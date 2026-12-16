@@ -8,6 +8,7 @@ import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { router, useFocusEffect } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { RefreshControl, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -27,9 +28,10 @@ import { HomePostCell, postKeyId, useHomePostCellActions } from "@/components/ho
 import { GhostMark } from "@/components/Logo";
 import { NetworkChip } from "@/components/NetworkChip";
 import { Screen } from "@/components/Screen";
+import { OfflineReconnectCard } from "@/components/OfflineReconnectCard";
 import { Shimmer } from "@/components/ui/Shimmer";
 import { refreshBadges } from "@/lib/badges";
-import { fetchFeedPage, fetchSpotlight, type FeedSort } from "@/lib/feed";
+import { fetchSpotlight, type FeedSort } from "@/lib/feed";
 import { renderableFeedRows } from "@/lib/feedRows";
 import { fetchUnreadCount } from "@/lib/notifications";
 import { openFeedDrawer, updateFeedDrawerPayload } from "@/lib/feedDrawerStore";
@@ -38,13 +40,14 @@ import { supabase } from "@/lib/supabase";
 import { dailyQuestionFor } from "@/lib/games";
 import { vibrate } from "@/lib/haptics";
 import { useCachedResource, peekCache } from "@/lib/offlineCache";
+import { HOME_PREVIEW_COUNT, homePreviewKey, loadHomePreview } from "@/lib/homePreview";
 import { shouldRevalidate } from "@/lib/freshness";
-import { isOnline, useReconnect } from "@/lib/net";
+import { isOnline, useNetworkState, useReconnect } from "@/lib/net";
 import { useAccount } from "@/lib/account";
 import { useSession } from "@/lib/session";
 import { recordObserveEvent } from "@/lib/observeBridge";
 import { useObserveScreenReady } from "@/lib/useObserveScreenReady";
-import { COLORS, GLASS, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
 import { PublicFeedSkeleton } from "@/components/skeleton/presets";
 import type { FeedPost } from "@/lib/types";
 import { subscriptionTopic } from "@/lib/realtime";
@@ -89,7 +92,10 @@ import { subscriptionTopic } from "@/lib/realtime";
    navigation commit runs, so a slow route never feels like a dropped tap. */
 const PRESSED_ICON = { opacity: 0.6, transform: [{ scale: 0.93 }] } as const;
 
-const PREVIEW_COUNT = 6;
+const PREVIEW_COUNT = HOME_PREVIEW_COUNT;
+/* The offline list is a constant empty array — a stable identity so the
+   FlashList never re-renders its (empty) children on a network flip. */
+const EMPTY_FEED: FeedPost[] = [];
 const PAGE_FRAME = CONTENT_MAX_WIDTH;
 /* Parity marker for the opaque-control audit: <LinearGradient colors={GRADIENT_COLORS} style={styles.fabIcon}> */
 
@@ -135,18 +141,22 @@ export default function Home() {
      invalidates the timeline's own page cache (different query, different
      key). */
   const preview = useCachedResource<FeedPost[]>({
-    key: userId ? `home-preview:${userId}:${previewSort}` : null,
+    key: userId ? homePreviewKey(userId, previewSort) : null,
     enabled: Boolean(userId),
-    load: async () => {
-      const page = await fetchFeedPage({ sort: previewSort, topic: null, search: "" }, 0, PREVIEW_COUNT * 2);
-      return page.rows.filter((row) => !row.parent_post_id).slice(0, PREVIEW_COUNT);
-    },
+    load: () => loadHomePreview(previewSort),
   });
   const previewRefreshRef = useRef(preview.refresh);
   previewRefreshRef.current = preview.refresh;
   const { showToast } = useToast();
   const [pullRefreshing, setPullRefreshing] = useState(false);
   const pullBusy = useRef(false);
+  /* OFFLINE IS A STATE, NOT A STALE CACHE. While the radio is down the
+     dashboard renders no saved copy of the feed: the list is empty and the
+     reconnect card under the heading owns the section — it probes on tap, and
+     the existing reconnect listener below refreshes the list the moment the
+     network answers, whether the button pressed it or the radio came back. */
+  const network = useNetworkState();
+  const feedOffline = network === "offline";
   const [previewTimedOut, setPreviewTimedOut] = useState(false);
   const [previewAttempt, setPreviewAttempt] = useState(0);
   useEffect(() => {
@@ -333,7 +343,7 @@ export default function Home() {
          press, bypassing the tab-press idle-work hold. Let the destination paint
          first; scheduled work is automatically held for the first 250 ms. */
       const task = scheduleUiWork(() => {
-        const cachedPreview = peekCache<FeedPost[]>(`home-preview:${userId}:${previewSort}`);
+        const cachedPreview = peekCache<FeedPost[]>(homePreviewKey(userId, previewSort));
         if (refreshPreview && !hasRecentOwnPost() && isOnline() && (!cachedPreview || cachedPreview.age >= 30_000)) void previewRefreshRef.current();
         void refreshBadges(userId);
         if (shouldRevalidate(spotlightReadAt.current, 30_000)) {
@@ -444,6 +454,8 @@ export default function Home() {
       <View style={[styles.sectionGap, styles.feedHeading]}>
         <View style={styles.feedTitleRow}>
           <Text style={styles.feedTitle}>Public feed</Text>
+          {/* The web's "View all" sits in a whisper-gradient pill, centred on
+              the heading row — the dashboard's one gradient CTA. */}
           <Pressable
             accessibilityRole="link"
             accessibilityLabel="View the full public feed"
@@ -454,14 +466,22 @@ export default function Home() {
             }}
             style={({ pressed }) => [styles.feedViewAll, pressed && styles.pressed]}
           >
+            <LinearGradient
+              colors={GRADIENT_COLORS}
+              start={GRADIENT_START}
+              end={GRADIENT_END}
+              style={StyleSheet.absoluteFill}
+              pointerEvents="none"
+            />
             <Text style={styles.feedViewAllText}>View all</Text>
-            <Ionicons name="arrow-forward" size={14} color={COLORS.info} />
+            <Ionicons name="arrow-forward" size={13} color="#ffffff" />
           </Pressable>
         </View>
-        <Text style={styles.feedSub}>Fresh thoughts from real people across Whisper.</Text>
+        {/* An offline dashboard never shows a saved copy of the feed: the
+            reconnect card stands in for the list — and reconnects for real
+            when the button (or the radio coming back) reaches the server. */}
+        <OfflineReconnectCard />
       </View>
-
-      {preview.stale && !preview.refreshing ? <Text style={styles.sectionHint}>Showing a saved copy</Text> : null}
     </View>
   );
 
@@ -520,7 +540,7 @@ export default function Home() {
       {chrome}
       <FlashList
         ref={listRef}
-        data={previewPosts}
+        data={feedOffline ? EMPTY_FEED : previewPosts}
         getItemType={(item) => (item.has_image ? "media" : "text")}
         keyExtractor={postKeyId}
         ListHeaderComponent={homeSections}
@@ -534,7 +554,7 @@ export default function Home() {
         renderItem={renderPost}
         ListFooterComponent={footer}
         ListEmptyComponent={
-          preview.loading && !previewTimedOut ? (
+          feedOffline ? null : preview.loading && !previewTimedOut ? (
             <View style={styles.body}>
               <PublicFeedSkeleton count={2} />
             </View>
@@ -650,11 +670,20 @@ headerIconButton: {
       color: COLORS.purple,
     },
     feedTitle: { fontSize: 16, fontWeight: "800", color: COLORS.text },
-    feedSub: { fontSize: 11.5, fontWeight: "500", lineHeight: 16, color: COLORS.subtle },
-    feedViewAll: { flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 0, minHeight: 32 },
-    feedViewAllText: { fontSize: 13, fontWeight: "700", color: COLORS.info },
+    feedViewAll: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 4,
+      flexShrink: 0,
+      height: 30,
+      paddingHorizontal: 13,
+      borderRadius: 999,
+      overflow: "hidden",
+    },
+    feedViewAllText: { fontSize: 12.5, fontWeight: "800", color: "#ffffff" },
     inlineAction: { flexDirection: "row", alignItems: "center", gap: 4, paddingVertical: 4 },
-    sectionHint: { marginTop: 6, color: COLORS.subtle, fontSize: 11.5, fontWeight: "700", textAlign: "center" },
+
     previewPost: { marginTop: 10, marginBottom: 2, paddingHorizontal: 14 },
     previewSkeleton: { paddingHorizontal: 14, paddingTop: 12, gap: 12 },
     emptyFeed: {

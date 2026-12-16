@@ -257,7 +257,6 @@ export default function PublicFeedPreview({ feed }: { feed: DashboardFeedControl
             View all <ArrowRight size={14} />
           </Link>
         </div>
-        <p>Fresh thoughts from real people across Whisper.</p>
       </div>
 
       <div className="dashboard-feed-list" aria-live="polite" aria-busy={feed.loading}>
