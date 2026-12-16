@@ -28,9 +28,14 @@ export default function manifest(): MetadataRoute.Manifest {
     lang: "en",
     dir: "ltr",
     categories: ["social", "communication"],
+    /* The native app's own launcher icon (the same 1024px art whisper-native
+       ships as `assets/icon.png`), not the ghost mascot. Google's search
+       result, the installed PWA and every browser tab read this icon — the
+       brand a searcher sees has to match the app they install. One entry
+       covers both purposes: the artwork is full-bleed, so it survives the
+       maskable safe-zone crop as well as an unmasked "any" use. */
     icons: [
-      { src: "/icon.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
-      { src: "/ghost.png", sizes: "512x512", type: "image/png", purpose: "any" },
+      { src: "/icon.png", sizes: "1024x1024", type: "image/png", purpose: "any maskable" },
     ],
   };
 }
