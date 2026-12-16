@@ -2,14 +2,22 @@
  * FOUR REPORTS, FOUR SURFACES — AND THE RULE THAT KEEPS THEM FIXED.
  *
  * 1. "The web app struggles to keep the signup page dark when a user logs out —
- *     a foggy background leftover of the chosen white theme."
+ *     a foggy background leftover of the chosen white theme." — then, later:
+ *     "auth pages should follow the user's chosen theme, just like native."
  *
- *    The auth shell is an always-dark island (`background: #050208`), but its
- *    word wall and its fade read the PAGE tokens. A light-theme user logging out
- *    therefore got a black screen with a WHITE veil laid over the middle of it
- *    (`rgba(242, 244, 251, …)` at up to 0.6 alpha) and near-invisible words.
- *    That veil is the fog. The shell now declares `data-surface="dark"` so the
- *    whole token set is dark inside it, and the light-theme overrides are gone.
+ *    Both reports are the same defect viewed from both sides: the shell and
+ *    its decoration used to be painted by TWO different systems. First the
+ *    shell stayed black while the decoration read page tokens (a white veil
+ *    over a black screen — the fog). Then `data-surface="dark"` pinned the
+ *    whole subtree dark, which fixed the fog but made the front door ignore
+ *    the user's theme entirely.
+ *
+ *    The current contract marries the two: the shell is ONE token set
+ *    (`.auth-*` blocks in globals.css) whose ground and inks move together
+ *    on a theme switch — dark is byte-identical to the original room, light
+ *    is the native LIGHT_CHROME column. Nothing inside reads a page token
+ *    that could disagree with the ground under it, so neither the veil nor
+ *    the theme-blind door can come back.
  *
  * 2. "The home dashboard shouldn't use a link background or a coloured overlay —
  *    everything should be plain white like other pages."
@@ -52,13 +60,23 @@ const nativeGradientButton = read("whisper-native/components/GradientButton.tsx"
  *  1. THE AUTH SHELL IS DARK WHATEVER THE PAGE THINKS
  * ------------------------------------------------------------------------- */
 
-/* The declaration that makes `--theme-text`, `--theme-bg` and the glass tokens
-   resolve dark inside the shell. Without it the shell is black and its own
-   words are painted with the light theme's ink. */
+/* The shell follows the user's theme: no `data-surface="dark"` pin, and the
+   subtree is not in the always-dark island list — its own token blocks carry
+   the ground and every ink together, per theme. */
 assert.match(
   shell,
-  /<main className="auth-shell" data-surface="dark">/,
-  "AuthShell must declare itself an always-dark surface"
+  /<main className="auth-shell">/,
+  "AuthShell stands on the theme-following ground"
+);
+assert.doesNotMatch(
+  shell,
+  /data-surface="dark"/,
+  "auth must not be pinned to the dark island — the native chrome follows the theme and the web matches it"
+);
+assert.doesNotMatch(
+  css,
+  /\.on-dark,\n\.auth-shell,/,
+  "the shell is not a member of the always-dark island list any more"
 );
 
 /* `[data-surface="dark"]` has to be a real dark token re-declaration, not just
@@ -78,9 +96,21 @@ assert.doesNotMatch(
   "the auth word wall is always on the dark ground; it has no light variant"
 );
 
-/* The shell still paints an opaque dark canvas — the fog must not be "fixed" by
-   letting the page show through instead. */
+/* The dark room still paints its own opaque canvas — the fog must not be
+   "fixed" by letting the page show through instead — and the light room has
+   its own opaque ground plus the native light ink, so a light-theme user gets
+   a real daylight room rather than white text on paper. */
 assert.match(css, /\.auth-shell \{[^}]*background: #050208;/s);
+assert.match(
+  css,
+  /:root\[data-theme="light"\] \.auth-shell,\s*\n:root\[data-theme="light"\] \.auth-ground \{\s*\n\s*background: #f7f8fc;/s,
+  "the light theme repaints the ground as the native LIGHT_CHROME top"
+);
+assert.match(
+  css,
+  /:root\[data-theme="light"\] \.auth-shell,[\s\S]*?--auth-ink: #12132a;/,
+  "the light theme's ink is the native contrast-checked dark neutral, not white"
+);
 
 /* ------------------------------------------------------------------------- *
  *  2. THE LIGHT DASHBOARD IS PAPER

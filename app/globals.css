@@ -231,7 +231,7 @@
   --fill-4: rgba(255, 255, 255, 0.16);
   --hairline: rgba(255, 255, 255, 0.1);
 
-  /* Bridge text. Overridden inside always-dark islands (auth, friends strip,
+  /* Bridge text. Overridden inside always-dark islands (friends strip,
      accent buttons) so those don't each need their own !important block. */
   --bridge-text:           var(--theme-text);
   --bridge-text-secondary: var(--theme-text-secondary);
@@ -3483,9 +3483,10 @@ html.viewport-locked body {
 .bg-purple-500\/15 { background-color: color-mix(in srgb, var(--theme-accent-purple) 15%, transparent) !important; }
 .bg-purple-500\/20 { background-color: color-mix(in srgb, var(--theme-accent-purple) 20%, transparent) !important; }
 
-/* Always-dark islands. One declaration each, instead of a block per child. */
+/* Always-dark islands. One declaration each, instead of a block per child.
+   The auth shell is NOT here any more: it follows the user's chosen theme
+   (see the auth token blocks below), the way the native auth chrome does. */
 .on-dark,
-.auth-shell,
 .friends-strip,
 .call-surface,
 [data-surface="dark"] {
@@ -3677,6 +3678,194 @@ html.viewport-locked body {
 }
 
 
+/* --------------------------------------------------------------------------
+   AUTH INK — ONE TOKEN SET, TWO ROOMS (2026-12-16)
+   --------------------------------------------------------------------------
+   The auth flow follows the user's chosen theme, exactly as the native
+   `whisper-native/lib/authTheme.ts` chrome does: `dark` is byte-identical
+   to the room this always was, and the light column below is that file's
+   LIGHT_CHROME — every value chosen against its own ground and WCAG-checked
+   there (native tests/auth-theme.test.mjs computes the real ratios).
+
+   The tokens live on the shell itself, so the ground and every ink on it
+   move together on a theme switch. That atomicity is the whole point: the
+   old failure mode was a light veil laid over a shell that stayed black —
+   a white-theme artefact fogging a dark room. Here nothing inside reads a
+   page token that could disagree with the ground under it, and the dark
+   defaults keep the original look byte-identical when the theme is dark.
+
+   `text-white/xx` utilities already resolve to `--bridge-text*` (section 5),
+   which follows the page theme once this subtree is no longer an island —
+   so the pages themselves keep their classes and theme for free.
+   -------------------------------------------------------------------------- */
+.auth-shell,
+.auth-ground {
+  /* Ground wash, top edge to bottom edge (shared with .auth-atmosphere). */
+  --auth-wash:
+    linear-gradient(180deg, rgba(88, 28, 176, 0.72) 0%, rgba(26, 10, 48, 0.35) 22%, rgba(5, 2, 8, 0) 42%, rgba(5, 2, 8, 0) 58%, rgba(8, 60, 82, 0.55) 82%, rgba(14, 140, 168, 0.62) 100%),
+    radial-gradient(78% 42% at 50% -4%, rgba(168, 85, 247, 0.5), transparent 68%),
+    radial-gradient(88% 36% at 50% 92%, rgba(34, 211, 238, 0.38), transparent 70%);
+  /* Ink. */
+  --auth-ink: #f4f2ff;
+  --auth-title: #ffffff;
+  --auth-subtitle: rgba(214, 208, 235, 0.75);
+  --auth-welcome: rgba(244, 242, 255, 0.92);
+  --auth-label: rgba(255, 255, 255, 0.9);
+  --auth-footnote: rgba(190, 183, 214, 0.75);
+  --auth-consent: rgba(206, 199, 230, 0.9);
+  --auth-note-ink: rgba(214, 208, 235, 0.85);
+  --auth-link: #b69bff;
+  --auth-link-hover: #d6c6ff;
+  --auth-icon: rgba(190, 182, 219, 0.7);
+  --auth-success: #22c55e;
+  --auth-ok: #6ee7b7;
+  --auth-spark: #22d3ee;
+  /* Fields: film, hairline, top highlight, focus, ink. */
+  --auth-field-film: rgba(255, 255, 255, 0.055);
+  --auth-field-film-focus: rgba(255, 255, 255, 0.075);
+  --auth-field-hairline: rgba(255, 255, 255, 0.12);
+  --auth-field-highlight: rgba(255, 255, 255, 0.1);
+  --auth-field-focus: rgba(167, 139, 250, 0.8);
+  --auth-field-ring: rgba(139, 92, 246, 0.2);
+  --auth-field-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --auth-field-ink: #ffffff;
+  --auth-placeholder: rgba(168, 160, 196, 0.55);
+  --auth-field-opaque: rgba(23, 19, 37, 0.86);
+  --auth-field-opaque-reduce: rgba(20, 17, 32, 0.96);
+  --auth-autofill: rgba(24, 17, 40, 0.98);
+  --auth-reveal: rgba(196, 188, 224, 0.85);
+  --auth-reveal-hover: rgba(255, 255, 255, 0.08);
+  /* Glass doors (Google, secondary) and the divider. */
+  --auth-glass-border: rgba(255, 255, 255, 0.14);
+  --auth-glass-border-hover: rgba(255, 255, 255, 0.24);
+  --auth-glass-fill: linear-gradient(160deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.025));
+  --auth-glass-fill-hover: linear-gradient(160deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.04));
+  --auth-glass-hi: rgba(255, 255, 255, 0.09);
+  --auth-glass-ink: #ffffff;
+  --auth-glass-svg: rgba(214, 208, 235, 0.85);
+  --auth-sep: rgba(255, 255, 255, 0.25);
+  --auth-divider-line: rgba(255, 255, 255, 0.16);
+  --auth-divider-ink: rgba(178, 170, 205, 0.75);
+  /* Cards, tiles and chrome. */
+  --auth-card-fill: rgba(255, 255, 255, 0.06);
+  --auth-card-border: rgba(255, 255, 255, 0.1);
+  --auth-card-ink: rgba(255, 255, 255, 0.7);
+  --auth-tile-fill: rgba(255, 255, 255, 0.1);
+  --auth-tile-ink: #ffffff;
+  --auth-back: rgba(230, 226, 248, 0.9);
+  --auth-back-ink: #ffffff;
+  --auth-back-fill: rgba(255, 255, 255, 0.05);
+  --auth-back-border: rgba(255, 255, 255, 0.12);
+  --auth-badge-border: rgba(167, 139, 250, 0.35);
+  --auth-badge-fill: rgba(139, 92, 246, 0.12);
+  --auth-badge-ink: #c9b6ff;
+  --auth-note-border: rgba(167, 139, 250, 0.22);
+  --auth-note-fill: rgba(139, 92, 246, 0.08);
+  --auth-check-border: rgba(167, 139, 250, 0.28);
+  --auth-check-fill: linear-gradient(160deg, rgba(139, 92, 246, 0.12), rgba(255, 255, 255, 0.03));
+  --auth-check-ink: rgba(206, 199, 230, 0.9);
+  --auth-check-title: #ffffff;
+  --auth-check-accent: #b69bff;
+  --auth-check-ring: rgba(167, 139, 250, 0.65);
+  --auth-check-ring-focus: rgba(167, 139, 250, 0.8);
+  --auth-phone-fill: rgba(255, 255, 255, 0.06);
+  --auth-phone-fill-hover: rgba(255, 255, 255, 0.14);
+  --auth-phone-border: rgba(255, 255, 255, 0.12);
+  --auth-phone-ink: #ffffff;
+  --auth-phone-svg: rgba(190, 183, 214, 0.8);
+  --auth-strength-track: rgba(255, 255, 255, 0.12);
+  /* Atmosphere blooms (soft light on the ground, per room). */
+  --auth-bloom-top: radial-gradient(ellipse at center, rgba(167, 139, 250, 0.55), rgba(109, 40, 217, 0.22) 46%, transparent 72%);
+  --auth-bloom-bottom: radial-gradient(ellipse at center, rgba(34, 211, 238, 0.42), rgba(59, 130, 246, 0.18) 48%, transparent 72%);
+  --auth-bloom-side: radial-gradient(circle, rgba(168, 85, 247, 0.28), transparent 70%);
+}
+
+/* LIGHT — the native LIGHT_CHROME column, ported value for value: a daylight
+   room at the same composition (cool top, brand-tinted bottom), near-white
+   glass, inverted field film (a white film on a white card is invisible) and
+   every ink a deep neutral or the palette's own violet, all past 4.5:1 on
+   this ground. */
+:root[data-theme="light"] .auth-shell,
+:root[data-theme="light"] .auth-ground {
+  background: #f7f8fc;
+  background-image:
+    linear-gradient(180deg, rgba(139, 92, 246, 0.16) 0%, rgba(139, 92, 246, 0.07) 22%, rgba(255, 255, 255, 0) 42%, rgba(255, 255, 255, 0) 58%, rgba(34, 211, 238, 0.1) 82%, rgba(34, 211, 238, 0.15) 100%),
+    radial-gradient(78% 42% at 50% -4%, rgba(168, 85, 247, 0.16), transparent 68%),
+    radial-gradient(88% 36% at 50% 92%, rgba(34, 211, 238, 0.12), transparent 70%);
+  --auth-wash:
+    linear-gradient(180deg, rgba(139, 92, 246, 0.16) 0%, rgba(139, 92, 246, 0.07) 22%, rgba(255, 255, 255, 0) 42%, rgba(255, 255, 255, 0) 58%, rgba(34, 211, 238, 0.1) 82%, rgba(34, 211, 238, 0.15) 100%),
+    radial-gradient(78% 42% at 50% -4%, rgba(168, 85, 247, 0.16), transparent 68%),
+    radial-gradient(88% 36% at 50% 92%, rgba(34, 211, 238, 0.12), transparent 70%);
+  --auth-ink: #12132a;
+  --auth-title: #12132a;
+  --auth-subtitle: rgba(24, 25, 50, 0.72);
+  --auth-welcome: rgba(24, 25, 50, 0.8);
+  --auth-label: rgba(22, 23, 44, 0.86);
+  --auth-footnote: rgba(35, 36, 62, 0.68);
+  --auth-consent: rgba(32, 33, 58, 0.86);
+  --auth-note-ink: rgba(24, 25, 50, 0.8);
+  --auth-link: #6d3fe0;
+  --auth-link-hover: #5a2ecf;
+  --auth-icon: rgba(45, 46, 80, 0.72);
+  --auth-success: #15803d;
+  --auth-ok: #15803d;
+  --auth-spark: #0891b2;
+  --auth-field-film: rgba(22, 23, 44, 0.045);
+  --auth-field-film-focus: rgba(22, 23, 44, 0.07);
+  --auth-field-hairline: rgba(22, 23, 44, 0.14);
+  --auth-field-highlight: rgba(255, 255, 255, 0.75);
+  --auth-field-focus: rgba(109, 63, 224, 0.75);
+  --auth-field-ring: rgba(109, 63, 224, 0.18);
+  --auth-field-shadow: 0 1px 2px rgba(22, 23, 44, 0.08);
+  --auth-field-ink: #12132a;
+  --auth-placeholder: rgba(60, 61, 92, 0.55);
+  --auth-field-opaque: rgba(247, 248, 252, 0.94);
+  --auth-field-opaque-reduce: rgba(247, 248, 252, 0.98);
+  --auth-autofill: rgba(247, 248, 252, 0.98);
+  --auth-reveal: rgba(45, 46, 80, 0.8);
+  --auth-reveal-hover: rgba(22, 23, 44, 0.07);
+  --auth-glass-border: rgba(22, 23, 44, 0.14);
+  --auth-glass-border-hover: rgba(22, 23, 44, 0.26);
+  --auth-glass-fill: linear-gradient(160deg, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.62));
+  --auth-glass-fill-hover: linear-gradient(160deg, rgba(255, 255, 255, 0.97), rgba(255, 255, 255, 0.78));
+  --auth-glass-hi: rgba(255, 255, 255, 0.75);
+  --auth-glass-ink: #16172c;
+  --auth-glass-svg: rgba(24, 25, 50, 0.8);
+  --auth-sep: rgba(22, 23, 44, 0.22);
+  --auth-divider-line: rgba(22, 23, 44, 0.16);
+  --auth-divider-ink: rgba(45, 46, 80, 0.72);
+  --auth-card-fill: rgba(255, 255, 255, 0.78);
+  --auth-card-border: rgba(22, 23, 44, 0.12);
+  --auth-card-ink: rgba(24, 25, 50, 0.72);
+  --auth-tile-fill: rgba(22, 23, 44, 0.06);
+  --auth-tile-ink: #12132a;
+  --auth-back: rgba(24, 25, 50, 0.85);
+  --auth-back-ink: #12132a;
+  --auth-back-fill: rgba(22, 23, 44, 0.045);
+  --auth-back-border: rgba(22, 23, 44, 0.14);
+  --auth-badge-border: rgba(109, 63, 224, 0.3);
+  --auth-badge-fill: rgba(109, 63, 224, 0.08);
+  --auth-badge-ink: #5a2ecf;
+  --auth-note-border: rgba(109, 63, 224, 0.22);
+  --auth-note-fill: rgba(109, 63, 224, 0.06);
+  --auth-check-border: rgba(109, 63, 224, 0.25);
+  --auth-check-fill: linear-gradient(160deg, rgba(109, 63, 224, 0.07), rgba(255, 255, 255, 0.65));
+  --auth-check-ink: rgba(32, 33, 58, 0.86);
+  --auth-check-title: #12132a;
+  --auth-check-accent: #6d3fe0;
+  --auth-check-ring: rgba(109, 63, 224, 0.6);
+  --auth-check-ring-focus: rgba(109, 63, 224, 0.75);
+  --auth-phone-fill: rgba(22, 23, 44, 0.05);
+  --auth-phone-fill-hover: rgba(22, 23, 44, 0.1);
+  --auth-phone-border: rgba(22, 23, 44, 0.14);
+  --auth-phone-ink: #12132a;
+  --auth-phone-svg: rgba(45, 46, 80, 0.75);
+  --auth-strength-track: rgba(22, 23, 44, 0.12);
+  --auth-bloom-top: radial-gradient(ellipse at center, rgba(167, 139, 250, 0.22), rgba(109, 40, 217, 0.1) 46%, transparent 72%);
+  --auth-bloom-bottom: radial-gradient(ellipse at center, rgba(34, 211, 238, 0.18), rgba(59, 130, 246, 0.08) 48%, transparent 72%);
+  --auth-bloom-side: radial-gradient(circle, rgba(168, 85, 247, 0.12), transparent 70%);
+}
+
 .auth-shell {
   position: relative;
   isolation: isolate;
@@ -3689,12 +3878,11 @@ html.viewport-locked body {
   background: #050208;
   /* Edge-to-edge atmosphere, not a flat black swatch. Purple light owns the
      top edge, cyan the bottom, and the middle stays dark enough for the form.
-     The opaque colour above is the fog-fix guarantee; the washes sit on top. */
-  background-image:
-    linear-gradient(180deg, rgba(88, 28, 176, 0.72) 0%, rgba(26, 10, 48, 0.35) 22%, rgba(5, 2, 8, 0) 42%, rgba(5, 2, 8, 0) 58%, rgba(8, 60, 82, 0.55) 82%, rgba(14, 140, 168, 0.62) 100%),
-    radial-gradient(78% 42% at 50% -4%, rgba(168, 85, 247, 0.5), transparent 68%),
-    radial-gradient(88% 36% at 50% 92%, rgba(34, 211, 238, 0.38), transparent 70%);
-  color: #f4f2ff;
+     The opaque colour above is the fog-fix guarantee; the washes sit on top.
+     Both the wash and the ink ride the auth token blocks above: the light
+     theme repaints them together with the ground. */
+  background-image: var(--auth-wash);
+  color: var(--auth-ink);
   /* The shared brand ramp, not a hand-written copy of it. The stops used to be
      repeated here with a different angle, which is how three "identical"
      buttons ended up looking like three different products. */
@@ -3710,11 +3898,8 @@ html.viewport-locked body {
   min-height: 100vh;
   min-height: 100dvh;
   background: #050208;
-  background-image:
-    linear-gradient(180deg, rgba(88, 28, 176, 0.72) 0%, rgba(26, 10, 48, 0.35) 22%, rgba(5, 2, 8, 0) 42%, rgba(5, 2, 8, 0) 58%, rgba(8, 60, 82, 0.55) 82%, rgba(14, 140, 168, 0.62) 100%),
-    radial-gradient(78% 42% at 50% -4%, rgba(168, 85, 247, 0.5), transparent 68%),
-    radial-gradient(88% 36% at 50% 92%, rgba(34, 211, 238, 0.38), transparent 70%);
-  color: #f4f2ff;
+  background-image: var(--auth-wash);
+  color: var(--auth-ink);
 }
 
 /* Soft blooms that drift a few percent, so the ground reads as light rather
@@ -3726,8 +3911,7 @@ html.viewport-locked body {
   z-index: 0;
   overflow: hidden;
   pointer-events: none;
-  background:
-    linear-gradient(180deg, rgba(88, 28, 176, 0.72) 0%, rgba(26, 10, 48, 0.35) 22%, rgba(5, 2, 8, 0) 42%, rgba(5, 2, 8, 0) 58%, rgba(8, 60, 82, 0.55) 82%, rgba(14, 140, 168, 0.62) 100%);
+  background: var(--auth-wash);
 }
 
 .auth-bloom {
@@ -3741,7 +3925,7 @@ html.viewport-locked body {
   left: 4%;
   width: 92%;
   height: 52%;
-  background: radial-gradient(ellipse at center, rgba(167, 139, 250, 0.55), rgba(109, 40, 217, 0.22) 46%, transparent 72%);
+  background: var(--auth-bloom-top);
   animation: auth-bloom-drift 16s ease-in-out infinite alternate;
 }
 
@@ -3752,7 +3936,7 @@ html.viewport-locked body {
   left: -10%;
   width: 120%;
   height: 42%;
-  background: radial-gradient(ellipse at center, rgba(34, 211, 238, 0.42), rgba(59, 130, 246, 0.18) 48%, transparent 72%);
+  background: var(--auth-bloom-bottom);
   animation: auth-bloom-drift 20s ease-in-out infinite alternate-reverse;
 }
 
@@ -3761,7 +3945,7 @@ html.viewport-locked body {
   right: -18%;
   width: 46%;
   height: 38%;
-  background: radial-gradient(circle, rgba(168, 85, 247, 0.28), transparent 70%);
+  background: var(--auth-bloom-side);
   animation: auth-bloom-drift 22s ease-in-out infinite alternate;
 }
 
@@ -3909,19 +4093,21 @@ html.viewport-locked body {
     linear-gradient(180deg, rgba(0, 0, 0, 0.22), rgba(0, 0, 0, 0.06) 40%, rgba(0, 0, 0, 0.34));
 }
 
-/* NO LIGHT-THEME AUTH OVERRIDES. THERE USED TO BE TWO, AND THEY WERE THE BUG.
+/* THE WORD WALL'S FADE IS DARK-ONLY BY DESIGN, NOT BY ISLAND.
  *
- * The auth shell is an always-dark island (`.auth-shell` in the island list
- * above paints #050208 regardless of theme), but its word wall and fade read
- * the page's theme tokens. A light-theme user who logged out got the dark shell
- * with a WHITE veil laid over it — `rgba(242, 244, 251, …)` up to 0.6 alpha —
- * which is the grey fog across the middle of the sign-in screen, and dark ink
- * on a dark ground for the words themselves.
+ * History: two light-theme overrides of this fade used to exist, and they
+ * were the bug — a `rgba(242, 244, 251, …)` veil at up to 0.6 alpha laid
+ * over a shell that stayed black, the grey fog across the middle of the
+ * sign-in screen. The shell then pinned itself dark (`data-surface`), which
+ * killed the fog but made the front door ignore the user's theme; the wall
+ * itself has since been retired from the auth screens entirely (AuthShell
+ * renders no word wall).
  *
- * The shell now declares `data-surface="dark"` (components/auth/AuthShell.tsx),
- * so `--theme-text` resolves to the dark-ground ink inside it and `--theme-bg`
- * to black. Nothing in here may reach for a light-theme colour again: the
- * surface cannot be light, so neither can its decoration.
+ * The shell now FOLLOWS the theme through one atomic token set (the
+ * `.auth-*` blocks above): ground and decoration move together, so neither
+ * pairing can occur. This fade — still used behind the public whisper page —
+ * keeps its dark scrim because it sits over artwork, not over the auth
+ * ground, and it has no light twin. Do not reintroduce overrides here.
  */
 
 /* Reduced motion: the rows stay (identity), the loop stops (comfort). */
@@ -4005,7 +4191,7 @@ html.viewport-locked body {
   line-height: 1.1;
   font-weight: 800;
   letter-spacing: -0.02em;
-  color: #ffffff;
+  color: var(--auth-title);
 }
 
 .auth-brand-accent {
@@ -4021,7 +4207,7 @@ html.viewport-locked body {
   line-height: 1.1;
   font-weight: 800;
   letter-spacing: var(--tracking-4xl);
-  color: #ffffff;
+  color: var(--auth-title);
 }
 
 .auth-subtitle {
@@ -4029,7 +4215,7 @@ html.viewport-locked body {
   text-align: center;
   font-size: var(--text-base);
   line-height: 1.5;
-  color: rgba(214, 208, 235, 0.75);
+  color: var(--auth-subtitle);
   max-width: 36ch;
   margin-inline: auto;
 }
@@ -4042,7 +4228,7 @@ html.viewport-locked body {
   font-size: 1.125rem;
   font-weight: 600;
   letter-spacing: -0.01em;
-  color: rgba(244, 242, 255, 0.92);
+  color: var(--auth-welcome);
 }
 
 /* The reset screen's crossed ribbon, between the subtitle and the fields.
@@ -4062,7 +4248,7 @@ html.viewport-locked body {
 .auth-label {
   display: block;
   margin: 0 0 7px;
-  color: rgba(255, 255, 255, 0.9);
+  color: var(--auth-label);
   font-size: 13px;
   font-weight: 600;
   line-height: 1.5;
@@ -4088,30 +4274,30 @@ html.viewport-locked body {
   align-items: center;
   min-height: 3.5rem;
   border-radius: 14px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(255, 255, 255, 0.055);
+  border: 1px solid var(--auth-field-hairline);
+  background: var(--auth-field-film);
   -webkit-backdrop-filter: blur(14px) saturate(150%);
   backdrop-filter: blur(14px) saturate(150%);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.1),
-    0 1px 2px rgba(0, 0, 0, 0.28);
+    inset 0 1px 0 var(--auth-field-highlight),
+    var(--auth-field-shadow);
   transition: border-color var(--dur-fast) var(--ease-soft),
               background-color var(--dur-base) var(--ease-out-quint),
               box-shadow var(--dur-base) var(--ease-out-quint);
 }
 
 .auth-input-wrap:focus-within {
-  border-color: rgba(167, 139, 250, 0.8);
-  background: rgba(255, 255, 255, 0.075);
+  border-color: var(--auth-field-focus);
+  background: var(--auth-field-film-focus);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.12),
-    0 0 0 3px rgba(139, 92, 246, 0.2);
+    inset 0 1px 0 var(--auth-field-highlight),
+    0 0 0 3px var(--auth-field-ring);
 }
 
 /* No backdrop filter at all: a flat film, still translucent, never a white box. */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .auth-input-wrap {
-    background: rgba(23, 19, 37, 0.86);
+    background: var(--auth-field-opaque);
   }
 }
 
@@ -4119,7 +4305,7 @@ html.viewport-locked body {
    field rather than a blur that does nothing. */
 @media (prefers-reduced-transparency: reduce) {
   .auth-input-wrap {
-    background: rgba(20, 17, 32, 0.96);
+    background: var(--auth-field-opaque-reduce);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
@@ -4129,7 +4315,7 @@ html.viewport-locked body {
   display: flex;
   flex: none;
   padding-left: 1.15rem;
-  color: rgba(190, 182, 219, 0.7);
+  color: var(--auth-icon);
 }
 
 .auth-input-wrap input {
@@ -4141,19 +4327,19 @@ html.viewport-locked body {
   background: transparent;
   padding: 0.95rem 1rem;
   font-size: var(--text-md);
-  color: #ffffff;
+  color: var(--auth-field-ink);
   outline: none;
 }
 
-.auth-input-wrap input::placeholder { color: rgba(168, 160, 196, 0.55); }
+.auth-input-wrap input::placeholder { color: var(--auth-placeholder); }
 
 /* Kill Chrome's autofill wash without losing the typed value. */
 .auth-input-wrap input:-webkit-autofill,
 .auth-input-wrap input:-webkit-autofill:hover,
 .auth-input-wrap input:-webkit-autofill:focus {
-  -webkit-text-fill-color: #ffffff;
-  -webkit-box-shadow: 0 0 0 1000px rgba(24, 17, 40, 0.98) inset;
-  caret-color: #ffffff;
+  -webkit-text-fill-color: var(--auth-field-ink);
+  -webkit-box-shadow: 0 0 0 1000px var(--auth-autofill) inset;
+  caret-color: var(--auth-field-ink);
   transition: background-color 9999s ease-out;
 }
 
@@ -4168,21 +4354,21 @@ html.viewport-locked body {
   border-radius: var(--radius-sm);
   background: transparent;
   box-shadow: none;
-  color: rgba(196, 188, 224, 0.85);
+  color: var(--auth-reveal);
 }
 
 .auth-input-wrap .auth-reveal:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.08);
-  color: #ffffff;
+  background: var(--auth-reveal-hover);
+  color: var(--auth-field-ink);
 }
 
 .auth-link {
   font-size: var(--text-sm);
   font-weight: 650;
-  color: #b69bff;
+  color: var(--auth-link);
   transition: color var(--dur-fast) var(--ease-soft);
 }
-.auth-link:hover { color: #d6c6ff; }
+.auth-link:hover { color: var(--auth-link-hover); }
 
 .auth-submit {
   position: relative;
@@ -4224,13 +4410,13 @@ html.viewport-locked body {
   content: "";
   height: 1px;
   flex: 1;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.16), transparent);
+  background: linear-gradient(90deg, transparent, var(--auth-divider-line), transparent);
 }
 
 .auth-divider span {
   font-size: var(--text-sm);
   font-weight: 500;
-  color: rgba(178, 170, 205, 0.75);
+  color: var(--auth-divider-ink);
 }
 
 /* The secondary door, as the reference draws it: a glass pill with the
@@ -4244,13 +4430,13 @@ html.viewport-locked body {
   justify-content: center;
   gap: 0.75rem;
   border-radius: var(--radius-full);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid var(--auth-glass-border);
   padding: 0.85rem 1.25rem;
   font-size: var(--text-md);
   font-weight: 600;
-  color: #ffffff;
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.025));
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.09);
+  color: var(--auth-glass-ink);
+  background: var(--auth-glass-fill);
+  box-shadow: inset 0 1px 1px var(--auth-glass-hi);
   transition: transform var(--dur-fast) var(--ease-out-quint),
               border-color var(--dur-fast) var(--ease-soft),
               background-color var(--dur-fast) var(--ease-soft);
@@ -4258,8 +4444,8 @@ html.viewport-locked body {
 
 .auth-google:hover:not(:disabled) {
   transform: translateY(-1px);
-  border-color: rgba(255, 255, 255, 0.24);
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.04));
+  border-color: var(--auth-glass-border-hover);
+  background: var(--auth-glass-fill-hover);
 }
 
 .auth-google:disabled { opacity: 0.65; }
@@ -4270,7 +4456,7 @@ html.viewport-locked body {
   width: 1px;
   height: 1.5rem;
   flex: none;
-  background: rgba(255, 255, 255, 0.25);
+  background: var(--auth-sep);
 }
 
 /* The secondary row under "or continue with": real doors only (Google, and
@@ -4308,24 +4494,24 @@ html.viewport-locked body {
   justify-content: center;
   gap: 0.5rem;
   border-radius: var(--radius-full);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid var(--auth-glass-border);
   padding: 0.85rem 1rem;
   font-size: var(--text-md);
   font-weight: 600;
-  color: #ffffff;
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.025));
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.09);
+  color: var(--auth-glass-ink);
+  background: var(--auth-glass-fill);
+  box-shadow: inset 0 1px 1px var(--auth-glass-hi);
   transition: transform var(--dur-fast) var(--ease-out-quint),
               border-color var(--dur-fast) var(--ease-soft);
 }
 
 .auth-secondary:hover {
   transform: translateY(-1px);
-  border-color: rgba(255, 255, 255, 0.24);
+  border-color: var(--auth-glass-border-hover);
 }
 
 .auth-secondary svg {
-  color: rgba(214, 208, 235, 0.85);
+  color: var(--auth-glass-svg);
 }
 
 /* The Google mark keeps its own brand colours. */
@@ -4336,7 +4522,7 @@ html.viewport-locked body {
   margin-top: 1.75rem;
   text-align: center;
   font-size: var(--text-base);
-  color: rgba(190, 183, 214, 0.75);
+  color: var(--auth-footnote);
 }
 
 .auth-badge {
@@ -4347,10 +4533,10 @@ html.viewport-locked body {
   align-items: center;
   justify-content: center;
   border-radius: 0.875rem;
-  border: 1px solid rgba(167, 139, 250, 0.35);
-  background: rgba(139, 92, 246, 0.12);
+  border: 1px solid var(--auth-badge-border);
+  background: var(--auth-badge-fill);
   box-shadow: none;
-  color: #c9b6ff;
+  color: var(--auth-badge-ink);
 }
 
 /* The reference's top-left chevron: a small glass circle, nothing else.
@@ -4363,25 +4549,25 @@ html.viewport-locked body {
   height: 2.5rem;
   flex: none;
   border-radius: var(--radius-full);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(255, 255, 255, 0.05);
-  color: rgba(230, 226, 248, 0.9);
+  border: 1px solid var(--auth-back-border);
+  background: var(--auth-back-fill);
+  color: var(--auth-back);
   transition: color var(--dur-fast) var(--ease-soft),
               border-color var(--dur-fast) var(--ease-soft);
 }
 .auth-back:hover {
-  color: #ffffff;
-  border-color: rgba(255, 255, 255, 0.24);
+  color: var(--auth-back-ink);
+  border-color: var(--auth-glass-border-hover);
 }
 
 .auth-note {
   border-radius: var(--radius-xl);
-  border: 1px solid rgba(167, 139, 250, 0.22);
-  background: rgba(139, 92, 246, 0.08);
+  border: 1px solid var(--auth-note-border);
+  background: var(--auth-note-fill);
   padding: 0.9rem 1rem;
   font-size: var(--text-sm);
   line-height: 1.5;
-  color: rgba(214, 208, 235, 0.85);
+  color: var(--auth-note-ink);
 }
 
 /* The consent card, as the reference draws it: shield on the left, the
@@ -4393,19 +4579,19 @@ html.viewport-locked body {
   align-items: center;
   gap: 0.85rem;
   border-radius: var(--radius-xl);
-  border: 1px solid rgba(167, 139, 250, 0.28);
-  background: linear-gradient(160deg, rgba(139, 92, 246, 0.12), rgba(255, 255, 255, 0.03));
+  border: 1px solid var(--auth-check-border);
+  background: var(--auth-check-fill);
   padding: 1rem;
   font-size: var(--text-sm);
   line-height: 1.5;
-  color: rgba(206, 199, 230, 0.9);
+  color: var(--auth-check-ink);
   cursor: pointer;
 }
 
 .auth-check-icon {
   display: flex;
   flex: none;
-  color: #b69bff;
+  color: var(--auth-check-accent);
 }
 
 .auth-check-copy {
@@ -4420,7 +4606,7 @@ html.viewport-locked body {
   font-size: 0.95rem;
   font-weight: 700;
   line-height: 1.3;
-  color: #ffffff;
+  color: var(--auth-check-title);
 }
 
 .auth-check input[type="checkbox"] {
@@ -4432,7 +4618,7 @@ html.viewport-locked body {
   appearance: none;
   -webkit-appearance: none;
   border-radius: var(--radius-full);
-  border: 2px solid rgba(167, 139, 250, 0.65);
+  border: 2px solid var(--auth-check-ring);
   background: transparent;
   cursor: pointer;
   transition: background-color var(--dur-fast) var(--ease-soft),
@@ -4449,19 +4635,19 @@ html.viewport-locked body {
 }
 
 .auth-check input[type="checkbox"]:focus-visible {
-  outline: 2px solid rgba(167, 139, 250, 0.8);
+  outline: 2px solid var(--auth-check-ring-focus);
   outline-offset: 2px;
 }
 
 /* Nested controls (country/phone picker) keep the card's dark treatment. */
 .auth-phone button {
-  color: #ffffff;
-  background: rgba(255, 255, 255, 0.06);
-  border-color: rgba(255, 255, 255, 0.12);
+  color: var(--auth-phone-ink);
+  background: var(--auth-phone-fill);
+  border-color: var(--auth-phone-border);
   box-shadow: none;
 }
-.auth-phone button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.14); }
-.auth-phone button svg { color: rgba(190, 183, 214, 0.8); }
+.auth-phone button:hover:not(:disabled) { background: var(--auth-phone-fill-hover); }
+.auth-phone button svg { color: var(--auth-phone-svg); }
 
 @media (max-width: 480px) {
   .auth-card-inner { padding: 1.75rem 1.25rem; }

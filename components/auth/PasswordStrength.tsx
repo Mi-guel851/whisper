@@ -31,7 +31,7 @@ export default function PasswordStrength({ password }: { password: string }) {
             <span
               key={i}
               className="h-1 flex-1 rounded-full transition-colors duration-200"
-              style={{ background: i < result.score ? colour : "rgba(255,255,255,0.12)" }}
+              style={{ background: i < result.score ? colour : "var(--auth-strength-track)" }}
             />
           ))}
         </div>
@@ -44,7 +44,7 @@ export default function PasswordStrength({ password }: { password: string }) {
           <li
             key={row.text}
             className="flex items-center gap-1.5 text-[12px]"
-            style={{ color: row.ok ? "#22c55e" : "var(--theme-text-muted, #7a7a8a)" }}
+            style={{ color: row.ok ? "var(--auth-success)" : "var(--theme-text-muted, #7a7a8a)" }}
           >
             {row.ok ? <Check size={12} strokeWidth={3} /> : <X size={12} strokeWidth={2.5} />}
             {row.text}
