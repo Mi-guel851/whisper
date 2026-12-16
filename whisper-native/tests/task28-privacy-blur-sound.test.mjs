@@ -113,4 +113,16 @@ test("the light hero owns a clean surface; the night art is dark-theme only", as
   assert.match(hero, /\{GLASS\.tint === "dark" \? \(/);
   assert.match(hero, /backgroundColor: "rgba\(8, 4, 22, 0\.42\)" \}/);
   assert.doesNotMatch(hero, /rgba\(250, 248, 255, 0\.66\)/);
+  /* 2026-12-16 — the dotted star field rides the same gate: painted over the
+     art inside the dark branch, below the copy, never touchable, and seeded
+     once at module scope so the sky cannot re-roll between renders. */
+  assert.match(hero, /const HERO_STARS = buildHeroStars\(64\);/);
+  assert.match(hero, /function HeroStarField\(\)/);
+  assert.match(
+    hero,
+    /\{GLASS\.tint === "dark" \? \([\s\S]*?rgba\(8, 4, 22, 0\.42\)[\s\S]*?<HeroStarField \/>/
+  );
+  const seed = hero.slice(hero.indexOf("function buildHeroStars"), hero.indexOf("const HERO_STARS"));
+  assert.ok(!/Math\.random/.test(seed), "the sky must not shuffle between renders");
+  assert.match(hero, /pointerEvents="none"[\s\S]{0,200}accessibilityElementsHidden/);
 });

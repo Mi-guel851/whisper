@@ -272,27 +272,33 @@ test("Discover no longer invents a counted trends rail", () => {
   for (const source of [discover, feed, module]) assert.doesNotMatch(source, /rankTopics\(|trendsCaption\(/);
 });
 
-test("the topics entry point lists the fixed catalogue and links each one", () => {
+test("the topics entry point is the search page's chip row over the fixed catalogue", () => {
+  /* 2026-12-16 — the Topics tab is gone with the other result-type tabs; the
+     entry point is the web's Explore-topics chip row, which matches the fixed
+     eight by substring rather than a ranked sample. */
   const search = read("../app/feed-search.tsx");
   assert.match(search, /import \{ FEED_TOPICS, isSearchFilteringServerSide, subscribeSearchFiltering \} from "@\/lib\/feed";/);
-  assert.match(search, /import \{ SEARCH_TABS, matchTopics, type SearchTabKey \} from "@\/lib\/searchCore";/);
-  /* The tab matches the fixed catalogue rather than a ranked sample. */
-  assert.match(search, /const topicResults = useMemo\(\(\) => matchTopics\(query, FEED_TOPICS, TOPIC_RESULT_LIMIT\), \[query\]\);/);
-  assert.match(search, /data=\{active \? topicResults : FEED_TOPICS\}/);
-  /* Every topic is a link, and the label says so. */
-  assert.match(search, /accessibilityLabel=\{`Open the \$\{item\.label\} topic`\}/);
-  assert.match(search, /router\.push\(\{ pathname: "\/topic\/\[topic\]", params: \{ topic: item\.key \} \}\)/);
+  assert.match(search, /import \{ SEARCH_TABS, type SearchTabKey \} from "@\/lib\/searchCore";/);
+  /* The chip row matches the fixed catalogue, not a ranked sample. */
+  assert.match(search, /const visibleTopics = useMemo\(\(\) => \{/);
+  assert.match(search, /const needle = query\.trim\(\)\.toLowerCase\(\);/);
+  assert.match(search, /FEED_TOPICS\.filter\(\(topic\) => topic\.label\.toLowerCase\(\)\.includes\(needle\)\)/);
+  /* Every chip names its topic. */
+  assert.match(search, /accessibilityLabel=\{`Explore \$\{item\.label\} whispers`\}/);
   /* The destination reads the slug it was given. */
   const topic = read("../app/topic/[topic].tsx");
   assert.match(topic, /const params = useLocalSearchParams<\{ topic\?: string \}>\(\);/);
 });
 
-test("a topic chip is a link to that topic's page, not a re-typed search", () => {
-  /* Post topic chips and the search Topics tab both navigate to the route. */
+test("a topic chip on a post links to that topic's page; search chips narrow in place", () => {
+  /* Post topic chips navigate to the route. */
   const card = read("../components/feed/FeedCard.tsx");
   assert.match(card, /router\.push\(\{ pathname: "\/topic\/\[topic\]", params: \{ topic: post\.topic \} \}\)/);
+  /* On the search page a chip narrows the page itself, exactly as the web's
+     /feed-search does — never a fake query string, and (unlike the old
+     Topics tab) never a navigation away from the results. */
   const search = read("../app/feed-search.tsx");
-  assert.match(search, /router\.push\(\{ pathname: "\/topic\/\[topic\]", params: \{ topic: item\.key \} \}\)/);
-  /* Neither path re-types a query string: the route gets the slug itself. */
+  assert.match(search, /onPress=\{\(\) => \{ vibrate\("tap"\); setTopic\(item\.key\); \}\}/);
   assert.doesNotMatch(search, /\/search\?q=\$\{item\.label\}/);
+  assert.doesNotMatch(search, /pathname: "\/topic\/\[topic\]"/);
 });

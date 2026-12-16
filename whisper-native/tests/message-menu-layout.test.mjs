@@ -100,10 +100,21 @@ test("one emoji press invokes exactly one reaction callback", () => {
   assert.equal((emojiActions.match(/onReact\(emoji\)/g) ?? []).length, 1);
 });
 
-test("the reaction strip paints still glyphs before starting its image decoders", () => {
+test("the reaction strip is warmed at touch-down and plays on the opening frame", () => {
+  /* 2026-12-16 — the strip still owns a ready gate (the still glyphs paint
+     first), but it opens on the same tick the menu becomes visible: the ten
+     loops were prefetched the moment the finger landed, so the old 140 ms
+     hold-back is now pure delay — the reaction popup must feel instant. */
   assert.match(menu, /const \[reactionsReady, setReactionsReady\] = useState\(false\)/);
-  assert.match(menu, /setTimeout\(\(\) => setReactionsReady\(true\), 140\)/);
+  assert.doesNotMatch(menu, /setTimeout\(\(\) => setReactionsReady\(true\)/);
+  assert.match(menu, /setReactionsReady\(true\);/);
   assert.match(menu, /autoPlay=\{reactionsReady\}/);
+  /* Prefetch lives where the press begins, memoized to one request per session. */
+  assert.match(menu, /export function prefetchReactionEmojis/);
+  assert.match(menu, /Image\s*\.prefetch\(urls, \{ cachePolicy: "disk" \}\)/);
+  assert.match(conversation, /prefetchReactionEmojis\(\);/);
+  assert.match(conversation, /const measureForMenu = useCallback\(\(\) => \{[\s\S]{0,400}?prefetchReactionEmojis\(\);/);
+  /* The native capture still gets its own frame. */
   assert.match(menu, /const \[backdropReady, setBackdropReady\] = useState\(false\)/);
   assert.match(menu, /setTimeout\(\(\) => setBackdropReady\(true\), 32\)/);
   assert.match(menu, /backdropReady \? <BlurView/);

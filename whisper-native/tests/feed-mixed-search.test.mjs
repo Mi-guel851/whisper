@@ -137,20 +137,29 @@ test("only a handle-shaped query triggers the exact lookup", () => {
  * 4. The screen                                                         *
  * ===================================================================== */
 
-test("the search screen carries Top/Latest/People/Media/Topics tabs, in X's order", () => {
+test("the search screen carries Top/Latest only — the result-type tabs are gone", () => {
+  /* 2026-12-16 — the native screenshot showed People/Media/Topics as huge
+     stretched vertical pills and no search input: those were this screen's
+     own category row. The web /feed-search has no result-type tabs at all —
+     only the Top/Latest segment — so the row is removed outright. */
   assert.equal(SEARCH_TABS.map((tab) => tab.key).join(","), "top,latest,people,media,topics");
   assert.match(screen, /const \[tab, setTab\] = useState<SearchTabKey>\("top"\);/);
   assert.match(screen, /SEARCH_TABS\.filter\(\(option\) => option\.key === "top" \|\| option\.key === "latest"\)\.map\(\(option\) => \{/);
-  assert.match(screen, /SEARCH_TABS\.filter\(\(option\) => option\.key === "people" \|\| option\.key === "media" \|\| option\.key === "topics"\)\.map\(\(option\) => \{/);
+  assert.doesNotMatch(screen, /SEARCH_TABS\.filter\(\(option\) => option\.key === "people"/);
+  assert.doesNotMatch(screen, /\{postTab \? \(/);
   assert.match(screen, /accessibilityRole="tab"/);
   assert.match(screen, /accessibilityLabel=\{`\$\{option\.label\} results`\}/);
   assert.match(screen, /style=\{\[styles\.sortTab, selected && styles\.sortTabOn\]\}/);
   /* The whisper-text search that already existed is the Top tab, untouched. */
-  assert.match(screen, /\{postTab \? \(/);
   assert.match(screen, /Search whispers/);
   assert.match(screen, /Find your next conversation/);
   assert.match(screen, /Explore topics/);
   assert.match(screen, /const browsePosts = tab === "top" \|\| tab === "latest"/);
+  /* Posts are the only result list: no media mode, no per-type gating. */
+  assert.match(screen, /const active = query\.length > 0 \|\| topic !== null;/);
+  assert.match(screen, /if \(!active && !browsePosts\) \{/);
+  assert.doesNotMatch(screen, /tab === "media"/);
+  assert.doesNotMatch(screen, /\|\| !postTab/);
 });
 
 test("People search uses the server and ignores superseded replies", () => {
@@ -167,37 +176,45 @@ test("server people search returns only anonymous identity fields", () => {
 
 test("no result row can print a username", () => {
   /* The rule this whole file exists for. People are rendered by the name the
-     app gives them; the id is what a route takes. */
-  const peopleTab = screen.slice(screen.indexOf('{tab === "people" ? ('), screen.indexOf('{tab === "topics" ? ('));
-  assert.ok(!/\busername\b/.test(peopleTab), "the People tab must not mention a username");
-  assert.match(peopleTab, /<SearchHighlight text=\{item\.name\} terms=\{highlightTerms\} \/>/);
-  assert.match(peopleTab, /router\.push\(\{ pathname: "\/u", params: \{ userId: item\.id \} \}\)/);
+     app gives them; the id is what a route takes. The People block is now
+     inline in the list header — there is no People tab to slice out. */
+  const peopleSection = screen.slice(screen.indexOf("const renderPeopleSection"), screen.indexOf("const renderDiscovery"));
+  assert.ok(peopleSection.length > 0, "the inline People section must exist");
+  assert.ok(!/\busername\b/.test(peopleSection), "the People section must not mention a username");
+  assert.match(peopleSection, /<SearchHighlight text=\{person\.name\} terms=\{highlightTerms\} \/>/);
+  assert.match(peopleSection, /router\.push\(\{ pathname: "\/u", params: \{ userId: person\.id \} \}\)/);
   /* And the matching input is the anon name, built from `useAnonNames`. */
   assert.match(people, /name: row\.anon_name/);
   assert.ok(!/name: (item|row)\.username/.test(screen), "no username may reach a result's name");
 });
 
-test("Topics are local, and each one opens its page", () => {
-  assert.match(screen, /const topicResults = useMemo\(\(\) => matchTopics\(query, FEED_TOPICS, TOPIC_RESULT_LIMIT\), \[query\]\);/);
-  assert.match(screen, /data=\{active \? topicResults : FEED_TOPICS\}/);
-  assert.match(screen, /router\.push\(\{ pathname: "\/topic\/\[topic\]", params: \{ topic: item\.key \} \}\)/);
-  assert.match(screen, /accessibilityLabel=\{`Open the \$\{item\.label\} topic`\}/);
-  /* With an empty field the tab still lists every topic, so a topic is reachable
-     without knowing its name. */
-  assert.match(screen, /Every topic in Whisper\./);
+test("Topics are local, and the chips narrow the page in place", () => {
+  /* The web's grammar: a substring match over the fixed eight, unlimited —
+     no ranked sample, no separate Topics tab with its own list. */
+  assert.match(screen, /const visibleTopics = useMemo\(\(\) => \{/);
+  assert.match(screen, /const needle = query\.trim\(\)\.toLowerCase\(\);/);
+  assert.match(screen, /FEED_TOPICS\.filter\(\(topic\) => topic\.label\.toLowerCase\(\)\.includes\(needle\)\)/);
+  assert.match(screen, /visibleTopics\.map\(\(item\) => \(/);
+  /* A chip sets the topic filter — exactly what /feed-search does — rather
+     than navigating away or re-typing a query string. */
+  assert.match(screen, /onPress=\{\(\) => \{ vibrate\("tap"\); setTopic\(item\.key\); \}\}/);
+  assert.doesNotMatch(screen, /matchTopics\(/);
+  assert.doesNotMatch(screen, /pathname: "\/topic\/\[topic\]"/);
+  /* With an empty field every topic is reachable without knowing its name. */
+  assert.doesNotMatch(screen, /\btopicResults\b/);
 });
 
-test("every tab has an honest empty state", () => {
-  /* People: the pool is a window, and the copy says so rather than pretending
-     every account was searched. */
-  assert.match(screen, /No anonymous name matches/);
-  assert.match(screen, /The people list could not be loaded\. Check your connection and try again\./);
-  assert.match(screen, /Find a person/);
-  assert.match(screen, /the one shown on their posts/);
-  /* Topics: a fixed set of eight. */
-  assert.match(screen, /Topics are a fixed set of eight\./);
-  /* And a way out of a dead end. */
-  assert.match(screen, /<Text style=\{styles\.retryText\}>Open Discover<\/Text>/);
+test("every section has an honest empty state", () => {
+  /* Browse and query results — the one list on the page. */
+  assert.match(screen, /No whispers match/);
+  assert.match(screen, /Nothing here yet/);
+  /* People, inline above the posts, with the web's own copy for each state:
+     loading, no match, failure with a retry, and a way to load more. */
+  assert.match(screen, /Finding people…/);
+  assert.match(screen, /No people match this search\. Try their anonymous name\./);
+  assert.match(screen, /Couldn’t load people\. Retry/);
+  assert.match(screen, /Show more people/);
+  assert.match(screen, /setPeopleRetry\(\(n\) => n \+ 1\)/);
 });
 
 test("the search core stays pure, because it is what the tests run", () => {

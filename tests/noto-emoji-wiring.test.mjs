@@ -74,7 +74,10 @@ test("message artwork uses the same local Lottie catalogue and no glyph-wobble f
 });
 
 test("the reaction strips are Noto artwork on both platforms", () => {
-  assert.match(nativeMenu, /<AnimatedEmoji emoji=\{emoji\} size=\{30\} autoPlay loop enableTapToReplay=\{false\} \/>/);
+  /* Native gates autoplay on `reactionsReady` — the strip warms at touch-down
+     (prefetchReactionEmojis) and opens its loops on the menu's own frame; the
+     artwork itself is the same Noto file, looping, untappable. */
+  assert.match(nativeMenu, /<AnimatedEmoji emoji=\{emoji\} size=\{30\} autoPlay=\{reactionsReady\} loop enableTapToReplay=\{false\} \/>/);
   assert.match(webChat, /<AnimatedEmoji emoji=\{emoji\} size=\{30\} autoPlay loop enableTapToReplay=\{false\} \/>/);
   /* The picker must not fall back to a character when the artwork exists. */
   assert.doesNotMatch(webChat, /toggleReaction\(msg\.id, emoji\)\} className="text-lg/);
