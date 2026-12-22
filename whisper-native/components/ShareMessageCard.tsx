@@ -464,7 +464,7 @@ function ShareFrame({
     <View style={[styles.storyFrame, exportMode ? styles.storyExport : styles.storyPreview]}>
       {exportMode ? (
         <>
-          <LinearGradient colors={["#15161b", "#050507"]} style={StyleSheet.absoluteFill} />
+          <LinearGradient colors={dark ? ["#15161b", "#050507"] : ["#ffffff", "#edf0f8"]} style={StyleSheet.absoluteFill} />
           <LinearGradient
             colors={[`${colors[0]}24`, "transparent", `${colors[2]}20`]}
             start={{ x: 0, y: 0 }}
@@ -593,40 +593,13 @@ function ShareFrame({
       </View>
 
       {exportMode ? (
-        <View style={[styles.watermarkBlock, { gap: u(20), paddingTop: u(56), paddingBottom: u(104) }]}>
-          <View style={[styles.watermark, { gap: 0 }]}>
-            <Image
-              source={require("../assets/share-card-ghost.webp")}
-              style={[styles.watermarkGhost, { width: u(92), height: u(92), borderRadius: u(26), borderWidth: u(1.5) }]}
-              contentFit="cover"
-            />
-            <Image
-              source={require("../assets/share-card-wordmark.png")}
-              style={[
-                styles.watermarkWordmark,
-                {
-                  width: u(384),
-                  height: u(128),
-                  marginLeft: u(-(128 * 2.98 * 0.23) + 26),
-                  marginRight: u(-(128 * 2.98 * 0.23)),
-                },
-              ]}
-              contentFit="contain"
-            />
-          </View>
-          <Text
-            style={[
-              styles.watermarkSub,
-              {
-                fontSize: u(30),
-                letterSpacing: u(.6),
-                textTransform: "none",
-                marginTop: 0,
-              },
-            ]}
-          >
-            whisper
-          </Text>
+        <View style={[styles.watermarkBlock, { width: "100%", paddingTop: u(56), paddingBottom: u(104) }]}>
+          <Image
+            source={dark ? require("../assets/share-wordmark-dark.png") : require("../assets/share-wordmark-light.png")}
+            style={{ width: u(300), height: u(300 * 210 / 708) }}
+            contentFit="contain"
+            accessibilityLabel="Whisper"
+          />
         </View>
       ) : null}
     </View>
@@ -675,7 +648,7 @@ const makeStyles = () =>
     captureFrame: { width: STORY_PREVIEW_WIDTH, height: Math.round((STORY_PREVIEW_WIDTH * STORY_HEIGHT) / STORY_WIDTH) },
     storyFrame: { width: "100%", height: "100%", overflow: "hidden" },
     storyPreview: { backgroundColor: GLASS.tint === "dark" ? COLORS.surfaceSolid : "#ffffff" },
-    storyExport: { backgroundColor: "#050507" },
+    storyExport: { backgroundColor: GLASS.tint === "dark" ? "#050507" : "#ffffff" },
     storyContent: { flex: 1, width: "100%", alignItems: "center", justifyContent: "center" },
     storyContentPreview: { justifyContent: "center" },
     storyContentExport: { justifyContent: "flex-start", paddingTop: 0, paddingBottom: 0 },
@@ -689,8 +662,4 @@ const makeStyles = () =>
     emptyMessage: { fontSize: 10, fontStyle: "italic", fontWeight: "700", textAlign: "center" },
     receivedImage: { width: "100%", borderRadius: 8, borderWidth: 1, borderColor: "rgba(255,255,255,0.18)" },
     watermarkBlock: { alignItems: "center", paddingTop: 12 },
-    watermark: { flexDirection: "row", alignItems: "center", gap: 2 },
-    watermarkGhost: { width: 25, height: 25, borderRadius: 7, borderWidth: 0.5, borderColor: "rgba(255,255,255,0.16)" },
-    watermarkWordmark: { width: 82, height: 28, marginLeft: -4, marginRight: -10 },
-    watermarkSub: { color: "rgba(255,255,255,0.52)", fontSize: 5.5, fontWeight: "700", letterSpacing: 1.3, textTransform: "uppercase", textAlign: "center", marginTop: 4 },
   });

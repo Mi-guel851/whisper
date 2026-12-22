@@ -1,8 +1,8 @@
 /**
  * Render guards for the premium UI pass:
  *
- *   1. the verified mark is a scalloped social-platform seal (sixteen-point
- *      rosette with a white check), not a tick in a plain circle;
+ *   1. the verified mark is a flat blue social-platform seal with a cutout
+ *      check, not a gradient or a tick in a plain circle;
  *   2. a post the viewer reposted carries X's "You reposted" context line
  *      above the card that keeps the original author, and only then;
  *   3. a quoted post keeps its original author's identity, seal included;
@@ -76,9 +76,9 @@ function ok(name, check) {
 console.log("the verified mark is a scalloped seal, not a tick in a circle");
 
 const badge = renderToStaticMarkup(React.createElement(VerifiedBadge, { size: "compact", type: "blue" }));
-ok("the rosette path is the seal silhouette", /A2\.419 2\.419 0 0 1 15\.827 2\.761/.test(badge));
-ok("sixteen scallops close the ring", (badge.match(/A2\.419/g) || []).length === 16);
-ok("the check is a white stroke over the seal", /stroke="#fff"/.test(badge));
+ok("the flat social seal is the silhouette", /M22\.25 12c0-1\.43/.test(badge));
+ok("the blue is a single unembellished colour", /fill="#1d9bf0"/.test(badge) && !/linearGradient|filter=|stroke=/.test(badge));
+ok("the check is cut out of the seal", /fill-rule="evenodd"/.test(badge) && /M10\.54 16\.2/.test(badge));
 ok(
   "the seal's CSS owns the silhouette — no disc, no border-radius, no shadow or glow",
   /\.verified-seal \{/.test(globals) &&
