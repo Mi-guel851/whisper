@@ -1,31 +1,36 @@
 "use client";
 
-import { useState } from "react";
+import { withRequestDeadline } from "@/lib/requestDeadline";
+import { loginIdentity } from "@/shared/loginTerms";
+import { useRef, useState } from "react";
 import Image from "next/image";
 import { supabase } from "@/lib/supabase/client";
 import { ShieldCheck, HeartHandshake, Ban } from "lucide-react";
 import GlassPanel from "./GlassPanel";
 import Button from "./Button";
 
-export default function TermsModal({ onAccept }: { onAccept: () => void }) {
+export default function TermsModal({ login, onAccept }: { login: string; onAccept: () => void }) {
   const [loading, setLoading] = useState(false);
+  const accepting = useRef(false);
+  const [error, setError] = useState("");
 
   async function handleAccept() {
+    if (accepting.current) return;
+    accepting.current = true;
     setLoading(true);
-
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-
-    if (session) {
-      await supabase
-        .from("profiles")
-        .update({ terms_accepted: true })
-        .eq("id", session.user.id);
-    }
-
-    setLoading(false);
-    onAccept();
+    setError("");
+    try {
+      const { data: { session }, error: sessionError } = await withRequestDeadline(supabase.auth.getSession(), 12_000);
+      if (sessionError) throw sessionError;
+      if (!session || loginIdentity(session) !== login) throw new Error("Please sign in again to continue.");
+      const { error: saveError } = await withRequestDeadline(supabase.from("profiles")
+        .update({ terms_accepted: true }).eq("id", session.user.id).select("id").single(), 12_000);
+      if (saveError) throw saveError;
+      onAccept();
+    } catch (error) {
+      console.warn("[terms] acceptance could not be synced:", error);
+      setError("Couldn't save your agreement. Check your connection and try again.");
+    } finally { accepting.current = false; setLoading(false); }
   }
 
   return (
@@ -73,6 +78,7 @@ export default function TermsModal({ onAccept }: { onAccept: () => void }) {
         {/* Was a hand-rolled gradient with `active:scale-95` — a harder press
             than the rest of the app and no loading state, so the label swapped
             to "Confirming..." and the button changed width mid-submit. */}
+        {error && <p role="alert" className="mt-4 text-sm text-red-400">{error}</p>}
         <Button
           className="mt-8"
           size="lg"

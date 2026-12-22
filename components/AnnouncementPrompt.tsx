@@ -2,7 +2,7 @@
 import { AnimatePresence } from "framer-motion";
 
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { BarChart3, Info, Megaphone, Wrench, Check } from "lucide-react";
@@ -13,6 +13,7 @@ import useSafeReducedMotion from "@/lib/useSafeReducedMotion";
 import { spring, tween } from "@/lib/motion";
 import { assistantHiddenOn } from "@/lib/ai/pageContext";
 import { whenIntroSettled } from "@/lib/introPrompts";
+import { isBlockingIntroOpen, subscribePromptState } from "@/lib/promptBus";
 import { setAnnouncementPresent } from "@/lib/announcementPresence";
 
 /**
@@ -53,12 +54,13 @@ export default function AnnouncementPrompt() {
      goes first, then this. `whenIntroSettled` resolves immediately if there is
      no social prompt (no links configured / cooldown / not eligible). */
   const [introDone, setIntroDone] = useState(false);
+  const introBlocked = useSyncExternalStore(subscribePromptState, isBlockingIntroOpen, () => true);
   useEffect(
     () => whenIntroSettled(() => queueMicrotask(() => setIntroDone(true))),
     []
   );
 
-  const announcementVisible = Boolean(current) && introDone && !assistantHiddenOn(pathname);
+  const announcementVisible = Boolean(current) && introDone && !introBlocked && !assistantHiddenOn(pathname);
   useEffect(() => {
     setAnnouncementPresent(announcementVisible);
     return () => setAnnouncementPresent(false);
@@ -67,7 +69,7 @@ export default function AnnouncementPrompt() {
   /* The assistant's route list, reused rather than duplicated: the set of pages
      where an uninvited dialog is unwelcome is the same set. */
   if (assistantHiddenOn(pathname)) return <AnimatePresence propagate>{null}</AnimatePresence>;
-  if (!current || !introDone) return <AnimatePresence propagate>{null}</AnimatePresence>;
+  if (!current || !introDone || introBlocked) return <AnimatePresence propagate>{null}</AnimatePresence>;
 
   const meta = KIND_META[current.kind] ?? KIND_META.info;
   const Icon = meta.icon;

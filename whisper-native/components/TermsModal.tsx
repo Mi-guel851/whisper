@@ -4,7 +4,8 @@ import { PopupBackdrop } from "@/components/PopupBackdrop";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { SpringModal as Modal } from "@/components/SpringModal";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
-import { useState } from "react";
+import { loginIdentity } from "../../shared/loginTerms";
+import { useRef, useState } from "react";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -14,16 +15,8 @@ import { authRequest, supabase, withAuthTimeout } from "@/lib/supabase";
 import { vibrate } from "@/lib/haptics";
 import { COLORS, RADIUS, useStyles, type ThemeColors } from "@/lib/theme";
 
-/**
- * The "Before you whisper..." modal — the native port of the web app's
- * `components/TermsModal.tsx`, copy for copy.
- *
- * The dashboard shows it once per session (their `sessionStorage` flag is a
- * module flag here — the native session IS the JS context); accepting writes
- * `profiles.terms_accepted = true`. It is a promise the community holds the
- * app to, not a legal trap: there is no way to use Whisper without seeing it
- * once, and no way to miss what it asks.
- */
+/** Explicit agreement once per real login; TermsGate persists its login marker
+ * only after this modal successfully writes profiles.terms_accepted. */
 
 /** The web's three agreements, verbatim. The accent is a THEME TOKEN KEY, not
  *  a captured colour: at module scope `COLORS.cyan` freezes the dark palette's
@@ -47,31 +40,37 @@ const AGREEMENTS: { icon: keyof typeof Ionicons.glyphMap; colorKey: keyof ThemeC
   },
 ];
 
-export default function TermsModal({ onAccept }: { onAccept: () => void }) {
+export default function TermsModal({ login, onAccept }: { login: string; onAccept: () => void }) {
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const [loading, setLoading] = useState(false);
+  const accepting = useRef(false);
+  const [error, setError] = useState("");
 
   async function handleAccept() {
+    if (accepting.current) return;
+    accepting.current = true;
     setLoading(true);
-    vibrate("success");
+    setError("");
 
     try {
       const {
-        data: { session },
+        data: { session }, error: sessionError,
       } = await authRequest("getSession", () => supabase.auth.getSession());
-      if (session) {
-        const { error } = await withAuthTimeout("save terms acceptance", () =>
-          supabase.from("profiles").update({ terms_accepted: true }).eq("id", session.user.id)
-        );
-        if (error) throw error;
-      }
-    } catch (error) {
-      // Consent is already explicit; don't strand the app if the backend is down.
-      console.warn("[terms] acceptance could not be synced:", error);
-    } finally {
-      setLoading(false);
+      if (sessionError) throw sessionError;
+      if (!session || loginIdentity(session) !== login) throw new Error("Please sign in again to continue.");
+      const { error } = await withAuthTimeout("save terms acceptance", () =>
+        supabase.from("profiles").update({ terms_accepted: true }).eq("id", session.user.id).select("id").single()
+      );
+      if (error) throw error;
+      vibrate("success");
       onAccept();
+    } catch (error) {
+      console.warn("[terms] acceptance could not be synced:", error);
+      setError("Couldn't save your agreement. Check your connection and try again.");
+    } finally {
+      accepting.current = false;
+      setLoading(false);
     }
   }
 
@@ -114,6 +113,7 @@ export default function TermsModal({ onAccept }: { onAccept: () => void }) {
                 })}
               </View>
 
+              {error ? <Text accessibilityRole="alert" style={{ color: COLORS.danger, marginTop: 12 }}>{error}</Text> : null}
               <GradientButton
                 label="I Agree — Let's Whisper"
                 fullWidth

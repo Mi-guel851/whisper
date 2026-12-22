@@ -187,7 +187,8 @@ app/                    the route tree (expo-router, file-based)
                         secondary door
   (tabs)/
     _layout.tsx         the floating glass tab bar (Feed · DMs · Alerts · Profile);
-                        mounts the "Before you whisper..." agreement once per session
+                        the root TermsGate owns the agreement once per authenticated
+                        login (acceptance survives app restarts and token refreshes)
     feed.tsx            the public feed: four sorts, topics, search, threads,
                         the Daily Whisper spotlight card
     dms.tsx             the inbox: conversations, previews, unread counts

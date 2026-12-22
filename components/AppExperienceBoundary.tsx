@@ -8,6 +8,7 @@ import ServiceWorkerRegistrar from "@/components/ServiceWorkerRegistrar";
 import PageSnapshotter from "@/components/PageSnapshotter";
 import OfflineHandler from "@/components/OfflineHandler";
 import WhispersAiAssistant from "@/components/ai/WhispersAiAssistant";
+import TermsGate from "@/components/TermsGate";
 import SocialFollowPrompt from "@/components/SocialFollowPrompt";
 import AnnouncementPrompt from "@/components/AnnouncementPrompt";
 import PremiumExpirationReminder from "@/components/membership/PremiumExpirationReminder";
@@ -25,7 +26,7 @@ export default function AppExperienceBoundary({ children }: { children: React.Re
     <OfflineHandler /><AppUrlHandler /><NativeShell /><ServiceWorkerRegistrar /><PageSnapshotter />
     <NotificationProvider><PushNotificationsProvider>
       {children}
-      <WhispersAiAssistant /><SocialFollowPrompt /><AnnouncementPrompt /><PremiumExpirationReminder />
+      <TermsGate /><WhispersAiAssistant /><SocialFollowPrompt /><AnnouncementPrompt /><PremiumExpirationReminder />
       <CallSessionProvider /><SessionKeepAlive />
     </PushNotificationsProvider></NotificationProvider>
     <AdminDebugGate /><PasswordChangeGate /><BanGate />
