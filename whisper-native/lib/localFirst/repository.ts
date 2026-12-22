@@ -1,5 +1,6 @@
 import { pendingMessage } from "./pendingMessage";
-import { messageTime } from "../messageStoreCore";
+import { mergePrivateMessage } from "./messageMerge";
+import { isCachedTranscriptMessage, messageTime } from "../messageStoreCore";
 import type { ChatReaction, ConversationRow, DirectMessage } from "../types";
 import {
   withAccountDb,
@@ -108,12 +109,25 @@ export async function saveInbox(owner: string, inbox: LocalInbox) {
   await withAccountDb(owner, async (db) => {
     await db.withTransactionAsync(async () => {
       for (const preview of Object.values(inbox.previews)) {
-        if (!preview.id || preview.send_state) continue;
+        if (!isCachedTranscriptMessage(preview, preview.conversation_id) || preview.send_state) continue;
+        const conversation = await db.getFirstAsync("SELECT id FROM conversations WHERE id=? AND revoked=0", [preview.conversation_id]);
+        if (!conversation) continue;
         const dead = await db.getFirstAsync(
           "SELECT id FROM tombstones WHERE kind=? AND id=?",
           ["message", preview.id]
         );
-        if (!dead)
+        if (!dead) {
+          const saved = await db.getFirstAsync<{ body: string }>(
+            "SELECT body FROM messages WHERE conversation_id=? AND id=?", [preview.conversation_id, preview.id]
+          );
+          let previous: DirectMessage | undefined;
+          if (saved) {
+            try {
+              const parsed: unknown = JSON.parse(saved.body);
+              if (isCachedTranscriptMessage(parsed, preview.conversation_id)) previous = parsed;
+            } catch { /* A corrupt cached row can be repaired by this valid preview. */ }
+          }
+          const merged = mergePrivateMessage(previous, preview);
           await db.runAsync(
             "INSERT OR REPLACE INTO messages(conversation_id,id,sent_at,body) VALUES(?,?,?,?)",
             [
@@ -121,12 +135,13 @@ export async function saveInbox(owner: string, inbox: LocalInbox) {
               preview.id,
               messageTime(preview.created_at),
               JSON.stringify({
-                ...preview,
+                ...merged,
                 media_url:
-                  preview.is_view_once !== false ? null : preview.media_url,
+                  merged.is_view_once !== false ? null : merged.media_url,
               }),
             ]
           );
+        }
       }
       for (const row of inbox.rows)
         await db.runAsync(

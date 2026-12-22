@@ -109,6 +109,11 @@ test("the real feed load callback pages offline history without requesting the n
   });
   vm.runInContext(stripTypeScriptTypes(source.slice(start, end)) + "\nglobalThis.load = load;", context);
   await context.load(); assert.equal(shown.length, 30); assert.equal(offset, 30); assert.equal(more, true);
+  // A cold offline launch can already have the first page from the synchronous
+  // seed. Reset must still establish the pagination cursor for that page.
+  context.offset = 0;
+  vm.runInContext(stripTypeScriptTypes(source.slice(start, end)).replace("const load =", "globalThis.load ="), context);
+  await context.load(); assert.equal(offset, 30); assert.equal(more, true);
   context.offset = offset;
   // A new React render supplies the updated offset to useCallback.
   vm.runInContext(stripTypeScriptTypes(source.slice(start, end)).replace("const load =", "globalThis.load ="), context);

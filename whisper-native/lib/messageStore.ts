@@ -3,15 +3,20 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import type { DirectMessage } from './types';
 import { createMessageStore, messageTime, normalizeCachedTranscript } from './messageStoreCore';
 import { withAccountDb, notifyLocal } from './localFirst/database';
-import { validOwner } from './localFirst/account';
+import { localAccount, validOwner } from './localFirst/account';
 const stores = new WeakMap<SQLiteDatabase, ReturnType<typeof createMessageStore>>();
 type Store = ReturnType<typeof createMessageStore>;
 async function run<T>(owner:string|null,task:(store:Store,db:SQLiteDatabase)=>Promise<T>,fallback:T):Promise<T>{
  if(!validOwner(owner))return fallback;
- try{return await withAccountDb(owner,async db=>{let store=stores.get(db);if(!store){store=createMessageStore(async()=>db,()=>{});stores.set(db,store)}const result=await task(store,db);return result;})}catch{return fallback}
+ try{return await withAccountDb(owner,async db=>{let store=stores.get(db);if(!store){store=createMessageStore(async()=>db,message=>console.warn(message));stores.set(db,store)}const result=await task(store,db);return result;})}catch{
+  // Account switches intentionally invalidate work. Other storage failures
+  // should be observable, without logging message bodies or database keys.
+  if (localAccount() === owner) console.warn("[messageStore] Local operation failed; cached history has not been cleared.");
+  return fallback;
+ }
 }
 async function allowed(db:SQLiteDatabase,id:string){return !!await db.getFirstAsync('SELECT id FROM conversations WHERE id=? AND revoked=0',[id])}
-export const saveTranscript=async(owner:string|null,id:string,rows:readonly DirectMessage[])=>{await run(owner,async(store,db)=>{if(await allowed(db,id)) {
+export const saveTranscript=async(owner:string|null,id:string,rows:readonly DirectMessage[])=>{if(!rows.length)return;await run(owner,async(store,db)=>{if(await allowed(db,id)) {
  const dead = new Set((await db.getAllAsync<{id:string}>("SELECT id FROM tombstones WHERE kind='message' AND conversation_id=?",[id])).map(r=>r.id));
  const alive=rows.filter(row=>!dead.has(row.id));
  for(let i=0;i<alive.length;i+=40){const batch=alive.slice(i,i+40);const old=await db.getAllAsync<{id:string;body:string}>(`SELECT id,body FROM messages WHERE conversation_id=? AND id IN (${batch.map(()=>"?").join(',')})`,[id,...batch.map(row=>row.id)]);const byId=new Map(old.flatMap(row=>{try{return [[row.id,JSON.parse(row.body)] as const]}catch{return[]}}));await store.saveTranscript(id,batch.map(row=>mergePrivateMessage(byId.get(row.id),row)));}
@@ -23,14 +28,24 @@ async function legacyPage(owner:string,conversationId:string,limit:number,before
  const old=await SQLite.openDatabaseAsync(`whisper-chat-${owner}.db`);
  try{
   const exists=await old.getFirstAsync("SELECT name FROM sqlite_master WHERE type='table' AND name='messages'");if(!exists)return [];
-  const rows=await old.getAllAsync<{body:string}>(`SELECT body FROM messages WHERE conversation_id=? ${before?"AND sent_at <= ?":""} ORDER BY json_extract(body,'$.created_at') DESC,id DESC LIMIT ?`,before?[conversationId,Date.parse(before.created_at),limit*2]:[conversationId,limit]);
+  // Apply the precise cursor before LIMIT. The legacy millisecond column can
+  // contain many microsecond-distinct rows in one bucket; filtering after a
+  // limited read repeatedly returned the same newer rows and hid older ones.
+  const rows=await old.getAllAsync<{body:string}>(`SELECT body FROM messages WHERE conversation_id=? ${before?"AND sent_at <= ? AND (json_extract(body,'$.created_at') < ? OR (json_extract(body,'$.created_at') = ? AND id < ?))":""} ORDER BY json_extract(body,'$.created_at') DESC,id DESC LIMIT ?`,before?[conversationId,Date.parse(before.created_at),before.created_at,before.created_at,before.id,limit]:[conversationId,limit]);
   const values=normalizeCachedTranscript(rows.flatMap(row=>{try{return [JSON.parse(row.body)]}catch{return[]}}),conversationId);
   return (before?values.filter(row=>messageTime(row.created_at)<messageTime(before.created_at)||(messageTime(row.created_at)===messageTime(before.created_at)&&row.id<before.id)):values).slice(-limit);
  }finally{await old.closeAsync()}
 }
 export const loadTranscript=(owner:string|null,id:string,limit=120)=>run(owner,async(store,db)=>{
  if(!await allowed(db,id))return null;
+ // Modern SQLite rows are already the primary store. Do not open an obsolete
+ // database on every conversation's first read; older legacy pages remain
+ // available through loadTranscriptBefore when the reader scrolls back.
+ const cached = await store.loadTranscript(id,limit);
+ const count = Number.isFinite(limit) ? Math.max(1, Math.min(500, Math.floor(limit))) : 120;
+ if (cached && cached.length >= count) return cached;
  const imported=await db.getFirstAsync('SELECT value FROM sync_state WHERE key=?',[`legacy:recent:${id}`]);
+ if (imported) return cached;
  if(!imported){const rows=await legacyPage(owner!,id,limit).catch(()=>[]);const dead=new Set((await db.getAllAsync<{id:string}>("SELECT id FROM tombstones WHERE kind='message'",[])).map(r=>r.id));await store.saveTranscript(id,rows.filter(r=>!dead.has(r.id)));await db.runAsync('INSERT OR REPLACE INTO sync_state(key,value) VALUES(?,?)',[`legacy:recent:${id}`,'true']);}
  return store.loadTranscript(id,limit);
 },null);

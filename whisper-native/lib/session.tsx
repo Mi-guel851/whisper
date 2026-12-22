@@ -115,6 +115,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     let cancelled = false;
     let initializing = true;
     let verifyingSignOut = false;
+    let restoreBudgetTimer: ReturnType<typeof setTimeout> | undefined;
     const subscription = subscribeToAuthChanges((event, next) => {
       if (cancelled || initializing) return;
 
@@ -184,7 +185,10 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
       if (stored?.user?.id) {
         const key = activityKey(stored.user.id);
-        await AsyncStorage.setItem(key, String(Date.now())).catch(() => null);
+        // Activity bookkeeping is not part of restoring the local account.
+        void AsyncStorage.setItem(key, String(Date.now())).catch(() =>
+          console.warn("[session] Could not save launch activity.")
+        );
         if (cancelled) return;
         setSession(stored);
         setLoading(false);
@@ -237,7 +241,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         const live = data.session ?? null;
         if (live?.user?.id) {
           await mirrorStoredSession(live);
-          if (!cancelled) setSession(live);
+          if (!cancelled && authGeneration.current === restoreGeneration && !explicitSignOut.current) setSession(live);
           return;
         }
         if (isRetryableAuthFailure(error)) {
@@ -259,10 +263,10 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
                 refresh_token: stored.refresh_token,
               })
             );
-            if (cancelled) return;
+            if (cancelled || authGeneration.current !== restoreGeneration || explicitSignOut.current) return;
             if (revived.data.session?.user?.id) {
               await mirrorStoredSession(revived.data.session);
-              if (!cancelled) setSession(revived.data.session);
+              if (!cancelled && authGeneration.current === restoreGeneration && !explicitSignOut.current) setSession(revived.data.session);
               return;
             }
             if (isDefinitiveAuthFailure(revived.error)) {
@@ -291,7 +295,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       try {
         const raced = await Promise.race([
           pending,
-          new Promise<null>((resolve) => setTimeout(() => resolve(null), SESSION_RESTORE_BUDGET_MS)),
+          new Promise<null>((resolve) => { restoreBudgetTimer = setTimeout(() => resolve(null), SESSION_RESTORE_BUDGET_MS); }),
         ]);
         if (raced) {
           await settle(raced);
@@ -306,13 +310,21 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         // Storage/network failures are not evidence that an account was signed out.
         console.warn("[session] session refresh failed; keeping the stored session", error);
       } finally {
+        if (restoreBudgetTimer !== undefined) clearTimeout(restoreBudgetTimer);
         initializing = false;
         if (!cancelled) setLoading(false);
       }
-    })();
+    })().catch(() => {
+      // Even a failed initial logout-marker read must release the loading
+      // gate. Never erase saved credentials because storage is unavailable.
+      console.warn("[session] Local session initialization unavailable.");
+      initializing = false;
+      if (!cancelled) setLoading(false);
+    });
 
     return () => {
       cancelled = true;
+      if (restoreBudgetTimer !== undefined) clearTimeout(restoreBudgetTimer);
       subscription.unsubscribe();
     };
   }, []);
@@ -323,6 +335,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     if (!userId) return;
     let disposed = false;
     const updateActivity = async () => {
+      const generation = authGeneration.current;
       if (AppState.currentState !== "active") return;
       try {
         const key = activityKey(userId);
@@ -337,6 +350,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
            is actually near expiry, so on a warm resume this is a local read. */
         if (!isOnline()) return;
         const { data } = await withAuthTimeout("getSession", () => supabase.auth.getSession());
+        if (disposed || explicitSignOut.current || generation !== authGeneration.current) return;
         let fresh = data.session ?? null;
         if (!fresh && !disposed && !explicitSignOut.current) {
           const stored = await readStoredSession();
@@ -344,6 +358,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
             const recovered = await withAuthTimeout("recover reconnect session", () => supabase.auth.setSession({
               access_token: stored.access_token, refresh_token: stored.refresh_token,
             }));
+            if (disposed || explicitSignOut.current || generation !== authGeneration.current) return;
             fresh = recovered.data.session ?? null;
             if (!disposed && isDefinitiveAuthFailure(recovered.error)) {
               explicitSignOut.current = true;
@@ -486,9 +501,13 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   }, [userId]);
 
   const refreshSession = useCallback(async () => {
+    const generation = authGeneration.current;
     try {
       const { data, error } = await withAuthTimeout("getSession", () => supabase.auth.getSession());
       if (error) throw error;
+      // A refresh started by the old account must never sign it back in after
+      // logout, nor replace a newly established account on late completion.
+      if (explicitSignOut.current || generation !== authGeneration.current) return;
       /* Adopt a live session; never null the state on an empty answer — an
          empty `getSession` while a stored session exists is either a
          transport gap (the SIGNED_OUT verdict path handles the real death)

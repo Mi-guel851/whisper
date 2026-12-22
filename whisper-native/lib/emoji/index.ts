@@ -50,6 +50,9 @@ let cache: EmojiCategory[] | null = null;
    types being present in every consumer's tsconfig. */
 declare const require: (path: string) => unknown;
 
+/** Synchronous peek only: never parses the dataset on the render/tap path. */
+export const peekEmojiCategories = (): EmojiCategory[] | null => cache;
+
 export async function loadEmojiCategories(): Promise<EmojiCategory[]> {
   if (cache) return cache;
   /* Metro has no code-splitting, but the `require` only runs on first open,
@@ -115,16 +118,24 @@ export async function readRecentEmojis(): Promise<string[]> {
   return recentsCache;
 }
 
-export async function pushRecentEmoji(emoji: string): Promise<string[]> {
-  const next = [
-    emoji,
-    ...(await readRecentEmojis()).filter((value) => value !== emoji),
-  ].slice(0, RECENT_EMOJI_CAP);
-  recentsCache = Promise.resolve(next);
-  try {
-    await AsyncStorage.setItem(RECENT_EMOJI_KEY, JSON.stringify(next));
-  } catch {
-    /* A storage hiccup clears a nicety, not a requirement. */
-  }
-  return next;
+// Serialise the read/modify/write operation, not just the disk write. Two fast
+// selections can otherwise both read the same baseline and lose the first tap.
+let recentWrites: Promise<unknown> = Promise.resolve();
+export function pushRecentEmoji(emoji: string): Promise<string[]> {
+  const task = recentWrites.then(async () => {
+    const next = [
+      emoji,
+      ...(await readRecentEmojis()).filter((value) => value !== emoji),
+    ].slice(0, RECENT_EMOJI_CAP);
+    recentsCache = Promise.resolve(next);
+    try {
+      await AsyncStorage.setItem(RECENT_EMOJI_KEY, JSON.stringify(next));
+    } catch {
+      // Recents are a convenience; keep the in-memory result on disk failure.
+      console.warn("[emoji] Could not save recent selections.");
+    }
+    return next;
+  });
+  recentWrites = task.catch(() => undefined);
+  return task;
 }

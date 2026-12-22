@@ -1,3 +1,4 @@
+import { mapInboxReads, missingInboxRpc } from "./inboxReadCore";
 import { coordinated } from "./localFirst/coordinator";
 import { saveConversations, localConversation, revokeConversation } from "./localFirst/repository";
 import { saveTranscript,readStoredMessages } from "./messageStore";
@@ -109,6 +110,7 @@ async function networkfetchConversations(userId: string): Promise<{ rows: Conver
         .select(CONVERSATION_COLUMNS)
         .or(`user_a.eq.${userId},user_b.eq.${userId}`)
         .order("last_message_at", { ascending: false, nullsFirst: false })
+        .order("id", { ascending: false })
         .range(page * PAGE, page * PAGE + PAGE - 1);
       if (error) throw error;
       rows.push(...((data || []) as ConversationRow[]));
@@ -158,7 +160,7 @@ let previewRpcUnavailableUntil = 0;
  * correct unless one heavy thread fills the whole window, in which case the
  * quieter threads get no preview at all.
  */
-export async function fetchPreviews(
+async function networkFetchPreviews(
   conversationIds: string[]
 ): Promise<Record<string, DirectMessage>> {
   if (conversationIds.length === 0) return {};
@@ -171,6 +173,7 @@ export async function fetchPreviews(
     });
 
     if (rpcError) {
+      if (!missingInboxRpc(rpcError)) throw rpcError;
       previewRpcUnavailableUntil = Date.now() + PREVIEW_RPC_RETRY_MS;
       warnFallbackOnce(
         "inbox_message_previews",
@@ -182,7 +185,7 @@ export async function fetchPreviews(
     }
   }
 
-  if (rows === null || rows.length === 0) {
+  if (rows === null) {
     /* The windowed fallback takes the newest N messages across ALL asked
        conversations and keeps the first per conversation — so its limit
        must scale with the conversation count, or a busy few threads push
@@ -190,14 +193,28 @@ export async function fetchPreviews(
        then render with no preview until the RPC path recovers). 4x the
        conversation count (floor 600, cap 3000) keeps the window honest
        without turning the fallback into a table scan. */
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("direct_messages")
       .select(MESSAGE_COLUMNS)
       .in("conversation_id", conversationIds)
       .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
       .limit(Math.min(3000, Math.max(600, conversationIds.length * 4)));
 
+    if (error) throw error;
     rows = (data || []) as unknown as DirectMessage[];
+    // A busy thread can fill the shared window. Resolve only the missing
+    // previews with indexed LIMIT 1 reads; never invent an empty preview.
+    const covered = new Set(rows.map(row => row.conversation_id));
+    const missing = conversationIds.filter(id => !covered.has(id));
+    const remaining = await mapInboxReads(missing, async id => {
+      const result = await supabase.from("direct_messages").select(MESSAGE_COLUMNS)
+        .eq("conversation_id", id).order("created_at", { ascending: false })
+        .order("id", { ascending: false }).limit(1);
+      if (result.error) throw result.error;
+      return (result.data ?? []) as unknown as DirectMessage[];
+    });
+    rows.push(...remaining.flat());
   }
 
   const latest: Record<string, DirectMessage> = {};
@@ -214,7 +231,7 @@ export async function fetchPreviews(
  * 10k-message backlog pulled 10k rows on every inbox paint. The RPC does the
  * count in the database; the fallback keeps an unmigrated project working.
  */
-export async function fetchUnreadCounts(
+async function networkFetchUnreadCounts(
   conversationIds: string[],
   userId: string
 ): Promise<Record<string, number>> {
@@ -236,22 +253,23 @@ export async function fetchUnreadCounts(
   if (error) {
     warnFallbackOnce(
       "unread_message_counts",
-      "[dms] unread RPC unavailable, counting rows:",
+      "[dms] unread RPC unavailable, using exact counts:",
       error.message
     );
   }
 
-  const { data: rows } = await supabase
-    .from("direct_messages")
-    .select("conversation_id")
-    .in("conversation_id", conversationIds)
-    .neq("sender_id", userId)
-    .is("read_at", null);
-
-  for (const row of rows || []) {
-    const id = (row as { conversation_id: string }).conversation_id;
-    counts[id] = (counts[id] || 0) + 1;
-  }
+  if (error && !missingInboxRpc(error)) throw error;
+  // Count on the server even on the no-RPC deployment. Reading unread rows
+  // silently truncated large backlogs at PostgREST's row limit.
+  const totals = await mapInboxReads(conversationIds, async id => {
+    const result = await supabase.from("direct_messages")
+      .select("id", { count: "exact", head: true })
+      .eq("conversation_id", id).neq("sender_id", userId).is("read_at", null);
+    if (result.error) throw result.error;
+    if (result.count == null) throw new Error("Unread count is unavailable.");
+    return result.count;
+  });
+  conversationIds.forEach((id, index) => { counts[id] = totals[index]; });
   return counts;
 }
 
@@ -1202,4 +1220,14 @@ export async function fetchMessages(conversationId:string,limit=60,before?:Messa
  const owner=localAccount();return coordinated(`messages:${owner}:${conversationId}:${limit}:${before?.created_at??''}:${before?.id??''}`,async()=>{
  const rows=await networkfetchMessages(conversationId,limit,before);if(owner){await saveTranscript(owner,conversationId,rows);const saved=await readStoredMessages(owner,conversationId,rows.map(row=>row.id));if(saved.length||!rows.length)return saved;}return rows;
  });
+}
+
+/** The runtime and screen share these reads, including fallback queries. */
+export function fetchPreviews(conversationIds: string[]): Promise<Record<string, DirectMessage>> {
+  const ids = [...new Set(conversationIds)].sort();
+  return coordinated(`previews:${localAccount()}:${ids.join(',')}`, () => networkFetchPreviews(ids));
+}
+export function fetchUnreadCounts(conversationIds: string[], userId: string): Promise<Record<string, number>> {
+  const ids = [...new Set(conversationIds)].sort();
+  return coordinated(`unread:${userId}:${ids.join(',')}`, () => networkFetchUnreadCounts(ids, userId));
 }

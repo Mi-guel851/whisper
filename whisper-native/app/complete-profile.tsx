@@ -1,3 +1,4 @@
+import { authApiRequest } from "@/lib/authApiRequest";
 import { PopupTextInput } from "@/components/PopupTextInput";
 import { LinearGradient } from "expo-linear-gradient";
 import { PasswordStrength } from "@/components/auth/PasswordStrength";
@@ -224,7 +225,7 @@ export default function CompleteProfile() {
     if (!session?.access_token || !userId || !step2Valid || savingStep2) return;
     setSavingStep2(true);
     try {
-      const res = await fetch(`${apiBase()}/api/set-recovery-phrase`, {
+      const res = await authApiRequest("save recovery phrase", `${apiBase()}/api/set-recovery-phrase`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -234,8 +235,7 @@ export default function CompleteProfile() {
       });
 
       if (!res.ok) {
-        const json = (await res.json().catch(() => ({}))) as { error?: string };
-        showToast(json.error || "Couldn't save your recovery phrase. Try again.", { variant: "error" });
+        showToast(res.error || "Couldn't save your recovery phrase. Try again.", { variant: "error" });
         return;
       }
 

@@ -1015,15 +1015,9 @@ return () => { cancelAnimation(fabHidden); };
     const reset = options.reset ?? true;
     const nextOffset = reset ? 0 : offset;
 
-    if (!isOnline() && postsRef.current.length > 0 && reset) {
-      // Already showing cached content — don't wipe it with a failed fetch attempt.
-      setLoading(false);
-      setRefreshing(false);
-      setLoadingMore(false);
-      setFirstPaint(false);
-      setSkeletonScreen(false);
-      return;
-    }
+    // Offline resets must still initialise the local cursor/hasMore below.
+    // Returning early for seeded rows left offset=0 and paginated page one
+    // again instead of continuing through the persisted history.
 
     /* OFFLINE-FIRST PAINT.
        Before the request, hydrate the exact query's last good page from disk —
