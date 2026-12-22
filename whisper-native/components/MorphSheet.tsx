@@ -4,6 +4,7 @@ import Animated, { cancelAnimation, runOnJS, runOnUI, useAnimatedStyle, useShare
 import { pressedOrigin, type MotionRect } from "@/lib/motionOrigin";
 import { useReducedMotion } from "@/lib/reducedMotion";
 import { SPRINGS, MOTION_OPACITY_MS, MOTION_DISTANCE } from "@/lib/springs";
+import { useSwipeBackBlock } from "@/lib/swipeBackGate";
 /** A measured FLIP surface: only the card morphs, never its backdrop or hit area.
  * Measurement happens once at open; every animation frame stays on the UI thread.
  * No stale trigger guess after navigation or a programmatic presentation. */
@@ -16,6 +17,9 @@ export function MorphSheet({ visible, originRef, children, style, onExitComplete
  const source = useSharedValue<MotionRect | null>(null);
  const target = useSharedValue({ x: 0, y: 0, width: 1, height: 1 });
  const reduced = useReducedMotion();
+ /* While the sheet owns the screen, an edge swipe must not pop the screen
+    underneath it (lib/swipeBackGate.ts). */
+ useSwipeBackBlock(visible);
  const [seated, setSeated] = useState(false);
  const shown = useRef(visible); shown.current = visible;
  const generation = useRef(0);

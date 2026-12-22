@@ -2,6 +2,8 @@ import { sendQueuedEntry } from "@/lib/localFirst/sender";
 import { LocalFirstRuntime } from "@/components/LocalFirstRuntime";
 import { LanguagePreferenceSync } from "@/components/LanguagePreferenceSync";
 import { SpringScreen } from "@/components/SpringScreen";
+import { SwipeBackScreen } from "@/components/SwipeBackScreen";
+import { isBackCoalescing, noteProgrammaticBack } from "@/lib/swipeBack";
 import { cancelAnimation } from "react-native-reanimated";
 import { CoinBurstLayer } from "@/components/CoinBurst";
 import { PopupBackdropHost } from "@/components/PopupBackdropHost";
@@ -256,11 +258,19 @@ function useHardwareBackHandler() {
   const lastPressRef = useRef<number>(0);
 
   const onBackPress = useCallback(() => {
+    /* ONE PHYSICAL BACK, ONE POP. The Android edge swipe-back gesture
+       (components/SwipeBackScreen.tsx) claims its pop through the shared
+       lock in lib/swipeBack.ts; a system back echo landing inside that
+       window is swallowed here instead of popping a second screen. Only
+       real pops claim the window (below), so the double-press-to-exit
+       logic at the root is untouched. */
+    if (isBackCoalescing()) return true;
     // If router can go back (there is history), consume event and go back
     // Use router.canGoBack() via navigationState — expo-router exposes it through state
     try {
       // @ts-ignore router.canGoBack exists at runtime
       if (router.canGoBack && router.canGoBack()) {
+        noteProgrammaticBack();
         router.back();
         return true; // consumed
       }
@@ -272,6 +282,7 @@ function useHardwareBackHandler() {
     // If not at pure root, attempt back
     if (depth > 1) {
       try {
+        noteProgrammaticBack();
         router.back();
         return true;
       } catch {}
@@ -514,10 +525,14 @@ function screenWithAssistant({
      the screen that caused it, the tab bar and the call surface keep working,
      and the user gets a retry instead of an empty frame. `key` is the route's
      own key, so a retry on one screen cannot reset another's recovery state. */
+  /* SwipeBackScreen wraps SpringScreen so the Android edge pan translates
+     the screen's painted canvas with its content; the tab shell is exempt
+     (a root has no previous screen to reveal) and SwipeBackScreen itself
+     exempts the gesture-locked routes listed in lib/swipeBack.ts. */
   return (
     <RouteErrorBoundary key={route?.key} label={route?.key}>
       <RouteTransitionWork routeKey={route?.key}>
-        <GlobalWhispersAiScreen>{route?.name === "(tabs)" ? children : <SpringScreen backgroundColor={["(auth)", "forgot-password", "change-password", "complete-profile", "setup"].includes(route?.name ?? "") ? "#050208" : undefined}>{children}</SpringScreen>}</GlobalWhispersAiScreen>
+        <GlobalWhispersAiScreen>{route?.name === "(tabs)" ? children : <SwipeBackScreen routeName={route?.name}><SpringScreen backgroundColor={["(auth)", "forgot-password", "change-password", "complete-profile", "setup"].includes(route?.name ?? "") ? "#050208" : undefined}>{children}</SpringScreen></SwipeBackScreen>}</GlobalWhispersAiScreen>
       </RouteTransitionWork>
     </RouteErrorBoundary>
   );
@@ -561,7 +576,20 @@ const AppNavigator = React.memo(function AppNavigator({ contentStyle }: { conten
       screenLayout={screenWithAssistant}
       screenOptions={{
         headerShown: false,
-        contentStyle: contentStyle as never,
+        /* ANDROID SWIPE-BACK REVEAL (components/SwipeBackScreen.tsx): the JS
+           edge pan translates the current screen's content, so what shows
+           in the vacated strip must be the PREVIOUS screen — not this
+           screen's opaque content background. Android therefore uses a
+           transparent content background. Expo Router's stack fork keeps
+           covered screens' native views attached (activityState stays 2;
+           only their JS tree is frozen via freezeOnBlur), so the previous
+           screen's last frame is there to reveal at the cost of a drawn
+           frame, not reconciliation. Whisper screens paint their own
+           opaque themed background (components/Screen.tsx), and the app's
+           ambient canvas sits behind the navigator, so a push never shows
+           a hole. iOS keeps the themed content background: its native
+           interactive pop moves whole native views and needs no reveal. */
+        contentStyle: (Platform.OS === "android" ? { backgroundColor: "transparent" } : contentStyle) as never,
         freezeOnBlur: true,
         ...PUSH_TRANSITION,
       }}
@@ -580,12 +608,19 @@ const AppNavigator = React.memo(function AppNavigator({ contentStyle }: { conten
       <Stack.Screen name="coins" options={MODAL_TRANSITION} />
       <Stack.Screen name="whisper" options={MODAL_TRANSITION} />
 
-      {/* Calls — instant fade */}
+      {/* Calls — instant fade. Both call routes are gesture-locked: an edge
+          swipe must never dismiss the call surface mid-call (the nested
+          call/[conversationId] route previously inherited the PUSH gesture
+          from screenOptions). */}
       <Stack.Screen name="call" options={FADE_TRANSITION} />
+      <Stack.Screen name="call/[conversationId]" options={FADE_TRANSITION} />
 
-      {/* Keep the large transcript frozen while covered; other screens inherit
+      {/* Chat transcript: the PUSH gesture (native edge pop on iOS, the
+          SwipeBackScreen edge pan on Android) with the large tree kept
+          frozen while covered, so returning to the inbox restores the exact
+          scroll position and conversation state. Other screens inherit
           PUSH_TRANSITION from screenOptions. */}
-      <Stack.Screen name="conversation" options={{ freezeOnBlur: true }} />
+      <Stack.Screen name="conversation" options={{ ...PUSH_TRANSITION, freezeOnBlur: true }} />
     </Stack>
   );
 });

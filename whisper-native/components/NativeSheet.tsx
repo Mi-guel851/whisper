@@ -13,6 +13,7 @@ import Animated, {
 
 import { SPRINGS, MOTION_OPACITY_MS } from "@/lib/springs";
 import { useReducedMotion } from "@/lib/reducedMotion";
+import { useSwipeBackBlock } from "@/lib/swipeBackGate";
 
 /**
  * THE SHEET SURFACE — one spring, on the UI thread, driven by the platform's
@@ -79,6 +80,9 @@ export function NativeSheet({
 }) {
   const motion = useReducedMotion();
   const isReduced = reduced ?? motion;
+  /* While the sheet owns the screen, an edge swipe must not pop the screen
+     underneath it (lib/swipeBackGate.ts). */
+  useSwipeBackBlock(visible);
   const [height, setHeight] = useState(0);
   /** 0 = seated, 1 = fully below the window. */
   const travel = useSharedValue(1);

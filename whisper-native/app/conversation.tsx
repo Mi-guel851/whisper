@@ -7,6 +7,7 @@ import { clearConversationUnread, localConversation, localReactions, saveReactio
 import { sendQueuedEntry } from "@/lib/localFirst/sender";
 import { retainMedia, localMedia, releaseStaging, currentMediaOwner } from "@/lib/localFirst/media";
 import { borderlessPopupStyle } from "@/lib/popupChrome";
+import { useSwipeBackBlock } from "@/lib/swipeBackGate";
 import { apiUrl } from "@/lib/publicUrls";
 import { MotionPresence } from "@/components/SpringModal";
 import { SPRINGS } from "@/lib/springs";
@@ -89,7 +90,7 @@ import { BackButton } from "@/components/ui/BackButton";
 import ScreenEffectOverlay, { playScreenEffectForMessage } from "@/components/chat/ScreenEffectOverlay";
 import ConnectionCeremony from "@/components/ConnectionCeremony";
 import MediaPicker from "@/components/chat/MediaPicker";
-import { loadEmojiCategories } from "@/lib/emoji";
+import { loadEmojiCategories, readRecentEmojis } from "@/lib/emoji";
 import { PhotoSendPreview, type EditedPhoto, type PendingPhotoPreview } from "@/components/chat/PhotoSendPreview";
 import { ViewOnceContent } from "@/components/ViewOnceContent";
 import { PhotoViewer } from "@/components/chat/PhotoViewer";
@@ -753,6 +754,16 @@ function ConversationScreen() {
     });
     return () => task.cancel();
   }, [loading]);
+  /* The DATASET warm must not wait for that idle slot: a tap in the first
+     moments of a chat (before the idle task runs) used to mount the panel
+     cold — JSON parse, recents read and grid build all landing in the tap
+     frame behind the sheet spring. Parsing ~50KB and one AsyncStorage read
+     cost a few ms at mount and take the whole first-open latency off the
+     tap path; the idle task above still owns mounting the panel itself. */
+  useEffect(() => {
+    void loadEmojiCategories().catch(() => {});
+    void readRecentEmojis().catch(() => []);
+  }, []);
   /* The send-plane celebration. The origin is measured in the send handler —
      clearing the composer swaps the send circle for the mic in the same
      frame, so a measurement taken afterwards would land on the top-left of
@@ -3530,6 +3541,9 @@ function ConversationScreen() {
  * tab/search state and recents survive, and the animation can finish.
  */
 function EmojiPanelSheet({ visible, children }: { visible: boolean; children: ReactNode }) {
+  /* The open picker owns the lower screen: an edge swipe must not pop the
+     conversation out from under it (lib/swipeBackGate.ts). */
+  useSwipeBackBlock(visible);
   const styles = useStyles(makeStyles);
   const { height: windowHeight } = useWindowDimensions();
   /* Web: `height: min(46vh, 340px)`. */

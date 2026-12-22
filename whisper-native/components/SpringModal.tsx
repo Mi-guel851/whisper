@@ -6,6 +6,7 @@ import { AppState, Modal, View, type ModalProps, StyleSheet, useWindowDimensions
 import Animated, { cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import { SPRINGS, MOTION_DISTANCE, MOTION_OPACITY_MS } from "@/lib/springs";
 import { useReducedMotion } from "@/lib/reducedMotion";
+import { useSwipeBackBlock } from "@/lib/swipeBackGate";
 const Presence = createContext<{ leaving: boolean; complete: () => void } | null>(null);
 /** Place around conditional overlays: React keeps their existing subtree alive
  * until its native outro completes, without replaying effects or callbacks. */
@@ -27,6 +28,9 @@ export function SpringModal({ visible = true, children, motion: requestedMotion,
  const motion = requestedMotion ?? (props.presentationStyle ? "page" : "center");
  const presence = useContext(Presence);
  const shown = visible && !presence?.leaving;
+ /* A native modal owns the screen: hold the swipe-back gate while it is
+    shown so an edge swipe cannot pop the screen beneath it. */
+ useSwipeBackBlock(shown);
  const [retained, setRetained] = useState(shown);
  const progress = useSharedValue(shown ? 0 : 1);
  const reduced = useReducedMotion();
