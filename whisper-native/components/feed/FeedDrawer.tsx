@@ -15,6 +15,7 @@ import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { useReducedMotion } from "@/components/ui/useReducedMotion";
 import { WhisperCoinIcon } from "@/components/WhisperCoinIcon";
 import { checkCreatorAccessCached } from "@/lib/creator";
+import { useSwipeBackBlock } from "@/lib/swipeBackGate";
 import { dailyQuestionFor } from "@/lib/games";
 import { peekCacheSync, writeCache } from "@/lib/offlineCache";
 import { fetchRandomPost } from "@/lib/feed";
@@ -255,6 +256,10 @@ export function FeedDrawer({
       if (!latest.visible && latest.openCount === cycle) task();
     });
   }, [requestClose]);
+
+  /* While the drawer owns the screen, an edge swipe must not pop the
+     screen underneath it (lib/swipeBackGate.ts). */
+  useSwipeBackBlock(visible);
 
   /** Android's Back closes the panel, the way Escape does on the web. */
   useEffect(() => {

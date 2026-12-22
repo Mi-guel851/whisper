@@ -136,6 +136,28 @@ function withPresenceManifest(config) {
     );
     if (!main.$) main.$ = {};
     main.$["xmlns:tools"] = main.$["xmlns:tools"] || "http://schemas.android.com/tools";
+
+    /* INTERACTIVE SWIPE-BACK — PREDICTIVE BACK STAYS OFF, DELIBERATELY.
+       The classic react-native-screens ScreenStack does not implement
+       Android's predictive-back progress callbacks (that lands with the
+       v5 stack; see lib/swipeBack.ts), and React Native's always-enabled
+       back callback means the system flag cannot produce a finger-
+       following preview on this stack. Worse, with the flag ON, Android
+       13–15 stops delivering `hardwareBackPress` to JS — the system back
+       gesture/button exits the app from pushed screens instead of
+       popping them (expo/expo#39092). Target SDK 36 enables predictive
+       system animations by default when the attribute is absent, so the
+       attribute is pinned here — in addition to
+       `android.predictiveBackGestureEnabled: false` in app.json — to keep
+       hardware back deterministic on every Android version. The
+       finger-following edge swipe is provided in JS by
+       components/SwipeBackScreen.tsx. Requires a fresh prebuild/EAS build
+       to take effect; OTA updates cannot change the manifest. */
+    const application = main.application?.[0];
+    if (application) {
+      if (!application.$) application.$ = {};
+      application.$["android:enableOnBackInvokedCallback"] = "false";
+    }
     for (const name of DROPPED_PERMISSIONS) {
       main["uses-permission"].push({
         $: { "android:name": name, "tools:node": "remove" },

@@ -240,7 +240,7 @@ module.exports = function createChatHarness(pure, options = {}) {
       otherParticipant: () => "peer", areFriends: async () => options.isFriend ?? true, chatGate: async () => ({ unlocked: true, isFriend: options.isFriend ?? true, canSendFree: true }),
       markDelivered: asyncNoop, markRead: asyncNoop, stampConversationRead: asyncNoop, sweepExpiredPins: asyncNoop, PIN_DURATIONS: [] },
     "@/lib/friends": { acceptRequest: options.acceptRequest ?? (async () => ({ ok: true })), declineRequest: options.declineRequest ?? (async () => ({ ok: true })) },
-    "@/lib/emoji": { loadEmojiCategories: async () => [] },
+    "@/lib/emoji": { loadEmojiCategories: async () => [], readRecentEmojis: async () => [] },
     "@/lib/emoji/index": { pushRecentEmoji: asyncNoop },
     "@/lib/chatMedia": { BUNDLED_STICKER_SIZE: 1, pushRecentSticker: asyncNoop, stickerSource: () => null },
     "@/lib/stickerFavorites": { readStickerFavorites: async () => [] },

@@ -171,6 +171,21 @@ export async function syncPrivateData(owner: string, reason = "refresh") {
           }).catch(() => {});
       for (const row of rows.slice(0, 8)) {
         current();
+        /* PREVIEW-GATED RECENT FETCH. This loop used to re-download the
+           latest 60 messages of the eight most recent conversations on
+           EVERY sync — every foreground, reconnect and conversations-table
+           event — even when nothing in the thread had changed, then
+           re-save and reconcile the same rows. The inbox preview already
+           tells us the newest message id per conversation: if it matches
+           the id the last 60-fetch landed on, the window is already local
+           (realtime events persist arrivals as they land, and the rolling
+           revalidation below still catches missed deletions in bounded
+           windows), so the fetch is skipped. A changed preview — new
+           message, or backfill after offline time — fetches as before. */
+        const previewId = previews[row.id]?.id;
+        const markerKey = previewId ? `recent60:${row.id}` : null;
+        if (markerKey && (await getLocalValue<string>(owner, markerKey, "")) === previewId)
+          continue;
         const recent = await fetchMessages(row.id, 60);
         await saveTranscript(owner, row.id, recent);
         await reconcileCachedRange(owner, row.id, {
@@ -178,6 +193,7 @@ export async function syncPrivateData(owner: string, reason = "refresh") {
           reachedStart: recent.length < 60,
           keepIds: recent.map((m) => m.id),
         });
+        if (markerKey) await setLocalValue(owner, markerKey, previewId);
       }
       if (download) {
         const session = await authRequest("private sync session", () =>

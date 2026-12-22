@@ -90,7 +90,14 @@ export function searchEmojis(
 const RECENT_EMOJI_KEY = "whisper.recentEmojis";
 export const RECENT_EMOJI_CAP = 40;
 
-export async function readRecentEmojis(): Promise<string[]> {
+/* One in-flight read per process, shared by every panel mount: the picker
+   used to re-read (and re-parse) AsyncStorage on every cold mount, which is
+   part of why a first open after (re)mounting paid an extra async hop while
+   the sheet animation was already running. `pushRecentEmoji` replaces the
+   cached value, so reads never go stale within the process. */
+let recentsCache: Promise<string[]> | null = null;
+
+async function readRecentEmojisUncached(): Promise<string[]> {
   try {
     const raw = await AsyncStorage.getItem(RECENT_EMOJI_KEY);
     if (!raw) return [];
@@ -103,11 +110,17 @@ export async function readRecentEmojis(): Promise<string[]> {
   }
 }
 
+export async function readRecentEmojis(): Promise<string[]> {
+  if (!recentsCache) recentsCache = readRecentEmojisUncached();
+  return recentsCache;
+}
+
 export async function pushRecentEmoji(emoji: string): Promise<string[]> {
   const next = [
     emoji,
     ...(await readRecentEmojis()).filter((value) => value !== emoji),
   ].slice(0, RECENT_EMOJI_CAP);
+  recentsCache = Promise.resolve(next);
   try {
     await AsyncStorage.setItem(RECENT_EMOJI_KEY, JSON.stringify(next));
   } catch {

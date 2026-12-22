@@ -38,6 +38,11 @@ test('offline inbox order uses exact activity and complete indexes revoke omissi
   const repo = read('../lib/localFirst/repository.ts');
   assert.match(repo, /row\.latest_message_at \?\? row\.last_message_at \?\? ""/);
   const dms = read('../lib/dms.ts');
-  assert.match(dms, /authoritative: rows\.length < 300/);
+  /* Authoritative (revoke-capable) only when the enumeration is provably
+     complete: the RPC page came back short of its 300 cap, or table paging
+     ended on a short page. A full page is always paged further before any
+     revocation claim. */
+  assert.match(dms, /if \(rows\.length < 300\) return \{ rows, authoritative: true \};/);
+  assert.match(dms, /if \(\(data \|\| \[\]\)\.length < PAGE\) return \{ rows, authoritative: true \};/);
   assert.match(dms, /saveConversations\(userId,rows,authoritative\)/);
 });

@@ -49,6 +49,7 @@
     },
     "android": {
       "package": "com.whisper.app",
+      "predictiveBackGestureEnabled": false,
       "googleServicesFile": "./google-services.json",
       "userInterfaceStyle": "dark",
       "adaptiveIcon": {
