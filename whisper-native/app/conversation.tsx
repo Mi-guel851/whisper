@@ -1234,6 +1234,7 @@ function ConversationScreen() {
     void Promise.all(chunks.map((chunk) => supabase.from("message_reactions")
       .select("message_id, user_id, emoji, created_at").in("message_id", chunk)))
       .then((results) => {
+        if (!mountedRef.current || activeConversationRef.current !== conversationId) return;
         const covered: string[] = [];
         const rows: ChatReaction[] = [];
         results.forEach((result, index) => {
@@ -1246,7 +1247,7 @@ function ConversationScreen() {
           messageIds: covered, pendingKeys: pendingReactionKeys.current,
         }));
       }).catch(() => {});
-  }, [userId]);
+  }, [conversationId, userId]);
 
   const load = useCallback(async () => {
     if (!userId || !conversationId) return;
@@ -1278,7 +1279,7 @@ function ConversationScreen() {
           if(!serverAnswered&&window.length&&anchor){restoredAnchor.current=anchor;historicalWindow.current=latest?.at(-1)?.id!==window.at(-1)?.id;}
           // Reactions and pins must not delay the first transcript paint.
           void localReactions(userId,conversationId).then(reactions => { if(stillCurrent() && !serverAnswered) setReactions(reactions); }).catch(() => {});
-          if(stillCurrent()){void getLocalValue<string[]>(userId,`pins:${conversationId}`,[]).then(ids=>{if(stillCurrent())setPinnedIds(new Set(ids))});if(rows?.length){if(!isOnline())void enqueueOutbox({id:randomId(),conversationId,senderId:userId,content:"",replyToId:null,kind:"read"});oldestLoadedRef.current=rows[0];latestLoadedRef.current=rows.at(-1)!;}}
+          if(stillCurrent()){void getLocalValue<string[]>(userId,`pins:${conversationId}`,[]).then(ids=>{if(stillCurrent())setPinnedIds(new Set(ids))}).catch(() => console.warn("[dms] Saved pins unavailable."));if(rows?.length){if(!isOnline())void enqueueOutbox({id:randomId(),conversationId,senderId:userId,content:"",replyToId:null,kind:"read"});oldestLoadedRef.current=rows[0];latestLoadedRef.current=rows.at(-1)!;}}
           return rows;
         },
         async () => {
@@ -1443,7 +1444,11 @@ function ConversationScreen() {
          thread is opened rather than by a cron nobody watches. Fire and forget —
          housekeeping must never hold up the transcript. */
       void sweepExpiredPins(conversationId).catch(() => {});
-      void fetchPinnedMessageIds(conversationId).then((ids) => {setPinnedIds(ids);void setLocalValue(userId,`pins:${conversationId}`,[...ids]);});
+      void fetchPinnedMessageIds(conversationId).then(async (ids) => {
+        if (!stillCurrent()) return;
+        setPinnedIds(ids);
+        await setLocalValue(userId,`pins:${conversationId}`,[...ids]);
+      }).catch(() => console.warn("[dms] Pin sync unavailable; keeping saved pins."));
       const ids = (transcript?.messages ?? []).map((message) => message.id);
       loadReactionsFor(ids);
       const incomingIds = (transcript?.messages ?? [])
@@ -1487,7 +1492,7 @@ function ConversationScreen() {
   },[userId,conversationId]);
 
   const loadOlder = useCallback(async () => {
-    if (!conversationId || loadingOlderRef.current || !hasMoreHistory || historyError === "latest") return;
+    if (!conversationId || loadingOlderRef.current || !hasMoreHistory) return;
     const before = oldestLoadedRef.current;
     if (!before) return;
     loadingOlderRef.current = true;

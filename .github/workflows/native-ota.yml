@@ -25,6 +25,8 @@ jobs:
           cache-dependency-path: whisper-native/package-lock.json
       - run: npm ci
       - run: npm run typecheck
+      # Run the offline/history/auth regressions before any production OTA.
+      - run: npm test
       - run: npm run check:ota
       - run: node --test tests/app-links.test.mjs
       - run: node --test tests/auto-ota-compatibility.test.mjs

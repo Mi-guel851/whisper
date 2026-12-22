@@ -92,42 +92,10 @@ const CANVAS_H = 1920;
 /** Left/right canvas margin, which lands the card at 864 wide. */
 const CANVAS_PAD_X = 108;
 
-/* ---------------------------------------------------------------------------
-   Brand assets for the watermark.
-
-   These replace an inline SVG ghost and the wordmark set in whatever sans-serif
-   the device happened to have. That pairing is what made the signature read as a
-   mockup rather than a brand: a system font is not the logotype, and it changed
-   shape between an iPhone and an Android.
-
-   The previous inline vector existed for a real reason — the version before it
-   was `next/image` on `/ghost.png` with `grayscale invert` applied, and
-   html2canvas has to both re-fetch that URL and re-apply the filters inside its
-   own clone. When either step missed, the export landed with a hole where the
-   logo should be. Two things make the image safe here: no CSS filter is involved
-   at all, and `getImageBlob` already awaits `decode()` on every `<img>` in the
-   frame before capturing, so a half-loaded asset cannot be rasterized.
-
-   The space in the wordmark's filename is percent-encoded deliberately. A literal
-   space works in most browsers, but html2canvas re-resolves every URL in its
-   clone, and that is not a place to rely on lenient parsing.
-   --------------------------------------------------------------------------- */
-const GHOST_SRC = "/ghost.png";
-const WORDMARK_SRC = "/share-message-card%20text.png";
-
-/**
- * How much of the wordmark asset is transparent margin on each side.
- *
- * Measured off the PNG: the glyphs occupy roughly the middle 54% of its width and
- * 44% of its height, centred. That padding is invisible but it still takes up
- * layout space, so a flex `gap` alone would leave an ~88px hole between the ghost
- * and the W. The negative margins below cancel it symmetrically, which keeps the
- * lockup optically centred even if this estimate is a few percent out.
- */
-const WORDMARK_SIDE_TRIM = 0.23;
-
-/** Rendered height of the wordmark box. The glyphs land at ~44% of it. */
-const WORDMARK_BOX_H = 128;
+/* Cropped copies of the existing wordmark, with explicit light/dark ink.
+   Static pixels export reliably: no CSS filters, blend modes or platform font. */
+const WORDMARK_SRC = "/share-wordmark-dark.png";
+const WORDMARK_LIGHT_SRC = "/share-wordmark-light.png";
 
 function PlatformIcon({ platform }: { platform: Platform }) {
   return <SocialIcon platform={platform} size={22} />;
@@ -241,20 +209,11 @@ function StoryFrame({
         display: "flex",
         flexDirection: "column",
         alignItems: "center",
-        /* Glossy black — but only on the frame that gets saved.
-           Two layers doing two jobs: a soft sheen falling from just above the top
-           edge, which is what reads as lacquer rather than matte paint, over a
-           black body that is never quite #000 until the very bottom — a flat
-           black canvas kills the card's own edge light and the whole thing goes
-           shapeless.
-
-           The preview leaves it transparent so the sheet's own glass is what sits
-           behind the card. A black plate inside a dark glass panel inside a dark
-           scrim was three dark rectangles deep, and the card — the thing the user
-           actually came to look at — was the smallest of them. */
+        // Preview and exported pixels follow the selected app theme.
         background: isExport
-          ? "radial-gradient(125% 72% at 50% -8%, rgba(255,255,255,0.17) 0%, rgba(255,255,255,0.055) 26%, rgba(255,255,255,0) 58%), " +
-            "linear-gradient(168deg, #15161b 0%, #0b0c10 34%, #050507 68%, #000000 100%)"
+          ? light
+            ? "linear-gradient(168deg, #ffffff 0%, #f8f9fd 54%, #edf0f8 100%)"
+            : "radial-gradient(125% 72% at 50% -8%, rgba(255,255,255,0.17) 0%, rgba(255,255,255,0) 58%), linear-gradient(168deg, #15161b 0%, #0b0c10 34%, #050507 68%, #000000 100%)"
           : "transparent",
       }}
     >
@@ -366,26 +325,7 @@ function StoryFrame({
             </p>
           </div>
 
-          {/* The message half, and the one part of the card that follows the app's
-              theme.
-
-              On dark it is translucent white compositing over the canvas gradient
-              behind it — alpha blending, which rasterizes exactly, rather than a
-              blur that would not. On light it becomes an opaque near-white sheet,
-              so the half where the message is read matches the theme the user is
-              reading the app in.
-
-              Only this half moves. The band above keeps its colour in both themes
-              and the canvas stays glossy black in both, which is deliberate on
-              three counts: glossy black is what was asked for, it is what the
-              reference actually does — a coloured header over a white body, on a
-              dark story canvas — and the watermark below is a white wordmark
-              beside a dark-backed ghost tile that cannot be recoloured, because
-              html2canvas ignores CSS filters and blend modes.
-
-              The first gradient layer in each theme is the seam under the band: a
-              rim light on dark, a soft shadow on light. A stop rather than an
-              inset shadow because html2canvas skips `box-shadow` outright. */}
+          {/* Theme-aware message surface; the accent header keeps its colour. */}
           <div
             style={{
               position: "relative",
@@ -479,88 +419,19 @@ function StoryFrame({
         {isExport && <div aria-hidden style={{ flex: "2.4 1 0", minHeight: 0 }} />}
       </div>
 
-      {/* Watermark, on the canvas rather than inside the card — the reference
-          signs the story, not the message.
-
-          Export only. The ghost is a square asset with its own dark backdrop
-          baked in (it cannot be knocked out — html2canvas ignores blend modes,
-          see the note on the img), so with no black plate under it the badge
-          would read as a dark rectangle floating on the glass. The saved file is
-          where the signature belongs; the preview is where the card belongs. */}
+      {/* Sign the story with the wordmark alone, optically centred. */}
       {isExport && (
-      <div
-        style={{
-          position: "relative",
-          flexShrink: 0,
-          width: "100%",
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          gap: u(20),
-          padding: `${u(56)} 0 ${u(104)}`,
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: 0 }}>
+        <div
+          data-share-wordmark
+          style={{ position: "relative", flexShrink: 0, width: "100%", display: "flex", justifyContent: "center", padding: `${u(56)} 0 ${u(104)}` }}
+        >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={GHOST_SRC}
-            alt=""
-            aria-hidden
-            style={{
-              display: "block",
-              width: u(92),
-              height: u(92),
-              /* The asset is a square tile with its own dark backdrop and cyan
-                 glow, not a cut-out. Rounding it into a squircle turns that from
-                 a pasted rectangle into an app-icon badge, which is the one
-                 reading that looks deliberate on a black canvas.
-                 `mixBlendMode: "screen"` would drop the backdrop entirely and
-                 looks better in the preview — but html2canvas ignores blend
-                 modes, so the saved file would not match the card the user
-                 pressed save on, which is the exact bug this whole component was
-                 rebuilt to remove. */
-              borderRadius: u(26),
-              objectFit: "cover",
-              border: `${u(1.5)} solid rgba(255,255,255,0.16)`,
-            }}
-          />
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={WORDMARK_SRC}
+            src={light ? WORDMARK_LIGHT_SRC : WORDMARK_SRC}
             alt="Whisper"
-            style={{
-              display: "block",
-              /* Sized by height, not width: the asset's box is far larger than
-                 its glyphs, so a width would size the padding rather than the
-                 logotype. */
-              height: u(WORDMARK_BOX_H),
-              width: "auto",
-              /* Cancels the asset's own transparent margin. Symmetric on purpose —
-                 see WORDMARK_SIDE_TRIM. The +26 leaves a real optical gap between
-                 the badge and the W. */
-              marginLeft: u(-(WORDMARK_BOX_H * 2.98 * WORDMARK_SIDE_TRIM) + 26),
-              marginRight: u(-(WORDMARK_BOX_H * 2.98 * WORDMARK_SIDE_TRIM)),
-            }}
+            style={{ display: "block", width: u(300), height: u(300 * 210 / 708), objectFit: "contain" }}
           />
         </div>
-        <p
-          style={{
-            margin: 0,
-            fontSize: u(30),
-            fontWeight: 800,
-            textTransform: "none",
-            letterSpacing: "0.02em",
-            lineHeight: 1,
-            color: "rgba(255,255,255,0.52)",
-            /* Tracking adds a trailing gap after the last letter, which drags a
-               centred line visibly left. Indenting by the same amount puts the
-               optical centre back where the geometric one is. */
-            textIndent: 0,
-          }}
-        >
-          whisper
-        </p>
-      </div>
       )}
     </div>
   );
@@ -735,9 +606,8 @@ export default function ShareMessageCard({
    * the text rendered in a fallback face and the photo could land as a blank
    * box. Both are waited on here.
    *
-   * A `useCallback` with no dependencies — it reads nothing but refs — so the
-   * pre-warm effect below can depend on it without re-rendering the card into a
-   * capture loop.
+   * The theme participates in capture identity so a theme switch cannot reuse
+   * a JPEG flattened against the previous theme's background.
    */
   const getImageBlob = useCallback(async (): Promise<Blob | null> => {
     const card = cardRef.current;
@@ -774,11 +644,9 @@ export default function ShareMessageCard({
     );
 
     const canvas = await html2canvas(card, {
-      /* Shows only through the frame's rounded corners, so it tracks the frame's
-         own darkest stop — now that the canvas is glossy black, that is black.
-         Not `null`: a transparent PNG gets flattened to white or black by
-         whichever app it lands in, which is a bug with an extra step. */
-      backgroundColor: "#000000",
+      /* Use an opaque theme-matched matte. Letting the destination app flatten
+         transparency could make the saved image differ from the preview. */
+      backgroundColor: light ? "#ffffff" : "#000000",
       scale,
       useCORS: true,
       logging: false,
@@ -800,7 +668,7 @@ export default function ShareMessageCard({
     return new Promise((resolve) =>
       canvas.toBlob((b) => resolve(b), EXPORT_MIME, EXPORT_QUALITY)
     );
-  }, []);
+  }, [light]);
 
   /* ---------------------------------------------------------------------------
      The pre-warmed export.

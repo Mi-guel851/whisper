@@ -2,7 +2,7 @@ import { PopupTextInput } from "@/components/PopupTextInput";
 import { cancelAnimation } from "react-native-reanimated";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Platform, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type ViewToken } from "react-native";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import Animated, {
@@ -16,6 +16,7 @@ import Animated, {
 
 import {
   loadEmojiCategories,
+  peekEmojiCategories,
   readRecentEmojis,
   searchEmojis,
   type EmojiCategory,
@@ -87,7 +88,7 @@ function hexSoft(hex: string, alpha: number): string {
 export default function EmojiPanel({ onPick }: { onPick: (emoji: string) => void }) {
   const styles = useStyles(makeStyles);
   const { width: windowWidth, fontScale } = useWindowDimensions();
-  const [categories, setCategories] = useState<EmojiCategory[] | null>(null);
+  const [categories, setCategories] = useState<EmojiCategory[] | null>(peekEmojiCategories);
   const [loadFailed, setLoadFailed] = useState(false);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [query, setQuery] = useState("");
@@ -174,12 +175,12 @@ export default function EmojiPanel({ onPick }: { onPick: (emoji: string) => void
     [rows],
   );
 
-  function pick(emoji: string) {
+  const pick = useCallback((emoji: string) => {
     onPick(emoji);
     /* Local echo so the Recents row updates without a re-read — the web's
        own `setRecents` line. The caller pushes it through AsyncStorage. */
     setRecents((prev) => [emoji, ...prev.filter((entry) => entry !== emoji)].slice(0, RECENT_CAP));
-  }
+  }, [onPick]);
 
   /* The strip jumps to a category's HEADING row. With the sections flattened
      there is no `scrollToLocation`, so the target is the row index the heading

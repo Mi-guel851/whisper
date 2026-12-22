@@ -83,6 +83,82 @@ test("SQLite local-first data, cursor ordering, restart, tombstones, isolation a
         assert.equal((await repo.localInbox(A)).previews[C], undefined, "a deleted preview is not resurrected offline");
       }
     );
+    await t.test("stale inbox previews cannot roll back edits, receipts or view-once consumption", async () => {
+      const preview = message(80001, {
+        content: "old content", is_view_once: true, image_path: "private/image", media_url: "https://example.test/private",
+      });
+      await store.saveTranscript(A, C, [{ ...preview, content: "edited content", edited_at: "2026-11-29T13:00:00Z",
+        read_at: "2026-11-29T14:00:00Z", delivered_at: "2026-11-29T13:30:00Z", image_viewed_at: "2026-11-29T14:01:00Z",
+      }]);
+      await repo.saveInbox(A, { rows: [conversation], previews: { [C]: preview }, unread: {}, locked: [], friendIds: [] });
+      const [saved] = await store.readStoredMessages(A, C, [preview.id]);
+      assert.equal(saved.content, "edited content");
+      assert.equal(saved.read_at, "2026-11-29T14:00:00Z");
+      assert.equal(saved.delivered_at, "2026-11-29T13:30:00Z");
+      assert.equal(saved.image_viewed_at, "2026-11-29T14:01:00Z");
+      assert.equal(saved.image_path, null); assert.equal(saved.media_url, null);
+      await repo.tombstoneMessage(A, preview.id, C);
+    });
+    await t.test("a modern cached transcript does not open the legacy database before painting", async () => {
+      const row = message(80002);
+      const page = Array.from({ length: 120 }, (_, index) => message(80100 + index));
+      await store.saveTranscript(A, C, [row, ...page]);
+      const open = h.sqlite.openDatabaseAsync;
+      let legacyOpens = 0;
+      h.sqlite.openDatabaseAsync = async name => {
+        if (name === `whisper-chat-${A}.db`) legacyOpens++;
+        return open(name);
+      };
+      try { assert.equal((await store.loadTranscript(A, C)).length, 120); }
+      finally { h.sqlite.openDatabaseAsync = open; }
+      assert.equal(legacyOpens, 0);
+      for (const saved of [row, ...page]) await repo.tombstoneMessage(A, saved.id, C);
+    });
+    await t.test("a preview-only primary store still fills its latest page from legacy history", async () => {
+      await repo.saveConversations(A, [{ ...conversation, id: D }]);
+      const rows = Array.from({ length: 121 }, (_, index) => message(90000 + index, { conversation_id: D }));
+      const legacy = await h.sqlite.openDatabaseAsync(`whisper-chat-${A}.db`);
+      try {
+        await legacy.execAsync("CREATE TABLE IF NOT EXISTS messages(conversation_id TEXT,id TEXT,sent_at INTEGER,body TEXT)");
+        for (const row of rows) await legacy.runAsync("INSERT INTO messages VALUES(?,?,?,?)", [D,row.id,Date.parse(row.created_at),JSON.stringify(row)]);
+      } finally { await legacy.closeAsync(); }
+      await store.saveTranscript(A, D, [rows.at(-1)]);
+      const latest = await store.loadTranscript(A, D);
+      assert.equal(latest.length, 120);
+      assert.equal(latest.at(-1).id, rows.at(-1).id);
+      assert.equal((await store.loadTranscriptBefore(A, D, latest[0])).length, 1);
+      await repo.revokeConversation(A, D);
+    });
+    await t.test("slow legacy draft storage cannot block inbox queries or overwrite newer typing", async () => {
+      let finishRead, startedRead;
+      const started = new Promise(resolve => { startedRead = resolve; });
+      const legacy = new Promise(resolve => { finishRead = resolve; });
+      let reads = 0, removes = 0;
+      h.mocks["@react-native-async-storage/async-storage"] = {
+        getItem: () => { reads++; startedRead(); return legacy; },
+        removeItem: async () => { removes++; },
+      };
+      const drafts = h.load("lib/chatDraft.ts");
+      const pending = drafts.loadChatDraft(A, C);
+      await started;
+      // If the draft holds the DB queue while awaiting AsyncStorage, this
+      // query times out; a real cold inbox would wait behind the same read.
+      let timer;
+      try {
+        const result = await Promise.race([
+          repo.localInbox(A),
+          new Promise((_, reject) => { timer = setTimeout(() => reject(Error("Draft blocked inbox")), 200); }),
+        ]);
+        assert.ok(result.rows.some(row => row.id === C));
+        await drafts.saveChatDraft(A, C, "newer typing");
+      } finally { clearTimeout(timer); finishRead("old legacy draft"); }
+      assert.equal(await pending, "newer typing");
+      assert.equal(await drafts.loadChatDraft(A, C), "newer typing");
+      assert.equal(reads, 1); assert.equal(removes, 1);
+      await drafts.saveChatDraft(A, C, "");
+      assert.equal(await drafts.loadChatDraft(A, C), "");
+      assert.equal(reads, 1, "an empty SQLite draft is a durable migration marker");
+    });
     await t.test(
       "10,000 message indexed keyset history and microsecond tie ordering",
       async () => {

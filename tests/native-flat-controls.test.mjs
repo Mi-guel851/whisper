@@ -421,8 +421,8 @@ const [rootLayout, globalAi, launcher, panel, profile] = await Promise.all([
 assert.equal((rootLayout.match(/<GlobalWhispersAiProvider>/g) ?? []).length, 1);
 assert.match(rootLayout, /<GlobalWhispersAiProvider>[\s\S]*?<RootShell \/>/);
 assert.match(rootLayout, /screenLayout=\{screenWithAssistant\}/);
-assert.match(rootLayout, /<GlobalWhispersAiScreen>\{route\?\.name === "\(tabs\)" \? children : <SpringScreen/);
-assert.match(rootLayout, /<\/SpringScreen>\}<\/GlobalWhispersAiScreen>/);
+assert.match(rootLayout, /<GlobalWhispersAiScreen>\{route\?\.name === "\(tabs\)" \? children : <SwipeBackScreen routeName=\{route\?\.name\}><SpringScreen/);
+assert.match(rootLayout, /<\/SpringScreen><\/SwipeBackScreen>\}<\/GlobalWhispersAiScreen>/);
 assert.doesNotMatch(rootLayout, /<GlobalWhispersAi \/>/, "the FAB must not be behind the stack");
 assert.match(globalAi, /const focused = useIsFocused\(\);/);
 assert.match(globalAi, /focused && userId && openAssistant && !assistantHiddenOn\(pathname\)/);

@@ -7,11 +7,10 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const badge = read("../components/VerifiedBadge.tsx");
 
 test("the shared native verified mark is a premium rosette, never a check-in-circle", () => {
-  assert.match(badge, /const SEAL_PATH\s*=/);
-  assert.match(badge, /M7\.6 12\.5 10\.7 15\.6 16\.6 9/);
-  assert.match(badge, /badgeType === "white" \? "#ffffff" : "#38bdf8"/);
-  assert.match(badge, /badgeType === "white" \? "#f1f5f9" : "#3b82f6"/);
-  assert.match(badge, /badgeType === "white" \? "#cbd5e1" : "#2563eb"/);
+  assert.match(badge, /VERIFIED_MARK_PATH/);
+  assert.match(badge, /fillRule="evenodd"/);
+  assert.match(badge, /badgeType === "white" \? VERIFIED_WHITE : VERIFIED_BLUE/);
+  assert.doesNotMatch(badge, /LinearGradient|Stop|strokeWidth/);
   assert.match(badge, /Blue badge verified on Whisper/);
   assert.match(badge, /White badge verified on Whisper/);
   // A stale cached `type` must not keep a lapsed badge visible: only the live

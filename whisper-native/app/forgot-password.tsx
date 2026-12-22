@@ -1,5 +1,6 @@
+import { authApiRequest } from "@/lib/authApiRequest";
 import { router } from "expo-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
 
@@ -35,6 +36,7 @@ export default function ForgotPassword() {
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const submitLock = useRef(false);
   const [error, setError] = useState<string | null>(null);
 
   const clearError = () => {
@@ -42,7 +44,7 @@ export default function ForgotPassword() {
   };
 
   const handleSubmit = async () => {
-    if (loading) return;
+    if (submitLock.current) return;
     setError(null);
 
     const cleanUsername = username.trim().toLowerCase();
@@ -63,17 +65,17 @@ export default function ForgotPassword() {
       return;
     }
 
+    submitLock.current = true;
     setLoading(true);
     try {
-      const res = await fetch(`${apiBase()}/api/reset-with-phrase`, {
+      const res = await authApiRequest("reset password", `${apiBase()}/api/reset-with-phrase`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ username: cleanUsername, phrase: phrase.trim(), newPassword }),
       });
-      const data = (await res.json().catch(() => ({}))) as { error?: string };
 
       if (!res.ok) {
-        setError(data.error || "Something went wrong.");
+        setError(res.error || "Something went wrong.");
         vibrate("warning");
         return;
       }
@@ -85,6 +87,7 @@ export default function ForgotPassword() {
       setError("Can't reach the server. Check your connection.");
       vibrate("warning");
     } finally {
+      submitLock.current = false;
       setLoading(false);
     }
   };

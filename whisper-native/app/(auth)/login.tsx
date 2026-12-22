@@ -1,6 +1,6 @@
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
 
@@ -35,10 +35,11 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [googleBusy, setGoogleBusy] = useState(false);
+  const authLock = useRef(false);
   useObserveScreenReady(true);
 
   const submit = useCallback(async () => {
-    if (busy) return;
+    if (authLock.current) return;
     const trimmedEmail = email.trim().toLowerCase();
     if (!trimmedEmail || !trimmedEmail.includes("@")) {
       showToast("Enter a valid email address.", { variant: "warning" });
@@ -49,6 +50,7 @@ export default function Login() {
       return;
     }
 
+    authLock.current = true;
     setBusy(true);
     vibrate("tap");
     try {
@@ -64,6 +66,7 @@ export default function Login() {
     } catch (cause) {
       showToast(safeErrorMessage(cause, "Something went wrong."), { variant: "error" });
     } finally {
+      authLock.current = false;
       setBusy(false);
     }
   }, [busy, email, password, showToast]);
@@ -71,7 +74,8 @@ export default function Login() {
   /** Google auth on Login is a native sign-in path, not a link to the closed
    * signup page. The profile decides where a successful account lands. */
   const submitGoogle = useCallback(async () => {
-    if (busy || googleBusy) return;
+    if (authLock.current) return;
+    authLock.current = true;
     setGoogleBusy(true);
     vibrate("tap");
     try {
@@ -84,8 +88,11 @@ export default function Login() {
       }
       vibrate("success");
       router.replace(await destinationAfterAuth(result.userId));
+    } catch (cause) {
+      showToast(safeErrorMessage(cause, "Couldn't finish signing in. Please try again."), { variant: "error" });
     } finally {
       setGoogleBusy(false);
+      authLock.current = false;
     }
   }, [busy, googleBusy, showToast]);
 
@@ -111,7 +118,7 @@ export default function Login() {
                 autoCapitalize="none"
                 textContentType="emailAddress"
                 returnKeyType="next"
-                editable={!busy}
+                editable={!busy && !googleBusy}
               />
 
               <View>
@@ -127,7 +134,7 @@ export default function Login() {
                   textContentType="password"
                   returnKeyType="done"
                   onSubmitEditing={() => void submit()}
-                  editable={!busy}
+                  editable={!busy && !googleBusy}
                 />
                 <Pressable
                   onPress={() => router.push("/forgot-password")}
@@ -145,7 +152,7 @@ export default function Login() {
                   loadingLabel="Signing in..."
               icon="arrow-forward"
               loading={busy}
-              disabled={busy}
+              disabled={busy || googleBusy}
               onPress={() => void submit()}
               style={styles.cta}
             />

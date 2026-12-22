@@ -19,14 +19,16 @@ function nodes(node, type) {
  const children = [].concat(node.props?.children ?? []);
  return [...(node.type===type?[node]:[]),...children.flatMap(child=>nodes(child,type))];
 }
-test('an approved white identity renders a white scalloped badge with a contrasting tick',()=>{
+test('an approved white identity renders a flat white seal with a transparent tick',()=>{
  const tree=render('white');
  assert.match(tree.props.accessibilityLabel,/White badge/);
- assert.equal(nodes(tree,'Stop')[0].props.stopColor,'#ffffff');
- assert.equal(nodes(tree,'Path')[1].props.stroke,'#172033');
+ assert.equal(nodes(tree,'Path')[0].props.fill,'#ffffff');
+ assert.equal(nodes(tree,'Path')[0].props.fillRule,'evenodd');
+ assert.equal(nodes(tree,'Path').length,1);
+ assert.equal(nodes(tree,'LinearGradient').length,0);
  assert.equal(nodes(tree,'Circle').length,0);
 });
 test('blue identity retains blue artwork and unknown identity receives no invented badge',()=>{
- assert.equal(nodes(render('blue'),'Stop')[0].props.stopColor,'#38bdf8');
+ assert.equal(nodes(render('blue'),'Path')[0].props.fill,'#1d9bf0');
  assert.equal(render(null),null);
 });

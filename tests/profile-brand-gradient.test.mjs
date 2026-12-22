@@ -270,8 +270,8 @@ ok(
 ok(
   "the verified mark beside the name uses the shared seal with a legible check",
   /verifiedBadge \? <VerifiedBadge size=\{18\} official=\{officialIdentity\} userId=\{resolvedId\} \/>/.test(nativeProfile) &&
-    /<Path d=\{SEAL_PATH\} fill=\{`url\(#\$\{gradientId\}\)`\} \/>/.test(nativeBadge) &&
-    /stroke=\{badgeType === "white" \? "#172033" : "#ffffff"\}/.test(nativeBadge)
+    /d=\{VERIFIED_MARK_PATH\}/.test(nativeBadge) && /fillRule="evenodd"/.test(nativeBadge) &&
+    /fill=\{badgeType === "white" \? VERIFIED_WHITE : VERIFIED_BLUE\}/.test(nativeBadge)
 );
 ok(
   "the selected profile tab is a brand wash with the theme's own ink",

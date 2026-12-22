@@ -10,17 +10,17 @@ const {AUTH}=load(path.join(ROOT,'components/ui/tokens.ts'),{'react-native':nati
 const passwords=load(path.join(ROOT,'lib/passwordStrength.ts'),{});
 const forced=load(path.join(ROOT,'lib/forcedPasswordChange.ts'),{'@/lib/passwordStrength':passwords});
 const hostNames=['AuthShell','AuthBrand','AuthButton','AuthHeading','GlowInput','AuthBackButton','AuthWaveAccent','AuthBanner','AuthSwap','TermsLine'];
-function harness(route,{signedIn=true,passwordFailure=false}={}){
+function harness(route,{signedIn=true,passwordFailure=false,loginResult=null,googleResult=null,destinationFailure=false}={}){
  const calls=[],routes=[],toasts=[];let view,queryColumns='',selectedUsername;
  const router={push:dest=>routes.push(['push',dest]),replace:dest=>routes.push(['replace',dest]),back:()=>routes.push(['back']),canGoBack:()=>true};
  const query={select(cols){queryColumns=cols;return this},eq(){return this},neq(){return this},async maybeSingle(){return{data:queryColumns.includes('country_code')?{username:'',country_code:'NG',profile_completed:false}:null}},async single(){return{data:{}}},update(data){calls.push(['update',data]);return this},async upsert(data){selectedUsername=data.username;calls.push(['upsert',data]);return{error:null}},then(resolve){return Promise.resolve({error:null}).then(resolve)}};
- const supabase={from:()=>query,auth:{signInWithPassword:async data=>{calls.push(['login',data]);return{error:null}},updateUser:async data=>{calls.push(['password',data]);if(passwordFailure)throw Error('network');return{error:null}},getUser:async()=>({data:{user:{id:'member'}}}),signUp:async data=>{calls.push(['signup',data]);return{data:{session:null,user:{id:'member'}},error:null}}}};
+ const supabase={from:()=>query,auth:{signInWithPassword:async data=>{calls.push(['login',data]);return loginResult ?? {error:null}},updateUser:async data=>{calls.push(['password',data]);if(passwordFailure)throw Error('network');return{error:null}},getUser:async()=>({data:{user:{id:'member'}}}),signUp:async data=>{calls.push(['signup',data]);return{data:{session:null,user:{id:'member'}},error:null}}}};
  const mocks={
   'react-native':native,'expo-router':{router,useRouter:()=>router,Redirect:'Redirect'},'expo-linear-gradient':{LinearGradient:'Gradient'},
   '@/components/ui':{...Object.fromEntries(hostNames.map(n=>[n,n])),AUTH},'@/components/ui/AuthIcons':{AuthIcon:'Icon'},'@/components/ui/CountryPickerSheet':{CountryPickerSheet:'CountryPicker'},'@/components/GoogleButton':{GoogleButton:'GoogleButton'},'@/components/Spinner':{Spinner:'Spinner'},'@/components/auth/PasswordStrength':{PasswordStrength:'Strength'},
   '@/lib/theme':{useStyles:factory=>factory()},'@/lib/toast':{useToast:()=>({showToast:(...args)=>toasts.push(args)})},'@/lib/haptics':{vibrate:()=>{}},'@/lib/useObserveScreenReady':{useObserveScreenReady:()=>{}},
   '@/lib/session':{useSession:()=>({userId:signedIn?'member':null,session:signedIn?{access_token:'token'}:null,loading:false,signOut:async()=>calls.push(['logout'])})},
-  '@/lib/supabase':{supabase,hasSupabaseConfig:true,withAuthTimeout:(_,fn)=>fn()},'@/lib/googleAuth':{destinationAfterAuth:async()=>'/complete-profile',signInWithGoogle:async()=>{calls.push(['google']);return{status:'failed',failure:'cancelled'}}},
+  '@/lib/supabase':{supabase,hasSupabaseConfig:true,withAuthTimeout:(_,fn)=>fn()},'@/lib/googleAuth':{destinationAfterAuth:async()=>{if(destinationFailure)throw Error('profile unavailable');return '/complete-profile'},signInWithGoogle:async()=>{calls.push(['google']);return googleResult ?? {status:'failed',failure:'cancelled'}}},
   '@/lib/errors':{safeErrorMessage:(_,message='Something went wrong')=>message,rawErrorText:()=>'',isMissingSchema:()=>false},
   '@/lib/feed':{apiBase:()=> 'https://api.test'},'@/lib/passwordStrength':passwords,'@/lib/forcedPasswordChange':forced,
   '@/lib/consent':{hasCurrentConsent:async()=>false,grantConsent:async()=>{calls.push(['consent']);return true}},
@@ -73,4 +73,20 @@ test('native email fallback remains operable, including confirmation notice and 
 
 test('a failed password update releases the action and stays on the form for retry',async()=>{
  const h=harness('change-password.tsx',{passwordFailure:true});await h.mount();try{await h.input('New password','Secret123!');await h.input('Confirm new password','Secret123!');await h.press(h.button('Update Password'));assert.equal(h.button('Update Password').props.loading,false);assert.equal(h.routes.length,0);assert.ok(h.view.root.findAllByType('Text').some(n=>n.props.accessibilityRole==='alert'))}finally{await h.close()}
+});
+
+test('login serializes rapid password submissions and competing Google actions before a render',async()=>{
+ let finish;const loginResult=new Promise(resolve=>{finish=resolve});
+ const h=harness('(auth)/login.tsx',{loginResult});await h.mount();
+ try{
+  await h.input('Email','person@example.com');await h.input('Password','secret123');
+  const password=h.button('Sign In').props.onPress,google=h.view.root.findByType('GoogleButton').props.onPress;
+  await Renderer.act(async()=>{password();password();google()});
+  assert.equal(h.calls.filter(call=>call[0]==='login').length,1);assert.equal(h.calls.filter(call=>call[0]==='google').length,0);
+  await Renderer.act(async()=>finish({error:null}));assert.equal(h.button('Sign In').props.loading,false);
+ }finally{await h.close()}
+});
+test('Google post-auth routing failures produce feedback and release login for retry',async()=>{
+ const h=harness('(auth)/login.tsx',{googleResult:{status:'authenticated',userId:'member'},destinationFailure:true});await h.mount();
+ try{await h.press(h.view.root.findByType('GoogleButton'));assert.equal(h.view.root.findByType('GoogleButton').props.loading,false);assert.ok(h.toasts.some(([,options])=>options.variant==='error'));assert.equal(h.routes.length,0)}finally{await h.close()}
 });
