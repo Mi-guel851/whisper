@@ -43,7 +43,7 @@ import { blockUser, fetchBlockedIds, unblockUser } from "@/lib/blocks";
 import { refreshBadges } from "@/lib/badges";
 import { useChatListActions } from "@/lib/chatListActions";
 import { fetchConversations, fetchPreviews, fetchUnreadCounts, otherParticipant } from "@/lib/dms";
-import { cacheKey, readCache, useCacheHydrate, writeCache, writeCacheDeferred } from "@/lib/offlineCache";
+import { cacheKey, readCache, useCacheHydrate, writeCacheDeferred } from "@/lib/offlineCache";
 import { NetworkChip } from "@/components/NetworkChip";
 import { chatListTime } from "@/lib/format";
 import { startChatWithFriend } from "@/lib/friends";
@@ -230,18 +230,30 @@ function Dms() {
       if(!saved.rows.length&&inboxKey){const legacy=await readCache<InboxCache>(inboxKey);if(legacy?.data?.rows?.length){await saveInbox(userId,legacy.data);saved=await localInbox(userId);}}
       apply(saved);
     };
-    let pending = false, again = false;
+    let pending = false, again = false, lastDone = 0;
+    let trailing: ReturnType<typeof setTimeout> | null = null;
     const refresh = () => {
       if (!alive || localAccount() !== userId) return;
       if (pending) { again = true; return; }
+      /* TRAILING COALESCING for burst writes. A sync saves previews and
+         transcripts conversation-by-conversation, and every save notifies —
+         without this, each completed hydrate immediately re-read the whole
+         local inbox (up to 1,000 rows parsed) behind the next save in the
+         same burst. The first hydrate is immediate; later notifies inside
+         120ms of the last one collapse into a single trailing re-read. */
+      const sinceDone = Date.now() - lastDone;
+      if (lastDone && sinceDone < 120) {
+        if (!trailing) trailing = setTimeout(() => { trailing = null; refresh(); }, 120 - sinceDone);
+        return;
+      }
       pending = true;
       void hydrate().catch(() => { if (alive) { localReady.current = true; setLocalError("Your saved chats could not be opened. Unlock your phone and retry, or restore from the cloud when connected."); setLoading(false); } })
-        .finally(() => { pending = false; if (again && alive) { again = false; refresh(); } });
+        .finally(() => { pending = false; lastDone = Date.now(); if (again && alive) { again = false; refresh(); } });
     };
     localRefresh.current = refresh; refresh();
     const stop = subscribeLocal(userId, refresh);
     const account = onLocalAccountChange(refresh);
-    return () => { alive = false; stop(); account(); };
+    return () => { alive = false; if (trailing) clearTimeout(trailing); stop(); account(); };
   }, [userId,inboxKey]);
 
   const load = useCallback(async () => {
@@ -270,7 +282,7 @@ function Dms() {
       inboxSnapshotRef.current = partialSnapshot;
       setRows(indexedRows);
       setLoading(false);
-      if (inboxKey) void writeCache<InboxCache>(inboxKey, partialSnapshot);
+      if (inboxKey) writeCacheDeferred<InboxCache>(inboxKey, partialSnapshot);
 
       const ids = conversations.map((row) => row.id);
       const [previewMap, unreadMap, blocked, friendshipResult] = await Promise.all([
@@ -314,7 +326,7 @@ function Dms() {
       setRows(snapshot.rows); setPreviews(snapshot.previews); setUnread(snapshot.unread);
       refreshReactionPreviewsRef.current?.();
       void saveInbox(userId,snapshot).catch(()=>{});
-      if (inboxKey) void writeCache<InboxCache>(inboxKey, snapshot);
+      if (inboxKey) writeCacheDeferred<InboxCache>(inboxKey, snapshot);
     } catch (error) {
       /* A transport failure is not an error state for this screen: cached rows
          stay on screen and the network chip explains why they may be stale. */

@@ -93,14 +93,40 @@ async function networkfetchConversations(userId: string): Promise<{ rows: Conver
   }
   if (!restored.data.session) throw new Error("Session validation is temporarily unavailable.");
 
+  /* Paged table enumeration, used when the RPC's 300-row cap is full and
+     by the no-RPC fallback: a single capped page would make every
+     conversation past row 300 permanently invisible to a heavy account
+     (they are never revoked — a full page proves nothing — but they also
+     never sync). Pages run until a short page proves the list exhausted
+     (then the result IS authoritative for revocation), capped at six
+     pages so a pathological account cannot turn inbox sync into a scan. */
+  const pageThroughConversations = async (): Promise<{ rows: ConversationRow[]; authoritative: boolean }> => {
+    const PAGE = 300;
+    const rows: ConversationRow[] = [];
+    for (let page = 0; page < 6; page++) {
+      const { data, error } = await supabase
+        .from("conversations")
+        .select(CONVERSATION_COLUMNS)
+        .or(`user_a.eq.${userId},user_b.eq.${userId}`)
+        .order("last_message_at", { ascending: false, nullsFirst: false })
+        .range(page * PAGE, page * PAGE + PAGE - 1);
+      if (error) throw error;
+      rows.push(...((data || []) as ConversationRow[]));
+      if ((data || []).length < PAGE) return { rows, authoritative: true };
+    }
+    return { rows, authoritative: false };
+  };
+
   const { data: exact, error: exactError } = await supabase.rpc("inbox_conversations");
 
   if (!exactError && exact) {
     const rows = exact as ConversationRow[];
     /* Both the RPC and its fallback cap at 300. A shorter answer is the whole
        inbox, so the local index can revoke conversations the server omitted;
-       a full page cannot prove anything about row 301. */
-    return { rows, authoritative: rows.length < 300 };
+       a full page cannot prove anything about row 301 — page the rest
+       through the table instead of leaving older threads unsynced. */
+    if (rows.length < 300) return { rows, authoritative: true };
+    return pageThroughConversations();
   }
 
   if (exactError) {
@@ -111,16 +137,7 @@ async function networkfetchConversations(userId: string): Promise<{ rows: Conver
     );
   }
 
-  const { data, error } = await supabase
-    .from("conversations")
-    .select(CONVERSATION_COLUMNS)
-    .or(`user_a.eq.${userId},user_b.eq.${userId}`)
-    .order("last_message_at", { ascending: false, nullsFirst: false })
-    .limit(300);
-
-  if (error) throw error;
-  const rows = (data || []) as ConversationRow[];
-  return { rows, authoritative: rows.length < 300 };
+  return pageThroughConversations();
 }
 
 /**
@@ -166,12 +183,19 @@ export async function fetchPreviews(
   }
 
   if (rows === null || rows.length === 0) {
+    /* The windowed fallback takes the newest N messages across ALL asked
+       conversations and keeps the first per conversation — so its limit
+       must scale with the conversation count, or a busy few threads push
+       quieter conversations' previews out of the window entirely (they
+       then render with no preview until the RPC path recovers). 4x the
+       conversation count (floor 600, cap 3000) keeps the window honest
+       without turning the fallback into a table scan. */
     const { data } = await supabase
       .from("direct_messages")
       .select(MESSAGE_COLUMNS)
       .in("conversation_id", conversationIds)
       .order("created_at", { ascending: false })
-      .limit(600);
+      .limit(Math.min(3000, Math.max(600, conversationIds.length * 4)));
 
     rows = (data || []) as unknown as DirectMessage[];
   }

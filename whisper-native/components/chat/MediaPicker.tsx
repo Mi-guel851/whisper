@@ -14,8 +14,9 @@ import { CHAT, COLORS, GRADIENT_COLORS, useStyles } from "@/lib/theme";
  * The picker shell — a port of the web repo's `components/chat/MediaPicker.tsx`:
  * Emoji · Stickers · Created in one panel between the thread and the composer.
  *
- * The emoji tab stays mounted once visited (its dataset and recents are the
- * expensive part); the sticker tabs mount on first visit.
+ * Every tab mounts on first visit and stays mounted afterwards (hidden,
+ * not unmounted): the dataset, recents, loaded packs and scroll positions
+ * are the expensive parts, and none of them should be paid twice.
  */
 
 export type MediaTab = "emoji" | "stickers" | "created";
@@ -52,6 +53,18 @@ export default function MediaPicker({
 }) {
   const styles = useStyles(makeStyles);
   const [tab, setTab] = useState<MediaTab>("emoji");
+  /* KEEP-ALIVE TABS. The header comment always promised the emoji tab
+     "stays mounted once visited", but the conditional renders below
+     unmounted it on every switch — so switching back paid a full remount
+     (recents re-read, FlashList relayout, scroll/search state lost), and
+     the sticker tabs paid their load cost on every visit. Panels now mount
+     on first visit and stay mounted, hidden with display:none, exactly
+     like the shell's own tab scenes. */
+  const [visited, setVisited] = useState<ReadonlySet<MediaTab>>(new Set(["emoji"]));
+  const selectTab = (next: MediaTab) => {
+    setTab(next);
+    setVisited((current) => (current.has(next) ? current : new Set(current).add(next)));
+  };
 
   return (
     <View style={styles.wrap}>
@@ -63,7 +76,7 @@ export default function MediaPicker({
               key={id}
               accessibilityRole="tab"
               accessibilityState={{ selected: active }}
-              onPress={() => setTab(id)}
+              onPress={() => selectTab(id)}
               style={[styles.tab, active && styles.tabActive]}
             >
               <Ionicons name={icon} size={15} color={active ? COLORS.purple : CHAT.meta} />
@@ -75,16 +88,26 @@ export default function MediaPicker({
       </View>
 
       <View style={styles.body}>
-        {tab === "emoji" ? <EmojiPanel onPick={onPickEmoji} /> : null}
-        {tab === "stickers" ? <StickerPanel onPick={onPickSticker} sending={sendingMedia} /> : null}
-        {tab === "created" ? (
-          <MyStickersPanel
-            userId={userId}
-            onPick={onPickSticker}
-            sending={sendingMedia}
-            showToast={showToast}
-            onSendOriginal={onSendOriginal}
-          />
+        {visited.has("emoji") ? (
+          <View style={[styles.panelHost, tab !== "emoji" && styles.panelHidden]}>
+            <EmojiPanel onPick={onPickEmoji} />
+          </View>
+        ) : null}
+        {visited.has("stickers") ? (
+          <View style={[styles.panelHost, tab !== "stickers" && styles.panelHidden]}>
+            <StickerPanel onPick={onPickSticker} sending={sendingMedia} />
+          </View>
+        ) : null}
+        {visited.has("created") ? (
+          <View style={[styles.panelHost, tab !== "created" && styles.panelHidden]}>
+            <MyStickersPanel
+              userId={userId}
+              onPick={onPickSticker}
+              sending={sendingMedia}
+              showToast={showToast}
+              onSendOriginal={onSendOriginal}
+            />
+          </View>
         ) : null}
       </View>
     </View>
@@ -123,4 +146,6 @@ const makeStyles = () =>
       backgroundColor: GRADIENT_COLORS[1],
     },
     body: { flex: 1, minHeight: 0 },
+    panelHost: { flex: 1, minHeight: 0 },
+    panelHidden: { display: "none" },
   });
