@@ -2,13 +2,22 @@
 import { AnimatePresence } from "framer-motion";
 
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
 import Image from "next/image";
 import { motion } from "framer-motion";
 import { Check, Heart, Sparkles } from "lucide-react";
 
-import { getCachedSession, onSessionChange } from "@/lib/supabase/session";
+import { peekSession } from "@/lib/supabase/session";
+import { supabase } from "@/lib/supabase/client";
+import { usePromptSession } from "@/lib/usePromptSession";
+import { usePageActive } from "@/lib/usePageActive";
+import { isTermsPromptOpen, setFollowPromptOpen, subscribePromptState } from "@/lib/promptBus";
+import { isAnnouncementPresent, subscribeAnnouncementPresence } from "@/lib/announcementPresence";
+import { callSession } from "@/lib/calls/callSession";
+import { withRequestDeadline } from "@/lib/requestDeadline";
+import { loginIdentity } from "@/shared/loginTerms";
+import { armFollowPrompt, followDecision } from "@/shared/followPromptSchedule";
 import { activeSocialLinks, type SocialLink } from "@/lib/socialLinks";
 import SocialIcon, { SOCIAL_LABELS, SOCIAL_SURFACES } from "@/components/SocialIcon";
 import useSafeReducedMotion from "@/lib/useSafeReducedMotion";
@@ -18,87 +27,16 @@ import { assistantHiddenOn } from "@/lib/ai/pageContext";
 import Button from "./Button";
 import Modal from "./Modal";
 
-/**
- * The "follow Whisper" prompt that greets a signed-in user each time they open
- * the app.
- *
- * WHY THE CADENCE IS PER APP-OPEN, NOT ONCE A DAY
- *
- * This started as a once-per-calendar-day prompt with a permanent opt-out the
- * moment any tile was tapped, and both caps turned out to be wrong for what this
- * is meant to do. The brief is a reminder that shows up when someone comes back to
- * Whisper — and a cap keyed on the date means logging out and back in, or closing
- * and reopening the app, shows nothing at all. The permanent opt-out was worse: one
- * curious tap silenced the prompt on that device forever, which is indistinguishable
- * from the feature being broken.
- *
- * So the frequency cap is now three narrower rules, in this order:
- *
- *   1. Once per app open. `shownThisRuntime` is module state, so it resets on a real
- *      page load or app launch and survives client-side navigation — browsing from
- *      the dashboard to friends and back does not re-open it.
- *   2. A 30-minute floor between showings, so reloading the page a few times in a
- *      row is not punished. Deliberately short: "opens the app again later" has to
- *      still count as again.
- *   3. Signing in bypasses rule 2 entirely. A signed-out → signed-in transition is
- *      the single clearest "I just came back" signal there is, and it is exactly the
- *      moment the prompt exists for, so it is never suppressed by a timer.
- *
- * And it stops asking for good only once the user has opened *every* configured
- * platform — tracked per platform, so opening X still leaves Instagram worth
- * mentioning. Tiles already opened keep their place with a check on them rather than
- * disappearing, because a grid that silently loses a tile between showings reads as
- * a bug, and re-asking for something already done reads as not paying attention.
- *
- * Two rules survive from the original and are not negotiable: the ~4.5s delay, so
- * somebody who opened the app to read one message gets to read it first, and the
- * route gate — this must never land on the marketing page, an auth screen, a chat,
- * or the public anonymous-send page, where the visitor is a stranger doing someone
- * else a favour and being sold to would be a bad first impression.
- *
- * If `lib/socialLinks.ts` has no real URLs in it, this renders nothing at all: a
- * follow prompt with dead tiles is worse than no prompt.
- */
-
-/**
- * Bumping this retires every flag the previous cadence wrote.
- *
- * Not housekeeping — required. A device that had already recorded the old permanent
- * "followed" opt-out would stay silent forever under the new rules, so the very bug
- * being fixed would persist on exactly the devices that hit it. New names mean the
- * old values are simply never read again.
- */
-const STORAGE_VERSION = "v2";
-
-/** Epoch ms of the last showing. Enforces the 30-minute floor. */
-const LAST_SHOWN_KEY = `whisper-social-prompt-${STORAGE_VERSION}`;
-/** Comma-separated platforms the user has opened from here. */
-const OPENED_KEY = `whisper-social-opened-${STORAGE_VERSION}`;
-
-/** Long enough that the user has read whatever they opened the app for. */
-const APPEAR_DELAY_MS = 4500;
-
-/** Short on purpose — see rule 2. Reload spam is the only thing this stops. */
-const COOLDOWN_MS = 30 * 60 * 1000;
-
-/* Module state, not storage: it resets on a page load or app launch, which is the
-   definition of "app open" we want, and it survives client-side navigation, which
-   storage-based caps also do but only by paying for a write. */
-let shownThisRuntime = false;
-/* Set when a session goes away, so the next session can be recognised as a fresh
-   sign-in rather than a token refresh (which fires the same subscription). */
-let sawSignedOut = false;
-/* One-shot permission to ignore the cooldown, granted by that sign-in. */
-let skipCooldownOnce = false;
+/** The server persists four randomized slots per account per UTC calendar week.
+ * No per-launch/sign-in bypass and no permanent opt-out inferred from link taps.
+ * Only eligible foreground screens can claim a slot; terms and calls go first. */
+const OPENED_KEY = "whisper-social-opened-v3";
 
 function readFlag(key: string): string | null {
   try {
     return window.localStorage.getItem(key);
-  } catch {
-    /* Private mode or storage disabled. Returning null is now safe: the real cap
-       is `shownThisRuntime`, so the worst case is that a user in private mode sees
-       this once per app open with no cooldown between — which is the intended
-       behaviour anyway, just without the reload protection. */
+  } catch (error) {
+    console.warn("[social prompt] could not read opened links:", error);
     return null;
   }
 }
@@ -106,146 +44,73 @@ function readFlag(key: string): string | null {
 function writeFlag(key: string, value: string) {
   try {
     window.localStorage.setItem(key, value);
-  } catch {
-    /* Nothing to do — see readFlag. */
+  } catch (error) {
+    console.warn("[social prompt] could not save opened links:", error);
   }
 }
 
-function readOpened(): Set<string> {
-  const raw = readFlag(OPENED_KEY);
+function readOpenedFor(userId: string): Set<string> {
+  const raw = readFlag(`${OPENED_KEY}:${userId}`);
   return new Set(raw ? raw.split(",").filter(Boolean) : []);
 }
 
 export default function SocialFollowPrompt() {
   const pathname = usePathname();
   const reduced = useSafeReducedMotion();
-  const [open, setOpen] = useState(false);
-  /* Which platforms this device has already opened. Loaded in an effect rather
-     than during render — reading storage while rendering would differ between the
-     server and client passes and trip hydration. */
+  const session = usePromptSession();
+  const userId = session?.user.id;
+  const login = loginIdentity(session ?? null);
+  const active = usePageActive();
+  const termsOpen = useSyncExternalStore(subscribePromptState, isTermsPromptOpen, () => true);
+  const announcementOpen = useSyncExternalStore(subscribeAnnouncementPresence, isAnnouncementPresent, () => false);
+  const call = useSyncExternalStore(callSession.subscribe, callSession.getSnapshot, callSession.getSnapshot);
+  const callBusy = !["idle", "ended", "error"].includes(call.status);
+  const [openFor, setOpenFor] = useState<string | null>(null);
   const [opened, setOpened] = useState<Set<string>>(() => new Set());
-  /* Incremented by a sign-in to re-run the arming effect below. */
-  const [armToken, setArmToken] = useState(0);
-
-  /* Computed once: the config is a module constant, so re-filtering it on every
-     render would be pure waste on a component that mounts in the root layout. */
   const links = useMemo(() => activeSocialLinks(), []);
+  const routeAllowed = !assistantHiddenOn(pathname) && pathname !== "/banned" && !pathname.startsWith("/auth/");
+  const enabled = !!userId && routeAllowed && active && !termsOpen && !callBusy && !announcementOpen && links.length > 0;
+  const open = !!login && openFor === login && enabled;
 
-  /* Reuses the assistant's route list rather than keeping a second copy that can
-     drift — the set of routes where a floating panel is unwelcome is the same set. */
-  const routeAllowed = !assistantHiddenOn(pathname);
-
-  /* Re-arm on a fresh sign-in. Subscribes to the shared session cache rather than
-     opening a second `onAuthStateChange` listener, and distinguishes a real sign-in
-     from a token refresh by requiring a signed-out state first — a refresh fires
-     this same callback every hour and must not re-open the dialog. */
   useEffect(() => {
-    return onSessionChange((session) => {
-      if (!session) {
-        sawSignedOut = true;
-        return;
-      }
-      if (!sawSignedOut) return;
-      sawSignedOut = false;
-      shownThisRuntime = false;
-      skipCooldownOnce = true;
-      setArmToken((token) => token + 1);
+    setFollowPromptOpen(open);
+    return () => setFollowPromptOpen(false);
+  }, [open]);
+
+  useEffect(() => {
+    if (!enabled || !userId || !login || open) {
+      if (!termsOpen && !open) notifyIntroSettled();
+      return;
+    }
+    return armFollowPrompt({
+      eligible: () => document.visibilityState === "visible" && loginIdentity(peekSession() ?? null) === login &&
+        !isTermsPromptOpen() && !isAnnouncementPresent() && ["idle", "ended", "error"].includes(callSession.getSnapshot().status),
+      claim: async () => {
+        const { data, error } = await withRequestDeadline(supabase.rpc("claim_social_follow_prompt"), 12_000);
+        if (error) throw error;
+        return followDecision(data);
+      },
+      show: () => { setOpened(readOpenedFor(userId)); setOpenFor(login); },
+      settled: notifyIntroSettled,
+      onError: error => console.warn("[social prompt] schedule unavailable:", error),
     });
-  }, []);
+  }, [enabled, login, open, termsOpen, userId]);
 
-  useEffect(() => {
-    /* No social links configured, or we're on a page where the prompt would be
-       rude: the intro beat is over immediately, so the announcement popup that
-       waits on it is free to appear. */
-    if (links.length === 0 || !routeAllowed) {
-      notifyIntroSettled();
-      return;
-    }
-    if (shownThisRuntime) return;
-
-    const alreadyOpened = readOpened();
-    /* Hydrating client-only state (localStorage can't be read during the
-       server pass) from an effect — the same external-system sync the hook is
-       for. It settles before first paint of the dialog, which is delayed by the
-       4.5s timer below. */
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setOpened(alreadyOpened);
-    /* Nothing left to ask for. Note this is per platform, so adding a new one to
-       the config makes the prompt relevant again on its own. */
-    if (links.every((link) => alreadyOpened.has(link.platform))) {
-      notifyIntroSettled();
-      return;
-    }
-
-    if (!skipCooldownOnce) {
-      const last = Number(readFlag(LAST_SHOWN_KEY));
-      if (Number.isFinite(last) && last > 0 && Date.now() - last < COOLDOWN_MS) {
-        /* Within the reload cooldown: we won't show, so don't hold the
-           announcement gate open either. */
-        notifyIntroSettled();
-        return;
-      }
-    }
-
-    let cancelled = false;
-    const timer = window.setTimeout(async () => {
-      /* Session check inside the timeout, not before it: `getCachedSession` may
-         hit the network on a cold load, and doing it up front would race the
-         delay we deliberately introduced. */
-      const session = await getCachedSession();
-      if (cancelled) return;
-      if (!session) {
-        notifyIntroSettled();
-        return;
-      }
-      /* A second tab may have opened it during the delay, and the runtime flag is
-         per document — the timestamp is the only thing both tabs can see. */
-      if (!skipCooldownOnce) {
-        const last = Number(readFlag(LAST_SHOWN_KEY));
-        if (Number.isFinite(last) && last > 0 && Date.now() - last < COOLDOWN_MS) {
-          notifyIntroSettled();
-          return;
-        }
-      }
-
-      shownThisRuntime = true;
-      skipCooldownOnce = false;
-      writeFlag(LAST_SHOWN_KEY, String(Date.now()));
-      setOpen(true);
-    }, APPEAR_DELAY_MS);
-
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-    /* Deliberately keyed on the route *category*, not `pathname`: re-running this
-       on every navigation would restart the timer each time and mean a user who
-       browses steadily never sits still long enough to see it. `armToken` is what
-       lets a sign-in re-run it. */
-  }, [links.length, routeAllowed, armToken]);
-
-  /* Closing the social prompt (a follow tap or a dismiss) ends the intro beat,
-     so the announcement queue can reveal itself next. */
   const close = useCallback(() => {
-    setOpen(false);
+    setOpenFor(null);
     notifyIntroSettled();
   }, []);
 
-  /* Tapping a tile records that platform and closes the dialog, so the user
-     returns to a clean screen rather than to a prompt asking them to do the thing
-     they just did. It is no longer a blanket opt-out — see the docblock. */
   const handleFollow = useCallback((link: SocialLink) => {
-    setOpened((previous) => {
+    if (!userId) return;
+    setOpened(previous => {
       const next = new Set(previous).add(link.platform);
-      writeFlag(OPENED_KEY, Array.from(next).join(","));
+      writeFlag(`${OPENED_KEY}:${userId}`, Array.from(next).join(","));
       return next;
     });
-    setOpen(false);
-    notifyIntroSettled();
-    /* `noopener` is not optional on a target=_blank link to a third party: without
-       it the opened tab gets a handle on `window.opener` and can navigate this one. */
+    close();
     window.open(link.url, "_blank", "noopener,noreferrer");
-  }, []);
+  }, [close, userId]);
 
   if (links.length === 0) return <AnimatePresence propagate>{null}</AnimatePresence>;
 
@@ -371,7 +236,7 @@ export default function SocialFollowPrompt() {
 
           <p className="mt-3 inline-flex items-center gap-1.5 text-[11px] theme-text-subtle">
             <Heart size={11} />
-            One tap and we&apos;ll stop asking
+            Four gentle reminders a week
           </p>
         </motion.div>
       </div>

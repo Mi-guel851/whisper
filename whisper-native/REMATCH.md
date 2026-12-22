@@ -12,7 +12,7 @@ Branch `arena/01a09583-whisper`, tip `77dfc67`, PR #63. Web app = source of trut
 | `/signup` | `(auth)/signup.tsx` | ✅ "Create Account", terms sentence + Privacy/Terms links, "Already have an account? Login" |
 | `/forgot-password` | `forgot-password.tsx` | ✅ recovery phrase → `/api/reset-with-phrase` |
 | `/complete-profile` | `complete-profile.tsx` | ✅ username, country+phone, consent, recovery phrase |
-| `/dashboard` | `(tabs)` shell | ✅ **+ the "Before you whisper…" popup, once per session (below)** |
+| `/dashboard` | `(tabs)` shell | ✅ **+ the "Before you whisper…" popup, once per login (below)** |
 | `/public-feed` | `(tabs)/feed.tsx` | ✅ four sorts, topics, search, threads, Daily Whisper, creator badge, polls |
 | `/inbox` | `(tabs)/dms.tsx` + `(tabs)/notifications.tsx` | ✅ presence dots live (bug fixed, below) |
 | `/chat/[id]` | `conversation.tsx` | ✅ voice notes, view-once, receipts, pins, 40-coin gate |
@@ -44,7 +44,7 @@ Branch `arena/01a09583-whisper`, tip `77dfc67`, PR #63. Web app = source of trut
 - Social proof: the web's three seeds (@its_joycee, @real_kayz, @mimi.vibes) as overlapping generated avatars using the web's own hash→hue-ramp algorithm + a **120,000+ count-up**.
 - Closing gradient CTA. First launch lands here; after that the app opens on login (the index fork now checks `isOnboarded`).
 
-**2. "Before you whisper…" (`components/TermsModal.tsx`)** — mounted on the tabs shell, **once per session**, copy-for-copy: ghost mark, the three agreements (Be kind / No harassment, threats, hate speech… / Not for scandals, rumors…), "I Agree — Let's Whisper" (loading state), "Violating these guidelines may result in account suspension." Accepting writes `profiles.terms_accepted = true` — same write, same copy, same cadence as the web dashboard.
+**2. "Before you whisper…" (`components/TermsModal.tsx`)** — mounted by the authenticated root `TermsGate`, **once per real login**, copy-for-copy: ghost mark, the three agreements (Be kind / No harassment, threats, hate speech… / Not for scandals, rumors…), "I Agree — Let's Whisper" (loading state), "Violating these guidelines may result in account suspension." Accepting writes `profiles.terms_accepted = true` — same write, same copy, same cadence as the web root gate. The accepted login id is persisted across cold starts; only a new login asks again, not navigation or token refresh.
 
 **3. Bans (`lib/bans.ts` + `components/BanGate.tsx` + `app/banned.tsx`)** — polls `my_ban_status` every 60s; a banned account is replaced onto the ban screen from any route (the web BanGate contract). The screen carries the reason, "Your ban expires on …" or "This restriction is permanent.", Contact Support (opens the site's support page), sign out — plus the web's unbanned branch ("Your account is active" / Re-check now).
 

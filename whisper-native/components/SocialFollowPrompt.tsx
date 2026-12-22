@@ -3,12 +3,13 @@ import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { MotionPresence } from "@/components/SpringModal";
 import { LinearGradient } from "expo-linear-gradient";
 import { PopupBackdrop } from "@/components/PopupBackdrop";
-import { useCallPriority } from "@/lib/useCallPriority";
+import { callSession } from "@/lib/calls/callSession";
+import { callHasPriority, useCallPriority } from "@/lib/useCallPriority";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { usePathname } from "expo-router";
-import React, { useEffect, useMemo, useState } from "react";
-import { Linking, StyleSheet, Text, View } from "react-native";
+import React, { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { AppState, Linking, StyleSheet, Text, View } from "react-native";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import { SpringModal as Modal } from "@/components/SpringModal";
 import Animated from "react-native-reanimated";
@@ -17,14 +18,18 @@ import { usePopupFade } from "@/lib/popupAnim";
 import { GhostMark } from "@/components/Logo";
 import { SOCIAL_LABELS, SocialChip, type SocialPlatform } from "@/components/SocialIcon";
 import { useSession } from "@/lib/session";
-import { subscribeToAuthChanges, supabase, withAuthTimeout } from "@/lib/supabase";
+import { supabase, withAuthTimeout } from "@/lib/supabase";
 import {
   isTermsPromptOpen,
+  isAnnouncementPromptOpen,
   setIntroPromptPending,
   subscribePromptState,
 } from "@/lib/promptBus";
 import { COLORS, GLASS, RADIUS, GRADIENT_COLORS, GRADIENT_START, GRADIENT_END, useStyles } from "@/lib/theme";
 import { vibrate } from "@/lib/haptics";
+import { useForegroundSurface } from "@/lib/useForegroundSurface";
+import { loginIdentity } from "../../shared/loginTerms";
+import { armFollowPrompt, followDecision } from "../../shared/followPromptSchedule";
 
 export type { SocialPlatform } from "@/components/SocialIcon";
 type SocialLink = { platform: SocialPlatform; url: string; handle: string };
@@ -36,14 +41,7 @@ const DEFAULT_LINKS: SocialLink[] = [
   { platform: "tiktok", url: "https://tiktok.com", handle: "" },
 ];
 
-const STORAGE_VERSION = "v2";
-const LAST_SHOWN_KEY = `whisper-social-prompt-${STORAGE_VERSION}`;
-const OPENED_KEY = `whisper-social-opened-${STORAGE_VERSION}`;
-const APPEAR_DELAY_MS = 4500;
-const COOLDOWN_MS = 30 * 60 * 1000;
-let shownThisRuntime = false;
-let sawSignedOut = false;
-let skipCooldownOnce = false;
+const OPENED_KEY = "whisper-social-opened-v3";
 
 function configuredLinks(): SocialLink[] {
   const env: Partial<Record<SocialPlatform, string | undefined>> = {
@@ -75,145 +73,73 @@ function configuredLinks(): SocialLink[] {
   return links.filter((link) => link.url.startsWith("http"));
 }
 
-async function readSet(): Promise<Set<string>> {
+async function readSet(userId: string): Promise<Set<string>> {
   try {
-    const raw = await AsyncStorage.getItem(OPENED_KEY);
+    const raw = await AsyncStorage.getItem(`${OPENED_KEY}:${userId}`);
     return new Set(raw ? raw.split(",").filter(Boolean) : []);
-  } catch {
+  } catch (error) {
+    console.warn("[social prompt] could not read opened links:", error);
     return new Set();
   }
 }
 
 export default function SocialFollowPrompt() {
   const callBusy = useCallPriority();
+  const foreground = useForegroundSurface();
   const styles = useStyles(makeStyles);
   const pathname = usePathname();
-  const { userId } = useSession();
+  const { userId, session, loading } = useSession();
+  const login = loginIdentity(session);
   const links = useMemo(() => configuredLinks(), []);
-  const [open, setOpen] = useState(false);
+  const [openFor, setOpenFor] = useState<string | null>(null);
   const [opened, setOpened] = useState<Set<string>>(new Set());
-  const [arm, setArm] = useState(0);
-  const [termsOpen, setTermsOpen] = useState(isTermsPromptOpen());
-  const [termsCheck, setTermsCheck] = useState<"checking" | "open" | "closed">("checking");
-
-  const hiddenRoute =
-    pathname.includes("(auth)") ||
-    ["/", "/login", "/signup", "/signup-email", "/forgot-password", "/onboarding", "/complete-profile", "/banned"].includes(pathname);
-
-  useEffect(() => {
-    return subscribePromptState(() => {
-      const openNow = isTermsPromptOpen();
-      setTermsOpen(openNow);
-      if (!openNow) setTermsCheck("closed");
-    });
-  }, []);
+  const termsOpen = useSyncExternalStore(subscribePromptState, isTermsPromptOpen, () => true);
+  const announcementOpen = useSyncExternalStore(subscribePromptState, isAnnouncementPromptOpen, () => false);
+  const hiddenRoute = pathname.includes("(auth)") ||
+    ["/", "/login", "/signup", "/signup-email", "/forgot-password", "/onboarding", "/complete-profile", "/banned"].includes(pathname) ||
+    ["/conversation", "/call", "/whisper-detail", "/u/"].some(route => pathname.startsWith(route));
+  const enabled = !loading && !!userId && !hiddenRoute && links.length > 0 && !termsOpen && !callBusy && foreground && !announcementOpen;
+  const open = !!login && openFor === login && enabled;
 
   useEffect(() => {
-    let alive = true;
-    if (!userId) {
-      setTermsCheck("closed");
-      return () => {
-        alive = false;
-      };
-    }
-    setTermsCheck("checking");
-    void withAuthTimeout("check terms acceptance", () =>
-      supabase.from("profiles").select("terms_accepted").eq("id", userId).maybeSingle()
-    )
-      .then(({ data, error }) => {
-        if (!alive) return;
-        setTermsCheck(error ? "closed" : data?.terms_accepted === true ? "closed" : "open");
-      })
-      .catch((error) => {
-        console.warn("[terms] could not check acceptance:", error);
-        if (alive) setTermsCheck("closed");
-      });
-    return () => {
-      alive = false;
-    };
-  }, [userId]);
-
-  useEffect(() => {
-    const subscription = subscribeToAuthChanges((event, session) => {
-      if (!session) {
-        sawSignedOut = true;
-        shownThisRuntime = false;
-        setOpen(false);
-        setIntroPromptPending(false);
-        return;
-      }
-      if (event === "SIGNED_IN" && sawSignedOut) {
-        sawSignedOut = false;
-        shownThisRuntime = false;
-        skipCooldownOnce = true;
-        setArm((value) => value + 1);
-      }
-    });
-    return () => subscription.unsubscribe();
-  }, []);
-
-  useEffect(() => {
-    /* TermsGate owns the intro lock while its consent modal is visible. Close a
-       social prompt that is already on screen as well, so an admin-side terms
-       reset cannot leave the wrong popup above the consent gate. */
-    if (termsOpen) {
-      setOpen(false);
-      setIntroPromptPending(false);
+    if (!enabled || !userId || !login || open) {
+      if (!isTermsPromptOpen() && !open) setIntroPromptPending(false);
       return;
     }
-    if (!userId || hiddenRoute || links.length === 0 || termsCheck !== "closed" || shownThisRuntime) {
-      if (!userId) setOpen(false);
-      setIntroPromptPending(false);
-      return;
-    }
-
     setIntroPromptPending(true);
-    let cancelled = false;
-    const timer = setTimeout(() => {
-      void (async () => {
-        const alreadyOpened = await readSet();
-        if (cancelled) return;
-        setOpened(alreadyOpened);
-        if (links.every((link) => alreadyOpened.has(link.platform))) {
-          setIntroPromptPending(false);
-          return;
-        }
-
-        if (!skipCooldownOnce) {
-          const last = Number((await AsyncStorage.getItem(LAST_SHOWN_KEY).catch(() => "0")) || 0);
-          if (last > 0 && Date.now() - last < COOLDOWN_MS) {
-            setIntroPromptPending(false);
-            return;
-          }
-        }
-
-        shownThisRuntime = true;
-        skipCooldownOnce = false;
-        await AsyncStorage.setItem(LAST_SHOWN_KEY, String(Date.now())).catch(() => {});
-        if (!cancelled) setOpen(true);
-      })();
-    }, APPEAR_DELAY_MS);
-
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [arm, hiddenRoute, links, termsCheck, termsOpen, userId]);
+    return armFollowPrompt({
+      eligible: () => AppState.currentState === "active" && !isTermsPromptOpen() && !isAnnouncementPromptOpen() && !callHasPriority(callSession.getSnapshot().status),
+      claim: async () => {
+        const { data, error } = await withAuthTimeout("check follow prompt schedule", () => supabase.rpc("claim_social_follow_prompt"));
+        if (error) throw error;
+        return followDecision(data);
+      },
+      show: () => {
+        setIntroPromptPending(true);
+        setOpenFor(login);
+        void readSet(userId).then(setOpened);
+      },
+      settled: () => setIntroPromptPending(false),
+      onError: error => console.warn("[social prompt] schedule unavailable:", error),
+    });
+  }, [enabled, login, open, termsOpen, userId]);
 
   const close = () => {
-    setOpen(false);
+    setOpenFor(null);
     setIntroPromptPending(false);
   };
 
   const handleFollow = (link: SocialLink) => {
+    if (!userId) return;
     vibrate("tap");
-    setOpened((current) => {
+    setOpened(current => {
       const next = new Set(current).add(link.platform);
-      void AsyncStorage.setItem(OPENED_KEY, Array.from(next).join(","));
+      void AsyncStorage.setItem(`${OPENED_KEY}:${userId}`, Array.from(next).join(","))
+        .catch(error => console.warn("[social prompt] could not save opened links:", error));
       return next;
     });
     close();
-    void Linking.openURL(link.url);
+    void Linking.openURL(link.url).catch(error => console.warn("[social prompt] could not open link:", error));
   };
 
   const { mounted, backdropStyle, finishExit } = usePopupFade(open, true);
@@ -271,7 +197,7 @@ export default function SocialFollowPrompt() {
           </Pressable>
           <View style={borderlessPopupStyle(styles.footnote)}>
             <Ionicons name="heart-outline" size={12} color="#aeb0c0" />
-            <Text style={styles.footnoteText}>One tap and we&apos;ll stop asking</Text>
+            <Text style={styles.footnoteText}>Four gentle reminders a week</Text>
           </View>
         </View></MorphSheet>
       </View>

@@ -15,7 +15,6 @@ import BottomNavigation from "@/components/BottomNavigation";
 import BrandedLoader from "@/components/BrandedLoader";
 import DailyWhisperCard from "@/components/DailyWhisperCard";
 import RecentMessages from "@/components/RecentMessages";
-import TermsModal from "@/components/TermsModal";
 import AnonymousLinkHero from "@/components/dashboard/AnonymousLinkHero";
 import HomePeopleRail from "@/components/dashboard/HomePeopleRail";
 import HomeStatsRow from "@/components/dashboard/HomeStatsRow";
@@ -79,7 +78,6 @@ export default function DashboardPage() {
   const router = useRouter();
   const [profile, setProfile] = useState<DashboardProfile | null>(null);
   const [checking, setChecking] = useState(true);
-  const [showTerms, setShowTerms] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -111,12 +109,6 @@ export default function DashboardPage() {
         return;
       }
 
-      const termsShownThisSession = sessionStorage.getItem("whisper-terms-shown") === "true";
-      if (!termsShownThisSession) {
-        sessionStorage.setItem("whisper-terms-shown", "true");
-        setShowTerms(true);
-      }
-
       const displayName = await getMyDisplayName().catch(() => null);
       if (cancelled) return;
       setProfile({
@@ -140,7 +132,6 @@ export default function DashboardPage() {
   return (
     <>
       <DashboardExperience profile={profile} />
-      {showTerms && <TermsModal onAccept={() => setShowTerms(false)} />}
     </>
   );
 }

@@ -22,7 +22,7 @@ function ok(name, check) {
 
 console.log("dashboard redesign");
 ok("keeps the authenticated-session gate", page.includes("getCachedSession") && page.includes('router.replace("/login")'));
-ok("keeps profile completion and terms gates", page.includes("profile_completed") && page.includes("TermsModal"));
+ok("keeps profile completion and terms gates", page.includes("profile_completed") && (await read("components/AppExperienceBoundary.tsx")).includes("<TermsGate />"));
 ok("keeps process-wide presence", page.includes("presenceManager.connect"));
 ok("uses the authenticated profile throughout", page.includes("DashboardProfile") && !page.includes("Fonzie"));
 ok("retains link, prompt, activity and recent-whisper tools", ["AnonymousLinkHero", "DailyWhisperCard", "ActivityChart", "RecentMessages"].every((name) => page.includes(name)));

@@ -17,7 +17,7 @@ import { usePopupFade } from "@/lib/popupAnim";
 import { useAnnouncements, type Announcement } from "@/lib/announcements";
 import { vibrate } from "@/lib/haptics";
 import { COLORS, FILLS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, useStyles, type ThemeColors } from "@/lib/theme";
-import { isIntroPromptPending, setAnnouncementPromptOpen, subscribePromptState } from "@/lib/promptBus";
+import { isTermsPromptOpen, isIntroPromptPending, setAnnouncementPromptOpen, subscribePromptState } from "@/lib/promptBus";
 import { safeErrorMessage } from "@/lib/errors";
 
 /**
@@ -55,9 +55,9 @@ export default function AnnouncementPrompt() {
   const pathname = usePathname();
   const { current: queued, voting, dismiss, vote } = useAnnouncements();
   const [voteError, setVoteError] = useState<{ id: string; text: string } | null>(null);
-  const [introPending, setIntroPending] = useState(isIntroPromptPending());
+  const [introPending, setIntroPending] = useState(isIntroPromptPending() || isTermsPromptOpen());
 
-  useEffect(() => subscribePromptState(() => setIntroPending(isIntroPromptPending())), []);
+  useEffect(() => subscribePromptState(() => setIntroPending(isIntroPromptPending() || isTermsPromptOpen())), []);
 
   /* A ban route is a hard stop. Keep the queued announcement in memory so it
      can be offered after an allowed return, but never stack it over the ban

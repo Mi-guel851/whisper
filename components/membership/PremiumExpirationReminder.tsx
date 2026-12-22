@@ -2,7 +2,7 @@
 import { AnimatePresence } from "framer-motion";
 
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { ArrowRight, Coins, Diamond, Crown } from "lucide-react";
 import Modal from "@/components/Modal";
@@ -10,6 +10,7 @@ import { useMembership } from "@/lib/membership";
 import { getCachedSession, onSessionChange } from "@/lib/supabase/session";
 import { whenIntroSettled } from "@/lib/introPrompts";
 import { assistantHiddenOn } from "@/lib/ai/pageContext";
+import { isBlockingIntroOpen, subscribePromptState } from "@/lib/promptBus";
 import { isAnnouncementPresent, subscribeAnnouncementPresence } from "@/lib/announcementPresence";
 import { invalidateVerifiedUser } from "@/lib/useVerifiedUsers";
 import { PREMIUM_REMINDER_WINDOW_MS, premiumExpiryReminder, premiumReminderDismissalKey } from "@/shared/membership";
@@ -24,6 +25,7 @@ export default function PremiumExpirationReminder() {
   const { state, refresh } = useMembership();
   const [userId, setUserId] = useState<string | null>(null);
   const [introDone, setIntroDone] = useState(false);
+  const introBlocked = useSyncExternalStore(subscribePromptState, isBlockingIntroOpen, () => true);
   const [announcementPresent, setAnnouncementPresent] = useState(isAnnouncementPresent);
   const [dismissedKey, setDismissedKey] = useState<string | null>(null);
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
@@ -73,7 +75,7 @@ export default function PremiumExpirationReminder() {
   }, [expiresAt, serverTime, state?.subscription, refresh]);
 
   const hiddenRoute = assistantHiddenOn(pathname) || pathname.startsWith("/admin") || pathname === "/banned" || pathname === "/change-password";
-  if (!reminder || !dismissalKey || loadedKey !== dismissalKey || dismissedKey === dismissalKey || !introDone || announcementPresent || hiddenRoute) return <AnimatePresence propagate>{null}</AnimatePresence>;
+  if (!reminder || !dismissalKey || loadedKey !== dismissalKey || dismissedKey === dismissalKey || !introDone || introBlocked || announcementPresent || hiddenRoute) return <AnimatePresence propagate>{null}</AnimatePresence>;
   const dismiss = () => {
     try { localStorage.setItem(dismissalKey, "1"); } catch { /* Memory still prevents repeat interruptions this run. */ }
     setDismissedKey(dismissalKey);
