@@ -87,7 +87,11 @@ test("route-level code splitting is on for native, off for the web baseline", as
      key exists in a file. */
   const { createRequire } = await import("node:module");
   const require = createRequire(import.meta.url);
-  const { getAsyncRoutesFromExpoConfig } = require("../node_modules/expo/node_modules/@expo/cli/build/src/start/server/middleware/metroOptions.js");
+  // Resolve from Expo rather than assuming npm nested (rather than hoisted)
+  // its CLI dependency. Both installation layouts must exercise the real helper.
+  const fromExpo = createRequire(require.resolve("expo/package.json"));
+  const fromCli = createRequire(fromExpo.resolve("@expo/cli/package.json"));
+  const { getAsyncRoutesFromExpoConfig } = fromCli("./build/src/start/server/middleware/metroOptions.js");
   const exp = JSON.parse(read("../app.json")).expo;
   assert.equal(getAsyncRoutesFromExpoConfig(exp, "production", "android"), true);
   assert.equal(getAsyncRoutesFromExpoConfig(exp, "production", "ios"), true);
