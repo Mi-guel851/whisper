@@ -7,7 +7,7 @@ import { memo } from "react";
 import { usePostImpressionRef, usePostViewCount } from "@/lib/useFeedImpressions";
 import Link from "next/link";
 import { openAiForPost } from "@/shared/aiContext";
-import { Clock3, Loader2, MoreHorizontal, Repeat2 } from "lucide-react";
+import { Clock3, MoreHorizontal, Repeat2 } from "lucide-react";
 import { useAnonNames } from "@/lib/anonNames";
 import {
   authorProfileHref,
@@ -525,11 +525,35 @@ function FeedPostCardBase({
       </div>
 
       {/* Fetching a thread is a round trip, and on a slow connection the tap
-          would otherwise look ignored. */}
+          would otherwise look ignored. The reply rows shimmer in the exact
+          indent and rhythm the settled thread uses (34px faces under the
+          same depth rule), so the replies land where the placeholders are
+          already standing. */}
       {isThreadLoading && visibleChildren.length === 0 && (
-        <div className="feed-thread-loading">
-          <Loader2 size={14} className="animate-spin" aria-hidden />
-          Loading {replyCount === 1 ? "reply" : "replies"}
+        <div
+          role="status"
+          aria-label={`Loading ${replyCount === 1 ? "reply" : "replies"}`}
+          className="pt-3 pb-1"
+          style={{ paddingLeft: depth === 0 ? "0.25rem" : 0 }}
+        >
+          <span className="sr-only">Loading {replyCount === 1 ? "reply" : "replies"}</span>
+          <div aria-hidden="true">
+            {Array.from({ length: 2 }, (_, row) => (
+              <div key={row} className="flex gap-3 py-2">
+                <div className="skeleton h-[34px] w-[34px] shrink-0 rounded-full" />
+                <div className="min-w-0 flex-1 space-y-2 pt-1">
+                  <div className="skeleton h-3 w-24 rounded-full" />
+                  <div className="skeleton h-3 rounded-full" style={{ width: row === 0 ? "88%" : "64%" }} />
+                  <div className="mt-2 flex items-center justify-between px-1">
+                    <div className="skeleton h-4 w-8 rounded-full" />
+                    <div className="skeleton h-4 w-8 rounded-full" />
+                    <div className="skeleton h-4 w-8 rounded-full" />
+                    <div className="skeleton h-4 w-5 rounded-full" />
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 

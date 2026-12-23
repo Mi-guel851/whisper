@@ -12,7 +12,8 @@ import { presenceManager } from "@/lib/realtime/presence";
 
 import ActivityChart from "@/components/ActivityChart";
 import BottomNavigation from "@/components/BottomNavigation";
-import BrandedLoader from "@/components/BrandedLoader";
+import { Skeleton } from "@/components/Skeleton";
+import FeedSkeleton from "@/components/feed/FeedSkeleton";
 import DailyWhisperCard from "@/components/DailyWhisperCard";
 import RecentMessages from "@/components/RecentMessages";
 import AnonymousLinkHero from "@/components/dashboard/AnonymousLinkHero";
@@ -127,7 +128,60 @@ export default function DashboardPage() {
     };
   }, [router]);
 
-  if (checking || !profile) return <BrandedLoader />;
+  if (checking || !profile) {
+    /* The dashboard's own shell, emptied: the sidebar and topbar keep their
+       grid cells (so the centre column never shifts sideways when they
+       settle), the right rail and bottom nav are static chrome and render
+       for real, and the four centre sections — link hero, people rail, feed
+       preview, stat tiles — shimmer in the order they will fill. This
+       replaces the full-screen branded spinner the gate used to park on. */
+    return (
+      <main className="dashboard-shell dashboard-native theme-bg-gradient" aria-busy="true">
+        <div className="dashboard-ambient" aria-hidden />
+        <div className="surface-grain" aria-hidden />
+        <aside className="dashboard-sidebar" aria-hidden="true">
+          <div className="flex flex-col gap-3 p-4">
+            <Skeleton width={44} height={44} rounded="lg" />
+            {Array.from({ length: 6 }, (_, index) => (
+              <Skeleton key={index} height={40} width="100%" rounded="lg" />
+            ))}
+          </div>
+        </aside>
+        <header className="dashboard-topbar" aria-hidden="true">
+          <Skeleton width={34} height={34} rounded="full" />
+          <Skeleton height={38} width="42%" rounded="full" />
+          <div className="ml-auto flex gap-2">
+            <Skeleton width={34} height={34} rounded="full" />
+            <Skeleton width={34} height={34} rounded="full" />
+          </div>
+        </header>
+
+        <div className="dashboard-center-column">
+          <div className="grid gap-3" aria-hidden="true">
+            <Skeleton height={176} width="100%" rounded="xl" />
+            <div className="flex gap-3 overflow-hidden">
+              {Array.from({ length: 5 }, (_, index) => (
+                <div key={index} className="flex flex-col items-center gap-2">
+                  <Skeleton width={58} height={58} rounded="full" />
+                  <Skeleton height="0.6rem" width={38} rounded="sm" />
+                </div>
+              ))}
+            </div>
+            <FeedSkeleton rows={3} />
+            <div className="grid grid-cols-3 gap-3">
+              {Array.from({ length: 3 }, (_, index) => (
+                <Skeleton key={index} height={84} width="100%" rounded="xl" />
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <DashboardRightRail />
+
+        <div className="dashboard-bottom-nav"><BottomNavigation /></div>
+      </main>
+    );
+  }
 
   return (
     <>

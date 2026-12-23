@@ -13,6 +13,7 @@ import { supabase } from "@/lib/supabase/client";
 import { generatedAvatarUrl } from "@/lib/generatedAvatar";
 import { messagePreviewText } from "@/lib/messagePreview";
 import VerifiedBadge from "@/components/verification/VerifiedBadge";
+import ChatSkeleton from "@/components/chat/ChatSkeleton";
 
 /* --------------------------------------------------------------------------
  * The inbox's desktop right pane: the live conversation itself.
@@ -311,11 +312,12 @@ export default function InboxPreviewPane({
       {/* ── Thread ─────────────────────────────────────────────────── */}
       <div ref={threadRef} className="inbox-preview-thread chat-canvas px-5 py-4">
         {messages === null ? (
-          <div className="flex h-full items-center justify-center gap-2" role="status">
-            <Loader2 size={18} className="animate-spin" style={{ color: "var(--theme-text-muted)" }} />
-            <span className="text-sm font-medium" style={{ color: "var(--theme-text-muted)" }}>
-              Loading conversation...
-            </span>
+          /* The thread's own skeleton (the same bubbles the full chat page
+             shows), in the thread's place — the pane's header and composer
+             stay put while the rows settle into it. `role="status"` keeps
+             the wait announced; the bubbles themselves are aria-hidden. */
+          <div role="status" aria-label="Loading conversation">
+            <ChatSkeleton />
           </div>
         ) : error ? (
           <div className="flex h-full flex-col items-center justify-center gap-2 text-center">

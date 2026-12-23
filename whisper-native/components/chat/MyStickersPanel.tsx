@@ -23,6 +23,7 @@ import { supabase } from "@/lib/supabase";
 import { CHAT, COLORS, GLASS, GRADIENT_COLORS, useStyles } from "@/lib/theme";
 import { CLOUDINARY_FOLDERS, UploadError, discardUpload, uploadImage } from "@/lib/uploads";
 import type { UserSticker } from "@/lib/userStickers";
+import { SkeletonPulseProvider, SkeletonBox } from "@/components/skeleton/primitives";
 import { safeErrorMessage } from "@/lib/errors";
 
 /**
@@ -99,6 +100,9 @@ export default function MyStickersPanel({
     if (favoriteBusy) return;
     setFavoriteBusy(sticker.id);
     const next = !sticker.is_favorite;
+    /* Optimistic: the heart flips on the tap; a refusal restores the row. */
+    const previousStickers = stickers;
+    setStickers((prev) => (prev || []).map((row) => row.id === sticker.id ? { ...row, is_favorite: next } : row));
     try {
       const { error } = await supabase
         .from("user_stickers")
@@ -106,11 +110,12 @@ export default function MyStickersPanel({
         .eq("id", sticker.id)
         .eq("user_id", userId);
       if (error) {
+        setStickers(previousStickers);
         showToast("Couldn't update that favorite.");
         return;
       }
-      setStickers((prev) => (prev || []).map((row) => row.id === sticker.id ? { ...row, is_favorite: next } : row));
     } catch {
+      setStickers(previousStickers);
       showToast("Couldn't update that favorite.");
     } finally {
       setFavoriteBusy(null);
@@ -119,6 +124,10 @@ export default function MyStickersPanel({
 
   async function handleDelete(sticker: UserSticker) {
     setDeleting(true);
+    /* Optimistic: the sticker leaves the grid on the tap; a refusal puts
+       the captured grid back. */
+    const previousStickers = stickers;
+    setStickers((prev) => (prev || []).filter((s) => s.id !== sticker.id));
     try {
       const { error } = await supabase
         .from("user_stickers")
@@ -126,10 +135,10 @@ export default function MyStickersPanel({
         .eq("id", sticker.id)
         .eq("user_id", userId);
       if (error) {
+        setStickers(previousStickers);
         showToast("Couldn't delete that sticker.");
         return;
       }
-      setStickers((prev) => (prev || []).filter((s) => s.id !== sticker.id));
       /* Best-effort: the row is the source of truth, the asset is cleanup. */
       if (session?.access_token) void discardUpload(sticker.media_url, session.access_token);
     } catch {
@@ -179,9 +188,24 @@ export default function MyStickersPanel({
       </View>
 
       {stickers === null ? (
-        <View style={styles.center}>
-          <ActivityIndicator color={CHAT.meta} />
-        </View>
+        /* The sticker grid itself, emptied: four columns of square cells in
+           the grid's own padding, so the stickers land in the cells that
+           are already standing instead of replacing a centred spinner. */
+        <SkeletonPulseProvider>
+          <View style={styles.grid} accessibilityLabel="Loading your stickers">
+            {[0, 1, 2].map((row) => (
+              <View key={row} style={{ flexDirection: "row" }}>
+                {Array.from({ length: COLS }, (_, col) => (
+                  <View key={col} style={styles.cell}>
+                    {/* The style override fills the cell's aspect-ratio box;
+                        the numeric height is the prop's required base. */}
+                    <SkeletonBox height={72} radius={12} style={{ height: "100%" }} />
+                  </View>
+                ))}
+              </View>
+            ))}
+          </View>
+        </SkeletonPulseProvider>
       ) : stickers.length === 0 ? (
         <View style={styles.center}>
           <View style={styles.medallion}>

@@ -65,7 +65,7 @@ import {
   type RefObject,
   type SetStateAction,
 } from "react";
-import { Alert, AppState, BackHandler, Image as NativeImage, NativeModules, NativeEventEmitter, DeviceEventEmitter, Keyboard, ActivityIndicator, Platform, FlatList, Share, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { Alert, AppState, BackHandler, Image as NativeImage, NativeModules, NativeEventEmitter, DeviceEventEmitter, Keyboard, Platform, FlatList, Share, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import * as FileSystem from "expo-file-system/legacy";
 /* Saving to the library goes through `Asset.create` (expo-media-library 57).
@@ -97,7 +97,7 @@ import { PhotoViewer } from "@/components/chat/PhotoViewer";
 import PaperPlaneFlight from "@/components/PaperPlaneFlight";
 import { IconButton } from "@/components/GradientButton";
 import { EmptyState, LoadingScreen } from "@/components/Screen";
-import { ConversationSkeleton } from "@/components/skeleton/presets";
+import { ChatBubbleRowsSkeleton, ConversationSkeleton } from "@/components/skeleton/presets";
 import {
   enqueue as enqueueOutbox,
   kickOutbox,
@@ -927,15 +927,31 @@ function ConversationScreen() {
   const resolveRequest = useCallback(async (accept: boolean) => {
     if (!userId || !incomingRequest || requestBusy) return;
     setRequestBusy(true);
+    /* Optimistic, mirroring the web thread: accept flips the gate to a
+       friend chat on the tap and decline leaves for the inbox at once (the
+       same end states the server writes produce). A refusal hands the
+       banner back — for decline the toast carries the failure and the
+       request is still there when the thread is reopened. The banner's own
+       busy spinner stays while the write is in flight. */
+    const requestId = incomingRequest;
+    const wasFriend = isFriend;
+    setIncomingRequest(null);
+    if (accept) setIsFriend(true);
+    else router.replace("/(tabs)/dms");
     try {
-      const result = accept ? await acceptRequest(userId, incomingRequest) : await declineRequest(userId, incomingRequest);
-      if (!result.ok) { showToast(safeErrorMessage(result.error, "Couldn't update this request."), { variant: "error" }); return; }
-      setIncomingRequest(null);
-      if (accept) { setIsFriend(true); showToast("Friend added.", { variant: "success" }); }
-      else router.replace("/(tabs)/dms");
-    } catch (error) { showToast(safeErrorMessage(error, "Couldn't update this request."), { variant: "error" }); }
+      const result = accept ? await acceptRequest(userId, requestId) : await declineRequest(userId, requestId);
+      if (!result.ok) {
+        if (accept) { setIncomingRequest(requestId); setIsFriend(wasFriend); }
+        showToast(safeErrorMessage(result.error, "Couldn't update this request."), { variant: "error" });
+        return;
+      }
+      if (accept) showToast("Friend added.", { variant: "success" });
+    } catch (error) {
+      if (accept) { setIncomingRequest(requestId); setIsFriend(wasFriend); }
+      showToast(safeErrorMessage(error, "Couldn't update this request."), { variant: "error" });
+    }
     finally { setRequestBusy(false); }
-  }, [incomingRequest, requestBusy, userId, showToast]);
+  }, [incomingRequest, requestBusy, userId, showToast, isFriend]);
 
   const anonymousName = useAnonName(otherId);
   /* Chat anonymity is global: the header shows the anonymous handle only.
@@ -3067,15 +3083,17 @@ function ConversationScreen() {
           }
           ListFooterComponent={
             <>
+              {/* Initial and older-history loads shimmer as bubble rows in
+                  the message column itself (the chronological top, where the
+                  older rows will settle) instead of a centred spinner. The
+                  "Loading messages" label stays on the container. */}
               {(loading || openSkeleton) && messages.length === 0 ? (
                 <View style={styles.loadingOlder} accessibilityLabel="Loading messages">
-                  <ActivityIndicator color={COLORS.subtle} />
-                  <Text style={styles.loadingOlderText}>Loading messages…</Text>
+                  <ChatBubbleRowsSkeleton count={3} />
                 </View>
               ) : loadingOlder ? (
-                <View style={styles.loadingOlder}>
-                  <ActivityIndicator color={COLORS.subtle} />
-                  <Text style={styles.loadingOlderText}>Loading older messages…</Text>
+                <View style={styles.loadingOlder} accessibilityLabel="Loading older messages">
+                  <ChatBubbleRowsSkeleton count={2} />
                 </View>
               ) : hasMoreHistory || historyError ? (
                 !online ? (

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase/client";
 import { useToast } from "@/components/ToastProvider";
 import AuthShell, { AuthBrand } from "@/components/auth/AuthShell";
+import AuthFormSkeleton from "@/components/auth/AuthFormSkeleton";
 import AuthField from "@/components/auth/AuthField";
 import ComingSoonGate from "@/components/auth/ComingSoonGate";
 import CountryPhoneInput, { type CountryPhoneValue } from "@/components/CountryPhoneInput";
@@ -294,15 +295,12 @@ export default function CompleteProfilePage() {
   if (checking) {
     return (
       <AuthShell>
-        <div className="flex items-center justify-center gap-2 py-8 text-sm text-white/70">
-          <Loader2 size={18} className="animate-spin" />
-          Loading...
-        </div>
+        <AuthFormSkeleton />
       </AuthShell>
     );
   }
 
-  /* After the spinner, so a gated arrival sees the loading state resolve into an
+  /* After the skeleton, so a gated arrival sees the loading state resolve into an
      explanation rather than a flash of the username form it can't submit. */
   if (gated) {
     return <ComingSoonGate />;

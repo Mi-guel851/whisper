@@ -26,7 +26,7 @@ import { HAPTIC, vibrate } from "@/lib/haptics";
 import { blockUser } from "@/lib/blocks";
 import BackButton from "@/components/BackButton";
 import BottomNavigation from "@/components/BottomNavigation";
-import BrandedLoader from "@/components/BrandedLoader";
+import { Skeleton } from "@/components/Skeleton";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import EmptyState from "@/components/ui/EmptyState";
 import SegmentedTabs from "@/components/SegmentedTabs";
@@ -196,6 +196,33 @@ function NoMatches({ query, what, onClear }: { query: string; what: string; onCl
       description="Try a shorter name, or clear the search to see everyone again."
       action={{ label: "Clear search", onClick: onClear }}
     />
+  );
+}
+
+/**
+ * The hub's gate, in the hub's own frame: the real back button, the hero's
+ * title and tab slots, then the rail and rows `FriendsSkeleton` already
+ * draws for the loaded-but-refreshing state. Used before a session exists
+ * and as the Suspense fallback — in both places a full-screen branded
+ * spinner used to park while `useSearchParams` resolved.
+ */
+function FriendsGateSkeleton() {
+  return (
+    <main className="min-h-screen theme-bg-gradient pb-32" style={{ color: "var(--theme-text)" }} aria-busy="true">
+      <div className="mx-auto w-full max-w-2xl px-6 py-8 lg:max-w-5xl">
+        <BackButton />
+        <div className="mt-4" aria-hidden="true">
+          <Skeleton height="1.9rem" width="44%" rounded="md" />
+          <Skeleton className="mt-3" height="0.85rem" width="62%" rounded="sm" />
+          <div className="mt-5 flex gap-2">
+            {Array.from({ length: 4 }, (_, index) => (
+              <Skeleton key={index} height={38} width={96} rounded="full" />
+            ))}
+          </div>
+        </div>
+        <FriendsSkeleton rows={5} />
+      </div>
+    </main>
   );
 }
 
@@ -659,6 +686,11 @@ function FriendsPageContent() {
     if (!myId) { showToast("Authentication missing. Please sign in again."); return; }
     if (profileId === myId) { showToast("You cannot send a friend request to yourself."); return; }
     setBusyId(profileId);
+    /* Optimistic: the person leaves Discover (and the match results) on the
+       tap. Every refusal below re-reads the roster with `refreshAll`, which
+       puts them back — the row only stays gone when the server agrees. */
+    setPeople((prev) => prev.filter((p) => p.id !== profileId));
+    setMatchCandidates((prev) => prev.filter((candidate) => candidate.profile_id !== profileId));
 
     /* Server path: the rate-limit cooldown lives in public.rate_limits and the
        insert still flows through send_friend_request's database checks. The
@@ -700,6 +732,32 @@ function FriendsPageContent() {
     if (!myId) return;
     setBusyId(requestId);
 
+    /* Optimistic: the request leaves the inbox and the sender joins Friends
+       on the tap, synthesized from the request row already on screen. Every
+       refusal below restores the captured lists before re-reading the
+       roster, so a failed accept lands exactly where it started. */
+    const prevIncoming = incoming;
+    const prevFriends = friends;
+    const restoreRequests = () => {
+      setIncoming(prevIncoming);
+      setFriends(prevFriends);
+    };
+    const pendingRow = incoming.find((request) => request.id === requestId);
+    setIncoming((prev) => prev.filter((request) => request.id !== requestId));
+    if (pendingRow?.sender) {
+      const sender = pendingRow.sender;
+      setFriends((prev) => [
+        {
+          id: pendingRow.id,
+          user_id: myId,
+          friend_id: pendingRow.sender_id,
+          created_at: pendingRow.created_at,
+          friend: sender,
+        },
+        ...prev.filter((friend) => friend.friend_id !== pendingRow.sender_id),
+      ]);
+    }
+
     /* The SECURITY DEFINER RPC (202609160001): recipient-only, pending-only,
        status change + both friendship rows in one atomic step. The client
        cannot accept its own request through it — the receiver check is inside
@@ -720,12 +778,14 @@ function FriendsPageContent() {
         return;
       }
       if (outcome.error === "not_found" || outcome.error === "not_pending") {
+        restoreRequests();
         showToast("This request is no longer available.");
         await refreshAll(myId);
         setBusyId(null);
         return;
       }
       if (outcome.error === "forbidden") {
+        restoreRequests();
         showToast("Only the recipient can accept this request.");
         await refreshAll(myId);
         setBusyId(null);
@@ -738,6 +798,7 @@ function FriendsPageContent() {
         error.code === "PGRST202" ||
         /does not exist|could not find the function/i.test(error.message ?? "");
       if (!missing) {
+        restoreRequests();
         showSupabaseError("Could not accept request.", error);
         await refreshAll(myId);
         setBusyId(null);
@@ -749,12 +810,12 @@ function FriendsPageContent() {
     const { data: requestRow, error: fetchError } = await supabase
       .from("friend_requests").select("id,sender_id,receiver_id,status")
       .eq("id", requestId).eq("receiver_id", myId).eq("status", "pending").maybeSingle();
-    if (fetchError) { showSupabaseError("Could not load this request.", fetchError); await refreshAll(myId); setBusyId(null); return; }
-    if (!requestRow) { showToast("This request is no longer available."); await refreshAll(myId); setBusyId(null); return; }
+    if (fetchError) { restoreRequests(); showSupabaseError("Could not load this request.", fetchError); await refreshAll(myId); setBusyId(null); return; }
+    if (!requestRow) { restoreRequests(); showToast("This request is no longer available."); await refreshAll(myId); setBusyId(null); return; }
     const { error: updateError } = await supabase.from("friend_requests")
       .update({ status: "accepted", updated_at: new Date().toISOString() })
       .eq("id", requestId).eq("receiver_id", myId).eq("status", "pending");
-    if (updateError) { showSupabaseError("Could not accept request.", updateError); await refreshAll(myId); setBusyId(null); return; }
+    if (updateError) { restoreRequests(); showSupabaseError("Could not accept request.", updateError); await refreshAll(myId); setBusyId(null); return; }
     const { error: friendError } = await supabase.from("friends")
       .insert({ user_id: myId, friend_id: requestRow.sender_id, source: "request" });
     if (friendError && friendError.code !== "23505") showSupabaseError("Request accepted, but adding the friend failed.", friendError);
@@ -771,8 +832,12 @@ function FriendsPageContent() {
   async function declineRequest(requestId: string) {
     if (!myId) return;
     setBusyId(requestId);
+    /* Optimistic: the request leaves the inbox on the tap; a refusal puts
+       the captured list back before the roster is re-read. */
+    const prevIncoming = incoming;
+    setIncoming((prev) => prev.filter((request) => request.id !== requestId));
     const { error } = await supabase.from("friend_requests").delete().eq("id", requestId).eq("receiver_id", myId).eq("status", "pending");
-    if (error) showSupabaseError("Could not decline request.", error);
+    if (error) { setIncoming(prevIncoming); showSupabaseError("Could not decline request.", error); }
     else { vibrate(HAPTIC.warning); showToast("Request declined."); }
     await refreshAll(myId);
     setBusyId(null);
@@ -781,8 +846,11 @@ function FriendsPageContent() {
   async function cancelRequest(requestId: string) {
     if (!myId) return;
     setBusyId(requestId);
+    /* Optimistic, same shape as decline: gone on the tap, restored on refusal. */
+    const prevOutgoing = outgoing;
+    setOutgoing((prev) => prev.filter((request) => request.id !== requestId));
     const { error } = await supabase.from("friend_requests").delete().eq("id", requestId).eq("sender_id", myId).eq("status", "pending");
-    if (error) showSupabaseError("Could not cancel request.", error);
+    if (error) { setOutgoing(prevOutgoing); showSupabaseError("Could not cancel request.", error); }
     else { vibrate(HAPTIC.warning); showToast("Request cancelled."); }
     await refreshAll(myId);
     setBusyId(null);
@@ -801,6 +869,12 @@ function FriendsPageContent() {
   async function removeFriend(friendId: string) {
     if (!myId) return;
     setBusyId(friendId);
+    /* Optimistic: the row leaves Friends on the tap. The refusals below —
+       including the legacy path's verified "still there" read — restore the
+       captured roster, because that path exists precisely to catch a delete
+       that silently changed nothing. */
+    const prevFriends = friends;
+    setFriends((prev) => prev.filter((friend) => friend.friend_id !== friendId));
 
     const { data, error } = await supabase.rpc("remove_friend", { friend_id: friendId } as never);
     const outcome = (data ?? {}) as { success?: boolean; error?: string; removed?: number };
@@ -819,6 +893,7 @@ function FriendsPageContent() {
         setBusyId(null);
         return;
       }
+      setFriends(prevFriends);
       showToast("Couldn't remove this friend. Please try again.", { variant: "error" });
       setBusyId(null);
       return;
@@ -830,6 +905,7 @@ function FriendsPageContent() {
       /function .* does not exist|could not find the function/i.test(error.message ?? "");
 
     if (!missing) {
+      setFriends(prevFriends);
       showSupabaseError("Could not remove friend.", error);
       setBusyId(null);
       return;
@@ -845,6 +921,7 @@ function FriendsPageContent() {
       .or(`and(user_id.eq.${myId},friend_id.eq.${friendId}),and(user_id.eq.${friendId},friend_id.eq.${myId})`);
 
     if (deleteError) {
+      setFriends(prevFriends);
       showSupabaseError("Could not remove friend.", deleteError);
       setBusyId(null);
       return;
@@ -854,6 +931,7 @@ function FriendsPageContent() {
       .from("friends").select("id").eq("user_id", myId).eq("friend_id", friendId).maybeSingle();
 
     if (stillThere) {
+      setFriends(prevFriends);
       showToast("Removing friends needs the latest server update. Nothing was changed.", { variant: "error" });
     } else {
       vibrate(HAPTIC.success);
@@ -874,6 +952,12 @@ function FriendsPageContent() {
   async function blockPerson(userId: string) {
     if (!myId) return;
     setBusyId(userId);
+    /* Optimistic: `blockedIds` is the filter every list on this screen
+       reads, so adding the id pauses the person everywhere on the tap —
+       friends, requests, the online rail — before the server answers. A
+       refusal restores the captured set and the person simply reappears. */
+    const prevBlockedIds = blockedIds;
+    setBlockedIds((prev) => new Set(prev).add(userId));
     const result = await blockUser(userId);
     if (result.ok) {
       vibrate(HAPTIC.warning);
@@ -885,6 +969,7 @@ function FriendsPageContent() {
       );
       await refreshAll(myId);
     } else {
+      setBlockedIds(prevBlockedIds);
       showToast(result.error, { variant: "error" });
     }
     setBusyId(null);
@@ -1106,7 +1191,7 @@ function FriendsPageContent() {
     );
   }
 
-  if (loading && !myId) return <BrandedLoader label="Finding people" />;
+  if (loading && !myId) return <FriendsGateSkeleton />;
 
   return (
     <main className="min-h-screen theme-bg-gradient pb-32" style={{ color: "var(--theme-text)" }}>
@@ -1683,7 +1768,7 @@ function FriendsPageContent() {
 
 export default function FriendsPage() {
   return (
-    <Suspense fallback={<BrandedLoader label="Finding people" />}>
+    <Suspense fallback={<FriendsGateSkeleton />}>
       <FriendsPageContent />
     </Suspense>
   );

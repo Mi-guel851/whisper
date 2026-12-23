@@ -76,7 +76,22 @@ function PeopleResults({ viewerId, text }: { viewerId: string; text: string }) {
  }, []);
  return (<div aria-busy={state.busy}><h3>People</h3>
    {state.rows.map(person => <Link className={styles.person} href={authorProfileHref(null, person.id) ?? "/discover"} key={person.id}><FeedAvatar authorId={person.id} size={36}/><span><strong>{person.name}</strong><small>{person.friend ? "Friend" : "Anonymous profile"}</small></span></Link>)}
-   {state.busy && <p role="status" className={styles.note}>Finding people…</p>}
+   {state.busy && (
+     <div role="status" aria-label="Finding people">
+       <span className="sr-only">Finding people…</span>
+       <div aria-hidden="true">
+         {[0, 1].map((row) => (
+           <div key={row} className={styles.person}>
+             <span className="skeleton shrink-0 rounded-full" style={{ width: 36, height: 36 }} />
+             <span>
+               <span className="skeleton block h-3 rounded-full" style={{ width: row === 0 ? 120 : 92 }} />
+               <span className="skeleton mt-1.5 block h-2.5 rounded-full" style={{ width: row === 0 ? 84 : 104 }} />
+             </span>
+           </div>
+         ))}
+       </div>
+     </div>
+   )}
    {!state.busy && !state.error && !state.rows.length && <p className={styles.note}>No people match this search. Try their anonymous name.</p>}
    {state.error ? <button className={styles.more} type="button" onClick={() => requestPage(state.rows.length > 0)}>Couldn’t load people. Retry</button> : state.more && <button className={styles.more} type="button" disabled={state.busy} onClick={() => requestPage(true)}>Show more people</button>}
   </div>);

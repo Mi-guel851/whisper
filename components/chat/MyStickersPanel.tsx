@@ -81,6 +81,10 @@ export default function MyStickersPanel({
 
   async function handleDelete(sticker: UserSticker) {
     setDeleting(true);
+    /* Optimistic: the sticker leaves the grid on the tap; a refusal puts
+       the captured grid back. The confirm button keeps its busy label. */
+    const previousStickers = stickers;
+    setStickers((prev) => (prev || []).filter((s) => s.id !== sticker.id));
     try {
       const { error } = await supabase
         .from("user_stickers")
@@ -88,10 +92,10 @@ export default function MyStickersPanel({
         .eq("id", sticker.id)
         .eq("user_id", userId);
       if (error) {
+        setStickers(previousStickers);
         showToast("Couldn't delete that sticker.");
         return;
       }
-      setStickers((prev) => (prev || []).filter((s) => s.id !== sticker.id));
       /* Best-effort: the row is the source of truth, the asset is cleanup. */
       const { data: { session } } = await supabase.auth.getSession();
       void discardCloudinaryUpload(sticker.media_url, session?.access_token);

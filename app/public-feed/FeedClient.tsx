@@ -107,6 +107,7 @@ import {
   isPostHidden,
   subscribeFeedLocal,
 } from "@/lib/feedLocal";
+import { optimisticVote } from "@/lib/feedState";
 import { tempId } from "@/lib/tempId";
 import { FEED_PHOTO_POST_COST, FEED_POST_COST, FEED_REPLY_COST, feedPostCost } from "@/lib/coins";
 import { useMembership } from "@/lib/membership";
@@ -460,6 +461,11 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
   }, [rootOrder]);
   const imageStateRef = useRef<Record<string, FeedImageState>>({});
   const pollPendingRef = useRef<Record<string, boolean>>({});
+  /* The choice and tallies the NEXT tap should read, written synchronously on
+     every tap so the optimistic step and its rollback both start from the
+     state the previous tap produced — the same rule as `likedRef`. */
+  const pollChoiceRef = useRef<Record<string, number>>({});
+  const pollCountsRef = useRef<Record<string, number[]>>({});
   const seenRandom = useRef<string[]>([]);
   const noticeShown = useRef(false);
   /* The query, mirrored for the same reason: the realtime handler is created
@@ -478,6 +484,8 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
   useEffect(() => { modeRef.current = mode; }, [mode]);
   useEffect(() => { imageStateRef.current = imageState; }, [imageState]);
   useEffect(() => { pollPendingRef.current = pollPending; }, [pollPending]);
+  useEffect(() => { pollChoiceRef.current = pollChoice; }, [pollChoice]);
+  useEffect(() => { pollCountsRef.current = pollCounts; }, [pollCounts]);
   useEffect(() => { sortRef.current = sort; }, [sort]);
   useEffect(() => { topicRef.current = topic; }, [topic]);
   useEffect(() => { searchRef.current = search; }, [search]);
@@ -1984,33 +1992,69 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
   }, [loadConversationPage]);
 
   /**
-   * Casts or changes a poll vote.
+   * Casts or changes a poll vote, optimistically.
    *
-   * Not optimistic, on purpose. The choice is knowable locally but the tallies
-   * are not, and rendering a bar chart from a guessed total would put a number on
-   * screen that nobody wrote. The pending state is the instant feedback; the real
-   * counts arrive with the response.
+   * The viewer's own step is the one part of the tally that is knowable
+   * locally: the option they just left loses one, the option they tapped
+   * gains one, and the bars appear on the tap instead of after the round
+   * trip — the same arithmetic the native feed already ships. The RPC's
+   * authoritative tallies replace the estimate when they land, and a refusal
+   * restores the exact choice and counts captured here, so no number the
+   * server never wrote survives longer than the request that failed. The
+   * pending spinner on the card stays where it was: it marks the write in
+   * flight, it no longer gates what the reader sees.
    */
   const vote = useCallback(
     async (postId: string, optionIndex: number) => {
       if (!requireAccount("vote in this poll")) return;
       if (pollPendingRef.current[postId]) return;
 
+      /* The maps are seeded lazily (the card falls back to the post's own
+         `poll_counts`/`viewer_vote`), so the optimistic step starts from
+         whichever the tap actually found — map entry first, post row second.
+         Rollback below restores the MAP entries, which hands the card back
+         to that same fallback. */
+      const post = postsRef.current.find((row) => row.id === postId);
+      const previousChoice = pollChoiceRef.current[postId] ?? null;
+      const previousCounts = pollCountsRef.current[postId] ?? null;
+      const baseChoice = previousChoice ?? post?.viewer_vote ?? null;
+      const baseCounts = previousCounts ?? post?.poll_counts ?? null;
+      const optimisticCounts = optimisticVote(baseCounts, baseChoice, optionIndex);
+
       pollPendingRef.current = { ...pollPendingRef.current, [postId]: true };
-      setPollPending(pollPendingRef.current);
+      setPollPending({ ...pollPendingRef.current });
+      pollChoiceRef.current = { ...pollChoiceRef.current, [postId]: optionIndex };
+      pollCountsRef.current = { ...pollCountsRef.current, [postId]: optimisticCounts };
+      setPollChoice({ ...pollChoiceRef.current });
+      setPollCounts({ ...pollCountsRef.current });
       vibrate(HAPTIC.tap);
 
-      const result = await votePoll(postId, optionIndex);
+      try {
+        const result = await votePoll(postId, optionIndex);
 
-      if ("error" in result) {
-        showToast(result.error);
-      } else {
-        setPollCounts((current) => ({ ...current, [postId]: result.counts }));
-        setPollChoice((current) => ({ ...current, [postId]: optionIndex }));
+        if ("error" in result) {
+          /* Roll the bars and the choice back to exactly what the tap found. */
+          const restoredChoice = { ...pollChoiceRef.current };
+          if (previousChoice === null) delete restoredChoice[postId];
+          else restoredChoice[postId] = previousChoice;
+          const restoredCounts = { ...pollCountsRef.current };
+          if (previousCounts === null) delete restoredCounts[postId];
+          else restoredCounts[postId] = previousCounts;
+          pollChoiceRef.current = restoredChoice;
+          pollCountsRef.current = restoredCounts;
+          setPollChoice(restoredChoice);
+          setPollCounts(restoredCounts);
+          showToast(result.error);
+        } else {
+          pollChoiceRef.current = { ...pollChoiceRef.current, [postId]: optionIndex };
+          pollCountsRef.current = { ...pollCountsRef.current, [postId]: result.counts };
+          setPollChoice({ ...pollChoiceRef.current });
+          setPollCounts({ ...pollCountsRef.current });
+        }
+      } finally {
+        pollPendingRef.current = { ...pollPendingRef.current, [postId]: false };
+        setPollPending({ ...pollPendingRef.current });
       }
-
-      pollPendingRef.current = { ...pollPendingRef.current, [postId]: false };
-      setPollPending(pollPendingRef.current);
     },
     [requireAccount, showToast]
   );
