@@ -296,13 +296,22 @@ export default function DiscoverPage() {
   async function addFriend(personId: string) {
     if (busyId) return;
     setBusyId(personId);
+    /* Optimistic: the card reads "Requested" on the tap, not on the round
+       trip. The busy spinner stays on the button while the write is in
+       flight; a refusal (or the rate limit) takes the card back to "+ Add". */
+    setRequested((current) => new Set(current).add(personId));
+    const unrequest = () =>
+      setRequested((current) => {
+        const next = new Set(current);
+        next.delete(personId);
+        return next;
+      });
 
     /* The rate-limited server route: cooldown state lives in the database,
        duplicate/self/blocked checks live in send_friend_request. */
     const result = await sendFriendRequest(personId);
 
     if (result.ok) {
-      setRequested((current) => new Set(current).add(personId));
       showToast(result.duplicate ? "Already sent — it's still waiting for them." : "Friend request sent.", {
         variant: "success",
       });
@@ -310,6 +319,7 @@ export default function DiscoverPage() {
       return;
     }
 
+    unrequest();
     if (!result.ok && result.rateLimited) {
       showToast("Slow down! You're sending friend requests too quickly. Try again shortly.", {
         variant: "error",
@@ -616,10 +626,10 @@ export default function DiscoverPage() {
                               }
                         }
                       >
-                        {busy ? (
-                          <Loader2 size={13} className="animate-spin" />
-                        ) : sent ? (
+                        {sent ? (
                           <Check size={13} strokeWidth={3} />
+                        ) : busy ? (
+                          <Loader2 size={13} className="animate-spin" />
                         ) : (
                           <UserPlus size={13} strokeWidth={2.6} />
                         )}

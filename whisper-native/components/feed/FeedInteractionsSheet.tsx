@@ -9,6 +9,7 @@ import { COLORS } from "@/lib/theme";
 import type { FeedPost } from "@/lib/types";
 import { fetchPublicPostsByIds } from "@/lib/feed";
 import { router } from "expo-router";
+import { SkeletonAvatar, SkeletonBox, SkeletonPulseProvider } from "@/components/skeleton/primitives";
 
 function Person({ id }: { id: string }) {
   const name = useAnonName(id);
@@ -39,8 +40,23 @@ export function FeedInteractionsSheet({ post, onClose }: { post: FeedPost | null
       <Pressable key={key} onPress={()=>setTab(key)} accessibilityRole="tab" accessibilityState={{selected:tab===key}}>
         <Text style={{color:tab===key?COLORS.cyan:COLORS.muted}}>{key[0].toUpperCase()+key.slice(1)}</Text>
       </Pressable>)}</View>
-    <Text style={{color:COLORS.muted}}>{status}</Text>
-    <ScrollView style={borderlessPopupStyle({maxHeight:320})}>{rows.map((row,index) => row.user_id
+    {/* While the fetch is in flight the rows shimmer in the person-row
+        rhythm they will settle into (face + name bar, 12px vertical pad),
+        and the status line keeps the settled caption's slot empty rather
+        than narrating "Loading…" over the placeholders. */}
+    {status !== "Loading…" ? <Text style={{color:COLORS.muted}}>{status}</Text> : null}
+    <ScrollView style={borderlessPopupStyle({maxHeight:320})}>{status === "Loading…" ? (
+      <SkeletonPulseProvider>
+        <View accessibilityLabel="Loading interactions">
+          {[0,1,2,3].map(row => (
+            <View key={row} style={{flexDirection:"row",alignItems:"center",gap:12,paddingVertical:12}}>
+              <SkeletonAvatar size={36} />
+              <SkeletonBox width={row % 2 ? 118 : 146} height={12} radius={6} />
+            </View>
+          ))}
+        </View>
+      </SkeletonPulseProvider>
+    ) : rows.map((row,index) => row.user_id
       ? <Person key={row.user_id} id={row.user_id} />
       : <Pressable key={row.id??index} onPress={()=>{onClose(); if(row.id) router.push({pathname:"/whisper-detail",params:{postId:row.id}});}}>
           <Text numberOfLines={3} style={{color:COLORS.text,paddingVertical:12}}>{row.body}</Text>

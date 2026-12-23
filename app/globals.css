@@ -6822,17 +6822,6 @@ html.is-native-app [data-download-app] {
   color: var(--theme-text-muted);
 }
 
-.feed-thread-loading {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  /* Indented to the body column so it reads as part of the thread, not the row. */
-  padding: 0.75rem 0 0.25rem 3.375rem;
-  font-size: 0.75rem;
-  font-weight: 700;
-  color: var(--theme-text-muted);
-}
-
 /* --- Deep-link highlight ------------------------------------------------- */
 
 /* The inset bar is the part that survives reduced motion, which slams every

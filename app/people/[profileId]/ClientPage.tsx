@@ -182,6 +182,12 @@ export default function PublicProfile() {
   const handleAddFriend = useCallback(async () => {
     if (!profileId || friendBusy) return;
     setFriendBusy(true);
+    /* Optimistic: the button reads "Requested" on the tap. The refusal
+       branches below put the previous relation back; the success branch
+       still re-reads the pair so the cancel affordance gets its real
+       request id. */
+    const previousRelation = relation;
+    setRelation("outgoing");
 
     const result = await addFriend(profileId);
 
@@ -191,29 +197,35 @@ export default function PublicProfile() {
       setRelationRequestId(fresh.requestId);
       showToast("Friend request sent.", { variant: "success" });
     } else if (!result.ok && result.rateLimited) {
+      setRelation(previousRelation);
       showToast(
         `Slow down — try again in ${formatCooldown(result.retryAfterSeconds)}.`,
         { variant: "error" }
       );
     } else if (!result.ok) {
+      setRelation(previousRelation);
       showToast(result.error || "Friend request failed. Please try again.", {
         variant: "error",
       });
     }
     setFriendBusy(false);
-  }, [profileId, friendBusy, showToast, myId]);
+  }, [profileId, friendBusy, showToast, myId, relation]);
 
   const handleCancelRequest = useCallback(async () => {
     if (!relationRequestId || friendBusy) return;
     setFriendBusy(true);
+    /* Optimistic: back to "+ Add" on the tap, restored on refusal. */
+    const previousRequestId = relationRequestId;
+    setRelation("none");
+    setRelationRequestId(null);
 
-    const result = await cancelFriendRequest(relationRequestId);
+    const result = await cancelFriendRequest(previousRequestId);
 
     if (result.ok) {
-      setRelation("none");
-      setRelationRequestId(null);
       showToast("Friend request cancelled.");
     } else {
+      setRelation("outgoing");
+      setRelationRequestId(previousRequestId);
       showToast(result.error || "Please try again.", { variant: "error" });
     }
     setFriendBusy(false);
@@ -222,14 +234,19 @@ export default function PublicProfile() {
   const handleAcceptRequest = useCallback(async () => {
     if (!relationRequestId || friendBusy) return;
     setFriendBusy(true);
+    /* Optimistic: "Friends" on the tap; the refusal branch re-reads the
+       pair below, which settles the button back to whatever is true. */
+    const previousRequestId = relationRequestId;
+    setRelation("friend");
+    setRelationRequestId(null);
 
-    const result = await acceptFriendRequest(relationRequestId);
+    const result = await acceptFriendRequest(previousRequestId);
 
     if (result.ok) {
-      setRelation("friend");
-      setRelationRequestId(null);
       showToast("Friend added.", { variant: "success" });
     } else {
+      setRelation("incoming");
+      setRelationRequestId(previousRequestId);
       showToast(result.error || "Please try again.", { variant: "error" });
       /* Re-read the pair's true state — a stale request id means the world
          moved while we were looking at it. */
@@ -245,16 +262,18 @@ export default function PublicProfile() {
   const handleRemoveFriend = useCallback(async () => {
     if (!profileId || friendBusy) return;
     setFriendBusy(true);
+    /* Optimistic: "+ Add" on the tap; only a refusal that is not already
+       the desired end state brings "Friends" back. */
+    setRelation("none");
 
     const result = await removeFriend(profileId);
 
     if (result.ok) {
-      setRelation("none");
       showToast("Removed from your friends.");
     } else {
       showToast(result.error || "Please try again.", { variant: "error" });
-      if (result.error === "They're no longer in your friends list.") {
-        setRelation("none");
+      if (result.error !== "They're no longer in your friends list.") {
+        setRelation("friend");
       }
     }
     setFriendBusy(false);

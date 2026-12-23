@@ -15,6 +15,7 @@ import {
   type FeedSort,
 } from "@/lib/feed";
 import { fetchFeedPage, fetchLikes, votePoll } from "@/lib/feedApi";
+import { optimisticVote } from "@/lib/feedState";
 import { HAPTIC, vibrate } from "@/lib/haptics";
 import { requireOnline } from "@/lib/offline";
 import { publicPostUrl } from "@/lib/postUrl";
@@ -62,10 +63,28 @@ export function useDashboardFeed(myId: string) {
   const requestVersion = useRef(0);
   const likedRef = useRef(liked);
   const pollPendingRef = useRef<Record<string, boolean>>({});
+  /* The choice and tallies the next tap reads, written synchronously on every
+     tap so the optimistic step and its rollback start from the state the
+     previous tap produced. */
+  const pollChoiceRef = useRef<Record<string, number>>({});
+  const pollCountsRef = useRef<Record<string, number[]>>({});
+  const postsRef = useRef(posts);
 
   useEffect(() => {
     likedRef.current = liked;
   }, [liked]);
+
+  useEffect(() => {
+    pollChoiceRef.current = pollChoice;
+  }, [pollChoice]);
+
+  useEffect(() => {
+    pollCountsRef.current = pollCounts;
+  }, [pollCounts]);
+
+  useEffect(() => {
+    postsRef.current = posts;
+  }, [posts]);
 
   const load = useCallback(async (quiet = false) => {
     const version = ++requestVersion.current;
@@ -146,26 +165,59 @@ export function useDashboardFeed(myId: string) {
     showToast("That like didn't go through. Please try again.");
   }, [myId, showToast]);
 
-  /* Poll voting stays on the shared RPC, which returns authoritative totals
-     rather than making the dashboard guess at a new count. */
+  /* Poll voting moves on the tap: the viewer's own step (old option −1, new
+     option +1) is knowable locally, exactly as the full feed and the native
+     app do it. The shared RPC's authoritative totals replace the estimate
+     when they land, and a refusal restores the captured choice and counts.
+     The pending spinner on the card stays — it marks the write in flight. */
   const vote = useCallback(async (postId: string, optionIndex: number) => {
     if (!myId || !requireOnline(showToast, "Voting in a poll")) return;
     if (pollPendingRef.current[postId]) return;
 
+    /* The maps are seeded lazily (the card falls back to the post's own
+       `poll_counts`/`viewer_vote`), so the optimistic step starts from
+       whichever the tap actually found — map entry first, post row second.
+       Rollback restores the MAP entries, handing the card back to that same
+       fallback. */
+    const post = postsRef.current.find((row) => row.id === postId);
+    const previousChoice = pollChoiceRef.current[postId] ?? null;
+    const previousCounts = pollCountsRef.current[postId] ?? null;
+    const baseChoice = previousChoice ?? post?.viewer_vote ?? null;
+    const baseCounts = previousCounts ?? post?.poll_counts ?? null;
+    const optimisticCounts = optimisticVote(baseCounts, baseChoice, optionIndex);
+
     pollPendingRef.current = { ...pollPendingRef.current, [postId]: true };
-    setPollPending(pollPendingRef.current);
+    setPollPending({ ...pollPendingRef.current });
+    pollChoiceRef.current = { ...pollChoiceRef.current, [postId]: optionIndex };
+    pollCountsRef.current = { ...pollCountsRef.current, [postId]: optimisticCounts };
+    setPollChoice({ ...pollChoiceRef.current });
+    setPollCounts({ ...pollCountsRef.current });
     vibrate(HAPTIC.tap);
 
-    const result = await votePoll(postId, optionIndex);
-    if ("error" in result) {
-      showToast(result.error);
-    } else {
-      setPollCounts((current) => ({ ...current, [postId]: result.counts }));
-      setPollChoice((current) => ({ ...current, [postId]: optionIndex }));
+    try {
+      const result = await votePoll(postId, optionIndex);
+      if ("error" in result) {
+        const restoredChoice = { ...pollChoiceRef.current };
+        if (previousChoice === null) delete restoredChoice[postId];
+        else restoredChoice[postId] = previousChoice;
+        const restoredCounts = { ...pollCountsRef.current };
+        if (previousCounts === null) delete restoredCounts[postId];
+        else restoredCounts[postId] = previousCounts;
+        pollChoiceRef.current = restoredChoice;
+        pollCountsRef.current = restoredCounts;
+        setPollChoice(restoredChoice);
+        setPollCounts(restoredCounts);
+        showToast(result.error);
+      } else {
+        pollChoiceRef.current = { ...pollChoiceRef.current, [postId]: optionIndex };
+        pollCountsRef.current = { ...pollCountsRef.current, [postId]: result.counts };
+        setPollChoice({ ...pollChoiceRef.current });
+        setPollCounts({ ...pollCountsRef.current });
+      }
+    } finally {
+      pollPendingRef.current = { ...pollPendingRef.current, [postId]: false };
+      setPollPending({ ...pollPendingRef.current });
     }
-
-    pollPendingRef.current = { ...pollPendingRef.current, [postId]: false };
-    setPollPending(pollPendingRef.current);
   }, [myId, showToast]);
 
   const sharePost = useCallback(async (post: FeedPost) => {

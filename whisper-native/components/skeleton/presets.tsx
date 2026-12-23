@@ -162,6 +162,29 @@ const BUBBLES: { out: boolean; width: string; lines: number }[] = [
   { out: false, width: "54%", lines: 1 },
 ];
 
+/**
+ * Inline bubble rows for a list that is already on screen — the conversation
+ * footer's initial and older-history placeholders. Same bubble widths and
+ * rhythm as the full-screen `ConversationSkeleton`, without its canvas: the
+ * rows stand in the message column where the real bubbles settle.
+ */
+export function ChatBubbleRowsSkeleton({ count = 3, label }: { count?: number; label?: string }) {
+  return (
+    <SkeletonPulseProvider>
+      <View style={{ gap: 10, paddingVertical: 12, width: "100%" }} accessibilityLabel={label}>
+        {BUBBLES.slice(0, count).map((b, i) => (
+          <View key={i} style={{ alignSelf: b.out ? "flex-end" : "flex-start", width: b.width } as ViewStyle}>
+            <SkeletonCard pad={12} radius={18}>
+              <SkeletonText lines={b.lines} widths={["96%", "84%", "62%"]} lineHeight={11} gap={7} />
+              <SkeletonBox width={30} height={8} radius={4} style={[mt4, { alignSelf: "flex-end" }]} />
+            </SkeletonCard>
+          </View>
+        ))}
+      </View>
+    </SkeletonPulseProvider>
+  );
+}
+
 export function ConversationSkeleton() {
   return (
     <View style={StyleSheet.absoluteFill}>

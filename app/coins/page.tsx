@@ -37,6 +37,7 @@ import WalletReceiptModal from "@/components/wallet/WalletReceiptModal";
 import TransactionHistory, {
   HISTORY_PAGE_SIZE,
 } from "@/components/wallet/TransactionHistory";
+import { Skeleton } from "@/components/Skeleton";
 import CoinMembershipPlans from "@/components/wallet/CoinMembershipPlans";
 import CoinMembershipStatus from "@/components/wallet/CoinMembershipStatus";
 
@@ -810,7 +811,58 @@ export default function CoinsPage() {
   const canOpenVerificationCta = verifiedNow || verificationPending || verificationEligible;
 
   if (loading) {
-    return <main className="min-h-screen theme-bg-gradient flex items-center justify-center text-white"><Loader2 className="animate-spin text-purple-400" /></main>;
+    /* The wallet's own frame, emptied: header with its back button and coin
+       pill, the four action wells, the address strip, the amount card and
+       the first history rows — each in the slot the settled page puts it in,
+       so the wallet assembles in place instead of replacing a spinner. */
+    return (
+      <main className="coins-page theme-bg-gradient relative min-h-screen w-full overflow-x-clip pb-32" aria-busy="true">
+        <div className="coins-shell">
+          <header className="coins-header">
+            <span className="coins-icon-button grid place-items-center" aria-hidden="true">
+              <Skeleton width={20} height={20} rounded="sm" />
+            </span>
+            <span className="coins-header-actions" aria-hidden="true">
+              <Skeleton width={92} height={32} rounded="full" />
+            </span>
+          </header>
+          <div className="coins-top">
+            <div className="coins-top-main">
+              <div className="flex gap-3" aria-hidden="true">
+                {Array.from({ length: 4 }, (_, index) => (
+                  <Skeleton key={index} width={64} height={64} rounded="lg" />
+                ))}
+              </div>
+              <div className="mt-4 flex items-center gap-3" aria-hidden="true">
+                <Skeleton width={36} height={36} rounded="full" />
+                <div className="flex-1">
+                  <Skeleton height="0.7rem" width="28%" rounded="sm" />
+                  <Skeleton className="mt-2" height="0.85rem" width="52%" rounded="sm" />
+                </div>
+                <Skeleton width={36} height={36} rounded="full" />
+              </div>
+            </div>
+          </div>
+          <div className="mt-6" aria-hidden="true">
+            <Skeleton height="1.1rem" width="34%" rounded="md" />
+            <Skeleton className="mt-3" height="3.25rem" width="100%" rounded="lg" />
+            <Skeleton className="mt-3" height="3rem" width="100%" rounded="lg" />
+          </div>
+          <div className="mt-8 space-y-3" aria-hidden="true">
+            {Array.from({ length: 4 }, (_, index) => (
+              <div key={index} className="flex items-center gap-3">
+                <Skeleton width={40} height={40} rounded="lg" />
+                <div className="min-w-0 flex-1">
+                  <Skeleton height="0.8rem" width={index % 2 ? "42%" : "55%"} rounded="sm" />
+                  <Skeleton className="mt-2" height="0.65rem" width="30%" rounded="sm" />
+                </div>
+                <Skeleton height="0.8rem" width="3rem" rounded="sm" />
+              </div>
+            ))}
+          </div>
+        </div>
+      </main>
+    );
   }
 
   return <AnimatePresence propagate>{(

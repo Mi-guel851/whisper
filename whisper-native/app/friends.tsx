@@ -563,64 +563,93 @@ export default function Friends() {
       if (!userId) return;
       vibrate();
       setBusyId(requestId);
+      /* Optimistic: the request leaves the inbox and the sender joins Friends
+         on the tap, synthesized from the row already on screen. A refusal
+         that is not already the desired end state ("gone") restores both
+         lists; `refreshAll` then settles against the server either way. */
+      const prevIncoming = incoming;
+      const prevFriends = friends;
+      const pendingRow = incoming.find((request) => request.id === requestId);
+      setIncoming((prev) => prev.filter((request) => request.id !== requestId));
+      if (pendingRow?.sender) {
+        const sender = pendingRow.sender;
+        setFriends((prev) => [
+          { id: pendingRow.id, user_id: userId, friend_id: pendingRow.sender_id, created_at: pendingRow.created_at, friend: sender },
+          ...prev.filter((friend) => friend.friend_id !== pendingRow.sender_id),
+        ]);
+      }
       try {
         const result = await acceptRequest(userId, requestId);
-        if (result.error) showToast(safeErrorMessage(result.error), { variant: result.gone ? "subtle" : "error" });
-        else showToast("Friend added.", { variant: "success" });
+        if (result.error) {
+          if (!result.gone) { setIncoming(prevIncoming); setFriends(prevFriends); }
+          showToast(safeErrorMessage(result.error), { variant: result.gone ? "subtle" : "error" });
+        } else showToast("Friend added.", { variant: "success" });
         await refreshAll();
       } finally {
         setBusyId(null);
       }
     },
-    [refreshAll, showToast, userId]
+    [refreshAll, showToast, userId, incoming, friends]
   );
 
   const decline = useCallback(
     async (requestId: string) => {
       if (!userId) return;
       setBusyId(requestId);
+      /* Optimistic: gone on the tap, restored on refusal. */
+      const prevIncoming = incoming;
+      setIncoming((prev) => prev.filter((request) => request.id !== requestId));
       try {
         const result = await declineRequest(userId, requestId);
-        if (result.error) showToast(safeErrorMessage(result.error), { variant: "error" });
+        if (result.error) { setIncoming(prevIncoming); showToast(safeErrorMessage(result.error), { variant: "error" }); }
         else showToast("Request declined.", { variant: "subtle" });
         await refreshAll();
       } finally {
         setBusyId(null);
       }
     },
-    [refreshAll, showToast, userId]
+    [refreshAll, showToast, userId, incoming]
   );
 
   const cancel = useCallback(
     async (requestId: string) => {
       if (!userId) return;
       setBusyId(requestId);
+      /* Optimistic: gone on the tap, restored on refusal. */
+      const prevOutgoing = outgoing;
+      setOutgoing((prev) => prev.filter((request) => request.id !== requestId));
       try {
         const result = await cancelRequest(userId, requestId);
-        if (result.error) showToast(safeErrorMessage(result.error), { variant: "error" });
+        if (result.error) { setOutgoing(prevOutgoing); showToast(safeErrorMessage(result.error), { variant: "error" }); }
         else showToast("Request cancelled.", { variant: "subtle" });
         await refreshAll();
       } finally {
         setBusyId(null);
       }
     },
-    [refreshAll, showToast, userId]
+    [refreshAll, showToast, userId, outgoing]
   );
 
   const unfriend = useCallback(
     async (friendId: string) => {
       if (!userId) return;
       setBusyId(friendId);
+      /* Optimistic: the row leaves Friends on the tap. A refusal that is not
+         already the desired end state ("gone") restores the captured list. */
+      const prevFriends = friends;
+      setFriends((prev) => prev.filter((friend) => friend.friend_id !== friendId));
       try {
         const result = await removeFriend(userId, friendId);
-        if (result.error) showToast(safeErrorMessage(result.error), { variant: result.gone ? "subtle" : "error" });
-        else showToast("Removed.", { variant: "subtle" });
+        if (result.error) {
+          if (!result.gone) setFriends(prevFriends);
+          showToast(safeErrorMessage(result.error), { variant: result.gone ? "subtle" : "error" });
+        } else showToast("Removed.", { variant: "subtle" });
         await refreshAll();
       } finally {
         setBusyId(null);
       }
     },
-    [refreshAll, showToast, userId]
+    [refreshAll, showToast, userId, friends]
   );
 
   const chatOpeningRef = useRef(false);
@@ -719,12 +748,18 @@ export default function Friends() {
 
   const blockPerson = async (id: string) => {
     setBusyId(id);
+    /* Optimistic: `related.blockedUserIds` is the filter every list here
+       reads, so adding the id pauses the person everywhere on the tap. A
+       refusal restores the captured relation set. */
+    const prevRelated = related;
+    setRelated((prev) => prev ? { ...prev, blockedUserIds: new Set(prev.blockedUserIds).add(id) } : prev);
     try {
       const result = await blockUser(id);
       if (result.ok) {
         showToast("Blocked. They can't whisper, call or request you.", { variant: "success" });
         await refreshAll();
       } else {
+        setRelated(prevRelated);
         showToast(safeErrorMessage(result.error), { variant: "error" });
       }
     } finally {
@@ -769,6 +804,16 @@ export default function Friends() {
   const doUnblock = async (id: string) => {
     if (!userId || unblockBusy) return;
     setUnblockBusy(id);
+    /* Optimistic: the pause lifts on the tap — the blocked row leaves this
+       sheet and any held friendship reappears in Friends at once. The row's
+       own spinner (unblockBusy) stays while the write is in flight. */
+    const prevRelated = related;
+    setRelated((prev) => {
+      if (!prev) return prev;
+      const blockedUserIds = new Set(prev.blockedUserIds);
+      blockedUserIds.delete(id);
+      return { ...prev, blockedUserIds };
+    });
     const result = await unblockUser(id);
     if (result.ok) {
       showToast(
@@ -777,6 +822,7 @@ export default function Friends() {
       );
       await refreshAll();
     } else {
+      setRelated(prevRelated);
       showToast(safeErrorMessage(result.error), { variant: "error" });
     }
     setUnblockBusy(null);

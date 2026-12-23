@@ -66,9 +66,12 @@ test("removeFriend calls the remove_friend RPC and never claims a silent no-op",
 });
 
 test("the friends screen answers a 'gone' unfriend without the error styling", () => {
+  /* The unfriend is optimistic now: the row leaves on the tap and only a
+     non-"gone" refusal restores it — the toast keeps the same rule, that a
+     "gone" answer is the desired end state, not an error. */
   assert.match(
     friendsScreen,
-    /if \(result\.error\) showToast\(safeErrorMessage\(result\.error\), \{ variant: result\.gone \? "subtle" : "error" \}\);\s*else showToast\("Removed\.", \{ variant: "subtle" \}\);/
+    /if \(result\.error\) \{\s*if \(!result\.gone\) setFriends\(prevFriends\);\s*showToast\(safeErrorMessage\(result\.error\), \{ variant: result\.gone \? "subtle" : "error" \}\);\s*\} else showToast\("Removed\.", \{ variant: "subtle" \}\);/
   );
 });
 

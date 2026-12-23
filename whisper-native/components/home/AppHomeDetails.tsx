@@ -24,6 +24,7 @@ import { vibrate } from "@/lib/haptics";
 import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 import { COLORS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, useStyles } from "@/lib/theme";
+import { SkeletonBox, SkeletonPulseProvider } from "@/components/skeleton/primitives";
 import { useToast } from "@/lib/toast";
 import type { Whisper } from "@/lib/types";
 
@@ -168,7 +169,22 @@ function RecentWhispers() {
       </View>
 
       {loading ? (
-        <Text style={styles.note}>Loading…</Text>
+        /* Three whisper cards in their settled slots — surface, padding and
+           rhythm identical to `whisperRow`, text line and meta row inside —
+           so the recent whispers land exactly where the shimmer stood. */
+        <SkeletonPulseProvider>
+          <View style={{ gap: 12 }} accessibilityLabel="Loading latest whispers">
+            {[0, 1, 2].map((row) => (
+              <View key={row} style={styles.whisperRow}>
+                <SkeletonBox width={row === 1 ? "72%" : "92%"} height={13} radius={6.5} />
+                <View style={[styles.whisperMeta, { marginTop: 10 }]}>
+                  <SkeletonBox width={88} height={10} radius={5} />
+                  <SkeletonBox width={44} height={10} radius={5} />
+                </View>
+              </View>
+            ))}
+          </View>
+        </SkeletonPulseProvider>
       ) : rows.length === 0 ? (
         <Text style={styles.empty}>No whispers yet 👻</Text>
       ) : (

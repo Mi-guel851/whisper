@@ -1193,17 +1193,24 @@ export default function ChatPage() {
   async function acceptPendingRequest() {
     if (!myId || !pendingRequest || pendingRequest.direction !== "incoming") return;
     setAcceptingRequest(true);
+    /* Optimistic: the banner goes and the thread becomes a friend chat on
+       the tap — the writes below are the same ones the Friends page makes,
+       and any refusal hands the gate back to `checkRelationship`. */
+    const previousPending = pendingRequest;
+    const previousIsFriend = isFriendConversation;
+    setPendingRequest(null);
+    setIsFriendConversation(true);
 
     const { data: requestRow, error: fetchError } = await supabase
       .from("friend_requests").select("id,sender_id,receiver_id,status")
       .eq("id", pendingRequest.id).eq("receiver_id", myId).eq("status", "pending").maybeSingle();
-    if (fetchError) { showToast("Couldn't load this request."); setAcceptingRequest(false); void checkRelationship(); return; }
-    if (!requestRow) { setAcceptingRequest(false); void checkRelationship(); return; }
+    if (fetchError) { showToast("Couldn't load this request."); setAcceptingRequest(false); setPendingRequest(previousPending); setIsFriendConversation(previousIsFriend); void checkRelationship(); return; }
+    if (!requestRow) { setPendingRequest(previousPending); setIsFriendConversation(previousIsFriend); setAcceptingRequest(false); void checkRelationship(); return; }
 
     const { error: updateError } = await supabase.from("friend_requests")
       .update({ status: "accepted", updated_at: new Date().toISOString() })
       .eq("id", pendingRequest.id).eq("receiver_id", myId).eq("status", "pending");
-    if (updateError) { showToast(updateError.message); setAcceptingRequest(false); return; }
+    if (updateError) { showToast(updateError.message); setPendingRequest(previousPending); setIsFriendConversation(previousIsFriend); setAcceptingRequest(false); return; }
 
     const { error: friendError } = await supabase.from("friends")
       .insert({ user_id: myId, friend_id: requestRow.sender_id, source: "request" });
@@ -1229,11 +1236,20 @@ export default function ChatPage() {
   async function declinePendingRequest() {
     if (!myId || !pendingRequest || pendingRequest.direction !== "incoming") return;
     setDecliningRequest(true);
+    /* Optimistic leave: declining ends this thread by design (the trigger
+       deletes the conversation once the row goes), so the screen hands back
+       to /active on the tap — the same place `checkRelationship` sends a
+       declined thread — instead of holding the user in a chat they just
+       refused while the delete is in flight. A refusal toasts here and the
+       request is still waiting in the inbox when they reopen it. */
+    const requestId = pendingRequest.id;
+    setPendingRequest(null);
+    router.push("/active");
     const { error } = await supabase.from("friend_requests")
-      .delete().eq("id", pendingRequest.id).eq("receiver_id", myId).eq("status", "pending");
+      .delete().eq("id", requestId).eq("receiver_id", myId).eq("status", "pending");
     setDecliningRequest(false);
     if (error) { showToast("Couldn't decline the request."); return; }
-    await checkRelationship();
+    showToast("Request declined.");
   }
 
   useEffect(() => {

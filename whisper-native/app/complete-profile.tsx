@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Keyboard, StyleSheet, Text, TextInput, View } from "react-native";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
 
-import { Spinner } from "@/components/Spinner";
+import { SkeletonBox, SkeletonPulseProvider } from "@/components/skeleton/primitives";
 import { CountryPickerSheet } from "@/components/ui/CountryPickerSheet";
 import { AUTH, AuthShell, AuthBrand, AuthButton, AuthHeading, GlowInput } from "@/components/ui";
 import { AuthIcon } from "@/components/ui/AuthIcons";
@@ -273,13 +273,27 @@ export default function CompleteProfile() {
   }
 
   if (checking) {
+    /* The form's own frame while the session check runs: brand, heading
+       lines, then the card body's fields and button in their settled slots
+       — the inputs land where the shimmer already stands. */
     return (
       <AuthShell>
-          <View style={styles.signedOut}>
-            <Spinner size="small" color={AUTH.subtitleOnAuth} />
-            <Text style={styles.signedOutText}>Loading...</Text>
+        <SkeletonPulseProvider>
+          <View accessibilityLabel="Loading your profile setup">
+            <AuthBrand compact />
+            <View style={{ alignItems: "center", marginTop: 18 }} accessibilityElementsHidden>
+              <SkeletonBox width="52%" height={22} radius={11} />
+              <SkeletonBox width="78%" height={13} radius={6.5} style={{ marginTop: 10 }} />
+            </View>
+            <View style={styles.cardBody}>
+              {[0, 1, 2].map((field) => (
+                <SkeletonBox key={field} height={52} radius={16} />
+              ))}
+              <SkeletonBox height={52} radius={16} strong />
+            </View>
           </View>
-        </AuthShell>
+        </SkeletonPulseProvider>
+      </AuthShell>
     );
   }
 

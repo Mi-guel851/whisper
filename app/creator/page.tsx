@@ -38,6 +38,7 @@ import {
 import { PROSE_INPUT_PROPS } from "@/lib/textEntry";
 import { requireOnline } from "@/lib/offline";
 import { useSafeReducedMotion } from "@/lib/useSafeReducedMotion";
+import { Skeleton, SkeletonText } from "@/components/Skeleton";
 import { tween } from "@/lib/motion";
 import { vibrate, HAPTIC } from "@/lib/haptics";
 
@@ -300,11 +301,37 @@ export default function CreatorPage() {
      ------------------------------------------------------------------ */
 
   if (isCreator === null) {
+    /* The creator frame while access resolves: the real back button, the
+       identity row (avatar + name lines) and the compose panel's blocks in
+       their settled slots — the dashboard assembles in place. */
     return (
-      <main className="min-h-screen theme-bg-gradient pb-28">
-        <div className="creator-shell creator-denied">
-          <Loader2 className="animate-spin" size={22} aria-label="Checking access" />
+      <main className="min-h-screen theme-bg-gradient pb-28" aria-busy="true">
+        <div className="creator-shell">
+          <header className="creator-head">
+            <BackButton />
+            <div className="creator-identity" aria-hidden="true">
+              <Skeleton width={52} height={52} rounded="full" />
+              <div className="min-w-0 flex-1">
+                <Skeleton height="1rem" width="46%" rounded="md" />
+                <Skeleton className="mt-2" height="0.7rem" width="32%" rounded="sm" />
+              </div>
+            </div>
+          </header>
+          <GlassPanel className="px-4 py-4" aria-hidden="true">
+            <Skeleton height="0.75rem" width="30%" rounded="sm" />
+            <SkeletonText className="mt-4" lines={3} />
+            <div className="mt-4 flex gap-2">
+              <Skeleton height="2.5rem" width={120} rounded="lg" />
+              <Skeleton height="2.5rem" width={120} rounded="lg" />
+            </div>
+          </GlassPanel>
+          <div className="mt-5 space-y-3" aria-hidden="true">
+            {Array.from({ length: 2 }, (_, index) => (
+              <Skeleton key={index} height={76} width="100%" rounded="xl" />
+            ))}
+          </div>
         </div>
+        <BottomNavigation />
       </main>
     );
   }

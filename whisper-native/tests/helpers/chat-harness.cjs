@@ -34,6 +34,7 @@ module.exports = function createChatHarness(pure, options = {}) {
     return React.createElement("PhotoSendPreview", props);
   }
   function Skeleton() { return React.createElement("ConversationSkeleton"); }
+  function ChatBubbleRows() { return React.createElement("ChatBubbleRowsSkeleton"); }
   /* The emoji rows read viewport visibility out of the screen's context, and the
      store behind it is real shared code (shared/chatEmoji.ts), not a fixture: a
      harness with its own copy would drift from the thing it is testing. The TSX
@@ -191,7 +192,7 @@ module.exports = function createChatHarness(pure, options = {}) {
       setAnimatedEmojisEnabled: noop,
     },
     "@/components/chat/PhotoSendPreview": { PhotoSendPreview: Editor },
-    "@/components/skeleton/presets": { ConversationSkeleton: Skeleton },
+    "@/components/skeleton/presets": { ConversationSkeleton: Skeleton, ChatBubbleRowsSkeleton: ChatBubbleRows },
     "@/components/chat/MessageActionMenu": { BUBBLE_STYLES: [], BUBBLE_STYLE_KEY: "bubble-style", MessageActionMenu: passthrough },
     "@/components/VoiceNotePlayer": { VoiceNotePlayer: mockComponent("VoiceNotePlayer"), VoiceNotePreview: mockComponent("VoiceNotePreview") },
     "@/components/Sheet": { Sheet: passthrough, SheetRow: passthrough, ConfirmSheet: passthrough },

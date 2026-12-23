@@ -5,6 +5,7 @@ import { authRedirectOrigin } from "@/lib/siteUrl";
 import { safeErrorMessage } from "@/lib/safeErrorMessage";
 import { useToast } from "@/components/ToastProvider";
 import AuthShell, { AuthBrand } from "@/components/auth/AuthShell";
+import AuthFormSkeleton from "@/components/auth/AuthFormSkeleton";
 import ComingSoonGate from "@/components/auth/ComingSoonGate";
 import GoogleMark from "@/components/auth/GoogleMark";
 import { SIGNUPS_CLOSED } from "@/lib/signupGate";
@@ -55,9 +56,7 @@ export default function SignupPage() {
   if (!gateChecked) {
     return (
       <AuthShell>
-        <div className="grid place-items-center py-16">
-          <Loader2 size={22} className="animate-spin text-white/60" />
-        </div>
+        <AuthFormSkeleton />
       </AuthShell>
     );
   }

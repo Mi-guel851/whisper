@@ -1014,7 +1014,9 @@ function Notifications() {
           getItemType={sectionRowType}
           onEndReached={() => void loadOlderWhispers()}
           onEndReachedThreshold={0.3}
-          ListFooterComponent={olderLoading ? <ActivityIndicator style={{ padding: 16 }} color={COLORS.purple} /> : null}
+          /* The next page shimmers as one more real row in its settled slot
+             at the foot of the list, instead of a lone spinner. */
+          ListFooterComponent={olderLoading ? <NotificationsSkeleton count={1} /> : null}
           style={styles.flex}
           contentContainerStyle={[styles.list, { paddingBottom: TAB_BAR_SPACE + 54 }]}
           ListHeaderComponent={selectionMode ? null : filters}

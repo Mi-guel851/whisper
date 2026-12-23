@@ -9,6 +9,7 @@ import StatsRow from "@/components/StatsRow";
 import ActivityChart from "@/components/ActivityChart";
 import RecentMessages from "@/components/RecentMessages";
 import BottomNavigation from "@/components/BottomNavigation";
+import { Skeleton, SkeletonRow } from "@/components/Skeleton";
 
 export default function AnalyticsPage() {
   const router = useRouter();
@@ -32,9 +33,41 @@ export default function AnalyticsPage() {
   }, [router]);
 
   if (checking) {
+    /* The analytics frame with its contents emptied: back button, title,
+       the stat tiles, the chart card and the recent-messages rows, each in
+       the slot the settled page fills — the numbers land in place. */
     return (
-      <main className="min-h-screen flex items-center justify-center theme-bg-gradient text-white">
-        <p className="text-gray-400">Loading...</p>
+      <main className="relative min-h-screen overflow-hidden theme-bg-gradient pb-36" aria-busy="true">
+        <div className="relative mx-auto max-w-4xl space-y-5 p-6">
+          <BackButton />
+          <div className="mt-4" aria-hidden="true">
+            <Skeleton height="1.8rem" width="38%" rounded="md" />
+            <Skeleton className="mt-2" height="0.85rem" width="55%" rounded="sm" />
+          </div>
+          <div className="grid grid-cols-3 gap-3" aria-hidden="true">
+            {Array.from({ length: 3 }, (_, index) => (
+              <div
+                key={index}
+                className="rounded-2xl p-4"
+                style={{ background: "var(--theme-glass)", border: "1px solid var(--theme-glass-border)" }}
+              >
+                <Skeleton height="0.65rem" width="60%" rounded="sm" />
+                <Skeleton className="mt-3" height="1.6rem" width="70%" rounded="md" />
+              </div>
+            ))}
+          </div>
+          <Skeleton height={220} width="100%" rounded="xl" />
+          <div
+            className="overflow-hidden rounded-2xl"
+            style={{ background: "var(--theme-glass)", border: "1px solid var(--theme-glass-border)" }}
+            aria-hidden="true"
+          >
+            {Array.from({ length: 4 }, (_, index) => (
+              <SkeletonRow key={index} />
+            ))}
+          </div>
+        </div>
+        <BottomNavigation />
       </main>
     );
   }
