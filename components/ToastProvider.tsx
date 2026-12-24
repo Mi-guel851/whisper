@@ -41,7 +41,7 @@ type Toast = ToastOptions & {
 };
 
 type ToastContextValue = {
-  
+
   showToast: (message: string, options?: ToastOptions) => number;
   dismissToast: (id: number) => void;
   /** Replaces an existing toast in place — for "Uploading…" → "Uploaded". */
@@ -56,19 +56,18 @@ export function useToast() {
   return ctx;
 }
 
-const DEFAULT_DURATION = 3600;
-/** Long enough to register, short enough that nobody reads a progress bar. */
+const DEFAULT_DURATION = 2600;
+/** Apple-style HUD confirmations are brief; the action itself is the feedback. */
 const SUBTLE_DURATION = 1400;
-const MAX_VISIBLE = 3;
+/** One capsule at a time: a stack of long cards is what made toasts cover the UI. */
+const MAX_VISIBLE = 1;
 
 const variantConfig: Record<
   ToastVariant,
   { icon: typeof Info | null; color: string }
 > = {
   default: { icon: null, color: "var(--theme-accent-purple)" },
-  /* A confirmation, not a notification. Renders as a small pill with no icon, no
-     progress bar and a short life — see the note in ToastCard. */
-  subtle: { icon: null, color: "var(--theme-accent-purple)" },
+  subtle: { icon: null, color: "var(--theme-success)" },
   success: { icon: CheckCircle2, color: "var(--theme-success)" },
   error: { icon: XCircle, color: "var(--theme-error)" },
   warning: { icon: AlertTriangle, color: "var(--theme-warning)" },
@@ -124,11 +123,11 @@ export default function ToastProvider({ children }: { children: React.ReactNode 
         (variant === "loading" ? 0 : variant === "subtle" ? SUBTLE_DURATION : DEFAULT_DURATION);
       const id = ++counter.current;
 
-      setToasts((current) => {
-        const next = [...current, { ...options, id, message, variant, duration }];
-        // Drop the oldest rather than stacking indefinitely off-screen.
-        return next.slice(-MAX_VISIBLE);
-      });
+      /* Clear any previous toast's timer before replacing it: the newest
+         message is the only one on screen, Apple-HUD style. */
+      for (const timer of timers.current.values()) clearTimeout(timer);
+      timers.current.clear();
+      setToasts([{ ...options, id, message, variant, duration }]);
 
       scheduleDismiss(id, duration);
       return id;
@@ -168,14 +167,14 @@ export default function ToastProvider({ children }: { children: React.ReactNode 
       {children}
 
       <div
-        // pointer-events-none on the stack, auto on each toast, so the region
-        // never blocks clicks on the page behind it.
-        className="pointer-events-none fixed inset-x-0 bottom-0 z-[9999] flex flex-col items-center gap-2 px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:items-start sm:px-6"
+        // pointer-events-none on the region, auto on the pill, so the HUD never
+        // blocks clicks on the page behind it. Always centred like iOS.
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-[9999] flex justify-center px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]"
         role="region"
         aria-label="Notifications"
       >
         <AnimatePresence initial={false} mode="popLayout">
-          {toasts.map((toast) => (
+          {toasts.slice(-MAX_VISIBLE).map((toast) => (
             <ToastCard key={toast.id} toast={toast} onDismiss={dismissToast} />
           ))}
         </AnimatePresence>
@@ -194,37 +193,10 @@ function ToastCard({
   const present = useIsPresent();
   const { icon: Icon, color } = variantConfig[toast.variant];
 
-  /* The subtle variant is a different shape, not just a smaller one: no icon, no
-     accent rail, no progress bar, centred at the bottom. It exists for the
-     confirmations that used to be full toasts — "copied", "message sent" — where
-     a card in the corner is more interruption than the event warrants. Everything
-     that can fail, or that the user has to act on, keeps the full card. */
-  if (toast.variant === "subtle") {
-    return (
-      <motion.div aria-hidden={!present} inert={!present}
-        layout
-        variants={toastIn}
-        initial="hidden"
-        animate="visible"
-        exit="exit"
-        transition={spring.smooth}
-        role="status"
-        aria-live="polite"
-        className="pointer-events-none rounded-full px-4 py-2 text-[12.5px] font-semibold"
-        style={{
-          background: "var(--theme-glass-strong)",
-          border: "1px solid var(--theme-glass-border)",
-          boxShadow: "var(--elev-3)",
-          backdropFilter: "blur(24px) saturate(180%)",
-          WebkitBackdropFilter: "blur(24px) saturate(180%)",
-          color: "var(--theme-text)",
-        }}
-      >
-        {toast.message}
-      </motion.div>
-    );
-  }
-
+  /* One Apple-style short HUD capsule for every variant: frosted glass,
+     hugs its text, small tinted glyph, no accent rail, no progress bar and
+     no second line. Long copy is truncated at one line and stays available to
+     assistive tech via aria-label / aria-description. */
   return (
     <motion.div aria-hidden={!present} inert={!present}
       layout
@@ -243,79 +215,50 @@ function ToastCard({
       }}
       role={toast.variant === "error" ? "alert" : "status"}
       aria-live={toast.variant === "error" ? "assertive" : "polite"}
-      className="pointer-events-auto relative w-full max-w-[26rem] cursor-grab overflow-hidden rounded-[1.125rem] active:cursor-grabbing"
+      aria-label={toast.message}
+      aria-description={toast.description}
+      className="pointer-events-auto inline-flex max-w-[min(22rem,calc(100vw-2rem))] cursor-grab items-center gap-2 overflow-hidden rounded-full px-4 py-2.5 active:cursor-grabbing"
       style={{
         background: "var(--theme-glass-strong)",
         border: "1px solid var(--theme-glass-border)",
-        boxShadow: "var(--elev-4), var(--elev-rim)",
-        backdropFilter: "blur(28px) saturate(190%)",
-        WebkitBackdropFilter: "blur(28px) saturate(190%)",
+        boxShadow: "var(--elev-3), inset 0 1px 0 color-mix(in srgb, var(--theme-glass-sheen) 80%, transparent)",
+        backdropFilter: "blur(28px) saturate(180%)",
+        WebkitBackdropFilter: "blur(28px) saturate(180%)",
+        color: "var(--theme-text)",
       }}
     >
-      {/* Accent rail — carries the variant colour without tinting the glass. */}
-      <span
-        className="absolute inset-y-0 left-0 w-[3px]"
-        style={{ background: color }}
-      />
-
-      <div className="flex items-start gap-3 py-3.5 pl-4 pr-3.5">
-        {Icon && (
-          <motion.span
-            className="mt-px flex-none"
-            style={{ color }}
-            initial={{ scale: 0.4, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            transition={{ ...spring.bouncy, delay: 0.06 }}
-          >
-            <Icon
-              size={18}
-              className={toast.variant === "loading" ? "animate-spin" : ""}
-            />
-          </motion.span>
-        )}
-
-        <div className="min-w-0 flex-1">
-          <p
-            className="text-[0.875rem] font-semibold leading-snug"
-            style={{ color: "var(--theme-text)" }}
-          >
-            {toast.message}
-          </p>
-          {toast.description && (
-            <p
-              className="mt-0.5 text-[0.8125rem] leading-snug"
-              style={{ color: "var(--theme-text-secondary)" }}
-            >
-              {toast.description}
-            </p>
-          )}
-        </div>
-
-        {toast.action && (
-          <button
-            type="button"
-            onClick={() => {
-              toast.action?.onClick();
-              onDismiss(toast.id);
-            }}
-            className="flex-none rounded-lg px-2.5 py-1 text-[0.8125rem] font-bold transition-colors"
-            style={{ color }}
-          >
-            {toast.action.label}
-          </button>
-        )}
-      </div>
-
-      {/* Auto-dismiss progress. Linear on purpose — an eased countdown
-          misrepresents how much time is actually left. */}
-      {toast.duration > 0 && (
+      {Icon && (
         <motion.span
-          className="absolute inset-x-0 bottom-0 h-[2px] origin-left"
-          style={{ background: color, opacity: 0.55 }}
-          initial={{ scaleX: 1 }}
-          animate={{ scaleX: 0 }}
-          transition={{ duration: toast.duration / 1000, ease: "linear" }}
-        />
+          className="flex-none"
+          style={{ color }}
+          initial={{ scale: 0.6, opacity: 0 }}
+          animate={{ scale: 1, opacity: 1 }}
+          transition={{ ...spring.bouncy, delay: 0.04 }}
+        >
+          <Icon
+            size={15}
+            strokeWidth={2.4}
+            className={toast.variant === "loading" ? "animate-spin" : ""}
+          />
+        </motion.span>
+      )}
+
+      <span className="min-w-0 flex-1 truncate text-[13px] font-semibold tracking-[-0.01em]">
+        {toast.message}
+      </span>
+
+      {toast.action && (
+        <button
+          type="button"
+          onClick={() => {
+            toast.action?.onClick();
+            onDismiss(toast.id);
+          }}
+          className="flex-none rounded-full px-2 py-0.5 text-[12px] font-bold transition-opacity hover:opacity-80"
+          style={{ color }}
+        >
+          {toast.action.label}
+        </button>
       )}
     </motion.div>
   );
