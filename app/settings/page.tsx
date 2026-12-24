@@ -13,6 +13,7 @@ import AnimatedEmojisSettingRow from "@/components/AnimatedEmojisSettingRow";
 import FindAMatchSettingRow from "@/components/FindAMatchSettingRow";
 import PublicLinkIdentitySettingRow from "@/components/PublicLinkIdentitySettingRow";
 import VerifiedOnlyDMsSettingRow from "@/components/VerifiedOnlyDMsSettingRow";
+import ChatAutoDeleteSettingRow from "@/components/ChatAutoDeleteSettingRow";
 import { settingsSectionMatch } from "@/shared/settingsSearch";
 function LinkRow({href,label,icon:Icon}:{href:string;label:string;icon:LucideIcon}) {
  return <Link href={href} className="flex items-center gap-3 py-3.5"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl" style={{background:'var(--fill-1)',color:'var(--theme-accent-purple)'}}><Icon size={18}/></span><span className="flex-1 text-sm font-semibold">{label}</span><ChevronRight size={16} className="theme-text-subtle"/></Link>;
@@ -22,7 +23,7 @@ export default function SettingsPage(){
  const groups:{title:string;keywords?:string;content:ReactNode}[]=[
   {title:'Appearance',content:<LinkRow href="/appearance" label="Appearance" icon={Palette}/>},
   {title:'Notifications',keywords:'previews lock screen privacy',content:<><NotificationSettingsCard/><Link href="/notifications" className="block py-3 text-sm font-semibold" style={{color:'var(--theme-accent-purple)'}}>View recent alerts</Link></>},
-  {title:'Chats',content:<><AnimatedEmojisSettingRow/><VerifiedOnlyDMsSettingRow/></>},
+  {title:'Chats',keywords:'24 hours disappear auto delete expiring snapchat',content:<><ChatAutoDeleteSettingRow/><AnimatedEmojisSettingRow/><VerifiedOnlyDMsSettingRow/></>},
   {title:'Feel',content:<HapticsSettingRow/>},
   {title:'Discoverability',content:<FindAMatchSettingRow/>},
   {title:'Public identity',content:<PublicLinkIdentitySettingRow/>},

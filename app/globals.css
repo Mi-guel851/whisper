@@ -9788,16 +9788,20 @@ html.is-native-app [data-download-app] {
 }
 .dashboard-side-badge {
   display: grid;
-  min-width: 1.28rem;
-  height: 1.28rem;
+  min-width: 1.35rem;
+  height: 1.35rem;
+  flex: none;
   margin-left: auto;
   place-items: center;
   border-radius: 999px;
   padding: 0 0.3rem;
   color: white;
   background: var(--brand-gradient);
-  font-size: 0.62rem;
+  font-size: 0.68rem;
   font-weight: 850;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .dashboard-side-divider { height: 1px; margin: 0.75rem 0.7rem; background: var(--hairline); }
 .dashboard-side-spacer { min-height: 0.6rem; flex: 1; }
@@ -9954,7 +9958,11 @@ html.is-native-app [data-download-app] {
 @media (hover: hover) and (pointer: fine) {
   .dashboard-top-action:hover { color: var(--theme-text); border-color: var(--hairline); background: var(--fill-2); }
 }
-.dashboard-top-action > span { position: absolute; top: -0.14rem; right: -0.18rem; display: grid; min-width: 1.05rem; height: 1.05rem; place-items: center; border: 2px solid var(--theme-bg); border-radius: 999px; padding: 0 0.2rem; color: #fff; background: #ec4899; font-size: 0.5rem; font-weight: 850; }
+/* Unread chip: an explicit `line-height: 1` is essential — body's 1.45rem
+   leading is taller than the badge itself and pushed "9+" down onto the
+   bottom rim, making the count look clipped. */
+.dashboard-top-action > span { position: absolute; top: -0.28rem; right: -0.28rem; display: grid; min-width: 1.25rem; height: 1.25rem; flex: none; place-items: center; border: 2px solid var(--theme-bg); border-radius: 999px; padding: 0 0.3rem; color: #fff; background: #ec4899; font-size: 0.68rem; font-weight: 850; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dashboard-shell .dashboard-top-action > span { border-color: var(--dash-home-chrome); }
 .dashboard-top-profile { display: grid; width: 2.75rem; height: 2.75rem; flex: none; place-items: center; margin-left: 0.15rem; border-radius: 50%; outline: 2px solid color-mix(in srgb, var(--theme-accent-purple) 28%, transparent); outline-offset: 1px; transition: outline-color var(--dur-fast) var(--ease-out-quint), transform var(--dur-fast) var(--ease-out-quint); }
 .dashboard-top-profile img { display: block; width: 2rem; height: 2rem; border: 1px solid color-mix(in srgb, var(--theme-accent-purple) 30%, var(--theme-border)); border-radius: 50%; object-fit: cover; }
 @media (hover: hover) and (pointer: fine) {
@@ -10912,18 +10920,22 @@ body { scroll-behavior: smooth; }
 
 .notif-bell-wrap { position: relative; display: grid; place-items: center; }
 
-/* While the panel is open the topbar must outrank the bottom nav, or the
-   mobile sheet slides underneath it. Scoped with :has so the bar's normal
-   stacking is untouched the rest of the time. */
-.dashboard-topbar:has(.notif-bell-panel) { z-index: 60; }
-
+/* The panel and its scrim are portalled to document.body by NotificationBell.
+   The dashboard topbar wears `backdrop-filter: blur(...)` (live-chrome.css),
+   which makes every `position: fixed` descendant position against the ~60px
+   bar instead of the viewport — anchoring the mobile sheet to the bar cut it
+   off at the top of the screen. Portalling out of that containing block also
+   keeps the desktop dropdown clear of the bar's `isolation` / stacking. The
+   two CSS vars are measured from the bell button on open and on scroll. */
 .notif-bell-panel {
-  position: absolute;
-  top: calc(100% + 0.65rem);
-  right: 0;
-  z-index: 60;
+  position: fixed;
+  top: var(--notif-bell-top, 4.5rem);
+  right: var(--notif-bell-right, 1rem);
+  z-index: 120;
   width: 20rem;
   max-width: calc(100vw - 2rem);
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
   border: 1px solid var(--theme-glass-border);
   border-radius: 1.25rem;
   padding: 0.9rem 0.9rem 0.7rem;
@@ -11036,7 +11048,7 @@ body { scroll-behavior: smooth; }
     display: block;
     position: fixed;
     inset: 0;
-    z-index: 59;
+    z-index: 119;
     background: rgba(4, 4, 10, 0.55);
     animation: notif-scrim-in 180ms ease;
   }
@@ -11047,7 +11059,7 @@ body { scroll-behavior: smooth; }
     right: 0;
     bottom: 0;
     left: 0;
-    z-index: 60;
+    z-index: 120;
     width: 100%;
     max-width: 100%;
     max-height: 86dvh;
@@ -16437,4 +16449,28 @@ main.inbox-page.theme-bg-gradient {
   border-width: 0 !important;
   border-image: none !important;
   --elev-rim: 0 0 0 0 transparent;
+}
+
+/* --- Notification count chips: one global contract ----------------------
+   Every unread-count pill on the web app (dashboard bell & inbox topbar,
+   sidebar, bottom dock, activity tabs, chat rows, unread scroll button)
+   shares these rules so a count can never be squeezed out of its chip again.
+
+   The root cause of the "squeezing / invisible counts" report was inherited
+   `line-height: 1.45rem` from body: on a 16-20px circular badge with 8-10px
+   digits, a 23.2px line box pushed the numerals onto (and past) the bottom
+   rim. `line-height: 1` centres the digits inside the chip on every surface,
+   `flex: none` stops a flex parent from compressing the chip, and tabular
+   figures keep "9+" / "99+" from jittering as the count changes. */
+.notification-count,
+.dashboard-top-action > span,
+.dashboard-side-badge,
+.app-tabbar-count,
+.chat-row-unread-badge,
+.segmented-tab-badge {
+  flex: none;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  white-space: nowrap;
 }

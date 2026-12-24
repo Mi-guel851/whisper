@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { Bell, Coins, MessageCircle, Phone, Sparkles, Users } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
@@ -23,11 +24,14 @@ import { useNotifications } from "./NotificationProvider";
  *
  * PRESENTATION
  *
- * Desktop: an inline dropdown anchored under the bell. Mobile: the same panel
- * becomes a bottom sheet (see `.notif-bell-panel` in globals.css), because a
- * 320px dropdown hanging off a top-right icon is a gesture trap on a phone.
- * Escape and outside-tap both close it; "View all notifications" at the foot
- * keeps the old destination one tap away.
+ * Desktop: a dropdown anchored under the bell. Mobile: the same panel becomes
+ * a bottom sheet (see `.notif-bell-panel` in globals.css), because a 320px
+ * dropdown hanging off a top-right icon is a gesture trap on a phone. Both are
+ * portalled to document.body: the dashboard topbar's backdrop-filter makes it
+ * a containing block for fixed descendants, which used to clip the sheet to
+ * the bar and leave it cut off at the top of the screen. Escape and outside-tap
+ * both close it; "View all notifications" at the foot keeps the old destination
+ * one tap away.
  */
 
 type PrefKey =
@@ -92,6 +96,21 @@ export default function NotificationBell() {
   const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState<PrefKey | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  /* Measured from the bell button so the desktop dropdown can be portalled to
+     document.body without losing its anchor to the icon. */
+  const [anchor, setAnchor] = useState({ top: 0, right: 0 });
+
+  const measureAnchor = useCallback(() => {
+    const button = buttonRef.current;
+    if (!button) return;
+    const rect = button.getBoundingClientRect();
+    setAnchor({
+      top: Math.round(rect.bottom + 10),
+      right: Math.max(8, Math.round(window.innerWidth - rect.right)),
+    });
+  }, []);
 
   /* Prefs load once, on mount — not on open — so the panel never flashes
      default-ON switches for a user who muted everything. */
@@ -126,13 +145,14 @@ export default function NotificationBell() {
     };
   }, []);
 
-  /* Outside-tap and Escape close the panel. */
+  /* The panel lives in a portal, so "outside" means outside both the bell
+     wrapper and the panel itself. Escape closes it from anywhere. */
   useEffect(() => {
     if (!open) return;
     function onPointerDown(event: PointerEvent) {
-      if (wrapRef.current && !wrapRef.current.contains(event.target as Node)) {
-        setOpen(false);
-      }
+      const target = event.target as Node;
+      if (wrapRef.current?.contains(target) || panelRef.current?.contains(target)) return;
+      setOpen(false);
     }
     function onKey(event: KeyboardEvent) {
       if (event.key === "Escape") setOpen(false);
@@ -143,7 +163,20 @@ export default function NotificationBell() {
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKey);
     };
-  }, [open ]);
+  }, [open]);
+
+  /* Keep the desktop dropdown aligned with the bell while the page scrolls or
+     resizes. On mobile the panel is a viewport-anchored bottom sheet and
+     ignores these custom properties. */
+  useEffect(() => {
+    if (!open) return;
+    window.addEventListener("scroll", measureAnchor, { passive: true });
+    window.addEventListener("resize", measureAnchor);
+    return () => {
+      window.removeEventListener("scroll", measureAnchor);
+      window.removeEventListener("resize", measureAnchor);
+    };
+  }, [open, measureAnchor]);
 
   async function toggle(key: PrefKey) {
     if (!loaded || saving) return;
@@ -177,68 +210,95 @@ export default function NotificationBell() {
 
   const busy = !loaded || saving !== null;
 
+  function handleBellClick() {
+    if (!open) measureAnchor();
+    setOpen((value) => !value);
+  }
+
+  /* Rendered into document.body so no ancestor's backdrop-filter, transform,
+     isolation or overflow can clip or re-anchor the fixed sheet/dropdown. */
+  const popup =
+    open && typeof document !== "undefined" ? (
+      createPortal(
+        <>
+          {/* Mobile only (display:none on desktop): catches outside taps so
+              they close the sheet instead of activating the page beneath it. */}
+          <div className="notif-bell-scrim" aria-hidden="true" onClick={() => setOpen(false)} />
+          <div
+            ref={panelRef}
+            className="notif-bell-panel"
+            role="dialog"
+            aria-label="Notification settings"
+            style={
+              {
+                "--notif-bell-top": `${anchor.top}px`,
+                "--notif-bell-right": `${anchor.right}px`,
+              } as React.CSSProperties
+            }
+          >
+            <p className="notif-bell-title">Notifications</p>
+
+            <div className="notif-bell-row notif-bell-master">
+              <span className="notif-bell-label">
+                <strong>App Notifications</strong>
+                <small>Master switch for device alerts</small>
+              </span>
+              <Switch
+                checked={prefs.push_notifications && loaded}
+                disabled={busy}
+                label="App Notifications"
+                onToggle={() => void toggle("push_notifications")}
+              />
+            </div>
+
+            <div className={`notif-bell-categories ${prefs.push_notifications ? "" : "is-muted"}`}>
+              {CATEGORIES.map((category) => (
+                <div key={category.key} className="notif-bell-row">
+                  <span className="notif-bell-label">
+                    <category.icon size={15} aria-hidden />
+                    <strong>{category.label}</strong>
+                  </span>
+                  <Switch
+                    checked={prefs[category.key] && loaded}
+                    disabled={busy || !prefs.push_notifications}
+                    label={category.label}
+                    onToggle={() => void toggle(category.key)}
+                  />
+                </div>
+              ))}
+            </div>
+
+            <Link
+              href="/notifications"
+              onClick={() => setOpen(false)}
+              className="notif-bell-all"
+            >
+              View all notifications
+            </Link>
+          </div>
+        </>,
+        document.body
+      )
+    ) : null;
+
   return (
     <div ref={wrapRef} className="notif-bell-wrap">
       <button
+        ref={buttonRef}
         type="button"
-        onClick={() => setOpen((value) => !value)}
+        onClick={handleBellClick}
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-label={open ? "Close notification settings" : "Open notification settings"}
         className="dashboard-top-action notif-bell-btn"
       >
         <Bell size={18} />
-        {unreadCount > 0 && <span>{unreadCount > 9 ? "9+" : unreadCount}</span>}
+        {unreadCount > 0 && (
+          <span className="notification-count">{unreadCount > 9 ? "9+" : unreadCount}</span>
+        )}
       </button>
 
-      {open && (
-        <>
-          {/* Mobile only (display:none on desktop): catches outside taps so
-              they close the sheet instead of activating the page beneath it. */}
-          <div data-spring-press className="notif-bell-scrim" aria-hidden="true" onClick={() => setOpen(false)} />
-          <div className="notif-bell-panel" role="dialog" aria-label="Notification settings">
-          <p className="notif-bell-title">Notifications</p>
-
-          <div className="notif-bell-row notif-bell-master">
-            <span className="notif-bell-label">
-              <strong>App Notifications</strong>
-              <small>Master switch for device alerts</small>
-            </span>
-            <Switch
-              checked={prefs.push_notifications && loaded}
-              disabled={busy}
-              label="App Notifications"
-              onToggle={() => void toggle("push_notifications")}
-            />
-          </div>
-
-          <div className={`notif-bell-categories ${prefs.push_notifications ? "" : "is-muted"}`}>
-            {CATEGORIES.map((category) => (
-              <div key={category.key} className="notif-bell-row">
-                <span className="notif-bell-label">
-                  <category.icon size={15} aria-hidden />
-                  <strong>{category.label}</strong>
-                </span>
-                <Switch
-                  checked={prefs[category.key] && loaded}
-                  disabled={busy || !prefs.push_notifications}
-                  label={category.label}
-                  onToggle={() => void toggle(category.key)}
-                />
-              </div>
-            ))}
-          </div>
-
-          <Link
-            href="/notifications"
-            onClick={() => setOpen(false)}
-            className="notif-bell-all"
-          >
-            View all notifications
-          </Link>
-          </div>
-        </>
-      )}
+      {popup}
     </div>
   );
 }

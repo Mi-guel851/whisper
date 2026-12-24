@@ -61,6 +61,7 @@ import { CardSheen } from "@/components/ui/CardSheen";
 import { subscriptionTopic } from "@/lib/realtime";
 import { useVerifiedState } from "@/lib/verified";
 import { VERIFIED_ONLY_DMS_COPY, canEnableVerifiedOnlyDms } from "../../shared/verifiedDms";
+import { CHAT_AUTO_DELETE_24H_COLUMN, CHAT_EXPIRY_COPY } from "../../shared/chatExpiry";
 
 /**
  * Settings — Appearance removed (now only in AccountOptionsSheet).
@@ -136,6 +137,10 @@ export default function Settings() {
   const verified = verifiedState === true;
   const [verifiedOnlyDms, setVerifiedOnlyDms] = useState(false);
   const [savingVerifiedOnly, setSavingVerifiedOnly] = useState(false);
+  /* 24-hour chat deletion is ON by default for every account; only an
+     explicit opt-out (false) changes the switch from the database default. */
+  const [chatAutoDelete24h, setChatAutoDelete24h] = useState(true);
+  const [savingChatAutoDelete, setSavingChatAutoDelete] = useState(false);
 
   /* Only the settings-specific values are read here: the notification switches
      and the wallet address (the store carries the balance, not the address).
@@ -145,11 +150,18 @@ export default function Settings() {
 
     const [loadedPrefs, messageGate] = await Promise.all([
       fetchNotificationPrefs(userId),
-      supabase.from("profiles").select("verified_only_dms").eq("id", userId).maybeSingle(),
+      supabase
+        .from("profiles")
+        .select(`verified_only_dms, ${CHAT_AUTO_DELETE_24H_COLUMN}`)
+        .eq("id", userId)
+        .maybeSingle(),
     ]);
 
     setPrefs(loadedPrefs);
-    if (messageGate.data) setVerifiedOnlyDms(Boolean(messageGate.data.verified_only_dms));
+    if (messageGate.data) {
+      setVerifiedOnlyDms(Boolean(messageGate.data.verified_only_dms));
+      setChatAutoDelete24h(messageGate.data[CHAT_AUTO_DELETE_24H_COLUMN] !== false);
+    }
   }, [userId]);
 
   useEffect(() => {
@@ -214,6 +226,26 @@ export default function Settings() {
       value ? "Only verified accounts can message you now." : "Anyone can message you again.",
       { variant: "subtle" }
     );
+  };
+
+  /* 24-HOUR CHAT DELETION — default ON; the DB enforces it for both sides. */
+  const flipChatAutoDelete = async (value: boolean) => {
+    if (!userId || savingChatAutoDelete) return;
+    setSavingChatAutoDelete(true);
+    const previous = chatAutoDelete24h;
+    setChatAutoDelete24h(value);
+    const { error } = await supabase
+      .from("profiles")
+      .update({ [CHAT_AUTO_DELETE_24H_COLUMN]: value })
+      .eq("id", userId);
+    setSavingChatAutoDelete(false);
+    if (error) {
+      setChatAutoDelete24h(previous);
+      showToast(safeErrorMessage(error, "Couldn't save that setting."), { variant: "error" });
+      return;
+    }
+    vibrate("success");
+    showToast(value ? CHAT_EXPIRY_COPY.onToast : CHAT_EXPIRY_COPY.offToast, { variant: "subtle" });
   };
 
   const rows: { key: keyof NotificationPrefs; label: string; detail?: string; icon: keyof typeof Ionicons.glyphMap }[] = [
@@ -388,6 +420,14 @@ export default function Settings() {
             animation controller, never observes the viewport and never mounts
             an SVG particle layer; it is the still glyph it has always been. */}
         <Section title="Chats">
+          <SettingRow
+            icon="time-outline"
+            label={CHAT_EXPIRY_COPY.label}
+            detail={`${CHAT_EXPIRY_COPY.detail} ${CHAT_EXPIRY_COPY.optOutDetail}`}
+            value={chatAutoDelete24h}
+            disabled={savingChatAutoDelete}
+            onChange={(value) => void flipChatAutoDelete(value)}
+          />
           <SettingRow
             icon="sparkles-outline"
             label="Animated Emojis"

@@ -85,7 +85,7 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
   },
   {
     title: "Data Retention",
-    body: `We retain account and message data for as long as your account is active and as long as reasonably necessary to operate the service and comply with legal obligations. You may request the deletion of your account and associated data at any time using the contact details below, and we will honour valid requests within the timeframes required by applicable law.`,
+    body: `By default, 1:1 chat messages and their media are permanently deleted 24 hours after they are sent for both people; you can turn this off in Settings, and your shared conversations are kept whenever either participant has turned it off. We retain other account data for as long as your account is active and as long as reasonably necessary to operate the service and comply with legal obligations. You may request the deletion of your account and associated data at any time using the contact details below, and we will honour valid requests within the timeframes required by applicable law.`,
   },
   {
     title: "Data Sharing",

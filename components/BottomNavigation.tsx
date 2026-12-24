@@ -107,7 +107,7 @@ export default function BottomNavigation() {
                   {item.dot && <span className="app-tabbar-dot" aria-hidden="true" />}
 
                   {!item.dot && badge > 0 && (
-                    <span className="app-tabbar-count" aria-hidden="true">
+                    <span className="app-tabbar-count notification-count" aria-hidden="true">
                       {badge > 9 ? "9+" : badge}
                     </span>
                   )}

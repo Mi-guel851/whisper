@@ -30,6 +30,7 @@ import { useMotionActive } from "@/lib/useMotionActive";
 import { MessageArrival } from "@/components/chat/MessageMotion";
 import { prepareEditorImage } from "@/lib/prepareEditorImage";
 import { subscribeInboxLive } from "@/lib/inboxLive";
+import { sweepAndPurgeExpiredChats } from "@/lib/chatExpiry";
 import { queueDelivered as markDelivered, queueRead as markRead } from "@/lib/messageReceipts";
 import { useScreenActive } from "@/lib/useScreenActive";
 import { canEditDM } from "../../shared/dmPolicy";
@@ -1734,6 +1735,7 @@ function ConversationScreen() {
      fixed topic here is a fatal crash on any duplicate subscribe. */
   useFocusEffect(useCallback(() => {
     if (!userId || !conversationId) return;
+    void sweepAndPurgeExpiredChats(userId);
 
     const stopMessages = subscribeInboxLive(userId, event => {
       if (event.eventType === "typing") return;

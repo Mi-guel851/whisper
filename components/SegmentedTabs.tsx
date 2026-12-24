@@ -77,6 +77,7 @@ export default function SegmentedTabs<T extends string>({
     >
       {tabs.map((tab) => {
         const active = tab.value === value;
+        const badgeLabel = (tab.badge ?? 0) > 99 ? "99+" : tab.badge;
 
         return (
           <button
@@ -122,7 +123,7 @@ export default function SegmentedTabs<T extends string>({
                 initial={reduced ? false : { scale: 0.6, opacity: 0 }}
                 animate={{ scale: 1, opacity: 1 }}
                 transition={tween.fast}
-                className="relative grid h-4 min-w-4 place-items-center rounded-full px-1 text-[0.625rem] font-black tabular-nums"
+                className="segmented-tab-badge notification-count relative grid h-[1.125rem] min-w-[1.125rem] shrink-0 place-items-center rounded-full px-1 text-[0.68rem] font-black leading-none tabular-nums"
                 style={{
                   background: active
                     ? "color-mix(in srgb, var(--profile-brand-ink) 20%, transparent)"
@@ -130,7 +131,7 @@ export default function SegmentedTabs<T extends string>({
                   color: active ? "var(--profile-brand-ink)" : "var(--theme-accent-purple)",
                 }}
               >
-                {tab.badge}
+                {badgeLabel}
               </motion.span>
             )}
           </button>
