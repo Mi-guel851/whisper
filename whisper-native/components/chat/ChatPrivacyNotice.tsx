@@ -9,6 +9,7 @@ import { SpringModal as Modal } from "@/components/SpringModal";
 import { popupShadow } from "@/lib/theme";
 
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
+import { CHAT_EXPIRY_COPY } from "../../../shared/chatExpiry";
 
 const GOLD = "#FFD700";
 const GOLD_SOFT = "rgba(255,215,0,0.80)";
@@ -95,6 +96,7 @@ export function ChatPrivacyNotice({ recipientName }: { recipientName?: string | 
             <Text style={styles.body}>
               You and <Text style={styles.name}>{who}</Text> can access this conversation. Messages are stored securely on Whisper&apos;s servers and on this device, protected in transit and at rest.
             </Text>
+            <Text style={styles.expiryNote}>{CHAT_EXPIRY_COPY.privacyNote}</Text>
 
             <Pressable
               onPress={learnMore}
@@ -196,6 +198,13 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   name: { color: "#FFFFFF", fontWeight: "700" },
+  expiryNote: {
+    marginTop: 10,
+    color: "rgba(255,255,255,0.60)",
+    fontSize: 12,
+    lineHeight: 18,
+    textAlign: "center",
+  },
   learnMore: {
     marginTop: 20,
     flexDirection: "row",

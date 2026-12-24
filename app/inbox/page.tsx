@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase/client";
+import { sweepMyExpiredDirectMessages } from "@/shared/chatExpiry";
 import { getCachedSession } from "@/lib/supabase/session";
 import BackButton from "@/components/BackButton";
 import BottomNavigation from "@/components/BottomNavigation";
@@ -195,6 +196,8 @@ export default function InboxPage() {
   );
 
   useEffect(() => {
+    /* Hard-delete expired 24-hour chats (throttled) when the inbox opens. */
+    void sweepMyExpiredDirectMessages(supabase);
     let channel: ReturnType<typeof supabase.channel> | null = null;
     let missedChannel: ReturnType<typeof supabase.channel> | null = null;
     let unsubscribePresence: (() => void) | undefined;

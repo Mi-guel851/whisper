@@ -430,6 +430,42 @@ export async function forgetMedia(owner: string, id: string) {
   });
   notifyLocal(owner);
 }
+/** Delete cached media files attached to messages that have left the database
+ *  (used by the 24-hour chat expiry cache purge). Only files inside this
+ *  account's private directory are removed; protected media is left alone. */
+export async function forgetMediaForMessages(
+  owner: string,
+  messageIds: string[]
+) {
+  if (!messageIds.length) return;
+  const rows = await withAccountDb(owner, async (db) => {
+    const placeholders = messageIds.map(() => "?").join(",");
+    return db.getAllAsync<MediaRecord>(
+      `SELECT * FROM media WHERE message_id IN (${placeholders})`,
+      messageIds
+    );
+  });
+  const prefix = privateDirectory(owner);
+  for (const row of rows) {
+    if (row.uri.startsWith(prefix)) {
+      try {
+        await FS.deleteAsync(row.uri, { idempotent: true });
+      } catch { /* File already gone; still drop its DB row below. */ }
+    }
+  }
+  await withAccountDb(owner, async (db) => {
+    const placeholders = messageIds.map(() => "?").join(",");
+    await db.runAsync(
+      `DELETE FROM media_refs WHERE message_id IN (${placeholders})`,
+      messageIds
+    );
+    await db.runAsync(
+      `DELETE FROM media WHERE message_id IN (${placeholders})`,
+      messageIds
+    );
+  });
+}
+
 export async function releaseStaging(
   owner: string,
   id: string,

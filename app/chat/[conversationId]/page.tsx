@@ -61,6 +61,7 @@ import PaperPlaneFlight from "@/components/PaperPlaneFlight";
 import ExplodingInput from "@/components/ui/ExplodingInput";
 import type { VoiceRecording } from "@/lib/useVoiceRecorder";
 import { messagePreviewText } from "@/lib/messagePreview";
+import { sweepMyExpiredDirectMessages } from "@/shared/chatExpiry";
 import {
   CLOUDINARY_FOLDERS,
   CloudinaryUploadError,
@@ -1289,6 +1290,11 @@ export default function ChatPage() {
        `await` on them was pure dead latency in front of the user.
        --------------------------------------------------------------------- */
     async function init() {
+      /* Physically delete this user's expired 24-hour messages (throttled).
+         RLS already hides them; this leaves the database and fires the DELETE
+         broadcast for any other open tab. Also catches expired chats while the
+         user was offline. */
+      void sweepMyExpiredDirectMessages(supabase);
       const sessionPromise = getCachedSession();
       /* Issued before the session resolves on purpose: this is the query the
          user is actually waiting for, and `conversationId` comes from the route,
@@ -2919,7 +2925,7 @@ export default function ChatPage() {
             <button type="button" onClick={() => scrollToBottom()} className="chat-chrome pointer-events-auto absolute bottom-3 right-4 flex h-11 w-11 items-center justify-center rounded-full border shadow-lg" style={{ color: "var(--chat-icon)" }} aria-label={unseenCount ? `${unseenCount} new messages, scroll to latest` : "Scroll to latest"}>
               <ChevronDown size={20} />
               {unseenCount > 0 && (
-                <span className="absolute -top-1.5 -right-1.5 flex h-5 min-w-[20px] items-center justify-center rounded-full px-1 text-[11px] font-black" style={{ background: "linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-to))", color: "var(--profile-brand-ink)" }}>
+                <span className="notification-count absolute -top-1.5 -right-1.5 flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full px-1 text-[11px] font-black leading-none" style={{ background: "linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-to))", color: "var(--profile-brand-ink)" }}>
                   {unseenCount > 99 ? "99+" : unseenCount}
                 </span>
               )}

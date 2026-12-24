@@ -10,7 +10,7 @@ export const SETTINGS_SEARCH_INDEX:Record<string,string>={
  Discoverability:'privacy appear find match discover friends',
  'Public identity':'privacy public username name photo profile identity anonymous link',
  Feel:'haptics vibration touch feedback',
- Chats:'animated emojis emoji animation motion verified only direct messages inbox chat privacy',
+ Chats:'animated emojis emoji animation motion verified only direct messages inbox chat privacy 24 hours disappear auto delete expiring snapchat',
  Account:'password security change password activity log login sessions blocked accounts blocklist username whisper link sign out logout',
  'Help & legal':'help feedback support contact community guidelines rules privacy policy terms service',
  About:'version build bundle updates credits artwork website discover whisper',

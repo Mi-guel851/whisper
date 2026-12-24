@@ -14,6 +14,7 @@ import { useScreenActive } from "@/lib/useScreenActive";
 import { attachInboxReactions, createInboxReactionRefresh, fetchInboxReactions, inboxActivityAt, inboxPreviewText, latestInboxReaction } from "../../../shared/inboxPreview";
 import { scheduleUiWork } from "@/lib/uiWork";
 import { subscribeInboxLive } from "@/lib/inboxLive";
+import { sweepAndPurgeExpiredChats } from "@/lib/chatExpiry";
 import { applyInboxEvent, reconcileInboxRows, reconcileInboxRefresh } from "@/lib/inboxLiveCore";
 import { activeConversationId } from "@/lib/activeConversation";
 import { queueDelivered } from "@/lib/messageReceipts";
@@ -492,6 +493,7 @@ function Dms() {
         const snapshot = inboxSnapshotRef.current;
         setRows(snapshot.rows); setPreviews(snapshot.previews); setUnread(snapshot.unread);
         void refreshBadges(userId);
+        void sweepAndPurgeExpiredChats(userId);
         if (shouldRevalidate(inboxLoadedAt.current, 10_000)) {
           inboxLoadedAt.current = Date.now();
           void load();

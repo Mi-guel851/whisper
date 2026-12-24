@@ -224,7 +224,7 @@ function ChatRowBase({
             </span>
             {unread && (
               <span
-                className={`chat-row-unread-badge${unreadCount <= 0 ? " is-dot" : ""}`}
+                className={`chat-row-unread-badge notification-count${unreadCount <= 0 ? " is-dot" : ""}`}
                 aria-label={unreadCount > 0 ? `${unreadCount} unread messages` : "Marked unread"}
               >
                 {unreadCount > 0 ? (unreadCount > 99 ? "99+" : unreadCount) : ""}

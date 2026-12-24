@@ -65,7 +65,7 @@ function SidebarLink({ item, active = false, count = 0 }: { item: NavRow; active
       <Icon size={18} strokeWidth={active ? 2.4 : 2} />
       <span>{item.label}</span>
       {count > 0 && (
-        <span className="dashboard-side-badge" aria-label={`${count} unread`}>
+        <span className="dashboard-side-badge notification-count" aria-label={`${count} unread`}>
           {count > 99 ? "99+" : count}
         </span>
       )}

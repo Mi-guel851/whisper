@@ -30,7 +30,7 @@ function TopbarAction({
   return (
     <Link href={href} className="dashboard-top-action" aria-label={label}>
       {children}
-      {count > 0 && <span>{count > 9 ? "9+" : count}</span>}
+      {count > 0 && <span className="notification-count">{count > 9 ? "9+" : count}</span>}
     </Link>
   );
 }

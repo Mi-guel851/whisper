@@ -78,3 +78,28 @@ const secure = (copy) => copy.match(/Yes\. Messages are stored securely on Whisp
 assert.ok(secure(webFaq), "web help must say where messages are stored");
 assert.equal(secure(webFaq), secure(nativeFaq), "help answers must match across platforms");
 assert.match(webFaq, /Is my data secure\?/, "the website must keep the security FAQ");
+
+// The 24-hour deletion default is a privacy promise, so it is stated in the
+// same words in both chat cards and in both legal retention paragraphs.
+assert.match(
+  flat(read("shared/chatExpiry.ts")),
+  /permanently deleted after 24 hours for both people/,
+  "the shared privacy note must state the 24-hour default"
+);
+for (const [label, path] of Object.entries({
+  "web chat card": "components/chat/ChatPrivacyModal.tsx",
+  "native chat card": "whisper-native/components/chat/ChatPrivacyNotice.tsx",
+})) {
+  assert.match(
+    flat(read(path)),
+    /CHAT_EXPIRY_COPY\.privacyNote/,
+    `${label} must show the shared 24-hour privacy note`
+  );
+}
+for (const path of ["app/privacy/page.tsx", "whisper-native/lib/legal.ts"]) {
+  assert.match(
+    flat(read(path)),
+    /permanently deleted 24 hours after\s+they are sent for both people|permanently deleted 24 hours after they are sent for both people/,
+    `${path} must describe 24-hour chat deletion in Data Retention`
+  );
+}

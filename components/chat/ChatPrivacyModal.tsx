@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Lock, X, ExternalLink } from "lucide-react";
 import { useEffect } from "react";
 import Link from "next/link";
+import { CHAT_EXPIRY_COPY } from "@/shared/chatExpiry";
 
 /**
  * The chat privacy card — the sheet the "Private conversation" bar opens.
@@ -94,6 +95,12 @@ export default function ChatPrivacyModal({ open, onClose, recipientName }: Props
                 You and <span className="font-semibold text-white">{recipientName || "this person"}</span> can access
                 this conversation. Messages are stored securely on Whisper&apos;s servers and on this device, protected
                 in transit and at rest.
+              </p>
+
+              {/* Mirrored on both platforms; the 24-hour default is a promise
+                  about deletion, not about cryptography. */}
+              <p className="mt-3 text-center text-[12px] leading-[1.5] text-white/60">
+                {CHAT_EXPIRY_COPY.privacyNote}
               </p>
 
               {/* Learn More */}

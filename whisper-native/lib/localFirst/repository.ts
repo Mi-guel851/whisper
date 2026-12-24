@@ -9,6 +9,7 @@ import {
   setLocalValue,
 } from "./database";
 import { validOwner } from "./account";
+import { forgetMediaForMessages } from "./media";
 export type LocalInbox = {
   rows: ConversationRow[];
   previews: Record<string, DirectMessage>;
@@ -311,4 +312,46 @@ export async function tombstoneMessage(
   });
   notifyLocal(owner);
 }
+/**
+ * Purge locally cached messages older than 24 hours for conversations whose
+ * both participants are on the default auto-delete clock. Called when the app
+ * reopens after offline time, when no DELETE broadcast could have arrived.
+ * Mirrors the server's hard delete: messages, reactions, media files, and the
+ * inbox preview are all removed so expired content cannot be recovered from
+ * the device either.
+ */
+export async function purgeExpiredLocalMessages(
+  owner: string,
+  conversationIds: string[],
+  cutoffMs: number = Date.now() - 24 * 60 * 60 * 1000
+) {
+  if (!conversationIds.length) return 0;
+  const doomed = await withAccountDb(owner, async (db) => {
+    const placeholders = conversationIds.map(() => "?").join(",");
+    return db.getAllAsync<{ conversation_id: string; id: string }>(
+      `SELECT conversation_id, id FROM messages WHERE conversation_id IN (${placeholders}) AND sent_at < ?`,
+      [...conversationIds, cutoffMs]
+    );
+  });
+  if (!doomed.length) return 0;
+
+  const ids = doomed.map((row) => row.id);
+  await forgetMediaForMessages(owner, ids);
+  await withAccountDb(owner, async (db) => {
+    await db.withTransactionAsync(async () => {
+      const placeholders = ids.map(() => "?").join(",");
+      await db.runAsync(`DELETE FROM reactions WHERE message_id IN (${placeholders})`, ids);
+      await db.runAsync(`DELETE FROM messages WHERE id IN (${placeholders})`, ids);
+      for (const row of doomed) {
+        await db.runAsync(
+          "INSERT OR REPLACE INTO tombstones(kind,id,conversation_id,stamp) VALUES(?,?,?,?)",
+          ["message", row.id, row.conversation_id, Date.now()]
+        );
+      }
+    });
+  });
+  notifyLocal(owner);
+  return doomed.length;
+}
+
 export { getLocalValue, setLocalValue };
