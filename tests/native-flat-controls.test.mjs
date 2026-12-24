@@ -302,9 +302,9 @@ assert.match(feed, /<LinearGradient colors=\{GRADIENT_COLORS\} style=\{styles\.f
 assert.doesNotMatch(feed, /fabBlur/);
 assert.match(dms, /<View style=\{styles\.card\}>/);
 assert.doesNotMatch(dms, /<BlurView/);
-/* The toast is the web's notification card (2026-11-18): one opaque card with a
-   popup shadow, not a flat pill and not a blur. */
-assert.match(toast, /<View style=\{\[styles\.card,[\s\S]{0,160}?popupShadow\(\)\]\}>/);
+/* The toast is one Apple-style short opaque capsule (2026-12-24): matches the
+   web's compact frosted pill, with a popup shadow, never a BlurView. */
+assert.match(toast, /<View style=\{\[styles\.pill,[\s\S]{0,160}?popupShadow\(\)\]\}>/);
 assert.doesNotMatch(toast, /<BlurView|pillSheen/);
 /* The reaction strip and the menu card are OPAQUE controls (the fast-popup
    pass): a live blur behind every glyph cost a second full-window pass on top

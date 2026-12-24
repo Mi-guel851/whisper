@@ -132,7 +132,9 @@ export default function ShareMessageCard({
   const frameHeight = Math.round((frameWidth * STORY_HEIGHT) / STORY_WIDTH);
   const shareHeadline = shareText || prompt;
   const destination = userShareUrl(shareUrl || resolvedUrl);
-  const caption = destination ? cardShareCaption(shareHeadline, destination) : "";
+  /* The artwork has no URL in its pixels, so the username lookup is only a
+     caption bonus; saving or sharing the card never waits for it. */
+  const caption = destination ? cardShareCaption(shareHeadline, destination) : shareHeadline;
 
   useEffect(() => {
     let alive = true;
@@ -165,7 +167,6 @@ export default function ShareMessageCard({
   }, [imageUrl]);
 
   const cardFrame = useCallback(async () => {
-    if (!destination) throw new Error("Your Whisper link is not ready. Set a username on your profile and try again.");
     if (template === "profile" && (!profileResolved || !profileReady)) throw new Error("Your profile photo is still preparing. Try again in a moment.");
     if (!captureTarget.current) throw new Error("The share card is not ready yet.");
     if (imageUrl) {
@@ -182,7 +183,7 @@ export default function ShareMessageCard({
       width: STORY_WIDTH,
       height: STORY_HEIGHT,
     });
-  }, [imageUrl, destination, template, profileReady, profileResolved]);
+  }, [imageUrl, template, profileReady, profileResolved]);
 
   const saveToPhotos = useCallback(
     async (uri: string, successMessage: string) => {
@@ -199,7 +200,6 @@ export default function ShareMessageCard({
 
   const handleDownloadCard = async () => {
     if (busy) return;
-    if (!destination) { setStatus("Your Whisper link is not ready. Set a username on your profile and try again."); return; }
     setBusy("card");
     setStatus("");
     let uri: string | null = null;
@@ -236,7 +236,6 @@ export default function ShareMessageCard({
 
   const handlePlatformShare = async (platform: Platform) => {
     if (busy) return;
-    if (!destination) { setStatus("Your Whisper link is not ready. Set a username on your profile and try again."); return; }
     setBusy("share");
     setStatus("");
     let uri: string | null = null;

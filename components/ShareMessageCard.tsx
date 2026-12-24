@@ -534,7 +534,10 @@ export default function ShareMessageCard({
      --------------------------------------------------------------------------- */
   const shareHeadline = shareText ?? prompt;
   const shareDestination = userShareUrl(shareUrl || ownLink);
-  const shareCaption = shareDestination ? cardShareCaption(shareHeadline, shareDestination) : "";
+  /* The link is a caption bonus, never a prerequisite for saving the artwork:
+     the card itself carries no URL, so a slow username lookup must not hold the
+     download button hostage. */
+  const shareCaption = shareDestination ? cardShareCaption(shareHeadline, shareDestination) : shareHeadline;
 
   /* The portal host, resolved in the initial state rather than in an effect so
      the card paints on its first commit — an effect would cost a frame of empty
@@ -806,7 +809,6 @@ export default function ShareMessageCard({
   }
 
   async function handleDownload() {
-    if (!shareDestination) { flashToast("Your Whisper link is not ready. Set a username and try again."); return; }
     /* Cache first, so the common case is a save with no spinner at all. */
     const blob = cachedBlob() ?? (await renderBlob());
     if (!blob) return;
@@ -887,6 +889,8 @@ export default function ShareMessageCard({
    * pre-warmed path keep the browser's user activation.
    */
   async function shareViaSheet(blob: Blob): Promise<"shared" | "cancelled" | "unavailable"> {
+    /* The OS sheet is the link+caption path. Without a resolved link we fall
+       straight through to saving the card, never blocking the download. */
     if (!shareDestination || typeof navigator === "undefined" || !navigator.share) return "unavailable";
     const file = new File([blob], EXPORT_NAME, { type: EXPORT_MIME });
     if (!navigator.canShare?.({ files: [file] })) return "unavailable";
@@ -904,7 +908,11 @@ export default function ShareMessageCard({
    */
   function handoffWithoutSheet(blob: Blob, platform: Platform) {
     downloadBlob(blob);
-    void copyShareLink(shareCaption).then(copied => flashToast(copied ? "Card saved. Attach it in the app; your link is copied for the caption or link sticker." : "Card saved. Use Copy link for a story sticker if the app drops the caption."));
+    if (shareDestination) {
+      void copyShareLink(shareCaption).then(copied => flashToast(copied ? "Card saved. Attach it in the app; your link is copied for the caption or link sticker." : "Card saved. Use Copy link for a story sticker if the app drops the caption."));
+    } else {
+      flashToast("Card saved. Add your Whisper link in the app's story sticker.");
+    }
 
     if (platform === "whatsapp") {
       /* `shareCaption` already ends with the link. It used to be appended again
@@ -928,7 +936,6 @@ export default function ShareMessageCard({
 
   async function handlePlatformShare(platform: Platform) {
     if (!profileReady) { flashToast("Your profile photo is still preparing."); return; }
-    if (!shareDestination) { flashToast("Your Whisper link is not ready. Set a username and try again."); return; }
     /* Read before anything is awaited. On the warm path this hands the card to
        the share sheet inside the click's own task, which is both why it is
        instant and why the sheet is allowed to open at all — see the pre-warm
@@ -1101,7 +1108,7 @@ export default function ShareMessageCard({
 
           {imageUrl && <button onClick={handleSaveAttachment} disabled={generating} className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-2xl p-4 font-black transition hover:opacity-90 disabled:opacity-50" style={{ background: "rgba(34,211,238,0.08)", border: "1px solid rgba(34,211,238,0.25)", color: "#22d3ee" }}><ImageIcon size={18} /> {generating ? "Processing..." : "Save original photo"}</button>}
 
-          {toast && <div className="mt-2.5 flex w-full items-center justify-center rounded-full px-4 py-2 text-xs font-semibold" style={{ background: "rgba(255,255,255,0.10)", backdropFilter: "blur(12px)", border: "1px solid rgba(255,255,255,0.15)", color: "#ffffff" }}>{toast}</div>}
+          {toast && <div className="mx-auto mt-2.5 flex w-fit max-w-full items-center justify-center truncate rounded-full px-4 py-2 text-xs font-semibold" style={{ background: "rgba(28,28,32,0.86)", backdropFilter: "blur(24px) saturate(180%)", border: "1px solid rgba(255,255,255,0.14)", boxShadow: "0 8px 24px rgba(0,0,0,0.32)", color: "#ffffff" }}>{toast}</div>}
           {!profileReady && <p className="mt-2 text-center text-xs text-white/70" role="status">Preparing your photo…</p>}
           <p className="mt-2 text-center text-xs text-white/60">Choose the app in your share picker. Stories may need your link added as a sticker.</p>
           <button className="mt-2 w-full text-center text-xs text-violet-300" onClick={() => {

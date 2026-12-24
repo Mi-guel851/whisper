@@ -5,10 +5,9 @@ import { displayMessage } from "../../shared/displayErrors";
 import { developerModeEnabled } from "./errors";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Animated as RNAnimated, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import Animated, {
-  Easing,
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
@@ -19,34 +18,25 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { vibrate } from "./haptics";
-import { COLORS, GLASS, popupShadow, withAlpha } from "./theme";
+import { COLORS, GLASS, popupShadow } from "./theme";
 import { useStyles } from "@/lib/theme";
 
 /**
- * Toasts — the native port of the web's notification card.
+ * Toasts — one Apple-style short HUD capsule, on both platforms.
  *
- * The web has one toast surface (`components/ToastProvider.tsx`): a compact
- * glass card, capped at 26rem, anchored bottom-centre, carrying a 3px accent
- * rail on the leading edge, an 18px glyph, an optional second line, an optional
- * action and a linear auto-dismiss bar. It reads as a piece of the product.
+ * Web (`components/ToastProvider.tsx`) and native both render a single compact
+ * frosted pill that hugs its words: fully rounded, one line, a small tinted
+ * glyph, no accent rail, no progress bar, no description paragraph and never a
+ * stack of wide cards. A new message replaces the current one in place, so two
+ * quick setting toggles cannot leave two long strips covering the screen.
  *
- * Native had a full-bleed pill instead: one line, wide, every variant the same
- * shape. A failed page therefore looked like a system alert sitting on top of
- * the app rather than Whisper telling you something — and on a modern phone the
- * strip ran edge to edge under the status bar. This file is the same card as the
- * web's, in the same order, with the same tokens, so a message looks identical
- * wherever it is read.
- *
- * Three rules kept from the old implementation, because they were right:
+ * Three rules kept from the earlier implementations, because they were right:
  *
  *   - ONE CHANNEL. Every write in the product reports through here.
  *   - THE BUZZ IS PART OF THE MESSAGE. An error you did not look at still has to
- *     reach you; a link copied does not, so `subtle` never vibrates.
- *   - NO STACKING ABOVE THREE. A queue that grows is a queue that covers the
- *     composer, and the fourth message is never more important than the screen.
- *
- * The subtle variant stays a small pill: it confirms something the user just
- * did (a copy, a tap) and a card would be more interruption than the event.
+ *     reach you; a `subtle` confirmation does not vibrate.
+ *   - SHORT LIFE. Subtle confirmations disappear in 1.5s, everything else in
+ *     2.6s; no lingering bar counting down.
  */
 
 export type ToastVariant = "info" | "success" | "error" | "warning" | "subtle";
@@ -57,12 +47,10 @@ type ToastAction = { label: string; onPress: () => void };
 type Toast = {
   id: number;
   message: string;
-  /** The second line — what happened, or what to try next. */
+  /** Kept for screen readers; never expands the capsule into a paragraph. */
   description?: string;
-  /** One-tap remedy ("Retry"), shown at the card's trailing edge. */
   action?: ToastAction;
   variant: ToastVariant;
-  /** Top by default; bottom for confirmations tied to the composer/thumb. */
   placement: ToastPlacement;
   duration: number;
 };
@@ -81,18 +69,19 @@ type ToastContextValue = {
 
 const ToastContext = createContext<ToastContextValue | null>(null);
 
-/** The web's `max-w-[26rem]`, in points. A card, not a strip. */
-const MAX_CARD_WIDTH = 416;
-/** The web's `MAX_VISIBLE`. */
-const MAX_VISIBLE = 3;
+/** The web's `max-w-[22rem]`, in points. A capsule, never a screen-width strip. */
+const MAX_PILL_WIDTH = 352;
+/** One capsule at a time, matching the web's MAX_VISIBLE. */
+const MAX_VISIBLE = 1;
 const SUBTLE_DURATION = 1500;
+const DEFAULT_DURATION = 2600;
 
 const VISUALS: Record<ToastVariant, { icon: keyof typeof Ionicons.glyphMap; accent: string }> = {
   info: { icon: "information-circle-outline", accent: COLORS.cyan },
   success: { icon: "checkmark-circle-outline", accent: COLORS.success },
   error: { icon: "alert-circle-outline", accent: COLORS.danger },
   warning: { icon: "warning-outline", accent: COLORS.warning },
-  subtle: { icon: "checkmark-circle-outline", accent: COLORS.cyan },
+  subtle: { icon: "checkmark-circle-outline", accent: COLORS.success },
 };
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
@@ -114,7 +103,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       const debug = developerModeEnabled();
       const variant = options?.variant ?? "info";
       const duration =
-        options?.duration ?? (variant === "subtle" ? SUBTLE_DURATION : 4000);
+        options?.duration ?? (variant === "subtle" ? SUBTLE_DURATION : DEFAULT_DURATION);
 
       counter.current += 1;
       const id = counter.current;
@@ -124,11 +113,13 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         description: options?.description ? displayMessage(options.description, debug) : undefined,
         action: options?.action,
         variant,
-        placement: options?.placement ?? "top",
+        placement: options?.placement ?? "bottom",
         duration,
       };
 
-      setToasts((current) => [...current, next].slice(-MAX_VISIBLE));
+      for (const timer of timers.current.values()) clearTimeout(timer);
+      timers.current.clear();
+      setToasts([next]);
 
       if (duration > 0) {
         timers.current.set(
@@ -170,16 +161,16 @@ function ToastStack({ toasts, onDismiss }: { toasts: Toast[]; onDismiss: (id: nu
   useLayoutEffect(() => { setRetained(current => [...toasts, ...current.filter(old => !toasts.some(next => next.id === old.id))].slice(0, MAX_VISIBLE)); }, [toasts]);
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const cardWidth = Math.min(Math.max(0, width - 24), MAX_CARD_WIDTH);
-  const top = retained.filter((toast) => toast.placement !== "bottom");
-  const bottom = retained.filter((toast) => toast.placement === "bottom");
+  const pillWidth = Math.min(Math.max(0, width - 32), MAX_PILL_WIDTH);
+  const top = retained.filter((toast) => toast.placement === "top");
+  const bottom = retained.filter((toast) => toast.placement !== "top");
   const render = (list: Toast[]) => list.map((toast) => (
     <ToastCard
       key={toast.id}
       toast={toast}
       visible={toasts.some(current => current.id === toast.id)}
       onExit={() => setRetained(current => current.filter(item => item.id !== toast.id))}
-      width={cardWidth}
+      width={pillWidth}
       onDismiss={onDismiss}
     />
   ));
@@ -189,7 +180,7 @@ function ToastStack({ toasts, onDismiss }: { toasts: Toast[]; onDismiss: (id: nu
       <View pointerEvents="box-none" style={[styles.stack, { top: insets.top + 8 }]} accessibilityLiveRegion="polite">
         {render(top)}
       </View>
-      <View pointerEvents="box-none" style={[styles.stack, { bottom: insets.bottom + 16 }]} accessibilityLiveRegion="polite">
+      <View pointerEvents="box-none" style={[styles.stack, { bottom: insets.bottom + 20 }]} accessibilityLiveRegion="polite">
         {render(bottom)}
       </View>
     </>
@@ -232,7 +223,7 @@ function ToastCard({
     else drag.value = withSpring(0, SPRINGS.snappy);
   }).onFinalize(() => { if (!dismissing.value) drag.value = withSpring(0, SPRINGS.snappy); });
   const enter = useAnimatedStyle(() => {
-    const from = toast.placement === "bottom" ? 60 : -60;
+    const from = toast.placement === "top" ? -32 : 32;
     return {
       opacity: Math.max(0, Math.min(1, progress.value)),
       transform: reduced ? [] : [{ translateY: from * (1 - progress.value) + drag.value }],
@@ -240,22 +231,6 @@ function ToastCard({
   });
 
   const visual = VISUALS[toast.variant];
-
-  /* The confirmation pill: no rail, no icon, no timer bar — a short iOS
-     confirmation that hugs its words instead of stretching across the screen. */
-  if (toast.variant === "subtle") {
-    return (
-      <GestureDetector gesture={swipe}><Animated.View pointerEvents={visible ? "auto" : "none"} accessibilityElementsHidden={!visible} importantForAccessibility={visible ? "auto" : "no-hide-descendants"} style={enter}>
-        <Pressable accessibilityRole="alert" accessibilityLabel={toast.message} onPress={close}>
-          <View style={[styles.subtlePill, { maxWidth: width }, popupShadow()]}>
-            <Text style={styles.subtleText} numberOfLines={2}>
-              {toast.message}
-            </Text>
-          </View>
-        </Pressable>
-      </Animated.View></GestureDetector>
-    );
-  }
 
   return (
     <GestureDetector gesture={swipe}><Animated.View pointerEvents={visible ? "auto" : "none"} accessibilityElementsHidden={!visible} importantForAccessibility={visible ? "auto" : "no-hide-descendants"} style={enter}>
@@ -266,22 +241,11 @@ function ToastCard({
         onPress={close}
         style={({ pressed }) => pressed && styles.pressed}
       >
-        <View style={[styles.card, { maxWidth: width, borderColor: withAlpha(visual.accent, 0.34) }, popupShadow()]}>
-          <View style={styles.iconWrap}>
-            <Ionicons name={visual.icon} size={16} color={visual.accent} />
-          </View>
-
-          <View style={styles.copy}>
-            <Text style={styles.message} numberOfLines={2}>
-              {toast.message}
-            </Text>
-            {toast.description ? (
-              <Text style={styles.description} numberOfLines={2}>
-                {toast.description}
-              </Text>
-            ) : null}
-          </View>
-
+        <View style={[styles.pill, { maxWidth: width }, popupShadow()]}>
+          <Ionicons name={visual.icon} size={15} color={visual.accent} />
+          <Text style={styles.message} numberOfLines={1}>
+            {toast.message}
+          </Text>
           {toast.action ? (
             <Pressable
               accessibilityRole="button"
@@ -313,49 +277,43 @@ export function useToast(): ToastContextValue {
 const styles = StyleSheet.create({
   stack: {
     position: "absolute",
-    left: 12,
-    right: 12,
+    left: 16,
+    right: 16,
     alignItems: "center",
     gap: 6,
     zIndex: 999,
   },
 });
 
-const makeStyles = () =>
-  StyleSheet.create({
-    /* The width is the text's, up to the screen/`MAX_CARD_WIDTH` cap. The old
-       card forced `width: 100%`, so "Link copied!" was a full-width bar and a
-       real error became a paragraph. */
-    card: {
+const makeStyles = () => {
+  const dark = GLASS.tint === "dark";
+  return StyleSheet.create({
+    /* Apple HUD capsule: hugs its one-line message, capped at the web's 22rem,
+       with a frosted neutral material rather than a tinted alert card. */
+    pill: {
       alignSelf: "center",
       flexDirection: "row",
-      alignItems: "flex-start",
-      gap: 8,
+      alignItems: "center",
+      gap: 7,
       maxWidth: "100%",
-      borderRadius: 22,
-      overflow: "hidden",
-      paddingVertical: 9,
-      paddingHorizontal: 12,
-      backgroundColor: COLORS.surfaceSolid,
-      borderWidth: 1,
-      borderColor: GLASS.borderStrong,
-    },
-    iconWrap: { paddingTop: 1 },
-    copy: { flexShrink: 1, minWidth: 0 },
-    message: { color: COLORS.text, fontSize: 13.5, fontWeight: "700", lineHeight: 18 },
-    description: { marginTop: 1, color: COLORS.muted, fontSize: 12, lineHeight: 16 },
-    action: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8, alignSelf: "center" },
-    actionLabel: { fontSize: 12.5, fontWeight: "800" },
-    subtlePill: {
-      alignSelf: "center",
-      maxWidth: "100%",
+      minHeight: 38,
       borderRadius: 999,
-      paddingHorizontal: 13,
-      paddingVertical: 7,
-      backgroundColor: COLORS.surfaceSolid,
+      paddingVertical: 8,
+      paddingHorizontal: 14,
+      backgroundColor: dark ? "rgba(28,28,32,0.86)" : "rgba(250,250,252,0.90)",
       borderWidth: 1,
-      borderColor: GLASS.border,
+      borderColor: dark ? "rgba(255,255,255,0.16)" : "rgba(22,23,44,0.10)",
     },
-    subtleText: { color: COLORS.text, fontSize: 12.5, fontWeight: "700", lineHeight: 17, textAlign: "center" },
+    message: {
+      flexShrink: 1,
+      color: COLORS.text,
+      fontSize: 13,
+      fontWeight: "700",
+      letterSpacing: -0.15,
+      lineHeight: 18,
+    },
+    action: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 999 },
+    actionLabel: { fontSize: 12, fontWeight: "800" },
     pressed: { opacity: 0.86 },
   });
+};
