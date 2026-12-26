@@ -3,6 +3,8 @@ import { LocalFirstRuntime } from "@/components/LocalFirstRuntime";
 import { LanguagePreferenceSync } from "@/components/LanguagePreferenceSync";
 import { SpringScreen } from "@/components/SpringScreen";
 import { SwipeBackScreen } from "@/components/SwipeBackScreen";
+import { SwipeDownDismiss } from "@/components/SwipeDownDismiss";
+import { TabSwipeNavigator } from "@/components/TabSwipeNavigator";
 import { isBackCoalescing, noteProgrammaticBack } from "@/lib/swipeBack";
 import { cancelAnimation } from "react-native-reanimated";
 import { CoinBurstLayer } from "@/components/CoinBurst";
@@ -29,13 +31,13 @@ import { SystemBars } from "@/components/SystemBars";
 import { openTab } from "@/lib/navigationActions";
 import {
   PUSH_TRANSITION,
+  FAST_ANDROID_PUSH_TRANSITION,
   MODAL_TRANSITION,
   FADE_TRANSITION,
   PROTECTED_TRANSITION,
 } from "@/lib/transitions";
 import { ThemeProvider, useTheme } from "@/lib/ThemeProvider";
 import { Stack, router, useGlobalSearchParams, usePathname, useRootNavigationState, useSegments } from "expo-router";
-import { PaystackProvider } from "react-native-paystack-webview";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { AppState, BackHandler, Platform, StyleSheet, Text, View } from "react-native";
@@ -69,7 +71,6 @@ import { BootSplash, SPLASH_BACKGROUND } from "@/components/BootSplash";
 import { ChatLaunchSurface, isDirectChatRoute } from "@/components/ChatLaunchSurface";
 import { Background } from "@/components/Background";
 import { BlurTargetView } from "@/lib/safeBlur";
-import { BlurTargetContext, type BlurTargetRef } from "@/lib/blurTargetContext";
 import { FeedDrawer } from "@/components/feed/FeedDrawer";
 import { beginHide, finish, markLaunch, useSplashPhase } from "@/lib/startup";
 import { splashDestinationReady, splashProgressLimit } from "@/lib/splashLayout";
@@ -348,15 +349,10 @@ export default function RootLayout() {
      OUTSIDE this wrap: a target containing the panel would feed the frost a
      blurred copy of itself. */
   const appContentTarget = useRef<View | null>(null);
-  const paystackKey = process.env.EXPO_PUBLIC_PAYSTACK_PUBLIC_KEY || "";
 
   useEffect(() => {
     configureGoogleSignIn();
   }, []);
-
-  // The OS image stays up until the chosen launch surface has painted.
-  // Hiding it on a fixed timeout used to expose a blank frame on slower phones.
-  const paystackActive = paystackKey.length > 12;
 
   return (
     <RootErrorBoundary>
@@ -374,7 +370,6 @@ export default function RootLayout() {
               >
                 <Background />
               </BlurTargetView>
-              <BlurTargetContext.Provider value={appBlurTarget}>
                 <View style={styles.root}>
                   <SystemBars />
                   <CoinBurstLayer/>
@@ -397,54 +392,30 @@ export default function RootLayout() {
                             style={styles.root}
                             collapsable={false}
                           >
-                          {/* Paystack only when key valid — prevents crash on empty key (login force-stop root cause) */}
-                          {paystackActive ? (
-                            <PaystackProvider
-                              publicKey={paystackKey}
-                              currency="NGN"
-                              /* The web's inline PaystackPop shows every channel the
-                                 account has enabled; the webview SDK defaults to
-                                 `['card']`, which is why the native store looked
-                                 card-only next to the web. Ask for the full set —
-                                 Paystack hides any channel the account lacks. */
-                              defaultChannels={["card", "bank", "bank_transfer", "ussd", "mobile_money", "qr", "apple_pay"]}
-                            >
-                              <RootShell />
-                              <LocalFirstRuntime />
-                              <TypingSparks />
-                              <TermsGate />
-                              <SocialFollowPrompt />
-                              <AppBackToastRegistrar />
-                              <CrashWatch />
-                              <BanGate />
-                              <AnnouncementPrompt />
-                              <PremiumExpirationReminder />
-                              <CallSessionProvider />
-                              <BackgroundPresencePrompt />
-                            </PaystackProvider>
-                          ) : (
-                            <>
-                              <RootShell />
-                              <LocalFirstRuntime />
-                              <TypingSparks />
-                              <TermsGate />
-                              <SocialFollowPrompt />
-                              <AppBackToastRegistrar />
-                              <CrashWatch />
-                              <BanGate />
-                              <AnnouncementPrompt />
-                              <PremiumExpirationReminder />
-                              <CallSessionProvider />
-                            </>
-                          )}
+                          {/* Paystack checkout is hosted (Linking.openURL on the
+                              server's authorization URL); nothing in the app
+                              calls usePaystack, so mounting the WebView SDK's
+                              provider at the root only added a Modal and a
+                              WebView dependency to every screen's tree. */}
+                          <RootShell />
+                          <LocalFirstRuntime />
+                          <TypingSparks />
+                          <TermsGate />
+                          <SocialFollowPrompt />
+                          <AppBackToastRegistrar />
+                          <CrashWatch />
+                          <BanGate />
+                          <AnnouncementPrompt />
+                          <PremiumExpirationReminder />
+                          <CallSessionProvider />
+                          <BackgroundPresencePrompt />
                           </BlurTargetView>
                           <PopupBackdropHost target={appContentTarget} />
-                          {/* One drawer, one mount point (task 34): hoisted
-                              out of the paystack ternary but INSIDE the
-                              session/toast providers it reads, and outside
-                              the content target so its frost never samples
-                              itself. OverlayLayer's z-order keeps it above
-                              every screen and the dock. */}
+                          {/* One drawer, one mount point (task 34): inside the
+                              session/toast providers it reads, and outside the
+                              content target so its frost never samples itself.
+                              OverlayLayer's z-order keeps it above every screen
+                              and the dock. */}
                           <FeedDrawerOverlay />
                           {/* Mounted LAST so it can be seen over every screen:
                               a downloaded-and-waiting OTA bundle says so
@@ -456,7 +427,6 @@ export default function RootLayout() {
                     </ToastProvider>
                   </SessionProvider>
                 </View>
-              </BlurTargetContext.Provider>
             </View>
           </ThemeProvider>
         </SafeAreaProvider>
@@ -507,7 +477,7 @@ function RouteTransitionWork({ routeKey, children }: { routeKey?: string; childr
     const owner = `route:${routeKey ?? "root"}`;
     // Mount precedes transitionStart on Android. Reserve the quiet window now;
     // transitionEnd releases it. Initial/deep-linked scenes have a short fallback.
-    pauseUiWork(owner, 350);
+    pauseUiWork(owner, 180);
     return () => resumeUiWork(owner);
   }, [routeKey]);
   return <>{children}</>;
@@ -528,11 +498,23 @@ function screenWithAssistant({
   /* SwipeBackScreen wraps SpringScreen so the Android edge pan translates
      the screen's painted canvas with its content; the tab shell is exempt
      (a root has no previous screen to reveal) and SwipeBackScreen itself
-     exempts the gesture-locked routes listed in lib/swipeBack.ts. */
+     exempts the gesture-locked routes listed in lib/swipeBack.ts. The tab
+     shell instead gets TabSwipeNavigator: left/right edge swipes move to the
+     adjacent native tab without adding a second dock. Modal routes get
+     SwipeDownDismiss for Snapchat-style pull-down exit; pushed scenes paint
+     in their final position (`instant`) because the native fade is the
+     transition, so no second JS entrance delays the page's content. */
+  const pushed = (
+    <SwipeDownDismiss routeName={route?.name}>
+      <SwipeBackScreen routeName={route?.name}>
+        <SpringScreen instant backgroundColor={["(auth)", "forgot-password", "change-password", "complete-profile", "setup"].includes(route?.name ?? "") ? "#050208" : undefined}>{children}</SpringScreen>
+      </SwipeBackScreen>
+    </SwipeDownDismiss>
+  );
   return (
     <RouteErrorBoundary key={route?.key} label={route?.key}>
       <RouteTransitionWork routeKey={route?.key}>
-        <GlobalWhispersAiScreen>{route?.name === "(tabs)" ? children : <SwipeBackScreen routeName={route?.name}><SpringScreen backgroundColor={["(auth)", "forgot-password", "change-password", "complete-profile", "setup"].includes(route?.name ?? "") ? "#050208" : undefined}>{children}</SpringScreen></SwipeBackScreen>}</GlobalWhispersAiScreen>
+        <GlobalWhispersAiScreen>{route?.name === "(tabs)" ? <TabSwipeNavigator>{children}</TabSwipeNavigator> : pushed}</GlobalWhispersAiScreen>
       </RouteTransitionWork>
     </RouteErrorBoundary>
   );
@@ -570,6 +552,10 @@ const AppNavigator = React.memo(function AppNavigator({ contentStyle }: { conten
     const sub = AppState.addEventListener("change", setUiWorkAppState);
     return () => { sub.remove(); setUiWorkAppState("active"); };
   }, []);
+  /* Android's react-native-screens v4 ignores `animationDuration` and uses
+     `config_mediumAnimTime` (400ms) for slides; the native fade is 150ms and
+     starts painting on frame one. iOS keeps its 220ms native slide. */
+  const platformPush = Platform.OS === "android" ? FAST_ANDROID_PUSH_TRANSITION : PUSH_TRANSITION;
   return (
     <Stack
       screenListeners={screenWorkListeners}
@@ -591,7 +577,7 @@ const AppNavigator = React.memo(function AppNavigator({ contentStyle }: { conten
            interactive pop moves whole native views and needs no reveal. */
         contentStyle: (Platform.OS === "android" ? { backgroundColor: "transparent" } : contentStyle) as never,
         freezeOnBlur: true,
-        ...PUSH_TRANSITION,
+        ...platformPush,
       }}
     >
       {/* Auth + Protected — no swipe back */}
@@ -620,7 +606,7 @@ const AppNavigator = React.memo(function AppNavigator({ contentStyle }: { conten
           frozen while covered, so returning to the inbox restores the exact
           scroll position and conversation state. Other screens inherit
           PUSH_TRANSITION from screenOptions. */}
-      <Stack.Screen name="conversation" options={{ ...PUSH_TRANSITION, freezeOnBlur: true }} />
+      <Stack.Screen name="conversation" options={{ ...platformPush, freezeOnBlur: true }} />
     </Stack>
   );
 });

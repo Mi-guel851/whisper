@@ -250,7 +250,7 @@ ok(
 );
 ok(
   "the cover artwork uses the shared brand ramp and adapts to the palette",
-  /<ProfileCoverArtwork \/>/.test(nativeCover) &&
+  /<ProfileCoverArtwork avatarUrl=\{avatarUrl\} \/>/.test(nativeCover) &&
     /BRAND_GRADIENT\[2\]/.test(nativeCoverArtwork) &&
     /const light = GLASS\.tint === "light";/.test(nativeCoverArtwork) &&
     /const mono = PALETTE_ID === "mono";/.test(nativeCoverArtwork)

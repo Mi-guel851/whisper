@@ -9,7 +9,7 @@
     "updates": {
       "enabled": true,
       "url": "https://u.expo.dev/3da60b01-d9c1-4966-ac16-456dbf0d7d7c",
-      "checkAutomatically": "ON_LOAD",
+      "checkAutomatically": "MANUAL",
       "fallbackToCacheTimeout": 0,
       "requestHeaders": {
         "expo-channel-name": "production"

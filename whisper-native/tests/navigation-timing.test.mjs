@@ -24,7 +24,8 @@ const profileTab = read("../screens/profile/ProfileScreen.tsx");
 test("navigation uses the centralized native transition timings", () => {
   const transitions = read("../lib/transitions.ts");
   assert.match(transitions, /PUSH_TRANSITION = \{[\s\S]*?animation: "slide_from_right",\s*animationDuration: 220/);
-  assert.match(transitions, /MODAL_TRANSITION = \{[\s\S]*?animation: "slide_from_bottom",\s*animationDuration: 180/);
+  assert.match(transitions, /FAST_ANDROID_PUSH_TRANSITION = \{[\s\S]*?animation: "fade"/);
+  assert.match(transitions, /MODAL_TRANSITION = \{[\s\S]*?animation: "fade",\s*animationDuration: 120/);
   assert.match(transitions, /FADE_TRANSITION = \{[\s\S]*?animation: "fade",\s*animationDuration: 120/);
   assert.match(layout, /PROTECTED_TRANSITION/);
   assert.match(layout, /MODAL_TRANSITION/);

@@ -26,9 +26,10 @@ import { UPDATE_PROMPT_DELAY_MS, UPDATE_RECHECK_MS } from "@/lib/updateInfo";
  * THE BUG THIS FIXES (2026-11-18, field report): a fix was merged and published
  * over the air, and the phone kept showing the old screen. Nothing was broken.
  * `app.json` asks for a *non-blocking* update (`fallbackToCacheTimeout: 0`,
- * `checkAutomatically: "ON_LOAD"`), which means the new bundle downloads during
- * one launch and is applied at the **next cold start** — behaviour
- * `tests/native-ota-updates.test.mjs` pins and `BUILD-ANDROID.md` documents as
+ * `checkAutomatically: "MANUAL"` — this component owns the check once the first
+ * screen has painted, so startup never competes with a CDN round trip), which
+ * means the new bundle downloads during one launch and is applied at the
+ * **next cold start** — behaviour `BUILD-ANDROID.md` documents as
  * "Two launches". But the app never said so: a person publishes, reopens,
  * sees the previous screen, and reasonably concludes the change never shipped.
  *

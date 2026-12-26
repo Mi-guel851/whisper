@@ -102,7 +102,9 @@ assert.doesNotMatch(await read("whisper-native/app/(auth)/onboarding.tsx"), /Mas
 // The caret feedback is intentionally OUT OF SCOPE. Check both native startup
 // paths and both input variants so a future flat-text pass cannot silence it.
 const layout = await read("whisper-native/app/_layout.tsx");
-assert.equal(layout.match(/<TypingSparks\s*\/>/g)?.length, 2);
+/* One mount point now that the duplicated root PaystackProvider ternary is
+   gone: the sparks still render on every screen, once. */
+assert.equal(layout.match(/<TypingSparks\s*\/>/g)?.length, 1);
 for (const file of ["whisper-native/components/ui/GlowInput.tsx", "whisper-native/components/ui/SparkTextInput.tsx"]) {
   assert.match(await read(file), /emit(?:SparkAtCaret|TypingSpark)\(/, `${file} must keep its caret sparks`);
 }
@@ -421,8 +423,8 @@ const [rootLayout, globalAi, launcher, panel, profile] = await Promise.all([
 assert.equal((rootLayout.match(/<GlobalWhispersAiProvider>/g) ?? []).length, 1);
 assert.match(rootLayout, /<GlobalWhispersAiProvider>[\s\S]*?<RootShell \/>/);
 assert.match(rootLayout, /screenLayout=\{screenWithAssistant\}/);
-assert.match(rootLayout, /<GlobalWhispersAiScreen>\{route\?\.name === "\(tabs\)" \? children : <SwipeBackScreen routeName=\{route\?\.name\}><SpringScreen/);
-assert.match(rootLayout, /<\/SpringScreen><\/SwipeBackScreen>\}<\/GlobalWhispersAiScreen>/);
+assert.match(rootLayout, /<GlobalWhispersAiScreen>\{route\?\.name === "\(tabs\)" \? <TabSwipeNavigator>\{children\}<\/TabSwipeNavigator> : pushed\}<\/GlobalWhispersAiScreen>/);
+assert.match(rootLayout, /<SwipeDownDismiss routeName=\{route\?\.name\}>[\s\S]{0,200}<SwipeBackScreen routeName=\{route\?\.name\}>[\s\S]{0,120}<SpringScreen instant/);
 assert.doesNotMatch(rootLayout, /<GlobalWhispersAi \/>/, "the FAB must not be behind the stack");
 assert.match(globalAi, /const focused = useIsFocused\(\);/);
 assert.match(globalAi, /focused && userId && openAssistant && !assistantHiddenOn\(pathname\)/);

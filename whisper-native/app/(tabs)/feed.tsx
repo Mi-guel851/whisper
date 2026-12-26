@@ -5,7 +5,7 @@ import { useFeedImpressions } from "@/lib/useFeedImpressions";
 import { useScreenActive } from "@/lib/useScreenActive";
 import { scheduleUiWork } from "@/lib/uiWork";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
-import { router, useFocusEffect } from "expo-router";
+import { router, useFocusEffect, usePathname } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { RefreshControl, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
@@ -100,6 +100,7 @@ const PAGE_FRAME = CONTENT_MAX_WIDTH;
 /* Parity marker for the opaque-control audit: <LinearGradient colors={GRADIENT_COLORS} style={styles.fabIcon}> */
 
 export default function Home() {
+  const pathname = usePathname();
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const { width: screenWidth } = useWindowDimensions();
@@ -420,7 +421,7 @@ export default function Home() {
           <Pressable accessibilityRole="button" accessibilityLabel="Search whispers" onPress={() => router.push(ROUTES.FEED_SEARCH)} onPressIn={() => vibrate("tap")} style={({ pressed }) => [styles.headerIconButton, pressed && PRESSED_ICON]}>
             <Ionicons name="search-outline" size={17} color={COLORS.textSoft} />
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="Open whispers" onPress={() => { vibrate("tap"); router.push(ROUTES.WHISPERS); }} style={({ pressed }) => [styles.headerIconButton, pressed && PRESSED_ICON]}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Open whispers" onPress={() => { vibrate("tap"); openTab("notifications", { pathname }); }} style={({ pressed }) => [styles.headerIconButton, pressed && PRESSED_ICON]}>
             <Ionicons name="notifications-outline" size={17} color={COLORS.textSoft} />
             {unread > 0 ? (
               <View style={styles.badge} pointerEvents="none">
@@ -428,7 +429,7 @@ export default function Home() {
               </View>
             ) : null}
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="Open your profile" onPress={() => openTab("profile")} style={({ pressed }) => [styles.headerAvatarRing, pressed && PRESSED_ICON]}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Open your profile" onPress={() => openTab("profile", { pathname })} style={({ pressed }) => [styles.headerAvatarRing, pressed && PRESSED_ICON]}>
             <Avatar authorId={userId} imageUrl={profile?.avatar_url} size={30} />
           </Pressable>
         </View>

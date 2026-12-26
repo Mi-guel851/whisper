@@ -89,8 +89,11 @@ export function KeyboardShift({
 
     const showSub = Keyboard.addListener("keyboardDidShow", onShow);
     const hideSub = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide", onHide);
+    /* The keyboard is already up when focus moves to another field, so there
+       is no layout settle to wait for — apply directly instead of creating a
+       timer on every field switch inside a form or chat. */
     const unsubFocus = subscribeInputFocus(() => {
-      if (keyboardTopRef.current > 0) later(0);
+      if (keyboardTopRef.current > 0) apply();
     });
 
     return () => {

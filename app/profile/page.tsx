@@ -317,7 +317,7 @@ export default function ProfilePage() {
         {/* ── MOBILE / TABLET: single column ─────────────────────── */}
         <div className="mx-auto w-full max-w-xl lg:hidden">
           <div className="relative">
-            <ProfileCover onEdit={() => setEditOpen(true)} appearance="own" />
+            <ProfileCover onEdit={() => setEditOpen(true)} appearance="own" avatarUrl={profile.avatar_url} />
             {canGoBack && (
               <button
                 type="button"
@@ -347,7 +347,7 @@ export default function ProfilePage() {
         {/* ── DESKTOP: full-width cover + two-column body ────────── */}
         <div className="hidden lg:block">
           <div className="relative">
-            <ProfileCover onEdit={() => setEditOpen(true)} appearance="own" />
+            <ProfileCover onEdit={() => setEditOpen(true)} appearance="own" avatarUrl={profile.avatar_url} />
             {canGoBack && (
               <button
                 type="button"

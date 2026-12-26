@@ -17,6 +17,7 @@ export function CoverBanner({
   editLabel = "Edit profile",
   onEditPress,
   insetTop = 8,
+  avatarUrl,
 }: {
   height?: number;
   /** Tap on the banner body — the cover-photo placeholder. */
@@ -28,12 +29,14 @@ export function CoverBanner({
   onEditPress?: () => void;
   /** Clear the status bar: pills start this far below the banner's top edge. */
   insetTop?: number;
+  /** Owner's avatar, previewed as a decode-time blurred cover backdrop. */
+  avatarUrl?: string | null;
 }) {
   const styles = useStyles(makeStyles);
 
   return (
     <View style={[styles.banner, { height }]}>
-      <ProfileCoverArtwork />
+      <ProfileCoverArtwork avatarUrl={avatarUrl} />
 
       {/* The cover-photo tap target sits under the pills. */}
       {onPress ? (

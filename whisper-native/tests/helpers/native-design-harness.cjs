@@ -27,6 +27,7 @@ module.exports = function designHarness(width = 390) {
     '@/components/feed/LikeBurst':{LikeBurst:()=>null,LikeBurstLayer:()=>null,LikeBurstProvider:({children})=>children},
     react: React, 'react-native': RN, 'react-native-svg': svg,
     'expo-linear-gradient': { LinearGradient: gradient },
+    'expo-image': { Image: ({ style, ...props }) => React.createElement('img', { style: RN.StyleSheet.flatten(style), alt: props.alt ?? '' }) },
     'react-native-reanimated': { __esModule: true, default: { View: RN.View }, useReducedMotion: () => true, useSharedValue: value => ({ value }), useAnimatedStyle: () => ({}), cancelAnimation() {}, Easing: {} },
     'expo-router': { router: { push() {}, navigate() {} }, useFocusEffect() {} },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) },

@@ -4,7 +4,8 @@ import ShareMessageCard from "@/components/ShareMessageCard";
 import { useSignInGate } from "@/components/SignInPrompt";
 import * as Clipboard from "expo-clipboard";
 import { LinearGradient } from "expo-linear-gradient";
-import { router } from "expo-router";
+import { router, usePathname } from "expo-router";
+import { openTab } from "@/lib/navigationActions";
 import { useCallback, useEffect, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
@@ -116,6 +117,7 @@ function Disclosure({
  * ------------------------------------------------------------------------ */
 
 function RecentWhispers() {
+  const pathname = usePathname();
   const styles = useStyles(makeStyles);
   const { userId } = useSession();
   const [rows, setRows] = useState<Whisper[]>([]);
@@ -157,7 +159,7 @@ function RecentWhispers() {
         <Pressable
           onPress={() => {
             vibrate("tap");
-            router.push(ROUTES.WHISPERS);
+            openTab("notifications", { pathname });
           }}
           accessibilityRole="button"
           accessibilityLabel="View all whispers"
