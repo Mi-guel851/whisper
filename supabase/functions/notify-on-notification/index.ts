@@ -408,6 +408,27 @@ Deno.serve(async (req) => {
     }
     if (callerAvatar) enrichedMeta.caller_avatar = callerAvatar;
     if (senderAvatar) enrichedMeta.sender_avatar = senderAvatar;
+    /* The lock-screen call screen labels voice vs video from the SERVER's
+       record — call_logs.call_type — never from client-written metadata,
+       which this function deliberately does not trust for identity. The
+       native full-screen surface shows a neutral "Incoming call" when the
+       fact is absent. Best-effort: a missing row must not block the push. */
+    if (isCall && !enrichedMeta.call_type) {
+      const callIdForType = String(meta.call_id ?? meta.callId ?? "");
+      if (callIdForType) {
+        try {
+          const { data: callLog } = await supabase
+            .from("call_logs")
+            .select("call_type")
+            .eq("call_id", callIdForType)
+            .maybeSingle();
+          const callType = (callLog as { call_type?: unknown } | null)?.call_type;
+          if (callType === "video" || callType === "audio") enrichedMeta.call_type = callType;
+        } catch (_) {
+          // fetch is best-effort — the neutral label is the fallback
+        }
+      }
+    }
     /* The Call back button and the ring overlay both need the caller's identity
        in the payload; the missed-call row carries caller_id already (the
        migration stamps it), so only the display pair is added here. */

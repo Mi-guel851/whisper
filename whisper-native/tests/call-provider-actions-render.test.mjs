@@ -67,7 +67,7 @@ function harness({ userId = "me", pending = null, rows = [] } = {}) {
     "@/lib/observeBridge": { recordObserveEvent: noop }, "@/lib/toast": { useToast: () => ({ showToast: noop }) },
     "@/lib/calls/webrtcStub": { WEBRTC_AVAILABLE: false, RTCView: null },
     "@/lib/calls/callKeep": { mintCallUUID: () => "test-call-uuid", reportIncomingCall: noop, reportOutgoingCall: noop, reportCallAnswered: noop, reportCallEnded: noop, subscribeCallKeepActions: () => noop },
-    "@/lib/calls/callForeground": { stopCallForeground: noop, syncCallForeground: noop, subscribeCallNotificationActions: () => noop },
+    "@/lib/calls/callForeground": { stopCallForeground: noop, syncCallForeground: noop, subscribeCallNotificationActions: () => noop, reportNativeCallState: noop, getNativeCallState: async () => null },
     "@/lib/calls/callStatusCopy": { callStatusCopy: () => "" },
     "@/lib/calls/callSurfacePolicy": { callSurfaceFor: () => ({ kind: "none" }), shouldMinimizeOnRouteChange: () => false },
     "@/lib/calls/incomingCallChannel": { wasIncomingCallStopped: async () => false, ensureIncomingCallChannel: async () => true, ensureIncomingCallNotification: async () => true },

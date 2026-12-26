@@ -291,11 +291,29 @@ function patchCallResponseSource(source) {
 `);
   }
   const marker = "WHISPER_NATIVE_CALL_ACTION";
-  if (source.includes(marker)) return source;
+  const stateMarker = "WHISPER_NATIVE_CALL_STATE";
+  const stateTransition = `      // ${stateMarker}: the decision lands in the native record BEFORE the
+      // ring stops — dismissal would otherwise retire it as a generic ENDED,
+      // and an answered call must never read as ended in the native record.
+      expo.modules.notifications.whisper.WhisperCallStateMachine.transition(context, callId,
+        if (notificationResponse.actionIdentifier == "whisper-call-accept") expo.modules.notifications.whisper.WhisperCallStateMachine.State.CONNECTING else expo.modules.notifications.whisper.WhisperCallStateMachine.State.DECLINED)
+`;
+  if (source.includes(marker)) {
+    // Upgrade an already-patched handler in place: same transition, inserted
+    // before the existing stop() in the injected block. Idempotent on the
+    // marker, so a second prebuild returns the source unchanged.
+    if (!source.includes(stateMarker)) {
+      const stopLine = "      expo.modules.notifications.whisper.WhisperIncomingCallService.stop(context, callId)";
+      if (source.includes(stopLine)) {
+        source = source.replace(stopLine, () => `${stateTransition}${stopLine}`);
+      }
+    }
+    return source;
+  }
   const anchor = '      NotificationsService.dismiss(context, arrayOf(notificationResponse.notification.notificationRequest.identifier))';
   const extra = `      // ${marker}: silence immediately; decline uses only the scoped installation lease.
       val callId = notificationResponse.notification.notificationRequest.identifier
-      expo.modules.notifications.whisper.WhisperIncomingCallService.stop(context, callId)
+${stateTransition}      expo.modules.notifications.whisper.WhisperIncomingCallService.stop(context, callId)
       if (notificationResponse.actionIdentifier == "whisper-call-decline") {
         try {
           Class.forName(context.packageName + ".push.WhisperPushRecovery")
@@ -396,6 +414,7 @@ function applyIncomingCallPatch(projectRoot) {
   fs.writeFileSync(path.join(whisperDir, "WhisperIncomingCall.kt"), WHISPER_INCOMING_CALL_KOTLIN);
   fs.copyFileSync(path.join(__dirname, "android", "WhisperIncomingCallActivity.kt"), path.join(whisperDir, "WhisperIncomingCallActivity.kt"));
   fs.copyFileSync(path.join(__dirname, "android", "WhisperIncomingCallService.kt"), path.join(whisperDir, "WhisperIncomingCallService.kt"));
+  fs.copyFileSync(path.join(__dirname, "android", "WhisperCallStateMachine.kt"), path.join(whisperDir, "WhisperCallStateMachine.kt"));
 
   /* MOD ORDER IN EXPO IS NOT THE ORDER IN app.json.
    *

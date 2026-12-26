@@ -18,10 +18,12 @@ import { recordObserveEvent } from "@/lib/observeBridge";
 import { useToast } from "@/lib/toast";
 import { RTCView, WEBRTC_AVAILABLE } from "@/lib/calls/webrtcStub";
 import {
+  reportNativeCallState,
   stopCallForeground,
   subscribeCallNotificationActions,
   syncCallForeground,
 } from "@/lib/calls/callForeground";
+import type { NativeCallState } from "@/lib/calls/callForeground";
 import { callStatusCopy } from "@/lib/calls/callStatusCopy";
 import { callSurfaceFor, shouldMinimizeOnRouteChange } from "@/lib/calls/callSurfacePolicy";
 import { ensureIncomingCallChannel, ensureIncomingCallNotification, wasIncomingCallStopped } from "@/lib/calls/incomingCallChannel";
@@ -649,6 +651,36 @@ export default function CallSessionProvider() {
     });
     return () => subscription.remove();
   }, [call.conversationId, call.muted, call.startedAt, call.status, call.remoteRinging, name]);
+
+  /* THE NATIVE RECORD MIRRORS THE MEDIA PHASE.
+   *
+   * Kotlin owns the ring without JS (RINGING → CONNECTING/DECLINED/
+   * CANCELLED/MISSED in `WhisperCallStateMachine`). Once the call is live,
+   * JS is the only witness to CONNECTED / RECONNECTING / the real ending,
+   * so it mirrors those back. The native machine is idempotent — a late
+   * mirror can never resurrect or rewrite a terminal outcome (an ENDED
+   * mirror after a native DECLINED is refused) — and every report is a
+   * guarded no-op when the bridge is absent. The `idle` snapshot carries
+   * no callId, so the ending is reported against the last incoming call
+   * this provider owned. */
+  const lastIncomingCallIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (Platform.OS !== "android") return;
+    if (call.direction === "incoming" && call.callId) {
+      lastIncomingCallIdRef.current = call.callId;
+    }
+    const mediaState: NativeCallState | null =
+      call.status === "incoming" ? "RINGING" :
+      call.status === "connecting" ? "CONNECTING" :
+      call.status === "in_call" ? "CONNECTED" :
+      call.status === "reconnecting" ? "RECONNECTING" : null;
+    if (mediaState && call.callId) {
+      reportNativeCallState(call.callId, mediaState);
+    } else if (call.status === "idle" && lastIncomingCallIdRef.current) {
+      reportNativeCallState(lastIncomingCallIdRef.current, "ENDED");
+      lastIncomingCallIdRef.current = null;
+    }
+  }, [call.status, call.callId, call.direction]);
 
   /* The notification's buttons. "end" runs the engine's own hang-up path
      (settle the call log, broadcast end, release media); "mute" is the same
