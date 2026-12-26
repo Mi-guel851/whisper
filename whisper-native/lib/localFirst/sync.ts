@@ -6,7 +6,7 @@ import {
   deleteArchivedWhispers,
 } from "../privateSnapshotStore";
 import { messageTime } from "../messageStoreCore";
-import { fetchProfile } from "../profile";
+import { fetchProfile, flushPendingAccountPrefs } from "../profile";
 import { generatedAvatarUrl, ensureAnonNames } from "../identity";
 import { AppState } from "react-native";
 import { onForeground, onReconnect, isOnline, isTransportError } from "../net";
@@ -42,6 +42,8 @@ import {
   saveConversations,
   localReactions,
   saveReactions,
+  advanceConversationSyncCursor,
+  setConversationSyncCursor,
 } from "./repository";
 import {
   cleanMediaPartials,
@@ -109,6 +111,12 @@ export async function syncPrivateData(owner: string, reason = "refresh") {
   const task = (async () => {
     update({ state: "syncing", error: null });
     try {
+      /* Preference changes made offline (notification switches, message-gate
+         switches) upload here, in parallel with the data sync; a failure
+         leaves them queued for the next cycle instead of failing this one.
+         The typeof guard keeps older/host partial profile modules safe. */
+      if (typeof flushPendingAccountPrefs === "function")
+        void flushPendingAccountPrefs(owner).catch(() => {});
       const hadHistory = !!(await withAccountDb(owner, (db) =>
         db.getFirstAsync(
           "SELECT id FROM messages UNION ALL SELECT id FROM whispers LIMIT 1"
@@ -123,8 +131,13 @@ export async function syncPrivateData(owner: string, reason = "refresh") {
       ]);
       current();
       for (const row of rows)
-        if (previews[row.id])
+        if (previews[row.id]) {
           await saveTranscript(owner, row.id, [previews[row.id]]);
+          /* The preview is the server's newest row for the thread; once it
+             is persisted the local cursor may reach it even if the 60-row
+             window below turns out to be skippable. */
+          await advanceConversationSyncCursor(owner, row.id, previews[row.id]);
+        }
       const old = await localInbox(owner);
       await saveInbox(owner, {
         rows,
@@ -194,6 +207,16 @@ export async function syncPrivateData(owner: string, reason = "refresh") {
           keepIds: recent.map((m) => m.id),
         });
         if (markerKey) await setLocalValue(owner, markerKey, previewId);
+        /* The structured cursor is what lets the chat screen skip its own
+           refetch entirely (see repository.getConversationSyncCursor). */
+        const syncedNewest = recent.at(-1);
+        if (syncedNewest)
+          await setConversationSyncCursor(
+            owner,
+            row.id,
+            { id: syncedNewest.id, created_at: syncedNewest.created_at },
+            recent.length < 60
+          );
       }
       if (download) {
         const session = await authRequest("private sync session", () =>
@@ -331,8 +354,13 @@ export function startPrivateSync(owner: string) {
                 await db.runAsync("DELETE FROM messages WHERE id=?", [row.id!]);
               }
             });
-        } else if (cid && row.id && (await localConversation(owner, cid)))
+        } else if (cid && row.id && (await localConversation(owner, cid))) {
           await saveTranscript(owner, cid, [row as DirectMessage]);
+          /* A persisted realtime arrival is server truth up to this row;
+             advancing the cursor here is what stops the next chat open
+             from refetching a page that is already on disk. */
+          await advanceConversationSyncCursor(owner, cid, row as DirectMessage);
+        }
         else void syncPrivateData(owner, "event");
         notifyLocal(owner);
       })().catch(() => {});

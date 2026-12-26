@@ -116,6 +116,7 @@
         }
       ],
       "expo-font",
+      "expo-background-task",
       [
         "@config-plugins/react-native-webrtc",
         {

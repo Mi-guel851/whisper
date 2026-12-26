@@ -10,6 +10,7 @@ import OfficialBadge from "@/components/OfficialBadge";
 import { TimelineImage } from "@/components/TimelineImage";
 import { useAnonName } from "@/lib/identity";
 import { generatedAvatarUrl } from "@/lib/identity";
+import { useNetworkState } from "@/lib/net";
 import { COLORS, GRADIENT_COLORS, useStyles } from "@/lib/theme";
 
 /**
@@ -47,8 +48,26 @@ export function Avatar({
   const styles = useStyles(makeStyles);
   const rounded = size / 2;
   const ImageView = TimelineImage;
-  const [offlineAvatar,setOfflineAvatar]=useState<string|null>(null);
-  useEffect(()=>{let alive=true;setOfflineAvatar(null);const owner=localAccount();if(owner&&authorId)void(async()=>{const reference=imageUrl?imageUrl.split("?")[0]:generatedAvatarUrl(authorId);const id=imageUrl?`avatar:${authorId}:${reference}`:`avatar:${authorId}`;let uri=await localMedia(owner,id);if(!uri&&reference&&(persistent||authorId===owner)&&await autoDownloadAllowed(owner))uri=await resolveMedia({owner,id,kind:"avatar",source:async()=>imageUrl??generatedAvatarUrl(authorId),extension:"png"});if(alive)setOfflineAvatar(uri)})().catch(()=>{});return()=>{alive=false}},[authorId,imageUrl,persistent]);
+  const network = useNetworkState();
+  const [offlineAvatar,setOfflineAvatar]=useState<{key:string;uri:string|null}|null>(null);
+  const avatarKey = authorId ? `${authorId}:${imageUrl?imageUrl.split("?")[0]:generatedAvatarUrl(authorId)}` : "";
+  useEffect(()=>{let alive=true;const owner=localAccount();if(owner&&authorId)void(async()=>{const reference=imageUrl?imageUrl.split("?")[0]:generatedAvatarUrl(authorId);const id=imageUrl?`avatar:${authorId}:${reference}`:`avatar:${authorId}`;let uri=await localMedia(owner,id);if(!uri&&reference&&(persistent||authorId===owner)&&await autoDownloadAllowed(owner))uri=await resolveMedia({owner,id,kind:"avatar",source:async()=>imageUrl??generatedAvatarUrl(authorId),extension:"png"});if(alive)setOfflineAvatar({key:avatarKey,uri})})().catch(()=>{});return()=>{alive=false}},[authorId,imageUrl,persistent,avatarKey]);
+  /* The persistent file, when this identity has one, is the only uri the
+     offline branch may render. Without it the remote URL would go to the
+     HTTP image cache and come back as a broken placeholder — a deliberate
+     neutral face is the honest offline state for a never-downloaded avatar. */
+  const localUri = offlineAvatar?.key===avatarKey ? offlineAvatar.uri : null;
+  const offlineWithoutFile = network==="offline" && !localUri;
+  const placeholder = (
+    <View
+      style={[
+        styles.placeholder,
+        { width: size - 4, height: size - 4, borderRadius: rounded },
+      ]}
+    >
+      <Ionicons name="person" size={size * 0.45} color={COLORS.muted} />
+    </View>
+  );
 
   const inner = official ? (
     <View
@@ -64,33 +83,28 @@ export function Avatar({
       />
     </View>
   ) : imageUrl ? (
+    offlineWithoutFile ? placeholder : (
     <ImageView
-      uri={offlineAvatar??imageUrl}
+      uri={localUri??imageUrl}
       preview={imageUrl}
       style={{ width: size - 4, height: size - 4, borderRadius: rounded }}
       contentFit="cover"
       transition={0}
       cachePolicy="memory-disk"
     />
+    )
   ) : authorId ? (
+    offlineWithoutFile ? placeholder : (
     <ImageView
-      uri={offlineAvatar??generatedAvatarUrl(authorId)}
+      uri={localUri??generatedAvatarUrl(authorId)}
       preview={generatedAvatarUrl(authorId)}
       style={{ width: size - 4, height: size - 4, borderRadius: rounded }}
       contentFit="cover"
       transition={0}
       cachePolicy="memory-disk"
     />
-  ) : (
-    <View
-      style={[
-        styles.placeholder,
-        { width: size - 4, height: size - 4, borderRadius: rounded },
-      ]}
-    >
-      <Ionicons name="person" size={size * 0.45} color={COLORS.muted} />
-    </View>
-  );
+    )
+  ) : placeholder;
 
   if (!ring) {
     /* Centred, not pinned to the top-left: `inner` is `size - 4` wide inside a

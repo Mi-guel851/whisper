@@ -1,5 +1,5 @@
 /** Additive, transactional migrations. Never replace an account database. */
-export const LOCAL_SCHEMA_VERSION = 1;
+export const LOCAL_SCHEMA_VERSION = 2;
 export const MIGRATIONS = [
   `
  CREATE TABLE IF NOT EXISTS messages(conversation_id TEXT NOT NULL,id TEXT NOT NULL,sent_at INTEGER NOT NULL,body TEXT NOT NULL CHECK(json_valid(body)),
@@ -34,5 +34,25 @@ export const MIGRATIONS = [
  CREATE TABLE IF NOT EXISTS restore_index(id TEXT PRIMARY KEY NOT NULL);
  CREATE TABLE IF NOT EXISTS media_refs(media_id TEXT NOT NULL,message_id TEXT NOT NULL,PRIMARY KEY(media_id,message_id));
  CREATE TABLE IF NOT EXISTS downloads(id TEXT PRIMARY KEY NOT NULL,state TEXT NOT NULL,received INTEGER NOT NULL DEFAULT 0,total INTEGER NOT NULL DEFAULT 0,updated_at INTEGER NOT NULL,error TEXT);
+`,
+  /*
+   * v2 — structured synchronization cursors and the indexes the local-first
+   * reads actually use. Additive only: every statement is IF NOT EXISTS, so a
+   * v1 database migrates in place and no local row is rewritten or lost.
+   *
+   * `sync_cursors` replaces the ad-hoc `sync_state` keys (`recent60:{id}`,
+   * `revalidate-after`) for per-conversation progress: scope+key identify what
+   * was synced, cursor_id/cursor_at are the SERVER row the cursor has reached
+   * (never a client clock), and reached_start records whether a full fetch
+   * proved the local transcript begins at the conversation's first message.
+   * Cursors only ever move forward (see repository.advanceSyncCursor).
+   */
+  `
+ CREATE TABLE IF NOT EXISTS sync_cursors(scope TEXT NOT NULL,key TEXT NOT NULL,cursor_id TEXT,cursor_at TEXT,reached_start INTEGER NOT NULL DEFAULT 0,updated_at INTEGER NOT NULL,PRIMARY KEY(scope,key));
+ CREATE INDEX IF NOT EXISTS profiles_updated ON profiles(updated_at DESC);
+ CREATE INDEX IF NOT EXISTS conversations_peer ON conversations(peer_id);
+ CREATE INDEX IF NOT EXISTS messages_sender ON messages(sender_id);
+ CREATE INDEX IF NOT EXISTS outbox_conversation ON outbox(conversation_id,state,created_at);
+ CREATE INDEX IF NOT EXISTS reactions_message ON reactions(message_id,user_id);
 `,
 ];

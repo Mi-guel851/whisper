@@ -31,7 +31,6 @@ import { bundleLabel } from "@/lib/updateInfo";
 import { openNotificationSettings } from "@/lib/backgroundPresence";
 import { RINGING_CHANNEL_ID } from "@/lib/calls/incomingCallChannelCore";
 import { scheduleIdleTask } from "@/lib/idleTask";
-import { supabase } from "@/lib/supabase";
 import {
   getBubblesEnabled,
   getMessagePreviewMode,
@@ -48,7 +47,9 @@ import {
 } from "@/lib/notificationPolicyCore";
 import {
   DEFAULT_PREFS,
+  fetchAccountMessagePrefs,
   fetchNotificationPrefs,
+  saveAccountMessagePref,
   saveNotificationPref,
   whisperLink,
   type NotificationPrefs,
@@ -148,20 +149,18 @@ export default function Settings() {
   const load = useCallback(async () => {
     if (!userId) return;
 
-    const [loadedPrefs, messageGate] = await Promise.all([
+    /* Local-first: both reads answer from the encrypted account database
+       when a value is stored there (including one queued offline), and the
+       server reconciles behind the paint. Offline this shows the user's
+       actual switches instead of invented defaults. */
+    const [loadedPrefs, messagePrefs] = await Promise.all([
       fetchNotificationPrefs(userId),
-      supabase
-        .from("profiles")
-        .select(`verified_only_dms, ${CHAT_AUTO_DELETE_24H_COLUMN}`)
-        .eq("id", userId)
-        .maybeSingle(),
+      fetchAccountMessagePrefs(userId),
     ]);
 
     setPrefs(loadedPrefs);
-    if (messageGate.data) {
-      setVerifiedOnlyDms(Boolean(messageGate.data.verified_only_dms));
-      setChatAutoDelete24h(messageGate.data[CHAT_AUTO_DELETE_24H_COLUMN] !== false);
-    }
+    setVerifiedOnlyDms(messagePrefs.verified_only_dms);
+    setChatAutoDelete24h(messagePrefs.chat_auto_delete_24h);
   }, [userId]);
 
   useEffect(() => {
@@ -185,8 +184,10 @@ export default function Settings() {
     setPrefs((current) => ({ ...current, [key]: value }));
 
     try {
-      await saveNotificationPref(userId, key, value);
-      if (key === "push_notifications" && value && !(await refreshPush())) {
+      const outcome = await saveNotificationPref(userId, key, value);
+      if (outcome === "queued")
+        showToast("Saved on this device. It will sync when you're back online.", { variant: "subtle" });
+      if (key === "push_notifications" && value && outcome === "saved" && !(await refreshPush())) {
         showToast("Saved, but notifications couldn't be enabled.", {
           variant: "error",
           description: "Allow notifications for Whisper in Android settings, then try again.",
@@ -211,12 +212,18 @@ export default function Settings() {
     setSavingVerifiedOnly(true);
     const previous = verifiedOnlyDms;
     setVerifiedOnlyDms(value);
-    const { error } = await supabase
-      .from("profiles")
-      .update({ verified_only_dms: value })
-      .eq("id", userId);
-    setSavingVerifiedOnly(false);
-    if (error) {
+    try {
+      /* Local value first, server second: offline the switch sticks on this
+         device and the change queues for sync — it is not reverted, and it
+         is not claimed as server-saved until the server confirms. */
+      const outcome = await saveAccountMessagePref(userId, "verified_only_dms", value);
+      setSavingVerifiedOnly(false);
+      if (outcome === "queued") {
+        showToast("Saved on this device. It will sync when you're back online.", { variant: "subtle" });
+        return;
+      }
+    } catch (error) {
+      setSavingVerifiedOnly(false);
       setVerifiedOnlyDms(previous);
       showToast(safeErrorMessage(error, "Couldn't save that setting."), { variant: "error" });
       return;
@@ -234,12 +241,15 @@ export default function Settings() {
     setSavingChatAutoDelete(true);
     const previous = chatAutoDelete24h;
     setChatAutoDelete24h(value);
-    const { error } = await supabase
-      .from("profiles")
-      .update({ [CHAT_AUTO_DELETE_24H_COLUMN]: value })
-      .eq("id", userId);
-    setSavingChatAutoDelete(false);
-    if (error) {
+    try {
+      const outcome = await saveAccountMessagePref(userId, CHAT_AUTO_DELETE_24H_COLUMN, value);
+      setSavingChatAutoDelete(false);
+      if (outcome === "queued") {
+        showToast("Saved on this device. It will sync when you're back online.", { variant: "subtle" });
+        return;
+      }
+    } catch (error) {
+      setSavingChatAutoDelete(false);
       setChatAutoDelete24h(previous);
       showToast(safeErrorMessage(error, "Couldn't save that setting."), { variant: "error" });
       return;

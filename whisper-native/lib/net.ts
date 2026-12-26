@@ -1,5 +1,6 @@
 import { AppState, NativeEventEmitter, NativeModules, type AppStateStatus } from "react-native";
 import { useEffect, useRef, useSyncExternalStore } from "react";
+import type { ConnectivityDetail } from "./connectivityCore";
 
 /** One shared network state. Android system callbacks restore connectivity
  * immediately; bounded probes cover older binaries and uncertain networks.
@@ -27,6 +28,38 @@ let started = false;
 
 const listeners = new Set<Listener>();
 const reconnectListeners = new Set<() => void>();
+const detailListeners = new Set<Listener>();
+
+/**
+ * The finer transport picture (see connectivityCore): distinguishes no
+ * radio, radio-without-internet, internet-with-dead-backend and reachable.
+ * The coarse NetworkState above keeps its existing meaning for every
+ * current consumer; this detail is additive and starts at "unknown" —
+ * the optimistic initial "online" state must not masquerade as proof.
+ */
+let connectivityDetail: ConnectivityDetail = { transport: "unknown", internet: "unknown", backend: "unknown" };
+function setConnectivityDetail(patch: Partial<ConnectivityDetail>) {
+  const next: ConnectivityDetail = { ...connectivityDetail, ...patch };
+  if (
+    next.transport === connectivityDetail.transport &&
+    next.internet === connectivityDetail.internet &&
+    next.backend === connectivityDetail.backend
+  )
+    return;
+  connectivityDetail = next;
+  for (const listener of [...detailListeners]) {
+    try { listener(); } catch { console.warn("[net] detail listener failed"); }
+  }
+}
+export function getConnectivityDetail(): ConnectivityDetail {
+  return connectivityDetail;
+}
+export function subscribeConnectivity(listener: Listener): () => void {
+  detailListeners.add(listener);
+  return () => {
+    detailListeners.delete(listener);
+  };
+}
 
 function setState(next: NetworkState) {
   if (state === next) return;
@@ -145,6 +178,11 @@ export function reportReachable() {
 function restoreConnection(serverAnswered: boolean) {
   reachableEpoch += 1;
   if (serverAnswered) lastReachableAt = Date.now();
+  setConnectivityDetail({
+    transport: "connected",
+    internet: "online",
+    backend: serverAnswered ? "reachable" : connectivityDetail.backend,
+  });
   probeAttempt = 0;
   activeProbe?.abort();
   if (probeTimer) {
@@ -177,6 +215,13 @@ export function reportUnreachable(error?: unknown, evidenceAtStart?: number) {
     reportReachable();
     return;
   }
+  setConnectivityDetail({
+    backend: "unreachable",
+    transport: nativeConnected === false ? "offline" : connectivityDetail.transport,
+    /* A validated connection already returned above, so reaching here with
+       one means the failure is the backend's, not the transport's. */
+    internet: nativeConnected === false ? "offline" : connectivityDetail.internet,
+  });
   if (state === "offline") {
     scheduleProbe();
     return;
@@ -220,11 +265,20 @@ async function probe() {
     const response = await fetch(PROBE_URL, { method: "GET", signal: controller.signal });
     // Any HTTP answer at all means the network path works.
     if (response.status > 0) reportReachable();
-    else if (reachableEpoch === evidenceAtStart) setState("offline");
+    else if (reachableEpoch === evidenceAtStart) {
+      setConnectivityDetail({ backend: "unreachable" });
+      setState("offline");
+    }
   } catch {
     // An old radio request can reject after a newer message already reached
     // the server. That stale failure must not take the app offline again.
-    if (reachableEpoch === evidenceAtStart && state !== "offline") setState("offline");
+    if (reachableEpoch === evidenceAtStart && state !== "offline") {
+      setConnectivityDetail({
+        backend: "unreachable",
+        internet: nativeConnected === false ? "offline" : connectivityDetail.internet,
+      });
+      setState("offline");
+    }
   } finally {
     clearTimeout(timer);
     if (activeProbe === controller) activeProbe = null;
@@ -309,6 +363,14 @@ function observeNativeConnectivity(): () => void {
     if (typeof event?.connected !== "boolean") return;
     nativeConnected = event.connected;
     nativeInternetValidated = event.validated === true;
+    setConnectivityDetail({
+      transport: event.connected ? "connected" : "offline",
+      /* Connected-but-unvalidated is its own honest state: the radio is up
+         but internet reachability is not yet proven. Never upgrade it to
+         "online" on association alone. */
+      internet: nativeInternetValidated ? "online" : event.connected ? "unknown" : "offline",
+      backend: event.connected ? connectivityDetail.backend : "unknown",
+    });
     if (!nativeConnected) reportUnreachable(new TypeError("Network request failed"));
     else if (nativeInternetValidated) restoreConnection(false);
     else checkConnectionNow();

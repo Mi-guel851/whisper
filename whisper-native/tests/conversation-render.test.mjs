@@ -221,7 +221,9 @@ test("offline loads do not wait on a stalled cache or strand the screen on a ske
 
 test("a thrown query clears loading and shows retry even if disk never answers", async () => {
   const disk = deferred();
-  const h = createHarness(pure, { loadCache: () => disk.promise, fetchConversation: async () => { throw new Error("query failed"); } });
+  /* No local conversation row exists, so opening still pays the single-row
+     network query — and that query is the one that throws. */
+  const h = createHarness(pure, { loadCache: () => disk.promise, localConversation: async () => null, fetchConversation: async () => { throw new Error("query failed"); } });
   const originalError = console.error; const originalWarn = console.warn;
   console.error = () => {}; console.warn = () => {};
   let rendered;
