@@ -12,6 +12,7 @@ import {
   type RestoreState,
 } from "@/lib/localFirst/sync";
 import { prewarmLocalDatabase, subscribeLocal } from "@/lib/localFirst/database";
+import { registerBackgroundSync } from "@/lib/backgroundSync";
 import { Sheet } from "./Sheet";
 import { GradientButton } from "./GradientButton";
 import { COLORS, useStyles } from "@/lib/theme";
@@ -56,6 +57,9 @@ export function LocalFirstRuntime() {
        encrypted database. Opening it here moves the SQLCipher/migration cost
        into the launch window instead of the first chat tap. */
     void prewarmLocalDatabase(userId);
+    /* Opportunistic OS-background reconciliation on top of the immediate
+       foreground sync below; silently unavailable in older binaries. */
+    void registerBackgroundSync().catch(() => {});
     const stop = startPrivateSync(userId);
     return () => {
       alive = false;

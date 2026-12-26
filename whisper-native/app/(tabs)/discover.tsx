@@ -3,7 +3,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { discoverLayout } from "@/lib/layout";
 import { cacheKey, peekCacheSync, writeCache } from "@/lib/offlineCache";
 import { scheduleUiWork } from "@/lib/uiWork";
-import { isOnline, onReconnect } from "@/lib/net";
+import { isOnline, onReconnect, useNetworkState } from "@/lib/net";
+import { ConnectionRequired } from "@/components/ConnectionRequired";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
 import { createContext, useContext, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -194,6 +195,7 @@ export default function Discover() {
   const styles = useStyles(useCallback(() => makeStyles(density), [density]));
   const { showToast } = useToast();
   const { userId } = useSession();
+  const network = useNetworkState();
   const tokens = pageTokens();
   const ramp = accentRamp();
 
@@ -403,6 +405,10 @@ export default function Discover() {
           ) : null}
         </View>
 
+        {/* Offline Discover is a deliberate connection-required surface, not
+            a silently blank rail; the local tabs beside it stay usable. */}
+        {network === "offline" ? <ConnectionRequired feature="discover" /> : null}
+
         <View style={styles.sectionLabel}>
           <View style={styles.sectionIcon}><LucideIcon name="compass" size={14} color={COLORS.purple} /></View>
           <Text style={styles.sectionTitle}>Featured</Text>
@@ -450,6 +456,9 @@ export default function Discover() {
               <DiscoverRailSkeleton />
             </ScrollView>
           ) : people.length === 0 ? (
+            network === "offline" ? (
+              <ConnectionRequired feature="discover" />
+            ) : (
             <View style={styles.railEmpty}>
               <LucideIcon name="users-2" size={22} color={COLORS.subtle} />
               <Text style={styles.railEmptyTitle}>
@@ -469,6 +478,7 @@ export default function Discover() {
                 <LucideIcon name="arrow-right" size={13} color={COLORS.contrast} strokeWidth={2.6} />
               </Pressable>
             </View>
+            )
           ) : (
             <ScrollView
               horizontal

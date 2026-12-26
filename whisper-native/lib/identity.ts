@@ -235,6 +235,14 @@ export async function ensureAnonNames(userIds: readonly string[]): Promise<void>
  });
  if (!changed.length) return;
  await withAccountDb(owner, async db => { await db.withTransactionAsync(async () => {
-  for (const { id, name } of changed) await db.runAsync("INSERT OR REPLACE INTO profiles(id,body,updated_at) VALUES(?,?,?)", [id, JSON.stringify({ anon_name: name }), Date.now()]);
+  /* Merge into any full profile row already stored: a REPLACE of a bare
+     {anon_name} fragment would erase the username/bio/avatar the profile
+     surfaces read offline from this same table. */
+  for (const { id, name } of changed) {
+   const existing = await db.getFirstAsync<{ body: string }>("SELECT body FROM profiles WHERE id=?", [id]);
+   let body: Record<string, unknown> = { id, anon_name: name };
+   if (existing) { try { const parsed: unknown = JSON.parse(existing.body); if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) body = { ...(parsed as Record<string, unknown>), anon_name: name }; } catch {} }
+   await db.runAsync("INSERT OR REPLACE INTO profiles(id,body,updated_at) VALUES(?,?,?)", [id, JSON.stringify(body), Date.now()]);
+  }
  }); }).then(() => { if (localAccount() === owner) for (const { id, name } of changed) persistedNames.set(id, name); }).catch(() => {});
 }

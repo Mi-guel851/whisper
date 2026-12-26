@@ -1,6 +1,6 @@
 import { localAccount, onLocalAccountChange } from "@/lib/localFirst/account";
 import { PopupTextInput } from "@/components/PopupTextInput";
-import { clearConversationUnread, localInbox, saveInbox, searchConversationIds, tombstoneMessage } from "@/lib/localFirst/repository";
+import { clearConversationUnread, localInbox, saveInbox, searchConversationIds, searchMessages, setLocalValue, tombstoneMessage } from "@/lib/localFirst/repository";
 import { prewarmConversation } from "@/lib/messageStore";
 import { subscribeLocal } from "@/lib/localFirst/database";
 import { borderlessPopupStyle } from "@/lib/popupChrome";
@@ -156,6 +156,9 @@ function Dms() {
   const [onlineIds, setOnlineIds] = useState<Set<string>>(new Set());
   const [search, setSearch] = useState("");
   const [localSearchMatches, setLocalSearchMatches] = useState<ReadonlySet<string>>(() => new Set());
+  /* Newest matching message per conversation — the jump target when a search
+     result is opened (the chat restores it via its scroll-anchor). */
+  const [localSearchHits, setLocalSearchHits] = useState<Readonly<Record<string, string>>>(() => ({}));
   const [showArchived,setShowArchived]=useState(false);
   const [loading, setLoading] = useState(true);
   const localReady=useRef(false);
@@ -540,12 +543,21 @@ function Dms() {
   useEffect(() => {
     if (!userId || !searchNeedle) {
       setLocalSearchMatches((current) => (current.size ? new Set() : current));
+      setLocalSearchHits((current) => (Object.keys(current).length ? {} : current));
       return;
     }
     let alive = true;
     const timer = setTimeout(() => {
       void searchConversationIds(userId, deferredSearch.trim())
         .then((ids) => { if (alive) setLocalSearchMatches(ids); })
+        .catch(() => {});
+      void searchMessages(userId, deferredSearch.trim(), 50)
+        .then((hits) => {
+          if (!alive) return;
+          const byConversation: Record<string, string> = {};
+          for (const hit of hits) byConversation[hit.conversation_id] ??= hit.message_id;
+          setLocalSearchHits(byConversation);
+        })
         .catch(() => {});
     }, 120);
     return () => { alive = false; clearTimeout(timer); };
@@ -614,12 +626,23 @@ function Dms() {
         void clearConversationUnread(userId, conversation.id).catch(() => {});
         void prewarmConversation(userId, conversation.id);
       }
-      router.push({
-        pathname: "/conversation",
-        params: { conversationId: conversation.id, ...(other ? { otherId: other } : {}) },
-      });
+      const open = () => {
+        router.push({
+          pathname: "/conversation",
+          params: { conversationId: conversation.id, ...(other ? { otherId: other } : {}) },
+        });
+      };
+      /* Opening a search result lands on the matching message: persist it
+         as the thread's scroll anchor (the chat's hydration restores
+         exactly that window) before navigating. */
+      const hitId = localSearchHits[conversation.id];
+      if (userId && hitId) {
+        void setLocalValue(userId, `scroll-anchor:${conversation.id}`, hitId)
+          .catch(() => {})
+          .finally(open);
+      } else open();
     },
-    [clearUnread, userId]
+    [clearUnread, localSearchHits, userId]
   );
 
   const closeMenu = useCallback(() => {

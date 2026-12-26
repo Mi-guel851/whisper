@@ -197,7 +197,13 @@ module.exports = function createChatHarness(pure, options = {}) {
     "@/components/VoiceNotePlayer": { VoiceNotePlayer: mockComponent("VoiceNotePlayer"), VoiceNotePreview: mockComponent("VoiceNotePreview") },
     "@/components/Sheet": { Sheet: passthrough, SheetRow: passthrough, ConfirmSheet: passthrough },
     "@/lib/localFirst/database": { subscribeLocal: () => noop, withAccountDb: async () => null, getLocalValue: options.getLocalValue ?? (async (_owner,_key,fallback) => fallback), setLocalValue: options.setLocalValue ?? asyncNoop },
-    "@/lib/localFirst/repository": { clearConversationUnread: asyncNoop, localConversation: async (_owner, id) => ({ id, user_a: "me", user_b: "peer" }), saveConversations: asyncNoop, localReactions: async () => [], saveReactions: asyncNoop, tombstoneMessage: asyncNoop },
+    "@/lib/localFirst/repository": { clearConversationUnread: asyncNoop, localConversation: options.localConversation ?? (async (_owner, id) => ({ id, user_a: "me", user_b: "peer" })), saveConversations: asyncNoop, localReactions: async () => [], saveReactions: asyncNoop, tombstoneMessage: asyncNoop,
+      /* Structured sync cursors: the simulated local DB holds no server-synced
+         rows, so the newest-row peek is null and the cursor read is null. The
+         screen's decision then takes its documented full-fetch fallback, which
+         is the path these render contracts exercise. Real cursor behaviour
+         against SQLite is covered by tests/offline-first-v2.test.cjs. */
+      localNewestServerMessage: async () => null, getConversationSyncCursor: async () => null, setConversationSyncCursor: asyncNoop },
     "@/lib/localFirst/sender": { sendQueuedEntry: async () => ({ ok: true }) },
     "@/lib/localFirst/media": { retainMedia: async input => input.uri, releaseStaging: asyncNoop, currentMediaOwner: () => options.mediaOwner ?? null, localMedia: options.localMedia ?? (async () => null) },
     "@/lib/useBubblePreference": { useBubblePreference: () => ["aurora", noop] },

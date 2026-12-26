@@ -3,7 +3,7 @@ import { PopupTextInput } from "@/components/PopupTextInput";
 import { withReadDeadline } from "@/lib/readDeadline";
 import { pendingMessage } from "@/lib/localFirst/pendingMessage";
 import { getLocalValue,setLocalValue } from "@/lib/localFirst/database";
-import { clearConversationUnread, localConversation, localReactions, saveReactions, saveConversations, tombstoneMessage } from "@/lib/localFirst/repository";
+import { clearConversationUnread, getConversationSyncCursor, localConversation, localNewestServerMessage, localReactions, saveReactions, saveConversations, setConversationSyncCursor, tombstoneMessage } from "@/lib/localFirst/repository";
 import { sendQueuedEntry } from "@/lib/localFirst/sender";
 import { retainMedia, localMedia, releaseStaging, currentMediaOwner } from "@/lib/localFirst/media";
 import { borderlessPopupStyle } from "@/lib/popupChrome";
@@ -133,6 +133,7 @@ import {
   fetchConversation,
   fetchHiddenMessageIds,
   fetchMessages,
+  fetchMessagesAfter,
   hideMessageForMe,
   chatGate,
   otherParticipant,
@@ -1356,19 +1357,86 @@ function ConversationScreen() {
       const blocksTask = supabase.from("blocked_users").select("user_id").or(
         `and(user_id.eq.${userId},blocked_user_id.eq.${otherId}),and(user_id.eq.${otherId},blocked_user_id.eq.${userId})`
       ).then(result => result);
+      /* LOCAL-FIRST TRANSCRIPT DECISION. Cache hydration has already painted
+         (or is painting) the thread from SQLite; the network is now only an
+         incremental top-up, never a prerequisite for showing it:
+         - newest local server row equals the sync cursor → fully synced,
+           skip the transcript fetch entirely (realtime owns newer rows);
+         - cursor behind the local newest row → fetch only rows after it;
+         - no local server rows yet → the original full latest-page fetch.
+         The full path remains the fallback for every uncertainty, so a
+         missing cursor can cost one page but can never lose messages. */
+      type TranscriptLoad =
+        | { messages: DirectMessage[]; reachedStart: boolean; mode: "full" }
+        | { messages: DirectMessage[]; reachedStart: boolean; mode: "incremental"; syncedThrough: MessageCursor }
+        | { messages: DirectMessage[]; reachedStart: boolean; mode: "skipped"; syncedThrough: MessageCursor };
+      /* Captured synchronously, exactly where the pre-decision code read it
+         inline in Promise.all: hydration may set latestLoadedRef while the
+         decision below is in flight, and that async write must not change
+         which page range the fallback fetch covers. */
+      const anchorAtLoadStart = latestLoadedRef.current;
+      const loadTranscriptIncremental = async (): Promise<TranscriptLoad | null> => {
+        try {
+          if (historicalWindow.current) throw new Error("historical window");
+          /* The decision reads the cursor and the newest local server row
+             directly — two indexed reads on the prewarmed database — never
+             the hydration promise. A slow transcript hydration therefore
+             cannot gate the network (the contract the old code spelled
+             out), and a slow decision read is bounded: past the budget the
+             full fetch below takes over, exactly as it used to. */
+          const decision = (async () => {
+            const newestLocal = await localNewestServerMessage(userId, conversationId).catch(() => null);
+            if (!newestLocal) throw new Error("no local server rows");
+            const cursor = await getConversationSyncCursor(userId, conversationId).catch(() => null);
+            return { newestLocal, cursor };
+          })();
+          const { newestLocal: newest, cursor } = await Promise.race([
+            decision,
+            new Promise<never>((_resolve, reject) =>
+              setTimeout(() => reject(new Error("sync decision timed out")), 600)
+            ),
+          ]);
+          if (!stillCurrent()) return null;
+          if (cursor && cursor.id === newest.id && cursor.created_at === newest.created_at)
+            return { messages: [], reachedStart: cursor.reachedStart, mode: "skipped", syncedThrough: newest };
+          const newer: DirectMessage[] = [];
+          let pageAfter: MessageCursor = cursor ?? newest;
+          for (let page = 0; page < 4; page++) {
+            const rows = await fetchMessagesAfter(conversationId, pageAfter, MESSAGE_PAGE_SIZE);
+            if (!rows.length) break;
+            newer.push(...rows);
+            pageAfter = rows.at(-1)!;
+            if (rows.length < MESSAGE_PAGE_SIZE) break;
+          }
+          if (!stillCurrent()) return null;
+          return { messages: newer, reachedStart: false, mode: "incremental", syncedThrough: newest };
+        } catch {
+          const full = await fetchRecentThroughAnchor(
+            (before) => fetchMessages(conversationId, MESSAGE_PAGE_SIZE, before),
+            MESSAGE_PAGE_SIZE,
+            anchorAtLoadStart,
+          ).catch((error) => {
+            console.warn("[dms] transcript sync failed:", error);
+            return null;
+          });
+          return full ? { ...full, mode: "full" as const } : null;
+        }
+      };
       const [row, transcript] = await Promise.all([
-        fetchConversation(conversationId).then(row => {
-          if (stillCurrent()) { setConversation(row); if(!row) setMessages([]); }
-          return row;
-        }),
-        fetchRecentThroughAnchor(
-          (before) => fetchMessages(conversationId, MESSAGE_PAGE_SIZE, before),
-          MESSAGE_PAGE_SIZE,
-          latestLoadedRef.current,
-        ).catch((error) => {
-          console.warn("[dms] transcript sync failed:", error);
-          return null;
-        }),
+        (async () => {
+          /* The painted local conversation row is authoritative for opening;
+             only a thread with no local row pays the single-row fetch. */
+          const localRow = await localConversation(userId, conversationId).catch(() => null);
+          if (localRow) {
+            if (stillCurrent()) setConversation(localRow);
+            return localRow;
+          }
+          return fetchConversation(conversationId).then((fetched) => {
+            if (stillCurrent()) { setConversation(fetched); if (!fetched) setMessages([]); }
+            return fetched;
+          });
+        })(),
+        loadTranscriptIncremental(),
       ]);
 
       if (!stillCurrent()) return;
@@ -1385,7 +1453,51 @@ function ConversationScreen() {
       }
       setConversation(row);
       setHistoryError((current) => transcript === null ? "latest" : current === "latest" ? null : current);
-      if (transcript !== null) {
+      if (transcript !== null && transcript.mode === "skipped") {
+        /* Fully synced through the newest local row: the painted cache IS
+           the transcript. Nothing is reconciled away, cleared or refetched;
+           realtime and the root sync own anything newer. */
+        if (transcript.reachedStart) setHasMoreHistory(false);
+        latestLoadedRef.current = transcript.syncedThrough;
+      } else if (transcript !== null && transcript.mode === "incremental") {
+        /* Only rows newer than the cursor arrived. Merge them over the
+           painted cache without touching history below the cursor, then
+           advance the cursor so the next open skips the network entirely. */
+        const newer = transcript.messages;
+        const incrementalChanges = startupChanges;
+        setMessageState((current) => {
+          if (!stillCurrent()) return current;
+          if (historicalWindow.current) return current;
+          const rows = mergeCachedWithLive(current.rows, newer, incrementalChanges ?? new Map());
+          const deletedIds = incrementalChanges
+            ? [...incrementalChanges].filter(([, change]) => change.kind === "delete").map(([id]) => id)
+            : [];
+          const persistence: CachePersistenceHint = {
+            conversationId,
+            oldest: newer[0] ?? null,
+            reachedStart: false,
+            serverBeatCache: false,
+            touched,
+            deletedIds,
+          };
+          return { ...current, rows, persistence };
+        });
+        if (newer.length) {
+          latestLoadedRef.current = newer.at(-1)!;
+          void setConversationSyncCursor(userId, conversationId, newer.at(-1)!).catch(() => {});
+          if (!unreadComputedRef.current) {
+            unreadComputedRef.current = true;
+            const unread = newer.filter((message) => message.sender_id !== userId && !message.read_at);
+            if (unread.length > 0) setUnreadAnchor({ id: unread[0].id, count: unread.length });
+          }
+        } else {
+          /* Zero newer rows proves the local newest row is server-synced. */
+          const newestLocal = [...messagesRef.current]
+            .reverse()
+            .find((message) => !/^(pending-|sending-|local-)/.test(message.id));
+          if (newestLocal) void setConversationSyncCursor(userId, conversationId, newestLocal).catch(() => {});
+        }
+      } else if (transcript !== null) {
         const recent = transcript.messages;
         const previousOldest = oldestLoadedRef.current;
         setMessageState((current) => {
@@ -1420,6 +1532,8 @@ function ConversationScreen() {
           oldestLoadedRef.current = recent[0];
         }
         latestLoadedRef.current = recent.length ? recent[recent.length - 1] : null;
+        if (recent.length)
+          void setConversationSyncCursor(userId, conversationId, recent.at(-1)!, transcript.reachedStart).catch(() => {});
         if (transcript.reachedStart) setHasMoreHistory(false);
         else if (!previousOldest) setHasMoreHistory(true);
         if (!unreadComputedRef.current) {

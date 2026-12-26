@@ -17,7 +17,9 @@ import { Screen } from "@/components/Screen";
 import { supabase } from "@/lib/supabase";
 import { WHISPER_GAMES, type WhisperGame } from "@/lib/games";
 import { vibrate } from "@/lib/haptics";
-import { whisperLink } from "@/lib/profile";
+import { peekProfileCache, readCachedProfile, whisperLink } from "@/lib/profile";
+import { isOnline, useNetworkState } from "@/lib/net";
+import { ConnectionRequired } from "@/components/ConnectionRequired";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { CARD_SHADOW, COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
@@ -32,6 +34,7 @@ export default function Games() {
   const { userId } = useSession();
   const { showToast } = useToast();
 
+  const network = useNetworkState();
   const [username, setUsername] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -47,13 +50,22 @@ export default function Games() {
         setLoading(false);
         return;
       }
+      /* Local username first: offline, the cached profile is the only
+         honest source, and a failed fetch must not read as "no username". */
+      const cached = peekProfileCache(userId) ?? (await readCachedProfile(userId).catch(() => null));
+      if (cancelled) return;
+      if (cached?.username) {
+        setUsername(cached.username);
+        setLoading(false);
+        if (!isOnline()) return;
+      }
       const { data } = await supabase
         .from("profiles")
         .select("username")
         .eq("id", userId)
         .maybeSingle();
       if (cancelled) return;
-      setUsername((data as { username: string | null } | null)?.username ?? null);
+      setUsername((current) => (data as { username: string | null } | null)?.username ?? current);
       setLoading(false);
     }
 
@@ -113,10 +125,11 @@ export default function Games() {
           goes with it.
         </Text>
 
+        <ConnectionRequired feature="games" />
         {loading ? (
           <GamesSkeleton />
         ) : null}
-        {!link && !loading ? (
+        {network !== "offline" && !link && !loading ? (
           <View style={styles.notice}>
             <Ionicons name="information-circle-outline" size={16} color={COLORS.warning} />
             <Text style={styles.noticeText}>

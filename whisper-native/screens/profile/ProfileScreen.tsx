@@ -668,6 +668,21 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           setLoadFailed(false);
           setLoading(false);
         }
+        if (!cachedRow && (!profileRef.current || loadedScopeRef.current !== profileScope)) {
+          /* Cold process, account snapshot empty: paint the database-stored
+             profile before any network read — the same local-first order
+             the other-user branch below already uses. */
+          const stored = safeProfile(await readCachedProfile(viewerId).catch(() => null), viewerId);
+          if (!stillCurrent()) return;
+          if (stored) {
+            loadedScopeRef.current = profileScope;
+            setProfile(stored);
+            setDisplayName(stored.display_name ?? stored.username ?? "");
+            setBio(stored.bio ?? "");
+            setLoadFailed(false);
+            setLoading(false);
+          }
+        }
         const postsRequest = startPosts(viewerId);
         const row = safeProfile(await fetchProfile(viewerId), viewerId);
         if (!stillCurrent()) return;

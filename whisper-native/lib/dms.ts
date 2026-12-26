@@ -1222,6 +1222,44 @@ export async function fetchMessages(conversationId:string,limit=60,before?:Messa
  });
 }
 
+/**
+ * Only the server messages NEWER than a local cursor, oldest first.
+ *
+ * This is the incremental half of the before-cursor paging above: a chat
+ * whose transcript is already local must never re-download its newest page
+ * just to learn nothing changed. One narrow query (usually zero rows)
+ * replaces the 60-row refetch on every open/reconnect, and the rows are
+ * persisted through the same saveTranscript path before they are returned.
+ */
+async function networkfetchMessagesAfter(
+  conversationId: string,
+  after: MessageCursor,
+  limit = 60
+): Promise<DirectMessage[]> {
+  const request = (includeEdit: boolean) => {
+    let query = supabase.from("direct_messages")
+      .select(MESSAGE_COLUMNS + (includeEdit ? ",edited_at" : ""))
+      .eq("conversation_id", conversationId)
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true }).limit(limit);
+    query = query.or(`created_at.gt."${after.created_at}",and(created_at.eq."${after.created_at}",id.gt.${after.id})`);
+    return query;
+  };
+  let { data, error } = await request(messageEditColumnAvailable);
+  if (error && ["42703", "PGRST204"].includes(error.code) && error.message.includes("edited_at")) {
+    messageEditColumnAvailable = false;
+    ({ data, error } = await request(false));
+  }
+  if (error) throw error;
+  return (data || []) as unknown as DirectMessage[];
+}
+
+export async function fetchMessagesAfter(conversationId:string,after:MessageCursor,limit=60):Promise<DirectMessage[]> {
+ const owner=localAccount();return coordinated(`messages-after:${owner}:${conversationId}:${after.created_at}:${after.id}:${limit}`,async()=>{
+ const rows=await networkfetchMessagesAfter(conversationId,after,limit);if(owner&&rows.length){await saveTranscript(owner,conversationId,rows);const saved=await readStoredMessages(owner,conversationId,rows.map(row=>row.id));if(saved.length)return saved;}return rows;
+ });
+}
+
 /** The runtime and screen share these reads, including fallback queries. */
 export function fetchPreviews(conversationIds: string[]): Promise<Record<string, DirectMessage>> {
   const ids = [...new Set(conversationIds)].sort();

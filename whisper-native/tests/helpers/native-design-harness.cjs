@@ -44,7 +44,7 @@ module.exports = function designHarness(width = 390) {
     '@/components/Screen': { Screen: ({ children, ambient }) => React.createElement(RN.View, { style: { width, minHeight: 1000, backgroundColor: theme.COLORS.background } }, ambient, children) },
     '@/components/glass/FrostPanel': { FrostPanel: () => null },
     '@/lib/haptics': { vibrate() {} },
-    '@/lib/uiWork': {}, '@/lib/net': {}, '@/lib/friends': {}, '@/lib/errors': {},
+    '@/lib/uiWork': {}, '@/lib/net': { useNetworkState: () => 'online', checkConnectionNow: async () => true }, '@/lib/friends': {}, '@/lib/errors': {},
     '@/lib/presence': {}, '@/lib/supabase': {},
     '@/components/Spinner': { Spinner: () => null },
     '@/components/skeleton/presets': { DiscoverRailSkeleton: () => null },

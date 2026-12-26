@@ -1,7 +1,17 @@
 import { forgetAnonName } from "./identity";
 import { getMyDisplayName, setMyDisplayName } from "./chatNames";
 import { cached, peekCacheSync, readCache, writeCache } from "./offlineCache";
+import { localAccount } from "./localFirst/account";
+import {
+  localAccountPrefs,
+  localProfile,
+  saveLocalAccountPrefs,
+  saveProfileLocal,
+  type AccountPrefValues,
+} from "./localFirst/repository";
+import { isOnline, isTransportError } from "./net";
 import { authRequest, supabase } from "./supabase";
+import { CHAT_AUTO_DELETE_24H_COLUMN } from "../../shared/chatExpiry";
 import { publicProfileLabel, publicProfileUrl, siteUrl } from "./publicUrls";
 import { mustChangePassword } from "./passwordFlag";
 import type { Profile } from "./types";
@@ -35,19 +45,34 @@ export const USERNAME_MAX = 24;
  * successful load.
  */
 export async function fetchProfile(userId: string): Promise<Profile | null> {
-  const session = await authRequest("profile owner session", () => supabase.auth.getSession())
+  /* The session is asked for in PARALLEL with the cache read, never before
+     it. The old order awaited `getSession()` first, so a cold start whose
+     token refresh was slow (or a dead radio) delayed even the cached row
+     behind a network budget — the profile equivalent of the chat-open bug.
+     The cache key is chosen from the local account, which session restore
+     sets synchronously from device storage; the loader re-checks the real
+     session before deciding which columns a guest may select. */
+  const owner = localAccount();
+  const sessionPromise = authRequest("profile owner session", () => supabase.auth.getSession())
     .then((result) => result.data.session).catch(() => null);
   // Guests do not have SELECT on profile_completed. Keep guest and signed-in
   // snapshots separate so a guest cache entry cannot replace the owner's
   // onboarding state after sign-in. Neither snapshot contains a real name.
-  const guest = !session;
+  const guest = !owner;
   const result = await cached<Profile | null>({
     deduplicate: true,
     key: guest ? `profile:public:v2:${userId}` : `profile:safe:v2:${userId}`,
+    onCache: (value) => {
+      /* Every cache paint also lands in the account's encrypted database,
+         merged with whatever fragment (e.g. anon_name) is already there. */
+      if (value && owner) void saveProfileLocal(owner, value).catch(() => {});
+    },
     loader: async () => {
+      const session = await sessionPromise;
+      const isGuest = !session;
       const { data, error } = await supabase
         .from("profiles")
-        .select(guest
+        .select(isGuest
           ? "id,username,bio,avatar_url,anon_name,created_at"
           : "id,username,bio,avatar_url,anon_name,profile_completed,created_at")
         .eq("id", userId)
@@ -58,9 +83,12 @@ export async function fetchProfile(userId: string): Promise<Profile | null> {
         throw error;
       }
       const row = data as Partial<Profile> | null;
-      return row ? ({ ...row, display_name: null } as Profile) : null;
+      const profile = row ? ({ ...row, display_name: null } as Profile) : null;
+      if (profile && owner) await saveProfileLocal(owner, profile).catch(() => {});
+      return profile;
     },
   });
+  const session = await sessionPromise;
 
   // This cache is shared between accounts on one device. Own real names are
   // never persisted under a profile-id lookup that another session might read.
@@ -93,6 +121,17 @@ export function peekProfileCache(userId: string): Profile | null {
 
 /** Disk-backed cache read for a cold process, before the network answers. */
 export async function readCachedProfile(userId: string): Promise<Profile | null> {
+  /* The encrypted per-account database is the durable source; the KV cache
+     below it is only a mirror for synchronous peeks. A fragment row that
+     only carries an anon_name (identity.ts) is not a full profile, so it
+     never shadows a complete cached row. */
+  const owner = localAccount();
+  if (owner) {
+    const stored = await localProfile(owner, userId).catch(() => null);
+    if (stored && (stored.username || stored.created_at || stored.avatar_url || stored.bio)) {
+      return { ...stored, display_name: stored.id === owner ? stored.display_name ?? null : null };
+    }
+  }
   for (const key of PROFILE_CACHE_KEYS(userId)) {
     const row = (await readCache<Profile | null>(key))?.data;
     if (row) return row;
@@ -102,7 +141,10 @@ export async function readCachedProfile(userId: string): Promise<Profile | null>
 
 /** Writes a profile row straight into the cache — optimistic edit support. */
 export async function primeProfileCache(userId: string, profile: Profile): Promise<void> {
-  await writeCache(`profile:safe:v2:${userId}`, { ...profile, display_name: null });
+  const clean = { ...profile, display_name: null };
+  await writeCache(`profile:safe:v2:${userId}`, clean);
+  const owner = localAccount();
+  if (owner) await saveProfileLocal(owner, clean).catch(() => {});
 }
 
 /** Live public verification state for shared /u and anonymous-send surfaces. */
@@ -178,7 +220,7 @@ export const DEFAULT_PREFS: NotificationPrefs = {
   find_a_match_enabled: true,
 };
 
-export async function fetchNotificationPrefs(userId: string): Promise<NotificationPrefs> {
+async function fetchNotificationPrefsNetwork(userId: string): Promise<NotificationPrefs> {
   const { data, error } = await supabase
     .from("profiles")
     .select(
@@ -208,21 +250,194 @@ export async function fetchNotificationPrefs(userId: string): Promise<Notificati
 }
 
 /**
- * Saves one preference. Throws so the caller can roll its optimistic switch
- * back — a toggle that lies about the saved state is worse than one that takes
- * a beat.
+ * Local-first read. The encrypted database value is what the switches show —
+ * including a value the server has not confirmed yet — and the network
+ * reconciles in the background without overwriting pending keys. Only an
+ * account with no local value waits for the server, and a failed network
+ * read then falls back to the documented defaults instead of inventing a
+ * saved state.
+ */
+export async function fetchNotificationPrefs(userId: string): Promise<NotificationPrefs> {
+  const owner = localAccount() === userId ? userId : null;
+  const local = owner ? await localAccountPrefs(owner).catch(() => null) : null;
+  const localValues = local?.values.notification_prefs;
+  if (localValues && Object.keys(localValues).length) {
+    const pendingKeys = new Set(Object.keys(local?.pending.notification_prefs ?? {}));
+    void fetchNotificationPrefsNetwork(userId)
+      .then(async (fresh) => {
+        if (!owner) return;
+        const confirmed = Object.fromEntries(
+          Object.entries(fresh).filter(([key]) => !pendingKeys.has(key))
+        ) as Record<string, boolean>;
+        if (Object.keys(confirmed).length)
+          await saveLocalAccountPrefs(owner, { notification_prefs: confirmed }).catch(() => {});
+      })
+      .catch(() => {});
+    return { ...DEFAULT_PREFS, ...localValues } as NotificationPrefs;
+  }
+  const fresh = await fetchNotificationPrefsNetwork(userId);
+  if (owner) await saveLocalAccountPrefs(owner, { notification_prefs: fresh }).catch(() => {});
+  return fresh;
+}
+
+/**
+ * Saves one preference locally first, then on the server.
+ *
+ * Returns `"saved"` only when the server confirmed the write. A transport
+ * failure (offline, dead radio, timeout) keeps the local value and queues
+ * the change for the next sync — the caller must say "saved on this device"
+ * rather than claiming a server save that never happened. A definitive
+ * server refusal still throws so the caller can roll its optimistic switch
+ * back — a toggle that lies about the saved state is worse than one that
+ * takes a beat.
  */
 export async function saveNotificationPref(
   userId: string,
   key: keyof NotificationPrefs,
   value: boolean
-): Promise<void> {
+): Promise<"saved" | "queued"> {
+  const owner = localAccount() === userId ? userId : null;
+  const before = owner ? await localAccountPrefs(owner).catch(() => null) : null;
+  const previousValue = before?.values.notification_prefs?.[key];
+  if (owner)
+    await saveLocalAccountPrefs(owner, { notification_prefs: { [key]: value } }, { pending: true }).catch(() => {});
+  if (!isOnline()) return "queued";
   const { error } = await supabase
     .from("profiles")
     .update({ [key]: value })
     .eq("id", userId);
 
-  if (error) throw error;
+  if (error) {
+    if (isTransportError(error)) return "queued";
+    /* Definitive refusal: restore the previous local value and drop the
+       pending key, so the database never keeps a value the server refused. */
+    if (owner && previousValue !== undefined)
+      await saveLocalAccountPrefs(owner, { notification_prefs: { [key]: previousValue } }).catch(() => {});
+    throw error;
+  }
+  if (owner)
+    await saveLocalAccountPrefs(owner, { notification_prefs: { [key]: value } }).catch(() => {});
+  return "saved";
+}
+
+/** The two message-gate switches Settings owns, with their server defaults. */
+export type AccountMessagePrefs = {
+  verified_only_dms: boolean;
+  chat_auto_delete_24h: boolean;
+};
+
+async function fetchAccountMessagePrefsNetwork(userId: string): Promise<AccountMessagePrefs> {
+  const { data, error } = await supabase
+    .from("profiles")
+    .select(`verified_only_dms, ${CHAT_AUTO_DELETE_24H_COLUMN}`)
+    .eq("id", userId)
+    .maybeSingle();
+  if (error || !data) return { verified_only_dms: false, chat_auto_delete_24h: true };
+  const row = data as Record<string, boolean | null>;
+  return {
+    verified_only_dms: row.verified_only_dms === true,
+    chat_auto_delete_24h: row[CHAT_AUTO_DELETE_24H_COLUMN] !== false,
+  };
+}
+
+/**
+ * Local-first read of the message-gate switches: the database value paints
+ * Settings offline (the old read showed invented defaults the moment the
+ * radio died), the server reconciles behind it, and pending keys are never
+ * overwritten by a stale server answer.
+ */
+export async function fetchAccountMessagePrefs(userId: string): Promise<AccountMessagePrefs> {
+  const owner = localAccount() === userId ? userId : null;
+  const local = owner ? await localAccountPrefs(owner).catch(() => null) : null;
+  const values = local?.values;
+  if (owner && values && (values.verified_only_dms !== undefined || values.chat_auto_delete_24h !== undefined)) {
+    const pending = local?.pending ?? {};
+    void fetchAccountMessagePrefsNetwork(userId)
+      .then(async (fresh) => {
+        const confirmed: AccountPrefValues = {};
+        if (pending.verified_only_dms === undefined) confirmed.verified_only_dms = fresh.verified_only_dms;
+        if (pending.chat_auto_delete_24h === undefined) confirmed.chat_auto_delete_24h = fresh.chat_auto_delete_24h;
+        if (Object.keys(confirmed).length) await saveLocalAccountPrefs(owner, confirmed).catch(() => {});
+      })
+      .catch(() => {});
+    return {
+      verified_only_dms: values.verified_only_dms ?? false,
+      chat_auto_delete_24h: values.chat_auto_delete_24h ?? true,
+    };
+  }
+  const fresh = await fetchAccountMessagePrefsNetwork(userId);
+  if (owner) await saveLocalAccountPrefs(owner, fresh).catch(() => {});
+  return fresh;
+}
+
+/**
+ * Same contract as `saveNotificationPref`: `"saved"` only on a server
+ * confirmation, `"queued"` for a transport failure with the local value
+ * kept, and a throw only for a definitive server refusal.
+ */
+export async function saveAccountMessagePref(
+  userId: string,
+  key: "verified_only_dms" | "chat_auto_delete_24h",
+  value: boolean
+): Promise<"saved" | "queued"> {
+  const owner = localAccount() === userId ? userId : null;
+  const before = owner ? await localAccountPrefs(owner).catch(() => null) : null;
+  const previousValue = before?.values[key];
+  if (owner) await saveLocalAccountPrefs(owner, { [key]: value }, { pending: true }).catch(() => {});
+  if (!isOnline()) return "queued";
+  const { error } = await supabase
+    .from("profiles")
+    .update({ [key]: value })
+    .eq("id", userId);
+  if (error) {
+    if (isTransportError(error)) return "queued";
+    if (owner && previousValue !== undefined)
+      await saveLocalAccountPrefs(owner, { [key]: previousValue }).catch(() => {});
+    throw error;
+  }
+  if (owner) await saveLocalAccountPrefs(owner, { [key]: value }).catch(() => {});
+  return "saved";
+}
+
+/**
+ * Uploads preference changes queued while offline. Called by the sync
+ * service on foreground, reconnect and realtime wake-ups. Returns false
+ * when there is nothing (more) to send; throws on a definitive refusal so
+ * the remaining pending values stay queued for the next attempt instead of
+ * being silently dropped.
+ */
+export async function flushPendingAccountPrefs(userId: string): Promise<boolean> {
+  if (localAccount() !== userId || !isOnline()) return false;
+  const local = await localAccountPrefs(userId).catch(() => null);
+  if (!local) return false;
+  const pending = local.pending;
+  const hasMessagePrefs = pending.verified_only_dms !== undefined || pending.chat_auto_delete_24h !== undefined;
+  const hasNotificationPrefs =
+    pending.notification_prefs !== undefined && Object.keys(pending.notification_prefs).length > 0;
+  if (!hasMessagePrefs && !hasNotificationPrefs) return false;
+
+  const confirmed: AccountPrefValues = {};
+  if (hasMessagePrefs) {
+    const payload: Record<string, boolean> = {};
+    if (pending.verified_only_dms !== undefined) payload.verified_only_dms = pending.verified_only_dms === true;
+    if (pending.chat_auto_delete_24h !== undefined)
+      payload[CHAT_AUTO_DELETE_24H_COLUMN] = pending.chat_auto_delete_24h === true;
+    const { error } = await supabase.from("profiles").update(payload).eq("id", userId);
+    if (error) throw error;
+    if (payload.verified_only_dms !== undefined) confirmed.verified_only_dms = payload.verified_only_dms;
+    if (payload[CHAT_AUTO_DELETE_24H_COLUMN] !== undefined)
+      confirmed.chat_auto_delete_24h = payload[CHAT_AUTO_DELETE_24H_COLUMN];
+  }
+  if (hasNotificationPrefs) {
+    const { error } = await supabase
+      .from("profiles")
+      .update(pending.notification_prefs as Record<string, boolean>)
+      .eq("id", userId);
+    if (error) throw error;
+    confirmed.notification_prefs = { ...(pending.notification_prefs as Record<string, boolean>) };
+  }
+  await saveLocalAccountPrefs(userId, confirmed);
+  return true;
 }
 
 export type ProfileEdit = {
@@ -258,6 +473,8 @@ export async function saveProfile(userId: string, edit: ProfileEdit): Promise<vo
     id: userId,
   } as Profile;
   await writeCache(`profile:safe:v2:${userId}`, { ...merged, display_name: null });
+  const owner = localAccount();
+  if (owner === userId) await saveProfileLocal(owner, { ...merged, display_name: null }).catch(() => {});
 }
 
 /** Marks the onboarding profile complete, as the web `/complete-profile` does. */
