@@ -212,6 +212,12 @@ export default function StorageAndData() {
             (value) => void update({ autoMobile: value })
           )}
           {toggle(
+            "Save profile pictures on mobile data",
+            prefs.cacheAvatars,
+            (value) => void update({ cacheAvatars: value }),
+            "Avatars stay on this phone so people you've seen keep their picture offline."
+          )}
+          {toggle(
             "Wi-Fi-only restoration",
             prefs.wifiOnly,
             (value) => void update({ wifiOnly: value })
