@@ -6,6 +6,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -15,6 +16,7 @@ import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.window.OnBackInvokedDispatcher
 
 /** Narrow lock-screen surface: no chat, session, microphone or account data.
  * Only our immutable call PendingIntent can launch this unexported activity.
@@ -24,15 +26,18 @@ class WhisperIncomingCallActivity : Activity() {
     const val DEADLINE_EXTRA = "whisper.call.deadline"
     private const val ID = "whisper.call.id"
     private const val NAME = "whisper.call.name"
+    private const val VIDEO = "whisper.call.video"
     private const val ANSWER = "whisper.call.answer"
     private const val DECLINE = "whisper.call.decline"
 
     fun pendingIntent(context: Context, id: String, name: String, deadlineAt: Long,
-                      answer: PendingIntent, decline: PendingIntent): PendingIntent {
+                      answer: PendingIntent, decline: PendingIntent,
+                      isVideo: Boolean = false): PendingIntent {
       val intent = Intent(context, WhisperIncomingCallActivity::class.java).apply {
         action = context.packageName + ".INCOMING_CALL." + id
         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION
         putExtra(ID, id); putExtra(NAME, name); putExtra(DEADLINE_EXTRA, deadlineAt)
+        putExtra(VIDEO, isVideo)
         putExtra(ANSWER, answer); putExtra(DECLINE, decline)
       }
       return PendingIntent.getActivity(context, id.hashCode(), intent,
@@ -70,6 +75,16 @@ class WhisperIncomingCallActivity : Activity() {
     }
     window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      onBackInvokedDispatcher.registerOnBackInvokedCallback(
+        OnBackInvokedDispatcher.PRIORITY_DEFAULT
+      ) { /* Prevent accidental dismissal while ringing. */ }
+    }
+
+    val callerName = intent.getStringExtra(NAME)?.take(120)?.takeIf { it.isNotBlank() } ?: "Whisper call"
+    val isVideo = intent.getBooleanExtra(VIDEO, false)
+    val initial = callerName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "W"
+
     val content = LinearLayout(this).apply {
       orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
       setBackgroundColor(Color.rgb(10, 14, 22)); setPadding(48, 48, 48, 48)
@@ -78,18 +93,47 @@ class WhisperIncomingCallActivity : Activity() {
       this.text = text; textSize = size; setTextColor(color); gravity = Gravity.CENTER
       setPadding(0, 16, 0, 16)
     }
+    val density = resources.displayMetrics.density
+    val avatarSize = (96 * density).toInt()
+    val avatar = TextView(this).apply {
+      text = initial
+      textSize = 36f
+      setTextColor(Color.WHITE)
+      gravity = Gravity.CENTER
+      background = GradientDrawable().apply {
+        shape = GradientDrawable.OVAL
+        setColor(Color.rgb(34, 62, 92))
+      }
+      layoutParams = LinearLayout.LayoutParams(avatarSize, avatarSize).apply {
+        bottomMargin = (24 * density).toInt()
+      }
+    }
     content.addView(label("Whisper", 20f, Color.rgb(81, 169, 239)))
-    content.addView(label(intent.getStringExtra(NAME)?.take(120) ?: "Whisper call", 30f, Color.WHITE))
-    content.addView(label("Incoming voice call", 18f, Color.LTGRAY))
+    content.addView(avatar)
+    content.addView(label(callerName, 30f, Color.WHITE))
+    content.addView(label(if (isVideo) "Incoming video call" else "Incoming voice call", 18f, Color.LTGRAY))
+    content.addView(label("Ringing…", 14f, Color.rgb(148, 163, 184)))
     val buttons = LinearLayout(this).apply { gravity = Gravity.CENTER; setPadding(0, 64, 0, 0) }
     fun button(text: String, color: Int, key: String) = Button(this).apply {
       this.text = text; setTextColor(Color.WHITE); backgroundTintList = android.content.res.ColorStateList.valueOf(color)
+      layoutParams = LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams.WRAP_CONTENT,
+        LinearLayout.LayoutParams.WRAP_CONTENT
+      ).apply {
+        val margin = (16 * density).toInt()
+        setMargins(margin, 0, margin, 0)
+      }
       setOnClickListener { respond(key) }
     }
     buttons.addView(button("Decline", Color.rgb(220, 52, 65), DECLINE))
     buttons.addView(button("Answer", Color.rgb(20, 160, 100), ANSWER))
     content.addView(buttons)
     setContentView(content)
+  }
+
+  @Deprecated("Deprecated in Java")
+  override fun onBackPressed() {
+    // Prevent accidental back-button dismissal while the call is ringing.
   }
 
   @Suppress("DEPRECATION")
