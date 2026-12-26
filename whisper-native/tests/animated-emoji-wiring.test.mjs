@@ -148,7 +148,7 @@ test("the native player is pinned and uses a separate runtime for the rebuild", 
   const pkg=JSON.parse(read(nativeRoot,"package.json"));
   const config=JSON.parse(read(nativeRoot,"app.json")).expo;
   assert.equal(pkg.dependencies["lottie-react-native"],"7.3.8");
-  assert.equal(config.version,"1.4.1");
-  assert.ok(config.android.versionCode >= 23, "native call routing needs a new binary");
+  assert.equal(config.version,"1.4.2");
+  assert.ok(config.android.versionCode >= 24, "native call state machine needs a new binary");
   assert.equal(config.runtimeVersion.policy,"appVersion");
 });

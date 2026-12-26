@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
@@ -14,6 +15,7 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.window.OnBackInvokedDispatcher
@@ -26,22 +28,38 @@ class WhisperIncomingCallActivity : Activity() {
     const val DEADLINE_EXTRA = "whisper.call.deadline"
     private const val ID = "whisper.call.id"
     private const val NAME = "whisper.call.name"
-    private const val VIDEO = "whisper.call.video"
     private const val ANSWER = "whisper.call.answer"
     private const val DECLINE = "whisper.call.decline"
+    /** Absent = unknown (neutral "Incoming call"); true/false = video/voice,
+     *  decided server-side from call_logs.call_type, never from the payload. */
+    private const val VIDEO = "whisper.call.video"
+    private const val AVATAR = "whisper.call.avatar"
+    private const val AVATAR_MAX_PX = 192
 
     fun pendingIntent(context: Context, id: String, name: String, deadlineAt: Long,
                       answer: PendingIntent, decline: PendingIntent,
-                      isVideo: Boolean = false): PendingIntent {
+                      video: Boolean? = null, avatar: Bitmap? = null): PendingIntent {
       val intent = Intent(context, WhisperIncomingCallActivity::class.java).apply {
         action = context.packageName + ".INCOMING_CALL." + id
         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION
         putExtra(ID, id); putExtra(NAME, name); putExtra(DEADLINE_EXTRA, deadlineAt)
-        putExtra(VIDEO, isVideo)
         putExtra(ANSWER, answer); putExtra(DECLINE, decline)
+        if (video != null) putExtra(VIDEO, video)
+        // A scaled copy keeps the intent far under the binder limit; missing
+        // avatar simply renders the text-only surface.
+        avatar?.let { putExtra(AVATAR, scaledAvatar(it)) }
       }
       return PendingIntent.getActivity(context, id.hashCode(), intent,
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    }
+
+    private fun scaledAvatar(source: Bitmap): Bitmap {
+      val longest = maxOf(source.width, source.height)
+      if (longest <= AVATAR_MAX_PX || longest == 0) return source
+      val scale = AVATAR_MAX_PX.toFloat() / longest.toFloat()
+      return Bitmap.createScaledBitmap(source,
+        (source.width * scale).toInt().coerceAtLeast(1),
+        (source.height * scale).toInt().coerceAtLeast(1), true)
     }
   }
 
@@ -82,7 +100,6 @@ class WhisperIncomingCallActivity : Activity() {
     }
 
     val callerName = intent.getStringExtra(NAME)?.take(120)?.takeIf { it.isNotBlank() } ?: "Whisper call"
-    val isVideo = intent.getBooleanExtra(VIDEO, false)
     val initial = callerName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "W"
 
     val content = LinearLayout(this).apply {
@@ -109,9 +126,32 @@ class WhisperIncomingCallActivity : Activity() {
       }
     }
     content.addView(label("Whisper", 20f, Color.rgb(81, 169, 239)))
-    content.addView(avatar)
+    // The caller's permitted avatar only — the photo from the push when it
+    // loaded, otherwise the initial-letter circle. No photo is ever fetched
+    // or invented beyond those two.
+    @Suppress("DEPRECATION")
+    val avatarBitmap = intent.getParcelableExtra<Bitmap>(AVATAR)
+    if (avatarBitmap != null) {
+      content.addView(ImageView(this).apply {
+        setImageBitmap(avatarBitmap)
+        contentDescription = "Caller photo"
+        layoutParams = LinearLayout.LayoutParams(avatarSize, avatarSize).apply {
+          gravity = Gravity.CENTER_HORIZONTAL
+          bottomMargin = (24 * density).toInt()
+        }
+      })
+    } else {
+      content.addView(avatar)
+    }
     content.addView(label(callerName, 30f, Color.WHITE))
-    content.addView(label(if (isVideo) "Incoming video call" else "Incoming voice call", 18f, Color.LTGRAY))
+    // Voice vs video is the server's call_type fact. Unknown stays neutral —
+    // a guessed label on a lock screen is worse than none.
+    val kindLabel = when {
+      !intent.hasExtra(VIDEO) -> "Incoming call"
+      intent.getBooleanExtra(VIDEO, false) -> "Incoming video call"
+      else -> "Incoming voice call"
+    }
+    content.addView(label(kindLabel, 18f, Color.LTGRAY))
     content.addView(label("Ringing…", 14f, Color.rgb(148, 163, 184)))
     val buttons = LinearLayout(this).apply { gravity = Gravity.CENTER; setPadding(0, 64, 0, 0) }
     fun button(text: String, color: Int, key: String) = Button(this).apply {
@@ -140,6 +180,12 @@ class WhisperIncomingCallActivity : Activity() {
   private fun respond(key: String) {
     if (acted || System.currentTimeMillis() >= deadlineAt) { finish(); return }
     acted = true
+    // The decision is recorded in the authoritative native state BEFORE the
+    // ring stops, so no dismissal path can mislabel an answered call as ended
+    // or a declined call as merely dismissed. The Expo response below then
+    // completes the authenticated operation (signalling / WebRTC) in JS.
+    WhisperCallStateMachine.transition(this, callId,
+      if (key == ANSWER) WhisperCallStateMachine.State.CONNECTING else WhisperCallStateMachine.State.DECLINED)
     WhisperIncomingCallService.stop(this, callId)
     // Expo's response retains the call ID and queues the authorized action for
     // JS. Its native response handler silences the row before loading the app.
@@ -155,6 +201,13 @@ class WhisperIncomingCallActivity : Activity() {
   override fun onStop() { handler.removeCallbacks(checkRing); super.onStop() }
   override fun onDestroy() {
     handler.removeCallbacksAndMessages(null)
+    // If the deadline ran out with no answer, the native record says MISSED
+    // even when this surface outlives the ringing service. retireRing only
+    // ever retires a still-RINGING call, so an answered or declined call
+    // (whose state already moved on) is untouched here.
+    if (deadlineAt > 0L && System.currentTimeMillis() >= deadlineAt) {
+      WhisperCallStateMachine.retireRing(this, callId, WhisperCallStateMachine.State.MISSED)
+    }
     window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     super.onDestroy()
   }

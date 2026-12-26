@@ -412,6 +412,32 @@ class WhisperCallModule(private val context: ReactApplicationContext) :
     promise.resolve(saved)
   }
 
+  /** JS mirrors media-phase transitions (CONNECTED / RECONNECTING / ENDED)
+   *  into the authoritative native record. Kotlin owns INCOMING → RINGING →
+   *  CONNECTING / DECLINED / CANCELLED / MISSED on its own; these calls only
+   *  ever move that record forward, and an illegal move resolves false. */
+  @ReactMethod
+  fun setNativeCallState(callId: String, state: String, promise: Promise) {
+    try {
+      val parsed = runCatching { expo.modules.notifications.whisper.WhisperCallStateMachine.State.valueOf(state) }.getOrNull()
+      promise.resolve(parsed != null && expo.modules.notifications.whisper.WhisperCallStateMachine.transition(context, callId, parsed))
+    } catch (_: Exception) { promise.resolve(false) }
+  }
+
+  @ReactMethod
+  fun getNativeCallState(promise: Promise) {
+    try {
+      val snap = expo.modules.notifications.whisper.WhisperCallStateMachine.snapshot(context)
+      if (snap == null) { promise.resolve(null); return }
+      val result = Arguments.createMap()
+      result.putString("callId", snap.callId)
+      result.putString("state", snap.state.name)
+      result.putDouble("deadlineAt", snap.deadlineAt.toDouble())
+      result.putDouble("updatedAt", snap.updatedAt.toDouble())
+      promise.resolve(result)
+    } catch (_: Exception) { promise.resolve(null) }
+  }
+
   @ReactMethod
   fun getClipboardImage(promise: Promise) {
     clipboardExecutor.execute {

@@ -40,8 +40,9 @@ import {
   syncNotificationSoundsToServer,
 } from "@/lib/notificationSounds";
 import { CUSTOM_SOUND_UNLOCK_COST } from "@/lib/coins";
-import { openNotificationSettings } from "@/lib/backgroundPresence";
+import { isTranssionDevice, openBatteryOptimizationSettings, openNotificationSettings } from "@/lib/backgroundPresence";
 import { canUseFullScreenIntent, openFullScreenIntentSettings } from "@/lib/calls/callForeground";
+import { RINGING_CHANNEL_ID } from "@/lib/calls/incomingCallChannelCore";
 import { useToast } from "@/lib/toast";
 import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 
@@ -82,6 +83,9 @@ export default function NotificationSounds() {
   /** Android 14+: whether the OS will let a call take over the screen. `null`
    *  means the question does not apply (iOS, Expo Go) — shown as nothing. */
   const [fullScreenCalls, setFullScreenCalls] = useState<boolean | null>(null);
+  /* Transsion (Infinix/Tecno/itel) handsets get XOS call-reliability guidance
+     below; the device identity never changes during a session. */
+  const [isTranssion] = useState(isTranssionDevice);
   const [busy, setBusy] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState("");
@@ -364,6 +368,51 @@ export default function NotificationSounds() {
             </>
           ) : null}
         </FrostPanel>
+
+        {isTranssion ? (
+          <>
+            <Text style={styles.sectionTitle}>Calls on Infinix and Tecno phones</Text>
+            <FrostPanel>
+              <View style={styles.row}>
+                <Ionicons name="warning-outline" size={20} color={COLORS.warning} />
+                <View style={styles.flex}>
+                  <Text style={styles.rowTitle}>XOS can delay incoming calls</Text>
+                  <Text style={styles.rowSub}>
+                    Infinix, Tecno and itel phones manage background apps aggressively. For calls
+                    to ring reliably: allow Whisper to auto-start, set Battery saver to
+                    Unrestricted, and allow lock-screen notifications for Incoming calls.
+                  </Text>
+                  <Text style={styles.rowSub}>
+                    Removing Whisper from Recents is fine — calls still arrive. Force-stopping
+                    the app stops all notifications until you open Whisper again; no app can
+                    ring after a force-stop.
+                  </Text>
+                </View>
+              </View>
+              <Pressable
+                style={styles.secondaryButton}
+                onPress={() => void openBatteryOptimizationSettings()}
+                accessibilityRole="button"
+              >
+                <Text style={styles.secondaryText}>Battery settings</Text>
+              </Pressable>
+              <Pressable
+                style={styles.secondaryButton}
+                onPress={() => void openNotificationSettings(RINGING_CHANNEL_ID)}
+                accessibilityRole="button"
+              >
+                <Text style={styles.secondaryText}>Incoming-call notifications</Text>
+              </Pressable>
+              <Pressable
+                style={styles.secondaryButton}
+                onPress={() => void Linking.openSettings()}
+                accessibilityRole="button"
+              >
+                <Text style={styles.secondaryText}>App settings (for auto-start)</Text>
+              </Pressable>
+            </FrostPanel>
+          </>
+        ) : null}
 
         <Text style={styles.sectionTitle}>Sound for each notification</Text>
         {SOUND_CATEGORIES.map((category) => {

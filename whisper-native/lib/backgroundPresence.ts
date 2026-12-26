@@ -1,5 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Constants from "expo-constants";
+import * as Device from "expo-device";
 import { Linking, Platform } from "react-native";
 
 /**
@@ -119,5 +120,20 @@ export async function openNotificationSettings(channelId?: string): Promise<bool
   } catch {
     return false;
   }
+}
+
+/**
+ * True on Transsion handsets (Infinix / Tecno / itel). Their XOS battery and
+ * auto-start managers are aggressive enough to delay or drop incoming-call
+ * delivery unless Whisper is exempted, so the call-alert settings screen
+ * shows manufacturer guidance there — and stays quiet everywhere else.
+ * Manufacturer/brand strings vary by model ("Infinix", "TECNO", "itel"), so
+ * any of them matches. Guidance only: nothing here promises delivery, and
+ * Android force-stop still blocks every app until it is reopened.
+ */
+export function isTranssionDevice(): boolean {
+  if (Platform.OS !== "android") return false;
+  const identity = `${Device.manufacturer ?? ""} ${Device.brand ?? ""}`.toLowerCase();
+  return /infinix|tecno|itel|transsion/.test(identity);
 }
 

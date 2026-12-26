@@ -208,11 +208,15 @@ test("control packets dismiss a row instead of presenting one", () => {
   /* An installation patched by the previous release upgrades in place; it must
      not end up with the block twice. */
   const upgraded = plugin.patchFirebaseMessagingDelegateSource(plugin.MESSAGE_RECEIVED_PATCHED_V1 + source);
+  /* The block is identified by its control read, not the comparison: the
+     cancel branch legitimately tests `control == "cancel"` twice (the outer
+     control-packet gate and the native CANCELLED record inside it). */
   assert.equal(
-    (upgraded.match(/control == "cancel"/g) ?? []).length,
+    (upgraded.match(/val control = remoteMessage\.data\["action"\]/g) ?? []).length,
     1,
     "upgrading a v1 patch must replace it, not add a second block"
   );
+  assert.match(upgraded, /WHISPER_CALL_CANCEL_STATE/);
 
   const edge = read("../../supabase/functions/notify-on-notification/index.ts");
   /* The cancel verb is read off the safely-parsed body (REQUEST_JSON_INVALID

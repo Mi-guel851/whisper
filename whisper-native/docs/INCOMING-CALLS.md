@@ -2,6 +2,11 @@
 
 Current implementation: 2026-10-31 (native 1.2.5 / Android version code 11). This supersedes the
 older 2026-10-20 description of a looped caller tone and 60-second native ring.
+
+**2026-12-26 (native 1.4.2 / versionCode 24):** the native lifecycle gained an
+authoritative Kotlin call-state machine (`WhisperCallStateMachine`), server-decided
+voice/video labelling with caller avatar on the lock-screen surface, JS media-phase
+mirroring, and Infinix/XOS guidance. See `ANDROID-NATIVE-CALLING-2026-12-26.md`.
 The code and automated tests below do **not** prove behavior on a phone. No
 Android/iOS binary, emulator, device or live push test was available here.
 
