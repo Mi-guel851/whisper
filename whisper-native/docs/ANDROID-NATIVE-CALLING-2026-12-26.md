@@ -36,7 +36,11 @@ untouched, and the web app was not modified.
   intent to the narrow native `WhisperIncomingCallActivity`
   (`showWhenLocked`, `turnScreenOn`, unexported, `excludeFromRecents`).
   ◆ The full-screen surface now also shows the caller's avatar and a
-  voice/video label decided server-side (see below).
+  voice/video label decided server-side (see below). (Rebased onto main after
+  PR #396, which independently added a back-dismissal guard and an
+  initials-circle avatar to the same activity: the merged surface keeps both —
+  photo when the push carries one, initials circle otherwise — plus the
+  tri-state label, so an unknown call_type stays neutral.)
 - **Ringing.** `WhisperIncomingCallService` (`phoneCall` foreground service,
   `stopWithTask=false`) promotes the real CallStyle alert itself — no silent
   copy — so ringtone/vibration are owned natively with no React startup.
