@@ -227,6 +227,14 @@ const MESSAGE_RECEIVED_PATCHED = `  override fun onMessageReceived(remoteMessage
         ?: remoteMessage.data["callId"]
         ?: remoteMessage.data["conversationId"]
       if (!identifier.isNullOrBlank()) {
+        // WHISPER_CALL_CANCEL_STATE — a caller cancellation is recorded in the
+        // native state machine BEFORE dismissal stops the ring, so the record
+        // says Cancelled (not merely Ended) and a queued duplicate invitation
+        // for the same call can never restart it. Dismiss packets (a read on
+        // another device) never touch call state.
+        if (control == "cancel") {
+          expo.modules.notifications.whisper.WhisperCallStateMachine.transition(context, identifier, expo.modules.notifications.whisper.WhisperCallStateMachine.State.CANCELLED)
+        }
         NotificationsService.dismiss(context, arrayOf(identifier))
       }
       return
@@ -1325,6 +1333,23 @@ function patchFirebaseMessagingDelegateSource(source) {
       );
     }
   }
+  const cancelStateMarker = "WHISPER_CALL_CANCEL_STATE";
+  if (!out.includes(cancelStateMarker)) {
+    /* Upgrade an already-patched delegate: record the caller cancellation in
+       the native state machine before dismissal stops the ring. */
+    const cancelDismissAnchor = `      if (!identifier.isNullOrBlank()) {
+        NotificationsService.dismiss(context, arrayOf(identifier))
+      }`;
+    if (out.includes(cancelDismissAnchor)) {
+      out = replaceOnce(out, cancelDismissAnchor, `      if (!identifier.isNullOrBlank()) {
+        // ${cancelStateMarker} — cancellation is recorded before dismissal.
+        if (control == "cancel") {
+          expo.modules.notifications.whisper.WhisperCallStateMachine.transition(context, identifier, expo.modules.notifications.whisper.WhisperCallStateMachine.State.CANCELLED)
+        }
+        NotificationsService.dismiss(context, arrayOf(identifier))
+      }`);
+    }
+  }
   if (!out.includes(STALE_CALL_PUSH_MARKER)) {
     const anchor = '    DebugLogging.logRemoteMessage("FirebaseMessagingDelegate.onMessageReceived: message", remoteMessage)';
     if (!out.includes(anchor)) throw new Error("withWhisperNotifications: FCM call freshness anchor changed");
@@ -1444,13 +1469,32 @@ function patchExpoNotificationBuilderSource(source) {
       builder.setStyle(NotificationCompat.CallStyle.forIncomingCall(caller, decline, answer))
       val expiresAt = builder.extras.getLong(expo.modules.notifications.whisper.WhisperIncomingCallActivity.DEADLINE_EXTRA, 0L)
       val callScreen = expo.modules.notifications.whisper.WhisperIncomingCallActivity.pendingIntent(
-        context, notification.notificationRequest.identifier, caller.name.toString(), expiresAt, answer, decline)
+        context, notification.notificationRequest.identifier, caller.name.toString(), expiresAt, answer, decline,
+        // Voice vs video is the server's call_type fact (stamped by the push
+        // function from call_logs); unknown stays null → neutral label.
+        when (whisperData["call_type"] ?: whisperData["callType"] ?: whisperData["video"]) {
+          "video", "true" -> true
+          "audio", "false" -> false
+          else -> null
+        }, whisperAvatar)
       builder.setFullScreenIntent(callScreen, true)
       // One call-id notification owns the ring; a duplicate push must not
       // restart it or emit a second beep. Android channel/DND settings apply.
       builder.setOnlyAlertOnce(true)
     }
 ${anchor}`);
+  }
+
+  /* Upgrade an already-built call-style block: the full-screen surface gains
+     the server-decided voice/video label and the caller's avatar. */
+  const fsiArgsAnchor = "caller.name.toString(), expiresAt, answer, decline)";
+  if (out.includes(fsiArgsAnchor)) {
+    out = replaceOnce(out, fsiArgsAnchor, `caller.name.toString(), expiresAt, answer, decline,
+        when (whisperData["call_type"] ?: whisperData["callType"] ?: whisperData["video"]) {
+          "video", "true" -> true
+          "audio", "false" -> false
+          else -> null
+        }, whisperAvatar)`);
   }
 
   out = out.replace('NotificationAction("whisper-call-decline", "Decline", true)', 'NotificationAction("whisper-call-decline", "Decline", false)');
@@ -1865,6 +1909,15 @@ module.exports.DISMISS_MARKER = DISMISS_MARKER;
 module.exports.POLICY_CATEGORY_MARKER = POLICY_CATEGORY_MARKER;
 module.exports.POLICY_BUILDER_MARKER = POLICY_BUILDER_MARKER;
 module.exports.POLICY_SIGNED_IN_MARKER = POLICY_SIGNED_IN_MARKER;
+
+module.exports.patchSoundChannelRouteSource = patchSoundChannelRouteSource;
+module.exports.BASE_BUILDER_FILE = BASE_BUILDER_FILE;
+module.exports.SOUND_CHANNELS_FILE = SOUND_CHANNELS_FILE;
+module.exports.CHANNEL_SOUND_PATCHED_V2 = CHANNEL_SOUND_PATCHED_V2;
+
+module.exports.patchLegacySoundSource = patchLegacySoundSource;
+
+MARKER;
 
 module.exports.patchSoundChannelRouteSource = patchSoundChannelRouteSource;
 module.exports.BASE_BUILDER_FILE = BASE_BUILDER_FILE;

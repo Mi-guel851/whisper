@@ -37,6 +37,38 @@ type NativeCallService = {
   canUseFullScreenIntent?: () => Promise<boolean>;
   /** Opens the system screen where that permission is granted. */
   openFullScreenIntentSettings?: () => void;
+  /** Mirrors a JS-side transition into the authoritative Kotlin record. */
+  setNativeCallState?: (callId: string, state: NativeCallState) => Promise<boolean>;
+  /** The current Kotlin-owned lifecycle record, if one exists. */
+  getNativeCallState?: () => Promise<NativeCallSnapshot | null>;
+};
+
+/**
+ * The authoritative Kotlin call lifecycle (`WhisperCallStateMachine`).
+ *
+ * Kotlin owns INCOMING → RINGING → CONNECTING / DECLINED / CANCELLED / MISSED
+ * without JavaScript ever running. JS mirrors the media phase it alone can
+ * witness — CONNECTED / RECONNECTING / the real ENDED — and the native
+ * machine's idempotent rules make a late mirror harmless.
+ */
+export type NativeCallState =
+  | "INCOMING"
+  | "RINGING"
+  | "CONNECTING"
+  | "CONNECTED"
+  | "RECONNECTING"
+  | "DECLINED"
+  | "CANCELLED"
+  | "MISSED"
+  | "ENDED"
+  | "FAILED";
+
+export type NativeCallSnapshot = {
+  callId: string;
+  state: NativeCallState;
+  /** Epoch ms the ring deadline expires (0 once answered/ended). */
+  deadlineAt: number;
+  updatedAt: number;
 };
 
 export type CallNotificationAction = "end" | "mute" | "open";
@@ -140,6 +172,34 @@ export async function canUseFullScreenIntent(): Promise<boolean | null> {
   if (!bridge?.canUseFullScreenIntent) return null;
   try {
     return await bridge.canUseFullScreenIntent();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Mirrors a JS-side transition into the native record. Fire-and-forget by
+ * design: the record is the authority for ring survival (a cold-start sweep
+ * must never resurrect a call Kotlin already ended), never a gate on the
+ * call itself — a refused mirror changes nothing the user experiences.
+ */
+export function reportNativeCallState(
+  callId: string | null | undefined,
+  state: NativeCallState
+): void {
+  const bridge = nativeService();
+  if (!bridge?.setNativeCallState || !callId) return;
+  try {
+    void Promise.resolve(bridge.setNativeCallState(callId, state)).catch(() => {});
+  } catch {}
+}
+
+/** The current Kotlin-owned lifecycle record, or null when there is none. */
+export async function getNativeCallState(): Promise<NativeCallSnapshot | null> {
+  const bridge = nativeService();
+  if (!bridge?.getNativeCallState) return null;
+  try {
+    return (await bridge.getNativeCallState()) ?? null;
   } catch {
     return null;
   }

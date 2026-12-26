@@ -40,6 +40,11 @@ class WhisperIncomingCallService : Service() {
         if (index >= 63 || ((row.value as? Long) ?: 0L) <= now) edit.remove(row.key)
       }
       edit.putLong(id, now + 600000L).commit()
+      // Ring cleanup retires only a still-ringing call (see retireRing): an
+      // answered call keeps CONNECTING/connected in the native record until
+      // JS reports the real ending, and a DECLINED/CANCELLED/MISSED record is
+      // already terminal and untouched here.
+      WhisperCallStateMachine.retireRing(context, id, WhisperCallStateMachine.State.ENDED)
       Handler(Looper.getMainLooper()).post { running?.takeIf { it.callId == id }?.finishRing() }
     }
 
@@ -60,6 +65,11 @@ class WhisperIncomingCallService : Service() {
           notification.extras.getLong(WhisperIncomingCallActivity.DEADLINE_EXTRA) <= System.currentTimeMillis()) return true
       val manager = NotificationManagerCompat.from(context)
       if (!manager.areNotificationsEnabled() || manager.getNotificationChannel(notification.channelId)?.importance == NotificationManager.IMPORTANCE_NONE) return true
+      // The native state machine is the gate: a duplicate, an already-answered
+      // or an already-ended call id never starts a second ring, and the
+      // earliest deadline always wins. False means "owned, intentionally
+      // not ringing" — the insistent-row fallback must not be posted either.
+      if (!WhisperCallStateMachine.onRingPresent(context, id, notification.extras.getLong(WhisperIncomingCallActivity.DEADLINE_EXTRA))) return true
       notification.extras.putString(ID_EXTRA, id)
       return try {
         val intent = Intent(context, WhisperIncomingCallService::class.java).setAction(START)
@@ -84,9 +94,15 @@ class WhisperIncomingCallService : Service() {
       val present = runCatching {
         manager.activeNotifications.any { it.id == SERVICE_ID && it.notification.extras.getString(ID_EXTRA) == callId }
       }.getOrDefault(false)
-      if (stopped(this@WhisperIncomingCallService, callId) || SystemClock.elapsedRealtime() >= expiresElapsed ||
+      val expired = SystemClock.elapsedRealtime() >= expiresElapsed
+      if (stopped(this@WhisperIncomingCallService, callId) || expired ||
           !WhisperNotificationPolicy.isSignedIn(this@WhisperIncomingCallService) || !present) {
-        finishRing(); return
+        // An unanswered ring that runs out its deadline is MISSED; every other
+        // retirement of a ringing call is a plain end. retireRing only ever
+        // retires a still-RINGING call, so an answered call (CONNECTING+) and
+        // an already-terminal record (DECLINED/CANCELLED) are untouched here.
+        finishRing(if (expired) WhisperCallStateMachine.State.MISSED else WhisperCallStateMachine.State.ENDED)
+        return
       }
       handler.postDelayed(this, 250L)
     }
@@ -143,10 +159,13 @@ class WhisperIncomingCallService : Service() {
     return START_NOT_STICKY
   }
 
-  private fun finishRing() {
+  private fun finishRing(terminal: WhisperCallStateMachine.State = WhisperCallStateMachine.State.ENDED) {
     if (finishing) return
     finishing = true
-    if (callId.isNotBlank()) stop(this, callId)
+    if (callId.isNotBlank()) {
+      WhisperCallStateMachine.retireRing(this, callId, terminal)
+      stop(this, callId)
+    }
     handler.removeCallbacksAndMessages(null)
     stopForeground(STOP_FOREGROUND_REMOVE)
     stopSelf()

@@ -109,15 +109,30 @@ export async function dismissIncomingCallNotification(
 
 /** Native terminal actions must also suppress the JS cold-start unread sweep.
  * An explicit Answer/Decline intent may still bootstrap the verified call to
- * complete the user's action; ordinary recovery must not resurrect it. */
+ * complete the user's action; ordinary recovery must not resurrect it.
+ *
+ * Two native records answer, either of which is sufficient: the ring
+ * tombstone (stopped-timestamp prefs) and the authoritative Kotlin state
+ * machine, whose terminal states (DECLINED/CANCELLED/MISSED/ENDED/FAILED)
+ * survive process death independently of any notification row. */
 export async function wasIncomingCallStopped(callId: string | null | undefined): Promise<boolean> {
   const identifier = ringingNotificationIdentifier(callId);
   if (!identifier || Platform.OS !== "android") return false;
   const bridge = NativeModules.WhisperCallService as {
     isIncomingCallStopped?: (id: string) => Promise<boolean>;
+    getNativeCallState?: () => Promise<{ callId?: string; state?: string } | null>;
   } | undefined;
-  if (!bridge?.isIncomingCallStopped) return false;
-  try { return await bridge.isIncomingCallStopped(identifier); } catch { return false; }
+  if (!bridge) return false;
+  try {
+    if (bridge.isIncomingCallStopped && await bridge.isIncomingCallStopped(identifier)) return true;
+  } catch { /* fall through to the state record */ }
+  try {
+    const snapshot = bridge.getNativeCallState ? await bridge.getNativeCallState() : null;
+    return !!snapshot && snapshot.callId === identifier &&
+      (snapshot.state === "DECLINED" || snapshot.state === "CANCELLED" ||
+        snapshot.state === "MISSED" || snapshot.state === "ENDED" ||
+        snapshot.state === "FAILED");
+  } catch { return false; }
 }
 
 const pendingPresentations = new Map<string, Promise<boolean>>();
