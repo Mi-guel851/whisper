@@ -32,8 +32,8 @@ test("both chat headers open ordinary, full-screen routes (no profile sheets)", 
   assert.match(nativeStack, /name="conversation" options=\{\{[^\n]*freezeOnBlur: true/);
   assert.match(webRoute, /<ChatProfilePage \/>/);
   assert.match(nativeRoute, /<ChatProfilePage \/>/);
-  assert.match(nativeStack, /screenOptions=\{\{[\s\S]*?\.\.\.PUSH_TRANSITION/,
-    "ordinary routes including chat-profile inherit the shared push transition");
+  assert.match(nativeStack, /screenOptions=\{\{[\s\S]*?\.\.\.platformPush/,
+    "ordinary routes including chat-profile inherit the shared fast push transition");
   assert.doesNotMatch(nativeStack.match(/<Stack.Screen name="chat-profile"[^\n]+/)?.[0] ?? "", /presentation: "modal"/);
   assert.doesNotMatch(web, /<Modal\b|<Sheet\b|chat-profile-sheet/);
   assert.doesNotMatch(native, /<Modal\b|<Sheet\b|horizontal/);

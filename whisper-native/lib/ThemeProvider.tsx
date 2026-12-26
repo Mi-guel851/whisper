@@ -2,6 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 import { useColorScheme } from "react-native";
 
+import { kvDeleteAsync, kvGet, kvGetAsync, kvIsNative, kvSetAsync } from "@/lib/storage";
 import { subscribeToAuthChanges, supabase, withAuthTimeout } from "@/lib/supabase";
 import { applyPalette, DARK, LIGHT, MONO, type Palette } from "@/lib/theme";
 
@@ -47,6 +48,30 @@ const LEGACY_EXPLICIT_KEY = "whisper-theme-explicit-v1";
 const isPreference = (value: unknown): value is ThemePreference =>
   value === "system" || value === "light" || value === "dark" || value === "mono";
 
+/** Memory-mapped on real devices, AsyncStorage-backed in Expo Go/tests.
+ *  `kvGetAsync` short-circuits on native hosts, so an installed user's legacy
+ *  AsyncStorage theme would otherwise be invisible to MMKV and lost on upgrade.
+ *  Migrate that value once, one-way, into MMKV on the first miss. */
+let legacyThemeMigration: Promise<void> | null = null;
+function migrateLegacyTheme(): Promise<void> {
+  if (!legacyThemeMigration) {
+    legacyThemeMigration = AsyncStorage.getItem(STORAGE_KEY)
+      .then(async (legacy) => {
+        if (legacy !== null && kvGet(STORAGE_KEY) === null) {
+          await kvSetAsync(STORAGE_KEY, legacy);
+        }
+      })
+      .catch(() => {});
+  }
+  return legacyThemeMigration;
+}
+async function readStoredTheme(): Promise<string | null> {
+  const current = kvGet(STORAGE_KEY);
+  if (current !== null || !kvIsNative()) return kvGetAsync(STORAGE_KEY);
+  await migrateLegacyTheme();
+  return kvGet(STORAGE_KEY);
+}
+
 /* ── The handoff gate ─────────────────────────────────────────────────── */
 /* A module flag, not just context state: BootSplash must be able to read
    and subscribe to it without assuming it sits under this provider (the
@@ -67,8 +92,8 @@ const hydrateListeners = new Set<() => void>();
  *
  * The order is now:
  *
- *   1. AsyncStorage (`whisper-theme`) and the *local* session — both local
- *      reads, both bounded below, and normally done in single-digit ms;
+ *   1. MMKV (`whisper-theme`, with a one-way AsyncStorage migration) and the
+ *      *local* session — both local reads, both bounded below;
  *   2. render in that theme immediately and mark the gate open;
  *   3. reconcile with the account's stored preference in the background, and
  *      swap the palette if it differs (a palette swap is a subscription tick —
@@ -162,7 +187,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         if (!devicePreference) {
           if (!isPreference(accountTheme)) return;
           setThemeIdState(accountTheme);
-          void AsyncStorage.setItem(STORAGE_KEY, accountTheme).catch(() => {});
+          void kvSetAsync(STORAGE_KEY, accountTheme).catch(() => {});
           return;
         }
 
@@ -205,7 +230,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
        key feeds only those fallbacks (the gated path is untouched), and a device
        that really never chose still gets dark. */
     let devicePreference: ThemePreference | null = null;
-    void AsyncStorage.getItem(STORAGE_KEY)
+    void readStoredTheme()
       .then((value) => {
         if (isPreference(value)) devicePreference = value;
       })
@@ -214,15 +239,15 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
     async function initTheme() {
       // Clean up the dead flag from the light-first build; harmless when absent.
-      void AsyncStorage.removeItem(LEGACY_EXPLICIT_KEY).catch(() => {});
+      void kvDeleteAsync(LEGACY_EXPLICIT_KEY).catch(() => {});
 
       /* 1. Local state only, both reads bounded. Neither of these touches the
-         network: AsyncStorage is SQLite on the device, and `getSession()` reads
+         network: MMKV is memory-mapped on the device, and `getSession()` reads
          the persisted session. (`getSession()` can await a token refresh in
          supabase-js when the stored token has expired — an expired token must
          not decide which theme the app opens in.) */
       const [stored, sessionResult] = await Promise.all([
-        bounded<unknown>(AsyncStorage.getItem(STORAGE_KEY), LOCAL_THEME_BUDGET_MS, null),
+        bounded<unknown>(readStoredTheme(), LOCAL_THEME_BUDGET_MS, null),
         bounded<{ session: unknown } | null>(
           withAuthTimeout("getSession", () => supabase.auth.getSession()).then(({ data, error }) => {
             if (error) throw error;
@@ -296,7 +321,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
             );
             if (error) throw error;
             const pref = (data as { theme_preference?: string } | null)?.theme_preference;
-            const stored = await AsyncStorage.getItem(STORAGE_KEY).catch(() => null);
+            const stored = await readStoredTheme().catch(() => null);
             if (isPreference(stored)) {
               /* The device already knows what it wants; sign-in replicates that
                  to the account rather than replacing it. */
@@ -306,7 +331,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
               setThemeIdState(stored);
             } else if (isPreference(pref)) {
               setThemeIdState(pref);
-              await AsyncStorage.setItem(STORAGE_KEY, pref);
+              await kvSetAsync(STORAGE_KEY, pref);
             }
           } catch (error) {
             console.warn("[theme] could not load the account preference:", error);
@@ -319,7 +344,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
            deliberate light choice died the moment anybody signed out. Re-read
            the device value — including one the account mirrored in while it was
            live — and paint that. Only a device that never chose goes to dark. */
-        void AsyncStorage.getItem(STORAGE_KEY)
+        void readStoredTheme()
           .then((value) => setThemeIdState(isPreference(value) ? value : "dark"))
           .catch(() => setThemeIdState("dark"));
       }
@@ -333,7 +358,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const setThemeId = useCallback((id: ThemePreference) => {
     setThemeIdState(id);
-    void AsyncStorage.setItem(STORAGE_KEY, id).catch(() => {});
+    void kvSetAsync(STORAGE_KEY, id).catch(() => {});
     void (async () => {
       try {
         const { data, error } = await withAuthTimeout("getSession", () => supabase.auth.getSession());

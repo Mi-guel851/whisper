@@ -66,9 +66,10 @@ assert.equal(
 );
 assert.deepEqual(app.runtimeVersion, { policy: "appVersion" });
 assert.equal(app.updates.requestHeaders["expo-channel-name"], "production");
-/* Non-blocking startup: download on this launch, run on the next. */
+/* Non-blocking startup: UpdateReadyPrompt checks on demand, so launch never
+   waits on an update request; the native runtime stays EAS OTA-capable. */
 assert.equal(app.updates.fallbackToCacheTimeout, 0);
-assert.equal(app.updates.checkAutomatically, "ON_LOAD");
+assert.equal(app.updates.checkAutomatically, "MANUAL");
 
 /* Every release profile publishes to the same channel the app subscribes to. */
 const releaseProfiles = Object.entries(eas.build).filter(([, profile]) => !profile.developmentClient);

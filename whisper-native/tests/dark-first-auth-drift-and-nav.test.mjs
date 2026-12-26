@@ -26,7 +26,7 @@ test("the theme is the device's own — dark-first, and it survives a sign-out",
   assert.doesNotMatch(provider, /if \(!signedIn\) selected = "dark";/);
   assert.doesNotMatch(provider, /Back to the default surface: dark/);
   /* A sign-out re-reads the device value instead of painting dark. */
-  assert.match(provider, /if \(event === "SIGNED_OUT"\) \{[\s\S]{0,900}AsyncStorage\.getItem\(STORAGE_KEY\)/);
+  assert.match(provider, /if \(event === "SIGNED_OUT"\) \{[\s\S]{0,900}readStoredTheme\(\)/);
   /* The account is a REPLICA: pulled from only when this device has never
      chosen, pushed to when it has. `adoptAccountTheme` was the pull-only shape
      that lost the user's pick to the column default, and it must not return. */
@@ -35,7 +35,7 @@ test("the theme is the device's own — dark-first, and it survives a sign-out",
   assert.match(provider, /if \(accountTheme === devicePreference\) return;/);
   assert.match(provider, /theme_preference: devicePreference/);
   /* The light-first mechanism stays deleted, not shadowed. */
-  assert.match(provider, /removeItem\(LEGACY_EXPLICIT_KEY\)/);
+  assert.match(provider, /kvDeleteAsync\(LEGACY_EXPLICIT_KEY\)/);
   assert.doesNotMatch(provider, /Force light/);
   assert.doesNotMatch(provider, /update\(\{ theme_preference: "light" \}\)/);
 });

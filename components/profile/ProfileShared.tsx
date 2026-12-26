@@ -28,6 +28,11 @@ import {
   uploadToCloudinary,
 } from "@/lib/cloudinary";
 import { formatVerifiedUntil } from "@/lib/verification";
+import {
+  blurredAvatarSource,
+  PROFILE_COVER_BLUR_RADIUS,
+  PROFILE_COVER_PHOTO_OPACITY,
+} from "../../shared/profileCoverBlur";
 
 /* --------------------------------------------------------------------------
  * Shared building blocks for the redesigned profile pages
@@ -64,6 +69,8 @@ type ProfileCoverProps = {
   onEdit?: () => void;
   /** The signed-in profile uses the current app theme rather than a fixed-dark cover. */
   appearance?: "default" | "own";
+  /** Owner's avatar, previewed as a decode-once blurred cover backdrop. */
+  avatarUrl?: string | null;
 };
 
 /**
@@ -77,9 +84,10 @@ type ProfileCoverProps = {
  * rim reuses the site's own conic technique — the registered `--edge-angle`
  * property and the `edgeSpin` keyframes from globals.css.
  */
-export function ProfileCover({ onEdit, appearance = "default" }: ProfileCoverProps) {
+export function ProfileCover({ onEdit, appearance = "default", avatarUrl }: ProfileCoverProps) {
   const reduced = useSafeReducedMotion();
   const ownAppearance = appearance === "own";
+  const photo = blurredAvatarSource(avatarUrl);
 
   return (
     <div
@@ -114,6 +122,33 @@ export function ProfileCover({ onEdit, appearance = "default" }: ProfileCoverPro
           }}
         />
       </div>
+
+      {/* The owner's own photo, decoded ONCE at 96×96 and blurred with a static
+          CSS filter on a composited layer — no animated blur, no backdrop-filter,
+          no scene sampling. Extended past the edges so the blur never fades to a
+          hard rim under the banner's overflow clip. The brand gradient above
+          stays as the fallback and the tint. */}
+      {photo ? (
+        <>
+          <div
+            aria-hidden
+            className="pointer-events-none absolute -inset-10"
+            style={{
+              backgroundImage: `url("${photo}")`,
+              backgroundSize: "cover",
+              backgroundPosition: "center",
+              filter: `blur(${PROFILE_COVER_BLUR_RADIUS}px)`,
+              opacity: PROFILE_COVER_PHOTO_OPACITY,
+              transform: "translateZ(0)",
+            }}
+          />
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-0"
+            style={{ background: "rgba(6,8,16,0.30)" }}
+          />
+        </>
+      ) : null}
 
       <div className="profile-cover-edge pointer-events-none absolute inset-0" aria-hidden />
 

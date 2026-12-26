@@ -5,7 +5,8 @@ import { GhostMark } from "@/components/Logo";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { WordWall } from "@/components/WordWall";
 import { LinearGradient } from "expo-linear-gradient";
-import { router } from "expo-router";
+import { router, usePathname } from "expo-router";
+import { openTab } from "@/lib/navigationActions";
 import { StyleSheet, Share, Text, View } from "react-native";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
 
@@ -51,6 +52,7 @@ const HERO_ORB_TOP = { dark: "transparent", light: "transparent", mono: "transpa
 const HERO_ORB_BOTTOM = { dark: "transparent", light: "transparent", mono: "transparent" } as const;
 
 export function HomeHero({ displayName, username, verified = false }: { displayName?: string | null; username?: string | null; verified?: boolean }) {
+  const pathname = usePathname();
   const styles = useStyles(makeStyles);
   const { userId } = useSession();
   const tint = GLASS.paletteId;
@@ -116,7 +118,7 @@ export function HomeHero({ displayName, username, verified = false }: { displayN
             onPress={() =>
               gate("To open your whispers", () => {
                 vibrate("tap");
-                router.push(ROUTES.WHISPERS);
+                openTab("notifications", { pathname });
               })
             }
             accessibilityRole="button"

@@ -151,7 +151,7 @@ test("a topic is a route, and the card's label goes there", () => {
   /* The constant must carry the dynamic segment: `/topic` alone names no file
      (there is no `app/topic.tsx`), so a push of it lands on not-found. */
   assert.match(routes, /TOPIC: '\/topic\/\[topic\]',/);
-  assert.match(layout, /\.\.\.PUSH_TRANSITION/);
+  assert.match(layout, /\.\.\.platformPush/);
   /* The label on a post is a button now, not inert text. */
   assert.match(card, /router\.push\(\{ pathname: "\/topic\/\[topic\]", params: \{ topic: post\.topic \} \}\)/);
   assert.match(card, /accessibilityLabel=\{`Open the \$\{topic\.label\} topic`\}/);

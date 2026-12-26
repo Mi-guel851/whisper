@@ -154,7 +154,7 @@ test("the native transitions keep their timings and go edge-only", () => {
   assert.match(transitions, /gestureEnabled: true/);
   assert.match(transitions, /animationMatchesGesture: true/);
   assert.match(transitions, /fullScreenGestureEnabled: false/);
-  assert.match(transitions, /MODAL_TRANSITION = \{[\s\S]*?animationDuration: 180/);
+  assert.match(transitions, /MODAL_TRANSITION = \{[\s\S]*?animationDuration: 120/);
   assert.match(transitions, /FADE_TRANSITION = \{[\s\S]*?animationDuration: 120,\s*gestureEnabled: false/);
 });
 
@@ -167,7 +167,7 @@ test("the root stack wires the gesture, the reveal and the locked routes", () =>
      shows through the vacated strip during the JS drag. */
   assert.match(layout, /Platform\.OS === "android" \? \{ backgroundColor: "transparent" \}/);
   /* The conversation keeps its freeze, explicitly on the PUSH gesture. */
-  assert.match(layout, /name="conversation" options=\{\{ \.\.\.PUSH_TRANSITION, freezeOnBlur: true \}\}/);
+  assert.match(layout, /name="conversation" options=\{\{ \.\.\.platformPush, freezeOnBlur: true \}\}/);
   /* Both call routes are gesture-locked (the nested route used to inherit
      the PUSH gesture from screenOptions). */
   assert.match(layout, /name="call" options=\{FADE_TRANSITION\}/);

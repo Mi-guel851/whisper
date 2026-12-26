@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 
 import { tabTransitionFor } from "../lib/navigation.ts";
@@ -76,6 +76,33 @@ test("no screen pushes a tab destination any more", () => {
       `${path} pushes the tab group with params`
     );
   }
+});
+
+test("no call site pushes a tab destination anywhere in app or components", () => {
+  /* Pushing `/(tabs)/notifications` from Home stacks a second NativeTabs
+     navigator: two docks, two highlighted items and a stale Back scene.
+     Every tab destination goes through openTab / router.navigate instead. */
+  const sources = [];
+  const walk = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = `${dir}/${entry.name}`;
+      if (entry.isDirectory()) walk(full);
+      else if (/\.(ts|tsx)$/.test(entry.name)) sources.push(full);
+    }
+  };
+  walk(new URL("../app", import.meta.url).pathname);
+  walk(new URL("../components", import.meta.url).pathname);
+  const tabConsts = /(HOME|DISCOVER|INBOX|WHISPERS|PROFILE)/;
+  const offenders = [];
+  for (const file of sources) {
+    const text = readFileSync(file, "utf8");
+    const pattern = /router\.push\(\s*(?:ROUTES\.(HOME|DISCOVER|INBOX|WHISPERS|PROFILE)|["'`]\/\(tabs\)\/)/g;
+    let match;
+    while ((match = pattern.exec(text))) {
+      if (tabConsts.test(match[1] ?? "")) offenders.push(`${file}: ${match[0]}`);
+    }
+  }
+  assert.deepEqual(offenders, []);
 });
 
 test("the dock hands selection to the platform, and programmatic tab moves stay centralized", () => {

@@ -2,14 +2,22 @@
  * WHISPER NATIVE — Global Transition System
  *
  * One file controls every navigation animation in the app.
- * Two transition types only:
- *   PUSH  — standard page push (slide from right, 220ms)
- *   MODAL — bottom sheet presentation (slide from bottom, 180ms)
  *
- * The durations are tuned to feel native on both iOS and Android:
- * - 220ms matches iOS UIKit's default push duration
- * - 180ms matches iOS modal sheet presentation
- * - Both use the native driver via react-native-screens
+ *   PUSH  — iOS: native slide from right (220ms, UIKit interactive pop)
+ *           Android: native fade (150ms resource animation)
+ *   MODAL — native fade (120ms iOS / 150ms Android), plain push presentation
+ *           so there is no separate modal window to create on Android
+ *
+ * WHY ANDROID USES FADE, NOT SLIDE
+ *
+ * `react-native-screens` v4 ignores `animationDuration` on Android: both
+ * `slide_from_right` and `slide_from_bottom` use
+ * `@android:integer/config_mediumAnimTime` (400ms on AOSP). A modal
+ * `slide_from_bottom` therefore took ~400ms plus native modal-window setup,
+ * which is why opening Settings from Profile felt delayed. `rns_fade_in.xml`
+ * is 150ms and paints from the first frame — the fastest non-zero native
+ * transition available without leaving Expo/EAS. `animation: "none"` is
+ * used for tab switches (`TAB_TRANSITION`), which are literally instant.
  *
  * INTERACTIVE SWIPE-BACK, PER PLATFORM
  *
@@ -40,22 +48,28 @@ export const PUSH_TRANSITION = {
   fullScreenGestureEnabled: false,
 } as const;
 
+/** Android's native fade (150ms) instead of the 400ms resource slide. */
+export const FAST_ANDROID_PUSH_TRANSITION = {
+  animation: "fade",
+  gestureEnabled: true,
+  animationMatchesGesture: true,
+  fullScreenGestureEnabled: false,
+} as const;
+
 /** Feed rows and filter rails own horizontal gestures. Keep native edge-back
  * rather than letting a full-screen pop compete with those controls. */
 export const PUBLIC_FEED_TRANSITION = { ...PUSH_TRANSITION, fullScreenGestureEnabled: false } as const;
 
 /**
- * Modals dismiss along their presentation axis on iOS (the native sheet
- * drag). On Android the JS edge layer (SwipeBackScreen) gives them the
- * same horizontal edge swipe-back as pushed screens — coin store and
- * settings included — while the remaining vertical/horizontal content
- * gestures stay with the content.
+ * Fast modal presentation — native cross-fade on a plain push, no separate
+ * modal window. Swipe-down-to-dismiss lives in components/SwipeDownDismiss.tsx
+ * and Android edge swipe-back in components/SwipeBackScreen.tsx.
  */
 export const MODAL_TRANSITION = {
-  presentation: "modal",
-  animation: "slide_from_bottom",
-  animationDuration: 180,
+  animation: "fade",
+  animationDuration: 120,
   gestureEnabled: true,
+  fullScreenGestureEnabled: false,
 } as const;
 
 export const FADE_TRANSITION = {

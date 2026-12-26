@@ -304,10 +304,10 @@ test("every button lands on the destination the redesign means", () => {
   /* The compose bar keeps its publish route for the full feed's composer. */
   assert.match(compose, /createFeedPost/);
   assert.match(compose, /emitOwnPost/);
-  assert.match(home, /openTab\("profile"\)/);
+  assert.match(home, /openTab\("profile", \{ pathname \}\)/);
   assert.match(home, /openPublicFeed/);
   assert.match(home, /ROUTES\.POST_DETAIL/);
-  assert.match(details, /ROUTES\.WHISPERS/);
+  assert.match(details, /openTab\("notifications", \{ pathname \}\)/);
   /* A whisper row opens the share card, as the web's does. */
   assert.match(details, /<ShareMessageCard/);
   /* The prompt leaves with the question attached, not as a bare link. */

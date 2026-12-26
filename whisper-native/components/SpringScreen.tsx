@@ -5,18 +5,22 @@ import { getReducedMotion, useReducedMotion } from "@/lib/reducedMotion";
 import { SPRINGS } from "@/lib/springs";
 import { COLORS, useStyles } from "@/lib/theme";
 const Entered = createContext(false);
-type Props = { children: ReactNode; style?: StyleProp<ViewStyle>; backgroundColor?: string };
+type Props = { children: ReactNode; style?: StyleProp<ViewStyle>; backgroundColor?: string; instant?: boolean };
 /** One entrance per mounted scene. A stable canvas remains opaque, so auth
- * cannot flash the light theme and nested Screen shells cannot double-bounce. */
+ * cannot flash the light theme and nested Screen shells cannot double-bounce.
+ * `instant` paints a pushed scene in its final position on the first frame:
+ * the native fade already supplies the transition, so a second JS entrance
+ * would only delay the page's content behind the native window. */
 export function SpringScreen(props: Props) {
  const nested = useContext(Entered);
  return nested ? <View style={[{ flex: 1 }, props.style]}>{props.children}</View> : <MountedScene {...props}/>;
 }
-function MountedScene({ children, style, backgroundColor }: Props) {
+function MountedScene({ children, style, backgroundColor, instant = false }: Props) {
  const reduced = useReducedMotion();
  const canvas = useStyles(() => ({ root: { flex: 1, backgroundColor: backgroundColor ?? COLORS.background } }));
- const progress = useSharedValue(1);
+ const progress = useSharedValue(instant ? 1 : 0);
  useEffect(() => {
+  if (instant) { progress.value = 1; return; }
   if (!getReducedMotion()) {
    progress.value = 0;
    progress.value = withSpring(1, SPRINGS.gentle);
@@ -28,7 +32,7 @@ function MountedScene({ children, style, backgroundColor }: Props) {
    return () => { clearTimeout(rescue); cancelAnimation(progress); };
   }
   return () => cancelAnimation(progress);
- }, [progress]);
+ }, [progress, instant]);
  useEffect(() => { if (reduced) { cancelAnimation(progress); progress.value = 1; } }, [reduced, progress]);
  useEffect(() => {
   const sub = AppState.addEventListener("change", (state) => {

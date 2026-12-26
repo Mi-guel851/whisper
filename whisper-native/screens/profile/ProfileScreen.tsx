@@ -1831,6 +1831,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
       {mode === "own" ? (
         <CoverBanner
           height={140 + insets.top}
+          avatarUrl={profile?.avatar_url}
           onPress={() => showToast("Cover photo coming soon", { variant: "subtle" })}
           showEdit
           insetTop={insets.top + 8}
