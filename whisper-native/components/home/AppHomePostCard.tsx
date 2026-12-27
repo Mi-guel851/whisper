@@ -118,12 +118,18 @@ export function AppHomePostCard({
     <LikeBurstProvider hostRef={burstHost}>
     <View ref={burstHost} collapsable={false} style={styles.burstHost}>
     <PlainPanel variant="subtle" style={[styles.glassCard, highlight && styles.highlighted]}>
-      <View style={styles.card}>
+      {/* ONE TAP TARGET FOR THE WHOLE CARD. The press handler used to close
+          after the poll — the footer row of icons (and the padding around it)
+          was dead surface, so tapping the lower half of a whisper did nothing
+          at all. The card now opens its thread from anywhere; the controls in
+          the footer are their own Pressables, and the responder system (plus
+          the explicit stopPropagation in each handler) keeps a like from also
+          opening the post. */}
       <Pressable
         onPress={onOpen}
         accessibilityRole="button"
         accessibilityLabel={`Open whisper by ${name}`}
-        style={({ pressed }) => pressed && styles.pressed}
+        style={({ pressed }) => [styles.card, pressed && styles.pressed]}
       >
         <View style={styles.head}>
           <Avatar
@@ -207,8 +213,10 @@ export function AppHomePostCard({
             </View>
           )
         ) : null}
-      </Pressable>
 
+        {/* The footer is INSIDE the tap surface: the row of icons is a set of
+            its own targets, and every pixel that is not one of them opens the
+            post like the rest of the card. */}
         <View style={styles.actions}>
           {!post.send_state && <Pressable onPress={(event) => { event.stopPropagation(); openAiForPost(post.id, post.body); }} hitSlop={10} accessibilityRole="button" accessibilityLabel="Ask Whisper AI about this post" style={styles.action}><Ionicons name="sparkles-outline" size={17} color={COLORS.muted} /></Pressable>}
           <Pressable
@@ -271,7 +279,7 @@ export function AppHomePostCard({
             <PostActionIcon name="share-social-outline" size={17} color={COLORS.muted} />
           </Pressable>
         </View>
-      </View>
+      </Pressable>
     </PlainPanel>
     <LikeBurstLayer />
     </View>

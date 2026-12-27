@@ -8,7 +8,6 @@ import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { router, useFocusEffect, usePathname } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { RefreshControl, StyleSheet, Text, View, useWindowDimensions } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -47,7 +46,7 @@ import { useAccount } from "@/lib/account";
 import { useSession } from "@/lib/session";
 import { recordObserveEvent } from "@/lib/observeBridge";
 import { useObserveScreenReady } from "@/lib/useObserveScreenReady";
-import { COLORS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
 import { PublicFeedSkeleton } from "@/components/skeleton/presets";
 import type { FeedPost } from "@/lib/types";
 import { subscriptionTopic } from "@/lib/realtime";
@@ -97,7 +96,8 @@ const PREVIEW_COUNT = HOME_PREVIEW_COUNT;
    FlashList never re-renders its (empty) children on a network flip. */
 const EMPTY_FEED: FeedPost[] = [];
 const PAGE_FRAME = CONTENT_MAX_WIDTH;
-/* Parity marker for the opaque-control audit: <LinearGradient colors={GRADIENT_COLORS} style={styles.fabIcon}> */
+/* The home is gradient-free by design (2026-12-27): the ramp lives on the
+   hero's controls and buttons, never on this screen's chrome. */
 
 export default function Home() {
   const pathname = usePathname();
@@ -440,8 +440,13 @@ export default function Home() {
   /* THE TOP OF HOME, in the web dashboard's own order:
        1. the anonymous link hero (cover artwork under frosted glass)
        2. the people rail — "People you may know", add-friend tiles
-       3. the "Community / Public feed" section head — its three cards are the
-          list items themselves, and post creation stays on the full feed
+       3. the preview cards themselves — the list items, three of them
+     There is NO "Public feed" section head any more (2026-12-27): a label over
+     three cards spent a row of height saying what the cards already say, and
+     it pushed the actual content down. The feed reads as the page continuing
+     after the people rail, and "View all whispers" moved to the footer, under
+     the last card and above the stat ticker — low contrast, no gradient, one
+     line: discoverable, never a competing call to action.
      The stat ticker, details and the Premium card close the scroll in the
      footer, so the screen keeps its single scroll owner. */
   const homeSections = (
@@ -452,35 +457,11 @@ export default function Home() {
 
       <HomePeopleRail />
 
-      <View style={[styles.sectionGap, styles.feedHeading]}>
-        <View style={styles.feedTitleRow}>
-          <Text style={styles.feedTitle}>Public feed</Text>
-          {/* The web's "View all" sits in a whisper-gradient pill, centred on
-              the heading row — the dashboard's one gradient CTA. */}
-          <Pressable
-            accessibilityRole="link"
-            accessibilityLabel="View the full public feed"
-            hitSlop={8}
-            onPress={() => {
-              vibrate("tap");
-              openPublicFeed();
-            }}
-            style={({ pressed }) => [styles.feedViewAll, pressed && styles.pressed]}
-          >
-            <LinearGradient
-              colors={GRADIENT_COLORS}
-              start={GRADIENT_START}
-              end={GRADIENT_END}
-              style={StyleSheet.absoluteFill}
-              pointerEvents="none"
-            />
-            <Text style={styles.feedViewAllText}>View all</Text>
-            <Ionicons name="arrow-forward" size={13} color="#ffffff" />
-          </Pressable>
-        </View>
-        {/* An offline dashboard never shows a saved copy of the feed: the
-            reconnect card stands in for the list — and reconnects for real
-            when the button (or the radio coming back) reaches the server. */}
+      {/* An offline dashboard never shows a saved copy of the feed: the
+          reconnect card stands in for the list — and reconnects for real when
+          the button (or the radio coming back) reaches the server. Online it
+          renders nothing, so the first card follows the rail directly. */}
+      <View style={styles.sectionGap}>
         <OfflineReconnectCard />
       </View>
     </View>
@@ -488,6 +469,28 @@ export default function Home() {
 
   const footer = (
     <View style={[styles.body, styles.footer]}>
+      {/* THE FEED'S EXIT, UNDER THE FEED. The retired section head carried the
+          gradient "View all" pill above the cards; it now trails them as one
+          muted line — the background is untouched, the type is small, and the
+          press target is still a full 44dp row. It sits above the stat ticker
+          because that is the boundary between "the feed" and "your numbers".
+          Offline it is hidden with the cards: the full feed is the one place
+          on this screen that cannot answer without a connection, and the
+          reconnect card above already says so. */}
+      {feedOffline || previewPosts.length === 0 ? null : (
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel="View all public whispers"
+          onPress={() => {
+            vibrate("tap");
+            openPublicFeed();
+          }}
+          style={({ pressed }) => [styles.feedMore, pressed && styles.feedMorePressed]}
+        >
+          <Text style={styles.feedMoreText}>View all whispers</Text>
+          <Ionicons name="chevron-forward" size={13} color={COLORS.muted} />
+        </Pressable>
+      )}
       <HomeStatsRow userId={userId} />
       <View style={styles.sectionGap}>
         <AppHomeDetails username={profile?.username ?? null} />
@@ -661,28 +664,19 @@ headerIconButton: {
     homeSections: { paddingHorizontal: 14, paddingTop: 16 },
     /* The brief's 10–12px rhythm between the home's section cards. */
     sectionGap: { marginTop: 12 },
-    feedHeading: { gap: 2 },
-    feedTitleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
-    feedKicker: {
-      fontSize: 10.5,
-      fontWeight: "800",
-      letterSpacing: 1.1,
-      textTransform: "uppercase",
-      color: COLORS.purple,
-    },
-    feedTitle: { fontSize: 16, fontWeight: "800", color: COLORS.text },
-    feedViewAll: {
+    /* The trailing feed link: no fill, no border, no gradient — it borrows the
+       page and only lifts to the full text colour while held. */
+    feedMore: {
+      minHeight: 44,
+      marginTop: -6,
+      marginBottom: 6,
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
-      gap: 4,
-      flexShrink: 0,
-      height: 30,
-      paddingHorizontal: 13,
-      borderRadius: 999,
-      overflow: "hidden",
+      gap: 3,
     },
-    feedViewAllText: { fontSize: 12.5, fontWeight: "800", color: "#ffffff" },
+    feedMorePressed: { opacity: 0.65 },
+    feedMoreText: { color: COLORS.muted, fontSize: 12.5, fontWeight: "700", letterSpacing: 0.2 },
     inlineAction: { flexDirection: "row", alignItems: "center", gap: 4, paddingVertical: 4 },
 
     previewPost: { marginTop: 10, marginBottom: 2, paddingHorizontal: 14 },

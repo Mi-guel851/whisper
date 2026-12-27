@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { showFeedTimestamp } from "@/shared/feedPresentation";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { useReducedMotion } from "framer-motion";
 import { ArrowRight, Globe, Heart, MessageCircle, Repeat2, Share2, Sparkles } from "lucide-react";
 import { LikeBurstHearts } from "@/components/feed/LikeBurstHearts";
@@ -85,6 +85,24 @@ export default function PublicFeedPreview({ feed }: { feed: DashboardFeedControl
   const nameOf = useAnonNames(visible.map((post) => post.author_id));
   const reducedMotion = Boolean(useReducedMotion());
   const { showToast } = useToast();
+
+  /* ONE CARD, ONE TAP TARGET. The card's own controls — like, poll options,
+     the photo plate, share, the reply link, an inline web preview — keep their
+     behaviour; anything else on the card opens the thread. The guards (an
+     interactive descendant, a nested post, a live text selection) are the same
+     ones components/feed/FeedPostCard.tsx has used since the full feed, so the
+     dashboard cannot drift into "the card looks clickable but isn't". */
+  const openThreadFromCard = useCallback(
+    (event: ReactMouseEvent<HTMLElement>, postId: string) => {
+      const target = event.target as HTMLElement | null;
+      if (!target) return;
+      if (target.closest("button, a, input, textarea, select, [role='dialog']")) return;
+      if (target.closest("[data-post-id]") !== event.currentTarget) return;
+      if (window.getSelection()?.toString()) return;
+      router.push(`/post/${encodeURIComponent(postId)}`);
+    },
+    [router]
+  );
 
   /* VIEWS — the home feed is a reading surface, so a card the reader stops on
      is a view. The shared ledger dedupes repeats exactly as it does on the full
@@ -248,17 +266,13 @@ export default function PublicFeedPreview({ feed }: { feed: DashboardFeedControl
     };
   }, [photoUrl]);
 
+  /* No section head (2026-12-27): the three cards say "public feed" better
+     than a label over them did, and the label cost a row of height above the
+     fold. The section keeps its accessible name, and the feed's exit — the
+     retired heading's "View all" — now trails the cards, below them and above
+     the stat ticker, as one low-contrast line. */
   return (
-    <section aria-labelledby="community-title" className="dashboard-feed-section dashboard-feed-preview">
-      <div className="dashboard-section-heading dashboard-feed-heading">
-        <div className="dashboard-feed-heading-row">
-          <h2 id="community-title">Public feed</h2>
-          <Link href="/public-feed" className="dashboard-view-all">
-            View all <ArrowRight size={14} />
-          </Link>
-        </div>
-      </div>
-
+    <section aria-label="Public feed" className="dashboard-feed-section dashboard-feed-preview">
       <div className="dashboard-feed-list" aria-live="polite" aria-busy={feed.loading}>
         {feed.loading ? (
           Array.from({ length: DASHBOARD_POST_COUNT }).map((_, index) => (
@@ -297,7 +311,16 @@ export default function PublicFeedPreview({ feed }: { feed: DashboardFeedControl
                 ref={cardRef}
                 data-post-id={post.id}
                 data-author-id={post.author_id ?? undefined}
-                className="dashboard-feed-card home-feed-card"
+                /* THE WHOLE CARD IS THE LINK (2026-12-27). The click handler
+                   used to sit on the body paragraph alone, so a tap on the
+                   header gap, the media padding or the footer row of icons did
+                   nothing — the card looked tappable and half of it was not.
+                   This is components/feed/FeedPostCard.tsx's own guard, so a
+                   like, a poll vote, a photo, a share or a text selection
+                   never counts as "open the post". */
+                data-spring-press
+                onClick={(event) => openThreadFromCard(event, post.id)}
+                className="dashboard-feed-card home-feed-card dashboard-feed-card-tappable"
               >
                 <header className="dashboard-feed-author">
                   <span className="home-feed-avatar-ring">
@@ -332,7 +355,10 @@ export default function PublicFeedPreview({ feed }: { feed: DashboardFeedControl
                 </header>
 
                 <div className="dashboard-feed-body">
-                  <div data-spring-press role="link" tabIndex={0} onClick={() => router.push(`/post/${encodeURIComponent(post.id)}`)} onKeyDown={event => { if (event.target === event.currentTarget && event.key === 'Enter') router.push(`/post/${encodeURIComponent(post.id)}`); }} className="block cursor-pointer">
+                  {/* The keyboard path stays here and only here: the card's
+                      pointer surface is the article, and this row remains the
+                      one focusable "open thread" affordance for Tab users. */}
+                  <div role="link" tabIndex={0} onKeyDown={event => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); router.push(`/post/${encodeURIComponent(post.id)}`); } }} aria-label="Open this whisper" className="block cursor-pointer">
                     <p><LinkifiedText text={post.body} /></p>
                   </div>
                   <WebsitePreview text={post.body} />
@@ -403,6 +429,14 @@ export default function PublicFeedPreview({ feed }: { feed: DashboardFeedControl
           })
         )}
       </div>
+
+      {!feed.loading && visible.length > 0 ? (
+        <div className="dashboard-feed-more">
+          <Link href="/public-feed" className="dashboard-feed-more-link">
+            View all whispers <ArrowRight size={13} aria-hidden />
+          </Link>
+        </div>
+      ) : null}
 
       <FeedPhotoViewer
         src={photoUrl}

@@ -168,15 +168,29 @@ assert.match(native.home, /const PREVIEW_COUNT = HOME_PREVIEW_COUNT;/);
 assert.match(native.home, /posts\.slice\(0, PREVIEW_COUNT\)/);
 assert.match(await read("whisper-native/lib/homePreview.ts"), /export const HOME_PREVIEW_COUNT = 6;/);
 assert.ok(!native.home.includes("<PublicFeedComposeBar"), "the native dashboard has no public-post composer");
+/* 2026-12-27 — the section head is gone from BOTH clients. A title over three
+   cards said what the cards already said and cost a row of the fold; the feed
+   now reads as the page continuing, and its one exit is the muted "View all
+   whispers" line under the cards, above the stat ticker. The empty state is
+   unchanged, because it is the only place the words are still needed. */
 for (const phrase of [
-  "Community",
-  "Public feed",
   "New anonymous conversations will appear here.",
   "Open Public Feed",
+  "View all whispers",
 ]) {
   assert.ok(carries(web.preview, phrase), `the web preview carries “${phrase}”`);
   assert.ok(carries(native.home, phrase), `the native home carries “${phrase}”`);
 }
+assert.ok(!/>Public feed</.test(native.home), "the native home has no section head over the cards");
+assert.ok(!/dashboard-feed-heading/.test(web.preview), "and the web preview has none either");
+assert.ok(
+  web.preview.indexOf("dashboard-feed-more") > web.preview.indexOf("dashboard-feed-list"),
+  "the web's View all trails the cards"
+);
+assert.ok(
+  native.home.indexOf(">View all whispers<") < native.home.indexOf("<HomeStatsRow"),
+  "the native View all sits above the stat ticker, under the cards"
+);
 ok("the feed keeps its live source, three-post preview on both clients and full-feed publish route");
 
 /* The rail is a people row: match candidates first, topped up with the most
@@ -233,10 +247,10 @@ assert.ok(!web.rail.includes("DiscoverPeopleCard"), "the web rail does not dupli
 assert.match(native.home, /<AppHomePremium/);
 ok("both rails are the Premium card alone, with no duplicate suggestions");
 
-/* The screenshot's page order, on both clients: cover hero → people rail →
-   compose + feed; the live ticker closes the page above the disclosures. */
+/* The page order, on both clients: cover hero → people rail → feed cards →
+   the trail link → the live ticker above the disclosures. */
 for (const [label, source, markers] of [
-  ["native home", native.home, ["<AnonymousLinkHero", "<HomePeopleRail", ">Public feed<", "<HomeStatsRow"]],
+  ["native home", native.home, ["<AnonymousLinkHero", "<HomePeopleRail", "<HomeStatsRow"]],
   ["web page", web.page, ["<AnonymousLinkHero", "<HomePeopleRail", "<PublicFeedPreview", "<HomeStatsRow"]],
 ]) {
   let previous = -1;

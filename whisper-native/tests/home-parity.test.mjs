@@ -18,9 +18,11 @@
  *             empty state through to the friends hub
  *   stats     "Messages received" · "Link visits" · "Whispers sent", each a
  *             ticker tile: value · crypto caret delta · seven-day week bars
- *   feed      "Community" · "Public feed" · the whisper-gradient "View all"
- *             pill · exactly three roots, live — and offline, the reconnect
- *             card instead of a saved copy
+ *   feed      no section head at all (2026-12-27): the preview's cards ARE the
+ *             section, live; offline, the reconnect card stands in for them.
+ *             The feed's exit — "View all whispers" — trails the cards in the
+ *             footer, a muted one-line link above the stat ticker, never a
+ *             gradient pill over the list
  *   details   "Activity & recent whispers" · "Need something to share?"
  *   rail      "Whisper Premium" — the redesign dropped the people card
  *
@@ -53,7 +55,7 @@ test("home uses one scroll owner with a fixed header and the redesigned section 
     "<ProfileNudgeCard",
     "<AnonymousLinkHero",
     "<HomePeopleRail",
-    ">Public feed<",
+    "<OfflineReconnectCard",
     "<AppHomeDetails",
     "<AppHomePremium",
   ];
@@ -76,8 +78,18 @@ test("home uses one scroll owner with a fixed header and the redesigned section 
   assert.match(previewSource, /export const HOME_PREVIEW_COUNT = 6;/);
   assert.match(home, /const PREVIEW_COUNT = HOME_PREVIEW_COUNT;/);
   assert.match(home, /posts\.slice\(0, PREVIEW_COUNT\)/);
-  assert.ok(home.indexOf("<HomeStatsRow") > home.indexOf(">Public feed<"), "the ticker sits after the feed preview");
-  assert.ok(home.indexOf("<HomeStatsRow") < home.indexOf("<AppHomeDetails"), "and above the disclosures");
+  /* The 2026-12-27 pass: no "Public feed" heading, and the feed's "View all"
+     is no longer a gradient pill over the cards — it is one muted line under
+     them, read before the ticker because that line is where the feed ends and
+     the reader's own numbers begin. */
+  assert.doesNotMatch(home, />Public feed</, "the section head is gone");
+  assert.doesNotMatch(home, /feedViewAll/, "the gradient pill is gone with it");
+  assert.ok(
+    home.indexOf(">View all whispers<") > home.indexOf("const footer = ("),
+    "the feed's exit lives in the footer, under the cards"
+  );
+  assert.ok(home.indexOf(">View all whispers<") < home.indexOf("<HomeStatsRow"), "and above the ticker");
+  assert.ok(home.indexOf("<HomeStatsRow") < home.indexOf("<AppHomeDetails"), "the ticker sits above the disclosures");
   /* The cards are the list items: rendered between the header sections and
      the footer, by the one FlashList — through the memoized cell since the
      2026-10-28 performance pass (renderItem is a useCallback, so unrelated
@@ -118,22 +130,25 @@ test("every section keeps the redesign's own words", () => {
     assert.ok(compose.includes(copy), `the compose section keeps “${copy}”`);
   }
   for (const copy of [
-    "Community",
-    "Public feed",
-    "View all",
+    "View all whispers",
     "No public whispers here yet",
     "New anonymous conversations will appear here.",
     "Open Public Feed",
   ]) {
     assert.ok(home.includes(copy), `the feed section keeps “${copy}”`);
   }
-  /* 2026-12-16 — the heading is the web's: title + gradient pill, no
-     descriptive line under it, and never a "saved copy" note. Offline shows
-     the reconnect card instead of a stalled or cached list. */
+  /* 2026-12-27 — the heading and its gradient pill were removed outright: the
+     preview is the section, and the only way onward is the muted trailing link
+     in the footer. Offline shows the reconnect card instead of a stalled or
+     cached list, and still never a "saved copy" note. */
   assert.doesNotMatch(home, /Fresh thoughts from real people/);
   assert.doesNotMatch(home, /Showing a saved copy/);
   assert.match(home, /<OfflineReconnectCard/);
-  assert.match(home, /<LinearGradient\s+colors=\{GRADIENT_COLORS\}/);
+  assert.doesNotMatch(home, /<LinearGradient/, "the dashboard chrome carries no gradient");
+  assert.match(home, /accessibilityLabel="View all public whispers"/);
+  assert.match(home, /feedMoreText: \{ color: COLORS\.muted/, "the trail link is muted, not accent");
+  /* Its thumb target stays full-size even though the type is small. */
+  assert.match(home, /feedMore: \{[^}]*?minHeight: 44/);
   const nudge = read("../components/home/ProfileNudgeCard.tsx");
   for (const copy of ["Finish setting up your profile", "Complete profile"]) {
     assert.ok(nudge.includes(copy), `the nudge keeps “${copy}”`);

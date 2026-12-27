@@ -6,7 +6,12 @@ const RNWeb = require('react-native-web/dist/cjs');
 const loadTsx = require('./load-tsx.cjs');
 
 /** Layout preview only: real native TSX/styles on RN Web; device APIs mocked. */
-module.exports = function designHarness(width = 390) {
+/**
+ * `extraMocks` merges over the built-in ones, so a screen that reaches for a
+ * module this harness does not know (a provider hook, a screen-only dependency)
+ * can still be rendered: `designHarness(390, { "@/lib/ThemeProvider": { ... } })`.
+ */
+module.exports = function designHarness(width = 390, extraMocks = {}) {
   const root = path.resolve(__dirname, '../..');
   const cache = new Map();
   const RN = { ...RNWeb, Platform: { ...RNWeb.Platform, OS: 'android', select: choices => choices.android ?? choices.default }, useWindowDimensions: () => ({ width, height: 1000, scale: 1, fontScale: 1 }) };
@@ -48,6 +53,7 @@ module.exports = function designHarness(width = 390) {
     '@/lib/presence': {}, '@/lib/supabase': {},
     '@/components/Spinner': { Spinner: () => null },
     '@/components/skeleton/presets': { DiscoverRailSkeleton: () => null },
+    ...extraMocks,
   };
   function load(relative) {
     if (cache.has(relative)) return cache.get(relative);
