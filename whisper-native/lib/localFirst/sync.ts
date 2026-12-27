@@ -52,6 +52,7 @@ import {
   cancelMediaDownloads,
   cancelWifiDownloads,
   autoDownloadAllowed,
+  avatarCacheAllowed,
 } from "./media";
 import { clearCoordinatedReads } from "./coordinator";
 import type { ConversationRow, DirectMessage, Whisper } from "../types";
@@ -173,7 +174,11 @@ export async function syncPrivateData(owner: string, reason = "refresh") {
       const peers = rows.map((r) => (r.user_a === owner ? r.user_b : r.user_a));
       void ensureAnonNames(peers).catch(() => {});
       const download = await autoDownloadAllowed(owner);
-      if (download)
+      /* Faces are cached under their own policy: a handset on mobile data with
+         "auto-download" off still gets every peer's avatar, so the inbox it
+         just rendered online is not a column of placeholders offline. */
+      const cacheFaces = await avatarCacheAllowed(owner).catch(() => false);
+      if (download || cacheFaces)
         for (const peer of peers.slice(0, 30))
           void resolveMedia({
             owner,
@@ -203,6 +208,9 @@ export async function syncPrivateData(owner: string, reason = "refresh") {
         await saveTranscript(owner, row.id, recent);
         await reconcileCachedRange(owner, row.id, {
           oldest: recent[0] ?? null,
+          /* A message that arrived by Realtime while this page was in flight is
+             newer than the page and must not be "reconciled" away. */
+          newest: recent.length ? recent[recent.length - 1] : null,
           reachedStart: recent.length < 60,
           keepIds: recent.map((m) => m.id),
         });

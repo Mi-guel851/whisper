@@ -69,15 +69,38 @@ export const loadTranscriptBefore=(owner:string|null,...args:Parameters<Store['l
  const legacy=await legacyPage(owner!,args[0],args[2]??60,args[1]).catch(()=>[]);const dead=new Set((await db.getAllAsync<{id:string}>("SELECT id FROM tombstones WHERE kind='message'",[])).map(r=>r.id));await store.saveTranscript(args[0],legacy.filter(r=>!dead.has(r.id)));return store.loadTranscriptBefore(...args);
 },[]);
 export const removeTranscriptMessages=(owner:string|null,...args:Parameters<Store['removeTranscriptMessages']>)=>run(owner,store=>store.removeTranscriptMessages(...args),undefined);
+/**
+ * Deletes cached rows that a server page proved gone — and only those.
+ *
+ * THE BOUND THAT IS EASY TO FORGET (fixed here)
+ *
+ * The page came back, the local rows it covered were compared against it, and
+ * every row in that range that the server did not return is a deletion. But
+ * "that range" has two ends. Without an upper bound, a message that arrived by
+ * Realtime *after* the page was requested is newer than the page's oldest row
+ * and is not in `keepIds` — so it was deleted and tombstoned as if the server
+ * had omitted it. The local database is the source of truth for what is on
+ * screen, and a message the person has already been shown must never be
+ * removed by a snapshot that predates it: the next sync would bring it back,
+ * which is precisely the "my newest message vanished and came back" flicker.
+ *
+ * `newest` is the last row the page actually contained; rows at or below it are
+ * inside the audited range, rows above it are arrivals and are left alone.
+ */
 export const reconcileCachedRange=(owner:string|null,...args:Parameters<Store['reconcileCachedRange']>)=>run(owner,async(_store,db)=>{
  const [conversationId,range]=args;if(!range.reachedStart&&!range.oldest)return;
  const boundary=range.oldest?messageTime(range.oldest.created_at):0;
- if(!Number.isFinite(boundary))return;
+ if(!range.reachedStart&&!Number.isFinite(boundary))return;
+ const top=range.newest?messageTime(range.newest.created_at):null;
+ const upper=Number.isFinite(top as number)?top:null;
  await db.withTransactionAsync(async()=>{
   await db.execAsync("CREATE TEMP TABLE IF NOT EXISTS offline_keep(id TEXT PRIMARY KEY NOT NULL); DELETE FROM offline_keep;");
   for(let i=0;i<range.keepIds.length;i+=40){const batch=range.keepIds.slice(i,i+40);if(batch.length)await db.runAsync(`INSERT OR IGNORE INTO offline_keep(id) VALUES ${batch.map(()=>"(?)").join(',')}`,[...batch]);}
-  const where=`conversation_id=? ${range.reachedStart?'':'AND (sent_at>? OR (sent_at=? AND id>=?))'} AND NOT EXISTS(SELECT 1 FROM offline_keep k WHERE k.id=messages.id)`;
-  const params=range.reachedStart?[conversationId]:[conversationId,boundary,boundary,range.oldest!.id];
+  const params:(string|number)[]=[conversationId];
+  let where="conversation_id=?";
+  if(!range.reachedStart){where+=" AND (sent_at>? OR (sent_at=? AND id>=?))";params.push(boundary,boundary,range.oldest!.id);}
+  if(upper!==null){where+=" AND (sent_at<? OR (sent_at=? AND id<=?))";params.push(upper,upper,range.newest!.id);}
+  where+=" AND NOT EXISTS(SELECT 1 FROM offline_keep k WHERE k.id=messages.id)";
   await db.runAsync(`INSERT OR REPLACE INTO tombstones(kind,id,conversation_id,stamp) SELECT 'message',id,conversation_id,? FROM messages WHERE ${where}`,[Date.now(),...params]);
   await db.runAsync(`DELETE FROM messages WHERE ${where}`,params);
  });

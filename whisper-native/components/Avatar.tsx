@@ -1,5 +1,5 @@
 import { localAccount } from "@/lib/localFirst/account";
-import { localMedia,resolveMedia,autoDownloadAllowed } from "@/lib/localFirst/media";
+import { localMedia,resolveMedia,avatarCacheAllowed } from "@/lib/localFirst/media";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
@@ -51,7 +51,7 @@ export function Avatar({
   const network = useNetworkState();
   const [offlineAvatar,setOfflineAvatar]=useState<{key:string;uri:string|null}|null>(null);
   const avatarKey = authorId ? `${authorId}:${imageUrl?imageUrl.split("?")[0]:generatedAvatarUrl(authorId)}` : "";
-  useEffect(()=>{let alive=true;const owner=localAccount();if(owner&&authorId)void(async()=>{const reference=imageUrl?imageUrl.split("?")[0]:generatedAvatarUrl(authorId);const id=imageUrl?`avatar:${authorId}:${reference}`:`avatar:${authorId}`;let uri=await localMedia(owner,id);if(!uri&&reference&&(persistent||authorId===owner)&&await autoDownloadAllowed(owner))uri=await resolveMedia({owner,id,kind:"avatar",source:async()=>imageUrl??generatedAvatarUrl(authorId),extension:"png"});if(alive)setOfflineAvatar({key:avatarKey,uri})})().catch(()=>{});return()=>{alive=false}},[authorId,imageUrl,persistent,avatarKey]);
+  useEffect(()=>{let alive=true;const owner=localAccount();if(owner&&authorId)void(async()=>{const reference=imageUrl?imageUrl.split("?")[0]:generatedAvatarUrl(authorId);const id=imageUrl?`avatar:${authorId}:${reference}`:`avatar:${authorId}`;let uri=await localMedia(owner,id);if(!uri&&reference&&(persistent||authorId===owner)&&await avatarCacheAllowed(owner))uri=await resolveMedia({owner,id,kind:"avatar",source:async()=>imageUrl??generatedAvatarUrl(authorId),extension:"png"});if(alive)setOfflineAvatar({key:avatarKey,uri})})().catch(()=>{});return()=>{alive=false}},[authorId,imageUrl,persistent,avatarKey]);
   /* The persistent file, when this identity has one, is the only uri the
      offline branch may render. Without it the remote URL would go to the
      HTTP image cache and come back as a broken placeholder — a deliberate

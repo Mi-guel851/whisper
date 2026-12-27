@@ -39,6 +39,18 @@ export type DataPreferences = {
   autoMobile: boolean;
   restoreMedia: boolean;
   automaticRestore: boolean;
+  /**
+   * Keep profile pictures on the device on any connection.
+   *
+   * Avatars are a different size class from chat media: a generated face is a
+   * few kilobytes and a profile picture is a thumbnail, while "auto-download on
+   * mobile data" exists to protect a metered plan from photos and video. Tying
+   * the two together had a visible cost — on mobile data no face was ever
+   * written to disk, so an inbox that had just been read online reopened as a
+   * column of grey placeholders. This stays on by default, is small enough to
+   * fit inside the same storage limit, and can still be turned off.
+   */
+  cacheAvatars: boolean;
 };
 export const DEFAULT_DATA_PREFERENCES: DataPreferences = {
   limitMB: 512,
@@ -47,6 +59,7 @@ export const DEFAULT_DATA_PREFERENCES: DataPreferences = {
   autoMobile: false,
   restoreMedia: false,
   automaticRestore: true,
+  cacheAvatars: true,
 };
 export const dataPreferences = (owner: string) =>
   getLocalValue(owner, "data-preferences", DEFAULT_DATA_PREFERENCES);
@@ -610,6 +623,27 @@ export async function autoDownloadAllowed(owner: string) {
     return network.type === Network.NetworkStateType.WIFI
       ? prefs.autoWifi
       : prefs.autoMobile;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Whether an avatar may be written to persistent storage right now.
+ *
+ * Connectivity is the only transport gate: an avatar is cached whenever there
+ * is a connection to fetch it on, independent of the Wi-Fi/mobile policy that
+ * governs photos, video and voice notes — those are megabytes each, an avatar
+ * is kilobytes. The person's `cacheAvatars` switch is still the final word, so
+ * "do not keep profile pictures" remains one tap away.
+ */
+export async function avatarCacheAllowed(owner: string) {
+  const prefs = await dataPreferences(owner);
+  if (prefs.cacheAvatars === false) return false;
+  try {
+    const Network = require("expo-network") as typeof import("expo-network");
+    const network = await Network.getNetworkStateAsync();
+    return network.isConnected !== false && network.isInternetReachable !== false;
   } catch {
     return false;
   }

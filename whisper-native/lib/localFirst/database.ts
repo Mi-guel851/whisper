@@ -1,5 +1,6 @@
 import type { SQLiteDatabase } from "expo-sqlite";
 import { MIGRATIONS, LOCAL_SCHEMA_VERSION } from "./schema";
+import { ensureSearchIndex, forgetSearchIndex, resetSearchIndexCache } from "./searchIndex";
 import {
   accountGeneration,
   assertLocalAccount,
@@ -164,6 +165,22 @@ export async function prewarmLocalDatabase(owner: string): Promise<void> {
   await withAccountDb(owner, async () => undefined).catch(() => {});
 }
 
+/**
+ * Builds the offline message index off the critical path.
+ *
+ * Kept separate from `prewarmLocalDatabase`: opening SQLCipher is what the
+ * inbox needs before its first paint, whereas the search index is only needed
+ * when someone types in the inbox. Running it here still puts it on the same
+ * serialized connection (so it can never interleave a transaction with a
+ * message save), and callers pace it from an idle slot.
+ *
+ * A search issued before the warm-up finishes awaits the same memoised task —
+ * it is never a correctness dependency, only a latency one.
+ */
+export async function warmSearchIndex(owner: string): Promise<void> {
+  await withAccountDb(owner, (db) => ensureSearchIndex(owner, db)).catch(() => {});
+}
+
 export async function getLocalValue<T>(
   owner: string,
   key: string,
@@ -198,6 +215,7 @@ export async function setLocalValue(
 export async function closeLocalDatabases() {
   const current = [...scopes];
   scopes.clear();
+  resetSearchIndexCache();
   for (const [, scope] of current) {
     await scope.tail.catch(() => {});
     const db = await scope.db.catch(() => null);
@@ -208,6 +226,7 @@ onLocalAccountChange(() => {
   for (const [owner, scope] of scopes) {
     if (owner === localAccount()) continue;
     scopes.delete(owner);
+    forgetSearchIndex(owner);
     void scope.tail
       .catch(() => {})
       .then(async () => {

@@ -237,7 +237,7 @@ export function createMessageStore(openDatabase: () => Promise<TranscriptDatabas
    */
   function reconcileCachedRange(
     conversationId: string,
-    range: { oldest: { created_at: string; id: string } | null; reachedStart: boolean; keepIds: readonly string[] },
+    range: { oldest: { created_at: string; id: string } | null; newest?: { created_at: string; id: string } | null; reachedStart: boolean; keepIds: readonly string[] },
   ): Promise<void> {
     if (!conversationId) return Promise.resolve();
     const oldestTime = range.oldest ? messageTime(range.oldest.created_at) : NaN;
@@ -253,8 +253,13 @@ export function createMessageStore(openDatabase: () => Promise<TranscriptDatabas
             "SELECT id, sent_at, body FROM messages WHERE conversation_id = ? AND sent_at >= ?",
             [conversationId, oldestTime],
           );
+        /* An upper bound keeps arrivals that landed after the page was
+           requested out of the audit: they are not evidence of a deletion. */
+        const newestTime = range.newest ? messageTime(range.newest.created_at) : NaN;
         const remove = cached.filter((row) => {
           if (keep.has(row.id)) return false;
+          if (Number.isFinite(newestTime) &&
+            (row.sent_at > newestTime || (row.sent_at === newestTime && row.id > range.newest!.id))) return false;
           if (range.reachedStart || row.sent_at > oldestTime) return true;
           // SQLite indexes milliseconds but PostgreSQL timestamps can include
           // microseconds. At the boundary, delete only an exact timestamp tie

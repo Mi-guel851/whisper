@@ -222,6 +222,8 @@ type CacheHydration = { conversationId: string; rows: DirectMessage[] };
 type CachePersistenceHint = {
   conversationId: string;
   oldest: MessageCursor | null;
+  /** The newest row the server page contained; arrivals above it are not audited. */
+  newest: MessageCursor | null;
   reachedStart: boolean;
   serverBeatCache: boolean;
   touched: Set<string>;
@@ -1195,7 +1197,7 @@ function ConversationScreen() {
         // The server was usable before SQLite. Clean only the range it actually
         // fetched, preserving older pages and changes seen since the request.
         const keepIds = [...new Set([...durable.map((row) => row.id), ...freshHint.touched])];
-        void reconcileCachedRange(userId, conversationId, { oldest: freshHint.oldest, reachedStart: freshHint.reachedStart, keepIds });
+        void reconcileCachedRange(userId, conversationId, { oldest: freshHint.oldest, newest: freshHint.newest, reachedStart: freshHint.reachedStart, keepIds });
       }
     }
     const removedIds = [...new Set([...removed.filter(id=>!windowEvictions.current.has(id)), ...(freshHint?.deletedIds ?? [])])];
@@ -1475,6 +1477,7 @@ function ConversationScreen() {
           const persistence: CachePersistenceHint = {
             conversationId,
             oldest: newer[0] ?? null,
+            newest: newer.length ? newer[newer.length - 1] : null,
             reachedStart: false,
             serverBeatCache: false,
             touched,
@@ -1518,6 +1521,7 @@ function ConversationScreen() {
           const persistence: CachePersistenceHint = {
             conversationId,
             oldest: recent[0] ?? null,
+            newest: recent.length ? recent[recent.length - 1] : null,
             reachedStart: transcript.reachedStart,
             serverBeatCache: !hydration,
             touched,

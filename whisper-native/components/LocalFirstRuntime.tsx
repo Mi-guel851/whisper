@@ -11,7 +11,8 @@ import {
   EMPTY_RESTORE,
   type RestoreState,
 } from "@/lib/localFirst/sync";
-import { prewarmLocalDatabase, subscribeLocal } from "@/lib/localFirst/database";
+import { prewarmLocalDatabase, subscribeLocal, warmSearchIndex } from "@/lib/localFirst/database";
+import { scheduleIdleTask } from "@/lib/idleTask";
 import { registerBackgroundSync } from "@/lib/backgroundSync";
 import { Sheet } from "./Sheet";
 import { GradientButton } from "./GradientButton";
@@ -44,6 +45,7 @@ export function LocalFirstRuntime() {
       return;
     }
     let alive = true;
+    let idle: ReturnType<typeof scheduleIdleTask> | null = null;
     const refresh = () => {
       void getRestoreState(userId)
         .then((value) => {
@@ -56,13 +58,19 @@ export function LocalFirstRuntime() {
     /* The inbox and the first chat opened after launch share this one
        encrypted database. Opening it here moves the SQLCipher/migration cost
        into the launch window instead of the first chat tap. */
-    void prewarmLocalDatabase(userId);
+    void prewarmLocalDatabase(userId).then(() => {
+      /* The offline message index is only needed when someone types in the
+         inbox, so it is built after the launch interaction has settled — never
+         in front of the first paint, and never on the first keystroke. */
+      if (alive) idle = scheduleIdleTask(() => void warmSearchIndex(userId));
+    });
     /* Opportunistic OS-background reconciliation on top of the immediate
        foreground sync below; silently unavailable in older binaries. */
     void registerBackgroundSync().catch(() => {});
     const stop = startPrivateSync(userId);
     return () => {
       alive = false;
+      idle?.cancel();
       unsubscribe();
       stop();
     };

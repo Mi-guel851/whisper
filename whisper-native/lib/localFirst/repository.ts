@@ -10,6 +10,12 @@ import {
 } from "./database";
 import { validOwner } from "./account";
 import { forgetMediaForMessages } from "./media";
+import { ensureSearchIndex } from "./searchIndex";
+import {
+  CONVERSATION_SEARCH_SQL,
+  MESSAGE_SEARCH_SQL,
+  ftsMatchExpression,
+} from "./searchIndexCore";
 export type LocalInbox = {
   rows: ConversationRow[];
   previews: Record<string, DirectMessage>;
@@ -231,12 +237,30 @@ export async function localInbox(owner: string): Promise<LocalInbox> {
 export async function searchConversationIds(owner: string, query: string, limit = 200) {
   const term = query.trim();
   if (!term) return new Set<string>();
-  const escaped = term.replace(/[\\%_]/g, (value) => `\\${value}`);
+  const pattern = likePattern(term);
+  const capped = Math.max(1, Math.min(1_000, Math.floor(limit) || 200));
   return withAccountDb(owner, async (db) => {
-    const rows = await db.getAllAsync<{ conversation_id: string }>(
-      `SELECT DISTINCT m.conversation_id FROM messages m JOIN conversations c ON c.id=m.conversation_id WHERE c.revoked=0 AND json_extract(m.body,'$.content') COLLATE NOCASE LIKE ? ESCAPE '\\' LIMIT ?`,
-      [`%${escaped}%`, limit]
-    );
+    /* Same two-tier answer as `searchMessages`, and for the same reason:
+       the index is what keeps this off a full scan while the person types. */
+    const indexed = await searchIndexReady(owner, db)
+      ? ftsMatchExpression(term)
+      : null;
+    let rows: { conversation_id: string }[] = [];
+    if (indexed) {
+      try {
+        rows = await db.getAllAsync<{ conversation_id: string }>(
+          CONVERSATION_SEARCH_SQL,
+          [indexed, capped]
+        );
+      } catch {
+        rows = [];
+      }
+    }
+    if (!rows.length)
+      rows = await db.getAllAsync<{ conversation_id: string }>(
+        `SELECT DISTINCT m.conversation_id FROM messages m JOIN conversations c ON c.id=m.conversation_id WHERE c.revoked=0 AND json_extract(m.body,'$.content') COLLATE NOCASE LIKE ? ESCAPE '\\' LIMIT ?`,
+        [pattern, capped]
+      );
     return new Set(rows.map((row) => row.conversation_id));
   });
 }
@@ -630,12 +654,59 @@ export async function saveLocalAccountPrefs(
  * anchor. Tombstoned and pending rows never match.
  * ------------------------------------------------------------------ */
 
+/**
+ * Whether this account's message index can answer right now.
+ *
+ * `ensureSearchIndex` is memoised for the process, so on every keystroke after
+ * the first this is a resolved promise, not a database read. When the bundled
+ * SQLite build has no FTS5 it answers `unavailable` once and search keeps the
+ * literal scan it has always had.
+ */
+async function searchIndexReady(
+  owner: string,
+  db: Parameters<Parameters<typeof withAccountDb>[1]>[0]
+) {
+  try {
+    return (await ensureSearchIndex(owner, db)) === "ready";
+  } catch {
+    return false;
+  }
+}
+
 export type LocalMessageHit = {
   conversation_id: string;
   message_id: string;
   created_at: string;
   content: string;
 };
+
+/**
+ * The literal scan this module used as its only search.
+ *
+ * It is still the recovery path — and the semantic floor. A leading-wildcard
+ * LIKE has no index, so on a large history it is the slowest read the app can
+ * issue; the FTS index below answers the common case (words, prefixes, several
+ * terms) without touching a single unindexed row. But LIKE also matches *inside*
+ * a word ("orld" in "world") and inside text FTS does not tokenize, so it is
+ * used whenever the index cannot answer, or answers with nothing.
+ */
+async function scanMessages(
+  db: Parameters<Parameters<typeof withAccountDb>[1]>[0],
+  pattern: string,
+  limit: number
+) {
+  return db.getAllAsync<{ conversation_id: string; id: string; body: string }>(
+    `SELECT m.conversation_id,m.id,m.body FROM messages m
+     JOIN conversations c ON c.id=m.conversation_id
+     WHERE c.revoked=0 AND m.id NOT LIKE 'pending-%' AND m.id NOT LIKE 'sending-%'
+       AND NOT EXISTS(SELECT 1 FROM tombstones t WHERE t.kind='message' AND t.id=m.id)
+       AND json_extract(m.body,'$.content') COLLATE NOCASE LIKE ? ESCAPE '\\'
+     ORDER BY m.sent_at DESC,m.id DESC LIMIT ?`,
+    [pattern, limit]
+  );
+}
+
+const likePattern = (term: string) => `%${term.replace(/[\\%_]/g, (value) => `\\${value}`)}%`;
 
 export async function searchMessages(
   owner: string,
@@ -644,22 +715,26 @@ export async function searchMessages(
 ): Promise<LocalMessageHit[]> {
   const term = query.trim();
   if (!term) return [];
-  const escaped = term.replace(/[\\%_]/g, (value) => `\\${value}`);
+  const pattern = likePattern(term);
   const capped = Math.max(1, Math.min(200, Math.floor(limit) || 50));
   return withAccountDb(owner, async (db) => {
-    const rows = await db.getAllAsync<{
-      conversation_id: string;
-      id: string;
-      body: string;
-    }>(
-      `SELECT m.conversation_id,m.id,m.body FROM messages m
-       JOIN conversations c ON c.id=m.conversation_id
-       WHERE c.revoked=0 AND m.id NOT LIKE 'pending-%' AND m.id NOT LIKE 'sending-%'
-         AND NOT EXISTS(SELECT 1 FROM tombstones t WHERE t.kind='message' AND t.id=m.id)
-         AND json_extract(m.body,'$.content') COLLATE NOCASE LIKE ? ESCAPE '\\'
-       ORDER BY m.sent_at DESC,m.id DESC LIMIT ?`,
-      [`%${escaped}%`, capped]
-    );
+    const indexed = await searchIndexReady(owner, db)
+      ? ftsMatchExpression(term)
+      : null;
+    let rows: { conversation_id: string; id: string; body: string }[] = [];
+    if (indexed) {
+      try {
+        rows = await db.getAllAsync<{
+          conversation_id: string;
+          id: string;
+          body: string;
+        }>(MESSAGE_SEARCH_SQL, [indexed, capped]);
+      } catch {
+        /* A damaged index must never break search; the scan answers below. */
+        rows = [];
+      }
+    }
+    if (!rows.length) rows = await scanMessages(db, pattern, capped);
     const hits: LocalMessageHit[] = [];
     for (const row of rows) {
       try {
