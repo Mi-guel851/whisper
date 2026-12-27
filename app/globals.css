@@ -15761,33 +15761,47 @@ main.inbox-page.theme-bg-gradient {
   min-width: 0;
 }
 
-.dashboard-feed-preview .dashboard-section-heading {
-  align-items: stretch;
-  margin-bottom: 12px;
-  padding: 0 2px;
+/* The cards are the section: no heading row above them (2026-12-27). */
+.dashboard-feed-preview .dashboard-feed-list { margin-top: 2px; }
+
+/* The feed's exit — the retired heading's "View all", moved under the cards
+   and above the stat ticker. Deliberately weightless: no fill, no border, no
+   gradient, muted type that only comes up to full contrast on hover/focus. It
+   is a full 44px row all the same, so it stays a comfortable thumb target. */
+.dashboard-feed-more {
+  display: flex;
+  justify-content: center;
+  padding: 2px 0 0;
 }
-.dashboard-feed-heading { display: flex; flex-direction: column; gap: 2px; }
-.dashboard-feed-heading-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 28px; }
-.dashboard-feed-heading-row h2 { margin: 0; min-width: 0; }
-.dashboard-feed-heading .dashboard-view-all,
-.dashboard-shell .dashboard-feed-heading .dashboard-view-all,
-:root[data-theme="light"] .dashboard-shell .dashboard-feed-heading .dashboard-view-all {
-  flex: none;
-  align-self: center;
-  min-height: 32px;
-  height: auto;
-  margin: 0;
-  padding: 0 2px;
+.dashboard-feed-more-link {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 4px;
+  padding: 0 14px;
   border: 0;
-  border-radius: 0;
+  border-radius: 999px;
   background: transparent;
-  box-shadow: none;
-  color: var(--theme-info);
-  font-size: 13px;
-  font-weight: 750;
-  line-height: 1;
-  white-space: nowrap;
+  color: var(--theme-text-muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  text-decoration: none;
+  transition: color 0.18s ease;
 }
+.dashboard-feed-more-link:hover,
+.dashboard-feed-more-link:focus-visible {
+  color: var(--theme-text);
+}
+:root[data-theme="mono"] .dashboard-feed-more-link { color: var(--theme-text-muted); }
+:root[data-theme="mono"] .dashboard-feed-more-link:hover,
+:root[data-theme="mono"] .dashboard-feed-more-link:focus-visible { color: var(--theme-text); }
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-feed-more-link { transition: none; }
+}
+
+/* The card itself is the press target, so the cursor has to say so. */
+.dashboard-feed-card-tappable { cursor: pointer; }
 
 .dashboard-feed-preview .dashboard-feed-list {
   gap: 12px;

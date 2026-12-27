@@ -7,15 +7,44 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf
 test("web and native both keep System, Light, Dark and add Black & White ('mono')", () => {
   const webThemes = read("lib/themes.ts");
   const webAppearance = read("app/appearance/page.tsx");
+  /* The picker's list moved into its own module on 2026-12-27; the screen
+     reads it. Both are checked so the list cannot drift back into the screen. */
+  const nativeChoices = read("whisper-native/lib/themeChoices.ts");
   const nativeAppearance = read("whisper-native/app/appearance.tsx");
   const nativeAccountOptions = read("whisper-native/screens/profile/AccountOptionsSheet.tsx");
 
   for (const id of ["system", "light", "dark", "mono"]) {
     assert.match(webThemes, new RegExp(`id:\\s*"${id}"`), `web themes includes ${id}`);
-    assert.match(nativeAppearance, new RegExp(`id:\\s*"${id}"`), `native appearance includes ${id}`);
+    assert.match(nativeChoices, new RegExp(`id:\\s*"${id}"`), `native appearance includes ${id}`);
+  }
+  /* The picker must read the shared list, and the two lists must agree on
+     order, names and swatch bands — the drift this test exists to stop. */
+  assert.match(nativeAppearance, /THEME_CHOICES\.map/);
+  const webOrder = [...webThemes.matchAll(/^\s*(system|light|dark|mono): \{/gm)].map((m) => m[1]);
+  const nativeOrder = [...nativeChoices.matchAll(/id: "(system|light|dark|mono)"/g)].map((m) => m[1]);
+  assert.deepEqual(nativeOrder, webOrder, "the native picker keeps the web's order");
+  const themes = {
+    system: { name: "System", swatch: ["#FFFFFF", "#8B5CF6", "#000000"] },
+    light: { name: "Light", swatch: ["#FFFFFF", "#F5F5F5", "#EC4899"] },
+    dark: { name: "Dark", swatch: ["#000000", "#111111", "#8B5CF6"] },
+    mono: { name: "Black & White", swatch: ["#000000", "#16181C", "#FFFFFF"] },
+  };
+  /* Whitespace-insensitive: the two lists are formatted by different linters. */
+  const strip = (value) => value.replace(/\s+/g, "");
+  for (const [id, theme] of Object.entries(themes)) {
+    const block = nativeChoices.slice(nativeChoices.indexOf(`id: "${id}"`));
+    assert.ok(block.includes(`name: "${theme.name}"`), `native ${id} is named ${theme.name}`);
+    assert.ok(
+      strip(block).includes(strip(`swatch: ${JSON.stringify(theme.swatch)}`)),
+      `native ${id} swatch is the web's`
+    );
+    assert.ok(
+      strip(webThemes).includes(strip(`swatch: ${JSON.stringify(theme.swatch)}`)),
+      `web ${id} swatch is unchanged`
+    );
   }
   assert.match(webThemes, /name:\s*"Black & White"/);
-  assert.match(nativeAppearance, /name:\s*"Black & White"/);
+  assert.match(nativeChoices, /name:\s*"Black & White"/);
   assert.match(nativeAccountOptions, /resolvedTheme === "mono"\s*\?\s*"Black & White"/);
   assert.match(webAppearance, /var\(--profile-brand-ink\)/);
 });

@@ -300,8 +300,11 @@ assert.match(buttons, /<(?:View|GlassSurface).*?style=\{styles\.glass\}>/);
 assert.doesNotMatch(discover, /<BlurView|<GlassCard|<SoftGlow/);
 assert.match(discover, /<Text style=\{styles\.featureLabel\}/);
 assert.match(discover, /<Text style=\{styles\.legalLabel\}/);
-assert.match(feed, /<LinearGradient colors=\{GRADIENT_COLORS\} style=\{styles\.fabIcon\}>/);
-assert.doesNotMatch(feed, /fabBlur/);
+/* 2026-12-27 — the home carries no gradient chrome at all: the section-head
+   "View all" pill was the last ramp on this screen and it is now a muted
+   footer link drawn with plain text. */
+assert.doesNotMatch(feed, /<LinearGradient/);
+assert.doesNotMatch(feed, /fabBlur|fabIcon/);
 assert.match(dms, /<View style=\{styles\.card\}>/);
 assert.doesNotMatch(dms, /<BlurView/);
 /* The toast is one Apple-style short opaque capsule (2026-12-24): matches the
