@@ -96,6 +96,7 @@ people → whispers → your numbers.
 | `components/dashboard/PublicFeedPreview.tsx` | heading removed, trailing View all, card-wide click |
 | `app/globals.css` | `.dashboard-feed-more*`, card cursor, heading rules retired |
 | `whisper-native/docs/GLASS-COVERAGE.md` | regenerated (`npm run glass:coverage`) |
+| `whisper-native/tests/helpers/native-design-harness.cjs` | accepts `extraMocks`, so provider-backed screens can be rendered |
 
 ## Guards
 
@@ -103,13 +104,14 @@ people → whispers → your numbers.
 | --- | --- |
 | `tests/mono-theme-parity.test.mjs` | ids, order, names and swatches identical on both clients |
 | `whisper-native/tests/appearance-picker.test.mjs` | one list, radios, gradient ring/check, footnote, never gated |
+| `whisper-native/tests/appearance-render.test.mjs` | the screen actually mounts: four rows in order, one selected, both footnotes |
 | `whisper-native/tests/home-card-tap.test.mjs` | one press target around the footer; controls stop propagation; route |
 | `tests/dashboard-feed-card-tap.test.mjs` | article-wide click with FeedPostCard's guards; no heading; exit placement |
 | `whisper-native/tests/home-parity.test.mjs` | new section order, no gradient chrome, muted trail link |
 | `tests/dashboard-home-parity.test.mjs` | both clients: no heading, same trailing copy |
 | `whisper-native/tests/dark-first-auth-drift-and-nav.test.mjs` | the three drifted labels stay gone |
 
-Validation: `tsc --noEmit` clean on both projects; native suite **1826 pass /
+Validation: `tsc --noEmit` clean on both projects; native suite **1829 pass /
 3 fail** — the same three failures the branch carried before this pass (SDK
 gateway error events, Android checkout back cancellation, AGP pinning);
 `expo export --platform android` succeeds; the dashboard and theme guards
