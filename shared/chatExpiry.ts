@@ -13,14 +13,18 @@ export const CHAT_AUTO_DELETE_24H_COLUMN = "chat_auto_delete_24h";
 
 export const CHAT_EXPIRY_COPY = {
   label: "Delete chats after 24 hours",
+  /* Call history is part of the conversation, not a separate archive: the
+     entries sit between the messages they interrupted, so they leave on the
+     same clock. Saying so here is what keeps the setting honest — a promise
+     about "messages" that quietly spares the call list is not the promise. */
   detail:
-    "Messages, photos and voice notes are permanently deleted 24 hours after they are sent for both people.",
+    "Messages, photos, voice notes and call history are permanently deleted 24 hours after they are sent for both people.",
   optOutDetail:
     "Turn this off to keep your chats. If either person leaves it on for their own account, your shared conversations are still kept.",
   onToast: "Chats will disappear after 24 hours.",
   offToast: "Your chats will stay until you delete them.",
   privacyNote:
-    "By default, 1:1 chat messages are permanently deleted after 24 hours for both people. Turn this off in Settings to keep chats.",
+    "By default, 1:1 chat messages and call history are permanently deleted after 24 hours for both people. Turn this off in Settings to keep chats.",
   searchKeywords: ["24 hours", "disappear", "auto delete", "expiring chats", "snapchat", "chat deletion"],
 } as const;
 
@@ -58,4 +62,60 @@ export async function sweepMyExpiredDirectMessages(
 /** Test hook: reset the process-wide throttle. */
 export function resetChatExpirySweepThrottle() {
   lastSweepAt = 0;
+}
+
+/* ------------------------------------------------------------------------- *
+ * Call history follows the same clock
+ *
+ * A call card is a row of the conversation timeline, not an audit log the
+ * users cannot see: the web and native clients interleave call_logs with
+ * direct_messages so a call sits between the messages it interrupted. That is
+ * exactly how WhatsApp treats "Missed voice call" entries, and it is why the
+ * 24-hour rule has to cover them — otherwise a chat empties of messages while
+ * a list of who called whom survives, which is both inconsistent and a
+ * privacy surprise.
+ *
+ * The database is the enforcer (202612270001_call_logs_24h_expiry.sql): a
+ * restrictive SELECT policy hides aged call rows from both participants while
+ * both are opted in, and the existing sweep hard-deletes them. These helpers
+ * exist for the copies the database cannot see — a client's own cached page —
+ * and for rendering a page that was fetched before the boundary was crossed.
+ * ------------------------------------------------------------------------- */
+
+/** The same 24 hours as the messages, in milliseconds. */
+export const CALL_LOG_RETENTION_MS = 24 * 60 * 60 * 1000;
+
+/** Default-ON, mirroring `profiles.chat_auto_delete_24h`. */
+export function isOnChatExpiryClock(autoDelete: boolean | null | undefined): boolean {
+  return autoDelete !== false;
+}
+
+/**
+ * Should this call card still be shown?
+ *
+ * Unknown (`null`/`undefined`) auto-delete means "not known to be on the
+ * clock" and therefore keeps the card: the server's RLS is the authority, and
+ * a client that guessed "expire" from a missing read would hide calls that
+ * belong to a chat someone chose to keep. An unparseable timestamp likewise
+ * keeps the row — never hide history because a stamp was unreadable.
+ */
+export function isCallEntryVisible(
+  startedAt: string | number | null | undefined,
+  onClock: boolean,
+  now = Date.now()
+): boolean {
+  if (!onClock) return true;
+  const at = typeof startedAt === "number" ? startedAt : Date.parse(String(startedAt ?? ""));
+  if (!Number.isFinite(at)) return true;
+  return now - at < CALL_LOG_RETENTION_MS;
+}
+
+/** Filter a cached call page to what the clock still allows. */
+export function pruneExpiredCallEntries<T extends { started_at: string | number | null | undefined }>(
+  entries: readonly T[],
+  onClock: boolean,
+  now = Date.now()
+): T[] {
+  if (!onClock || !entries.length) return [...entries];
+  return entries.filter((entry) => isCallEntryVisible(entry.started_at, true, now));
 }

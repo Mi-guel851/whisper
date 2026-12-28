@@ -1,4 +1,6 @@
 import { mergePrivateMessage } from "./localFirst/messageMerge";
+import { rememberCallEntries, rememberConversation, rememberTranscript } from "./transcriptMemory";
+import type { CallEntryInfo } from "./calls/callFormat";
 import type { SQLiteDatabase } from 'expo-sqlite';
 import type { DirectMessage } from './types';
 import { createMessageStore, messageTime, normalizeCachedTranscript } from './messageStoreCore';
@@ -59,8 +61,20 @@ export const loadTranscript=(owner:string|null,id:string,limit=120)=>run(owner,a
  */
 export const prewarmConversation=(owner:string|null,id:string)=>run(owner,async(_store,db)=>{
  if(!await allowed(db,id))return;
- await db.getFirstAsync('SELECT body FROM conversations WHERE id=? AND revoked=0',[id]);
- await db.getAllAsync('SELECT body FROM messages WHERE conversation_id=? ORDER BY sent_at DESC,id DESC LIMIT 120',[id]);
+ const conversation=await db.getFirstAsync<{body:string}>('SELECT body FROM conversations WHERE id=? AND revoked=0',[id]);
+ const rows=await db.getAllAsync<{body:string}>('SELECT body FROM messages WHERE conversation_id=? ORDER BY sent_at DESC,id DESC LIMIT 120',[id]);
+ /* Warm the RAM snapshot as well as SQLite's page cache: the chat screen reads
+    it synchronously on its first render, so the thread paints real messages in
+    the same interaction that opened it instead of after the first disk read. */
+ if(conversation){try{rememberConversation(owner,id,JSON.parse(conversation.body))}catch{}}
+ const normalized=normalizeCachedTranscript(rows.flatMap(row=>{try{return[JSON.parse(row.body)]}catch{return[]}}),id);
+ if(normalized.length)rememberTranscript(owner,id,normalized);
+ /* Read the cached call page from THIS connection: getLocalValue() would queue
+    a second withAccountDb task behind the one we are inside, and the queue is
+    serial — that is a deadlock, not a cache miss. */
+ const callRow=await db.getFirstAsync<{value:string}>('SELECT value FROM sync_state WHERE key=?',[`call-logs:${id}`]).catch(()=>null);
+ let calls:CallEntryInfo[]=[];try{calls=callRow?JSON.parse(callRow.value):[]}catch{calls=[]}
+ if(Array.isArray(calls)&&calls.length)rememberCallEntries(owner,id,calls);
 },undefined);
 
 export const loadTranscriptBefore=(owner:string|null,...args:Parameters<Store['loadTranscriptBefore']>)=>run(owner,async(store,db)=>{
