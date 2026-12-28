@@ -110,9 +110,12 @@ function loadPendingPayments(userId: string): PendingPayment[] {
   for (const storage of [() => localStorage, () => sessionStorage]) {
     try {
       const store = storage();
-      // Recover the previous version's single session record for its owner.
+      /* Recover the previous version's single session record for its owner.
+         Both reference spellings are checked: the server mints hyphenated
+         references now (a Paystack-legal charset), and the older underscore form
+         is still sitting in browsers that paid before that change. */
       const legacy = JSON.parse(store.getItem(PENDING_PAYMENT_KEY) ?? "null") as PendingPayment | null;
-      if (legacy?.reference?.startsWith(`whisper_${userId}_`)) {
+      if (legacy?.reference?.startsWith(`whisper_${userId}_`) || legacy?.reference?.startsWith(`whisper-${userId}-`)) {
         stashPendingPayment(userId, legacy.reference, legacy.coins);
         store.removeItem(PENDING_PAYMENT_KEY);
       }
@@ -599,8 +602,18 @@ export default function CoinsPage() {
       return;
     }
 
-    if (!window.PaystackPop || !process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY) {
-      showToast("Payments are unavailable right now. Please try again shortly.");
+    if (!process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY) {
+      showToast("Payments are not configured on this deployment. Nothing was charged.");
+      checkoutOpen.current = false;
+      return;
+    }
+    /* The inline checkout script is loaded lazily (`next/script`, strategy
+       "lazyOnload"), so it can still be in flight on a slow connection — or be
+       blocked outright by an extension. Saying "the payment window didn't load"
+       is actionable; "payments are unavailable" sends the buyer to support with
+       nothing to try. */
+    if (!window.PaystackPop) {
+      showToast("The payment window didn't load. Check your connection (and any content blocker), then try again — nothing was charged.");
       checkoutOpen.current = false;
       return;
     }

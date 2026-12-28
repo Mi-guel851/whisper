@@ -18,15 +18,24 @@
  *
  *          whisper_<uuid>_<coins>_<13-digit timestamp>          (web)
  *          whisper_<uuid>_<coins>_<timestamp>_<6-char suffix>   (native)
+ *          whisper-<uuid>-<coins>-<12-hex suffix>               (current)
  *
  *      The native shape was never matched by the original single-pattern regex,
  *      which meant a legacy native charge with no metadata was unredeemable.
- *      Both shapes are parsed here, in ONE place, so the webhook and /verify
- *      cannot disagree about who owns a reference.
+ *      All three shapes are parsed here, in ONE place, so the webhook, /verify
+ *      and the reconciliation sweep cannot disagree about who owns a reference.
+ *
+ *      The separator is `[_]` OR `[-]`: the reference is minted today with
+ *      hyphens because it is handed to Paystack's transaction API, whose
+ *      documented reference charset is "`-`, `.`, `=` and alphanumeric" — an
+ *      underscore is not in it, and a reference the gateway refuses is a
+ *      checkout that fails before any money moves. References already issued
+ *      with underscores are in the wild and must keep redeeming, so both are
+ *      accepted on the way back in.
  */
 
 const LEGACY_REFERENCE =
-  /^whisper_([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})_(\d{1,9})(?:_[0-9]{1,20})?(?:_[a-z0-9]{1,16})?$/;
+  /^whisper[-_]([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})[-_](\d{1,9})(?:[-_][0-9]{1,20})?(?:[-_][a-z0-9]{1,16})?$/;
 
 export type LegacyReference = { userId: string; coins: number };
 

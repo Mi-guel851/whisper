@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 
 import { clientIp, consumeMulti, rateLimitedResponse } from "@/lib/apiGuard";
@@ -10,6 +10,7 @@ import {
   markCoinPurchaseFailed,
 } from "@/lib/paystack/purchase";
 import { verifyPaystackTransaction } from "@/lib/paystack/server";
+import { sweepOpportunistically } from "@/lib/paystack/settleSweep";
 import { settleGatewayPayment } from "../credit";
 
 /**
@@ -18,10 +19,14 @@ import { settleGatewayPayment } from "../credit";
  *
  * This is the fast, user-visible path — but it is not the only one.
  * /api/paystack/webhook credits the same transaction the moment Paystack
- * confirms it, with or without this tab, and both clients re-verify any payment
- * they started and never saw settled. Every path runs the same settlement chain
- * (../credit.ts) and lands on the same idempotent database write, so a payment
- * is credited exactly once no matter which path — or how many — arrive.
+ * confirms it, with or without this tab; /api/paystack/return settles a hosted
+ * checkout the moment the buyer is redirected back to us; both clients re-verify
+ * any payment they started and never saw settled; and every request through
+ * here also opportunistically sweeps the account's recent successful charges
+ * for one that was never credited (lib/paystack/settleSweep.ts). Every path runs
+ * the same settlement chain (../credit.ts) and lands on the same idempotent
+ * database write, so a payment is credited exactly once no matter which path —
+ * or how many — arrive.
  *
  * ORDER OF CHECKS, DELIBERATELY
  *
@@ -102,6 +107,13 @@ export async function POST(req: NextRequest) {
       }
       throw err;
     }
+
+    /* Somebody is using the payment system, so this is the moment to look for
+       a charge that was paid and never settled — a lost callback, a webhook that
+       never arrived, an app killed on the way back. Bounded, throttled and
+       deferred past the response (`after`), so the caller's confirmation is
+       never delayed by it. See lib/paystack/settleSweep.ts. */
+    after(() => sweepOpportunistically());
 
     // An atomic, already-credited purchase is a durable receipt. A later gateway
     // outage must not make a completed credit look unsuccessful in the app.
