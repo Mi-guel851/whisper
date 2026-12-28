@@ -240,7 +240,9 @@ test("the redesign's shapes survive the port", () => {
   assert.match(presence, /useReducedMotion/);
   /* Focus- and visibility-aware: it stops when the app is in the background. */
   assert.match(presence, /AppState\.addEventListener\("change", state =>/);
-  assert.match(presence, /<GhostMark size=\{24\} \/>/);
+  /* 2026-12-28: the glyph is the brand mark (`BrandMark`), renamed from the
+     bitmap's old `GhostMark` export when the illustrated /ghost.png was replaced. */
+  assert.match(presence, /<BrandMark size=\{24\} \/>/);
   assert.match(hero, /COLORS\.violet/);
   assert.match(hero, /hero-backdrop\.jpg/);
   /* 2026-11-19 — the active-people rail is an OPAQUE panel: "the active people

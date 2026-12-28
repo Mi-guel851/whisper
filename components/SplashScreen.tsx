@@ -22,7 +22,7 @@ export default function SplashScreen() {
       <div className="text-center">
 
         <Image
-          src="/ghost.png"
+          src="/brand-mark.png"
           alt="Whisper"
           width={180}
           height={180}

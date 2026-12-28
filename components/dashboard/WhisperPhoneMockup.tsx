@@ -25,13 +25,13 @@ export default function WhisperPhoneMockup({ username }: { username: string }) {
         <div className="dashboard-phone-screen">
           <div className="dashboard-phone-status"><span>9:41</span><span>● ● ◒</span></div>
           <div className="dashboard-phone-head">
-            <span className="dashboard-phone-logo"><Image src="/ghost.png" alt="" width={18} height={18} /></span>
+            <span className="dashboard-phone-logo"><Image src="/brand-mark.png" alt="" width={18} height={18} /></span>
             <span><strong>Whisper</strong><small>@{username}</small></span>
             <Bell size={13} />
           </div>
           <div className="dashboard-phone-label">Your private inbox</div>
           <div className="dashboard-phone-bubble is-incoming">
-            <span className="dashboard-phone-ghost"><Image src="/ghost.png" alt="" width={15} height={15} /></span>
+            <span className="dashboard-phone-ghost"><Image src="/brand-mark.png" alt="" width={15} height={15} /></span>
             <p>Your anonymous messages live here.</p>
             <small>Sender identities stay private</small>
           </div>

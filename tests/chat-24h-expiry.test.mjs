@@ -93,3 +93,28 @@ test("the server backstop is cron-secret gated without adding Vercel crons", () 
   const vercel = JSON.parse(read("vercel.json"));
   assert.ok(!vercel.crons || vercel.crons.length === 0);
 });
+
+test("call history expires on the messages' clock, and the web thread says so", () => {
+  const page = read("app/chat/[conversationId]/page.tsx");
+  /* The thread asks the database which clock this conversation is on, then hides
+     the cards the server would no longer return. */
+  assert.match(page, /rpc\("conversation_auto_delete_24h", \{ p_conversation_id: conversationId \}\)/);
+  assert.match(page, /isCallEntryVisible\(entry\.started_at, callExpiryOn === true\)/);
+  /* Realtime DELETEs carry their identity in `old`; the expired-call deletions
+     were being dropped because the handler only read `new`. */
+  assert.match(page, /payload\.eventType === "DELETE" \? payload\.old : payload\.new \?\? payload\.old/);
+
+  const shared = read("shared/chatExpiry.ts");
+  assert.match(shared, /export const CALL_LOG_RETENTION_MS/);
+  assert.match(shared, /export function isCallEntryVisible/);
+  assert.match(shared, /export function pruneExpiredCallEntries/);
+  assert.match(shared, /call history/i);
+
+  const sql = read("supabase/migrations/202612270001_call_logs_24h_expiry.sql");
+  assert.match(sql, /create policy "Call logs expire after 24 hours"/);
+  assert.match(sql, /delete from public\.call_logs/);
+  assert.match(sql, /sweep_expired_direct_messages_core/);
+
+  /* The native phone purges its own copy of the call page with the cache. */
+  assert.match(read("whisper-native/lib/chatExpiry.ts"), /purgeExpiredLocalCallHistory/);
+});

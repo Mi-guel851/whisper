@@ -332,7 +332,7 @@ const rightRail = `
       <aside class="dashboard-right-rail" aria-label="More from Whisper">
         <section class="dashboard-ghost-glow-card" aria-hidden="true">
           <div class="dashboard-ghost-glow">
-            <img src="/public/ghost.png" alt="" width="72" height="72" class="dashboard-ghost-glow-mark">
+            <img src="/public/brand-mark.png" alt="" width="72" height="72" class="dashboard-ghost-glow-mark">
           </div>
           <p class="dashboard-ghost-glow-caption">Whisper is listening</p>
         </section>

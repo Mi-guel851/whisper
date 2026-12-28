@@ -87,10 +87,18 @@ test("skeleton on EVERY open and EVERY pull-refresh (signed-off contract)", asyn
   assert.match(feed, /const rankedPosts = visiblePosts/);
   assert.match(feed, /fetchRecommendedFeedPage/);
 
+  /* 2026-12-27 reversal for the chat, at the product owner's direction: "opening
+     a particular chat isn't instant, it still waits… instead of local first".
+     A signed-off skeleton on EVERY open is what made a chat with a warm
+     transcript look like it was loading. The rule now matches the feed's above —
+     skeleton only when there is genuinely nothing to paint — while a cold open
+     still gets the skeleton, and a swapped conversation id still resets both
+     flags. */
   const conv = await read("app/conversation.tsx");
-  assert.match(conv, /const \[openSkeleton, setOpenSkeleton\] = useState\(true\)/);
+  assert.match(conv, /const \[openSkeleton, setOpenSkeleton\] = useState\(!warmAtOpen\)/);
   assert.match(conv, /\(loading \|\| openSkeleton\) && messages\.length === 0/);
-  assert.match(conv, /setOpenSkeleton\(true\);[\s\S]*?\}, \[conversationId\]\);/, "every open of every chat");
+  assert.match(conv, /setOpenSkeleton\(warmRows\.length === 0\);[\s\S]*?\}, \[conversationId\]\);/, "every open decides from the snapshot, not from a timer");
+  assert.match(conv, /const \[loading, setLoading\] = useState\(!warmAtOpen\)/);
   assert.match(conv, /Offline: the cached transcript IS the data/);
 
   const drawer = await read("components/feed/FeedDrawer.tsx");

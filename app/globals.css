@@ -4167,23 +4167,15 @@ html.viewport-locked body {
   margin-bottom: 1.25rem;
 }
 
+/* The mark itself — no tile, no inner plate, no gradient behind it. The asset is
+   transparent, so the auth ground shows through and the mark is the only brand
+   object in the lockup. `flex: none` keeps the wordmark from squeezing it on a
+   320px screen. */
 .auth-brand-mark {
-  display: grid;
-  place-items: center;
-  width: 42px;
-  height: 42px;
-  border-radius: 13px;
-  padding: 1.5px;
-  background: var(--brand-gradient);
-}
-
-.auth-brand-mark-inner {
-  display: grid;
-  place-items: center;
-  width: 100%;
-  height: 100%;
-  border-radius: 11.5px;
-  background: #0b0716;
+  display: block;
+  flex: none;
+  width: 44px;
+  height: 44px;
 }
 
 .auth-brand-word {
@@ -4946,16 +4938,25 @@ html.is-native-app [data-download-app] {
 }
 .feed-repost-context svg { color: var(--theme-info); flex: none; }
 
+/* FACES ARE PLAIN (2026-12-28).
+   Every avatar in the product used to sit inside a cyan→violet ring. On a feed
+   the ring repeated once per row, so the most repeated object on the page was a
+   decoration rather than a face; it also spends the app's one accent on chrome
+   instead of on actions. The 1.5px inset is kept (so no face moves a pixel), the
+   gradient is gone. The ring is deliberately LEFT UNSPENT: when Whisper grows
+   stories, that same padding is where an unread story ring belongs, and the
+   semantic "you have a story" gradient has nothing competing with it. */
 .feed-avatar-ring {
   padding: 1.5px;
-  background: linear-gradient(140deg, var(--theme-accent-from), var(--theme-accent-to));
+  background: transparent;
   box-shadow: none;
 }
 
 .feed-avatar-img {
   background: var(--theme-card);
-  /* The ring is the padding of the parent; this keeps the glyph off it. */
-  border: 1.5px solid var(--theme-card);
+  /* A hairline, not a ring: this only stops a light face vanishing into a light
+     card. It carries no accent. */
+  border: 1px solid var(--hairline);
 }
 
 /* The profile icon is a link and the card is not, so the only movement on a
@@ -8923,16 +8924,18 @@ html.is-native-app [data-download-app] {
 }
 .feed-post-official .feed-post-reply.feed-post-official::before { display: none; }
 
+/* The brand chip is the mark itself, on the surface — no gradient plate. The old
+   plate existed to give the illustrated ghost an edge; `brand-mark.png` is a
+   gradient bubble on a transparent field, so a plate behind it painted a second
+   logo around the first. */
 .feed-avatar-official {
-  background: linear-gradient(140deg, var(--theme-accent-from), var(--theme-accent-to));
-  box-shadow:
-    var(--elev-1),
-    0 0 0 1px color-mix(in srgb, var(--theme-accent-purple) 35%, transparent);
+  background: transparent;
+  box-shadow: none;
 }
 
 .feed-avatar-official-img {
-  padding: 15%;
-  background: var(--theme-card);
+  padding: 2%;
+  background: transparent;
 }
 
 .official-badge {
@@ -12466,22 +12469,18 @@ body { scroll-behavior: smooth; }
   background: var(--fill-2);
 }
 
-/* The ring is two nested circles: an outer gradient band, an inner
-   surface-coloured gap, then the face. That gap is what makes it read as a rim
-   rather than as a coloured border. */
+/* Two nested circles: an outer band, an inner surface-coloured gap, then the
+   face — so it reads as a rim, not a coloured border. The band is a hairline now
+   for every state, online included: presence is stated by the dot under the
+   name, and a conic gradient around a 32px face reads as decoration at that
+   size. Reserved for stories, not for status. */
 .avatar-ring {
   padding: 2px;
   background: var(--hairline);
 }
 
 .avatar-ring[data-online] {
-  background: conic-gradient(
-    from 135deg,
-    var(--theme-accent-from),
-    var(--theme-accent-purple),
-    var(--theme-accent-pink),
-    var(--theme-accent-from)
-  );
+  background: var(--hairline);
   box-shadow: none;
 }
 
@@ -14381,7 +14380,7 @@ main.inbox-page.theme-bg-gradient {
 .chat-profile-state { padding: 3rem 1.5rem; text-align: center; color: var(--theme-text-secondary); }
 .chat-profile-state button, .chat-profile-style-error button { margin-top: 0.5rem; color: var(--brand-blue); font-weight: 800; text-decoration: underline; }
 .chat-profile-person { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 1.3rem 0 1.25rem; }
-.chat-profile-avatar { display: grid; place-items: center; width: 5.875rem; height: 5.875rem; padding: 3px; border-radius: 50%; background: var(--brand-gradient); box-shadow: none; }
+.chat-profile-avatar { display: grid; place-items: center; width: 5.875rem; height: 5.875rem; padding: 3px; border-radius: 50%; background: transparent; box-shadow: none; }
 .chat-profile-avatar img { display: block; width: 100%; height: 100%; border-radius: 50%; background: var(--theme-card); object-fit: cover; }
 .chat-profile-name { display: flex; align-items: center; justify-content: center; min-width: 0; max-width: 100%; gap: 0.4rem; margin-top: 0.75rem; }
 .chat-profile-name h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.35rem; line-height: 1.6rem; font-weight: 850; letter-spacing: -0.025em; }
@@ -15821,7 +15820,8 @@ main.inbox-page.theme-bg-gradient {
   flex: none;
   border-radius: 50%;
   padding: 2px;
-  background: var(--brand-gradient);
+  /* Plain, like every other face in the product (2026-12-28). */
+  background: transparent;
   box-shadow: none;
 }
 

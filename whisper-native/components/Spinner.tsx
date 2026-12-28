@@ -4,7 +4,8 @@ import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import Svg, { Circle, Defs, LinearGradient, Stop } from "react-native-svg";
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
 
-import { GhostMark } from "@/components/Logo";
+import { BrandMark } from "@/components/Logo";
+import { NotificationGhost } from "@/components/NotificationGhost";
 import { COLORS, GRADIENT_COLORS } from "@/lib/theme";
 
 /**
@@ -16,8 +17,15 @@ import { COLORS, GRADIENT_COLORS } from "@/lib/theme";
  * loader shares the same mark instead of the platform's plain grey circle.
  *
  * - `size`: "small" (20) | "large" (36) | any number.
- * - `color`: solid ring + ghost tint. Omit for the brand gradient ring with
- *   the untinted ghost (the full-screen "Opening chat…" look).
+ * - `color`: solid ring + a flat glyph in that ink. Omit for the brand gradient
+ *   ring around the full-colour brand mark (the full-screen "Opening chat…" look).
+ *
+ * THE CENTRE IS THE BRAND MARK, NOT THE GHOST BITMAP (2026-12-28): the loader now
+ * shows `assets/brand-mark.png` — the same mark as the auth screens and the public
+ * feed — so "Whisper is loading" and "this is Whisper" are the same picture.
+ * Coloured contexts (a button's own spinner, a 12–18px glyph) keep a crisp flat
+ * silhouette instead, because a two-colour gradient inside a 14px ring is mush;
+ * that glyph is the vector `NotificationGhost`, tinted, not the old bitmap.
  */
 function SpinnerImpl({
   size = "small",
@@ -33,7 +41,7 @@ function SpinnerImpl({
   const r = (px - stroke) / 2;
   const circumference = 2 * Math.PI * r;
   const arc = circumference * 0.72;
-  const ghost = Math.round(px * 0.5);
+  const ghost = Math.round(px * 0.52);
   const rotation = useSharedValue(0);
   const gradientId = React.useMemo(() => `spin-${Math.random().toString(36).slice(2, 8)}`, []);
 
@@ -71,7 +79,7 @@ function SpinnerImpl({
           />
         </Svg>
       </Animated.View>
-      <GhostMark size={ghost} tintColor={color} />
+      {color ? <NotificationGhost size={ghost} color={color} /> : <BrandMark size={ghost} />}
     </View>
   );
 }

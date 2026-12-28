@@ -21,6 +21,7 @@ import {
 } from "./sessionRestore";
 import { subscribeToAuthChanges, supabase, withAuthTimeout } from "./supabase";
 import { activityKey } from "./sessionActivity";
+import { clearTranscriptMemory } from "./transcriptMemory";
 
 /**
  * Who is signed in.
@@ -478,6 +479,10 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     /* The mirror goes with the session: it must never be a way back in for an
        account this device was told to leave. */
     await clearMirroredSession();
+    /* And the RAM transcript snapshot goes first of all: it holds message text,
+       so it must not survive into a signed-out shell or the next account that
+       signs in on this phone. */
+    clearTranscriptMemory();
     setSession(null);
 
     /* THEN LEAVE. Setting the session to null is not a navigation: the user was

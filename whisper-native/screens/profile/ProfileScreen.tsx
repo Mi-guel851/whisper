@@ -1874,16 +1874,15 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           accessibilityLabel={mode === "own" ? "Change your avatar" : undefined}
         >
           <View style={styles.avatarRingWrap}>
-            <LinearGradient
-              colors={GRADIENT_COLORS}
-              start={GRADIENT_START}
-              end={GRADIENT_END}
-              style={styles.avatarRing}
-            >
+            {/* PLAIN (2026-12-28): the brand-gradient band around the profile
+                picture is gone, like every other face in the product. The 3px
+                geometry stays, so the picture keeps its size and a story ring
+                would have exactly this slot to fill. */}
+            <View style={styles.avatarRing}>
               <View style={styles.avatarInner}>
                 <Avatar authorId={resolvedId || undefined} size={76} imageUrl={mode === "own" ? profile?.avatar_url : undefined} ring={false} />
               </View>
-            </LinearGradient>
+            </View>
             {mode === "own" ? (
               <LinearGradient
                 colors={GRADIENT_COLORS}

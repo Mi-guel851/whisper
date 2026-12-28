@@ -61,7 +61,7 @@ import PaperPlaneFlight from "@/components/PaperPlaneFlight";
 import ExplodingInput from "@/components/ui/ExplodingInput";
 import type { VoiceRecording } from "@/lib/useVoiceRecorder";
 import { messagePreviewText } from "@/lib/messagePreview";
-import { sweepMyExpiredDirectMessages } from "@/shared/chatExpiry";
+import { isCallEntryVisible, sweepMyExpiredDirectMessages } from "@/shared/chatExpiry";
 import {
   CLOUDINARY_FOLDERS,
   CloudinaryUploadError,
@@ -636,6 +636,11 @@ export default function ChatPage() {
      screen was closed shows up the moment it is opened, and a call answered
      on the caller's side converges here without a timer. */
   const [callEntries, setCallEntries] = useState<Record<string, CallEntryInfo>>({});
+  /* Whether this conversation is on the 24-hour clock. `null` = not known yet
+     (or the RPC failed), which keeps every call card: the server's own RLS
+     decides, and a client that guessed "expire" would hide calls from a chat
+     someone chose to keep. */
+  const [callExpiryOn, setCallExpiryOn] = useState<boolean | null>(null);
   const [pinDurationFor, setPinDurationFor] = useState<Message | null>(null);
   const [pinCursor, setPinCursor] = useState(0);
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
@@ -838,14 +843,29 @@ export default function ChatPage() {
     }
     void loadCallLogs();
 
+    /* Call history expires with the messages it sits between (WhatsApp does the
+       same with its "Missed voice call" rows). The server enforces it; this read
+       is how the client knows to stop showing a page it fetched before the
+       boundary was crossed — and the sweep the thread already triggers deletes
+       the rows themselves. */
+    void supabase
+      .rpc("conversation_auto_delete_24h", { p_conversation_id: conversationId })
+      .then(({ data, error }) => {
+        if (!active || error) return;
+        setCallExpiryOn(data === true);
+      });
+
     const channel = supabase
       .channel(`call-entries-${conversationId}`)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "call_logs", filter: `conversation_id=eq.${conversationId}` },
         (payload) => {
-          const row = (payload.new ?? {}) as Partial<CallEntryInfo>;
-          const rowId = row.id;
+          /* A DELETE carries its identity in `old` — `new` is empty, so the
+             expired-call deletions this migration introduced used to be dropped
+             on the floor and the card stayed on screen. */
+          const row = (payload.eventType === "DELETE" ? payload.old : payload.new ?? payload.old) as Partial<CallEntryInfo>;
+          const rowId = row?.id;
           if (!rowId) return;
           if (payload.eventType === "DELETE") {
             setCallEntries((prev) => {
@@ -874,7 +894,9 @@ export default function ChatPage() {
   }, [conversationId]);
 
   const visibleTimeline = useMemo(() => {
-    const calls = Object.values(callEntries);
+    const calls = Object.values(callEntries).filter((entry) =>
+      isCallEntryVisible(entry.started_at, callExpiryOn === true)
+    );
     if (calls.length === 0) return messages;
     const carriers: Message[] = calls.map((entry) => ({
       id: `call:${entry.id}`,
@@ -901,7 +923,7 @@ export default function ChatPage() {
     return [...messages, ...carriers].sort(
       (a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || a.id.localeCompare(b.id)
     );
-  }, [messages, callEntries]);
+  }, [messages, callEntries, callExpiryOn]);
   const [pendingPhoto, setPendingPhoto] = useState<PendingPhoto | null>(null);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const photoClientRef = useRef<{ key: string; id: string } | null>(null);

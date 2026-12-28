@@ -30,7 +30,9 @@ import { useMotionActive } from "@/lib/useMotionActive";
 import { MessageArrival } from "@/components/chat/MessageMotion";
 import { prepareEditorImage } from "@/lib/prepareEditorImage";
 import { subscribeInboxLive } from "@/lib/inboxLive";
-import { sweepAndPurgeExpiredChats } from "@/lib/chatExpiry";
+import { hydrateExpiryClock, isConversationOnExpiryClock, sweepAndPurgeExpiredChats } from "@/lib/chatExpiry";
+import { peekCallEntries, peekConversation, peekTranscript, rememberCallEntries, rememberConversation, rememberTranscript } from "@/lib/transcriptMemory";
+import { isCallEntryVisible, pruneExpiredCallEntries } from "../../shared/chatExpiry";
 import { queueDelivered as markDelivered, queueRead as markRead } from "@/lib/messageReceipts";
 import { useScreenActive } from "@/lib/useScreenActive";
 import { canEditDM } from "../../shared/dmPolicy";
@@ -476,12 +478,41 @@ function ConversationScreen() {
      already moved the screen, so the bar needs only the smallest gap. */
   const composerBottomInset = keyboardOpen ? 6 : Math.max(insets.bottom - 12, 8);
 
-  const [conversation, setConversation] = useState<ConversationRow | null>(null);
+  /* THE FIRST FRAME IS THE THREAD, NOT A SKELETON.
+   *
+   * Opening a chat used to start from an empty transcript and then ask
+   * SQLCipher, then the legacy JSON cache, then the server — a usable thread
+   * only appeared when one of those answered, and a slow network kept the
+   * skeleton up until the open budget expired. That is the "it still waits for
+   * the network" report.
+   *
+   * The screen now paints from the RAM snapshot the last visit (or the inbox's
+   * idle prefetch) left behind — synchronously, before any effect runs — and
+   * the disk and network then reconcile behind a thread the reader can already
+   * scroll and type into. The snapshot is per-account, capped and cleared on
+   * an account change (lib/transcriptMemory.ts); nothing here is authoritative.
+   */
+  const memoryAtOpenRef = useRef<{ conversation: ConversationRow | null; rows: DirectMessage[]; calls: CallEntryInfo[] } | null>(null);
+  if (!memoryAtOpenRef.current) {
+    memoryAtOpenRef.current = {
+      conversation: peekConversation(userId, conversationId),
+      rows: peekTranscript(userId, conversationId) ?? [],
+      calls: peekCallEntries(userId, conversationId) ?? [],
+    };
+  }
+  const memoryAtOpen = memoryAtOpenRef.current;
+  const warmAtOpen = memoryAtOpen.rows.length > 0;
+
+  const [conversation, setConversation] = useState<ConversationRow | null>(memoryAtOpen.conversation);
   // Keep the cache baseline in the same React state as the rows. A realtime
   // update and hydration may be batched before either has rendered; recording
   // a cache snapshot outside the state updater can falsely mark a row deleted.
   const removals = useMemo(() => createRemovalLedger<DirectMessage>(), [conversationId]);
-  const [messageState, setMessageState] = useState<MessageState>({ rows: [], hydration: null, persistence: null });
+  const [messageState, setMessageState] = useState<MessageState>(() =>
+    warmAtOpen
+      ? { rows: memoryAtOpen.rows, hydration: { conversationId, rows: memoryAtOpen.rows }, persistence: null }
+      : { rows: [], hydration: null, persistence: null }
+  );
   const messages = messageState.rows;
   const setMessages = useCallback((action: SetStateAction<DirectMessage[]>) => {
     setMessageState((current) => {
@@ -494,7 +525,8 @@ function ConversationScreen() {
   const cacheHydrationRef = useRef(messageState.hydration);
   cacheHydrationRef.current = messageState.hydration;
   const [historyError, setHistoryError] = useState<"latest" | "older" | null>(null);
-  const [loading, setLoading] = useState(true);
+  /* Warm: the thread is already readable, so nothing gates it on a fetch. */
+  const [loading, setLoading] = useState(!warmAtOpen);
   const [online, setOnline] = useState(isOnline());
   useEffect(() => subscribeNetwork(() => setOnline(isOnline())), []);
   const activeConversationRef = useRef(conversationId);
@@ -527,12 +559,16 @@ function ConversationScreen() {
   const loadingOlderRef = useRef(false);
   /* Every new thread starts with a skeleton, but once data is ready it must
      not pay an artificial delay before the reader can interact. */
-  const [openSkeleton, setOpenSkeleton] = useState(true);
+  const [openSkeleton, setOpenSkeleton] = useState(!warmAtOpen);
   useObserveScreenReady(Boolean(userId && conversationId) && !loading && !openSkeleton);
 
   useEffect(() => {
-    setOpenSkeleton(true);
-    /* A new thread starts from its own cache and server cursor. */
+    /* A new thread starts from its own cache and server cursor — and from its
+       own RAM snapshot when one is warm, so even a swapped conversation paints
+       on the first frame instead of flashing a skeleton. */
+    const warm = peekTranscript(userId, conversationId);
+    const warmRows = warm ?? [];
+    setOpenSkeleton(warmRows.length === 0);
     refreshSeqRef.current++;
     hydratedRef.current = false;
     hydrationTaskRef.current = null;
@@ -540,11 +576,20 @@ function ConversationScreen() {
     startupTrackingRef.current = false;
     refreshTouchesRef.current.clear();
     latestLoadedRef.current = null;
-    messagesRef.current = [];
+    messagesRef.current = warmRows;
     cacheHydrationRef.current = null;
-    setMessageState({ rows: [], hydration: null, persistence: null });
-    setConversation(null);
-    setLoading(true);
+    setMessageState(
+      warmRows.length
+        ? { rows: warmRows, hydration: { conversationId, rows: warmRows }, persistence: null }
+        : { rows: [], hydration: null, persistence: null }
+    );
+    setConversation(peekConversation(userId, conversationId));
+    setCallEntries(
+      Object.fromEntries(
+        (peekCallEntries(userId, conversationId) ?? []).map((entry) => [entry.id, entry])
+      )
+    );
+    setLoading(warmRows.length === 0);
     oldestLoadedRef.current = null;
     loadingOlderRef.current = false;
     setHasMoreHistory(true);
@@ -824,7 +869,30 @@ function ConversationScreen() {
      applies before it attaches the thread to the engine. */
   const [isFriend, setIsFriend] = useState(false);
   const [callAccessReady, setCallAccessReady] = useState(false);
-  const [callEntries, setCallEntries] = useState<Record<string, CallEntryInfo>>({});
+  /* Call cards are part of the same first frame: the snapshot carries them, so
+     a thread whose last activity was a call does not open looking empty. */
+  const [callEntries, setCallEntries] = useState<Record<string, CallEntryInfo>>(() =>
+    Object.fromEntries(memoryAtOpen.calls.map((entry) => [entry.id, entry]))
+  );
+  /* Whether this conversation is on the 24-hour clock, which decides if aged
+     call cards are still part of the timeline. Known synchronously from the
+     session cache, refreshed by hydrateExpiryClock and by the sweep. */
+  const [callExpiryOn, setCallExpiryOn] = useState(() => isConversationOnExpiryClock(conversationId));
+  useEffect(() => {
+    setCallExpiryOn(isConversationOnExpiryClock(conversationId));
+    if (!userId || !conversationId) return undefined;
+    let alive = true;
+    void hydrateExpiryClock(userId)
+      .then(() => {
+        if (alive) setCallExpiryOn(isConversationOnExpiryClock(conversationId));
+      })
+      /* An unreadable clock is not an error the reader can act on: keep the
+         history on screen and let the server's policy decide. */
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [conversationId, userId]);
   const [pinDurationFor, setPinDurationFor] = useState<DirectMessage | null>(null);
   const [pinCursor, setPinCursor] = useState(0);
 
@@ -1180,6 +1248,9 @@ function ConversationScreen() {
     const durable = messages.filter((message) => message.conversation_id === conversationId &&
       !message.id.startsWith("sending-photo-") && message.media_kind !== "sending-voice"
     );
+    /* The RAM snapshot the NEXT open paints from. Written from the same rows
+       that are about to be persisted, so memory and SQLite cannot disagree. */
+    rememberTranscript(userId, conversationId, durable);
     let previous = persistedRowsRef.current?.ownerId === userId && persistedRowsRef.current.conversationId === conversationId ? persistedRowsRef.current.rows : new Map<string, DirectMessage>();
     // Seed the diff only after React actually applied these cache rows. If a
     // batched realtime event won instead, there is no hydration baseline.
@@ -1206,6 +1277,12 @@ function ConversationScreen() {
     if (changed.length) void saveTranscript(userId, conversationId, changed);
     persistedRowsRef.current = { ownerId: userId, conversationId, rows: next };
   }, [userId, conversation, conversationId, messages, messageState.hydration, messageState.persistence]);
+
+  /* The header's conversation row, remembered for an instant open next time. */
+  useEffect(() => {
+    if (!userId || !conversationId || !conversation) return;
+    rememberConversation(userId, conversationId, conversation);
+  }, [conversation, conversationId, userId]);
 
   /**
    * The outbox sender for as long as this thread is open.
@@ -1699,7 +1776,16 @@ function ConversationScreen() {
       if (!metadata || (metadata.user_a !== userId && metadata.user_b !== userId)) return;
       const cached = await getLocalValue<CallEntryInfo[]>(userId, key, []);
       if (alive && !serverComplete && Array.isArray(cached)) {
-        const saved = Object.fromEntries(cached.filter(entry => entry && typeof entry.id === "string").map(entry => [entry.id, entry]));
+        /* A cached call page can be older than the 24-hour rule allows. When
+           this conversation is known to be on the clock, the aged cards are
+           dropped here — the server would not return them, and painting them
+           would resurrect the rows the chat is supposed to have lost. */
+        const onClock = isConversationOnExpiryClock(conversationId);
+        const saved = Object.fromEntries(
+          cached
+            .filter(entry => entry && typeof entry.id === "string" && isCallEntryVisible(entry.started_at, onClock))
+            .map(entry => [entry.id, entry])
+        );
         setCallEntries(current => ({ ...saved, ...current }));
       }
     })().catch(() => {});
@@ -1736,6 +1822,17 @@ function ConversationScreen() {
     const unsubscribeNetwork = subscribeNetwork(() => { if (isOnline()) refresh(); });
     return () => { alive = false; request++; appState.remove(); unsubscribeNetwork(); void supabase.removeChannel(channel); };
   }, [conversationId, userId]);
+
+  /* Keep the snapshot's call cards in step with what the thread is showing —
+     and only the cards the clock still allows. */
+  useEffect(() => {
+    if (!userId || !conversationId) return;
+    rememberCallEntries(
+      userId,
+      conversationId,
+      Object.values(callEntries).filter((entry) => isCallEntryVisible(entry.started_at, callExpiryOn))
+    );
+  }, [callEntries, callExpiryOn, conversationId, userId]);
 
   /** Both palettes use server-authorized membership access.
    * The ref closes the gap between two taps before a state repaint. */
@@ -2409,6 +2506,11 @@ function ConversationScreen() {
      Rows
      -------------------------------------------------------------------- */
 
+  const callCards = useMemo(
+    () => pruneExpiredCallEntries(Object.values(callEntries), callExpiryOn),
+    [callEntries, callExpiryOn]
+  );
+
   const rows = useMemo<Row[]>(() => {
     const output: Row[] = [];
     let lastDay = "";
@@ -2424,7 +2526,9 @@ function ConversationScreen() {
         row: { kind: "message", id: message.id, message },
       });
     }
-    for (const entry of Object.values(callEntries)) {
+    /* `callCards` is the clock-filtered list: a 24-hour conversation shows no
+       call older than the messages it sits between. */
+    for (const entry of callCards) {
       entries.push({
         at: Date.parse(entry.started_at),
         row: { kind: "call", id: `call-${entry.id}`, call: entry },
@@ -2451,7 +2555,7 @@ function ConversationScreen() {
     }
 
     return output;
-  }, [callEntries, visibleMessages, unreadAnchor]);
+  }, [callCards, visibleMessages, unreadAnchor]);
 
   const newestFirstRows = useMemo(() => [...rows].reverse(), [rows]);
 

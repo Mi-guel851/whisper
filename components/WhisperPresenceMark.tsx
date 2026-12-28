@@ -4,7 +4,7 @@ import Image from "next/image";
 
 /** Gentle brand motion, with no spinner/loading implication. */
 export default function WhisperPresenceMark() {
-  return <span className="whisper-presence-mark" aria-hidden="true"><Image src="/ghost.png" alt="" width={24} height={24} sizes="24px" className="whisper-presence-ghost" />
+  return <span className="whisper-presence-mark" aria-hidden="true"><Image src="/brand-mark.png" alt="" width={24} height={24} sizes="24px" className="whisper-presence-ghost" />
     <style jsx>{`
       .whisper-presence-mark { display:inline-flex; width:24px; height:24px; align-items:center; justify-content:center; flex-shrink:0; animation: whisper-breathe 5s ease-in-out infinite; }
       .whisper-presence-ghost { display:block; object-fit:contain; }

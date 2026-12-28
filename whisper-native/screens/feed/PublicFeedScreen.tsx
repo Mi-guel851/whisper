@@ -85,7 +85,7 @@ import { FeedPostMenuSheet } from "@/components/feed/FeedPostMenuSheet";
 import { loadProfilePin, pinPost, unpinPost, type ProfilePin } from "@/lib/profilePins";
 import { canPinPost, nextPinAfterDelete, pinMenuLabel, pinRefusal, pinRefusalMessage } from "@/lib/pinCore";
 import { SearchField } from "@/components/Input";
-import { GhostMark } from "@/components/Logo";
+import { BrandMark } from "@/components/Logo";
 import { EmptyState, Screen } from "@/components/Screen";
 import { Shimmer } from "@/components/ui/Shimmer";
 import { CoinTipSheet } from "@/components/CoinTipSheet";
@@ -1669,7 +1669,7 @@ return () => { cancelAnimation(fabHidden); };
         </View>
 
         <View pointerEvents="none" style={styles.headerMark}>
-          <GhostMark size={26} />
+          <BrandMark size={26} />
         </View>
 
         <View style={styles.headerActions}>

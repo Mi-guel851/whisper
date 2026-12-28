@@ -1,14 +1,20 @@
-import { Image, StyleSheet, Text, View } from "react-native";
+import { Image, StyleSheet, Text, View, type ImageStyle, type StyleProp } from "react-native";
 
 import { COLORS, useStyles } from "@/lib/theme";
 
 /**
  * The wordmark.
  *
- * The same lockup as the website's `components/Logo.tsx`: the ghost, the word
- * "Whisper" — gradient here rather than solid white, which is the brief's
+ * The same lockup as the website's `components/Logo.tsx`: the brand mark, the
+ * word "Whisper" — gradient here rather than solid white, which is the brief's
  * instruction and reads as the same material as every primary button — and the
  * "Anonymous Messaging" line under it.
+ *
+ * THE MARK IS `assets/brand-mark.png` (2026-12-28). The illustrated ghost it
+ * replaces read as a toy next to the product it now sits on; the new mark is the
+ * gradient speech-bubble ghost, drawn on a transparent field so it can be placed
+ * on any surface — black chrome, white card, the auth ground — without the
+ * gradient tile that used to be needed to hold the old bitmap.
  *
  * The mark intentionally has no shadow of its own. Icons and logo assets must
  * not pick up a rectangular bitmap shadow; depth belongs to the glass container
@@ -27,11 +33,7 @@ export function Logo({
 
   return (
     <View style={styles.row}>
-      <Image
-        source={require("../assets/ghost-mark.png")}
-        style={{ width: size, height: size }}
-        resizeMode="contain"
-      />
+      <BrandMark size={size} />
 
       <View style={styles.textColumn}>
         <Text style={[styles.wordmark, compact ? { fontSize: 19 } : { fontSize: 30 }]}>
@@ -46,32 +48,55 @@ export function Logo({
   );
 }
 
-/** The mark on its own — used in the tab bar and by the official avatar.
- *  Core `Image` rather than expo-image: the bundled mark is tiny, and the
- *  core component is the one image surface the launch flow has already
- *  proven on every device before any auth screen mounts. */
-export function GhostMark({ size = 26, tintColor }: { size?: number; tintColor?: string }) {
+/**
+ * THE BRAND MARK ON ITS OWN — the gradient speech-bubble ghost.
+ *
+ * Core `Image` rather than expo-image: the bundled mark is tiny, and the core
+ * component is the one image surface the launch flow has already proven on every
+ * device before any auth screen mounts.
+ *
+ * IT CANNOT BE TINTED, and that is deliberate. The mark is a two-colour gradient
+ * inside a transparent field; a `tintColor` over it produces a flat silhouette of
+ * the *bubble*, which is not the brand. Places that genuinely need a monochrome
+ * glyph at status-bar sizes (notification rows, tiny in-button spinners) use the
+ * vector `components/NotificationGhost`, which is the same ghost drawn as
+ * geometry and tints cleanly.
+ */
+export function BrandMark({
+  size = 26,
+  style,
+}: {
+  size?: number;
+  style?: StyleProp<ImageStyle>;
+}) {
   return (
     <Image
-      source={require("../assets/ghost-mark.png")}
-      style={{ width: size, height: size, tintColor }}
+      source={require("../assets/brand-mark.png")}
+      style={[{ width: size, height: size }, style]}
       resizeMode="contain"
+      accessibilityIgnoresInvertColors
     />
   );
 }
 
+/** @deprecated Use `BrandMark`. Kept so older imports keep compiling. */
+export const GhostMark = BrandMark;
+
 /**
- * The auth-screen brand mark: the ghost, plain. All glowing is off app-wide,
- * so the two luminous rings the mark once floated inside are gone; the box
- * geometry is unchanged so headers keep their spacing.
+ * The auth-screen brand mark: the mark, plain, with the breathing room the old
+ * glow envelope used to provide. No tile, no ring, no gradient behind it — the
+ * mark is the thing (see `components/ui/AuthBrand.tsx`).
  */
-export function GhostGlow({ size = 64 }: { size?: number }) {
+export function BrandGlow({ size = 64 }: { size?: number }) {
   return (
     <View style={{ width: size + 44, height: size + 44, alignItems: "center", justifyContent: "center" }}>
-      <GhostMark size={size} />
+      <BrandMark size={size} />
     </View>
   );
 }
+
+/** @deprecated Use `BrandGlow`. */
+export const GhostGlow = BrandGlow;
 
 const makeStyles = () => StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: 10 },

@@ -18,7 +18,7 @@ import { Background } from "@/components/Background";
 import { GlassCard } from "@/components/GlassCard";
 import { GradientButton } from "@/components/GradientButton";
 import { FeedCard } from "@/components/feed/FeedCard";
-import { GhostMark } from "@/components/Logo";
+import { BrandMark } from "@/components/Logo";
 import { CLOUDINARY_FOLDERS, discardUpload, uploadImage, type LocalImage, type UploadedAsset } from "@/lib/uploads";
 import { checkCreatorAccess, publishOfficialPost, CREATOR_ROLE } from "@/lib/creator";
 import { PUBLIC_FEED_TTL_MS } from "@/lib/feed";
@@ -197,7 +197,7 @@ export default function CreatorConsole() {
             </Pressable>
             <View style={styles.brandRow}>
               <View style={styles.mark}>
-                <GhostMark size={20} />
+                <BrandMark size={20} />
               </View>
               <Text style={styles.title}>Creator console</Text>
             </View>

@@ -68,7 +68,7 @@ function FeedTopBarBase({
 
         <span className="feed-topbar-mark" aria-hidden>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/ghost.png" alt="" width={26} height={26} />
+          <img src="/brand-mark.png" alt="" width={26} height={26} />
         </span>
 
         <button
@@ -116,7 +116,7 @@ function FeedTopBarBase({
 
       <span className="feed-topbar-mark" aria-hidden>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/ghost.png" alt="" width={26} height={26} />
+        <img src="/brand-mark.png" alt="" width={26} height={26} />
       </span>
 
       <button

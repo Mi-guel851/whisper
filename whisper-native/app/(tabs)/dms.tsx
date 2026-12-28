@@ -2,6 +2,7 @@ import { localAccount, onLocalAccountChange } from "@/lib/localFirst/account";
 import { PopupTextInput } from "@/components/PopupTextInput";
 import { clearConversationUnread, localInbox, saveInbox, searchConversationIds, searchMessages, setLocalValue, tombstoneMessage } from "@/lib/localFirst/repository";
 import { prewarmConversation } from "@/lib/messageStore";
+import { scheduleIdleTask } from "@/lib/idleTask";
 import { subscribeLocal } from "@/lib/localFirst/database";
 import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { MorphSheet } from "@/components/MorphSheet";
@@ -331,6 +332,21 @@ function Dms() {
       refreshReactionPreviewsRef.current?.();
       void saveInbox(userId,snapshot).catch(()=>{});
       if (inboxKey) writeCacheDeferred<InboxCache>(inboxKey, snapshot);
+
+      /* THE INBOX WARMS THE THREADS ITS READER IS MOST LIKELY TO OPEN.
+         Opening a chat used to start from an empty screen and wait for
+         SQLCipher (and, on a bad connection, for the network) before showing
+         anything. The newest few conversations are read into the RAM snapshot
+         here, on the first idle slot after the list has painted, so the tap
+         itself paints real messages on the next screen's first frame. Bounded
+         on purpose: six threads, once per refresh, after the interaction. */
+      const warm = snapshot.rows.slice(0, 6).map((row) => row.id);
+      if (warm.length) {
+        scheduleIdleTask(() => {
+          if (inboxOwner.current !== userId) return;
+          for (const id of warm) void prewarmConversation(userId, id);
+        });
+      }
     } catch (error) {
       /* A transport failure is not an error state for this screen: cached rows
          stay on screen and the network chip explains why they may be stale. */

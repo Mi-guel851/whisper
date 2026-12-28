@@ -73,7 +73,9 @@ assert.match(native, /headingText: \{ flex: 1, minWidth: 0, gap: 2 \}/);
 assert.match(native, /headingMedallion: \{[\s\S]{0,180}width: 44,[\s\S]{0,60}height: 44,/);
 assert.match(native, /withAlpha\(COLORS\.pink, 0\.13\)/);
 assert.match(native, /withAlpha\(COLORS\.pink, 0\.24\)/);
-assert.match(native, /<GhostMark size=\{20\} tintColor=\{COLORS\.pink\} \/>/);
+/* 2026-12-28: the tinted medallion glyph is the vector ghost now — the brand mark
+   is a gradient bitmap and cannot inherit the pink ink this tile is built on. */
+assert.match(native, /<NotificationGhost size=\{20\} color=\{COLORS\.pink\} \/>/);
 assert.match(web, /<Ghost size=\{20\} strokeWidth=\{2\.1\} \/>/, "the web medallion draws the same ghost at the same size");
 
 /* Back affordance ABOVE the title row, as the web has it — not squeezed into

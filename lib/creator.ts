@@ -28,7 +28,7 @@ export const OFFICIAL_IDENTITY = {
   badge: "Official",
   /** The app mark. Ordinary users cannot pick this — avatars are generated
    *  from the user id (lib/generatedAvatar.ts), never chosen. */
-  avatarSrc: "/ghost.png",
+  avatarSrc: "/brand-mark.png",
 } as const;
 
 /** Route of the creator-only dashboard. */

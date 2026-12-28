@@ -91,6 +91,22 @@ module.exports = function createChatHarness(pure, options = {}) {
     interpolate: (value) => value,
     Extrapolation: { CLAMP: "clamp", EXTEND: "extend", IDENTITY: "identity" },
   };
+  const memory = require(path.resolve(__dirname, "../../lib/transcriptMemory.ts"));
+  /* Each harness is a fresh app launch: no snapshot survives from the previous
+     test's account. */
+  memory.clearTranscriptMemory();
+  /* `warm` is how a test says "this chat was opened/primed before the tap" —
+     the inbox prefetch, or the same conversation opened a moment ago. It seeds
+     the REAL snapshot module, so a test can assert what the first committed
+     frame contains instead of asserting on strings. */
+  if (options.warm) {
+    const warmth = options.warm;
+    if (warmth.conversation !== null) {
+      memory.rememberConversation("me", params.conversationId, warmth.conversation ?? { id: params.conversationId, user_a: "me", user_b: "peer" });
+    }
+    if (warmth.rows) memory.rememberTranscript("me", params.conversationId, warmth.rows);
+    if (warmth.calls) memory.rememberCallEntries("me", params.conversationId, warmth.calls);
+  }
   const query = (table) => {
     let range = [0, 119];
     const chain = {
@@ -227,6 +243,22 @@ module.exports = function createChatHarness(pure, options = {}) {
       writeCacheDeferred: (key, data) => { calls.blobWrites.push({ key, data }); return Promise.resolve(); } },
     /* Every transcript-store call is scoped to the account first and the
        conversation second (lib/messageStore.ts). */
+    /* THE RAM TRANSCRIPT SNAPSHOT IS REAL, NOT STUBBED.
+       lib/transcriptMemory.ts is pure process state (no SQLite, no network), and
+       the chat screen reads it inside its state initialisers — so a stub here
+       would silently disable the very first-paint behaviour the render tests are
+       meant to observe. `options.warm` lets a test pre-seed a conversation. */
+    "@/lib/transcriptMemory": memory,
+    /* The expiry clock itself touches the local database; a harness screen only
+       needs the synchronous answer and a no-op hydrate. */
+    "@/lib/chatExpiry": {
+      expiryConversationIds: () => new Set(options.expiryOn ? [params.conversationId] : []),
+      isConversationOnExpiryClock: (id) => Boolean(options.expiryOn && id === params.conversationId) || options.expiryOn === "all",
+      resetExpiryClockCache: noop,
+      hydrateExpiryClock: asyncNoop,
+      purgeExpiredLocalCallHistory: asyncNoop,
+      sweepAndPurgeExpiredChats: asyncNoop,
+    },
     "@/lib/messageStore": { loadTranscript: (_owner, id) => { calls.cache.push(id); return loadCache(id); },
       loadTranscriptBefore: options.loadOlderCache ?? (async () => []),
       loadTranscriptAfter: options.loadNewerCache ?? (async () => []),

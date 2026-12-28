@@ -29,7 +29,7 @@ export default function Logo({
   return (
     <div className="flex items-center gap-2.5">
       <Image
-        src="/ghost.png"
+        src="/brand-mark.png"
         alt=""
         width={size}
         height={size}

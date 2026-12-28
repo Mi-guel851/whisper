@@ -15,7 +15,7 @@ import { SpringModal as Modal } from "@/components/SpringModal";
 import Animated from "react-native-reanimated";
 import { usePopupFade } from "@/lib/popupAnim";
 
-import { GhostMark } from "@/components/Logo";
+import { BrandMark } from "@/components/Logo";
 import { SOCIAL_LABELS, SocialChip, type SocialPlatform } from "@/components/SocialIcon";
 import { useSession } from "@/lib/session";
 import { supabase, withAuthTimeout } from "@/lib/supabase";
@@ -157,7 +157,7 @@ export default function SocialFollowPrompt() {
         <MorphSheet visible={open} onExitComplete={finishExit} style={{ width: "100%", maxWidth: 380 }}>
         <View style={borderlessPopupStyle(styles.card)}>
           <View style={borderlessPopupStyle(styles.brandTile)}>
-            <GhostMark size={34} />
+            <BrandMark size={34} />
           </View>
           <Text style={styles.title}>Whisper is better with you</Text>
           <Text style={styles.body}>Follow us for new features, prompts and drops before anyone else.</Text>

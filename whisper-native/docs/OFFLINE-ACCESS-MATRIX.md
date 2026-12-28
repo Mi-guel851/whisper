@@ -1,6 +1,7 @@
 # Whisper Native — what works offline, screen by screen
 
-**Audited:** 2026-12-27, at `main` @ `1af96af` (after PR #399).
+**Audited:** 2026-12-27, at `main` @ `1af96af` (after PR #399); chat-open row
+re-measured 2026-12-28 (brand + instant-open pass, PR #401).
 **Method:** every route in `whisper-native/app/` was traced to the code that
 feeds it — SQLite (`lib/localFirst/*`), the MMKV read cache
 (`lib/offlineCache.ts`), Expo Image's disk cache, or a live Supabase/REST read.
@@ -24,14 +25,14 @@ Three storage tiers exist, and the tier decides the answer:
 | `/(tabs)/dms` — Inbox | Paints the whole inbox from SQLite; a failed refresh changes nothing on screen | `localInbox`, `repository.ts` |
 | Inbox search | Searches cached message text (FTS5 index, LIKE fallback) | `searchMessages`, `searchConversationIds` |
 | Inbox row actions | Pin, archive, mark unread/read all work offline (device-local list state) | `conversation_preferences`, `lib/chatListActions.ts` |
-| `/conversation` (and `/chat/:id`) | Opens instantly from SQLite, paginates cached history, restores scroll anchor; no transcript refetch when already synced | `hydrateCachedTranscript`, `loadTranscript*`, `getConversationSyncCursor` |
+| `/conversation` (and `/chat/:id`) | Paints the thread on the first frame from the RAM snapshot (no disk or network prerequisite), then reconciles from SQLite; paginates cached history, restores scroll anchor; no transcript refetch when already synced | `lib/transcriptMemory.ts`, `peekTranscript` / `peekConversation` / `peekCallEntries`, `hydrateCachedTranscript`, `loadTranscript*`, `getConversationSyncCursor` |
 | Chat — sending text/replies | Written to the outbox before the composer clears, delivered on reconnect, de-duplicated by `client_id` | `lib/outbox.ts`, `lib/localFirst/sender.ts` |
 | Chat — voice notes, chat photos, stickers | Staged to persistent storage, queued, uploaded on reconnect | `lib/localFirst/media.ts` + outbox |
 | Chat — reactions | Optimistic + queued | outbox `kind: "reaction"` |
 | Chat — read receipts | Queued (`read` / `whisper-read`) | outbox |
 | Chat — delete **for me** | Device-local tombstone, works offline | `hideMessageForMe` |
 | Chat — draft | Persisted per conversation | `drafts` table |
-| Chat — call history strip | Last known call log rows read locally | `call-logs:*` in `sync_state` |
+| Chat — call history strip | Last known call log rows read locally, and expired ones dropped on the same 24-hour clock as the messages (`202612270001`) | `call-logs:*` in `sync_state`, `lib/chatExpiry.ts` |
 | Chat — downloaded voice notes / attachments | Played/opened from persistent local files; undownloaded ones say so | `localMedia`, `resolveMedia` |
 | `/chat-profile` (in-chat profile sheet) | Opens from the local conversation row; tab intents queue | `ChatProfilePage`, `chatProfileIntent` |
 | `/(tabs)/profile` (own profile) | Header, bio, avatar and own timeline paint from cache | `readCachedProfile`, `readCachedMyPosts` |
