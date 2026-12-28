@@ -38,7 +38,7 @@ export default function Footer() {
       </div>
       <div className="mx-auto flex max-w-7xl flex-col items-center gap-6 md:flex-row md:justify-between">
         <div className="flex items-center gap-2.5">
-          <Image src="/ghost.png" alt="" width={28} height={28} />
+          <Image src="/brand-mark.png" alt="" width={28} height={28} />
           <span
             className="font-bold"
             style={{ color: "var(--bridge-text)" }}

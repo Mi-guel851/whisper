@@ -21,11 +21,17 @@ import { GRADIENT_COLORS, GRADIENT_END, GRADIENT_START } from "@/lib/theme";
  * `ShareMessageCard` all use this component rather than an Ionicon per type, so
  * a notification always looks like it came from Whisper.
  *
- * Vector rather than the 192px `ghost-mark.png` on purpose: the old bitmap was a
- * downscale of the 3D render, and at 16–20pt its blurred edge, baked-in
+ * Vector rather than a bitmap on purpose: the illustrated ghost this replaced was
+ * a downscale of a 3D render, and at 16–20pt its blurred edge, baked-in
  * highlights and photographic face turned to mush. This is the same ghost —
  * dome, scalloped hem, two eyes, a smile — drawn as geometry, so it is crisp at
  * every size and on every density.
+ *
+ * IT IS ALSO THE ONLY PLACE A TINTABLE GHOST EXISTS (2026-12-28). The brand mark
+ * is now a two-colour gradient bitmap (`assets/brand-mark.png`), which cannot be
+ * recoloured; anywhere the ghost has to inherit an ink — activity medallions,
+ * the tab bar, an in-button spinner — passes a `color` and gets this glyph.
+ * Pass nothing and it draws the brand ramp.
  *
  * The face is cut out with `fillRule="evenodd"` rather than masked: one path,
  * one fill, no offscreen pass — which matters because this renders inside list
@@ -44,7 +50,18 @@ const FACE =
 
 const GHOST_PATH = `${BODY}${FACE}`;
 
-function NotificationGhostImpl({ size = 20 }: { size?: number }) {
+function NotificationGhostImpl({
+  size = 20,
+  color,
+}: {
+  size?: number;
+  /**
+   * Flat fill for contexts that must inherit an ink — an in-button spinner tinted
+   * with the button's own label colour, a status-bar-sized glyph. Omit for the
+   * brand ramp.
+   */
+  color?: string;
+}) {
   /* React Native's `useId` can contain characters SVG ids may not use in some
      renderers, so the gradient is namespaced per instance from a stable base.
      Without a unique id, two of these on one screen share the first definition —
@@ -68,7 +85,7 @@ function NotificationGhostImpl({ size = 20 }: { size?: number }) {
           <Stop offset="100%" stopColor={GRADIENT_COLORS[1]} />
         </LinearGradient>
       </Defs>
-      <Path d={GHOST_PATH} fill={`url(#${gradientId})`} fillRule="evenodd" />
+      <Path d={GHOST_PATH} fill={color ?? `url(#${gradientId})`} fillRule="evenodd" />
     </Svg>
   );
 }

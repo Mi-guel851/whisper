@@ -24,7 +24,7 @@ import { AppHomeDetails } from "@/components/home/AppHomeDetails";
 import { AppHomePremium } from "@/components/home/AppHomeRail";
 import { AnonymousLinkHero, HomePeopleRail, HomeStatsRow, ProfileNudgeCard } from "@/components/home";
 import { HomePostCell, postKeyId, useHomePostCellActions } from "@/components/home/HomePostCell";
-import { GhostMark } from "@/components/Logo";
+import { BrandMark } from "@/components/Logo";
 import { NetworkChip } from "@/components/NetworkChip";
 import { Screen } from "@/components/Screen";
 import { OfflineReconnectCard } from "@/components/OfflineReconnectCard";
@@ -410,7 +410,7 @@ export default function Home() {
             onPress={() => router.replace(ROUTES.HOME)}
             style={styles.brandLockup}
           >
-            <GhostMark size={23} />
+            <BrandMark size={23} />
             <View>
               <AccentText style={styles.wordmark}>Whisper</AccentText>
               <Text style={styles.tagline}>Real People. Anonymous.</Text>

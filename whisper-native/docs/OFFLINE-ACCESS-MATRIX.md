@@ -1,6 +1,7 @@
 # Whisper Native — what works offline, screen by screen
 
-**Audited:** 2026-12-27, at `main` @ `1af96af` (after PR #399).
+**Audited:** 2026-12-27, at `main` @ `1af96af` (after PR #399); chat-open row
+re-measured 2026-12-28 (brand + instant-open pass, PR #401).
 **Method:** every route in `whisper-native/app/` was traced to the code that
 feeds it — SQLite (`lib/localFirst/*`), the MMKV read cache
 (`lib/offlineCache.ts`), Expo Image's disk cache, or a live Supabase/REST read.

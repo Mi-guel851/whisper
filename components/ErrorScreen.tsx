@@ -59,7 +59,7 @@ export default function ErrorScreen({
       }}
     >
       <img
-        src="/ghost.png"
+        src="/brand-mark.png"
         alt=""
         width={72}
         height={72}

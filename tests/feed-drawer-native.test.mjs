@@ -465,12 +465,14 @@ ok(
     !/imageUrl|avatar_url/.test(nativeAvatar + nativeButton),
 );
 ok(
-  "avatar: web-sized ring and gap, but native uses a flat blue→purple ramp without its web shadow",
-  /padding: 1\.5px;/.test(ring) && /linear-gradient\(140deg, var\(--theme-accent-from\), var\(--theme-accent-to\)\)/.test(ring) &&
-    /border: 1\.5px solid var\(--theme-card\)/.test(face) &&
+  /* 2026-12-28 reversal, at the product owner's direction: no gradient ring around
+     any profile picture, web or native. The geometry both platforms keep is the
+     1.5px inset; what changed is that it is no longer painted with the ramp. */
+  "avatar: the same web-sized inset on both, and neither paints a gradient ring",
+  /padding: 1\.5px;/.test(ring) && !/linear-gradient/.test(ring) &&
+    /border: 1px solid var\(--hairline\)/.test(face) &&
     /const RING = 1\.5;/.test(nativeAvatar) && /const GAP = snapBorder\(1\.5\);/.test(nativeAvatar) &&
-    /angle=\{140\}/.test(nativeAvatar) && /color: GRADIENT_COLORS\[0\]/.test(nativeAvatar) &&
-    /color: GRADIENT_COLORS\[1\]/.test(nativeAvatar) && !/CssBoxShadow/.test(nativeAvatar),
+    !/GRADIENT_COLORS/.test(nativeAvatar) && !/CssLinearGradient/.test(nativeAvatar) && !/CssBoxShadow/.test(nativeAvatar),
 );
 ok(
   "the menu glyph: lucide Menu at 9px, stroke 3.5, surface on text",

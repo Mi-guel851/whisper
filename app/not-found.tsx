@@ -17,7 +17,7 @@ export default function NotFound() {
       style={{ background: "var(--theme-bg)", color: "var(--theme-text)" }}
     >
       <img
-        src="/ghost.png"
+        src="/brand-mark.png"
         alt=""
         width={64}
         height={64}

@@ -239,7 +239,7 @@ export default function AnnouncementEditor({
           <input
             value={draft.imageUrl}
             onChange={(event) => set("imageUrl", event.target.value)}
-            placeholder="/ghost.png"
+            placeholder="/brand-mark.png"
             className={adminInputClass}
           />
         </AdminField>

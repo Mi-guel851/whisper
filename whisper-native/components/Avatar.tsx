@@ -2,7 +2,6 @@ import { localAccount } from "@/lib/localFirst/account";
 import { localMedia,resolveMedia,avatarCacheAllowed } from "@/lib/localFirst/media";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { Image } from "expo-image";
-import { LinearGradient } from "expo-linear-gradient";
 import React, {useEffect,useState} from "react";
 import { StyleSheet, Text, View } from "react-native";
 
@@ -11,15 +10,21 @@ import { TimelineImage } from "@/components/TimelineImage";
 import { useAnonName } from "@/lib/identity";
 import { generatedAvatarUrl } from "@/lib/identity";
 import { useNetworkState } from "@/lib/net";
-import { COLORS, GRADIENT_COLORS, useStyles } from "@/lib/theme";
+import { COLORS, useStyles } from "@/lib/theme";
 
 /**
  * The identity chip.
  *
  * Whisper identities are generated, not uploaded — except for the signed-in
  * user's own profile, where `profiles.avatar_url` is a real picture they chose.
- * The gradient ring is what makes a column of otherwise similar glyphs
- * scannable, and it is the same accent the rest of the app uses.
+ *
+ * NO GRADIENT RING (2026-12-28). Every avatar used to sit inside a cyan→violet
+ * ring. It stopped earning its place: it made a column of faces read as one
+ * decorated object, it fought the mark above it, and it spends the app's one
+ * accent on decoration instead of on actions. Faces are plain now — the same
+ * decision as the web's `.avatar-ring` / `.feed-avatar-ring` — and the ring is
+ * left unspent for a story ring, which is the only thing that should ever
+ * light up around an avatar.
  *
  * `official` swaps the generated face for the Whisper ghost. Callers pass it
  * only from a trusted source — `author_role === 'whisper_creator'` on a row the
@@ -77,7 +82,7 @@ export function Avatar({
       ]}
     >
       <Image
-        source={require("../assets/ghost-mark.png")}
+        source={require("../assets/brand-mark.png")}
         style={{ width: size - 10, height: size - 10 }}
         contentFit="contain"
       />
@@ -106,23 +111,15 @@ export function Avatar({
     )
   ) : placeholder;
 
-  if (!ring) {
-    /* Centred, not pinned to the top-left: `inner` is `size - 4` wide inside a
-       `size` box, and the web's own face (`h-16 w-16` inside a 2px-ringed
-       `p-[2px]` wrapper) is centred in it. Callers that draw their own ring —
-       `/discover`'s three-stop avatar ring — rely on that gap being even. */
-    return <View style={[styles.plain, { width: size, height: size }]}>{inner}</View>;
-  }
-
+  /* Both branches are a plain, centred box of the same size: the old ring was a
+     2px gradient padding, so keeping the padding and dropping the gradient
+     repaints whole timelines (feed, inbox, rails, profile) without moving a
+     single pixel of any face. `ring` therefore now means "keep the 2px inset",
+     not "paint a ring". */
   return (
-    <LinearGradient
-      colors={GRADIENT_COLORS}
-      start={{ x: 0, y: 0.5 }}
-      end={{ x: 1, y: 0.5 }}
-      style={[styles.ring, { width: size, height: size, borderRadius: rounded }]}
-    >
+    <View style={[ring ? styles.ring : styles.plain, { width: size, height: size }]}>
       {inner}
-    </LinearGradient>
+    </View>
   );
 }
 
@@ -178,10 +175,12 @@ const makeStyles = () => StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  /* No plate behind the official mark: `assets/brand-mark.png` is transparent,
+     so the chip sits on whatever surface it is placed on instead of punching a
+     dark disc into a light one. */
   officialInner: {
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: COLORS.background,
   },
   placeholder: {
     alignItems: "center",

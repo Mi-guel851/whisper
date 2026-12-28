@@ -274,7 +274,16 @@ ok(
   /\.friend-row-main:active[\s\S]{0,80}scale: 1/.test(globals)
 );
 ok("the live dot is the only loop, and honour the reduced-motion rule", /prefers-reduced-motion: no-preference[\s\S]{0,120}friendLivePulse/.test(globals));
-ok("the online ring is drawn, not bordered", /\.avatar-ring\[data-online\][\s\S]{0,200}conic-gradient/.test(globals));
+/* 2026-12-28 reversal, at the product owner's direction: no gradient ring around
+   a profile picture anywhere — "let it be plain ... so that in case whisper has a
+   story feature in future, that could be used". The online state is now stated by
+   the live dot above (which keeps its pulse), and `.avatar-ring[data-online]`
+   must NOT reintroduce a ring. */
+ok(
+  "the online state is the dot, not a ring around the face",
+  !/\.avatar-ring\[data-online\][\s\S]{0,200}conic-gradient/.test(globals) &&
+    /\.avatar-ring\[data-online\] \{[\s\S]{0,80}background: var\(--hairline\)/.test(globals)
+);
 
 console.log("search reaches every list on the screen");
 ok("the predicate is shared by all four sections", (page.match(/matchesQuery\(/g) || []).length >= 6);

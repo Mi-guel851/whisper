@@ -315,10 +315,11 @@ export function ProfileAvatar({
     >
       <motion.div
         className="profile-avatar-ring h-full w-full rounded-full p-[3px]"
-        style={{
-          background:
-            "var(--profile-avatar-accent, var(--profile-brand-gradient))",
-        }}
+        /* PLAIN (2026-12-28): the brand-gradient pad around the face is gone —
+           the same decision as `.feed-avatar-ring` and the native `Avatar`. The
+           3px band stays as a gap so the face keeps its size, and stays
+           transparent so the ring is available for a story ring later. */
+        style={{ background: "transparent" }}
         whileHover={reduced || !showCamera ? undefined : { scale: 1.02 }}
         transition={spring.snappy}
       >
@@ -326,8 +327,7 @@ export function ProfileAvatar({
           className="grid h-full w-full place-items-center overflow-hidden rounded-full"
           style={{
             border: "3px solid var(--theme-bg)",
-            background:
-              "linear-gradient(135deg, color-mix(in srgb, var(--brand-cyan) 26%, transparent), color-mix(in srgb, var(--brand-purple) 34%, transparent))",
+            background: "var(--theme-card)",
           }}
         >
           {effectiveUrl ? (

@@ -70,8 +70,13 @@ assert.match(css, /\.auth-label \{[^}]*display: block;/s, "field labels remain v
 
 /* Small, minimal brand: 42px mark, wordmark under it. */
 assert.match(css, /\.auth-brand \{[^}]*flex-direction: column;/s, "the brand stacks mark over wordmark");
-assert.match(css, /\.auth-brand-mark \{[^}]*width: 42px;/s, "the brand mark is 42px, not a hero lockup");
-assert.match(shell, /auth-brand-mark/, "AuthBrand renders the small bordered mark");
+/* 2026-12-28: the mark is drawn on its own — no gradient tile, no dark inner
+   plate — and at 44px it fills the place the 42px tile took without moving the
+   wordmark. Still a lockup, never a hero. */
+assert.match(css, /\.auth-brand-mark \{[^}]*width: 44px;/s, "the brand mark is 44px, not a hero lockup");
+assert.doesNotMatch(css, /\.auth-brand-mark-inner/, "no dark plate inside the mark");
+assert.doesNotMatch(css, /\.auth-brand-mark \{[^}]*background:/s, "and no gradient tile behind it");
+assert.match(shell, /auth-brand-mark/, "AuthBrand renders the plain mark");
 assert.match(shell, /auth-brand-accent/, "the wordmark carries the reference's split ink");
 assert.doesNotMatch(shell, /AuthWordWall/, "the drifting word wall is the public page's backdrop, not an auth one");
 assert.doesNotMatch(effects, /\.auth-shell \.auth-card::before/, "no travelling conic rim on the auth screens");
@@ -138,7 +143,11 @@ assert.match(webInput, /\.auth-input-wrap \{[^}]*border-radius: 14px;/s, "and th
 assert.match(nativeTokens, /markSize: 42/, "the native mark is the web's 42px square, not a hero lockup");
 assert.match(nativeTokens, /wordmarkSize: 22/, "the native wordmark is the web's 1.375rem");
 
-assert.match(nativeBrand, /compactMark/, "the native brand is the small bordered square");
+/* 2026-12-28: the native compact lockup drops the gradient square and its
+   `#0b0716` inner plate, exactly as the web dropped `.auth-brand-mark-inner`.
+   The mark itself is the tile now. */
+assert.doesNotMatch(nativeBrand, /compactMarkInner|compactMark:/, "the native brand has no bordered square");
+assert.match(nativeBrand, /<BrandMark size=\{46\} \/>/, "the native brand draws the mark plainly");
 assert.match(nativeBrand, /Whis/, "the native wordmark splits the reference ink");
 assert.match(nativeBrand, /AUTH\.textOnAuth/, "the native wordmark rides the chrome's theme-aware ink");
 assert.match(nativeBrand, /MaskedView/, "the wordmark accent uses the actual brand gradient, not a flat approximation");

@@ -1,7 +1,6 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { useSignInGate } from "@/components/SignInPrompt";
 import { useSession } from "@/lib/session";
-import { GhostMark } from "@/components/Logo";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { WordWall } from "@/components/WordWall";
 import { LinearGradient } from "expo-linear-gradient";

@@ -97,14 +97,27 @@ export function AuthWaveAccent() {
   );
 }
 
+/**
+ * THE AUTH LOCKUP — the brand mark, plain, then the wordmark.
+ *
+ * NO TILE (2026-12-28). The mark used to sit inside a 42px gradient-bordered
+ * rounded square with a `#0b0716` inner: a container built to give the old
+ * illustrated ghost an edge. The new mark is a gradient speech bubble on a
+ * transparent field, so the tile was painting a second, competing logo *around*
+ * the real one. It stands on the auth ground on its own.
+ */
 export function AuthBrand() {
   return (
     <div className="auth-brand">
-      <span className="auth-brand-mark" aria-hidden="true">
-        <span className="auth-brand-mark-inner">
-          <Image src="/ghost.png" alt="" width={24} height={24} priority aria-hidden="true" />
-        </span>
-      </span>
+      <Image
+        src="/brand-mark.png"
+        alt=""
+        width={44}
+        height={44}
+        priority
+        aria-hidden="true"
+        className="auth-brand-mark"
+      />
       <span className="auth-brand-word">
         Whis<span className="auth-brand-accent">per</span>
       </span>

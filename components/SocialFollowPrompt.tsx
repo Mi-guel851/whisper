@@ -139,7 +139,7 @@ export default function SocialFollowPrompt() {
             boxShadow: "var(--elev-2), inset 0 1px 0 rgba(255,255,255,0.42)",
           }}
         >
-          <Image src="/ghost.png" alt="" width={34} height={34} aria-hidden />
+          <Image src="/brand-mark.png" alt="" width={34} height={34} aria-hidden />
           {/* One small orbiting spark rather than a shower. The brief rules out
               motion that feels excessive, and this dialog opens uninvited — it has
               to earn attention quietly. */}

@@ -15,6 +15,13 @@ import { useSafeReducedMotion } from "@/lib/useSafeReducedMotion";
  *    splash and rip it away — worse than showing nothing at all.
  * 2. The ring spins fast (0.75s). A faster spinner makes the same wait feel
  *    shorter; this is perceived performance, and it's free.
+ *
+ * THE CENTRE IS THE BRAND MARK (2026-12-28) — `/brand-mark.png`, the same asset
+ * the public feed's top bar, the auth screens and the official account use. The
+ * illustrated ghost it replaces was the app's most-seen loading image and the
+ * least premium thing in the product; "Whisper is loading" and "this is Whisper"
+ * are now the same picture. The mark breathes rather than pulses so the ring's
+ * motion stays the only thing that repeats quickly.
  */
 export default function BrandedLoader({
   label = "Loading",
@@ -64,7 +71,7 @@ export default function BrandedLoader({
           animate={reduced ? undefined : { scale: [1, 1.07, 1] }}
           transition={{ duration: 1.8, repeat: Infinity, ease: "easeInOut" }}
         >
-          <Image src="/ghost.png" alt="" width={34} height={34} priority />
+          <Image src="/brand-mark.png" alt="" width={36} height={36} priority />
         </motion.div>
       </motion.div>
 

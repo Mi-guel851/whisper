@@ -2,7 +2,7 @@ import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { useEffect } from "react";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, cancelAnimation } from "react-native-reanimated";
 
-import { GhostMark } from "./Logo";
+import { NotificationGhost } from "@/components/NotificationGhost";
 import { COLORS, SPRINGS } from "@/lib/theme";
 
 /**
@@ -42,7 +42,7 @@ export function TabIcon({
 
   return (
     <Animated.View style={style}>
-      {name === "Notifications" && !focused ? <GhostMark size={22}/> : <Ionicons
+      {name === "Notifications" && !focused ? <NotificationGhost size={22} color={COLORS.muted}/> : <Ionicons
         name={focused ? on : off}
         size={22}
         color={focused ? COLORS.purple : COLORS.muted}

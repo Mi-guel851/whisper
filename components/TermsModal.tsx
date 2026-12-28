@@ -37,7 +37,7 @@ export default function TermsModal({ login, onAccept }: { login: string; onAccep
     <div className="fixed inset-0 z-[999] flex items-center justify-center bg-black/85 backdrop-blur-sm p-4">
       <GlassPanel strong className="w-full max-w-md rounded-3xl p-8">
         <div className="flex flex-col items-center text-center">
-          <Image src="/ghost.png" alt="Whisper" width={44} height={44} />
+          <Image src="/brand-mark.png" alt="Whisper" width={44} height={44} />
           <h1 className="page-title mt-4 text-white">
             Before you whisper...
           </h1>

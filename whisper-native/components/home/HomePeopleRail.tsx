@@ -343,20 +343,15 @@ export function HomePeopleRail() {
                 style={({ pressed }) => [styles.circleTile, pressed && styles.pressed]}
               >
                 <View style={styles.storyWrap}>
-                  <LinearGradient
-                    colors={
-                      online
-                        ? [GRADIENT_COLORS[0], GRADIENT_COLORS[1]]
-                        : [GLASS.border, GLASS.border]
-                    }
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
-                    style={styles.storyRing}
-                  >
+                  {/* PLAIN (2026-12-28): the ring was a gradient for "online"
+                      and a hairline otherwise. Presence is the dot; a gradient
+                      ring around a face is the story language, and it is left
+                      free for real stories. */}
+                  <View style={[styles.storyRing, styles.storyRingPlain]}>
                     <View style={styles.storyInner}>
                       <Avatar authorId={friend.id} size={48} />
                     </View>
-                  </LinearGradient>
+                  </View>
                   {online ? <View pointerEvents="none" style={styles.onlineDot} /> : null}
                 </View>
                 <Text style={styles.tileName} numberOfLines={1}>
@@ -381,20 +376,15 @@ export function HomePeopleRail() {
                 style={({ pressed }) => [styles.circleTile, pressed && styles.pressed]}
               >
                 <View style={styles.storyWrap}>
-                  <LinearGradient
-                    colors={
-                      online
-                        ? [GRADIENT_COLORS[0], GRADIENT_COLORS[1]]
-                        : [GLASS.border, GLASS.border]
-                    }
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
-                    style={styles.storyRing}
-                  >
+                  {/* PLAIN (2026-12-28): the ring was a gradient for "online"
+                      and a hairline otherwise. Presence is the dot; a gradient
+                      ring around a face is the story language, and it is left
+                      free for real stories. */}
+                  <View style={[styles.storyRing, styles.storyRingPlain]}>
                     <View style={styles.storyInner}>
                       <Avatar authorId={profile.id} size={48} />
                     </View>
-                  </LinearGradient>
+                  </View>
                   {online ? <View pointerEvents="none" style={styles.onlineDot} /> : null}
                 </View>
                 <Text style={styles.tileName} numberOfLines={1}>
@@ -504,6 +494,9 @@ const makeStyles = () =>
       padding: 2.5,
       alignItems: "center",
       justifyContent: "center",
+    },
+    storyRingPlain: {
+      backgroundColor: GLASS.border,
     },
     storyInner: {
       width: "100%",

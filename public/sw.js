@@ -134,7 +134,11 @@ const SHELL_ROUTES = [
   "/help-center",
 ];
 
-const SHELL_ASSETS = ["/ghost.png", "/favicon.ico"];
+/* The brand mark ships in the shell: it is the first picture every cached
+   screen asks for (auth lockup, feed top bar, loaders), so it must not depend on
+   the network after install. The 256px copy is what notifications and any
+   `srcset`-less `<img>` reach for; the 1024px is the next/image source. */
+const SHELL_ASSETS = ["/brand-mark.png", "/brand-mark-256.png", "/ghost.png", "/favicon.ico"];
 
 /* ------------------------------------------------------------------------- *
  * Install / activate
@@ -548,7 +552,9 @@ self.addEventListener("push", (event) => {
   const targetUrl = data.url || "/dashboard";
   const options = {
     body: data.body || "You got a new anonymous message 👻",
-    icon: "/ghost.png",
+    /* The full-colour mark in the notification body; the monochrome ghost stays
+       as the badge because Android draws a badge as a white stencil silhouette. */
+    icon: "/brand-mark-256.png",
     badge: "/ghost.png",
     data: { url: targetUrl },
     vibrate: [100, 50, 100],

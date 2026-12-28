@@ -78,7 +78,7 @@ export default function ClosingCTA() {
               transition={{ duration: 4.6, repeat: Infinity, ease: "easeInOut" }}
             >
               <Image
-                src="/ghost.png"
+                src="/brand-mark.png"
                 alt=""
                 width={124}
                 height={124}

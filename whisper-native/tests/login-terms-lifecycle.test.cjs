@@ -87,7 +87,7 @@ for (const platform of ['web', 'native']) {
       '@/components/BrandIcon': { BrandIonicons: 'Icon' },
       'react-native-reanimated': { __esModule: true, default: { View: 'AnimatedView' }, FadeIn: { duration: noop }, FadeOut: { duration: noop } },
       'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
-      '@/components/GradientButton': { GradientButton: 'Submit' }, '@/components/Logo': { GhostMark: 'Ghost' },
+      '@/components/GradientButton': { GradientButton: 'Submit' }, '@/components/Logo': { GhostMark: 'Ghost', BrandMark: 'BrandMark' },
       '@/lib/haptics': { vibrate: noop }, '@/lib/theme': { COLORS: {}, RADIUS: {}, useStyles: () => ({}) },
     }).default;
     const click = () => Renderer.act(async () => {

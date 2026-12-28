@@ -10,7 +10,7 @@ import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { GradientButton } from "@/components/GradientButton";
-import { GhostMark } from "@/components/Logo";
+import { BrandMark } from "@/components/Logo";
 import { authRequest, supabase, withAuthTimeout } from "@/lib/supabase";
 import { vibrate } from "@/lib/haptics";
 import { COLORS, RADIUS, useStyles, type ThemeColors } from "@/lib/theme";
@@ -93,7 +93,7 @@ export default function TermsModal({ login, onAccept }: { login: string; onAccep
             <View style={borderlessPopupStyle(styles.cardContent)}>
               <View style={borderlessPopupStyle(styles.head)}>
                 <View style={borderlessPopupStyle(styles.markWrap)}>
-                  <GhostMark size={44} />
+                  <BrandMark size={44} />
                 </View>
                 <Text style={styles.title}>Before you whisper...</Text>
                 <Text style={styles.sub}>Whisper is built on honesty and respect. By continuing, you agree to:</Text>

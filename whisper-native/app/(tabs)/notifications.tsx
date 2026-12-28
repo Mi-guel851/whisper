@@ -27,7 +27,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { IconButton } from "@/components/GradientButton";
 import { BackButton } from "@/components/ui/BackButton";
-import { GhostMark } from "@/components/Logo";
+import { NotificationGhost } from "@/components/NotificationGhost";
 import ShareMessageCard from "@/components/ShareMessageCard";
 import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
 import { EmptyState, ErrorState, Screen } from "@/components/Screen";
@@ -85,10 +85,17 @@ import { NotificationsSkeleton } from "@/components/skeleton/presets";
  *
  * ICONS, NOT EMOJI
  *
- * Every glyph here is a React Native icon or the app's own SVG mark
- * (`GhostMark`, `NotificationGhost`), so they inherit the theme's colours and
- * stay crisp at any density. The reference mock's 👻 / 🔔 / 💡 were replaced
- * one-for-one: ghost mark, `notifications`, `bulb`.
+ * Every glyph here is a React Native icon or the app's own vector mark
+ * (`NotificationGhost`), so they inherit the theme's colours and stay crisp at
+ * any density. The reference mock's 👻 / 🔔 / 💡 were replaced one-for-one:
+ * ghost mark, `notifications`, `bulb`.
+ *
+ * THE MARK HERE IS THE VECTOR SILHOUETTE, NOT THE BRAND BITMAP (2026-12-28).
+ * Row glyphs are tinted by state — pink for a highlight, muted for read,
+ * `contrast` for the selected segment — and a two-colour gradient cannot be
+ * tinted. `assets/brand-mark.png` is used everywhere the mark stands as the
+ * brand (auth, headers, loaders, the official avatar); here the ghost is a
+ * *glyph*, so it is the same ghost drawn as geometry.
  */
 
 /**
@@ -856,7 +863,7 @@ function Notifications() {
             { backgroundColor: withAlpha(COLORS.pink, 0.13), borderColor: withAlpha(COLORS.pink, 0.24) },
           ]}
         >
-          <GhostMark size={20} tintColor={COLORS.pink} />
+          <NotificationGhost size={20} color={COLORS.pink} />
         </View>
         <View style={styles.headingText}>
           <Text style={styles.title}>Activity</Text>
@@ -900,7 +907,7 @@ function Notifications() {
             ) : null}
             <View style={styles.segmentContent}>
               {entry.icon === "ghost" ? (
-                <GhostMark size={19} tintColor={active ? COLORS.contrast : COLORS.muted} />
+                <NotificationGhost size={19} color={active ? COLORS.contrast : COLORS.muted} />
               ) : (
                 <Ionicons
                   name={active ? "notifications" : "notifications-outline"}
@@ -1037,7 +1044,7 @@ function Notifications() {
             ) : filteredEmpty ? (
               <View style={styles.emptyCard}>
                 <View style={styles.emptyMedallion}>
-                  <GhostMark size={26} tintColor={emptyAccent()} />
+                  <NotificationGhost size={26} color={emptyAccent()} />
                 </View>
                 <Text style={styles.emptyTitle}>Nothing in this filter</Text>
                 <Text style={styles.emptyBody}>
@@ -1052,7 +1059,7 @@ function Notifications() {
                  title/body — not an icon in a frame. */
               <View style={styles.emptyCard}>
                 <View style={styles.emptyMedallion}>
-                  <GhostMark size={26} tintColor={emptyAccent()} />
+                  <NotificationGhost size={26} color={emptyAccent()} />
                 </View>
                 <Text style={styles.emptyTitle}>No whispers yet</Text>
                 <Text style={styles.emptyBody}>You&apos;ll see new anonymous messages here.</Text>
@@ -1326,7 +1333,7 @@ function WhisperCardItem({
                a faded copy of the unread avatar — the reference's second visual
                state, and the mark is what this app has instead of an emoji. */
             <View style={styles.ghostAvatar}>
-              <GhostMark size={22} tintColor={COLORS.muted} />
+              <NotificationGhost size={22} color={COLORS.muted} />
             </View>
           )}
 

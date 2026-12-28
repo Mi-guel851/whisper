@@ -533,14 +533,16 @@ export default function DiscoverPage() {
                         border: "1px solid var(--hairline)",
                       }}
                     >
-                      {/* Face: their real picture if they have one, otherwise
-                          the generated one Whisper assigns every account. The
-                          brand-gradient ring borrows the story-ring language:
-                          loudest for people who are actually around. */}
+                      {/* Face: the generated picture Whisper assigns every
+                          account. PLAIN (2026-12-28): the gradient pad is
+                          transparent now — the ring was borrowing the
+                          story-ring language for "recently active", which is
+                          exactly the language a real story ring will need. The
+                          presence dot below still says who is around. */}
                       <div
                         className="rounded-full p-[2.5px]"
                         style={{
-                          background: "var(--brand-gradient)",
+                          background: "transparent",
                           boxShadow: "none",
                         }}
                       >
