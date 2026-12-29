@@ -105,9 +105,46 @@ session. A refused write restores the kind and the total in one frame rather tha
 leaving a reaction on screen the database does not have, and a failing read can
 never break the timeline.
 
+## 2b. The reply card (added the same day)
+
+Tapping the reply icon used to **leave the feed**: on the timeline it routed to
+`/post/<id>`, which is X's model and expensive for a reader who wants to answer
+one whisper. Facebook's comment sheet is cheaper and, on a phone, kinder — the
+whisper you are answering, its replies, and a box to type in, floating over the
+timeline you were reading.
+
+**What it is.** `components/feed/FeedReplySheet.tsx` on web (built on the house
+`Modal`: portal, focus trap, scroll lock, Escape, spring) and
+`whisper-native/components/feed/FeedReplySheet.tsx` on native (built on the app's
+own `Sheet`: handle, keyboard lift, spring). Both show the quoted whisper, its
+replies as compact rows, and a composer carrying the identity toggle.
+
+**What it deliberately is not.** No nested `FeedPostCard`s: a card owns a
+controller, an action bar, impressions and an analytics surface, and forty of
+them inside a dialog is how a comment view becomes heavier than the page it
+covers. Tapping a row opens its conversation, and "Open full conversation" keeps
+the old destination one tap away.
+
+**One composer, one send path.** The sheet does not get its own draft or its own
+send: it uses `replyDraft` / `replyTextMap`, `replyIsAnonymous` and `sendReply` /
+`requestSend` — the same state the inline box uses, so a reply written in the
+sheet and a reply written inline cannot drift, and the account gate in one place
+covers both. On web the sheet is rendered at the page root, not inside a row: a
+dialog nested in a virtualised list would unmount the moment its row scrolled
+out.
+
+**Where the card is not shown.** On a permalink (`conversationMode`) the
+conversation is already on the page, so the reply control keeps the inline
+behaviour rather than opening a second copy of the page. `onOpenReplies` is
+optional on the controller for exactly that reason.
+
 ## 3. Files
 
-**Added** — `shared/feedReactions.ts` (vocabulary and second-press semantics for
+**Added (reply card)** — `components/feed/FeedReplySheet.tsx`,
+`whisper-native/components/feed/FeedReplySheet.tsx`, `tests/feed-reply-sheet.test.mjs`,
+`whisper-native/tests/feed-reply-sheet.test.mjs`, plus the stubs the web test drives.
+
+**Added (reactions)** — `shared/feedReactions.ts` (vocabulary and second-press semantics for
 both platforms), `supabase/migrations/202612290001_feed_reactions.sql`,
 `lib/feedReactions.ts` (web I/O), `components/feed/FeedReactionPicker.tsx`,
 `whisper-native/lib/feedReactions.ts`,
@@ -141,6 +178,8 @@ module, and `fetchReactionSummaries` from both clients.
 | Native I/O behaves identically, imports the shared vocabulary rather than copying it, and draws no strip | `node whisper-native/tests/feed-reactions.test.mjs` | **pass (5)** |
 | Web suite | `npm test` | pass except `tests/animated-emoji-benchmark.test.mjs` (pre-existing machine-noise budget; fails identically at pristine `HEAD`) |
 | Native suite | `whisper-native/npm test` | **1868 pass / 0 fail** |
+| Reply card: quoted whisper, replies with the right name rule, composer with the identity toggle, empty/loading/paged/closed states | `node tests/feed-reply-sheet.test.mjs` | **pass** |
+| Reply card: the icon opens the card first and the permalink second; one composer state; one send path — asserted on both platforms | same file, §3–§4 and `whisper-native/tests/feed-reply-sheet.test.mjs` | **pass** |
 | Types | `tsc --noEmit` on both apps | clean |
 | Design-system guards the tray had to satisfy | `native-flat-controls`, `theme-live-updates`, `native-migration-invariants` | **pass** (Reanimated, `useStyles`, no control shadow) |
 

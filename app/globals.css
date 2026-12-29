@@ -16577,3 +16577,147 @@ main.inbox-page.theme-bg-gradient {
 /* No public reaction tally: the count beside the reaction is the like count the
    row always had, and the kinds stay with the people who chose them. This is
    where the "❤️ 12 😂 4" strip used to be. */
+
+/* --- Reply card ----------------------------------------------------------
+   Facebook's comment sheet: the whisper being answered, its replies, and the
+   composer, floating over the feed so the reader keeps their place. Built on the
+   house Modal, so the backdrop, focus trap, scroll lock and spring are already
+   the app's; these rules only lay the inside out. */
+
+.feed-reply-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-height: 0;
+}
+
+/* The whisper being answered, quoted rather than re-rendered: a reader needs to
+   see what they are replying to, not operate it. */
+.feed-reply-sheet-post {
+  padding: 0.75rem 0.9rem;
+  border-radius: var(--radius-lg, 1rem);
+  border: 1px solid var(--hairline);
+  background: color-mix(in srgb, var(--theme-text) 4%, transparent);
+  border-left: 2px solid color-mix(in srgb, var(--theme-accent-purple) 55%, transparent);
+}
+
+.feed-reply-sheet-post > header,
+.feed-reply-sheet-row > header {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  margin-bottom: 0.2rem;
+}
+
+.feed-reply-sheet-author {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--theme-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.feed-reply-sheet-meta {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--theme-text) 55%, transparent);
+  font-variant-numeric: tabular-nums;
+}
+
+.feed-reply-sheet-post > p,
+.feed-reply-sheet-row > p {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.45;
+  color: var(--theme-text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* The list scrolls inside the panel; the composer below it never does. */
+.feed-reply-sheet-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  max-height: min(46vh, 24rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 0.15rem;
+}
+
+.feed-reply-sheet-row {
+  padding-bottom: 0.7rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--hairline) 70%, transparent);
+}
+
+.feed-reply-sheet-row:last-of-type { border-bottom: 0; }
+
+.feed-reply-sheet-open {
+  margin-top: 0.3rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: color-mix(in srgb, var(--theme-info) 85%, var(--theme-text));
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.feed-reply-sheet-open:hover { text-decoration: underline; }
+
+.feed-reply-sheet-empty {
+  margin: 0;
+  padding: 1rem 0.25rem;
+  color: color-mix(in srgb, var(--theme-text) 62%, transparent);
+  font-size: 0.82rem;
+  line-height: 1.5;
+  text-align: center;
+}
+
+/* Loading is the rows' own rhythm, not a spinner in the middle of the card. */
+.feed-reply-sheet-skeleton { display: flex; flex-direction: column; gap: 0.6rem; }
+
+.feed-reply-sheet-skeleton > span {
+  display: block;
+  height: 0.68rem;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--theme-text) 6%, transparent),
+    color-mix(in srgb, var(--theme-text) 12%, transparent),
+    color-mix(in srgb, var(--theme-text) 6%, transparent)
+  );
+  background-size: 200% 100%;
+  animation: feed-reply-sheet-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes feed-reply-sheet-pulse {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .feed-reply-sheet-skeleton > span { animation: none; }
+}
+
+.feed-reply-sheet-more {
+  align-self: center;
+  padding: 0.4rem 0.9rem;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--hairline);
+  background: transparent;
+  color: var(--theme-text);
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.feed-reply-sheet-more:disabled { opacity: 0.6; cursor: default; }
+
+/* The composer sits under the list, on the panel's own material, so it reads as
+   part of the card rather than as another row of the conversation. */
+.feed-reply-sheet-composer {
+  padding-top: 0.35rem;
+  border-top: 1px solid color-mix(in srgb, var(--hairline) 70%, transparent);
+}

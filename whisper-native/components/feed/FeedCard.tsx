@@ -88,6 +88,7 @@ export const FeedCard = React.memo(function FeedCard({
   onToggleLike,
   onOpenThread,
   onOpenThreadScreen,
+  onOpenReplies,
   onOpenAuthor,
   onOpenAnalytics,
   onOpenQuote,
@@ -134,6 +135,13 @@ export const FeedCard = React.memo(function FeedCard({
   onToggleLike?: () => void;
   onOpenThread?: () => void;
   onOpenThreadScreen?: () => void;
+  /**
+   * Opens the reply card over the feed. Preferred over `onOpenThread` for the
+   * chat bubble: the reader answers without losing their place in the timeline.
+   * Absent on surfaces with no feed behind them (the detail screen), where the
+   * conversation is already on the page.
+   */
+  onOpenReplies?: () => void;
   onOpenAuthor?: () => void;
   onOpenAnalytics?: (post: FeedPost) => void;
   onOpenQuote?: () => void;
@@ -463,12 +471,12 @@ export const FeedCard = React.memo(function FeedCard({
 
           {!readOnlyActions ? (
             <View style={styles.actions}>
-              {onOpenThread ? (
+              {onOpenThread || onOpenReplies ? (
                 <ActionButton
                   icon="chatbubble-outline"
                   label={replyCount > 0 ? formatCount(replyCount) : undefined}
-                  accessibilityLabel="Open replies"
-                  onPress={onOpenThread}
+                  accessibilityLabel={onOpenReplies ? "Open replies to this whisper" : "Open replies"}
+                  onPress={onOpenReplies ?? onOpenThread}
                 />
               ) : (
                 <View style={styles.action} />

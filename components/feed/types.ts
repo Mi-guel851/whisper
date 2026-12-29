@@ -106,6 +106,15 @@ export type FeedController = {
   imageState: Record<string, FeedImageState>;
 
   onToggleLike: (postId: string) => void;
+  /**
+   * Open the reply card over the feed (Facebook's comment sheet).
+   *
+   * Absent on surfaces that have no feed behind them — the permalink page shows
+   * the conversation in place, so a dialog there would be a second copy of the
+   * page. When it is absent the reply control falls back to the inline
+   * composer, which is what every caller had before the sheet existed.
+   */
+  onOpenReplies?: (postId: string) => void;
   /** Instant repost / undo, optimistic with a server write-through. */
   onToggleRepost: (postId: string) => void;
   /** Opens the repost sheet (repost / quote / dismiss) for a post. */

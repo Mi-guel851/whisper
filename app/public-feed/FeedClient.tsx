@@ -19,6 +19,7 @@ import {
   type RecommendationCursor,
 } from "@/lib/feedRecommendations";
 import { withRequestDeadline } from "@/lib/requestDeadline";
+import { FeedReplySheet } from "@/components/feed/FeedReplySheet";
 import { areReactionsAvailable, fetchMyReactions, writeFeedReaction } from "@/lib/feedReactions";
 import { nextReaction, type FeedReaction } from "@/shared/feedReactions";
 
@@ -294,6 +295,10 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
   const [likeRows, setLikeRows] = useState<FeedLike[]>([]);
 
   const [replyOpen, setReplyOpen] = useState<Record<string, boolean>>({});
+  /* The reply card: which whisper's conversation is open over the feed, if any.
+     Facebook's gesture — the post, its replies and a box, over the timeline —
+     instead of routing away to /post/<id> for one answer. */
+  const [replySheetId, setReplySheetId] = useState<string | null>(null);
   const [replyTextMap, setReplyTextMap] = useState<Record<string, string>>({});
   const [replyAnonymousMap, setReplyAnonymousMap] = useState<Record<string, boolean>>({});
   const [replySendingMap, setReplySendingMap] = useState<Record<string, boolean>>({});
@@ -2120,6 +2125,41 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
   }, [loadConversationPage]);
 
   /**
+   * Opens the reply card for a whisper.
+   *
+   * Readable signed out (a guest may look at a public conversation); sending
+   * still goes through `requestSend`, which is where the account gate lives.
+   * The thread is loaded once — `threadsLoaded` is the same flag the inline
+   * thread uses, so opening the sheet and then the inline thread costs one
+   * request, not two.
+   */
+  const openReplies = useCallback((postId: string) => {
+    setReplySheetId(postId);
+    expandedRef.current = { ...expandedRef.current, [postId]: true };
+    setExpandedThreads(expandedRef.current);
+    if (!threadsLoaded.current.has(postId)) void loadConversationPage(postId);
+  }, [loadConversationPage]);
+
+  const closeReplies = useCallback(() => setReplySheetId(null), []);
+
+  /* The whisper behind the sheet, with its children attached — the same node
+     the card received, so a reply that just arrived is already in it. */
+  const replySheetPost = useMemo(() => {
+    if (!replySheetId) return null;
+    const found = posts.find((post) => post.id === replySheetId);
+    /* A row that lost its children (a thread that has not loaded yet) still
+       renders the post: an empty conversation is a state the sheet shows, not a
+       reason to refuse to open it. */
+    return found ? ({ ...found, children: (found as FeedPostNode).children ?? [] } as FeedPostNode) : null;
+  }, [posts, replySheetId]);
+
+  /* "Open full conversation" keeps the old destination one tap away. */
+  const openPostPage = useCallback((postId: string) => {
+    if (myIdRef.current) queueFeedInterestEvents(myIdRef.current, [{ post_id: postId, kind: "open" }]);
+    router.push(`/post/${encodeURIComponent(postId)}`);
+  }, []);
+
+  /**
    * Casts or changes a poll vote, optimistically.
    *
    * The viewer's own step is the one part of the tally that is knowable
@@ -2779,6 +2819,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
       pollPending,
       imageState,
       onToggleLike: toggleLike,
+      onOpenReplies: openReplies,
       reaction,
       onReact: (postId, next) => void reactTo(postId, next),
       onToggleRepost: toggleRepost,
@@ -2817,7 +2858,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
       quotes, translateNonce, replyOpen, replyTextMap, replyAnonymousMap, replySendingMap,
       expandedThreads, threadLoading, pollCounts, pollChoice, pollPending, imageState,
       toggleLike, toggleRepost, openRepost, openAnalytics, startQuote, toggleSavePost,
-      toggleReplyBox, setReplyText, requestSend, toggleReplyIdentity, toggleThread, threadHasMore, loadConversationPage, requestDelete,
+      toggleReplyBox, setReplyText, requestSend, toggleReplyIdentity, openReplies, toggleThread, threadHasMore, loadConversationPage, requestDelete,
       openShare, vote, openImage, openOrdinaryPhoto, openMenu, retryPost, friendStates, onFriendAction,
       filterHashtag, router, isConversation,
     ]
@@ -3168,6 +3209,27 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
       )}
 
       <BottomNavigation />
+      {/* The reply card lives at the page root, not inside a row: a dialog
+          nested in a virtualised list would be unmounted the moment the row
+          scrolled out, and it must survive the feed moving underneath it. */}
+      <FeedReplySheet
+        post={replySheetPost}
+        loading={Boolean(replySheetId && threadLoading[replySheetId])}
+        hasMore={Boolean(replySheetId && threadHasMore[replySheetId])}
+        onLoadMore={() => { if (replySheetId) void loadConversationPage(replySheetId, true); }}
+        composer={{
+          value: (replySheetId && replyTextMap[replySheetId]) || "",
+          sending: Boolean(replySheetId && replySendingMap[replySheetId]),
+          isAnonymous: replySheetId ? replyAnonymousMap[replySheetId] ?? true : true,
+          cost: FEED_REPLY_COST,
+          onChange: setReplyText,
+          onToggleIdentity: () => { if (replySheetId) toggleReplyIdentity(replySheetId); },
+          onSend: (postId) => requestSend(postId),
+        }}
+        reducedMotion={reducedMotion}
+        onClose={closeReplies}
+        onOpenPost={(postId) => { closeReplies(); openPostPage(postId); }}
+      />
     </main>
   );
 }
