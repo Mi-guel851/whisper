@@ -11,6 +11,20 @@ const legal = [
   { href: "/help-center", label: "Help" },
 ];
 
+/**
+ * The discovery pages, linked from every public page's footer.
+ *
+ * These exist so the questions people type — "anonymous messaging app", "how to
+ * receive anonymous messages", "how to post anonymously" — land on a page that
+ * answers them. A page nobody links to is a page crawlers treat as an orphan, so
+ * the footer carries them rather than hiding them behind the sitemap.
+ */
+const learn = [
+  { href: "/anonymous-messaging-app", label: "Anonymous messaging app" },
+  { href: "/receive-anonymous-messages", label: "Receive anonymous messages" },
+  { href: "/post-anonymously", label: "Post anonymously" },
+];
+
 export default function Footer() {
   return (
     <footer
@@ -46,6 +60,21 @@ export default function Footer() {
             Whisper
           </span>
         </div>
+
+        <nav
+          aria-label="Learn about Whisper"
+          className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2"
+        >
+          {learn.map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              className="nav-link text-sm font-medium"
+            >
+              {item.label}
+            </Link>
+          ))}
+        </nav>
 
         <nav className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
           {legal.map((item) => (

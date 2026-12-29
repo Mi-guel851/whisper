@@ -72,7 +72,10 @@ for (const path of ["app/privacy/page.tsx", "whisper-native/lib/legal.ts"]) {
 
 // Help text is shared word for word between the website and the app, so the
 // security answer is compared as one string rather than per platform.
-const webFaq = flat(read("app/help-center/page.tsx"));
+/* The website's FAQ text lives in lib/helpFaqs.ts (2026-12-29) so the help page
+   and its FAQPage structured data cannot disagree; the cross-platform contract
+   this block checks is unchanged. */
+const webFaq = flat(read("lib/helpFaqs.ts"));
 const nativeFaq = flat(read("whisper-native/app/help.tsx"));
 const secure = (copy) => copy.match(/Yes\. Messages are stored securely on Whisper's servers[^"]+/)?.[0];
 assert.ok(secure(webFaq), "web help must say where messages are stored");

@@ -138,10 +138,25 @@ export async function POST(req: NextRequest) {
          /api/paystack/return stays valid; only the host moves. */
       const site = siteOrigin();
       if (!site.startsWith("https://")) return noStore({ error: "Payments are temporarily unavailable." }, 503);
-      authorizationUrl = await initializeHostedCheckout({ reference: purchase.reference,
-        amount: purchase.amount_minor_units, currency: purchase.currency, email: MASKED_EMAIL,
-        userId: user.id, coins: purchase.coins, region: purchase.region,
-        callbackUrl: new URL("/api/paystack/return", site).href });
+      try {
+        authorizationUrl = await initializeHostedCheckout({ reference: purchase.reference,
+          amount: purchase.amount_minor_units, currency: purchase.currency, email: MASKED_EMAIL,
+          userId: user.id, coins: purchase.coins, region: purchase.region,
+          callbackUrl: new URL("/api/paystack/return", site).href });
+      } catch (err) {
+        /* The gateway refused to open a checkout. The provider's own words
+           ("Invalid reference", "Invalid email", "Amount too small") are the
+           only thing that explains this class of "payments gateway error", so
+           they are logged verbatim — and never returned to the client, which
+           gets the curated sentence. The purchase row stays pending and expires
+           with the rest; nothing was charged. */
+        console.error(
+          "[paystack/initialize] hosted checkout refused:",
+          err instanceof Error ? err.message : "unknown error",
+          `reference=${purchase.reference}`
+        );
+        return noStore({ error: "Payments are temporarily unavailable." }, 503);
+      }
     }
     return noStore({
       ...(authorizationUrl ? { authorizationUrl } : {}),

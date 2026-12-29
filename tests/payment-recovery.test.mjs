@@ -148,7 +148,11 @@ seedUser("token-owner", OWNER, 0);
   const opened = await started.json();
   ok("a valid purchase returns a reference and the exact kobo amount",
     started.status === 200
-      && /^whisper_/.test(opened.reference)
+      /* Hyphenated on purpose: Paystack's initialize API documents its
+         reference charset as "-", ".", "=" and alphanumerics — see
+         tests/payment-sweep-and-return.test.mjs. Older underscore references
+         stay redeemable. */
+      && /^whisper-/.test(opened.reference)
       && opened.coins === 2000
       && opened.amountKobo === 2000000 // 2,000 coins × ₦10 = ₦20,000
       && opened.currency === "NGN");

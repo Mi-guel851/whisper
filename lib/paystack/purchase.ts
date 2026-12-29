@@ -120,13 +120,31 @@ export function isValidPaymentReference(reference: unknown): reference is string
 }
 
 /**
- * A reference that is unique, server-generated, and still parseable by the
- * legacy rule (`whisper_<uuid>_<coins>_<unique>`) so an installed app build
- * that predates purchase records can redeem it if this deployment is ever
- * rolled back mid-flight.
+ * A reference that is unique, server-generated, gateway-legal and parseable by
+ * the legacy ownership rule.
+ *
+ * WHY HYPHENS AND NOT UNDERSCORES
+ *
+ * This string is sent to Paystack as `reference` on /transaction/initialize,
+ * and Paystack documents the allowed charset as "`-`, `.`, `=` and alphanumeric
+ * characters". An underscore is outside that set: a gateway that enforces it
+ * refuses the initialize call, which surfaces to the buyer as a generic
+ * "payments are unavailable" before any money moves — a gateway error with no
+ * payment behind it. Hyphens are inside the documented set, cost nothing, and
+ * keep the reference readable.
+ *
+ * WHY THE SHAPE STILL MATTERS
+ *
+ * `whisper-<uuid>-<coins>-<12 hex>` (and the older `whisper_…` shapes) is
+ * parsed by `parseLegacyReference` (lib/paymentOwnership.ts), so a reference
+ * minted here can still be redeemed by the legacy chain — an installed app
+ * build that predates purchase records, or a deployment rolled back mid-flight.
  */
 export function newPaymentReference(userId: string, coins: number): string {
-  return `whisper_${userId}_${coins}_${crypto.randomUUID()}`;
+  const suffix = Array.from(crypto.getRandomValues(new Uint8Array(6)))
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+  return `whisper-${userId}-${coins}-${suffix}`;
 }
 
 /**

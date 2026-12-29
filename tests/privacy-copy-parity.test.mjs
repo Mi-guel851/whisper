@@ -4,7 +4,10 @@ import { readFileSync } from "node:fs";
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const webPolicy = read("app/privacy/page.tsx");
 const nativePolicy = read("whisper-native/lib/legal.ts");
-const webHelp = read("app/help-center/page.tsx");
+/* The web FAQ text lives in lib/helpFaqs.ts since 2026-12-29 — the page renders
+   it and the layout publishes it as FAQPage structured data, so both read the
+   one array. The cross-platform contract is unchanged. */
+const webHelp = read("lib/helpFaqs.ts");
 const nativeHelp = read("whisper-native/app/help.tsx");
 const nativeLegalScreen = read("whisper-native/app/legal.tsx");
 const flat = (text) => text.replace(/&apos;/g, "'").replace(/\s+/g, " ").trim();

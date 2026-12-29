@@ -197,14 +197,23 @@ export async function initializeHostedCheckout(input: {
   reference: string; amount: number; currency: string; email: string;
   userId: string; coins: number; region: string; callbackUrl: string;
 }): Promise<string> {
-  const { ok, body } = await paystackRequest<{ status?: boolean; data?: { authorization_url?: unknown; reference?: unknown } }>("/transaction/initialize", {
+  const { ok, body } = await paystackRequest<{ status?: boolean; message?: string; data?: { authorization_url?: unknown; reference?: unknown } }>("/transaction/initialize", {
     method: "POST", body: JSON.stringify({ reference: input.reference, amount: input.amount,
       currency: input.currency, email: input.email, callback_url: input.callbackUrl,
       metadata: { user_id: input.userId, coins: input.coins, region: input.region } }),
   });
   const data = body?.data;
   if (!ok || body?.status !== true || data?.reference !== input.reference || typeof data.authorization_url !== "string") {
-    throw new PaystackTransportError("Paystack could not prepare checkout", 503);
+    /* Keep the provider's own words in the error. "Invalid reference",
+       "Invalid email" and "Amount too small" are the three ways initialize is
+       actually refused, and they are the difference between an operator fixing
+       configuration and guessing at it. The message is logged, never returned
+       to the client (the route answers with its own curated sentence). */
+    const provider = typeof body?.message === "string" && body.message.trim() ? body.message.trim() : null;
+    throw new PaystackTransportError(
+      provider ? `Paystack refused the checkout: ${provider}` : "Paystack could not prepare checkout",
+      503
+    );
   }
   const url = new URL(data.authorization_url);
   if (url.protocol !== "https:" || url.hostname !== "checkout.paystack.com" || url.username || url.password) {

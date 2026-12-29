@@ -34,6 +34,10 @@ process.env.NEXT_PUBLIC_SUPABASE_URL = "http://supabase.test";
 process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon";
 process.env.SUPABASE_SERVICE_ROLE_KEY = "service";
 process.env.PAYSTACK_SECRET_KEY = "sk_test";
+/* The background reconciliation pass rides on /verify in production; this file
+   has no gateway to list charges from, and its own file
+   (tests/payment-sweep-and-return.test.mjs) exercises the sweep directly. */
+process.env.PAYSTACK_SWEEP = "off";
 
 const { state, reset, seedUser } = await import("./payment/stubs/supabase.mjs");
 const { paystackSignature } = await import("@/lib/paystack/signature");

@@ -60,13 +60,49 @@ export function chargeForCoins(coins: number, country: CountryInfo, ngnPerUsd = 
   };
 }
 
+/** What the server said when a checkout could not be prepared, kept as a
+ *  discriminated result instead of a bare `null`.
+ *
+ *  The previous version collapsed EVERY failure — an expired session, a rate
+ *  limit, "you already have several payments open", a server with no Paystack
+ *  key, a network timeout — into one sentence: "Checkout is temporarily
+ *  unavailable." That is the "payments gateway error" a buyer cannot act on and
+ *  an operator cannot triage: it says nothing about whether signing in again,
+ *  waiting a minute, or closing an abandoned checkout would fix it. The status
+ *  and the server's own curated message are both available here, so the wallet
+ *  can say which one it is. */
+export type StartCheckout =
+  | { ok: true; authorizationUrl: string; reference: string; amountKobo: number; region: ChargeRegion }
+  | { ok: false; status: number; error: string | null };
+
+/** The server's message when it sent one, else a cause-specific sentence. */
+export function describeStartFailure(failure: { status: number; error: string | null }): string {
+  const message = typeof failure.error === "string" && failure.error.trim() ? failure.error.trim() : null;
+  if (failure.status === 0) {
+    return "We couldn't reach Whisper to start your payment. Check your connection and try again.";
+  }
+  if (failure.status === 401 || failure.status === 403) {
+    return "Your session has expired. Sign in again to buy coins.";
+  }
+  if (failure.status === 429) {
+    return message ?? "Payments are busy right now. Try again in a minute.";
+  }
+  if (failure.status === 400 || failure.status === 409 || failure.status === 422) {
+    return message ?? "That purchase could not be started. Check the amount and try again.";
+  }
+  if (failure.status >= 500) {
+    return message ?? PAYMENTS_UNAVAILABLE;
+  }
+  return message ?? "We couldn't start that purchase. Please try again.";
+}
+
 /** Do not launch a gateway unless the server saved a purchase and prepared
  * a checkout using the same account/key that will verify it. */
 async function beginServerPurchase(
   coins: number,
   accessToken: string,
   region: ChargeRegion
-): Promise<{ reference: string; amountKobo: number; region: ChargeRegion; authorizationUrl: string } | null> {
+): Promise<StartCheckout> {
   try {
     const response = await fetch(`${apiBase()}/api/paystack/initialize`, {
       method: "POST",
@@ -74,30 +110,42 @@ async function beginServerPurchase(
       body: JSON.stringify({ coins, region, hosted: true }),
       signal: AbortSignal.timeout(20_000),
     });
-    if (!response.ok) return null;
-    const body = (await response.json().catch(() => null)) as
-      | { reference?: unknown; amountKobo?: unknown; region?: unknown; authorizationUrl?: unknown }
+    const payload = (await response.json().catch(() => null)) as
+      | { reference?: unknown; amountKobo?: unknown; region?: unknown; authorizationUrl?: unknown; error?: unknown }
       | null;
-    if (
-      !body ||
-      typeof body.reference !== "string" ||
-      !/^[a-zA-Z0-9_-]{1,200}$/.test(body.reference) ||
-      typeof body.amountKobo !== "number" ||
-      !Number.isSafeInteger(body.amountKobo) ||
-      body.amountKobo <= 0 || typeof body.authorizationUrl !== "string"
-    ) {
-      return null;
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        error: typeof payload?.error === "string" ? payload.error : null,
+      };
     }
-    const checkout = new URL(body.authorizationUrl as string);
-    if (checkout.protocol !== "https:" || checkout.hostname !== "checkout.paystack.com" || checkout.username || checkout.password) return null;
+    if (
+      !payload ||
+      typeof payload.reference !== "string" ||
+      !/^[a-zA-Z0-9_-]{1,200}$/.test(payload.reference) ||
+      typeof payload.amountKobo !== "number" ||
+      !Number.isSafeInteger(payload.amountKobo) ||
+      payload.amountKobo <= 0 ||
+      typeof payload.authorizationUrl !== "string"
+    ) {
+      return { ok: false, status: 502, error: null };
+    }
+    const checkout = new URL(payload.authorizationUrl as string);
+    if (checkout.protocol !== "https:" || checkout.hostname !== "checkout.paystack.com" || checkout.username || checkout.password) {
+      return { ok: false, status: 502, error: null };
+    }
     return {
+      ok: true,
       authorizationUrl: checkout.href,
-      reference: body.reference,
-      amountKobo: body.amountKobo,
-      region: body.region === "usd_via_ngn" ? "usd_via_ngn" : "ngn",
+      reference: payload.reference,
+      amountKobo: payload.amountKobo,
+      region: payload.region === "usd_via_ngn" ? "usd_via_ngn" : "ngn",
     };
   } catch {
-    return null;
+    /* The request never completed: no purchase was recorded server-side, and
+       nothing was charged. */
+    return { ok: false, status: 0, error: null };
   }
 }
 
@@ -294,7 +342,7 @@ export function useCoinPurchase(userId?: string | null) {
 
         const charge = chargeForCoins(coins, pricing.country, pricing.rates?.NGN ?? 1550);
         const started = await beginServerPurchase(coins, session.access_token, charge.region);
-        if (!started) return { kind: "rejected", error: "Checkout is temporarily unavailable. Any earlier payments are still being checked." };
+        if (!started.ok) return { kind: "rejected", error: describeStartFailure(started) };
         if (!mounted.current) return { kind: "pending" };
         const latest = await authRequest("getSession", () => supabase.auth.getSession());
         if (latest.data.session?.user.id !== session.user.id || (account.current && account.current !== session.user.id))

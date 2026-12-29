@@ -2,6 +2,7 @@ import GlobalSpringMotion from "@/components/GlobalSpringMotion";
 import type { Metadata, Viewport } from "next";
 import Script from "next/script";
 import { siteOrigin } from "@/lib/postUrl";
+import { SITE_DESCRIPTION, siteGraph } from "@/lib/seo";
 import NextTopLoader from "nextjs-toploader";
 import "./globals.css";
 import "./requested-effects.css";
@@ -30,8 +31,12 @@ export const metadata: Metadata = {
      app already spells its own suffix ("… — Whisper", "Whisper | @name"), and
      a template would append a second brand to every shared card title. */
   title: "Whisper — Anonymous Messaging",
-  description:
-    "Whisper is anonymous messaging, honestly. Get your own whisper link, receive anonymous messages, and talk to people without phone numbers or profile photos.",
+  /* The homepage's own metadata lives here because `app/page.tsx` is a client
+     component and cannot export it. Every OTHER public page declares its own
+     title, description and canonical through `lib/seo.ts` (`pageMetadata`);
+     without that, each one inherited this canonical and told crawlers its real
+     version was the homepage — which is how a site stays half-indexed. */
+  description: SITE_DESCRIPTION,
   alternates: { canonical: "/" },
   openGraph: {
     type: "website",
@@ -41,6 +46,14 @@ export const metadata: Metadata = {
     description: "Anonymous messages, honestly. Get your whisper link and see what people really think.",
     images: [{ url: "/og-image.png", width: 1200, height: 630, alt: "Whisper" }],
   },
+  keywords: [
+    "anonymous messaging app",
+    "anonymous messages",
+    "receive anonymous messages",
+    "post anonymously",
+    "anonymous questions",
+    "Whisper",
+  ],
   twitter: {
     card: "summary_large_image",
     title: "Whisper — Anonymous Messaging",
@@ -58,35 +71,11 @@ export const metadata: Metadata = {
    warned about once per route. The values are unchanged — viewportFit "cover" is
    what lets the shell paint into the iOS safe areas, and the scale locks are what
    stop Android zooming the page when the chat input takes focus. */
-/* Structured data: who this site is, in the form crawlers read. Kept to two
-   nodes — the site and the brand — because everything else on Whisper is
-   per-person and `noindex`. Absolute URLs come from the same canonical origin
-   as metadataBase, so the new domain is described, never the retired one. */
-function structuredData(origin: string) {
-  return JSON.stringify({
-    "@context": "https://schema.org",
-    "@graph": [
-      {
-        "@type": "WebSite",
-        "@id": `${origin}/#website`,
-        url: `${origin}/`,
-        name: "Whisper",
-        alternateName: "whi-sper.me",
-        inLanguage: "en",
-        description:
-          "Anonymous messages, honestly. Get your whisper link and see what people really think.",
-      },
-      {
-        "@type": "Organization",
-        "@id": `${origin}/#organization`,
-        name: "Whisper",
-        url: `${origin}/`,
-        logo: `${origin}/icon.png`,
-      },
-    ],
-  });
-}
-
+/* Structured data: who this site is, in the form crawlers read — the site, the
+   publisher, and the application itself (Live in `lib/seo.ts`, which is also
+   what the discovery pages use for their own WebPage/FAQ/HowTo graphs).
+   Absolute URLs come from the same canonical origin as metadataBase, so the new
+   domain is described, never the retired one. */
 export const viewport: Viewport = {
   themeColor: "#000000",
   width: "device-width",
@@ -113,7 +102,7 @@ export default function RootLayout({
         <script
           type="application/ld+json"
           // Static, server-built JSON (no user input) — safe to inject as-is.
-          dangerouslySetInnerHTML={{ __html: structuredData(siteOrigin()) }}
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(siteGraph(siteOrigin())) }}
         />
         <GlobalSpringMotion>
         {/* Runs before first paint, which is the whole point: the stored
