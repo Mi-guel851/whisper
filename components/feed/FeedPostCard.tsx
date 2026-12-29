@@ -18,13 +18,7 @@ import {
   topicMeta,
   type FeedPostNode,
 } from "@/lib/feed";
-import { FeedReactionSummary } from "./FeedReactionSummary";
 import { isCreatorPost, OFFICIAL_IDENTITY } from "@/lib/creator";
-import type { ReactionTally } from "@/shared/feedReactions";
-
-/* A stable empty tally: the summary is memoised on this array, so a fresh `[]`
-   per render would defeat the memo on every scroll frame. */
-const EMPTY_TALLIES: readonly ReactionTally[] = [];
 import VerifiedBadge from "@/components/verification/VerifiedBadge";
 import FeedAvatar from "./FeedAvatar";
 import OfficialBadge from "./OfficialBadge";
@@ -494,11 +488,6 @@ function FeedPostCardBase({
             </time>
           )}
 
-          <FeedReactionSummary
-            tallies={controller.reactionCounts?.[node.id] ?? EMPTY_TALLIES}
-            mine={controller.reaction?.[node.id] ?? null}
-          />
-
           <FeedActionBar
             replyCount={replyCount}
             repostCount={repostCount}
@@ -517,7 +506,6 @@ function FeedPostCardBase({
             onShare={() => controller.onShare(node)}
             onAskAi={node.send_state ? undefined : () => openAiForPost(node.id, node.body)}
             reaction={controller.reaction ? controller.reaction[node.id] ?? null : undefined}
-            reactionCounts={controller.reactionCounts?.[node.id]}
             onReact={
               controller.onReact
                 ? (next) => controller.onReact!(node.id, next)

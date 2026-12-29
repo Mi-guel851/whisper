@@ -38,14 +38,7 @@ import type { FeedPost } from "@/lib/types";
 import { useAnonName } from "@/lib/identity";
 import { COLORS, FILLS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, useStyles } from "@/lib/theme";
 import { FeedReactionTray } from "./FeedReactionTray";
-import {
-  FEED_REACTIONS,
-  reactionEmoji,
-  reactionLabel,
-  shouldShowReactionSummary,
-  type FeedReaction,
-  type ReactionTally,
-} from "../../../shared/feedReactions";
+import { reactionEmoji, reactionLabel, type FeedReaction } from "../../../shared/feedReactions";
 
 /**
  * One public-feed row, copied from the web timeline: a hairline, not a card.
@@ -83,7 +76,6 @@ export const FeedCard = React.memo(function FeedCard({
   liked,
   likeCount,
   reaction = null,
-  reactionCounts,
   onReact,
   replyCount,
   reposted,
@@ -129,8 +121,6 @@ export const FeedCard = React.memo(function FeedCard({
   likeCount: number;
   /** The viewer's reaction, or null. `undefined` when the feature is absent. */
   reaction?: FeedReaction | null;
-  /** Aggregate tally — counts only, never identities. */
-  reactionCounts?: ReactionTally[];
   /** Desired-state write; `null` takes the reaction back. */
   onReact?: (reaction: FeedReaction | null) => void;
   replyCount: number;
@@ -471,23 +461,6 @@ export const FeedCard = React.memo(function FeedCard({
             <Text style={styles.focalTimestamp}>{formatFocalTimestamp(post.created_at)}</Text>
           ) : null}
 
-          {onReact && reactionCounts && shouldShowReactionSummary(reactionCounts) ? (
-              <View style={styles.reactionSummary} accessibilityLabel="Reactions to this whisper">
-                {reactionCounts.map((tally) => {
-                  const meta = FEED_REACTIONS.find((entry) => entry.kind === tally.kind);
-                  if (!meta || tally.count <= 0) return null;
-                  return (
-                    <View key={tally.kind} style={[styles.reactionChip, reaction === tally.kind && styles.reactionChipMine]}>
-                      <Text style={styles.reactionChipEmoji}>{meta.emoji}</Text>
-                      <Text style={[styles.reactionChipCount, reaction === tally.kind && { color: COLORS.cyan }]}>
-                        {formatCount(tally.count)}
-                      </Text>
-                    </View>
-                  );
-                })}
-              </View>
-          ) : null}
-
           {!readOnlyActions ? (
             <View style={styles.actions}>
               {onOpenThread ? (
@@ -772,25 +745,6 @@ const makeStyles = () =>
     },
     heartWrap: { width: 18, height: 18, alignItems: "center", justifyContent: "center", overflow: "visible" },
     reactionEmoji: { fontSize: 15, lineHeight: 18, includeFontPadding: false, textAlign: "center" },
-    reactionSummary: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 6,
-      marginTop: 6,
-      marginBottom: 2,
-    },
-    reactionChip: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 3,
-      paddingHorizontal: 7,
-      paddingVertical: 2,
-      borderRadius: 999,
-      backgroundColor: "rgba(255,255,255,0.06)",
-    },
-    reactionChipMine: { backgroundColor: "rgba(34,211,238,0.14)" },
-    reactionChipEmoji: { fontSize: 11 },
-    reactionChipCount: { color: COLORS.muted, fontSize: 11, fontWeight: "700", fontVariant: ["tabular-nums"], includeFontPadding: false },
     actionLabel: { color: COLORS.muted, fontSize: 12, lineHeight: 16, fontWeight: "700", fontVariant: ["tabular-nums"], includeFontPadding: false },
     topicChipLarge: { paddingHorizontal: 12, height: 32, borderRadius: RADIUS.pill, overflow: "hidden", alignItems: "center", justifyContent: "center" },
     topicChipText: { color: COLORS.muted, fontSize: 12, fontWeight: "700" },

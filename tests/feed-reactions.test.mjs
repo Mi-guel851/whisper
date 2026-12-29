@@ -8,6 +8,10 @@
  * gateway — the graceful-degradation paths included, because those are the ones
  * that would otherwise ship untested.
  *
+ * SCOPE, revised 2026-12-29: the hold-to-react tray stays; the public tally
+ * strip went. So there is no aggregate read to assert, and the assertions below
+ * are about the tray, the viewer's own kind, and the absence of a public tally.
+ *
  * Run: node tests/feed-reactions.test.mjs
  */
 import assert from "node:assert/strict";
@@ -85,7 +89,6 @@ globalThis.__feedReactionSupabase = supabaseStub;
 
 const core = require("../shared/feedReactions.ts");
 const api = require("../lib/feedReactions.ts");
-const { FeedReactionSummary } = require("../components/feed/FeedReactionSummary.tsx");
 const { FeedActionBar } = require("../components/feed/FeedActionBar.tsx");
 
 function reset() {
@@ -121,43 +124,26 @@ console.log("1. five kinds, one of which is the old like");
  * 2. The tally maths
  * ------------------------------------------------------------------ */
 
-console.log("2. the tally is aggregate, ordered and stable");
+console.log("2. the tray is a fixed set, and a second press is the undo");
 {
-  const tallies = core.summariseReactions([
-    { reaction: "funny" }, { reaction: "funny" }, { reaction: "sad" }, { reaction: "wow" },
-  ]);
-  assert.deepEqual(tallies, [
-    { kind: "funny", count: 2 },
-    { kind: "wow", count: 1 },
-    { kind: "sad", count: 1 },
-  ], "biggest first, ties in vocabulary order");
-
-  assert.deepEqual(core.summariseReactions([{ kind: "fire", count: 3 }, { kind: "like", count: 3 }]), [
-    { kind: "like", count: 3 },
-    { kind: "fire", count: 3 },
-  ], "a tie does not reshuffle: vocabulary order decides");
-
-  assert.deepEqual(core.summariseReactions([{ reaction: "angry" }, { reaction: null }]), [],
-    "values this build does not know are dropped, not guessed");
-
-  assert.equal(core.reactionTotal(tallies), 4);
-  assert.equal(core.reactionVariety(tallies), 3);
-
-  assert.equal(core.shouldShowReactionSummary([{ kind: "like", count: 12 }]), false,
-    "twelve hearts and nothing else would just repeat the heart counter");
-  assert.equal(core.shouldShowReactionSummary([{ kind: "sad", count: 2 }]), true,
-    "two sad faces say something the heart count cannot");
-  assert.equal(core.shouldShowReactionSummary(tallies), true, "a mix earns the strip");
-  assert.equal(core.shouldShowReactionSummary([]), false, "no reactions, no strip");
-
   assert.equal(core.nextReaction(null, "fire"), "fire", "pressing a new reaction adds it");
   assert.equal(core.nextReaction("fire", "fire"), null, "pressing your own reaction takes it back");
   assert.equal(core.nextReaction("fire", "like"), "like", "pressing a different one replaces it");
 
-  assert.deepEqual(core.pickerOrder("sad").slice(0, 2), ["sad", "like"],
-    "the tray keeps the reader's current kind under their thumb");
-  assert.deepEqual(core.pickerOrder(null), core.FEED_REACTION_KINDS, "no choice yet: vocabulary order");
-  console.log("  ok   ordered, deduplicated, stable, and honest about the strip");
+  /* Facebook's picker always reads the same way; a tray whose order moves to
+     follow the last choice makes the reader look for the button twice. */
+  const picker = fs.readFileSync(path.join(root, "components/feed/FeedReactionPicker.tsx"), "utf8");
+  assert.match(picker, /FEED_REACTIONS\.map/, "the tray draws the vocabulary in its own order, every time");
+  assert.ok(!/pickerOrder/.test(picker), "no reordering to put the last choice first");
+
+  /* The strip is gone, not merely hidden. */
+  const summaryExists = fs.existsSync(path.join(root, "components/feed/FeedReactionSummary.tsx"));
+  assert.equal(summaryExists, false, "there is no public tally component to mount");
+  const postCard = fs.readFileSync(path.join(root, "components/feed/FeedPostCard.tsx"), "utf8");
+  assert.ok(!/ReactionSummary|reaction-chip/.test(postCard), "and the card does not draw one");
+  const css = fs.readFileSync(path.join(root, "app/globals.css"), "utf8");
+  assert.ok(!/\.feed-reaction-chip|\.feed-reaction-summary/.test(css), "nor does any stylesheet");
+  console.log("  ok   fixed tray order, second press is the undo, no public tally anywhere");
 }
 
 /* ------------------------------------------------------------------ *
@@ -171,16 +157,13 @@ console.log("3. the migration keeps the vocabulary and the anonymity contract");
     "the column defaults to a like, so an old client keeps writing valid rows");
   assert.match(sql, /check \(reaction in \('like', 'funny', 'wow', 'sad', 'fire'\)\)/,
     "the constraint is the authority on the vocabulary");
-  assert.match(sql, /public_feed_reaction_summary/);
-  const fn = sql.slice(sql.indexOf("create or replace function public.public_feed_reaction_summary"));
-  const body = fn.slice(0, fn.indexOf("$$;", fn.indexOf("as $$")));
-  assert.ok(!/user_id/.test(body), "the tally function never returns a reacting user id");
-  assert.ok(!/insert|update|delete/i.test(body), "it is a read: a count cannot mint a reaction");
-  assert.match(sql, /grant execute on function public.public_feed_reaction_summary\(uuid\[\]\) to anon, authenticated/,
-    "anonymous readers can see the same social proof the page shows them");
+  assert.ok(!/create or replace function public\.public_feed_reaction_summary/.test(sql),
+    "no aggregate reader: kinds are stored, never published");
+  assert.ok(!/grant execute/.test(sql), "nothing in this file is executable by a client");
   assert.ok(!/insert\s+into\s+public\.feed_interaction_events/i.test(sql),
     "a reaction is not affinity, so anonymous posts cannot be correlated through it");
-  console.log("  ok   same five kinds, aggregate-only read, no identity surface");
+  assert.match(sql, /is_anonymous` posts are unaffected/, "and the contract says so in the file");
+  console.log("  ok   same five kinds, no public tally, no identity surface");
 }
 
 /* ------------------------------------------------------------------ *
@@ -189,13 +172,7 @@ console.log("3. the migration keeps the vocabulary and the anonymity contract");
 
 console.log("4. the client writes a reaction, and degrades to a heart");
 {
-  reset();
-  rpcRespond = () => ({ data: [{ post_id: "p1", reaction: "funny", count: 3 }, { post_id: "p1", reaction: "like", count: 9 }], error: null });
-  const summaries = await api.fetchReactionSummaries(["p1", "p1", "pending-1"]);
-  assert.deepEqual(summaries.p1, [{ kind: "like", count: 9 }, { kind: "funny", count: 3 }], "one bucket per kind, biggest first");
-  const rpcCall = calls.find((call) => call.op === "rpc");
-  assert.deepEqual(rpcCall.args.p_post_ids, ["p1"], "pending rows are never sent to the server");
-  assert.equal(api.areReactionsAvailable(), true);
+  assert.equal(typeof api.fetchReactionSummaries, "undefined", "the aggregate reader is gone from the client too");
 
   reset();
   respond = () => ({ data: [{ post_id: "p1", reaction: "fire" }], error: null });
@@ -212,8 +189,8 @@ console.log("4. the client writes a reaction, and degrades to a heart");
 
   /* The migration is missing: the press must still count as a like. */
   reset();
-  rpcRespond = () => ({ data: null, error: { code: "42883", message: "function does not exist" } });
-  assert.deepEqual(await api.fetchReactionSummaries(["p1"]), {}, "no RPC, no tallies");
+  respond = () => ({ data: null, error: { code: "42703", message: "column public_feed_likes.reaction does not exist" } });
+  assert.deepEqual(await api.fetchMyReactions(["p1"], "u1"), {}, "no column, no personal read");
   assert.equal(api.areReactionsAvailable(), false, "a schema error switches the feature off");
   respond = () => ({ data: [{ post_id: "p1" }], error: null });
   const downgraded = await api.writeFeedReaction("p1", "u1", "funny");
@@ -223,8 +200,8 @@ console.log("4. the client writes a reaction, and degrades to a heart");
 
   /* A transient failure is not proof of a missing migration. */
   reset();
-  rpcRespond = () => ({ data: null, error: { code: "57014", message: "canceling statement due to statement timeout" } });
-  await api.fetchReactionSummaries(["p1"]);
+  respond = () => ({ data: null, error: { code: "57014", message: "canceling statement due to statement timeout" } });
+  await api.fetchMyReactions(["p1"], "u1");
   assert.equal(api.areReactionsAvailable(), null, "a timeout leaves availability unknown, not off");
 
   /* Mine: one narrow read, and the column absence is handled the same way. */
@@ -239,31 +216,17 @@ console.log("4. the client writes a reaction, and degrades to a heart");
  * 5. What the reader sees
  * ------------------------------------------------------------------ */
 
-console.log("5. the strip and the row");
+console.log("5. the row");
 {
-  const html = renderToStaticMarkup(React.createElement(FeedReactionSummary, {
-    tallies: [{ kind: "like", count: 12 }, { kind: "funny", count: 4 }],
-    mine: "funny",
-  }));
-  assert.ok(html.includes("❤️") && html.includes("😂"), "both kinds are drawn");
-  assert.ok(html.includes(">12<") && html.includes(">4<"), "with their counts");
-  assert.ok(/is-mine/.test(html), "the reader can find their own reaction in the crowd");
-  assert.ok(!/user|avatar|name=/i.test(html.replace(/class="[^"]*"/g, "")), "the strip names nobody");
-
-  assert.equal(
-    renderToStaticMarkup(React.createElement(FeedReactionSummary, { tallies: [{ kind: "like", count: 12 }] })),
-    "",
-    "a lone heart tally draws nothing extra"
-  );
-
   const reacting = renderToStaticMarkup(React.createElement(FeedActionBar, {
     replyCount: 0, repostCount: 0, likeCount: 3, viewCount: 10,
     liked: true, reposted: false, saved: false, reducedMotion: true,
     onReply: () => {}, onRepost: () => {}, onLike: () => {},
     onViews: () => {}, onBookmark: () => {}, onShare: () => {},
-    reaction: "sad", reactionCounts: [{ kind: "sad", count: 3 }], onReact: () => {},
+    reaction: "sad", onReact: () => {},
   }));
   assert.ok(reacting.includes("😢"), "the row wears the reader's own reaction, not a heart");
+  assert.ok(!reacting.includes("😂"), "and shows nobody else's kind");
   assert.ok(/aria-haspopup="menu"/.test(reacting), "the hold is announced to assistive tech");
   assert.ok(/Sad — hold for more reactions/.test(reacting), "and to the accessible name");
 
@@ -275,7 +238,7 @@ console.log("5. the strip and the row");
   }));
   assert.ok(!/aria-haspopup/.test(plain), "a database without reactions draws no dead control");
   assert.ok(/aria-label="Like"/.test(plain), "and keeps the plain like it always had");
-  console.log("  ok   aggregate strip, own-kind glyph, and a plain heart when the feature is absent");
+  console.log("  ok   own-kind glyph, no one else's, and a plain heart when the feature is absent");
 }
 
 /* ------------------------------------------------------------------ *
@@ -287,7 +250,7 @@ console.log("6. web and native cannot drift");
   const native = fs.readFileSync(path.join(root, "whisper-native/lib/feedReactions.ts"), "utf8");
   assert.match(native, /from "\.\.\/\.\.\/shared\/feedReactions"/, "native imports the shared vocabulary");
   const nativeCore = fs.readFileSync(path.join(root, "whisper-native/components/feed/FeedCard.tsx"), "utf8");
-  assert.match(nativeCore, /shouldShowReactionSummary/, "and the same strip rule");
+  assert.ok(!/ReactionSummary|reaction-chip/.test(nativeCore), "and no tally strip either");
   assert.match(nativeCore, /onLongPress/, "the hold gesture is the native one");
   assert.match(nativeCore, /delayLongPress=\{380\}/, "with the same 380 ms as web");
   console.log("  ok   one vocabulary, one rule, two platforms");

@@ -29,7 +29,7 @@ whisper feels *received* or merely *read*.
 | Report, block, mute keywords | **Yes** | `FeedReportSheet`, `blocked-keywords` |
 | Recommendation-side follow boost (non-anonymous authors only) | **Yes** | `follows`, same migration |
 | Pinned posts on a profile (up to three) | **Yes** | `202610270002_profile_pins_up_to_three.sql` |
-| **Reactions beyond a like** | **No** | — |
+| **Reactions beyond a like** | **No** → now yes, with a hold-to-react tray and **no** public tally (see §2) | — |
 | Threads (a chained multi-post whisper) | No | not in this pass, see §5 |
 | Video / live | No | out of scope for an anonymous text feed |
 | Stories, groups, events, marketplace | No | not in this pass, see §5 |
@@ -39,9 +39,12 @@ verbs: on a feed made of confessions, vents and jokes, **the only answer availab
 was one private red heart**, and "this made me cry" and "this made me laugh"
 arrived at the author as the same number.
 
+*(Revised the same day, at product direction: the tray stayed, the public tally
+strip did not. §2 records the final shape and §5 records what was removed.)*
+
 ---
 
-## 2. What was built: five reactions, on both clients
+## 2. What shipped: five reactions in a tray, one number on the row
 
 A reaction is **the like row with one more column**, not a second system:
 
@@ -50,9 +53,23 @@ A reaction is **the like row with one more column**, not a second system:
 * An old client that knows nothing about reactions keeps writing valid rows (the
   default makes them likes), and an old reader that selects `post_id, user_id`
   keeps working. Nothing to coordinate at deploy time.
-* `public_feed_reaction_summary(uuid[])` returns `(post_id, reaction, count)` —
-  **aggregate only**. The function reads no column that identifies a person and
-  returns none; the test asserts that, so a future change cannot quietly add one.
+
+### What is on screen — and what deliberately is not
+
+**On screen:** hold the heart for 380 ms (right-click on desktop) and the tray
+opens — the same five kinds in the same fixed order every time, the way
+Facebook's picker reads. Pressing a new one replaces your reaction, pressing your
+own takes it back, and the row wears **your** emoji in place of the heart glyph.
+The count beside it is the count the row always had: how many people reacted.
+
+**Not on screen:** a public tally. The first cut drew a "❤️ 12 😂 4 😢 2" strip
+under every whisper; it was removed on 2026-12-29 because it competed with the
+whisper itself (and because it made Whisper look like a different product). With
+the strip gone, the aggregate reader went too: **`public_feed_reaction_summary`
+is not created by the migration**, the client has no function for it, and the
+kinds are stored but never published. That is the cheapest possible privacy
+posture — there is no endpoint to leak a distribution, and no second request per
+page.
 
 ### Why five, and why not "angry"
 
@@ -61,28 +78,11 @@ and none is a synonym for the heart. Facebook's angry face is its most abused
 reaction; on a feed where the author has no name to defend, it would be a
 one-tap way to hurt a stranger. It is deliberately absent.
 
-### The gesture
-
-The tap keeps its old meaning (the like; the double-tap still bursts hearts). The
-new vocabulary is a **380 ms hold** — the same duration on web and native — and
-on desktop a right-click, which is where "more options" already lives. The tray
-is a real menu on web (`role="menu"`, arrows, Escape) and a real radio group on
-native, so a screen-reader user picks a reaction by name.
-
-Pressing the reaction you already gave takes it back; pressing a different one
-replaces it. Both clients compute that with the same shared function, so the two
-platforms cannot disagree about what a second press means.
-
-### The social proof strip
-
-Facebook's "❤️ 12 😂 4 😢 2" appears under the whisper — but only when it says
-something the heart counter cannot: a second kind in play, or a single kind that
-is not the heart. Twelve hearts alone still read as just the heart count.
-
 ### Anonymity, stated plainly
 
 * A reaction is keyed `(post_id, user_id)` — the exact privacy surface a like
-  already had. No history, no per-user time series, no "who reacted" list.
+  already had. No history, no per-user time series, nothing that lists who
+  reacted, and nothing that lists how many chose each kind.
 * Nothing in the migration writes to `feed_interaction_events`, so a reaction
   confers **no affinity**. The recommendation engine's rule stands unchanged:
   follows and affinity never apply to `is_anonymous` posts.
@@ -95,33 +95,37 @@ Three states per client, on web and native alike:
 
 | state | what happens |
 | --- | --- |
-| unknown | asked on the first page; nothing extra drawn until answered |
-| available | tray + strip + your own emoji on the row |
+| unknown | the viewer's own reaction is read on the first page; no tray until answered |
+| available | tray + own-kind glyph |
 | missing (migration not applied) | the plain heart the feed always had; the press is still stored as a like rather than lost |
 
 A **transient** failure (timeout, dead network) leaves the state unknown, so the
 next page tries again — only a *schema* error turns the feature off for the
-session. A refused write restores the kind, the bucket and the total in one frame
-rather than leaving a reaction on screen the database does not have.
-
----
+session. A refused write restores the kind and the total in one frame rather than
+leaving a reaction on screen the database does not have, and a failing read can
+never break the timeline.
 
 ## 3. Files
 
-**Added** — `shared/feedReactions.ts` (vocabulary, tally maths, tray order, both
-platforms), `supabase/migrations/202612290001_feed_reactions.sql`,
+**Added** — `shared/feedReactions.ts` (vocabulary and second-press semantics for
+both platforms), `supabase/migrations/202612290001_feed_reactions.sql`,
 `lib/feedReactions.ts` (web I/O), `components/feed/FeedReactionPicker.tsx`,
-`components/feed/FeedReactionSummary.tsx`, `whisper-native/lib/feedReactions.ts`,
+`whisper-native/lib/feedReactions.ts`,
 `whisper-native/components/feed/FeedReactionTray.tsx`,
 `tests/feed-reactions.test.mjs`, `whisper-native/tests/feed-reactions.test.mjs`,
 plus the two scripted-gateway stubs the tests drive.
 
 **Changed** — `components/feed/FeedActionBar.tsx` (hold, tray, own-kind glyph),
-`components/feed/FeedPostCard.tsx` (strip), `components/feed/types.ts`
-(controller fields), `app/public-feed/FeedClient.tsx` (state, optimistic write,
-per-page seeding, heart/reaction kept in one row), `app/globals.css` (tray and
-strip), `whisper-native/components/feed/FeedCard.tsx`,
+`components/feed/FeedPostCard.tsx`, `components/feed/types.ts` (controller
+fields), `app/public-feed/FeedClient.tsx` (state, optimistic write, per-page
+seeding, heart/reaction kept in one row), `app/globals.css` (tray),
+`whisper-native/components/feed/FeedCard.tsx`,
 `whisper-native/lib/useFeedEngagement.ts`, `whisper-native/screens/feed/PublicFeedScreen.tsx`.
+
+**Removed with the strip** — `components/feed/FeedReactionSummary.tsx`, the
+native summary block and its styles, `summariseReactions` / `reactionTotal` /
+`reactionVariety` / `shouldShowReactionSummary` / `pickerOrder` from the shared
+module, and `fetchReactionSummaries` from both clients.
 
 ---
 
@@ -129,12 +133,12 @@ strip), `whisper-native/components/feed/FeedCard.tsx`,
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Vocabulary, tally order, strip rule, second-press semantics | `node tests/feed-reactions.test.mjs` | **pass** |
-| The migration's check constraint matches the shared vocabulary | same file, §3 | **pass** |
-| The tally function returns no user id and writes nothing | same file, §3 | **pass** |
-| Real `FeedActionBar` renders the own-kind glyph, `aria-haspopup`, and no dead control without the migration | same file, §5 | **pass** |
+| Vocabulary, fixed tray order, second-press semantics | `node tests/feed-reactions.test.mjs` | **pass** |
+| The strip is **gone**, not hidden: no component, no card block, no CSS, no aggregate reader on either client | same file, §2–§3 | **pass** |
+| The migration's check constraint matches the shared vocabulary, and it creates **no** aggregate reader | same file, §3 | **pass** |
+| Real `FeedActionBar` renders the own-kind glyph, shows **no one else's** kind, `aria-haspopup` present, and no dead control without the migration | same file, §5 | **pass** |
 | Write path: kind written on the like row; delete on second press; downgrade to a heart when the column is missing; a timeout does **not** disable the feature | same file, §4 | **pass** |
-| Native I/O behaves identically, and imports the shared vocabulary rather than copying it | `node whisper-native/tests/feed-reactions.test.mjs` | **pass (5)** |
+| Native I/O behaves identically, imports the shared vocabulary rather than copying it, and draws no strip | `node whisper-native/tests/feed-reactions.test.mjs` | **pass (5)** |
 | Web suite | `npm test` | pass except `tests/animated-emoji-benchmark.test.mjs` (pre-existing machine-noise budget; fails identically at pristine `HEAD`) |
 | Native suite | `whisper-native/npm test` | **1868 pass / 0 fail** |
 | Types | `tsc --noEmit` on both apps | clean |
@@ -143,6 +147,12 @@ strip), `whisper-native/components/feed/FeedCard.tsx`,
 ---
 
 ## 5. What is deliberately **not** in this pass
+
+**Removed at product direction (2026-12-29):** the public reaction tally strip,
+its component, its CSS, its client function and the `public_feed_reaction_summary`
+RPC. The tray remains. Recorded here rather than silently dropped because the
+next person to propose a Facebook-style tally should know it was tried, shipped
+to the branch, and taken back out.
 
 Naming these is part of the answer, because "add everything X has" produces a
 different product, not a better one:
@@ -158,6 +168,8 @@ different product, not a better one:
   when enough posts are attributed rather than anonymous.
 * **Video, live, stories, groups.** Each one either breaks the text-first density
   the feed is built around or needs infrastructure this deployment does not have.
+* **A public reaction tally.** See above: it was built and removed. A tally makes
+  the feed read like Facebook and made the whisper compete with its own footnote.
 * **Multi-reaction stickers/animations.** Animated-emoji playback exists for
   chat; wiring it into the feed is a performance question (one animation per
   visible row) and would be measured before it ships, not after.

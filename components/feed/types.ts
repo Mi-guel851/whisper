@@ -1,7 +1,7 @@
 "use client";
 
 import type { FeedPost } from "@/lib/feed";
-import type { FeedReaction, ReactionTally } from "@/shared/feedReactions";
+import type { FeedReaction } from "@/shared/feedReactions";
 
 /**
  * Everything a post card or comment needs from the feed page, bundled.
@@ -52,13 +52,12 @@ export type FeedController = {
   /**
    * REACTIONS (optional — absent means "this database has no reaction column").
    *
-   * `reaction` is the viewer's own kind per post; `reactionCounts` is the public
-   * tally, aggregate only. Both are optional so a second controller (the
-   * profile timeline) keeps compiling without pretending it has the data: a
-   * missing map renders the plain heart the reader already knows.
+   * `reaction` is the viewer's own kind per post. There is no public tally: the
+   * row shows the count it always showed, and the distinct kinds stay with the
+   * people who chose them. Optional so a second controller (the profile
+   * timeline) keeps compiling without pretending it has the data.
    */
   reaction?: Record<string, FeedReaction | null>;
-  reactionCounts?: Record<string, ReactionTally[]>;
   /** Desired-state write. `null` removes the reader's reaction. */
   onReact?: (postId: string, reaction: FeedReaction | null) => void;
 

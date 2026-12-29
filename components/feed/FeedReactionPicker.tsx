@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useEffect, useRef } from "react";
-import { FEED_REACTIONS, pickerOrder, type FeedReaction } from "@/shared/feedReactions";
+import { FEED_REACTIONS, type FeedReaction } from "@/shared/feedReactions";
 import { HAPTIC, vibrate } from "@/lib/haptics";
 
 /**
@@ -48,7 +48,6 @@ function FeedReactionPickerBase({
   align = "start",
 }: FeedReactionPickerProps) {
   const trayRef = useRef<HTMLDivElement>(null);
-  const order = pickerOrder(current);
 
   /* Close on outside press and on Escape, and move focus into the tray so a
      keyboard user is not left with a menu they cannot enter. */
@@ -95,7 +94,7 @@ function FeedReactionPickerBase({
       onClick={(event) => event.stopPropagation()}
       onPointerDown={(event) => event.stopPropagation()}
     >
-      {order.map((kind) => {
+      {FEED_REACTIONS.map(({ kind }) => {
         const meta = FEED_REACTIONS.find((reaction) => reaction.kind === kind)!;
         const selected = current === kind;
         return (

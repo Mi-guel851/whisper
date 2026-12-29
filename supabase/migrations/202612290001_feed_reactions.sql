@@ -15,10 +15,11 @@
 --   1. The reaction lives on the SAME row as the like: keyed (post_id,
 --      user_id), one per person per post. No new table, no history, no
 --      per-user time series.
---   2. What is exposed is AGGREGATE ONLY. `public_feed_reaction_summary`
---      returns counts grouped by kind. No function in this file returns a
---      reacting user id, and none ever should: a reaction must not become a
---      way to learn who reads a whisper.
+--   2. Nothing here exposes WHO reacted, and nothing exposes the KIND of anyone
+--      else's reaction either. The feed shows the count of reactions (the like
+--      count it always showed) and the reader's own emoji; a public tally of
+--      kinds was built, then removed at product direction — the constant-time
+--      way to keep that true is to have no aggregate reader at all.
 --   3. `is_anonymous` posts are unaffected. A reaction confers no affinity:
 --      it is not written to `feed_interaction_events` by this migration, so a
 --      reaction can never be part of correlating anonymous whispers with a
@@ -27,14 +28,15 @@
 --      before this migration keeps inserting valid rows (a plain like), and an
 --      old reader that selects `post_id, user_id` keeps working unchanged.
 --
--- The cached counters (`like_count_cached`) keep counting ROWS, so the heart
--- number remains "how many people reacted", whatever kind they chose.
+-- The cached counters (`like_count_cached`) keep counting ROWS, so the number
+-- beside the reaction remains "how many people reacted", whatever kind they
+-- chose. Kinds are therefore never published — only stored.
 -- ============================================================================
 
 begin;
 
 -- ---------------------------------------------------------------------------
--- 1. The column, its vocabulary, and the index the tally reads
+-- 1. The column, its vocabulary, and the index a tally would read
 -- ---------------------------------------------------------------------------
 
 alter table public.public_feed_likes
@@ -80,46 +82,14 @@ comment on column public.public_feed_likes.reaction is
   'One of like/funny/wow/sad/fire. Aggregated into public counts only; never exposed as "who reacted".';
 
 -- ---------------------------------------------------------------------------
--- 2. The public tally
+-- 2. What this migration deliberately does NOT create
 -- ---------------------------------------------------------------------------
 
--- One call per visible page rather than one per post. `security definer` so an
--- anonymous reader can still see the social proof the feed renders to everyone;
--- the function reads no column that identifies a person and returns none.
-create or replace function public.public_feed_reaction_summary(p_post_ids uuid[])
-returns table (post_id uuid, reaction text, count integer)
-language sql
-stable
-security definer
-set search_path = ''
-as $$
-  select l.post_id, l.reaction, count(*)::integer
-    from public.public_feed_likes l
-   where l.post_id = any(coalesce(p_post_ids, '{}'::uuid[]))
-   group by l.post_id, l.reaction;
-$$;
-
-revoke all on function public.public_feed_reaction_summary(uuid[]) from public;
-grant execute on function public.public_feed_reaction_summary(uuid[]) to anon, authenticated, service_role;
-
-comment on function public.public_feed_reaction_summary(uuid[]) is
-  'Aggregate reaction counts per post. Returns no user identifiers by design; do not add any.';
-
--- ---------------------------------------------------------------------------
--- 3. Realtime, so the strip moves when someone else reacts
--- ---------------------------------------------------------------------------
-
--- INSERT/DELETE were already published for this table; an UPDATE is what a
--- changed reaction emits, and without it a reader who switches 🔥→❤️ would
--- leave other open clients showing the old bucket until reload.
-do $$
-begin
-  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
-    begin
-      alter publication supabase_realtime add table public.public_feed_likes;
-    exception when duplicate_object then null;
-    end;
-  end if;
-end $$;
+-- No `public_feed_reaction_summary(uuid[])`. It existed in the first cut of
+-- this feature to draw a Facebook-style "❤️ 12 😂 4" strip under a whisper and
+-- was removed with the strip: with no aggregate reader in the product, the
+-- staging database is the only place a tally of kinds can live. Re-adding one
+-- means re-arguing anonymity (it must return counts and no user ids) and
+-- re-testing it.
 
 commit;

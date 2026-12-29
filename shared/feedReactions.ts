@@ -1,18 +1,30 @@
 /**
  * REACTIONS ON PUBLIC WHISPERS — the shared vocabulary.
  *
- * X offers one button (a heart). Facebook offers five. Whisper shipped only the
- * heart, which on a feed whose whole point is *how a whisper made you feel* is
- * the one place the vocabulary was smaller than the content: "this made me cry"
- * and "this made me laugh" both arrived as the same private red heart.
+ * X offers one button (a heart). Facebook offers six, and the picker always
+ * looks the same. Whisper's public feed shipped only the heart, which on a feed
+ * whose whole point is *how a whisper made you feel* was the one place the
+ * vocabulary was smaller than the content: "this made me cry" and "this made me
+ * laugh" both arrived as the same private red heart.
+ *
+ * WHAT IS ON SCREEN (revised 2026-12-29, per product direction)
+ *
+ *   The hold-to-react tray, exactly as Facebook's reads: the same five kinds in
+ *   the same fixed order, every time. What is NOT on screen is a public tally
+ *   strip — no "❤️ 12 😂 4" line under the whisper. The number beside the
+ *   reaction is the one the row already had (how many people reacted), and the
+ *   distinct kinds stay private to the person who chose them.
+ *
+ *   That is a deliberate reversal of the first cut of this feature, and it is
+ *   cheaper as well as calmer: no aggregate read, no second network round trip,
+ *   and one less thing competing with the whisper itself.
  *
  * WHY REACTIONS DO NOT WEAKEN ANONYMITY
  *
  *   - A reaction is stored on the same row as the old like (`public_feed_likes`,
  *     `reaction` column), keyed by (post_id, user_id). The privacy surface is
- *     byte-for-byte the one a heart already had — the reader can see aggregate
- *     numbers, never a list of who reacted, and the author is never told
- *     anything about who reacted beyond a count.
+ *     byte-for-byte the one a heart already had, and the feed never renders who
+ *     reacted to anything.
  *   - Nothing here touches `messages`, `anonymous_hint_metadata` or sender
  *     identity. The recommendation engine's rule stands: affinity and follows
  *     never apply to `is_anonymous` posts, and a reaction is not affinity.
@@ -21,22 +33,22 @@
  *
  * WHY FIVE AND NOT SIX
  *
- *   The set is chosen to be *distinguishable at a glance on a small screen*:
- *   heart, laugh, surprise, sad, fire. Each one maps to a distinct reason a
- *   whisper lands, and none is a synonym for the heart. "Angry" is deliberately
- *   absent: Facebook's angry face is its most abused reaction and on an
- *   anonymous feed it becomes a one-tap way to hurt a stranger with no name.
+ *   Heart, laugh, surprise, sad, fire — each maps to a distinct reason a whisper
+ *   lands, and none is a synonym for the heart. Facebook's angry face is its most
+ *   abused reaction; on a feed where the author has no name to defend it would be
+ *   a one-tap way to hurt a stranger, so it is deliberately absent.
  *
  * This module is pure data and pure functions so both apps import the same
  * vocabulary — the same reason `shared/chatExpiry.ts` is shared.
  */
 
+/** The tray's contents, in the order it always draws them. */
 export const FEED_REACTIONS = [
-  { kind: "like", emoji: "❤️", label: "Love", verb: "loved" },
-  { kind: "funny", emoji: "😂", label: "Funny", verb: "laughed at" },
-  { kind: "wow", emoji: "😮", label: "Wow", verb: "was surprised by" },
-  { kind: "sad", emoji: "😢", label: "Sad", verb: "felt this" },
-  { kind: "fire", emoji: "🔥", label: "Fire", verb: "called fire" },
+  { kind: "like", emoji: "❤️", label: "Love" },
+  { kind: "funny", emoji: "😂", label: "Funny" },
+  { kind: "wow", emoji: "😮", label: "Wow" },
+  { kind: "sad", emoji: "😢", label: "Sad" },
+  { kind: "fire", emoji: "🔥", label: "Fire" },
 ] as const;
 
 export type FeedReaction = (typeof FEED_REACTIONS)[number]["kind"];
@@ -65,68 +77,8 @@ export function reactionLabel(kind: string | null | undefined): string {
   return reactionMeta(kind)?.label ?? FEED_REACTIONS[0].label;
 }
 
-/** One row of a post's public tally. Aggregate only — never a user id. */
-export type ReactionTally = { kind: FeedReaction; count: number };
-
-/** A row as it comes back from the table or the summary RPC. */
+/** A row as it comes back from the table. */
 export type ReactionRow = { post_id?: string; reaction?: string | null };
-
-const ORDER = new Map(FEED_REACTIONS.map((reaction, index) => [reaction.kind, index]));
-
-/**
- * Collapse rows (or pre-grouped `{reaction, count}` pairs) into a tally ordered
- * by size, breaking ties in the vocabulary's own order so the strip does not
- * reshuffle when two counts are equal.
- *
- * Unknown values are dropped rather than guessed: a reaction added by a future
- * client must not render as a heart here.
- */
-export function summariseReactions(rows: readonly (ReactionRow | ReactionTally)[]): ReactionTally[] {
-  const counts = new Map<FeedReaction, number>();
-  for (const row of rows) {
-    const kind = (row as ReactionRow).reaction ?? (row as ReactionTally).kind;
-    if (!isFeedReaction(kind)) continue;
-    const explicit = (row as ReactionTally).count;
-    const step = typeof explicit === "number" ? explicit : 1;
-    if (!Number.isFinite(step) || step <= 0) continue;
-    counts.set(kind, (counts.get(kind) ?? 0) + step);
-  }
-  return [...counts.entries()]
-    .map(([kind, count]) => ({ kind, count }))
-    .sort((a, b) => b.count - a.count || (ORDER.get(a.kind)! - ORDER.get(b.kind)!));
-}
-
-/** Total reactions, i.e. what the heart counter shows. */
-export function reactionTotal(tallies: readonly ReactionTally[]): number {
-  return tallies.reduce((sum, tally) => sum + tally.count, 0);
-}
-
-/** How many distinct kinds were used, which is what decides whether the
- *  Facebook-style summary strip earns its row. */
-export function reactionVariety(tallies: readonly ReactionTally[]): number {
-  return tallies.filter((tally) => tally.count > 0).length;
-}
-
-/**
- * The strip is worth a line only when it says something the heart count cannot:
- * either a second kind is in play, or the only kind is not the heart (a post
- * with twelve hearts and nothing else needs no second "❤️ 12").
- */
-export function shouldShowReactionSummary(tallies: readonly ReactionTally[]): boolean {
-  const variety = reactionVariety(tallies);
-  if (variety > 1) return true;
-  return variety === 1 && tallies[0].kind !== DEFAULT_REACTION;
-}
-
-/**
- * The picker's order. Five fixed buttons laid over a scrolling feed is a row
- * that moves for no reason; keeping the current choice first means the thing
- * you most likely want to press is where your thumb already is.
- */
-export function pickerOrder(current: FeedReaction | null | undefined): readonly FeedReaction[] {
-  if (!isFeedReaction(current) || current === DEFAULT_REACTION) return FEED_REACTION_KINDS;
-  return [current, ...FEED_REACTION_KINDS.filter((kind) => kind !== current)];
-}
 
 /**
  * What a tap on the current reaction means: pressing the reaction you already

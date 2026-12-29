@@ -1,13 +1,7 @@
 "use client";
 
 import { supabase } from "@/lib/supabase/client";
-import {
-  DEFAULT_REACTION,
-  isFeedReaction,
-  summariseReactions,
-  type FeedReaction,
-  type ReactionTally,
-} from "@/shared/feedReactions";
+import { DEFAULT_REACTION, isFeedReaction, type FeedReaction } from "@/shared/feedReactions";
 
 /**
  * REACTION I/O for the public feed.
@@ -18,13 +12,13 @@ import {
  *
  * THREE STATES, NOT TWO
  *
- *   `null`    — not asked yet. The picker is not drawn until the first page's
- *               tally comes back, so a database without the migration never
- *               flashes a control that cannot work.
- *   `true`    — the column and the RPC exist.
- *   `false`   — they do not. The feed keeps the plain heart (the column default
- *               means an old database still stores a valid row), and no picker,
- *               strip or extra request is drawn again this session.
+ *   `null`    — not asked yet. The tray is not drawn until the viewer's own
+ *               reactions have been read, so a database without the migration
+ *               never flashes a control that cannot work.
+ *   `true`    — the column exists.
+ *   `false`   — it does not. The feed keeps the plain heart (the column default
+ *               means an old database still stores a valid row), and no tray is
+ *               drawn again this session.
  *
  * A failed read is NOT proof of a missing migration: a transient error leaves
  * the state unknown so the next page tries again. Only a schema error flips it
@@ -53,44 +47,6 @@ function isReactionUnsupported(error: { code?: string; message?: string } | null
   if (!error) return false;
   if (error.code === "42703" || error.code === "PGRST204") return true;
   return /column .*reaction|reaction.*does not exist|could not find .*reaction/i.test(error.message ?? "");
-}
-
-/**
- * The tally for a page of posts, in one round trip. Returns an empty map when
- * the RPC is absent — the caller then shows the plain heart count it already
- * had, which is exactly the pre-reactions feed rather than a broken one.
- */
-export async function fetchReactionSummaries(postIds: readonly string[]): Promise<Record<string, ReactionTally[]>> {
-  const ids = [...new Set(postIds.filter((id) => id && !id.startsWith("pending-")))];
-  if (!ids.length || reactionsAvailable === false) return {};
-
-  if (typeof supabase.rpc !== "function") return {};
-
-  const { data, error } = await supabase.rpc("public_feed_reaction_summary", { p_post_ids: ids });
-  if (error) {
-    if (isMissingSchema(error)) {
-      reactionsAvailable = false;
-      console.warn(
-        "[feed] Reactions are off: apply supabase/migrations/202612290001_feed_reactions.sql to enable them."
-      );
-    } else {
-      console.warn("[feed] Could not read reaction counts:", error.message);
-    }
-    return {};
-  }
-
-  reactionsAvailable = true;
-  const grouped = new Map<string, { reaction: string; count: number }[]>();
-  for (const row of (data ?? []) as { post_id: string; reaction: string; count: number }[]) {
-    if (!isFeedReaction(row?.reaction)) continue;
-    const bucket = grouped.get(row.post_id) ?? [];
-    bucket.push({ reaction: row.reaction, count: Number(row.count) || 0 });
-    grouped.set(row.post_id, bucket);
-  }
-
-  const summaries: Record<string, ReactionTally[]> = {};
-  for (const [postId, rows] of grouped) summaries[postId] = summariseReactions(rows);
-  return summaries;
 }
 
 /**

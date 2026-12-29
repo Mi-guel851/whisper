@@ -29,13 +29,8 @@ import { subscriptionTopic } from "@/lib/realtime";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
 import type { FeedPost } from "@/lib/types";
-import {
-  areReactionsAvailable,
-  fetchMyReactions,
-  fetchReactionSummaries,
-  writeFeedReaction,
-} from "@/lib/feedReactions";
-import { nextReaction, type FeedReaction, type ReactionTally } from "../../shared/feedReactions";
+import { areReactionsAvailable, fetchMyReactions, writeFeedReaction } from "@/lib/feedReactions";
+import { nextReaction, type FeedReaction } from "../../shared/feedReactions";
 
 /**
  * The engagement behind a feed card, in one place.
@@ -69,7 +64,6 @@ export function useFeedEngagement(viewerId: string | null) {
      replaying one hours later from a queue would be a surprise, not a nicety.
      Offline the row says so and the press is refused. */
   const [reaction, setReaction] = useState<Record<string, FeedReaction | null>>({});
-  const [reactionCounts, setReactionCounts] = useState<Record<string, ReactionTally[]>>({});
   const reactionRef = useRef<Record<string, FeedReaction | null>>({});
   reactionRef.current = reaction;
   const reactionsInFlight = useRef(new Set<string>());
@@ -121,42 +115,27 @@ export function useFeedEngagement(viewerId: string | null) {
   useEffect(() => subscribeIntents(restorePendingLikes), [restorePendingLikes]);
 
   /**
-   * Load the public tally and the viewer's own kind for a page of rows.
+   * Load the viewer's own reaction for a page of rows.
    *
-   * One RPC for the counts, one narrow read for "mine", both skipped once the
-   * database is known to lack the migration. A post with a write in flight is
-   * left alone so the optimistic value is not overwritten by a read that
-   * started before the write.
+   * One narrow read, skipped once the database is known to lack the migration.
+   * A post with a write in flight is left alone so the optimistic value is not
+   * overwritten by a read that started before the write.
    */
   const seedReactionTallies = useCallback(async (ids: readonly string[], viewer: string | null) => {
     const clean = ids.filter((id) => id && !id.startsWith("pending-"));
     if (!clean.length || areReactionsAvailable() === false) return;
 
-    /* Social proof is never worth a broken timeline: a failing read leaves the
-       plain heart, and the feed keeps rendering. */
-    let counts: Record<string, ReactionTally[]> = {};
+    /* Reactions are decoration on the like row: a failing read leaves the plain
+       heart, and the feed keeps rendering. */
     let mine: Record<string, FeedReaction> = {};
     try {
-      [counts, mine] = await Promise.all([
-        fetchReactionSummaries(clean),
-        fetchMyReactions(clean, viewer),
-      ]);
+      mine = await fetchMyReactions(clean, viewer);
     } catch (error) {
       console.warn("[feed] Reaction seeding skipped:", error instanceof Error ? error.message : String(error));
       return;
     }
     if (areReactionsAvailable() === false) return;
 
-    if (Object.keys(counts).length) {
-      setReactionCounts((current) => {
-        const next = { ...current };
-        for (const id of clean) {
-          if (reactionsInFlight.current.has(id)) continue;
-          if (counts[id]) next[id] = counts[id];
-        }
-        return next;
-      });
-    }
     if (Object.keys(mine).length) {
       setReaction((current) => {
         const next = { ...current };
@@ -187,20 +166,10 @@ export function useFeedEngagement(viewerId: string | null) {
       reactionsInFlight.current.add(postId);
       const beforeLiked = Boolean(likedRef.current[postId]);
       const beforeCount = likeCounts[postId] ?? 0;
-      const beforeTallies = reactionCounts[postId] ?? [];
       const total = Math.max(0, beforeCount + (desired ? (beforeKind ? 0 : 1) : -1));
-      const buckets = new Map<FeedReaction, number>();
-      for (const tally of beforeTallies) buckets.set(tally.kind, tally.count);
-      if (beforeKind) buckets.set(beforeKind, Math.max(0, (buckets.get(beforeKind) ?? 0) - 1));
-      if (desired) buckets.set(desired, (buckets.get(desired) ?? 0) + 1);
-      const nextTallies = [...buckets.entries()]
-        .filter(([, count]) => count > 0)
-        .map(([kind, count]) => ({ kind, count }))
-        .sort((a, b) => b.count - a.count);
 
       reactionRef.current = { ...reactionRef.current, [postId]: desired };
       setReaction(reactionRef.current);
-      setReactionCounts((current) => ({ ...current, [postId]: nextTallies }));
       likedRef.current = { ...likedRef.current, [postId]: Boolean(desired) };
       setLiked(likedRef.current);
       setLikeCounts((current) => ({ ...current, [postId]: total }));
@@ -211,7 +180,6 @@ export function useFeedEngagement(viewerId: string | null) {
       } catch (error) {
         reactionRef.current = { ...reactionRef.current, [postId]: beforeKind };
         setReaction(reactionRef.current);
-        setReactionCounts((current) => ({ ...current, [postId]: beforeTallies }));
         likedRef.current = { ...likedRef.current, [postId]: beforeLiked };
         setLiked(likedRef.current);
         setLikeCounts((current) => ({ ...current, [postId]: beforeCount }));
@@ -220,7 +188,7 @@ export function useFeedEngagement(viewerId: string | null) {
         reactionsInFlight.current.delete(postId);
       }
     },
-    [likeCounts, reactionCounts, showToast, viewerId]
+    [likeCounts, showToast, viewerId]
   );
 
   const seed = useCallback((rows: FeedPost[], viewer: string) => {
@@ -241,7 +209,7 @@ export function useFeedEngagement(viewerId: string | null) {
     setLiked(retain); setLikeCounts(retain); setReplyCounts(retain); setReposted(retain);
     setRepostCounts(retain); setImageStates(retain); setImageUris(retain);
     setPollChoices(retain); setPollCounts(retain); setSavedIds(retain);
-    setReaction(retain); setReactionCounts(retain);
+    setReaction(retain);
 
     setLiked((value) => {
       const merged = { ...value };
@@ -682,7 +650,6 @@ export function useFeedEngagement(viewerId: string | null) {
     liked,
     likeCounts,
     reaction,
-    reactionCounts,
     react,
     seedReactionTallies,
     replyCounts,

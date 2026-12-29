@@ -5,7 +5,7 @@ import { BarChart3, Bookmark, Heart, MessageCircle, Repeat2, Share2, Sparkles } 
 import { LikeBurstHearts } from "@/components/feed/LikeBurstHearts";
 import { FeedReactionPicker } from "@/components/feed/FeedReactionPicker";
 import { compactCount, formatCount, formatFullCount } from "@/lib/feed";
-import { DEFAULT_REACTION, reactionLabel, reactionMeta, type FeedReaction, type ReactionTally } from "@/shared/feedReactions";
+import { DEFAULT_REACTION, reactionLabel, reactionMeta, type FeedReaction } from "@/shared/feedReactions";
 
 /**
  * The engagement row under a post, laid out the way X lays it out: every
@@ -64,8 +64,6 @@ type FeedActionBarProps = {
    * installed in this database, and the row draws the plain heart it always did.
    */
   reaction?: FeedReaction | null;
-  /** Public tally for the title/aria text — counts only, never identities. */
-  reactionCounts?: readonly ReactionTally[];
   /** Desired-state reaction write. `null` takes the reaction back. */
   onReact?: (reaction: FeedReaction | null) => void;
 };
@@ -88,7 +86,6 @@ function FeedActionBarBase({
   onShare,
   onAskAi,
   reaction,
-  reactionCounts,
   onReact,
 }: FeedActionBarProps) {
   const wasLiked = useRef(liked);
@@ -134,9 +131,6 @@ function FeedActionBarBase({
     [onReact]
   );
 
-  const reactionTitle = reactionCounts?.length
-    ? reactionCounts.map((tally) => `${tally.count} ${reactionLabel(tally.kind).toLowerCase()}`).join(", ")
-    : undefined;
 
   /* Fires only on the false → true edge, so realtime likes from other people
      never burst — the celebration belongs to the tap, not the count. */
@@ -216,7 +210,6 @@ function FeedActionBarBase({
                 ? "Remove like"
                 : "Like"
           }
-          title={reactionTitle}
           className={`feed-action feed-action-like ${liked ? "is-active" : ""} ${trayOpen ? "is-held" : ""}`}
         >
           <span className={`feed-action-icon ${showingEmoji ? "feed-action-emoji" : ""}`}>

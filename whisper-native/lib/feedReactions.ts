@@ -1,20 +1,14 @@
 import { supabase } from "./supabase";
-import {
-  DEFAULT_REACTION,
-  isFeedReaction,
-  summariseReactions,
-  type FeedReaction,
-  type ReactionTally,
-} from "../../shared/feedReactions";
+import { DEFAULT_REACTION, isFeedReaction, type FeedReaction } from "../../shared/feedReactions";
 
 /**
  * REACTIONS on the native feed — the same row, the same rules as web.
  *
- * `shared/feedReactions.ts` owns the vocabulary and the maths; this file is the
- * I/O, deliberately a mirror of `lib/feedReactions.ts` so the two clients cannot
+ * `shared/feedReactions.ts` owns the vocabulary; this file is the I/O,
+ * deliberately a mirror of `lib/feedReactions.ts` so the two clients cannot
  * disagree about what a reaction means. The three-state availability rule is the
- * same: unknown until asked, true when the column and the RPC exist, false when
- * the migration has not been applied — and only a *schema* error may flip it to
+ * same: unknown until asked, true when the column exists, false when the
+ * migration has not been applied — and only a *schema* error may flip it to
  * false, because a transient failure is not proof of a missing migration.
  */
 
@@ -38,34 +32,6 @@ function isReactionUnsupported(error: { code?: string; message?: string } | null
   if (!error) return false;
   if (error.code === "42703" || error.code === "PGRST204") return true;
   return /column .*reaction|reaction.*does not exist|could not find .*reaction/i.test(error.message ?? "");
-}
-
-/** Aggregate tally for a page of posts, one call. Empty when unavailable. */
-export async function fetchReactionSummaries(postIds: readonly string[]): Promise<Record<string, ReactionTally[]>> {
-  const ids = [...new Set(postIds.filter((id) => id && !id.startsWith("pending-")))];
-  if (!ids.length || reactionsAvailable === false) return {};
-
-  if (typeof supabase.rpc !== "function") return {};
-
-  const { data, error } = await supabase.rpc("public_feed_reaction_summary", { p_post_ids: ids });
-  if (error) {
-    if (isMissingSchema(error)) reactionsAvailable = false;
-    else console.warn("[feed] Could not read reaction counts:", error.message);
-    return {};
-  }
-
-  reactionsAvailable = true;
-  const grouped = new Map<string, { reaction: string; count: number }[]>();
-  for (const row of (data ?? []) as { post_id: string; reaction: string; count: number }[]) {
-    if (!isFeedReaction(row?.reaction)) continue;
-    const bucket = grouped.get(row.post_id) ?? [];
-    bucket.push({ reaction: row.reaction, count: Number(row.count) || 0 });
-    grouped.set(row.post_id, bucket);
-  }
-
-  const summaries: Record<string, ReactionTally[]> = {};
-  for (const [postId, rows] of grouped) summaries[postId] = summariseReactions(rows);
-  return summaries;
 }
 
 /** The viewer's own reactions, so the row can show *their* emoji, not a heart. */

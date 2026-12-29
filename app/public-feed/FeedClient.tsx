@@ -19,13 +19,8 @@ import {
   type RecommendationCursor,
 } from "@/lib/feedRecommendations";
 import { withRequestDeadline } from "@/lib/requestDeadline";
-import {
-  areReactionsAvailable,
-  fetchMyReactions,
-  fetchReactionSummaries,
-  writeFeedReaction,
-} from "@/lib/feedReactions";
-import { nextReaction, type FeedReaction, type ReactionTally } from "@/shared/feedReactions";
+import { areReactionsAvailable, fetchMyReactions, writeFeedReaction } from "@/lib/feedReactions";
+import { nextReaction, type FeedReaction } from "@/shared/feedReactions";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
@@ -291,11 +286,11 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
   const [likeCount, setLikeCount] = useState<Record<string, number>>({});
   const [liked, setLiked] = useState<Record<string, boolean>>({});
   /* REACTIONS — the same row as the like, one column wider. `reaction` is the
-     viewer's own kind; `reactionCounts` is the public tally (counts only).
-     Absent keys read as "no reaction", which is exactly the pre-reactions
-     feed, so a database without the migration renders the plain heart. */
+     viewer's own kind, and it is all the feed renders: there is no public tally
+     strip, so no aggregate read is needed either. Absent keys read as "no
+     reaction", which is exactly the pre-reactions feed, so a database without
+     the migration renders the plain heart. */
   const [reaction, setReaction] = useState<Record<string, FeedReaction | null>>({});
-  const [reactionCounts, setReactionCounts] = useState<Record<string, ReactionTally[]>>({});
   const [likeRows, setLikeRows] = useState<FeedLike[]>([]);
 
   const [replyOpen, setReplyOpen] = useState<Record<string, boolean>>({});
@@ -638,45 +633,28 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
   }, []);
 
   /**
-   * Seeds the reaction tally and the viewer's own kind for a page of rows.
+   * Seeds the viewer's own reaction for a page of rows.
    *
-   * One RPC for the counts and one narrow read for the viewer's own rows, both
-   * skipped entirely once the database is known to lack the migration — the
-   * feed then keeps the heart it always had rather than asking twice per page
-   * forever. A post whose write is in flight keeps its optimistic value.
+   * ONE narrow read, skipped entirely once the database is known to lack the
+   * migration — the feed then keeps the heart it always had rather than asking
+   * once per page forever. A post whose write is in flight keeps its optimistic
+   * value, so a slow read never undoes a press.
    */
   const seedReactions = useCallback(async (rows: FeedPost[]) => {
     const ids = rows.map((row) => row.id).filter((id) => !id.startsWith("pending-"));
     if (!ids.length || areReactionsAvailable() === false) return;
 
-    /* Social proof is never worth a broken timeline: a failing read leaves the
-       plain heart and the page keeps rendering. */
-    let counts: Record<string, ReactionTally[]> = {};
+    /* Reactions are decoration on the like row: a failing read leaves the plain
+       heart and the page keeps rendering. */
     let mine: Record<string, FeedReaction> = {};
     try {
-      [counts, mine] = await Promise.all([
-        fetchReactionSummaries(ids),
-        fetchMyReactions(ids, myIdRef.current),
-      ]);
+      mine = await fetchMyReactions(ids, myIdRef.current);
     } catch (error) {
       console.warn("[feed] Reaction seeding skipped:", error instanceof Error ? error.message : String(error));
       return;
     }
 
     if (areReactionsAvailable() === false) return;
-
-    if (Object.keys(counts).length) {
-      setReactionCounts((current) => {
-        const next = { ...current };
-        for (const id of ids) {
-          if (likesInFlight.current.has(id)) continue;
-          const tally = counts[id];
-          if (tally) next[id] = tally;
-          else if (!(id in next) && rows.find((row) => row.id === id)?.like_count) next[id] = [];
-        }
-        return next;
-      });
-    }
 
     if (Object.keys(mine).length) {
       setReaction((current) => {
@@ -2072,23 +2050,11 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
       const beforeLiked = Boolean(likedRef.current[postId]);
       const beforeCount = likeCountRef.current[postId] ??
         postsRef.current.find((post) => post.id === postId)?.like_count ?? 0;
-      const beforeTallies = reactionCounts[postId] ?? [];
 
       const total = Math.max(0, beforeCount + (desired ? (beforeKind ? 0 : 1) : -1));
-      const nextTallies = (() => {
-        const buckets = new Map<FeedReaction, number>();
-        for (const tally of beforeTallies) buckets.set(tally.kind, tally.count);
-        if (beforeKind) buckets.set(beforeKind, Math.max(0, (buckets.get(beforeKind) ?? 0) - 1));
-        if (desired) buckets.set(desired, (buckets.get(desired) ?? 0) + 1);
-        return [...buckets.entries()]
-          .filter(([, count]) => count > 0)
-          .map(([kind, count]) => ({ kind, count }))
-          .sort((a, b) => b.count - a.count);
-      })();
 
       reactionRef.current = { ...reactionRef.current, [postId]: desired };
       setReaction(reactionRef.current);
-      setReactionCounts((current) => ({ ...current, [postId]: nextTallies }));
       likedRef.current = { ...likedRef.current, [postId]: Boolean(desired) };
       likeCountRef.current = { ...likeCountRef.current, [postId]: total };
       setLiked(likedRef.current);
@@ -2111,7 +2077,6 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
       } catch (error) {
         reactionRef.current = { ...reactionRef.current, [postId]: beforeKind };
         setReaction(reactionRef.current);
-        setReactionCounts((current) => ({ ...current, [postId]: beforeTallies }));
         likedRef.current = { ...likedRef.current, [postId]: beforeLiked };
         likeCountRef.current = { ...likeCountRef.current, [postId]: beforeCount };
         setLiked(likedRef.current);
@@ -2121,7 +2086,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
         likesInFlight.current.delete(postId);
       }
     },
-    [myId, requireAccount, showToast, reactionCounts]
+    [myId, requireAccount, showToast]
   );
 
   const toggleReplyBox = useCallback((postId: string) => {
@@ -2815,7 +2780,6 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
       imageState,
       onToggleLike: toggleLike,
       reaction,
-      reactionCounts,
       onReact: (postId, next) => void reactTo(postId, next),
       onToggleRepost: toggleRepost,
       onOpenRepost: openRepost,
@@ -2848,7 +2812,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
       conversationMode: isConversation,
     }),
     [
-      myId, reducedMotion, likeCount, liked, reaction, reactionCounts, reactTo,
+      myId, reducedMotion, likeCount, liked, reaction, reactTo,
       repostCount, reposted, savedIds, savesOn,
       quotes, translateNonce, replyOpen, replyTextMap, replyAnonymousMap, replySendingMap,
       expandedThreads, threadLoading, pollCounts, pollChoice, pollPending, imageState,

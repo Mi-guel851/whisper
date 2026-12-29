@@ -16574,32 +16574,6 @@ main.inbox-page.theme-bg-gradient {
   .feed-reaction-option:focus-visible { transform: none; }
 }
 
-/* The Facebook-style tally. Deliberately quieter than the action row: it is a
-   sentence about the crowd, not a control. */
-.feed-reaction-summary {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  margin-top: 0.3rem;
-  margin-bottom: -0.1rem;
-  color: var(--theme-text-muted, color-mix(in srgb, var(--theme-text) 62%, transparent));
-  font-size: 0.7rem;
-  font-weight: 600;
-  line-height: 1;
-}
-
-.feed-reaction-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.2rem;
-  padding: 0.12rem 0.4rem 0.12rem 0.28rem;
-  border-radius: var(--radius-full);
-  background: color-mix(in srgb, var(--theme-text) 6%, transparent);
-}
-
-.feed-reaction-chip.is-mine {
-  background: color-mix(in srgb, var(--theme-info) 14%, transparent);
-  color: color-mix(in srgb, var(--theme-info) 88%, var(--theme-text));
-}
-
-.feed-reaction-chip-emoji { font-size: 0.78rem; }
+/* No public reaction tally: the count beside the reaction is the like count the
+   row always had, and the kinds stay with the people who chose them. This is
+   where the "❤️ 12 😂 4" strip used to be. */

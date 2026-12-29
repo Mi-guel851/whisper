@@ -1,8 +1,9 @@
 /**
  * PUBLIC-FEED REACTIONS, NATIVE — the web's twin (2026-12-29).
  *
- * Same five kinds, same 380 ms hold, same strip rule, and the same refusal to
- * show a reaction the database does not have. The vocabulary is imported from
+ * Same five kinds, same 380 ms hold, same fixed tray order, and the same
+ * refusal to show a reaction the database does not have. There is no public
+ * tally on either platform (removed 2026-12-29), so none is asserted here. The vocabulary is imported from
  * `shared/feedReactions.ts` rather than copied, so the two clients cannot drift;
  * this file proves that import is real and then drives the native I/O module
  * against a scripted gateway.
@@ -73,12 +74,14 @@ test("the vocabulary is the shared one, not a copy", () => {
   assert.ok(!/export const FEED_REACTIONS = \[/.test(source), "and does not redefine it");
 });
 
-test("the tally and the strip rule match the web exactly", () => {
-  const tallies = core.summariseReactions([{ reaction: "sad" }, { reaction: "sad" }, { reaction: "fire" }]);
-  assert.deepEqual(tallies, [{ kind: "sad", count: 2 }, { kind: "fire", count: 1 }]);
-  assert.equal(core.shouldShowReactionSummary([{ kind: "like", count: 12 }]), false);
-  assert.equal(core.shouldShowReactionSummary([{ kind: "sad", count: 2 }]), true);
+test("the tray is fixed and a second press is the undo, exactly as on web", () => {
+  assert.equal(core.nextReaction(null, "fire"), "fire");
   assert.equal(core.nextReaction("fire", "fire"), null, "a second press is the undo");
+  const tray = read("components/feed/FeedReactionTray.tsx");
+  assert.match(tray, /FEED_REACTIONS\.map/, "drawn in the vocabulary's own order, every time");
+  assert.ok(!/pickerOrder/.test(tray), "no reordering to put the last choice first");
+  assert.ok(!/shouldShowReactionSummary|summariseReactions/.test(read("components/feed/FeedCard.tsx")),
+    "no public tally strip on the card");
 });
 
 test("native writes the kind on the like row and degrades to a heart", async () => {
@@ -93,8 +96,9 @@ test("native writes the kind on the like row and degrades to a heart", async () 
 
   api.__setReactionsAvailable(null);
   calls.length = 0;
-  rpcRespond = () => ({ data: null, error: { code: "42883", message: "function does not exist" } });
-  assert.deepEqual(await api.fetchReactionSummaries(["p1"]), {});
+  assert.equal(typeof api.fetchReactionSummaries, "undefined", "the aggregate reader is gone from the client too");
+  respond = () => ({ data: null, error: { code: "42703", message: "column reaction does not exist" } });
+  assert.deepEqual(await api.fetchMyReactions(["p1"], "u1"), {});
   assert.equal(api.areReactionsAvailable(), false, "a schema error switches the feature off");
   respond = () => ({ data: [{ post_id: "p1" }], error: null });
   const downgraded = await api.writeFeedReaction("p1", "u1", "funny");
@@ -105,8 +109,8 @@ test("native writes the kind on the like row and degrades to a heart", async () 
 
 test("a transient failure never disables the feature", async () => {
   api.__setReactionsAvailable(null);
-  rpcRespond = () => ({ data: null, error: { code: "57014", message: "statement timeout" } });
-  await api.fetchReactionSummaries(["p1"]);
+  respond = () => ({ data: null, error: { code: "57014", message: "statement timeout" } });
+  await api.fetchMyReactions(["p1"], "u1");
   assert.equal(api.areReactionsAvailable(), null);
 });
 
@@ -114,14 +118,14 @@ test("the card holds, the tray is a radio group, and the hook owns the state", (
   const card = read("components/feed/FeedCard.tsx");
   assert.match(card, /delayLongPress=\{380\}/, "the same 380 ms hold as web");
   assert.match(card, /onLongPress=/, "the hold opens the tray");
-  assert.match(card, /shouldShowReactionSummary/, "the strip obeys the shared rule");
+  assert.ok(!/ReactionSummary|reaction-chip/.test(card), "no public tally strip");
   assert.match(card, /reactionEmoji\(reaction\)/, "the row wears the reader's kind");
   assert.match(card, /accessibilityHint=\{onReact \? "Hold to choose/, "the gesture is announced");
 
   const tray = read("components/feed/FeedReactionTray.tsx");
   assert.match(tray, /accessibilityRole="radio"/, "options are a radio group");
   assert.match(tray, /accessibilityState=\{\{ checked: selected \}\}/, "with a checked state");
-  assert.match(tray, /pickerOrder\(current\)/, "ordered by the shared rule");
+  assert.match(tray, /FEED_REACTIONS\.map/, "ordered by the vocabulary, fixed");
   assert.ok(!/<Modal/.test(tray), "an overlay row, not a sheet that hides the whisper");
 
   const hook = read("lib/useFeedEngagement.ts");

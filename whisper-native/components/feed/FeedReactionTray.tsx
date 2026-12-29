@@ -1,7 +1,7 @@
 import React, { useEffect } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming, Easing } from "react-native-reanimated";
-import { FEED_REACTIONS, pickerOrder, type FeedReaction } from "../../../shared/feedReactions";
+import { FEED_REACTIONS, type FeedReaction } from "../../../shared/feedReactions";
 import { COLORS, useStyles } from "@/lib/theme";
 import { vibrate } from "@/lib/haptics";
 
@@ -44,7 +44,7 @@ export function FeedReactionTray({ current, reducedMotion = false, onPick, onClo
 
   return (
     <Animated.View style={[styles.tray, trayStyle]}>
-      {pickerOrder(current).map((kind) => {
+      {FEED_REACTIONS.map(({ kind }) => {
         const meta = FEED_REACTIONS.find((reaction) => reaction.kind === kind)!;
         const selected = current === kind;
         return (
