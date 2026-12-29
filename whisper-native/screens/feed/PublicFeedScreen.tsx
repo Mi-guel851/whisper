@@ -61,6 +61,8 @@ import { FeedAnalyticsSheet } from "@/components/feed/FeedAnalyticsSheet";
 import { FeedShareSheet } from "@/components/feed/FeedShareSheet";
 import { useSignInGate } from "@/components/SignInPrompt";
 import { FeedCard } from "@/components/feed/FeedCard";
+import { FeedReplySheet } from "@/components/feed/FeedReplySheet";
+import type { FeedReaction } from "../../../shared/feedReactions";
 import type { FeedImageState } from "@/lib/feedState";
 import { WhoToFollowModule } from "@/components/feed/WhoToFollowModule";
 import { FeedDrawerButton } from "@/components/feed/FeedDrawerButton";
@@ -414,6 +416,8 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
   const {
     liked,
     likeCounts,
+    reaction,
+    react,
     replyCounts,
     reposted,
     repostCounts,
@@ -666,6 +670,7 @@ return () => { cancelAnimation(fabHidden); };
         railBottom,
         liked: Boolean(liked[reply.id]),
         likeCount: likeCounts[reply.id] ?? 0,
+        reaction: reaction[reply.id] ?? null,
         replyCount: replyCounts[reply.id] ?? 0,
         reposted: Boolean(reposted[reply.id]),
         repostCount: repostCounts[reply.id] ?? 0,
@@ -679,7 +684,7 @@ return () => { cancelAnimation(fabHidden); };
     }
     return map;
   }, [
-    threads, liked, likeCounts, replyCounts, reposted, repostCounts,
+    threads, liked, likeCounts, reaction, replyCounts, reposted, repostCounts,
     imageStates, imageUris, pollCounts, pollChoices, pollPending,
     savesAvailable, savedIds,
   ]);
@@ -1441,6 +1446,46 @@ return () => { cancelAnimation(fabHidden); };
     router.push({ pathname: "/whisper-detail", params: { postId: post.id } });
   }, [userId]);
 
+  /* The reply card: which whisper's conversation is open over the feed. */
+  const [replySheetPost, setReplySheetPost] = useState<FeedPost | null>(null);
+
+  /**
+   * Loads a conversation once, for whichever surface asked for it (the inline
+   * thread or the reply card). `threads` is the cache and the same flag guards
+   * both, so opening the sheet and then the thread costs one request.
+   */
+  const loadReplies = useCallback(async (post: FeedPost) => {
+    if (threads[post.id]) return;
+    setLoadingThread((v) => ({ ...v, [post.id]: true }));
+    try {
+      const rows = await fetchThread(post.id);
+      const replies = await hydrateMissingFeedLikes(
+        (rows ?? []).filter((r) => r.id !== post.id).sort((a, b) => a.created_at.localeCompare(b.created_at)),
+        userId
+      );
+      setThreads(v => Object.fromEntries([...Object.entries(v).filter(([id]) => id !== post.id), [post.id, replies]].slice(-12)));
+      seed(replies, userId ?? "");
+    } catch (error) {
+      showToast(safeErrorMessage(error, "Couldn't load replies. Try again."), { variant: "error" });
+    } finally {
+      setLoadingThread(current => ({ ...current, [post.id]: false }));
+    }
+  }, [seed, threads, userId, showToast]);
+
+  /**
+   * Facebook's gesture: the whisper, its replies and a composer, over the feed.
+   * The account gate lives on send, not on looking — a guest may read a public
+   * conversation.
+   */
+  const openReplies = useCallback((post: FeedPost) => {
+    if (userId && post.author_id !== userId) feedback.current.set(post.id, { kind: "open" });
+    setReplySheetPost(post);
+    vibrate("tap");
+    void loadReplies(post);
+  }, [loadReplies, userId]);
+
+  const closeReplies = useCallback(() => setReplySheetPost(null), []);
+
   const openThread = useCallback(async (post: FeedPost) => {
     if (replyTo === post.id) {
       setReplyTo(null);
@@ -1787,12 +1832,12 @@ return () => { cancelAnimation(fabHidden); };
   const rowLatest = useRef({
     toggleRepost, toggleLike, vote, openPhoto, openAuthor, openAnalytics,
     openShareCard, retryPost, retryThreadPost, toggleSaved, setMenuPost,
-    sendReply, setReplyIsAnonymous, gate, quotes,
+    sendReply, setReplyIsAnonymous, gate, quotes, react, openReplies,
   });
   rowLatest.current = {
     toggleRepost, toggleLike, vote, openPhoto, openAuthor, openAnalytics,
     openShareCard, retryPost, retryThreadPost, toggleSaved, setMenuPost,
-    sendReply, setReplyIsAnonymous, gate, quotes,
+    sendReply, setReplyIsAnonymous, gate, quotes, react, openReplies,
   };
   const rowActions = useMemo<FeedRowActions>(() => ({
     toggleRepost: (post) => { rowLatest.current.gate("To repost this whisper",()=>void rowLatest.current.toggleRepost(post)); },
@@ -1812,8 +1857,12 @@ return () => { cancelAnimation(fabHidden); };
       rowLatest.current.gate("To like this whisper", () => void rowLatest.current.toggleLike(post));
     },
     toggleLikeDirect: (post) => { void rowLatest.current.toggleLike(post); },
+    react: (post, next) => {
+      rowLatest.current.gate("To react to this whisper", () => void rowLatest.current.react(post.id, next));
+    },
     vote: (post, index) => { void rowLatest.current.vote(post, index); },
     openGallery: (post) => { void rowLatest.current.openPhoto(post); },
+    openReplies: (post) => { void rowLatest.current.openReplies(post); },
     openThread: (post) => {
       feedback.current.set(post.id, { kind: "open" });
       router.push({ pathname: "/whisper-detail", params: { postId: post.id } });
@@ -1896,6 +1945,7 @@ return () => { cancelAnimation(fabHidden); };
               highlightId={highlight}
               liked={liked[item.id] ?? Boolean(item.viewer_liked)}
               likeCount={likeCounts[item.id] ?? item.like_count ?? 0}
+              reaction={reaction[item.id] ?? null}
               replyCount={replyCounts[item.id] ?? item.reply_count ?? 0}
               reposted={Boolean(reposted[item.id])}
               repostCount={repostCounts[item.id] ?? 0}
@@ -2217,6 +2267,29 @@ return () => { cancelAnimation(fabHidden); };
         <Text style={styles.editCount}>{editDraft.trim().length} characters</Text>
       </Sheet>
 
+      {/* The reply card lives at the screen root, not inside a row: the sheet
+          must survive the list recycling the card it was opened from. */}
+      <FeedReplySheet
+        post={replySheetPost}
+        replies={replySheetPost ? threads[replySheetPost.id] ?? EMPTY_THREAD : EMPTY_THREAD}
+        loading={Boolean(replySheetPost && loadingThread[replySheetPost.id])}
+        hasMore={false}
+        onLoadMore={() => { if (replySheetPost) void loadReplies(replySheetPost); }}
+        draft={replyDraft}
+        sending={false}
+        isAnonymous={replyIsAnonymous}
+        onDraftChange={setReplyDraft}
+        onToggleIdentity={() => setReplyIsAnonymous(v => !v)}
+        onSend={() => { if (replySheetPost) sendReply(replySheetPost); }}
+        onOpenThread={() => {
+          const post = replySheetPost;
+          if (!post) return;
+          closeReplies();
+          router.push({ pathname: "/whisper-detail", params: { postId: post.id } });
+        }}
+        onClose={closeReplies}
+      />
+
       {signInPrompt}
     </Screen>
   );
@@ -2501,6 +2574,7 @@ type ThreadReplyData = {
   reply: FeedPost;
   liked: boolean;
   likeCount: number;
+  reaction: FeedReaction | null;
   replyCount: number;
   reposted: boolean;
   repostCount: number;
@@ -2523,9 +2597,13 @@ type FeedRowActions = {
   openQuoted: (post: FeedPost) => void;
   toggleLike: (post: FeedPost) => void;
   toggleLikeDirect: (post: FeedPost) => void;
+  /** Desired-state reaction write; `null` takes the reader's reaction back. */
+  react: (post: FeedPost, reaction: FeedReaction | null) => void;
   vote: (post: FeedPost, index: number) => void;
   openGallery: (post: FeedPost) => void;
   openThread: (post: FeedPost) => void;
+  /** Opens the reply card over the feed (Facebook's comment sheet). */
+  openReplies: (post: FeedPost) => void;
   openMenu: (post: FeedPost) => void;
   toggleSave: (post: FeedPost) => void;
   toggleReplyIdentity: () => void;
@@ -2545,6 +2623,7 @@ type FeedRowProps = {
   highlightId: string | null;
   liked: boolean;
   likeCount: number;
+  reaction: FeedReaction | null;
   replyCount: number;
   reposted: boolean;
   repostCount: number;
@@ -2608,10 +2687,13 @@ const FeedRow = React.memo(function FeedRow(props: FeedRowProps) {
         pollCounts={props.pollCounts}
         pollChoice={props.pollChoice}
         pollPending={props.pollPending}
+        reaction={props.reaction}
+        onReact={(next) => actions.react(post, next)}
         onToggleLike={() => actions.toggleLike(post)}
         onVote={(idx: number) => actions.vote(post, idx)}
         onOpenGallery={() => actions.openGallery(post)}
         onDoubleTapLike={props.doubleTapLike ? () => actions.toggleLikeDirect(post) : undefined}
+        onOpenReplies={() => actions.openReplies(post)}
         onOpenThread={() => actions.openThread(post)}
         onOpenMenu={() => actions.openMenu(post)}
         saved={props.saved}
@@ -2648,10 +2730,13 @@ const FeedRow = React.memo(function FeedRow(props: FeedRowProps) {
               pollCounts={entry.pollCounts}
               pollChoice={entry.pollChoice}
               pollPending={entry.pollPending}
+              reaction={entry.reaction}
+              onReact={(next) => actions.react(reply, next)}
               onToggleLike={() => actions.toggleLike(reply)}
               onToggleRepost={() => actions.toggleRepost(reply)}
               onVote={(idxVote: number) => actions.vote(reply, idxVote)}
               onOpenGallery={() => actions.openGallery(reply)}
+              onOpenReplies={() => actions.openReplies(reply)}
               onOpenThread={() => actions.openThread(reply)}
               onOpenThreadScreen={() => actions.openThread(reply)}
               onOpenAuthor={() => actions.openAuthor(reply)}

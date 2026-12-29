@@ -1,6 +1,7 @@
 "use client";
 
 import type { FeedPost } from "@/lib/feed";
+import type { FeedReaction } from "@/shared/feedReactions";
 
 /**
  * Everything a post card or comment needs from the feed page, bundled.
@@ -49,6 +50,18 @@ export type FeedController = {
   liked: Record<string, boolean>;
 
   /**
+   * REACTIONS (optional — absent means "this database has no reaction column").
+   *
+   * `reaction` is the viewer's own kind per post. There is no public tally: the
+   * row shows the count it always showed, and the distinct kinds stay with the
+   * people who chose them. Optional so a second controller (the profile
+   * timeline) keeps compiling without pretending it has the data.
+   */
+  reaction?: Record<string, FeedReaction | null>;
+  /** Desired-state write. `null` removes the reader's reaction. */
+  onReact?: (postId: string, reaction: FeedReaction | null) => void;
+
+  /**
    * Repost totals and viewer state, from the side query in lib/feedApi
    * (`fetchRepostStates`) — `public_feed_page` was deliberately left
    * untouched, so these arrive a beat after the rows. Absent entries read as
@@ -93,6 +106,15 @@ export type FeedController = {
   imageState: Record<string, FeedImageState>;
 
   onToggleLike: (postId: string) => void;
+  /**
+   * Open the reply card over the feed (Facebook's comment sheet).
+   *
+   * Absent on surfaces that have no feed behind them — the permalink page shows
+   * the conversation in place, so a dialog there would be a second copy of the
+   * page. When it is absent the reply control falls back to the inline
+   * composer, which is what every caller had before the sheet existed.
+   */
+  onOpenReplies?: (postId: string) => void;
   /** Instant repost / undo, optimistic with a server write-through. */
   onToggleRepost: (postId: string) => void;
   /** Opens the repost sheet (repost / quote / dismiss) for a post. */

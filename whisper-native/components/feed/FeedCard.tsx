@@ -7,6 +7,7 @@ import WebsitePreview from "@/components/WebsitePreview";
 import { showFeedTimestamp } from "../../../shared/feedPresentation";
 import { parsePostBody } from "../../../shared/hashtags";
 import { usePostViewCount } from "@/lib/useFeedImpressions";
+import { vibrate } from "@/lib/haptics";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { router } from "expo-router";
 import { FeedRepostMenu } from "./FeedRepostMenu";
@@ -36,6 +37,8 @@ import { isCreatorPost, topicMeta } from "@/lib/feed";
 import type { FeedPost } from "@/lib/types";
 import { useAnonName } from "@/lib/identity";
 import { COLORS, FILLS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, useStyles } from "@/lib/theme";
+import { FeedReactionTray } from "./FeedReactionTray";
+import { reactionEmoji, reactionLabel, type FeedReaction } from "../../../shared/feedReactions";
 
 /**
  * One public-feed row, copied from the web timeline: a hairline, not a card.
@@ -72,6 +75,8 @@ export const FeedCard = React.memo(function FeedCard({
   myId,
   liked,
   likeCount,
+  reaction = null,
+  onReact,
   replyCount,
   reposted,
   repostCount,
@@ -83,6 +88,7 @@ export const FeedCard = React.memo(function FeedCard({
   onToggleLike,
   onOpenThread,
   onOpenThreadScreen,
+  onOpenReplies,
   onOpenAuthor,
   onOpenAnalytics,
   onOpenQuote,
@@ -114,6 +120,10 @@ export const FeedCard = React.memo(function FeedCard({
   myId: string;
   liked: boolean;
   likeCount: number;
+  /** The viewer's reaction, or null. `undefined` when the feature is absent. */
+  reaction?: FeedReaction | null;
+  /** Desired-state write; `null` takes the reaction back. */
+  onReact?: (reaction: FeedReaction | null) => void;
   replyCount: number;
   reposted?: boolean;
   repostCount?: number;
@@ -125,6 +135,13 @@ export const FeedCard = React.memo(function FeedCard({
   onToggleLike?: () => void;
   onOpenThread?: () => void;
   onOpenThreadScreen?: () => void;
+  /**
+   * Opens the reply card over the feed. Preferred over `onOpenThread` for the
+   * chat bubble: the reader answers without losing their place in the timeline.
+   * Absent on surfaces with no feed behind them (the detail screen), where the
+   * conversation is already on the page.
+   */
+  onOpenReplies?: () => void;
   onOpenAuthor?: () => void;
   onOpenAnalytics?: (post: FeedPost) => void;
   onOpenQuote?: () => void;
@@ -196,6 +213,7 @@ export const FeedCard = React.memo(function FeedCard({
   const surfaceEpoch=React.useRef({id:post.id,epoch:0});
   if(surfaceEpoch.current.id!==post.id)surfaceEpoch.current={id:post.id,epoch:surfaceEpoch.current.epoch+1};
   const surfaceKey=`${post.id}:${surfaceEpoch.current.epoch}`;
+  const [reactionTrayOpen, setReactionTrayOpen] = React.useState(false);
   const [repostSurface,setRepostSurface] = React.useState<{owner:string;kind:"menu"|"interactions"|"closed"}|null>(null);
   const surfaceOwner = React.useRef(surfaceKey); surfaceOwner.current=surfaceKey;
   const topic = topicMeta(post.topic);
@@ -453,12 +471,12 @@ export const FeedCard = React.memo(function FeedCard({
 
           {!readOnlyActions ? (
             <View style={styles.actions}>
-              {onOpenThread ? (
+              {onOpenThread || onOpenReplies ? (
                 <ActionButton
                   icon="chatbubble-outline"
                   label={replyCount > 0 ? formatCount(replyCount) : undefined}
-                  accessibilityLabel="Open replies"
-                  onPress={onOpenThread}
+                  accessibilityLabel={onOpenReplies ? "Open replies to this whisper" : "Open replies"}
+                  onPress={onOpenReplies ?? onOpenThread}
                 />
               ) : (
                 <View style={styles.action} />
@@ -479,18 +497,61 @@ export const FeedCard = React.memo(function FeedCard({
                 <View style={styles.action} />
               )}
               {onToggleLike ? (
-                <Pressable
-                  onPress={onToggleLike}
-                  style={styles.action}
-                  accessibilityRole="button"
-                  accessibilityLabel={liked ? "Remove like" : "Like"} springLike={liked}
-                >
-                  <View style={styles.heartWrap}>
-                    <LikeBurst active={liked} />
-                    <PostActionIcon name={liked ? "heart" : "heart-outline"} size={17} color={liked ? COLORS.info : COLORS.muted} />
-                  </View>
-                  <Text style={[styles.actionLabel, liked && { color: COLORS.info }]}>{formatCount(likeCount)}</Text>
-                </Pressable>
+                <View>
+                  <Pressable
+                    onPress={() => {
+                      /* A tray already open means the reader is choosing a kind;
+                         the tap must not also clear the reaction underneath it. */
+                      if (reactionTrayOpen) {
+                        setReactionTrayOpen(false);
+                        return;
+                      }
+                      onToggleLike();
+                    }}
+                    onLongPress={
+                      onReact
+                        ? () => {
+                            vibrate();
+                            setReactionTrayOpen(true);
+                          }
+                        : undefined
+                    }
+                    delayLongPress={380}
+                    style={styles.action}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      onReact
+                        ? reaction
+                          ? `${reactionLabel(reaction)} — hold for more reactions`
+                          : "React to this whisper — hold for more reactions"
+                        : liked
+                          ? "Remove like"
+                          : "Like"
+                    }
+                    accessibilityHint={onReact ? "Hold to choose love, funny, wow, sad or fire" : undefined}
+                    springLike={liked}
+                  >
+                    <View style={styles.heartWrap}>
+                      <LikeBurst active={liked} />
+                      {onReact && reaction ? (
+                        <Text style={styles.reactionEmoji}>{reactionEmoji(reaction)}</Text>
+                      ) : (
+                        <PostActionIcon name={liked ? "heart" : "heart-outline"} size={17} color={liked ? COLORS.info : COLORS.muted} />
+                      )}
+                    </View>
+                    <Text style={[styles.actionLabel, liked && { color: COLORS.info }]}>{formatCount(likeCount)}</Text>
+                  </Pressable>
+                  {onReact && reactionTrayOpen ? (
+                    <FeedReactionTray
+                      current={reaction}
+                      onPick={(next) => {
+                        setReactionTrayOpen(false);
+                        onReact(next);
+                      }}
+                      onClose={() => setReactionTrayOpen(false)}
+                    />
+                  ) : null}
+                </View>
               ) : (
                 <View style={styles.action} />
               )}
@@ -691,6 +752,7 @@ const makeStyles = () =>
       overflow: "visible",
     },
     heartWrap: { width: 18, height: 18, alignItems: "center", justifyContent: "center", overflow: "visible" },
+    reactionEmoji: { fontSize: 15, lineHeight: 18, includeFontPadding: false, textAlign: "center" },
     actionLabel: { color: COLORS.muted, fontSize: 12, lineHeight: 16, fontWeight: "700", fontVariant: ["tabular-nums"], includeFontPadding: false },
     topicChipLarge: { paddingHorizontal: 12, height: 32, borderRadius: RADIUS.pill, overflow: "hidden", alignItems: "center", justifyContent: "center" },
     topicChipText: { color: COLORS.muted, fontSize: 12, fontWeight: "700" },
