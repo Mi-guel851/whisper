@@ -29,26 +29,38 @@ export default function Home() {
     });
   }, [router]);
 
-  /* The gate is the landing's own colour, not the viewer's theme.
-     This `<main>` used to be a bare element, so `theme-bg-gradient` resolved the
-     GLOBAL tokens — the light ones on a light device — and the homepage flashed
-     a full white/cream screen for the length of the session check before
-     snapping to the dark hero. That flash is the "hero sometimes paints white"
-     report: it is this frame, not the hero. Same scope as the real page, so the
-     loader is already sitting on the night canvas it hands over to. */
-  if (checking) {
-    return (
-      <main data-surface="dark" className="landing-dark-theme">
-        <BrandedLoader />
-      </main>
-    );
-  }
-
+  /* THE SESSION GATE IS AN OVERLAY, NOT AN EARLY RETURN (2026-12-29).
+   *
+   * This page used to `return <BrandedLoader />` while it asked Supabase for a
+   * session. The check runs in an effect, so it never resolved during render —
+   * which meant the HTML the server sent for `/` was a spinner and nothing else.
+   * Googlebot executes JavaScript and still saw the landing; the crawlers behind
+   * AI answers (GPTBot, OAI-SearchBot, ClaudeBot, PerplexityBot, CCBot) mostly
+   * do not, so for them Whisper's front door was a blank page. "Fully indexed"
+   * cannot happen to a document with no words in it.
+   *
+   * So the landing always renders, and the loader is a cover ON TOP of it while
+   * the session check is in flight. Human behaviour is unchanged — the cover is
+   * still opaque, still fades in late, and a signed-in visitor is still sent to
+   * the dashboard — but the document now contains the hero, the features, the
+   * steps and the footer no matter who asks for it.
+   *
+   * The gate cover keeps the landing's own colour scope: `theme-bg-gradient`
+   * resolves against the LANDING tokens here, not the global (light) ones, so
+   * there is still no white flash before the night canvas. */
   return (
     <main
       data-surface="dark"
       className="landing-dark-theme theme-bg-gradient min-h-screen relative overflow-x-hidden"
     >
+      {checking && (
+        <div
+          className="fixed inset-0 z-[60] grid place-items-center"
+          style={{ background: "var(--theme-bg)" }}
+        >
+          <BrandedLoader fullScreen={false} label="Loading Whisper" />
+        </div>
+      )}
       <Background />
       <div className="surface-grain" aria-hidden />
 

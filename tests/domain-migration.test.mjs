@@ -215,8 +215,13 @@ assert.match(layout, /metadataBase: new URL\(siteOrigin\(\)\)/);
 assert.match(layout, /openGraph/);
 assert.match(layout, /twitter/);
 assert.match(layout, /alternates: \{ canonical: "\/" \}/);
-assert.match(layout, /"@type": "WebSite"/, "structured data names the site");
-assert.match(layout, /structuredData\(siteOrigin\(\)\)/, "structured data uses the canonical origin");
+/* The graph moved to lib/seo.ts on 2026-12-29 so the discovery pages can share
+   one definition; the contract is unchanged, so it is re-stated where the code
+   now lives rather than deleted. */
+const seoLib = read("lib/seo.ts");
+assert.match(seoLib, /"@type": "WebSite"/, "structured data names the site");
+assert.match(seoLib, /"@type": "Organization"/, "structured data names the publisher");
+assert.match(layout, /siteGraph\(siteOrigin\(\)\)/, "structured data uses the canonical origin");
 assert.match(read("app/sitemap.ts"), /siteOrigin\(\)/);
 assert.match(read("app/robots.ts"), /sitemap: `\$\{origin\}\/sitemap\.xml`/);
 assert.match(read("app/opengraph-image.tsx"), /siteOrigin\(\)/);

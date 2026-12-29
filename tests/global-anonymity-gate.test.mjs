@@ -173,7 +173,9 @@ assert.match(nativeCache, /const VERSION = 3;/,
 
 /* -- The copy tells the truth ------------------------------------------- */
 
-const help = await read('app/help-center/page.tsx');
+/* The FAQ text moved into lib/helpFaqs.ts on 2026-12-29 so the page and its
+   FAQPage structured data read the same array. The copy contract is unchanged. */
+const help = await read('lib/helpFaqs.ts');
 assert.match(help, /Your display name is never shown in normal chats\./);
 assert.doesNotMatch(help, /Reveal My Name in Settings controls the global chat default/);
 
