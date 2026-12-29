@@ -7,6 +7,7 @@ import WebsitePreview from "@/components/WebsitePreview";
 import { showFeedTimestamp } from "../../../shared/feedPresentation";
 import { parsePostBody } from "../../../shared/hashtags";
 import { usePostViewCount } from "@/lib/useFeedImpressions";
+import { vibrate } from "@/lib/haptics";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { router } from "expo-router";
 import { FeedRepostMenu } from "./FeedRepostMenu";
@@ -36,6 +37,15 @@ import { isCreatorPost, topicMeta } from "@/lib/feed";
 import type { FeedPost } from "@/lib/types";
 import { useAnonName } from "@/lib/identity";
 import { COLORS, FILLS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, useStyles } from "@/lib/theme";
+import { FeedReactionTray } from "./FeedReactionTray";
+import {
+  FEED_REACTIONS,
+  reactionEmoji,
+  reactionLabel,
+  shouldShowReactionSummary,
+  type FeedReaction,
+  type ReactionTally,
+} from "../../../shared/feedReactions";
 
 /**
  * One public-feed row, copied from the web timeline: a hairline, not a card.
@@ -72,6 +82,9 @@ export const FeedCard = React.memo(function FeedCard({
   myId,
   liked,
   likeCount,
+  reaction = null,
+  reactionCounts,
+  onReact,
   replyCount,
   reposted,
   repostCount,
@@ -114,6 +127,12 @@ export const FeedCard = React.memo(function FeedCard({
   myId: string;
   liked: boolean;
   likeCount: number;
+  /** The viewer's reaction, or null. `undefined` when the feature is absent. */
+  reaction?: FeedReaction | null;
+  /** Aggregate tally — counts only, never identities. */
+  reactionCounts?: ReactionTally[];
+  /** Desired-state write; `null` takes the reaction back. */
+  onReact?: (reaction: FeedReaction | null) => void;
   replyCount: number;
   reposted?: boolean;
   repostCount?: number;
@@ -196,6 +215,7 @@ export const FeedCard = React.memo(function FeedCard({
   const surfaceEpoch=React.useRef({id:post.id,epoch:0});
   if(surfaceEpoch.current.id!==post.id)surfaceEpoch.current={id:post.id,epoch:surfaceEpoch.current.epoch+1};
   const surfaceKey=`${post.id}:${surfaceEpoch.current.epoch}`;
+  const [reactionTrayOpen, setReactionTrayOpen] = React.useState(false);
   const [repostSurface,setRepostSurface] = React.useState<{owner:string;kind:"menu"|"interactions"|"closed"}|null>(null);
   const surfaceOwner = React.useRef(surfaceKey); surfaceOwner.current=surfaceKey;
   const topic = topicMeta(post.topic);
@@ -451,6 +471,23 @@ export const FeedCard = React.memo(function FeedCard({
             <Text style={styles.focalTimestamp}>{formatFocalTimestamp(post.created_at)}</Text>
           ) : null}
 
+          {onReact && reactionCounts && shouldShowReactionSummary(reactionCounts) ? (
+              <View style={styles.reactionSummary} accessibilityLabel="Reactions to this whisper">
+                {reactionCounts.map((tally) => {
+                  const meta = FEED_REACTIONS.find((entry) => entry.kind === tally.kind);
+                  if (!meta || tally.count <= 0) return null;
+                  return (
+                    <View key={tally.kind} style={[styles.reactionChip, reaction === tally.kind && styles.reactionChipMine]}>
+                      <Text style={styles.reactionChipEmoji}>{meta.emoji}</Text>
+                      <Text style={[styles.reactionChipCount, reaction === tally.kind && { color: COLORS.cyan }]}>
+                        {formatCount(tally.count)}
+                      </Text>
+                    </View>
+                  );
+                })}
+              </View>
+          ) : null}
+
           {!readOnlyActions ? (
             <View style={styles.actions}>
               {onOpenThread ? (
@@ -479,18 +516,61 @@ export const FeedCard = React.memo(function FeedCard({
                 <View style={styles.action} />
               )}
               {onToggleLike ? (
-                <Pressable
-                  onPress={onToggleLike}
-                  style={styles.action}
-                  accessibilityRole="button"
-                  accessibilityLabel={liked ? "Remove like" : "Like"} springLike={liked}
-                >
-                  <View style={styles.heartWrap}>
-                    <LikeBurst active={liked} />
-                    <PostActionIcon name={liked ? "heart" : "heart-outline"} size={17} color={liked ? COLORS.info : COLORS.muted} />
-                  </View>
-                  <Text style={[styles.actionLabel, liked && { color: COLORS.info }]}>{formatCount(likeCount)}</Text>
-                </Pressable>
+                <View>
+                  <Pressable
+                    onPress={() => {
+                      /* A tray already open means the reader is choosing a kind;
+                         the tap must not also clear the reaction underneath it. */
+                      if (reactionTrayOpen) {
+                        setReactionTrayOpen(false);
+                        return;
+                      }
+                      onToggleLike();
+                    }}
+                    onLongPress={
+                      onReact
+                        ? () => {
+                            vibrate();
+                            setReactionTrayOpen(true);
+                          }
+                        : undefined
+                    }
+                    delayLongPress={380}
+                    style={styles.action}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      onReact
+                        ? reaction
+                          ? `${reactionLabel(reaction)} — hold for more reactions`
+                          : "React to this whisper — hold for more reactions"
+                        : liked
+                          ? "Remove like"
+                          : "Like"
+                    }
+                    accessibilityHint={onReact ? "Hold to choose love, funny, wow, sad or fire" : undefined}
+                    springLike={liked}
+                  >
+                    <View style={styles.heartWrap}>
+                      <LikeBurst active={liked} />
+                      {onReact && reaction ? (
+                        <Text style={styles.reactionEmoji}>{reactionEmoji(reaction)}</Text>
+                      ) : (
+                        <PostActionIcon name={liked ? "heart" : "heart-outline"} size={17} color={liked ? COLORS.info : COLORS.muted} />
+                      )}
+                    </View>
+                    <Text style={[styles.actionLabel, liked && { color: COLORS.info }]}>{formatCount(likeCount)}</Text>
+                  </Pressable>
+                  {onReact && reactionTrayOpen ? (
+                    <FeedReactionTray
+                      current={reaction}
+                      onPick={(next) => {
+                        setReactionTrayOpen(false);
+                        onReact(next);
+                      }}
+                      onClose={() => setReactionTrayOpen(false)}
+                    />
+                  ) : null}
+                </View>
               ) : (
                 <View style={styles.action} />
               )}
@@ -691,6 +771,26 @@ const makeStyles = () =>
       overflow: "visible",
     },
     heartWrap: { width: 18, height: 18, alignItems: "center", justifyContent: "center", overflow: "visible" },
+    reactionEmoji: { fontSize: 15, lineHeight: 18, includeFontPadding: false, textAlign: "center" },
+    reactionSummary: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      marginTop: 6,
+      marginBottom: 2,
+    },
+    reactionChip: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 3,
+      paddingHorizontal: 7,
+      paddingVertical: 2,
+      borderRadius: 999,
+      backgroundColor: "rgba(255,255,255,0.06)",
+    },
+    reactionChipMine: { backgroundColor: "rgba(34,211,238,0.14)" },
+    reactionChipEmoji: { fontSize: 11 },
+    reactionChipCount: { color: COLORS.muted, fontSize: 11, fontWeight: "700", fontVariant: ["tabular-nums"], includeFontPadding: false },
     actionLabel: { color: COLORS.muted, fontSize: 12, lineHeight: 16, fontWeight: "700", fontVariant: ["tabular-nums"], includeFontPadding: false },
     topicChipLarge: { paddingHorizontal: 12, height: 32, borderRadius: RADIUS.pill, overflow: "hidden", alignItems: "center", justifyContent: "center" },
     topicChipText: { color: COLORS.muted, fontSize: 12, fontWeight: "700" },

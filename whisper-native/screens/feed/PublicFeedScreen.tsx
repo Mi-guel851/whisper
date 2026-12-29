@@ -61,6 +61,7 @@ import { FeedAnalyticsSheet } from "@/components/feed/FeedAnalyticsSheet";
 import { FeedShareSheet } from "@/components/feed/FeedShareSheet";
 import { useSignInGate } from "@/components/SignInPrompt";
 import { FeedCard } from "@/components/feed/FeedCard";
+import type { FeedReaction, ReactionTally } from "../../../shared/feedReactions";
 import type { FeedImageState } from "@/lib/feedState";
 import { WhoToFollowModule } from "@/components/feed/WhoToFollowModule";
 import { FeedDrawerButton } from "@/components/feed/FeedDrawerButton";
@@ -414,6 +415,9 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
   const {
     liked,
     likeCounts,
+    reaction,
+    reactionCounts,
+    react,
     replyCounts,
     reposted,
     repostCounts,
@@ -666,6 +670,8 @@ return () => { cancelAnimation(fabHidden); };
         railBottom,
         liked: Boolean(liked[reply.id]),
         likeCount: likeCounts[reply.id] ?? 0,
+        reaction: reaction[reply.id] ?? null,
+        reactionCounts: reactionCounts[reply.id],
         replyCount: replyCounts[reply.id] ?? 0,
         reposted: Boolean(reposted[reply.id]),
         repostCount: repostCounts[reply.id] ?? 0,
@@ -679,7 +685,7 @@ return () => { cancelAnimation(fabHidden); };
     }
     return map;
   }, [
-    threads, liked, likeCounts, replyCounts, reposted, repostCounts,
+    threads, liked, likeCounts, reaction, reactionCounts, replyCounts, reposted, repostCounts,
     imageStates, imageUris, pollCounts, pollChoices, pollPending,
     savesAvailable, savedIds,
   ]);
@@ -1787,12 +1793,12 @@ return () => { cancelAnimation(fabHidden); };
   const rowLatest = useRef({
     toggleRepost, toggleLike, vote, openPhoto, openAuthor, openAnalytics,
     openShareCard, retryPost, retryThreadPost, toggleSaved, setMenuPost,
-    sendReply, setReplyIsAnonymous, gate, quotes,
+    sendReply, setReplyIsAnonymous, gate, quotes, react,
   });
   rowLatest.current = {
     toggleRepost, toggleLike, vote, openPhoto, openAuthor, openAnalytics,
     openShareCard, retryPost, retryThreadPost, toggleSaved, setMenuPost,
-    sendReply, setReplyIsAnonymous, gate, quotes,
+    sendReply, setReplyIsAnonymous, gate, quotes, react,
   };
   const rowActions = useMemo<FeedRowActions>(() => ({
     toggleRepost: (post) => { rowLatest.current.gate("To repost this whisper",()=>void rowLatest.current.toggleRepost(post)); },
@@ -1812,6 +1818,9 @@ return () => { cancelAnimation(fabHidden); };
       rowLatest.current.gate("To like this whisper", () => void rowLatest.current.toggleLike(post));
     },
     toggleLikeDirect: (post) => { void rowLatest.current.toggleLike(post); },
+    react: (post, next) => {
+      rowLatest.current.gate("To react to this whisper", () => void rowLatest.current.react(post.id, next));
+    },
     vote: (post, index) => { void rowLatest.current.vote(post, index); },
     openGallery: (post) => { void rowLatest.current.openPhoto(post); },
     openThread: (post) => {
@@ -1896,6 +1905,8 @@ return () => { cancelAnimation(fabHidden); };
               highlightId={highlight}
               liked={liked[item.id] ?? Boolean(item.viewer_liked)}
               likeCount={likeCounts[item.id] ?? item.like_count ?? 0}
+              reaction={reaction[item.id] ?? null}
+              reactionCounts={reactionCounts[item.id]}
               replyCount={replyCounts[item.id] ?? item.reply_count ?? 0}
               reposted={Boolean(reposted[item.id])}
               repostCount={repostCounts[item.id] ?? 0}
@@ -2501,6 +2512,8 @@ type ThreadReplyData = {
   reply: FeedPost;
   liked: boolean;
   likeCount: number;
+  reaction: FeedReaction | null;
+  reactionCounts?: ReactionTally[];
   replyCount: number;
   reposted: boolean;
   repostCount: number;
@@ -2523,6 +2536,8 @@ type FeedRowActions = {
   openQuoted: (post: FeedPost) => void;
   toggleLike: (post: FeedPost) => void;
   toggleLikeDirect: (post: FeedPost) => void;
+  /** Desired-state reaction write; `null` takes the reader's reaction back. */
+  react: (post: FeedPost, reaction: FeedReaction | null) => void;
   vote: (post: FeedPost, index: number) => void;
   openGallery: (post: FeedPost) => void;
   openThread: (post: FeedPost) => void;
@@ -2545,6 +2560,8 @@ type FeedRowProps = {
   highlightId: string | null;
   liked: boolean;
   likeCount: number;
+  reaction: FeedReaction | null;
+  reactionCounts?: ReactionTally[];
   replyCount: number;
   reposted: boolean;
   repostCount: number;
@@ -2608,6 +2625,9 @@ const FeedRow = React.memo(function FeedRow(props: FeedRowProps) {
         pollCounts={props.pollCounts}
         pollChoice={props.pollChoice}
         pollPending={props.pollPending}
+        reaction={props.reaction}
+        reactionCounts={props.reactionCounts}
+        onReact={(next) => actions.react(post, next)}
         onToggleLike={() => actions.toggleLike(post)}
         onVote={(idx: number) => actions.vote(post, idx)}
         onOpenGallery={() => actions.openGallery(post)}
@@ -2648,6 +2668,9 @@ const FeedRow = React.memo(function FeedRow(props: FeedRowProps) {
               pollCounts={entry.pollCounts}
               pollChoice={entry.pollChoice}
               pollPending={entry.pollPending}
+              reaction={entry.reaction}
+              reactionCounts={entry.reactionCounts}
+              onReact={(next) => actions.react(reply, next)}
               onToggleLike={() => actions.toggleLike(reply)}
               onToggleRepost={() => actions.toggleRepost(reply)}
               onVote={(idxVote: number) => actions.vote(reply, idxVote)}

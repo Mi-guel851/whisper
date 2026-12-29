@@ -1,6 +1,7 @@
 "use client";
 
 import type { FeedPost } from "@/lib/feed";
+import type { FeedReaction, ReactionTally } from "@/shared/feedReactions";
 
 /**
  * Everything a post card or comment needs from the feed page, bundled.
@@ -47,6 +48,19 @@ export type FeedController = {
   likeCount: Record<string, number>;
   /** Whether this viewer has liked each post. */
   liked: Record<string, boolean>;
+
+  /**
+   * REACTIONS (optional — absent means "this database has no reaction column").
+   *
+   * `reaction` is the viewer's own kind per post; `reactionCounts` is the public
+   * tally, aggregate only. Both are optional so a second controller (the
+   * profile timeline) keeps compiling without pretending it has the data: a
+   * missing map renders the plain heart the reader already knows.
+   */
+  reaction?: Record<string, FeedReaction | null>;
+  reactionCounts?: Record<string, ReactionTally[]>;
+  /** Desired-state write. `null` removes the reader's reaction. */
+  onReact?: (postId: string, reaction: FeedReaction | null) => void;
 
   /**
    * Repost totals and viewer state, from the side query in lib/feedApi

@@ -19,6 +19,13 @@ import {
   type RecommendationCursor,
 } from "@/lib/feedRecommendations";
 import { withRequestDeadline } from "@/lib/requestDeadline";
+import {
+  areReactionsAvailable,
+  fetchMyReactions,
+  fetchReactionSummaries,
+  writeFeedReaction,
+} from "@/lib/feedReactions";
+import { nextReaction, type FeedReaction, type ReactionTally } from "@/shared/feedReactions";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
@@ -283,6 +290,12 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
 
   const [likeCount, setLikeCount] = useState<Record<string, number>>({});
   const [liked, setLiked] = useState<Record<string, boolean>>({});
+  /* REACTIONS — the same row as the like, one column wider. `reaction` is the
+     viewer's own kind; `reactionCounts` is the public tally (counts only).
+     Absent keys read as "no reaction", which is exactly the pre-reactions
+     feed, so a database without the migration renders the plain heart. */
+  const [reaction, setReaction] = useState<Record<string, FeedReaction | null>>({});
+  const [reactionCounts, setReactionCounts] = useState<Record<string, ReactionTally[]>>({});
   const [likeRows, setLikeRows] = useState<FeedLike[]>([]);
 
   const [replyOpen, setReplyOpen] = useState<Record<string, boolean>>({});
@@ -478,6 +491,10 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
   useEffect(() => { myIdRef.current = myId; }, [myId]);
   useEffect(() => { postsRef.current = posts; }, [posts]);
   useEffect(() => { likedRef.current = liked; }, [liked]);
+  /* The reaction write needs last frame's kind, not last render's — the same
+     reason `likedRef` exists. */
+  const reactionRef = useRef<Record<string, FeedReaction | null>>({});
+  useEffect(() => { reactionRef.current = reaction; }, [reaction]);
   useEffect(() => { likeCountRef.current = likeCount; }, [likeCount]);
   useEffect(() => { repostedRef.current = reposted; }, [reposted]);
   useEffect(() => { expandedRef.current = expandedThreads; }, [expandedThreads]);
@@ -620,6 +637,59 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
     });
   }, []);
 
+  /**
+   * Seeds the reaction tally and the viewer's own kind for a page of rows.
+   *
+   * One RPC for the counts and one narrow read for the viewer's own rows, both
+   * skipped entirely once the database is known to lack the migration — the
+   * feed then keeps the heart it always had rather than asking twice per page
+   * forever. A post whose write is in flight keeps its optimistic value.
+   */
+  const seedReactions = useCallback(async (rows: FeedPost[]) => {
+    const ids = rows.map((row) => row.id).filter((id) => !id.startsWith("pending-"));
+    if (!ids.length || areReactionsAvailable() === false) return;
+
+    /* Social proof is never worth a broken timeline: a failing read leaves the
+       plain heart and the page keeps rendering. */
+    let counts: Record<string, ReactionTally[]> = {};
+    let mine: Record<string, FeedReaction> = {};
+    try {
+      [counts, mine] = await Promise.all([
+        fetchReactionSummaries(ids),
+        fetchMyReactions(ids, myIdRef.current),
+      ]);
+    } catch (error) {
+      console.warn("[feed] Reaction seeding skipped:", error instanceof Error ? error.message : String(error));
+      return;
+    }
+
+    if (areReactionsAvailable() === false) return;
+
+    if (Object.keys(counts).length) {
+      setReactionCounts((current) => {
+        const next = { ...current };
+        for (const id of ids) {
+          if (likesInFlight.current.has(id)) continue;
+          const tally = counts[id];
+          if (tally) next[id] = tally;
+          else if (!(id in next) && rows.find((row) => row.id === id)?.like_count) next[id] = [];
+        }
+        return next;
+      });
+    }
+
+    if (Object.keys(mine).length) {
+      setReaction((current) => {
+        const next = { ...current };
+        for (const [id, kind] of Object.entries(mine)) {
+          if (likesInFlight.current.has(id)) continue;
+          next[id] = kind;
+        }
+        return next;
+      });
+    }
+  }, []);
+
   /* Device-local hides and repost mirrors re-render the timeline. Subscribed
      once; the version is the only state, so the subscription is trivially
      cheap and never re-fires a network request. */
@@ -756,6 +826,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
         seedLikes(rows);
         void refreshFriendStates(rows);
         void seedRepostsAndQuotes(rows);
+        void seedReactions(rows);
         if (replace) {
           threadsLoaded.current.clear();
         }
@@ -813,8 +884,9 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
         return mine;
       });
       void seedRepostsAndQuotes(rows);
+        void seedReactions(rows);
     },
-    [query, seedLikes, showToast, refreshFriendStates, seedRepostsAndQuotes, localeFeedKey]
+    [query, seedLikes, showToast, refreshFriendStates, seedRepostsAndQuotes, seedReactions, localeFeedKey]
   );
 
   // Session, profile, first page, notifications, realtime.
@@ -974,6 +1046,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
               setRootOrder(current => current.includes(row.id) ? current : [row.id, ...current].slice(0,1000));
               seedLikes([row]);
               void seedRepostsAndQuotes([row]);
+              void seedReactions([row]);
               return;
             }
 
@@ -1173,6 +1246,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
       setMode("rpc");
       seedLikes(unique);
       void seedRepostsAndQuotes(unique);
+      void seedReactions(unique);
       void refreshFriendStates(unique);
       if (descendants) threadsLoaded.current.add(root.id);
       const expanded = Object.fromEntries(unique.map((row) => [row.id, true]));
@@ -1907,6 +1981,10 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
       const optimisticCount = Math.max(0, beforeCount + (desired ? 1 : -1));
       likedRef.current = { ...likedRef.current, [postId]: desired };
       likeCountRef.current = { ...likeCountRef.current, [postId]: optimisticCount };
+      /* The heart and the reaction are one row: un-liking through the tap must
+         clear the emoji, and liking must not leave a stale kind behind. */
+      reactionRef.current = { ...reactionRef.current, [postId]: desired ? "like" : null };
+      setReaction(reactionRef.current);
       setLiked(likedRef.current);
       setLikeCount((current) => ({ ...current, [postId]: optimisticCount }));
       setLikeRows((current) => [
@@ -1918,6 +1996,8 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
       const reconcile = (snapshot: { count: number; liked: boolean }) => {
         likedRef.current = { ...likedRef.current, [postId]: snapshot.liked };
         likeCountRef.current = { ...likeCountRef.current, [postId]: snapshot.count };
+        reactionRef.current = { ...reactionRef.current, [postId]: snapshot.liked ? "like" : null };
+        setReaction(reactionRef.current);
         setLiked(likedRef.current);
         setLikeCount((current) => ({ ...current, [postId]: snapshot.count }));
         setLikeRows((current) => [
@@ -1948,6 +2028,8 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
         showToast(safeErrorMessage(error));
         likedRef.current = { ...likedRef.current, [postId]: wasLiked };
         likeCountRef.current = { ...likeCountRef.current, [postId]: beforeCount };
+        reactionRef.current = { ...reactionRef.current, [postId]: wasLiked ? "like" : null };
+        setReaction(reactionRef.current);
         setLiked(likedRef.current);
         setLikeCount((current) => ({ ...current, [postId]: beforeCount }));
         setLikeRows((current) => [
@@ -1959,6 +2041,87 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
       }
     },
     [myId, requireAccount, showToast]
+  );
+
+  /**
+   * Change the viewer's reaction — the desired-state write behind the tray.
+   *
+   * Three things move together and must move in one frame, or the row lies:
+   * the viewer's kind, the public tally bucket, and the total the heart shows.
+   * The write is idempotent (`upsert … on conflict update`), so pressing the
+   * reaction you already gave a second time is the *remove*, which is what
+   * `nextReaction` returns.
+   *
+   * Failure restores all three from the snapshot taken before the press. A
+   * refused write never leaves a reaction on screen that the server does not
+   * have, and it never silently reverts to a heart the reader did not choose.
+   */
+  const reactTo = useCallback(
+    async (postId: string, pressed: FeedReaction | null) => {
+      if (!myId) {
+        requireAccount("react to this");
+        return;
+      }
+      if (likesInFlight.current.has(postId)) return;
+
+      const beforeKind = reactionRef.current[postId] ?? (likedRef.current[postId] ? "like" : null);
+      const desired = pressed === null ? null : nextReaction(beforeKind, pressed);
+      if (desired === beforeKind) return;
+
+      likesInFlight.current.add(postId);
+      const beforeLiked = Boolean(likedRef.current[postId]);
+      const beforeCount = likeCountRef.current[postId] ??
+        postsRef.current.find((post) => post.id === postId)?.like_count ?? 0;
+      const beforeTallies = reactionCounts[postId] ?? [];
+
+      const total = Math.max(0, beforeCount + (desired ? (beforeKind ? 0 : 1) : -1));
+      const nextTallies = (() => {
+        const buckets = new Map<FeedReaction, number>();
+        for (const tally of beforeTallies) buckets.set(tally.kind, tally.count);
+        if (beforeKind) buckets.set(beforeKind, Math.max(0, (buckets.get(beforeKind) ?? 0) - 1));
+        if (desired) buckets.set(desired, (buckets.get(desired) ?? 0) + 1);
+        return [...buckets.entries()]
+          .filter(([, count]) => count > 0)
+          .map(([kind, count]) => ({ kind, count }))
+          .sort((a, b) => b.count - a.count);
+      })();
+
+      reactionRef.current = { ...reactionRef.current, [postId]: desired };
+      setReaction(reactionRef.current);
+      setReactionCounts((current) => ({ ...current, [postId]: nextTallies }));
+      likedRef.current = { ...likedRef.current, [postId]: Boolean(desired) };
+      likeCountRef.current = { ...likeCountRef.current, [postId]: total };
+      setLiked(likedRef.current);
+      setLikeCount((current) => ({ ...current, [postId]: total }));
+      setLikeRows((current) => [
+        ...current.filter((row) => !(row.post_id === postId && row.user_id === myId)),
+        ...(desired ? [{ post_id: postId, user_id: myId }] : []),
+      ]);
+      vibrate(HAPTIC.tap);
+
+      try {
+        await writeFeedReaction(postId, myId, desired);
+        if (areReactionsAvailable() === false) {
+          /* The column was missing after all: the write landed as a plain
+             heart, so the row must show a heart rather than an emoji the
+             database cannot store. */
+          reactionRef.current = { ...reactionRef.current, [postId]: desired ? "like" : null };
+          setReaction(reactionRef.current);
+        }
+      } catch (error) {
+        reactionRef.current = { ...reactionRef.current, [postId]: beforeKind };
+        setReaction(reactionRef.current);
+        setReactionCounts((current) => ({ ...current, [postId]: beforeTallies }));
+        likedRef.current = { ...likedRef.current, [postId]: beforeLiked };
+        likeCountRef.current = { ...likeCountRef.current, [postId]: beforeCount };
+        setLiked(likedRef.current);
+        setLikeCount((current) => ({ ...current, [postId]: beforeCount }));
+        showToast(safeErrorMessage(error));
+      } finally {
+        likesInFlight.current.delete(postId);
+      }
+    },
+    [myId, requireAccount, showToast, reactionCounts]
   );
 
   const toggleReplyBox = useCallback((postId: string) => {
@@ -1978,7 +2141,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
       const rows = page ? page.rows : more ? [] : await fetchThread(postId);
       if (rows) {
         const clean = await hydrateMissingFeedLikes(rows.map(sanitize), myIdRef.current || null);
-        threadsLoaded.current.add(postId); setPosts(current => mergeRows(current, clean)); seedLikes(clean);
+        threadsLoaded.current.add(postId); setPosts(current => mergeRows(current, clean)); seedLikes(clean); void seedReactions(clean);
       }
       threadCursors.current.set(postId, page?.cursor ?? null);
       setThreadHasMore(map => ({ ...map, [postId]: page?.hasMore ?? false }));
@@ -2188,7 +2351,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
       const root = hydratedChain[0];
       setPosts((current) => mergeRows(current, hydratedChain));
       setRootOrder((current) => (current.includes(root.id) ? current : [root.id, ...current]));
-      seedLikes(hydratedChain);
+      seedLikes(hydratedChain); void seedReactions(hydratedChain);
 
       if (root.id !== postId) {
         const thread = await fetchThread(root.id);
@@ -2196,7 +2359,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
           const clean = await hydrateMissingFeedLikes(thread.map(sanitize), myIdRef.current || null);
           threadsLoaded.current.add(root.id);
           setPosts((current) => mergeRows(current, clean));
-          seedLikes(clean);
+          seedLikes(clean); void seedReactions(clean);
         }
         // Reveal only the ancestor path to a shared reply, not every branch.
         const ancestors = Object.fromEntries(chain.slice(0, -1).map((post) => [post.id, true]));
@@ -2651,6 +2814,9 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
       pollPending,
       imageState,
       onToggleLike: toggleLike,
+      reaction,
+      reactionCounts,
+      onReact: (postId, next) => void reactTo(postId, next),
       onToggleRepost: toggleRepost,
       onOpenRepost: openRepost,
       onOpenAnalytics: openAnalytics,
@@ -2682,7 +2848,8 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
       conversationMode: isConversation,
     }),
     [
-      myId, reducedMotion, likeCount, liked, repostCount, reposted, savedIds, savesOn,
+      myId, reducedMotion, likeCount, liked, reaction, reactionCounts, reactTo,
+      repostCount, reposted, savedIds, savesOn,
       quotes, translateNonce, replyOpen, replyTextMap, replyAnonymousMap, replySendingMap,
       expandedThreads, threadLoading, pollCounts, pollChoice, pollPending, imageState,
       toggleLike, toggleRepost, openRepost, openAnalytics, startQuote, toggleSavePost,

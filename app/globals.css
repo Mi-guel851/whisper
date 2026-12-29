@@ -16488,3 +16488,118 @@ main.inbox-page.theme-bg-gradient {
   text-align: center;
   white-space: nowrap;
 }
+
+/* --- Reactions -----------------------------------------------------------
+   Five kinds on the same row the heart already used, with a tray that opens on
+   a hold. The tray is absolutely positioned inside the like slot so it can hang
+   over the row above without moving anything; the slot is the only element in
+   the row allowed to overflow upward, and it stays `position: relative` so the
+   tray cannot escape the card on a long feed. */
+
+.feed-action-slot { display: inline-flex; }
+.feed-action-slot-like { position: relative; }
+
+.feed-action-like.is-held { color: var(--theme-info); }
+
+/* The emoji that replaces the heart glyph once a reaction is chosen. Sized to
+   the icon box rather than the font, so the count beside it does not shift by a
+   pixel when a reader switches from heart to fire. */
+.feed-action-emoji {
+  display: inline-grid;
+  place-items: center;
+  font-size: 0.95rem;
+  line-height: 1;
+  filter: saturate(1.05);
+}
+
+.feed-reaction-tray {
+  position: absolute;
+  bottom: calc(100% + 0.4rem);
+  left: -0.35rem;
+  z-index: 40;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.1rem;
+  padding: 0.25rem 0.3rem;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--hairline);
+  background: color-mix(in srgb, var(--theme-surface, var(--theme-bg)) 88%, transparent);
+  backdrop-filter: blur(18px) saturate(1.4);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow:
+    0 12px 30px -12px rgb(0 0 0 / 0.55),
+    0 1px 0 0 color-mix(in srgb, white 6%, transparent) inset;
+  transform-origin: left bottom;
+  animation: feed-reaction-tray-in 180ms cubic-bezier(0.2, 0.9, 0.25, 1.15);
+}
+
+.feed-reaction-tray.is-end { left: auto; right: -0.35rem; transform-origin: right bottom; }
+.feed-reaction-tray.is-static { animation: none; }
+
+@keyframes feed-reaction-tray-in {
+  from { opacity: 0; transform: translateY(4px) scale(0.92); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.feed-reaction-option {
+  display: grid;
+  place-items: center;
+  width: 2.1rem;
+  height: 2.1rem;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: transparent;
+  font-size: 1.15rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: transform 140ms cubic-bezier(0.2, 0.9, 0.25, 1.4), background 140ms ease;
+}
+
+.feed-reaction-option:hover,
+.feed-reaction-option:focus-visible {
+  transform: translateY(-3px) scale(1.16);
+  background: color-mix(in srgb, white 8%, transparent);
+}
+
+/* Selected is a ring, not a fill: five filled buttons read as a toolbar and the
+   chosen one stops being findable at a glance. */
+.feed-reaction-option.is-selected {
+  background: color-mix(in srgb, var(--theme-info) 16%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--theme-info) 55%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .feed-reaction-option { transition: none; }
+  .feed-reaction-option:hover,
+  .feed-reaction-option:focus-visible { transform: none; }
+}
+
+/* The Facebook-style tally. Deliberately quieter than the action row: it is a
+   sentence about the crowd, not a control. */
+.feed-reaction-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.3rem;
+  margin-bottom: -0.1rem;
+  color: var(--theme-text-muted, color-mix(in srgb, var(--theme-text) 62%, transparent));
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.feed-reaction-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.12rem 0.4rem 0.12rem 0.28rem;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--theme-text) 6%, transparent);
+}
+
+.feed-reaction-chip.is-mine {
+  background: color-mix(in srgb, var(--theme-info) 14%, transparent);
+  color: color-mix(in srgb, var(--theme-info) 88%, var(--theme-text));
+}
+
+.feed-reaction-chip-emoji { font-size: 0.78rem; }
