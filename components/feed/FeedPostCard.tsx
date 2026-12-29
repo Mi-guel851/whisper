@@ -204,24 +204,10 @@ function FeedPostCardBase({
       : authorProfileHref(node.whisper_link, node.author_id);
 
 
-  /* The reply gesture, in order of preference.
-   *
-   *   1. The reply card, when the surface can show one (the timeline). This is
-   *      Facebook's gesture and it keeps the reader in the feed: the post, its
-   *      replies and a box to type in, floating over the timeline.
-   *   2. On a permalink (`conversationMode`) the conversation is already on the
-   *      page, so the sheet would be a second copy of it: open the thread and
-   *      bring the inline composer up instead.
-   *   3. On a surface with neither, fall back to the old behaviour of opening
-   *      the post.
-   *
-   * Idempotent on every branch, so a tap on an already-open post is a no-op
-   * rather than a surprise collapse. */
+  /* X's reply gesture: open the thread when there is one, and bring the
+     composer up with it. Idempotent on both halves, so a tap on an already-open
+     post is a no-op rather than a surprise collapse. */
   const openConversation = () => {
-    if (controller.onOpenReplies) {
-      controller.onOpenReplies(node.id);
-      return;
-    }
     if (!controller.conversationMode && controller.onOpenPost) {
       controller.onOpenPost(node.id);
       return;
@@ -519,12 +505,6 @@ function FeedPostCardBase({
             onBookmark={() => controller.onToggleSave(node)}
             onShare={() => controller.onShare(node)}
             onAskAi={node.send_state ? undefined : () => openAiForPost(node.id, node.body)}
-            reaction={controller.reaction ? controller.reaction[node.id] ?? null : undefined}
-            onReact={
-              controller.onReact
-                ? (next) => controller.onReact!(node.id, next)
-                : undefined
-            }
           />
 
           {isReplyOpen && (

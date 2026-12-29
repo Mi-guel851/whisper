@@ -29,8 +29,6 @@ import { subscriptionTopic } from "@/lib/realtime";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
 import type { FeedPost } from "@/lib/types";
-import { areReactionsAvailable, fetchMyReactions, writeFeedReaction } from "@/lib/feedReactions";
-import { nextReaction, type FeedReaction } from "../../shared/feedReactions";
 
 /**
  * The engagement behind a feed card, in one place.
@@ -59,14 +57,6 @@ export function useFeedEngagement(viewerId: string | null) {
   const [pollChoices, setPollChoices] = useState<Record<string, number>>({});
   const [pollPending, setPollPending] = useState<Record<string, boolean>>({});
   const [savedIds, setSavedIds] = useState<Record<string, boolean>>({});
-  /* REACTIONS — the same row as the like, one column wider. Kept out of the
-     offline intent queue on purpose: a reaction is a public social signal, and
-     replaying one hours later from a queue would be a surprise, not a nicety.
-     Offline the row says so and the press is refused. */
-  const [reaction, setReaction] = useState<Record<string, FeedReaction | null>>({});
-  const reactionRef = useRef<Record<string, FeedReaction | null>>({});
-  reactionRef.current = reaction;
-  const reactionsInFlight = useRef(new Set<string>());
   const [savesAvailable, setSavesAvailable] = useState(false);
 
   /* ONE WRITE PER POST AT A TIME — see lib/pendingActions.ts for why a second
@@ -114,83 +104,6 @@ export function useFeedEngagement(viewerId: string | null) {
   }, [viewerId]);
   useEffect(() => subscribeIntents(restorePendingLikes), [restorePendingLikes]);
 
-  /**
-   * Load the viewer's own reaction for a page of rows.
-   *
-   * One narrow read, skipped once the database is known to lack the migration.
-   * A post with a write in flight is left alone so the optimistic value is not
-   * overwritten by a read that started before the write.
-   */
-  const seedReactionTallies = useCallback(async (ids: readonly string[], viewer: string | null) => {
-    const clean = ids.filter((id) => id && !id.startsWith("pending-"));
-    if (!clean.length || areReactionsAvailable() === false) return;
-
-    /* Reactions are decoration on the like row: a failing read leaves the plain
-       heart, and the feed keeps rendering. */
-    let mine: Record<string, FeedReaction> = {};
-    try {
-      mine = await fetchMyReactions(clean, viewer);
-    } catch (error) {
-      console.warn("[feed] Reaction seeding skipped:", error instanceof Error ? error.message : String(error));
-      return;
-    }
-    if (areReactionsAvailable() === false) return;
-
-    if (Object.keys(mine).length) {
-      setReaction((current) => {
-        const next = { ...current };
-        for (const [id, kind] of Object.entries(mine)) {
-          if (reactionsInFlight.current.has(id)) continue;
-          next[id] = kind;
-        }
-        return next;
-      });
-    }
-  }, []);
-
-  /**
-   * Change the viewer's reaction. Everything the row shows moves in one frame:
-   * the kind, its tally bucket and the total, or the card would briefly claim a
-   * reaction the database does not have. A refusal restores all three.
-   */
-  const react = useCallback(
-    async (postId: string, pressed: FeedReaction | null) => {
-      if (!viewerId) { showToast("Sign in to react to a whisper"); return; }
-      if (reactionsInFlight.current.has(postId)) return;
-      if (!isOnline()) { showToast("You're offline — reactions need a connection"); return; }
-
-      const beforeKind = reactionRef.current[postId] ?? (likedRef.current[postId] ? "like" : null);
-      const desired = pressed === null ? null : nextReaction(beforeKind, pressed);
-      if (desired === beforeKind) return;
-
-      reactionsInFlight.current.add(postId);
-      const beforeLiked = Boolean(likedRef.current[postId]);
-      const beforeCount = likeCounts[postId] ?? 0;
-      const total = Math.max(0, beforeCount + (desired ? (beforeKind ? 0 : 1) : -1));
-
-      reactionRef.current = { ...reactionRef.current, [postId]: desired };
-      setReaction(reactionRef.current);
-      likedRef.current = { ...likedRef.current, [postId]: Boolean(desired) };
-      setLiked(likedRef.current);
-      setLikeCounts((current) => ({ ...current, [postId]: total }));
-      vibrate();
-
-      try {
-        await writeFeedReaction(postId, viewerId, desired);
-      } catch (error) {
-        reactionRef.current = { ...reactionRef.current, [postId]: beforeKind };
-        setReaction(reactionRef.current);
-        likedRef.current = { ...likedRef.current, [postId]: beforeLiked };
-        setLiked(likedRef.current);
-        setLikeCounts((current) => ({ ...current, [postId]: beforeCount }));
-        showToast(safeErrorMessage(error));
-      } finally {
-        reactionsInFlight.current.delete(postId);
-      }
-    },
-    [likeCounts, showToast, viewerId]
-  );
-
   const seed = useCallback((rows: FeedPost[], viewer: string) => {
     if (rows.length === 0) return;
     for (const row of rows) {
@@ -203,13 +116,11 @@ export function useFeedEngagement(viewerId: string | null) {
     for (const id of Object.keys(likeBaselineRef.current)) {
       if (!trackedIds.current.has(id) && !hasPendingIntent(FEED_LIKE_KIND, id, viewer)) delete likeBaselineRef.current[id];
     }
-    void seedReactionTallies(rows.map((row) => row.id), viewer);
     const pendingIds = new Set(getIntents().filter(intent => intent.kind === FEED_LIKE_KIND && intent.ownerId === viewer).map(intent => intent.targetId));
     const retain = <T,>(value: Record<string, T>) => retainRecord(value, id => trackedIds.current.has(id) || pendingIds.has(id));
     setLiked(retain); setLikeCounts(retain); setReplyCounts(retain); setReposted(retain);
     setRepostCounts(retain); setImageStates(retain); setImageUris(retain);
     setPollChoices(retain); setPollCounts(retain); setSavedIds(retain);
-    setReaction(retain);
 
     setLiked((value) => {
       const merged = { ...value };
@@ -649,9 +560,6 @@ export function useFeedEngagement(viewerId: string | null) {
   return {
     liked,
     likeCounts,
-    reaction,
-    react,
-    seedReactionTallies,
     replyCounts,
     reposted,
     repostCounts,

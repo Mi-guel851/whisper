@@ -1,11 +1,9 @@
 "use client";
 
-import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { BarChart3, Bookmark, Heart, MessageCircle, Repeat2, Share2, Sparkles } from "lucide-react";
 import { LikeBurstHearts } from "@/components/feed/LikeBurstHearts";
-import { FeedReactionPicker } from "@/components/feed/FeedReactionPicker";
 import { compactCount, formatCount, formatFullCount } from "@/lib/feed";
-import { DEFAULT_REACTION, reactionLabel, reactionMeta, type FeedReaction } from "@/shared/feedReactions";
 
 /**
  * The engagement row under a post, laid out the way X lays it out: every
@@ -59,13 +57,6 @@ type FeedActionBarProps = {
   onBookmark: () => void;
   onShare: () => void;
   onAskAi?: () => void;
-  /**
-   * The viewer's current reaction, or null. `undefined` means reactions are not
-   * installed in this database, and the row draws the plain heart it always did.
-   */
-  reaction?: FeedReaction | null;
-  /** Desired-state reaction write. `null` takes the reaction back. */
-  onReact?: (reaction: FeedReaction | null) => void;
 };
 
 function FeedActionBarBase({
@@ -85,52 +76,9 @@ function FeedActionBarBase({
   onBookmark,
   onShare,
   onAskAi,
-  reaction,
-  onReact,
 }: FeedActionBarProps) {
   const wasLiked = useRef(liked);
   const [burstKey, setBurstKey] = useState(0);
-
-  /* The hold that opens the reaction tray.
-     A hold must not also fire the tap, so the press is tracked and the click is
-     swallowed when the tray wins. Both the timer and the flag live in refs: a
-     re-render mid-press (a realtime count landing, say) must not restart the
-     hold or arm the click again. */
-  const [trayOpen, setTrayOpen] = useState(false);
-  const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const held = useRef(false);
-  const reactionsOn = Boolean(onReact);
-  const current = reaction ?? null;
-  const meta = reactionMeta(current);
-  const showingEmoji = reactionsOn && current !== null;
-
-  const clearHold = useCallback(() => {
-    if (holdTimer.current) clearTimeout(holdTimer.current);
-    holdTimer.current = null;
-  }, []);
-
-  const startHold = useCallback(() => {
-    if (!reactionsOn || trayOpen) return;
-    held.current = false;
-    clearHold();
-    holdTimer.current = setTimeout(() => {
-      held.current = true;
-      setTrayOpen(true);
-    }, 380);
-  }, [clearHold, reactionsOn, trayOpen]);
-
-  useEffect(() => clearHold, [clearHold]);
-
-  const closeTray = useCallback(() => setTrayOpen(false), []);
-
-  const pick = useCallback(
-    (next: FeedReaction | null) => {
-      setTrayOpen(false);
-      onReact?.(next);
-    },
-    [onReact]
-  );
-
 
   /* Fires only on the false → true edge, so realtime likes from other people
      never burst — the celebration belongs to the tap, not the count. */
@@ -175,62 +123,19 @@ function FeedActionBarBase({
         {repostCount > 0 && <span className="tabular-nums">{compactCount(repostCount)}</span>}
       </button>
 
-      <span className="feed-action-slot feed-action-slot-like">
-        <button
-          type="button"
-          onClick={(event) => {
-            /* A hold that already opened the tray must not also toggle the
-               reaction out from under the tray the reader is looking at. */
-            if (held.current) {
-              held.current = false;
-              event.preventDefault();
-              return;
-            }
-            onLike();
-          }}
-          onPointerDown={startHold}
-          onPointerUp={clearHold}
-          onPointerLeave={clearHold}
-          onPointerCancel={clearHold}
-          onContextMenu={(event) => {
-            if (!reactionsOn) return;
-            event.preventDefault();
-            held.current = true;
-            setTrayOpen(true);
-          }}
-          aria-pressed={liked}
-          aria-haspopup={reactionsOn ? "menu" : undefined}
-          aria-expanded={reactionsOn ? trayOpen : undefined}
-          aria-label={
-            reactionsOn
-              ? current
-                ? `${reactionLabel(current)} — hold for more reactions, press to remove`
-                : "React to this whisper — hold for more reactions"
-              : liked
-                ? "Remove like"
-                : "Like"
-          }
-          className={`feed-action feed-action-like ${liked ? "is-active" : ""} ${trayOpen ? "is-held" : ""}`}
-        >
-          <span className={`feed-action-icon ${showingEmoji ? "feed-action-emoji" : ""}`}>
-            {showingEmoji ? (
-              <span aria-hidden="true">{meta?.emoji}</span>
-            ) : (
-              <Heart size={16} strokeWidth={2} fill={liked && !reactionsOn ? "currentColor" : "none"} />
-            )}
-            {burstKey > 0 && <LikeBurstHearts key={burstKey} />}
-          </span>
-          {likeCount > 0 && <span className="tabular-nums">{compactCount(likeCount)}</span>}
-        </button>
-        {trayOpen && reactionsOn && (
-          <FeedReactionPicker
-            current={current ?? (liked ? DEFAULT_REACTION : null)}
-            reducedMotion={reducedMotion}
-            onPick={pick}
-            onClose={closeTray}
-          />
-        )}
-      </span>
+      <button
+        type="button"
+        onClick={onLike}
+        aria-pressed={liked}
+        aria-label={liked ? "Remove like" : "Like"}
+        className={`feed-action feed-action-like ${liked ? "is-active" : ""}`}
+      >
+        <span className="feed-action-icon">
+          <Heart size={16} strokeWidth={2} fill={liked ? "currentColor" : "none"} />
+          {burstKey > 0 && <LikeBurstHearts key={burstKey} />}
+        </span>
+        {likeCount > 0 && <span className="tabular-nums">{compactCount(likeCount)}</span>}
+      </button>
 
       {/* Views open the analytics sheet — X's bar-chart icon is a control, not
           a label, and the sheet it opens is what makes the count meaningful.
