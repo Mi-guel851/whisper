@@ -52,13 +52,17 @@ assert.doesNotMatch(css, /\.auth-card \{[^}]*conic-gradient/s, "the auth card mu
 assert.doesNotMatch(css, /\.auth-card-inner \{[^}]*backdrop-filter/s, "the frameless column must not blur a panel");
 assert.match(css, /\.auth-card-inner \{[^}]*display: flex;/s, "the auth column stacks its children");
 
-/* Fields are Apple-style rectangles with a REAL backdrop blur, and the CTA
-   stays a pill. The old field was a capsule whose "glass" was a painted
-   gradient — it could not blur anything, so it read as plastic. The rectangle
-   plus `backdrop-filter` is the iOS text-entry material: minimal, but real. */
+/* 2026-12-30 pages redesign (X + Facebook, Whisper branding): fields are
+   SOLID high-contrast rectangles — glass no longer fights readability —
+   and the CTA stays a pill. */
+assert.match(css, /AUTH PAGES REDESIGN/, "the approved pages redesign is present");
 assert.match(css, /\.auth-input-wrap \{[^}]*border-radius: 14px;/s, "auth fields are 14px rounded rectangles, not capsules");
-assert.match(css, /\.auth-input-wrap \{[^}]*backdrop-filter: blur\(14px\) saturate\(150%\);/s, "the field is glass because it blurs what is behind it, not because it is painted");
-assert.match(css, /@supports not \(\(backdrop-filter: blur\(1px\)\) or \(-webkit-backdrop-filter: blur\(1px\)\)\) \{\s*\.auth-input-wrap \{/s, "a browser without backdrop-filter gets an opaque film, never a white box");
+assert.match(css, /\.auth-input-wrap \{[^}]*background: #0b0b10;/s, "dark fields are solid, not glass");
+assert.match(css, /\.auth-google \{[^}]*background: #ffffff;/s, "Google is the white door");
+assert.match(css, /\.auth-layout \{/, "desktop split layout exists");
+assert.match(css, /@media \(min-width: 1024px\) \{[\s\S]*?\.auth-hero \{/, "brand hero panel on desktop");
+assert.match(shell, /auth-hero/, "shell renders the desktop brand hero");
+assert.match(shell, /Say it/, "hero carries the approved headline");
 assert.match(css, /\.auth-input-wrap \{[^}]*min-height: 3\.5rem;/s, "auth fields are 56 tall");
 assert.match(css, /\.auth-submit \{[^}]*border-radius: var\(--radius-full\);/s, "the primary CTA is a pill");
 assert.match(css, /\.auth-submit \{[^}]*min-height: 3\.5rem;/s, "the primary CTA is 56 tall");
@@ -68,12 +72,12 @@ assert.match(css, /\.auth-google \{[^}]*border-radius: var\(--radius-full\);/s, 
 /* Persistent labels identify fields even while placeholders are truncated or filled. */
 assert.match(css, /\.auth-label \{[^}]*display: block;/s, "field labels remain visible");
 
-/* Small, minimal brand: 42px mark, wordmark under it. */
-assert.match(css, /\.auth-brand \{[^}]*flex-direction: column;/s, "the brand stacks mark over wordmark");
+/* Brand lockup: mark + wordmark in one row (mockup top bar). */
+assert.match(css, /\.auth-brand \{[^}]*flex-direction: row;/s, "the brand is a row lockup");
 /* 2026-12-28: the mark is drawn on its own — no gradient tile, no dark inner
    plate — and at 44px it fills the place the 42px tile took without moving the
    wordmark. Still a lockup, never a hero. */
-assert.match(css, /\.auth-brand-mark \{[^}]*width: 44px;/s, "the brand mark is 44px, not a hero lockup");
+assert.match(css, /\.auth-brand-mark \{[^}]*width: 38px;/s, "the form-column brand mark is 38px");
 assert.doesNotMatch(css, /\.auth-brand-mark-inner/, "no dark plate inside the mark");
 assert.doesNotMatch(css, /\.auth-brand-mark \{[^}]*background:/s, "and no gradient tile behind it");
 assert.match(shell, /auth-brand-mark/, "AuthBrand renders the plain mark");
@@ -94,7 +98,7 @@ assert.match(css, /\.auth-check input\[type="checkbox"\] \{[^}]*border-radius: v
 assert.match(signup, /auth-check-icon/, "signup's consent card carries the shield");
 assert.match(signup, /Privacy &amp; Terms/, "signup's consent card names Privacy & Terms");
 assert.match(signup, /ShieldCheck/, "the shield is the brand's own icon, not an emoji");
-assert.match(signup, /className="auth-submit"/, "signup's Google door is the brand-gradient pill");
+assert.match(signup, /className="auth-google"/, "signup's Google door is the white pill");
 
 /* Back chevron: a small circle, top-left, on the screens that have one. */
 assert.match(css, /\.auth-back \{[^}]*border-radius: var\(--radius-full\);/s, "the back control is a circle");
@@ -106,9 +110,9 @@ assert.match(changePassword, /AuthBrand/, "change-password still carries the sma
 
 /* Reference hierarchy on the three pictured screens. */
 assert.match(login, /auth-welcome/, "login's heading is the welcome line, not a second hero title");
-assert.match(login, /Welcome back to Whisper/, "login's line matches the reference");
+assert.match(login, />Welcome back</, "login heading matches the mockup");
 assert.doesNotMatch(login, /auth-title/, "login does not add a large title under the wordmark");
-assert.match(login, /auth-google-mark/, "login's Google door is the icon tile");
+assert.match(login, /Continue with Google/, "login's Google door is labelled, not an icon tile");
 assert.match(login, /Sign In/, "login's CTA reads Sign In");
 assert.match(login, /ArrowRight/, "login's CTA carries the reference arrow");
 assert.match(login, /or continue with/, "login's divider names the secondary doors");

@@ -387,6 +387,11 @@ export default function CompleteProfilePage() {
           autoComplete="username"
           required
         />
+        {username && (
+          <p className="auth-link-preview">
+            <span>Your link: </span>whi-sper.me/@{username}
+          </p>
+        )}
 
         <AuthField
           label="Password"

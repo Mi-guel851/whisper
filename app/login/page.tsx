@@ -226,7 +226,8 @@ export default function LoginPage() {
     <AuthShell>
       <AuthBrand />
 
-      <h1 className="auth-welcome">Welcome back to Whisper</h1>
+      <h1 className="auth-welcome">Welcome back</h1>
+      <p className="auth-welcome-sub">Log in to your Whisper account.</p>
 
       <form onSubmit={handleLogin} className="mt-7 space-y-4">
         <AuthField
@@ -289,10 +290,11 @@ export default function LoginPage() {
             <button
               onClick={signInWithGoogle}
               disabled={loadingGoogle}
-              className="auth-google auth-google-mark"
+              className="auth-google"
               aria-label="Continue with Google"
             >
               {loadingGoogle ? <Loader2 size={20} className="animate-spin" /> : <GoogleMark size={22} />}
+              Continue with Google
             </button>
 
             <Link href="/forgot-password" className="auth-secondary">

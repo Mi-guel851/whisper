@@ -199,8 +199,8 @@ export default function SignupPage() {
 
       <AuthBrand />
 
-      <h1 className="auth-title">Create Account</h1>
-      <p className="auth-subtitle">Get your own Whisper link in seconds.</p>
+      <h1 className="auth-title">Create your account</h1>
+      <p className="auth-subtitle">Join in under a minute. Get your own Whisper link — no real name needed.</p>
 
       <div className="mt-8 space-y-3">
         {/* `auth-check` is the form-checkbox treatment already used by the
@@ -234,7 +234,7 @@ export default function SignupPage() {
         <button
           onClick={signupWithGoogle}
           disabled={loading || !agreed}
-          className="auth-submit"
+          className="auth-google"
         >
           {loading ? (
             <span className="inline-flex items-center gap-2">

@@ -4646,6 +4646,200 @@ html.viewport-locked body {
   .auth-title { font-size: var(--text-3xl); }
 }
 
+/* ==========================================================================
+   AUTH PAGES REDESIGN (2026-12-30) — X minimalism + Facebook clarity,
+   Whisper branding. Pages only: every auth call, gate, route and toast is
+   unchanged. Solid high-contrast form surfaces replace glass fields; the
+   cyan→purple ramp is reserved for the primary CTA and the brand mark;
+   desktop gets a split brand-hero / form-column layout, mobile the single
+   column from the approved mockup.
+   ========================================================================== */
+.auth-shell { padding: 0; align-items: stretch; justify-content: stretch; }
+.auth-layout {
+  position: relative; z-index: 10; display: grid; width: 100%;
+  min-height: 100dvh; grid-template-columns: 1fr;
+}
+.auth-hero { display: none; }
+.auth-card {
+  width: 100%; max-width: 27.5rem; margin: auto; padding: 2.5rem 1.5rem;
+}
+.auth-card-inner { padding: 0; }
+
+/* Brand lockup: mark + wordmark in one row, left aligned like the mockup. */
+.auth-brand {
+  flex-direction: row; align-items: center; justify-content: flex-start;
+  gap: 0.6rem; margin-bottom: 1.75rem;
+}
+.auth-brand-mark { width: 38px; height: 38px; }
+.auth-brand-word { font-size: 1.3rem; letter-spacing: -0.03em; }
+
+/* Big, tight, left-aligned headings. */
+.auth-title {
+  text-align: left; font-size: 2.1rem; line-height: 1.08;
+  letter-spacing: -0.035em; font-weight: 800;
+}
+.auth-subtitle {
+  text-align: left; margin: 0.6rem 0 0; max-width: 42ch;
+  font-size: 0.98rem; line-height: 1.55;
+}
+.auth-welcome {
+  margin-top: 0; text-align: left; font-size: 2.1rem; line-height: 1.08;
+  letter-spacing: -0.035em; font-weight: 800; color: var(--auth-title);
+}
+.auth-welcome-sub {
+  margin-top: 0.6rem; font-size: 0.98rem; line-height: 1.55;
+  color: var(--auth-subtitle);
+}
+
+/* Solid fields: no backdrop glass fighting readability. */
+.auth-input-wrap {
+  border-radius: 14px; min-height: 3.5rem;
+  background: #0b0b10; border: 1.5px solid rgba(255,255,255,0.16);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  box-shadow: none;
+}
+.auth-input-wrap:focus-within {
+  border-color: #22d3ee; background: #0b0b10;
+  box-shadow: 0 0 0 3px rgba(34,211,238,0.18);
+}
+:root[data-theme="light"] .auth-input-wrap {
+  background: #ffffff; border-color: rgba(22,23,44,0.22);
+}
+:root[data-theme="light"] .auth-input-wrap:focus-within {
+  border-color: #0891b2; background: #ffffff;
+  box-shadow: 0 0 0 3px rgba(8,145,178,0.16);
+}
+.auth-label { font-size: 12.5px; font-weight: 650; margin-bottom: 6px; }
+
+/* Pill controls. Primary keeps the brand ramp; Google is the white door;
+   secondary doors are quiet outlines. */
+.auth-submit {
+  min-height: 3.5rem; border-radius: var(--radius-full);
+  font-size: 1rem; font-weight: 750; letter-spacing: -0.01em;
+  box-shadow: 0 10px 28px rgba(139,92,246,0.28);
+}
+.auth-submit:active:not(:disabled) { transform: scale(0.99); }
+.auth-submit:disabled { opacity: 0.55; box-shadow: none; }
+.auth-google {
+  min-height: 3.5rem; border-radius: var(--radius-full);
+  background: #ffffff; color: #111116; border: 1px solid transparent;
+  box-shadow: 0 6px 20px rgba(0,0,0,0.22); font-weight: 700;
+}
+.auth-google:hover:not(:disabled) { background: #f2f2f6; border-color: transparent; }
+:root[data-theme="light"] .auth-google {
+  border-color: rgba(22,23,44,0.16); box-shadow: 0 6px 20px rgba(22,23,44,0.08);
+}
+.auth-google .auth-google-sep { background: rgba(17,17,22,0.18); }
+.auth-secondary {
+  min-height: 3.5rem; border-radius: var(--radius-full);
+  background: transparent; border: 1.5px solid rgba(255,255,255,0.22);
+  box-shadow: none; font-weight: 700;
+}
+.auth-secondary:hover { border-color: rgba(255,255,255,0.4); }
+:root[data-theme="light"] .auth-secondary { border-color: rgba(22,23,44,0.25); }
+.auth-secondary-row { flex-direction: column; gap: 0.75rem; }
+.auth-secondary-row .auth-google { flex: none; width: 100%; }
+.auth-divider { margin: 1.35rem 0; }
+.auth-divider::before, .auth-divider::after { background: var(--auth-divider-line); }
+.auth-footnote { margin-top: 1.6rem; font-size: 0.95rem; }
+.auth-link { color: #67e8f9; font-weight: 700; }
+.auth-link:hover { color: #a5f3fc; }
+:root[data-theme="light"] .auth-link { color: #6d3fe0; }
+:root[data-theme="light"] .auth-link:hover { color: #5a2ecf; }
+.auth-back {
+  width: 2.35rem; height: 2.35rem; background: #101016;
+  border: 1px solid rgba(255,255,255,0.16);
+}
+:root[data-theme="light"] .auth-back { background: #ffffff; border-color: rgba(22,23,44,0.16); }
+.auth-check {
+  border-radius: 16px; background: #0b0b10;
+  border: 1.5px solid rgba(255,255,255,0.14);
+}
+:root[data-theme="light"] .auth-check { background: #ffffff; border-color: rgba(22,23,44,0.14); }
+.auth-note {
+  border-radius: 14px; background: rgba(139,92,246,0.1);
+  border: 1px solid rgba(167,139,250,0.3);
+}
+.auth-wave-accent { margin: 1rem 0 0; }
+.auth-badge { margin: 0; }
+
+/* Step chips (forgot-password) + username link preview (complete-profile). */
+.auth-steps { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 1.1rem; }
+.auth-step {
+  display: inline-flex; align-items: center; gap: 0.45rem;
+  border: 1px solid rgba(255,255,255,0.16); border-radius: var(--radius-full);
+  padding: 0.4rem 0.8rem; font-size: 0.8rem; font-weight: 650;
+  color: var(--auth-subtitle); background: #0b0b10;
+}
+.auth-step b {
+  display: grid; place-items: center; width: 1.15rem; height: 1.15rem;
+  border-radius: var(--radius-full); font-size: 0.68rem; color: #fff;
+  background: var(--brand-gradient);
+}
+:root[data-theme="light"] .auth-step { background: #fff; border-color: rgba(22,23,44,0.16); }
+.auth-link-preview {
+  margin-top: 0.55rem; font-size: 0.85rem; font-weight: 600;
+  color: var(--auth-ok); overflow-wrap: anywhere;
+}
+.auth-link-preview span { color: var(--auth-subtitle); font-weight: 500; }
+
+/* Visible keyboard focus on every auth control. */
+.auth-shell :is(button, a, input, label.auth-check):focus-visible {
+  outline: 2px solid #22d3ee; outline-offset: 2px;
+}
+
+/* Desktop split: brand hero left, form column right. */
+@media (min-width: 1024px) {
+  .auth-layout { grid-template-columns: minmax(26rem, 1.05fr) minmax(30rem, 1fr); }
+  .auth-hero {
+    position: relative; display: flex; flex-direction: column;
+    justify-content: space-between; gap: 3rem; overflow: hidden;
+    padding: 3rem 3.5rem; color: #fff; background: #050508;
+    background-image:
+      radial-gradient(70% 46% at 12% 0%, rgba(14,116,144,0.55), transparent 68%),
+      radial-gradient(66% 44% at 96% 100%, rgba(126,34,206,0.5), transparent 70%),
+      linear-gradient(160deg, #07070d 0%, #050508 55%, #0a0618 100%);
+    border-right: 1px solid rgba(255,255,255,0.08);
+  }
+  .auth-hero-brand { display: flex; align-items: center; gap: 0.7rem; }
+  .auth-hero-mark { width: 48px; height: 48px; }
+  .auth-hero-word { font-size: 1.55rem; font-weight: 800; letter-spacing: -0.03em; }
+  .auth-hero-title {
+    font-size: clamp(3rem, 4.6vw, 4.4rem); line-height: 1.04;
+    letter-spacing: -0.04em; font-weight: 850; margin: 0;
+  }
+  .auth-hero-sub {
+    margin-top: 1.2rem; max-width: 42ch; font-size: 1.05rem;
+    line-height: 1.6; color: rgba(226,222,245,0.78);
+  }
+  .auth-hero-points {
+    margin: 2rem 0 0; padding: 0; list-style: none;
+    display: grid; gap: 0.85rem; font-size: 0.98rem; font-weight: 600;
+    color: rgba(244,242,255,0.92);
+  }
+  .auth-hero-points li { display: flex; align-items: center; gap: 0.7rem; }
+  .auth-hero-points li::before {
+    content: ""; width: 0.55rem; height: 0.55rem; flex: none;
+    border-radius: var(--radius-full); background: var(--brand-gradient);
+  }
+  .auth-hero-foot { margin: 0; font-size: 0.85rem; font-weight: 650; color: rgba(190,183,214,0.65); }
+  .auth-card { padding: 3rem 2rem; }
+  /* The hero carries the lockup on desktop; the form column starts at the
+     heading, like X/Facebook desktop auth. */
+  .auth-card-inner > .auth-brand { display: none; }
+}
+
+@media (max-width: 480px) {
+  .auth-card { padding: 1.75rem 1.35rem 2.25rem; }
+  .auth-title, .auth-welcome { font-size: 1.85rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-submit, .auth-google, .auth-secondary, .auth-input-wrap { transition: none; }
+  .auth-submit:hover:not(:disabled), .auth-google:hover:not(:disabled),
+  .auth-secondary:hover { transform: none; }
+}
+
 
 /* --------------------------------------------------------------------------
    Marketing surfaces (the logged-out home page)
