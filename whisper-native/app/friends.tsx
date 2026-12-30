@@ -22,15 +22,16 @@ import { GradientButton, IconButton } from "@/components/GradientButton";
 import { SearchField } from "@/components/Input";
 import { EmptyState, Screen } from "@/components/Screen";
 import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
-import { acceptRequest, cancelRequest, declineRequest, fetchDiscoverPage, fetchFriendRows, fetchProfileByUsername, fetchRelatedUserIds, fetchOwnCountryCode, fetchRequestRows, findMatchCandidates, openPendingThread, removeFriend, sendFriendRequest, startChatWithFriend, type FriendProfile, type FriendRequestRow, type FriendRow, type RelatedUserIds, type MatchCandidate } from "@/lib/friends";
-import { blockUser, fetchBlockedIds, unblockUser } from "@/lib/blocks";
+import { acceptRequest, cancelRequest, declineRequest, fetchDiscoverPage, fetchProfileByUsername, findMatchCandidates, openPendingThread, removeFriend, sendFriendRequest, startChatWithFriend, type FriendProfile, type FriendRequestRow, type FriendRow, type RelatedUserIds, type MatchCandidate } from "@/lib/friends";
+import { fetchFriendsBundle, friendsCacheKey, relatedFromCache, writeFriendsBundleCache, type FriendsCache } from "@/lib/friendsBundle";
+import { blockUser, unblockUser } from "@/lib/blocks";
 import { BackButton } from "@/components/ui/BackButton";
 import { countryNameFromCode } from "@/lib/countries";
 import { useAnonName, anonNameFor, ensureAnonNames, subscribeAnonNames } from "@/lib/identity";
 import { vibrate } from "@/lib/haptics";
-import { useSession } from "@/lib/session";
+import { useUserId } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
-import { subscriptionTopic } from "@/lib/realtime";
+import { subscribePostgres } from "@/lib/realtimeDispatch";
 import { presenceManager } from "@/lib/presence";
 import { useToast } from "@/lib/toast";
 import { COLORS, FILLS, GLASS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
@@ -38,8 +39,8 @@ import type { Profile } from "@/lib/types";
 import { Spinner } from "@/components/Spinner";
 import { FriendsSkeleton } from "@/components/skeleton/presets";
 import { NetworkChip } from "@/components/NetworkChip";
-import { asIdArray, asIdSet } from "@/lib/cacheIds";
-import { cacheKey, useCacheHydrate, writeCache } from "@/lib/offlineCache";
+import { asIdSet } from "@/lib/cacheIds";
+import { useCacheHydrate } from "@/lib/offlineCache";
 import { isOnline, isTransportError, subscribeNetwork, useReconnect } from "@/lib/net";
 import { shouldRevalidate } from "@/lib/freshness";
 import { reuseSet } from "@/lib/stableCollections";
@@ -58,48 +59,9 @@ type RequestListEntry =
   | { kind: "empty"; id: string; title: string; body: string; actionLabel: string };
 type FriendSort = "online" | "recent" | "name";
 
-/**
- * The related-id sets as they exist *on disk*.
- *
- * A `Set` does not survive `JSON.stringify` — it serialises as `{}` — and this
- * bundle used to cache three of them. The next cold launch hydrated those empty
- * objects, the first render called `blockedIds.has(...)` on one, and the whole
- * screen died with "undefined is not a function" before a row could paint. That
- * was the friends crash: not an import, not a package — a `Set` that the cache
- * turned into `{}` and the render still believed.
- */
-type CachedRelatedIds = { friendIds: string[]; pendingIds: string[]; blockedUserIds: string[] };
-
-/** The friends hub's cached bundle — one entry per account, not per tab. */
-type FriendsCache = {
-  friends: FriendRow[];
-  incoming: FriendRequestRow[];
-  outgoing: FriendRequestRow[];
-  /** `CachedRelatedIds` — arrays, because Sets do not survive JSON. */
-  related: CachedRelatedIds | null;
-  blocked: string[];
-  countryCode: string | null;
-};
-
-/** Cache → state. Tolerates the array form and the `{}` an older build wrote. */
-function relatedFromCache(saved: CachedRelatedIds | null | undefined): RelatedUserIds | null {
-  if (!saved) return null;
-  return {
-    friendIds: asIdSet(saved.friendIds),
-    pendingIds: asIdSet(saved.pendingIds),
-    blockedUserIds: asIdSet(saved.blockedUserIds),
-  };
-}
-
-/** State → cache. `asIdArray` is what keeps the ids on disk. */
-function relatedToCache(related: RelatedUserIds | null): CachedRelatedIds | null {
-  if (!related) return null;
-  return {
-    friendIds: asIdArray(related.friendIds),
-    pendingIds: asIdArray(related.pendingIds),
-    blockedUserIds: asIdArray(related.blockedUserIds),
-  };
-}
+/* The cached bundle's shape and its Set<->array conversions live in
+   lib/friendsBundle.ts, shared with the background warm — one read path,
+   one cache envelope, no drift between the warm and this screen. */
 
 const TABS: { key: Tab; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { key: "discover", label: "Discover", icon: "compass-outline" },
@@ -157,7 +119,7 @@ function AnonName({ userId, style }: { userId: string; style: object }) {
 export default function Friends() {
   const styles = useStyles(makeStyles);
   const params = useLocalSearchParams<{ tab?: string }>();
-  const { userId } = useSession();
+  const userId = useUserId();
   const { showToast } = useToast();
   const [online, setOnline] = useState(isOnline());
   useEffect(() => subscribeNetwork(() => setOnline(isOnline())), []);
@@ -399,7 +361,7 @@ export default function Friends() {
      so a friend list opened in a dead zone is still a friend list. Counts on
      the stat chips come from the same hydrated arrays, which keeps the chips
      and the lists telling the same story. */
-  const friendsKey = userId ? cacheKey("friends", userId) : null;
+  const friendsKey = userId ? friendsCacheKey(userId) : null;
   useCacheHydrate<FriendsCache>(friendsKey, (saved) => {
     if (saved.friends?.length) setFriends(saved.friends);
     if (saved.incoming?.length) setIncoming(saved.incoming);
@@ -420,22 +382,15 @@ export default function Friends() {
     }
     setDiscoverLoading(true);
     try {
-      const [friendRows, requests, relatedIds, countryCode, blockedRows] = await Promise.all([
-        fetchFriendRows(userId),
-        fetchRequestRows(userId),
-        fetchRelatedUserIds(userId),
-        fetchOwnCountryCode(userId),
-        fetchBlockedIds(userId),
-      ]);
+      const bundle = await fetchFriendsBundle(userId);
       if (isAlive && !isAlive()) return;
-      setFriends(friendRows);
-      setIncoming(requests.incoming);
-      setOutgoing(requests.outgoing);
-      setRelated(relatedIds);
-      setMyCountryCode(countryCode);
-      const blocked = [...blockedRows];
+      setFriends(bundle.friends);
+      setIncoming(bundle.incoming);
+      setOutgoing(bundle.outgoing);
+      setRelated(bundle.related);
+      setMyCountryCode(bundle.countryCode);
       if (isAlive && !isAlive()) return;
-      setMyBlocked(blocked);
+      setMyBlocked(bundle.blocked);
       /* The roster is ready now. Discover suggestions are a separate, slower
          page request; waiting for it kept the whole Friends screen on its
          loading surface when entered from Discover. */
@@ -443,17 +398,8 @@ export default function Friends() {
       setLoading(false);
       /* Persist the roster before the slower Discover page: a failed discovery
          read must not cost the user their cached friends and requests. */
-      if (friendsKey) {
-        void writeCache<FriendsCache>(friendsKey, {
-          friends: friendRows,
-          incoming: requests.incoming,
-          outgoing: requests.outgoing,
-          related: relatedToCache(relatedIds),
-          blocked,
-          countryCode,
-        });
-      }
-      if (tabRef.current === "discover") await loadPeople(discoverPage, relatedIds, isAlive);
+      writeFriendsBundleCache(userId, bundle);
+      if (tabRef.current === "discover") await loadPeople(discoverPage, bundle.related, isAlive);
       if (isAlive && !isAlive()) return;
     } catch (error) {
       /* Keep whatever is on screen. Only a first load with nothing cached — or
@@ -467,7 +413,7 @@ export default function Friends() {
       setLoading(false);
       setDiscoverLoading(false);
     }
-  }, [discoverPage, friendsKey, friends.length, incoming.length, loadPeople, showToast, userId]);
+  }, [discoverPage, friends.length, incoming.length, loadPeople, showToast, userId]);
 
   useEffect(() => {
     if (tab !== "discover" || !related || loading || discoverLoading || people.length) return;
@@ -496,6 +442,9 @@ export default function Friends() {
         });
       }
       /* Presence: subscribe before the handshake, like the web friends page. */
+      /* Full roster, deliberately: the Active tab lists everyone online,
+         not only friends (see activeNow). The manager coalesces sync
+         bursts, so this reconciles at most once per burst. */
       const unsubscribePresence = presenceManager.subscribe((users) => {
         setOnlineIds((previous) => reuseSet(previous, new Set(users.map((user) => user.id))));
       });
@@ -506,26 +455,13 @@ export default function Friends() {
       /* Filtered both directions: unfiltered, every friend request in the
          product woke this screen (RLS discarded most) and triggered a full
          refreshAll for the survivors. */
-      const requestChannel = supabase
-        .channel(subscriptionTopic(`friend-requests-${userId}`))
-        .on("postgres_changes", { event: "*", schema: "public", table: "friend_requests", filter: `receiver_id=eq.${userId}` }, () => {
-          void refreshAll();
-        })
-        .on("postgres_changes", { event: "*", schema: "public", table: "friend_requests", filter: `sender_id=eq.${userId}` }, () => {
-          void refreshAll();
-        })
-        .subscribe();
-
-      const friendsChannel = supabase
-        .channel(subscriptionTopic(`friends-${userId}`))
-        .on(
-          "postgres_changes",
-          { event: "*", schema: "public", table: "friends", filter: `user_id=eq.${userId}` },
-          () => {
-            void refreshAll();
-          }
-        )
-        .subscribe();
+      /* Shared dispatch bindings; the receiver binding is the same one
+         an open conversation holds for its accept/decline banner. */
+      const stops = [
+        subscribePostgres({ table: "friend_requests", filter: `receiver_id=eq.${userId}` }, () => { void refreshAll(); }),
+        subscribePostgres({ table: "friend_requests", filter: `sender_id=eq.${userId}` }, () => { void refreshAll(); }),
+        subscribePostgres({ table: "friends", filter: `user_id=eq.${userId}` }, () => { void refreshAll(); }),
+      ];
 
       return () => {
         alive = false;
@@ -533,8 +469,7 @@ export default function Friends() {
            shouldRevalidate gate on every visit, so each entry paid the
            full 5-query refreshAll. */
         refreshTask?.cancel();
-        supabase.removeChannel(requestChannel);
-        supabase.removeChannel(friendsChannel);
+        for (const stop of stops) stop();
         unsubscribePresence();
       };
       // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -965,15 +900,16 @@ export default function Friends() {
                 accessibilityState={{ selected: on }}
                 accessibilityLabel={label}
               >
-                {on ? (
-                  <LinearGradient
-                    colors={GRADIENT_COLORS}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
-                    style={StyleSheet.absoluteFill}
-                    pointerEvents="none"
-                  />
-                ) : null}
+                {/* Always mounted, opacity-toggled: a conditionally-removed
+                    gradient left a stale slab covering the deselected
+                    segment's icon/label in the screenshot. */}
+                <LinearGradient
+                  colors={GRADIENT_COLORS}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={[StyleSheet.absoluteFill, { opacity: on ? 1 : 0 }]}
+                  pointerEvents="none"
+                />
                 <Ionicons name={icon} size={14} color={on ? COLORS.contrast : COLORS.muted} />
                 <Text style={[styles.tabLabel, on && styles.tabLabelOn]} numberOfLines={1}>{label}</Text>
                 {badge > 0 ? (
@@ -1148,9 +1084,14 @@ export default function Friends() {
         </ScrollView>
       ) : null}
 
+      {/* Each tab list is KEYED by tab: unkeyed, React reused one FlashList
+          instance across tabs and its recycled absolutely-positioned cells
+          from the previous tab ghosted over the new one (the scattered
+          dark Friends screenshot — two tabs painted at once). */}
       {tab === "requests" ? (
         <FlashList<RequestListEntry>
-
+          key="requests"
+          style={{ flex: 1 }}
           drawDistance={600}
           data={requestItems}
           keyExtractor={(entry) => entry.kind === "heading" || entry.kind === "empty" ? entry.id : entry.row.id}
@@ -1254,7 +1195,8 @@ export default function Friends() {
 
       {tab === "active" ? (
         <FlashList
-
+          key="active"
+          style={{ flex: 1 }}
           drawDistance={600}
           data={visibleActive}
           keyExtractor={(id) => id}
@@ -1425,7 +1367,8 @@ export default function Friends() {
 
       {tab === "discover" ? (
         <FlashList
-
+          key="discover"
+          style={{ flex: 1 }}
           drawDistance={600}
           data={visiblePeople}
           keyExtractor={(row) => row.id}
@@ -1986,7 +1929,6 @@ function FindMatchSection({
 }
 
 const makeStyles = () => {
-  const isDark = GLASS.tint === "dark";
   return StyleSheet.create({
   hero: {
     paddingTop: 4,
@@ -2072,9 +2014,9 @@ const makeStyles = () => {
     gap: 6,
     paddingHorizontal: 11,
     borderRadius: 999,
-    backgroundColor: isDark ? "rgba(255,255,255,0.05)" : GLASS.buttonSecondary.bg,
+    backgroundColor: COLORS.card,
     borderWidth: 1,
-    borderColor: isDark ? "rgba(255,255,255,0.08)" : GLASS.border,
+    borderColor: COLORS.border,
   },
   statChipActive: { backgroundColor: "rgba(139,92,246,0.14)", borderColor: "rgba(168,85,247,0.45)" },
   statDot: { width: 7, height: 7, borderRadius: 4 },
@@ -2467,8 +2409,10 @@ const makeStyles = () => {
     paddingVertical: 12,
     borderRadius: 22,
     borderWidth: 1,
-    borderColor: isDark ? "rgba(255,255,255,0.08)" : GLASS.border,
-    backgroundColor: isDark ? "rgba(18,18,24,0.88)" : GLASS.card.bg,
+    borderColor: COLORS.border,
+    /* Opaque palette card in dark AND mono — the translucent blue-black
+       let the tab beneath bleed through and was off-palette in mono. */
+    backgroundColor: COLORS.card,
     gap: 12,
     overflow: "hidden",
   },

@@ -113,6 +113,7 @@ test("no other file opts into recordOrigin without a named consumer", () => {
      reads (remove the opt-in). */
   const allowed = new Set([
     "components/SpringPressable.tsx",
+    "components/LeanPressable.tsx",
     "components/GradientButton.tsx",
     "components/CoinTipSheet.tsx",
     "components/WhispersAiLauncher.tsx",

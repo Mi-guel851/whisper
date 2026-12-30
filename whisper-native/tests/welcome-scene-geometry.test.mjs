@@ -63,37 +63,19 @@ test("the ring stays inside the screen at every aspect ratio and angle", () => {
   }
 });
 
-test("the screen composites the base pair, never the flattened plate", () => {
+test("the start screen rebuilds the artwork as a real page in both dark themes", () => {
   const screen = read("../app/(auth)/onboarding.tsx");
-
-  assert.match(
-    screen,
-    /require\("\.\.\/\.\.\/assets\/welcome-base\.webp"\)/,
-    "the standing layer is the 1576×3264 base"
-  );
-  assert.match(screen, /require\("\.\.\/\.\.\/assets\/welcome-orbit\.webp"\)/);
-  assert.ok(
-    !/require\("\.\.\/\.\.\/assets\/welcome-dark\.webp"\)/.test(screen),
-    "the flattened 872×1804 plate must not be paired with the orbit — it contains the whole scene"
-  );
-
-  /* The geometry is derived from the SCENE canvas, which is what gives both
-     layers the same scale. */
-  assert.match(
-    screen,
-    /containArtwork\(bounds\.width, bounds\.height, WELCOME_SCENE\.base\.width, WELCOME_SCENE\.base\.height\)/
-  );
-  assert.ok(
-    !/containArtwork\([^)]*872/.test(screen),
-    "no 872-wide mapping may drive the scene"
-  );
-
-  /* The Start target and the ring are mapped through that one canvas. */
-  assert.match(screen, /imageRegion\(art, WELCOME_SCENE_BUTTON\)/);
-  assert.match(screen, /imageRegion\(art, WELCOME_ORBIT\)/);
-
-  /* The pill is measured in the scene canvas. */
-  assert.ok(WELCOME_SCENE_BUTTON.x > 0 && WELCOME_SCENE_BUTTON.y > 1500);
+  assert.doesNotMatch(screen, /welcome-(base|orbit|dark)\.webp/, "no flat artwork scene");
+  assert.match(screen, /WELCOME_FACES/, "real portrait tiles");
+  assert.match(screen, /WELCOME_FACES_MONO/, "mono portrait tiles");
+  const faces = read("../lib/welcomeFaces.ts");
+  assert.equal((faces.match(/data:image\/webp;base64,/g) || []).length, 18, "9 colour + 9 mono embedded faces");
+  assert.match(screen, /brand-mark\.png/, "real ghost logo centre");
+  assert.match(screen, /Welcome to Whisper/);
+  assert.match(screen, /WELCOME_TAGLINE_COPY/);
+  assert.match(screen, /WELCOME_ORBIT_TURN_MS/, "64s orbit turn");
+  assert.match(screen, /useReducedMotion/, "reduced motion respected");
+  assert.match(screen, /<StatusBar style="light" \/>/, "light ink on the dark ground");
 });
 
 test("the Start pill is covered in the scene canvas on phone and tablet", () => {

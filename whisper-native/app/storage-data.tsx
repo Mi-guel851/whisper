@@ -249,7 +249,7 @@ export default function StorageAndData() {
                 <Text
                   style={[
                     styles.label,
-                    prefs.limitMB === limit && { color: "#fff" },
+                    prefs.limitMB === limit && { color: COLORS.contrast },
                   ]}
                 >
                   {limit >= 1024 ? `${limit / 1024} GB` : `${limit} MB`}
@@ -419,5 +419,5 @@ const makeStyles = () =>
       borderRadius: 14,
       backgroundColor: COLORS.surfaceSolid,
     },
-    selected: { backgroundColor: "#5375ed" },
+    selected: { backgroundColor: COLORS.purple },
   });

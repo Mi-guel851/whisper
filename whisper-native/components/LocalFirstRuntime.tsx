@@ -48,46 +48,85 @@ export function LocalFirstRuntime() {
     }
     let alive = true;
     let idle: ReturnType<typeof scheduleIdleTask> | null = null;
+    /* Only the restore record can change what this component renders, and it
+       lives under the kv key "restore". The listener used to be unfiltered:
+       every sync write (each inbox delta, media row, kv stamp) queued a
+       getRestoreState read behind the serial DB queue and re-rendered the
+       root with a fresh-but-equal object. Filter to the one key (an unscoped
+       legacy notify still refreshes — unknown scope means assume the worst),
+       coalesce bursts into one trailing read, and bail on an unchanged
+       phase so an equal answer never re-renders. */
+    let reading = false;
+    let queued = false;
     const refresh = () => {
+      if (reading) { queued = true; return; }
+      reading = true;
       void getRestoreState(userId)
         .then((value) => {
-          if (alive) setRestore(value);
+          if (alive) setRestore((previous) =>
+            previous.phase === value.phase && previous.category === value.category &&
+            previous.messages === value.messages && previous.conversations === value.conversations &&
+            previous.error === value.error && previous.wifiOnly === value.wifiOnly && previous.media === value.media
+              ? previous
+              : value
+          );
         })
-        .catch(() => {});
+        .catch(() => {})
+        .finally(() => {
+          reading = false;
+          if (queued && alive) { queued = false; refresh(); }
+        });
     };
     refresh();
-    const unsubscribe = subscribeLocal(userId, refresh);
-    /* The inbox and the first chat opened after launch share this one
-       encrypted database. Opening it here moves the SQLCipher/migration cost
-       into the launch window instead of the first chat tap. */
-    void prewarmLocalDatabase(userId).then(() => {
-      /* The offline message index is only needed when someone types in the
-         inbox, so it is built after the launch interaction has settled — never
-         in front of the first paint, and never on the first keystroke. */
-      if (alive) idle = scheduleIdleTask(() => void warmSearchIndex(userId));
+    const unsubscribe = subscribeLocal(userId, (change) => {
+      if (!change || (change.kind === "kv" && change.key === "restore")) refresh();
     });
-    /* Opportunistic OS-background reconciliation on top of the immediate
-       foreground sync below; silently unavailable in older binaries. */
-    void registerBackgroundSync().catch(() => {});
-    const stop = startPrivateSync(userId);
-    /* Delivered acks belong to the root sync, not to whichever screen happens
-       to be mounted: a message arriving while the user sits on the feed used
-       to stay single-tick until they opened the inbox or the chat, because
-       only those screens queued the ack. This shares the one inboxLive scope
-       (no extra channel), and queueDelivered coalesces with any screen-level
-       ack for the same id. Already-delivered/read rows are skipped. */
-    const stopDelivered = subscribeInboxLive(userId, (event) => {
-      if (event.eventType !== "INSERT") return;
-      const message = event.new;
-      if (message.id && message.sender_id && message.sender_id !== userId &&
-        !message.delivered_at && !message.read_at) queueDelivered([message.id]);
+    /* INSTANT OPEN: private sync (three realtime channels + full reconcile),
+       the encrypted-DB prewarm and background-sync registration are not
+       first-frame work. They start at the first idle slot (bounded at 1s),
+       after the destination has painted; the inbox/chat read their local
+       snapshots meanwhile and reconcile when sync lands, exactly as they do
+       on a slow network. The restore prompt above stays immediate. */
+    let stop: (() => void) | null = null;
+    let stopDelivered: (() => void) | null = null;
+    const startIdle = scheduleIdleTask(() => {
+      if (!alive) return;
+      /* The inbox and the first chat opened after launch share this one
+         encrypted database. Opening it here moves the SQLCipher/migration
+         cost off the first chat tap without putting it in front of the
+         first frame. */
+      void prewarmLocalDatabase(userId).then(() => {
+        /* The offline message index is only needed when someone types in the
+           inbox, so it is built after the launch interaction has settled —
+           never in front of the first paint, and never on the first
+           keystroke. */
+        if (alive) idle = scheduleIdleTask(() => void warmSearchIndex(userId));
+      });
+      /* Opportunistic OS-background reconciliation on top of the foreground
+         sync below; silently unavailable in older binaries. */
+      void registerBackgroundSync().catch(() => {});
+      stop = startPrivateSync(userId);
+      /* Delivered acks belong to the root sync, not to whichever screen
+         happens to be mounted: a message arriving while the user sits on
+         the feed used to stay single-tick until they opened the inbox or
+         the chat, because only those screens queued the ack. This shares
+         the one inboxLive scope (no extra channel), and queueDelivered
+         coalesces with any screen-level ack for the same id.
+         Already-delivered/read rows are skipped. */
+      stopDelivered = subscribeInboxLive(userId, (event) => {
+        if (event.eventType !== "INSERT") return;
+        const message = event.new;
+        if (message.id && message.sender_id && message.sender_id !== userId &&
+          !message.delivered_at && !message.read_at) queueDelivered([message.id]);
+      });
     });
     return () => {
       alive = false;
+      startIdle.cancel();
       idle?.cancel();
       unsubscribe();
-      stopDelivered();
-      stop();
+      stopDelivered?.();
+      stop?.();
     };
   }, [userId]);
   const offer =

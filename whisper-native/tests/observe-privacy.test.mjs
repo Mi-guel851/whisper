@@ -79,14 +79,14 @@ test("caught reports contain no original exception, component stack, route, or g
   assert.equal(makeSafeObserveError({ message: "private message" }), null);
 });
 
-test("TTI requires the focused usable destination after auth, theme, and splash", () => {
-  const ready = { focused: true, screenReady: true, sessionReady: true, themeReady: true, splashDone: true };
+test("TTI requires the focused usable destination after auth and theme (no splash gate)", () => {
+  const ready = { focused: true, screenReady: true, sessionReady: true, themeReady: true };
   assert.equal(canMarkObserveInteractive(ready), true);
   for (const key of Object.keys(ready)) {
     assert.equal(canMarkObserveInteractive({ ...ready, [key]: false }), false, `${key} gates TTI`);
   }
   const hook = read("../lib/useObserveScreenReady.ts");
-  assert.match(hook, /splashPhase === "done"/);
+  assert.doesNotMatch(hook, /useSplashPhase|splashPhase|splashDone/, "instant open has no splash phase to wait for");
   assert.match(hook, /navigation\.isFocused\(\)/);
   assert.match(hook, /requestAnimationFrame/);
   assert.match(hook, /marked\.current/);
@@ -95,7 +95,7 @@ test("TTI requires the focused usable destination after auth, theme, and splash"
 
 test("readiness is staged on the actual welcome, login, home, inbox, conversation and feed screens", () => {
   const screens = [
-    ["../app/(auth)/onboarding.tsx", /useObserveScreenReady\(laidOut && \(solid \|\| artworkReady\)\)/],
+    ["../app/(auth)/onboarding.tsx", /useObserveScreenReady\(laidOut\)/],
     ["../app/(auth)/login.tsx", /useObserveScreenReady\(true\)/],
     ["../app/(tabs)/feed.tsx", /useObserveScreenReady\(Boolean\(userId\) && \(!preview\.loading \|\| previewTimedOut\)\)/],
     ["../app/(tabs)/dms.tsx", /useObserveScreenReady\(Boolean\(userId\) && !loading\)/],

@@ -78,10 +78,11 @@ test('repost summaries batch large reads and leave failed reads unknown instead 
 });
 test('an unknown repost read preserves a confirmed row while a successful zero read can clear it',async()=>{
   let counts={post:4},mine={post:true},known=false;const writes=[];
+  const store={get:id=>({repostCount:counts[id],reposted:mine[id]}),patch:(id,partial)=>{if('repostCount' in partial)counts[id]=partial.repostCount;if('reposted' in partial)mine[id]=partial.reposted;}};
   const api=loadStrippedSource(part('lib/useFeedEngagement.ts','  const markReposts = useCallback(','  useEffect(() => subscribeOwnPosts'),{},['markReposts'],{
     useCallback:fn=>fn,viewerId:'viewer',repostsInFlight:{current:new Set()},areRepostsAvailable:()=>true,
     fetchRepostStates:async()=>({counts:known?{post:0}:{},mine:new Set()}),
-    setRepostCounts:fn=>{counts=fn(counts);},setReposted:fn=>{mine=fn(mine);},confirmServerRepost:(id,state)=>writes.push([id,state]),
+    store,confirmServerRepost:(id,state)=>writes.push([id,state]),
   });
   await api.markReposts([{id:'post'}]);assert.equal(counts.post,4);assert.equal(mine.post,true);assert.equal(writes.length,0);
   known=true;await api.markReposts([{id:'post'}]);assert.equal(counts.post,0);assert.equal(mine.post,false);assert.equal(writes.length,1);

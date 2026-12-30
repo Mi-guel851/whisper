@@ -1,17 +1,18 @@
 /**
- * The pixel size to request for a generated face drawn at `sizeDp`, bucketed
- * so a timeline of 34dp faces shares one cache entry instead of minting a
- * URL per exact size. ~3x the drawn size covers high-density screens; the
- * old flat 160px was ~4.7x a timeline face (downloaded and decoded per row)
- * yet still soft on a 94dp profile header. No size keeps the legacy 160
- * for callers that do not know their drawn size (call surface, local sync).
+ * One canonical pixel size for a generated face (phase 4).
+ *
+ * Bucketing by drawn size (128/192/288/384 + a 160 legacy default)
+ * minted up to five URLs — five downloads, five cache entries — for the
+ * same DiceBear face as it moved between timeline, inbox, profile and
+ * call surfaces. 256px covers the largest drawn size (94dp profile
+ * header at ~2.7x) and every smaller surface decodes display-sized via
+ * expo-image `allowDownscaling` (TimelineImage/LoadingImage), so the
+ * single cache entry costs no extra bitmap memory in a row.
  *
  * Pure and import-free so Node tests can load it directly.
  */
-export function generatedAvatarPixelSize(sizeDp?: number): number {
-  if (!sizeDp || !Number.isFinite(sizeDp) || sizeDp <= 0) return 160;
-  if (sizeDp <= 44) return 128;
-  if (sizeDp <= 64) return 192;
-  if (sizeDp <= 96) return 288;
-  return 384;
+export const CANONICAL_AVATAR_PIXELS = 256;
+
+export function generatedAvatarPixelSize(_sizeDp?: number): number {
+  return CANONICAL_AVATAR_PIXELS;
 }

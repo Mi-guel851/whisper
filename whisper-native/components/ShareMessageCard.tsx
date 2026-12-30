@@ -30,7 +30,7 @@ import { SOCIAL_LABELS, SocialChip } from "@/components/SocialIcon";
 import { POPUP_CLOSE_MS, POPUP_OPEN_MS } from "@/lib/popupAnim";
 import { fetchProfile, whisperLink } from "@/lib/profile";
 import { shareLayout } from "@/lib/shareLayout";
-import { useSession } from "@/lib/session";
+import { useUserId } from "@/lib/session";
 import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 import { useToast } from "@/lib/toast";
 import { Spinner } from "@/components/Spinner";
@@ -101,7 +101,7 @@ export default function ShareMessageCard({
   const styles = useStyles(makeStyles);
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const { userId } = useSession();
+  const userId = useUserId();
   const { showToast } = useToast();
   const captureTarget = useRef<View>(null);
   const [resolvedUrl, setResolvedUrl] = useState(shareUrl ?? "");
@@ -608,7 +608,7 @@ function ShareFrame({
 const makeStyles = () =>
   StyleSheet.create({
     modalRoot: { flex: 1, backgroundColor: "#08080c" },
-    backdrop: { ...StyleSheet.absoluteFill, backgroundColor: "rgba(0,0,0,0.65)" },
+    backdrop: { ...StyleSheet.absoluteFill, backgroundColor: "rgba(0,0,0,0.25)" },
     scrimGlow: { position: "absolute", top: -110, left: -80, width: 330, height: 330, borderRadius: 180, backgroundColor: "transparent" },
     modalColumn: { flex: 1, width: "100%", maxWidth: 560, alignSelf: "center", paddingHorizontal: 12 },
     closeRow: { height: 42, alignItems: "flex-end", justifyContent: "center" },

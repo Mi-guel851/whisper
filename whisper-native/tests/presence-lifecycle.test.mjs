@@ -35,7 +35,7 @@ test("signing out disconnects presence instead of leaving a ghost dot behind", (
      sign-out would re-track the departed account. */
   assert.match(presence, /this\.clearRetry\(\);\n    this\.stopReaffirming\(\);/);
   /* And the subscribers are told, now, rather than at the next sync. */
-  assert.match(presence, /this\.users = \[\];\n      this\.emit\(\);/);
+  assert.match(presence, /this\.users = \[\];\n      this\.emit\(true\);/);
 });
 
 test("a different account on the same device rebuilds the channel", () => {
@@ -73,7 +73,7 @@ test("presence never subscribes twice to its own topic", () => {
   for (const screen of ["../app/(tabs)/dms.tsx", "../app/(tabs)/discover.tsx", "../app/friends.tsx", "../app/conversation.tsx"]) {
     const source = read(screen);
     assert.ok(
-      source.includes("presenceManager.subscribe("),
+      source.includes("presenceManager.subscribe(") || source.includes("presenceManager.subscribeInterest("),
       `${screen} reads presence through the manager`
     );
     assert.ok(

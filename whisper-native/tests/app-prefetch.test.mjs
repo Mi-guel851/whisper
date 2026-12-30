@@ -38,13 +38,17 @@ test("the app starts the warm once the session is known and cancels it on sign-o
   );
   assert.match(prefetch, /export function startAppPrefetch\(userId: string \| null \| undefined\): \(\) => void/);
   assert.match(prefetch, /cancelled = true/);
-  assert.match(prefetch, /idleTask\.cancel\(\)/, "sign-out cancels the scheduled work");
+  assert.match(prefetch, /for \(const task of idleTasks\) task\.cancel\(\);/, "sign-out cancels the scheduled work");
 });
 
 test("the warm prefetches route shells and the screens' own cache-keyed reads", () => {
   assert.match(prefetch, /scheduleUiWork\(/, "idle work through the sanctioned helper, never InteractionManager");
-  assert.match(prefetch, /router\.prefetch\(\{ pathname: ROUTES\.PUBLIC_FEED \}\)/);
-  assert.match(prefetch, /router\.prefetch\(\{ pathname: ROUTES\.FEED_SEARCH \}\)/);
+  /* Shells are staggered one-per-idle-slot through the deduplicating
+     helper (phase 2), most-likely destinations first. */
+  assert.match(prefetch, /ROUTES\.PUBLIC_FEED,/);
+  assert.match(prefetch, /ROUTES\.FEED_SEARCH,/);
+  assert.match(prefetch, /prefetchRouteShell\(SHELL_ROUTES\[index\]\)/);
+  assert.match(prefetch, /SHELL_SPACING_MS/);
   /* The reads are the screens' reads, under the screens' keys. */
   assert.match(prefetch, /homePreviewKey\(userId, "new"\)/);
   assert.match(prefetch, /loader: \(\) => loadHomePreview\("new"\)/);
@@ -54,8 +58,8 @@ test("the warm prefetches route shells and the screens' own cache-keyed reads", 
   /* Deduplicated against the screens' own loads, gated on a live network,
      and one grace period past the boot animation. */
   assert.match(prefetch, /deduplicate: true/);
-  assert.match(prefetch, /if \(cancelled \|\| !isOnline\(\)\) return;/);
-  assert.match(prefetch, /}, 1_500\);/);
+  assert.match(prefetch, /if \(isOnline\(\)\) void Promise\.allSettled\(/);
+  assert.match(prefetch, /later\(1_500,/);
   /* A failed warm is invisible by design: allSettled, never a throw. */
   assert.match(prefetch, /Promise\.allSettled/);
 });

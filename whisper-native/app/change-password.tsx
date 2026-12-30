@@ -12,7 +12,8 @@ import {
   checkForcedPassword,
 } from "@/lib/forcedPasswordChange";
 import { safeErrorMessage } from "@/lib/errors";
-import { useSession } from "@/lib/session";
+import { noteMustChangePassword } from "@/lib/passwordFlag";
+import { useSessionIdentity } from "@/lib/session";
 import { supabase, withAuthTimeout } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
 import { useStyles } from "@/lib/theme";
@@ -24,7 +25,7 @@ import { useStyles } from "@/lib/theme";
  */
 export default function ChangePassword() {
   const styles = useStyles(makeStyles);
-  const { userId, loading, signOut } = useSession();
+  const { userId, loading, signOut } = useSessionIdentity();
   const { showToast } = useToast();
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -47,6 +48,9 @@ export default function ChangePassword() {
       setError("Your new password is saved, but the temporary-password flag could not be cleared. Try again in a moment, or contact support if it keeps happening.");
       return false;
     }
+    /* The cached flag must agree before the route change, or the root gate
+       would bounce straight back here on its stale `true`. */
+    noteMustChangePassword(user.id, false);
     showToast("Password updated successfully", { variant: "success" });
     router.replace("/(tabs)/feed");
     return true;

@@ -345,6 +345,22 @@ export async function cached<T>(options: {
 }): Promise<CachedResult<T>> {
   const { key, loader, cacheOnly = false, onCache, maxAgeMs, shouldWrite } = options;
 
+  /* NETWORK IN PARALLEL WITH THE CACHE READ (X model: paint cache, refresh
+     behind it). The cache read used to be awaited first, serially gating
+     the fetch behind schema checks and disk reads. Online, the loader
+     starts now and the cache read races it for the first paint / failure
+     fallback. Known-offline keeps the old order: read the cache first and
+     never burn a request the radio cannot carry. */
+  const startLoad = () => {
+    const boundedLoad = () => withReadDeadline(loader);
+    const pending = options.deduplicate ? sharedReads(key, boundedLoad) : boundedLoad();
+    /* Handled here so a fast failure cannot surface as unhandled while the
+       cache read is still in flight; the await below still sees it. */
+    void pending.catch(() => undefined);
+    return pending;
+  };
+  const loadPromise = !cacheOnly && isOnline() ? startLoad() : null;
+
   const before = await readCache<T>(key);
   const usable = before && (maxAgeMs === undefined || before.age <= maxAgeMs) ? before : null;
   if (usable && onCache) onCache(usable.data, usable.at);
@@ -353,7 +369,7 @@ export async function cached<T>(options: {
     return { data: usable?.data ?? null, stale: Boolean(usable), error: usable ? null : new Error("offline"), at: usable?.at ?? null };
   }
 
-  if (!isOnline() && usable) {
+  if (!loadPromise && usable) {
     // Known-offline: do not burn a request we know will fail. The probe in
     // `lib/net.ts` is already watching for the connection to come back, and
     // `onReconnect` will trigger the refresh then.
@@ -361,8 +377,7 @@ export async function cached<T>(options: {
   }
 
   try {
-    const boundedLoad = () => withReadDeadline(loader);
-    const fresh = await (options.deduplicate ? sharedReads(key, boundedLoad) : boundedLoad());
+    const fresh = await (loadPromise ?? startLoad());
     reportReachable();
     if (!shouldWrite || shouldWrite(fresh)) void writeCache(key, fresh);
     return { data: fresh, stale: false, error: null, at: Date.now() };
@@ -441,6 +456,12 @@ export function useCachedResource<T>(options: {
   /** Dependencies that invalidate the resource, e.g. the feed's sort + topic. */
   deps?: readonly unknown[];
   enabled?: boolean;
+  /**
+   * Max age for a cached value to paint or serve as the failure fallback.
+   * Older entries are ignored entirely (skeleton, then network) instead of
+   * painting arbitrarily stale content as if it were current.
+   */
+  maxAgeMs?: number;
 }): {
   data: T | null;
   loading: boolean;
@@ -454,13 +475,24 @@ export function useCachedResource<T>(options: {
   /** Writes straight into the cache and the screen — for optimistic updates. */
   setLocal: (next: T) => void;
 } {
-  const { key, load, deps = [], enabled = true } = options;
+  const { key, load, deps = [], enabled = true, maxAgeMs } = options;
   const activeKey = key && enabled ? key : null;
+  const freshSeed = (seedKey: string | null) => {
+    const entry = seedKey ? peekCacheSync<T>(seedKey) : null;
+    return entry && (maxAgeMs === undefined || entry.age <= maxAgeMs) ? entry : null;
+  };
+  /* SYNC SEED: MMKV is memory-mapped, so a warm cache paints on the very
+     first frame instead of after the async hydration microtask — the
+     skeleton-first-frame on a warm launch. Keyed exactly as the resource
+     is (per-user keys stay per-user), and private-snapshot keys simply
+     miss here (they live in the encrypted DB, never in MMKV), leaving the
+     async path untouched for them. */
+  const [seed] = useState(() => freshSeed(activeKey));
   const [stateKey, setStateKey] = useState(activeKey);
-  const [data, setData] = useState<T | null>(null);
-  const [hydrated, setHydrated] = useState(false);
+  const [data, setData] = useState<T | null>(seed?.data ?? null);
+  const [hydrated, setHydrated] = useState(Boolean(seed));
   const [refreshing, setRefreshing] = useState(false);
-  const [stale, setStale] = useState(false);
+  const [stale, setStale] = useState(Boolean(seed));
   const [error, setError] = useState<unknown>(null);
   const [rawError, setRawError] = useState<unknown>(null);
   const alive = useRef(true);
@@ -479,8 +511,25 @@ export function useCachedResource<T>(options: {
   const previous = identity.current;
   if (previous.key !== activeKey || previous.deps.length !== deps.length ||
       deps.some((value, index) => !Object.is(value, previous.deps[index]))) {
+    const keyChanged = previous.key !== activeKey;
     identity.current = { key: activeKey, deps };
     request.current += 1;
+    if (keyChanged) {
+      /* Account/key switch: reseed synchronously from the NEW key's cache
+         (render-phase adjustment) so the first frame after the switch shows
+         the new account's warm rows or an honest empty state — never the
+         previous account's rows, and never a skeleton over a warm cache. */
+      const nextSeed = freshSeed(activeKey);
+      stateKeyRef.current = activeKey;
+      dataRef.current = nextSeed?.data ?? null;
+      setStateKey(activeKey);
+      setData(nextSeed?.data ?? null);
+      setHydrated(Boolean(nextSeed));
+      setStale(Boolean(nextSeed));
+      setError(null);
+      setRawError(null);
+      setRefreshing(false);
+    }
   }
 
   useEffect(() => {
@@ -512,6 +561,7 @@ export function useCachedResource<T>(options: {
         const result = await cached<T>({
           key,
           loader,
+          maxAgeMs,
           shouldWrite: () => current(),
           onCache: (value) => {
             if (!current() || value === null) return;
@@ -544,22 +594,25 @@ export function useCachedResource<T>(options: {
         setHydrated(true);
       }
     },
-    [enabled, key]
+    [enabled, key, maxAgeMs]
   );
 
   useEffect(() => {
     if (!key || !enabled) return;
     if (stateKeyRef.current !== key) {
       stateKeyRef.current = key;
-      dataRef.current = null;
+      const nextSeed = freshSeed(key);
+      dataRef.current = nextSeed?.data ?? null;
       setStateKey(key);
-      setData(null);
-      setStale(false);
+      setData(nextSeed?.data ?? null);
+      setStale(Boolean(nextSeed));
       setError(null);
       setRawError(null);
       setRefreshing(false);
+      setHydrated(Boolean(nextSeed));
+    } else if (dataRef.current === null) {
+      setHydrated(false);
     }
-    setHydrated(false);
     void run("hydrate");
     // The explicit deps invalidate this resource even when its key is unchanged.
     // eslint-disable-next-line react-hooks/exhaustive-deps

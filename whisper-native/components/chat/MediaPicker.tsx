@@ -3,6 +3,7 @@ import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
 
+import { ActivityPane } from "@/components/ActivityPane";
 import EmojiPanel from "@/components/chat/EmojiPanel";
 import MyStickersPanel from "@/components/chat/MyStickersPanel";
 import type { PendingPhotoPreview } from "@/components/chat/PhotoSendPreview";
@@ -60,7 +61,10 @@ export default function MediaPicker({
      the sticker tabs paid their load cost on every visit. Panels now mount
      on first visit and stay mounted, hidden with display:none, exactly
      like the shell's own tab scenes. */
-  const [visited, setVisited] = useState<ReadonlySet<MediaTab>>(new Set(["emoji"]));
+  /* All three tabs mount with the picker, which itself mounts at idle after
+     the chat settles — so first switch to Stickers/Created pays nothing on
+     the tap (it used to mount cold: storage reads + grid decode + fetch). */
+  const [visited, setVisited] = useState<ReadonlySet<MediaTab>>(new Set(["emoji", "stickers", "created"]));
   const selectTab = (next: MediaTab) => {
     setTab(next);
     setVisited((current) => (current.has(next) ? current : new Set(current).add(next)));
@@ -87,19 +91,23 @@ export default function MediaPicker({
         })}
       </View>
 
+      {/* ActivityPane (absoluteFill + opacity), NOT display:none: display
+          none drops the subtree from layout, so every switch re-measured
+          and re-rendered the whole FlashList draw window. Panes stay laid
+          out and decoded; switching is a composite toggle. */}
       <View style={styles.body}>
         {visited.has("emoji") ? (
-          <View style={[styles.panelHost, tab !== "emoji" && styles.panelHidden]}>
+          <ActivityPane active={tab === "emoji"} testID="media-emoji">
             <EmojiPanel onPick={onPickEmoji} />
-          </View>
+          </ActivityPane>
         ) : null}
         {visited.has("stickers") ? (
-          <View style={[styles.panelHost, tab !== "stickers" && styles.panelHidden]}>
+          <ActivityPane active={tab === "stickers"} testID="media-stickers">
             <StickerPanel onPick={onPickSticker} sending={sendingMedia} />
-          </View>
+          </ActivityPane>
         ) : null}
         {visited.has("created") ? (
-          <View style={[styles.panelHost, tab !== "created" && styles.panelHidden]}>
+          <ActivityPane active={tab === "created"} testID="media-created">
             <MyStickersPanel
               userId={userId}
               onPick={onPickSticker}
@@ -107,7 +115,7 @@ export default function MediaPicker({
               showToast={showToast}
               onSendOriginal={onSendOriginal}
             />
-          </View>
+          </ActivityPane>
         ) : null}
       </View>
     </View>
@@ -146,6 +154,4 @@ const makeStyles = () =>
       backgroundColor: GRADIENT_COLORS[1],
     },
     body: { flex: 1, minHeight: 0 },
-    panelHost: { flex: 1, minHeight: 0 },
-    panelHidden: { display: "none" },
   });

@@ -12,16 +12,16 @@ import { BackButton } from "@/components/ui/BackButton";
 import { FrostPanel } from "@/components/glass";
 import { COLORS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, useStyles } from "@/lib/theme";
 import { useTheme } from "@/lib/ThemeProvider";
-import { useSession } from "@/lib/session";
+import { useUserId } from "@/lib/session";
 import { vibrate } from "@/lib/haptics";
 import { THEME_CHOICES, type ThemeChoiceId } from "@/lib/themeChoices";
 
 /**
  * WHISPER NATIVE 3.0 — Appearance
  *
- * The website's picker, drawn for a phone: the same four themes in the same
- * order with the same three-band swatches ("System · Light · Dark · Black &
- * White"), the active one cradled in the brand gradient ring with a gradient
+ * The website's picker, drawn for a phone: the same two dark themes in the
+ * same order with the same three-band swatches ("Dark · Black & White"),
+ * the active one cradled in the brand gradient ring with a gradient
  * check, and a device-local footnote that says who a pick belongs to.
  *
  * Two rules this screen keeps:
@@ -39,7 +39,7 @@ export default function Appearance() {
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const { themeId, setThemeId } = useTheme();
-  const { userId } = useSession();
+  const userId = useUserId();
   const signedIn = Boolean(userId);
 
   const choose = useCallback(

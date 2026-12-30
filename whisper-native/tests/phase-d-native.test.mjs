@@ -162,14 +162,17 @@ test("native search and feed use the new reader, with the old one as fallback", 
  * 3. The signed-out-of-the-app gate
  * ------------------------------------------------------------------------ */
 
-test("an unanswered profile check never routes to the app", () => {
-  /* The reported glitch: force-close on the country picker, reopen, land on the
-     dashboard. The cause was a fork that treated "still checking" as home. */
+test("the fork routes home immediately; the profile check cannot hold or eject it", () => {
+  /* Instant open supersedes the checking-hold: HOME FIRST means the feed is
+     the destination regardless of the profile answer, so waiting for that
+     answer only delayed the first frame. The check refreshes the cache in
+     the background for the nudge/containment readers. */
   const fork = index.slice(index.indexOf('if (session) {'));
-  assert.match(fork, /if \(profileCheck === "checking"\) return null;/);
+  assert.doesNotMatch(index, /profileCheck/);
+  assert.match(index, /void isProfileComplete\(profileUserId\)\.catch/);
   /* Home first, always (2026-10-24): incomplete AND unknown fall through to
      the feed; the nudge card on Home carries the ask. */
-  assert.match(fork, /HOME FIRST, ALWAYS/);
+  assert.match(index, /HOME FIRST, ALWAYS/);
   assert.doesNotMatch(fork, /Redirect href="\/complete-profile"/);
 
   /* The root guard keeps containment for pushed surfaces only, on the

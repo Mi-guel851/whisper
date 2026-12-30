@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { subscriptionTopic } from "@/lib/realtime";
+import { subscribePostgres } from "@/lib/realtimeDispatch";
 import { supabase } from "../supabase";
+import { useSession } from "../session";
 
 /**
  * The 7-day mutual-chat call gate — the native client half of migration
@@ -81,6 +82,7 @@ export function useCallGate(
   /** The call button only exists for accepted, unblocked friendships. */
   enabled: boolean
 ): UseCallGate {
+  const { userId } = useSession();
   const [gate, setGate] = useState<CallGate | null>(null);
   const [justUnlocked, setJustUnlocked] = useState(false);
   const wasEligibleRef = useRef<boolean | null>(null);
@@ -117,36 +119,22 @@ export function useCallGate(
       })();
     };
 
-    const channel = supabase
-      .channel(subscriptionTopic(`call-gate-${conversationId}`))
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "conversation_chat_days",
-          filter: `conversation_id=eq.${conversationId}`,
-        },
-        refresh
-      )
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "conversation_call_unlocks",
-          filter: `conversation_id=eq.${conversationId}`,
-        },
-        refresh
-      )
-      .on("postgres_changes", { event: "*", schema: "public", table: "membership_accounts" }, refresh)
-      .subscribe();
+    /* Shared dispatch; membership_accounts is filtered to my own row —
+       unfiltered, every membership change in the product woke this gate
+       (RLS discarded most) and re-ran the eligibility RPC. */
+    const stops = [
+      subscribePostgres({ table: "conversation_chat_days", filter: `conversation_id=eq.${conversationId}` }, refresh),
+      subscribePostgres({ table: "conversation_call_unlocks", event: "INSERT", filter: `conversation_id=eq.${conversationId}` }, refresh),
+      ...(userId
+        ? [subscribePostgres({ table: "membership_accounts", filter: `user_id=eq.${userId}` }, refresh)]
+        : []),
+    ];
 
     return () => {
       active = false;
-      supabase.removeChannel(channel);
+      for (const stop of stops) stop();
     };
-  }, [conversationId, enabled, load]);
+  }, [conversationId, enabled, load, userId]);
 
   return {
     gate,

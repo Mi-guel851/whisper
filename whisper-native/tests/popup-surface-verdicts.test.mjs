@@ -84,7 +84,7 @@ test("a card raised over the page opts into the shared backdrop", () => {
   const BACKDROP_FREE = new Set(["fullscreen", "primitive", "system"]);
   const missing = Object.keys(VERDICTS)
     .filter((path) => !BACKDROP_FREE.has(VERDICTS[path]))
-    .filter((path) => !/<PopupBackdrop/.test(source(path)) && !/PopupBackdropHost/.test(source(path)));
+    .filter((path) => !/<PopupBackdrop/.test(source(path)) && !/PopupBackdropHost/.test(source(path)) && !/SpringModal as Modal/.test(source(path))); // SpringModal primitive takes the lease
   assert.deepEqual(missing, [], "a card must not dim the page on its own");
 });
 

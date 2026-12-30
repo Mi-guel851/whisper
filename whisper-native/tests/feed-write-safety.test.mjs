@@ -46,8 +46,8 @@ test("a refused save, repost or vote still releases its latch", () => {
   assert.match(saveBody, /finally \{\n\s*saveWrites\.end\(post\.id\);/, "the save latch is released in finally");
   assert.match(
     saveBody,
-    /savedIdsRef\.current = \{ \.\.\.savedIdsRef\.current, \[post\.id\]: !wasSaved \};/,
-    "the fast tap reads a synchronous ref, not stale state"
+    /store\.patch\(post\.id, \{ saved: !wasSaved \}\)/,
+    "the fast tap reads the synchronous store, not stale state"
   );
 
   const vote = engagement.slice(engagement.indexOf("const vote = useCallback("));
@@ -59,7 +59,7 @@ test("a refused save, repost or vote still releases its latch", () => {
     engagement.indexOf("const vote = useCallback(")
   );
   assert.match(repost, /if \(repostsInFlight\.current\.has\(post\.id\)\) return;/, "a repost in flight refuses a second tap");
-  assert.match(repost, /repostedRef\.current = \{ \.\.\.repostedRef\.current, \[post\.id\]: next \};/, "the repost ref flips with the tap");
+  assert.match(repost, /reposted: next,/, "the store flips with the tap");
 });
 
 test("the feed pages once at a time and only claims the end when there is more", () => {

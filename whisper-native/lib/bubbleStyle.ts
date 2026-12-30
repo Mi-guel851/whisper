@@ -3,6 +3,7 @@ import { localAccount } from "./localFirst/account";
 import { readBubbleGrant, saveBubbleGrant, pendingBubbleStyle, queuePendingBubbleStyle, clearPendingBubbleStyle } from "./bubbleEntitlements";
 import { AppState } from "react-native";
 import { supabase } from "./supabase";
+import { subscribePostgres } from "./realtimeDispatch";
 import { safeErrorMessage } from "./errors";
 import { bubblePreferenceRevision, readBubblePreferenceSync, saveBubblePreference } from "./bubblePreference";
 
@@ -145,16 +146,14 @@ export function watchBubbleStyleState(userId: string, receive: (state: BubbleSty
       if (alive && request === generation) { settled = true; receive(saved); }
     }
   };
-  let channel = supabase.channel(`bubble-entitlements-${userId}-${Math.random()}`);
-  for (const table of ["user_preferences", "membership_accounts", "membership_subscriptions"]) {
-    channel = channel.on("postgres_changes", { event: "*", schema: "public", table, filter: `user_id=eq.${userId}` }, () => void refresh());
-  }
-  channel.subscribe();
+  const stops = ["user_preferences", "membership_accounts", "membership_subscriptions"].map(
+    (table) => subscribePostgres({ table, filter: `user_id=eq.${userId}` }, () => void refresh())
+  );
   const appState = AppState.addEventListener("change", status => { if (status === "active") void refresh(); });
   const reconnect = onReconnect(() => { void syncBubbleStyle(userId).then(() => refresh()); });
   void readBubbleGrant(userId).then(saved => { if (alive && !settled && saved) receive(saved); }).catch(() => {});
   void refresh();
-  return () => { alive = false; generation++; clearTimeout(timer); reconnect(); appState.remove(); void supabase.removeChannel(channel); };
+  return () => { alive = false; generation++; clearTimeout(timer); reconnect(); appState.remove(); for (const stop of stops) stop(); };
 }
 
 const syncingStyles = new Map<string, Promise<void>>();

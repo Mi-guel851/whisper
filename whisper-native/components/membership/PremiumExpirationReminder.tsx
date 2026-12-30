@@ -8,7 +8,7 @@ import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { GradientButton } from "@/components/GradientButton";
 import { Sheet } from "@/components/Sheet";
 import { useMembership } from "@/lib/membership";
-import { useSession } from "@/lib/session";
+import { useUserId } from "@/lib/session";
 import { kvGetAsync, kvSetAsync } from "@/lib/storage";
 import { invalidateVerifiedUser } from "@/lib/verified";
 import { isAnnouncementPromptOpen, isIntroPromptPending, isTermsPromptOpen, subscribePromptState } from "@/lib/promptBus";
@@ -22,7 +22,7 @@ export default function PremiumExpirationReminder() {
   const callBusy = useCallPriority();
   const styles = useStyles(makeStyles);
   const pathname = usePathname();
-  const { userId } = useSession();
+  const userId = useUserId();
   const { state, refresh } = useMembership();
   const [ready, setReady] = useState(false);
   const [promptPending, setPromptPending] = useState(true);

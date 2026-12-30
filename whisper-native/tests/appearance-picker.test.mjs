@@ -50,7 +50,7 @@ test("the active row is the gradient ring and the gradient check; the rest keep 
 });
 
 test("the footnote explains where the pick lives, and the picker is never gated", () => {
-  assert.match(screen, /const \{ userId \} = useSession\(\)/);
+  assert.match(screen, /const userId = useUserId\(\)/);
   assert.match(screen, /On this phone, signed in or out/);
   assert.match(screen, /On this phone and your account/);
   assert.match(screen, /Your theme stays put while you are signed out/);

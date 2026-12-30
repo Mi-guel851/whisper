@@ -11,7 +11,7 @@ import ShareMessageCard from "@/components/ShareMessageCard";
 
 import { publicProfileLabel, publicProfileUrl } from "@/lib/publicUrls";
 import { vibrate } from "@/lib/haptics";
-import { useSession } from "@/lib/session";
+import { useUserId } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
 import { COLORS, GLASS, GRADIENT_COLORS, useStyles } from "@/lib/theme";
@@ -33,7 +33,7 @@ import { COLORS, GLASS, GRADIENT_COLORS, useStyles } from "@/lib/theme";
  */
 export function WhisperLinkCard({ username: usernameProp }: { username?: string | null }) {
   const styles = useStyles(makeStyles);
-  const { userId } = useSession();
+  const userId = useUserId();
   const { gate, prompt, signedIn } = useSignInGate();
   const { showToast } = useToast();
   const [username, setUsername] = useState<string | null>(usernameProp ?? null);

@@ -6,7 +6,7 @@ import { StyleSheet, Text, View } from "react-native";
 
 import { ROUTES } from "@/constants/routes";
 import { vibrate } from "@/lib/haptics";
-import { useStyles } from "@/lib/theme";
+import { COLORS, useStyles } from "@/lib/theme";
 
 /**
  * THE RIGHT RAIL — the card the dashboard stacks beside its centre column,
@@ -61,8 +61,8 @@ const makeStyles = () =>
     premium: {
       borderRadius: 22,
       borderWidth: 1,
-      borderColor: "rgba(192, 132, 252, 0.26)",
-      backgroundColor: "#170a2c",
+      borderColor: COLORS.border,
+      backgroundColor: COLORS.card,
       padding: 16,
     },
     premiumHead: { flexDirection: "row", alignItems: "center", gap: 12 },
@@ -75,7 +75,7 @@ const makeStyles = () =>
       backgroundColor: "rgba(255, 255, 255, 0.08)",
     },
     premiumCopy: { flex: 1, minWidth: 0 },
-    premiumTitle: { color: "#ffffff", fontSize: 15, fontWeight: "800" },
-    premiumBody: { marginTop: 4, color: "#c7c1db", fontSize: 12, lineHeight: 17 },
+    premiumTitle: { color: COLORS.text, fontSize: 15, fontWeight: "800" },
+    premiumBody: { marginTop: 4, color: COLORS.muted, fontSize: 12, lineHeight: 17 },
     premiumCta: { marginTop: 14 },
   });

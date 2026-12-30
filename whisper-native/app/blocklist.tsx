@@ -20,7 +20,7 @@ import { cacheKey, peekCacheSync, useCacheHydrate, writeCache } from "@/lib/offl
 import { isOnline, subscribeNetwork } from "@/lib/net";
 import { NetworkChip } from "@/components/NetworkChip";
 import { useAnonName } from "@/lib/identity";
-import { useSession } from "@/lib/session";
+import { useUserId } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 import { useToast } from "@/lib/toast";
@@ -45,7 +45,7 @@ type BlockedCache = { ids: string[]; friendIds: string[] };
 
 export default function Blocklist() {
   const styles = useStyles(makeStyles);
-  const { userId } = useSession();
+  const userId = useUserId();
   const { showToast } = useToast();
 
   const blocklistKey = userId ? cacheKey("blocklist:v1", userId) : null;

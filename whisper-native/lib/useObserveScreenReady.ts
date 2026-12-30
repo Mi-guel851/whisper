@@ -4,7 +4,6 @@ import { useFocusEffect, useNavigation } from "expo-router";
 import { getObserveSdk } from "./observeBridge";
 import { canMarkObserveInteractive } from "./observePolicy";
 import { useSession } from "./session";
-import { useSplashPhase } from "./startup";
 import { useTheme } from "./ThemeProvider";
 import { recordScreenReady, screenFirstFrame, type ScreenTiming } from "./screenTiming";
 
@@ -15,8 +14,8 @@ const sdk = getObserveSdk();
  *
  * `screenReady` is the screen's own verdict that its content is usable
  * (including a usable cached/offline/error state). The hook then waits for the
- * four things a screen cannot be interactive without: a finished session
- * restore, a theme, the end of the splash fade, and focus. The commit that
+ * things a screen cannot be interactive without: a finished session
+ * restore, a theme, and focus. (No splash gate: instant open has none.) The commit that
  * follows is *not* the answer — a React commit can be followed by a frame that
  * paints nothing — so the mark is taken on the next requested frame, and only
  * if the screen is still focused by then.
@@ -32,7 +31,7 @@ const sdk = getObserveSdk();
  *
  * Both consumers are opt-in and independent: the observability SDK (privacy
  * lock, third-party) and the timing ring (release builds only). Neither ever
- * changes the app's splash, navigation or work scheduling.
+ * changes the app's navigation or work scheduling.
  */
 /** The focused route's name, or a stable placeholder when it cannot be read. */
 function routeName(navigation: { getState?: () => unknown }): string {
@@ -63,9 +62,9 @@ function useScreenTiming(screenReady: boolean, markInteractive: (() => void) | n
   const navigation = useNavigation();
   const { loading } = useSession();
   const { ready: themeReady } = useTheme();
-  const splashPhase = useSplashPhase();
   const [focused, setFocused] = useState(false);
   const marked = useRef(false);
+  const focusedOnce = useRef(false);
   /* The route's own name, read defensively: a navigator that has not mounted
      yet (or a test double) must not crash the screen over a diagnostic. */
   const routeKey = routeName(navigation);
@@ -73,8 +72,19 @@ function useScreenTiming(screenReady: boolean, markInteractive: (() => void) | n
   if (timing.current === null) timing.current = screenFirstFrame(routeKey);
 
   useFocusEffect(useCallback(() => {
+    /* Warm re-open is a checkpoint of its own (tab switch, feed warm paint,
+       chat re-open): re-arm the mark on every refocus after the first, so
+       the ring holds warm samples as well as the cold first open. The first
+       focus keeps the render-time start, which is the honest cold number. */
+    if (focusedOnce.current) {
+      marked.current = false;
+      timing.current = screenFirstFrame(routeKey);
+    }
+    focusedOnce.current = true;
     setFocused(true);
     return () => setFocused(false);
+    // routeKey is stable for a mounted screen; re-arming reads the current one.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []));
 
   useEffect(() => {
@@ -83,7 +93,6 @@ function useScreenTiming(screenReady: boolean, markInteractive: (() => void) | n
       screenReady,
       sessionReady: !loading,
       themeReady,
-      splashDone: splashPhase === "done",
     })) return;
 
     const frame = requestAnimationFrame(() => {
@@ -102,7 +111,7 @@ function useScreenTiming(screenReady: boolean, markInteractive: (() => void) | n
       }
     });
     return () => cancelAnimationFrame(frame);
-  }, [focused, screenReady, loading, themeReady, splashPhase, navigation, markInteractive, routeKey]);
+  }, [focused, screenReady, loading, themeReady, navigation, markInteractive, routeKey]);
 }
 
 // Under the privacy lock, no SDK hooks, focus subscriptions or timers run.

@@ -10,7 +10,7 @@ import { ProfileWalletCard } from "@/components/profile/ProfileWalletCard";
 import { useFeedImpressionTracker } from "@/lib/useFeedImpressions";
 import { publicFeedPhotoUrl } from "@/lib/feed";
 import { scheduleUiWork } from "@/lib/uiWork";
-import { subscriptionTopic } from "@/lib/realtime";
+import { subscribePostgres } from "@/lib/realtimeDispatch";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { Image as ExpoImage } from "expo-image";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
@@ -22,12 +22,11 @@ import * as ImagePicker from "expo-image-picker";
 import { BlurView } from "@/lib/safeBlur";
 import { BLUR_METHOD } from "@/lib/blur";
 import { LinearGradient } from "expo-linear-gradient";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Alert, AppState, RefreshControl, Share, StyleSheet, Text, View, ScrollView } from "react-native";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { AccountOptionsSheet } from "@/screens/profile/AccountOptionsSheet";
 import { CoverBanner } from "@/components/profile/CoverBanner";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { useVerified } from "@/lib/verified";
@@ -45,9 +44,15 @@ import { IconButton, GradientButton } from "@/components/GradientButton";
 import { BackButton } from "@/components/ui/BackButton";
 import { EmptyState, LoadingScreen, Screen, SkeletonRow } from "@/components/Screen";
 import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
+import {
+  LazyAccountOptionsSheet,
+  LazyVerificationSheet,
+  preloadAccountOptionsSheet,
+  preloadVerificationSheet,
+} from "@/components/lazySheets";
+import { prefetchRouteOnPressIn } from "@/lib/routePrefetch";
 import { FeedRepostMenu } from "@/components/feed/FeedRepostMenu";
 import { FeedInteractionsSheet } from "@/components/feed/FeedInteractionsSheet";
-import { VerificationSheet } from "@/screens/profile/VerificationSheet";
 import { formatVerifiedUntil, fetchMyVerificationStatus, type VerificationStatus } from "@/lib/verification";
 import { accountSnapshotFor, patchAccountProfile, setAccountBalance, setAccountVerification } from "@/lib/account";
 import { shouldRevalidate } from "@/lib/freshness";
@@ -575,16 +580,9 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
         deferReload();
       }, 400);
     };
-    const channel = supabase
-      .channel(subscriptionTopic(`profile-live-${subjectId}`))
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "public_feed_posts",
-          filter: `author_id=eq.${subjectId}`,
-        },
+    const stops = [
+      subscribePostgres(
+        { table: "public_feed_posts", filter: `author_id=eq.${subjectId}` },
         (payload) => {
           if (!active) return;
           if (payload.eventType === "INSERT") {
@@ -597,7 +595,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
             scheduleReload();
             return;
           }
-          const row = payload.new as FeedPost | null;
+          const row = payload.new as unknown as FeedPost | null;
           if (!row?.id) return;
           const previous = postsRef.current.find(post => post.id === row.id);
           if (previous && row.like_count != null && row.like_count !== previous.like_count) scheduleStats();
@@ -614,10 +612,9 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
             ),
           );
         },
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "public_feed_likes", filter: livePostIds ? `post_id=in.(${livePostIds})` : "post_id=eq.00000000-0000-0000-0000-000000000000" },
+      ),
+      subscribePostgres(
+        { table: "public_feed_likes", filter: livePostIds ? `post_id=in.(${livePostIds})` : "post_id=eq.00000000-0000-0000-0000-000000000000" },
         (payload) => {
           if (!active) return;
           const row = (payload.eventType === "DELETE" ? payload.old : payload.new) as
@@ -629,10 +626,9 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           // and incrementing for each delivery double-counts or loses deletes.
           scheduleLikes(postId);
         },
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "public_feed_reposts", filter: livePostIds ? `post_id=in.(${livePostIds})` : "post_id=eq.00000000-0000-0000-0000-000000000000" },
+      ),
+      subscribePostgres(
+        { table: "public_feed_reposts", filter: livePostIds ? `post_id=in.(${livePostIds})` : "post_id=eq.00000000-0000-0000-0000-000000000000" },
         (payload) => {
           if (!active) return;
           const row = (payload.eventType === "DELETE" ? payload.old : payload.new) as
@@ -649,8 +645,8 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
               : current,
           );
         },
-      )
-      .subscribe();
+      ),
+    ];
     return () => {
       active = false;
       deferred?.cancel();
@@ -658,7 +654,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
       if (likesTimer) clearTimeout(likesTimer);
       if (reloadTimer) clearTimeout(reloadTimer);
       if (statsTimer) clearTimeout(statsTimer);
-      void supabase.removeChannel(channel);
+      for (const stop of stops) stop();
     };
   }, [profile?.id, resolvedId, subjectIdProp, viewerId, loadStats, livePostIds, removals]));
 
@@ -1993,9 +1989,13 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
         mode === "own"
           ? () => router.push({ pathname: "/friends", params: { tab: "friends" } })
           : undefined,
+      onPressIn:
+        mode === "own"
+          ? () => prefetchRouteOnPressIn("/friends", resolvedId)
+          : undefined,
     },
     { key: "reactions", label: "Reactions", value: stats.reactions },
-  ], [stats, mode]);
+  ], [stats, mode, resolvedId]);
 
   /* THE HEADER CHROME IS MEMOIZED AS AN ELEMENT, THE TAB BAR IS NOT PART OF
      IT. The header used to be rebuilt on every render of this screen, so a
@@ -2094,7 +2094,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
             </Text>
           </Pressable>
         ) : null}
-        {mode === "own" && wallet ? <ProfileWalletCard balance={wallet.balance} onPress={() => router.push("/coins")} /> : null}
+        {mode === "own" && wallet ? <ProfileWalletCard balance={wallet.balance} onPressIn={() => prefetchRouteOnPressIn("/coins", resolvedId)} onPress={() => router.push("/coins")} /> : null}
 
       </View>
 
@@ -2121,6 +2121,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
             verificationRow === "expired" && styles.verifyRowExpired,
             pressed && { opacity: 0.6, transform: [{ scale: 0.98 }] },
           ]}
+          onPressIn={preloadVerificationSheet}
           onPress={() => {
             vibrate("tap");
             setVerificationSheet(true);
@@ -2242,6 +2243,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
             <ProfileSurface radius={15} style={{ flex: 1 }}>
             <Pressable
               style={{ width: "100%" }}
+              onPressIn={() => prefetchRouteOnPressIn("/analytics")}
               onPress={() => {
                 vibrate("tap");
                 router.push("/analytics");
@@ -2268,6 +2270,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
                 styles.squareGhost,
                 pressed && { opacity: 0.6, transform: [{ scale: 0.93 }] },
               ]}
+              onPressIn={() => prefetchRouteOnPressIn("/settings")}
               onPress={() => {
                 vibrate("tap");
                 router.push("/settings");
@@ -2284,6 +2287,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
                 styles.squareGhost,
                 pressed && { opacity: 0.6, transform: [{ scale: 0.93 }] },
               ]}
+              onPressIn={preloadAccountOptionsSheet}
               onPress={() => {
                 vibrate("tap");
                 setAccountSheet(true);
@@ -2536,20 +2540,28 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
       {/* --- OWN: account sheet + edit + post menu ---------------------- */}
       <MotionPresence>{mode === "own" ? (
         <>
-          {accountSheetMounted ? <AccountOptionsSheet
-            visible={accountSheet}
-            onClose={() => setAccountSheet(false)}
-            profile={profile}
-            verification={verification}
-            onOpenVerification={() => setVerificationSheet(true)}
-          /> : null}
+          {accountSheetMounted ? (
+            <Suspense fallback={null}>
+              <LazyAccountOptionsSheet
+                visible={accountSheet}
+                onClose={() => setAccountSheet(false)}
+                profile={profile}
+                verification={verification}
+                onOpenVerification={() => setVerificationSheet(true)}
+              />
+            </Suspense>
+          ) : null}
 
-          {verificationSheetMounted ? <VerificationSheet
-            visible={verificationSheet}
-            onClose={() => setVerificationSheet(false)}
-            onStatusChange={setVerification}
-            onOpenMembership={() => router.push("/coins")}
-          /> : null}
+          {verificationSheetMounted ? (
+            <Suspense fallback={null}>
+              <LazyVerificationSheet
+                visible={verificationSheet}
+                onClose={() => setVerificationSheet(false)}
+                onStatusChange={setVerification}
+                onOpenMembership={() => router.push("/coins")}
+              />
+            </Suspense>
+          ) : null}
 
           {deleteSheetMounted ? <ConfirmSheet
             visible={Boolean(deleteTarget)}

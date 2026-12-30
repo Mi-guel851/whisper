@@ -1,5 +1,12 @@
-export type ThemeId = "system" | "light" | "dark" | "mono";
-export type ResolvedThemeId = "light" | "dark" | "mono";
+/**
+ * Whisper has exactly two themes, both dark (2026-12-31):
+ *  - "dark": the dark coloured theme (default for new users)
+ *  - "mono": the black-and-white dark theme
+ * Light and system-following were removed globally. Stored legacy values
+ * ("light"/"system") migrate to "dark" via normalizeThemePreference.
+ */
+export type ThemeId = "dark" | "mono";
+export type ResolvedThemeId = ThemeId;
 
 export type Theme = {
   id: ThemeId;
@@ -8,16 +15,6 @@ export type Theme = {
 };
 
 export const themes: Record<ThemeId, Theme> = {
-  system: {
-    id: "system",
-    name: "System",
-    swatch: ["#FFFFFF", "#8B5CF6", "#000000"],
-  },
-  light: {
-    id: "light",
-    name: "Light",
-    swatch: ["#FFFFFF", "#F5F5F5", "#EC4899"],
-  },
   dark: {
     id: "dark",
     name: "Dark",
@@ -31,3 +28,13 @@ export const themes: Record<ThemeId, Theme> = {
 };
 
 export const themeList = Object.values(themes);
+
+/**
+ * Map any stored/account value to a live theme. Legacy "light"/"system"
+ * become "dark" (the coloured dark theme); unknown values are no preference.
+ */
+export function normalizeThemePreference(value: unknown): ThemeId | null {
+  if (value === "dark" || value === "mono") return value;
+  if (value === "light" || value === "system") return "dark";
+  return null;
+}

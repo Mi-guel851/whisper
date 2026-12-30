@@ -9,7 +9,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-na
 
 import { formatCoins } from "@/lib/format";
 import { COLORS, GLASS, GRADIENT_COLORS, RADIUS, SPRINGS, useStyles } from "@/lib/theme";
-import { WALLET_ON_GRADIENT } from "@/lib/walletTheme";
+import { walletOnGradient } from "@/lib/walletTheme";
 
 /**
  * THE COIN PILL — the balance as it rides a header.
@@ -183,9 +183,9 @@ const makeStyles = () =>
       backgroundColor: GLASS.paletteId === "mono" ? "rgba(15,20,25,0.12)" : "rgba(255,255,255,0.22)",
     },
     wellProminent: { width: 34, height: 34, borderRadius: 17 },
-    amount: { color: COLORS.contrast ?? WALLET_ON_GRADIENT, fontSize: 13.5, fontWeight: "900", letterSpacing: -0.2, fontVariant: ["tabular-nums"] },
+    amount: { color: COLORS.contrast, fontSize: 13.5, fontWeight: "900", letterSpacing: -0.2, fontVariant: ["tabular-nums"] },
     amountProminent: { fontSize: 24, letterSpacing: -0.6 },
-    unit: { color: COLORS.contrast ?? WALLET_ON_GRADIENT, opacity: 0.78, fontSize: 9, fontWeight: "900", letterSpacing: 0.9 },
+    unit: { color: COLORS.contrast, opacity: 0.78, fontSize: 9, fontWeight: "900", letterSpacing: 0.9 },
     unitProminent: { fontSize: 11, letterSpacing: 1.2 },
     wellShell: { alignItems: "center", justifyContent: "center", overflow: "hidden" },
   });

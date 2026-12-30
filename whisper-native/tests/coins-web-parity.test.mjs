@@ -216,7 +216,7 @@ test("the sections render in the web page's order", async () => {
   for (const overlay of ["<Modal open={moreOpen}", "<VerificationModal", "<TransferCoinsModal", "<WalletReceiptModal"]) {
     assert.ok(webPage.includes(overlay), `${overlay} is on the web page`);
   }
-  for (const overlay of ["<Sheet visible={moreOpen}", "<VerificationSheet", "<TransferCoinsSheet", "<CoinReceiptSheet"]) {
+  for (const overlay of ["<Sheet visible={moreOpen}", "<LazyVerificationSheet", "<LazyTransferCoinsSheet", "<LazyCoinReceiptSheet"]) {
     assert.ok(nativeStore.includes(overlay), `${overlay} is on the native store`);
   }
 });
@@ -318,7 +318,7 @@ test("the four platform exceptions are documented, and no others are smuggled in
   /* One gesture the web page does not have. It is decoration on a successful
      purchase, not a state: the balance still comes from the server and the
      toast still fires, so it cannot make the two clients disagree. */
-  assert.match(nativeStore, /<FlyingCoins/);
+  assert.match(nativeStore, /<LazyFlyingCoins/);
 });
 
 test("the wallet uses the active badge expiry, not a newer application's expiry", async () => {

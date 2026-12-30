@@ -3,11 +3,16 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
-test('cold-start cache read is bounded and a missing session user id does not block routing', () => {
+test('cold-start routing is immediate on a known session; the profile check is background only', () => {
   const source = read('app/index.tsx');
   assert.match(source, /userId \?\? session\?\.user\?\.id/);
-  assert.match(source, /setProfileCheck\(session \? "unknown"/);
-  assert.match(source, /Promise\.race\(\[\s*cachedProfileComplete\(profileUserId\)\.catch/);
+  /* Instant open: no launch floor, no profile-check gate in front of the
+     redirect — a missing profile answer cannot block or reroute launch. */
+  assert.doesNotMatch(source, /MIN_SPLASH_MS|profileCheck|Promise\.race/);
+  assert.match(source, /void isProfileComplete\(profileUserId\)\.catch/);
+  assert.match(source, /if \(loading\) return null;/);
+  assert.match(source, /Redirect href="\/\(tabs\)\/feed"/);
+  assert.match(source, /Redirect href="\/\(auth\)\/onboarding"/);
 });
 test('follow prompt card is opaque and the backdrop remains separate', () => {
   const source = read('components/SocialFollowPrompt.tsx');

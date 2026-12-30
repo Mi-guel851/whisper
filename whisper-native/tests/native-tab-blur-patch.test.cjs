@@ -72,19 +72,18 @@ test('native blur patch is repeatable, samples the scene and never handles taps'
     assert.match(kotlin, /addView\(contentView\)[\s\S]*addView\(it\)[\s\S]*addView\(bottomNavigationView\)/);
     assert.match(kotlin, /setBlurAutoUpdate\(!newValue\)/);
     assert.match(gradle, /com\.github\.Dimezis:BlurView:version-2\.0\.4/);
-    /* The gradient-icon pass rides along: the container tint is gone (a tint
-       would flatten the baked Whisper ramp), the idle drawable is tinted
-       directly, and the selected drawable is left carrying its own colours. */
+    /* No gradient-icon pass: stock Material container tinting stays installed
+       (disabling it for a baked ramp left the initially-selected Home icon
+       untinted pure white). The applicator is not patched at all. */
     const applicatorPath = path.join(f.root, 'android/src/main/java/com/swmansion/rnscreens/gamma/tabs/appearance/TabsAppearanceApplicator.kt');
     const patched = fs.readFileSync(applicatorPath, 'utf8');
-    assert.match(patched, /WHISPER_TAB_GRADIENT_ICON/);
-    assert.match(patched, /bottomNavigationView\.itemIconTintList = null/);
-    assert.match(patched, /tabsScreen\.selectedIcon\?\.mutate\(\)\?\.setTintList\(null\)/);
-    assert.match(patched, /whisperIdleTintTargets/);
+    assert.doesNotMatch(patched, /WHISPER_TAB_GRADIENT_ICON/);
+    assert.match(patched, /bottomNavigationView\.itemIconTintList = ColorStateList\(states, iconColors\)/);
+    assert.doesNotMatch(patched, /itemIconTintList = null/);
     patchNativeTabs(f.root);
     assert.equal(fs.readFileSync(f.file, 'utf8'), kotlin);
     assert.equal(fs.readFileSync(f.gradle, 'utf8'), gradle);
-    assert.equal(fs.readFileSync(applicatorPath, 'utf8'), patched, "the gradient pass is idempotent");
+    assert.equal(fs.readFileSync(applicatorPath, 'utf8'), patched, "the applicator stays untouched");
   } finally { fs.rmSync(f.root, { recursive: true, force: true }); }
 });
 

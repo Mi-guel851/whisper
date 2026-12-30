@@ -20,8 +20,10 @@ test("the theme is the device's own — dark-first, and it survives a sign-out",
   /* "Dark-first" means the FRESH-LAUNCH default. It was never supposed to mean
      the app argues with the person using it, and for a while it did: a stored
      preference was overwritten by the account, and signed-out meant dark. */
-  assert.match(provider, /useState<ThemePreference>\("dark"\)/);
-  assert.match(provider, /const selected: ThemePreference = storedPreference \?\? "dark";/);
+  /* Sync MMKV init: the device choice (or the dark default) is the very
+     first render — no async ready gate in front of the first frame. */
+  assert.match(provider, /useState<ThemePreference>\(\s*\(\) => normalizePreference\(kvGet\(STORAGE_KEY\)\) \?\? "dark"\s*\)/);
+  assert.match(provider, /ready: true/);
   /* The two forcing rules, pinned as GONE. */
   assert.doesNotMatch(provider, /if \(!signedIn\) selected = "dark";/);
   assert.doesNotMatch(provider, /Back to the default surface: dark/);
@@ -40,14 +42,18 @@ test("the theme is the device's own — dark-first, and it survives a sign-out",
   assert.doesNotMatch(provider, /update\(\{ theme_preference: "light" \}\)/);
 });
 
-test("the splash will not reveal before the theme read settles (or fails open)", () => {
-  const boot = read("../components/BootSplash.tsx");
-  assert.match(boot, /isThemeHydrated, subscribeThemeHydrated/);
-  assert.match(boot, /setThemeSettled\(true\), 1_200/);
-  assert.match(boot, /if \(!themeSettled\) return;/);
+test("no splash or theme gate stands in front of the first frame", () => {
+  const provider = read("../lib/ThemeProvider.tsx");
+  /* Instant open: no hydration flag for a splash to wait on, and getSession
+     is never awaited before the theme settles — account reconciliation is
+     background only. */
+  assert.doesNotMatch(provider, /isThemeHydrated|subscribeThemeHydrated|THEME_FAIL_OPEN/);
+  const layout = read("../app/_layout.tsx");
+  assert.doesNotMatch(layout, /BootSplash|const shellReady|themeReady/);
+  assert.match(layout, /<AppNavigator contentStyle=\{navigatorStyle\} \/>/, "navigator mounts immediately");
 });
 
-test("appearance offers System, Light, Dark and Black & White — in the web's order and words", () => {
+test("appearance offers exactly Dark and Black & White — in the web's order and words", () => {
   /* 2026-12-27 — the picker's list moved out of the screen and into
      lib/themeChoices.ts, and its copy was aligned with the web's
      (`lib/themes.ts`): "Follow the device" → "System", "Luminous" → "Light",
@@ -56,17 +62,17 @@ test("appearance offers System, Light, Dark and Black & White — in the web's o
      only the words a person reads. */
   const choices = read("../lib/themeChoices.ts");
   const appearance = read("../app/appearance.tsx");
-  const order = ["system", "light", "dark", "mono"];
+  const order = ["dark", "mono"];
   let previous = -1;
   for (const id of order) {
     const position = choices.indexOf(`id: "${id}"`);
     assert.ok(position > previous, `${id} keeps the web's position in the list`);
     previous = position;
   }
-  for (const name of ["System", "Light", "Dark", "Black & White"]) {
+  for (const name of ["Dark", "Black & White"]) {
     assert.ok(choices.includes(`name: "${name}"`), `the picker names ${name}`);
   }
-  for (const retired of ["Deep Dark", "Luminous", "Follow the device"]) {
+  for (const retired of ["Deep Dark", "Luminous", "Follow the device", "System", "Light"]) {
     assert.ok(!choices.includes(`name: \"${retired}\"`), `the drifted label ${retired} is gone`);
     assert.ok(!appearance.includes(retired), `and it is gone from the screen too`);
   }
@@ -105,7 +111,7 @@ test("the profile header carries the wallet card with tabular figures", () => {
   assert.match(card, /balanceRow: \{[^}]*flexWrap: "wrap"/);
   assert.match(card, /<Text style=\{styles\.balance\} maxFontSizeMultiplier=\{1\.2\} numberOfLines=\{1\}[^>]*>\{balance\.toLocaleString\(\)\}<\/Text>/);
   /* The header owns the navigation and the single confirmed read. */
-  assert.match(profile, /<ProfileWalletCard balance=\{wallet\.balance\} onPress=\{\(\) => router\.push\("\/coins"\)\} \/>/);
+  assert.match(profile, /<ProfileWalletCard balance=\{wallet\.balance\} onPressIn=\{\(\) => prefetchRouteOnPressIn\("\/coins", resolvedId\)\} onPress=\{\(\) => router\.push\("\/coins"\)\} \/>/);
   assert.match(profile, /fetchWallet\(viewerId\)[\s\S]{0,200}setWallet\(wallet\);/);
   /* The same confirmed read primes the shared account store, so the drawer's
      balance does not differ from the header's. */

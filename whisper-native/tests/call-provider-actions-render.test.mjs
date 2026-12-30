@@ -54,6 +54,14 @@ function harness({ userId = "me", pending = null, rows = [] } = {}) {
     "expo-router": { router: { push: noop }, usePathname: () => "/" },
     "react-native": { AppState: { addEventListener: () => ({ remove: noop }) }, BackHandler: { addEventListener: () => ({ remove: noop }) }, Modal: "Modal", View: "View", Platform: { OS: "android" }, StyleSheet: { create: (v) => v } },
     "@/lib/realtime": { subscriptionTopic: (s) => s }, "@/lib/supabase": { supabase },
+    "@/lib/realtimeDispatch": {
+      subscribePostgres: (_binding, callback) => {
+        for (const eventType of ["INSERT", "UPDATE", "DELETE"]) {
+          state.changes[eventType] = (payload) => callback({ eventType, old: {}, ...payload });
+        }
+        return () => {};
+      },
+    },
     "@/lib/calls/callSession": { callSession: session },
     "@/lib/calls/pendingRing": {
       subscribeIncomingCallRings: (cb) => { state.live = cb; return () => { state.live = null; }; },

@@ -269,7 +269,7 @@ export default function EmojiPanel({ onPick }: { onPick: (emoji: string) => void
 
       {hits ? (
         <FlashList
-          drawDistance={600}
+          drawDistance={250}
           data={hitRows}
           keyExtractor={(row, index) => `${index}-${row.map((entry) => entry[0]).join("")}`}
           contentContainerStyle={styles.gridPad}
@@ -291,7 +291,7 @@ export default function EmojiPanel({ onPick }: { onPick: (emoji: string) => void
             viewabilityConfig={viewabilityConfig}
             /* Rows are pre-chunked to `cols` cells, so a recycled cell is one
                grid row whatever the window size — no measurement pass. */
-            drawDistance={600}
+            drawDistance={250}
             contentContainerStyle={styles.gridPad}
             keyboardShouldPersistTaps="always"
             renderItem={({ item: row }) =>
@@ -377,6 +377,7 @@ const EmojiRow = memo(function EmojiRow({
       {entries.map(([emoji, name], index) => (
         <Pressable
           key={`${emoji}-${index}`}
+          springEnabled={false}
           onPress={() => onPick(emoji)}
           accessibilityRole="button"
           accessibilityLabel={name}

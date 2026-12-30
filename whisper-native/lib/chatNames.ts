@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState } from "react-native";
 import { supabase } from "./supabase";
+import { subscribePostgres } from "./realtimeDispatch";
 
 export type ChatNameVisibility = "inherit" | "reveal" | "hide";
 export type ChatIdentity = {
@@ -49,14 +50,18 @@ export function useChatIdentities(conversationIds: string[], myId: string | null
     // outside React's effect; invalidations still hide synchronously.
     queueMicrotask(() => { if (active) void refresh(); });
     if (!myId || !ids.length) return () => { active = false; generation.current += 1; };
-    const channel = supabase.channel(`chat-names-${myId}-${Date.now()}-${Math.random()}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "chat_name_versions" },
-        () => { void refresh(); })
-      .subscribe();
+    /* Shared dispatch; unfiltered is safe here — RLS scopes delivery to
+       conversation peers (202610210008) — and a burst of name changes
+       coalesces into one refresh instead of one per event. */
+    let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+    const stop = subscribePostgres({ table: "chat_name_versions" }, () => {
+      if (refreshTimer) return;
+      refreshTimer = setTimeout(() => { refreshTimer = null; void refresh(); }, 300);
+    });
     const onActive = AppState.addEventListener("change", (state) => {
       if (state === "active") void refresh();
     });
-    return () => { active = false; generation.current += 1; onActive.remove(); void supabase.removeChannel(channel); };
+    return () => { active = false; generation.current += 1; onActive.remove(); if (refreshTimer) clearTimeout(refreshTimer); stop(); };
   }, [ids, myId, refresh]);
 
   return { rows: snapshot !== null && snapshot.owner === myId && snapshot.key === key ? snapshot.rows : EMPTY_IDENTITIES, refresh };

@@ -7,7 +7,7 @@ import LinkifiedText from "@/components/LinkifiedText";
 import { translatePublicPost } from "@/lib/feedTranslation";
 import { PostActionIcon } from "@/components/feed/PostActionIcon";
 import { PhotoWhisper } from "@/components/feed/PhotoWhisper";
-import { useSession } from "@/lib/session";
+import { useSessionIdentity } from "@/lib/session";
 import { publicFeedPhotoUrl } from "@/lib/feed";
 import { LinearGradient } from "expo-linear-gradient";
 import { usePostViewCount } from "@/lib/useFeedImpressions";
@@ -286,7 +286,7 @@ export const ProfilePostRow = React.memo(function ProfilePostRow({
     finally { if (translationScope.current === scope) setTranslating(false); }
   };
   const longBody = body.length > 280 || body.split("\n").length > 8;
-  const { userId: viewerId } = useSession();
+  const { userId: viewerId } = useSessionIdentity();
   const name = useAnonName(authorId);
   const quotedName=useAnonName(quotedPost?.author_id);
 

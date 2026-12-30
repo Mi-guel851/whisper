@@ -102,7 +102,8 @@ test("the real feed load callback pages offline history without requesting the n
   const state = { publishRevision: { current: 0 }, postsRef: { current: [] }, postsQueryRef: { current: "q" }, feedRequest: { current: 0 }, queryKeyRef: { current: "q" }, offsetRef: { current: 0 } };
   let offset = 0, more = false, shown = [];
   const context = vm.createContext({ ...state, useCallback: fn => fn, beginObserveTiming: () => 0, feedCacheKey: "q", historyOwner: "a", userId: "a", showToast: assert.fail, offset: 0, query: {}, search: "", topic: null,
-    canApplyFeedReset: (before, after) => before === after, readFeedHistoryPage: api.readFeedHistoryPage, readCache: assert.fail, offlineFeedRows: api.offlineFeedRows, OFFLINE_FEED_MAX_AGE_MS: api.OFFLINE_FEED_MAX_AGE_MS, renderableFeedRows, isOnline: () => false, seed() {}, markSaved: assert.fail, fetchFeedPage: assert.fail,
+    canApplyFeedReset: (before, after) => before === after, readFeedHistoryPage: api.readFeedHistoryPage, readCache: assert.fail,
+    FEED_PAGE_SIZE: 30, recommendationCursor: { current: null }, fetchRecommendedFeedPage: assert.fail, offlineFeedRows: api.offlineFeedRows, OFFLINE_FEED_MAX_AGE_MS: api.OFFLINE_FEED_MAX_AGE_MS, renderableFeedRows, isOnline: () => false, seed() {}, markSaved: assert.fail, fetchFeedPage: assert.fail,
     setPostsQueryKey() {}, setPosts: rows => { shown = rows; }, setFirstPaint() {}, setSkeletonScreen() {}, setHistoryAt() {}, setLoading() {}, setRefreshing() {}, setLoadingMore() {}, setPageError() {},
     setOffset: value => { offset = value; state.offsetRef.current = value; }, setHasMore: value => { more = value; },
     applyRows: rows => { state.postsRef.current = [...state.postsRef.current, ...rows]; shown = state.postsRef.current; },

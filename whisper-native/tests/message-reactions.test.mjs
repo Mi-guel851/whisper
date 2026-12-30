@@ -136,9 +136,8 @@ test("the transcript subscribes to reactions and derives counts from rows, not e
 
   /* Live propagation for other people's reactions. */
   assert.match(conversation, /table: "message_reactions"/);
-  assert.match(conversation, /event: "INSERT", schema: "public", table: "message_reactions"/);
-  assert.match(conversation, /event: "UPDATE", schema: "public", table: "message_reactions"/);
-  assert.match(conversation, /event: "DELETE", schema: "public", table: "message_reactions"/);
+  assert.match(conversation, /subscribePostgres\(\{ table: "message_reactions" \}/);
+  assert.match(conversation, /payload\.eventType === "DELETE"/);
   assert.match(conversation, /setReactions\(\(current\) => upsertReaction\(current, row\)\)/);
   assert.match(conversation, /removeReaction\(current, \{ message_id:/);
 

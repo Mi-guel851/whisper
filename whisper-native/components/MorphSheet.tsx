@@ -14,6 +14,7 @@ export function MorphSheet({ visible, originRef, children, style, onExitComplete
 }) {
  const host = useRef<View>(null);
  const progress = useSharedValue(0);
+ const leaving = useSharedValue(0);
  const source = useSharedValue<MotionRect | null>(null);
  const target = useSharedValue({ x: 0, y: 0, width: 1, height: 1 });
  const reduced = useReducedMotion();
@@ -43,6 +44,7 @@ export function MorphSheet({ visible, originRef, children, style, onExitComplete
   });
  }, [target]);
  useEffect(() => {
+  leaving.value = visible ? 0 : 1;
   if (!seated) { if (!visible) complete(++generation.current); return; }
   const id = ++generation.current;
   if (visible && needsOrigin.current) {
@@ -51,20 +53,22 @@ export function MorphSheet({ visible, originRef, children, style, onExitComplete
    else runOnUI(() => { "worklet"; const rect = pressedOrigin.value; source.value = rect && Date.now() - rect.at < 1200 ? rect : null; })();
   }
   const done = (finished?: boolean) => { "worklet"; if (finished && !visible) runOnJS(complete)(id); };
-  progress.value = reduced ? withTiming(visible ? 1 : 0, { duration: MOTION_OPACITY_MS }, done) : withSpring(visible ? 1 : 0, SPRINGS.popup, done);
- }, [visible, seated, reduced, originRef, source, progress, complete]);
+  progress.value = reduced ? withTiming(visible ? 1 : 0, { duration: MOTION_OPACITY_MS }, done) : withSpring(visible ? 1 : 0, visible ? SPRINGS.popup : SPRINGS.sheet, done);
+ }, [visible, seated, reduced, originRef, source, progress, complete, leaving]);
  useEffect(() => () => cancelAnimation(progress), [progress]);
  const movement = useAnimatedStyle(() => {
   const p = progress.value, s = source.value, t = target.value;
   const dx = s ? s.x + s.width / 2 - t.x - t.width / 2 : 0;
   const dy = s ? s.y + s.height / 2 - t.y - t.height / 2 : 0;
   return {
-   opacity: reduced ? Math.max(0, Math.min(1, p)) : Math.max(0, Math.min(1, p / .12)),
+   opacity: Math.max(0, Math.min(1, reduced ? p : p / .35)),
    /* The web morph scales the panel; it never animates a pill radius, which
       made a rectangular card look like a circle on the way in and out. */
    borderRadius: radius,
    overflow: "hidden",
-   transform: reduced ? [] : [{ translateX: dx * (1 - p) }, { translateY: dy * (1 - p) }, { scaleX: (s ? s.width / t.width : MOTION_DISTANCE.modal) * (1 - p) + p }, { scaleY: (s ? s.height / t.height : MOTION_DISTANCE.modal) * (1 - p) + p }],
+   /* Entry morphs from the pressed origin; EXIT always transitions down
+      (premium sheet language) instead of shrinking back into the trigger. */
+   transform: reduced ? [] : [{ translateX: leaving.value ? 0 : dx * (1 - p) }, { translateY: leaving.value ? (1 - p) * Math.max(96, t.height * 0.85) : dy * (1 - p) }, { scaleX: leaving.value ? 1 : (s ? s.width / t.width : MOTION_DISTANCE.modal) * (1 - p) + p }, { scaleY: leaving.value ? 1 : (s ? s.height / t.height : MOTION_DISTANCE.modal) * (1 - p) + p }],
   };
  });
  return <View ref={host} collapsable={false} onLayout={layout} style={style}><Animated.View style={[StyleSheet.absoluteFill, { pointerEvents: "none" }]} /><Animated.View style={[fill && { flex: 1 }, movement]} pointerEvents={visible ? "auto" : "none"} accessibilityElementsHidden={!visible} importantForAccessibility={visible ? "auto" : "no-hide-descendants"}>{children}</Animated.View></View>;

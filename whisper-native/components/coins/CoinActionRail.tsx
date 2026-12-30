@@ -8,10 +8,10 @@ import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-na
 import { useReducedMotion } from "@/components/ui/useReducedMotion";
 import { SPRINGS, useStyles } from "@/lib/theme";
 import {
-  WALLET_ACTION_GRADIENT,
+  walletActionGradient,
   WALLET_DIAGONAL_END,
   WALLET_DIAGONAL_START,
-  WALLET_ON_GRADIENT,
+  walletOnGradient,
   heroFill,
   heroLine,
   walletInk,
@@ -24,6 +24,8 @@ export type CoinAction = {
   label: string;
   icon: React.ComponentProps<typeof Ionicons>["name"];
   onPress: () => void;
+  /** Press-in: preload whatever the press opens (lazy sheet chunks). */
+  onPressIn?: () => void;
   disabled?: boolean;
   /** Quiet cells (More) drop the gradient well so the loud ones stay the loud ones. */
   quiet?: boolean;
@@ -56,6 +58,7 @@ function RailCell({ action }: { action: CoinAction }) {
         disabled={action.disabled}
         onPressIn={() => {
           if (!reduced) scale.value = withSpring(0.93, SPRINGS.snappy);
+          action.onPressIn?.();
         }}
         onPressOut={() => {
           
@@ -79,14 +82,14 @@ function RailCell({ action }: { action: CoinAction }) {
         <View style={[styles.well, width <= 360 && styles.wellSmall, action.quiet && styles.quietWell]}>
           {action.quiet ? null : (
             <LinearGradient
-              colors={WALLET_ACTION_GRADIENT}
+              colors={walletActionGradient()}
               start={WALLET_DIAGONAL_START}
               end={WALLET_DIAGONAL_END}
               style={StyleSheet.absoluteFill}
               pointerEvents="none"
             />
           )}
-          <Ionicons name={action.icon} size={width <= 360 ? 18 : 20} color={action.quiet ? walletInk() : WALLET_ON_GRADIENT} />
+          <Ionicons name={action.icon} size={width <= 360 ? 18 : 20} color={action.quiet ? walletInk() : walletOnGradient()} />
         </View>
         <Text style={[styles.label, width <= 360 && { fontSize: 10.5 }]} numberOfLines={1} maxFontSizeMultiplier={1.05}>
           {action.label}

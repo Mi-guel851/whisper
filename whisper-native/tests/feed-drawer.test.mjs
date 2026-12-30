@@ -94,7 +94,7 @@ test("unsubscribed listeners are not called", () => {
 
 test("the root layout mounts the drawer once and reads it from the store", () => {
   const layout = read("../app/_layout.tsx");
-  assert.match(layout, /import \{ FeedDrawer \} from "@\/components\/feed\/FeedDrawer"/);
+  assert.match(layout, /require\("@\/components\/feed\/FeedDrawer"\)\.FeedDrawer/);
   assert.match(layout, /useFeedDrawer\(\)/);
   assert.match(layout, /onClose=\{closeFeedDrawer\}/);
 });

@@ -80,10 +80,10 @@ test("the request stream still listens to both directions", () => {
      screen for every friend request in the product. */
   assert.match(
     friendsScreen,
-    /\.on\("postgres_changes", \{ event: "\*", schema: "public", table: "friend_requests", filter: `receiver_id=eq\.\$\{userId\}` \}, \(\) => \{/
+    /subscribePostgres\(\{ table: "friend_requests", filter: `receiver_id=eq\.\$\{userId\}` \}, \(\) => \{/
   );
   assert.match(
     friendsScreen,
-    /\.on\("postgres_changes", \{ event: "\*", schema: "public", table: "friend_requests", filter: `sender_id=eq\.\$\{userId\}` \}, \(\) => \{/
+    /subscribePostgres\(\{ table: "friend_requests", filter: `sender_id=eq\.\$\{userId\}` \}, \(\) => \{/
   );
 });

@@ -96,6 +96,9 @@ function harness(options = {}) {
     "./incomingCallChannel": { dismissIncomingCallNotification: async (id) => { calls.dismiss.push(id); } },
     "./incomingCallChannelCore": timing,
     "@/lib/realtime": { subscriptionTopic: (s) => s },
+    "../realtimeDispatch": {
+      subscribePostgres: (_binding, callback) => { logUpdate = callback; return () => {}; },
+    },
     "@/lib/supabase": { supabase },
   };
   const { callSession } = loadTsx(sessionFile, mocks);
@@ -108,7 +111,7 @@ function harness(options = {}) {
       assert.ok(handler, "a call must own its signaling subscription");
       handler({ event, user_id: "peer", payload }, "chat", "peer");
     },
-    logUpdate(status, callId, receivedAt = null) { assert.ok(logUpdate); logUpdate({ new: { status, call_id: callId, ringing_received_at: receivedAt } }); },
+    logUpdate(status, callId, receivedAt = null) { assert.ok(logUpdate); logUpdate({ eventType: "UPDATE", new: { status, call_id: callId, ringing_received_at: receivedAt }, old: {} }); },
   };
 }
 

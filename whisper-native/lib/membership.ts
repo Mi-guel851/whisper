@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { AppState } from "react-native";
 import { supabase } from "@/lib/supabase";
+import { subscribePostgres } from "@/lib/realtimeDispatch";
 import { useSession } from "@/lib/session";
 import { friendlyMembershipError, newRequestKey, type MembershipState, type PurchaseResult } from "../../shared/membership";
 import type { BadgeType, MembershipTier } from "../../shared/membership";
@@ -35,12 +36,10 @@ export async function applyMemberVerification(badge: BadgeType, requestKey = new
   return result.success ? result : { ...result, error: friendlyVerificationError(result.error) };
 }
 export function watchMembership(userId: string, refresh: () => void): () => void {
-  let channel = supabase.channel(`membership-native-${userId}-${newRequestKey()}`);
-  for (const table of ["membership_accounts", "membership_subscriptions", "membership_usage"]) {
-    channel = channel.on("postgres_changes", { event: "*", schema: "public", table, filter: `user_id=eq.${userId}` }, refresh);
-  }
-  channel.subscribe();
-  return () => { void supabase.removeChannel(channel); };
+  const stops = ["membership_accounts", "membership_subscriptions", "membership_usage"].map(
+    (table) => subscribePostgres({ table, filter: `user_id=eq.${userId}` }, refresh)
+  );
+  return () => { for (const stop of stops) stop(); };
 }
 export function useMembership() {
   const { userId } = useSession();

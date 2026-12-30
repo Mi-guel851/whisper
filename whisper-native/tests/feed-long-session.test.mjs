@@ -20,8 +20,10 @@ test('counter-only updates preserve entrance identities; changed first-page iden
  const source=readFileSync(new URL('../screens/feed/PublicFeedScreen.tsx',import.meta.url),'utf8');
  assert.match(source,/firstEntranceIds=\{firstEntranceIds\}/);
  assert.doesNotMatch(source,/firstEntranceIds=\{rankedPosts\.slice/);
- assert.match(source,/snapshotWork\.current = scheduleUiWork/);
- assert.match(source,/postsQueryRef\.current !== queryKey/);
+ /* Phase 3: persistence is the single history write, idle-scheduled —
+    the dual first-page snapshotWork writes are gone. */
+ assert.doesNotMatch(source,/snapshotWork/);
+ assert.match(source,/work = scheduleUiWork\(\(\) => \{ if \(historyAt !== null\) writeFeedHistory\(feedCacheKey, historyOwner, historyRows, historyAt\); \}\);/);
  assert.match(source,/if \(reset && \(postsRef\.current\.length === 0 \|\| postsQueryRef\.current !== feedCacheKey\)\)/);
 });
 test('search continues beyond its retained window and exposes recoverable paging errors',()=>{

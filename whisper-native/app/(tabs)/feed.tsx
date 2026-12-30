@@ -14,6 +14,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useSignInGate } from "@/components/SignInPrompt";
 import { useFeedEngagement } from "@/lib/useFeedEngagement";
+import { FEED_BUDGET } from "@/lib/feedPerformance";
+import { EngagementCell } from "@/components/EngagementCell";
 import { ROUTES } from "@/constants/routes";
 import { openTab } from "@/lib/navigationActions";
 import { Avatar } from "@/components/Avatar";
@@ -29,20 +31,19 @@ import { NetworkChip } from "@/components/NetworkChip";
 import { Screen } from "@/components/Screen";
 import { OfflineReconnectCard } from "@/components/OfflineReconnectCard";
 import { Shimmer } from "@/components/ui/Shimmer";
-import { refreshBadges } from "@/lib/badges";
+import { refreshBadges, useBadges } from "@/lib/badges";
 import { fetchSpotlight, type FeedSort } from "@/lib/feed";
 import { renderableFeedRows } from "@/lib/feedRows";
-import { fetchUnreadCount } from "@/lib/notifications";
 import { openFeedDrawer, updateFeedDrawerPayload } from "@/lib/feedDrawerStore";
 import { hasRecentOwnPost, subscribeOwnPosts } from "@/lib/ownPosts";
 import { dailyQuestionFor } from "@/lib/games";
 import { vibrate } from "@/lib/haptics";
-import { useCachedResource, peekCache } from "@/lib/offlineCache";
-import { HOME_PREVIEW_COUNT, homePreviewKey, loadHomePreview } from "@/lib/homePreview";
+import { useCachedResource, peekCache, peekCacheSync } from "@/lib/offlineCache";
+import { HOME_PREVIEW_COUNT, HOME_PREVIEW_MAX_AGE_MS, homePreviewKey, loadHomePreview } from "@/lib/homePreview";
 import { shouldRevalidate } from "@/lib/freshness";
 import { isOnline, useNetworkState, useReconnect } from "@/lib/net";
 import { useAccount } from "@/lib/account";
-import { useSession } from "@/lib/session";
+import { useUserId } from "@/lib/session";
 import { recordObserveEvent } from "@/lib/observeBridge";
 import { useObserveScreenReady } from "@/lib/useObserveScreenReady";
 import { COLORS, GLASS, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
@@ -102,7 +103,7 @@ export default function Home() {
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const { width: screenWidth } = useWindowDimensions();
-  const { userId } = useSession();
+  const userId = useUserId();
   const { gate } = useSignInGate();
   const engagement = useFeedEngagement(userId);
   const isActive = useScreenActive();
@@ -142,6 +143,7 @@ export default function Home() {
   const preview = useCachedResource<FeedPost[]>({
     key: userId ? homePreviewKey(userId, previewSort) : null,
     enabled: Boolean(userId),
+    maxAgeMs: HOME_PREVIEW_MAX_AGE_MS,
     load: () => loadHomePreview(previewSort),
   });
   const previewRefreshRef = useRef(preview.refresh);
@@ -168,9 +170,18 @@ export default function Home() {
   }, [preview.loading, userId, previewAttempt]);
   useObserveScreenReady(Boolean(userId) && (!preview.loading || previewTimedOut));
 
-  const [posts, setPosts] = useState<FeedPost[]>([]);
+  /* Warm first frame: seed the row state from the same MMKV entry the
+     preview resource seeds from, so the dashboard paints posts — not a
+     skeleton — on frame one of a warm launch. Keyed by userId; the effect
+     below reconciles with preview.data as soon as it lands. */
+  const [posts, setPosts] = useState<FeedPost[]>(() => {
+    if (!userId) return [];
+    const seed = peekCacheSync<FeedPost[]>(homePreviewKey(userId, previewSort));
+    /* Same TTL as the resource: an ancient preview must not paint as current. */
+    return seed && seed.age <= HOME_PREVIEW_MAX_AGE_MS ? renderableFeedRows(seed.data) : [];
+  });
   const [postsOwner, setPostsOwner] = useState(userId);
-  const postsRef = useRef<FeedPost[]>([]);
+  const postsRef = useRef<FeedPost[]>(posts);
   /* Mask the old account's rows synchronously on an account switch. The cache
      and its asynchronous fetch have their own key guards; this covers the
      separate realtime/optimistic list before its reset effect has committed. */
@@ -359,29 +370,18 @@ export default function Home() {
     router.push({ pathname: ROUTES.PUBLIC_FEED, params: { sort } });
   }, [previewSort]);
 
-  /* The bell wears the live unread count, like the screenshot's badge — read
-     on focus so a push opened elsewhere still clears it here. */
-  const [unread, setUnread] = useState(0);
-  useFocusEffect(
-    useCallback(() => {
-      if (!userId) {
-        setUnread(0);
-        return;
-      }
-      let cancelled = false;
-      const task = scheduleUiWork(() => {
-        void fetchUnreadCount(userId).then((count) => {
-          if (!cancelled) setUnread(count);
-        }).catch(() => undefined);
-      });
-      return () => {
-        cancelled = true;
-        task.cancel();
-      };
-    }, [userId])
-  );
+  /* The bell wears the live unread-alert count from the badge store — the
+     same number the tab bar shows. It used to fetch its own copy on every
+     focus, duplicating one of refreshBadges' requests (which the focus
+     effect above already runs, TTL-gated) and letting the two disagree. */
+  const unread = useBadges().unreadAlerts;
 
-  const chrome = (
+  /* Header / sections / footer are memoized elements: FlashList treats a new
+     ListHeaderComponent/ListFooterComponent identity as new content, and the
+     fixed chrome re-rendered with every engagement tick. Their deps are the
+     values they actually paint; an unrelated like no longer rebuilds them. */
+
+  const chrome = useMemo(() => (
     <View style={[styles.header, { paddingTop: insets.top }]}>
       <View style={styles.headerTop}>
         <View style={styles.headerLeft}>
@@ -417,7 +417,7 @@ export default function Home() {
         </View>
       </View>
     </View>
-  );
+  ), [styles, insets.top, userId, discoveryDot, showDrawer, pathname, unread, profile?.avatar_url]);
 
   /* THE TOP OF HOME, in the web dashboard's own order:
        1. the anonymous link hero (cover artwork under frosted glass)
@@ -431,7 +431,7 @@ export default function Home() {
      line: discoverable, never a competing call to action.
      The stat ticker, details and the Premium card close the scroll in the
      footer, so the screen keeps its single scroll owner. */
-  const homeSections = (
+  const homeSections = useMemo(() => (
     <View style={[styles.body, styles.homeSections]}>
       <NetworkChip dashboard style={{ alignSelf: "flex-end", marginVertical: 6 }} />
       <ProfileNudgeCard userId={userId} />
@@ -447,9 +447,9 @@ export default function Home() {
         <OfflineReconnectCard />
       </View>
     </View>
-  );
+  ), [styles, userId, profile?.display_name, profile?.username]);
 
-  const footer = (
+  const footer = useMemo(() => (
     <View style={[styles.body, styles.footer]}>
       {/* THE FEED'S EXIT, UNDER THE FEED. The retired section head carried the
           gradient "View all" pill above the cards; it now trails them as one
@@ -481,42 +481,41 @@ export default function Home() {
         <AppHomePremium />
       </View>
     </View>
-  );
+  ), [styles, feedOffline, previewPosts.length, openPublicFeed, userId, profile?.username]);
 
-  /* One card, memoized: renderItem is a useCallback so its identity is stable
-     across the screen's unrelated re-renders, and the cell's comparator
-     (`areHomePostCellPropsEqual`) decides per post whether the card repaints.
-     The engagement values are read fresh here — the memo, not this function,
-     is what stops an unrelated like from redrawing every mounted card. */
+  /* One card per engagement slice: the cell subscribes to its own post,
+     so a like re-renders that card only — this screen and renderItem do
+     not re-run for engagement at all. */
   const renderPost = useCallback(
     ({ item }: { item: FeedPost }) => (
       <View style={[styles.body, styles.previewPost]}>
-        <HomePostCell
-          post={item}
-          liked={engagement.liked[item.id] ?? Boolean(item.viewer_liked)}
-          likeCount={engagement.likeCounts[item.id] ?? item.like_count ?? 0}
-          replyCount={engagement.replyCounts[item.id] ?? item.reply_count ?? 0}
-          reposted={engagement.reposted[item.id] ?? false}
-          repostCount={engagement.repostCounts[item.id] ?? 0}
-          highlight={highlight === item.id}
-          myId={userId}
-          imageState={
-            engagement.imageStates[item.id] ??
-            (item.viewer_image_viewed ? "spent" : "locked")
-          }
-          openImageUri={engagement.imageUris[item.id] ?? null}
-          pollCounts={engagement.pollCounts[item.id] ?? item.poll_counts ?? undefined}
-          pollChoice={engagement.pollChoices[item.id] ?? item.viewer_vote ?? null}
-          pollPending={Boolean(engagement.pollPending[item.id])}
-          onToggleLike={cellActions.onToggleLike}
-          onToggleRepost={cellActions.onToggleRepost}
-          onOpen={cellActions.onOpen}
-          onOpenPhoto={cellActions.onOpenPhoto}
-          onVote={cellActions.onVote}
-        />
+        <EngagementCell store={engagement.store} id={item.id}>
+          {(slice) => (
+            <HomePostCell
+              post={item}
+              liked={slice.liked ?? Boolean(item.viewer_liked)}
+              likeCount={slice.likeCount ?? item.like_count ?? 0}
+              replyCount={slice.replyCount ?? item.reply_count ?? 0}
+              reposted={slice.reposted ?? false}
+              repostCount={slice.repostCount ?? 0}
+              highlight={highlight === item.id}
+              myId={userId}
+              imageState={slice.imageState ?? (item.viewer_image_viewed ? "spent" : "locked")}
+              openImageUri={slice.imageUri ?? null}
+              pollCounts={slice.pollCounts ?? item.poll_counts ?? undefined}
+              pollChoice={slice.pollChoice ?? item.viewer_vote ?? null}
+              pollPending={Boolean(slice.pollPending)}
+              onToggleLike={cellActions.onToggleLike}
+              onToggleRepost={cellActions.onToggleRepost}
+              onOpen={cellActions.onOpen}
+              onOpenPhoto={cellActions.onOpenPhoto}
+              onVote={cellActions.onVote}
+            />
+          )}
+        </EngagementCell>
       </View>
     ),
-    [styles, engagement, highlight, userId, cellActions]
+    [styles, engagement.store, highlight, userId, cellActions]
   );
 
   return (
@@ -529,6 +528,7 @@ export default function Home() {
         data={feedOffline ? EMPTY_FEED : previewPosts}
         getItemType={(item) => (item.has_image ? "media" : "text")}
         keyExtractor={postKeyId}
+        drawDistance={FEED_BUDGET.drawDistance}
         ListHeaderComponent={homeSections}
         contentContainerStyle={[styles.listContent, { paddingTop: insets.top + 60 }]}
         showsVerticalScrollIndicator={false}

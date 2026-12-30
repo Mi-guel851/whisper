@@ -6,7 +6,7 @@ import { showFeedTimestamp } from "../../../shared/feedPresentation";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { useRef } from "react";
 import { Share, StyleSheet, Text, View } from "react-native";
-import { SpringPressable as Pressable } from "@/components/SpringPressable";
+import { LeanPressable as Pressable } from "@/components/LeanPressable";
 
 import { Avatar } from "@/components/Avatar";
 import { SearchHighlight } from "@/components/SearchHighlight";

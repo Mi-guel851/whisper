@@ -32,7 +32,7 @@ function discoverHarness(){
     fetchFeedPage:async()=>{calls.trends++;return{rows:[{id:'t'}]}},rankTopics:()=>['ranked'],FEED_TOPICS:[],TREND_SAMPLE:60,TREND_ROWS:5,
     findMatchCandidates:async()=>{calls.people++;return{candidates:[{profile_id:'peer'}],error:null}},RAIL_COUNT:8,
     fetchFriendRows:async()=>{calls.friends++;return[{friend_id:'peer'}]},friendsRef:{current:[]},countOnline:()=>1,
-    presenceManager:{currentIds:()=>[],connect:()=>Promise.resolve(),subscribe:()=>()=>{}},
+    presenceManager:{currentIds:()=>[],connect:()=>Promise.resolve(),subscribe:()=>()=>{},subscribeInterest:()=>()=>{}},
     supabase:{rpc:async()=>({data:[{candidate_id:'peer',mutual_count:1}],error:null})},
     setTrends:x=>writes.push(['trends',x]),setTrendSample:()=>{},setRailLoading:()=>{},setRailError:()=>{},setPeople:x=>writes.push(['people',x]),setMutuals:()=>{},setOnlineFriends:()=>{},
   };
@@ -60,8 +60,8 @@ test('notification segments retain separate measured lists and tab-only switches
      the old `windowSize={9}` marker is a negative assertion now. */
   for(const pane of [whispers,alerts]){assert.match(pane,/<FlashList/);assert.doesNotMatch(pane,/\btab\b/);assert.doesNotMatch(pane,/windowSize=/)}
   assert.doesNotMatch(source,/enteredIds|FadeInDown|<BlurView/);
-  assert.match(source,/useFocusEffect\(useCallback\(\(\) => \{\s*if \(!userId\) return;\s*let active = true/);
-  assert.match(source,/return \(\) => task.cancel\(\)/);
+  assert.match(source,/const wasDirty = focusGateRef\.current\.setFocused\(true\)/);
+  assert.match(source,/return \(\) => \{ task\.cancel\(\); focusGateRef\.current\.setFocused\(false\); \}/);
   const pane=read('components/ActivityPane.tsx');assert.match(pane,/pointerEvents=\{active \? "auto" : "none"\}/);assert.match(pane,/accessibilityElementsHidden=\{!active\}/);assert.doesNotMatch(pane,/display:|height: 0/);
 });
 test('drawer per-frame drag work stays on UI and content never skeletons over a cached card',()=>{
@@ -96,11 +96,21 @@ test('view-count-only updates reuse the history snapshot; content, expiry and vi
   assert.match(source,/historyOwner, historyRows, postsQueryKey/);
 });
 
-test('reopening and closing a drawer invalidates a previously queued destination',()=>{
-  const source=read('components/feed/FeedDrawer.tsx');const start=source.indexOf('  const closeThen =');const end=source.indexOf('  }, [requestClose]);',start)+'  }, [requestClose]);'.length;
-  const state={visible:true,openCount:1},jobs=new Set();let navigations=0;
-  const api=loadStrippedSource(source.slice(start,end),{},['closeThen'],{useCallback:fn=>fn,getFeedDrawerState:()=>state,requestClose:()=>state.visible=false,pendingNavigation:{current:null},scheduleUiWork:fn=>{jobs.add(fn);return{cancel:()=>jobs.delete(fn)}}});
-  api.closeThen(()=>navigations++);state.openCount++;state.visible=true;state.visible=false;
-  for(const job of jobs)job();assert.equal(navigations,0);
-  jobs.clear();state.visible=true;api.closeThen(()=>navigations++);for(const job of jobs)job();assert.equal(navigations,1);
+test('drawer navigation fires in parallel with the exit, once per open cycle',()=>{
+  /* Phase 2: the destination no longer queues behind the exit spring.
+     It fires in the same turn as the close, exactly once per open — a
+     double-tap inside the closing frame cannot double-push, and the
+     next open may navigate again. */
+  const source=read('components/feed/FeedDrawer.tsx');const start=source.indexOf('  const navigatedCycle =');const end=source.indexOf('  }, [requestClose]);',start)+'  }, [requestClose]);'.length;
+  const state={visible:true,openCount:1};let navigations=0,closes=0;
+  const api=loadStrippedSource(source.slice(start,end),{},['closeAndRun'],{useCallback:fn=>fn,useRef:v=>({current:v}),getFeedDrawerState:()=>state,requestClose:()=>{closes++;state.visible=false}});
+  api.closeAndRun(()=>navigations++);
+  assert.equal(navigations,1,'push starts with the exit, not after it');
+  assert.equal(closes,1);
+  state.visible=true;api.closeAndRun(()=>navigations++);
+  assert.equal(navigations,1,'same open cycle cannot navigate twice');
+  state.openCount++;state.visible=true;api.closeAndRun(()=>navigations++);
+  assert.equal(navigations,2,'the next open navigates again');
+  state.visible=false;api.closeAndRun(()=>navigations++);
+  assert.equal(navigations,2,'a closed drawer navigates nowhere');
 });

@@ -50,7 +50,8 @@ module.exports = function designHarness(width = 390, extraMocks = {}) {
     '@/components/glass/FrostPanel': { FrostPanel: () => null },
     '@/lib/haptics': { vibrate() {} },
     '@/lib/uiWork': {}, '@/lib/net': { useNetworkState: () => 'online', checkConnectionNow: async () => true }, '@/lib/friends': {}, '@/lib/errors': {},
-    '@/lib/presence': {}, '@/lib/supabase': {},
+    '@/lib/presence': { presenceManager: { currentIds: () => [], connect: async () => {}, subscribe: () => () => {}, subscribeInterest: () => () => {} } },
+    '@/lib/supabase': {},
     '@/components/Spinner': { Spinner: () => null },
     '@/components/skeleton/presets': { DiscoverRailSkeleton: () => null },
     ...extraMocks,
@@ -81,7 +82,7 @@ module.exports = function designHarness(width = 390, extraMocks = {}) {
     // Keep this preview independent of network/auth. React effects do not run in SSR.
     if (relative === 'app/(tabs)/discover.tsx') mocks.react = { ...React, useState(initial) {
       const index = stateIndex++;
-      const seed = index === 0 ? [{ profile_id: 'person-a', active_recent: true }, { profile_id: 'person-b', active_recent: false }] : initial === true ? false : initial;
+      const seed = Array.isArray(initial) && initial.length === 0 ? [{ profile_id: 'person-a', active_recent: true }, { profile_id: 'person-b', active_recent: false }] : initial === true ? false : initial;
       return React.useState(seed);
     } };
     const result = loadTsx(actualFile, mocks);

@@ -55,8 +55,12 @@ test("the drawer opens on today's question, never an empty card", () => {
 });
 
 test("public feed seeds cached rows and keeps them readable offline", () => {
-  assert.match(feed, /cacheKey\("public-feed:v4", userId \?\? "guest", "for_you", "all",\s*localeFeedKey\)/);
-  assert.match(feed, /peekCacheSync<FeedPost\[\]>\(publicFeedCacheKey\)/);
+  /* Phase 3: ONE persisted copy — frame one seeds from the history
+     snapshot; the legacy public-feed copy is read only when history is
+     empty, then migrated and dropped. */
+  assert.match(feed, /readFeedHistoryPage\(defaultFeedCacheKey, historyOwner\)/);
+  assert.match(feed, /const seeded = initialSeed\.rows\.length \? initialSeed\.rows : null;/);
+  assert.doesNotMatch(feed, /writeCache\(publicKey|writeCache\(queryKey/);
   assert.match(feed, /const \[loading, setLoading\] = useState\(!seeded\);/);
   assert.match(feed, /writeFeedHistory\(feedCacheKey, historyOwner, historyRows, historyAt\)/);
   assert.match(feed, /<ScopedFeed key=\{userId \?\? "guest"\}/);
@@ -71,7 +75,8 @@ test("public feed seeds cached rows and keeps them readable offline", () => {
 });
 
 test("activity segments and the coins page open painted", () => {
-  assert.match(notifications, /const seededActivity = activityKey \? peekCacheSync<ActivityCache>\(activityKey\)/);
+  /* Seeded once in a state initializer — peek+parse must not run per render. */
+  assert.match(notifications, /const \[seededActivity\] = useState<ActivityCache \| null>\(\(\) =>\s*activityKey \? peekCacheSync<ActivityCache>\(activityKey\)/);
   assert.match(notifications, /useState<Whisper\[\]>\(seededActivity\?\.whispers \?\? \[\]\)/);
   assert.match(notifications, /useState<NotificationRow\[\]>\(seededActivity\?\.alerts \?\? \[\]\)/);
   assert.match(coins, /peekCacheSync<Wallet>\(cacheKey\("coins:wallet", userId\)\)/);

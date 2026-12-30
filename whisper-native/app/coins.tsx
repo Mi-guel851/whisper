@@ -1,25 +1,31 @@
 import { PopupTextInput } from "@/components/PopupTextInput";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import * as Clipboard from "expo-clipboard";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import Svg, { Circle, Path } from "react-native-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { CoinReceiptSheet } from "@/components/CoinReceiptSheet";
 import { CoinMembershipPlans } from "@/components/coins/CoinMembershipPlans";
 import { CoinMembershipStatus } from "@/components/coins/CoinMembershipStatus";
 import { CoinActionRail } from "@/components/coins/CoinActionRail";
 import { CoinFilterTabs, CoinHistoryEmpty, CoinHistoryHeading, CoinHistoryRow, filterTransactions } from "@/components/coins/CoinHistoryList";
 import { CoinPill } from "@/components/coins/CoinPill";
-import { FlyingCoins } from "@/components/coins/FlyingCoins";
 import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
-import { VerificationSheet } from "@/screens/profile/VerificationSheet";
 import { Screen } from "@/components/Screen";
-import { TransferCoinsSheet } from "@/components/TransferCoinsSheet";
+import {
+  LazyCoinReceiptSheet,
+  LazyFlyingCoins,
+  LazyTransferCoinsSheet,
+  LazyVerificationSheet,
+  preloadCoinReceiptSheet,
+  preloadFlyingCoins,
+  preloadTransferCoinsSheet,
+  preloadVerificationSheet,
+} from "@/components/lazySheets";
 import { scheduleIdleTask } from "@/lib/idleTask";
 import { COIN_UNIT, HISTORY_FILTERS, MIN_COIN_PURCHASE, NGN_PER_100_COINS, USD_PER_100_COINS, ensureWallet, fetchTransactions, fetchWallet, isPurchasableCoinAmount, parseCoinAmountInput, type HistoryFilter, type WalletReceipt } from "@/lib/coins";
 import { localPriceForCoins } from "@/lib/currency";
@@ -30,13 +36,13 @@ import { vibrate } from "@/lib/haptics";
 import { useMembership } from "@/lib/membership";
 import { describeOutcome, useCoinPricing, useCoinPurchase } from "@/lib/paystack";
 import { supabase } from "@/lib/supabase";
-import { useSession } from "@/lib/session";
+import { useUserId } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { COLORS, FILLS, GLASS, useStyles } from "@/lib/theme";
-import { WALLET_ACTION_GRADIENT, walletBg, walletCard, WALLET_CYAN, WALLET_DIAGONAL_END, WALLET_DIAGONAL_START, WALLET_ON_GRADIENT, accentLine, accentWash, cardLine, heroFill, heroInk, heroLine, sectionAccent, walletInk, walletMuted } from "@/lib/walletTheme";
+import { walletActionGradient, walletBg, walletCard, WALLET_CYAN, WALLET_DIAGONAL_END, WALLET_DIAGONAL_START, walletOnGradient, accentLine, accentWash, cardLine, heroFill, heroInk, heroLine, sectionAccent, walletInk, walletMuted } from "@/lib/walletTheme";
 import { fetchMyVerificationStatus, isLiveExpiry, verificationAvailable, type VerificationStatus } from "@/lib/verification";
 import type { CoinTransaction, Wallet } from "@/lib/types";
-import { subscriptionTopic } from "@/lib/realtime";
+import { subscribePostgres } from "@/lib/realtimeDispatch";
 import type { BadgeType, MembershipTier } from "../../shared/membership";
 
 // Reference wallet layout; live balance, payment and receipt flows are preserved.
@@ -49,7 +55,7 @@ export default function CoinsScreen() {
   const insets = useSafeAreaInsets();
   const scrollRef = useRef<ScrollView>(null);
   const historyY = useRef(0);
-  const { userId } = useSession();
+  const userId = useUserId();
   const currentWalletUser = useRef(userId);
   currentWalletUser.current = userId;
   const { showToast } = useToast();
@@ -95,6 +101,38 @@ export default function CoinsScreen() {
   const [moreOpen, setMoreOpen] = useState(false);
   const [coinsFlying, setCoinsFlying] = useState(false);
   const [verificationOpen, setVerificationOpen] = useState(false);
+  /* LAZY SHEETS, OPENED-ONCE. Transfer/receipt/verification/flying-coins
+     are lazy modules (components/lazySheets.tsx), mounted on first
+     open and retained after, so the slide-down exit keeps its surface
+     and no sheet module evaluates inside this route's push transition.
+     The modules preload staggered on idle below — and on press-in of the
+     controls that open them — so first open is not a load either. */
+  const idlePreloads = useRef<ReturnType<typeof scheduleIdleTask>[]>([]);
+  const transferMounted = useRef(false);
+  if (transferOpen) transferMounted.current = true;
+  const verificationMounted = useRef(false);
+  if (verificationOpen) verificationMounted.current = true;
+  const receiptMounted = useRef(false);
+  if (receipt) receiptMounted.current = true;
+  const flyingMounted = useRef(false);
+  if (coinsFlying) flyingMounted.current = true;
+  /* Focus-gated: this screen is background-prefetched, and a shell mounted
+     behind the stack must not evaluate its sheets at boot. The preload
+     stagger starts when the user actually arrives. */
+  useFocusEffect(useCallback(() => {
+    const preloads = [preloadTransferCoinsSheet, preloadVerificationSheet, preloadCoinReceiptSheet, preloadFlyingCoins];
+    const timers = preloads.map((preload, index) =>
+      setTimeout(() => {
+        const task = scheduleIdleTask(preload);
+        idlePreloads.current.push(task);
+      }, 600 * (index + 1)),
+    );
+    return () => {
+      timers.forEach(clearTimeout);
+      idlePreloads.current.forEach((task) => task.cancel());
+      idlePreloads.current = [];
+    };
+  }, []));
   /* Where the buy and membership sections start, so action tiles and prompts
      can scroll straight to them. `onLayout` on each section writes its Y. */
   const buyY = useRef(0);
@@ -157,21 +195,14 @@ export default function CoinsScreen() {
      to the same `coins` update; both stay pinned to the live balance. */
   useEffect(() => {
     if (!userId) return;
-    const channel = supabase
-      .channel(subscriptionTopic(`wallet:${userId}`))
-      .on(
-        "postgres_changes",
-        { event: "UPDATE", schema: "public", table: "coins", filter: `user_id=eq.${userId}` },
-        () => {
-          load().catch(() => {
-            // A dropped refresh isn't worth a toast; the next one recovers.
-          });
-        }
-      )
-      .subscribe();
-    return () => {
-      void supabase.removeChannel(channel);
-    };
+    return subscribePostgres(
+      { table: "coins", event: "UPDATE", filter: `user_id=eq.${userId}` },
+      () => {
+        load().catch(() => {
+          // A dropped refresh isn't worth a toast; the next one recovers.
+        });
+      }
+    );
   }, [userId, load]);
 
   /* The verified badge is a flow of its own (`lib/verification.ts`, the web's
@@ -430,7 +461,7 @@ export default function CoinsScreen() {
           <CoinActionRail
             actions={[
               { id: "buy", label: "Buy Coins", icon: "bag-handle-outline", onPress: () => { vibrate("tap"); scrollRef.current?.scrollTo({ y: Math.max(0, buyY.current - 12), animated: true }); } },
-              { id: "send", label: "Send Coins", icon: "send-outline", disabled: !address, onPress: () => { vibrate("tap"); setTransferOpen(true); } },
+              { id: "send", label: "Send Coins", icon: "send-outline", disabled: !address, onPressIn: preloadTransferCoinsSheet, onPress: () => { vibrate("tap"); setTransferOpen(true); } },
               { id: "history", label: "History", icon: "time-outline", onPress: () => { vibrate("tap"); scrollToHistory(); } },
               { id: "more", label: "More", icon: "ellipsis-horizontal", quiet: true, recordOrigin: true, onPress: () => { vibrate("tap"); setMoreOpen(true); } },
             ]}
@@ -524,9 +555,9 @@ export default function CoinsScreen() {
               accessibilityRole="button"
               accessibilityLabel="Continue to payment"
             >
-              <LinearGradient colors={WALLET_ACTION_GRADIENT} start={WALLET_DIAGONAL_START} end={WALLET_DIAGONAL_END} style={StyleSheet.absoluteFill} />
+              <LinearGradient colors={walletActionGradient()} start={WALLET_DIAGONAL_START} end={WALLET_DIAGONAL_END} style={StyleSheet.absoluteFill} />
               <View style={styles.buyRow}>
-                <Ionicons name="card-outline" size={16} color={WALLET_ON_GRADIENT} />
+                <Ionicons name="card-outline" size={16} color={walletOnGradient()} />
                 <Text style={styles.buyText}>{buying ? "Processing…" : "Continue to Payment"}</Text>
               </View>
             </Pressable>
@@ -606,6 +637,7 @@ export default function CoinsScreen() {
                       key={tx.id}
                       tx={tx}
                       loading={receiptLoadingId === tx.id}
+                      onPressIn={preloadCoinReceiptSheet}
                       onPress={() => void openReceiptFor(tx)}
                     />
                   ))}
@@ -647,25 +679,37 @@ export default function CoinsScreen() {
       </ScrollView>
 
       {/* Sent → the coins go. One layer, 880ms, then it is not in the tree. */}
-      <FlyingCoins active={coinsFlying} onDone={() => setCoinsFlying(false)} />
+      {flyingMounted.current ? (
+        <Suspense fallback={null}>
+          <LazyFlyingCoins active={coinsFlying} onDone={() => setCoinsFlying(false)} />
+        </Suspense>
+      ) : null}
 
-      <TransferCoinsSheet
-        visible={transferOpen}
-        onClose={() => setTransferOpen(false)}
-        balance={balance}
-        ownAddress={address}
-        onSubmit={handleTransfer}
-      />
-      <VerificationSheet
-        visible={verificationOpen}
-        onClose={() => setVerificationOpen(false)}
-        onStatusChange={setVerification}
-        /* Badge eligibility needs a membership, not a paid badge application. */
-        onOpenMembership={(badge) => {
-          setVerificationOpen(false);
-          handleExplorePlan(badge);
-        }}
-      />
+      {transferMounted.current ? (
+        <Suspense fallback={null}>
+          <LazyTransferCoinsSheet
+            visible={transferOpen}
+            onClose={() => setTransferOpen(false)}
+            balance={balance}
+            ownAddress={address}
+            onSubmit={handleTransfer}
+          />
+        </Suspense>
+      ) : null}
+      {verificationMounted.current ? (
+        <Suspense fallback={null}>
+          <LazyVerificationSheet
+            visible={verificationOpen}
+            onClose={() => setVerificationOpen(false)}
+            onStatusChange={setVerification}
+            /* Badge eligibility needs a membership, not a paid badge application. */
+            onOpenMembership={(badge) => {
+              setVerificationOpen(false);
+              handleExplorePlan(badge);
+            }}
+          />
+        </Suspense>
+      ) : null}
       {/* THE RAIL'S FOURTH SLOT — the web's `coins-more` modal, same rows and
           the same copy. It is a sheet of destinations, not a page: two of the
           three are actions on the wallet you are already looking at, and sending
@@ -703,6 +747,7 @@ export default function CoinsScreen() {
               ? "Active — linked to your membership."
               : "Free application · eligible membership · human review"
           }
+          onPressIn={preloadVerificationSheet}
           onPress={() => {
             setMoreOpen(false);
             setVerificationOpen(true);
@@ -715,14 +760,18 @@ export default function CoinsScreen() {
       {/* `onRetry` can only ever surface on a failed *transfer*: the sheet
           renders it behind `!success`, and a ledger-built receipt is always
           completed because the row exists only once the balance moved. */}
-      <CoinReceiptSheet
-        receipt={receipt}
-        onClose={closeReceipt}
-        onRetry={() => {
-          setReceipt(null);
-          setTransferOpen(true);
-        }}
-      />
+      {receiptMounted.current ? (
+        <Suspense fallback={null}>
+          <LazyCoinReceiptSheet
+            receipt={receipt}
+            onClose={closeReceipt}
+            onRetry={() => {
+              setReceipt(null);
+              setTransferOpen(true);
+            }}
+          />
+        </Suspense>
+      ) : null}
     </Screen>
   );
 }

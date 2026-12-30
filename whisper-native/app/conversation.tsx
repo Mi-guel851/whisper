@@ -165,7 +165,8 @@ import {
 import { safeErrorMessage } from "@/lib/errors";
 import { beginObserveTiming, recordObserveEvent } from "@/lib/observeBridge";
 import { useObserveScreenReady } from "@/lib/useObserveScreenReady";
-import { subscriptionTopic } from "@/lib/realtime";
+import { subscribePostgres } from "@/lib/realtimeDispatch";
+import { shouldRevalidate } from "@/lib/freshness";
 import { typingManager } from "@/lib/typing";
 import { callSession } from "@/lib/calls/callSession";
 import { isCloudinaryUrl } from "@/lib/uploads";
@@ -190,7 +191,7 @@ import {
 import { presenceManager } from "@/lib/presence";
 import { vibrate } from "@/lib/haptics";
 import { useAnonName } from "@/lib/identity";
-import { useSession } from "@/lib/session";
+import { useSession, useUserId } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { useMediaScale, CHAT, COLORS, FILLS, GLASS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
 import { supabase } from "@/lib/supabase";
@@ -353,7 +354,7 @@ function transcriptCacheKey(owner: string | null, conversationId: string | undef
 }
 
 export default function ConversationAccountRoute() {
-  const { userId } = useSession();
+  const userId = useUserId();
   const params = useLocalSearchParams() as { conversationId?: string };
   /* Keyed by CONVERSATION as well as account. An in-place param swap
      (notification tap / deep link while a chat is open) otherwise reuses
@@ -961,11 +962,14 @@ function ConversationScreen() {
      value is migrated onto the market's ids first: the old free looks the
      server never knew resolve to the free default, never to a style the
      account does not own. */
-  useFocusEffect(useCallback(() => {
+  /* Mount-scoped, not focus-scoped (phase 4): tearing the watcher down on
+     every blur and rebuilding it on return re-read entitlements and
+     rejoined three channels for a profile-page round trip. */
+  useEffect(() => {
     setOwnedStyles(null);
     if (!userId) return;
     return watchBubbleStyleState(userId, state => setOwnedStyles(state?.owned ?? null));
-  }, [userId]));
+  }, [userId]);
 
   /* Delete-for-me tombstones: one set per account on this device, loaded
      with the screen. The filter itself lives in `visibleMessages` below. */
@@ -1012,10 +1016,9 @@ function ConversationScreen() {
         }, () => {});
     };
     refresh();
-    const channel = supabase.channel(subscriptionTopic(`chat-request-${conversationId}`))
-      .on("postgres_changes", { event: "*", schema: "public", table: "friend_requests", filter: `receiver_id=eq.${userId}` }, refresh).subscribe();
+    const stop = subscribePostgres({ table: "friend_requests", filter: `receiver_id=eq.${userId}` }, refresh);
     const unsubscribe = subscribeNetwork(() => { if (isOnline()) refresh(); });
-    return () => { alive = false; sequence++; unsubscribe(); void supabase.removeChannel(channel); };
+    return () => { alive = false; sequence++; unsubscribe(); stop(); };
   }, [userId, otherId, conversationId]);
   const requestLocked = Boolean(incomingRequest && !isFriend && !blockState.either);
   const resolveRequest = useCallback(async (accept: boolean) => {
@@ -1221,17 +1224,18 @@ function ConversationScreen() {
 
   /* Presence: subscribe first, then run the handshake — the web chat's order,
      so a user who is already online does not miss the first roster event. */
-  useFocusEffect(useCallback(() => {
+  useEffect(() => {
     if (!userId || !otherId) {
       setOtherOnline(false);
       return;
     }
-    const unsubscribe = presenceManager.subscribe((users) => {
-      setOtherOnline(users.some((user) => user.id === otherId));
-    });
+    const unsubscribe = presenceManager.subscribeInterest(
+      () => [otherId],
+      (online) => setOtherOnline(online.has(otherId))
+    );
     void presenceManager.connect(userId);
     return unsubscribe;
-  }, [otherId, userId]));
+  }, [otherId, userId]);
 
   const presenceLabel = useMemo(() => {
     if (otherRecording) return "recording…";
@@ -1722,7 +1726,10 @@ function ConversationScreen() {
   useReconnect(useCallback(() => { setHasMoreHistory(true); if (isScreenActive()) void load({ force: true }); }, [load, isScreenActive]));
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {
-      if (state === "active" && isScreenActive()) void load();
+      if (state === "active" && isScreenActive() && shouldRevalidate(focusLoadedAtRef.current, 15_000)) {
+        focusLoadedAtRef.current = Date.now();
+        void load();
+      }
     });
     return () => subscription.remove();
   }, [load]);
@@ -1857,11 +1864,10 @@ function ConversationScreen() {
       })().catch(error => console.warn("[dms] call history sync failed:", error));
     };
     refresh();
-    const channel = supabase.channel(subscriptionTopic(`call-logs-screen-${conversationId}`))
-      .on("postgres_changes", { event: "*", schema: "public", table: "call_logs", filter: `conversation_id=eq.${conversationId}` }, refresh).subscribe();
+    const stop = subscribePostgres({ table: "call_logs", filter: `conversation_id=eq.${conversationId}` }, refresh);
     const appState = AppState.addEventListener("change", state => { if (state === "active") refresh(); });
     const unsubscribeNetwork = subscribeNetwork(() => { if (isOnline()) refresh(); });
-    return () => { alive = false; request++; appState.remove(); unsubscribeNetwork(); void supabase.removeChannel(channel); };
+    return () => { alive = false; request++; appState.remove(); unsubscribeNetwork(); stop(); };
   }, [conversationId, userId]);
 
   /* Keep the snapshot's call cards in step with what the thread is showing —
@@ -1947,7 +1953,16 @@ function ConversationScreen() {
      timestamps first" feel. load() kicks off cache hydration and the network
      request synchronously and never blocks the push transition, so start it
      now and let the prewarmed store paint on the first frame. */
+  /* Focus freshness gate (phase 4): returning from the profile page or a
+     sheet used to re-run the whole load (wallet, gate, blocks, pins,
+     reactions) every time. Realtime channels now stay mounted across
+     focus, so a return inside the window needs no reload at all; the
+     inbox-live ready signal and reconnect still force one when the
+     socket actually dropped. */
+  const focusLoadedAtRef = useRef(0);
   useFocusEffect(useCallback(() => {
+    if (!shouldRevalidate(focusLoadedAtRef.current, 15_000)) return;
+    focusLoadedAtRef.current = Date.now();
     void load();
   }, [load]));
 
@@ -1965,7 +1980,7 @@ function ConversationScreen() {
       void clearConversationUnread(userId, conversationId).catch(() => {});
     }
     void stampConversationRead(conversationId, userId, conversation);
-    void refreshBadges(userId);
+    void refreshBadges(userId, { force: true });
     /* Reading the thread settles its alerts on this device. Server read state is
        what the thread just wrote; the device only removes what it was showing. */
     if (conversationId) void dismissDeviceNotification(conversationId);
@@ -1989,7 +2004,11 @@ function ConversationScreen() {
   /* Realtime: new messages, and the read/delivered edits the other side
      makes. The topic is unique to this mount — see lib/realtime.ts for why a
      fixed topic here is a fatal crash on any duplicate subscribe. */
-  useFocusEffect(useCallback(() => {
+  /* Mount-scoped (phase 4): channels survive blur, so returning to the
+     thread does not pay leave+rejoin and cannot miss events in the gap.
+     The screen is frozen while covered; handlers that announce (vibrate,
+     mark-read, screen effects) stay gated on isScreenActive. */
+  useEffect(() => {
     if (!userId || !conversationId) return;
     void sweepAndPurgeExpiredChats(userId);
 
@@ -2006,7 +2025,7 @@ function ConversationScreen() {
             const incoming = payload.new as DirectMessage;
             /* The other side's arrival — the RCS case. Never for my own echo:
                that already fired on the send tap. */
-            if (incoming?.id && incoming.sender_id !== userId) {
+            if (incoming?.id && incoming.sender_id !== userId && isScreenActive()) {
               playScreenEffectForMessage(incoming.content, { isNew: true });
             }
             if (incoming?.id) {
@@ -2096,61 +2115,59 @@ function ConversationScreen() {
             setMessages(current => current.filter(message => message.id !== removed.id));
           }
     }, () => { void realtimeReloadRef.current(); });
-    const channel = supabase
-      .channel(subscriptionTopic(`chat-metadata-${conversationId}`))
-      .on(
-        "postgres_changes",
-        { event: "INSERT", schema: "public", table: "pinned_messages", filter: `conversation_id=eq.${conversationId}` },
-        (payload) => {
+    /* Shared dispatch bindings. pinned_messages carries replica identity
+       full (202608070001), so the DELETE binding filters by conversation
+       instead of waking on every pin removal in the product.
+       message_reactions has no conversation column; RLS scopes delivery
+       to my conversations and the handler checks loaded ids. */
+    const stopPins = subscribePostgres(
+      { table: "pinned_messages", filter: `conversation_id=eq.${conversationId}` },
+      (payload) => {
+        if (payload.eventType === "INSERT") {
           const row = payload.new as { message_id: string };
-          vibrate("tap");
+          if (isScreenActive()) vibrate("tap");
           setPinnedIds((current) => new Set([...current, row.message_id]));
+          return;
         }
-      )
-      .on("postgres_changes", { event: "DELETE", schema: "public", table: "pinned_messages" }, (payload) => {
-        const row = payload.old as { message_id?: string };
-        if (!row?.message_id) return;
-        setPinnedIds((current) => {
-          const next = new Set(current);
-          next.delete(row.message_id as string);
-          return next;
-        });
-      })
-      /* REACTIONS, LIVE. This channel was missing on native, so another
-         person's reaction only appeared after the thread was reopened. The
-         rows are applied by KEY, not appended: a duplicate delivery, an
-         INSERT that races our own optimistic row, and an UPDATE all collapse
-         to one row per (message, user). The count is derived later from those
-         rows, never incremented per event. */
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "message_reactions" }, (payload) => {
-        const row = payload.new as ChatReaction;
-        if (!row?.message_id || !loadedMessageIds.current.has(row.message_id)) return;
-        setReactions((current) => upsertReaction(current, row));
-      })
-      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "message_reactions" }, (payload) => {
-        const row = payload.new as ChatReaction;
-        if (!row?.message_id || !loadedMessageIds.current.has(row.message_id)) return;
-        setReactions((current) => upsertReaction(current, row));
-      })
-      .on("postgres_changes", { event: "DELETE", schema: "public", table: "message_reactions" }, (payload) => {
+        if (payload.eventType === "DELETE") {
+          const row = payload.old as { message_id?: string };
+          if (!row?.message_id) return;
+          setPinnedIds((current) => {
+            const next = new Set(current);
+            next.delete(row.message_id as string);
+            return next;
+          });
+        }
+      }
+    );
+    /* REACTIONS, LIVE. The rows are applied by KEY, not appended: a
+       duplicate delivery, an INSERT that races our own optimistic row,
+       and an UPDATE all collapse to one row per (message, user). */
+    const stopReactions = subscribePostgres({ table: "message_reactions" }, (payload) => {
+      if (payload.eventType === "DELETE") {
         const row = payload.old as Partial<ChatReaction>;
         if (!row?.message_id || !row?.user_id) return;
         if (!loadedMessageIds.current.has(row.message_id)) return;
         setReactions((current) =>
           removeReaction(current, { message_id: row.message_id as string, user_id: row.user_id as string })
         );
-      })
-      .subscribe();
+        return;
+      }
+      const row = payload.new as unknown as ChatReaction;
+      if (!row?.message_id || !loadedMessageIds.current.has(row.message_id)) return;
+      setReactions((current) => upsertReaction(current, row));
+    });
 
     return () => {
       stopMessages();
-      void supabase.removeChannel(channel);
+      stopPins();
+      stopReactions();
     };
-  }, [conversationId, userId, removals]));
+  }, [conversationId, userId, removals, isScreenActive]);
 
   /* Typing + Recording: verified sender events on the shared account channel.
      Shows "typing..." or "recording..." in header and in-thread bubble. */
-  useFocusEffect(useCallback(() => {
+  useEffect(() => {
     if (!userId || !conversationId) return;
     if (!isOnline()) {
       setOtherTyping(false);
@@ -2174,6 +2191,13 @@ function ConversationScreen() {
       setOtherTyping(false);
       setOtherRecording(false);
     };
+  }, [conversationId, userId]);
+  /* The subscription survives blur now; my own typing announcement must
+     not — leaving the thread still tells the peer I stopped. */
+  useFocusEffect(useCallback(() => () => {
+    if (!userId || !conversationId) return;
+    void typingManager.setTyping(conversationId, userId, false).catch(() => {});
+    void typingManager.setRecording(conversationId, userId, false).catch(() => {});
   }, [conversationId, userId]));
 
   /* Typing/recording announcements live in ComposerRow — they follow the store,
@@ -3269,10 +3293,14 @@ function ConversationScreen() {
           data={newestFirstRows}
           onViewableItemsChanged={onEmojiViewable}
           viewabilityConfig={emojiViewability}
-          initialNumToRender={12}
-          maxToRenderPerBatch={8}
-          windowSize={7}
-          updateCellsBatchingPeriod={50}
+          initialNumToRender={14}
+          maxToRenderPerBatch={12}
+          windowSize={11}
+          updateCellsBatchingPeriod={16}
+          /* Blanking guard: clipped-subview removal on an inverted list
+             is the classic Android blank-cell source during fast
+             scrolls; the memoized rows make the larger window cheap. */
+          removeClippedSubviews={false}
           inverted
           keyExtractor={transcriptKeyExtractor}
           contentContainerStyle={styles.list}

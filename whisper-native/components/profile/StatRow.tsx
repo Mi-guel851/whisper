@@ -26,6 +26,7 @@ export type ProfileStat = {
   /** `null` = unknown/loading. `0` is a real answer and is shown as such. */
   value: number | null;
   onPress?: () => void;
+  onPressIn?: () => void;
 };
 
 export function StatRow({ stats, appearance = "default" }: { stats: ProfileStat[]; appearance?: "own" | "default" }) {
@@ -49,6 +50,7 @@ export function StatRow({ stats, appearance = "default" }: { stats: ProfileStat[
             {stat.onPress ? (
               <Pressable
                 style={styles.press}
+                onPressIn={stat.onPressIn}
                 onPress={() => {
                   vibrate("tap");
                   stat.onPress?.();

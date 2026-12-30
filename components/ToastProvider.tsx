@@ -219,11 +219,10 @@ function ToastCard({
       aria-description={toast.description}
       className="pointer-events-auto inline-flex max-w-[min(22rem,calc(100vw-2rem))] cursor-grab items-center gap-2 overflow-hidden rounded-full px-4 py-2.5 active:cursor-grabbing"
       style={{
-        background: "var(--theme-glass-strong)",
+        /* Opaque pill: glass-strong alpha let content read through. */
+        background: "var(--theme-surface-solid)",
         border: "1px solid var(--theme-glass-border)",
         boxShadow: "var(--elev-3), inset 0 1px 0 color-mix(in srgb, var(--theme-glass-sheen) 80%, transparent)",
-        backdropFilter: "blur(28px) saturate(180%)",
-        WebkitBackdropFilter: "blur(28px) saturate(180%)",
         color: "var(--theme-text)",
       }}
     >

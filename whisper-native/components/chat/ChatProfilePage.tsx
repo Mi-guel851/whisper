@@ -21,7 +21,7 @@ import { useAnonName } from "@/lib/identity";
 import { safeErrorMessage } from "@/lib/errors";
 import { presenceManager } from "@/lib/presence";
 import { submitUserReport, USER_REPORT_REASONS, type UserReportReason } from "@/lib/reports";
-import { useSession } from "@/lib/session";
+import { useSessionIdentity } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 import { useToast } from "@/lib/toast";
@@ -36,7 +36,7 @@ export function ChatProfilePage() {
   const params = useLocalSearchParams<{ conversationId?: string | string[] }>();
   const conversationId = typeof params.conversationId === "string" ? params.conversationId : "";
   const isFocused = useIsFocused();
-  const { userId, loading: sessionLoading } = useSession();
+  const { userId, loading: sessionLoading } = useSessionIdentity();
   const { showToast } = useToast();
   // Preloaded routes must not replay another conversation/account's peer on
   // their first frame. Membership only comes from the caller-RLS row below.
@@ -179,7 +179,7 @@ export function ChatProfilePage() {
 
   useEffect(() => {
     if (!userId || !peerId || !isOnline()) return;
-    const unsubscribe = presenceManager.subscribe((users) => setOnline(users.some((user) => user.id === peerId)));
+    const unsubscribe = presenceManager.subscribeInterest(() => [peerId], (online) => setOnline(online.has(peerId)));
     void presenceManager.connect(userId);
     return unsubscribe;
   }, [peerId, userId]);

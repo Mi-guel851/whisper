@@ -83,6 +83,40 @@ function compileTypeScript(module, filename) {
 require.extensions[".ts"] = compileTypeScript;
 require.extensions[".tsx"] = compileTypeScript;
 
+const lazyMockRegistry = new Map();
+let loadDepth = 0;
+const explicitlyLoadedFiles = new Set();
+let lazyMockFallback = null;
+let lazyMockInstalled = false;
+function installLazyMockInterception() {
+  if (lazyMockInstalled) return;
+  lazyMockInstalled = true;
+  const original = Module._load;
+  Module._load = function (request, parent, isMain) {
+    /* Only app-tree modules get mocked requests: a package requiring
+       its own peer (react-test-renderer -> react) must see the real
+       package, not an earlier suite's stub. */
+    const repoRoot = path.dirname(nativeRoot);
+    const fromApp = parent?.filename && (
+      explicitlyLoadedFiles.has(parent.filename) ||
+      (parent.filename.startsWith(repoRoot) &&
+        !parent.filename.includes("node_modules") &&
+        !parent.filename.startsWith(path.join(nativeRoot, "tests")))
+    );
+    if (!fromApp) return original.call(this, request, parent, isMain);
+    if (lazyMockRegistry.has(request)) return lazyMockRegistry.get(request);
+    try {
+      const resolved = Module._resolveFilename(request, parent);
+      if (lazyMockRegistry.has(resolved)) return lazyMockRegistry.get(resolved);
+    } catch {}
+    if (lazyMockFallback) {
+      const fallback = lazyMockFallback(request);
+      if (fallback !== undefined) return fallback;
+    }
+    return original.call(this, request, parent, isMain);
+  };
+}
+
 module.exports = function loadTsx(filename, mocks) {
   // Platform compatibility defaults only. Explicit per-test animation callbacks
   // remain authoritative; business modules are never replaced here.
@@ -212,6 +246,30 @@ module.exports = function loadTsx(filename, mocks) {
       },
     };
 
+  /* Session split (phase 4): a test that mocks useSession implicitly
+     mocks the identity hooks too, derived from the same answer, so
+     suites do not each restate the split. Explicit mocks win. */
+  for (const [key, value] of Object.entries(mocks)) {
+    if (!/(^|\/)session$/.test(key) || !value || typeof value.useSession !== "function") continue;
+    mocks[key] = {
+      useUserId: () => value.useSession().userId ?? null,
+      useSessionIdentity: () => value.useSession(),
+      useAccessToken: () => value.useSession().session?.access_token ?? "",
+      ...value,
+    };
+  }
+  /* Presence interest subscriptions (phase 4) derive from a mocked
+     roster subscribe the same way. */
+  for (const [key, value] of Object.entries(mocks)) {
+    const manager = value?.presenceManager;
+    if (!manager || typeof manager.subscribe !== "function" || manager.subscribeInterest) continue;
+    manager.subscribeInterest = (getIds, listener) =>
+      manager.subscribe((users) => {
+        const online = new Set(users.map((user) => user.id));
+        listener(new Set([...getIds()].filter((id) => online.has(id))));
+      });
+  }
+
   let code = compiled.get(filename);
   if (!code) {
     const source = fs.readFileSync(filename, "utf8");
@@ -236,23 +294,27 @@ module.exports = function loadTsx(filename, mocks) {
       resolvedMocks.set(Module._resolveFilename(key, loaded), value);
     } catch {}
   }
-  const original = Module._load;
+  /* Lazy requires (phase 4 root graphs) resolve at call time, long
+     after this loader returns, so mock interception stays installed:
+     a registry keyed by resolved filename, latest load wins. */
+  /* Nested fallback loads must not overwrite the outer suite's mocks
+     (a design harness seeds react for one screen; its sub-imports load
+     with the plain react and would clobber the seed mid-compile). */
+  for (const [resolved, value] of resolvedMocks) {
+    if (loadDepth === 0 || !lazyMockRegistry.has(resolved)) lazyMockRegistry.set(resolved, value);
+  }
+  for (const [key, value] of Object.entries(mocks)) {
+    if (key === "__fallback") continue;
+    if (loadDepth === 0 || !lazyMockRegistry.has(key)) lazyMockRegistry.set(key, value);
+  }
+  if (typeof mocks.__fallback === "function") lazyMockFallback = mocks.__fallback;
+  installLazyMockInterception();
+  explicitlyLoadedFiles.add(filename);
+  loadDepth++;
   try {
-    Module._load = function (request, parent, isMain) {
-      if (Object.hasOwn(mocks, request)) return mocks[request];
-      try {
-        const resolved = Module._resolveFilename(request, parent);
-        if (resolvedMocks.has(resolved)) return resolvedMocks.get(resolved);
-      } catch {}
-      if (typeof mocks.__fallback === "function") {
-        const fallback = mocks.__fallback(request);
-        if (fallback !== undefined) return fallback;
-      }
-      return original.call(this, request, parent, isMain);
-    };
     loaded._compile(code, filename);
   } finally {
-    Module._load = original;
+    loadDepth--;
   }
   return loaded.exports;
 };

@@ -825,14 +825,13 @@ test("no runtime code requires the source JPGs that the EAS upload excludes", ()
   const sources = [
     readFileSync(new URL("app/_layout.tsx", root), "utf8"),
     readFileSync(new URL("app/(auth)/onboarding.tsx", root), "utf8"),
-    readFileSync(new URL("components/BootSplash.tsx", root), "utf8"),
   ];
   for (const source of sources) {
     assert.ok(!/img_2026/.test(source), "a require() of an .easignore'd file breaks `eas build`");
   }
 });
 
-test("the exact welcome artwork ships within its size budget while the launch splash stays drawn", () => {
+test("the exact welcome artwork ships within its size budget", () => {
   for (const dead of ["boot-art.png", "boot-fallback.jpg"]) {
     assert.ok(!existsSync(new URL(`assets/${dead}`, root)), `${dead} must not ship`);
   }

@@ -17,13 +17,15 @@ export function usePopupFade(visible: boolean, waitForMorph = false, onExitCompl
   const ticket = ++generation.current;
   if (visible) { presented.current = true; setMounted(true); }
   const done = (finished?: boolean) => { "worklet"; if (finished && !visible && !waitForMorph) runOnJS(finish)(ticket); };
-  progress.value = reduced ? withTiming(visible ? 1 : 0, { duration: MOTION_OPACITY_MS }, done) : withSpring(visible ? 1 : 0, SPRINGS.popup, done);
+  progress.value = reduced ? withTiming(visible ? 1 : 0, { duration: MOTION_OPACITY_MS }, done) : withSpring(visible ? 1 : 0, visible ? SPRINGS.popup : SPRINGS.sheet, done);
   const app = AppState.addEventListener("change", state => { if (state !== "active" && !desired.current) finish(ticket); });
-  return () => { app.remove(); };
+  const guard = visible ? null : setTimeout(() => finish(ticket), 650);
+  return () => { app.remove(); if (guard) clearTimeout(guard); };
  }, [visible, reduced, progress, finish, waitForMorph]);
  useEffect(() => () => cancelAnimation(progress), [progress]);
  const backdropStyle = useAnimatedStyle(() => ({ opacity: Math.max(0, Math.min(1, progress.value)) }));
- const popStyle = useAnimatedStyle(() => ({ opacity: Math.max(0, Math.min(1, progress.value)), transform: reduced ? [] : [{ scale: MOTION_DISTANCE.modal + progress.value * (1 - MOTION_DISTANCE.modal) }] }));
+ /* Rise in, transition DOWN out — same exit language as every sheet. */
+ const popStyle = useAnimatedStyle(() => ({ opacity: Math.max(0, Math.min(1, progress.value)), transform: reduced ? [] : [{ translateY: (1 - progress.value) * 56 }, { scale: MOTION_DISTANCE.modal + progress.value * (1 - MOTION_DISTANCE.modal) }] }));
  const finishExit = useCallback(() => finish(generation.current), [finish]);
  return { mounted: visible || mounted, backdropStyle, popStyle, progress, finishExit };
 }

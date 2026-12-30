@@ -53,7 +53,7 @@ async function announce(previous) {
   let toasts = 0, copies = 0;
   const context = vm.createContext({
     bootReport: Promise.resolve(previous), announced: { current: false },
-    Clipboard: { setStringAsync: async () => { copies++; } },
+    copyCrashReport: async () => { copies++; },
     showToast: () => { toasts++; }, formatIncident: x => x.message,
     safeErrorMessage: x => x, developerModeEnabled: () => false,
   });
@@ -62,7 +62,7 @@ async function announce(previous) {
   return { toasts, copies };
 }
 
-test("an uncertain previous launch never warns or overwrites the clipboard during splash", async () => {
+test("an uncertain previous launch never warns or overwrites the clipboard during launch", async () => {
   assert.deepEqual(await announce({ kind: "hard", message: "old marker" }), { toasts: 0, copies: 0 });
   assert.deepEqual(await announce(null), { toasts: 0, copies: 0 });
 });

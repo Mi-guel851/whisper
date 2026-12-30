@@ -78,10 +78,10 @@ test("a notification tap navigates on the first ready frame instead of 260 ms la
   );
 });
 
-test("the splash hand-off still fades for the full 260 ms", () => {
+test("instant open: no splash hand-off fade or artificial launch delay", () => {
   const layout = read("../app/_layout.tsx");
-  /* This delay is a FADE, not a wait: the destination paints underneath the
-     launch layer while it fades out. It must not be swept up with the
-     navigation delay that was removed above. */
-  assert.match(layout, /setTimeout\(finish,\s*260\)/);
+  /* The 240/260ms fade belonged to the deleted JS splash. The OS frame now
+     lifts directly on the destination's first painted frame. */
+  assert.doesNotMatch(layout, /setTimeout\(finish|LaunchOverlay|BootSplash|beginHide/);
+  assert.match(layout, /requestAnimationFrame\(\(\) => \{\s*inner = requestAnimationFrame/);
 });

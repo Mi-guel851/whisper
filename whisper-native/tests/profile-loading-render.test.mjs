@@ -52,6 +52,13 @@ function harness({ cached = null, loadProfile, loadPosts, loadSavedPosts = null,
   const sheet = (name) => function Sheet(props) { React.useEffect(() => { state.sheetMounts++; }, []); return React.createElement(name, props); };
   const mocks = {
     "expo-router": { router: { push: (route) => state.navigations.push(route), replace: noop, back: noop, canGoBack: () => false }, useFocusEffect: (callback) => React.useEffect(() => state.focused ? callback() : undefined, [callback, state.focused]) },
+    "@/lib/realtimeDispatch": {
+      subscribePostgres: (binding, callback) => {
+        const channel = { active: true, listeners: [{ config: binding, callback }] };
+        state.channels.push(channel);
+        return () => { channel.active = false; };
+      },
+    },
     "expo-clipboard": { setStringAsync: asyncNoop }, "expo-image-picker": {}, "@/lib/safeBlur": { BlurView: "BlurView", BlurTargetView: "BlurTargetView" },
     "@/lib/blur": { BLUR_METHOD: "none" },
     "expo-linear-gradient": { LinearGradient: "LinearGradient" }, "@react-native-async-storage/async-storage": { __esModule: true, default: { getItem: asyncNoop, setItem: asyncNoop } },
@@ -217,8 +224,8 @@ test("normal media uses bounded thumbnails; realtime work batches and releases o
     assert.match(media.props.uri, /variant=grid/);
     assert.match(media.props.fallbackUri, /variant=feed/);
     const channels = h.state.channels.filter(channel => channel.active);
-    assert.equal(channels.length, 1);
-    const likes = channels[0].listeners.find(listener => listener.config.table === "public_feed_likes");
+    assert.equal(channels.length, 3, "one shared dispatch binding per table");
+    const likes = channels.flatMap(channel => channel.listeners).find(listener => listener.config.table === "public_feed_likes");
     assert.equal(likes.config.filter, "post_id=in.(photo)");
     const before = h.state.likeReads;
     await Renderer.act(async () => {

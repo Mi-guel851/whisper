@@ -74,7 +74,7 @@ test("the inbox warms the threads a reader is most likely to open, on idle", () 
   assert.match(inbox, /void prewarmConversation\(userId, id\)/);
   /* The press path still warms too — it also feeds the snapshot when the read
      wins the race against the push transition. */
-  assert.match(inbox, /void prewarmConversation\(userId, conversation\.id\)/);
+  assert.match(inbox, /void prewarmConversation\(userId, id\)/);
 });
 
 test("prewarmConversation seeds the snapshot, not just SQLite's page cache", () => {
@@ -93,8 +93,12 @@ test("the snapshot never outlives the account", () => {
   const signOutAt = session.indexOf("const signOut = useCallback");
   const clearAt = session.indexOf("clearTranscriptMemory()", signOutAt);
   assert.ok(clearAt > signOutAt, "sign-out clears the RAM snapshot");
-  const mirrorClearAt = session.indexOf("await clearMirroredSession();", signOutAt);
-  assert.ok(clearAt > mirrorClearAt, "and does so with the stored session, before the shell empties");
+  /* Logout leaves first and cleans up in the background: the snapshot is
+     wiped synchronously, before the welcome navigation, not after the
+     network cleanup that now runs behind it. */
+  const navigateAt = session.indexOf('router.replace("/(auth)/onboarding"', signOutAt);
+  assert.ok(navigateAt > signOutAt, "sign-out navigates to the welcome page");
+  assert.ok(clearAt < navigateAt, "and clears the snapshot before leaving");
   /* The module binds an owner on every read and write. */
   assert.match(memory, /if \(value !== owner\) \{\s*owner = value;\s*snapshots\.clear\(\);/);
 });

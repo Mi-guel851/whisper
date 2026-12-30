@@ -73,23 +73,23 @@ test("pinning and unpinning a message flip before the write", () => {
 
 test("liking, saving, voting and reposting all land before the network", () => {
   const like = handler(engagement, "const toggleLike = useCallback(");
-  flipsFirst(like, "setLiked((value) => ({ ...value, [post.id]: optimistic.liked }));", "recordIntent(FEED_LIKE_KIND", "like");
+  flipsFirst(like, "store.patch(post.id, { liked: optimistic.liked, likeCount: optimistic.count });", "recordIntent(FEED_LIKE_KIND", "like");
   /* The like is queued, not awaited: an offline tap is kept, and only a server
      refusal rolls the heart back (see the rollback registered in the same hook). */
   assert.doesNotMatch(like, /await toggleLikeRow\(/, "the tap must not await the network");
   assert.match(engagement, /onIntentRollback\(FEED_LIKE_KIND, \(postId, restored\) =>/, "a refused like rolls back");
 
   const save = handler(engagement, "const toggleSaved = useCallback(");
-  flipsFirst(save, "setSavedIds((value) => ({ ...value, [post.id]: !wasSaved }));", "await toggleSave(", "save");
-  assert.match(save, /setSavedIds\(\(value\) => \(\{ \.\.\.value, \[post\.id\]: wasSaved \}\)\)/, "a failed save rolls back");
+  flipsFirst(save, "store.patch(post.id, { saved: !wasSaved });", "await toggleSave(", "save");
+  assert.match(save, /store\.patch\(post\.id, \{ saved: wasSaved \}\)/, "a failed save rolls back");
 
   const vote = handler(engagement, "const vote = useCallback(");
-  flipsFirst(vote, "setPollChoices((value) => ({ ...value, [post.id]: optionIndex }));", 'await supabase.rpc("vote_public_feed_poll"', "vote");
-  assert.match(vote, /setPollCounts\(\(value\) => \(\{ \.\.\.value, \[post\.id\]: previousCounts \}\)\)/, "a failed vote rolls back");
+  flipsFirst(vote, "pollChoice: optionIndex,", 'await supabase.rpc("vote_public_feed_poll"', "vote");
+  assert.match(vote, /pollCounts: previousCounts/, "a failed vote rolls back");
 
   const repost = handler(engagement, "const toggleRepost = useCallback(", 3200);
   flipsFirst(repost, "const next = flipLocalRepost(post.id);", "await toggleRepostRow(", "repost");
-  flipsFirst(repost, "setReposted((v) => ({ ...v, [post.id]: next }));", "await toggleRepostRow(", "repost/state");
+  flipsFirst(repost, "reposted: next,", "await toggleRepostRow(", "repost/state");
   assert.match(repost, /confirmServerRepost\(post\.id, was\);/, "a failed repost repairs the local mirror");
   assert.match(feedLocal, /export function flipLocalRepost/, "the local mirror is what makes an optimistic flip durable");
 });

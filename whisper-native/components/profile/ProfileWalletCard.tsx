@@ -8,7 +8,7 @@ import CoinChestIllustration from "./CoinChestIllustration";
 import { COLORS, GLASS, GRADIENT_COLORS, useStyles } from "@/lib/theme";
 
 /** Web WalletChip/CSS geometry with the same chest artwork; no live blur. */
-export function ProfileWalletCard({ balance, onPress }: { balance: number; onPress: () => void }) {
+export function ProfileWalletCard({ balance, onPress, onPressIn }: { balance: number; onPress: () => void; onPressIn?: () => void }) {
   const styles = useStyles(makeStyles);
   return <ProfileSurface radius={20} style={{ marginTop: 18, alignSelf: "stretch" }}><View style={styles.card}>
     <LinearGradient pointerEvents="none" colors={["rgba(34,211,238,0.08)", "rgba(139,92,246,0.06)", "transparent"]} start={{x:1,y:0.5}} end={{x:0,y:1}} style={StyleSheet.absoluteFill} />
@@ -21,7 +21,7 @@ export function ProfileWalletCard({ balance, onPress }: { balance: number; onPre
           <Text style={styles.balance} maxFontSizeMultiplier={1.2} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{balance.toLocaleString()}</Text>
           <Text style={styles.label}>COINS</Text>
         </View>
-        <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`Open the coin wallet. Balance ${balance.toLocaleString()} coins`} style={styles.action}>
+        <Pressable onPress={onPress} onPressIn={onPressIn} accessibilityRole="button" accessibilityLabel={`Open the coin wallet. Balance ${balance.toLocaleString()} coins`} style={styles.action}>
           <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
           <Text style={styles.actionText}>Get coins</Text><Ionicons name="arrow-forward" size={14} color={COLORS.contrast} />
         </Pressable>

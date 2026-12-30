@@ -20,7 +20,7 @@ import { vibrate } from "@/lib/haptics";
 import { peekProfileCache, readCachedProfile, whisperLink } from "@/lib/profile";
 import { isOnline, useNetworkState } from "@/lib/net";
 import { ConnectionRequired } from "@/components/ConnectionRequired";
-import { useSession } from "@/lib/session";
+import { useUserId } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { CARD_SHADOW, COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 import { GamesSkeleton } from "@/components/skeleton/presets";
@@ -31,7 +31,7 @@ import { GamesSkeleton } from "@/components/skeleton/presets";
 export default function Games() {
   const styles = useStyles(makeStyles);
   const router = useRouter();
-  const { userId } = useSession();
+  const userId = useUserId();
   const { showToast } = useToast();
 
   const network = useNetworkState();

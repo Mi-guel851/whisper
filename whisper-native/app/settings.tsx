@@ -19,6 +19,7 @@ import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "
 
 import { Screen } from "@/components/Screen";
 import { Sheet, SheetRow } from "@/components/Sheet";
+import { prefetchRouteOnPressIn } from "@/lib/routePrefetch";
 import { Toggle } from "@/components/Toggle";
 import { useAccount } from "@/lib/account";
 import { SkeletonBox, SkeletonRegion } from "@/components/skeleton/primitives";
@@ -59,7 +60,6 @@ import { ROUTES } from "@/constants/routes";
 import { useToast } from "@/lib/toast";
 import { COLORS, GLASS, RADIUS, cardMaterial, useStyles } from "@/lib/theme";
 import { CardSheen } from "@/components/ui/CardSheen";
-import { subscriptionTopic } from "@/lib/realtime";
 import { useVerifiedState } from "@/lib/verified";
 import { VERIFIED_ONLY_DMS_COPY, canEnableVerifiedOnlyDms } from "../../shared/verifiedDms";
 import { CHAT_AUTO_DELETE_24H_COLUMN, CHAT_EXPIRY_COPY } from "../../shared/chatExpiry";
@@ -80,7 +80,7 @@ export default function Settings() {
   const { session, signOut, userId, refreshPush } = useSession();
   const { showToast } = useToast();
   const { themeId, resolvedTheme } = useTheme();
-  const appearanceLabel = themeId === "system" ? "Follow device" : resolvedTheme === "mono" ? "Black & White" : resolvedTheme === "light" ? "Light" : "Dark";
+  const appearanceLabel = resolvedTheme === "mono" ? "Black & White" : "Dark";
   const [search, setSearch] = useState("");
   const [languageOpen, setLanguageOpen] = useState(false);
 
@@ -290,8 +290,8 @@ export default function Settings() {
       <SettingsQuery.Provider value={search}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll}>
         {search.trim() && ![...Object.keys(SETTINGS_SEARCH_INDEX), "Storage and Data"].some(title => settingsSectionMatch(search, title, title === "Storage and Data" ? "offline messages downloads media restoration sync" : "")) ? <Text accessibilityRole="text" style={styles.searchEmpty}>No settings found. Try “privacy”, “theme” or “notifications”.</Text> : null}
-        <Section title="Appearance"><SheetRow icon="color-palette-outline" label="Appearance" detail={appearanceLabel} onPress={() => router.push("/appearance")} /></Section>
-        <Section title="Storage and Data"><SheetRow icon="server-outline" label="Storage and Data" detail="Offline messages, downloads, restoration and sync" onPress={() => router.push("/storage-data")} /></Section>
+        <Section title="Appearance"><SheetRow icon="color-palette-outline" label="Appearance" detail={appearanceLabel} onPressIn={() => prefetchRouteOnPressIn("/appearance")} onPress={() => router.push("/appearance")} /></Section>
+        <Section title="Storage and Data"><SheetRow icon="server-outline" label="Storage and Data" detail="Offline messages, downloads, restoration and sync" onPressIn={() => prefetchRouteOnPressIn("/storage-data")} onPress={() => router.push("/storage-data")} /></Section>
 
         <Section title="Notifications">
           {rows.map((row) => (
@@ -485,16 +485,16 @@ export default function Settings() {
         </Section>
 
         <Section title="Account">
-          <SheetRow icon="key-outline" label="Change password" detail="Update your password while signed in" onPress={() => router.push("/change-password")} />
+          <SheetRow icon="key-outline" label="Change password" detail="Update your password while signed in" onPressIn={() => prefetchRouteOnPressIn("/change-password")} onPress={() => router.push("/change-password")} />
           <SheetRow
             icon="shield-checkmark-outline"
             label="Activity log"
-            onPress={() => router.push("/activity-log")}
+            onPressIn={() => prefetchRouteOnPressIn("/activity-log")} onPress={() => router.push("/activity-log")}
           />
           <SheetRow
             icon="ban-outline"
             label="Blocked accounts"
-            onPress={() => router.push("/blocklist")}
+            onPressIn={() => prefetchRouteOnPressIn("/blocklist")} onPress={() => router.push("/blocklist")}
           />
           {identityKnown ? (
             <>
@@ -548,8 +548,8 @@ export default function Settings() {
             onPress={() => router.push({ pathname: "/legal", params: { slug: "guidelines" } })}
           />
 
-          <SheetRow icon="bulb-outline" label="Feedback" onPress={() => router.push("/feedback")} />
-          <SheetRow icon="help-buoy-outline" label="Contact support" onPress={() => router.push("/contact-support")} />
+          <SheetRow icon="bulb-outline" label="Feedback" onPressIn={() => prefetchRouteOnPressIn("/feedback")} onPress={() => router.push("/feedback")} />
+          <SheetRow icon="help-buoy-outline" label="Contact support" onPressIn={() => prefetchRouteOnPressIn("/contact-support")} onPress={() => router.push("/contact-support")} />
         </Section>
         <Section title="About">
           <SheetRow icon="color-palette-outline" label="Artwork credits" onPress={() => router.push({ pathname: "/legal", params: { slug: "credits" } })} />

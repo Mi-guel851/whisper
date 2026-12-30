@@ -40,15 +40,15 @@ test("no JavaScript bottom-sheet engine is installed or imported", () => {
 });
 
 test("the sheet commits through one UI-thread spring, not a snap-point list", () => {
-  assert.match(surface, /withSpring\(open \? 0 : 1, SPRINGS\.popup/, "open and close are the same spring");
-  assert.match(surface, /transform: \[\{ translateY: \(1 - travel\.value\) \* heightRef\.current \+ drag\.value \}\]/, "the panel travels on translateY alone");
+  assert.match(surface, /withSpring\(open \? 0 : 1, open \? SPRINGS\.popup : SPRINGS\.sheet/, "open pops, exit slides down on the sheet spring");
+  assert.match(surface, /transform: \[\{ translateY: travel\.value \* heightRef\.current \+ drag\.value \}\]/, "travel 0=seated 1=below: close translates DOWN out");
   assert.doesNotMatch(surface, /snapToIndex|snapPoints|enableDynamicSizing/, "no snap points and no dynamic sizing pass");
   assert.match(surface, /onLayout=/, "height is reported once by the panel's own layout");
 });
 
-test("the exit is finished by the animation, never by a timer", () => {
+test("the exit is finished by the animation, with a safety expiry", () => {
   assert.match(surface, /if \(!done\) return;\s*\n\s*if \(open\) runOnJS\(seat\)\(\);\s*\n\s*else runOnJS\(finish\)\(\)/, "completion is read on the UI thread");
-  assert.doesNotMatch(surface, /setTimeout/, "a superseded close must not survive as a queued callback");
+  assert.match(surface, /setTimeout\(finish, 650\)/, "a missed callback can never leave a modal window over the app");
 });
 
 test("the drag gesture only owns the header strip", () => {
@@ -77,7 +77,7 @@ test("the sheet keeps its own window, and the module says why", () => {
   assert.match(verdicts, /RNS_GAMMA_ENABLED/, "with the reason recorded next to the flag");
   assert.match(verdicts, /the tab bar is drawn over every scene in the tab stack/, "and the reason the window is kept");
   assert.match(sheet, /<Modal transparent visible animationType="none" statusBarTranslucent/, "the sheet raises one window");
-  assert.match(sheet, /<PopupBackdrop active=\{visible\}\/>/, "and retains the one page-level frost while it is up");
+  assert.match(sheet, /<PopupBackdrop active=\{visible \|\| retained\}\/>/, "and retains the one page-level frost while it is up");
 });
 
 test("a centred card is not a bottom sheet", () => {

@@ -1,6 +1,6 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { useSignInGate } from "@/components/SignInPrompt";
-import { useSession } from "@/lib/session";
+import { useUserId } from "@/lib/session";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { WordWall } from "@/components/WordWall";
 import { LinearGradient } from "expo-linear-gradient";
@@ -13,7 +13,7 @@ import { ROUTES } from "@/constants/routes";
 import { apiBase } from "@/lib/feed";
 import { vibrate } from "@/lib/haptics";
 import { useToast } from "@/lib/toast";
-import { COLORS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, PALETTE_ID, useStyles } from "@/lib/theme";
 import { StreakChip } from "./StreakChip";
 
 /**
@@ -53,7 +53,7 @@ const HERO_ORB_BOTTOM = { dark: "transparent", light: "transparent", mono: "tran
 export function HomeHero({ displayName, username, verified = false }: { displayName?: string | null; username?: string | null; verified?: boolean }) {
   const pathname = usePathname();
   const styles = useStyles(makeStyles);
-  const { userId } = useSession();
+  const userId = useUserId();
   const tint = GLASS.paletteId;
   const { showToast } = useToast();
   const { gate, prompt } = useSignInGate();
@@ -156,9 +156,9 @@ const makeStyles = () =>
     card: {
       overflow: "hidden",
       borderWidth: 1,
-      borderColor: GLASS.tint === "dark" ? "#3d1a6e" : "rgba(109, 63, 224, 0.18)",
+      borderColor: PALETTE_ID === "mono" ? "#2f3336" : GLASS.tint === "dark" ? "#3d1a6e" : "rgba(109, 63, 224, 0.18)",
       borderRadius: 18,
-      backgroundColor: GLASS.tint === "dark" ? "#170a2c" : "#ffffff",
+      backgroundColor: PALETTE_ID === "mono" ? "#16181c" : GLASS.tint === "dark" ? "#170a2c" : "#ffffff",
     },
     orb: { position: "absolute", width: 220, height: 220, borderRadius: 110, overflow: "hidden" },
     orbTop: { top: -92, right: -72 },

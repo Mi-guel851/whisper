@@ -10,8 +10,8 @@ test('native tab controls use bundled web silhouettes and independent selected s
   const layout = read('app/(tabs)/_layout.tsx');
   const icons = read('lib/nativeTabIcons.ts');
   assert.match(layout, /<NativeTabs/);
-  /* The focused icon follows the palette: `nativeTabIcons()` swaps in the
-     baked Whisper ramp for every palette but mono (lib/nativeTabIcons.ts). */
+  /* Template silhouettes in both dark themes; the palette reaches them
+     through the native tint list (lib/nativeTabIcons.ts). */
   assert.match(layout, /const icons = nativeTabIcons\(\)/);
   assert.match(layout, /src=\{icons\[item.name\]\}/);
   assert.match(layout, /renderingMode="template"/);
@@ -33,26 +33,22 @@ test('native tab controls use bundled web silhouettes and independent selected s
   assert.notDeepEqual(fs.readFileSync(path.join(root, 'assets/tab-icons/whispers-off.png')), fs.readFileSync(path.join(root, 'assets/tab-icons/whispers-on.png')));
 });
 
-test('the focused icon carries the baked Whisper ramp everywhere but mono', () => {
+test('stock container tinting colours both dark themes from the first frame', () => {
+  /* The baked-gradient selected icon required disabling Material's container
+     tint and tinting idle drawables through a side channel; Home starts
+     selected, so its idle tint could never apply and the pure-white template
+     showed white-on-white. Both palettes now use the template silhouettes
+     and the native tint list (idle colour / brand selected colour). */
   const icons = read('lib/nativeTabIcons.ts');
-  assert.match(icons, /export function nativeTabIcons\(paletteId: string = PALETTE_ID\)/);
-  assert.match(icons, /paletteId === "mono" \? NATIVE_TAB_ICONS : NATIVE_TAB_ICONS_GRADIENT/);
-  for (const name of ['home', 'discover', 'inbox', 'whispers', 'profile']) {
-    const file = `${name}-on-gradient`;
-    assert.ok(icons.includes(`${file}.png`), `the ramp is wired for ${name}`);
-    assert.ok(fs.existsSync(path.join(root, `assets/tab-icons/source/${name}-on.svg`)));
-    for (const scale of [1, 2, 3]) {
-      const png = PNG.sync.read(fs.readFileSync(path.join(root, `assets/tab-icons/${file}${scale === 1 ? '' : `@${scale}x`}.png`)));
-      assert.equal(png.width, 22 * scale);
-      assert.equal(png.height, 22 * scale);
-      /* The ramp, not a recolour: at least three distinct opaque hues ride
-         the diagonal (cyan -> blue -> violet, the brand gradient). */
-      const hues = new Set();
-      for (let index = 0; index < png.data.length; index += 4) {
-        const [r, g, b, a] = png.data.slice(index, index + 4);
-        if (a > 200) hues.add(`${Math.round(r / 32)}-${Math.round(g / 32)}-${Math.round(b / 32)}`);
-      }
-      assert.ok(hues.size >= 3, `${file}@${scale} carries a gradient, got ${hues.size} hue buckets`);
-    }
-  }
+  assert.doesNotMatch(icons, /require\([^)]*on-gradient/, 'no gradient artwork is wired');
+  assert.match(icons, /return NATIVE_TAB_ICONS;/);
+  const layout = read('app/(tabs)/_layout.tsx');
+  assert.match(layout, /iconColor=\{\{ default: palette\.idle, selected: palette\.selected \}\}/);
+  assert.match(layout, /selectedColor=\{palette\.selected\}/);
+  const palette = read('lib/nativeTabBar.ts');
+  assert.match(palette, /selected: COLORS\.purple/, 'selected is the brand colour (violet dark, white mono)');
+  assert.match(palette, /idle: dark \? "rgba\(255,255,255,0\.55\)"/);
+  const patch = read('scripts/patch-native-tabs.cjs');
+  assert.doesNotMatch(patch, /itemIconTintList = null/, 'the patch must not disable the container tint');
+  assert.doesNotMatch(patch, /WHISPER_TAB_GRADIENT_ICON/);
 });

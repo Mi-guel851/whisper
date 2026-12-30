@@ -7,10 +7,12 @@ import { Alert, StyleSheet, Text, View } from "react-native";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
 
 import { Sheet } from "@/components/Sheet";
+import { preloadVerificationSheet } from "@/components/lazySheets";
+import { prefetchRouteOnPressIn } from "@/lib/routePrefetch";
 import { resetBadges } from "@/lib/badges";
 import { vibrate } from "@/lib/haptics";
 import { detachNotifications } from "@/lib/push";
-import { useSession } from "@/lib/session";
+import { useSessionIdentity } from "@/lib/session";
 import { COLORS, FILLS, GLASS, useStyles, withAlpha } from "@/lib/theme";
 import type { Profile } from "@/lib/types";
 
@@ -90,20 +92,36 @@ export function AccountOptionsSheet({
   onOpenVerification?: () => void;
 }) {
   const styles = useStyles(makeStyles);
-  const { signOut } = useSession();
+  const { signOut } = useSessionIdentity();
   /* The verification row's three faces. "Verified" is the server's answer
      recomputed against the clock, never a flag taken on trust. */
   const verified = Boolean(verification?.verified);
   const pending = !verified && verification?.latest?.status === "pending";
 
-  const pendingNavigation = useRef<(() => void) | null>(null);
-  useEffect(() => { if (visible) pendingNavigation.current = null; }, [visible]);
-  const finishNavigation = () => { const action = pendingNavigation.current; pendingNavigation.current = null; action?.(); };
+  /* PARALLEL EXIT + PUSH for routes: the push starts in the same turn as
+     the close, so the sheet slides down over the incoming screen instead
+     of the tap waiting out the full exit spring before anything moves.
+     One navigation per open — the guard resets when the sheet reopens,
+     and the rows stop receiving touches once `visible` flips.
+     The verification row is the one exception: it opens another sheet,
+     and two modal windows must not stack mid-exit, so it still waits for
+     onDismiss. Its chunk preloads on press-in instead. */
+  const pendingSheet = useRef<(() => void) | null>(null);
+  const navigated = useRef(false);
+  useEffect(() => {
+    if (visible) {
+      pendingSheet.current = null;
+      navigated.current = false;
+    }
+  }, [visible]);
+  const finishSheet = () => { const action = pendingSheet.current; pendingSheet.current = null; action?.(); };
 
   const go = (route: Parameters<typeof router.push>[0]) => {
+    if (navigated.current) return;
+    navigated.current = true;
     vibrate("tap");
-    pendingNavigation.current = () => router.push(route);
     onClose();
+    router.push(route);
   };
 
   const doSignOut = async () => {
@@ -130,7 +148,7 @@ export function AccountOptionsSheet({
       variant="center"
       visible={visible}
       onClose={onClose}
-      onDismiss={finishNavigation}
+      onDismiss={finishSheet}
       title="Account options"
       showClose
       scroll
@@ -142,9 +160,12 @@ export function AccountOptionsSheet({
           one-tap application. */}
       {onOpenVerification ? (
         <Pressable
+          onPressIn={preloadVerificationSheet}
           onPress={() => {
+            if (navigated.current) return;
+            navigated.current = true;
             vibrate("tap");
-            pendingNavigation.current = onOpenVerification;
+            pendingSheet.current = onOpenVerification;
             onClose();
           }}
           style={borderlessPopupStyle(styles.row)}
@@ -189,6 +210,7 @@ export function AccountOptionsSheet({
           return (
             <Pressable
               key={row.title}
+              onPressIn={() => prefetchRouteOnPressIn(row.route as string)}
               onPress={() => go(row.route)}
               style={borderlessPopupStyle(styles.row)}
               android_ripple={{ color: FILLS[1] }}

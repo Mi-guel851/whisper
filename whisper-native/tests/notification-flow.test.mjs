@@ -32,11 +32,12 @@ test("the device is released however the account ends, not only through the Sett
   const session = read("../lib/session.tsx");
   assert.match(session, /if \(previous && previous !== userId\) \{\s*void releaseDeviceSession\(previous, \{ revokeToken: false \}\)/,
     "an account that changes or ends is released");
-  assert.match(session, /if \(userId\) \{\s*void enterDeviceSession\(userId\)/);
+  /* Entry is idle-deferred off the first frame; release stays immediate. */
+  assert.match(session, /const idle = scheduleIdleTask\(\(\) => \{\s*void enterDeviceSession\(userId\)/);
   const release = session.indexOf("void releaseDeviceSession(previous");
   const enter = session.indexOf("void enterDeviceSession(userId)");
   assert.ok(release >= 0 && release < enter, "the old account is released before the new one is entered");
-  assert.match(session, /return watchPushTokenRefresh\(userId\);/);
+  assert.match(session, /const stopWatch = watchPushTokenRefresh\(userId\);/);
 });
 
 test("the release gates presentation before it touches anything else", () => {

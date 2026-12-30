@@ -54,8 +54,9 @@ import { startChatWithFriend } from "@/lib/friends";
 import { vibrate } from "@/lib/haptics";
 import { useAnonName } from "@/lib/identity";
 import { presenceManager } from "@/lib/presence";
-import { subscriptionTopic } from "@/lib/realtime";
-import { useSession } from "@/lib/session";
+import { subscribePostgres } from "@/lib/realtimeDispatch";
+import { createFocusGate } from "@/lib/focusGateCore";
+import { useUserId } from "@/lib/session";
 import { useObserveScreenReady } from "@/lib/useObserveScreenReady";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
@@ -141,14 +142,21 @@ type BlockPrompt = {
 };
 
 export default function DmsAccountRoute() {
-  const { userId } = useSession();
+  const userId = useUserId();
   return <Dms key={userId ?? "signed-out"} />;
 }
 
 function Dms() {
   const isScreenActive = useScreenActive();
+  /* Focus gate (phase 4): this tab stays mounted while blurred, and its
+     live/local subscribers used to reconcile every event anyway. While
+     blurred they only mark dirty; the focus effect below reconciles once.
+     Persistence (sync engine) and badges (root watcher) are outside the
+     gate, so nothing correct waits for this tab to be looked at. */
+  const focusGateRef = useRef(createFocusGate());
+  const reconcileRef = useRef<(() => void) | null>(null);
   const styles = useStyles(makeStyles);
-  const { userId } = useSession();
+  const userId = useUserId();
   const { showToast } = useToast();
 
   const [rows, setRows] = useState<ConversationRow[]>([]);
@@ -348,16 +356,29 @@ function Dms() {
         if(pendingDeltaIds.size&&alive&&!deltaTimer)deltaTimer=setTimeout(()=>{void flushDelta();},50);
       }
     };
+    let fullDirty=false;
     const onLocalChange=(change?:LocalChange)=>{
       if(!alive||localAccount()!==userId)return;
       if(change?.kind&&change.kind!=="inbox")return;
       const ids=change?.conversationIds;
+      if(!focusGateRef.current.noteEvent()){
+        /* Blurred: remember exactly what changed, reconcile on focus. */
+        if(ids&&ids.length&&ids.length<=200)for(const id of ids)pendingDeltaIds.add(id);
+        else fullDirty=true;
+        return;
+      }
       if(ids&&ids.length&&ids.length<=200){
         for(const id of ids)pendingDeltaIds.add(id);
         if(!deltaTimer)deltaTimer=setTimeout(()=>{void flushDelta();},50);
         return;
       }
       refresh();
+    };
+    reconcileRef.current=()=>{
+      if(!alive)return;
+      if(fullDirty){fullDirty=false;pendingDeltaIds.clear();refresh();}
+      else if(pendingDeltaIds.size)void flushDelta();
+      refreshReactionPreviewsRef.current?.();
     };
     localRefresh.current = refresh; refresh();
     const stop = subscribeLocal(userId, onLocalChange);
@@ -476,6 +497,11 @@ function Dms() {
         scheduleIdleTask(() => {
           if (inboxOwner.current !== userId) return;
           for (const id of warm) void prewarmConversation(userId, id);
+          /* Warm the conversation ROUTE SHELL too: first tap used to pay
+             module evaluation + mount of the whole chat screen inside the
+             transition. Prefetching with the top chat mounts it behind
+             the inbox at idle instead. */
+          if (warm[0]) router.prefetch({ pathname: "/conversation", params: { conversationId: warm[0] } });
         });
       }
     } catch (error) {
@@ -660,8 +686,15 @@ function Dms() {
          messages table on the next offline hydration. */
       if (event.eventType === "DELETE" && cid && (message.id ?? event.old.id))
         void tombstoneMessage(userId, message.id ?? event.old.id!, cid).catch(() => {});
-      if (!isScreenActive()) inboxLoadedAt.current = 0;
       if (event.eventType === "INSERT" && message.sender_id !== userId && message.id) queueDelivered([message.id]);
+      if (!focusGateRef.current.noteEvent()) {
+        /* Blurred tab: tombstone + delivered ack above are correctness and
+           stay; the reconcile (apply/pull/publish/save) waits for focus,
+           where the dirty gate + stale stamp force exactly one refresh.
+           The sync engine persists the row meanwhile. */
+        inboxLoadedAt.current = 0;
+        return;
+      }
       /* Outside the window: scoped pull, never a full reload. DELETE for an
          unloaded conversation needs nothing — it is not on screen. */
       if (cid && !inboxSnapshotRef.current.rows.some(row => row.id === cid)) {
@@ -736,13 +769,22 @@ function Dms() {
   );
 
   useFocusEffect(useCallback(() => {
+    if (focusGateRef.current.setFocused(true)) reconcileRef.current?.();
+    return () => { focusGateRef.current.setFocused(false); };
+  }, []));
+
+  useFocusEffect(useCallback(() => {
     if (!userId) {
       setOnlineIds(new Set());
       return;
     }
-    const unsubscribe = presenceManager.subscribe((users) => {
-      setOnlineIds(previous => reuseSet(previous, new Set(users.map((user) => user.id))));
-    });
+    const unsubscribe = presenceManager.subscribeInterest(
+      () => [
+        ...inboxSnapshotRef.current.rows.map((row) => otherParticipant(row, userId)),
+        ...inboxSnapshotRef.current.friendIds,
+      ],
+      (online) => setOnlineIds(previous => reuseSet(previous, new Set(online)))
+    );
     const connectTask = scheduleUiWork(() => { void presenceManager.connect(userId); });
     return () => {
       connectTask.cancel();
@@ -776,7 +818,7 @@ function Dms() {
 
   /* Reactions do not write a DM. One focused subscription and one batched read
      keep them live without refreshing friendships, counts or the whole inbox. */
-  useFocusEffect(useCallback(() => {
+  useEffect(() => {
     if (!userId) return;
     const refresh = createInboxReactionRefresh(
       () => fetchInboxReactions(supabase, inboxSnapshotRef.current.rows.map(row => row.id)),
@@ -787,17 +829,20 @@ function Dms() {
         publishSnapshot(next);
       },
     );
-    const channel = supabase.channel(subscriptionTopic(`inbox-reactions-${userId}`))
-      .on("postgres_changes", { event: "*", schema: "public", table: "message_reactions" }, () => {
-        if (isScreenActive()) refresh.refresh();
-      }).subscribe(status => { if (status === "SUBSCRIBED") refresh.refresh(); });
+    /* Shared dispatch binding: the same message_reactions channel the
+       sync engine and open conversation hold (RLS scopes delivery to my
+       conversations). Blurred events mark the focus gate dirty; the
+       reconcile on focus refreshes reaction previews once. */
+    const stop = subscribePostgres({ table: "message_reactions" }, () => {
+      if (focusGateRef.current.noteEvent()) refresh.refresh();
+    });
     refreshReactionPreviewsRef.current = refresh.refresh;
     refresh.refresh();
     return () => {
       if (refreshReactionPreviewsRef.current === refresh.refresh) refreshReactionPreviewsRef.current = null;
-      refresh.dispose(); void supabase.removeChannel(channel);
+      refresh.dispose(); stop();
     };
-  }, [isScreenActive, publishSnapshot, userId]));
+  }, [publishSnapshot, userId]);
 
   /* Keep the field ahead of the list: typing must not wait for a 1,000-row
      filter. The deferred query settles into the same memoised pass, and the
@@ -929,14 +974,12 @@ function Dms() {
       if (now < navLockUntil.current) return;
       navLockUntil.current = now + 600;
       vibrate("tap");
-      clearUnread(conversation.id);
-      unreadRevisions.current.set(conversation.id, (unreadRevisions.current.get(conversation.id) ?? 0) + 1);
-      setUnread((current) => (current[conversation.id] ? { ...current, [conversation.id]: 0 } : current));
       const other = userId ? otherParticipant(conversation, userId) : null;
-      if (userId) {
-        void clearConversationUnread(userId, conversation.id).catch(() => {});
-        void prewarmConversation(userId, conversation.id);
-      }
+      /* NAVIGATE FIRST. Unread bookkeeping used to run before the push:
+         state writes re-rendered the inbox in the navigation commit and
+         DB writes queued on the serial local queue ahead of the chat's own
+         hydration reads. Press-in already prewarmed the thread (single-
+         flight now); a second prewarm here was pure queue pileup. */
       const open = () => {
         router.push({
           pathname: "/conversation",
@@ -954,6 +997,14 @@ function Dms() {
         void setLocalValue(userId, `scroll-anchor:${conversation.id}`, hitId).catch(() => {});
       }
       open();
+      /* Deferred to idle/transition-end: badge clears a beat later, the
+         chat opens now. */
+      scheduleUiWork(() => {
+        clearUnread(conversation.id);
+        unreadRevisions.current.set(conversation.id, (unreadRevisions.current.get(conversation.id) ?? 0) + 1);
+        setUnread((current) => (current[conversation.id] ? { ...current, [conversation.id]: 0 } : current));
+        if (userId) void clearConversationUnread(userId, conversation.id).catch(() => {});
+      });
     },
     [clearUnread, localSearchHits, userId]
   );
@@ -1518,6 +1569,7 @@ function ChatCardBase({
     if (!warmed || warmed.id !== conversation.id || Date.now() - warmed.at > 5000) {
       warmedRef.current = { id: conversation.id, at: Date.now() };
       void prewarmConversation(myId, conversation.id);
+      router.prefetch({ pathname: "/conversation", params: { conversationId: conversation.id } });
     }
     anchorMeasureTimerRef.current = setTimeout(() => {
       anchorMeasureTimerRef.current = null;
@@ -1853,11 +1905,11 @@ const makeStyles = () =>
       paddingHorizontal: 7,
       paddingVertical: 2,
       borderRadius: 999,
-      backgroundColor: UNREAD_BLUE,
+      backgroundColor: COLORS.purple,
       alignItems: "center",
       justifyContent: "center",
     },
-    unreadText: { color: "#FFFFFF", fontSize: 12, lineHeight: emojiSafeLineHeight(12), fontWeight: "600" },
+    unreadText: { color: COLORS.contrast, fontSize: 12, lineHeight: emojiSafeLineHeight(12), fontWeight: "600" },
     unreadDot: { width: 7, height: 7, borderRadius: 3.5, backgroundColor: "#FFFFFF" },
 
     /* loading / empty */

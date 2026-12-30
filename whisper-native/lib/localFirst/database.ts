@@ -34,8 +34,54 @@ export function subscribeLocal(owner: string, listener: (change?: LocalChange) =
     set.delete(listener);
   };
 }
+/**
+ * Notifications are coalesced per owner within the current microtask turn
+ * (phase 4): a sync pass that saves many conversations used to wake every
+ * subscriber once per save, and each wake-up re-read/reconciled. Notices
+ * merge by kind (conversation ids union; an unscoped notice absorbs the
+ * rest, since it already means "unknown scope — refresh fully"), then
+ * deliver once. Every consumer already treats the notice as async work
+ * (delta timers, refreshes), so the microtask hop changes no contract.
+ */
+const pendingNotices = new Map<string, LocalChange[]>();
 export function notifyLocal(owner: string, change?: LocalChange) {
-  for (const callback of changes.get(owner) ?? []) callback(change);
+  const queue = pendingNotices.get(owner);
+  if (queue) {
+    queue.push(change ?? {});
+    return;
+  }
+  pendingNotices.set(owner, [change ?? {}]);
+  queueMicrotask(() => {
+    const notices = pendingNotices.get(owner) ?? [];
+    pendingNotices.delete(owner);
+    const listeners = changes.get(owner);
+    if (!listeners?.size) return;
+    const deliver = (notice?: LocalChange) => {
+      for (const callback of [...listeners]) {
+        try {
+          callback(notice);
+        } catch {
+          console.warn("[local] change listener failed");
+        }
+      }
+    };
+    if (notices.some((notice) => !notice.kind)) {
+      deliver(undefined);
+      return;
+    }
+    const byKind = new Map<string, LocalChange>();
+    for (const notice of notices) {
+      const groupKey = notice.kind === "kv" ? `kv:${notice.key ?? ""}` : notice.kind!;
+      const existing = byKind.get(groupKey);
+      if (!existing) {
+        byKind.set(groupKey, { ...notice, conversationIds: notice.conversationIds ? [...notice.conversationIds] : undefined });
+      } else if (notice.conversationIds?.length) {
+        const merged = new Set([...(existing.conversationIds ?? []), ...notice.conversationIds]);
+        existing.conversationIds = [...merged];
+      }
+    }
+    for (const notice of byKind.values()) deliver(notice);
+  });
 }
 
 async function open(owner: string): Promise<SQLiteDatabase> {

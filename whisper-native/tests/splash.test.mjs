@@ -4,9 +4,8 @@ import { createHash } from "node:crypto";
 import { test } from "node:test";
 import {
   WELCOME_ART, WELCOME_BUTTON, WELCOME_ORBIT, WELCOME_ORBIT_START_DEG, WELCOME_ORBIT_TURN_MS, SPLASH_ART, SPLASH_DASH,
-  SPLASH_MAX_PROGRESS_MS, containArtwork, imageRegion,
-  isSplashDestination, isWelcomeRoute, splashDestinationReady, splashProgressLimit,
-  SPLASH_COPY, SPLASH_FOOTER, SPLASH_MARK_ASSET_CORE, SPLASH_MARK_CORE,
+  containArtwork, imageRegion,
+  SPLASH_FOOTER, SPLASH_MARK_ASSET_CORE, SPLASH_MARK_CORE,
   SPLASH_MARK_FIELD, SPLASH_RAMP, SPLASH_STARS, SPLASH_TAGLINE,
 } from "../lib/splashLayout.ts";
 
@@ -50,7 +49,7 @@ function assetHash(name) {
   return createHash("sha256").update(readFileSync(new URL(`../assets/${name}`, import.meta.url))).digest("hex");
 }
 
-test("welcome restores the exact original art and a compact complete fallback; the launch splash remains drawn", () => {
+test("welcome restores the exact original art and a compact complete fallback", () => {
   // The two WebP hashes are the actual historical artwork, not a recreation.
   assert.equal(assetHash("welcome-base.webp"), "e697d1444e173a4a74f9a908326c4b04976a6a67171f6cb74d4663232522811d");
   assert.equal(assetHash("welcome-orbit.webp"), "f6f91b8f06856a05a9760826b887953c12b4cafc0bd368b3910e894a2b5eb77c");
@@ -114,150 +113,62 @@ test("both pictures and their live controls fit phones, iPads and tablet split v
   }
 });
 
-test("the dash completes only for a painted screen, and signed-out opens welcome", () => {
-  /* The launch floor: the bar finishes with the user's requested five-second
-     choreography. The first real route gates the reveal, and the 9s MAX still
-     bounds a stuck launch. */
-  assert.equal(SPLASH_MAX_PROGRESS_MS, 5000);
-  assert.equal(splashProgressLimit(false, false, false), 0.48);
-  assert.equal(splashProgressLimit(true, false, false), 0.74);
-  assert.equal(splashProgressLimit(true, true, false), 0.94);
-  assert.equal(splashProgressLimit(true, true, true), 1);
-  assert.equal(isSplashDestination([], false), false);
-  assert.equal(isSplashDestination(["index"], true), false);
-  assert.equal(isSplashDestination(["app"], true), false);
-  assert.equal(isSplashDestination(["(auth)", "login"], true), false);
-  assert.equal(isSplashDestination(["admin"], false), false);
-  assert.equal(isSplashDestination(["(auth)", "onboarding"], false), true);
-  assert.equal(isWelcomeRoute(["(auth)", "onboarding"]), true);
-  assert.equal(isSplashDestination(["(tabs)", "feed"], true), true);
-  assert.equal(isSplashDestination(["conversation"], true), true);
-  assert.equal(splashDestinationReady(["(auth)", "onboarding"], false, true, false), false);
-  assert.equal(splashDestinationReady(["(auth)", "onboarding"], false, true, true), true);
-  assert.equal(splashDestinationReady(["(tabs)", "feed"], true, true, false), true);
-  assert.equal(splashDestinationReady(["(auth)", "login"], false, true, false), true);
-  assert.equal(splashDestinationReady(["(auth)", "login"], false, false, true), false);
-  assert.equal(splashDestinationReady(["index"], false, true, true), false);
+test("instant open: no JS splash, no floor; signed-out opens welcome, signed-in opens feed", () => {
   const index = readFileSync(new URL("../app/index.tsx", import.meta.url), "utf8");
   const root = readFileSync(new URL("../app/_layout.tsx", import.meta.url), "utf8");
   const welcome = readFileSync(new URL("../app/(auth)/onboarding.tsx", import.meta.url), "utf8");
-  const startup = readFileSync(new URL("../lib/startup.ts", import.meta.url), "utf8");
-  const boot = readFileSync(new URL("../components/BootSplash.tsx", import.meta.url), "utf8");
+  const authLayout = readFileSync(new URL("../app/(auth)/_layout.tsx", import.meta.url), "utf8");
 
+  /* The splash machinery is deleted, not shortened. */
+  for (const dead of ["../components/BootSplash.tsx", "../lib/startup.ts", "../lib/WelcomeArtworkReady.ts", "../components/ChatLaunchSurface.tsx"]) {
+    assert.ok(!existsSync(new URL(dead, import.meta.url)), `${dead} must not ship`);
+  }
+  for (const source of [index, root, welcome, authLayout]) {
+    assert.doesNotMatch(source, /MIN_SPLASH_MS|MAX_SPLASH_MS|BootSplash|useSplashPhase|splashPhase|LaunchOverlay/);
+  }
+
+  /* The fork routes immediately on a known session. */
   assert.match(index, /Redirect href="\/\(auth\)\/onboarding"/);
   assert.match(index, /Redirect href="\/\(tabs\)\/feed"/);
   /* Home first, always (2026-10-24): the launch fork carries no setup eject. */
   assert.doesNotMatch(index, /Redirect href="\/complete-profile"/);
-  assert.match(index, /remainingLaunchFloor = Math\.max\(0, MIN_SPLASH_MS - \(Date\.now\(\) - launchStartedAt\(\)\)\)/);
+  assert.match(index, /if \(loading\) return null;/);
 
-  /* THE LAUNCH SURFACE BELONGS TO THE ROOT ALONE.
-     A second splash rendered by the index route is what made a signed-out cold
-     start play the animation twice; the index must therefore never mention it. */
-  assert.doesNotMatch(index, /BootSplash/);
+  /* The navigator mounts immediately — no shellReady gate — and the OS frame
+     hides on the destination's first painted frame with a fail-safe. */
+  assert.match(root, /<AppNavigator contentStyle=\{navigatorStyle\} \/>/);
+  assert.doesNotMatch(root, /const shellReady|showShell &&|gateExpired/);
+  assert.match(root, /SplashScreen\.preventAutoHideAsync\(\)/);
+  assert.match(root, /markFirstFramePainted\(\);\s*void SplashScreen\.hideAsync\(\)/);
+  assert.match(root, /\}, 1_200\);/, "OS-frame fail-safe");
 
-  /* ...and the root must render exactly one, gated by module state rather than
-     by a route, so no navigation, login, modal return or provider remount can
-     replay it (the old structure gated it on `isWelcomeRoute(segments)`). */
-  assert.match(root, /const splashPhase = useSplashPhase\(\)/);
-  assert.match(root, /splashPhase !== "done" && \(\s*<LaunchOverlay/);
-  /* ...and that overlay is an absolute, elevated layer over the navigator —
-     not a flex sibling competing with it for the screen, which is what made the
-     launch art occupy part of the panel instead of all of it. */
-  assert.match(root, /const bootOverlayStyles = StyleSheet\.create/);
-  assert.match(root, /zIndex: 1000/);
-  assert.match(root, /elevation: 1000/);
-  assert.match(root, /<BootSplash onComplete=\{onComplete\} readyToReveal=\{readyToReveal\} progressLimit=\{progressLimit\} \/>/);
-  assert.match(root, /const destinationReady = splashDestinationReady\(segments, Boolean\(userId\), shellReady, welcomeArtworkReady\)/);
-  assert.match(root, /<WelcomeArtworkReady\.Provider value=\{welcomeArtwork\}>/);
-  assert.match(root, /visible: splashPhase === "done"/);
-  assert.match(root, /const progressLimit = splashProgressLimit\(sessionReady, themeReady, destinationReady\)/);
-  assert.match(root, /markLaunch\(\)/);
-  assert.match(startup, /MIN_SPLASH_MS = 5_000/);
-  assert.match(startup, /MAX_SPLASH_MS = 9_000/);
-  assert.match(startup, /export function splashCanFinish/);
-  assert.match(boot, /readyToReveal = true/);
-  assert.match(boot, /splashCanFinish\(!readyToReveal\)/);
-  assert.match(boot, /MAX_SPLASH_MS/);
-  assert.match(boot, /Math\.min\(progress\.value, progressLimitValue\.value\)/);
-
-  /* The scene's background is the panel rather than a picture sized to it, and
-     `slice` is what lets the light bleed past an edge instead of stopping at one —
-     the guarantee that used to be a `cover` fit on a bitmap. */
-  /* The sky is full black by owner decision (2026-10-24): no coloured blooms,
-     no slice-bleeding SVG field — one opaque View in the OS frame's own ink,
-     with the stars' glow-up carrying the bloom timing. */
-  assert.match(boot, /sky: \{ \.\.\.StyleSheet\.absoluteFill, backgroundColor: SPLASH_BACKGROUND \}/);
-  assert.match(boot, /<LaunchSky \/>/);
-  assert.match(boot, /StyleSheet\.absoluteFill/);
-  assert.match(boot, /onLoad=\{announce\}/);
-  assert.match(boot, /hideNativeSplash\(\)/);
-  assert.doesNotMatch(boot, /requestAnimationFrame\(\(\) => \{\s*void SplashScreen\.hideAsync/);
+  /* The auth stack's loading state is a themed blank, not a second splash. */
+  assert.match(authLayout, /backgroundColor: chrome\.backgroundTop/);
 
   assert.match(welcome, /router\.replace\(ROUTES\.SIGNUP\)/);
-  assert.match(welcome, /mode === "artwork"/);
-  assert.match(welcome, /accessibilityRole="button"/);
+  assert.doesNotMatch(welcome, /welcome-(base|orbit|dark)\.webp/, "start page always dark, no artwork");
+  assert.match(welcome, /accessibilityLabel="Start"/);
   assert.match(welcome, /void markOnboarded\(\)/);
 });
 
-test("the launch scene is drawn from the comp's own measurements, not from a picture of it", () => {
+test("the welcome scene and OS frame keep the comp's own measurements", () => {
   /* THE PICTURE IS NOW A DESIGN REFERENCE, NOT A RUNTIME ASSET. Nothing may
      `require()` a launch bitmap: an 878 px wide comp on a 1440 px phone is a
      1.64x upscale of every letter in it, which is exactly the softness the
      composition was built to remove. The welcome scene is deliberately
      different: the owner requested the exact photographic reference back. */
-  const boot = readFileSync(new URL("../components/BootSplash.tsx", import.meta.url), "utf8");
   const layout = readFileSync(new URL("../lib/splashLayout.ts", import.meta.url), "utf8");
-  /* Prose may talk about the comp — code may not load it, or the softness is
-     back with an apology note attached. */
-  assert.doesNotMatch(boot, /require\([^)]*boot-art/, "the full-screen comp must not be loaded at runtime");
-  assert.doesNotMatch(boot, /require\([^)]*boot-fallback/, "there is no bitmap left to fall back to");
-  assert.match(boot, /require\("\.\.\/assets\/splash-logo\.png"\)/);
 
-  /* The requested welcome reference is the original photographic artwork,
-     not the ghost-sticker redesign. Expo-image can downscale it to the view;
-     a bounded fallback keeps a failed decoder from blocking startup. */
   const welcome = readFileSync(new URL("../app/(auth)/onboarding.tsx", import.meta.url), "utf8");
-  /* THE WELCOME IS THE BASE PAIR, NOT THE FLATTENED PLATE.
-     `welcome-base.webp` (1576×3264) + `welcome-orbit.webp` (1576²) are the two
-     layers the artwork was drawn as, and they share one canvas so one scale fits
-     both. `welcome-dark.webp` (872×1804) is a single image of that same scene:
-     pairing it with the orbit paints two ghosts and two Start pills, and scales
-     the ring by 1576/872 = 1.81 so it fills the screen. It is not a runtime
-     layer at all — see tests/welcome-scene-geometry.test.mjs. */
-  for (const name of ["welcome-base.webp", "welcome-orbit.webp"]) {
-    assert.ok(welcome.includes(`require("../../assets/${name}")`), `${name} is a runtime layer`);
-  }
-  assert.ok(
-    !welcome.includes('require("../../assets/welcome-dark.webp")'),
-    "the flattened plate must not be composited with the orbit"
-  );
-  assert.doesNotMatch(welcome, /assets\/stickers\/whisp\//);
-  assert.doesNotMatch(welcome, /import \{[^}]*\bImage\b[^}]*\} from "react-native"/);
-  assert.match(welcome, /import \{ Image \} from "expo-image"/);
-  assert.match(welcome, /contentFit="contain"/);
-  assert.match(welcome, /allowDownscaling/);
-  assert.match(welcome, /enforceEarlyResizing/);
-  /* BOTH layers must display before the reveal: the base plate and the orbit.
-     The orbit used to be deleted (see the next assertion's history), which is
-     why this counted exactly one handler; it is back, so two. */
-  assert.equal((welcome.match(/onDisplay=/g) ?? []).length, 2, "both artwork layers must display before reveal");
-  assert.match(welcome, /LAYER_TIMEOUT_MS/);
-  /* THE ROTATION IS BACK, AND IT IS ONE TRANSFORM.
-     A previous revision dropped `withRepeat` entirely to avoid a "full-canvas
-     perpetual rotation", which left the circular portrait wall static. The
-     distinction that matters is WHAT turns: an earlier animation drove the whole
-     canvas, while this one turns a single pre-rasterised annulus inside a
-     circular clip. So the assertions are now about the shape of the animation,
-     not about its absence. */
-  assert.match(welcome, /withRepeat/, "the orbit turns");
-  assert.match(welcome, /WELCOME_ORBIT_TURN_MS/, "at the measured 64s rate");
-  assert.match(welcome, /easing: Easing\.linear/, "linear, so the turn never visibly steps");
-  /* The spinning square must be clipped by a circle sized to the annulus, or
-     its corners sweep outside the ring — the "not aligned in the circle" bug. */
-  assert.match(welcome, /borderRadius: orbit\.width \/ 2/, "the frame is the annulus's own circle");
-  assert.match(welcome, /orbitFrame: \{ overflow: "hidden" \}/);
+  /* Two dark themes only: start page rebuilds the artwork as real
+     components (9 portrait tiles + ghost logo), never the flat scene. */
+  assert.doesNotMatch(welcome, /welcome-(base|orbit|dark)\.webp/);
+  assert.match(welcome, /WELCOME_FACES/, "real portrait tiles from embedded module");
+  const faces = readFileSync(new URL("../lib/welcomeFaces.ts", import.meta.url), "utf8");
+  assert.equal((faces.match(/data:image\/webp;base64,/g) || []).length, 18, "9 colour + 9 mono faces");
+  assert.match(welcome, /brand-mark\.png/);
+  assert.match(welcome, /Welcome to Whisper/);
   assert.match(welcome, /<StatusBar style="light"/);
-  assert.match(welcome, /WELCOME_BUTTON/);
 
   /* The wordmark in the scene and the wordmark in the OS frame are the same
      artwork at the same size — the 475x116 core measured out of the comp is the
@@ -279,37 +190,24 @@ test("the launch scene is drawn from the comp's own measurements, not from a pic
     assert.ok(star.o > 0 && star.o <= 1, "a star's brightness is an opacity, not a colour");
   }
 
-  /* Type is type again: the copy is readable from the source, it wraps to one
-     line so a large font setting cannot push it over the panel, and its scaling
-     is bounded instead of frozen. */
-  assert.deepEqual(SPLASH_COPY.lines.map(([lead, accent]) => lead + accent), [
-    "Say What You Feel",
-    "Stay Who You Are",
-  ]);
-  assert.match(SPLASH_COPY.footer, /^WHSPR \u2022 ANONYMOUS$/);
-  assert.match(boot, /numberOfLines=\{1\}/);
-  assert.match(boot, /maxFontSizeMultiplier=\{1\.15\}/);
-  assert.match(boot, /fontSize: SPLASH_TYPE\.tagline \* art\.scale/);
-
-  /* The accents are the loader's own ramp, restated nowhere. Four hexes live in
+  /* The accents are the welcome ramp, restated nowhere. Four hexes live in
      `lib/splashLayout.ts` and every surface that needs them reads them. */
   for (const stop of SPLASH_RAMP) {
     assert.ok((layout.match(new RegExp(stop, "g")) ?? []).length === 1, `${stop} is declared once`);
-    assert.doesNotMatch(boot, new RegExp(stop), "the scene reads the ramp instead of copying it");
   }
 
   /* THE OS FRAME, and why it cannot be more than this.
      Android 12 gives the platform-owned splash a colour and one centred image
      that it then masks — no layout, no text, no progress bar; those are the app's
      first frame, which is what this file is about. So the frame's job is to match
-     the scene: the same mark, the same ink, and `contain` so a small phone
-     letterboxes in brand colour rather than cropping a side off. */
+     the first destination frame: the same mark, the same ink, and `contain`
+     so a small phone letterboxes in brand colour rather than cropping. */
   const appJson = JSON.parse(readFileSync(new URL("../app.json", import.meta.url), "utf8"));
   const splash = appJson.expo.splash;
   const plugin = appJson.expo.plugins.find((entry) => Array.isArray(entry) && entry[0] === "expo-splash-screen");
   assert.equal(splash.resizeMode, "contain", "the OS frame must letterbox, never crop");
-  assert.equal(splash.image, "./assets/splash-logo.png", "the OS frame shows the mark the scene continues");
-  assert.equal(splash.backgroundColor, "#000000", "…on the ink the scene wears");
+  assert.equal(splash.image, "./assets/splash-logo.png", "the OS frame shows the wordmark");
+  assert.equal(splash.backgroundColor, "#000000", "…on black");
   assert.equal(plugin[1].image, splash.image);
   assert.equal(plugin[1].backgroundColor, splash.backgroundColor);
   assert.equal(plugin[1].dark.backgroundColor, splash.backgroundColor, "the dark variant wears the same ink, so neither theme flashes a band");

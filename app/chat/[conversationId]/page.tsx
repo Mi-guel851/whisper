@@ -3017,7 +3017,7 @@ export default function ChatPage() {
           <form onSubmit={(e) => { e.preventDefault(); void saveMessageEdit(); }} className="chat-chrome w-full max-w-md rounded-3xl p-5 shadow-xl">
             <h2 id="edit-message-title" className="text-lg font-bold">Edit message</h2><p className="mb-3 text-xs opacity-70">You can edit sent text for 15 minutes.</p>
             <textarea autoFocus value={editDraft} onChange={(e) => setEditDraft(e.target.value)} maxLength={4000} disabled={savingEdit} aria-label="Edit message text" className="chat-bubble min-h-24 w-full rounded-xl p-3 outline-none" />
-            <div className="mt-3 flex justify-end gap-3"><button type="button" disabled={savingEdit} onClick={() => setEditingMessage(null)}>Cancel</button><button type="submit" disabled={savingEdit || !editDraft.trim()} className="rounded-full bg-gradient-to-r from-cyan-400 to-violet-500 px-4 py-2 font-semibold text-white">{savingEdit ? "Saving…" : "Save changes"}</button></div>
+            <div className="mt-3 flex justify-end gap-3"><button type="button" disabled={savingEdit} onClick={() => setEditingMessage(null)}>Cancel</button><button type="submit" disabled={savingEdit || !editDraft.trim()} className="rounded-full theme-accent-gradient px-4 py-2 font-semibold">{savingEdit ? "Saving…" : "Save changes"}</button></div>
           </form>
         </div> : null}
         <form onSubmit={(e) => { e.preventDefault(); sendMessage(); }} className="flex-shrink-0 p-3 pt-2 md:px-6">
@@ -3034,7 +3034,7 @@ export default function ChatPage() {
                 type="button"
                 onClick={() => void retryGate()}
                 disabled={gateChecking}
-                className="shrink-0 rounded-full bg-[linear-gradient(100deg,#22d3ee,#3b82f6,#a855f7)] px-4 py-2 text-xs font-black text-white shadow-lg transition active:scale-95 disabled:opacity-60"
+                className="shrink-0 rounded-full theme-accent-gradient px-4 py-2 text-xs font-black text-white shadow-lg transition active:scale-95 disabled:opacity-60"
               >
                 {gateChecking ? "Checking…" : "Try again"}
               </button>
@@ -3082,7 +3082,7 @@ export default function ChatPage() {
                     type="button"
                     onClick={() => void acceptPendingRequest()}
                     disabled={acceptingRequest}
-                    className="shrink-0 rounded-full bg-gradient-to-r from-emerald-500 to-teal-400 px-4 py-1.5 text-xs font-black text-white shadow transition active:scale-95 disabled:opacity-60"
+                    className="shrink-0 rounded-full bg-gradient-to-r from-emerald-700 to-teal-700 px-4 py-1.5 text-xs font-black text-white shadow transition active:scale-95 disabled:opacity-60"
                   >
                     {acceptingRequest ? "Accepting…" : "Accept"}
                   </button>

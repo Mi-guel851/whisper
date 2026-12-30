@@ -82,12 +82,15 @@ test("neither host fetches in the tap that opens the drawer", () => {
  * 3. One deterministic lifecycle                                        *
  * ===================================================================== */
 
-test("the layer intercepts for the whole engagement, the panel only while open", () => {
+test("the layer intercepts while open, passes touches through during the exit", () => {
   /* Open flip: engaged is set DURING render, so the first frame of the open
      already intercepts — no second commit on the tap's frame. */
   assert.match(drawer, /const engaged = visible \|\| motionPhase !== "closed";/);
-  assert.match(drawer, /pointerEvents=\{engaged \? "auto" : "none"\} style=\{\[styles\.layer, !engaged && \{ display: "none" \}\]\}/);
-  /* Exit: the layer keeps swallowing taps until the travel has finished. */
+  assert.match(drawer, /pointerEvents=\{visible \? "auto" : "none"\} style=\{\[styles\.layer, !engaged && \{ display: "none" \}\]\}/);
+  /* Exit: navigation pushes in parallel with the slide-out (phase 2), so
+     the layer stops swallowing taps when closing starts — the destination
+     is live under the departing panel, which stays displayed until the
+     travel seats. */
   assert.doesNotMatch(drawer, /DRAWER_EXIT_MS \+ 80/);
   assert.match(drawer, /subscribeDrawerMotion, drawerMotionPhase/);
   /* The panel and its rows gate on `visible`, so a nav destination fires

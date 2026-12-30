@@ -12,7 +12,7 @@ import { KeyboardShift } from "@/components/KeyboardShift";
 import { usePresentation } from "@/components/SpringModal";
 import { MorphSheet } from "@/components/MorphSheet";
 import { NativeSheet } from "@/components/NativeSheet";
-import { COLORS, GLASS, RADIUS, popupShadow, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, PALETTE_ID, RADIUS, popupShadow, useStyles } from "@/lib/theme";
 import { useReducedMotion } from "@/lib/reducedMotion";
 
 /**
@@ -112,7 +112,7 @@ export function Sheet({ visible, onClose, onDismiss, title, subtitle, titleStyle
   * paints its own dim in the same shared value as its travel, so the dim and
   * the panel can never disagree mid-slide. */
  if (variant === "sheet") return <Modal transparent visible animationType="none" statusBarTranslucent onRequestClose={dismissable ? onClose : () => {}}>
-  <PopupChromeProvider><PopupBackdrop active={visible}/><KeyboardShift ownsModal active={visible} style={styles.sheetLift}>
+  <PopupChromeProvider><PopupBackdrop active={visible || retained}/><KeyboardShift ownsModal active={visible} style={styles.sheetLift}>
    <SheetSurfaceContext.Provider value>
     <SheetPresentedContext.Provider value={visible && inputReady}>
      <NativeSheet
@@ -122,7 +122,7 @@ export function Sheet({ visible, onClose, onDismiss, title, subtitle, titleStyle
       onSeated={() => setInputReady(true)}
       onClose={() => { setInputReady(false); latest.current.onClose(); }}
       onClosed={finish}
-      backdropOpacity={.5}
+      backdropOpacity={.14}
       style={{ backgroundColor: COLORS.surfaceSolid, borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingBottom: Math.max(18, insets.bottom), maxHeight: cap }}
       header={showHandle ? <View style={styles.grabber}><View style={styles.dragHandle}/></View> : <View style={styles.grabberBare}/>}
      >
@@ -137,7 +137,7 @@ export function Sheet({ visible, onClose, onDismiss, title, subtitle, titleStyle
 
  return <Modal transparent visible animationType="none" statusBarTranslucent onRequestClose={dismissable ? onClose : () => {}}>
   <PopupChromeProvider><View style={borderlessPopupStyle(variant === "page" ? { flex: 1, paddingTop: insets.top, paddingBottom: insets.bottom } : styles.root)}>
-   <PopupBackdrop active={visible}/>
+   <PopupBackdrop active={visible || retained}/>
    <Pressable style={borderlessPopupStyle(StyleSheet.absoluteFill)} onPress={dismissable ? onClose : undefined} accessibilityLabel="Close sheet" />
    <KeyboardShift ownsModal active={visible} style={variant === "page" ? { flex: 1, width: "100%" } : styles.dialogShift}>
     <MorphSheet fill={variant === "page"} radius={variant === "page" ? 0 : 20} visible={visible} originRef={originRef} onExitComplete={finish} style={variant === "page" ? { flex: 1, width: "100%" } : styles.dialogFrame}>
@@ -201,6 +201,7 @@ export function SheetRow({
   label,
   detail,
   onPress,
+  onPressIn,
   danger = false,
   neutral = false,
   showChevron = true,
@@ -209,13 +210,15 @@ export function SheetRow({
   label: string;
   detail?: string;
   onPress: () => void;
+  /** Press-in: preload the destination shell before the push. */
+  onPressIn?: () => void;
   danger?: boolean;
   neutral?: boolean;
   showChevron?: boolean;
 }) {
   const styles = useStyles(makeStyles);
   return (
-    <Pressable style={styles.row} onPress={onPress} accessibilityRole="button" android_ripple={{ color: GLASS.buttonSecondary.border }}>
+    <Pressable style={styles.row} onPress={onPress} onPressIn={onPressIn} accessibilityRole="button" android_ripple={{ color: GLASS.buttonSecondary.border }}>
       <View style={[styles.rowIcon, neutral && styles.rowIconNeutral, danger && styles.rowIconDanger]}>
         <Ionicons name={icon} size={15} color={danger ? COLORS.danger : neutral ? COLORS.muted : COLORS.violet} />
       </View>
@@ -316,7 +319,7 @@ const makeStyles = () =>
       width: 30,
       height: 30,
       borderRadius: 10,
-      backgroundColor: GLASS.tint === "dark" ? "rgba(139,92,246,0.14)" : COLORS.cyanSoft,
+      backgroundColor: PALETTE_ID === "mono" ? "rgba(239,243,244,0.10)" : GLASS.tint === "dark" ? "rgba(139,92,246,0.14)" : COLORS.cyanSoft,
       alignItems: "center",
       justifyContent: "center",
     },

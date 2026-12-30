@@ -28,9 +28,10 @@ import { FEED_TOPICS, isSearchFilteringServerSide, subscribeSearchFiltering } fr
 import { SEARCH_MAX_CHARS, normalizeSearchQuery, parseRecentSearches, pushRecentSearch, removeRecentSearch } from "@/lib/feedSearchCore";
 import { activeFilterChips, calendarDate, setFilterField, toggleFilterToken } from "@/lib/feedSearchFilters";
 import { useFeedEngagement } from "@/lib/useFeedEngagement";
+import { EngagementCell } from "@/components/EngagementCell";
 import { Avatar } from "@/components/Avatar";
 import { SEARCH_TABS, type SearchTabKey } from "@/lib/searchCore";
-import { useSession } from "@/lib/session";
+import { useUserId } from "@/lib/session";
 import { COLORS, GLASS, GRADIENT_COLORS, useStyles } from "@/lib/theme";
 import type { FeedPost } from "@/lib/types";
 
@@ -63,7 +64,7 @@ type Status = "idle" | "loading" | "ready" | "error";
 export default function FeedSearchScreen() {
   const insets = useSafeAreaInsets();
   const styles = useStyles(makeStyles);
-  const { userId } = useSession();
+  const userId = useUserId();
   const { gate } = useSignInGate();
   const engagement = useFeedEngagement(userId);
   const impressions = useFeedImpressions();
@@ -386,29 +387,33 @@ export default function FeedSearchScreen() {
   const renderResultPost = useCallback(
     ({ item }: { item: FeedPost }) => (
       <View style={styles.card}>
-        <HomePostCell
-          post={item}
-          liked={engagement.liked[item.id] ?? Boolean(item.viewer_liked)}
-          likeCount={engagement.likeCounts[item.id] ?? item.like_count ?? 0}
-          replyCount={engagement.replyCounts[item.id] ?? item.reply_count ?? 0}
-          searchTerms={highlightTerms}
-          myId={userId}
-          reposted={engagement.reposted[item.id]}
-          repostCount={engagement.repostCounts[item.id]}
-          imageState={engagement.imageStates[item.id]}
-          openImageUri={engagement.imageUris[item.id]}
-          pollCounts={engagement.pollCounts[item.id]}
-          pollChoice={engagement.pollChoices[item.id]}
-          pollPending={engagement.pollPending[item.id]}
-          onToggleRepost={cellActions.onToggleRepost}
-          onOpenPhoto={cellActions.onOpenPhoto}
-          onVote={cellActions.onVote}
-          onToggleLike={cellActions.onToggleLike}
-          onOpen={cellActions.onOpen}
-        />
+        <EngagementCell store={engagement.store} id={item.id}>
+          {(slice) => (
+            <HomePostCell
+              post={item}
+              liked={slice.liked ?? Boolean(item.viewer_liked)}
+              likeCount={slice.likeCount ?? item.like_count ?? 0}
+              replyCount={slice.replyCount ?? item.reply_count ?? 0}
+              searchTerms={highlightTerms}
+              myId={userId}
+              reposted={slice.reposted}
+              repostCount={slice.repostCount}
+              imageState={slice.imageState}
+              openImageUri={slice.imageUri}
+              pollCounts={slice.pollCounts}
+              pollChoice={slice.pollChoice}
+              pollPending={slice.pollPending}
+              onToggleRepost={cellActions.onToggleRepost}
+              onOpenPhoto={cellActions.onOpenPhoto}
+              onVote={cellActions.onVote}
+              onToggleLike={cellActions.onToggleLike}
+              onOpen={cellActions.onOpen}
+            />
+          )}
+        </EngagementCell>
       </View>
     ),
-    [styles, userId, highlightTerms, engagement.liked, engagement.likeCounts, engagement.replyCounts, engagement.reposted, engagement.repostCounts, engagement.imageStates, engagement.imageUris, engagement.pollCounts, engagement.pollChoices, engagement.pollPending, cellActions]
+    [styles, userId, highlightTerms, engagement.store, cellActions]
   );
 
   const runRecent = useCallback((term: string) => {

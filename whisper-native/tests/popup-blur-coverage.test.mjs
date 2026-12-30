@@ -23,7 +23,7 @@ test("the shared dialog primitive retains the backdrop blur for every popup", ()
   );
   assert.match(
     modal,
-    /usePopupBackdropLease\(shown && backdrop\)/,
+    /usePopupBackdropLease\(\(shown \|\| retained\) && backdrop\)/,
     "the lease follows the dialog's presented state, not its mount"
   );
   /* Released when the dialog closes: a lease that outlives the popup blurs the
@@ -63,7 +63,7 @@ test("the chat reaction menu keeps one native backdrop and opaque chrome", () =>
 test("popups keep their own lease where they present outside the primitive", () => {
   /* Sheets and prompts that do not go through SpringModal still retain one, so
      the two paths do not disagree about whether a popup is open. */
-  for (const file of ["../components/Sheet.tsx", "../components/TermsModal.tsx"]) {
+  for (const file of ["../components/Sheet.tsx"]) {
     const source = read(file);
     assert.match(source, /PopupBackdrop/, `${path.basename(file)} retains a backdrop`);
   }

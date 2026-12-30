@@ -6,7 +6,6 @@ import { SwipeBackScreen } from "@/components/SwipeBackScreen";
 import { SwipeDownDismiss } from "@/components/SwipeDownDismiss";
 import { TabSwipeNavigator } from "@/components/TabSwipeNavigator";
 import { isBackCoalescing, noteProgrammaticBack } from "@/lib/swipeBack";
-import { cancelAnimation } from "react-native-reanimated";
 import { CoinBurstLayer } from "@/components/CoinBurst";
 import { PopupBackdropHost } from "@/components/PopupBackdropHost";
 import { pauseUiWork, resumeUiWork, screenWorkListeners, setUiWorkAppState } from "@/lib/uiWork";
@@ -42,10 +41,9 @@ import {
   FADE_TRANSITION,
   PROTECTED_TRANSITION,
 } from "@/lib/transitions";
-import { ThemeProvider, useTheme } from "@/lib/ThemeProvider";
-import { Stack, router, useGlobalSearchParams, usePathname, useRootNavigationState, useSegments } from "expo-router";
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import { ThemeProvider } from "@/lib/ThemeProvider";
+import { Stack, router, usePathname, useRootNavigationState, useSegments } from "expo-router";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { AppState, BackHandler, Platform, StyleSheet, Text, View } from "react-native";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -57,31 +55,18 @@ import { scheduleIdleTask } from "@/lib/idleTask";
 import { resetAccount } from "@/lib/account";
 import { resetCreatorCache } from "@/lib/creator";
 import { handleNotificationResponse } from "@/lib/push";
-import CallSessionProvider from "@/components/calls/CallSessionProvider";
-import BackgroundPresencePrompt from "@/components/BackgroundPresencePrompt";
-import { BanGate } from "@/components/BanGate";
-import AnnouncementPrompt from "@/components/AnnouncementPrompt";
-import PremiumExpirationReminder from "@/components/membership/PremiumExpirationReminder";
-import TermsGate from "@/components/TermsGate";
-import SocialFollowPrompt from "@/components/SocialFollowPrompt";
-import TypingSparks from "@/components/TypingSparks";
 import { emitIncomingCallRing, stashPendingRing } from "@/lib/calls/pendingRing";
-import { setupCallKeep } from "@/lib/calls/callKeep";
-import { SessionProvider, useSession } from "@/lib/session";
+import { LazySignedInOverlays, LazyUpdateReadyPrompt } from "@/components/LazyRootOverlays";
+import { SessionProvider, useSession, useSessionIdentity } from "@/lib/session";
 import { recordLoginLaunch } from "@/lib/loginActivity";
 import { cachedProfileComplete } from "@/lib/profile";
 import { ToastProvider, useToast } from "@/lib/toast";
 import { COLORS, GLASS, useStyles } from "@/lib/theme";
 import { GlobalWhispersAiProvider, GlobalWhispersAiScreen } from "@/components/GlobalWhispersAi";
 import { KeyboardShift } from "@/components/KeyboardShift";
-import { BootSplash, SPLASH_BACKGROUND } from "@/components/BootSplash";
-import { ChatLaunchSurface, isDirectChatRoute } from "@/components/ChatLaunchSurface";
 import { Background } from "@/components/Background";
-import { BlurTargetView } from "@/lib/safeBlur";
-import { FeedDrawer } from "@/components/feed/FeedDrawer";
-import { beginHide, finish, markLaunch, useSplashPhase } from "@/lib/startup";
-import { splashDestinationReady, splashProgressLimit } from "@/lib/splashLayout";
-import { WelcomeArtworkReady } from "@/lib/WelcomeArtworkReady";
+import { BlurTargetView, noteGlassPathname } from "@/lib/safeBlur";
+import { markFirstFramePainted } from "@/lib/firstFrame";
 import { startNetworkMonitor } from "@/lib/net";
 import { startAppPrefetch } from "@/lib/prefetch";
 import { loadHapticsPreference } from "@/lib/haptics";
@@ -90,7 +75,6 @@ import { loadIntents, startIntentQueue } from "@/lib/intentQueue";
 import "@/lib/feedIntents";
 import { startCacheSweep } from "@/lib/cacheSweep";
 import { loadOutbox, registerOutboxSender, startOutbox } from "@/lib/outbox";
-import { sendMessage } from "@/lib/dms";
 import { routeNotificationAction } from "@/lib/notificationActionRouter";
 import { isRouteId } from "@/lib/notificationActionCore";
 import { syncNativeNotificationPolicy } from "@/lib/notificationPolicy";
@@ -100,10 +84,8 @@ import { StagedObserveRoot } from "@/components/StagedObserveRoot";
 import { reportObserveError } from "@/lib/observeBridge";
 import { closeFeedDrawer, useFeedDrawer } from "@/lib/feedDrawerStore";
 import { configureGoogleSignIn } from "@/lib/googleAuth";
-import UpdateReadyPrompt from "@/components/UpdateReadyPrompt";
-import { startSupabaseAutoRefresh, supabase } from "@/lib/supabase";
+import { startSupabaseAutoRefresh } from "@/lib/supabase";
 import { mustChangePassword } from "@/lib/passwordFlag";
-import * as Clipboard from "expo-clipboard";
 import { dismissIncident, formatIncident, noteRoute, useIncident, type Incident } from "@/lib/crashGuard";
 import {
   developerModeEnabled,
@@ -113,13 +95,25 @@ import {
 } from "@/lib/errors";
 import { bootReportPromise } from "@/lib/globalErrorHandler";
 
-// Keep the OS splash up until the JS launch surface has painted its first
-// frame — this is what stops a white or black flash between the two. The JS
-// side hides it after BootSplash or the direct-chat loading surface paints.
-// Neither path hides it before a replacement surface exists.
+// Keep the OS splash up until the first real destination has painted —
+// this is what stops a white or black flash in between. There is no JS
+// launch splash any more: RootShell hides the OS frame on the destination's
+// first painted frame (with a fail-safe so it can never trap the app), and
+// the error boundary below hides it if the first render itself dies.
 try {
   void SplashScreen.preventAutoHideAsync();
 } catch {}
+
+/** expo-clipboard is only ever used to hand a crash report to support, so it
+ *  is required lazily in that path instead of riding the launch bundle graph. */
+function copyCrashReport(text: string): Promise<void> {
+  try {
+    const Clipboard = require("expo-clipboard") as typeof import("expo-clipboard");
+    return Clipboard.setStringAsync(text).then(() => undefined);
+  } catch {
+    return Promise.resolve();
+  }
+}
 
 /* `index.js` installs the guard and starts the flight recorder before
    expo-router/entry evaluates route modules. Reuse its one launch report. */
@@ -183,6 +177,8 @@ class RootErrorBoundary extends React.Component<{ children: React.ReactNode }, {
 function CrashWatch() {
   const incident = useIncident();
   const pathname = usePathname();
+  /* Publish once for every BlurView's card-glass gate (phase 4). */
+  useEffect(() => { noteGlassPathname(pathname); }, [pathname]);
   const { showToast } = useToast();
   const styles = useStyles(makeCrashStyles);
   const announced = useRef(false);
@@ -201,7 +197,7 @@ function CrashWatch() {
       /* The clipboard is the delivery mechanism: a toast on a phone cannot be
          copied by hand, and the report is one paste away from the support
          thread. Failing to copy is not worth a second message. */
-      void Clipboard.setStringAsync(formatIncident(previous)).catch(() => {});
+      void copyCrashReport(formatIncident(previous)).catch(() => {});
       /* The card above already explains the crash in the person's words; this
          toast adds that a report is on the clipboard. It used to lead with the
          RAW message, which is how "undefined is not a function" reached people
@@ -241,7 +237,7 @@ function CrashWatch() {
 const makeCrashStyles = () => StyleSheet.create({
   layer: {
     ...StyleSheet.absoluteFill,
-    zIndex: 2000, // above the launch overlay (1000) — a crash card outranks it
+    zIndex: 2000, // above every screen and prompt — a crash card outranks them
     elevation: 2000, // mirrors zIndex
     backgroundColor: COLORS.background,
   },
@@ -343,16 +339,11 @@ function AppBackToastRegistrar() {
 }
 
 export default function RootLayout() {
-  /* THE PHONE ACCOUNT IS REGISTERED BEFORE ANYTHING RENDERS — 2026-10-30.
-     CallKit (iOS) and Telecom (Android) must know about Whisper before the
-     first ring can arrive; setup is asynchronous and idempotent (see
-     lib/calls/callKeep.ts), so it is kicked off once here, ahead of every hook
-     and effect, and the ref makes a re-render a no-op. */
-  const callKeepInitialized = useRef(false);
-  if (!callKeepInitialized.current) {
-    callKeepInitialized.current = true;
-    setupCallKeep();
-  }
+  /* CallKeep registration moved behind sign-in (phase 4): only a
+     signed-in account can ring, and a logged-out cold start must not
+     evaluate the call graph. LazySignedInOverlays registers it the
+     moment a user id is known; pendingRing covers a ring that beats
+     the mount. */
 
   const styles = useStyles(makeStyles);
   const appBlurTarget = useRef<View | null>(null);
@@ -364,8 +355,12 @@ export default function RootLayout() {
      blurred copy of itself. */
   const appContentTarget = useRef<View | null>(null);
 
+  /* Google Sign-In configuration is not first-frame work: the picker is
+     behind the welcome page's Start tap, and the sign-in path configures on
+     demand too. Idle-defer it off the launch path. */
   useEffect(() => {
-    configureGoogleSignIn();
+    const idle = scheduleIdleTask(() => configureGoogleSignIn());
+    return () => idle.cancel();
   }, []);
 
   return (
@@ -414,16 +409,9 @@ export default function RootLayout() {
                               WebView dependency to every screen's tree. */}
                           <RootShell />
                           <LocalFirstRuntime />
-                          <TypingSparks />
-                          <TermsGate />
-                          <SocialFollowPrompt />
                           <AppBackToastRegistrar />
                           <CrashWatch />
-                          <BanGate />
-                          <AnnouncementPrompt />
-                          <PremiumExpirationReminder />
-                          <CallSessionProvider />
-                          <BackgroundPresencePrompt />
+                          <LazySignedInOverlays />
                           </BlurTargetView>
                           <PopupBackdropHost target={appContentTarget} />
                           {/* One drawer, one mount point (task 34): inside the
@@ -436,7 +424,7 @@ export default function RootLayout() {
                               a downloaded-and-waiting OTA bundle says so
                               instead of silently arriving on some later cold
                               start (see components/UpdateReadyPrompt.tsx). */}
-                          <UpdateReadyPrompt />
+                          <LazyUpdateReadyPrompt />
                         </GlobalWhispersAiProvider>
                       </KeyboardShift>
                     </ToastProvider>
@@ -469,6 +457,22 @@ function FeedDrawerOverlay() {
     return () => listener.remove();
   }, []);
   const { visible, payload, openCount } = useFeedDrawer();
+  /* Lazy graph (phase 4): the drawer subtree loads on idle after first
+     paint — still always-mounted before any realistic tap — or
+     synchronously on a first open that beats the idle slot. */
+  const [FeedDrawer, setFeedDrawer] = React.useState<React.ComponentType<any> | null>(null);
+  useEffect(() => {
+    if (FeedDrawer) return;
+    if (openCount > 0) {
+      setFeedDrawer(() => require("@/components/feed/FeedDrawer").FeedDrawer);
+      return;
+    }
+    const idle = scheduleIdleTask(() => {
+      setFeedDrawer(() => require("@/components/feed/FeedDrawer").FeedDrawer);
+    });
+    return () => idle.cancel();
+  }, [FeedDrawer, openCount]);
+  if (!FeedDrawer) return null;
   return (
     <OverlayLayer>
       <FeedDrawer
@@ -536,28 +540,10 @@ function screenWithAssistant({
   );
 }
 
-/** How long the shell may wait for the session and theme before mounting the
- *  navigator anyway.
- *
- *  `shellReady` is the "we know who you are and which theme you are in" gate,
- *  and it is *normally* satisfied in well under a second (both reads are local;
- *  see lib/ThemeProvider.tsx and lib/session.tsx). The failure this exists for
- *  is the pathological one: a read that never settles at all. Before this, that
- *  meant `<Stack>` never mounted — the launch artwork completed at five seconds,
- *  `BootSplash` removed itself at nine, and the user was left looking at an
- *  empty window with the app's own dark background behind it. That is the
- *  "thick black layer over the whole screen" report.
- *
- *  Mounting the navigator early is invisible: `app/index.tsx` renders `null`
- *  while the session is still loading, and the launch surface covers everything
- *  until a real destination exists. `destinationReady` below still requires the
- *  real readiness, so the choreography is unchanged. */
-const NAVIGATOR_FAIL_OPEN_MS = 2_500;
-
 /** The navigator, behind a memo boundary.
  *
  *  `RootShell` re-renders on every route change (it reads `useSegments()` for
- *  the launch gate and the privileged-route guard). Without this boundary each
+ *  the first-frame signal and the privileged-route guard). Without this boundary each
  *  of those renders re-created the whole `<Stack>` subtree and re-applied ~28
  *  screen option objects to the native stack — i.e. navigating re-rendered the
  *  navigator that was performing the navigation. The props are stable, so the
@@ -636,25 +622,35 @@ const AppNavigator = React.memo(function AppNavigator({ contentStyle }: { conten
  */
 const PRE_APP_SEGMENTS = new Set(["(auth)", "complete-profile", "setup", "onboarding", "legal", "banned"]);
 
+/**
+ * Routes a signed-out device may stand on. Everything else is the signed-in
+ * app, and the gate in RootShell replaces it with the welcome page the moment
+ * there is no session — however the session ended (Settings sign-out, a
+ * server-revoked token, a deep link into a conversation while logged out).
+ * Without this, ending a session only nulled state: the tab shell stayed
+ * mounted and reachable by Back, a signed-out shell with cached rows.
+ */
+const SIGNED_OUT_SEGMENTS = new Set(["", "index", "(auth)", "legal", "terms", "privacy", "community-guidelines"]);
+
 function RootShell() {
   const styles = useStyles(makeStyles);
-  const { userId, loading, user } = useSession();
-  /* One shared activity row per app launch - the web records its own. */
+  const { userId, loading, user } = useSessionIdentity();
+  /* One shared activity row per app launch - the web records its own. It is
+     a network insert nobody's first frame waits on, so it rides the first
+     idle slot; recordLoginLaunch itself is once-per-process. */
   useEffect(() => {
-    recordLoginLaunch(userId);
+    if (!userId) return;
+    const idle = scheduleIdleTask(() => recordLoginLaunch(userId));
+    return () => idle.cancel();
   }, [userId]);
   /* BACKGROUND ROUTE PREFETCH — once the session is known, warm the pushed
      route shells and the reads the screens hydrate from, so taps land on
      content that is already there (lib/prefetch.ts). Cancelled on sign-out. */
   useEffect(() => startAppPrefetch(loading ? null : userId), [userId, loading]);
   const { showToast } = useToast();
-  const { ready: themeReady, resolvedTheme } = useTheme();
   const segments = useSegments();
   const routeKey = segments.join("/");
-  const launchParams = useGlobalSearchParams<{ conversationId?: string | string[] }>();
-  const directChatLaunch = isDirectChatRoute(segments, launchParams.conversationId);
-  const splashPhase = useSplashPhase();
-  const rootBackground = resolvedTheme === "light" ? styles.rootLight : styles.root;
+  const rootBackground = styles.root;
   /* WHO MAY SEE CRASH DETAIL. Read once per session change, from the email the
      session already holds: the two operator accounts get the frames and the
      report button on the crash card, everybody else gets the sentence. */
@@ -663,48 +659,69 @@ function RootShell() {
     setDeveloperMode(isDeveloperEmail(email));
   }, [email]);
 
-  const [welcomeArtworkReady, setWelcomeArtworkReady] = useState(false);
-  const markWelcomeArtworkReady = useCallback(() => setWelcomeArtworkReady(true), []);
-  const welcomeArtwork = useMemo(() => ({
-    reportReady: markWelcomeArtworkReady,
-    // Keep the reference frame still behind (and during the fade of) the
-    // splash; begin the slow turn only after the overlay has gone.
-    visible: splashPhase === "done",
-  }), [markWelcomeArtworkReady, splashPhase]);
-  const sessionReady = !loading;
-  const shellReady = sessionReady && themeReady;
-  const destinationReady = splashDestinationReady(segments, Boolean(userId), shellReady, welcomeArtworkReady);
-  const progressLimit = splashProgressLimit(sessionReady, themeReady, destinationReady);
-
-  /* The shell may not be held hostage by a read that never settles — see
-     NAVIGATOR_FAIL_OPEN_MS. */
-  const [gateExpired, setGateExpired] = useState(false);
+  /* INSTANT OPEN. The navigator mounts immediately — no shellReady gate, no
+     timed splash. The themed canvas behind it (Background + root style) is
+     what shows for the handful of frames while the local session read
+     resolves and `app/index.tsx` redirects to the feed or the welcome page.
+     The OS splash hides on the destination's first painted frame: a real
+     destination segment (not the index redirect, not a privileged stub) with
+     the session settled, then two animation frames so the commit has
+     actually painted before the OS frame lifts. Direct-DM deep links take
+     exactly this path too — the conversation is the destination, and its own
+     skeleton owns any transcript wait. */
+  const firstSegmentForPaint = String(segments[0] ?? "");
+  const destinationPainted =
+    !loading &&
+    firstSegmentForPaint !== "" &&
+    firstSegmentForPaint !== "index" &&
+    firstSegmentForPaint !== "app" &&
+    firstSegmentForPaint !== "admin" &&
+    firstSegmentForPaint !== "dashboard" &&
+    firstSegmentForPaint !== "moderation" &&
+    !(userId && firstSegmentForPaint === "(auth)");
   useEffect(() => {
-    const timer = setTimeout(() => setGateExpired(true), NAVIGATOR_FAIL_OPEN_MS);
+    if (!destinationPainted) return;
+    let inner = 0;
+    const outer = requestAnimationFrame(() => {
+      inner = requestAnimationFrame(() => {
+        markFirstFramePainted();
+        void SplashScreen.hideAsync().catch(() => {});
+      });
+    });
+    return () => {
+      cancelAnimationFrame(outer);
+      if (inner) cancelAnimationFrame(inner);
+    };
+  }, [destinationPainted]);
+  /* Fail-safe: a session read or route that never settles must not trap the
+     app behind the OS frame. Hiding reveals the themed canvas (and whatever
+     route exists by then); it deliberately does NOT mark the first frame
+     painted, so consent still waits for a real destination. */
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void SplashScreen.hideAsync().catch(() => {});
+    }, 1_200);
     return () => clearTimeout(timer);
   }, []);
-  const showShell = shellReady || gateExpired;
   const navigatorStyle = useMemo(() => [rootBackground, styles.content], [rootBackground, styles.content]);
 
-  /* The gate is opened once per JS process — `lib/startup.ts` owns the clock so
-     a remount above this component cannot replay the launch animation. */
   useEffect(() => {
-    markLaunch();
     const stopNetworkMonitor = startNetworkMonitor();
     const stopSupabaseAutoRefresh = startSupabaseAutoRefresh();
-    /* The global intent queue: taps recorded offline are sent on reconnect and
-       foreground, from here, whichever screen the user is on. */
-    void loadIntents();
-    /* The Haptics switch is a device preference; hydrate it before a screen can
-       render the switch in its default (on) state. */
-    void loadHapticsPreference();
-    /* Same reason as haptics: the Animated Emojis switch is read by every emoji
-       row in a chat, and a screen that mounts before this settles would show a
-       still glyph to someone whose preference says animate (or start a burst
-       for someone whose says otherwise). One hydration, before any route. */
-    void loadAnimatedEmojiPreference();
     const stopIntentQueue = startIntentQueue();
+    /* Preference/intent hydration is not first-frame work. The intent queue's
+       listeners above are live immediately (reconnect/foreground still flush
+       it); loading the persisted intents and the haptics/animated-emoji
+       switches rides the first idle slot (bounded at 1s) instead of competing
+       with the first paint. Both switches default-on until hydrated, which
+       is the state a first frame would have shown anyway. */
+    const idle = scheduleIdleTask(() => {
+      void loadIntents();
+      void loadHapticsPreference();
+      void loadAnimatedEmojiPreference();
+    });
     return () => {
+      idle.cancel();
       stopNetworkMonitor();
       stopSupabaseAutoRefresh();
       stopIntentQueue();
@@ -718,23 +735,33 @@ function RootShell() {
      conversation pushes a richer sender on top of this one (it can reconcile
      its own bubble immediately); see `lib/outbox.ts`. */
   useEffect(() => {
-    void loadOutbox();
-    /* The native notification path reads the policy from disk while the app is
-       closed; re-write it from storage once per launch so the file is never
-       older than the setting the user last chose. */
-    void syncNativeNotificationPolicy();
+    /* The sender registers immediately — a message composed in the first
+       second must have somewhere to go — but loading/flushing the persisted
+       queue and re-writing the native notification policy ride the first
+       idle slot instead of the first frame. startOutbox's own kick is part
+       of that deferred start; reconnect/foreground listeners attach then
+       too, still within the idle bound (1s). */
     const unregister = registerOutboxSender(async (entry) => {
       const result = await sendQueuedEntry(entry);
       return result.ok ? { ok: true as const, messageId: result.message.id } : { ok: false as const, error: result.error, retryable: result.retryable };
     });
-    const stop = startOutbox();
+    let stop: (() => void) | null = null;
+    const idle = scheduleIdleTask(() => {
+      void loadOutbox();
+      /* The native notification path reads the policy from disk while the app
+         is closed; re-write it from storage once per launch so the file is
+         never older than the setting the user last chose. */
+      void syncNativeNotificationPolicy();
+      stop = startOutbox();
+    });
     /* The other deferred job: this app's own scratch files in the cache
        directory, swept once per launch, seconds after the first frame. See
        `lib/cacheHygiene.ts` for what may and may not be touched. */
     const stopSweep = startCacheSweep();
     return () => {
+      idle.cancel();
       unregister();
-      stop();
+      stop?.();
       stopSweep();
     };
   }, []);
@@ -792,6 +819,22 @@ function RootShell() {
      screen. `complete-profile` must stay reachable or the redirect cannot
      resolve, and an account that is banned is not a signup problem. */
   const firstSegment = String(segments[0] ?? "");
+
+  /* THE SIGNED-OUT GATE. No session, no shell: any signed-in surface found
+     standing without a user is replaced — stack dismissed first, so Back
+     cannot re-enter the tabs — with the welcome page, in the same commit
+     that observes the missing session. `loading` exempts the cold-start
+     session read (the index fork owns that frame), and the signed-out
+     routes above are where a logged-out device legitimately stands. */
+  useEffect(() => {
+    if (loading || userId) return;
+    if (SIGNED_OUT_SEGMENTS.has(firstSegment)) return;
+    try {
+      if (router.canDismiss()) router.dismissAll();
+    } catch { /* replace below still lands on the welcome page */ }
+    router.replace("/(auth)/onboarding" as never);
+  }, [loading, userId, firstSegment]);
+
   const insideApp = Boolean(userId) && firstSegment !== "" && !PRE_APP_SEGMENTS.has(firstSegment);
 
   /* The web PasswordChangeGate: a temporary password traps the account on
@@ -845,7 +888,7 @@ function RootShell() {
     }
     /* Badge sync is not first-frame work: three counted queries plus a
        realtime channel, for numbers that paint on the tab bar after the
-       launch surface lifts. Starting it at the first idle slot (bounded
+       first frame. Starting it at the first idle slot (bounded
        at 1s) keeps it off the launch path; the initial refresh inside
        watchBadges counts anything that arrived during the deferral, so
        no badge can be missed by waiting. Sign-out above stays immediate:
@@ -1001,82 +1044,12 @@ function RootShell() {
     pending();
   }, [rootNav]);
 
-  const completeSplash = useCallback(() => {
-    beginHide();
-    // Let the destination paint beneath the fading launch layer before removing it.
-    setTimeout(finish, 260);
-  }, []);
-
   return (
-    <WelcomeArtworkReady.Provider value={welcomeArtwork}>
-      <View style={styles.root}>
-        {showShell && <AppNavigator contentStyle={navigatorStyle} />}
-
-        {/* THE LAUNCH SURFACE.
-          One overlay for the whole launch: it covers the first real destination
-          while the session, theme and route resolve, then fades itself away.
-          The module-level phase keeps it from replaying on navigation or remount.
-
-          IT IS AN OVERLAY, NOT A SIBLING. `LaunchOverlay` occupies an
-          absolutely-filled layer above the navigator (including the tab bar) and
-          owns the fade-out. Normal launches retain the branded choreography;
-          direct DM links/bubbles reveal the ready chat without its five-second
-          floor. Both paths retain the nine-second startup ceiling. */}
-        {splashPhase !== "done" && (
-          <LaunchOverlay
-            hiding={splashPhase === "hiding"}
-            readyToReveal={destinationReady}
-            directChat={directChatLaunch}
-            progressLimit={progressLimit}
-            onComplete={completeSplash}
-          />
-        )}
-      </View>
-    </WelcomeArtworkReady.Provider>
+    <View style={styles.root}>
+      <AppNavigator contentStyle={navigatorStyle} />
+    </View>
   );
 }
-
-/**
- * The launch surface's layer.
- *
- * `pointerEvents` is "auto" while the splash is up — an impatient tap during
- * launch must land on the splash, not on whatever route happens to be mounting
- * underneath it — and "none" while it fades, so a tap in that last 240ms reaches
- * the app the user is about to see.
- */
-function LaunchOverlay({ hiding, readyToReveal, directChat, progressLimit, onComplete }: { hiding: boolean; readyToReveal: boolean; directChat: boolean; progressLimit: number; onComplete: () => void }) {
-  const fade = useSharedValue(1);
-  useEffect(() => {
-    if (!hiding) return;
-    fade.value = withTiming(0, { duration: 240, easing: Easing.out(Easing.cubic) });
-  
-return () => { cancelAnimation(fade); };
-}, [fade, hiding]);
-  const style = useAnimatedStyle(() => ({ opacity: fade.value }));
-
-  return (
-    <Animated.View
-      style={[bootOverlayStyles.full, style]}
-      pointerEvents={hiding ? "none" : "auto"}
-      accessibilityViewIsModal
-    >
-      {directChat ? <ChatLaunchSurface ready={readyToReveal} onComplete={onComplete} /> :
-        <BootSplash onComplete={onComplete} readyToReveal={readyToReveal} progressLimit={progressLimit} />}
-    </Animated.View>
-  );
-}
-
-/* A stacking surface, not a control shadow: `useStyles` scrubs elevation from
-   screen styles by design, and Android needs the elevation above native-stack
-   fragments while the launch art covers their first paint. */
-const bootOverlayStyles = StyleSheet.create({
-  full: {
-    ...StyleSheet.absoluteFill,
-    zIndex: 1000,
-    elevation: 1000, // mirrors zIndex
-    backgroundColor: SPLASH_BACKGROUND,
-  },
-});
 
 const makeStyles = () =>
   StyleSheet.create({
@@ -1140,7 +1113,7 @@ function ErrorFallback({
         <Pressable
           onPress={() => {
             setCopied(true);
-            void Clipboard.setStringAsync(report).catch(() => setCopied(false));
+            void copyCrashReport(report).catch(() => setCopied(false));
           }}
           style={styles.copy}
           accessibilityRole="button"

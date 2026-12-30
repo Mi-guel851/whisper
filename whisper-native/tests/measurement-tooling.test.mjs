@@ -12,7 +12,7 @@
  */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -166,3 +166,48 @@ class Broken(context: Context, attrs: AttributeSet? = null) : FrameLayout(contex
 function listStubs(directory) {
   return readdirSync(directory).map((name) => path.join(directory, name));
 }
+
+test("--checkpoints prints the §6.2 registry without a device, in sync with screenTiming", () => {
+  const result = run("measure-android.mjs", ["--checkpoints"]);
+  assert.equal(result.code, 0);
+  const names = [
+    "cold-start-logged-in", "cold-start-logged-out", "tab-switch-warm",
+    "sheet-open", "chat-open", "sync-burst", "feed-warm-paint",
+  ];
+  const timing = readFileSync(path.join(root, "lib", "screenTiming.ts"), "utf8");
+  for (const name of names) {
+    assert.match(result.stdout, new RegExp(name), `script lists ${name}`);
+    assert.ok(timing.includes(`"${name}"`), `screenTiming CHECKPOINTS lists ${name}`);
+  }
+  /* Warm opens must sample: the readiness hook re-arms on refocus. */
+  const hook = readFileSync(path.join(root, "lib", "useObserveScreenReady.ts"), "utf8");
+  assert.match(hook, /focusedOnce/, "refocus re-arms the timing mark");
+});
+
+test("--compare diffs checkpoint medians and warns on mismatched auth states", () => {
+  const directory = mkdtempSync(path.join(os.tmpdir(), "whisper-reports-"));
+  try {
+    const before = path.join(directory, "b.json");
+    const after = path.join(directory, "a.json");
+    writeFileSync(before, JSON.stringify({
+      label: "b", authState: "logged-in",
+      checkpoints: [{ name: "chat-open", medianMs: 400 }],
+    }));
+    writeFileSync(after, JSON.stringify({
+      label: "a", authState: "logged-out",
+      checkpoints: [{ name: "chat-open", medianMs: 200 }],
+    }));
+    const result = run("measure-android.mjs", ["--compare", before, after]);
+    assert.equal(result.code, 0);
+    assert.match(result.stdout, /chat-open \(median\)\s+400ms\s+→\s+200ms\s+-50\.0%\s+better/);
+    assert.match(result.stdout, /auth states differ/);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("a bogus --auth-state is refused, not recorded", () => {
+  const result = run("measure-android.mjs", ["--auth-state", "maybe"]);
+  assert.equal(result.code, 2);
+  assert.match(result.stdout, /--auth-state must be logged-in or logged-out/);
+});

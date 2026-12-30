@@ -61,7 +61,6 @@ import { FeedAnalyticsSheet } from "@/components/feed/FeedAnalyticsSheet";
 import { FeedShareSheet } from "@/components/feed/FeedShareSheet";
 import { useSignInGate } from "@/components/SignInPrompt";
 import { FeedCard } from "@/components/feed/FeedCard";
-import type { FeedImageState } from "@/lib/feedState";
 import { WhoToFollowModule } from "@/components/feed/WhoToFollowModule";
 import { FeedDrawerButton } from "@/components/feed/FeedDrawerButton";
 import { closeFeedDrawer, openFeedDrawer, updateFeedDrawerPayload, useFeedDrawer } from "@/lib/feedDrawerStore";
@@ -79,7 +78,7 @@ import { cacheKey, dropCachePrefix, peekCacheSync, readCache, writeCache } from 
 import { trimImageMemory } from "@/lib/imageMemory";
 import { scheduleIdleTask } from "@/lib/idleTask";
 import { maxViewableIndex, shouldPrefetchNextPage } from "@/lib/paginationCore";
-import { OFFLINE_FEED_LIMIT, sameFeedHistoryRows, OFFLINE_FEED_MAX_AGE_MS, offlineFeedRows, readFeedHistoryPage, removeFeedHistory, writeFeedHistory } from "@/lib/feedOfflineStore";
+import { OFFLINE_FEED_LIMIT, sameFeedHistoryRows, OFFLINE_FEED_MAX_AGE_MS, hasFeedHistory, offlineFeedRows, readFeedHistoryPage, removeFeedHistory, writeFeedHistory } from "@/lib/feedOfflineStore";
 import { isOnline, isTransportError, reportReachable, reportUnreachable, subscribeNetwork, useReconnect } from "@/lib/net";
 import { HomeWindow } from "@/components/feed/HomeWindow";
 import { FeedPostMenuSheet } from "@/components/feed/FeedPostMenuSheet";
@@ -100,6 +99,8 @@ import {
 import { refreshBadges, watchBadges } from "@/lib/badges";
 import { fetchWallet } from "@/lib/coins";
 import { useFeedEngagement } from "@/lib/useFeedEngagement";
+import { EngagementCell, useEngagementSlice } from "@/components/EngagementCell";
+import type { EngagementStore } from "@/lib/engagementStoreCore";
 import { fetchRelatedUserIds } from "@/lib/friends";
 import { MODULE_SLOT_INDEX, shouldShowModule } from "@/lib/whoToFollowCore";
 import {
@@ -131,7 +132,7 @@ import { fetchProfile, whisperLink } from "@/lib/profile";
 import type { FeedPost } from "@/lib/types";
 const AnimatedFeedList = Animated.createAnimatedComponent(FlashList<FeedPost>);
 import { vibrate } from "@/lib/haptics";
-import { useSession } from "@/lib/session";
+import { useSession, useUserId } from "@/lib/session";
 import { beginObserveTiming, recordObserveEvent } from "@/lib/observeBridge";
 import { useObserveScreenReady } from "@/lib/useObserveScreenReady";
 import { useVerified } from "@/lib/verified";
@@ -244,7 +245,7 @@ function formatEditWindow(seconds: number): string {
 /** Remount viewer-specific feed state on an account change. In-flight reads,
  * likes and protected-photo state from one viewer must not enter another's UI. */
 export default function Feed({ showBack = false }: { showBack?: boolean } = {}) {
-  const { userId } = useSession();
+  const userId = useUserId();
   return <ScopedFeed key={userId ?? "guest"} showBack={showBack} />;
 }
 
@@ -318,12 +319,27 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
   // The ranked page contains viewer-specific likes and block/report filtering;
   // never seed it from a cache written by a different account or a guest.
   const {feedKey:localeFeedKey, locale:viewerLocale, languages:viewerLanguages} = useLocalePreferences();
-  const publicFeedCacheKey = cacheKey("public-feed:v4", userId ?? "guest", "for_you", "all",localeFeedKey);
   const historyOwner = userId ?? "guest";
-  const [initialHistory] = useState(() => readFeedHistoryPage(
-    cacheKey("feed:v2", historyOwner, "sort=for_you", "topic=all", "search=",localeFeedKey), historyOwner
-  ));
-  const [historyAt, setHistoryAt] = useState<number | null>(() => initialHistory?.at ?? peekCacheSync<FeedPost[]>(publicFeedCacheKey)?.at ?? null);
+  /* ONE PERSISTED COPY (phase 3): the feed-history snapshot is the first
+     page a cold open paints AND the ≤300-row offline archive. The legacy
+     offlineCache copies (`feed:v2:…` first pages and the duplicate
+     `public-feed:v4:…`) are never written any more; the default query's
+     legacy copy is read once here only when history is empty (upgrade
+     path), migrated into history by the idle cleanup below, and both
+     legacy prefixes are then dropped. Non-default legacy copies are
+     ignored and dropped — history already holds those queries. The query
+     key FORMAT is unchanged, so existing history snapshots stay valid.
+     The history blob is parsed once and memoised in the store; this seed,
+     the load paint and the reload probe all reuse that parse. */
+  const defaultFeedCacheKey = cacheKey("feed:v2", historyOwner, "sort=for_you", "topic=all", "search=", localeFeedKey);
+  const [initialSeed] = useState(() => {
+    const history = readFeedHistoryPage(defaultFeedCacheKey, historyOwner);
+    if (history?.rows.length) return { rows: history.rows, at: history.at, legacy: null as FeedPost[] | null };
+    const legacy = peekCacheSync<FeedPost[]>(cacheKey("public-feed:v4", historyOwner, "for_you", "all", localeFeedKey));
+    const rows = legacy && legacy.age <= OFFLINE_FEED_MAX_AGE_MS ? offlineFeedRows(legacy.data) : [];
+    return { rows, at: rows.length ? legacy!.at : history?.at ?? null, legacy: rows.length ? rows : null };
+  });
+  const [historyAt, setHistoryAt] = useState<number | null>(initialSeed.at);
   /* Pinning is a verified-badge privilege: the menu hides the pin row for
      everyone else, and the database refuses them either way. */
   const myVerified = useVerified(userId);
@@ -334,12 +350,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
   /* FRAME-ONE CONTENT: the last fetched page lives in MMKV, so opening the
      feed paints real posts with real like counts immediately; the refresh
      then updates rows in place - nothing in between shows zeros. */
-  const [seeded] = useState<FeedPost[] | null>(() => {
-    if (initialHistory?.rows.length) return initialHistory.rows;
-    const cachedSeed = peekCacheSync<FeedPost[]>(publicFeedCacheKey);
-    const rows = cachedSeed && cachedSeed.age <= OFFLINE_FEED_MAX_AGE_MS ? offlineFeedRows(cachedSeed.data) : [];
-    return rows.length ? rows : null;
-  });
+  const seeded = initialSeed.rows.length ? initialSeed.rows : null;
   const removals = useMemo(() => createRemovalLedger<FeedPost>(), [userId]);
   const [posts, setRawRows] = useState<FeedPost[]>(seeded ?? []);
   const setPosts = useCallback((action: FeedPost[] | ((rows: FeedPost[]) => FeedPost[])) => {
@@ -370,16 +381,8 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
     () => cacheKey("feed:v2", userId ?? "guest", `sort=${sort}`, `topic=${topic ?? "all"}`, `search=${encodeURIComponent(search.trim().toLowerCase())}`,localeFeedKey),
     [search, sort, topic, userId,localeFeedKey]
   );
-  const defaultFeedCacheKey = useMemo(
-    () => cacheKey("feed:v2", userId ?? "guest", "sort=for_you", "topic=all", "search=",localeFeedKey),
-    [userId,localeFeedKey]
-  );
   const feedCacheKeyRef = useRef(feedCacheKey);
   feedCacheKeyRef.current = feedCacheKey;
-  const publicFeedCacheKeyRef = useRef(publicFeedCacheKey);
-  publicFeedCacheKeyRef.current = publicFeedCacheKey;
-  const defaultFeedCacheKeyRef = useRef(defaultFeedCacheKey);
-  defaultFeedCacheKeyRef.current = defaultFeedCacheKey;
   const [postsQueryKey, setPostsQueryKey] = useState(feedCacheKey);
   const postsQueryRef = useRef(postsQueryKey);
   postsQueryRef.current = postsQueryKey;
@@ -419,17 +422,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
   const setOffset = useCallback((next: number) => { offsetRef.current = next; setOffsetState(next); }, []);
 
   const {
-    liked,
-    likeCounts,
-    replyCounts,
-    reposted,
-    repostCounts,
-    imageStates,
-    imageUris,
-    pollCounts,
-    pollChoices,
-    pollPending,
-    savedIds,
+    store: engagementStore,
     savesAvailable,
     seed,
     markSaved,
@@ -452,6 +445,7 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
      than failing in front of the user. */
   const [pin, setPin] = useState<ProfilePin>({ postId: null, available: true });
   const [analyticsPost, setAnalyticsPost] = useState<FeedPost | null>(null);
+  const analyticsSlice = useEngagementSlice(engagementStore, analyticsPost?.id ?? "");
   const [sharePost, setSharePost] = useState<FeedPost | null>(null);
   const [threads, setThreads] = useState<Record<string, FeedPost[]>>({});
   const [loadingThread, setLoadingThread] = useState<Record<string, boolean>>({});
@@ -671,25 +665,10 @@ return () => { cancelAnimation(fabHidden); };
         rootPost,
         railTop,
         railBottom,
-        liked: Boolean(liked[reply.id]),
-        likeCount: likeCounts[reply.id] ?? 0,
-        replyCount: replyCounts[reply.id] ?? 0,
-        reposted: Boolean(reposted[reply.id]),
-        repostCount: repostCounts[reply.id] ?? 0,
-        imageState: imageStates[reply.id] ?? "locked",
-        openImageUri: imageUris[reply.id] ?? null,
-        pollCounts: pollCounts[reply.id],
-        pollChoice: pollChoices[reply.id] ?? null,
-        pollPending: Boolean(pollPending[reply.id]),
-        saved: savesAvailable ? Boolean(savedIds[reply.id]) : null,
       }));
     }
     return map;
-  }, [
-    threads, liked, likeCounts, replyCounts, reposted, repostCounts,
-    imageStates, imageUris, pollCounts, pollChoices, pollPending,
-    savesAvailable, savedIds,
-  ]);
+  }, [threads]);
 
   /* The module needs a timeline to sit in. Computed from the rows the reader is
      actually looking at — a filtered or Friends column that has shrunk below the
@@ -730,30 +709,15 @@ return () => { cancelAnimation(fabHidden); };
      counts now arrive with each page/refresh (the X behaviour), and the
      analytics sheet polls only its own post (usePostViewCount refresh). */
 
-  const snapshotWork = useRef<ReturnType<typeof scheduleUiWork> | null>(null);
-  useEffect(() => () => { snapshotWork.current?.cancel(); snapshotWork.current = null; }, [userId]);
   const applyRows = useCallback((rows: FeedPost[], reset: boolean, prepend = false) => {
     const { added: fresh, rows: next } = appendRootWindow(postsRef.current, rows, { reset, prepend, limit: MAX_FEED_POSTS });
     if (!fresh.length && !reset) return 0;
     postsRef.current = next;
     setPosts(next);
-    /* Persist every timeline change — network load, optimistic publish,
-       reconnect catch-up and realtime inserts — under the exact query key.
-       The default snapshot also feeds the frame-one cache on a cold open. */
-    if (postsQueryRef.current === feedCacheKeyRef.current) {
-      const firstPage = offlineFeedRows(next.slice(0, FEED_PAGE_SIZE));
-      if (firstPage.length) {
-        const queryKey = feedCacheKeyRef.current;
-        const publicKey = queryKey === defaultFeedCacheKeyRef.current ? publicFeedCacheKeyRef.current : null;
-        snapshotWork.current?.cancel();
-        snapshotWork.current = scheduleUiWork(() => {
-          snapshotWork.current = null;
-          if (postsQueryRef.current !== queryKey) return;
-          void writeCache(queryKey, firstPage);
-          if (publicKey) void writeCache(publicKey, firstPage);
-        });
-      }
-    }
+    /* Persistence is the history effect below and nothing else: ONE copy
+       (first page + offline archive) per query. This used to also write
+       the first page to two offlineCache keys on every timeline change,
+       which an idle cleanup then raced to delete. */
     const retained = new Set(next.map(post => post.id));
     setThreads(current => {
       const entries = Object.entries(current).filter(([id]) => retained.has(id));
@@ -973,10 +937,33 @@ return () => { cancelAnimation(fabHidden); };
   }, [feedCacheKey, historyAt, historyOwner, historyRows, postsQueryKey]);
 
   useEffect(() => {
-    // Superseded per-query first-page entries had no disk budget. Cleanup runs
-    // after hydration/interaction; the default launch page remains available.
-    const task = scheduleIdleTask(() => { void dropCachePrefix(cacheKey("feed:v2", historyOwner) + ":"); });
+    /* LEGACY COPY CLEANUP, ONCE, AFTER MIGRATION. Older builds persisted
+       the same first page under `feed:v2:<owner>:…` and
+       `public-feed:v4:<owner>:…` in the offline cache, and this effect
+       used to delete the former on every mount — racing the dual write
+       that had just refreshed it. Nothing writes those keys any more, so
+       deletion cannot remove a fresh copy: if the seed came from the
+       legacy default page, it is first written into the one history
+       snapshot (at its original server-contact time), then both legacy
+       prefixes are dropped. History keys live under a different prefix
+       and are untouched. */
+    const legacy = initialSeed.legacy;
+    const legacyAt = initialSeed.at;
+    const task = scheduleIdleTask(() => {
+      /* Only if history is still empty: a network load (or the history
+         effect following the seeded timeline) may already have written a
+         fresher snapshot, and legacy rows must never overwrite it or
+         regress its server-contact time. */
+      if (legacy?.length && legacyAt !== null
+        && !readFeedHistoryPage(defaultFeedCacheKey, historyOwner)?.rows.length) {
+        writeFeedHistory(defaultFeedCacheKey, historyOwner, legacy, legacyAt);
+      }
+      void dropCachePrefix(cacheKey("feed:v2", historyOwner) + ":");
+      void dropCachePrefix(cacheKey("public-feed:v4", historyOwner) + ":");
+    });
     return () => task.cancel();
+    // Seed values are mount-captured by design; owner remounts the screen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [historyOwner]);
 
 
@@ -992,16 +979,38 @@ return () => { cancelAnimation(fabHidden); };
     // Returning early for seeded rows left offset=0 and paginated page one
     // again instead of continuing through the persisted history.
 
-    /* OFFLINE-FIRST PAINT.
-       Before the request, hydrate the exact query's last good page from disk —
-       but only when the timeline is empty, so a pull-to-refresh never yanks the
-       list back to an older page mid-scroll. */
+    /* NETWORK FIRST, CACHE PAINT IN PARALLEL (X model). The request starts
+       before the cache read, so a first parse of a non-default query's
+       history blob can never serially gate the fetch; the cached page then
+       paints while the request is in flight and the fresh page swaps in
+       place when it lands. Known-offline starts no request at all and
+       pages the persisted archive below. */
+    const personalized = Boolean(userId) && query.sort === "for_you" && !topic && !search.trim();
+    /* Refresh asks for a deeper candidate window so re-ranking has material,
+       but never past the server's own clamp (personalized RPC: 40, public
+       page: 50) — rows beyond it cannot arrive, yet every requested row is
+       paid for in identity hydration and payload. */
+    const candidateSize = reset && options.refresh ? 40 : FEED_PAGE_SIZE;
+    const network = isOnline()
+      ? Promise.all([
+          personalized
+            ? fetchRecommendedFeedPage(reset ? null : recommendationCursor.current, candidateSize, nextOffset)
+            : fetchFeedPage(query, reset ? 0 : nextOffset, candidateSize),
+          options.refresh?.newer ?? Promise.resolve([] as FeedPost[]),
+        ])
+      : null;
+    /* Handled now so a fast failure is never unhandled while the cache
+       paints; the await in the try below still receives it. */
+    if (network) void network.catch(() => undefined);
+
+    /* CACHE-FIRST PAINT. Hydrate the exact query's last good page from the
+       one history snapshot (parsed once, memoised in the store) — but only
+       when the timeline is empty or showing another query, so a
+       pull-to-refresh never yanks the list back to an older page
+       mid-scroll. */
     if (reset && (postsRef.current.length === 0 || postsQueryRef.current !== feedCacheKey)) {
       const history = readFeedHistoryPage(feedCacheKey, historyOwner);
-      const saved = history ?? await readCache<FeedPost[]>(feedCacheKey);
-      if (!current()) return;
-      const savedRows = saved && Date.now() - saved.at <= OFFLINE_FEED_MAX_AGE_MS
-        ? offlineFeedRows(history?.rows ?? ("data" in saved ? saved.data : [])) : [];
+      const savedRows = history?.rows ?? [];
       if (savedRows.length > 0 && canApplyFeedReset(startedAtPublishRevision, publishRevision.current)) {
         postsRef.current = savedRows;
         postsQueryRef.current = feedCacheKey;
@@ -1009,13 +1018,13 @@ return () => { cancelAnimation(fabHidden); };
         setPosts(savedRows);
         setFirstPaint(false);
         setSkeletonScreen(false);
-        setHistoryAt(saved?.at ?? null);
+        setHistoryAt(history?.at ?? null);
         seed(savedRows, userId ?? "");
-        if (isOnline()) void markSaved(savedRows);
+        if (network) void markSaved(savedRows);
       }
     }
 
-    if (!isOnline()) {
+    if (!network) {
       const saved = readFeedHistoryPage(feedCacheKey, historyOwner, reset ? 0 : nextOffset);
       const rows = saved?.rows ?? [];
       if (!reset && rows.length) applyRows(rows, false);
@@ -1036,18 +1045,7 @@ return () => { cancelAnimation(fabHidden); };
     }
 
     try {
-      const personalized = Boolean(userId) && query.sort === "for_you" && !topic && !search.trim();
-      /* Refresh asks for a deeper candidate window so re-ranking has material,
-         but never past the server's own clamp (personalized RPC: 40, public
-         page: 50) — rows beyond it cannot arrive, yet every requested row is
-         paid for in identity hydration and payload. */
-      const candidateSize = reset && options.refresh ? 40 : FEED_PAGE_SIZE;
-      const [page, newer] = await Promise.all([
-        personalized
-          ? fetchRecommendedFeedPage(reset ? null : recommendationCursor.current, candidateSize, nextOffset)
-          : fetchFeedPage(query, reset ? 0 : nextOffset, candidateSize),
-        options.refresh?.newer ?? Promise.resolve([] as FeedPost[]),
-      ]);
+      const [page, newer] = await network;
       if (!current()) return;
       if (reset && !canApplyFeedReset(startedAtPublishRevision, publishRevision.current)) return;
       if ("recommendation" in page) recommendationCursor.current = page.recommendation as RecommendationCursor | null;
@@ -1148,7 +1146,7 @@ return () => { cancelAnimation(fabHidden); };
        runs. The skeleton is only for a genuinely empty timeline with no
        cached page for this query. Content swaps in place when it lands. */
     const paintable = postsRef.current.length > 0 && postsQueryRef.current === feedCacheKey;
-    const cachedForQuery = !paintable && (readFeedHistoryPage(feedCacheKey, historyOwner)?.rows.length ?? 0) > 0;
+    const cachedForQuery = !paintable && hasFeedHistory(feedCacheKey, historyOwner);
     if (isOnline() && !paintable && !cachedForQuery) setSkeletonScreen(true);
     const memory = readFeedVisitMemory();
     const onScreenTop = postsRef.current.slice(0, 8).map((post) => post.id);
@@ -1702,7 +1700,7 @@ return () => { cancelAnimation(fabHidden); };
         <View style={styles.headerActions}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`Switch to ${resolvedTheme === "light" ? "dark" : "light"} theme`}
+            accessibilityLabel={`Switch to ${resolvedTheme === "mono" ? "dark coloured" : "black and white"} theme`}
             onPress={() => {
               vibrate("tap");
               toggleTheme();
@@ -1710,7 +1708,7 @@ return () => { cancelAnimation(fabHidden); };
             style={({ pressed }) => [styles.themeControl, pressed && { opacity: 0.72, transform: [{ scale: 0.94 }] }]}
           >
             <Ionicons
-              name={resolvedTheme === "light" ? "moon-outline" : "sunny-outline"}
+              name={resolvedTheme === "mono" ? "moon-outline" : "contrast-outline"}
               size={18}
               color={COLORS.textSoft}
             />
@@ -1921,19 +1919,9 @@ return () => { cancelAnimation(fabHidden); };
               entering={false}
               showModule={okToShowModule && index === MODULE_SLOT_INDEX}
               highlight={highlight === item.id}
-              liked={liked[item.id] ?? Boolean(item.viewer_liked)}
-              likeCount={likeCounts[item.id] ?? item.like_count ?? 0}
-              replyCount={replyCounts[item.id] ?? item.reply_count ?? 0}
-              reposted={Boolean(reposted[item.id])}
-              repostCount={repostCounts[item.id] ?? 0}
+              engagementStore={engagementStore}
+              savesAvailable={savesAvailable}
               quotedPost={quotes[item.id] ?? null}
-              imageState={imageStates[item.id] ?? "locked"}
-              openImageUri={imageUris[item.id] ?? null}
-              pollCounts={pollCounts[item.id]}
-              pollChoice={pollChoices[item.id] ?? null}
-              pollPending={Boolean(pollPending[item.id])}
-              saved={savesAvailable ? Boolean(savedIds[item.id]) : null}
-              doubleTapLike={Boolean(userId) && likeOnDoubleTap(Boolean(liked[item.id]))}
               threadData={threadDataById[item.id] ?? EMPTY_THREAD_DATA}
               threadLoading={Boolean(loadingThread[item.id])}
               threadOpen={Boolean(threads[item.id])}
@@ -2031,7 +2019,7 @@ return () => { cancelAnimation(fabHidden); };
           }]:[]),
           ...(savesAvailable ? [{
             key: "save",
-            label: savedIds[menuPost.id] ? "Unsave" : "Save",
+            label: engagementStore.get(menuPost.id).saved ? "Unsave" : "Save",
             icon: "bookmark-outline" as const,
             onPress: () => { void toggleSaved(menuPost); },
           }] : []),
@@ -2177,12 +2165,12 @@ return () => { cancelAnimation(fabHidden); };
 
       <FeedAnalyticsSheet
         post={analyticsPost}
-        likes={analyticsPost ? likeCounts[analyticsPost.id] ?? analyticsPost.like_count ?? 0 : 0}
-        replies={analyticsPost ? replyCounts[analyticsPost.id] ?? analyticsPost.reply_count ?? 0 : 0}
-        reposts={analyticsPost ? repostCounts[analyticsPost.id] ?? 0 : 0}
+        likes={analyticsPost ? analyticsSlice.likeCount ?? analyticsPost.like_count ?? 0 : 0}
+        replies={analyticsPost ? analyticsSlice.replyCount ?? analyticsPost.reply_count ?? 0 : 0}
+        reposts={analyticsPost ? analyticsSlice.repostCount ?? 0 : 0}
         saved={
           analyticsPost && savesAvailable !== false
-            ? Boolean(savedIds[analyticsPost.id])
+            ? Boolean(analyticsSlice.saved)
             : savesAvailable === false
               ? null
               : null
@@ -2508,9 +2496,8 @@ function FeedHeaderBackdrop({ children, style, ...props }: React.ComponentProps<
 const EMPTY_THREAD: FeedPost[] = [];
 const EMPTY_THREAD_DATA: ThreadReplyData[] = [];
 
-/* One inline thread reply with its own engagement values, so reply cards
-   stay interactive inside the memoized row. Built only for the rare row
-   whose thread is open. */
+/* One inline thread reply; engagement comes from the per-id store at
+   render time, so this payload never changes when a reply is liked. */
 type ThreadReplyData = {
   depth?: number;
   parentPost?: FeedPost | null;
@@ -2518,17 +2505,6 @@ type ThreadReplyData = {
   railTop?: boolean;
   railBottom?: boolean;
   reply: FeedPost;
-  liked: boolean;
-  likeCount: number;
-  replyCount: number;
-  reposted: boolean;
-  repostCount: number;
-  imageState: FeedImageState;
-  openImageUri: string | null;
-  pollCounts?: number[];
-  pollChoice: number | null;
-  pollPending: boolean;
-  saved: boolean | null;
 };
 
 type FeedRowActions = {
@@ -2562,19 +2538,9 @@ type FeedRowProps = {
   firstEntranceIds: string[];
   showModule: boolean;
   highlight: boolean;
-  liked: boolean;
-  likeCount: number;
-  replyCount: number;
-  reposted: boolean;
-  repostCount: number;
+  engagementStore: EngagementStore;
+  savesAvailable: boolean;
   quotedPost: FeedPost | null;
-  imageState: FeedImageState;
-  openImageUri: string | null;
-  pollCounts?: number[];
-  pollChoice: number | null;
-  pollPending: boolean;
-  saved: boolean | null;
-  doubleTapLike: boolean;
   threadData: ThreadReplyData[];
   threadLoading: boolean;
   threadOpen: boolean;
@@ -2591,6 +2557,9 @@ const FeedRow = React.memo(function FeedRow(props: FeedRowProps) {
     threadData, threadLoading, threadOpen, replyComposerOpen,
   } = props;
   const entranceStyle = useFirstFeedEntrance(post.id, props.entranceScope, props.firstEntranceIds);
+  /* This row subscribes to its own post's slice only: a like anywhere
+     else in the feed cannot re-render it. */
+  const slice = useEngagementSlice(props.engagementStore, post.id);
   return (
     <Animated.View
       style={[styles.body, entranceStyle]}
@@ -2604,11 +2573,11 @@ const FeedRow = React.memo(function FeedRow(props: FeedRowProps) {
         post={post}
         myId={myId}
         isFriend={props.friendIds.has(post.author_id)}
-        liked={props.liked}
-        likeCount={props.likeCount}
-        replyCount={props.replyCount}
-        reposted={props.reposted}
-        repostCount={props.repostCount}
+        liked={slice.liked ?? Boolean(post.viewer_liked)}
+        likeCount={slice.likeCount ?? post.like_count ?? 0}
+        replyCount={slice.replyCount ?? post.reply_count ?? 0}
+        reposted={Boolean(slice.reposted)}
+        repostCount={slice.repostCount ?? 0}
         quotedPost={props.quotedPost}
         onToggleRepost={() => actions.toggleRepost(post)}
         onQuote={() => actions.quote(post)}
@@ -2622,18 +2591,18 @@ const FeedRow = React.memo(function FeedRow(props: FeedRowProps) {
         isRoot
         railBottom={threadData.length > 0}
         highlight={highlight}
-        imageState={props.imageState}
-        openImageUri={props.openImageUri}
-        pollCounts={props.pollCounts}
-        pollChoice={props.pollChoice}
-        pollPending={props.pollPending}
+        imageState={slice.imageState ?? "locked"}
+        openImageUri={slice.imageUri ?? null}
+        pollCounts={slice.pollCounts}
+        pollChoice={slice.pollChoice ?? null}
+        pollPending={Boolean(slice.pollPending)}
         onToggleLike={() => actions.toggleLike(post)}
         onVote={(idx: number) => actions.vote(post, idx)}
         onOpenGallery={() => actions.openGallery(post)}
-        onDoubleTapLike={props.doubleTapLike ? () => actions.toggleLikeDirect(post) : undefined}
+        onDoubleTapLike={myId && likeOnDoubleTap(Boolean(slice.liked)) ? () => actions.toggleLikeDirect(post) : undefined}
         onOpenThread={() => actions.openThread(post)}
         onOpenMenu={() => actions.openMenu(post)}
-        saved={props.saved}
+        saved={props.savesAvailable ? Boolean(slice.saved) : null}
         onToggleSave={() => actions.toggleSave(post)}
         threadOpen={threadOpen}
         onOpenThreadScreen={() => actions.openThread(post)}
@@ -2647,6 +2616,8 @@ const FeedRow = React.memo(function FeedRow(props: FeedRowProps) {
         const reply = entry.reply;
         return (
           <View key={reply.id} style={styles.threadReply}>
+            <EngagementCell store={props.engagementStore} id={reply.id}>
+              {(replySlice) => (
             <FeedCard
               post={reply}
               myId={myId}
@@ -2657,16 +2628,16 @@ const FeedRow = React.memo(function FeedRow(props: FeedRowProps) {
               rootPost={entry.rootPost ?? post}
               onPressParent={() => actions.openThread(entry.parentPost ?? post)}
               onPressRoot={() => actions.openThread(entry.rootPost ?? post)}
-              liked={entry.liked}
-              likeCount={entry.likeCount}
-              replyCount={entry.replyCount}
-              reposted={entry.reposted}
-              repostCount={entry.repostCount}
-              imageState={entry.imageState}
-              openImageUri={entry.openImageUri}
-              pollCounts={entry.pollCounts}
-              pollChoice={entry.pollChoice}
-              pollPending={entry.pollPending}
+              liked={Boolean(replySlice.liked)}
+              likeCount={replySlice.likeCount ?? 0}
+              replyCount={replySlice.replyCount ?? 0}
+              reposted={Boolean(replySlice.reposted)}
+              repostCount={replySlice.repostCount ?? 0}
+              imageState={replySlice.imageState ?? "locked"}
+              openImageUri={replySlice.imageUri ?? null}
+              pollCounts={replySlice.pollCounts}
+              pollChoice={replySlice.pollChoice ?? null}
+              pollPending={Boolean(replySlice.pollPending)}
               onToggleLike={() => actions.toggleLike(reply)}
               onToggleRepost={() => actions.toggleRepost(reply)}
               onVote={(idxVote: number) => actions.vote(reply, idxVote)}
@@ -2680,10 +2651,12 @@ const FeedRow = React.memo(function FeedRow(props: FeedRowProps) {
                 reply.send_state === "failed" ? () => actions.retryReply(post, reply) : undefined
               }
               onOpenMenu={() => actions.openMenu(reply)}
-              saved={entry.saved}
+              saved={props.savesAvailable ? Boolean(replySlice.saved) : null}
               onToggleSave={() => actions.toggleSave(reply)}
               highlight={false}
             />
+              )}
+            </EngagementCell>
           </View>
         );
       })}

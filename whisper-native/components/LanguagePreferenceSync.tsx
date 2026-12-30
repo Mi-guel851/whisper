@@ -1,9 +1,9 @@
 import { useEffect } from "react";
 import { AppState } from "react-native";
-import { useSession } from "@/lib/session";
+import { useUserId } from "@/lib/session";
 import { localePreferences } from "@/lib/localePreferences";
 export function LanguagePreferenceSync() {
- const {userId} = useSession();
+ const userId = useUserId();
  useEffect(() => {
   void localePreferences.connect(userId);
   const listener = AppState.addEventListener("change", state => { if(state === "active") void localePreferences.connect(userId); });

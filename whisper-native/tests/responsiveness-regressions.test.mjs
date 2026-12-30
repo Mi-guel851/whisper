@@ -49,14 +49,17 @@ test('repeated identical feed hydration produces no extra list commit and preser
   await Renderer.act(async()=>state.seed([row],'me'));
   const previous=state,at=commits;
   await Renderer.act(async()=>state.seed([{...row,poll_counts:[1,2]}],'me'));
-  assert.equal(state.liked,previous.liked);assert.equal(state.pollCounts,previous.pollCounts);assert.equal(commits,at);
-  await Renderer.act(async()=>state.seed([{...row,like_count:4}],'me'));assert.equal(state.likeCounts.p,4);assert.ok(commits>at);
+  assert.equal(state.store,previous.store);assert.equal(commits,at,'identical hydration commits nothing');
+  const sliceBefore=state.store.get('p');
+  await Renderer.act(async()=>state.seed([{...row,like_count:4}],'me'));
+  assert.equal(state.store.get('p').likeCount,4);assert.notEqual(state.store.get('p'),sliceBefore);
+  assert.equal(commits,at,'a count change re-renders the card slice, not the screen');
   intents=[{kind:'feed.like',ownerId:'me',targetId:'p',desired:true}];
   await Renderer.act(async()=>state.seed([row],'me'));
-  assert.equal(state.liked.p,true);assert.equal(state.likeCounts.p,4,'server hydration does not undo an offline pending like');
+  assert.equal(state.store.get('p').liked,true);assert.equal(state.store.get('p').likeCount,4,'server hydration does not undo an offline pending like');
   intents=[{kind:'feed.like',ownerId:'other',targetId:'p',desired:true}];
   await Renderer.act(async()=>state.seed([row],'me'));
-  assert.equal(state.liked.p,false);assert.equal(state.likeCounts.p,3,'another account pending action is excluded');
+  assert.equal(state.store.get('p').liked,false);assert.equal(state.store.get('p').likeCount,3,'another account pending action is excluded');
  }finally{await Renderer.act(async()=>view?.unmount());}
 });
 test('placeholder resources stop on native blur/background without a React render; one OS listener pair is shared',async()=>{

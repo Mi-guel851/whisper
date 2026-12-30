@@ -227,7 +227,7 @@ export default function MyStickersPanel({
       ) : (
         <FlashList
 
-          drawDistance={600}
+          drawDistance={340}
           data={visibleStickers}
           numColumns={COLS}
           keyExtractor={(item, index) => item?.id ?? `sticker-${index}`}

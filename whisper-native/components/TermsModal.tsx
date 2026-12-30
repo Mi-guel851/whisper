@@ -1,6 +1,4 @@
 import { borderlessPopupStyle } from "@/lib/popupChrome";
-import { MotionPresence } from "@/components/SpringModal";
-import { PopupBackdrop } from "@/components/PopupBackdrop";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { SpringModal as Modal } from "@/components/SpringModal";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
@@ -74,10 +72,11 @@ export default function TermsModal({ login, onAccept }: { login: string; onAccep
     }
   }
 
-  return <MotionPresence>{(
+  /* MotionPresence is owned by TermsGate (outside this component) so the
+     outro survives Agree; SpringModal takes the single backdrop lease. */
+  return (
     <Modal transparent visible animationType="fade" onRequestClose={() => {}} statusBarTranslucent>
       <View style={borderlessPopupStyle(styles.scrim)}>
-        <PopupBackdrop active={true} />
 
         <ScrollView
           style={borderlessPopupStyle(styles.centerScroll)}
@@ -130,7 +129,7 @@ export default function TermsModal({ login, onAccept }: { login: string; onAccep
         </ScrollView>
       </View>
     </Modal>
-  )}</MotionPresence>;
+  );
 }
 
 const makeStyles = () =>

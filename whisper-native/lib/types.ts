@@ -23,6 +23,14 @@ export type FeedPost = {
   is_anonymous?: boolean;
   /** Populated only for posts whose author opted into real identity. */
   author_display_name?: string | null;
+  /**
+   * Server marker (202612310001): author identity + gallery previews were
+   * resolved inside the feed RPC, so the client hydration waterfall
+   * (modes → profiles/display-names/gallery) must not run for this row.
+   * Absent on rows from older RPCs, which still hydrate client-side.
+   * Never persisted — the offline store's field allowlist drops it.
+   */
+  identity_resolved?: boolean;
   author_username?: string | null;
   author_avatar_url?: string | null;
   parent_post_id?: string | null;

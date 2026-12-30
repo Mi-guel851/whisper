@@ -13,11 +13,11 @@ import { formatCoins } from "@/lib/format";
 import { SPRINGS, useStyles } from "@/lib/theme";
 import type { CoinTransaction } from "@/lib/types";
 import {
-  WALLET_ACTION_GRADIENT,
+  walletActionGradient,
   walletCard,
   WALLET_DIAGONAL_END,
   WALLET_DIAGONAL_START,
-  WALLET_ON_GRADIENT,
+  walletOnGradient,
   accentLine,
   accentWash,
   amountInk,
@@ -52,10 +52,12 @@ export function CoinHistoryRow({
   tx,
   loading = false,
   onPress,
+  onPressIn,
 }: {
   tx: CoinTransaction;
   loading?: boolean;
   onPress: () => void;
+  onPressIn?: () => void;
 }) {
   const styles = useStyles(makeStyles);
   const reduced = useReducedMotion();
@@ -78,6 +80,7 @@ export function CoinHistoryRow({
         onPress={onPress}
         onPressIn={() => {
           if (!reduced) scale.value = withSpring(0.985, SPRINGS.snappy);
+          onPressIn?.();
         }}
         onPressOut={() => {
           
@@ -188,7 +191,7 @@ export function CoinFilterTabs({
           >
             {on ? (
               <LinearGradient
-                colors={WALLET_ACTION_GRADIENT}
+                colors={walletActionGradient()}
                 start={WALLET_DIAGONAL_START}
                 end={WALLET_DIAGONAL_END}
                 style={StyleSheet.absoluteFill}
@@ -329,7 +332,7 @@ const makeStyles = () =>
     tabOnShell: { backgroundColor: "transparent" },
     tabPressed: { opacity: 0.85 },
     tabText: { color: walletMuted(), fontSize: 12, fontWeight: "700" },
-    tabTextOn: { color: WALLET_ON_GRADIENT, fontWeight: "800" },
+    tabTextOn: { color: walletOnGradient(), fontWeight: "800" },
 
     /* `.coins-ledger-heading` — the h2 the web ledger renders above its rows. */
     /* `.coins-ledger-heading { margin-bottom: 10px }` — the toolbar above it

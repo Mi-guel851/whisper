@@ -13,8 +13,8 @@ import { BackButton } from "@/components/ui/BackButton";
 import { scheduleIdleTask } from "@/lib/idleTask";
 import { supabase } from "@/lib/supabase";
 import { readAllProfilePostMetrics } from "@/lib/profileMetrics";
-import { subscriptionTopic } from "@/lib/realtime";
-import { useSession } from "@/lib/session";
+import { subscribePostgres } from "@/lib/realtimeDispatch";
+import { useUserId } from "@/lib/session";
 import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 import { returnToTab } from "@/lib/navigationActions";
 import { safeErrorMessage } from "@/lib/errors";
@@ -93,7 +93,7 @@ function formatUpdated(value: Date | null) {
 
 export default function AnalyticsScreen() {
   const styles = useStyles(makeStyles);
-  const { userId } = useSession();
+  const userId = useUserId();
   const [stats, setStats] = useState<Stats>(EMPTY_STATS);
   const [days, setDays] = useState<Day[]>(emptyDays);
   const [recent, setRecent] = useState<RecentMessage[]>([]);
@@ -253,12 +253,9 @@ export default function AnalyticsScreen() {
   useEffect(() => {
     if (!userId) return;
     let aggregateTimer: ReturnType<typeof setTimeout> | null = null;
-    const channel = supabase
-      .channel(subscriptionTopic(`analytics-views-${userId}`))
-      .on(
-        "postgres_changes",
-        { event: "UPDATE", schema: "public", table: "public_feed_posts", filter: `author_id=eq.${userId}` },
-        (payload) => {
+    const stopViews = subscribePostgres(
+      { table: "public_feed_posts", event: "UPDATE", filter: `author_id=eq.${userId}` },
+      (payload) => {
           if (aggregateMode.current) {
             if (!aggregateTimer) aggregateTimer = setTimeout(() => {
               aggregateTimer = null;
@@ -279,12 +276,11 @@ export default function AnalyticsScreen() {
             for (const value of postViewsById.current.values()) total += value;
             if (alive.current) setStats((current) => ({ ...current, postViews: total }));
           }
-        }
-      )
-      .subscribe();
+      }
+    );
     return () => {
       if (aggregateTimer) clearTimeout(aggregateTimer);
-      void supabase.removeChannel(channel);
+      stopViews();
     };
   }, [userId]);
 
@@ -293,19 +289,11 @@ export default function AnalyticsScreen() {
      "not counted yet", which is the other half of the complaint. */
   useEffect(() => {
     if (!userId) return;
-    const channel = supabase
-      .channel(subscriptionTopic(`analytics-whispers-${userId}`))
-      .on(
-        "postgres_changes",
-        { event: "INSERT", schema: "public", table: "messages", filter: `recipient_id=eq.${userId}` },
-        () => {
-          void load();
-        }
-      )
-      .subscribe();
-    return () => {
-      void supabase.removeChannel(channel);
-    };
+    const stop = subscribePostgres(
+      { table: "messages", filter: `recipient_id=eq.${userId}` },
+      (payload) => { if (payload.eventType === "INSERT") void load(); }
+    );
+    return stop;
   }, [userId, load]);
 
   /* Reconciliation for a dropped socket — and never in the background. A

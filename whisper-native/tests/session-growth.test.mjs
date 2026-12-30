@@ -63,9 +63,11 @@ console.log('PASS: deleted cache entries do not return');
 const states = [], effects = [], handlers = [];
 let queries = 0;
 const channel = { on(kind, filter, callback) { handlers.push({ filter, callback }); return this; }, subscribe() { return this; } };
+const engagementCore = load('lib/engagementStoreCore.ts', {}, 'globalThis.api = { createEngagementStore };').api;
 const engagement = load('lib/useFeedEngagement.ts', {
+  createEngagementStore: engagementCore.createEngagementStore,
   useState(initial) { const index = states.length; states.push(typeof initial === 'function' ? initial() : initial); return [states[index], value => { states[index] = typeof value === 'function' ? value(states[index]) : value; }]; },
-  useScreenActive: () => () => true, useRef: value => ({ current: value }), useCallback: fn => fn, useEffect: fn => effects.push(fn), useFocusEffect: fn => effects.push(fn),
+  useScreenActive: () => () => true, useRef: value => ({ current: value }), useCallback: fn => fn, useMemo: fn => fn(), useEffect: fn => effects.push(fn), useFocusEffect: fn => effects.push(fn),
   useSession: () => ({ session: {} }), useToast: () => ({ showToast() {} }),
   createPendingActions: () => ({}), createReplyCountLedger: () => ({ seed: () => ({}), event: () => null }),
   subscribeOwnPosts: () => () => {}, onIntentRollback: () => () => {}, onFeedLikeReconciled: () => () => {},
@@ -81,7 +83,7 @@ effects.forEach(fn => fn());
    like/repost/reply in the product used to be delivered to every feed
    viewer. The hook must register no postgres_changes handlers at all. */
 assert.equal(handlers.length, 0, 'engagement hook opens no realtime channel');
-assert.equal(Object.keys(states[1]).length, 0);
+assert.equal(states.length, 1, 'only savesAvailable state remains; engagement lives in the store');
 await new Promise(resolve => setImmediate(resolve));
 assert.equal(queries, 0);
 console.log('PASS: no global social channel; unrelated engagement causes no state or requests');

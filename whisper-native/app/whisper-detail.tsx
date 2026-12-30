@@ -45,6 +45,7 @@ import { useVerified } from "@/lib/verified";
 import { isOnline, subscribeNetwork } from "@/lib/net";
 import { useToast } from "@/lib/toast";
 import { useFeedEngagement } from "@/lib/useFeedEngagement";
+import { EngagementCell, useEngagementSlice } from "@/components/EngagementCell";
 import { recordFeedInterest } from "@/lib/feedRecommendations";
 import { hydrateMissingFeedLikes, readPostLikeSnapshot } from "@/lib/feedLikes";
 import { COLORS, GLASS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
@@ -88,9 +89,7 @@ export default function WhisperDetail() {
   const { gate, prompt: signInPrompt } = useSignInGate();
   const { showToast } = useToast();
   const {
-    reposted,
-    repostCounts,
-    savedIds,
+    store: engagementStore,
     savesAvailable,
     markReposts,
     markSaved,
@@ -134,6 +133,7 @@ export default function WhisperDetail() {
      and the feed menu edit. */
   const [pin, setPin] = useState<ProfilePin>({ postId: null, available: true });
   const [analyticsPost, setAnalyticsPost] = useState<FeedPost | null>(null);
+  const analyticsSlice = useEngagementSlice(engagementStore, analyticsPost?.id ?? "");
   const [shareTarget, setShareTarget] = useState<FeedPost | null>(null);
   const [tipping, setTipping] = useState(false);
   const [pollChoices, setPollChoices] = useState<Record<string, number>>({});
@@ -647,8 +647,9 @@ export default function WhisperDetail() {
     () => (
       <View>
         {ancestors.map((ancestor, idx) => (
+          <EngagementCell key={ancestor.id} store={engagementStore} id={ancestor.id}>
+            {(slice) => (
           <FeedCard
-            key={ancestor.id}
             post={ancestor}
             myId={userId ?? ""}
             isRoot={idx === 0}
@@ -667,8 +668,8 @@ export default function WhisperDetail() {
             liked={Boolean(liked[ancestor.id])}
             likeCount={likeCounts[ancestor.id] ?? ancestor.like_count ?? 0}
             replyCount={replyCounts[ancestor.id] ?? ancestor.reply_count ?? 0}
-            reposted={Boolean(reposted[ancestor.id])}
-            repostCount={repostCounts[ancestor.id] ?? 0}
+            reposted={Boolean(slice.reposted)}
+            repostCount={slice.repostCount ?? 0}
             quotedPost={quotedPosts[ancestor.id] ?? null}
             onQuote={() => router.push({ pathname: "/create-whisper", params: { quotePostId: ancestor.id, quoteBody: ancestor.body.slice(0, 120) } })}
             onOpenQuote={() => {
@@ -692,13 +693,17 @@ export default function WhisperDetail() {
             onOpenAnalytics={openAnalytics}
             onShare={() => void sharePost(ancestor)}
             onOpenMenu={() => setMenuPost(ancestor)}
-            saved={savesAvailable ? Boolean(savedIds[ancestor.id]) : null}
+            saved={savesAvailable ? Boolean(slice.saved) : null}
             onToggleSave={() => void toggleSaved(ancestor)}
             onTip={() => setTipping(true)}
           />
+            )}
+          </EngagementCell>
         ))}
 
         {root && focalPost ? (
+          <EngagementCell store={engagementStore} id={focalPost.id}>
+            {(slice) => (
           <FeedCard
             post={focalPost}
             myId={userId ?? ""}
@@ -716,8 +721,8 @@ export default function WhisperDetail() {
             liked={Boolean(liked[focalPost.id])}
             likeCount={likeCounts[focalPost.id] ?? 0}
             replyCount={replyCounts[focalPost.id] ?? 0}
-            reposted={Boolean(reposted[focalPost.id])}
-            repostCount={repostCounts[focalPost.id] ?? 0}
+            reposted={Boolean(slice.reposted)}
+            repostCount={slice.repostCount ?? 0}
             quotedPost={focalPost.id === root.id ? (quotedPosts[root.id] ?? null) : (quotedPosts[focalPost.id] ?? null)}
             onQuote={() => router.push({ pathname: "/create-whisper", params: { quotePostId: focalPost.id, quoteBody: focalPost.body.slice(0, 120) } })}
             onOpenQuote={() => {
@@ -745,10 +750,12 @@ export default function WhisperDetail() {
             onOpenAnalytics={openAnalytics}
             onShare={() => void sharePost(focalPost)}
             onOpenMenu={() => setMenuPost(focalPost)}
-            saved={savesAvailable ? Boolean(savedIds[focalPost.id]) : null}
+            saved={savesAvailable ? Boolean(slice.saved) : null}
             onToggleSave={() => void toggleSaved(focalPost)}
             onTip={() => setTipping(true)}
           />
+            )}
+          </EngagementCell>
         ) : null}
 
         <View style={styles.threadHeading}>
@@ -763,7 +770,7 @@ export default function WhisperDetail() {
       </View>
     ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [ancestors, focalPost, root, nestedReplies.length, liked, likeCounts, replyCounts, reposted, repostCounts, quotedPosts, imageState, claimedPhoto, pollChoices, pollCounts, savedIds, savesAvailable, userId]
+    [ancestors, focalPost, root, nestedReplies.length, liked, likeCounts, replyCounts, quotedPosts, imageState, claimedPhoto, pollChoices, pollCounts, savesAvailable, userId, engagementStore]
   );
 
   /* The spinner is for an empty screen only. A thread hydrated from the cache
@@ -828,6 +835,8 @@ export default function WhisperDetail() {
             const item = branch.post;
             if (item.id === (focalPost ?? root)?.id) return header;
             return (
+              <EngagementCell store={engagementStore} id={item.id}>
+                {(slice) => (
               <FeedCard
                 post={item}
                 myId={userId ?? ""}
@@ -846,8 +855,8 @@ export default function WhisperDetail() {
                 liked={Boolean(liked[item.id])}
                 likeCount={likeCounts[item.id] ?? 0}
                 replyCount={replyCounts[item.id] ?? 0}
-                reposted={Boolean(reposted[item.id])}
-                repostCount={repostCounts[item.id] ?? 0}
+                reposted={Boolean(slice.reposted)}
+                repostCount={slice.repostCount ?? 0}
                 quotedPost={quotedPosts[item.id] ?? null}
                 onQuote={() => router.push({ pathname: "/create-whisper", params: { quotePostId: item.id, quoteBody: item.body.slice(0, 120) } })}
                 onOpenQuote={() => { const quoted = quotedPosts[item.id]; if (quoted) router.push({ pathname: "/whisper-detail", params: { postId: quoted.id } }); }}
@@ -868,10 +877,12 @@ export default function WhisperDetail() {
                 onOpenAnalytics={openAnalytics}
                 onShare={() => void sharePost(item)}
                 onOpenMenu={() => setMenuPost(item)}
-                saved={savesAvailable ? Boolean(savedIds[item.id]) : null}
+                saved={savesAvailable ? Boolean(slice.saved) : null}
                 onToggleSave={() => void toggleSaved(item)}
                 onTip={() => setTipping(true)}
               />
+                )}
+              </EngagementCell>
             );
           }}
           ListEmptyComponent={
@@ -958,8 +969,8 @@ export default function WhisperDetail() {
         post={analyticsPost}
         likes={analyticsPost ? likeCounts[analyticsPost.id] ?? analyticsPost.like_count ?? 0 : 0}
         replies={analyticsPost ? replyCounts[analyticsPost.id] ?? analyticsPost.reply_count ?? 0 : 0}
-        reposts={analyticsPost ? repostCounts[analyticsPost.id] ?? 0 : 0}
-        saved={analyticsPost ? Boolean(savedIds[analyticsPost.id]) : null}
+        reposts={analyticsPost ? analyticsSlice.repostCount ?? 0 : 0}
+        saved={analyticsPost ? Boolean(analyticsSlice.saved) : null}
         onClose={() => setAnalyticsPost(null)}
       />
 

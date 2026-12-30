@@ -534,7 +534,8 @@ test("the mirror reconciles by freshness, never trusted blind", () => {
      frozen at the MMKV migration, a mirror refreshed after it); restoring
      the staler copy hands supabase-js an already-rotated refresh token —
      the ghost state. Newer-of, then primary as the tie-break. */
-  assert.match(sessionRestore, /const primary = parseStoredSession\(AUTH_KEY \? await supabaseStorage\.getItem\(AUTH_KEY\)\.catch\(\(\) => null\) : null\);/);
+  assert.match(sessionRestore, /const primary = parseStoredSession\(primaryRaw\);/, "primary and mirror read in parallel, reconciled by freshness");
+  assert.match(sessionRestore, /Promise\.all\(\[/);
   assert.match(sessionRestore, /const mirror = parseStoredSession\(mirrorRaw\);/);
   assert.match(sessionRestore, /if \(\(mirror\.expires_at \?\? 0\) > \(primary\.expires_at \?\? 0\)\) \{[\s\S]*?return mirror;/);
   assert.match(sessionRestore, /return primary \?\? mirror;/);

@@ -42,7 +42,7 @@ function busHarness() {
     realtime: { connect() {} },
   };
   const api = loadStripped(url('inboxLive'),
-    { './supabase': { supabase }, './net': { isOnline: () => true, onReconnect: fn => { reconnect.push(fn); return () => {}; }, onForeground: fn => { foreground.push(fn); return () => {}; } } },
+    { './supabase': { supabase }, './net': { isOnline: () => true }, './resumeCoordinator': { registerResumeTask: (_key, fn) => { foreground.push(fn); reconnect.push(fn); return () => {}; } } },
     ['subscribeInboxLive', 'publishCommittedMessage'],
     { ...c, Date: class extends Date { static now() { return c.now; } } });
   return { c, api, channels, removals, resume: () => foreground.forEach(fn => fn()) };

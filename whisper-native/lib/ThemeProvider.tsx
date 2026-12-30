@@ -1,10 +1,9 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
-import { useColorScheme } from "react-native";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { kvDeleteAsync, kvGet, kvGetAsync, kvIsNative, kvSetAsync } from "@/lib/storage";
 import { subscribeToAuthChanges, supabase, withAuthTimeout } from "@/lib/supabase";
-import { applyPalette, DARK, LIGHT, MONO, type Palette } from "@/lib/theme";
+import { applyPalette, DARK, MONO, type Palette } from "@/lib/theme";
 
 /**
  * THEME PROVIDER — DARK-FIRST EVERYWHERE (policy of 2026-10, §2).
@@ -30,23 +29,30 @@ import { applyPalette, DARK, LIGHT, MONO, type Palette } from "@/lib/theme";
  *    contradicted by the last one.
  *  - The choice applies instantly: the palette swaps under the existing
  *    `useStyles` subscription — no reload, no remount, no flash.
- *  - The handoff gate: BootSplash will not reveal until `ready` is true (see
- *    the module-level flag below), so the first painted frame is already in
- *    the user's theme. A storage read that never returns is failed open.
+ *  - Instant open: the theme is read synchronously from MMKV in the state
+ *    initializer, so the first painted frame is already in the user's theme
+ *    and nothing waits on a `ready` gate. `ready` is true from the first
+ *    render; the account reconciliation happens after, in the background.
  *
  * The old provider forced LIGHT on everyone until an "explicit" flag was set
  * (`whisper-theme-explicit-v1`). That whole mechanism is gone; the flag is
  * cleaned up once for users carrying it from that build.
  */
 
-export type ThemePreference = "system" | "light" | "dark" | "mono";
-export type ResolvedTheme = "dark" | "light" | "mono";
+/* Two dark themes only: dark coloured + black-and-white mono. */
+export type ThemePreference = "dark" | "mono";
+export type ResolvedTheme = ThemePreference;
 
 const STORAGE_KEY = "whisper-theme";
 const LEGACY_EXPLICIT_KEY = "whisper-theme-explicit-v1";
 
-const isPreference = (value: unknown): value is ThemePreference =>
-  value === "system" || value === "light" || value === "dark" || value === "mono";
+/** Legacy stored "light"/"system" migrate to dark coloured; unknown = none. */
+const normalizePreference = (value: unknown): ThemePreference | null =>
+  value === "dark" || value === "mono"
+    ? value
+    : value === "light" || value === "system"
+      ? "dark"
+      : null;
 
 /** Memory-mapped on real devices, AsyncStorage-backed in Expo Go/tests.
  *  `kvGetAsync` short-circuits on native hosts, so an installed user's legacy
@@ -72,55 +78,10 @@ async function readStoredTheme(): Promise<string | null> {
   return kvGet(STORAGE_KEY);
 }
 
-/* ── The handoff gate ─────────────────────────────────────────────────── */
-/* A module flag, not just context state: BootSplash must be able to read
-   and subscribe to it without assuming it sits under this provider (the
-   error-boundary fallback renders it too, and must never throw). */
-
-let hydrated = false;
-const hydrateListeners = new Set<() => void>();
-
-/**
- * THE HYDRATION BUDGETS.
- *
- * The gate exists so the first painted frame is already in the user's theme —
- * that stays. What must never come back is a *network round trip* inside it:
- * `profiles.theme_preference` used to be awaited before `ready`, so a slow or
- * hung server held the launch (and, because `RootShell` renders no navigator
- * until the theme reports ready, could leave the app behind the launch layer
- * until the nine-second ceiling).
- *
- * The order is now:
- *
- *   1. MMKV (`whisper-theme`, with a one-way AsyncStorage migration) and the
- *      *local* session — both local reads, both bounded below;
- *   2. render in that theme immediately and mark the gate open;
- *   3. reconcile with the account's stored preference in the background, and
- *      swap the palette if it differs (a palette swap is a subscription tick —
- *      no reload, no remount, no flash of the wrong route).
- *
- * Only a device that has never stored a theme AND is signed in can see the
- * swap, and it lands within the launch floor anyway.
- */
-const LOCAL_THEME_BUDGET_MS = 1_000;
+/* The account reconciliation budget. It bounds a background nicety only:
+   the device theme is already painted (synchronously, from MMKV) before
+   this ever runs, and a hung profile read can delay nothing the user sees. */
 const ACCOUNT_THEME_BUDGET_MS = 4_000;
-/** Hard ceiling: after this, the gate is open whatever has happened. */
-const THEME_FAIL_OPEN_MS = 2_000;
-
-function markHydrated() {
-  if (hydrated) return;
-  hydrated = true;
-  for (const listener of [...hydrateListeners]) listener();
-}
-
-export function isThemeHydrated(): boolean {
-  return hydrated;
-}
-
-export function subscribeThemeHydrated(listener: () => void): () => void {
-  hydrateListeners.add(listener);
-  return () => hydrateListeners.delete(listener);
-}
 
 type ThemeContextValue = {
   themeId: ThemePreference;
@@ -134,29 +95,23 @@ type ThemeContextValue = {
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 function paletteFor(resolved: ResolvedTheme): Palette {
-  if (resolved === "light") return LIGHT;
-  if (resolved === "mono") return MONO;
-  return DARK;
+  return resolved === "mono" ? MONO : DARK;
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [themeId, setThemeIdState] = useState<ThemePreference>("dark");
-  const [ready, setReady] = useState(false);
-  const systemScheme = useColorScheme();
-
-  const preferredTheme: ResolvedTheme = themeId === "system" ? (systemScheme === "light" ? "light" : "dark") : themeId;
-  const resolvedTheme: ResolvedTheme = preferredTheme;
+  /* SYNC INIT: MMKV is memory-mapped, so the device's choice is known in the
+     very first render — no async gate, no getSession() in front of the first
+     frame. A miss (fresh install, or the Expo Go fallback store before its
+     AsyncStorage hydration) paints the dark default and the effect below
+     applies any migrated/account value when it lands. */
+  const [themeId, setThemeIdState] = useState<ThemePreference>(
+    () => normalizePreference(kvGet(STORAGE_KEY)) ?? "dark"
+  );
+  const userPickedRef = useRef(false);
+  const resolvedTheme: ResolvedTheme = themeId;
 
   useEffect(() => {
     let active = true;
-
-    /** Opens the gate exactly once, in the theme we decided on. */
-    const settle = (next: ThemePreference) => {
-      if (!active) return;
-      setThemeIdState(next);
-      setReady(true);
-      markHydrated();
-    };
 
     /**
      * Reconciliation with the account, in the direction that respects the user.
@@ -171,8 +126,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
      *     'dark' for every account whose row was never updated — a default is not
      *     a preference anybody expressed.
      *
-     * Bounded both ways: a profile read or write is a nicety, never a reason to
-     * keep the user behind the launch surface.
+     * Entirely background: the first frame already painted in the device
+     * theme, and a palette swap is a subscription tick — no reload, no
+     * remount, no flash of the wrong route.
      */
     const reconcileAccountTheme = async (userId: string, devicePreference: ThemePreference | null) => {
       try {
@@ -185,9 +141,13 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
           : ((data as { theme_preference?: string } | null)?.theme_preference ?? null);
 
         if (!devicePreference) {
-          if (!isPreference(accountTheme)) return;
-          setThemeIdState(accountTheme);
-          void kvSetAsync(STORAGE_KEY, accountTheme).catch(() => {});
+          const normalized = normalizePreference(accountTheme);
+          if (!normalized || userPickedRef.current) return;
+          setThemeIdState(normalized);
+          void kvSetAsync(STORAGE_KEY, normalized).catch(() => {});
+          if (accountTheme !== normalized) {
+            void supabase.from("profiles").update({ theme_preference: normalized }).eq("id", userId).then(() => {});
+          }
           return;
         }
 
@@ -223,85 +183,37 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         );
       });
 
-    /* THE FALLBACKS MUST NOT OVERRIDE EITHER. Both fail-open paths below paint
-       "dark", which is the exact thing this file stopped doing on purpose — so on
-       a device slow enough that the bounded reads miss their budget, a chosen
-       theme could still be erased at launch. A second, unbounded read of the same
-       key feeds only those fallbacks (the gated path is untouched), and a device
-       that really never chose still gets dark. */
-    let devicePreference: ThemePreference | null = null;
-    void readStoredTheme()
-      .then((value) => {
-        if (isPreference(value)) devicePreference = value;
-      })
-      .catch(() => {});
-    const fallbackTheme = (): ThemePreference => devicePreference ?? "dark";
-
-    async function initTheme() {
+    void (async () => {
       // Clean up the dead flag from the light-first build; harmless when absent.
       void kvDeleteAsync(LEGACY_EXPLICIT_KEY).catch(() => {});
 
-      /* 1. Local state only, both reads bounded. Neither of these touches the
-         network: MMKV is memory-mapped on the device, and `getSession()` reads
-         the persisted session. (`getSession()` can await a token refresh in
-         supabase-js when the stored token has expired — an expired token must
-         not decide which theme the app opens in.) */
-      const [stored, sessionResult] = await Promise.all([
-        bounded<unknown>(readStoredTheme(), LOCAL_THEME_BUDGET_MS, null),
-        bounded<{ session: unknown } | null>(
-          withAuthTimeout("getSession", () => supabase.auth.getSession()).then(({ data, error }) => {
-            if (error) throw error;
-            return data;
-          }),
-          LOCAL_THEME_BUDGET_MS,
-          null
-        ),
-      ]);
-
+      /* The async half of the device read: the one-way AsyncStorage→MMKV
+         migration (and the fallback store's hydration) can still surface a
+         choice the synchronous initializer could not see. Apply it unless
+         the user has already picked in this process. */
+      const storedRaw = await readStoredTheme().catch(() => null);
       if (!active) return;
-
-      /* The stored choice IS the theme, for this device, whoever is signed in.
-         "dark" only ever means "this device has never been told otherwise",
-         which is the same fresh-launch default the web app paints with. */
-      const storedPreference: ThemePreference | null = isPreference(stored) ? stored : null;
-      const selected: ThemePreference = storedPreference ?? "dark";
-
-      // 2. The first frame paints now.
-      settle(selected);
-
-      // 3. Reconcile with the account, after the gate is already open.
-      const userId = (sessionResult?.session as { user?: { id?: string } } | undefined)?.user?.id;
-      if (userId) {
-        void reconcileAccountTheme(userId, storedPreference);
-      } else {
-        /* The session read hit its budget (a token refresh on a slow network).
-           Ask again off the critical path: a signed-in account still gets its
-           row brought in line, and a device with no preference of its own still
-           picks the account's up. */
-        void (async () => {
-          try {
-            const { data, error } = await withAuthTimeout("getSession", () => supabase.auth.getSession());
-            if (error) throw error;
-            const lateUserId = data.session?.user?.id;
-            if (active && lateUserId) await reconcileAccountTheme(lateUserId, storedPreference);
-          } catch {}
-        })();
+      const storedPreference = normalizePreference(storedRaw);
+      if (storedPreference && storedRaw !== storedPreference) {
+        void kvSetAsync(STORAGE_KEY, storedPreference).catch(() => {});
       }
-    }
+      if (storedPreference && !userPickedRef.current) {
+        setThemeIdState(storedPreference);
+      }
 
-    void initTheme().catch((error) => {
-      console.warn("[theme] initialization failed open:", error);
-      settle(fallbackTheme());
-    });
-    /* The gate can never outlive this: whatever the reads above do, the app is
-       open after the budget — in the device's own theme if it has one, in dark
-       if it does not. This is the second half of the fix for "a launch that never
-       finished left the app behind a black layer". */
-    const failOpen = setTimeout(() => settle(fallbackTheme()), THEME_FAIL_OPEN_MS);
+      /* Account reconciliation, after the first frame and off every critical
+         path. getSession() may await a token refresh; that decides nothing
+         about which theme the app opened in. */
+      try {
+        const { data, error } = await withAuthTimeout("getSession", () => supabase.auth.getSession());
+        if (error) throw error;
+        const userId = data.session?.user?.id;
+        if (active && userId) await reconcileAccountTheme(userId, storedPreference);
+      } catch {}
+    })();
 
     return () => {
       active = false;
-      clearTimeout(failOpen);
     };
   }, []);
 
@@ -321,17 +233,23 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
             );
             if (error) throw error;
             const pref = (data as { theme_preference?: string } | null)?.theme_preference;
-            const stored = await readStoredTheme().catch(() => null);
-            if (isPreference(stored)) {
+            const storedRaw = await readStoredTheme().catch(() => null);
+            const stored = normalizePreference(storedRaw);
+            if (stored) {
+              if (storedRaw !== stored) void kvSetAsync(STORAGE_KEY, stored).catch(() => {});
               /* The device already knows what it wants; sign-in replicates that
                  to the account rather than replacing it. */
               if (pref !== stored) {
                 void supabase.from("profiles").update({ theme_preference: stored }).eq("id", session.user.id);
               }
               setThemeIdState(stored);
-            } else if (isPreference(pref)) {
-              setThemeIdState(pref);
-              await kvSetAsync(STORAGE_KEY, pref);
+            } else if (normalizePreference(pref)) {
+              const normalized = normalizePreference(pref) as ThemePreference;
+              setThemeIdState(normalized);
+              await kvSetAsync(STORAGE_KEY, normalized);
+              if (pref !== normalized) {
+                void supabase.from("profiles").update({ theme_preference: normalized }).eq("id", session.user.id);
+              }
             }
           } catch (error) {
             console.warn("[theme] could not load the account preference:", error);
@@ -345,7 +263,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
            the device value — including one the account mirrored in while it was
            live — and paint that. Only a device that never chose goes to dark. */
         void readStoredTheme()
-          .then((value) => setThemeIdState(isPreference(value) ? value : "dark"))
+          .then((value) => setThemeIdState(normalizePreference(value) ?? "dark"))
           .catch(() => setThemeIdState("dark"));
       }
     });
@@ -357,6 +275,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, [resolvedTheme]);
 
   const setThemeId = useCallback((id: ThemePreference) => {
+    userPickedRef.current = true;
     setThemeIdState(id);
     void kvSetAsync(STORAGE_KEY, id).catch(() => {});
     void (async () => {
@@ -376,7 +295,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const toggleTheme = useCallback(() => {
-    setThemeId(resolvedTheme === "light" ? "dark" : "light");
+    setThemeId(resolvedTheme === "mono" ? "dark" : "mono");
   }, [resolvedTheme, setThemeId]);
 
   const value = useMemo(
@@ -386,9 +305,11 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       palette: paletteFor(resolvedTheme),
       setThemeId,
       toggleTheme,
-      ready,
+      /* Settled from the first render: the initializer read MMKV
+         synchronously. Kept in the shape for readiness consumers. */
+      ready: true,
     }),
-    [ready, resolvedTheme, setThemeId, themeId, toggleTheme]
+    [resolvedTheme, setThemeId, themeId, toggleTheme]
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

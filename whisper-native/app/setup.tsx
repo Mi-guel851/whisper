@@ -5,12 +5,12 @@ import { AuthBanner, AuthBrand, AuthButton, AuthHeading, AuthShell, AUTH, GlowIn
 import { Spinner } from "@/components/Spinner";
 import { destinationAfterAuth } from "@/lib/googleAuth";
 import { validateUsername } from "@/lib/profile";
-import { useSession } from "@/lib/session";
+import { useSessionIdentity } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 
 /** The web /setup form, preserving native completion checks after saving. */
 export default function SetupRoute() {
-  const { userId, loading } = useSession();
+  const { userId, loading } = useSessionIdentity();
   const [username, setUsername] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

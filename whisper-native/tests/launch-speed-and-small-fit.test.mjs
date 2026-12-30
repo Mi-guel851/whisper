@@ -8,9 +8,9 @@ import { readFileSync } from "node:fs";
  * Three guarantees, pinned mechanically so a later refactor cannot quietly
  * undo them:
  *
- *  1. The launch floor is five seconds and the splash bar is timed to finish
- *     with it. A route-readiness gate prevents a blank reveal, with a separate
- *     nine-second ceiling for a genuinely stuck launch.
+ *  1. Instant open (2026-12-31, superseding the five-second floor): no JS
+ *     splash, no artificial delay; the OS frame hides on the destination's
+ *     first painted frame with a 1.2s fail-safe.
  *  2. The composer toolbar survives a 320 dp phone at large system font: it
  *     wraps instead of overlapping, labels clamp to one line, and below 360 dp
  *     the Post button steps onto its own full-width row.
@@ -20,18 +20,20 @@ import { readFileSync } from "node:fs";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 
-test("the launch floor and the splash bar share one length", () => {
-  const startup = read("../lib/startup.ts");
-  const layout = read("../lib/splashLayout.ts");
-  const boot = read("../components/BootSplash.tsx");
-  assert.match(startup, /MIN_SPLASH_MS = 5_000;/);
-  assert.match(startup, /MAX_SPLASH_MS = 9_000;/);
-  assert.match(layout, /SPLASH_MAX_PROGRESS_MS = 5_000/);
-  /* The bar is one timing: a 600 ms hold, then fill the rest of the floor.
-     Both constants must stay in lock-step or the bar hangs at 99% (floor
-     longer than the bar) or sits full before the handoff (bar shorter). */
-  assert.match(boot, /withTiming\(1, \{ duration: SPLASH_MAX_PROGRESS_MS - 600/);
-  assert.match(boot, /withDelay\(\s*600,/);
+test("instant open: no launch floor, no splash bar, OS frame hides on first paint", () => {
+  const layout = read("../app/_layout.tsx");
+  const index = read("../app/index.tsx");
+  /* The five-second floor and its phase machine are deleted, not shortened:
+     nothing in the launch path may reintroduce an artificial delay. */
+  for (const source of [layout, index]) {
+    assert.doesNotMatch(source, /MIN_SPLASH_MS|MAX_SPLASH_MS|BootSplash|useSplashPhase|LaunchOverlay/);
+  }
+  assert.match(layout, /SplashScreen\.preventAutoHideAsync\(\)/);
+  assert.match(layout, /markFirstFramePainted\(\);\s*void SplashScreen\.hideAsync\(\)/);
+  /* Fail-safe: the OS frame can never trap the app. */
+  assert.match(layout, /setTimeout\(\(\) => \{\s*void SplashScreen\.hideAsync\(\)\.catch\(\(\) => \{\}\);\s*\}, 1_200\)/);
+  assert.match(index, /Redirect href="\/\(tabs\)\/feed"/);
+  assert.match(index, /Redirect href="\/\(auth\)\/onboarding"/);
 });
 
 test("the composer toolbar wraps instead of overlapping on small screens", () => {
@@ -66,9 +68,9 @@ test("the lists carry the tuning their renderer actually honours", () => {
   assert.doesNotMatch(chat, /<FlashList|@shopify\/flash-list/);
   assert.match(chat, /maintainVisibleContentPosition=\{\{ minIndexForVisible: 0, autoscrollToTopThreshold: 120 \}\}/);
   assert.match(chat, /data=\{newestFirstRows\}[\s\S]*?inverted/);
-  assert.match(chat, /initialNumToRender=\{12\}/);
-  assert.match(chat, /maxToRenderPerBatch=\{8\}/);
-  assert.match(chat, /windowSize=\{7\}/);
+  assert.match(chat, /initialNumToRender=\{14\}/);
+  assert.match(chat, /maxToRenderPerBatch=\{12\}/);
+  assert.match(chat, /windowSize=\{11\}/);
   const feed = read("../screens/feed/PublicFeedScreen.tsx");
   assert.match(feed, /<FlashList/);
   assert.match(feed, /getItemType=\{\(item, index\) => \(okToShowModule && index === MODULE_SLOT_INDEX \? "module" : item\.has_image \? "media" : "text"\)\}/);

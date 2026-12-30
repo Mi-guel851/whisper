@@ -110,7 +110,7 @@ test("the native coin wallet mirrors the web store gradient instead of the brigh
   assert.match(webCoinsCss, /\.coins-hero \{[^}]*background: none;/);
   assert.doesNotMatch(coins, /WALLET_HERO_BASE_GRADIENT|<WalletHeroBackground/);
   assert.match(coins, /<CoinActionRail/);
-  assert.match(wallet, /WALLET_ACTION_GRADIENT = \["#21c6df", "#a14ff4"\] as const/);
+  assert.match(wallet, /walletActionGradient\(\)[\s\S]{0,160}"#21c6df", "#a14ff4"/);
   assert.match(wallet, /WALLET_RIM_GRADIENT = \["#24c9df", "#aa59ef"\] as const/);
   assert.match(wallet, /WALLET_POPULAR_GRADIENT = \["#2ec5df", "#a353ef"\] as const/);
   /* The three retired values are still declared (the web keeps the tokens),
@@ -171,7 +171,7 @@ test("the native coin wallet mirrors the web store gradient instead of the brigh
   assert.match(coins, /<CoinActionRail/);
   // The web stopped the decorative balance shimmer; native does too.
   assert.doesNotMatch(coins, /<BalanceShimmer/);
-  assert.match(coins, /<FlyingCoins active=\{coinsFlying\} onDone=\{\(\) => setCoinsFlying\(false\)\} \/>/);
+  assert.match(coins, /<LazyFlyingCoins active=\{coinsFlying\} onDone=\{\(\) => setCoinsFlying\(false\)\} \/>/);
   assert.match(coins, /NGN_PER_100_COINS/, "the pack's value line reads the shared rate constant");
   assert.doesNotMatch(coins, /GRADIENT_COLORS|BUY_GRADIENT/);
 });

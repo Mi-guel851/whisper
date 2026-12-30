@@ -26,10 +26,11 @@ function harness(){
     withTiming:(toValue,options,callback)=>{const record={toValue,options,callback};animations.push(record);return record},
   };
   const {PopupBackdropHost}=loadTsx(fileURLToPath(new URL('../components/PopupBackdropHost.tsx',import.meta.url)),{
-    'react-native':{Platform:env.platform,StyleSheet:{create:x=>x,absoluteFill:{},absoluteFillObject:{}} ,View:'View'},
+    'react-native':{Platform:env.platform,StyleSheet:{create:x=>x,absoluteFill:{},absoluteFillObject:{}},View:'View',findNodeHandle:()=>42},
     'react-native-reanimated':reanimated,'react-native-worklets':{__esModule:true},
     '@/components/ui/useReducedMotion':{useReducedMotion:()=>env.reduced},
     '@/lib/safeBlur':{BlurView:'BlurSurface'},
+    '@/components/native/NativeBlurView':{NativeBlurView:'NativeBlurSurface'},
     '@/lib/blur':{BLUR_REDUCTION:4,popupScrim:dark=>dark?'rgba(2,2,10,0.24)':'rgba(22,23,44,0.12)'},
     '@/lib/useForegroundSurface':{useForegroundSurface:()=>env.foreground},
     '@/lib/theme':{GLASS:{tint:'light'},useStyles:fn=>fn()},
@@ -44,18 +45,27 @@ test('nested popup leases publish only the first open and final close; cleanup i
   first();first();assert.equal(changes,1);assert.equal(policy.hasPopupBackdrop(),true);
   second();second();assert.equal(changes,2);assert.equal(policy.hasPopupBackdrop(),false);stop();
 });
-test('nested dialogs share a single backdrop and the last close removes it immediately',async()=>silence(async()=>{
+test('nested dialogs share a single backdrop and the last close removes it after the fade',async()=>silence(async()=>{
   const h=harness();let tree,first,second;
   try{
     await Renderer.act(async()=>tree=Renderer.create(h.element()));
     assert.equal(tree.root.findAllByType('BlurSurface').length,0);
     await Renderer.act(async()=>{first=policy.retainPopupBackdrop();second=policy.retainPopupBackdrop()});
-    const surfaces=tree.root.findAllByType('BlurSurface');
-    assert.equal(surfaces.length,1);assert.equal(surfaces[0].props.allowLiveBlur,true);
-    assert.equal(tree.root.findByType('AnimatedView').props.pointerEvents,'none');
-    await Renderer.act(async()=>first());assert.equal(tree.root.findAllByType('BlurSurface').length,1);
+    /* Scrim first: no blur in the entrance frame, so it never paints before
+       the popup or competes with its spring. */
+    assert.equal(tree.root.findAllByType('NativeBlurSurface').length,0);
+    assert.equal(tree.root.findAllByType('BlurSurface').length,0);
+    assert.equal(tree.root.findAllByType('AnimatedView')[0].props.pointerEvents,'none');
+    /* Deferred until the sheet seats (90ms reduced-motion), then exactly one
+       RenderEffect target frost at the lowered radius. */
+    await Renderer.act(async()=>{await new Promise(r=>setTimeout(r,160))});
+    const surfaces=tree.root.findAllByType('NativeBlurSurface');
+    assert.equal(surfaces.length,1);
+    assert.equal(surfaces[0].props.blurTargetTag,42);
+    assert.equal(surfaces[0].props.intensity,10);
+    await Renderer.act(async()=>first());assert.equal(tree.root.findAllByType('NativeBlurSurface').length,1);
     // No animation completion is fired: the app must still become clear.
-    await Renderer.act(async()=>second());assert.equal(tree.root.findAllByType('BlurSurface').length,0);
+    await Renderer.act(async()=>second());await Renderer.act(async()=>{await new Promise(r=>setTimeout(r,80))});assert.equal(tree.root.findAllByType('NativeBlurSurface').length,0);
   }finally{first?.();second?.();if(tree)await Renderer.act(async()=>tree.unmount())}
 }));
 test('rapid close and reopen retains only the current backdrop',async()=>silence(async()=>{
@@ -64,9 +74,12 @@ test('rapid close and reopen retains only the current backdrop',async()=>silence
     await Renderer.act(async()=>tree=Renderer.create(h.element()));
     await Renderer.act(async()=>{release=policy.retainPopupBackdrop()});
     assert.ok(h.animations.length>0);
-    await Renderer.act(async()=>release());assert.equal(tree.root.findAllByType('BlurSurface').length,0);
+    await Renderer.act(async()=>release());await Renderer.act(async()=>{await new Promise(r=>setTimeout(r,340))});assert.equal(tree.root.findAllByType('NativeBlurSurface').length,0);
     await Renderer.act(async()=>{release=policy.retainPopupBackdrop()});
-    assert.equal(tree.root.findAllByType('BlurSurface').length,1);
+    /* Reopen starts from the scrim again; blur follows once seated. */
+    assert.equal(tree.root.findAllByType('NativeBlurSurface').length,0);
+    await Renderer.act(async()=>{await new Promise(r=>setTimeout(r,320))});
+    assert.equal(tree.root.findAllByType('NativeBlurSurface').length,1);
   }finally{release?.();if(tree)await Renderer.act(async()=>tree.unmount())}
 }));
 test('hidden and unmounted popup markers release the shared backdrop',async()=>silence(async()=>{
@@ -78,7 +91,7 @@ test('hidden and unmounted popup markers release the shared backdrop',async()=>s
   }finally{if(tree)await Renderer.act(async()=>tree.unmount());assert.equal(policy.hasPopupBackdrop(),false)}
 }));
 test('all card dialogs opt into the shared backdrop while full-screen pages keep their own surface',()=>{
-  for(const path of ['components/Sheet.tsx','components/SocialFollowPrompt.tsx','components/AnnouncementPrompt.tsx','components/TermsModal.tsx','components/WhispersAi.tsx','components/BackgroundPresencePrompt.tsx','components/feed/HomeWindow.tsx','components/feed/PhotoContextMenu.tsx','components/ui/BeforeYouWhisperModal.tsx','components/ui/CountryPickerSheet.tsx','components/chat/ChatPrivacyNotice.tsx','app/(tabs)/dms.tsx']){
+  for(const path of ['components/Sheet.tsx','components/SocialFollowPrompt.tsx','components/AnnouncementPrompt.tsx','components/WhispersAi.tsx','components/BackgroundPresencePrompt.tsx','components/feed/HomeWindow.tsx','components/feed/PhotoContextMenu.tsx','components/ui/BeforeYouWhisperModal.tsx','components/ui/CountryPickerSheet.tsx','components/chat/ChatPrivacyNotice.tsx','app/(tabs)/dms.tsx']){
     const source=readFileSync(new URL('../'+path,import.meta.url),'utf8');assert.match(source,/<PopupBackdrop(?:\s|\/)/,path);assert.doesNotMatch(source,/<BlurView\b/,path+' has no redundant dialog blur');
   }
   const layout=readFileSync(new URL('../app/_layout.tsx',import.meta.url),'utf8');assert.match(layout,/<\/BlurTargetView>\s*<PopupBackdropHost target=\{appContentTarget\}/);
