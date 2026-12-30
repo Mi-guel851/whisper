@@ -76,7 +76,7 @@ export function HomeWindow({
           {
             width: panelWidth,
             paddingTop: insets.top,
-            borderLeftColor: GLASS.tint === "dark" ? GLASS_LEVELS.strong.borderDark : GLASS_LEVELS.strong.borderLight,
+            borderLeftColor: GLASS_LEVELS.strong.borderDark,
           },
         ])}
       >

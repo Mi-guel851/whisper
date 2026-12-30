@@ -27,10 +27,10 @@ test("Terms, Privacy, and Community Guidelines share theme-aware legal ink", () 
   }
 });
 
-test("the legal ink tokens provide dark and light contrast", () => {
+test("the legal ink tokens provide dark contrast in both dark themes", () => {
   assert.match(theme, /export const DARK: Palette[\s\S]*?text: "#FFFFFF"/);
-  assert.match(theme, /export const LIGHT: Palette[\s\S]*?text: "#16172C"/);
-  assert.match(theme, /export const LIGHT: Palette[\s\S]*?muted: "#767D9D"/);
+  assert.doesNotMatch(theme, /export const LIGHT/, "two dark themes only");
+  assert.match(theme, /export const MONO: Palette[\s\S]*?text: "#E7E9EA"/);
   assert.match(theme, /export function applyPalette\(palette: Palette\): void \{\s*COLORS = palette\.colors;/);
 });
 

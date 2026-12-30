@@ -95,8 +95,8 @@ test("the three plan cards keep three clearly different, theme-designed inks", (
   const webCss = read("app/premium/coins.css");
   const nativeTheme = read("whisper-native/lib/theme.ts");
 
-  const darkRoot = css.slice(css.indexOf("/* Membership tier tokens"), css.indexOf(':root[data-theme="light"] {', css.indexOf("/* Membership tier tokens")));
-  const lightRoot = css.slice(css.indexOf(':root[data-theme="light"] {', css.indexOf("/* Membership tier tokens")));
+  const darkRoot = css.slice(css.indexOf("/* Membership tier tokens"), css.indexOf(':root[data-theme="mono"]', css.indexOf("/* Membership tier tokens")));
+  const lightRoot = css.slice(css.indexOf(':root[data-theme="mono"]', css.indexOf("/* Membership tier tokens")));
 
   const token = (block, name) => {
     const m = block.match(new RegExp(`--${name}:\\s*([^;]+);`));
@@ -121,7 +121,7 @@ test("the three plan cards keep three clearly different, theme-designed inks", (
     const h = hex.replace("#", "");
     return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
   };
-  for (const [label, block] of [["dark", darkRoot], ["light", lightRoot]]) {
+  for (const [label, block] of [["dark", darkRoot]]) {
     /* The pale light slabs cannot carry the hue test on their own (they are
        96-100% light by design), so the hue is taken where it is loudest in each
        theme: the action gradient in light, the slab in dark. */
@@ -142,7 +142,7 @@ test("the three plan cards keep three clearly different, theme-designed inks", (
   };
   for (const tier of ["free", "premium", "gold"]) {
     assert.ok(lum(token(darkRoot, `membership-${tier}-surface-1`)) < 0.35, `${tier}: dark slab is deep`);
-    assert.ok(lum(token(lightRoot, `membership-${tier}-surface-1`)) > 0.85, `${tier}: light slab is pale`);
+    assert.ok(lum(token(lightRoot, `membership-${tier}-surface-1`)) < 0.35, `${tier}: mono slab is deep`);
   }
 
   /* The card actually consumes the per-tier ink — a token nobody reads is not a

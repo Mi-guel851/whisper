@@ -1,6 +1,6 @@
 import { PixelRatio } from "react-native";
 
-import { GLASS, PALETTE_ID } from "@/lib/theme";
+import { PALETTE_ID } from "@/lib/theme";
 
 /**
  * A CSS border width as the browser paints it on this screen.
@@ -81,9 +81,8 @@ export type DrawerTokens = {
   /** `--theme-accent-contrast` — text on the accent gradient. */
   contrast: string;
   /**
-   * `--theme-accent-contrast` as the web's badges use it — the ink on a
-   * brand-gradient pill. `.premium-button-primary` says `#ffffff` outright, so
-   * labels and glyphs inside a gradient control read white in both themes.
+   * The ink on a brand-gradient pill — dark in both themes (white on the
+   * cyan stop is 1.81:1; the web's `--on-brand` is #05050a).
    */
   brandInk: string;
   /** `--fill-1` / `--fill-2` — resting and pressed tints. */
@@ -115,7 +114,7 @@ const DARK_TOKENS: DrawerTokens = {
   accentFrom: "#22d3ee",
   accentTo: "#a855f7",
   contrast: "#05050a",
-  brandInk: "#ffffff",
+  brandInk: "#05050a",
   fill1: "rgba(255, 255, 255, 0.04)",
   fill2: "rgba(255, 255, 255, 0.07)",
   hairline: "rgba(255, 255, 255, 0.1)",
@@ -132,41 +131,6 @@ const DARK_TOKENS: DrawerTokens = {
   elev5: [
     { x: 0, y: 12, blur: 24, color: "#000000", opacity: 0.36 },
     { x: 0, y: 40, blur: 100, color: "#000000", opacity: 0.58 },
-  ],
-};
-
-const LIGHT_TOKENS: DrawerTokens = {
-  surface: "#ffffff",
-  themeSurface: "#f8f9fd",
-  card: "#ffffff",
-  border: "#e3e6f2",
-  borderStrong: "#cfd4e8",
-  text: "#16172c",
-  textSecondary: "#4b5273",
-  textMuted: "#767d9d",
-  purple: "#6d3fe0",
-  pink: "#d33d92",
-  // `--theme-accent-from` / `--theme-accent-to` in the light block.
-  accentFrom: "#6d3fe0",
-  accentTo: "#2563eb",
-  contrast: "#ffffff",
-  brandInk: "#ffffff",
-  fill1: "rgba(22, 23, 44, 0.035)",
-  fill2: "rgba(22, 23, 44, 0.06)",
-  hairline: "rgba(22, 23, 44, 0.1)",
-  discoveryBorder: "#c7beee",
-  rim: "rgba(255, 255, 255, 0.9)",
-  elev1: [
-    { x: 0, y: 1, blur: 2, color: "#262b5a", opacity: 0.06 },
-    { x: 0, y: 2, blur: 6, color: "#262b5a", opacity: 0.05 },
-  ],
-  elev2: [
-    { x: 0, y: 2, blur: 4, color: "#262b5a", opacity: 0.06 },
-    { x: 0, y: 6, blur: 16, color: "#262b5a", opacity: 0.08 },
-  ],
-  elev5: [
-    { x: 0, y: 12, blur: 24, color: "#262b5a", opacity: 0.1 },
-    { x: 0, y: 40, blur: 90, color: "#262b5a", opacity: 0.16 },
   ],
 };
 
@@ -206,7 +170,7 @@ const MONO_TOKENS: DrawerTokens = {
 
 export function drawerTokens(): DrawerTokens {
   if (PALETTE_ID === "mono") return MONO_TOKENS;
-  return GLASS.tint === "light" ? LIGHT_TOKENS : DARK_TOKENS;
+  return DARK_TOKENS;
 }
 
 /**

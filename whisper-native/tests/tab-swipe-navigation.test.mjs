@@ -174,8 +174,8 @@ test("one gesture cannot traverse two tabs inside the cooldown", () => {
 
 test("the root stack mounts the tab swipe layer only on the tab shell", () => {
   const layout = read("../app/_layout.tsx");
-  assert.match(layout, /import \{ TabSwipeNavigator \} from "@\/components\/TabSwipeNavigator";/);
-  assert.match(layout, /route\?\.name === "\(tabs\)" \? <TabSwipeNavigator>\{children\}<\/TabSwipeNavigator>/);
+  assert.match(layout, /require\("@\/components\/TabSwipeNavigator"\)/);
+  assert.match(layout, /route\?\.name === "\(tabs\)"[\s\S]{0,220}<TabSwipeNavigator>\{children\}<\/TabSwipeNavigator>/);
 });
 
 test("the gesture component keeps vertical scroll, rails, overlays and Android back intact", () => {

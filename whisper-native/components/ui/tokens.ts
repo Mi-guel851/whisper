@@ -148,7 +148,7 @@ export const AUTH = {
   /* ---- redesign material (rebound per palette from lib/authTheme) ---- */
   solid: true,
   ctaColors: ["#06b6d4", "#8b5cf6"] as const,
-  ctaText: "#ffffff",
+  ctaText: "#05050a",
   accentColors: ["#22d3ee", "#a855f7"] as const,
   cornerGlowTop: "rgba(14,116,144,0.28)",
   cornerGlowBottom: "rgba(126,34,206,0.24)",

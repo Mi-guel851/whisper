@@ -21,8 +21,7 @@ test("the native brand ramp matches the welcome Start button everywhere", async 
   assert.match(theme, /BRAND_GRADIENT: BrandGradient = \["#22D3EE", "#3B82F6", "#A855F7"\]/);
   assert.match(theme, /GRADIENT_START = \{ x: 0, y: 0\.5 \}/);
   assert.match(theme, /GRADIENT_END = \{ x: 1, y: 0\.5 \}/);
-  assert.match(theme, /gradientPrimary: BRAND_GRADIENT_LIGHT/);
-  assert.match(theme, /BRAND_GRADIENT_LIGHT: BrandGradient = BRAND_GRADIENT/);
+  assert.doesNotMatch(theme, /BRAND_GRADIENT_LIGHT|export const LIGHT/, "no light theme remains");
 });
 
 /**

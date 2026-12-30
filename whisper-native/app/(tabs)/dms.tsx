@@ -1158,7 +1158,7 @@ function Dms() {
                   autoCorrect={false}
                   autoCapitalize="none"
                   selectionColor={UNREAD_BLUE}
-                  keyboardAppearance={GLASS.tint === "light" ? "light" : "dark"}
+                  keyboardAppearance={"dark"}
                   accessibilityLabel="Search chats"
                 />
                 {search ? (

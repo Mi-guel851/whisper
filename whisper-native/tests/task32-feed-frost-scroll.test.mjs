@@ -53,7 +53,7 @@ test("Android's backdrop tint is a veil, not a wall", () => {
      intensity — `dark` x0.69 was the black wall, plain `default` x0.44
      white was the white one. Over a real capture the gentle members read
      as frost: ultra-thin dark material at night, `default` by day. */
-  assert.match(menu, /GLASS\.tint === "dark"\s*\? "systemUltraThinMaterialDark"\s*: "default"/);
+  assert.match(menu, /Platform\.OS === "android"\s*\? "systemUltraThinMaterialDark"\s*: GLASS\.tint/);
   /* The pill and card are opaque controls, not a second backdrop pass. */
   const pill = menu.slice(menu.indexOf("const pill ="), menu.indexOf("const card ="));
   const card = menu.slice(menu.indexOf("const card ="), menu.indexOf("if (!mounted)"));
@@ -71,7 +71,7 @@ test("the backdrop frosts the REAL conversation, not the static canvas", async (
   const convo = read("../app/conversation.tsx");
   assert.match(convo, /<BlurTargetView ref=\{contentBlurTarget\} style=\{styles\.blurTargetScreen\} collapsable=\{false\}>/);
   const wrapClose = convo.indexOf("</BlurTargetView>");
-  const menuMount = convo.indexOf("<MessageActionMenu");
+  const menuMount = convo.indexOf("<LazyMessageActionMenu");
   assert.ok(wrapClose > 0 && menuMount > wrapClose,
     "the menu mounts after the target wrap closes — no self-sampling");
   assert.match(convo, /blurTarget=\{contentBlurTarget\}/);

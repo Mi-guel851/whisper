@@ -90,7 +90,7 @@ export function GlanceStats({ userId }: { userId: string }) {
     <View style={styles.grid}>
       {TILES.map((tile) => {
         const entry = values[tile.key];
-        const jewel = GLASS.tint === "dark" ? tile.jewel.dark : tile.jewel.light;
+        const jewel = tile.jewel.dark;
         return (
           <FrostPanel
             key={tile.key}
@@ -99,7 +99,7 @@ export function GlanceStats({ userId }: { userId: string }) {
           >
             {/* The tile's jewel: a corner wash in the colour its label and delta
                 both read, so the three tiles stay distinguishable at a glance. */}
-            <View pointerEvents="none" style={[styles.wash, { backgroundColor: jewel, opacity: GLASS.tint === "dark" ? 0.1 : 0.08 }]} />
+            <View pointerEvents="none" style={[styles.wash, { backgroundColor: jewel, opacity: 0.1}]} />
 
             <View style={styles.eyebrow}>
               <Ionicons name={tile.icon} size={13} color={jewel} />

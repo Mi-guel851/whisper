@@ -73,6 +73,6 @@ const makeStyles = () =>
       overflow: "hidden",
     },
     subtle: {
-      backgroundColor: GLASS.tint === "dark" ? GLASS_LEVELS.subtle.backgroundDark : GLASS_LEVELS.subtle.backgroundLight,
+      backgroundColor: GLASS_LEVELS.subtle.backgroundDark,
     },
   });

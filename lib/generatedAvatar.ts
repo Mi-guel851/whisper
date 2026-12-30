@@ -52,9 +52,54 @@ export function generatedAvatarUrl(userId: string) {
   const cached = avatarCache.get(userId);
   if (cached) return cached;
 
-  const style = AVATAR_STYLES[hash(userId) % AVATAR_STYLES.length];
-  const url = `https://api.dicebear.com/9.x/${style}/svg?seed=${encodeURIComponent(userId)}`;
+  const tuple = avatarTuples.get(userId);
+  const url = tuple
+    ? `https://api.dicebear.com/9.x/${tuple.style}/svg?seed=${tuple.seed}`
+    : `https://api.dicebear.com/9.x/${AVATAR_STYLES[hash(userId) % AVATAR_STYLES.length]}/svg?seed=${encodeURIComponent(userId)}`;
 
   avatarCache.set(userId, url);
   return url;
+}
+
+/* ---------------------------------------------------------------------------
+ * v2 DB-assigned face tuples (migration 202612310004)
+ *
+ * New accounts own a unique (style, seed) tuple assigned by the database:
+ * zero tuple duplication, opaque numeric seed instead of the account UUID.
+ * Existing accounts stay v1 (the derivation above) forever. Callers that
+ * have fetched tuples (generated_avatars_for RPC) register them here; until
+ * then — or while the migration is unapplied — generatedAvatarUrl keeps
+ * returning the v1 face, so nothing renders blank. Keep in step with
+ * whisper-native/lib/identity.ts.
+ * ------------------------------------------------------------------------ */
+
+export type GeneratedAvatarTuple = { style: string; seed: number };
+
+const V2_STYLES = new Set(["adventurer", "lorelei", "notionists", "micah"]);
+const avatarTuples = new Map<string, GeneratedAvatarTuple>();
+
+export function isGeneratedAvatarTuple(value: unknown): value is GeneratedAvatarTuple {
+  if (!value || typeof value !== "object") return false;
+  const tuple = value as { style?: unknown; seed?: unknown };
+  return (
+    typeof tuple.style === "string" &&
+    V2_STYLES.has(tuple.style) &&
+    typeof tuple.seed === "number" &&
+    Number.isInteger(tuple.seed) &&
+    tuple.seed >= 0 &&
+    tuple.seed < 2147483648
+  );
+}
+
+/** Records a fetched tuple; invalid values are ignored (v1 fallback stays). */
+export function registerGeneratedAvatarTuple(userId: string, tuple: unknown): boolean {
+  if (!isGeneratedAvatarTuple(tuple)) return false;
+  avatarTuples.set(userId, tuple);
+  avatarCache.delete(userId);
+  while (avatarTuples.size > 4096) avatarTuples.delete(avatarTuples.keys().next().value!);
+  return true;
+}
+
+export function generatedAvatarTupleFor(userId: string): GeneratedAvatarTuple | null {
+  return avatarTuples.get(userId) ?? null;
 }

@@ -157,9 +157,8 @@ function AnimatedAuthEdgeGlow({
 }: EdgeGlowProps) {
   const styles = useStyles(makeStyles);
   const reduced = useReducedMotion();
-  const isDark = GLASS.tint === "dark";
 
-  const backdrop = cardBackground ?? (isDark ? AUTH.rimBackdrop : "rgba(255,255,255,0.9)");
+  const backdrop = cardBackground ?? AUTH.rimBackdrop;
   const spin = useRef(new Animated.Value(0)).current;
   const [box, setBox] = useState({ width: 0, height: 0 });
   const resumeFrom = useRef(0);
@@ -333,8 +332,7 @@ function StaticEdgeGlow({
   testID,
 }: EdgeGlowProps) {
   const styles = useStyles(makeStaticStyles);
-  const isDark = GLASS.tint === "dark";
-  const backdrop = cardBackground ?? (isDark ? AUTH.rimBackdrop : "rgba(255,255,255,0.9)");
+  const backdrop = cardBackground ?? AUTH.rimBackdrop;
   const innerRadius = Math.max(0, radius - 1);
 
   return (

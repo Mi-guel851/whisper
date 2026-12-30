@@ -96,64 +96,11 @@ assert.doesNotMatch(
   "the auth word wall is always on the dark ground; it has no light variant"
 );
 
-/* The dark room still paints its own opaque canvas — the fog must not be
-   "fixed" by letting the page show through instead — and the light room has
-   its own opaque ground plus the native light ink, so a light-theme user gets
-   a real daylight room rather than white text on paper. */
+/* The dark room paints its own opaque canvas, and there is no light room:
+   both themes are dark, so no [data-theme="light"] auth/dashboard rules. */
 assert.match(css, /\.auth-shell \{[^}]*background: #050208;/s);
-assert.match(
-  css,
-  /:root\[data-theme="light"\] \.auth-shell,\s*\n:root\[data-theme="light"\] \.auth-ground \{\s*\n\s*background: #f7f8fc;/s,
-  "the light theme repaints the ground as the native LIGHT_CHROME top"
-);
-assert.match(
-  css,
-  /:root\[data-theme="light"\] \.auth-shell,[\s\S]*?--auth-ink: #12132a;/,
-  "the light theme's ink is the native contrast-checked dark neutral, not white"
-);
-
-/* ------------------------------------------------------------------------- *
- *  2. THE LIGHT DASHBOARD IS PAPER
- * ------------------------------------------------------------------------- */
-
-/* The token reset. Every dashboard surface reads these, so one block flattens
-   the canvas, the glow, the film and the frost at once. */
-assert.match(css, /:root\[data-theme="light"\] \.dashboard-shell \{/);
-for (const token of ["--dash-canvas-a", "--dash-glow-pink", "--dash-card", "--dash-frost"]) {
-  assert.ok(
-    css.includes(token),
-    `the light dashboard reset must cover ${token}`
-  );
-}
-assert.match(
-  css,
-  /:root\[data-theme="light"\] \.dashboard-shell \{[^}]*--dash-card: #ffffff;/s,
-  "light dashboard cards must be opaque white"
-);
-assert.match(
-  css,
-  /:root\[data-theme="light"\] \.dashboard-shell \{[^}]*--dash-glow-violet: transparent;/s,
-  "no coloured light behind light dashboard cards"
-);
-
-/* The welcome card: no gradient stack, no word wall. Both were the "coloured
-   overlay" in the report's screenshot. */
-assert.match(
-  css,
-  /:root\[data-theme="light"\] \.dashboard-shell \.dashboard-welcome-card \{[^}]*background-image: none;/s
-);
-assert.match(
-  css,
-  /:root\[data-theme="light"\] \.dashboard-word-wall/,
-  "the ghosted words behind the greeting must be hidden in the light theme"
-);
-assert.match(css, /display: none;/, "the word wall rule must actually hide it");
-
-/* Dark is untouched: every flattening rule is scoped to the light theme. */
-assert.ok(
-  !/^\.dashboard-word-wall \{\s*display: none;/m.test(css),
-  "the word wall must not be hidden for the dark dashboard"
-);
+assert.doesNotMatch(css, /:root\[data-theme="light"\] \.(auth-shell|dashboard-shell)/,
+  "no light-theme auth or dashboard surface remains");
 
 /* ------------------------------------------------------------------------- *
  *  3. ONE BRAND RAMP FOR EVERY PRIMARY BUTTON
@@ -176,7 +123,7 @@ assert.match(css, /\.creator-btn-primary \{\s*background: var\(--brand-gradient\
 assert.match(css, /--auth-submit-bg: var\(--brand-gradient\);/);
 assert.match(
   css,
-  /:root\[data-theme="light"\] \.dashboard-shell \{[^}]*--dash-cta: var\(--brand-gradient\);/s,
+  /--dash-cta: var\(--brand-gradient\);/,
   "the dashboard CTA must be the brand ramp, not the retired fuchsia ramp"
 );
 assert.ok(
@@ -187,7 +134,7 @@ assert.ok(
 /* Native: one ramp, three stops, cyan → blue → purple, and the shared button
    paints with it. */
 assert.match(nativeTheme, /BRAND_GRADIENT: BrandGradient = \["#22D3EE", "#3B82F6", "#A855F7"\]/);
-assert.match(nativeTheme, /BRAND_GRADIENT_LIGHT: BrandGradient = BRAND_GRADIENT;/);
+assert.doesNotMatch(nativeTheme, /BRAND_GRADIENT_LIGHT|export const LIGHT/, "no light theme remains");
 assert.match(nativeGradientButton, /colors=\{GRADIENT_COLORS\}/);
 
 /* ------------------------------------------------------------------------- *

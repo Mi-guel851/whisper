@@ -262,12 +262,12 @@ const makeStyles = () =>
     statusSeal: { width: 64, height: 64, borderRadius: 32, alignItems: "center", justifyContent: "center", borderWidth: 1 },
     /* Web receipt seal: soft 16% wash, 45% ring — the theme's own softs are fainter. */
     successSeal: {
-      backgroundColor: GLASS.tint === "light" ? "rgba(18,161,80,0.16)" : "rgba(34,197,94,0.16)",
-      borderColor: GLASS.tint === "light" ? "rgba(18,161,80,0.45)" : "rgba(34,197,94,0.45)",
+      backgroundColor: "rgba(34,197,94,0.16)",
+      borderColor: "rgba(34,197,94,0.45)",
     },
     failureSeal: {
-      backgroundColor: GLASS.tint === "light" ? "rgba(217,45,32,0.16)" : "rgba(239,68,68,0.16)",
-      borderColor: GLASS.tint === "light" ? "rgba(217,45,32,0.45)" : "rgba(239,68,68,0.45)",
+      backgroundColor: "rgba(239,68,68,0.16)",
+      borderColor: "rgba(239,68,68,0.45)",
     },
     /* Web eyebrow: uppercase, tracking 0.28em. */
     statusText: { fontSize: 11, lineHeight: 15, fontWeight: "700", letterSpacing: 3.08, textTransform: "uppercase", marginTop: 16 },
@@ -332,9 +332,9 @@ const makeStyles = () =>
       justifyContent: "center",
       paddingVertical: 10,
       borderRadius: RADIUS.lg,
-      backgroundColor: GLASS.tint === "light" ? "rgba(109,63,224,0.10)" : "rgba(139,92,246,0.12)",
+      backgroundColor: "rgba(139,92,246,0.12)",
       borderWidth: 1,
-      borderColor: GLASS.tint === "light" ? "rgba(109,63,224,0.26)" : "rgba(139,92,246,0.26)",
+      borderColor: "rgba(139,92,246,0.26)",
     },
     retryText: { color: COLORS.text, fontSize: 15, fontWeight: "700" }, // .premium-button: 0.9375rem
     doneButton: {

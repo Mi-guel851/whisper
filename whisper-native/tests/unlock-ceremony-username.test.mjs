@@ -16,10 +16,10 @@ test("the seventh day renders the ceremony component, never an Alert", () => {
   /* The unlock used to be Alert.alert("Seven days, together!", ...) — the
      user asked for the full animation on both platforms. The web renders
      components/chat/ConnectionCeremony.tsx; native now renders its twin. */
-  assert.match(conversation, /import ConnectionCeremony from "@\/components\/ConnectionCeremony";/);
+  assert.match(conversation, /LazyConnectionCeremony/);
   assert.match(
     conversation,
-    /<ConnectionCeremony show=\{justUnlocked\} peerName=\{otherId \? name : null\} onDismiss=\{dismissCeremony\} \/>/
+    /<LazyConnectionCeremony show=\{justUnlocked\} peerName=\{otherId \? name : null\} onDismiss=\{dismissCeremony\} \/>/
   );
   assert.doesNotMatch(
     conversation,

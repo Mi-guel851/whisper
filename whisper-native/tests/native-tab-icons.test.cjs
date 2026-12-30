@@ -47,7 +47,7 @@ test('stock container tinting colours both dark themes from the first frame', ()
   assert.match(layout, /selectedColor=\{palette\.selected\}/);
   const palette = read('lib/nativeTabBar.ts');
   assert.match(palette, /selected: COLORS\.purple/, 'selected is the brand colour (violet dark, white mono)');
-  assert.match(palette, /idle: dark \? "rgba\(255,255,255,0\.55\)"/);
+  assert.match(palette, /idle: "rgba\(255,255,255,0\.55\)",/);
   const patch = read('scripts/patch-native-tabs.cjs');
   assert.doesNotMatch(patch, /itemIconTintList = null/, 'the patch must not disable the container tint');
   assert.doesNotMatch(patch, /WHISPER_TAB_GRADIENT_ICON/);

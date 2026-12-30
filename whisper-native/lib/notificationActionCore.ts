@@ -54,3 +54,92 @@ export function refusedReplyMessage(error: string): string {
   const reason = error.trim().replace(/[.!?]+$/, "");
   return `Your reply wasn't sent${reason ? ` (${reason})` : ""}. Open the chat to try again.`;
 }
+
+/* ---------------------------------------------------------------------------
+ * Headless dispatch parsing
+ * ------------------------------------------------------------------------ */
+
+/**
+ * The write actions that may run without opening the app. Reply is absent
+ * on purpose: Android already has a dedicated headless reply service
+ * (lib/backgroundNotificationReply.ts + plugins/notificationReplySources.js)
+ * and routing it here too would double-send. Call accept/decline are absent
+ * because answering needs the call UI/WebRTC session, and declining must go
+ * through the live call state machine. View / Call back are navigation.
+ */
+export const HEADLESS_ACTION_IDS = {
+  messageRead: "whisper-message-read",
+  messageMute: "whisper-message-mute",
+  missedCallRead: "whisper-missed-call-read",
+  friendAccept: "whisper-friend-request-accept",
+  friendDecline: "whisper-friend-request-decline",
+  genericRead: "whisper-view-read",
+} as const;
+
+export type HeadlessNotificationAction =
+  | { kind: "message"; action: "read" | "mute"; conversationId?: string; notificationId?: string }
+  | { kind: "friend"; action: "accept" | "decline"; notificationId?: string; requestId?: string }
+  | { kind: "generic"; action: "read"; notificationId?: string; deviceNotificationId?: string };
+
+function stringField(record: Record<string, unknown>, ...keys: string[]): string | undefined {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === "string" && value) return value;
+  }
+  return undefined;
+}
+
+/**
+ * Turns an untrusted background-task payload into a router request, or null
+ * when it is not a headless write action. Accepts both shapes the platforms
+ * deliver: an Expo NotificationResponse (`actionIdentifier` +
+ * `notification.request.content.data`) and the raw task payload
+ * (`actionIdentifier` + `data` / `data.dataString` JSON).
+ *
+ * This only shapes the request. Every id stays untrusted; the router and
+ * handlers prove ownership against the signed-in session before writing.
+ */
+export function parseHeadlessNotificationAction(payload: unknown): HeadlessNotificationAction | null {
+  if (!payload || typeof payload !== "object") return null;
+  const root = payload as Record<string, unknown>;
+  const actionIdentifier = stringField(root, "actionIdentifier");
+  if (!actionIdentifier) return null;
+
+  const notification = (root.notification ?? {}) as Record<string, unknown>;
+  const request = (notification.request ?? {}) as Record<string, unknown>;
+  const content = (request.content ?? {}) as Record<string, unknown>;
+  let data: Record<string, unknown> = {};
+  if (content.data && typeof content.data === "object") data = content.data as Record<string, unknown>;
+  else if (root.data && typeof root.data === "object") {
+    data = { ...(root.data as Record<string, unknown>) };
+    if (typeof data.dataString === "string") {
+      try {
+        const parsed: unknown = JSON.parse(data.dataString);
+        if (parsed && typeof parsed === "object") data = { ...(parsed as Record<string, unknown>), ...data };
+      } catch { /* Malformed dataString: ids stay absent, handlers refuse. */ }
+    }
+  }
+
+  const deviceNotificationId = stringField(request, "identifier");
+  const conversationId =
+    stringField(data, "conversationId", "conversation_id") ??
+    (deviceNotificationId?.startsWith("dm-") ? deviceNotificationId.slice(3) : undefined);
+  const notificationId = stringField(data, "notificationId", "notification_id");
+  const requestId = stringField(data, "requestId", "request_id", "friendRequestId");
+
+  switch (actionIdentifier) {
+    case HEADLESS_ACTION_IDS.messageRead:
+    case HEADLESS_ACTION_IDS.missedCallRead:
+      return { kind: "message", action: "read", conversationId, notificationId };
+    case HEADLESS_ACTION_IDS.messageMute:
+      return { kind: "message", action: "mute", conversationId, notificationId };
+    case HEADLESS_ACTION_IDS.friendAccept:
+      return { kind: "friend", action: "accept", notificationId, requestId };
+    case HEADLESS_ACTION_IDS.friendDecline:
+      return { kind: "friend", action: "decline", notificationId, requestId };
+    case HEADLESS_ACTION_IDS.genericRead:
+      return { kind: "generic", action: "read", notificationId, deviceNotificationId };
+    default:
+      return null;
+  }
+}

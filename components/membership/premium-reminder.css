@@ -19,6 +19,5 @@
 .premium-reminder button:active{transform:scale(.98)}
 .premium-reminder button:focus-visible{outline:2px solid var(--theme-accent-purple);outline-offset:3px}
 .premium-reminder-fine{font-size:10.5px;line-height:1.5;color:var(--theme-text-secondary);margin:8px 0 0}
-:root[data-theme="light"] .premium-reminder-icon{color:#1d4ed8;background:linear-gradient(145deg,#dbeafe,#ede9fe)}
 @media(max-width:420px){.premium-reminder{padding:28px 19px 19px}.premium-reminder h2{font-size:23px}.premium-reminder-facts{padding:3px 12px}}
 @media(prefers-reduced-motion:reduce){.premium-reminder button{transition:none}}

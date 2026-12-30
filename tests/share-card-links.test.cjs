@@ -21,16 +21,16 @@ test('shares require an individual link and exclude credentials, search tokens a
 test('web preview and rasterized export keep the user link outside the artwork',()=>{
  const file='components/ShareMessageCard.tsx';const names=['withAlpha','messageSize','StoryFrame'];
  const source=names.map(n=>declaration(file,n)).join('\n')+'\nmodule.exports=StoryFrame;';
- const Frame=compile(source,{CANVAS_W:1080,CANVAS_H:1920,CANVAS_PAD_X:108,GHOST_SRC:'/ghost.png',WORDMARK_SRC:'/share-wordmark-dark.png',WORDMARK_LIGHT_SRC:'/share-wordmark-light.png',WORDMARK_BOX_H:128,WORDMARK_SIDE_TRIM:.23});
- for(const light of [true,false])for(const variant of ['preview','export'])for(const prompt of ['Who knows me best?','What made you smile today?']){
-  const html=renderToStaticMarkup(React.createElement(Frame,{message:'@mfoniso',width:270,prompt,accent:['#22d3ee','#a855f7'],light,variant,destination:url}));
+ const Frame=compile(source,{CANVAS_W:1080,CANVAS_H:1920,CANVAS_PAD_X:108,GHOST_SRC:'/ghost.png',WORDMARK_SRC:'/share-wordmark-dark.png',WORDMARK_BOX_H:128,WORDMARK_SIDE_TRIM:.23});
+ for(const variant of ['preview','export'])for(const prompt of ['Who knows me best?','What made you smile today?']){
+  const html=renderToStaticMarkup(React.createElement(Frame,{message:'@mfoniso',width:270,prompt,accent:['#22d3ee','#a855f7'],variant,destination:url}));
   assert.ok(!html.includes(url),variant);assert.ok(html.includes(prompt));
   if(variant==='export'){
    assert.equal((html.match(/<img /g)||[]).length,1,'the footer has only the wordmark, no ghost tile');
-   assert.ok(html.includes(light?'/share-wordmark-light.png':'/share-wordmark-dark.png'));
+   assert.ok(html.includes('/share-wordmark-dark.png'));
    assert.ok(html.includes('justify-content:center'));
    assert.ok(!html.includes('>whisper<'),'no duplicate text under the logotype');
-   assert.ok(html.includes(light?'#edf0f8':'#050507'),'the entire story canvas follows the theme');
+   assert.ok(html.includes('#050507'),'the story canvas is dark in both themes');
   }
  }
 });
@@ -39,10 +39,10 @@ test('native preview and captured export leave the link to the share caption',()
  const Frame=compile(declaration('whisper-native/components/ShareMessageCard.tsx','ShareFrame')+'\nmodule.exports=ShareFrame;',{
   require:name=>name.startsWith("../assets/")?0:require(name),
   useStyles:()=>new Proxy({},{get:()=>({})}),makeStyles:()=>({}),useState:React.useState,useEffect:React.useEffect,
-  STORY_WIDTH:1080,CANVAS_PAD_X:108,View:element,Text:element,LinearGradient:element,Image:element,LoadingImage:element,StyleSheet:{absoluteFill:{}},
+  STORY_WIDTH:1080,CANVAS_PAD_X:108,COLORS:{surfaceSolid:'#0B0B10'},View:element,Text:element,LinearGradient:element,Image:element,LoadingImage:element,StyleSheet:{absoluteFill:{}},
  });
  for(const exportMode of [false,true]){
-  const html=renderToStaticMarkup(React.createElement(Frame,{message:'@mfoniso',prompt:'Tell me a secret',colors:['#22d3ee','#3b82f6','#a855f7'],dark:false,exportMode,layoutWidth:280,onImageLoad(){},destination:url}));
+  const html=renderToStaticMarkup(React.createElement(Frame,{message:'@mfoniso',prompt:'Tell me a secret',colors:['#22d3ee','#3b82f6','#a855f7'],exportMode,layoutWidth:280,onImageLoad(){},destination:url}));
   assert.ok(!html.includes(url));
  }
 });
@@ -107,23 +107,21 @@ test('native captured card signs with just the centered wordmark and changes can
   useStyles:()=>({}),makeStyles:()=>({}),useState:React.useState,useEffect:React.useEffect,
   STORY_WIDTH:1080,CANVAS_PAD_X:108,COLORS:{surfaceSolid:'#0B0B10'},View,Text:View,LinearGradient,Image,LoadingImage:Image,StyleSheet:{absoluteFill:{}},
  });
- for(const dark of [false,true]){
-  const html=renderToStaticMarkup(React.createElement(Frame,{message:'A real message',prompt:'Tell me a secret',colors:['#22d3ee','#3b82f6','#a855f7'],dark,exportMode:true,layoutWidth:270,onImageLoad(){}}));
+ for(const dark of [true]){
+  const html=renderToStaticMarkup(React.createElement(Frame,{message:'A real message',prompt:'Tell me a secret',colors:['#22d3ee','#3b82f6','#a855f7'],exportMode:true,layoutWidth:270,onImageLoad(){}}));
   assert.equal((html.match(/<img /g)||[]).length,1);
-  assert.ok(html.includes(dark?'share-wordmark-dark.png':'share-wordmark-light.png'));
-  assert.ok(html.includes(dark?'#15161b':'#edf0f8'));
+  assert.ok(html.includes('share-wordmark-dark.png'));
+  assert.ok(html.includes('#15161b'));
   assert.ok(!html.includes('>whisper<'));assert.ok(!html.includes('share-card-ghost'));
  }
 });
-test('theme toggles invalidate web captures and use the matching opaque JPEG matte',()=>{
+test('web captures use the opaque dark JPEG matte',()=>{
  const source=read('components/ShareMessageCard.tsx');
- assert.match(source,/backgroundColor: light \? "#ffffff" : "#000000"/);
- const capture=source.slice(source.indexOf('const getImageBlob ='),source.indexOf('The pre-warmed export.'));
- assert.match(capture,/\}, \[light\]\);/);
- assert.match(source,/const exportKey = .*light \? "light" : "dark"/);
+ assert.match(source,/backgroundColor: "#000000"/);
+ assert.doesNotMatch(source,/useLightTheme|WORDMARK_LIGHT/);
 });
-test('both clients ship identical cropped wordmark pixels for each theme',()=>{
- for(const theme of ['light','dark']){
+test('both clients ship identical cropped wordmark pixels',()=>{
+ for(const theme of ['dark']){
   const web=fs.readFileSync(path.join(root,`public/share-wordmark-${theme}.png`));
   const native=fs.readFileSync(path.join(root,`whisper-native/assets/share-wordmark-${theme}.png`));
   assert.deepEqual(web,native);

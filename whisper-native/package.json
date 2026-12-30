@@ -26,7 +26,9 @@
     "native:check": "node scripts/native-check/kotlin.mjs",
     "verify": "npm run typecheck && npm run native:check && npm test",
     "measure:android": "node scripts/measure-android.mjs",
-    "measure:compare": "node scripts/measure-android.mjs --compare"
+    "measure:compare": "node scripts/measure-android.mjs --compare",
+    "measure:profile": "node scripts/measure-android.mjs --profile",
+    "measure:budgets": "node scripts/measure-android.mjs --budgets"
   },
   "dependencies": {
     "@config-plugins/react-native-webrtc": "^15.0.2",

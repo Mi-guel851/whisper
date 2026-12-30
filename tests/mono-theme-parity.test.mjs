@@ -121,8 +121,8 @@ test("X 'Lights Out' monochrome palette matches across Web CSS and Native tokens
   assert.match(monoPalette, /contrast:\s*"#0F1419"/);
   assert.match(monoPalette, /brandInk:\s*"#0F1419"/);
   assert.match(monoPalette, /alpha:\s*0/);
-  assert.match(nativeTheme, /tint:\s*palette\.id === "light" \? "light" : "dark"/);
-  assert.match(nativeTheme, /FILLS = palette\.id !== "light"/);
+  assert.match(nativeTheme, /tint:\s*"dark",/, "glass tint is always dark — two dark themes");
+  assert.match(nativeTheme, /FILLS = \[/, "fills are the dark-theme white alphas");
 
   assert.match(drawerTokens, /const MONO_TOKENS: DrawerTokens = \{[\s\S]*?surface:\s*"#000000"/);
   assert.match(drawerTokens, /if \(PALETTE_ID === "mono"\) return MONO_TOKENS;/);
@@ -179,14 +179,10 @@ test("glows are retired across all themes on both Web and Native, including avat
 
   const darkPalette = nativeTheme.slice(
     nativeTheme.indexOf("export const DARK: Palette = {"),
-    nativeTheme.indexOf("export const LIGHT: Palette = {")
-  );
-  const lightPalette = nativeTheme.slice(
-    nativeTheme.indexOf("export const LIGHT: Palette = {"),
     nativeTheme.indexOf("export const MONO: Palette = {")
   );
+  assert.doesNotMatch(nativeTheme, /export const LIGHT/, "two dark themes only");
   assert.match(darkPalette, /alpha:\s*0/);
-  assert.match(lightPalette, /alpha:\s*0/);
   assert.doesNotMatch(nativeTheme, /edgeGlow:\s*"rgba\(/);
   assert.match(nativeBg, /const washOpacity = 0;/);
   assert.doesNotMatch(nativeEdgeGlow, /Animated\.loop/);

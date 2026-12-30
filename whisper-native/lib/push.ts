@@ -128,6 +128,15 @@ export const NOTIFICATION_CATEGORY_IDS = [
   MISSED_CALL_CATEGORY_ID,
   VIEW_CATEGORY_ID,
 ] as const;
+/**
+ * Write pills that the headless dispatcher (lib/headlessNotificationActions.ts)
+ * can run without opening the app. Android action taps reach the background
+ * task; iOS action taps do not (silent-push receipt only), so iOS keeps
+ * opening the app until a native delegate path exists. Navigation pills
+ * (View, Call back) and call Answer/Decline always open the app.
+ */
+export const HEADLESS_WRITE_OPENS_APP = Platform.OS !== "android";
+
 export const MESSAGE_ACTIONS = {
   reply: "whisper-message-reply",
   read: "whisper-message-read",
@@ -141,8 +150,8 @@ void Notifications.setNotificationCategoryAsync(MESSAGE_CATEGORY_ID, [
     textInput: { submitButtonTitle: "Send", placeholder: "Write a reply" },
     options: { opensAppToForeground: false },
   },
-  { identifier: MESSAGE_ACTIONS.read, buttonTitle: "Mark as read", options: { opensAppToForeground: true } },
-  { identifier: MESSAGE_ACTIONS.mute, buttonTitle: "Mute 8h", options: { opensAppToForeground: true } },
+  { identifier: MESSAGE_ACTIONS.read, buttonTitle: "Mark as read", options: { opensAppToForeground: HEADLESS_WRITE_OPENS_APP } },
+  { identifier: MESSAGE_ACTIONS.mute, buttonTitle: "Mute 8h", options: { opensAppToForeground: HEADLESS_WRITE_OPENS_APP } },
 ]).catch((error) => console.warn("[push] message category unavailable:", error));
 
 export function messageActionFromResponse(response: Notifications.NotificationResponse): MessageNotificationAction | null {
@@ -170,14 +179,14 @@ export const FRIEND_ACTIONS = {
   decline: "whisper-friend-request-decline",
 } as const;
 
-/* The friend actions open the app: the request is resolved in JavaScript, where
-   the session and the backend checks are. */
+/* Friend actions resolve in JavaScript (headless on Android, foreground on
+   iOS), where the session and the backend checks are. */
 void Notifications.setNotificationCategoryAsync(FRIEND_REQUEST_CATEGORY_ID, [
-  { identifier: FRIEND_ACTIONS.accept, buttonTitle: "Accept", options: { opensAppToForeground: true } },
+  { identifier: FRIEND_ACTIONS.accept, buttonTitle: "Accept", options: { opensAppToForeground: HEADLESS_WRITE_OPENS_APP } },
   {
     identifier: FRIEND_ACTIONS.decline,
     buttonTitle: "Decline",
-    options: { opensAppToForeground: true, isDestructive: true },
+    options: { opensAppToForeground: HEADLESS_WRITE_OPENS_APP, isDestructive: true },
   },
 ]).catch((error) => console.warn("[push] friend request category unavailable:", error));
 
@@ -248,7 +257,7 @@ try {
     {
       identifier: MISSED_CALL_ACTIONS.read,
       buttonTitle: "Mark as read",
-      options: { opensAppToForeground: true },
+      options: { opensAppToForeground: HEADLESS_WRITE_OPENS_APP },
     },
   ]).catch((error) => console.warn("[push] missed call category unavailable:", error));
 } catch (error) {
@@ -283,12 +292,9 @@ export function missedCallViewFromResponse(response: Notifications.NotificationR
  * would have no thread to open. If a future payload carries a conversation
  * id, that is the moment to give it its own category.
  *
- * HEADLESS: both pills open the app, like message Mark as read / Mute and
- * friend Accept / Decline already do. There is no background notification
- * task registered in this app to resolve the session and run the router with
- * the process killed, so `opensAppToForeground: false` would drop the action
- * instead of doing it quietly. Flip these flags only together with a real
- * headless dispatcher (see `lib/notificationActionRouter.ts`).
+ * HEADLESS: View always opens the app (it is navigation). Mark as read runs
+ * headless on Android via lib/headlessNotificationActions.ts and opens the
+ * app on iOS, where action taps cannot reach a background task.
  */
 export const VIEW_ACTIONS = {
   view: "whisper-view-view",
@@ -307,7 +313,7 @@ try {
     {
       identifier: VIEW_ACTIONS.read,
       buttonTitle: "Mark as read",
-      options: { opensAppToForeground: true },
+      options: { opensAppToForeground: HEADLESS_WRITE_OPENS_APP },
     },
   ]).catch((error) => console.warn("[push] view category unavailable:", error));
 } catch (error) {

@@ -244,9 +244,7 @@ const makePillStyles = () =>
       borderRadius: 999,
       borderWidth: 1,
       borderColor: COLORS.border,
-      backgroundColor: GLASS.tint === "dark"
-        ? GLASS_LEVELS.subtle.backgroundDark
-        : GLASS_LEVELS.subtle.backgroundLight,
+      backgroundColor: GLASS_LEVELS.subtle.backgroundDark,
     },
   });
 

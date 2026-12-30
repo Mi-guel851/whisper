@@ -32,7 +32,7 @@ export function PhotoContextMenu({visible,postId,index,uri,previewUri,onClose}:{
         <PopupBackdrop active={visible} />
       <Pressable style={borderlessPopupStyle(StyleSheet.absoluteFill)} onPress={()=>{if(!busy)onClose();}} accessibilityLabel="Close photo menu" />
       <Animated.View pointerEvents="box-none" entering={FadeInDown.duration(140)} style={borderlessPopupStyle({paddingTop:insets.top+12,flex:1,justifyContent:"flex-end"})}>
-        <Image source={{uri}} placeholder={previewUri?{uri:previewUri}:undefined} placeholderContentFit="contain" contentFit="contain" transition={0} style={{height:Math.max(120,height-insets.top-insets.bottom-330),marginHorizontal:24,marginBottom:18,borderRadius:18}} />
+        <Image source={{uri}} recyclingKey={uri} cachePolicy="memory-disk" placeholder={previewUri?{uri:previewUri}:undefined} placeholderContentFit="contain" contentFit="contain" transition={0} style={{height:Math.max(120,height-insets.top-insets.bottom-330),marginHorizontal:24,marginBottom:18,borderRadius:18}} />
         <View style={borderlessPopupStyle([styles.sheet,{paddingBottom:Math.max(18,insets.bottom)}])}>
           <View style={borderlessPopupStyle(styles.handle)}/>
           {busy?<Text style={{color:COLORS.muted,padding:12}}>Preparing photo…</Text>:<>

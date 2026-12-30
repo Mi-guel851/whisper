@@ -119,7 +119,6 @@ export default function ShareMessageCard({
     return [stops[0] ?? DEFAULT_ACCENT[0], stops[Math.floor(stops.length / 2)] ?? DEFAULT_ACCENT[1], stops[stops.length - 1] ?? DEFAULT_ACCENT[2]];
   }, [accent]);
 
-  const dark = GLASS.tint === "dark";
   /* Keep the complete card and its native actions in the sheet on short phones.
      The web card solves this with a flex-sized preview; this height cap is the
      native equivalent, while the width cap preserves the comfortable desktop and
@@ -342,7 +341,6 @@ return () => { cancelAnimation(progress); };
                   imageUrl={imageUrl}
                   prompt={prompt}
                   colors={colors}
-                  dark={dark}
                   exportMode
                   template={template}
                   avatarUrl={avatarUrl}
@@ -402,7 +400,6 @@ return () => { cancelAnimation(progress); };
               imageUrl={imageUrl}
               prompt={prompt}
               colors={colors}
-              dark={dark}
               exportMode
               template={template}
               avatarUrl={avatarUrl}
@@ -424,7 +421,6 @@ function ShareFrame({
   imageUrl,
   prompt,
   colors,
-  dark,
   exportMode,
   layoutWidth,
   onImageLoad,
@@ -433,7 +429,6 @@ function ShareFrame({
   imageUrl?: string | null;
   prompt: string;
   colors: [string, string, string];
-  dark: boolean;
   exportMode: boolean;
   layoutWidth: number;
   onImageLoad: () => void;
@@ -463,7 +458,7 @@ function ShareFrame({
     <View style={[styles.storyFrame, exportMode ? styles.storyExport : styles.storyPreview]}>
       {exportMode ? (
         <>
-          <LinearGradient colors={dark ? ["#15161b", "#050507"] : ["#ffffff", "#edf0f8"]} style={StyleSheet.absoluteFill} />
+          <LinearGradient colors={["#15161b", "#050507"]} style={StyleSheet.absoluteFill} />
           <LinearGradient
             colors={[`${colors[0]}24`, "transparent", `${colors[2]}20`]}
             start={{ x: 0, y: 0 }}
@@ -514,7 +509,7 @@ function ShareFrame({
           <View
             style={[
               styles.messageHalf,
-              { backgroundColor: dark ? COLORS.surfaceSolid : "#ffffff" },
+              { backgroundColor: COLORS.surfaceSolid},
               {
                 minHeight: u(330),
                 gap: u(38),
@@ -528,7 +523,7 @@ function ShareFrame({
                 style={[
                   styles.messageText,
                   {
-                    color: dark ? "#ffffff" : "#0b0c14",
+                    color: "#ffffff",
                     fontSize: u(messageFontSize),
                     lineHeight: u(messageFontSize * 1.32),
                     letterSpacing: u(-0.5),
@@ -539,7 +534,7 @@ function ShareFrame({
               </Text>
             ) : null}
             {!message && !imageUrl ? (
-              <Text style={[styles.emptyMessage, { color: dark ? "rgba(255,255,255,0.55)" : "rgba(11,12,20,0.42)", fontSize: u(38) }]}>
+              <Text style={[styles.emptyMessage, { color: "rgba(255,255,255,0.55)", fontSize: u(38) }]}>
                 No message text
               </Text>
             ) : null}
@@ -594,7 +589,7 @@ function ShareFrame({
       {exportMode ? (
         <View style={[styles.watermarkBlock, { width: "100%", paddingTop: u(56), paddingBottom: u(104) }]}>
           <Image
-            source={dark ? require("../assets/share-wordmark-dark.png") : require("../assets/share-wordmark-light.png")}
+            source={require("../assets/share-wordmark-dark.png")}
             style={{ width: u(300), height: u(300 * 210 / 708) }}
             contentFit="contain"
             accessibilityLabel="Whisper"
@@ -620,7 +615,7 @@ const makeStyles = () =>
       overflow: "hidden",
       borderWidth: 0,
       borderColor: GLASS.border,
-      backgroundColor: GLASS.tint === "dark" ? COLORS.surfaceSolid : "#ffffff",
+      backgroundColor: COLORS.surfaceSolid,
     },
     modalContent: { alignItems: "center", padding: 12, paddingBottom: 16 },
     previewFrame: { overflow: "hidden", borderRadius: 25 },
@@ -637,8 +632,8 @@ const makeStyles = () =>
       width: "100%",
       paddingHorizontal: 1,
     },
-    downloadButton: { width: "100%", minHeight: 52, marginTop: 14, borderRadius: RADIUS.lg, backgroundColor: GLASS.tint === "dark" ? "#1f1535" : "#ffffff", borderWidth: 1, borderColor: GLASS.buttonSecondary.border, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
-    downloadText: { color: GLASS.tint === "dark" ? "#ffffff" : COLORS.text, fontSize: 14, fontWeight: "900" },
+    downloadButton: { width: "100%", minHeight: 52, marginTop: 14, borderRadius: RADIUS.lg, backgroundColor: "#1f1535", borderWidth: 1, borderColor: GLASS.buttonSecondary.border, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
+    downloadText: { color: "#ffffff", fontSize: 14, fontWeight: "900" },
     photoButton: { width: "100%", minHeight: 52, marginTop: 10, borderRadius: RADIUS.lg, backgroundColor: COLORS.cyanSoft, borderWidth: 1, borderColor: GLASS.buttonSecondary.border, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
     photoText: { color: COLORS.cyan, fontSize: 14, fontWeight: "900" },
     status: { color: "#C2B9D4", fontSize: 11.5, textAlign: "center", lineHeight: 16, marginTop: 10 },
@@ -646,14 +641,14 @@ const makeStyles = () =>
     captureHost: { position: "absolute", left: -10000, top: 0, width: STORY_PREVIEW_WIDTH, height: Math.round((STORY_PREVIEW_WIDTH * STORY_HEIGHT) / STORY_WIDTH) },
     captureFrame: { width: STORY_PREVIEW_WIDTH, height: Math.round((STORY_PREVIEW_WIDTH * STORY_HEIGHT) / STORY_WIDTH) },
     storyFrame: { width: "100%", height: "100%", overflow: "hidden" },
-    storyPreview: { backgroundColor: GLASS.tint === "dark" ? COLORS.surfaceSolid : "#ffffff" },
-    storyExport: { backgroundColor: GLASS.tint === "dark" ? "#050507" : "#ffffff" },
+    storyPreview: { backgroundColor: COLORS.surfaceSolid},
+    storyExport: { backgroundColor: "#050507"},
     storyContent: { flex: 1, width: "100%", alignItems: "center", justifyContent: "center" },
     storyContentPreview: { justifyContent: "center" },
     storyContentExport: { justifyContent: "flex-start", paddingTop: 0, paddingBottom: 0 },
     exportSpacerTop: { flex: 1, minHeight: 0 },
     exportSpacerBottom: { flex: 2.4, minHeight: 0 },
-    messageCard: { width: "100%", overflow: "hidden", backgroundColor: GLASS.tint === "dark" ? COLORS.surfaceSolid : "#ffffff", borderRadius: 13, borderWidth: 1, borderColor: "rgba(255,255,255,0.12)" },
+    messageCard: { width: "100%", overflow: "hidden", backgroundColor: COLORS.surfaceSolid, borderRadius: 13, borderWidth: 1, borderColor: "rgba(255,255,255,0.12)" },
     promptBand: { minHeight: 64, paddingHorizontal: 15, paddingVertical: 14, alignItems: "center", justifyContent: "center" },
     promptText: { color: "#ffffff", lineHeight: 14, fontWeight: "900", textAlign: "center" },
     messageHalf: { minHeight: 86, paddingHorizontal: 15, paddingVertical: 16, alignItems: "center", justifyContent: "center", gap: 10 },

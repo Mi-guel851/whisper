@@ -68,7 +68,8 @@ test("presence never subscribes twice to its own topic", () => {
      exactly why the manager, not a screen, owns it: realtime-js dedupes by
      topic, so a second `channel(whisper-presence)` returns the joined one. */
   assert.equal((presence.match(/supabase\.channel\(/g) || []).length, 1);
-  assert.match(presence, /const CHANNEL_TOPIC = "whisper-presence";/);
+  assert.match(presence, /const CHANNEL_TOPIC = GLOBAL_PRESENCE_TOPIC;/);
+  assert.match(read("../lib/presenceTopicCore.ts"), /GLOBAL_PRESENCE_TOPIC = "whisper-presence"/);
   /* Screens subscribe to the manager, never to the channel. */
   for (const screen of ["../app/(tabs)/dms.tsx", "../app/(tabs)/discover.tsx", "../app/friends.tsx", "../app/conversation.tsx"]) {
     const source = read(screen);

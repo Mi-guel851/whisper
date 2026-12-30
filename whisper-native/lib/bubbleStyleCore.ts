@@ -78,18 +78,17 @@ export function bubbleStyleOf(key: string | null | undefined): BubbleStyle {
  *  lib/bubbleStyle.ts — not a flat lift of the page. Light stays flat. Mono
  *  aurora stays the neutral gray. Cached so a recycled row gets the same tuple. */
 const themedStyles = new Map<string, BubbleStyle>();
-const SHARP: Record<Exclude<BubbleStyleKey, "glass">, { dark: [string, string]; light: string }> = {
-  aurora: { dark: ["#7C3AED", "#4C1D95"], light: "#E5DDFB" },
-  midnight: { dark: ["#2563EB", "#1E3A8A"], light: "#DBE7FB" },
-  violet: { dark: ["#4F46E5", "#3730A3"], light: "#E6D9FF" },
-  ember: { dark: ["#BE3D0A", "#9A3412"], light: "#FBE8D3" },
-  mint: { dark: ["#047857", "#065F46"], light: "#D8F3E8" },
+const SHARP: Record<Exclude<BubbleStyleKey, "glass">, { dark: [string, string] }> = {
+  aurora: { dark: ["#7C3AED", "#4C1D95"] },
+  midnight: { dark: ["#2563EB", "#1E3A8A"] },
+  violet: { dark: ["#4F46E5", "#3730A3"] },
+  ember: { dark: ["#BE3D0A", "#9A3412"] },
+  mint: { dark: ["#047857", "#065F46"] },
 };
 export function bubbleStyleForTheme(key: string | null | undefined, theme: string): BubbleStyle {
-  const base = bubbleStyleOf(key), token = `${base.key}:${theme === "light" ? "light" : theme === "mono" ? "mono" : "dark"}`;
+  const base = bubbleStyleOf(key), token = `${base.key}:${theme === "mono" ? "mono" : "dark"}`;
   const cached = themedStyles.get(token); if (cached) return cached;
-  const light = theme === "light";
-  const ramp = base.key === "glass" ? null : theme === "mono" && base.key === "aurora" ? ["#272C30", "#272C30"] as [string, string] : light ? [SHARP[base.key].light, SHARP[base.key].light] as [string, string] : SHARP[base.key].dark;
+  const ramp = base.key === "glass" ? null : theme === "mono" && base.key === "aurora" ? ["#272C30", "#272C30"] as [string, string] : SHARP[base.key].dark;
   const style: BubbleStyle = { ...base, colors: ramp ?? base.colors };
   themedStyles.set(token, style); return style;
 }

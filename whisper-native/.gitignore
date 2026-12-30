@@ -57,3 +57,6 @@ node_modules/
 
 # Local static-analysis scratch (not part of the app).
 anycalls.mjs
+
+# Generated device-profiling reports (docs/DEVICE-PROFILING.md)
+reports/

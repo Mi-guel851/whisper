@@ -402,6 +402,11 @@ section("5. the source contract: both stores sell the amount field, no bundles")
   ok("the web store's price and the server's charge use the same function family",
     webPage.includes("localPriceForCoins") && sharedSrc.includes("basePriceForCoins")
     && (await readFile(new URL("../lib/paystack/purchase.ts", import.meta.url), "utf8")).includes("chargeKoboForCoins"));
+  ok("an over-cap amount is invalid in the UI, not just rejected at checkout",
+    /coinAmountValid = isPurchasableCoinAmount\(coinAmount\) && coinAmount <= HARD_CAP_COIN_PURCHASE/.test(webPage)
+    && /coinAmountValid = isPurchasableCoinAmount\(coinAmount\) && coinAmount <= HARD_CAP_COIN_PURCHASE/.test(nativeScreen)
+    && webPage.includes("A single payment can settle at most")
+    && nativeScreen.includes("A single payment can settle at most"));
   ok("web CSS owns the amount card, and the old package grid is gone",
     /\.coins-amount-card \{/.test(webCss) && /\.coins-amount-input \{/.test(webCss) && !/\.coins-package/.test(webCss));
 }

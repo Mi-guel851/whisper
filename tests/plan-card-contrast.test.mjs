@@ -26,8 +26,8 @@ const blockFor = (startMarker, endMarker) => {
   return css.slice(start, end >= 0 ? end : undefined);
 };
 
-const DARK = blockFor("/* Membership tier tokens", ':root[data-theme="light"] {');
-const LIGHT = blockFor(':root[data-theme="light"] {', "@media (prefers-color-scheme: light)");
+const DARK = blockFor("/* Membership tier tokens", ':root[data-theme="mono"]');
+const MONO = blockFor(':root[data-theme="mono"]', "@media (prefers-color-scheme: light)");
 
 function token(block, name) {
   const m = block.match(new RegExp(`--${name}:\\s*([^;]+);`));
@@ -69,7 +69,7 @@ function tintedOverTint(rgba, slab) {
 
 for (const [theme, block] of [
   ["dark", DARK],
-  ["light", LIGHT],
+  ["mono", MONO],
 ]) {
   test(`${theme}: every plan-card ink clears WCAG AA on both ends of its slab`, () => {
     for (const tier of ["free", "premium", "gold"]) {
@@ -99,17 +99,17 @@ for (const [theme, block] of [
   });
 }
 
-test("the dark and light blocks define the same contract — no tier is half-themed", () => {
+test("the dark and mono blocks define the same contract — no tier is half-themed", () => {
     /* Hyphens and digits live in the same name components (`surface-1`,
      `cta-1`, `glow-mid`), so the character class has to allow digits. */
   const names = (block) => new Set([...block.matchAll(/--(membership-[a-z0-9-]+):/g)].map((m) => m[1]));
   const dark = names(DARK);
-  const light = names(LIGHT);
+  const light = names(MONO);
   for (const tier of ["free", "premium", "gold"]) {
     for (const part of ["surface-1", "surface-2", "pedestal", "ambient", "divider", "icon", "tint", "ink", "muted", "cta-1", "cta-2", "cta-ink"]) {
       const key = `membership-${tier}-${part}`;
       assert.ok(dark.has(key), `the dark block defines ${key}`);
-      assert.ok(light.has(key), `the light block defines ${key}`);
+      assert.ok(light.has(key), `the mono block defines ${key}`);
     }
   }
 });

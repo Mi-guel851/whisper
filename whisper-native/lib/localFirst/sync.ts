@@ -59,6 +59,7 @@ import {
   avatarCacheAllowed,
 } from "./media";
 import { clearCoordinatedReads } from "./coordinator";
+import { revalidationDue, syncDecision } from "./syncCapsCore";
 import type { ConversationRow, DirectMessage, Whisper } from "../types";
 export type RestoreState = {
   phase: "idle" | "offered" | "later" | "restoring" | "paused" | "complete";
@@ -100,28 +101,44 @@ let serviceOwner: string | null = null;
 let pending: Promise<void> | null = null;
 /* Last successful full sync, kept across start/stop so a foreground bounce
    or a realtime re-SUBSCRIBED seconds later does not redo the whole cycle.
-   Only those two routine reasons are throttled; push/reconnect/event (new
-   evidence something changed) always sync. */
-const ROUTINE_SYNC_MIN_INTERVAL_MS = 60_000;
+   Frequency caps live in syncCapsCore: routine reasons drop when capped,
+   evidence reasons (push/event/background) defer to ONE trailing run so a
+   burst amplifies into at most one extra cycle, never a chain. Explicit
+   refresh always runs. */
 let lastSuccessfulSyncAt = 0;
 let lastSuccessfulSyncOwner: string | null = null;
 let restoreTask: Promise<void> | null = null;
 let queuedAgain = false;
+let trailingSyncTimer: ReturnType<typeof setTimeout> | null = null;
+let trailingSyncOwner: string | null = null;
+function scheduleTrailingSync(owner: string, delayMs: number) {
+  if (trailingSyncTimer && trailingSyncOwner === owner) return;
+  if (trailingSyncTimer) clearTimeout(trailingSyncTimer);
+  trailingSyncOwner = owner;
+  trailingSyncTimer = setTimeout(() => {
+    trailingSyncTimer = null;
+    trailingSyncOwner = null;
+    void syncPrivateData(owner, "coalesced");
+  }, Math.max(0, delayMs));
+}
 export async function syncPrivateData(owner: string, reason = "refresh") {
   if (serviceOwner !== owner || localAccount() !== owner) return;
-  if (
-    (reason === "foreground" || reason === "subscribed") &&
-    lastSuccessfulSyncOwner === owner &&
-    Date.now() - lastSuccessfulSyncAt < ROUTINE_SYNC_MIN_INTERVAL_MS
-  )
-    return;
+  if (lastSuccessfulSyncOwner === owner) {
+    const decision = syncDecision(reason, lastSuccessfulSyncAt, Date.now());
+    if (!decision.run) {
+      if (decision.retryAfterMs !== null) scheduleTrailingSync(owner, decision.retryAfterMs);
+      return;
+    }
+  }
   if (!isOnline()) {
     update({ state: "offline" });
     return;
   }
   void syncBubbleStyle(owner);
   if (pending) {
-    queuedAgain = reason === "event";
+    /* One queued rerun at most, and only for evidence reasons; the rerun
+       itself passes through the evidence cap above. */
+    if (reason === "event" || reason === "push") queuedAgain = true;
     return pending;
   }
   const version = accountGeneration();
@@ -269,78 +286,85 @@ export async function syncPrivateData(owner: string, reason = "refresh") {
       }
       // Revalidate a bounded rolling window of cached IDs. This also detects old
       // deletions missed while offline, without redownloading an entire history.
-      const after = await getLocalValue(owner, "revalidate-after", "");
-      const saved = await withAccountDb(owner, (db) =>
-        db.getAllAsync<{ id: string; conversation_id: string }>(
-          `SELECT m.id,m.conversation_id FROM messages m JOIN conversations c ON c.id=m.conversation_id WHERE c.revoked=0 AND m.id>? AND m.id NOT LIKE 'pending-%' ORDER BY m.id LIMIT 100`,
-          [after]
-        )
-      );
-      if (saved.length) {
-        const { data, error } = await supabase
-          .from("direct_messages")
-          .select("*")
-          .in(
-            "id",
-            saved.map((r) => r.id)
-          );
-        if (error) throw error;
-        current();
-        const present = new Set((data ?? []).map((r) => r.id));
-        await tombstoneMessages(
-          owner,
-          saved
-            .filter((row) => !present.has(row.id))
-            .map((row) => ({ id: row.id, conversationId: row.conversation_id }))
+      // Frequency-capped (syncCapsCore): the windows are catch-up hygiene,
+      // not freshness, so routine/evidence cycles run them at most every
+      // 10 minutes per account. An explicit refresh always revalidates.
+      const lastRevalidatedAt = await getLocalValue(owner, "revalidate-at", 0);
+      if (reason === "refresh" || revalidationDue(lastRevalidatedAt, Date.now())) {
+        await setLocalValue(owner, "revalidate-at", Date.now());
+        const after = await getLocalValue(owner, "revalidate-after", "");
+        const saved = await withAccountDb(owner, (db) =>
+          db.getAllAsync<{ id: string; conversation_id: string }>(
+            `SELECT m.id,m.conversation_id FROM messages m JOIN conversations c ON c.id=m.conversation_id WHERE c.revoked=0 AND m.id>? AND m.id NOT LIKE 'pending-%' ORDER BY m.id LIMIT 100`,
+            [after]
+          )
         );
-        /* One batched save per conversation, not one transaction per row. */
-        const byConversation = new Map<string, DirectMessage[]>();
-        for (const row of data ?? []) {
-          const rows = byConversation.get(row.conversation_id) ?? [];
-          rows.push(row as DirectMessage);
-          byConversation.set(row.conversation_id, rows);
-        }
-        await saveTranscriptsBatch(
-          owner,
-          [...byConversation].map(([id, rows]) => ({ id, rows }))
-        );
-        await setLocalValue(
-          owner,
-          "revalidate-after",
-          saved.length < 100 ? "" : saved.at(-1)!.id
-        );
-      }
-      const whisperAfter = await getLocalValue(
-        owner,
-        "whisper-revalidate-after",
-        ""
-      );
-      const cachedWhispers = await withAccountDb(owner, (db) =>
-        db.getAllAsync<{ id: string }>(
-          "SELECT id FROM whispers WHERE id>? ORDER BY id LIMIT 100",
-          [whisperAfter]
-        )
-      );
-      if (cachedWhispers.length) {
-        const result = await supabase
-          .from("messages")
-          .select("id")
-          .eq("recipient_id", owner)
-          .in(
-            "id",
-            cachedWhispers.map((r) => r.id)
-          );
-        if (!result.error) {
-          const present = new Set((result.data ?? []).map((r) => r.id));
-          await deleteArchivedWhispers(
+        if (saved.length) {
+          const { data, error } = await supabase
+            .from("direct_messages")
+            .select("*")
+            .in(
+              "id",
+              saved.map((r) => r.id)
+            );
+          if (error) throw error;
+          current();
+          const present = new Set((data ?? []).map((r) => r.id));
+          await tombstoneMessages(
             owner,
-            cachedWhispers.filter((r) => !present.has(r.id)).map((r) => r.id)
+            saved
+              .filter((row) => !present.has(row.id))
+              .map((row) => ({ id: row.id, conversationId: row.conversation_id }))
+          );
+          /* One batched save per conversation, not one transaction per row. */
+          const byConversation = new Map<string, DirectMessage[]>();
+          for (const row of data ?? []) {
+            const rows = byConversation.get(row.conversation_id) ?? [];
+            rows.push(row as DirectMessage);
+            byConversation.set(row.conversation_id, rows);
+          }
+          await saveTranscriptsBatch(
+            owner,
+            [...byConversation].map(([id, rows]) => ({ id, rows }))
           );
           await setLocalValue(
             owner,
-            "whisper-revalidate-after",
-            cachedWhispers.length < 100 ? "" : cachedWhispers.at(-1)!.id
+            "revalidate-after",
+            saved.length < 100 ? "" : saved.at(-1)!.id
           );
+        }
+        const whisperAfter = await getLocalValue(
+          owner,
+          "whisper-revalidate-after",
+          ""
+        );
+        const cachedWhispers = await withAccountDb(owner, (db) =>
+          db.getAllAsync<{ id: string }>(
+            "SELECT id FROM whispers WHERE id>? ORDER BY id LIMIT 100",
+            [whisperAfter]
+          )
+        );
+        if (cachedWhispers.length) {
+          const result = await supabase
+            .from("messages")
+            .select("id")
+            .eq("recipient_id", owner)
+            .in(
+              "id",
+              cachedWhispers.map((r) => r.id)
+            );
+          if (!result.error) {
+            const present = new Set((result.data ?? []).map((r) => r.id));
+            await deleteArchivedWhispers(
+              owner,
+              cachedWhispers.filter((r) => !present.has(r.id)).map((r) => r.id)
+            );
+            await setLocalValue(
+              owner,
+              "whisper-revalidate-after",
+              cachedWhispers.length < 100 ? "" : cachedWhispers.at(-1)!.id
+            );
+          }
         }
       }
       await setLocalValue(owner, "last-sync", Date.now());
@@ -535,6 +559,11 @@ export function startPrivateSync(owner: string) {
     if (serviceOwner === owner) {
       serviceOwner = null;
       queuedAgain = false;
+      if (trailingSyncTimer && trailingSyncOwner === owner) {
+        clearTimeout(trailingSyncTimer);
+        trailingSyncTimer = null;
+        trailingSyncOwner = null;
+      }
       update({ state: "idle", lastSyncedAt: null, error: null });
     }
     cancelMediaDownloads();

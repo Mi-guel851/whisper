@@ -12,7 +12,9 @@
  * throw as "no placeholder", which is the correct outcome for a photo we cannot
  * sample: the card falls back to its solid plate and the upload still happens.
  */
-import { inflate } from "pako";
+/* Inflate-only entry: the pako root ESM bundle ships deflate+gzip too
+   (~230KB source) for one inflate call in the whole app. */
+import { inflate } from "pako/lib/inflate.js";
 
 export type DecodedPng = { rgba: Uint8ClampedArray; width: number; height: number };
 

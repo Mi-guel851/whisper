@@ -13,10 +13,10 @@
  * a pair below AA fails here instead of on a user's phone.
  *
  * Thresholds: 4.5:1 body text, 3:1 large text / icons / badges.
- * Known exception, deliberately not asserted: white ink on the *coloured*
- * brand ramp's cyan stop is 1.81:1 in the dark theme (the label sits on the
- * blue/purple half; admin chips already use dark ink for this reason).
- * Mono's ramp is white, so mono on-brand ink IS asserted against every stop.
+ * On-brand ink is dark in BOTH themes and asserted against every ramp stop:
+ * white on the coloured ramp's cyan stop was 1.81:1 (blue 3.68, purple
+ * 3.96); #05050a clears 4.5:1 on all three while the ramp itself — the
+ * brand look — is unchanged.
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -138,6 +138,17 @@ check("web mono wallet muted on card", coinsMono["--wallet-muted"], coinsMono["-
 check("web mono wallet ink on card", coinsMono["--wallet-ink"], coinsMono["--wallet-card"], 4.5);
 check("web mono wallet on-hero on white ramp", coinsMono["--wallet-on-hero"], "#d6d9db", 4.5);
 
+/* Coloured ramp: on-brand ink must clear AA on EVERY stop, cyan included.
+   The tokens live in the unthemed brand block, so parse them from there. */
+const brandBlock = cssVars(cssBlock(globals, ":root {", "--brand-gradient:"));
+for (const stop of ["#22d3ee", "#3b82f6", "#a855f7"]) {
+  check(`web dark --on-brand on brand stop ${stop}`, brandBlock["--on-brand"], stop, 4.5);
+  check(`web dark --profile-brand-ink on ${stop}`, brandBlock["--profile-brand-ink"], stop, 4.5);
+}
+/* Auth CTA ramp (#06b6d4 → #8b5cf6) and the wallet action gradient
+   (#21c6df → #a14ff4) get the same every-stop treatment below with the
+   native/auth/wallet tokens. */
+
 /* The screenshot pair, pinned at the source: Share is the brand fill with
    on-brand ink; Copy is a dark elevated surface with theme text — and the
    mono override list must not force dark ink back onto Copy. */
@@ -167,14 +178,14 @@ function tsColors(slice) {
   }
   return colors;
 }
-const nativeDark = tsColors(paletteSlice("DARK", "export const LIGHT"));
+const nativeDark = tsColors(paletteSlice("DARK", "export const MONO"));
 const nativeMono = tsColors(paletteSlice("MONO", "/* ------------------------------------------------------------------ */\n/* Live exports"));
 /* Chat values are the second occurrence of shared keys; slice them apart. */
 function chatColors(exportName, endMarker) {
   const slice = paletteSlice(exportName, endMarker);
   return tsColors(slice.slice(slice.indexOf("chat: {")));
 }
-const chatDark = chatColors("DARK", "export const LIGHT");
+const chatDark = chatColors("DARK", "export const MONO");
 const chatMono = chatColors("MONO", "/* ------------------------------------------------------------------ */\n/* Live exports");
 
 for (const [name, c, chat] of [
@@ -203,7 +214,10 @@ for (const stop of ["#FFFFFF", "#EFF3F4", "#D6D9DB"]) {
   check(`native mono contrast on gradient ${stop}`, nativeMono.contrast, stop, 4.5);
   check(`native mono brandInk on gradient ${stop}`, nativeMono.brandInk, stop, 4.5);
 }
-check("native dark contrast on purple stop (badge/large)", nativeDark.contrast, "#A855F7", 3);
+for (const stop of ["#22D3EE", "#3B82F6", "#A855F7"]) {
+  check(`native dark contrast on gradient ${stop}`, nativeDark.contrast, stop, 4.5);
+  check(`native dark brandInk on gradient ${stop}`, nativeDark.brandInk, stop, 4.5);
+}
 
 /* Native auth chrome, both rooms. */
 const authTs = read("whisper-native/lib/authTheme.ts");
@@ -223,6 +237,9 @@ for (const [name, a] of [["auth dark", authDark], ["auth mono", authMono]]) {
 for (const stop of ["#ffffff", "#d6d9db"]) {
   check(`auth mono ctaText on cta stop ${stop}`, authMono.ctaText, stop, 4.5);
 }
+for (const stop of ["#06b6d4", "#8b5cf6"]) {
+  check(`auth dark ctaText on cta stop ${stop}`, authDark.ctaText, stop, 4.5);
+}
 
 /* Drawer + wallet mono muted (the copies of the palette that drift). */
 const drawer = read("whisper-native/components/feed/drawerTokens.ts");
@@ -230,9 +247,20 @@ const drawerMono = tsColors(drawer.slice(drawer.indexOf("MONO_TOKENS")));
 check("drawer mono textMuted on card", drawerMono.textMuted, drawerMono.card, 4.5);
 check("drawer mono textSecondary on card", drawerMono.textSecondary, drawerMono.card, 4.5);
 check("drawer mono contrast on accentFrom", drawerMono.contrast, drawerMono.accentFrom, 4.5);
+const drawerDark = tsColors(drawer.slice(drawer.indexOf("DARK_TOKENS"), drawer.indexOf("MONO_TOKENS")));
+for (const stop of ["#22d3ee", "#3b82f6", "#a855f7"]) {
+  check(`drawer dark brandInk on ${stop}`, drawerDark.brandInk, stop, 4.5);
+}
 const wallet = read("whisper-native/lib/walletTheme.ts");
 assert.match(wallet, /PALETTE_ID === "mono"\) return "#8b949e"/, "wallet mono muted lifted");
-assert.match(wallet, /walletOnGradient\(\)[\s\S]{0,120}mono" \? "#0f1419"/, "wallet on-gradient ink is dark in mono");
+assert.match(wallet, /walletOnGradient\(\)[\s\S]{0,120}mono" \? "#0f1419" : "#05050a"/, "wallet on-gradient ink is dark in both themes");
+const coinsCss = read("app/premium/coins.css");
+const coinsDark = cssVars(cssBlock(coinsCss, ".coins-page {", "--wallet-on-gradient:"));
+for (const stop of ["#21c6df", "#a14ff4"]) {
+  check(`web wallet --wallet-on-gradient on ${stop}`, coinsDark["--wallet-on-gradient"], stop, 4.5);
+}
+assert.doesNotMatch(coinsCss, /background: var\(--wallet-grad-action\);\s*color: var\(--wallet-on-hero\)/,
+  "no grad-action rule may take hero (white) ink");
 
 assert.deepEqual(failures, [], `sub-AA pairs:\n${failures.join("\n")}`);
 console.log(`mono-contrast: ${pairs} token pairs checked, all at/above threshold`);

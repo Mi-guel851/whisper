@@ -98,7 +98,7 @@ const makeStyles = () => StyleSheet.create({
   iconBox: { width: 64, height: 64, borderRadius: 24, backgroundColor: "rgba(239,68,68,0.15)", alignItems: "center", justifyContent: "center", marginBottom: 20 },
   title: { color: COLORS.text, fontSize: 24, lineHeight: 30, fontWeight: "900", textAlign: "center" },
   body: { color: COLORS.muted, fontSize: 14, lineHeight: 21, textAlign: "center", marginTop: 8 },
-  reasonBox: { alignSelf: "stretch", marginTop: 24, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: GLASS.card.border, backgroundColor: GLASS.tint === "dark" ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.04)" },
+  reasonBox: { alignSelf: "stretch", marginTop: 24, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: GLASS.card.border, backgroundColor: "rgba(255,255,255,0.05)"},
   reasonLabel: { color: COLORS.subtle, fontSize: 11, fontWeight: "700", letterSpacing: 0.8 },
   reasonText: { color: COLORS.text, fontSize: 14, lineHeight: 21, marginTop: 6 },
   expiry: { color: COLORS.muted, fontSize: 14, lineHeight: 21, textAlign: "center", marginTop: 16 },

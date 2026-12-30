@@ -1,0 +1,188 @@
+{
+  "_notes": [
+    "Copy of docs/perf-results-template.json. Fill numbers only from a release-build device run; leave unmeasured fields null (never 0).",
+    "Generate with: node scripts/measure-android.mjs --template [path]",
+    "Verdicts are computed by --ingest-ring / --compare against the budgets below; do not hand-edit a FAIL into a PASS."
+  ],
+  "label": null,
+  "authState": "logged-in | logged-out",
+  "mode": "profile",
+  "package": "com.whisper.app",
+  "build": {
+    "versionName": null,
+    "versionCode": null,
+    "debuggable": false
+  },
+  "device": null,
+  "android": null,
+  "refreshHz": null,
+  "capturedAt": null,
+  "coldStart": {
+    "samples": [],
+    "median": null,
+    "p90": null
+  },
+  "directDm": {
+    "provided": false,
+    "samples": [],
+    "median": null,
+    "p90": null
+  },
+  "memory": {
+    "afterStartMb": null,
+    "afterScrollMb": null
+  },
+  "frames": {
+    "samples": null,
+    "fps": null,
+    "jankyPercent": null,
+    "p50Ms": null,
+    "p90Ms": null,
+    "p95Ms": null,
+    "p99Ms": null
+  },
+  "battery": {
+    "foregroundMah": null,
+    "backgroundMah": null
+  },
+  "checkpoints": [
+    {
+      "name": "cold-start-logged-in",
+      "capture": "adb am start -W, --auth-state logged-in, force-stop between runs",
+      "budget": {
+        "medianMs": 1200,
+        "p90Ms": 2000
+      },
+      "medianMs": null,
+      "p90Ms": null,
+      "samples": null
+    },
+    {
+      "name": "cold-start-logged-out",
+      "capture": "adb am start -W, --auth-state logged-out, force-stop between runs",
+      "budget": {
+        "medianMs": 1000,
+        "p90Ms": 1600
+      },
+      "medianMs": null,
+      "p90Ms": null,
+      "samples": null
+    },
+    {
+      "name": "cold-start-direct-dm",
+      "capture": "adb am start -W VIEW https://whi-sper.me/chat/<id> (--dm-id), force-stop between runs; ring conversation row is the usable-chat supplement",
+      "budget": {
+        "medianMs": 1500,
+        "p90Ms": 2500
+      },
+      "medianMs": null,
+      "p90Ms": null,
+      "samples": null
+    },
+    {
+      "name": "tab-switch-warm",
+      "capture": "ring row per tab route; switch tabs >=10x warm, read medianMs/p90Ms (worst tab quoted)",
+      "budget": {
+        "medianMs": 150,
+        "p90Ms": 300
+      },
+      "medianMs": null,
+      "p90Ms": null,
+      "samples": null
+    },
+    {
+      "name": "sheet-open",
+      "capture": "ring row checkpoint:sheet-open (begin/endCheckpoint around the sheet); until wired, screen-record frame count per docs/DEVICE-PROFILING.md",
+      "budget": {
+        "medianMs": 200,
+        "p90Ms": 350
+      },
+      "medianMs": null,
+      "p90Ms": null,
+      "samples": null
+    },
+    {
+      "name": "chat-open",
+      "capture": "ring row for the conversation route; open/back >=10x, cached history",
+      "budget": {
+        "medianMs": 300,
+        "p90Ms": 700
+      },
+      "medianMs": null,
+      "p90Ms": null,
+      "samples": null
+    },
+    {
+      "name": "sync-burst",
+      "capture": "ring row checkpoint:sync-burst (begin/endCheckpoint around a sync drain); until wired, airplane-mode reconnect timing per docs/DEVICE-PROFILING.md",
+      "budget": {
+        "medianMs": 1000,
+        "p90Ms": 2500
+      },
+      "medianMs": null,
+      "p90Ms": null,
+      "samples": null
+    },
+    {
+      "name": "feed-warm-paint",
+      "capture": "ring row for the feed route on refocus; leave and return >=10x warm",
+      "budget": {
+        "medianMs": 400,
+        "p90Ms": 800
+      },
+      "medianMs": null,
+      "p90Ms": null,
+      "samples": null
+    },
+    {
+      "name": "feed-scroll",
+      "capture": "adb dumpsys gfxinfo framestats over the scripted feed scroll: fps, janky %, frame p90",
+      "budget": {
+        "fpsMin": 55,
+        "jankyPercentMax": 5,
+        "frameP90MsMax": 16.7
+      },
+      "medianMs": null,
+      "p90Ms": null,
+      "samples": null
+    }
+  ],
+  "ringRows": [],
+  "verdicts": {
+    "cold-start-logged-in": "not measured",
+    "cold-start-logged-out": "not measured",
+    "cold-start-direct-dm": "not measured",
+    "tab-switch-warm": "not measured",
+    "sheet-open": "not measured",
+    "chat-open": "not measured",
+    "sync-burst": "not measured",
+    "feed-warm-paint": "not measured",
+    "feed-scroll": "not measured"
+  },
+  "manualChecklist": [
+    {
+      "step": "tab-switch-warm: switch between all tabs >=10x warm (let each settle ~1s)",
+      "done": false
+    },
+    {
+      "step": "chat-open: open a cached conversation and go back >=10x",
+      "done": false
+    },
+    {
+      "step": "feed-warm-paint: leave the feed tab and return >=10x",
+      "done": false
+    },
+    {
+      "step": "sheet-open: open/close a sheet (e.g. message actions, attach) >=10x; screen-record if no ring row",
+      "done": false
+    },
+    {
+      "step": "sync-burst: airplane mode ON 30s (send a message), OFF, time until the outbox drains / inbox is current; repeat 3x",
+      "done": false
+    },
+    {
+      "step": "export the ring: copy __WHISPER_SCREEN_TIMINGS__ JSON (inspector) to ring.json, then --ingest-ring",
+      "done": false
+    }
+  ]
+}

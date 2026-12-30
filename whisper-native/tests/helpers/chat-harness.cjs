@@ -185,6 +185,20 @@ module.exports = function createChatHarness(pure, options = {}) {
     "@/components/SpringPressable": { SpringPressable: native.Pressable },
     "@/components/BrandIcon": { BrandIonicons: "Icon" },
     "@/components/chat/MediaPicker": { __esModule: true, default: Picker },
+    /* Chunk B lazy subtrees: the screen imports the wrappers; the harness
+       stands the same Picker/Editor mocks behind them so mount counts and
+       element names keep meaning what they meant. */
+    "@/components/chat/LazyConversationSubtrees": {
+      LazyMediaPicker: Picker,
+      LazyPhotoSendPreview: Editor,
+      LazyMessageActionMenu: passthrough,
+      LazyConnectionCeremony: passthrough,
+      LazyPhotoViewer: passthrough,
+      LazyVoiceRecorderPanel: passthrough,
+      LazyPaperPlaneFlight: passthrough,
+      preloadConversationSubtrees: () => ({ cancel: () => {} }),
+      prefetchReactionEmojisLazy: () => {},
+    },
     /* EMOJI MOTION IS A CONTEXT, NOT A COMPONENT. The conversation screen wraps
        its transcript in `ChatEmojiContext.Provider` — the real Context exported
        by components/chat/EmojiPulse — and every emoji row reads the viewport

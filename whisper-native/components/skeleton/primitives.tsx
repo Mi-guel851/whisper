@@ -72,13 +72,12 @@ function usePulseStyle(pulse: SharedValue<number>) {
 
 /** Theme-aware placeholder inks: charcoal + violet tint, never bright. */
 export function skeletonInk() {
-  const dark = GLASS.tint === "dark";
   return {
-    base: dark ? "rgba(255,255,255,0.08)" : "rgba(23,18,48,0.09)",
-    strong: dark ? "rgba(255,255,255,0.13)" : "rgba(23,18,48,0.14)",
-    tint: dark ? "rgba(139,92,246,0.16)" : "rgba(109,63,224,0.13)",
-    card: dark ? "#121216" : "#FFFFFF",
-    canvas: dark ? "#0B0B0F" : COLORS.background,
+    base: "rgba(255,255,255,0.08)",
+    strong: "rgba(255,255,255,0.13)",
+    tint: "rgba(139,92,246,0.16)",
+    card: "#121216",
+    canvas: "#0B0B0F",
   };
 }
 

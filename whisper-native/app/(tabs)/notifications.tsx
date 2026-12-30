@@ -1590,7 +1590,7 @@ const UNREAD_DOT = "#F43F5E";
 
 /** `--theme-accent-purple`, for the empty-state medallion. */
 function emptyAccent(): string {
-  return GLASS.tint === "light" ? "#6D3FE0" : "#8B5CF6";
+  return "#8B5CF6";
 }
 
 const makeStyles = () =>
@@ -1686,7 +1686,7 @@ const makeStyles = () =>
       borderRadius: 20,
       alignItems: "center",
       justifyContent: "center",
-      backgroundColor: GLASS.tint === "light" ? "rgba(217,45,32,0.16)" : "rgba(239,68,68,0.16)",
+      backgroundColor: "rgba(239,68,68,0.16)",
     },
     disabled: { opacity: 0.4 },
 
@@ -1703,8 +1703,8 @@ const makeStyles = () =>
     cardUnread: { borderColor: GLASS.card.border },
     cardSelected: {
       opacity: 1,
-      borderColor: GLASS.tint === "light" ? "rgba(18,161,80,0.42)" : "rgba(34,197,94,0.42)",
-      backgroundColor: GLASS.tint === "light" ? "rgba(18,161,80,0.11)" : "rgba(34,197,94,0.11)",
+      borderColor: "rgba(34,197,94,0.42)",
+      backgroundColor: "rgba(34,197,94,0.11)",
     },
     cardRail: { position: "absolute", left: 0, top: 0, bottom: 0, width: 3, borderTopLeftRadius: 16, borderBottomLeftRadius: 16 },
     cardInner: { padding: 14, paddingLeft: 16 },
@@ -1786,9 +1786,9 @@ const makeStyles = () =>
       gap: 8,
       borderRadius: 16,
       padding: 12,
-      backgroundColor: GLASS.tint === "light" ? "rgba(18,161,80,0.1)" : "rgba(34,197,94,0.1)",
+      backgroundColor: "rgba(34,197,94,0.1)",
       borderWidth: 1,
-      borderColor: GLASS.tint === "light" ? "rgba(18,161,80,0.26)" : "rgba(34,197,94,0.26)",
+      borderColor: "rgba(34,197,94,0.26)",
     },
     detailRow: {
       flexDirection: "row",
@@ -1796,7 +1796,7 @@ const makeStyles = () =>
       gap: 10,
       paddingBottom: 4,
       borderBottomWidth: 1,
-      borderBottomColor: GLASS.tint === "light" ? "rgba(18,161,80,0.16)" : "rgba(34,197,94,0.16)",
+      borderBottomColor: "rgba(34,197,94,0.16)",
     },
     detailRowLast: { borderBottomWidth: 0, paddingBottom: 0 },
     detailLabel: { color: COLORS.textSoft, fontSize: 14, flexShrink: 0 },
@@ -1814,7 +1814,7 @@ const makeStyles = () =>
       borderBottomWidth: StyleSheet.hairlineWidth,
       borderBottomColor: GLASS.card.border,
     },
-    alertRowUnread: { backgroundColor: GLASS.tint === "light" ? "#EFF6FF" : "#111C30" },
+    alertRowUnread: { backgroundColor: "#111C30"},
     alertIcon: { width: 38, height: 38, borderRadius: 13, borderWidth: 1, alignItems: "center", justifyContent: "center" },
     alertCopy: { flex: 1, minWidth: 0 },
     alertTitle: { color: COLORS.text, fontSize: 14.5, fontWeight: "700", letterSpacing: -0.2 },
@@ -1844,7 +1844,7 @@ const makeStyles = () =>
       alignItems: "center",
       justifyContent: "center",
       marginBottom: 16,
-      backgroundColor: PALETTE_ID === "mono" ? "rgba(239,243,244,0.08)" : GLASS.tint === "light" ? "rgba(109,63,224,0.11)" : "rgba(139,92,246,0.11)",
+      backgroundColor: PALETTE_ID === "mono" ? "rgba(239,243,244,0.08)" : "rgba(139,92,246,0.11)",
     },
     emptyTitle: { color: COLORS.text, fontSize: 20, fontWeight: "700" },
     emptyBody: { color: COLORS.textSoft, fontSize: 14.5, marginTop: 8, textAlign: "center", lineHeight: 21 },

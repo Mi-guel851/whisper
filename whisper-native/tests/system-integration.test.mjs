@@ -23,10 +23,8 @@ test("the navigation bar follows the APP theme, not the device theme", () => {
   /* expo-navigation-bar names the bar, not the buttons: a light theme needs
      dark icons, and that is spelled "dark". The mapping must never be the
      naive same-name copy. */
-  assert.equal(navigationBarStyleFor("light"), "dark");
   assert.equal(navigationBarStyleFor("dark"), "light");
   assert.equal(navigationBarStyleFor("mono"), "light");
-  assert.equal(statusBarStyleFor("light"), "dark");
   assert.equal(statusBarStyleFor("dark"), "light");
   assert.equal(statusBarStyleFor("mono"), "light");
 

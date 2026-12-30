@@ -2028,7 +2028,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
                 else router.replace("/(tabs)/feed");
               }}
               /* Keep the back control readable on the theme-aware cover. */
-              color={GLASS.tint === "light" ? "#39266f" : COLORS.brandInk}
+              color={COLORS.brandInk}
             />
           }
         />

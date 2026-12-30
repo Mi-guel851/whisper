@@ -78,7 +78,7 @@ test("the composer is opaque chrome sitting on the bottom edge", () => {
      translucent one. */
   assert.match(theme, /chromeSolid: string;/);
   assert.match(theme, /chromeSolid: "#0B0B10",/);
-  assert.match(theme, /chromeSolid: "#FFFFFF",/);
+  assert.doesNotMatch(theme, /chromeSolid: "#FFFFFF",/, "no light chrome");
 });
 
 /* ------------------------------------------------------------------ */
@@ -131,8 +131,8 @@ test("the navigation dock wears the theme instead of a permanent dark slab", () 
   /* The palette itself: the translucent material is theme-derived, and the
      opaque fallback is the theme surface, not a written literal. */
   assert.match(policy, /export function tabBarPalette\(\)/);
-  assert.match(policy, /background: dark \? "rgba\(8,8,12,0\.72\)" : "rgba\(255,255,255,0\.78\)"/);
-  assert.match(policy, /function opaqueBackground\(\): string \{\s*return GLASS\.tint === "dark" \? "#0B0B0C" : "#FFFFFF";/);
+  assert.match(policy, /background: "rgba\(8,8,12,0\.72\)",/);
+  assert.match(policy, /function opaqueBackground\(\): string \{\s*return "#0B0B0C";/);
   assert.doesNotMatch(policy, /#0a0814/);
 });
 

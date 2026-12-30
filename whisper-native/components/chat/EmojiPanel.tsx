@@ -25,7 +25,7 @@ import {
 import { FittedEmoji } from "@/components/ui/FittedEmoji";
 import { emojiFrame, emojiSafeLineHeight } from "@/lib/emojiFit";
 import { flattenSections, sectionRowType, type SectionRow } from "@/lib/sectionRows";
-import { CHAT, COLORS, GLASS, useStyles } from "@/lib/theme";
+import { CHAT, COLORS, useStyles } from "@/lib/theme";
 
 /**
  * The emoji tab of the chat composer — a one-for-one port of the web repo's
@@ -249,7 +249,7 @@ export default function EmojiPanel({ onPick }: { onPick: (emoji: string) => void
             placeholderTextColor={CHAT.meta}
             autoCapitalize="none"
             autoCorrect={false}
-            keyboardAppearance={GLASS.tint === "light" ? "light" : "dark"}
+            keyboardAppearance={"dark"}
             accessibilityLabel="Search emoji"
             style={styles.searchInput}
           />

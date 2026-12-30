@@ -17,8 +17,8 @@ export const TimelineImage = React.memo(function TimelineImage({ uri, preview, b
 }) {
   const source = useMemo(() => ({ uri }), [uri]);
   const placeholder = useMemo(
-    () => (preview ? { uri: preview } : blurhash ? blurhash : undefined),
-    [preview, blurhash]
+    () => (preview && preview !== uri ? { uri: preview } : blurhash ? blurhash : undefined),
+    [preview, blurhash, uri]
   );
   const current = useRef({ uri, generation: 0 });
   if (current.current.uri !== uri) current.current = { uri, generation: current.current.generation + 1 };

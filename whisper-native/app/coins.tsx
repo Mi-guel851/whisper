@@ -27,7 +27,7 @@ import {
   preloadVerificationSheet,
 } from "@/components/lazySheets";
 import { scheduleIdleTask } from "@/lib/idleTask";
-import { COIN_UNIT, HISTORY_FILTERS, MIN_COIN_PURCHASE, NGN_PER_100_COINS, USD_PER_100_COINS, ensureWallet, fetchTransactions, fetchWallet, isPurchasableCoinAmount, parseCoinAmountInput, type HistoryFilter, type WalletReceipt } from "@/lib/coins";
+import { COIN_UNIT, HARD_CAP_COIN_PURCHASE, HISTORY_FILTERS, MIN_COIN_PURCHASE, NGN_PER_100_COINS, USD_PER_100_COINS, ensureWallet, fetchTransactions, fetchWallet, isPurchasableCoinAmount, parseCoinAmountInput, type HistoryFilter, type WalletReceipt } from "@/lib/coins";
 import { localPriceForCoins } from "@/lib/currency";
 import { cacheKey, peekCacheSync, writeCache } from "@/lib/offlineCache";
 import { failedTransferReceipt, toSheetReceipt, useWalletReceipts } from "@/lib/coinLedger";
@@ -239,13 +239,15 @@ export default function CoinsScreen() {
      app/premium/page.tsx: parse the field, check the purchasable range,
      price at the central rate. */
   const coinAmount = parseCoinAmountInput(coinAmountInput);
-  const coinAmountValid = isPurchasableCoinAmount(coinAmount);
+  const coinAmountValid = isPurchasableCoinAmount(coinAmount) && coinAmount <= HARD_CAP_COIN_PURCHASE;
   const localTotal = coinAmountValid ? localPriceForCoins(coinAmount, pricing.country, pricing.rates) : null;
   const amountHint = coinAmountInput.trim() === "" || coinAmountValid
     ? null
     : coinAmount === null
       ? "Enter a whole number of coins."
-      : `Minimum purchase is ${MIN_COIN_PURCHASE.toLocaleString()} coins.`;
+      : coinAmount > HARD_CAP_COIN_PURCHASE
+        ? `A single payment can settle at most ${HARD_CAP_COIN_PURCHASE.toLocaleString()} coins.`
+        : `Minimum purchase is ${MIN_COIN_PURCHASE.toLocaleString()} coins.`;
 
   const buy = useCallback(
     async (coins: number) => {
@@ -529,7 +531,7 @@ export default function CoinsScreen() {
                   inputMode="numeric"
                   autoComplete="off"
                   placeholder="100"
-                  placeholderTextColor={GLASS.tint === "light" ? "rgba(22,23,44,0.32)" : "rgba(247,244,255,0.32)"}
+                  placeholderTextColor={"rgba(247,244,255,0.32)"}
                   value={coinAmountInput}
                   onChangeText={setCoinAmountInput}
                   maxLength={10}
@@ -778,7 +780,7 @@ export default function CoinsScreen() {
 
 const makeStyles = () =>
   StyleSheet.create({
-    canvas: { backgroundColor: GLASS.tint === "light" ? "#f1edff" : walletBg() },
+    canvas: { backgroundColor: walletBg()},
     /* `.coins-header { min-height: 44px; margin-bottom: 8px }` */
     header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 8, minHeight: 44 },
     /* `.coins-icon-button { width: 36px; height: 36px }`, and the first child

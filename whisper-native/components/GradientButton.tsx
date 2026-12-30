@@ -269,7 +269,7 @@ const makeStyles = () => StyleSheet.create({
     overflow: "hidden",
     borderWidth: 1,
     borderColor: GLASS.border,
-    backgroundColor: GLASS.tint === "dark" ? GLASS_LEVELS.subtle.backgroundDark : GLASS_LEVELS.subtle.backgroundLight,
+    backgroundColor: GLASS_LEVELS.subtle.backgroundDark,
     justifyContent: "center",
   },
   ghost: { justifyContent: "center" },
@@ -286,7 +286,7 @@ const makeStyles = () => StyleSheet.create({
     backgroundColor: "#000000", // press darkens instead of lighting up the control
   },
   iconSurface: {
-    backgroundColor: GLASS.tint === "dark" ? GLASS_LEVELS.subtle.backgroundDark : GLASS_LEVELS.subtle.backgroundLight,
+    backgroundColor: GLASS_LEVELS.subtle.backgroundDark,
     borderWidth: 1,
     borderColor: GLASS.border,
   },

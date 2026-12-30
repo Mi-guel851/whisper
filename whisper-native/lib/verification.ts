@@ -76,5 +76,6 @@ export function formatVerifiedUntil(value: string | null | undefined): string {
   return Number.isFinite(date.getTime()) ? date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "";
 }
 export function daysUntil(value: string | null | undefined): number {
-  return value ? Math.max(0, Math.ceil((new Date(value).getTime() - Date.now()) / 86400000)) : 0;
+  const time = value ? new Date(value).getTime() : NaN;
+  return Number.isFinite(time) ? Math.max(0, Math.ceil((time - Date.now()) / 86400000)) : 0;
 }

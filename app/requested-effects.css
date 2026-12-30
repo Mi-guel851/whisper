@@ -33,12 +33,6 @@
   --public-glass-sheen: rgba(255, 255, 255, .15);
   --public-glass-rim: rgba(255, 255, 255, .22);
 }
-:root[data-theme="light"] .public-whisper-page {
-  --public-glass-solid: #f6f7fc;
-  --public-glass-film: rgba(248, 250, 255, .82);
-  --public-glass-sheen: rgba(255, 255, 255, .85);
-  --public-glass-rim: rgba(255, 255, 255, .95);
-}
 :root[data-theme="mono"] .public-whisper-page {
   --public-glass-solid: #202327;
   --public-glass-film: rgba(32, 35, 39, .86);

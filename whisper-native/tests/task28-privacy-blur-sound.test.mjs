@@ -105,12 +105,10 @@ test("notifications ring on the channel the reader chose, per device", async () 
   assert.match(route, /channel_id: channelId,/);
 });
 
-test("the light hero owns a clean surface; the night art is dark-theme only", async () => {
+test("the hero night art paints in both dark themes; no light surface", async () => {
   const hero = await read("components/home/AnonymousLinkHero.tsx");
-  assert.match(hero, /const HERO_LIGHT_SURFACE = \["#ffffff", "#f6f2ff"\] as const;/);
-  assert.match(hero, /const HERO_LIGHT_ORB = "rgba\(124, 58, 237, 0\.10\)";/);
-  /* artwork branch is gated, and the dusty wash is gone for good */
-  assert.match(hero, /\{GLASS\.tint === "dark" \? \(/);
+  assert.doesNotMatch(hero, /HERO_LIGHT_SURFACE|HERO_LIGHT_ORB|GLASS\.tint/);
+  assert.match(hero, /hero-backdrop\.jpg/);
   assert.match(hero, /PALETTE_ID === "mono" \? "rgba\(0, 0, 0, 0\.42\)" : "rgba\(8, 4, 22, 0\.42\)"/);
   assert.doesNotMatch(hero, /rgba\(250, 248, 255, 0\.66\)/);
   /* 2026-12-16 — the dotted star field rides the same gate: painted over the
@@ -120,7 +118,7 @@ test("the light hero owns a clean surface; the night art is dark-theme only", as
   assert.match(hero, /function HeroStarField\(\)/);
   assert.match(
     hero,
-    /\{GLASS\.tint === "dark" \? \([\s\S]*?rgba\(8, 4, 22, 0\.42\)[\s\S]*?<HeroStarField \/>/
+    /rgba\(8, 4, 22, 0\.42\)[\s\S]*?<HeroStarField \/>/
   );
   const seed = hero.slice(hero.indexOf("function buildHeroStars"), hero.indexOf("const HERO_STARS"));
   assert.ok(!/Math\.random/.test(seed), "the sky must not shuffle between renders");

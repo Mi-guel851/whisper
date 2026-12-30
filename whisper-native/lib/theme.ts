@@ -66,8 +66,8 @@ export interface ThemeColors {
  * The shared native brand ramp IS the welcome artwork's Start-button combo,
  * left to right: cyan → blue → purple. Every branded control, gradient-text
  * ramp and accent ink reads from it, so the whole app wears one colour story.
- * Dark and light share the identical ramp — the fill doesn't depend on the
- * page behind it, only the white ink does.
+ * Both dark themes share the identical ramp — the fill doesn't depend on
+ * the page behind it, only the ink does (dark, for AA on cyan).
  */
 /* A ramp is *at least* two stops — Expo's `LinearGradient` prop is typed as a
    tuple with a required first and second colour, so a plain `string[]` made
@@ -78,9 +78,6 @@ export type BrandGradient = readonly [string, string, ...string[]];
 
 /** The Start-button ramp: cyan #22D3EE → blue #3B82F6 → purple #A855F7. */
 export const BRAND_GRADIENT: BrandGradient = ["#22D3EE", "#3B82F6", "#A855F7"];
-
-/** Light theme keeps the same Start-button ramp for a consistent identity. */
-export const BRAND_GRADIENT_LIGHT: BrandGradient = BRAND_GRADIENT;
 
 /** Monochrome ("Lights Out" / X dark mode) uses a crisp high-contrast white ramp. */
 export const BRAND_GRADIENT_MONO: BrandGradient = ["#FFFFFF", "#EFF3F4", "#D6D9DB"];
@@ -172,7 +169,7 @@ export interface DoodleColors {
 }
 
 export interface Palette {
-  id: "dark" | "light" | "mono";
+  id: "dark" | "mono";
   colors: ThemeColors;
   glass: {
     card: { intensity: number; bg: string; border: string; radius: number };
@@ -241,13 +238,12 @@ export const DARK: Palette = {
     dangerSoft: "rgba(239,68,68,0.12)",
   rose: "#EC4899",
   hoverPink: "#F472B6",
-  // The web's button ink: `.premium-button-primary { color: #ffffff }` and
-  // `--theme-accent-contrast: #ffffff` in light. Native button labels, badge
-  // counts and button icons all read this, so ink on a brand ramp is white in
-  // both themes — exactly as on the site.
-  contrast: "#FFFFFF",
+  // Ink on a brand ramp is DARK in both themes: white on the cyan stop is
+  // 1.81:1 (blue 3.68, purple 3.96 — sub-AA), #05050a clears 4.5:1 on every
+  // stop and matches the web's `--on-brand` / `--theme-accent-contrast`.
+  contrast: "#05050A",
   /** Ink painted *on* a brand-gradient badge, where the web uses `--theme-accent-contrast`. */
-  brandInk: "#FFFFFF",
+  brandInk: "#05050A",
   green400: "#4ADE80",
     emerald500: "#10B981",
     teal300: "#6EE7B7",
@@ -304,103 +300,6 @@ export const DARK: Palette = {
   // The same welcome-art Start-button ramp used by all branded native controls.
   gradient: BRAND_GRADIENT,
   gradientPrimary: BRAND_GRADIENT,
-};
-
-/* ------------------------------------------------------------------ */
-/* LIGHT — Spec Compliant Premium Glass                               */
-/* ------------------------------------------------------------------ */
-
-export const LIGHT: Palette = {
-  id: "light",
-  colors: {
-    background: "#F2F4FB",
-    backgroundDeep: "#EAECEE",
-    backgroundElevated: "#FFFFFF",
-    surface: "#F8F9FD",
-    surfaceSolid: "#FFFFFF",
-    card: "#FFFFFF",
-    elevated: "#FFFFFF",
-    border: "rgba(22,23,44,0.08)",
-    borderStrong: "rgba(22,23,44,0.13)",
-    hairlineStrong: "rgba(22,23,44,0.16)",
-    text: "#16172C",
-    textSoft: "#4B5273",
-    muted: "#767D9D",
-    subtle: "#9AA0BC",
-    placeholder: "#9AA0BC",
-    cyan: "#6D3FE0",
-    cyanSoft: "rgba(109,63,224,0.08)",
-    purple: "#2563EB",
-    violet: "#6D3FE0",
-    pink: "#D33D92",
-    magenta: "#BE185D",
-    info: "#0D74D4",
-    success: "#12A150",
-    successSoft: "rgba(18,161,80,0.10)",
-    warning: "#C2620A",
-    warningSoft: "rgba(194,98,10,0.10)",
-    danger: "#D92D20",
-    dangerSoft: "rgba(217,45,32,0.10)",
-    rose: "#D33D92",
-    hoverPink: "#BD2F7F",
-    contrast: "#FFFFFF",
-    brandInk: "#FFFFFF",
-    green400: "#12A150",
-    emerald500: "#12A150",
-    teal300: "#0D74D4",
-    amber400: "#C2620A",
-    sky500: "#0D74D4",
-    indigo500: "#6D3FE0",
-  },
-  chat: {
-    canvas: "#EDE7F6",
-    bubbleIn: "#FFFFFF",
-    bubbleInBorder: "rgba(22,23,44,0.05)",
-    bubbleOut: "#E8E0FD",
-    bubbleOutBorder: "rgba(109,63,224,0.13)",
-    bubbleText: "#16172C",
-    meta: "#767D9D",
-    chrome: "rgba(255,255,255,0.92)",
-    chromeSolid: "#FFFFFF",
-    chromeBorder: "rgba(22,23,44,0.06)",
-    field: "#FFFFFF",
-    recordingBg: "#FFFFFF",
-    ctrl: "rgba(22,23,44,0.05)",
-    ctrlText: "#3C4262",
-    danger: "#E11D48",
-    dangerSoft: "rgba(225,29,72,0.08)",
-    icon: "#5F6684",
-    iconHover: "rgba(22,23,44,0.05)",
-    chip: "rgba(255,255,255,0.92)",
-    chipText: "#5F6684",
-    quoteBg: "rgba(109,63,224,0.06)",
-    quoteText: "#4B5273",
-  },
-  blobs: {
-    1: "transparent",
-    2: "transparent",
-    3: "transparent",
-    gridLine: "rgba(22,23,44,0.04)",
-    alpha: 0,
-  },
-  doodles: {
-    color: "#16172C",
-    opacity: 0.05,
-    glowA: "transparent",
-    glowB: "transparent",
-  },
-  glass: {
-    card: { intensity: 70, bg: "rgba(255,255,255,0.72)", border: "rgba(22,23,44,0.09)", radius: 20 },
-    header: { intensity: 85, bg: "rgba(255,255,255,0.86)" },
-    tabBar: { intensity: 68, bg: "rgba(255,255,255,0.72)", radius: 28, margin: 14 },
-    input: { intensity: 50, bg: "rgba(22,23,44,0.04)", border: "rgba(22,23,44,0.08)", radius: 14 },
-    sheet: { intensity: 85, bg: "rgba(255,255,255,0.96)", radius: 28 },
-    buttonSecondary: { intensity: 0, bg: "#FFFFFF", border: "rgba(22,23,44,0.08)" },
-  },
-  // Branded controls retain the same Start-button ramp in light mode for a
-  // consistent identity and contrast-safe white ink.
-  gradient: BRAND_GRADIENT_LIGHT,
-  gradientPrimary: BRAND_GRADIENT_LIGHT,
 };
 
 /* ------------------------------------------------------------------ */
@@ -506,7 +405,7 @@ export const MONO: Palette = {
 
 export let PALETTE_ID: Palette["id"] = DARK.id;
 export let COLORS: ThemeColors = DARK.colors;
-export let GLASS: Palette["glass"] & { blurIntensity: number; tint: "dark" | "light"; paletteId: Palette["id"]; background: string; border: string; borderStrong: string } = {
+export let GLASS: Palette["glass"] & { blurIntensity: number; tint: "dark"; paletteId: Palette["id"]; background: string; border: string; borderStrong: string } = {
   ...DARK.glass,
   blurIntensity: DARK.glass.card.intensity,
   tint: "dark",
@@ -597,7 +496,7 @@ export function applyPalette(palette: Palette): void {
   GLASS = {
     ...palette.glass,
     blurIntensity: palette.glass.card.intensity,
-    tint: palette.id === "light" ? "light" : "dark",
+    tint: "dark",
     paletteId: palette.id,
     background: palette.glass.card.bg,
     border: palette.glass.card.border,
@@ -606,19 +505,12 @@ export function applyPalette(palette: Palette): void {
   CHAT = palette.chat;
   BLOBS = palette.blobs;
   DOODLES = palette.doodles;
-  FILLS = palette.id !== "light"
-    ? [
-        "rgba(255,255,255,0.03)",
-        "rgba(255,255,255,0.07)",
-        "rgba(255,255,255,0.12)",
-        "rgba(255,255,255,0.18)",
-      ]
-    : [
-        "rgba(22,23,44,0.025)",
-        "rgba(22,23,44,0.055)",
-        "rgba(22,23,44,0.09)",
-        "rgba(22,23,44,0.14)",
-      ];
+  FILLS = [
+    "rgba(255,255,255,0.03)",
+    "rgba(255,255,255,0.07)",
+    "rgba(255,255,255,0.12)",
+    "rgba(255,255,255,0.18)",
+  ];
   GRADIENT_COLORS = palette.gradientPrimary;
   GRADIENT_TEXT = palette.gradientPrimary;
   rebindAuthKit(palette.id);
@@ -826,8 +718,7 @@ export function cardMaterial(): {
   /** The inset rim at the top edge (`--elev-rim`). `transparent` = no rim. */
   rim: string;
 } {
-  if (GLASS.tint === "dark") {
-    return {
+  return {
       /* The web's `--fill-1` over `--theme-bg`: the card is a *plate*, opaque
          enough to sit on black as a surface rather than a hole, and flat
          enough that no seam can appear inside it. */
@@ -835,13 +726,6 @@ export function cardMaterial(): {
       fill: ["transparent", "transparent"],
       border: "rgba(255,255,255,0.10)",
       rim: "transparent",
-    };
-  }
-  return {
-    plate: "rgba(255,255,255,0.72)",
-    fill: ["rgba(255,255,255,0.92)", "rgba(255,255,255,0.7)"],
-    border: "rgba(22,23,44,0.11)",
-    rim: "rgba(255,255,255,0.9)",
   };
 }
 
@@ -850,7 +734,7 @@ export function cardMaterial(): {
 export function popupShadow(): ViewStyle {
   return {
     shadowColor: "#000000",
-    shadowOpacity: GLASS.tint === "dark" ? 0.14 : 0.09,
+    shadowOpacity: 0.14,
     shadowRadius: 6,
     shadowOffset: { width: 0, height: 2 },
     // Android elevation would paint the opaque backing ABOVE the menu actions.
@@ -1062,62 +946,6 @@ export const MEMBERSHIP_TIER_TOKENS = {
       pedestal: "#130D06",
       ambient: "rgba(16,10,3,0.62)",
       divider: "rgba(244,208,138,0.16)",
-      edgeGlow: "transparent",
-      edgeGlowMid: "transparent",
-      edgeGlowSoft: "transparent",
-      edgeGlowClear: "transparent",
-    },
-  },
-  light: {
-    free: {
-      accent1: "#4C5865",
-      accent2: "#66727F",
-      border: "#9AA8BA",
-      wash: "rgba(122,138,158,0.09)",
-      tint: "rgba(80,99,124,0.13)",
-      icon: "#313E4E",
-      onAccent: "#FFFFFF",
-      surface1: "#FCFDFF",
-      surface2: "#E9EEF5",
-      pedestal: "#BAC6D5",
-      ambient: "rgba(38,51,70,0.16)",
-      divider: "rgba(38,53,76,0.10)",
-      edgeGlow: "transparent",
-      edgeGlowMid: "transparent",
-      edgeGlowSoft: "transparent",
-      edgeGlowClear: "transparent",
-    },
-    premium: {
-      accent1: "#1A49B8",
-      accent2: "#1466C2",
-      border: "#7BA2DE",
-      wash: "rgba(36,84,196,0.09)",
-      tint: "rgba(30,79,196,0.11)",
-      icon: "#144A91",
-      onAccent: "#FFFFFF",
-      surface1: "#F6FAFF",
-      surface2: "#DDE9FB",
-      pedestal: "#AEC7EC",
-      ambient: "rgba(18,50,120,0.17)",
-      divider: "rgba(20,66,150,0.11)",
-      edgeGlow: "transparent",
-      edgeGlowMid: "transparent",
-      edgeGlowSoft: "transparent",
-      edgeGlowClear: "transparent",
-    },
-    gold: {
-      accent1: "#C99A44",
-      accent2: "#B4842F",
-      border: "#B4882F",
-      wash: "rgba(165,116,28,0.09)",
-      tint: "rgba(167,118,30,0.12)",
-      icon: "#64400C",
-      onAccent: "#241704",
-      surface1: "#FFFCF4",
-      surface2: "#F4E6C8",
-      pedestal: "#DCC083",
-      ambient: "rgba(104,71,18,0.17)",
-      divider: "rgba(104,71,18,0.12)",
       edgeGlow: "transparent",
       edgeGlowMid: "transparent",
       edgeGlowSoft: "transparent",

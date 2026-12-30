@@ -30,10 +30,10 @@ const feed = read("../app/(tabs)/feed.tsx");
 const profile = read("../screens/profile/ProfileScreen.tsx");
 
 test("the app starts the warm once the session is known and cancels it on sign-out", () => {
-  assert.match(layout, /import \{ startAppPrefetch \} from "@\/lib\/prefetch";/);
+  assert.match(layout, /require\("@\/lib\/prefetch"\)/);
   assert.match(
     layout,
-    /useEffect\(\(\) => startAppPrefetch\(loading \? null : userId\), \[userId, loading\]\);/,
+    /if \(loading \|\| !userId\) return;[\s\S]{0,160}startAppPrefetch\(userId\)/,
     "the warm follows the session, not the first render",
   );
   assert.match(prefetch, /export function startAppPrefetch\(userId: string \| null \| undefined\): \(\) => void/);

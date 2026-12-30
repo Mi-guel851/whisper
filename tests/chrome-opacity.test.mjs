@@ -36,7 +36,7 @@ test("the app bar is opaque in both themes, with no backdrop sampling", () => {
   /* `--theme-bg` is opaque in both palettes — pinned so a future tint cannot
      turn the one always-under-scrolling-content surface translucent. */
   assert.match(css, /--theme-bg:\s+#000000;/);
-  assert.match(css, /--theme-bg:\s+#f2f4fb;/);
+  assert.doesNotMatch(css, /--theme-bg:\s+#f2f4fb;/, "no light palette");
 });
 
 test("a scrolled bar lifts off the page by its edge, not by its fill", () => {
@@ -52,7 +52,6 @@ test("the dock is solid, so nothing slides visibly past or under it", () => {
   assert.match(bar, /backdrop-filter: none;/);
   /* The surface itself cannot be translucent: the token is a colour. */
   assert.match(bar, /--nav-surface: #111114;/);
-  assert.match(rule(':root[data-theme="light"] .app-tabbar'), /--nav-surface: #ffffff;/);
   /* Full-bleed: no radius and no floating side margins left over. */
   assert.doesNotMatch(bar, /border-radius/);
   assert.doesNotMatch(bar, /margin-inline/);
@@ -90,15 +89,14 @@ test("EVERY .dashboard-topbar rule stays opaque, not just the first one", () => 
 
   /* The token itself is a solid surface in both palettes. */
   const chromeTokens = css.match(/--dash-chrome:[^;]+;/g) ?? [];
-  assert.equal(chromeTokens.length, 3, "dark, light, and monochrome palettes");
-  assert.equal(chromeTokens.filter((token) => /--dash-chrome: var\(--theme-surface-solid\);/.test(token)).length, 2,
-    "dark and light palettes use the shared solid surface token");
+  assert.equal(chromeTokens.length, 2, "dark and monochrome palettes");
+  assert.equal(chromeTokens.filter((token) => /--dash-chrome: var\(--theme-surface-solid\);/.test(token)).length, 1,
+    "the dark palette uses the shared solid surface token");
   assert.ok(chromeTokens.includes("--dash-chrome: #000000;"),
     "the monochrome palette keeps its explicit opaque black chrome");
   /* `--theme-surface-solid` is opaque in both palettes — pinned so a future
      tint cannot turn the always-scrolled-under surface see-through. */
   assert.match(css, /--theme-surface-solid:\s*#17171e;/);
-  assert.match(css, /--theme-surface-solid:\s*#ffffff;/);
 });
 
 test("the welcome hero is painted on an opaque body, not just a glow stack", () => {
@@ -113,7 +111,6 @@ test("the welcome hero is painted on an opaque body, not just a glow stack", () 
   assert.doesNotMatch(hero, /[^-]background:/);
   /* `--theme-card` is the opaque card surface in both palettes. */
   assert.match(css, /--theme-card:\s*#111114;/);
-  assert.match(css, /--theme-card:\s*#ffffff;/);
 });
 
 test("no chrome surface reintroduces a blur over scrolling content", () => {

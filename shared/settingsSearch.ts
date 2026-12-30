@@ -2,7 +2,7 @@
 const normalize=(value:string)=>value.normalize('NFKD').replace(/\p{M}/gu,'').toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 export function settingsMatch(query:string,...text:(string|null|undefined)[]){const terms=normalize(query).split(/\s+/).filter(Boolean),haystack=normalize(text.filter(Boolean).join(' '));return terms.every(term=>haystack.includes(term));}
 export const SETTINGS_SEARCH_INDEX:Record<string,string>={
- Appearance:'theme dark light system mono black white colours colors display',
+ Appearance:'theme dark mono black white colours colors display',
  Notifications:'alerts push messages whispers friends requests calls ringing notification sounds mute',
  'Message previews':'notifications privacy sender name message text lock screen hidden preview sounds calls channels android system',
  'Conversation notifications':'android bubbles floating chat notification popup',

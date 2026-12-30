@@ -94,8 +94,8 @@ module.exports = function designHarness(width = 390, extraMocks = {}) {
     return result;
   }
   theme = load('lib/theme.ts');
-  function render(component, props, appearance = 'light') {
-    theme.applyPalette(appearance === 'light' ? theme.LIGHT : theme.DARK);
+  function render(component, props, appearance = 'dark') {
+    theme.applyPalette(appearance === 'mono' ? theme.MONO : theme.DARK);
     return ReactDOM.renderToStaticMarkup(React.createElement(component, props));
   }
   return { load, render, theme, RN, React, css: () => RNWeb.StyleSheet.getSheet().textContent };

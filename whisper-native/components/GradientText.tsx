@@ -5,7 +5,6 @@ import {
   BRAND_LANDING_GRADIENT,
   COLORS,
   FLAT_TEXT,
-  LIGHT,
   useStyles,
 } from "@/lib/theme";
 
@@ -62,7 +61,7 @@ export function GradientText({
 const makeStyles = () =>
   StyleSheet.create({
     text: { color: COLORS.text, fontWeight: "800", letterSpacing: -0.5 },
-    onLightSurface: { color: LIGHT.colors.text },
+    onLightSurface: { color: "#16172C" },
   });
 
 /**

@@ -177,7 +177,7 @@ export default function Onboarding() {
                     counterStyle,
                   ]}
                 >
-                  <Image source={{ uri: face }} style={styles.tileImage} contentFit="cover" />
+                  <Image source={{ uri: face }} style={styles.tileImage} contentFit="cover" cachePolicy="memory" recyclingKey={`welcome-face-${index}-${mono ? "mono" : "colour"}`} />
                 </Animated.View>
               );
             })}

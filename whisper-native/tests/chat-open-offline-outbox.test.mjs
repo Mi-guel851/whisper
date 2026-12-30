@@ -144,10 +144,12 @@ test('press-in prewarm is immediate; only the anchor measure keeps its timer', (
   assert.match(body, /MENU_ANCHOR_PREFETCH_MS/);
 });
 
-test('routine foreground/SUBSCRIBED sync is throttled to 60s; push/reconnect/event are not', () => {
+test('routine sync throttled to 60s and evidence sync capped at 15s via syncCapsCore', () => {
   const source = read('../lib/localFirst/sync.ts');
-  assert.match(source, /ROUTINE_SYNC_MIN_INTERVAL_MS = 60_000/);
-  assert.match(source, /reason === "foreground" \|\| reason === "subscribed"/);
+  const core = read('../lib/localFirst/syncCapsCore.ts');
+  assert.match(core, /ROUTINE_SYNC_MIN_INTERVAL_MS = 60_000/);
+  assert.match(core, /EVIDENCE_SYNC_MIN_INTERVAL_MS = 15_000/);
+  assert.match(source, /syncDecision\(reason, lastSuccessfulSyncAt, Date\.now\(\)\)/);
   assert.match(source, /registerResumeTask\(`private-sync:\$\{owner\}`/);
   assert.match(source, /resume\("subscribed"\)/);
   assert.match(source, /\(reason\) => \{\s*\n\s*resume\(reason\);/);
@@ -167,7 +169,7 @@ test('empty FTS result does not fall through to the LIKE scan; conversation sear
 test('long-press has an explicit travel budget and reactions prefetch at idle on mount', () => {
   const conv = read('../app/conversation.tsx');
   assert.match(conv, /\.maxDistance\(10\)/);
-  assert.match(conv, /scheduleIdleTask\(\(\) => prefetchReactionEmojis\(\)\)/);
+  assert.match(conv, /scheduleIdleTask\(\(\) => prefetchReactionEmojisLazy\(\)\)/);
   const menu = read('../components/chat/MessageActionMenu.tsx');
   assert.match(menu, /const reactionsReady = visible;/);
   assert.doesNotMatch(menu, /setReactionsReady/);

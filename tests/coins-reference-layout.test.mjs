@@ -98,15 +98,14 @@ test('the balance appears once, in the header pill, on both clients', () => {
 
 test('both platforms keep two columns and theme-specific surfaces', () => {
   assert.match(css, /grid-template-columns: repeat\(2,minmax\(0,1fr\)\)/);
-  assert.match(css, /data-theme="light"/);
-  assert.match(css, /prefers-color-scheme: light/);
+  assert.doesNotMatch(css, /data-theme="light"|prefers-color-scheme: light/, "two dark themes only");
   /* 2026-11-02: the bundle grid is gone with the fixed packs; the unlock
      grid keeps the two flexible columns and the buy section is one full-width
      amount card. */
   assert.match(nativeGrid, /cell: \{ flexBasis: "48%", flexGrow: 1, minWidth: 0/);
   assert.match(native, /amountCard: \{[^}]*borderRadius: 16/);
   assert.doesNotMatch(native, /packageCell/, 'no bundle-cell style survives');
-  assert.match(native, /canvas:.*GLASS.tint === "light"/);
+  assert.match(native, /canvas: \{ backgroundColor: walletBg\(\)/);
   assert.match(native, /@expo\/vector-icons\/Ionicons/);
 });
 test('the store never restates a price', () => {

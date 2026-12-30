@@ -2,6 +2,7 @@ import { AppState } from "react-native";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 
 import { subscribeToAuthChanges, supabase } from "./supabase";
+import { GLOBAL_PRESENCE_TOPIC } from "./presenceTopicCore";
 
 /**
  * Global presence — the native port of the web app's
@@ -40,7 +41,9 @@ import { subscribeToAuthChanges, supabase } from "./supabase";
 
 export type PresenceUser = { id: string };
 
-const CHANNEL_TOPIC = "whisper-presence";
+/* Global topic until the coordinated scoped-presence rollout flips
+   SCOPED_PRESENCE_ENABLED (lib/presenceTopicCore.ts). */
+const CHANNEL_TOPIC = GLOBAL_PRESENCE_TOPIC;
 const RETRY_MIN_MS = 1_000;
 const RETRY_MAX_MS = 30_000;
 const REAFFIRM_MS = 25_000;
